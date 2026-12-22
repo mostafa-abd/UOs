@@ -1,13 +1,20 @@
 /** Markup shared by the menu bar menus and the context menus. */
-import { on } from '../core/dom.js';
+import { esc, on } from '../core/dom.js';
 import { symbol } from '../art/icons.js';
 
+const check = `<i class="check">${symbol('check', 2.8)}</i>`;
+
+/** `keys` is written the way it is shown, such as ⇧⌘N. The same text is the shortcut itself. */
 export const item = (
   label,
   action,
   value = '',
   { keys = '', disabled = false, icon = '', checked = false } = {},
 ) =>
-  `<button role="menuitem" ${on(action, value)} ${disabled ? 'disabled' : ''}><i>${checked ? symbol('check', 2.6) : icon && symbol(icon)}</i><span>${label}</span>${keys ? `<kbd>${keys}</kbd>` : ''}</button>`;
+  `<button role="menuitem" ${on(action, value)} ${keys ? `data-keys="${esc(keys)}"` : ''} ${disabled ? 'disabled' : ''}>${checked ? check : ''}${icon ? `<i>${symbol(icon, 2)}</i>` : ''}<span>${label}</span>${keys ? `<kbd>${esc(keys)}</kbd>` : ''}</button>`;
+
+/** A row that opens another menu beside it. See submenu.js. */
+export const submenu = (label, items, { disabled = false, icon = '' } = {}) =>
+  `<button role="menuitem" aria-haspopup="menu" data-sub ${disabled ? 'disabled' : ''}>${icon ? `<i>${symbol(icon, 2)}</i>` : ''}<span>${label}</span>${symbol('chevron', 2.6)}</button><template>${items}</template>`;
 
 export const line = '<hr>';

@@ -1,0 +1,162 @@
+/** What the menus in the menu bar hold. Each app adds its own, see `menus()` in the apps. */
+import { appName } from '../data/apps.js';
+import { systemApps } from '../data/system-apps.js';
+import { item, line, submenu } from './menu.js';
+import { hasTabs, tabBarShows, tabCount } from './tabs.js';
+import { onWindowsChange, windows } from './windows.js';
+
+const typing = () => Boolean(document.activeElement?.matches('input, textarea, [contenteditable]'));
+
+let appMenus = () => ({});
+export const setAppMenus = (provider) => (appMenus = provider);
+
+const recent = [];
+onWindowsChange((id) => {
+  if (!id || systemApps[id]?.hidden || recent[0] === id) return;
+  recent.splice(0, recent.length, ...[id, ...recent.filter((other) => other !== id)].slice(0, 8));
+});
+
+const recentItems = () =>
+  recent.map((id) => item(appName(id), 'dock:open', id)).join('') +
+  line +
+  item('Clear Menu', 'menu:forget');
+
+const system = () =>
+  item('About This Computer', 'window:open', 'about', { icon: 'laptop' }) +
+  line +
+  item('System Settings…', 'window:open', 'settings', { icon: 'cog' }) +
+  item('Store', 'window:open', 'store', { icon: 'bag' }) +
+  line +
+  submenu('Recent Items', recentItems(), { disabled: !recent.length }) +
+  line +
+  item('Force Quit…', 'force-quit', '', { keys: '⌥⌘⎋' }) +
+  line +
+  item('Sleep', 'power:sleep') +
+  item('Restart…', 'power:ask-restart') +
+  item('Shut Down…', 'power:ask-off') +
+  line +
+  item('Lock Screen', 'lock', '', { keys: '⌃⌘Q' });
+
+function app(id, own) {
+  const shown = id ?? 'files';
+  const name = appName(shown);
+  const others = [...windows].some(([key, win]) => key !== id && !win.away && !win.minimized);
+  const hidden = [...windows.values()].some((win) => win.away);
+  const none = item('No Services Apply', 'menu:none', '', { disabled: true });
+  return (
+    item(`About ${name}`, 'window:open', 'about') +
+    line +
+    item('Settings…', 'window:open', 'settings', { keys: '⌘,', icon: 'cog' }) +
+    line +
+    (own.app ? own.app + line : '') +
+    submenu('Services', none) +
+    line +
+    item(`Hide ${name}`, 'window:hide', id ?? '', { keys: '⌘H', disabled: !id }) +
+    item('Hide Others', 'window:hide-others', id ?? '', { keys: '⌥⌘H', disabled: !others }) +
+    item('Show All', 'window:show-all', '', { disabled: !hidden }) +
+    // Files always runs, because the desktop belongs to it.
+    (shown === 'files' ? '' : line + item(`Quit ${name}`, 'window:close', id, { keys: '⌘Q' }))
+  );
+}
+
+function file(id, own) {
+  const many = tabCount(id) > 1;
+  return (
+    (own.File ? own.File + line : '') +
+    (many
+      ? item('Close Tab', 'tabs:close-front', id, { keys: '⌘W' }) +
+        item('Close Window', 'window:close', id, { keys: '⇧⌘W' })
+      : item('Close Window', 'window:close', id ?? '', { keys: '⌘W', disabled: !id }))
+  );
+}
+
+function edit(own) {
+  const disabled = !typing();
+  const row = (label, command, keys) => item(label, 'edit', command, { keys, disabled });
+  return (
+    row('Undo', 'undo', '⌘Z') +
+    row('Redo', 'redo', '⇧⌘Z') +
+    line +
+    row('Cut', 'cut', '⌘X') +
+    row('Copy', 'copy', '⌘C') +
+    row('Paste', 'paste', '⌘V') +
+    row('Delete', 'delete', '') +
+    row('Select All', 'selectAll', '⌘A') +
+    (own.Edit ? line + own.Edit : '')
+  );
+}
+
+const view = (id, own) =>
+  (own.View ? own.View + line : '') +
+  (hasTabs(id)
+    ? item(`${tabBarShows(id) ? 'Hide' : 'Show'} Tab Bar`, 'tabs:bar', id, {
+        keys: '⇧⌘T',
+        disabled: tabCount(id) > 1,
+      }) +
+      item('Show All Tabs', 'tabs:overview', id, { keys: '⇧⌘\\' }) +
+      line
+    : '') +
+  item(`${windows.get(id)?.full ? 'Exit' : 'Enter'} Full Screen`, 'window:zoom', id ?? '', {
+    keys: '⌃⌘F',
+    icon: 'max',
+    disabled: !id,
+  });
+
+function windowMenu(id) {
+  const disabled = !id;
+  const tile = (label, zone) => item(label, 'window:tile', `${id}=${zone}`);
+  const move =
+    tile('Left', 'left') +
+    tile('Right', 'right') +
+    tile('Top', 'top') +
+    tile('Bottom', 'bottom') +
+    line +
+    tile('Top Left', 'topLeft') +
+    tile('Top Right', 'topRight') +
+    tile('Bottom Left', 'bottomLeft') +
+    tile('Bottom Right', 'bottomRight') +
+    line +
+    tile('Return to Previous Size', '');
+  const list = [...windows]
+    .filter(([key]) => !systemApps[key]?.hidden)
+    .map(([key]) => item(appName(key), 'window:open', key, { checked: key === id }))
+    .join('');
+  return (
+    item('Minimize', 'window:minimize', id ?? '', { keys: '⌘M', disabled }) +
+    item('Fill', 'window:tile', `${id}=fill`, { disabled }) +
+    item('Center', 'window:center', id ?? '', { disabled }) +
+    line +
+    submenu('Move &amp; Resize', move, { disabled }) +
+    (tabCount(id) > 1
+      ? line +
+        item('Show Previous Tab', 'tabs:step', '-1', { keys: '⌃⇧⇥' }) +
+        item('Show Next Tab', 'tabs:step', '1', { keys: '⌃⇥' }) +
+        item('Show All Tabs', 'tabs:overview', id)
+      : '') +
+    (list ? line + list : '')
+  );
+}
+
+const help = () =>
+  item('Search', 'search', '', { keys: '⌘Space' }) +
+  item('Keyboard Shortcuts', 'settings:open', 'keyboard') +
+  line +
+  item('Try Installing a Windows App', 'files:go', 'downloads');
+
+/** The menus of the app in front, in order: { File: '<markup>', … }. */
+export function menusOf(id) {
+  const own = appMenus(id ?? 'files');
+  return {
+    system: system(),
+    app: app(id, own),
+    [own.fileName ?? 'File']: file(id, own),
+    Edit: edit(own),
+    ...own.beforeView,
+    View: view(id, own),
+    ...own.afterView,
+    Window: windowMenu(id),
+    Help: help(),
+  };
+}
+
+export const forgetRecent = () => recent.splice(0);

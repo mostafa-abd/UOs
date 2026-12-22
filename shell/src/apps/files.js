@@ -2,6 +2,7 @@ import { registerActions, runAction } from '../core/actions.js';
 import { $, $$, esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { symbol } from '../art/icons.js';
+import { appName } from '../data/apps.js';
 import {
   createFolder,
   duplicateItem,
@@ -9,6 +10,7 @@ import {
   findItem,
   folders,
   isProtected,
+  listApplications,
   parentOf,
   placeOf,
   putBack,
@@ -18,11 +20,13 @@ import {
   tags,
   trashItem,
 } from '../data/folders.js';
+import { systemApps } from '../data/system-apps.js';
 import { addContextMenu } from '../shell/context-menu.js';
 import { item as menuItem, line } from '../shell/menu.js';
+import { newTab, useTabs } from '../shell/tabs.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, layerIsOpen, openLayer } from '../shell/overlays.js';
-import { getActive, openWindow, renderWindow } from '../shell/windows.js';
+import { getActive, openWindow, renderWindow, windows } from '../shell/windows.js';
 import { kinds, largePreview, smallPicture, tagDot } from './previews.js';
 import {
   closeQuickLook,
@@ -33,12 +37,22 @@ import {
 } from './quick-look.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
 
-const state = { current: 'home', back: [], forward: [], selected: null, renaming: null };
+const fresh = () => ({
+  current: 'home',
+  back: [],
+  forward: [],
+  selected: null,
+  renaming: null,
+});
+const state = fresh();
 let onChange = () => {};
 let lastPick = { ref: null, time: 0 };
 
 /** The desktop shows the same files and redraws when they change. */
 export const onFilesChange = (listener) => (onChange = listener);
+
+/** These places are made by the system, so nothing can be added to them. */
+const closedPlaces = ['trash', 'applications'];
 
 /* ---------- Drawing ---------- */
 
@@ -143,11 +157,20 @@ function render() {
       ) +
       (inTrash
         ? `<button class="text-button" ${on('files:empty-ask')} ${items.length ? '' : 'disabled'}>Empty</button>`
-        : toolGroup([{ action: 'files:new', label: 'New Folder', icon: 'plus' }])) +
+        : toolGroup([
+            {
+              action: 'files:new',
+              label: 'New Folder',
+              icon: 'newFolder',
+              disabled: closedPlaces.includes(state.current),
+            },
+          ])) +
       toolGroup([{ action: 'search', label: 'Search', icon: 'search' }]),
     sidebar: sidebarNav(
-      navGroup('Favorites', ['desktop', 'documents', 'downloads', 'pictures'].map(sidebarPlace)) +
-        navGroup('Locations', ['home', 'trash'].map(sidebarPlace)),
+      navGroup(
+        'Favorites',
+        ['applications', 'desktop', 'documents', 'downloads', 'pictures'].map(sidebarPlace),
+      ) + navGroup('Locations', ['home', 'trash'].map(sidebarPlace)),
     ),
     body:
       items.length || prefs.filesView === 'columns'
@@ -179,11 +202,18 @@ function step(from, to) {
   renderWindow('files');
 }
 
+/** Goes to the folder that holds this one. */
+function goUp() {
+  const parent = parentOf(state.current) ?? (state.current === 'home' ? null : 'home');
+  if (parent) goTo(parent);
+}
+
 function openItem(ref) {
   const item = findItem(ref);
   if (!item) return;
   if (placeOf(ref) === 'trash') return notify('files', item.name, 'Put this item back to open it.');
   if (item.kind === 'folder') return goTo(item.target);
+  if (item.kind === 'app') return runAction('dock:open', item.target);
   if (item.kind === 'installer') return runAction('installer:open', item.target);
   if (item.kind === 'picture') return runAction('photos:show', item.target);
   openQuickLook(ref);
@@ -283,34 +313,112 @@ function fileMenu(ref) {
   const fixed = isProtected(item);
   return (
     menuItem('Open', 'files:open', ref) +
+    (item.kind === 'folder' ? menuItem('Open in New Tab', 'files:open-tab', item.target) : '') +
     line +
-    menuItem('Move to Trash', 'files:trash', ref, { keys: 'Del', icon: 'trash', disabled: fixed }) +
+    menuItem('Move to Trash', 'files:trash', ref, {
+      keys: '⌘⌫',
+      icon: 'trash',
+      disabled: fixed,
+    }) +
     line +
     menuItem('Get Info', 'info:show', ref, { icon: 'info' }) +
-    menuItem('Rename', 'files:rename', ref, { keys: 'Enter', icon: 'pen', disabled: fixed }) +
+    menuItem('Rename', 'files:rename', ref, { keys: '↩', disabled: fixed }) +
     menuItem('Duplicate', 'files:duplicate', ref, {
-      icon: 'copy',
-      disabled: item.kind === 'folder',
+      keys: '⌘D',
+      disabled: ['folder', 'app'].includes(item.kind),
     }) +
     menuItem('Quick Look', 'files:look', ref, { keys: 'Space', icon: 'eye' }) +
-    line +
-    `<div class="tags">${Object.entries(tags)
-      .map(
-        ([id, [name, color]]) =>
-          `<button ${on('files:tag', `${ref}=${id}`)} aria-label="${name}" aria-pressed="${item.tag === id}" style="--color:${color}"></button>`,
-      )
-      .join('')}</div>`
+    (item.kind === 'app' ? '' : line + tagRow(item, ref))
   );
 }
 
-const placeMenu = () =>
-  menuItem('New Folder', 'files:new', '', { disabled: state.current === 'trash' }) +
-  line +
+const tagRow = (item, ref) =>
+  `<div class="tags">${Object.entries(tags)
+    .map(
+      ([id, [name, color]]) =>
+        `<button ${on('files:tag', `${ref}=${id}`)} aria-label="${name}" aria-pressed="${item.tag === id}" style="--color:${color}"></button>`,
+    )
+    .join('')}</div>`;
+
+const viewItems = () =>
   viewButtons
-    .map(([id, name]) =>
-      menuItem(`as ${name}`, 'files:view', id, { checked: prefs.filesView === id }),
+    .map(([id, name], i) =>
+      menuItem(`as ${name}`, 'files:view', id, {
+        checked: prefs.filesView === id,
+        keys: `⌘${i + 1}`,
+      }),
     )
     .join('');
+
+const placeMenu = () =>
+  menuItem('New Folder', 'files:new', '', { disabled: closedPlaces.includes(state.current) }) +
+  line +
+  viewItems();
+
+/** The place under the pointer in the sidebar. */
+const sidebarMenu = (place) =>
+  menuItem('Open', 'files:go', place) + menuItem('Open in New Tab', 'files:open-tab', place);
+
+const goItems = () =>
+  menuItem('Back', 'files:back', '', { keys: '⌘[', disabled: !state.back.length }) +
+  menuItem('Forward', 'files:forward', '', { keys: '⌘]', disabled: !state.forward.length }) +
+  menuItem('Enclosing Folder', 'files:up', '', { keys: '⌘↑', disabled: state.current === 'home' }) +
+  line +
+  [
+    ['documents', '⇧⌘O'],
+    ['desktop', '⇧⌘D'],
+    ['downloads', '⌥⌘L'],
+    ['home', '⇧⌘H'],
+    ['pictures', ''],
+    ['applications', '⇧⌘A'],
+    ['trash', ''],
+  ]
+    .map(([id, keys]) => menuItem(folders[id].name, 'files:go', id, { icon: id, keys }))
+    .join('') +
+  line +
+  menuItem('Terminal', 'window:open', 'terminal', { icon: 'terminal' });
+
+/** The menu bar while Files is in front. Its rows act on what is selected. */
+function menus() {
+  const ref = state.selected;
+  const item = ref && findItem(ref);
+  const none = !item;
+  const fixed = none || isProtected(item) || placeOf(ref) === 'trash';
+  const closed = closedPlaces.includes(state.current);
+  return {
+    app: menuItem('Empty Trash…', 'files:empty-ask', '', {
+      keys: '⇧⌘⌫',
+      icon: 'trash',
+      disabled: !folders.trash.items.length,
+    }),
+    File:
+      menuItem('New Files Window', 'files:window', '', { keys: '⌘N' }) +
+      menuItem('New Folder', 'files:new', '', { keys: '⇧⌘N', disabled: closed }) +
+      menuItem('New Tab', 'tabs:new', 'files', { keys: '⌘T' }) +
+      menuItem('Open', 'files:open', ref ?? '', { keys: '⌘↓', disabled: none }) +
+      line +
+      menuItem('Get Info', 'info:show', ref ?? '', { keys: '⌘I', icon: 'info', disabled: none }) +
+      menuItem('Rename', 'files:rename', ref ?? '', { disabled: fixed }) +
+      menuItem('Duplicate', 'files:duplicate', ref ?? '', {
+        keys: '⌘D',
+        disabled: fixed || item.kind === 'folder',
+      }) +
+      menuItem('Quick Look', 'files:look', ref ?? '', {
+        keys: '⌘Y',
+        icon: 'eye',
+        disabled: none,
+      }) +
+      line +
+      menuItem('Move to Trash', 'files:trash', ref ?? '', {
+        keys: '⌘⌫',
+        icon: 'trash',
+        disabled: fixed,
+      }),
+    Edit: menuItem('Find…', 'search', '', { keys: '⌘F' }),
+    View: viewItems(),
+    afterView: { Go: goItems() },
+  };
+}
 
 function onKey(event) {
   if (state.renaming) {
@@ -332,8 +440,8 @@ function onKey(event) {
   const ref = state.selected;
   const owner = ref && (placeOf(ref) === 'desktop' && getActive() !== 'files' ? null : 'files');
   if (!ref || !findItem(ref) || getActive() !== owner || layerIsOpen()) return;
-  if (event.target.closest('input, textarea, [contenteditable]') || event.ctrlKey || event.altKey)
-    return;
+  if (event.target.closest('input, textarea, [contenteditable]')) return;
+  if (event.ctrlKey || event.altKey || event.metaKey) return;
   if (event.key === ' ') openQuickLook(ref);
   else if (event.key === 'Enter') startRename(ref);
   else if (event.key === 'Delete') runAction('files:trash', ref);
@@ -342,21 +450,43 @@ function onKey(event) {
   event.preventDefault();
 }
 
+const STARTED = new Date();
+
+/** Every app of this computer, by name. */
+const allApps = () =>
+  [
+    ...Object.keys(systemApps).filter((id) => id !== 'apps' && !systemApps[id].hidden),
+    ...prefs.installed,
+  ]
+    .map((id) => ({ id, kind: 'app', target: id, name: appName(id), size: '--', created: STARTED }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
 export const files = {
   render,
+  menus,
   init() {
+    listApplications(allApps);
+    useTabs('files', {
+      state,
+      fresh,
+      title: ({ current }) => folders[current]?.name ?? 'Files',
+    });
     registerActions({
       'files:go': goTo,
       'files:back': () => step(state.back, state.forward),
       'files:forward': () => step(state.forward, state.back),
+      'files:up': goUp,
       'files:pick': pick,
       'files:open': openItem,
+      'files:open-tab': (place) => newTab('files', { current: place }),
+      // One window holds everything, so another window is another tab in it.
+      'files:window': () => (windows.has('files') ? newTab('files') : openWindow('files')),
       'files:view': (view) => setPref('filesView', view),
-      'files:look': openQuickLook,
+      'files:look': (ref) => (quickLookIsOpen() ? closeQuickLook() : openQuickLook(ref)),
       'files:new': (place) => {
         if (place === 'desktop') return newFolderIn('desktop');
         openWindow('files');
-        newFolderIn(state.current === 'trash' ? 'home' : state.current);
+        newFolderIn(closedPlaces.includes(state.current) ? 'home' : state.current);
       },
       'files:rename': startRename,
       'files:duplicate': (ref) => changed(duplicateItem(ref)),
@@ -372,6 +502,9 @@ export const files = {
     });
     onQuickLookMove(select);
     addContextMenu('[data-ref]', (element) => fileMenu(element.dataset.ref));
+    addContextMenu('[data-window="files"] .sidebar [data-action="files:go"]', (element) =>
+      sidebarMenu(element.dataset.value),
+    );
     addContextMenu('[data-window="files"] .body', placeMenu);
     // Before the shell's own keys, so that Escape first closes what is on top.
     document.addEventListener('keydown', onKey, true);

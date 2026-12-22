@@ -11,10 +11,12 @@ export const kinds = {
   installer: 'Windows app',
   picture: 'PNG image',
   file: 'Document',
+  app: 'Application',
 };
 
 export function smallPicture(item) {
   if (item.kind === 'folder') return folderIcon(item.target);
+  if (item.kind === 'app') return iconFor(item.target);
   if (item.kind === 'installer') return fileIcon('EXE', '#0a6ae0');
   if (item.kind === 'picture') return `<img src="${thumbnail(item.target)}" alt="">`;
   return fileIcon(item.label, item.color);
@@ -39,6 +41,8 @@ export function largePreview(item) {
   const detail =
     item.kind === 'folder'
       ? countItems(item.target)
-      : `${findApp(item.target).name} · ${item.size}`;
+      : item.kind === 'app'
+        ? 'Universal OS'
+        : `${findApp(item.target).name} · ${item.size}`;
   return `<div class="plain">${art}<div><h2>${esc(item.name)}</h2><p>${kinds[item.kind]}<br>${detail}</p></div></div>`;
 }

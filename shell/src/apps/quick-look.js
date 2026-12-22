@@ -66,7 +66,7 @@ export function closeQuickLook() {
 export function stepQuickLook(step) {
   const place = placeOf(current);
   const { items } = folders[place];
-  const next = items[items.indexOf(findItem(current)) + step];
+  const next = items[items.findIndex((item) => refOf(place, item) === current) + step];
   if (!next) return;
   current = refOf(place, next);
   render();

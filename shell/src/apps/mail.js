@@ -3,6 +3,7 @@ import { esc, on } from '../core/dom.js';
 import { avatar, symbol } from '../art/icons.js';
 import { mails } from '../data/demo.js';
 import { notify } from '../shell/notifications.js';
+import { item } from '../shell/menu.js';
 import { renderWindow } from '../shell/windows.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
 
@@ -75,8 +76,39 @@ function update(change) {
   renderWindow('mail');
 }
 
+const menus = () => {
+  const id = state.selected;
+  const options = { disabled: id == null };
+  return {
+    afterView: {
+      Mailbox: [
+        ['inbox', 'Inbox'],
+        ['flagged', 'Flagged'],
+        ['archive', 'Archive'],
+      ]
+        .map(([box, name], i) =>
+          item(name, 'mail:box', box, { keys: `⌘${i + 1}`, checked: state.box === box }),
+        )
+        .join(''),
+      Message:
+        item('Reply', 'mail:reply', id ?? '', { ...options, keys: '⌘R', icon: 'reply' }) +
+        item(state.flagged.includes(id) ? 'Unflag' : 'Flag', 'mail:flag', id ?? '', {
+          ...options,
+          keys: '⇧⌘L',
+          icon: 'flag',
+        }) +
+        item(state.archived.includes(id) ? 'Move to Inbox' : 'Archive', 'mail:archive', id ?? '', {
+          ...options,
+          keys: '⌃⌘A',
+          icon: 'archive',
+        }),
+    },
+  };
+};
+
 export const mail = {
   render,
+  menus,
   init: () =>
     registerActions({
       'mail:open': (id) =>

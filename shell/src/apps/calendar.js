@@ -2,6 +2,7 @@ import { registerActions } from '../core/actions.js';
 import { isSameDay, monthGrid } from '../core/calendar.js';
 import { on } from '../core/dom.js';
 import { calendarEvents } from '../data/demo.js';
+import { item, line } from '../shell/menu.js';
 import { renderWindow } from '../shell/windows.js';
 import { miniMonth } from '../shell/widgets.js';
 import { segmented, toolGroup } from './ui.js';
@@ -121,8 +122,25 @@ function step(direction) {
   renderWindow('calendar');
 }
 
+const menus = () => ({
+  View:
+    ['day', 'week', 'month', 'year']
+      .map((view, i) =>
+        item(`by ${view[0].toUpperCase()}${view.slice(1)}`, 'calendar:view', view, {
+          keys: `⌘${i + 1}`,
+          checked: state.view === view,
+        }),
+      )
+      .join('') +
+    line +
+    item('Next', 'calendar:step', '1', { keys: '⌘→' }) +
+    item('Previous', 'calendar:step', '-1', { keys: '⌘←' }) +
+    item('Go to Today', 'calendar:step', '0', { keys: '⌘T' }),
+});
+
 export const calendar = {
   render,
+  menus,
   init: () =>
     registerActions({
       'calendar:step': step,

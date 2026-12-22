@@ -2,6 +2,7 @@ import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { symbol } from '../art/icons.js';
+import { item } from '../shell/menu.js';
 import { openWindow, renderWindow } from '../shell/windows.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
 
@@ -39,8 +40,15 @@ function render() {
   };
 }
 
+const menus = () => ({
+  File:
+    item('New Note', 'notes:new', '', { keys: '⌘N', icon: 'compose' }) +
+    item('Delete Note', 'notes:delete', '', { icon: 'trash', disabled: !prefs.notes.length }),
+});
+
 export const notes = {
   render,
+  menus,
   init() {
     registerActions({
       'notes:all': () => {},

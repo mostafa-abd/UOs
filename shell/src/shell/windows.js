@@ -24,7 +24,8 @@ const MENU_BAR = 28;
 const EDGES = ['n', 'e', 's', 'w', 'ne', 'se', 'sw', 'nw'];
 
 /**
- * Open windows by app id: { element, x, y, width, height, order, space, minimized, tile, full }.
+ * Open windows by app id: { element, x, y, width, height, order, space, minimized, away, tile,
+ * full }. An `away` window was hidden with its app, and stays out of the dock's right side.
  * A `pinned` window stays in place while the spaces slide behind it.
  */
 export const windows = new Map();
@@ -36,6 +37,8 @@ const focusListeners = [];
 export const setAppRenderer = (renderer) => (renderApp = renderer);
 export const onWindowsChange = (listener) => focusListeners.push(listener);
 export const getActive = () => activeId;
+/** Not on any desktop: in the dock, or hidden. */
+export const isOut = (win) => Boolean(win.minimized || win.away);
 const announce = () => focusListeners.forEach((listener) => listener(activeId));
 
 /**
@@ -63,6 +66,7 @@ const frame = (id, view) => `
   ${view.middle ? '<section class="middle" data-part="middle"></section>' : ''}
   <div class="pane">
     <header class="bar">${view.sidebar ? '' : trafficLights(id)}<div class="part" data-part="bar"></div></header>
+    <div class="part" data-part="strip"></div>
     <div class="body" data-scroll="body" data-part="body"></div>
     <div class="part" data-part="footer"></div>
   </div>
@@ -70,7 +74,8 @@ const frame = (id, view) => `
 
 /**
  * Draws a window from its app's view. Only what changed is touched. When the view shows
- * another page, the old one leaves and the new one arrives. See `transitions.js`.
+ * another page, the old one leaves and the new one arrives. See `transitions.js`. Another
+ * tab is there at once, at the place where it was left. See `tabs.js`.
  */
 export function renderWindow(id) {
   const win = windows.get(id);
@@ -86,13 +91,15 @@ export function renderWindow(id) {
     sidebar: view.sidebar ?? '',
     middle: view.middle ?? '',
     bar: `${view.leading ?? ''}${heading}<span class="grow"></span>${view.tools ?? ''}`,
+    strip: view.strip ?? '',
     body: view.body,
     footer: view.footer ?? '',
   };
   const shape = [view.className, Boolean(view.sidebar), Boolean(view.middle)].join();
   const page = view.page ?? title;
   const isNew = win.shape !== shape;
-  const turns = !isNew && win.page !== page;
+  const swaps = !isNew && win.tab !== view.tab && ![win.tab, view.tab].includes('overview');
+  const turns = !isNew && !swaps && win.page !== page;
   const inRow = turns && view.row && view.row === win.row;
   const direction = inRow ? Math.sign(view.place - win.place) : 0;
 
@@ -102,7 +109,10 @@ export function renderWindow(id) {
   }
   for (const node of $$('[data-part]', element)) {
     const html = parts[node.dataset.part];
-    if (node.dataset.part === 'body' && turns) {
+    if (node.dataset.part === 'body' && swaps) {
+      node.innerHTML = html;
+      node.scrollTop = view.scroll ?? 0;
+    } else if (node.dataset.part === 'body' && turns) {
       const old = keepOldPage(node);
       node.innerHTML = html;
       // The next week opens at the same hour. Any other page opens at its top.
@@ -110,7 +120,7 @@ export function renderWindow(id) {
       if (old) turnPage(node, old, direction);
     } else patch(node, html);
   }
-  Object.assign(win, { shape, page, row: view.row, place: view.place });
+  Object.assign(win, { shape, page, tab: view.tab, row: view.row, place: view.place });
   updateClasses(id);
   placeThumbs(element);
 }
@@ -184,7 +194,7 @@ const leavingSpaces = [];
 const position = new SpringValue(0, springs.space, drawSpaces, settleSpaces);
 
 const offsetOf = (win) => (win.pinned ? 0 : spaceIndex(win.space) - position.value);
-const isShown = (win) => !win.minimized && Math.abs(offsetOf(win)) < 0.999;
+const isShown = (win) => !isOut(win) && Math.abs(offsetOf(win)) < 0.999;
 
 /** Draws the row of spaces at any point, also halfway between two of them. */
 function drawSpaces(value) {
@@ -213,7 +223,7 @@ function slideToCurrent() {
 
 const topWindowOf = (space) =>
   [...windows]
-    .filter(([, win]) => !win.minimized && win.space === space)
+    .filter(([, win]) => !isOut(win) && win.space === space)
     .sort((a, b) => b[1].order - a[1].order)[0]?.[0];
 
 export function switchSpace(space, focus = topWindowOf(space)) {
@@ -226,6 +236,19 @@ export function switchSpace(space, focus = topWindowOf(space)) {
 export function stepSpace(step) {
   const next = spaces[spaceIndex(currentSpace()) + step];
   if (next) switchSpace(next.id);
+}
+
+/** Lets the row of spaces follow a finger. `amount` is part of one space. */
+export function dragSpaces(amount) {
+  const at = position.value + amount;
+  position.pause(Math.max(0, Math.min(spaces.length - 1, at)));
+}
+
+/** The finger left: the row goes on to the next space, or back to where it was. */
+export function dropSpaces(step) {
+  const next = spaces[spaceIndex(currentSpace()) + step];
+  if (next) switchSpace(next.id);
+  else slideToCurrent();
 }
 
 /** New windows open on a desktop, never on top of a full screen app. */
@@ -247,8 +270,8 @@ export function deleteSpace(id) {
 
 export function focusWindow(id) {
   const win = windows.get(id);
-  if (win && !win.minimized && win.space !== currentSpace()) return switchSpace(win.space, id);
-  activeId = win && !win.minimized ? id : null;
+  if (win && !isOut(win) && win.space !== currentSpace()) return switchSpace(win.space, id);
+  activeId = win && !isOut(win) ? id : null;
   if (activeId) win.order = ++topOrder;
   windows.forEach((other, key) => {
     const appears = other.element.hidden && isShown(other);
@@ -264,7 +287,7 @@ export function focusWindow(id) {
 /** Windows of this space, front window first. */
 export const visibleWindows = () =>
   [...windows]
-    .filter(([, win]) => !win.minimized && win.space === currentSpace())
+    .filter(([, win]) => !isOut(win) && win.space === currentSpace())
     .sort((a, b) => b[1].order - a[1].order);
 
 const focusNext = () => focusWindow(visibleWindows()[0]?.[0]);
@@ -293,6 +316,7 @@ function restoreWindow(id) {
 
 export function openWindow(id) {
   const existing = windows.get(id);
+  if (existing) existing.away = false;
   if (existing) return existing.minimized || existing.leaving ? restoreWindow(id) : focusWindow(id);
 
   const area = desktopArea();
@@ -347,6 +371,34 @@ export function closeWindow(id) {
       fill: 'forwards',
     })
     .finished.finally(() => win.element.remove());
+}
+
+/* ---------- Hide ---------- */
+
+/** Hidden windows keep their place and come back from the dock, all at once. */
+function hideWindow(id) {
+  const win = windows.get(id);
+  if (!win || isOut(win) || win.leaving) return;
+  // A full screen app keeps its space, so only the view goes back to the desktop.
+  if (win.full) return switchSpace(isDesktop(win.home) ? win.home : nearestDesktop());
+  const hide = () => {
+    win.away = true;
+    focusNext();
+  };
+  if (reducedMotion() || win.element.hidden) return hide();
+  win.element
+    .animate([{ opacity: 1 }, { opacity: 0 }], { duration: 110, easing: 'ease-in' })
+    .finished.then(hide, hide);
+}
+
+function hideOthers(id) {
+  for (const key of windows.keys()) if (key !== id) hideWindow(key);
+}
+
+function showAll() {
+  const front = activeId;
+  windows.forEach((win) => (win.away = false));
+  focusWindow(front ?? visibleWindows()[0]?.[0]);
 }
 
 /* ---------- Minimize ---------- */
@@ -500,6 +552,18 @@ export function tileWindow(id, zone) {
       leaveSpace(win);
     }
     win.tile = zone;
+    focusWindow(id);
+  });
+}
+
+function centerWindow(id) {
+  const win = windows.get(id);
+  if (win.full) return;
+  resize(win, () => {
+    const area = desktopArea();
+    win.tile = null;
+    win.x = (area.width - win.width) / 2;
+    win.y = area.y + (area.height - win.height) / 2;
     focusWindow(id);
   });
 }
@@ -686,6 +750,14 @@ export function initWindows() {
     'window:open': openWindow,
     'window:close': closeWindow,
     'window:minimize': minimizeWindow,
+    'window:hide': hideWindow,
+    'window:hide-others': hideOthers,
+    'window:show-all': showAll,
+    'window:center': centerWindow,
+    'window:tile': (pair) => {
+      const [id, zone] = pair.split('=');
+      tileWindow(id, zone || null);
+    },
     'window:zoom': (id) => (hideTileMenu(), clearTimeout(tileTimer), toggleFull(id)),
     'space:step': (step) => stepSpace(Number(step)),
     tile: (zone) => (hideTileMenu(), tileWindow(tileTarget, zone)),

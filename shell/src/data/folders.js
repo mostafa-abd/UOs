@@ -60,7 +60,7 @@ export const folders = {
   trash: { name: 'Trash', items: [] },
 };
 
-const builtIn = new Set(Object.keys(folders));
+const builtIn = new Set([...Object.keys(folders), 'applications']);
 
 export const tags = {
   red: ['Red', '#ff4b42'],
@@ -75,6 +75,16 @@ let nextId = 1;
 const withId = (item) => ({ ...item, id: nextId++, created: item.created ?? new Date() });
 for (const place of Object.values(folders)) place.items = place.items.map(withId);
 
+/** This folder lists what is installed at the moment. The Files app says what that is. */
+let applications = () => [];
+export const listApplications = (list) => (applications = list);
+folders.applications = {
+  name: 'Applications',
+  get items() {
+    return applications();
+  },
+};
+
 /** A reference is "folder/item", for example "documents/4". */
 export const refOf = (place, item) => `${place}/${item.id}`;
 export const placeOf = (ref) => ref.split('/')[0];
@@ -82,10 +92,11 @@ export const placeOf = (ref) => ref.split('/')[0];
 export function findItem(ref) {
   if (!ref) return null;
   const [place, id] = ref.split('/');
-  return folders[place]?.items.find((item) => item.id === Number(id)) ?? null;
+  return folders[place]?.items.find((item) => String(item.id) === id) ?? null;
 }
 
-export const isProtected = (item) => item.kind === 'folder' && builtIn.has(item.target);
+export const isProtected = (item) =>
+  item.kind === 'app' || (item.kind === 'folder' && builtIn.has(item.target));
 export const parentOf = (place) =>
   place === 'home'
     ? null

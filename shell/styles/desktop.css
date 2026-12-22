@@ -62,6 +62,9 @@
 #menu-bar button[aria-expanded='true'] {
   background: #ffffff3d;
 }
+#app-menus {
+  display: flex;
+}
 #menu-bar .strong {
   font-weight: 700;
 }

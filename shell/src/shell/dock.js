@@ -9,8 +9,10 @@ import { smallPicture } from '../apps/previews.js';
 import { appName, iconFor } from '../data/apps.js';
 import { folders, refOf } from '../data/folders.js';
 import { dockApps, systemApps } from '../data/system-apps.js';
+import { item, line, submenu } from './menu.js';
 import { closePopovers, togglePopover } from './overlays.js';
-import { openWindow, windows } from './windows.js';
+import { hasTabs } from './tabs.js';
+import { getActive, isOut, openWindow, windows } from './windows.js';
 
 /** Icon spacing as measured against the icon size. */
 const CELL = 1.15;
@@ -280,21 +282,26 @@ function showMenu(event) {
   if (!button) return;
   event.preventDefault();
   const id = button.dataset.value;
-  const entry = (label, action, value = '') =>
-    `<button role="menuitem" ${on(action, value)}><span>${label}</span></button>`;
-  const line = '<hr>';
   let items = '';
   if (button.dataset.action === 'dock:open') {
     const pinned = pinnedApps().includes(id);
-    items = entry(windows.has(id) ? 'Show' : 'Open', 'dock:open', id);
+    const win = windows.get(id);
+    if (win) items = item(appName(id), 'window:open', id, { checked: id === getActive() }) + line;
+    if (hasTabs(id)) items += item('New Tab', 'tabs:new', id) + line;
     if (!FIXED.includes(id))
-      items += entry(pinned ? 'Remove from Dock' : 'Keep in Dock', 'dock:pin', id);
-    if (windows.has(id))
-      items += line + entry('Minimize', 'window:minimize', id) + entry('Quit', 'window:close', id);
+      items += submenu('Options', item('Keep in Dock', 'dock:pin', id, { checked: pinned })) + line;
+    if (win)
+      items +=
+        item('Show All Windows', 'mission-control:app', id) +
+        (win.away
+          ? item('Show', 'window:open', id)
+          : item('Hide', 'window:hide', id, { disabled: isOut(win) })) +
+        (id === 'files' ? '' : item('Quit', 'window:close', id));
+    else items += item('Open', 'dock:open', id);
     items += line;
   } else if (button.dataset.key === 'trash') {
-    items = entry('Open', 'files:go', 'trash');
-    if (folders.trash.items.length) items += entry('Empty Trash…', 'files:empty-ask');
+    items = item('Open', 'files:go', 'trash');
+    if (folders.trash.items.length) items += item('Empty Trash…', 'files:empty-ask');
     items += line;
   }
   closePopovers();
@@ -302,10 +309,10 @@ function showMenu(event) {
   const menu = $('#dock-menu');
   menu.innerHTML =
     items +
-    entry(`Turn Hiding ${prefs.dockHide ? 'Off' : 'On'}`, 'dock:toggle-hide') +
-    entry(`Turn Magnification ${prefs.dockMagnify ? 'Off' : 'On'}`, 'dock:toggle-magnify') +
+    item(`Turn Hiding ${prefs.dockHide ? 'Off' : 'On'}`, 'dock:toggle-hide') +
+    item(`Turn Magnification ${prefs.dockMagnify ? 'Off' : 'On'}`, 'dock:toggle-magnify') +
     line +
-    entry('Dock Settings…', 'settings:open', 'dock');
+    item('Dock Settings…', 'settings:open', 'dock');
   const box = button.getBoundingClientRect();
   menu.style.left = `${Math.max(8, Math.min(box.left + box.width / 2 - menu.offsetWidth / 2, innerWidth - menu.offsetWidth - 8))}px`;
   menu.style.bottom = `${innerHeight - box.top + 14}px`;

@@ -80,6 +80,56 @@ const folderSwatches = (key) => {
   );
 };
 
+/** Draws ⇧⌘N as three keys. */
+const keycaps = (keys) => {
+  const parts = keys.match(/[⌃⌥⇧⌘]|[^⌃⌥⇧⌘]+/g);
+  return `<span class="keycaps">${parts.map((key) => `<kbd>${esc(key)}</kbd>`).join('')}</span>`;
+};
+
+const shortcutGroups = [
+  [
+    'Apps and windows',
+    [
+      ['Switch between open apps', '⌘⇥', '⇧⌘⇥'],
+      ['Hide the app', '⌘H'],
+      ['Minimize the window', '⌘M'],
+      ['Close the tab or window', '⌘W'],
+      ['Quit the app', '⌘Q'],
+      ['Full screen', '⌃⌘F'],
+      ['Force quit', '⌥⌘⎋'],
+    ],
+  ],
+  [
+    'Tabs',
+    [
+      ['New tab', '⌘T'],
+      ['Next and previous tab', '⌃⇥', '⌃⇧⇥'],
+      ['Go to a tab in Browser and Terminal', '⌘1', '⌘9'],
+      ['Show all tabs', '⇧⌘\\'],
+      ['Show or hide the tab bar', '⇧⌘T'],
+    ],
+  ],
+  [
+    'Desktops',
+    [
+      ['Move between desktops', '⌃←', '⌃→'],
+      ['Mission Control', '⌃↑', 'F3'],
+      ['Windows of the app in front', '⌃↓'],
+      ['Show the desktop', 'F11'],
+    ],
+  ],
+  [
+    'System',
+    [
+      ['Search', '⌘Space', '⌃Space'],
+      ['Apps', 'F4'],
+      ['Settings', '⌘,'],
+      ['Hide or show the Dock', '⌥⌘D'],
+      ['Lock the screen', '⌃⌘Q'],
+    ],
+  ],
+];
+
 /* ---------- Panes ---------- */
 
 const panes = {
@@ -178,10 +228,13 @@ const panes = {
     ) +
     heading('Mission Control') +
     group(
-      value('Show all windows', 'F3 or Ctrl ↑'),
-      value('Move between spaces', 'Ctrl ← and Ctrl →'),
-      value('Show desktop', 'F11 or click the wallpaper'),
-      value('Switch between apps', 'Alt `'),
+      value('Show all windows', keycaps('⌃↑') + keycaps('F3')),
+      value('Show windows of one app', keycaps('⌃↓')),
+      value('Show desktop', keycaps('F11')),
+      row(
+        'All shortcuts',
+        `<button class="text-button" ${on('settings:open', 'keyboard')}>Keyboard…</button>`,
+      ),
     ) +
     heading('Hot corners') +
     group(
@@ -222,6 +275,29 @@ const panes = {
     group(slider('volume', 'Output volume', 'Quiet', 'Loud')),
   focus: () =>
     intro('focus', 'Keep banners away while you work.') + group(toggle('focus', 'Focus')),
+  keyboard: () =>
+    intro('keyboard', 'Shortcuts work like on a Mac. The keys next to the space bar are ⌘.') +
+    group(
+      value('⌘ Command', 'Alt or the Windows key'),
+      value('⌥ Option', 'Alt and the Windows key together, with ⌘'),
+      value('⌃ Control', 'Ctrl'),
+      ...(globalThis.host
+        ? [
+            toggle(
+              'captureKeys',
+              'Use Alt Tab and the Windows key here',
+              'While Universal OS is in front, these keys do not reach Windows. Alt F4 still closes it.',
+            ),
+          ]
+        : []),
+    ) +
+    shortcutGroups
+      .map(
+        ([name, rows]) =>
+          heading(name) +
+          group(...rows.map(([label, ...keys]) => value(label, keys.map(keycaps).join('')))),
+      )
+      .join(''),
   mode: () =>
     intro('mode', 'One light system. Each mode only adds the tools you need.') +
     `<div class="group">${Object.entries(modes)

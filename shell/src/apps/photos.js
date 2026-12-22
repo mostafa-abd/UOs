@@ -3,6 +3,7 @@ import { on } from '../core/dom.js';
 import { setPref } from '../core/prefs.js';
 import { symbol } from '../art/icons.js';
 import { thumbnail, wallpapers } from '../art/wallpapers.js';
+import { item } from '../shell/menu.js';
 import { openWindow, renderWindow } from '../shell/windows.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
 
@@ -64,8 +65,27 @@ function render() {
   };
 }
 
+const menus = () => ({
+  beforeView: {
+    Image:
+      item(
+        state.favorites.includes(state.open) ? 'Remove from Favorites' : 'Add to Favorites',
+        'photos:favorite',
+        state.open ?? '',
+        { icon: 'star', disabled: !state.open },
+      ) +
+      item('Set as Wallpaper', 'photos:wallpaper', state.open ? fromKey(state.open).id : '', {
+        disabled: !state.open,
+      }),
+  },
+  View:
+    item('Library', 'photos:section', 'library', { keys: '⌘1' }) +
+    item('Favorites', 'photos:section', 'favorites', { keys: '⌘2' }),
+});
+
 export const photos = {
   render,
+  menus,
   init: () =>
     registerActions({
       'photos:show': (key) => {

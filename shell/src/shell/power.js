@@ -54,6 +54,22 @@ async function shutDown() {
   $('#power button').focus();
 }
 
+/** The screen goes black until a key or the pointer wakes it at the lock screen. */
+async function sleep() {
+  await goDark();
+  runLock();
+  const wake = async () => {
+    for (const type of ['keydown', 'pointerdown', 'pointermove'])
+      removeEventListener(type, wake, true);
+    const screen = $('#power');
+    await fade(screen, 1, 0, 300);
+    screen.hidden = true;
+  };
+  // The hand is still on the mouse for a moment.
+  await wait(600);
+  for (const type of ['keydown', 'pointerdown', 'pointermove']) addEventListener(type, wake, true);
+}
+
 const ask = (title, text, label, action) =>
   openLayer(
     `<div class="dialog glass thick" role="alertdialog" aria-label="${title}"><h2>${title}</h2><p>${text}</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on(action)}>${label}</button></div></div>`,
@@ -72,6 +88,7 @@ export function initPower(lock) {
         'Shut Down',
         'power:off',
       ),
+    'power:sleep': sleep,
     'power:restart': async () => (await goDark(), restart()),
     'power:off': shutDown,
     'power:start': restart,

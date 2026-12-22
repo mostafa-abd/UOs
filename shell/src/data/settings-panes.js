@@ -15,6 +15,7 @@ export const settingsPanes = [
   { id: 'notifications', name: 'Notifications', glyph: 'bell', color: '#ff3b30', group: 3 },
   { id: 'sound', name: 'Sound', glyph: 'snd', color: '#ff2d55', group: 3 },
   { id: 'focus', name: 'Focus', glyph: 'moon', color: '#5e5ce6', group: 3 },
+  { id: 'keyboard', name: 'Keyboard', glyph: 'keys', color: '#8e8e93', group: 4 },
   { id: 'mode', name: 'Usage Mode', glyph: 'game', color: '#5e5ce6', group: 4 },
   { id: 'privacy', name: 'Privacy & Security', glyph: 'lock', color: '#0a84ff', group: 4 },
 ];

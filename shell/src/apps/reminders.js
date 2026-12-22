@@ -2,6 +2,7 @@ import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { symbol } from '../art/icons.js';
+import { item as menuItem } from '../shell/menu.js';
 import { sidebarNav, toolGroup } from './ui.js';
 
 const lists = {
@@ -39,8 +40,18 @@ function render() {
   };
 }
 
+const menus = () => ({
+  File: menuItem('New Reminder', 'reminders:new', '', { keys: '⌘N', icon: 'plus' }),
+  View: Object.entries(lists)
+    .map(([id, { name }], i) =>
+      menuItem(name, 'reminders:list', id, { keys: `⌘${i + 1}`, checked: id === selected }),
+    )
+    .join(''),
+});
+
 export const reminders = {
   render,
+  menus,
   init() {
     registerActions({
       'reminders:new': () => $('#reminder-input').focus(),

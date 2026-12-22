@@ -23,6 +23,7 @@ export const defaults = {
   widgets: ['calendar', 'weather', 'reminders'],
   menuBattery: true,
   menuWifi: true,
+  captureKeys: true,
   reduceGlass: false,
   reduceMotion: false,
   wifi: true,

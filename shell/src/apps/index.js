@@ -1,4 +1,6 @@
 import { $ } from '../core/dom.js';
+import { setAppMenus } from '../shell/menus.js';
+import { hasTabs, withTabs } from '../shell/tabs.js';
 import { about } from './about.js';
 import { browser } from './browser.js';
 import { calculator } from './calculator.js';
@@ -19,7 +21,7 @@ import { store } from './store.js';
 import { terminal } from './terminal.js';
 import { weather } from './weather.js';
 
-/** Built-in apps. Each has `render()`, and may have `init()` and `submit(form)`. */
+/** Built-in apps. Each has `render()`, and may have `init()`, `submit(form)` and `menus()`. */
 const apps = {
   about,
   browser,
@@ -39,11 +41,15 @@ const apps = {
   weather,
 };
 
-export const renderApp = (id) => (apps[id] ? apps[id].render() : renderInstalledApp(id));
+export function renderApp(id) {
+  if (!apps[id]) return renderInstalledApp(id);
+  return hasTabs(id) ? withTabs(id, apps[id].render) : apps[id].render();
+}
 
-const forms = { message: messages, reminder: reminders, terminal };
+const forms = { address: browser, message: messages, reminder: reminders, terminal };
 
 export function initApps() {
+  setAppMenus((id) => apps[id]?.menus?.() ?? {});
   initInstaller();
   initQuickLook();
   Object.values(apps).forEach((app) => app.init?.());

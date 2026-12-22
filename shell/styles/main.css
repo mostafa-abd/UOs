@@ -2,6 +2,7 @@
 @import './base.css';
 @import './desktop.css';
 @import './windows.css';
+@import './tabs.css';
 @import './overlays.css';
 @import './apps.css';
 @import './settings.css';

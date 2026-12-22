@@ -2,6 +2,7 @@ import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { avatar, symbol } from '../art/icons.js';
 import { conversations } from '../data/demo.js';
+import { item } from '../shell/menu.js';
 import { renderWindow } from '../shell/windows.js';
 import { sidebarNav, toolGroup } from './ui.js';
 
@@ -34,8 +35,23 @@ const scrollDown = () => {
   if (body) body.scrollTop = body.scrollHeight;
 };
 
+const menus = () => ({
+  File: item('New Message', 'messages:compose', '', { keys: '⌘N', icon: 'compose' }),
+  afterView: {
+    Conversation: conversations
+      .map((chat, i) =>
+        item(chat.name, 'messages:open', chat.id, {
+          keys: `⌘${i + 1}`,
+          checked: chat.id === selected,
+        }),
+      )
+      .join(''),
+  },
+});
+
 export const messages = {
   render,
+  menus,
   init: () =>
     registerActions({
       'messages:open': (id) => {

@@ -46,10 +46,4 @@ export function initShowDesktop() {
     },
     true,
   );
-  document.addEventListener('keydown', (event) => {
-    if (event.key === 'F11' && !event.ctrlKey) {
-      event.preventDefault();
-      toggleDesktop();
-    }
-  });
 }

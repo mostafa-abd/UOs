@@ -245,3 +245,25 @@
   margin-bottom: 6px;
   border-radius: 10px;
 }
+
+.keycaps {
+  display: inline-flex;
+  gap: 3px;
+}
+.keycaps + .keycaps {
+  margin-left: 12px;
+}
+.keycaps kbd {
+  display: grid;
+  place-items: center;
+  min-width: 21px;
+  height: 21px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--raised);
+  box-shadow:
+    0 0 0 0.5px #0002,
+    0 1px 1px #0003;
+  color: var(--text);
+  font: 12px var(--font);
+}

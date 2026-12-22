@@ -109,6 +109,15 @@ export class SpringValue {
     this.#frame = requestAnimationFrame(tick);
   }
 
+  /** Holds still at `value`, while something else moves it. */
+  pause(value) {
+    cancelAnimationFrame(this.#frame);
+    clearTimeout(this.#limit);
+    this.#frame = 0;
+    this.jump(value);
+    this.onChange(value);
+  }
+
   stop(value) {
     cancelAnimationFrame(this.#frame);
     this.#frame = 0;

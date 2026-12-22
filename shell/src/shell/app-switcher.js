@@ -1,10 +1,12 @@
+import { runAction } from '../core/actions.js';
 import { $, $$ } from '../core/dom.js';
+import { modifiersOf } from '../core/keys.js';
 import { appName, iconFor } from '../data/apps.js';
 import { closeWindow, openWindow, windows } from './windows.js';
 
 /**
- * Hold Ctrl and press Tab, or hold Alt or Ctrl and press `, to step through open apps.
- * Release to switch. A quick press switches at once, without showing the row.
+ * Hold ⌘ and press Tab, or `, to step through open apps, and release to switch. A quick press
+ * switches at once, without showing the row. While it shows, Q quits an app and H hides it.
  */
 const DELAY = 110;
 let order = [];
@@ -13,7 +15,7 @@ let open = false;
 let timer;
 
 function render() {
-  const size = Math.min(128, (innerWidth - 120) / order.length);
+  const size = Math.min(136, (innerWidth - 100) / order.length);
   const panel = $('#switcher');
   panel.style.setProperty('--size', `${size}px`);
   panel.innerHTML = `<i class="spot"></i>${order.map((id) => `<div data-app="${id}">${iconFor(id)}</div>`).join('')}<b></b>`;
@@ -27,7 +29,7 @@ function select(next) {
   $('.spot', panel).style.translate = `${index * 100}%`;
   const name = $('b', panel);
   name.textContent = appName(order[index]);
-  name.style.left = `calc(18px + var(--size) * ${index + 0.5})`;
+  name.style.left = `calc(20px + var(--size) * ${index + 0.5})`;
 }
 
 function show() {
@@ -62,9 +64,9 @@ function start() {
 }
 
 function onKey(event) {
+  const { command, control } = modifiersOf(event);
   const steps =
-    (event.code === 'Tab' && event.ctrlKey) ||
-    (event.code === 'Backquote' && (event.altKey || event.ctrlKey));
+    (event.code === 'Tab' && command) || (event.code === 'Backquote' && (command || control));
   if (steps && (open || windows.size)) {
     if (!open) start();
     select(index + (event.shiftKey ? -1 : 1));
@@ -80,7 +82,8 @@ function onKey(event) {
       index = Math.min(index, order.length - 1);
       render();
     }
-  } else return;
+  } else if (event.code === 'KeyH') runAction('window:hide', order[index]);
+  else return;
   event.preventDefault();
   event.stopPropagation();
 }
@@ -90,7 +93,7 @@ export function initAppSwitcher() {
   const indexOf = (event) => $$('[data-app]', panel).indexOf(event.target.closest('[data-app]'));
   document.addEventListener('keydown', onKey, true);
   document.addEventListener('keyup', (event) => {
-    if (open && ['Alt', 'Control'].includes(event.key)) pick();
+    if (open && ['Alt', 'Meta', 'Control'].includes(event.key)) pick();
   });
   panel.addEventListener('pointermove', (event) => {
     const at = indexOf(event);

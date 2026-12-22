@@ -1,101 +1,45 @@
 import { registerActions, runAction } from '../core/actions.js';
-import { $, $$, isSmallScreen } from '../core/dom.js';
+import { $, $$, isSmallScreen, on } from '../core/dom.js';
 import { isDark, prefs, resetPrefs, setPref } from '../core/prefs.js';
 import { appName, iconFor } from '../data/apps.js';
-import { item, line } from './menu.js';
+import { forgetRecent, menusOf } from './menus.js';
 import { togglePopover } from './overlays.js';
-import { currentSpace, isDesktop, spaceIndex, spaces } from './spaces.js';
-import { getActive, windows } from './windows.js';
-
-const typing = () => Boolean(document.activeElement?.matches('input, textarea, [contenteditable]'));
-
-const menus = {
-  system: () =>
-    item('About This Computer', 'window:open', 'about') +
-    line +
-    item('System Settings…', 'window:open', 'settings') +
-    item('Store', 'window:open', 'store') +
-    line +
-    item('Restart…', 'power:ask-restart') +
-    item('Shut Down…', 'power:ask-off') +
-    line +
-    item('Lock Screen', 'lock'),
-  app: (id) =>
-    id
-      ? item(`About ${appName(id)}`, 'window:open', 'about') +
-        line +
-        item(`Hide ${appName(id)}`, 'window:minimize', id) +
-        line +
-        item(`Quit ${appName(id)}`, 'window:close', id)
-      : item('Settings…', 'window:open', 'settings') +
-        line +
-        item('Change Wallpaper…', 'settings:open', 'wallpaper'),
-  file: (id) =>
-    item('New Files Window', 'window:open', 'files') +
-    item('New Folder', 'files:new', '', { icon: 'plus' }) +
-    item('New Note', 'notes:new', '', { icon: 'compose' }) +
-    line +
-    item('Close Window', 'window:close', id ?? '', { disabled: !id }),
-  edit: () => {
-    const disabled = !typing();
-    const edit = (label, command, keys) => item(label, 'edit', command, { keys, disabled });
-    return (
-      edit('Undo', 'undo', 'Ctrl Z') +
-      edit('Redo', 'redo', 'Ctrl Y') +
-      line +
-      edit('Cut', 'cut', 'Ctrl X') +
-      edit('Copy', 'copy', 'Ctrl C') +
-      edit('Select All', 'selectAll', 'Ctrl A')
-    );
-  },
-  view: () =>
-    item('as Icons', 'files:view', 'icons', { checked: prefs.filesView === 'icons' }) +
-    item('as List', 'files:view', 'list', { checked: prefs.filesView === 'list' }) +
-    item('as Columns', 'files:view', 'columns', { checked: prefs.filesView === 'columns' }) +
-    item('as Gallery', 'files:view', 'gallery', { checked: prefs.filesView === 'gallery' }) +
-    line +
-    item('Stage Manager', 'pref:toggle', 'stageManager', { checked: prefs.stageManager }) +
-    item('Dark Appearance', 'theme:toggle', '', { checked: isDark() }),
-  go: () =>
-    [
-      ['home', 'Home'],
-      ['desktop', 'Desktop'],
-      ['documents', 'Documents'],
-      ['downloads', 'Downloads'],
-      ['pictures', 'Pictures'],
-    ]
-      .map(([id, name]) => item(name, 'files:go', id, { icon: id }))
-      .join('') +
-    line +
-    item('Terminal', 'window:open', 'terminal'),
-  window: (id) =>
-    item('Minimize', 'window:minimize', id ?? '', { disabled: !id }) +
-    item('Full Screen', 'window:zoom', id ?? '', { disabled: !id }) +
-    line +
-    item('Mission Control', 'mission-control', '', { keys: 'F3' }) +
-    item('Show Desktop', 'desktop:show', '', { keys: 'F11' }) +
-    item('Previous Space', 'space:step', '-1', {
-      keys: 'Ctrl ←',
-      disabled: spaceIndex(currentSpace()) === 0,
-    }) +
-    item('Next Space', 'space:step', '1', {
-      keys: 'Ctrl →',
-      disabled: spaceIndex(currentSpace()) === spaces.length - 1,
-    }) +
-    (windows.size ? line : '') +
-    [...windows.keys()]
-      .map((key) => item(appName(key), 'window:open', key, { checked: key === id }))
-      .join(''),
-  help: () =>
-    item('Search', 'search', '', { keys: 'Ctrl K' }) +
-    item('Try Installing a Windows App', 'files:go', 'downloads'),
-};
+import { currentSpace, isDesktop } from './spaces.js';
+import { initSubmenu, leaveSubmenu, openSubmenu, submenuIsOpen } from './submenu.js';
+import { getActive } from './windows.js';
 
 function openMenu(name, button) {
   if (!togglePopover('#menu', button)) return;
   const menu = $('#menu');
-  menu.innerHTML = menus[name](getActive());
+  menu.innerHTML = menusOf(getActive())[name];
   menu.style.left = `${Math.max(6, Math.min(button.getBoundingClientRect().left, innerWidth - menu.offsetWidth - 6))}px`;
+}
+
+/** The titles right of the app's name. Each app has its own. */
+function drawTitles() {
+  const names = Object.keys(menusOf(getActive())).slice(2);
+  const place = $('#app-menus');
+  if (place.dataset.names === names.join()) return;
+  place.dataset.names = names.join();
+  place.innerHTML = names
+    .map((name) => `<button ${on('menu', name)} aria-haspopup="menu">${name}</button>`)
+    .join('');
+}
+
+/** A shortcut lights the title of the menu it belongs to for a moment. */
+export function flashTitle(name) {
+  const title = $(`#menu-bar [data-action="menu"][data-value="${name}"]`);
+  title?.animate([{ background: '#ffffff3d' }, { background: '#ffffff3d' }], 130);
+}
+
+function edit(command) {
+  if (command !== 'paste') return document.execCommand(command);
+  // The app around the shell can paste by itself. A browser asks for permission first.
+  if (globalThis.host?.paste) return globalThis.host.paste();
+  navigator.clipboard
+    ?.readText()
+    .then((text) => document.execCommand('insertText', false, text))
+    .catch(() => {});
 }
 
 export function updateClock() {
@@ -108,7 +52,8 @@ export function updateClock() {
 }
 
 export function renderMenuBar() {
-  $('#app-menu').textContent = getActive() ? appName(getActive()) : 'Files';
+  $('#app-menu').textContent = appName(getActive() ?? 'files');
+  drawTitles();
   $('#menu-wifi').hidden = !prefs.menuWifi;
   $('#menu-battery').hidden = !prefs.menuBattery;
   $('#menu-focus').hidden = !prefs.focus;
@@ -133,7 +78,7 @@ export function showActivity(id, progress) {
 export function initMenuBar() {
   const bar = $('#menu-bar');
   // Keep the text field focused, so the Edit menu can act on it.
-  for (const element of [bar, $('#menu')])
+  for (const element of [bar, $('#menu'), $('#submenu')])
     element.addEventListener('mousedown', (e) => e.preventDefault());
   bar.addEventListener('pointerover', (event) => {
     const button = event.target.closest('[data-action="menu"]');
@@ -150,18 +95,18 @@ export function initMenuBar() {
   });
   document.addEventListener('keydown', (event) => {
     const side = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    if (side && event.ctrlKey && !typing()) {
-      event.preventDefault();
-      return runAction('space:step', side);
-    }
-    if ($('#menu').hidden) return;
-    const buttons = $$('#menu button:enabled');
+    if ($('#menu').hidden || event.ctrlKey || event.altKey || event.metaKey) return;
+    const inside = submenuIsOpen() && document.activeElement?.closest('#submenu');
+    const buttons = $$(`${inside ? '#submenu' : '#menu'} > button:enabled`);
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (step) {
       event.preventDefault();
       const index = buttons.indexOf(document.activeElement);
       buttons.at((index + step + (index < 0 && step < 0 ? 1 : 0)) % buttons.length)?.focus();
     }
+    if (side < 0 && inside) return leaveSubmenu();
+    if (side > 0 && document.activeElement?.matches('[data-sub]'))
+      return openSubmenu(document.activeElement, { focus: true });
     if (side) {
       const all = $$('#menu-bar [data-action="menu"]').filter((b) => b.offsetParent);
       const now = all.findIndex((b) => b.getAttribute('aria-expanded') === 'true');
@@ -169,10 +114,13 @@ export function initMenuBar() {
       runAction('menu', target.dataset.value, target);
     }
   });
+  initSubmenu();
   registerActions({
     menu: openMenu,
     restart: resetPrefs,
-    edit: (command) => document.execCommand(command),
+    edit,
+    'menu:none': () => {},
+    'menu:forget': forgetRecent,
     'theme:toggle': () => setPref('theme', isDark() ? 'light' : 'dark'),
   });
 }

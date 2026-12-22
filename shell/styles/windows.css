@@ -21,12 +21,18 @@
     0 0 0 0.5px light-dark(#0000002e, #00000090),
     0 10px 30px #00000038;
 }
+.window.aside {
+  opacity: 0;
+  pointer-events: none;
+}
 .old-look {
   position: absolute;
   pointer-events: none;
 }
 .posing .window:not(.carried) {
-  transition: transform var(--time-overview) var(--spring-overview);
+  transition:
+    transform var(--time-overview) var(--spring-overview),
+    opacity 0.2s;
 }
 .window.full {
   border-radius: 0;
@@ -407,8 +413,12 @@
     transform var(--time-overview) var(--spring-overview),
     visibility 0s var(--time-overview);
 }
+/* Only the wallpaper lies behind it, so the still picture of it is enough. */
 #spaces-bar.glass.thick {
-  background: #46403b80;
+  background:
+    linear-gradient(#46403b80, #46403b80),
+    var(--frost) 0 0 / 100vw 100vh;
+  backdrop-filter: none;
   box-shadow: 0 0.5px 0 #ffffff30;
 }
 .reduce-glass #spaces-bar.glass.thick {

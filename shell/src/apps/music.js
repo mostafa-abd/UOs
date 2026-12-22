@@ -2,6 +2,7 @@ import { registerActions } from '../core/actions.js';
 import { on } from '../core/dom.js';
 import { symbol } from '../art/icons.js';
 import { albums } from '../data/demo.js';
+import { item } from '../shell/menu.js';
 import { renderWindow } from '../shell/windows.js';
 import { demoNote, navGroup, sidebarNav } from './ui.js';
 
@@ -58,8 +59,20 @@ function step(direction) {
   change({ album: albums.at((index + Number(direction)) % albums.length), playing: true });
 }
 
+const menus = () => ({
+  afterView: {
+    Controls:
+      item(state.playing ? 'Pause' : 'Play', 'music:toggle', '', {
+        icon: state.playing ? 'pause' : 'play',
+      }) +
+      item('Next', 'music:step', '1', { keys: '⌘→' }) +
+      item('Previous', 'music:step', '-1', { keys: '⌘←' }),
+  },
+});
+
 export const music = {
   render,
+  menus,
   init: () =>
     registerActions({
       'music:home': () => {},

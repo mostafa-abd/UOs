@@ -42,22 +42,7 @@
       <button id="app-menu" class="strong" data-action="menu" data-value="app" aria-haspopup="menu">
         Files
       </button>
-      <button class="wide-only" data-action="menu" data-value="file" aria-haspopup="menu">
-        File
-      </button>
-      <button class="wide-only" data-action="menu" data-value="edit" aria-haspopup="menu">
-        Edit
-      </button>
-      <button class="wide-only" data-action="menu" data-value="view" aria-haspopup="menu">
-        View
-      </button>
-      <button class="wide-only" data-action="menu" data-value="go" aria-haspopup="menu">Go</button>
-      <button class="wide-only" data-action="menu" data-value="window" aria-haspopup="menu">
-        Window
-      </button>
-      <button class="wide-only" data-action="menu" data-value="help" aria-haspopup="menu">
-        Help
-      </button>
+      <div id="app-menus" class="wide-only"></div>
       <span class="grow"></span>
       <button id="activity" data-action="store:find" hidden></button>
       <button
@@ -150,6 +135,7 @@
     <div id="tile-menu" class="popover menu glass thick" hidden></div>
     <div id="dock-menu" class="popover menu glass thick" role="menu" hidden></div>
     <div id="context-menu" class="popover menu glass thick" role="menu" hidden></div>
+    <div id="submenu" class="popover menu glass thick" role="menu" hidden></div>
     <div id="stack" class="popover" role="menu" hidden></div>
     <section
       id="control-center"

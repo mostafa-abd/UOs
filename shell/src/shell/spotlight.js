@@ -134,7 +134,7 @@ function renderResults() {
 
 export function initSpotlight() {
   registerActions({
-    search: openSearch,
+    search: () => (mode === 'search' && layerIsOpen() ? closeLayer() : openSearch()),
     launcher: openLauncher,
     launch: (id) => (closeLayer(), runAction('dock:open', id)),
     'launcher:category': (id) => ((category = id), renderLauncher()),
@@ -146,11 +146,6 @@ export function initSpotlight() {
     else renderResults();
   });
   document.addEventListener('keydown', (event) => {
-    if (event.ctrlKey && (event.code === 'Space' || event.code === 'KeyK')) {
-      event.preventDefault();
-      if (mode === 'search' && layerIsOpen()) closeLayer();
-      else openSearch();
-    }
     if (event.target.id !== 'spotlight-input') return;
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (step && mode === 'search') {

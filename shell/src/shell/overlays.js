@@ -3,7 +3,7 @@ import { $, $$ } from '../core/dom.js';
 import { reducedMotion } from '../core/prefs.js';
 
 /** Panels that close when something else is used. Only one is open at a time. */
-const menus = ['#menu', '#dock-menu', '#context-menu'];
+const menus = ['#menu', '#dock-menu', '#context-menu', '#submenu'];
 const popovers = [...menus, '#control-center', '#notification-center', '#stack'];
 
 /** `picked` keeps a menu on screen long enough for the chosen row to blink. */

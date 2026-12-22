@@ -4,12 +4,16 @@ import { copyOf } from '../core/snapshot.js';
 import { symbol } from '../art/icons.js';
 import { appName } from '../data/apps.js';
 import { closeLayer, closePopovers } from './overlays.js';
+import { holdGlass } from './transitions.js';
 import { returnWindows } from './show-desktop.js';
 import { addSpace, currentSpace, isDesktop, MAX_SPACES, spaceName, spaces } from './spaces.js';
 import {
   deleteSpace,
   finishSpaceSlide,
   focusWindow,
+  getActive,
+  isOut,
+  onWindowsChange,
   poses,
   repose,
   switchSpace,
@@ -19,6 +23,9 @@ import {
 
 const THUMB = 148;
 let open = false;
+/** The app whose windows are shown on their own, or null for all of them. */
+let only = null;
+let shownSpace = 1;
 /** Transform of every window on screen, by app id. */
 let layout = new Map();
 
@@ -75,7 +82,7 @@ function renderBar(added) {
     const stage = document.createElement('div');
     stage.style.cssText = `width:${innerWidth}px;height:${innerHeight}px;scale:${THUMB / innerWidth}`;
     for (const win of windows.values()) {
-      if (win.minimized || win.space !== Number(button.dataset.space)) continue;
+      if (isOut(win) || win.space !== Number(button.dataset.space)) continue;
       const { left, top, width, height: tall, zIndex } = win.element.style;
       const copy = copyOf(win.element);
       copy.hidden = false;
@@ -90,7 +97,10 @@ function renderBar(added) {
 /* ---------- Open and close ---------- */
 
 function arrange() {
-  const shown = visibleWindows().sort((a, b) => a[1].element.offsetLeft - b[1].element.offsetLeft);
+  shownSpace = currentSpace();
+  const shown = visibleWindows()
+    .filter(([id]) => !only || id === only)
+    .sort((a, b) => a[1].element.offsetLeft - b[1].element.offsetLeft);
   const boxes = shown.map(([, { element }]) => ({
     x: element.offsetLeft,
     y: element.offsetTop,
@@ -109,6 +119,12 @@ function arrange() {
     }),
   );
   $('#overview-labels').innerHTML = shown.length ? '' : '<p>No open windows</p>';
+  windows.forEach((win, id) => win.element.classList.toggle('aside', Boolean(only) && id !== only));
+}
+
+/** Every window moves at once here, so the glass of the dock rests until they arrive. */
+function restGlass() {
+  setTimeout(holdGlass(), 420);
 }
 
 poses.push((id) => (open && layout.get(id)) || null);
@@ -116,22 +132,27 @@ poses.push((id) => (open && layout.get(id)) || null);
 export function closeOverview(pick) {
   if (!open) return;
   open = false;
+  only = null;
+  windows.forEach((win) => win.element.classList.remove('aside'));
   layout.clear();
+  restGlass();
   document.body.classList.remove('overview');
   $('#overview-labels').innerHTML = '';
   if (pick) focusWindow(pick);
   repose();
 }
 
-function openOverview() {
+function openOverview(app) {
   if (open) return closeOverview();
   if (isSmallScreen()) return;
+  only = windows.has(app) ? app : null;
   closePopovers();
   closeLayer();
   finishSpaceSlide();
   returnWindows();
   open = true;
   document.body.classList.add('overview');
+  restGlass();
   renderBar();
   arrange();
   repose();
@@ -211,7 +232,8 @@ function startDrag(event) {
 
 export function initMissionControl() {
   registerActions({
-    'mission-control': openOverview,
+    'mission-control': () => openOverview(),
+    'mission-control:app': () => openOverview(getActive()),
     'space:go': (id) => {
       closeOverview();
       switchSpace(Number(id));
@@ -221,6 +243,12 @@ export function initMissionControl() {
       deleteSpace(Number(id));
       refresh();
     },
+  });
+  // Moving to another desktop keeps the view open and shows the windows of that one.
+  onWindowsChange(() => {
+    if (!open || shownSpace === currentSpace()) return;
+    finishSpaceSlide();
+    refresh();
   });
   document.addEventListener('pointerdown', startDrag, true);
   document.addEventListener('pointerover', showLabel);
@@ -235,10 +263,7 @@ export function initMissionControl() {
     true,
   );
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'F3' || (event.ctrlKey && event.key === 'ArrowUp')) {
-      event.preventDefault();
-      openOverview();
-    } else if (event.key === 'Escape') closeOverview();
+    if (event.key === 'Escape') closeOverview();
   });
   addEventListener('resize', () => closeOverview());
 }

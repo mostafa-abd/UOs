@@ -461,23 +461,98 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  height: 34px;
+  height: 36px;
   margin: 0 auto;
-  border-radius: 17px;
+  border-radius: 18px;
   background: var(--control);
   color: var(--text-soft);
 }
 .address .symbol {
   width: 14px;
 }
+.address input {
+  width: 100%;
+  min-width: 0;
+  color: var(--text);
+  text-align: center;
+}
+.address:focus-within {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.address:focus-within input {
+  text-align: start;
+}
+.address .symbol {
+  flex: none;
+  margin-left: 11px;
+}
+.address input {
+  padding-right: 25px;
+}
+.browser .body:has(> .start-page) {
+  background: light-dark(#ececee, #161618);
+}
 .start-page {
-  max-width: 640px;
+  max-width: 700px;
   margin: 0 auto;
-  padding: 36px 24px;
+  padding: 44px 24px 24px;
 }
 .start-page h2 {
   margin: 0 0 14px;
-  font-size: 17px;
+  font-size: 19px;
+}
+.web-page {
+  padding-bottom: 40px;
+}
+.web-page > :not(header) {
+  max-width: 620px;
+  margin: 0 auto;
+  padding: 0 28px;
+}
+.web-page header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  height: 62px;
+  padding: 0 28px;
+  background: color-mix(in srgb, var(--color), black 34%);
+  color: #fff;
+  font-size: 19px;
+}
+.web-page nav {
+  display: flex;
+  gap: 18px;
+}
+.web-page nav button {
+  font-size: 13px;
+  font-weight: 500;
+}
+.web-page nav button:hover {
+  text-decoration: underline;
+}
+.web-page h1 {
+  margin: 44px auto 12px;
+  color: light-dark(color-mix(in srgb, var(--color), black 34%), var(--text));
+  font: 700 32px/1.2 var(--font-display);
+}
+.web-page > p {
+  margin-bottom: 14px;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.web-page > .demo-note {
+  margin-top: 26px;
+  font-size: 12px;
+}
+.web-missing {
+  padding: 22vh 24px 0;
+  color: var(--text-soft);
+  text-align: center;
+}
+.web-missing h1 {
+  margin-bottom: 8px;
+  font: 600 22px var(--font-display);
 }
 .favorites {
   display: grid;
@@ -1214,7 +1289,9 @@
 
 /* Terminal */
 .terminal .body {
-  padding: 2px 12px 12px;
+  padding: 6px 8px 12px;
+  background: #242936;
+  color: #f1f2f5;
   font: 12px/1.5 var(--mono);
 }
 .terminal .title b {

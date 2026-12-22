@@ -1,12 +1,16 @@
+import { registerActions } from '../core/actions.js';
 import { $, esc } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
 import { appName } from '../data/apps.js';
 import { modes } from '../data/catalog.js';
 import { folders } from '../data/folders.js';
+import { item } from '../shell/menu.js';
+import { useTabs } from '../shell/tabs.js';
 import { renderWindow } from '../shell/windows.js';
 
 const PROMPT = 'demo@universal ~ %';
-let lines = ['Demo terminal. Type help to see the commands.'];
+const fresh = () => ({ lines: ['Demo terminal. Type help to see the commands.'], last: '' });
+const state = fresh();
 
 const commands = {
   help: () => `Commands: ${Object.keys(commands).join('  ')}`,
@@ -15,23 +19,47 @@ const commands = {
   mode: () => modes[prefs.mode].name,
   memory: () => `Demo computer: ${prefs.memory} GB`,
   date: () => new Date().toString(),
-  clear: () => ((lines = []), null),
+  clear: () => ((state.lines = []), null),
 };
 
+const focusInput = () => $('[data-window="terminal"] #terminal-input')?.focus();
+
 export const terminal = {
+  init() {
+    useTabs('terminal', {
+      state,
+      fresh,
+      title: ({ last }) => `demo — ${last || 'shell'}`,
+      ready: focusInput,
+    });
+    registerActions({
+      'terminal:clear': () => {
+        state.lines = [];
+        renderWindow('terminal');
+        focusInput();
+      },
+    });
+  },
+  menus: () => ({
+    fileName: 'Shell',
+    File:
+      item('New Tab', 'tabs:new', 'terminal', { keys: '⌘T' }) +
+      item('Clear', 'terminal:clear', '', { keys: '⌘K' }),
+  }),
   render: () => ({
     className: 'terminal',
     title: 'demo — shell — 80×24',
-    body: `<pre>${lines.map(esc).join('\n')}</pre><form data-form="terminal"><label for="terminal-input">${PROMPT}</label><input id="terminal-input" aria-label="Command" autocomplete="off" autocapitalize="off" spellcheck="false"></form>`,
+    body: `<pre>${state.lines.map(esc).join('\n')}</pre><form data-form="terminal"><label for="terminal-input">${PROMPT}</label><input id="terminal-input" aria-label="Command" autocomplete="off" autocapitalize="off" spellcheck="false"></form>`,
   }),
   submit(form) {
     const command = $('input', form).value.trim();
-    lines.push(`${PROMPT} ${command}`);
+    state.lines.push(`${PROMPT} ${command}`);
+    if (command) state.last = command.split(' ')[0];
     if (command) {
       const output = Object.hasOwn(commands, command)
         ? commands[command]()
         : `${command}: command not found`;
-      if (output) lines.push(output);
+      if (output) state.lines.push(output);
     }
     renderWindow('terminal');
     const input = $('#terminal-input');

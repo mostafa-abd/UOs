@@ -1,32 +1,48 @@
 # Roadmap
 
-Order matters more than dates here.
+Order matters more than dates here. [Goals](goals.md) says what each part has to reach and how it is checked.
 
 ## 1. Interface prototype (now)
 
 - [x] Desktop, windows, dock, search, settings and built-in apps
 - [x] A mode without glass for old computers
 - [x] Design approved as version 0.1.0, to be improved over time
+- [x] Start-up screen
+- [x] More control over colors, shades and transparency
 - [ ] Right-to-left layout and Arabic
 
 ## 2. First bootable image
 
 - [ ] Minimal Debian 13 image with labwc
-- [ ] Measure memory, boot time and disk use on a 2 GB computer
+- [ ] The prototype on top of it for now, to see the whole start
+- [ ] Measure start time, memory and disk use on a 2 GB computer
 - [ ] Publish the results and the way they were measured
 
 ## 3. Native shell
 
 - [ ] Menu bar, dock and settings in Rust and GTK 4
+- [ ] Real windows in Mission Control, Stage Manager and the dock
+
+## 4. Store and compatibility
+
 - [ ] Store with Linux apps
 - [ ] Windows apps through Wine, each in a private space
-
-## 4. First public release
-
-- [ ] Installer, updates with rollback, disk encryption
+- [ ] Android apps through Waydroid
 - [ ] Tested app ratings instead of samples
+- [ ] Choose and include an office suite
+
+## 5. Moving in
+
+- [x] A scanner that shows what can move from Windows
+- [ ] Installer that leaves the old system in place until the user decides
+- [ ] Bring files, settings and a list of apps from Windows
+- [ ] Disk encryption, signed updates and rollback
+
+## 6. First public release
+
+- [ ] The general edition, tested on old and new computers
+- [ ] License for users, reviewed by a lawyer
 
 ## Later
 
-- [ ] Android apps through Waydroid
-- [ ] Modes for developers, gamers and creative work
+- [ ] Editions for developers, streamers and gamers

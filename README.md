@@ -15,6 +15,8 @@ A light, secure desktop operating system for old and new computers, with one Sto
 - **Honest.** The Store says how an app will run on your computer before you install it.
 - **Secure by default.** Confined apps, a private space for each Windows app, and updates that can roll back.
 
+[Goals](docs/goals.md) has the targets, how each one is checked, and the limits.
+
 ## Try the prototype
 
 You need [Node.js](https://nodejs.org) 20 or newer.
@@ -67,18 +69,20 @@ App installs, Wi-Fi, battery, weather, mail, messages, music and the web browser
 
 ## Project layout
 
-| Path              | Contents                                                                                   |
-| ----------------- | ------------------------------------------------------------------------------------------ |
-| `shell/src/core`  | DOM helpers, actions, preferences, and logic without a DOM                                 |
-| `shell/src/shell` | Windows, dock, menu bar, search, Control Center and overlays                               |
-| `shell/src/apps`  | One file for each built-in app                                                             |
-| `shell/src/art`   | Icons, symbols and wallpapers, all drawn in code                                           |
-| `shell/src/data`  | App catalog, settings list and sample content                                              |
-| `shell/styles`    | Design tokens and styles                                                                   |
-| `desktop`         | The app that shows the shell in full screen                                                |
-| `scripts`         | Development server and single-file build                                                   |
-| `tests`           | Unit tests                                                                                 |
-| `docs`            | [Architecture](docs/architecture.md), [design](docs/design.md), [roadmap](docs/roadmap.md) |
+| Path              | Contents                                                                                                                                                     |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `shell/src/core`  | DOM helpers, actions, preferences, and logic without a DOM                                                                                                   |
+| `shell/src/shell` | Windows, dock, menu bar, search, Control Center and overlays                                                                                                 |
+| `shell/src/apps`  | One file for each built-in app                                                                                                                               |
+| `shell/src/art`   | Icons, symbols and wallpapers, all drawn in code                                                                                                             |
+| `shell/src/data`  | App catalog, settings list and sample content                                                                                                                |
+| `shell/styles`    | Design tokens and styles                                                                                                                                     |
+| `desktop`         | The app that shows the shell in full screen                                                                                                                  |
+| `image`           | Files for the first bootable image, with its start-up screen                                                                                                 |
+| `migration`       | A scanner that shows what can move from Windows                                                                                                              |
+| `scripts`         | Development server, single-file build and the start-up screen                                                                                                |
+| `tests`           | Unit tests                                                                                                                                                   |
+| `docs`            | [Goals](docs/goals.md), [architecture](docs/architecture.md), [design](docs/design.md), [roadmap](docs/roadmap.md), [moving from Windows](docs/migration.md) |
 
 ## Contributing
 

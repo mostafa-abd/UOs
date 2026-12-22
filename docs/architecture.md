@@ -2,24 +2,24 @@
 
 ## The operating system (planned)
 
-Nothing in this section is built yet. Memory use will be measured on real 2 GB computers before any number is published.
+Nothing in this section is built yet. The choices serve the [goals](goals.md), which also list what can be promised and what cannot.
 
-| Layer        | Choice                      | Why                                                  |
-| ------------ | --------------------------- | ---------------------------------------------------- |
-| Base         | Debian 13, minimal          | Stable, wide hardware support, long security updates |
-| Compositor   | labwc (Wayland)             | Small, and works without a graphics card             |
-| Shell        | Rust and GTK 4              | Memory safety and low overhead                       |
-| Windows apps | Wine and Proton             | Runs apps without a virtual machine                  |
-| Android apps | Waydroid                    | Runs Android in a container on the same kernel       |
-| Security     | AppArmor and per-app spaces | Limits what each app can reach                       |
-| Memory       | zram                        | Compressed swap for computers with little memory     |
-| Updates      | Snapshots with rollback     | A failed update does not break the computer          |
+| Layer        | Choice                      | Why                                                     |
+| ------------ | --------------------------- | ------------------------------------------------------- |
+| Base         | Debian 13, minimal          | Stable, wide hardware support, long security updates    |
+| Compositor   | labwc (Wayland)             | Small, and works without a graphics card                |
+| Shell        | Rust and GTK 4              | Memory safety and low overhead                          |
+| Windows apps | Wine and Proton             | Runs apps on the same kernel, without a virtual machine |
+| Android apps | Waydroid                    | Runs Android in a container on the same kernel          |
+| Security     | AppArmor and per-app spaces | Limits what each app can reach                          |
+| Memory       | zram                        | Compressed swap for computers with little memory        |
+| Updates      | Snapshots with rollback     | A failed update does not break the computer             |
 
 ### Limits we accept
 
-- No compatibility layer runs every app. The Store shows a rating for each one.
-- iOS apps are not supported, and macOS apps are out of scope for now.
-- Some games refuse to run because of their anti-cheat software.
+- No compatibility layer runs every app, so the Store shows a rating for each one. [Apps from other systems](goals.md#apps-from-other-systems) has the details.
+- Wine and the Android container run only while one of their apps is open. The first app therefore takes longer to start.
+- An app with a license that does not fit ours, such as an office suite, is shipped as a separate program and is never built into the system.
 
 ## The shell prototype
 

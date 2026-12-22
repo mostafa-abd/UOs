@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - A start-up screen that begins with a U and becomes "Universal OS".
 - Any theme color with its own shade, color in windows, sidebar transparency, and a button that puts the original look back.
+- A read-only scanner for Windows that shows what can move to Universal OS, and how.
+- The start-up screen as a Plymouth theme for the real system. It has not run on a real start yet.
 
 ## [0.1.0] - 2026-12-22
 

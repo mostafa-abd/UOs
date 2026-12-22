@@ -1166,8 +1166,9 @@
   color: #fff;
 }
 .calculator .pane {
-  background: #2a2a2ce6;
-  backdrop-filter: blur(40px) saturate(1.6);
+  background:
+    linear-gradient(#2a2a2ce6 0 0),
+    var(--frost) 0 0 / var(--frost-size, 100vw 100vh);
 }
 .calculator .body {
   display: flex;

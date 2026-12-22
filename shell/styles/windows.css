@@ -46,7 +46,9 @@
   background: var(--surface);
 }
 .pane {
+  position: relative;
   flex: 1;
+  overflow: hidden;
 }
 .middle {
   flex: none;
@@ -59,13 +61,12 @@
   flex-direction: column;
   width: var(--sidebar);
   border-right: 0.5px solid var(--line);
-  background: light-dark(#f3f3f5c7, #28282bbd);
-  backdrop-filter: blur(40px) saturate(1.9);
+  background:
+    linear-gradient(light-dark(#f3f3f5c7, #28282bbd) 0 0),
+    var(--frost) 0 0 / var(--frost-size, 100vw 100vh);
 }
-.window:is(.inactive, .moving, .gliding) .sidebar,
-.posing .window .sidebar {
+.window.inactive .sidebar {
   background: var(--surface-inactive);
-  backdrop-filter: none;
 }
 .window.inactive :is(.bar, .sidebar nav) {
   color: var(--text-faint);
@@ -189,6 +190,41 @@
 .text-button:active {
   filter: brightness(0.85);
 }
+.segmented,
+.tool-group {
+  position: relative;
+}
+.has-thumb button {
+  z-index: 1;
+  background: none !important;
+  box-shadow: none !important;
+}
+.thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  border-radius: 15px;
+  background: var(--raised);
+  box-shadow:
+    0 1px 4px #0002,
+    inset 0 0 0 0.5px #ffffff30;
+}
+.tool-group .thumb {
+  top: 3px;
+  bottom: 3px;
+  background: var(--control-strong);
+  box-shadow: none;
+}
+/* Parts of a window that are drawn on their own. */
+.part {
+  display: contents;
+}
+.old-page {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+}
 .segmented {
   display: flex;
   flex: none;
@@ -200,6 +236,9 @@
   height: 26px;
   padding: 0 13px;
   border-radius: 13px;
+}
+.segmented button {
+  position: relative;
 }
 .segmented [aria-pressed='true'] {
   background: var(--raised);

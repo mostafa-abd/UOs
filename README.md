@@ -41,16 +41,16 @@ npm run app
 
 ### Keyboard shortcuts
 
-| Keys                            | Action                   |
-| ------------------------------- | ------------------------ |
-| `Ctrl` `K` or `Ctrl` `Space`    | Search                   |
-| `F3` or `Ctrl` `↑`              | Mission Control          |
-| `Alt` `` ` `` or `Ctrl` `` ` `` | Switch between open apps |
-| `Ctrl` `←` or `Ctrl` `→`        | Move between desktops    |
-| `F11`                           | Show the desktop         |
-| `Space` on a file               | Quick Look               |
-| `Enter` on a file               | Rename                   |
-| `Esc`                           | Close the open panel     |
+| Keys                          | Action                   |
+| ----------------------------- | ------------------------ |
+| `Ctrl` `K` or `Ctrl` `Space`  | Search                   |
+| `F3` or `Ctrl` `↑`            | Mission Control          |
+| `Ctrl` `Tab` or `Alt` `` ` `` | Switch between open apps |
+| `Ctrl` `←` or `Ctrl` `→`      | Move between desktops    |
+| `F11`                         | Show the desktop         |
+| `Space` on a file             | Quick Look               |
+| `Enter` on a file             | Rename                   |
+| `Esc`                         | Close the open panel     |
 
 Drag a window to a screen edge to tile it, or rest the pointer on its green button.
 

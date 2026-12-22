@@ -8,6 +8,7 @@ import { onFilesChange } from './apps/files.js';
 import { onMusicChange } from './apps/music.js';
 import { initAppSwitcher } from './shell/app-switcher.js';
 import { applyAppearance, applyLiveSettings, watchSystemTheme } from './shell/appearance.js';
+import { prepareThumbnails } from './art/wallpapers.js';
 import { initContextMenus } from './shell/context-menu.js';
 import { initControlCenter, renderControlCenter } from './shell/control-center.js';
 import { initDesktop, renderDesktop, renderDesktopIcons } from './shell/desktop.js';
@@ -125,6 +126,7 @@ setInterval(() => {
 
 refresh();
 updateClock();
+(globalThis.requestIdleCallback ?? setTimeout)(prepareThumbnails, { timeout: 4000 });
 document.body.classList.add('ready');
 if (innerWidth > 640) openWindow('settings');
 initPower(lock);

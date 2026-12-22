@@ -81,8 +81,6 @@ export async function snapshot(element, background = '') {
   const ratio = Math.min(devicePixelRatio, 2);
   const css = await loadSheet();
   const copy = copyOf(element);
-  // Nothing lies behind the picture, so a see-through sidebar needs its solid color.
-  copy.classList.add('moving');
   copy.style.cssText = 'left:0;top:0;width:100%;height:100%;box-shadow:none';
   const body = document.createElement('body');
   body.className = document.body.className;
@@ -95,7 +93,11 @@ export async function snapshot(element, background = '') {
       ? 'dark'
       : 'light'
     : getComputedStyle(root).colorScheme;
-  const style = `${root.style.cssText};color-scheme:${scheme}`.replaceAll('"', "'");
+  const style =
+    `${root.style.cssText};--frost-size:${innerWidth}px ${innerHeight}px;color-scheme:${scheme}`.replaceAll(
+      '"',
+      "'",
+    );
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width * ratio}" height="${height * ratio}" viewBox="0 0 ${width} ${height}" style="${style}"><style><![CDATA[${css}]]></style><foreignObject width="${width}" height="${height}">${markup}</foreignObject></svg>`;
   const image = new Image();
   image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;

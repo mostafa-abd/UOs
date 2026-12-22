@@ -1,37 +1,103 @@
-import { $ } from '../core/dom.js';
+import { $, $$ } from '../core/dom.js';
 import { appName, iconFor } from '../data/apps.js';
-import { openWindow, windows } from './windows.js';
+import { closeWindow, openWindow, windows } from './windows.js';
 
-/** Hold Alt or Ctrl and press ` to step through open apps. Release to switch. */
+/**
+ * Hold Ctrl and press Tab, or hold Alt or Ctrl and press `, to step through open apps.
+ * Release to switch. A quick press switches at once, without showing the row.
+ */
+const DELAY = 110;
 let order = [];
 let index = 0;
+let open = false;
+let timer;
 
 function render() {
-  $('#switcher').innerHTML = order
-    .map(
-      (id, i) =>
-        `<div class="${i === index ? 'selected' : ''}">${iconFor(id)}<span>${appName(id)}</span></div>`,
-    )
-    .join('');
+  const size = Math.min(128, (innerWidth - 120) / order.length);
+  const panel = $('#switcher');
+  panel.style.setProperty('--size', `${size}px`);
+  panel.innerHTML = `<i class="spot"></i>${order.map((id) => `<div data-app="${id}">${iconFor(id)}</div>`).join('')}<b></b>`;
+  select(index);
+}
+
+function select(next) {
+  index = (next + order.length) % order.length;
+  const panel = $('#switcher');
+  if (!panel.firstElementChild) return;
+  $('.spot', panel).style.translate = `${index * 100}%`;
+  const name = $('b', panel);
+  name.textContent = appName(order[index]);
+  name.style.left = `calc(18px + var(--size) * ${index + 0.5})`;
+}
+
+function show() {
+  const panel = $('#switcher');
+  panel.getAnimations().forEach((animation) => animation.cancel());
+  panel.hidden = false;
+}
+
+function close() {
+  open = false;
+  clearTimeout(timer);
+  const panel = $('#switcher');
+  if (panel.hidden) return;
+  panel
+    .animate([{ opacity: 1 }, { opacity: 0 }], { duration: 130, easing: 'ease-out' })
+    .finished.then(() => (panel.hidden = true))
+    .catch(() => {});
+}
+
+function pick() {
+  const id = order[index];
+  close();
+  if (windows.has(id)) openWindow(id);
+}
+
+function start() {
+  order = [...windows].sort((a, b) => b[1].order - a[1].order).map(([id]) => id);
+  index = 0;
+  open = true;
+  render();
+  timer = setTimeout(show, DELAY);
+}
+
+function onKey(event) {
+  const steps =
+    (event.code === 'Tab' && event.ctrlKey) ||
+    (event.code === 'Backquote' && (event.altKey || event.ctrlKey));
+  if (steps && (open || windows.size)) {
+    if (!open) start();
+    select(index + (event.shiftKey ? -1 : 1));
+  } else if (!open) return;
+  else if (event.key === 'ArrowRight') select(index + 1);
+  else if (event.key === 'ArrowLeft') select(index - 1);
+  else if (event.key === 'Escape') close();
+  else if (event.code === 'KeyQ') {
+    closeWindow(order[index]);
+    order.splice(index, 1);
+    if (!order.length) close();
+    else {
+      index = Math.min(index, order.length - 1);
+      render();
+    }
+  } else return;
+  event.preventDefault();
+  event.stopPropagation();
 }
 
 export function initAppSwitcher() {
   const panel = $('#switcher');
-  document.addEventListener('keydown', (event) => {
-    if (event.code !== 'Backquote' || !(event.altKey || event.ctrlKey) || !windows.size) return;
-    event.preventDefault();
-    if (panel.hidden) {
-      order = [...windows].sort((a, b) => b[1].order - a[1].order).map(([id]) => id);
-      index = 0;
-      panel.hidden = false;
-    }
-    index = (index + (event.shiftKey ? order.length - 1 : 1)) % order.length;
-    render();
-  });
+  const indexOf = (event) => $$('[data-app]', panel).indexOf(event.target.closest('[data-app]'));
+  document.addEventListener('keydown', onKey, true);
   document.addEventListener('keyup', (event) => {
-    if (panel.hidden || !['Alt', 'Control'].includes(event.key)) return;
-    panel.hidden = true;
-    openWindow(order[index]);
+    if (open && ['Alt', 'Control'].includes(event.key)) pick();
   });
-  addEventListener('blur', () => (panel.hidden = true));
+  panel.addEventListener('pointermove', (event) => {
+    const at = indexOf(event);
+    if (open && at >= 0 && at !== index) select(at);
+  });
+  panel.addEventListener('click', (event) => {
+    if (open && indexOf(event) >= 0) pick();
+  });
+  addEventListener('blur', close);
 }

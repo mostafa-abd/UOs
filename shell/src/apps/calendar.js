@@ -82,6 +82,10 @@ function render() {
   const month = date.toLocaleString('en', { month: 'long' });
   return {
     className: 'calendar',
+    page: `${view} ${date.toDateString()}`,
+    // Days, weeks and months lie in a row, so they slide.
+    row: view,
+    place: date.getTime(),
     sidebar: `<nav data-scroll="sidebar"><h3>Calendars</h3><p class="calendar-key" style="--color:#0a84ff">Work</p><p class="calendar-key" style="--color:#bf3fd6">Design</p><p class="calendar-key" style="--color:#ff9500">Testing</p></nav><div class="sidebar-foot">${miniMonth(new Date(), date)}</div>`,
     heading: `<div class="big-title">${view === 'year' ? `<b>${date.getFullYear()}</b>` : `<b>${month}</b> ${date.getFullYear()}`}</div>`,
     tools:

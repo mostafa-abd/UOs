@@ -1,6 +1,7 @@
 import { registerActions } from '../core/actions.js';
 import { $, $$, isSmallScreen, on } from '../core/dom.js';
 import { SpringValue, springs, timings } from '../core/motion.js';
+import { patch } from '../core/patch.js';
 import { prefs, reducedMotion } from '../core/prefs.js';
 import { snapshot } from '../core/snapshot.js';
 import { appName } from '../data/apps.js';
@@ -17,6 +18,7 @@ import {
   spaces,
 } from './spaces.js';
 import { layouts, zoneAt, zoneRect } from './tiling.js';
+import { keepOldPage, placeThumbs, turnPage } from './transitions.js';
 
 const MENU_BAR = 28;
 const EDGES = ['n', 'e', 's', 'w', 'ne', 'se', 'sw', 'nw'];
@@ -55,32 +57,62 @@ const trafficLights = (id) => `<div class="lights">
   <button class="zoom" ${on('window:zoom', id)} aria-label="Full screen"><svg viewBox="0 0 12 12"><path class="solid" d="M3.200 7.200V3.200h4zM8.800 4.800v4h-4z"/></svg></button>
 </div>`;
 
-/** Rebuilds a window from its app's view and keeps every scroll position. */
+/** The empty frame of a window. The parts are filled in by `renderWindow`. */
+const frame = (id, view) => `
+  ${view.sidebar ? `<aside class="sidebar"><header class="bar">${trafficLights(id)}<span class="grow"></span><div class="part" data-part="sidebarTools"></div></header><div class="part" data-part="sidebar"></div></aside>` : ''}
+  ${view.middle ? '<section class="middle" data-part="middle"></section>' : ''}
+  <div class="pane">
+    <header class="bar">${view.sidebar ? '' : trafficLights(id)}<div class="part" data-part="bar"></div></header>
+    <div class="body" data-scroll="body" data-part="body"></div>
+    <div class="part" data-part="footer"></div>
+  </div>
+  ${EDGES.map((edge) => `<span class="edge ${edge}" data-edge="${edge}"></span>`).join('')}`;
+
+/**
+ * Draws a window from its app's view. Only what changed is touched. When the view shows
+ * another page, the old one leaves and the new one arrives. See `transitions.js`.
+ */
 export function renderWindow(id) {
   const win = windows.get(id);
   if (!win) return;
   const { element } = win;
-  const scrolls = $$('[data-scroll]', element).map((node) => [node.dataset.scroll, node.scrollTop]);
   const view = renderApp(id);
   const title = view.title ?? appName(id);
   const heading =
     view.heading ??
     `<div class="title"><b>${title}</b>${view.subtitle ? `<small>${view.subtitle}</small>` : ''}</div>`;
+  const parts = {
+    sidebarTools: view.sidebarTools ?? '',
+    sidebar: view.sidebar ?? '',
+    middle: view.middle ?? '',
+    bar: `${view.leading ?? ''}${heading}<span class="grow"></span>${view.tools ?? ''}`,
+    body: view.body,
+    footer: view.footer ?? '',
+  };
+  const shape = [view.className, Boolean(view.sidebar), Boolean(view.middle)].join();
+  const page = view.page ?? title;
+  const isNew = win.shape !== shape;
+  const turns = !isNew && win.page !== page;
+  const inRow = turns && view.row && view.row === win.row;
+  const direction = inRow ? Math.sign(view.place - win.place) : 0;
 
-  element.className = `window ${view.className ?? ''}`;
-  element.innerHTML = `
-    ${view.sidebar ? `<aside class="sidebar"><header class="bar">${trafficLights(id)}<span class="grow"></span>${view.sidebarTools ?? ''}</header>${view.sidebar}</aside>` : ''}
-    ${view.middle ? `<section class="middle">${view.middle}</section>` : ''}
-    <div class="pane">
-      <header class="bar">${view.sidebar ? '' : trafficLights(id)}${view.leading ?? ''}${heading}<span class="grow"></span>${view.tools ?? ''}</header>
-      <div class="body" data-scroll="body">${view.body}</div>${view.footer ?? ''}
-    </div>
-    ${EDGES.map((edge) => `<span class="edge ${edge}" data-edge="${edge}"></span>`).join('')}`;
-  for (const [name, top] of scrolls) {
-    const node = $(`[data-scroll="${name}"]`, element);
-    if (node) node.scrollTop = top;
+  if (isNew) {
+    element.className = `window ${view.className ?? ''}`;
+    element.innerHTML = frame(id, view);
   }
+  for (const node of $$('[data-part]', element)) {
+    const html = parts[node.dataset.part];
+    if (node.dataset.part === 'body' && turns) {
+      const old = keepOldPage(node);
+      node.innerHTML = html;
+      // The next week opens at the same hour. Any other page opens at its top.
+      if (!direction) node.scrollTop = 0;
+      if (old) turnPage(node, old, direction);
+    } else patch(node, html);
+  }
+  Object.assign(win, { shape, page, row: view.row, place: view.place });
   updateClasses(id);
+  placeThumbs(element);
 }
 
 export const renderAllWindows = () => windows.forEach((_, id) => renderWindow(id));
@@ -104,6 +136,7 @@ function place(win, id) {
       zIndex: win.order,
       transform: '',
     });
+    frost(element, 0, small ? MENU_BAR : 0);
     return;
   }
   const box = win.tile ? zoneRect(win.tile, area) : win;
@@ -123,6 +156,13 @@ function place(win, id) {
     zIndex: win.order,
     transform: transform ?? '',
   });
+  if (!win.held) frost(element, box.x, box.y);
+}
+
+/** Shows the piece of the frosted wallpaper that lies behind this window. */
+function frost(element, x, y) {
+  const glass = $('.sidebar, .calculator .pane', element);
+  if (glass) glass.style.backgroundPosition = `0 0, ${-x}px ${-y}px`;
 }
 
 export const placeAllWindows = () => windows.forEach(place);
@@ -211,8 +251,10 @@ export function focusWindow(id) {
   activeId = win && !win.minimized ? id : null;
   if (activeId) win.order = ++topOrder;
   windows.forEach((other, key) => {
+    const appears = other.element.hidden && isShown(other);
     other.element.hidden = !isShown(other);
     updateClasses(key);
+    if (appears) placeThumbs(other.element);
   });
   document.body.classList.toggle('has-full-window', !isDesktop(currentSpace()));
   announce();
@@ -279,8 +321,9 @@ export function closeWindow(id) {
   windows.delete(id);
   if (win.full) {
     leavingSpaces.push(win.space);
+    // The window fades where it is, and its desktop is already behind it.
     enterSpace(isDesktop(win.home) ? win.home : nearestDesktop());
-    slideToCurrent();
+    finishSpaceSlide();
   }
   focusNext();
   if (reducedMotion()) return win.element.remove();
@@ -508,6 +551,7 @@ function startPointer(event) {
   let restored = !win.tile;
   element.setPointerCapture(event.pointerId);
 
+  win.held = true;
   const move = (e) => {
     const dx = e.clientX - start.px;
     const dy = e.clientY - start.py;
@@ -547,6 +591,8 @@ function startPointer(event) {
     }
   };
   const end = () => {
+    win.held = false;
+    place(win, id);
     element.removeEventListener('pointermove', move);
     element.removeEventListener('pointerup', end);
     element.removeEventListener('pointercancel', end);

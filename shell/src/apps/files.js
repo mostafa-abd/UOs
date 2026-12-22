@@ -121,6 +121,7 @@ function render() {
   return {
     className: 'files',
     title: esc(name),
+    page: `${state.current} ${prefs.filesView}`,
     leading: toolGroup([
       { action: 'files:back', label: 'Back', icon: 'back', disabled: !state.back.length },
       {

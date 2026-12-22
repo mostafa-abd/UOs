@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A dock that can be rearranged and shows minimized windows, and widgets that can be added and removed.
 - Spring motion, a genie effect drawn from the real window, and glass that bends what is behind it.
 - An app that shows the prototype in full screen, with startup, restart and shut down.
+- Page transitions inside windows, sliding tabs, and a dock that grows smoothly under the pointer.
+- Sidebars of frosted wallpaper instead of a live blur, so computers without a graphics card stay smooth.
 - Window tiling, full screen, and genie and scale effects for minimizing.
 - Built-in apps: Files, Browser, Messages, Mail, Photos, Calendar, Reminders, Notes, Weather, Music, Calculator, Store, Terminal and System Settings.
 - Light and dark appearance, accent colors, icon styles, and a mode without glass for old computers.

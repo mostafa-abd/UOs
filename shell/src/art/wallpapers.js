@@ -112,6 +112,15 @@ export const getWallpaper = (id) => wallpapers[id] ?? wallpapers.dunes;
 
 const thumbnails = new Map();
 
+/** Draws every preview before it is needed, one at a time so nothing has to wait. */
+export async function prepareThumbnails() {
+  for (const id of Object.keys(wallpapers))
+    for (const dark of [false, true]) {
+      thumbnail(id, dark);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    }
+}
+
 /** Small previews are drawn once and reused as data URLs. */
 export function thumbnail(id, dark = false) {
   const key = `${id}-${dark}`;

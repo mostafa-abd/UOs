@@ -2,7 +2,7 @@
  * The minimize effect. The window is a picture that is poured through a funnel, one thin
  * row at a time: first the lower edge reaches for the dock, then everything slides down.
  */
-const ROW = 1;
+const ROW = 2;
 const smooth = (t) => t * t * (3 - 2 * t);
 const clamp = (t) => Math.min(1, Math.max(0, t));
 

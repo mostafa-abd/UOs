@@ -16,6 +16,22 @@ export const accents = {
 
 let painted = '';
 
+/**
+ * A small blurred copy of the wallpaper. Sidebars show the piece that lies behind them, which
+ * looks like frosted glass and costs nothing, while a live blur is redrawn with every frame.
+ */
+function frostWallpaper() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 160;
+  canvas.height = 90;
+  const context = canvas.getContext('2d');
+  context.filter = 'blur(6px) saturate(1.9)';
+  // Larger than the canvas, so the blur does not fade out at the edges.
+  context.drawImage($('#wallpaper'), -14, -8, 188, 106);
+  const root = document.documentElement;
+  root.style.setProperty('--frost', `url(${canvas.toDataURL('image/jpeg', 0.9)})`);
+}
+
 /** The wallpaper is drawn once per choice and theme, then stays a plain bitmap. */
 export function paintWallpaper() {
   const dark = isDark();
@@ -33,6 +49,7 @@ export function paintWallpaper() {
     Math.round(width / Math.min(ratio, 1.78)),
     dark,
   );
+  frostWallpaper();
 }
 
 export function applyLiveSettings() {

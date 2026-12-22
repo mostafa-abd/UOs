@@ -79,7 +79,6 @@ function renderBar(added) {
       const { left, top, width, height: tall, zIndex } = win.element.style;
       const copy = copyOf(win.element);
       copy.hidden = false;
-      copy.classList.add('moving');
       Object.assign(copy.style, { left, top, width, height: tall, zIndex });
       stage.append(copy);
     }

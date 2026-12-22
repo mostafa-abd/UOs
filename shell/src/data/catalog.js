@@ -3,6 +3,7 @@ import { prefs } from '../core/prefs.js';
 /**
  * Sample Store catalog. Ratings are placeholders until each app has been tested
  * on real hardware. `memory` is the smallest computer, in GB, the app suits.
+ * `way` says how it runs, when that is not the usual way of its source.
  */
 export const catalog = [
   {
@@ -132,7 +133,7 @@ export const catalog = [
     glyph: 'brush',
     color: '#154f86',
     memory: 8,
-    unsupported: 'recent versions are unreliable',
+    way: 'windowsSpace',
     alternative: 'photopea',
   },
   {
@@ -143,7 +144,7 @@ export const catalog = [
     glyph: 'game',
     color: '#cf3340',
     memory: 8,
-    unsupported: 'its anti-cheat blocks Linux',
+    unsupported: 'its anti-cheat blocks other systems',
     alternative: 'steam',
   },
   {
@@ -154,7 +155,7 @@ export const catalog = [
     glyph: 'bank',
     color: '#23705a',
     memory: 4,
-    unsupported: 'most reject uncertified devices',
+    unsupported: 'most block other systems, use the bank website',
   },
   {
     id: 'fcp',
@@ -163,9 +164,29 @@ export const catalog = [
     source: 'apple',
     glyph: 'film',
     color: '#6b3a8f',
-    memory: 8,
-    unsupported: 'runs on Apple devices only',
+    memory: 2,
+    way: 'mac',
     alternative: 'kden',
+  },
+  {
+    id: 'garage',
+    name: 'GarageBand',
+    about: 'Music making for iPhone',
+    source: 'apple',
+    glyph: 'music',
+    color: '#d9622b',
+    memory: 2,
+    way: 'iphone',
+  },
+  {
+    id: 'phoneapps',
+    name: 'Phone apps',
+    about: 'Any app on your Android phone',
+    source: 'android',
+    glyph: 'apps',
+    color: '#2f8f5b',
+    memory: 2,
+    way: 'phone',
   },
 ];
 
@@ -176,6 +197,72 @@ export const sources = {
   web: 'Web',
   apple: 'Apple',
 };
+
+/**
+ * How an app runs. Ways with `setup` need something of the user's first:
+ * a device they own, or a copy of Windows. docs/compatibility.md has the plan.
+ */
+export const ways = {
+  direct: { about: 'It runs directly on this system.' },
+  wine: { about: 'It runs through Wine, without an emulator.' },
+  container: { about: 'It runs in the Android space, without an emulator.' },
+  web: { about: 'It opens the official web version in its own window.' },
+  phone: {
+    about: 'It runs on your Android phone and opens here in its own window.',
+    reason: 'opens from your Android phone',
+    setup: {
+      name: 'Android phone',
+      icon: 'android',
+      title: 'Connect your Android phone?',
+      text: 'Its apps, with its own Google Play, open here in their own windows. Keep the phone nearby. Apps that forbid screenshots stay black.',
+      button: 'Connect',
+    },
+  },
+  iphone: {
+    about: 'It runs on your iPhone. The screen of the phone opens here.',
+    reason: 'opens from your iPhone',
+    setup: {
+      name: 'iPhone',
+      icon: 'android',
+      title: 'Connect your iPhone?',
+      text: 'The screen of your iPhone opens here, one app at a time, and you use it with your mouse and keyboard. Keep the phone nearby.',
+      button: 'Connect',
+    },
+  },
+  mac: {
+    about: 'It runs on your Mac. The screen of the Mac opens here.',
+    reason: 'opens from your Mac',
+    setup: {
+      name: 'Mac',
+      icon: 'laptop',
+      title: 'Connect your Mac?',
+      text: 'The screen of your Mac opens here in a window. The Mac has to be turned on and in the same network.',
+      button: 'Connect',
+    },
+  },
+  windowsSpace: {
+    about: 'It runs in a real copy of Windows that starts with it and stops after it.',
+    reason: 'opens in a real copy of Windows',
+    setup: {
+      name: 'Windows space',
+      icon: 'windowsApp',
+      memory: 8,
+      title: 'Set up the Windows space?',
+      text: 'For the few programs that need a real Windows. It takes 32 GB of disk, at least 4 GB of memory while a program is open, and your own Windows license.',
+      button: 'Set Up',
+    },
+  },
+};
+
+const usualWay = {
+  linux: 'direct',
+  windows: 'wine',
+  android: 'container',
+  web: 'web',
+  apple: 'mac',
+};
+
+export const wayOf = (app) => app.way ?? usualWay[app.source];
 
 export const memoryOptions = [2, 4, 8, 16];
 
@@ -212,6 +299,8 @@ export function rate(app, memory = prefs.memory) {
   if (memory < app.memory) {
     return { level: 'no', label: 'Not for this computer', reason: `needs ${app.memory} GB` };
   }
+  const { reason } = ways[wayOf(app)];
+  if (reason) return { level: 'limited', label: 'Works with limits', reason };
   if (app.limits) return { level: 'limited', label: 'Works with limits', reason: app.limits };
   return { level: 'ok', label: 'Works great', reason: '' };
 }

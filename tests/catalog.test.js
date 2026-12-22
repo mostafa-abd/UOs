@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { catalog, findApp, modes, rate, sources } = await import('../shell/src/data/catalog.js');
+const { catalog, findApp, modes, rate, sources, wayOf, ways } =
+  await import('../shell/src/data/catalog.js');
 const { glyphs } = await import('../shell/src/art/glyphs.js');
 const { symbols } = await import('../shell/src/art/symbols.js');
 const { settingsPanes } = await import('../shell/src/data/settings-panes.js');
@@ -23,9 +24,21 @@ test('modes, settings and folders only use things that exist', () => {
 });
 
 test('ratings depend on memory, limits and support', () => {
-  const app = { memory: 4 };
+  const app = { memory: 4, source: 'linux' };
   assert.equal(rate(app, 2).level, 'no');
   assert.equal(rate(app, 4).level, 'ok');
-  assert.equal(rate({ memory: 2, limits: 'slow' }, 2).level, 'limited');
-  assert.equal(rate({ memory: 2, unsupported: 'never' }, 16).level, 'no');
+  assert.equal(rate({ memory: 2, source: 'linux', limits: 'slow' }, 2).level, 'limited');
+  assert.equal(rate({ memory: 2, source: 'linux', unsupported: 'never' }, 16).level, 'no');
+});
+
+test('every app has a way to run, and ways that need setup explain themselves', () => {
+  for (const app of catalog) assert.ok(ways[wayOf(app)]?.about, app.id);
+  for (const [id, way] of Object.entries(ways)) {
+    if (!way.setup) continue;
+    assert.ok(way.reason && way.setup.title && way.setup.text && way.setup.button, id);
+    const sample = catalog.find((app) => wayOf(app) === id);
+    assert.ok(sample && symbols[way.setup.icon], id);
+    assert.ok(sample.memory >= (way.setup.memory ?? 0), id);
+    assert.equal(rate(sample, 16).level, 'limited', id);
+  }
 });

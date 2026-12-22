@@ -419,6 +419,29 @@
 .store-row span {
   color: var(--text-soft);
 }
+.store-way {
+  grid-column: 1 / -1;
+  padding: 12px 0;
+}
+.way-icon,
+.store-row .way-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  margin: 0 6px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: #fff;
+}
+.way-icon svg {
+  width: 26px;
+  height: 26px;
+}
+.dialog .way-icon {
+  margin: 0 0 12px;
+}
 .rating.ok {
   color: var(--good);
 }

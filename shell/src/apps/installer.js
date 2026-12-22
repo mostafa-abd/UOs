@@ -1,8 +1,9 @@
+import { symbol } from '../art/icons.js';
 import { registerActions } from '../core/actions.js';
 import { on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { iconFor } from '../data/apps.js';
-import { findApp, rate, sources } from '../data/catalog.js';
+import { findApp, rate, sources, wayOf, ways } from '../data/catalog.js';
 import { showActivity } from '../shell/menu-bar.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
@@ -11,9 +12,12 @@ import { closeWindow, renderWindow } from '../shell/windows.js';
 /** Installs are simulated: nothing is downloaded and nothing is run. */
 export const progress = new Map();
 
+export const needsSetup = (app) => ways[wayOf(app)].setup && !prefs.connected.includes(wayOf(app));
+
 function install(id) {
   closeLayer();
   const app = findApp(id);
+  if (needsSetup(app)) return askSetup(wayOf(app), id);
   if (progress.has(id) || prefs.installed.includes(id) || rate(app).level === 'no') return;
   progress.set(id, 0);
   renderWindow('store');
@@ -47,6 +51,36 @@ const dialog = (id, title, text, buttons) =>
     { dim: true },
   );
 
+/** Connecting is simulated too: the prototype talks to no other device. */
+function askSetup(way, app = '') {
+  const { icon, title, text, button } = ways[way].setup;
+  openLayer(
+    `<div class="dialog glass thick" role="alertdialog" aria-label="${title}"><span class="way-icon">${symbol(icon)}</span><h2>${title}</h2><p>${text}</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('setup', `${way} ${app}`)}>${button}</button></div></div>`,
+    { dim: true },
+  );
+}
+
+/** Connects a way, and then installs the app that asked for it, if there was one. */
+function setUp(value) {
+  const [way, app] = value.split(' ');
+  closeLayer();
+  setPref('connected', [...new Set([...prefs.connected, way])]);
+  notify('store', ways[way].setup.name, 'Ready to use.');
+  refresh();
+  if (app) install(app);
+}
+
+function disconnect(way) {
+  setPref(
+    'connected',
+    prefs.connected.filter((other) => other !== way),
+  );
+  refresh();
+}
+
+/** Windows of installed apps say whether their device is there. */
+const refresh = () => ['store', ...prefs.installed].forEach((id) => renderWindow(id));
+
 function openInstaller(id) {
   const app = findApp(id);
   const { level, reason } = rate(app);
@@ -72,10 +106,15 @@ function openInstaller(id) {
   dialog(
     id,
     `Install ${app.name}?`,
-    `This is a ${sources[app.source]} app. ${place}`,
+    `This is ${article(app)} ${sources[app.source]} app. ${ways[wayOf(app)].about} ${runsElsewhere(app) ? '' : place}`,
     `<button ${on('layer:close')}>Cancel</button><button class="primary" ${on('install', id)}>Install</button>`,
   );
 }
+
+const article = (app) => (app.source === 'apple' || app.source === 'android' ? 'an' : 'a');
+
+/** Apps of a connected device never touch the files of this computer. */
+const runsElsewhere = (app) => ['phone', 'iphone', 'mac'].includes(wayOf(app));
 
 const confirmRemove = (id) =>
   dialog(
@@ -88,6 +127,9 @@ const confirmRemove = (id) =>
 export const initInstaller = () =>
   registerActions({
     install,
+    setup: setUp,
+    'setup:ask': (way) => askSetup(way),
+    'setup:remove': disconnect,
     uninstall: remove,
     'uninstall:ask': confirmRemove,
     'installer:open': openInstaller,

@@ -42,6 +42,8 @@ export const defaults = {
   mode: 'essential',
   memory: 2,
   installed: [],
+  /** Devices and spaces that are set up, by the names in `ways`. */
+  connected: [],
   filesView: 'icons',
   reminders: [
     { text: 'Choose a wallpaper', done: true },

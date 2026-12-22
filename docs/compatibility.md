@@ -22,13 +22,15 @@ The first four need no emulator and no virtual machine. The fifth is the last re
 | ------- | ------------------------ | --------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | Linux   | Directly                 |                                                                       |                                                                           |
 | Windows | Linux version, then Wine | Web, then a real copy of Windows                                      | Games whose anti-cheat refuses both Wine and virtual machines             |
-| Android | Waydroid                 | Your Android phone, which also has Google Play                        | Apps that block screen sharing                                            |
+| Android | Waydroid                 | Your Android phone, which also has Google Play                        | Apps that block screen sharing, such as most banking apps                 |
 | iPhone  | Your iPhone, or the web  |                                                                       | Apps without a web version, for people without an iPhone. Protected video |
 | Mac     | Linux or Windows version | Your Mac, or [Darling](https://www.darlinghq.org) for the few it runs | Mac-only apps, for people without a Mac                                   |
 
 ### Android phone
 
-[scrcpy](https://github.com/Genymobile/scrcpy) opens an app from the phone on a [screen of its own](https://sources.debian.org/src/scrcpy/3.3.4-1/doc/virtual_display.md), so the app gets a normal window while the phone stays free. It is open source and part of Debian. The app runs on a certified phone with its own Google Play, which is what banking apps ask for.
+[scrcpy](https://github.com/Genymobile/scrcpy) opens an app from the phone on a [screen of its own](https://sources.debian.org/src/scrcpy/3.3.4-1/doc/virtual_display.md), so the app gets a normal window while the phone stays free. It is open source and part of Debian. The app runs on a certified phone with its own Google Play.
+
+Apps that forbid screenshots, such as most banking apps, [stay black](https://github.com/Genymobile/scrcpy/issues/36) on the computer. For those, the way is the bank's website.
 
 ### iPhone
 

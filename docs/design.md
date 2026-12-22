@@ -46,6 +46,8 @@ Movement uses springs, described by a duration and a bounce. The values are in `
 
 Minimizing pours a picture of the window into the dock in 460 ms. Dock icons grow around the pointer, and the icon under the pointer stays under it. A slide between desktops can be turned around halfway and keeps its speed.
 
+Without a graphics card the processor draws every frame, and its time goes into pixels that lie on top of each other. So in Mission Control the wide shadows, the live glass of the dock and the widgets rest until the windows have arrived, and the thumbnails get their windows after that. On a 2011 laptop without graphics acceleration this gives 60 frames per second with two windows, and about 50 with three large ones.
+
 **Reduce motion**, in the shell or in the system, turns all of it off.
 
 ## Words

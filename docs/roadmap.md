@@ -6,7 +6,7 @@ Order matters more than dates here.
 
 - [x] Desktop, windows, dock, search, settings and built-in apps
 - [x] A mode without glass for old computers
-- [ ] Feedback and design approval
+- [x] Design approved as version 0.1.0, to be improved over time
 - [ ] Right-to-left layout and Arabic
 
 ## 2. First bootable image

@@ -4,9 +4,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-22
+
+The first approved version of the interface. It is still a prototype: there is no bootable image yet.
+
 ### Added
 
 - Interactive prototype of the desktop: menu bar, dock, widgets, windows, search, Apps, Control Center, Notification Center, Mission Control, app switcher and lock screen.
+- Mission Control that stays smooth without a graphics card, because it draws only what has to move.
 - Several desktops that slide, with thumbnails in Mission Control and windows that can be dragged between them.
 - Stage Manager, Show Desktop, hot corners, Quick Look, context menus and a Downloads stack.
 - Files with icon, list, column and gallery views, renaming, tags, Get Info and a Trash that can put items back.

@@ -1,6 +1,10 @@
 /** Line symbols on a 24x24 grid. Original artwork for Universal OS. */
 export const symbols = {
   home: 'm4 11 8-7 8 7v9h-5v-6H9v6H4z',
+  applications: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.500 13v7M13 16.500h7',
+  newFolder: 'M20 11V8H12L10 6H4v12h8M17 14v7M13.500 17.500h7',
+  laptop: 'M5 6h14v10H5zM2.500 19h19',
+  cog: 'M12 5.500a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13ZM12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5ZM12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M18.700 5.300l-2.100 2.100M7.400 16.600l-2.100 2.100',
   downloads: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 8v8m-3.500-3.500L12 16l3.500-3.500',
   documents: 'M7 3h7l5 5v13H7zM14 3v5h5',
   pictures: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4',

@@ -37,7 +37,18 @@ export function appIcon(glyph, colors, fixed = false) {
   const id = nextId();
   const [top, bottom] = (!fixed && styles[prefs.iconStyle]) || colors;
   const art = glyph === 'calendar' ? calendarGlyph() : glyphs[glyph];
-  return `<svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="${id}" x2="0" y2="1"><stop style="stop-color:${top}"/><stop offset="1" style="stop-color:${bottom}"/></linearGradient><linearGradient id="${id}e" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".6"/><stop offset=".3" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#fff" stop-opacity=".22"/></linearGradient></defs><path d="${SQUIRCLE}" fill="url(#${id})"/>${art}<path d="${SQUIRCLE}" fill="none" stroke="url(#${id}e)" stroke-width=".9" transform="translate(.45 .45) scale(.986)"/></svg>`;
+  const stop = (color, opacity, offset = 0) =>
+    `<stop offset="${offset}" stop-color="${color}" stop-opacity="${opacity}"/>`;
+  const down = (name, stops) =>
+    `<linearGradient id="${id}${name}" x2="0" y2="1">${stops}</linearGradient>`;
+  const defs =
+    down('', `<stop style="stop-color:${top}"/><stop offset="1" style="stop-color:${bottom}"/>`) +
+    down('w', stop('#fff', 1) + stop('#fff', 0.8, 1)) +
+    down('s', stop('#001', 0.04) + stop('#001', 0.2, 1)) +
+    // Light falls on the top left edge and leaves at the bottom right.
+    `<linearGradient id="${id}e" x2="1" y2="1">${stop('#fff', 0.85)}${stop('#fff', 0.12, 0.35)}${stop('#fff', 0.06, 0.65)}${stop('#fff', 0.55, 1)}</linearGradient>` +
+    `<clipPath id="${id}c"><path d="${SQUIRCLE}"/></clipPath>`;
+  return `<svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><defs>${defs}</defs><path d="${SQUIRCLE}" fill="url(#${id})"/>${art.replaceAll('@', id)}<path d="${SQUIRCLE}" fill="none" stroke="#000" stroke-opacity=".1" stroke-width=".6"/><path d="${SQUIRCLE}" fill="none" stroke="url(#${id}e)" stroke-width="1" transform="translate(.55 .55) scale(.983)"/></svg>`;
 }
 
 export function folderIcon(mark) {
@@ -55,11 +66,14 @@ export const fileIcon = (label, color) =>
 export const diskIcon = () =>
   '<svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 13a4 4 0 0 1 4-3h28a4 4 0 0 1 4 3l8 27H6z" fill="#e9ecf1"/><rect x="6" y="38" width="52" height="16" rx="5" fill="#b4bbc7"/><circle cx="50" cy="46" r="2.300" fill="#35c759"/></svg>';
 
-const crumpled =
-  '<path d="m15 14 5-9 8 4 7-6 7 7 6-1 2 6z" fill="#f4f5f8"/><path d="m20 5 5 9m10-11-3 11m10-4-4 5" stroke="#c3c8d2" fill="none"/>';
-
-export const trashIcon = (full = false) =>
-  `<svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><path d="M11 12h42l-5 43a6 6 0 0 1-6 5H22a6 6 0 0 1-6-5z" fill="#fff" fill-opacity=".34"/><path d="M11 12h42l-5 43a6 6 0 0 1-6 5H22a6 6 0 0 1-6-5z" fill="#7d828c" fill-opacity=".16" stroke="#6b707a" stroke-opacity=".45"/><path d="m21 20 3 32M32 20v32M43 20l-3 32" stroke="#6b707a" stroke-opacity=".38" stroke-width="2.400" stroke-linecap="round"/><rect x="8" y="7" width="48" height="6.500" rx="3.200" fill="#fff" fill-opacity=".8" stroke="#6b707a" stroke-opacity=".4"/>${full ? crumpled : ''}</svg>`;
+/** A frosted bin without a lid. */
+export function trashIcon(full = false) {
+  const id = nextId();
+  const paper = full
+    ? '<path d="m15.500 13 3.500-7 7 3 6.500-6 7 5.500 6-1 3 6.500z" fill="#fbfbfd"/><path d="m20 6.500 4 7M32.500 3.500 30 13M41 8.500 38 13.500" stroke="#c3c8d2" fill="none"/>'
+    : '';
+  return `<svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><linearGradient id="${id}" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".66"/><stop offset="1" stop-color="#d4d8df" stop-opacity=".5"/></linearGradient>${paper}<path d="M10.500 11h43l-4.300 43.200a6 6 0 0 1-6 5.300H20.800a6 6 0 0 1-6-5.300z" fill="url(#${id})" stroke="#fff" stroke-opacity=".7" stroke-width=".9"/><path d="M12 24h40M13.300 37h37.400M14.500 49h35M22 15l3 41M32 15v41M42 15l-3 41" stroke="#6b707a" stroke-opacity=".2" stroke-width="1.300"/><rect x="8.500" y="8.500" width="47" height="5" rx="2.500" fill="#fff" fill-opacity=".82" stroke="#6b707a" stroke-opacity=".3" stroke-width=".7"/></svg>`;
+}
 
 export const avatar = (initials, hue = 210) =>
   `<span class="avatar" style="--hue:${hue}" aria-hidden="true">${initials}</span>`;

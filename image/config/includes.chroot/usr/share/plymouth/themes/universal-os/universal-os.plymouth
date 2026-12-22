@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Universal OS
+Description=A U that opens into Universal OS
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/universal-os
+ScriptFile=/usr/share/plymouth/themes/universal-os/universal-os.script

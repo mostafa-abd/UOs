@@ -1,5 +1,5 @@
 /** Builds the shell into one HTML file that works offline: dist/universal-os.html */
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
@@ -35,6 +35,7 @@ const page = html
 
 await mkdir(path('dist'), { recursive: true });
 await writeFile(path('dist/universal-os.html'), page);
-// The app in desktop/ packs its own copy.
+// The app in desktop/ packs its own copies.
 await writeFile(path('desktop/shell.html'), page);
+await copyFile(path('stores/index.js'), path('desktop/stores.js'));
 console.log(`dist/universal-os.html  ${(Buffer.byteLength(page) / 1024).toFixed(1)} KB`);

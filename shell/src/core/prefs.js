@@ -42,6 +42,8 @@ export const defaults = {
   mode: 'essential',
   memory: 2,
   installed: [],
+  /** Installed apps that came from a search in a real store. */
+  liveApps: {},
   /** Devices and spaces that are set up, by the names in `ways`. */
   connected: [],
   filesView: 'icons',

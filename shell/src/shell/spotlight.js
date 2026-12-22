@@ -3,7 +3,7 @@ import { evaluate, formatNumber } from '../core/arithmetic.js';
 import { $, esc, isSmallScreen, on } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
 import { iconFor, appName } from '../data/apps.js';
-import { catalog, findApp, sources } from '../data/catalog.js';
+import { catalog, findApp, sources, storeOf } from '../data/catalog.js';
 import { settingsPanes } from '../data/settings-panes.js';
 import { systemApps } from '../data/system-apps.js';
 import { symbol } from '../art/icons.js';
@@ -45,7 +45,6 @@ const tile = (id) =>
 function renderLauncher() {
   const query = $('#spotlight-input').value.trim().toLowerCase();
   const kinds = { all: 'All', system: 'System', ...sources };
-  delete kinds.apple;
   $('#chips').innerHTML = Object.entries(kinds)
     .map(
       ([id, name]) =>
@@ -60,13 +59,27 @@ function renderLauncher() {
         appName(id).toLowerCase().includes(query),
     )
     .sort((a, b) => appName(a).localeCompare(appName(b)));
+  // The store of each system has its own icon, also before it is set up.
+  const stores = Object.entries(storeOf)
+    .filter(
+      ([id, { name, real }]) =>
+        real &&
+        !prefs.installed.includes(real) &&
+        (category === 'all' || category === id) &&
+        name.toLowerCase().includes(query),
+    )
+    .map(
+      ([id, { name, real }]) =>
+        `<button ${on('store:open', id)}>${iconFor(real)}<span>${name}</span></button>`,
+    );
   const suggestions =
     category === 'all' && !query
       ? `<div class="apps suggested">${['settings', 'files', 'browser', 'notes', 'store', 'photos', 'calendar'].map(tile).join('')}</div><hr>`
       : '';
-  $('#app-grid').innerHTML = matches.length
-    ? `${suggestions}<div class="apps">${matches.map(tile).join('')}</div>`
-    : '<p class="empty">No apps here yet. Get some from the Store.</p>';
+  $('#app-grid').innerHTML =
+    matches.length || stores.length
+      ? `${suggestions}<div class="apps">${[...matches.map(tile), ...stores].join('')}</div>`
+      : '<p class="empty">No apps here yet. Get some from the Store.</p>';
 }
 
 function findResults(query) {

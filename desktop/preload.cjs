@@ -4,4 +4,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('host', {
   powerOff: () => ipcRenderer.send('power-off'),
   paste: () => ipcRenderer.send('paste'),
+  /** Searches a real store: 'linux', 'microsoft' or 'apple'. */
+  searchStore: (store, words) => ipcRenderer.invoke('store:search', store, words),
+  /** Finds the same app in the other stores. */
+  otherVersions: (app) => ipcRenderer.invoke('store:versions', app),
 });

@@ -1,4 +1,4 @@
-import { appIcon } from '../art/icons.js';
+import { appIcon, imageIcon } from '../art/icons.js';
 import { findApp } from './catalog.js';
 import { systemApps } from './system-apps.js';
 
@@ -8,5 +8,6 @@ export const appName = (id) => systemApps[id]?.name ?? findApp(id).name;
 export function iconFor(id) {
   if (systemApps[id]) return appIcon(id === 'about' ? 'settings' : id, systemApps[id].colors);
   const app = findApp(id);
+  if (app.image) return imageIcon(app.image, app.store === 'linux');
   return appIcon(app.glyph, [`color-mix(in srgb, ${app.color}, white 26%)`, app.color]);
 }

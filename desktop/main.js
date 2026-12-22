@@ -1,6 +1,7 @@
 /** Shows the shell as an app: full screen, without a browser around it. */
 import { app, BrowserWindow, ipcMain, Menu, session } from 'electron';
 import { fileURLToPath } from 'node:url';
+import { otherVersions, search } from './stores.js';
 
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
 /** Both only bring keys such as Alt Tab to the shell. Everything else is refused. */
@@ -37,6 +38,18 @@ if (app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => app.quit());
   ipcMain.on('power-off', () => app.quit());
   ipcMain.on('paste', () => window?.webContents.paste());
+  // The page sends only words. Which addresses are asked is decided in stores.js.
+  ipcMain.handle('store:search', (_event, store, words) =>
+    search(String(store), String(words), { country: app.getLocaleCountryCode() }),
+  );
+  ipcMain.handle('store:versions', (_event, { store, name, maker, way }) =>
+    otherVersions({
+      store: String(store),
+      name: String(name),
+      maker: String(maker),
+      way: String(way),
+    }),
+  );
   app.whenReady().then(() => {
     session.defaultSession.setPermissionRequestHandler((_contents, permission, answer) =>
       answer(allowed.has(permission)),

@@ -51,6 +51,13 @@ export function appIcon(glyph, colors, fixed = false) {
   return `<svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><defs>${defs}</defs><path d="${SQUIRCLE}" fill="url(#${id})"/>${art.replaceAll('@', id)}<path d="${SQUIRCLE}" fill="none" stroke="#000" stroke-opacity=".1" stroke-width=".6"/><path d="${SQUIRCLE}" fill="none" stroke="url(#${id}e)" stroke-width="1" transform="translate(.55 .55) scale(.983)"/></svg>`;
 }
 
+/** An icon from another store. Loose icons get a white tile, so all of them have the same shape. */
+export function imageIcon(url, loose) {
+  const id = nextId();
+  const [at, size] = loose ? [9, 46] : [0, 64];
+  return `<svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><clipPath id="${id}"><path d="${SQUIRCLE}"/></clipPath><path d="${SQUIRCLE}" fill="#fff"/><g clip-path="url(#${id})"><image href="${url}" x="${at}" y="${at}" width="${size}" height="${size}" preserveAspectRatio="xMidYMid slice"/></g><path d="${SQUIRCLE}" fill="none" stroke="#000" stroke-opacity=".1" stroke-width=".6"/></svg>`;
+}
+
 export function folderIcon(mark) {
   const id = nextId();
   const color = folderColor();

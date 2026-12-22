@@ -1,4 +1,5 @@
 import { prefs } from '../core/prefs.js';
+import { findLiveApp } from './live-apps.js';
 
 /**
  * Sample Store catalog. Ratings are placeholders until each app has been tested
@@ -6,6 +7,36 @@ import { prefs } from '../core/prefs.js';
  * `way` says how it runs, when that is not the usual way of its source.
  */
 export const catalog = [
+  {
+    id: 'play',
+    name: 'Google Play',
+    about: 'The real store, with your own Google account',
+    source: 'android',
+    glyph: 'play',
+    color: '#2f9e62',
+    memory: 4,
+    limits: 'you register this computer with Google once',
+  },
+  {
+    id: 'msstore',
+    name: 'Microsoft Store',
+    about: 'The real store, for apps that only it has',
+    source: 'windows',
+    glyph: 'store',
+    color: '#2573c9',
+    memory: 8,
+    way: 'windowsSpace',
+  },
+  {
+    id: 'appstore',
+    name: 'App Store',
+    about: 'The real store, on your own iPhone',
+    source: 'apple',
+    glyph: 'store',
+    color: '#3d8bf0',
+    memory: 2,
+    way: 'iphone',
+  },
   {
     id: 'vlc',
     name: 'VLC',
@@ -199,12 +230,24 @@ export const sources = {
 };
 
 /**
+ * One store for each system. `real` is the store of the maker itself, which runs in its own way.
+ * `search` is the name of its catalog for a live search.
+ */
+export const storeOf = {
+  android: { name: 'Google Play', real: 'play' },
+  windows: { name: 'Microsoft Store', real: 'msstore', search: 'microsoft' },
+  apple: { name: 'App Store', real: 'appstore', search: 'apple' },
+  linux: { name: 'Linux apps', search: 'linux' },
+  web: { name: 'Web apps' },
+};
+
+/**
  * How an app runs. Ways with `setup` need something of the user's first:
  * a device they own, or a copy of Windows. docs/compatibility.md has the plan.
  */
 export const ways = {
-  direct: { about: 'It runs directly on this system.' },
-  wine: { about: 'It runs through Wine, without an emulator.' },
+  direct: { about: 'It runs directly on this system.', short: 'runs directly' },
+  wine: { about: 'It runs through Wine, without an emulator.', short: 'runs through Wine' },
   container: { about: 'It runs in the Android space, without an emulator.' },
   web: { about: 'It opens the official web version in its own window.' },
   phone: {
@@ -291,7 +334,7 @@ export const modes = {
   },
 };
 
-export const findApp = (id) => catalog.find((app) => app.id === id);
+export const findApp = (id) => catalog.find((app) => app.id === id) ?? findLiveApp(id);
 
 /** Tells the user how an app will behave on this computer before they install it. */
 export function rate(app, memory = prefs.memory) {
@@ -299,7 +342,8 @@ export function rate(app, memory = prefs.memory) {
   if (memory < app.memory) {
     return { level: 'no', label: 'Not for this computer', reason: `needs ${app.memory} GB` };
   }
-  const { reason } = ways[wayOf(app)];
+  const { reason, short } = ways[wayOf(app)];
+  if (app.live) return { level: 'limited', label: 'Not tested yet', reason: reason ?? short };
   if (reason) return { level: 'limited', label: 'Works with limits', reason };
   if (app.limits) return { level: 'limited', label: 'Works with limits', reason: app.limits };
   return { level: 'ok', label: 'Works great', reason: '' };

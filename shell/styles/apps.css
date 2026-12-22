@@ -416,6 +416,26 @@
   flex: 1;
   min-width: 0;
 }
+.store-grid h3 {
+  grid-column: 1 / -1;
+  margin: 18px 0 8px;
+  font-size: 15px;
+}
+.store-grid .empty {
+  grid-column: 1 / -1;
+}
+.store .body > .search-field {
+  max-width: 420px;
+  margin: 2px 0 12px;
+}
+.store-real {
+  padding: 0 14px;
+  border-radius: 14px;
+  background: var(--control);
+}
+.store-real .store-row {
+  border: 0;
+}
 .store-row span {
   color: var(--text-soft);
 }

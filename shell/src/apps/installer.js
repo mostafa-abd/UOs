@@ -4,6 +4,7 @@ import { on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { iconFor } from '../data/apps.js';
 import { findApp, rate, sources, wayOf, ways } from '../data/catalog.js';
+import { canSearch, keepLiveApp, otherVersions } from '../data/live-apps.js';
 import { showActivity } from '../shell/menu-bar.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
@@ -18,6 +19,7 @@ function install(id) {
   closeLayer();
   const app = findApp(id);
   if (needsSetup(app)) return askSetup(wayOf(app), id);
+  keepLiveApp(id);
   if (progress.has(id) || prefs.installed.includes(id) || rate(app).level === 'no') return;
   progress.set(id, 0);
   renderWindow('store');
@@ -43,6 +45,8 @@ function remove(id) {
     'installed',
     prefs.installed.filter((other) => other !== id),
   );
+  const kept = Object.entries(prefs.liveApps).filter(([other]) => other !== id);
+  setPref('liveApps', Object.fromEntries(kept));
 }
 
 const dialog = (id, title, text, buttons) =>
@@ -50,6 +54,32 @@ const dialog = (id, title, text, buttons) =>
     `<div class="dialog glass thick" role="alertdialog" aria-label="${title}">${iconFor(id)}<h2>${title}</h2><p>${text}</p><div>${buttons}</div></div>`,
     { dim: true },
   );
+
+/** Looks for the same app in the other stores, and offers what runs here with the least effort. */
+async function chooseVersion(id) {
+  const app = findApp(id);
+  if (!canSearch() || wayOf(app) === 'direct') return install(id);
+  dialog(
+    id,
+    app.name,
+    'Looking for the best version for this computer…',
+    `<button ${on('layer:close')}>Cancel</button>`,
+  );
+  const looking = document.querySelector('.dialog');
+  const others = await otherVersions(app).catch(() => []);
+  // The dialog was closed, or another one took its place.
+  if (!looking?.isConnected) return;
+  if (!others.length) return install(id);
+  const choice = (version, best) => {
+    const { reason, short } = ways[wayOf(version)];
+    return `<button class="version" ${on('install', version.id)}><b>${{ iphone: 'iPhone', mac: 'Mac' }[wayOf(version)] ?? sources[version.source]} version</b><small>${reason ?? short}${best ? ' · best for this computer' : ''}</small></button>`;
+  };
+  closeLayer();
+  openLayer(
+    `<div class="dialog versions glass thick" role="dialog" aria-label="${app.name}">${iconFor(id)}<h2>${app.name}</h2><p>The same app, from the same maker:</p>${[...others, app].map((version, i) => choice(version, !i)).join('')}<div><button ${on('layer:close')}>Cancel</button></div></div>`,
+    { dim: true },
+  );
+}
 
 /** Connecting is simulated too: the prototype talks to no other device. */
 function askSetup(way, app = '') {
@@ -127,6 +157,7 @@ const confirmRemove = (id) =>
 export const initInstaller = () =>
   registerActions({
     install,
+    'install:choose': chooseVersion,
     setup: setUp,
     'setup:ask': (way) => askSetup(way),
     'setup:remove': disconnect,

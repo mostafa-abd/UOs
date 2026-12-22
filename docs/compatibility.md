@@ -40,21 +40,45 @@ The iPhone sends its screen over AirPlay, and the computer acts as a Bluetooth m
 
 macOS has screen sharing built in, and a Linux computer can connect to it. Apple's license allows macOS on Apple computers only, so we never run macOS itself.
 
-## Stores
+## A store for each system
 
-| Store           | What we do                                                                                                                                                                                                                                                                                                                                      |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Google Play     | One button in the Store adds it to the Android container, through [Waydroid's own steps](https://docs.waydro.id/faq/google-play-certification). It cannot come preinstalled without a [license from Google](https://www.android.com/gms/), which Google gives to makers of certified devices. We can apply when there is a company and a device |
-| Microsoft Store | Our Store reads the [public list behind Microsoft's winget](https://github.com/microsoft/winget-pkgs), which names the maker's own download and its checksum, and installs it through Wine. Apps that exist only in the Microsoft Store need way 5                                                                                              |
-| App Store       | Stays on the iPhone or Mac, and its apps come through way 3                                                                                                                                                                                                                                                                                     |
+Every system has its own store here, with its own icon. A search in one of them asks its real catalog, and an app opens from the dock like any other.
+
+| Store           | What you see                                      | Where apps come from                                                                                                                                                                                        |
+| --------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Google Play     | The real Google Play, in the Android space        | Google, with your own account                                                                                                                                                                               |
+| Microsoft Store | Its catalog, in our own window                    | Many entries are the maker's own installer, with an address and a checksum. They run through Wine. The others are Store packages, and for those the real Microsoft Store opens in the Windows space (way 5) |
+| App Store       | Its catalog for iPhone and Mac, in our own window | First the same app from the same maker in a version that runs here. If there is none, your own iPhone or Mac (way 3)                                                                                        |
+| Linux apps      | [Flathub](https://flathub.org) and Debian         | Their own servers                                                                                                                                                                                           |
+
+### The same app, in a version that runs here
+
+Most well-known apps exist for more than one system. When someone picks an iPhone app, the Store looks for it in the other catalogs. Telegram, VLC, Spotify and Zoom from the App Store all have a Linux version, so that is what gets installed. A match needs the same name **and** the same maker, because anyone can publish an app with a famous name.
+
+[`stores/`](../stores/index.js) does this today, with the real catalogs:
+
+```sh
+node stores/cli.mjs apple whatsapp       # search one store
+node stores/cli.mjs versions telegram    # find iPhone and Mac apps in the other stores
+```
+
+A search sends the words and a country code to the store that is asked, and nothing else. The desktop app uses the same code. Installing is still simulated.
+
+### Before a public release
+
+- **Google Play** cannot come preinstalled without a [license from Google](https://www.android.com/gms/), which makers of certified devices can apply for. Until then the user adds it, through [Waydroid's own steps](https://docs.waydro.id/faq/google-play-certification), and registers the device once.
+- **App Store**: Apple allows its [search service](https://performance-partners.apple.com/search-api) and the app icons for promoting its store. Whether our use fits has to be cleared with Apple.
+- **Microsoft Store**: its catalog service is public but made for winget, so our use needs Microsoft's consent. The [winget list](https://github.com/microsoft/winget-pkgs) has an MIT license and is the way without that question.
+- The names and logos belong to their owners. We use the names only to say which catalog is shown, and draw our own icons.
 
 ## Bringing installed programs along
 
-The person chooses for each program. [Moving from Windows](migration.md) describes the rest of the journey.
+A program moves **together with its data**: chats, projects, profiles, saves and settings. [Moving from Windows](migration.md) describes the rest of the journey.
 
-1. **Same program, with its settings.** The Linux version is installed and the old settings folder is copied into place, so it opens the way it was left.
-2. **Games without a second download.** The files of Steam games are copied, then Steam checks them and downloads only what differs.
-3. **Try it as it is.** The program's folder, its settings and its registry keys are copied into a private Wine space. This works for simple programs. It fails for programs with drivers, services or strict activation, and then the maker's installer is used instead.
+1. **Linux version, with the old data.** The data goes where the new version looks for it, so it opens the way it was left.
+2. **The Windows program itself, with its data.** The program, its data and its registry keys keep their folders in a private Wine space. This works for simple programs and fails for some with drivers, services or strict activation.
+3. **The whole old Windows.** On a strong computer, the old Windows can start inside the Windows space, with every program, login and file as it was. This is the answer for data that only Windows can open. Windows may ask to be activated again, and hardware drivers and anti-cheat still do not work there.
+4. **Games** of Steam are copied and then checked by Steam, so most of a game is not downloaded again.
 
 ## What nobody can promise
 

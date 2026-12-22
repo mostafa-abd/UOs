@@ -11,7 +11,7 @@ A light, secure desktop operating system for old and new computers, with one Sto
 
 - **Light.** The target is a computer with 2 GB of memory and no graphics card.
 - **Familiar.** A clean glass desktop with a dock, a menu bar, widgets and smooth motion.
-- **One Store.** Linux, Windows and Android apps install the same way and open in normal windows.
+- **A store for each system.** Google Play, Microsoft Store, App Store and Linux apps are in one place, and one search asks all the catalogs that allow it.
 - **Honest.** The Store says how an app will run on your computer before you install it.
 - **Secure by default.** Confined apps, a private space for each Windows app, and updates that can roll back.
 
@@ -79,7 +79,8 @@ App installs, Wi-Fi, battery, weather, mail, messages, music and the web browser
 | `shell/styles`    | Design tokens and styles                                                                                                                                                                                 |
 | `desktop`         | The app that shows the shell in full screen                                                                                                                                                              |
 | `image`           | Files for the first bootable image, with its start-up screen                                                                                                                                             |
-| `migration`       | A scanner that shows what can move from Windows                                                                                                                                                          |
+| `migration`       | Tools that show what can move from Windows, and move programs with their data                                                                                                                            |
+| `stores`          | Search in the real catalogs of other stores                                                                                                                                                              |
 | `scripts`         | Development server, single-file build and the start-up screen                                                                                                                                            |
 | `tests`           | Unit tests                                                                                                                                                                                               |
 | `docs`            | [Goals](docs/goals.md), [architecture](docs/architecture.md), [design](docs/design.md), [roadmap](docs/roadmap.md), [running every app](docs/compatibility.md), [moving from Windows](docs/migration.md) |

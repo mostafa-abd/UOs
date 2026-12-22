@@ -3,12 +3,16 @@ import { $, esc, on } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
 import { iconFor } from '../data/apps.js';
 import { symbol } from '../art/icons.js';
-import { catalog, deviceNames, findApp, rate, sources, wayOf, ways } from '../data/catalog.js';
+import { catalog, deviceNames, findApp, rate, storeOf, wayOf, ways } from '../data/catalog.js';
+import { canSearch, searchStore } from '../data/live-apps.js';
 import { openWindow, renderWindow } from '../shell/windows.js';
 import { needsSetup, progress } from './installer.js';
 import { navGroup, sidebarNav } from './ui.js';
 
 const state = { section: 'discover', query: '' };
+/** Results from the real catalogs, by section: `null` while it searches, an error or a list. */
+const live = { query: '', lists: {} };
+let timer;
 const sourceIcon = {
   linux: 'linux',
   windows: 'windowsApp',
@@ -25,7 +29,7 @@ function button(app) {
     return `<button class="get" ${on('launch', app.id)}>Open</button>`;
   if (rate(app).level !== 'no') {
     const label = needsSetup(app) ? ways[wayOf(app)].setup.button : 'Get';
-    return `<button class="get" ${on('install', app.id)} aria-label="${label} ${app.name}">${label}</button>`;
+    return `<button class="get" ${on(app.live ? 'install:choose' : 'install', app.id)} aria-label="${label} ${app.name}">${app.live ? 'Get' : label}</button>`;
   }
   if (!app.alternative) return '<button class="get" disabled>Unavailable</button>';
   return `<button class="get" ${on('store:find', app.alternative)}>See ${findApp(app.alternative).name}</button>`;
@@ -56,18 +60,83 @@ const devices = () =>
     })
     .join('');
 
+const isStore = (section) => Object.hasOwn(storeOf, section);
+
+/** Asks the real stores a moment after the last key. Each answer shows as soon as it is there. */
+function searchLive() {
+  clearTimeout(timer);
+  const query = state.query.trim();
+  const sections = Object.keys(storeOf).filter(
+    (id) => storeOf[id].search && (!isStore(state.section) || id === state.section),
+  );
+  Object.assign(live, { query, lists: {} });
+  if (!canSearch() || query.length < 2) return;
+  sections.forEach((id) => (live.lists[id] = null));
+  timer = setTimeout(() => {
+    for (const id of sections) {
+      searchStore(storeOf[id].search, query)
+        .catch(() => new Error('no answer'))
+        .then((list) => {
+          if (live.query !== query || !(id in live.lists)) return;
+          live.lists[id] = list;
+          showResults();
+        });
+    }
+  }, 450);
+}
+
+function liveResults() {
+  return Object.entries(live.lists)
+    .map(([id, list]) => {
+      const { name } = storeOf[id];
+      const body =
+        list === null
+          ? '<p class="empty">Searching…</p>'
+          : list instanceof Error
+            ? '<p class="empty">This store did not answer. Check the network.</p>'
+            : list.length
+              ? list.map(row).join('')
+              : '<p class="empty">Nothing with this name</p>';
+      return `<h3>${name}</h3>${body}`;
+    })
+    .join('');
+}
+
 function results() {
-  const query = state.query.toLowerCase();
-  if (!query && state.section === 'devices') return devices();
+  const query = state.query.trim().toLowerCase();
+  const { section } = state;
+  if (!query && section === 'devices') return devices();
+  const real = storeOf[section]?.real;
   const list = catalog.filter((app) =>
     query
-      ? `${app.name} ${app.about}`.toLowerCase().includes(query)
-      : state.section === 'discover' ||
-        (state.section === 'installed'
-          ? prefs.installed.includes(app.id)
-          : app.source === state.section),
+      ? `${app.name} ${app.about}`.toLowerCase().includes(query) &&
+        (!isStore(section) || app.source === section)
+      : section === 'discover'
+        ? !Object.values(storeOf).some((store) => store.real === app.id)
+        : section !== 'installed' && app.source === section && app.id !== real,
   );
-  return list.length ? list.map(row).join('') : '<p class="empty">Nothing here yet</p>';
+  if (section === 'installed' && !query) list.push(...prefs.installed.map(findApp).filter(Boolean));
+  const found = liveResults();
+  const samples = list.map(row).join('');
+  if (query && found) return `${samples ? `<h3>Samples</h3>${samples}` : ''}${found}`;
+  return samples || '<p class="empty">Nothing here yet</p>';
+}
+
+const showResults = () => {
+  const grid = $('#store-results');
+  if (grid) grid.innerHTML = results();
+};
+
+/** The top of a store: what it is, a search of its own, and the store of the maker itself. */
+function storeHead() {
+  const { section, query } = state;
+  if (!isStore(section)) return '';
+  const { name, real, search } = storeOf[section];
+  const field =
+    search && canSearch()
+      ? `<label class="search-field">${symbol('search', 2)}<input data-store-search="${section}" placeholder="Search ${name}" aria-label="Search ${name}" value="${esc(query)}"></label>`
+      : '';
+  return `${field}${real && !query ? `<div class="store-real">${row(findApp(real))}</div>` : ''}`;
 }
 
 function hero() {
@@ -81,29 +150,30 @@ function render() {
     value: id,
     name,
     icon: symbol(icon),
-    selected: id === state.section && !state.query,
+    selected: id === state.section && (!state.query || isStore(id)),
   });
   return {
-    title: state.query
-      ? 'Results'
-      : state.section === 'discover'
-        ? 'Discover'
-        : state.section === 'devices'
-          ? 'Your devices'
-          : (sources[state.section] ?? 'Installed'),
+    title:
+      state.query && !isStore(state.section)
+        ? 'Results'
+        : state.section === 'discover'
+          ? 'Discover'
+          : state.section === 'devices'
+            ? 'Your devices'
+            : (storeOf[state.section]?.name ?? 'Installed'),
     className: 'store',
-    sidebar: `<label class="search-field">${symbol('search', 2)}<input id="store-search" placeholder="Search" aria-label="Search the Store" value="${esc(state.query)}"></label>${sidebarNav(
+    sidebar: `<label class="search-field">${symbol('search', 2)}<input id="store-search" placeholder="Search" aria-label="Search the Store" value="${isStore(state.section) ? '' : esc(state.query)}"></label>${sidebarNav(
       navGroup('', [
         section('discover', 'Discover', 'star'),
         section('installed', 'Installed', 'archive'),
         section('devices', 'Your devices', 'laptop'),
       ]) +
         navGroup(
-          'Sources',
-          Object.entries(sources).map(([id, name]) => section(id, name, sourceIcon[id])),
+          'Stores',
+          Object.entries(storeOf).map(([id, { name }]) => section(id, name, sourceIcon[id])),
         ),
     )}`,
-    body: `${hero()}<p class="store-device">Rated for: ${deviceNames[prefs.memory]}, ${prefs.memory} GB. Sample ratings.</p><div class="store-grid" id="store-results">${results()}</div>`,
+    body: `${hero()}${storeHead()}<p class="store-device">Rated for: ${deviceNames[prefs.memory]}, ${prefs.memory} GB. Sample ratings.</p><div class="store-grid" id="store-results">${results()}</div>`,
   };
 }
 
@@ -113,7 +183,13 @@ export const store = {
     registerActions({
       'store:section': (id) => {
         Object.assign(state, { section: id, query: '' });
+        searchLive();
         renderWindow('store');
+      },
+      'store:open': (id) => {
+        runAction('layer:close', '');
+        openWindow('store');
+        runAction('store:section', id);
       },
       'store:find': (id) => {
         runAction('layer:close', '');
@@ -122,12 +198,15 @@ export const store = {
         renderWindow('store');
       },
     });
-    document.addEventListener('input', (event) => {
-      if (event.target.id !== 'store-search') return;
-      const caret = event.target.selectionStart;
-      state.query = event.target.value;
+    document.addEventListener('input', ({ target }) => {
+      const own = target.dataset.storeSearch;
+      if (target.id !== 'store-search' && !own) return;
+      const caret = target.selectionStart;
+      // The field in the sidebar searches every store.
+      Object.assign(state, { section: own ?? 'discover', query: target.value });
+      searchLive();
       renderWindow('store');
-      const input = $('#store-search');
+      const input = $(own ? `[data-store-search="${own}"]` : '#store-search');
       input.focus();
       input.setSelectionRange(caret, caret);
     });

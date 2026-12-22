@@ -621,13 +621,60 @@
   background: #000;
   color: #fff;
 }
-#power .logo {
-  width: 92px;
-  height: 92px;
+/* Starts as one U in the middle and opens into the whole name. */
+.wordmark {
+  display: flex;
+  align-items: baseline;
+  font: 600 clamp(36px, 5vw, 60px) / 1 Inter;
+  letter-spacing: -0.022em;
+}
+.wordmark svg {
+  width: 0.603em;
+  height: 0.727em;
+  margin-right: 0.075em;
+  overflow: visible;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 8.2;
+  stroke-dasharray: 1;
+}
+.wordmark b {
+  font-weight: inherit;
+}
+.wordmark span {
+  display: inline-block;
+}
+.wordmark:not(.play) {
+  visibility: hidden;
+}
+.play svg {
+  animation: letter-aside 0.75s 0.85s cubic-bezier(0.3, 1.12, 0.4, 1) backwards;
+}
+.play path {
+  animation: letter-draw 0.7s 0.1s cubic-bezier(0.6, 0, 0.25, 1) backwards;
+}
+.play span {
+  animation: letter-in 0.45s calc(1.12s + var(--i) * 0.035s) var(--ease-out) backwards;
+}
+@keyframes letter-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes letter-aside {
+  from {
+    transform: translateX(var(--middle)) scale(1.7);
+  }
+}
+@keyframes letter-in {
+  from {
+    opacity: 0;
+    transform: translateX(-0.45em);
+  }
 }
 #power i {
-  width: 220px;
-  height: 5px;
+  width: 200px;
+  height: 4px;
   overflow: hidden;
   border-radius: 3px;
   background: #ffffff38;
@@ -637,7 +684,7 @@
   height: 100%;
   border-radius: 3px;
   background: #fff;
-  animation: load 1.7s cubic-bezier(0.3, 0.2, 0.4, 1) both;
+  animation: load 2.2s 0.1s cubic-bezier(0.3, 0.2, 0.4, 1) both;
   content: '';
 }
 #power button {

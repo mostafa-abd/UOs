@@ -18,13 +18,33 @@ const fade = (screen, from, to, time) =>
     wait(time + 200),
   ]);
 
-/** The black screen with the logo and a bar, then the lock screen. */
+const FONT = '600 60px Inter';
+/** A single U that has the height and weight of the letters after it. */
+const LETTER_U =
+  '<svg viewBox="0 0 34 41" aria-hidden="true"><path d="M4.1 0v23.900a12.900 12.900 0 0 0 25.800 0V0" pathLength="1" /></svg>';
+const REST = [...'niversal\u00a0OS']
+  .map((letter, i) => `<span style="--i:${i}">${letter}</span>`)
+  .join('');
+
+/**
+ * A U draws itself in the middle, then moves aside and becomes "Universal OS", with a thin bar
+ * below. In the real system the bar follows the start, and the words never hold it up.
+ */
 async function startUp() {
   const screen = $('#power');
   sessionStorage.removeItem(START);
-  screen.innerHTML = `${$('#menu-bar .logo').outerHTML}<i></i>`;
+  screen.innerHTML = '';
   screen.hidden = false;
-  await wait(reducedMotion() ? 300 : 1900);
+  await Promise.race([document.fonts.load(FONT), wait(400)]);
+  screen.innerHTML = `<div class="wordmark" role="img" aria-label="Universal OS">${LETTER_U}<b aria-hidden="true">${REST}</b></div><i></i>`;
+  const word = $('.wordmark', screen);
+  const letter = $('svg', word);
+  word.style.setProperty(
+    '--middle',
+    `${(word.offsetWidth - letter.getBoundingClientRect().width) / 2}px`,
+  );
+  word.classList.add('play');
+  await wait(reducedMotion() ? 600 : 2500);
   runLock();
   await fade(screen, 1, 0, 450);
   screen.hidden = true;

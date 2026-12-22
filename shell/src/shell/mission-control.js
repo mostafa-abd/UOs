@@ -1,8 +1,10 @@
 import { registerActions } from '../core/actions.js';
 import { $, $$, esc, isSmallScreen, on } from '../core/dom.js';
+import { timings } from '../core/motion.js';
 import { copyOf } from '../core/snapshot.js';
 import { symbol } from '../art/icons.js';
 import { appName } from '../data/apps.js';
+import { wallpaperThumb } from './appearance.js';
 import { closeLayer, closePopovers } from './overlays.js';
 import { holdGlass } from './transitions.js';
 import { returnWindows } from './show-desktop.js';
@@ -74,11 +76,16 @@ function renderBar(added) {
 
   const height = Math.round((THUMB * innerHeight) / innerWidth);
   for (const button of $$('[data-space]', bar)) {
-    const thumb = $('.thumb', button);
-    const canvas = document.createElement('canvas');
-    canvas.width = THUMB * 2;
-    canvas.height = height * 2;
-    canvas.getContext('2d').drawImage($('#wallpaper'), 0, 0, canvas.width, canvas.height);
+    Object.assign($('.thumb', button).style, {
+      height: `${height}px`,
+      backgroundImage: wallpaperThumb(),
+    });
+  }
+}
+
+/** Shows small copies of the windows on the thumbnails. They take a while to make. */
+function fillThumbs() {
+  for (const button of $$('#spaces-bar [data-space]')) {
     const stage = document.createElement('div');
     stage.style.cssText = `width:${innerWidth}px;height:${innerHeight}px;scale:${THUMB / innerWidth}`;
     for (const win of windows.values()) {
@@ -89,8 +96,7 @@ function renderBar(added) {
       Object.assign(copy.style, { left, top, width, height: tall, zIndex });
       stage.append(copy);
     }
-    thumb.style.height = `${height}px`;
-    thumb.append(canvas, stage);
+    $('.thumb', button).replaceChildren(stage);
   }
 }
 
@@ -122,9 +128,16 @@ function arrange() {
   windows.forEach((win, id) => win.element.classList.toggle('aside', Boolean(only) && id !== only));
 }
 
-/** Every window moves at once here, so the glass of the dock rests until they arrive. */
-function restGlass() {
-  setTimeout(holdGlass(), 420);
+let arrival;
+
+/**
+ * Every window moves at once here, which is a lot to draw without a graphics card. The glass
+ * of the dock rests until they arrive, and slow work waits for `then`.
+ */
+function whenArrived(then) {
+  setTimeout(holdGlass(), timings.overview.duration);
+  clearTimeout(arrival);
+  arrival = setTimeout(then, timings.overview.duration);
 }
 
 poses.push((id) => (open && layout.get(id)) || null);
@@ -135,7 +148,11 @@ export function closeOverview(pick) {
   only = null;
   windows.forEach((win) => win.element.classList.remove('aside'));
   layout.clear();
-  restGlass();
+  document.body.classList.add('leaving-overview');
+  whenArrived(() => {
+    document.body.classList.remove('leaving-overview');
+    $('#spaces-bar').replaceChildren();
+  });
   document.body.classList.remove('overview');
   $('#overview-labels').innerHTML = '';
   if (pick) focusWindow(pick);
@@ -151,8 +168,9 @@ function openOverview(app) {
   finishSpaceSlide();
   returnWindows();
   open = true;
+  document.body.classList.remove('leaving-overview');
   document.body.classList.add('overview');
-  restGlass();
+  whenArrived(fillThumbs);
   renderBar();
   arrange();
   repose();
@@ -160,6 +178,7 @@ function openOverview(app) {
 
 function refresh(added) {
   renderBar(added);
+  fillThumbs();
   arrange();
   repose();
 }

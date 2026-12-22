@@ -15,6 +15,10 @@ export const accents = {
 };
 
 let painted = '';
+let thumb = '';
+
+/** The wallpaper in the size of a desktop thumbnail, as a CSS image. */
+export const wallpaperThumb = () => thumb;
 
 /**
  * A small blurred copy of the wallpaper. Sidebars show the piece that lies behind them, which
@@ -30,6 +34,14 @@ function frostWallpaper() {
   context.drawImage($('#wallpaper'), -14, -8, 188, 106);
   const root = document.documentElement;
   root.style.setProperty('--frost', `url(${canvas.toDataURL('image/jpeg', 0.9)})`);
+}
+
+function drawThumb() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 296;
+  canvas.height = Math.round((296 * innerHeight) / innerWidth);
+  canvas.getContext('2d').drawImage($('#wallpaper'), 0, 0, canvas.width, canvas.height);
+  thumb = `url(${canvas.toDataURL('image/jpeg', 0.9)})`;
 }
 
 /** The wallpaper is drawn once per choice and theme, then stays a plain bitmap. */
@@ -50,11 +62,13 @@ export function paintWallpaper() {
     dark,
   );
   frostWallpaper();
+  drawThumb();
 }
 
 export function applyLiveSettings() {
   document.documentElement.style.setProperty('--glass-amount', `${8 + prefs.glass * 0.7}%`);
   $('#dimmer').style.opacity = ((100 - prefs.brightness) / 100) * 0.7;
+  $('#dimmer').hidden = prefs.brightness >= 100;
 }
 
 export function applyAppearance() {

@@ -13,7 +13,7 @@ function addGhost() {
   ghost.inert = true;
   const from = $('#wallpaper');
   const to = $('canvas', ghost);
-  to.getContext('2d').drawImage(from, 0, 0);
+  to.getContext('2d', { alpha: false }).drawImage(from, 0, 0);
   scene.after(ghost);
 }
 

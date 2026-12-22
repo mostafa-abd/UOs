@@ -375,8 +375,21 @@
 }
 
 /* Mission Control */
-.overview .window * {
+.overview .window > * {
   pointer-events: none;
+}
+/* The fewer and smaller the layers, the smoother the windows move without a graphics card. */
+.overview #windows > .window {
+  box-shadow:
+    0 0 0 0.5px light-dark(#00000038, #000000b0),
+    0 10px 30px #00000038;
+}
+#windows.posing > .window:not(.carried) {
+  box-shadow: 0 0 0 0.5px light-dark(#00000038, #000000b0);
+}
+:is(.overview #windows, .posing) > .window > .edge,
+#overview-labels:empty {
+  display: none;
 }
 .overview #windows > .window:hover {
   outline: 4px solid var(--accent);
@@ -385,14 +398,17 @@
 .window.carried {
   z-index: 9999 !important;
 }
-.overview #desktop,
-.overview #stage-icons {
+/*
+ * Each part fades on its own, because a group would be drawn twice in every frame. They come
+ * back when the windows have arrived.
+ */
+:is(.overview, .leaving-overview) :is(#desktop, #stage-icons) > * {
   opacity: 0;
   pointer-events: none;
+  transition-duration: 0.1s;
 }
-#desktop,
-#stage-icons {
-  transition: opacity 0.25s;
+:is(#desktop, #stage-icons) > * {
+  transition: opacity 0.15s;
 }
 .overview #windows {
   z-index: 13;
@@ -417,7 +433,8 @@
 #spaces-bar.glass.thick {
   background:
     linear-gradient(#46403b80, #46403b80),
-    var(--frost) 0 0 / 100vw 100vh;
+    var(--frost) 0 0 / 100vw 100vh,
+    #46403b;
   backdrop-filter: none;
   box-shadow: 0 0.5px 0 #ffffff30;
 }
@@ -453,19 +470,24 @@
   width: 148px;
   overflow: hidden;
   border-radius: 6px;
+  background-size: 100% 100%;
   box-shadow: 0 3px 12px #0005;
   color: var(--text);
   text-shadow: none;
 }
 .space .thumb > * {
   position: absolute;
+  animation: fade-in 0.2s;
   top: 0;
   left: 0;
   transform-origin: 0 0;
 }
-.space .thumb > canvas {
-  width: 100%;
-  height: 100%;
+/* Without parts that scroll, a thumbnail stays one flat picture. */
+.space .thumb * {
+  overflow: clip !important;
+}
+.space .thumb .edge {
+  display: none;
 }
 .space button:focus-visible .thumb,
 .space [aria-current] .thumb {

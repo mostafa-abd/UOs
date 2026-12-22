@@ -10,7 +10,8 @@ const paint = (context, colors, x0, y0, x1, y1) => {
 function drawWaves(canvas, width, height, { sky, layers }) {
   canvas.width = width;
   canvas.height = height;
-  const context = canvas.getContext('2d');
+  // Nothing shines through, and knowing that makes every frame cheaper to draw.
+  const context = canvas.getContext('2d', { alpha: false });
   paint(context, sky, 0, 0, width * 0.4, height);
   context.fillRect(0, 0, width, height);
   layers.forEach((colors, i) => {

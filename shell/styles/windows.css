@@ -15,6 +15,8 @@
     inset 0 0 0 0.5px #fff3,
     0 24px 64px light-dark(#0000005c, #000000a0);
   pointer-events: auto;
+  /* Keeps a finished picture of the window, so it can start to move at once. */
+  will-change: transform;
 }
 .window.inactive {
   box-shadow:
@@ -375,8 +377,15 @@
 }
 
 /* Mission Control */
-.overview .window > * {
-  pointer-events: none;
+/*
+ * A clear sheet over each window takes the clicks. Turning off the pointer inside the windows
+ * would style everything in them again, and so would a rule with a star.
+ */
+.overview #windows > .window::after {
+  position: absolute;
+  z-index: 9;
+  inset: 0;
+  content: '';
 }
 /* The fewer and smaller the layers, the smoother the windows move without a graphics card. */
 .overview #windows > .window {
@@ -384,7 +393,11 @@
     0 0 0 0.5px light-dark(#00000038, #000000b0),
     0 10px 30px #00000038;
 }
-#windows.posing > .window:not(.carried) {
+/* Small windows are painted again in their new size, which keeps their text sharp. */
+.overview #windows:not(.posing) > .window {
+  will-change: auto;
+}
+#windows.posing.light > .window:not(.carried) {
   box-shadow: 0 0 0 0.5px light-dark(#00000038, #000000b0);
 }
 :is(.overview #windows, .posing) > .window > .edge,
@@ -402,12 +415,12 @@
  * Each part fades on its own, because a group would be drawn twice in every frame. They come
  * back when the windows have arrived.
  */
-:is(.overview, .leaving-overview) :is(#desktop, #stage-icons) > * {
+:is(.overview, .leaving-overview) :is(#widgets, #desktop-icons, .stage-app) {
   opacity: 0;
   pointer-events: none;
   transition-duration: 0.1s;
 }
-:is(#desktop, #stage-icons) > * {
+:is(#widgets, #desktop-icons, .stage-app) {
   transition: opacity 0.15s;
 }
 .overview #windows {
@@ -422,12 +435,9 @@
   justify-content: center;
   height: calc(var(--menu-bar) + 144px);
   padding-bottom: 14px;
-  visibility: hidden;
   color: #fff;
-  transform: translateY(-100%);
-  transition:
-    transform var(--time-overview) var(--spring-overview),
-    visibility 0s var(--time-overview);
+  transform: translateY(-101%);
+  transition: transform var(--time-overview) var(--spring-overview);
 }
 /* Only the wallpaper lies behind it, so the still picture of it is enough. */
 #spaces-bar.glass.thick {
@@ -442,9 +452,7 @@
   background: #3a3a3e !important;
 }
 .overview #spaces-bar {
-  visibility: visible;
   transform: none;
-  transition: transform var(--time-overview) var(--spring-overview);
 }
 #spaces-bar > div {
   display: flex;

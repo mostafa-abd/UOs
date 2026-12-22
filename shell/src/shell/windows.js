@@ -177,6 +177,7 @@ function frost(element, x, y) {
 
 export const placeAllWindows = () => windows.forEach(place);
 
+const LIGHT = 40;
 let poseTimer;
 
 /** Moves every window to its new pose with a spring. A new call takes over smoothly. */
@@ -185,7 +186,15 @@ export function repose() {
   layer.classList.add('posing');
   placeAllWindows();
   clearTimeout(poseTimer);
-  poseTimer = setTimeout(() => layer.classList.remove('posing'), timings.overview.duration);
+  // Without their wide shadow the windows move with less work. Painting them without it takes
+  // a moment, so they set off first and lose it on the way.
+  poseTimer = setTimeout(() => {
+    layer.classList.add('light');
+    poseTimer = setTimeout(
+      () => layer.classList.remove('posing', 'light'),
+      timings.overview.duration - LIGHT,
+    );
+  }, LIGHT);
 }
 
 /* ---------- Spaces ---------- */

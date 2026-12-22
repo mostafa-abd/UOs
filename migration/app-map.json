@@ -1,0 +1,854 @@
+{
+  "version": 1,
+  "status": "Nothing in this list has been tested on Universal OS yet. It says what vendors, Debian, WineHQ and the press report.",
+  "checkedOn": "2026-12-22",
+  "ways": {
+    "linux": "Install the Linux version",
+    "wine": "Try the Windows version through Wine",
+    "web": "Use the web version",
+    "alternative": "Use another program",
+    "none": "Cannot move"
+  },
+  "evidence": {
+    "vendor": "The maker of the program or of its replacement says so",
+    "debian": "The program or its replacement is a package in Debian 13",
+    "winehq": "People reported it in the WineHQ database",
+    "press": "Reported by the press",
+    "none": "Not checked yet"
+  },
+  "programs": [
+    {
+      "id": "chrome",
+      "name": "Google Chrome",
+      "match": "^Google Chrome\\b",
+      "way": "linux",
+      "target": "Google Chrome",
+      "note": "Bookmarks and settings come back when you sign in, if sync was on.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://support.google.com/chrome/a/answer/7100626"
+    },
+    {
+      "id": "firefox",
+      "name": "Mozilla Firefox",
+      "match": "^(Mozilla )?Firefox\\b",
+      "way": "linux",
+      "target": "Firefox",
+      "note": "Bookmarks and settings come back when you sign in, if sync was on.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/firefox-esr"
+    },
+    {
+      "id": "edge",
+      "name": "Microsoft Edge",
+      "match": "^Microsoft Edge$",
+      "way": "linux",
+      "target": "Microsoft Edge",
+      "note": "Microsoft publishes a Debian package.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://packages.microsoft.com/repos/edge/"
+    },
+    {
+      "id": "brave",
+      "name": "Brave",
+      "match": "^Brave\\b",
+      "way": "linux",
+      "target": "Brave",
+      "note": "The vendor publishes a Debian package.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://brave.com/linux/"
+    },
+    {
+      "id": "opera",
+      "name": "Opera and Opera GX",
+      "match": "^Opera (GX|Stable|[0-9])",
+      "way": "linux",
+      "target": "Opera",
+      "note": "Both browsers have a Debian package.",
+      "tested": false,
+      "evidence": "press",
+      "source": "https://www.omgubuntu.co.uk/2026/03/opera-gx-linux-released"
+    },
+    {
+      "id": "vlc",
+      "name": "VLC",
+      "match": "^VLC\\b",
+      "way": "linux",
+      "target": "VLC",
+      "note": "The same program.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/vlc"
+    },
+    {
+      "id": "libreoffice",
+      "name": "LibreOffice",
+      "match": "^LibreOffice\\b",
+      "way": "linux",
+      "target": "LibreOffice",
+      "note": "The same program. Documents open as they are.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/libreoffice"
+    },
+    {
+      "id": "wps",
+      "name": "WPS Office",
+      "match": "^WPS Office\\b",
+      "way": "linux",
+      "target": "WPS Office",
+      "note": "The vendor offers a Debian package.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://www.wps.com/office/linux/"
+    },
+    {
+      "id": "vscode",
+      "name": "Visual Studio Code",
+      "match": "^(Microsoft )?Visual Studio Code\\b",
+      "way": "linux",
+      "target": "Visual Studio Code",
+      "note": "Settings and extensions come back when you sign in, if sync was on.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://code.visualstudio.com/docs/setup/linux"
+    },
+    {
+      "id": "jetbrains",
+      "name": "JetBrains tools",
+      "match": "^(JetBrains (Rider|Toolbox)|IntelliJ IDEA|PyCharm|WebStorm|PhpStorm|CLion|GoLand|DataGrip|RubyMine)\\b",
+      "way": "linux",
+      "target": "The same JetBrains tool",
+      "note": "The vendor lists Debian 13. The licence follows the account.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://www.jetbrains.com/help/idea/installation-guide.html"
+    },
+    {
+      "id": "android-studio",
+      "name": "Android Studio",
+      "match": "^Android Studio\\b",
+      "way": "linux",
+      "target": "Android Studio",
+      "note": "Needs at least 8 GB of memory.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://developer.android.com/studio/install"
+    },
+    {
+      "id": "docker",
+      "name": "Docker Desktop",
+      "match": "^Docker Desktop\\b",
+      "way": "linux",
+      "target": "Docker",
+      "note": "Docker Desktop names Debian 12, Docker Engine also Debian 13. Export containers and volumes first.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://docs.docker.com/desktop/setup/install/linux/debian/"
+    },
+    {
+      "id": "git",
+      "name": "Git",
+      "match": "^Git( version [0-9.]+)?$",
+      "way": "linux",
+      "target": "Git",
+      "note": "The same program.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/git"
+    },
+    {
+      "id": "nodejs",
+      "name": "Node.js",
+      "match": "^Node\\.js\\b",
+      "way": "linux",
+      "target": "Node.js",
+      "note": "The same program. Global packages are installed again.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://nodejs.org/en/download"
+    },
+    {
+      "id": "python",
+      "name": "Python",
+      "match": "^Python ([0-9]|Launcher)",
+      "way": "linux",
+      "target": "Python 3",
+      "note": "Comes with Debian. Packages are installed again.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://docs.python.org/3/using/unix.html"
+    },
+    {
+      "id": "discord",
+      "name": "Discord",
+      "match": "^Discord\\b",
+      "way": "linux",
+      "target": "Discord",
+      "note": "Sign in again.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://discord.com/download"
+    },
+    {
+      "id": "telegram",
+      "name": "Telegram Desktop",
+      "match": "^Telegram Desktop\\b",
+      "way": "linux",
+      "target": "Telegram Desktop",
+      "note": "Sign in again.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://desktop.telegram.org/"
+    },
+    {
+      "id": "zoom",
+      "name": "Zoom",
+      "match": "^Zoom( ?\\(| Workplace\\b|$)",
+      "way": "linux",
+      "target": "Zoom",
+      "note": "The vendor describes the setup on Debian.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0063458"
+    },
+    {
+      "id": "slack",
+      "name": "Slack",
+      "match": "^Slack\\b",
+      "way": "linux",
+      "target": "Slack",
+      "note": "Sign in again.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://slack.com/downloads/linux"
+    },
+    {
+      "id": "spotify",
+      "name": "Spotify",
+      "match": "^Spotify\\b",
+      "way": "linux",
+      "target": "Spotify",
+      "note": "The vendor offers a Debian package. Downloaded songs are downloaded again.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://www.spotify.com/us/download/linux/"
+    },
+    {
+      "id": "steam",
+      "name": "Steam",
+      "match": "^Steam$",
+      "way": "linux",
+      "target": "Steam",
+      "note": "Games are downloaded again. Some with anti-cheat will not run.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://store.steampowered.com/about/"
+    },
+    {
+      "id": "minecraft",
+      "name": "Minecraft Launcher",
+      "match": "^Minecraft Launcher$",
+      "way": "linux",
+      "target": "Minecraft Launcher",
+      "note": "Java Edition only. Copy the worlds as files.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://www.minecraft.net/en-us/download"
+    },
+    {
+      "id": "epic",
+      "name": "Epic Games Launcher",
+      "match": "^Epic Games Launcher$",
+      "way": "linux",
+      "target": "Epic Games Launcher (preview)",
+      "note": "The Linux version is a preview for Debian 12 or newer. Not every game runs.",
+      "tested": false,
+      "evidence": "press",
+      "source": "https://www.gamingonlinux.com/2026/11/epic-games-launcher-preview-now-supported-across-fedora-ubuntu-and-debian/"
+    },
+    {
+      "id": "gimp",
+      "name": "GIMP",
+      "match": "^GIMP\\b",
+      "way": "linux",
+      "target": "GIMP",
+      "note": "The same program.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/gimp"
+    },
+    {
+      "id": "krita",
+      "name": "Krita",
+      "match": "^Krita\\b",
+      "way": "linux",
+      "target": "Krita",
+      "note": "The same program.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/krita"
+    },
+    {
+      "id": "inkscape",
+      "name": "Inkscape",
+      "match": "^Inkscape\\b",
+      "way": "linux",
+      "target": "Inkscape",
+      "note": "The same program.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/inkscape"
+    },
+    {
+      "id": "blender",
+      "name": "Blender",
+      "match": "^Blender\\b",
+      "way": "linux",
+      "target": "Blender",
+      "note": "The same program. Works best with a graphics card.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/blender"
+    },
+    {
+      "id": "audacity",
+      "name": "Audacity",
+      "match": "^Audacity\\b",
+      "way": "linux",
+      "target": "Audacity",
+      "note": "The same program.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/audacity"
+    },
+    {
+      "id": "obs",
+      "name": "OBS Studio",
+      "match": "^OBS Studio\\b",
+      "way": "linux",
+      "target": "OBS Studio",
+      "note": "Scenes can be exported and imported.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/obs-studio"
+    },
+    {
+      "id": "handbrake",
+      "name": "HandBrake",
+      "match": "^HandBrake\\b",
+      "way": "linux",
+      "target": "HandBrake",
+      "note": "The same program.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/handbrake"
+    },
+    {
+      "id": "davinci",
+      "name": "DaVinci Resolve",
+      "match": "^DaVinci Resolve\\b",
+      "way": "linux",
+      "target": "DaVinci Resolve",
+      "note": "The vendor has a Linux version. It needs a graphics card, and Debian is not named.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://www.blackmagicdesign.com/products/davinciresolve/"
+    },
+    {
+      "id": "thunderbird",
+      "name": "Mozilla Thunderbird",
+      "match": "^Mozilla Thunderbird\\b",
+      "way": "linux",
+      "target": "Thunderbird",
+      "note": "The mail profile can be exported and imported.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/thunderbird"
+    },
+    {
+      "id": "filezilla",
+      "name": "FileZilla",
+      "match": "^FileZilla( Client\\b| [0-9]|$)",
+      "way": "linux",
+      "target": "FileZilla",
+      "note": "The list of servers can be exported and imported.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/filezilla"
+    },
+    {
+      "id": "qbittorrent",
+      "name": "qBittorrent",
+      "match": "^qBittorrent\\b",
+      "way": "linux",
+      "target": "qBittorrent",
+      "note": "The same program.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/qbittorrent"
+    },
+    {
+      "id": "anydesk",
+      "name": "AnyDesk",
+      "match": "^AnyDesk\\b",
+      "way": "linux",
+      "target": "AnyDesk",
+      "note": "Set up remote access again.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://support.anydesk.com/docs/install-anydesk"
+    },
+    {
+      "id": "teamviewer",
+      "name": "TeamViewer",
+      "match": "^TeamViewer\\b",
+      "way": "linux",
+      "target": "TeamViewer",
+      "note": "Set up remote access again.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://www.teamviewer.com/en/download/linux/"
+    },
+    {
+      "id": "dropbox",
+      "name": "Dropbox",
+      "match": "^Dropbox( [0-9]|$)",
+      "way": "linux",
+      "target": "Dropbox",
+      "note": "Sign in again and the files sync.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://www.dropbox.com/install-linux"
+    },
+    {
+      "id": "sumatrapdf",
+      "name": "SumatraPDF",
+      "match": "^SumatraPDF\\b",
+      "way": "linux",
+      "target": "SumatraPDF",
+      "note": "The vendor now publishes a Debian package.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://www.sumatrapdfreader.org/docs/Why-only-Windows"
+    },
+    {
+      "id": "notepadpp",
+      "name": "Notepad++",
+      "match": "^Notepad\\+\\+",
+      "way": "wine",
+      "target": "Notepad++",
+      "note": "The newest WineHQ report found is old: rated Silver with Wine 7.20.",
+      "tested": false,
+      "evidence": "winehq",
+      "source": "https://appdb.winehq.org/objectManager.php?sClass=version&iId=25722"
+    },
+    {
+      "id": "winrar",
+      "name": "WinRAR",
+      "match": "^WinRAR\\b",
+      "way": "wine",
+      "target": "WinRAR",
+      "note": "The newest WineHQ report found is old: rated Platinum with Wine 2.0. The archive manager opens most RAR files too.",
+      "tested": false,
+      "evidence": "winehq",
+      "source": "https://appdb.winehq.org/objectManager.php?bIsQueue=false&bIsRejected=false&sClass=distribution&iId=1417&sAction=view"
+    },
+    {
+      "id": "irfanview",
+      "name": "IrfanView",
+      "match": "^IrfanView\\b",
+      "way": "wine",
+      "target": "IrfanView",
+      "note": "The vendor suggests Wine. WineHQ reports broken dialogs with Wine 11.13 and none with 11.0.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://www.irfanview.com/faq.htm"
+    },
+    {
+      "id": "foobar2000",
+      "name": "foobar2000",
+      "match": "^foobar2000\\b",
+      "way": "wine",
+      "target": "foobar2000",
+      "note": "The newest WineHQ reports found are from Wine 6.",
+      "tested": false,
+      "evidence": "winehq",
+      "source": "https://appdb.winehq.org/objectManager.php?sClass=version&iId=39605"
+    },
+    {
+      "id": "ubisoft",
+      "name": "Ubisoft Connect",
+      "match": "^Ubisoft Connect\\b",
+      "way": "wine",
+      "target": "Ubisoft Connect",
+      "note": "Rated Bronze on WineHQ with Wine 10.1. Expect problems.",
+      "tested": false,
+      "evidence": "winehq",
+      "source": "https://appdb.winehq.org/objectManager.php?sClass=version&iId=31215"
+    },
+    {
+      "id": "office",
+      "name": "Microsoft Office and Microsoft 365",
+      "match": "^Microsoft (365|Office)\\b",
+      "way": "web",
+      "target": "Microsoft 365 for the web",
+      "note": "Some features are missing. LibreOffice opens the same files without a connection.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://support.microsoft.com/en-us/office/which-browsers-work-with-office-for-the-web-ad1303e0-a318-47aa-b409-d3a5eb44e452"
+    },
+    {
+      "id": "teams",
+      "name": "Microsoft Teams",
+      "match": "^Microsoft Teams\\b",
+      "way": "web",
+      "target": "Teams on the web",
+      "note": "Microsoft supports Teams in browsers on Linux.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://learn.microsoft.com/en-us/microsoftteams/teams-client-system-requirements"
+    },
+    {
+      "id": "onedrive",
+      "name": "Microsoft OneDrive",
+      "match": "^Microsoft OneDrive$",
+      "way": "web",
+      "target": "OneDrive on the web",
+      "note": "There is no Linux version, so files do not sync to a folder.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://support.microsoft.com/en-us/onedrive/onedrive-system-requirements"
+    },
+    {
+      "id": "google-drive",
+      "name": "Google Drive",
+      "match": "^Google Drive$",
+      "way": "web",
+      "target": "Google Drive on the web",
+      "note": "There is no Linux version, so files do not sync to a folder.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://support.google.com/drive/answer/2375082"
+    },
+    {
+      "id": "whatsapp",
+      "name": "WhatsApp",
+      "match": "^WhatsApp\\b",
+      "way": "web",
+      "target": "WhatsApp Web",
+      "note": "Link the phone again.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://www.whatsapp.com/download/desktop"
+    },
+    {
+      "id": "messenger",
+      "name": "Messenger",
+      "match": "^Messenger$",
+      "way": "web",
+      "target": "Messages on facebook.com",
+      "note": "Meta closed the Windows app in December 2025.",
+      "tested": false,
+      "evidence": "press",
+      "source": "https://techcrunch.com/2025/12/15/facebook-messengers-desktop-app-is-no-more/"
+    },
+    {
+      "id": "figma",
+      "name": "Figma",
+      "match": "^Figma\\b",
+      "way": "web",
+      "target": "Figma in the browser",
+      "note": "The vendor supports it on Linux.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://help.figma.com/hc/en-us/articles/360039827194-What-are-the-system-requirements-for-Figma"
+    },
+    {
+      "id": "canva",
+      "name": "Canva",
+      "match": "^Canva( [0-9]|$)",
+      "way": "web",
+      "target": "Canva in the browser",
+      "note": "Not checked on the vendor site.",
+      "tested": false,
+      "evidence": "none",
+      "source": null
+    },
+    {
+      "id": "capcut",
+      "name": "CapCut",
+      "match": "^CapCut\\b",
+      "way": "web",
+      "target": "CapCut Online",
+      "note": "The vendor offers a web version. Linux support is not checked.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://www.capcut.com/tools/desktop-video-editor"
+    },
+    {
+      "id": "autocad",
+      "name": "AutoCAD",
+      "match": "^(Autodesk )?AutoCAD\\b",
+      "way": "web",
+      "target": "AutoCAD Web",
+      "note": "It has fewer tools than the full program, and the vendor names only Windows and Mac.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://help.autodesk.com/cloudhelp/ENU/AutoCAD-Web-Help/files/AutoCAD_Web_Help_FAQs_html.html"
+    },
+    {
+      "id": "apple-music",
+      "name": "iTunes and Apple Music",
+      "match": "^(iTunes|Apple Music)$",
+      "way": "web",
+      "target": "Apple Music on the web",
+      "note": "It cannot sync or back up an iPhone or iPad.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://music.apple.com"
+    },
+    {
+      "id": "photoshop",
+      "name": "Adobe Photoshop",
+      "match": "^Adobe Photoshop\\b(?! Lightroom)",
+      "way": "alternative",
+      "target": "Photopea or GIMP",
+      "note": "Both open PSD files, not always perfectly.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://www.photopea.com/learn/"
+    },
+    {
+      "id": "lightroom",
+      "name": "Adobe Lightroom",
+      "match": "^Adobe (Photoshop )?Lightroom\\b",
+      "way": "alternative",
+      "target": "darktable",
+      "note": "Photos move. Edits made in Lightroom do not move completely.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/darktable"
+    },
+    {
+      "id": "illustrator",
+      "name": "Adobe Illustrator",
+      "match": "^Adobe Illustrator\\b",
+      "way": "alternative",
+      "target": "Inkscape",
+      "note": "Save drawings as SVG or PDF first.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/inkscape"
+    },
+    {
+      "id": "premiere",
+      "name": "Adobe Premiere",
+      "match": "^Adobe Premiere\\b",
+      "way": "alternative",
+      "target": "Kdenlive or DaVinci Resolve",
+      "note": "Projects do not move. Finish or export them first.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/kdenlive"
+    },
+    {
+      "id": "acrobat",
+      "name": "Adobe Acrobat and Reader",
+      "match": "^Adobe (Acrobat|Reader)\\b",
+      "way": "alternative",
+      "target": "Okular",
+      "note": "It reads PDF files. Editing pages needs another program.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/okular"
+    },
+    {
+      "id": "paintdotnet",
+      "name": "Paint.NET",
+      "match": "^Paint\\.NET\\b",
+      "way": "alternative",
+      "target": "Pinta",
+      "note": "The vendor calls its own Wine package experimental.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://www.pinta-project.com/releases/"
+    },
+    {
+      "id": "visual-studio",
+      "name": "Visual Studio",
+      "match": "^(Microsoft )?Visual Studio (Community|Professional|Enterprise|Build Tools|Installer)\\b",
+      "way": "alternative",
+      "target": "Visual Studio Code",
+      "note": "Projects that need Windows still need Windows to build.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://code.visualstudio.com/docs/setup/linux"
+    },
+    {
+      "id": "sharex",
+      "name": "ShareX",
+      "match": "^ShareX\\b",
+      "way": "alternative",
+      "target": "Flameshot",
+      "note": "Screenshots with drawing tools.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/flameshot"
+    },
+    {
+      "id": "idm",
+      "name": "Internet Download Manager",
+      "match": "^Internet Download Manager\\b",
+      "way": "alternative",
+      "target": "uGet",
+      "note": "The browser buttons of the Windows program may not work through Wine.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/uget"
+    },
+    {
+      "id": "7zip",
+      "name": "7-Zip",
+      "match": "^7-Zip\\b",
+      "way": "alternative",
+      "target": "Ark",
+      "note": "The official Linux version has no window. Ark opens the same archives.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://www.7-zip.org/download.html"
+    },
+    {
+      "id": "media-players",
+      "name": "PotPlayer, KMPlayer and K-Lite",
+      "match": "^(PotPlayer|KMPlayer|K-Lite .*Codec Pack)\\b",
+      "way": "alternative",
+      "target": "VLC",
+      "note": "VLC brings its own codecs.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/vlc"
+    },
+    {
+      "id": "after-effects",
+      "name": "Adobe After Effects",
+      "match": "^Adobe After Effects\\b",
+      "way": "none",
+      "target": null,
+      "note": "There is no Linux version, and no close replacement is chosen yet.",
+      "tested": false,
+      "evidence": "none",
+      "source": null
+    },
+    {
+      "id": "solidworks",
+      "name": "SOLIDWORKS",
+      "match": "^SOLIDWORKS\\b",
+      "way": "none",
+      "target": null,
+      "note": "The vendor supports Windows only.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://www.solidworks.com/support/system-requirements"
+    },
+    {
+      "id": "riot",
+      "name": "Riot games",
+      "match": "^(VALORANT|League of Legends|Riot (Client|Vanguard))\\b",
+      "way": "none",
+      "target": null,
+      "note": "The vendor supports Windows and Mac only.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://support.riotgames.com/en-us/league-of-legends/performance/minimum-and-recommended-system-requirements-league-of-legends"
+    },
+    {
+      "id": "roblox",
+      "name": "Roblox",
+      "match": "^Roblox (Player|Studio)\\b",
+      "way": "none",
+      "target": null,
+      "note": "There is no Linux version, and the Windows version blocks Wine.",
+      "tested": false,
+      "evidence": "press",
+      "source": "https://itsfoss.com/news/roblox-linux-end/"
+    },
+    {
+      "id": "battlenet",
+      "name": "Battle.net",
+      "match": "^Battle\\.net$",
+      "way": "none",
+      "target": null,
+      "note": "The newest WineHQ report found, with Wine 11.10, says it does not work.",
+      "tested": false,
+      "evidence": "winehq",
+      "source": "https://appdb.winehq.org/objectManager.php?sClass=version&iId=28855"
+    },
+    {
+      "id": "skype",
+      "name": "Skype",
+      "match": "^Skype( version\\b| [0-9]|$)",
+      "way": "none",
+      "target": null,
+      "note": "Microsoft closed Skype in May 2025 and points to Teams.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://support.microsoft.com/en-us/skype/skype-is-retiring-in-may-2025-what-you-need-to-know"
+    },
+    {
+      "id": "ccleaner",
+      "name": "CCleaner",
+      "match": "^CCleaner\\b",
+      "way": "none",
+      "target": null,
+      "note": "Not needed. It cleans parts of Windows that do not exist here.",
+      "tested": false,
+      "evidence": "none",
+      "source": null
+    },
+    {
+      "id": "antivirus",
+      "name": "Avast, AVG, McAfee and Norton",
+      "match": "^(Avast|AVG|McAfee|Norton)\\b",
+      "way": "none",
+      "target": null,
+      "note": "Made to protect Windows. The licence does not move.",
+      "tested": false,
+      "evidence": "none",
+      "source": null
+    }
+  ],
+  "parts": [
+    {
+      "match": "^Microsoft Visual C\\+\\+ .*(Redistributable|Runtime)",
+      "note": "Libraries that other programs bring with them"
+    },
+    {
+      "match": "^Microsoft (\\.NET|ASP\\.NET|Windows Desktop Runtime)",
+      "note": "Libraries that other programs bring with them"
+    },
+    {
+      "match": "^Microsoft Edge (Update|WebView2)",
+      "note": "Part of Microsoft Edge"
+    },
+    {
+      "match": "^(Microsoft Update Health Tools|Windows PC Health Check|Teams Machine-Wide Installer)",
+      "note": "Part of Windows"
+    },
+    {
+      "match": "^Windows (Software Development Kit|SDK|Driver Kit)",
+      "note": "Part of Visual Studio"
+    },
+    {
+      "match": "^Epic (Games Launcher Prerequisites|Online Services)",
+      "note": "Part of the Epic Games Launcher"
+    },
+    {
+      "match": "^(NVIDIA|AMD|Intel|Intel\\(R\\)|Realtek|Synaptics)\\b.*\\b(Drivers?|PhysX|Chipset|Management Engine|Graphics)\\b",
+      "note": "Drivers for Windows. Linux has its own"
+    }
+  ]
+}

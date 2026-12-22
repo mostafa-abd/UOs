@@ -1,0 +1,41 @@
+/** Built-in apps: name, icon colors and the size of a new window. */
+export const systemApps = {
+  files: { name: 'Files', colors: ['#5fc3ff', '#0a7cf5'], size: [800, 490] },
+  apps: { name: 'Apps', colors: ['#ffffff', '#eceef2'] },
+  browser: { name: 'Browser', colors: ['#4fc6ff', '#0d6ae6'], size: [960, 620] },
+  messages: { name: 'Messages', colors: ['#6bea78', '#1cc13f'], size: [860, 560] },
+  mail: { name: 'Mail', colors: ['#3fb2ff', '#0a6ff5'], size: [1040, 600] },
+  photos: { name: 'Photos', colors: ['#7fd0ff', '#6f62f0'], size: [960, 600] },
+  calendar: { name: 'Calendar', colors: ['#ffffff', '#f3f3f5'], size: [1040, 620] },
+  reminders: { name: 'Reminders', colors: ['#ffffff', '#f1f1f4'], size: [780, 560] },
+  notes: { name: 'Notes', colors: ['#ffffff', '#f1f1f4'], size: [940, 580] },
+  weather: { name: 'Weather', colors: ['#5ab8f5', '#1c66d2'], size: [940, 620] },
+  music: { name: 'Music', colors: ['#ff6379', '#f0203f'], size: [960, 600] },
+  store: { name: 'Store', colors: ['#3fb8ff', '#0a6cf0'], size: [1000, 640] },
+  calculator: { name: 'Calculator', colors: ['#5a5c63', '#26272b'], size: [248, 420] },
+  terminal: { name: 'Terminal', colors: ['#3a3b40', '#0c0d0f'], size: [640, 410] },
+  settings: { name: 'System Settings', colors: ['#aeb1b8', '#74777e'], size: [740, 690] },
+  about: {
+    name: 'About This Computer',
+    colors: ['#aeb1b8', '#74777e'],
+    size: [290, 450],
+    hidden: true,
+  },
+};
+
+export const dockApps = [
+  'files',
+  'apps',
+  'browser',
+  'messages',
+  'mail',
+  'photos',
+  'calendar',
+  'reminders',
+  'notes',
+  'weather',
+  'music',
+  'calculator',
+  'store',
+  'settings',
+];

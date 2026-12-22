@@ -28,6 +28,17 @@ npm run dev
 
 Open <http://localhost:8765>. To get one HTML file that works offline, run `npm run build` and open `dist/universal-os.html`.
 
+### Try it as an app
+
+The app fills the screen, without tabs or an address bar, and all shortcuts go to the shell. It needs Node.js 22.12 or newer, and about 700 MB of disk space for Electron and the finished app.
+
+```sh
+npm --prefix desktop ci
+npm run app
+```
+
+`npm run app:package` puts the finished app in `dist/app`. To leave it, choose **Shut Down…** in the system menu or press `Alt` `F4`.
+
 ### Keyboard shortcuts
 
 | Keys                            | Action                   |
@@ -35,6 +46,10 @@ Open <http://localhost:8765>. To get one HTML file that works offline, run `npm 
 | `Ctrl` `K` or `Ctrl` `Space`    | Search                   |
 | `F3` or `Ctrl` `↑`              | Mission Control          |
 | `Alt` `` ` `` or `Ctrl` `` ` `` | Switch between open apps |
+| `Ctrl` `←` or `Ctrl` `→`        | Move between desktops    |
+| `F11`                           | Show the desktop         |
+| `Space` on a file               | Quick Look               |
+| `Enter` on a file               | Rename                   |
 | `Esc`                           | Close the open panel     |
 
 Drag a window to a screen edge to tile it, or rest the pointer on its green button.
@@ -53,6 +68,7 @@ App installs, Wi-Fi, battery, weather, mail, messages, music and the web browser
 | `shell/src/art`   | Icons, symbols and wallpapers, all drawn in code                                           |
 | `shell/src/data`  | App catalog, settings list and sample content                                              |
 | `shell/styles`    | Design tokens and styles                                                                   |
+| `desktop`         | The app that shows the shell in full screen                                                |
 | `scripts`         | Development server and single-file build                                                   |
 | `tests`           | Unit tests                                                                                 |
 | `docs`            | [Architecture](docs/architecture.md), [design](docs/design.md), [roadmap](docs/roadmap.md) |

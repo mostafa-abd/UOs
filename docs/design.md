@@ -1,6 +1,6 @@
 # Design
 
-The desktop follows familiar conventions: a menu bar at the top, a dock at the bottom, window buttons on the left, and translucent surfaces. All artwork is original.
+The desktop follows familiar conventions: a menu bar at the top, a dock at the bottom, window buttons on the left, and translucent surfaces. All artwork is original. Text uses [Inter](https://rsms.me/inter/), a free font under the SIL Open Font License; its license is in `shell/fonts/OFL.txt`.
 
 ## Sizes
 
@@ -19,15 +19,22 @@ The desktop follows familiar conventions: a menu bar at the top, a dock at the b
 
 Glass is a tint over a blurred background, with a thin bright edge. The **Liquid glass** slider changes the tint. **Reduce glass** replaces every translucent surface with a solid one and removes all blur, which is the right choice without a graphics card.
 
+The dock and the Control Center tiles also bend what is behind their rim, like a thick lens. `art/refraction.js` draws the map for it. Only Chromium can do this to a backdrop, so other browsers show the plain blur.
+
 ## Motion
 
-| Moment             | Effect                                      |
-| ------------------ | ------------------------------------------- |
-| Open a window      | Scale from 92%, 260 ms                      |
-| Minimize           | Genie, 460 ms, or scale, 280 ms             |
-| Mission Control    | Windows glide to a grid, 340 ms             |
-| Panels and banners | Short spring                                |
-| Dock               | Icons grow near the pointer, bounce on open |
+Movement uses springs, described by a duration and a bounce. The values are in `core/motion.js`. They were tuned by eye, not measured on another system.
+
+| Spring     | Duration | Bounce | Used for                               |
+| ---------- | -------- | ------ | -------------------------------------- |
+| `window`   | 0.34 s   | 0.12   | Opening a window                       |
+| `glide`    | 0.42 s   | 0.06   | Tiling, full screen, banners           |
+| `overview` | 0.46 s   | 0.04   | Mission Control, Stage Manager         |
+| `space`    | 0.50 s   | 0      | Sliding between desktops               |
+| `panel`    | 0.36 s   | 0.20   | Menus, dialogs, search                 |
+| `bouncy`   | 0.50 s   | 0.34   | Small things that appear, such as tags |
+
+Minimizing pours a picture of the window into the dock in 460 ms. Dock icons grow around the pointer, and the icon under the pointer stays under it. A slide between desktops can be turned around halfway and keeps its speed.
 
 **Reduce motion**, in the shell or in the system, turns all of it off.
 

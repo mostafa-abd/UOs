@@ -5,7 +5,7 @@ A light, secure desktop operating system for old and new computers, with one Sto
 ![The Universal OS desktop in light appearance](docs/images/desktop-light.jpg)
 ![Weather, Calculator and Control Center in dark appearance](docs/images/desktop-dark.jpg)
 
-> **Status: early prototype.** What works today is an interactive prototype of the desktop, written for the browser. There is no bootable image yet. See the [roadmap](docs/roadmap.md).
+> **Status: version 0.1.0, the first version of the interface.** What works today is an interactive prototype of the desktop, which runs in the browser and as a desktop app. There is no bootable image yet. See the [roadmap](docs/roadmap.md).
 
 ## Goals
 

@@ -287,26 +287,57 @@
   height: calc(var(--dock-icon) * 1.46 + 6px);
   pointer-events: none;
 }
-#dock {
-  display: flex;
-  align-items: flex-end;
+#dock-float {
+  position: relative;
+  max-width: 100%;
   height: calc(var(--dock-icon) * 1.46);
-  padding: 0 calc(var(--dock-icon) * 0.16) calc(var(--dock-icon) * 0.22);
-  border-radius: calc(var(--dock-icon) * 0.5);
   pointer-events: auto;
   transition: transform var(--time-glide) var(--spring-glide);
 }
-#dock.glass:not(.thick) {
-  background: color-mix(in srgb, var(--glass-tint) calc(var(--glass-amount) * 0.6), transparent);
+#dock-glass {
+  position: absolute;
+  inset: 0;
+  border-radius: calc(var(--dock-icon) * 0.5);
+}
+#dock-glass.glass:not(.thick) {
+  background-color: color-mix(
+    in srgb,
+    var(--glass-tint) calc(var(--glass-amount) * 0.6),
+    transparent
+  );
+}
+#dock {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  height: 100%;
+  padding: 0 calc(var(--dock-icon) * 0.16) calc(var(--dock-icon) * 0.22);
 }
 #dock button {
   position: relative;
   flex: none;
-  width: calc(var(--dock-icon) * 1.15 * var(--zoom, 1));
-  padding: 0 calc(var(--dock-icon) * 0.075 * var(--zoom, 1));
+  width: calc(var(--dock-icon) * 1.15);
+  height: var(--dock-icon);
 }
-#dock .fresh {
-  animation: dock-grow var(--time-panel) var(--spring-panel);
+/* Drawn at the largest size and scaled down. See LARGEST in shell/dock.js. */
+#dock .art {
+  --large: calc(var(--dock-icon) * 1.75);
+
+  position: absolute;
+  bottom: 0;
+  left: calc(50% - var(--large) / 2);
+  display: grid;
+  width: var(--large);
+  height: var(--large);
+  place-items: end center;
+  transform: scale(0.5714);
+  transform-origin: 50% 100%;
+}
+#dock .art > .icon {
+  width: 100%;
+}
+#dock.zooming .art {
+  will-change: transform;
 }
 #dock .taken > * {
   visibility: hidden;
@@ -318,28 +349,25 @@
   width: 0;
   padding: 0;
 }
-#dock .shelf {
+#dock .paper {
   display: grid;
-  height: calc(var(--dock-icon) * var(--zoom, 1));
+  width: 88%;
+  min-height: 60%;
   place-items: end center;
 }
-#dock .shelf canvas {
-  max-width: 100%;
-  max-height: 100%;
-  border-radius: 5px;
-  box-shadow: 0 2px 8px #0006;
-}
-#dock .shelf span {
-  width: 86%;
-  aspect-ratio: 1.4;
-  border-radius: 5px;
+#dock .paper:empty {
+  border-radius: 9px;
   background: var(--surface);
-  box-shadow: 0 2px 8px #0005;
 }
-#dock .shelf .icon {
+#dock .paper canvas {
+  max-width: 100%;
+  border-radius: 8px;
+  box-shadow: 0 3px 12px #0006;
+}
+#dock .shelf .art > .icon {
   position: absolute;
   right: 2px;
-  bottom: -3px;
+  bottom: -5px;
   width: 38%;
 }
 #dock .coming > * {
@@ -366,12 +394,6 @@
   color: #fff;
   content: 'Remove';
   translate: -50% 0;
-}
-@keyframes dock-grow {
-  from {
-    width: 0;
-    scale: 0.3;
-  }
 }
 #dock button:active .icon {
   filter: brightness(0.7);
@@ -400,19 +422,34 @@
   content: '';
   pointer-events: auto;
 }
-:is(.dock-hides, .has-full-window):not(.overview) #dock-zone:not(:hover) #dock {
+:is(.dock-hides, .has-full-window):not(.overview) #dock-zone:not(:hover) #dock-float {
   transform: translateY(130%);
   transition: transform 0.28s cubic-bezier(0.5, 0, 0.8, 0.4);
 }
 #tooltip {
   position: fixed;
-  z-index: 40;
-  padding: 5px 12px;
-  border-radius: 14px;
+  bottom: 0;
+  left: 0;
+  z-index: 41;
+  padding: 4px 12px 5px;
+  border-radius: 9px;
+  background: light-dark(#f4f4f6f2, #3a3a3df2);
+  box-shadow:
+    0 0 0 0.5px light-dark(#0000002b, #ffffff30),
+    0 4px 14px #0000003d;
   font-size: 13px;
   pointer-events: none;
-  transform: translate(-50%, -100%);
   white-space: nowrap;
+}
+#tooltip::after {
+  position: absolute;
+  top: 100%;
+  left: calc(50% - 7px);
+  width: 14px;
+  height: 6px;
+  background: light-dark(#f4f4f6f2, #3a3a3df2);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  content: '';
 }
 
 @keyframes pop-in {

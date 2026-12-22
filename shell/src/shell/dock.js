@@ -1,6 +1,7 @@
 import { onBeforeAction, registerActions } from '../core/actions.js';
 import { $, $$, esc, isSmallScreen, on } from '../core/dom.js';
 import { SpringValue, timings } from '../core/motion.js';
+import { patch } from '../core/patch.js';
 import { prefs, reducedMotion, setPref } from '../core/prefs.js';
 import { folderIcon, symbol, trashIcon } from '../art/icons.js';
 import { addLens } from '../art/refraction.js';
@@ -17,6 +18,8 @@ const EDGE = 0.16;
 const DIVIDER = 0.26;
 const REACH = 3.1;
 const GROWTH = 0.75;
+/** Icons are drawn at their largest size, so growing never has to draw them again. */
+const LARGEST = 1 + GROWTH;
 /** These stay in the dock, as the way back to everything else. */
 const FIXED = ['files', 'apps'];
 
@@ -26,11 +29,11 @@ let iconSize = 52;
 /* ---------- Drawing ---------- */
 
 const appButton = (id) =>
-  `<button ${on('dock:open', id)} data-key="${id}" class="${windows.has(id) ? 'running' : ''}" aria-label="${appName(id)}">${iconFor(id)}</button>`;
+  `<button ${on('dock:open', id)} data-key="${id}" class="${windows.has(id) ? 'running' : ''}" aria-label="${appName(id)}"><span class="art">${iconFor(id)}</span></button>`;
 
 /** A minimized window waits on the right side as a small picture of itself. */
 const windowButton = ([id, win]) =>
-  `<button ${on('window:open', id)} data-key="window-${id}" data-minimized="${id}" class="shelf ${win.leaving ? 'coming' : ''}" aria-label="${appName(id)}"><span></span>${iconFor(id)}</button>`;
+  `<button ${on('window:open', id)} data-key="window-${id}" data-minimized="${id}" class="shelf ${win.leaving ? 'coming' : ''}" aria-label="${appName(id)}"><span class="art"><span class="paper"></span>${iconFor(id)}</span></button>`;
 
 const pinnedApps = () => {
   const pinned = (prefs.dock ?? dockApps).filter(
@@ -39,6 +42,9 @@ const pinnedApps = () => {
   if (prefs.mode === 'developer' && !pinned.includes('terminal')) pinned.push('terminal');
   return pinned;
 };
+
+let drawnHtml = '';
+let drawnKeys = '';
 
 export function renderDock() {
   if (dragging) return;
@@ -49,45 +55,58 @@ export function renderDock() {
   const shelf = prefs.minimizeToIcon
     ? []
     : [...windows].filter(([, win]) => win.minimized || win.leaving);
-  const dock = $('#dock');
-  dock.innerHTML = `${pinned.map(appButton).join('')}${others.length ? `<i></i>${others.map(appButton).join('')}` : ''}<i></i>${shelf.map(windowButton).join('')}
-    <button ${on('dock:stack')} data-key="downloads" aria-label="Downloads">${folderIcon('downloads')}</button>
-    <button ${on('files:go', 'trash')} data-key="trash" aria-label="Trash">${trashIcon(folders.trash.items.length > 0)}</button>`;
+  const html = `${pinned.map(appButton).join('')}${others.length ? `<i data-key="line-apps"></i>${others.map(appButton).join('')}` : ''}<i data-key="line"></i>${shelf.map(windowButton).join('')}
+    <button ${on('dock:stack')} data-key="downloads" aria-label="Downloads"><span class="art">${folderIcon('downloads')}</span></button>
+    <button ${on('files:go', 'trash')} data-key="trash" aria-label="Trash"><span class="art">${trashIcon(folders.trash.items.length > 0)}</span></button>`;
 
-  for (const [id, { picture }] of shelf) if (picture) drawPicture(id, picture);
-
-  const buttons = $$('button', dock);
-  const room = (innerWidth - 70) / (buttons.length * CELL + 0.7);
-  iconSize = isSmallScreen() ? 50 : Math.min(prefs.dockSize, room);
+  const count = pinned.length + others.length + shelf.length + 2;
+  const room = (innerWidth - 70) / (count * CELL + 0.7);
+  const size = isSmallScreen() ? 50 : Math.min(prefs.dockSize, room);
+  const keys = [...html.matchAll(/data-key="([^"]+)"/g)].map(([, key]) => key).join();
+  const moves = drawnKeys && keys !== drawnKeys && size === iconSize;
+  const same = html === drawnHtml && size === iconSize;
+  drawnHtml = html;
+  drawnKeys = keys;
+  iconSize = size;
   document.documentElement.style.setProperty('--dock-icon', `${iconSize}px`);
   document.body.classList.toggle('dock-hides', prefs.dockHide);
 
-  const keys = buttons.map((button) => button.dataset.key);
+  const dock = $('#dock');
+  const draw = () => patch(dock, html);
+  if (moves) shiftIcons(draw);
+  else if (!same || $('.taken', dock)) draw();
+  for (const [id, { picture }] of shelf) if (picture) drawPicture(id, picture);
+  const buttons = $$('button', dock);
   for (const button of buttons) {
     // The place of a minimizing window must have its full width when the genie aims at it.
     const isNew = known.size && !known.has(button.dataset.key) && !button.dataset.minimized;
-    if (isNew) button.classList.add('fresh');
+    if (isNew) $('.art', button).animate([{ scale: 0.2, opacity: 0 }, {}], timings.panel);
   }
-  known = new Set(keys);
-  $('#tooltip').hidden = true;
-  applyZoom();
+  known = new Set(buttons.map((button) => button.dataset.key));
+  drawDock();
 }
 
 function drawPicture(id, picture) {
+  const paper = $(`#dock [data-minimized="${id}"] .paper`);
+  if (paper.picture === picture) return;
+  paper.picture = picture;
   const canvas = document.createElement('canvas');
+  canvas.dataset.extra = 'picture';
   const scale = 160 / Math.max(picture.width, picture.height);
   canvas.width = picture.width * scale;
   canvas.height = picture.height * scale;
   const context = canvas.getContext('2d');
   context.imageSmoothingQuality = 'high';
   context.drawImage(picture, 0, 0, canvas.width, canvas.height);
-  $(`#dock [data-minimized="${id}"] span`).replaceWith(canvas);
+  paper.replaceChildren(canvas);
 }
 
 /* ---------- Magnification ---------- */
 
 let pointerX = null;
-const strength = new SpringValue(0, { duration: 0.22, bounce: 0 }, applyZoom);
+let hovering = false;
+let frame = 0;
+const strength = new SpringValue(0, { duration: 0.24, bounce: 0 }, drawDock);
 
 const zoomAt = (distance) =>
   1 + GROWTH * strength.value * Math.cos((Math.min(1, distance) * Math.PI) / 2) ** 2;
@@ -109,7 +128,7 @@ function dockLayout(items, focus) {
     cell.left = left;
     left += cell.width * cell.zoom;
   }
-  return { cells, total };
+  return { cells, total, grown };
 }
 
 /** Where a resting point ends up once the dock has grown around it. */
@@ -120,51 +139,86 @@ function grownPosition(items, focus) {
 }
 
 /**
- * The icon under the pointer must stay under it while the dock grows. So we search for the
- * resting point that lands exactly on the pointer.
+ * Draws one frame of the dock. The icon under the pointer must stay under it while the dock
+ * grows, so we search for the resting point that lands exactly on the pointer. Icons only get
+ * a transform: nothing is measured or painted again, which keeps old computers smooth.
  */
-function applyZoom() {
+function drawDock() {
+  const dock = $('#dock');
+  const glass = $('#dock-glass');
   const items = $$('#dock > :is(button, i)');
-  if (pointerX === null || strength.value < 0.002) {
-    items.forEach((item) => item.style.removeProperty('--zoom'));
-    return;
+  const grows = pointerX !== null && strength.value > 0.002;
+  dock.classList.toggle('zooming', grows);
+  if (!grows) {
+    for (const item of items) {
+      item.style.transform = '';
+      if (item.firstElementChild) item.firstElementChild.style.transform = '';
+    }
+    glass.style.inset = '';
+    if (!hovering) pointerX = null;
   }
+  if (pointerX === null) return showLabel(null);
+
   const goal = (pointerX - innerWidth / 2) / iconSize;
   let low = 0;
   let high = dockLayout(items, 0).total;
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 12; i++) {
     const middle = (low + high) / 2;
     if (grownPosition(items, middle) < goal) low = middle;
     else high = middle;
   }
-  const { cells } = dockLayout(items, low);
-  items.forEach((item, i) => item.style.setProperty('--zoom', cells[i].zoom.toFixed(4)));
+  const { cells, total, grown } = dockLayout(items, low);
+  const centers = cells.map((cell) => cell.left + (cell.width * cell.zoom) / 2);
+  if (grows) {
+    items.forEach((item, i) => {
+      const { start, width, zoom } = cells[i];
+      const shift = (centers[i] - (start + width / 2 - total / 2)) * iconSize;
+      item.style.transform = `translateX(${shift.toFixed(2)}px)`;
+      if (item.firstElementChild)
+        item.firstElementChild.style.transform = `scale(${(zoom / LARGEST).toFixed(4)})`;
+    });
+    glass.style.inset = `0 ${(((total - grown) / 2) * iconSize).toFixed(1)}px`;
+  }
+  const at = cells.findIndex((c) => goal >= c.left && goal < c.left + c.width * c.zoom);
+  const button = items[at];
+  const free = $('#dock-menu').hidden && $('#stack').hidden && !dragging;
+  if (!hovering || !free || !button?.matches('button')) return showLabel(null);
+  showLabel(button.getAttribute('aria-label'), centers[at] * iconSize, cells[at].zoom * iconSize);
 }
+
+const drawSoon = () => {
+  frame ||= requestAnimationFrame(() => {
+    frame = 0;
+    drawDock();
+  });
+};
+
+/** The name above an icon. It rides along with the icon while the dock grows. */
+function showLabel(text, x, height) {
+  const label = $('#tooltip');
+  label.hidden = !text;
+  if (!text) return;
+  if (label.textContent !== text) label.textContent = text;
+  const bottom = innerHeight - labelBase + height + 11;
+  label.style.transform = `translate(calc(${(innerWidth / 2 + x).toFixed(1)}px - 50%), ${-bottom.toFixed(1)}px)`;
+}
+
+let labelBase = 0;
 
 function onMove(event) {
   if (event.pointerType === 'touch' || isSmallScreen() || dragging) return;
-  if (prefs.dockMagnify && !reducedMotion()) {
-    pointerX = event.clientX;
-    if (strength.target !== 1) strength.to(1);
-    applyZoom();
+  if (!hovering) {
+    hovering = true;
+    labelBase = $('#dock').getBoundingClientRect().bottom - iconSize * 0.22;
   }
-  const button = event.target.closest('button');
-  const tooltip = $('#tooltip');
-  tooltip.hidden = !button || !$('#dock-menu').hidden || !$('#stack').hidden;
-  if (!tooltip.hidden) showTooltip(button, button.getAttribute('aria-label'));
-}
-
-function showTooltip(button, text) {
-  const tooltip = $('#tooltip');
-  const box = button.getBoundingClientRect();
-  tooltip.hidden = false;
-  tooltip.textContent = text;
-  tooltip.style.left = `${box.left + box.width / 2}px`;
-  tooltip.style.top = `${box.bottom - iconSize * Number(button.style.getPropertyValue('--zoom') || 1) - 12}px`;
+  pointerX = event.clientX;
+  if (prefs.dockMagnify && !reducedMotion() && strength.target !== 1) strength.to(1);
+  drawSoon();
 }
 
 function settle() {
-  $('#tooltip').hidden = true;
+  hovering = false;
+  showLabel(null);
   strength.to(0);
 }
 
@@ -272,8 +326,13 @@ let swallowClick = false;
 function shiftIcons(change) {
   const buttons = $$('#dock button');
   const before = new Map(buttons.map((button) => [button, button.getBoundingClientRect().left]));
+  const glass = $('#dock-glass');
+  const { width } = glass.getBoundingClientRect();
   change();
   if (reducedMotion()) return;
+  const grown = (glass.getBoundingClientRect().width - width) / 2;
+  if (Math.abs(grown) > 1)
+    glass.animate([{ inset: `0 ${grown}px` }, { inset: '0' }], timings.panel);
   for (const [button, left] of before) {
     const dx = left - button.getBoundingClientRect().left;
     if (Math.abs(dx) > 1)
@@ -348,9 +407,10 @@ function startDrag(event) {
 
 export function initDock() {
   const dock = $('#dock');
-  addLens(dock);
-  dock.addEventListener('pointermove', onMove);
-  dock.addEventListener('pointerleave', settle);
+  const whole = $('#dock-float');
+  addLens($('#dock-glass'));
+  whole.addEventListener('pointermove', onMove);
+  whole.addEventListener('pointerleave', settle);
   dock.addEventListener('pointerdown', startDrag);
   dock.addEventListener('contextmenu', showMenu);
   dock.addEventListener(

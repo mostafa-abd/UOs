@@ -1,5 +1,5 @@
 @media (max-width: 1180px), (max-height: 560px) {
-  .window-active #widgets {
+  .window-active:not(.desktop-shown) #widgets {
     opacity: 0.55;
   }
 }
@@ -87,10 +87,10 @@
   .hero-icons {
     display: none;
   }
-  .file-list button {
+  .file-list .file {
     grid-template-columns: 20px 1fr 60px;
   }
-  .file-list button small:last-child,
+  .file-list .file small:last-child,
   .list-head small:last-child {
     display: none;
   }

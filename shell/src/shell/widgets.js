@@ -1,8 +1,11 @@
+import { registerActions } from '../core/actions.js';
 import { monthGrid, isSameDay, weekdayInitials } from '../core/calendar.js';
 import { $, esc, on } from '../core/dom.js';
-import { prefs } from '../core/prefs.js';
+import { prefs, setPref } from '../core/prefs.js';
+import { symbol } from '../art/icons.js';
 import { weatherIcon } from '../art/weather.js';
 import { forecast } from '../data/demo.js';
+import { closePopovers } from './overlays.js';
 
 export function miniMonth(now, date = now) {
   const rows = monthGrid(date.getFullYear(), date.getMonth())
@@ -37,5 +40,77 @@ export function remindersWidget() {
   }</span></button>`;
 }
 
-export const renderDesktopWidgets = () =>
-  ($('#widgets').innerHTML = calendarWidget() + weatherWidget() + remindersWidget());
+/** The hands are turned by CSS, so the clock costs no script time. */
+function clockWidget() {
+  const now = new Date();
+  const seconds = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+  const hand = (name, period) =>
+    `<i class="${name}" style="animation-delay:-${seconds % period}s"></i>`;
+  const numbers = Array.from({ length: 12 }, (_, i) => {
+    const angle = ((i + 1) * Math.PI) / 6;
+    return `<span style="left:${50 + 39 * Math.sin(angle)}%;top:${50 - 39 * Math.cos(angle)}%">${i + 1}</span>`;
+  }).join('');
+  return `<button class="widget clock-widget" ${on('window:open', 'calendar')} aria-label="Clock"><span class="dial">${numbers}${hand('hour', 43200)}${hand('minute', 3600)}${hand('second', 60)}</span></button>`;
+}
+
+const batteryWidget = () =>
+  `<button class="widget battery-widget" ${on('settings:open', 'battery')} aria-label="Battery, sample level 86%"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="32"/><circle class="value" cx="40" cy="40" r="32" pathLength="100"/></svg><strong>86%</strong></button>`;
+
+const gallery = {
+  calendar: ['Calendar', calendarWidget],
+  weather: ['Weather', () => weatherWidget()],
+  reminders: ['Reminders', remindersWidget],
+  clock: ['Clock', clockWidget],
+  battery: ['Battery', batteryWidget],
+};
+
+let editing = false;
+
+const shownWidgets = () => prefs.widgets.filter((id) => gallery[id]);
+
+export function renderDesktopWidgets() {
+  $('#widgets').innerHTML = shownWidgets()
+    .map((id) => {
+      const html = gallery[id][1]();
+      if (!editing) return html;
+      const wide = / wide["\s]/.test(html) ? 'wide' : '';
+      return `<div class="widget-slot ${wide}">${html}<button class="remove" ${on('widgets:remove', id)} aria-label="Remove ${gallery[id][0]}">${symbol('minus', 3)}</button></div>`;
+    })
+    .join('');
+  if (editing) renderGallery();
+}
+
+function renderGallery() {
+  const rest = Object.entries(gallery).filter(([id]) => !prefs.widgets.includes(id));
+  $('#widget-gallery').innerHTML = `<div class="choices">${
+    rest
+      .map(
+        ([id, [name, draw]]) =>
+          `<div class="choice"><div inert>${draw()}</div><button ${on('widgets:add', id)} aria-label="Add ${name}">${symbol('plus', 3)}</button><small>${name}</small></div>`,
+      )
+      .join('') || '<p class="empty">Every widget is on the desktop</p>'
+  }</div><footer><span>Choose a widget to put it on the desktop.</span><button class="primary" ${on('widgets:done')}>Done</button></footer>`;
+}
+
+function setEditing(value) {
+  editing = value;
+  document.body.classList.toggle('editing-widgets', value);
+  $('#widget-gallery').hidden = !value;
+  renderDesktopWidgets();
+}
+
+export function initWidgets() {
+  registerActions({
+    'widgets:edit': () => (closePopovers(), setEditing(true)),
+    'widgets:done': () => setEditing(false),
+    'widgets:add': (id) => setPref('widgets', [...prefs.widgets, id]),
+    'widgets:remove': (id) =>
+      setPref(
+        'widgets',
+        prefs.widgets.filter((other) => other !== id),
+      ),
+  });
+  document.addEventListener('keydown', (event) => {
+    if (editing && event.key === 'Escape') setEditing(false);
+  });
+}

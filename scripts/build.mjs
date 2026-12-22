@@ -18,7 +18,7 @@ async function bundle(entry, options = {}) {
 
 const [html, css, js] = await Promise.all([
   readFile(path('shell/index.html'), 'utf8'),
-  bundle('shell/styles/main.css'),
+  bundle('shell/styles/main.css', { loader: { '.woff2': 'dataurl' } }),
   bundle('shell/src/main.js', { format: 'iife', target: 'es2022' }),
 ]);
 
@@ -35,4 +35,6 @@ const page = html
 
 await mkdir(path('dist'), { recursive: true });
 await writeFile(path('dist/universal-os.html'), page);
+// The app in desktop/ packs its own copy.
+await writeFile(path('desktop/shell.html'), page);
 console.log(`dist/universal-os.html  ${(Buffer.byteLength(page) / 1024).toFixed(1)} KB`);

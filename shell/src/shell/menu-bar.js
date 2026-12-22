@@ -1,20 +1,13 @@
 import { registerActions, runAction } from '../core/actions.js';
-import { $, $$, isSmallScreen, on } from '../core/dom.js';
+import { $, $$, isSmallScreen } from '../core/dom.js';
 import { isDark, prefs, resetPrefs, setPref } from '../core/prefs.js';
-import { symbol } from '../art/icons.js';
 import { appName, iconFor } from '../data/apps.js';
+import { item, line } from './menu.js';
 import { togglePopover } from './overlays.js';
+import { currentSpace, isDesktop, spaceIndex, spaces } from './spaces.js';
 import { getActive, windows } from './windows.js';
 
-const item = (
-  label,
-  action,
-  value = '',
-  { keys = '', disabled = false, icon = '', checked = false } = {},
-) =>
-  `<button role="menuitem" ${on(action, value)} ${disabled ? 'disabled' : ''}><i>${checked ? symbol('check', 2.6) : icon}</i><span>${label}</span><kbd>${keys}</kbd></button>`;
-const line = '<hr>';
-const typing = () => /^(TEXTAREA|INPUT)$/.test(document.activeElement?.tagName);
+const typing = () => Boolean(document.activeElement?.matches('input, textarea, [contenteditable]'));
 
 const menus = {
   system: () =>
@@ -23,8 +16,10 @@ const menus = {
     item('System Settings…', 'window:open', 'settings') +
     item('Store', 'window:open', 'store') +
     line +
-    item('Lock Screen', 'lock') +
-    item('Restart Prototype…', 'restart'),
+    item('Restart…', 'power:ask-restart') +
+    item('Shut Down…', 'power:ask-off') +
+    line +
+    item('Lock Screen', 'lock'),
   app: (id) =>
     id
       ? item(`About ${appName(id)}`, 'window:open', 'about') +
@@ -37,7 +32,8 @@ const menus = {
         item('Change Wallpaper…', 'settings:open', 'wallpaper'),
   file: (id) =>
     item('New Files Window', 'window:open', 'files') +
-    item('New Note', 'notes:new') +
+    item('New Folder', 'files:new', '', { icon: 'plus' }) +
+    item('New Note', 'notes:new', '', { icon: 'compose' }) +
     line +
     item('Close Window', 'window:close', id ?? '', { disabled: !id }),
   edit: () => {
@@ -55,16 +51,20 @@ const menus = {
   view: () =>
     item('as Icons', 'files:view', 'icons', { checked: prefs.filesView === 'icons' }) +
     item('as List', 'files:view', 'list', { checked: prefs.filesView === 'list' }) +
+    item('as Columns', 'files:view', 'columns', { checked: prefs.filesView === 'columns' }) +
+    item('as Gallery', 'files:view', 'gallery', { checked: prefs.filesView === 'gallery' }) +
     line +
+    item('Stage Manager', 'pref:toggle', 'stageManager', { checked: prefs.stageManager }) +
     item('Dark Appearance', 'theme:toggle', '', { checked: isDark() }),
   go: () =>
     [
       ['home', 'Home'],
+      ['desktop', 'Desktop'],
       ['documents', 'Documents'],
       ['downloads', 'Downloads'],
       ['pictures', 'Pictures'],
     ]
-      .map(([id, name]) => item(name, 'files:go', id, { icon: symbol(id) }))
+      .map(([id, name]) => item(name, 'files:go', id, { icon: id }))
       .join('') +
     line +
     item('Terminal', 'window:open', 'terminal'),
@@ -73,6 +73,15 @@ const menus = {
     item('Full Screen', 'window:zoom', id ?? '', { disabled: !id }) +
     line +
     item('Mission Control', 'mission-control', '', { keys: 'F3' }) +
+    item('Show Desktop', 'desktop:show', '', { keys: 'F11' }) +
+    item('Previous Space', 'space:step', '-1', {
+      keys: 'Ctrl ←',
+      disabled: spaceIndex(currentSpace()) === 0,
+    }) +
+    item('Next Space', 'space:step', '1', {
+      keys: 'Ctrl →',
+      disabled: spaceIndex(currentSpace()) === spaces.length - 1,
+    }) +
     (windows.size ? line : '') +
     [...windows.keys()]
       .map((key) => item(appName(key), 'window:open', key, { checked: key === id }))
@@ -132,7 +141,19 @@ export function initMenuBar() {
       openMenu(button.dataset.value, button);
     }
   });
+  // In full screen the bar waits above the edge until the pointer touches it.
+  document.addEventListener('pointermove', ({ clientY }) => {
+    const { classList } = document.body;
+    if (isDesktop(currentSpace())) return classList.remove('menu-peek');
+    if (clientY <= 1) classList.add('menu-peek');
+    else if (clientY > 80 && $('#menu').hidden) classList.remove('menu-peek');
+  });
   document.addEventListener('keydown', (event) => {
+    const side = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (side && event.ctrlKey && !typing()) {
+      event.preventDefault();
+      return runAction('space:step', side);
+    }
     if ($('#menu').hidden) return;
     const buttons = $$('#menu button:enabled');
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
@@ -141,7 +162,6 @@ export function initMenuBar() {
       const index = buttons.indexOf(document.activeElement);
       buttons.at((index + step + (index < 0 && step < 0 ? 1 : 0)) % buttons.length)?.focus();
     }
-    const side = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
     if (side) {
       const all = $$('#menu-bar [data-action="menu"]').filter((b) => b.offsetParent);
       const now = all.findIndex((b) => b.getAttribute('aria-expanded') === 'true');

@@ -1,13 +1,22 @@
 /* Wallpaper, menu bar, desktop, widgets and dock. */
-#wallpaper {
+#scene,
+#scene-ghost {
   position: fixed;
+  inset: 0;
+}
+#wallpaper,
+#scene-ghost > canvas {
+  position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition:
-    transform 0.5s var(--ease-out),
-    filter 0.4s;
+}
+#selection {
+  position: fixed;
+  z-index: 9;
+  border: 1px solid #ffffffa6;
+  background: #ffffff33;
 }
 #dimmer {
   position: fixed;
@@ -30,6 +39,17 @@
   color: #fff;
   text-shadow: 0 0 5px #0008;
   white-space: nowrap;
+  transition:
+    transform var(--time-panel) var(--ease-out),
+    background 0.2s;
+}
+.has-full-window #menu-bar {
+  background: light-dark(#e9e9ed, #29292c);
+  color: var(--text);
+  text-shadow: none;
+}
+.has-full-window:not(.menu-peek, .overview) #menu-bar {
+  transform: translateY(-110%);
 }
 #menu-bar button {
   display: flex;
@@ -59,7 +79,7 @@
 #activity {
   margin-right: 6px;
   background: #000000b8;
-  animation: pop-in 0.4s var(--spring);
+  animation: pop-in var(--time-bouncy) var(--spring-bouncy);
 }
 #activity .icon {
   width: 17px;
@@ -199,7 +219,7 @@
 }
 
 /* Desktop widgets step back into tinted glass while a window is in use. */
-.window-active #widgets .widget {
+.window-active:not(.desktop-shown, .editing-widgets) #widgets .widget {
   background: #4a382b8c;
   color: #fffffff0;
   box-shadow:
@@ -208,40 +228,51 @@
   --text-soft: #ffffffb8;
   --line: #ffffff2e;
 }
-.window-active #widgets :is(.calendar-widget > b, .count) {
+.window-active:not(.desktop-shown, .editing-widgets) #widgets :is(.calendar-widget > b, .count) {
   color: #fff;
 }
-.window-active #widgets .today span {
+.window-active:not(.desktop-shown, .editing-widgets) #widgets .today span {
   background: #fff;
   color: #4a382b;
 }
-.window-active #widgets .weather-icon {
+.window-active:not(.desktop-shown, .editing-widgets) #widgets .weather-icon {
   filter: grayscale(1) brightness(1.6);
 }
-.window-active.reduce-glass #widgets .widget {
+.window-active.reduce-glass:not(.desktop-shown, .editing-widgets) #widgets .widget {
   background: #5a493d;
 }
 
 #desktop-icons {
   position: fixed;
   top: 42px;
-  right: 14px;
+  right: 8px;
   display: grid;
-  gap: 16px;
+  gap: 10px;
 }
-#desktop-icons button {
-  display: grid;
-  justify-items: center;
-  gap: 3px;
-  width: 88px;
+#desktop-icons > * {
+  width: 100px;
   color: #fff;
   font-size: 12px;
   font-weight: 500;
   text-align: center;
   text-shadow: 0 1px 3px #000a;
 }
-#desktop-icons .icon {
+#desktop-icons > * > :is(.icon, img) {
+  box-sizing: content-box;
   width: 62px;
+  height: 62px;
+  padding: 4px;
+  border-radius: 9px;
+}
+#desktop-icons span {
+  max-width: 100px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+}
+#desktop-icons .selected > .icon {
+  background: #00000038;
+  box-shadow: 0 0 0 1.5px #ffffff73;
 }
 #desktop-icons button:active .icon {
   filter: brightness(0.75);
@@ -263,7 +294,7 @@
   padding: 0 calc(var(--dock-icon) * 0.16) calc(var(--dock-icon) * 0.22);
   border-radius: calc(var(--dock-icon) * 0.5);
   pointer-events: auto;
-  transition: transform 0.36s var(--ease-out);
+  transition: transform var(--time-glide) var(--spring-glide);
 }
 #dock.glass:not(.thick) {
   background: color-mix(in srgb, var(--glass-tint) calc(var(--glass-amount) * 0.6), transparent);
@@ -273,9 +304,74 @@
   flex: none;
   width: calc(var(--dock-icon) * 1.15 * var(--zoom, 1));
   padding: 0 calc(var(--dock-icon) * 0.075 * var(--zoom, 1));
-  transition:
-    width 0.12s ease-out,
-    padding 0.12s ease-out;
+}
+#dock .fresh {
+  animation: dock-grow var(--time-panel) var(--spring-panel);
+}
+#dock .taken > * {
+  visibility: hidden;
+}
+#dock .taken::after {
+  display: none;
+}
+#dock .out {
+  width: 0;
+  padding: 0;
+}
+#dock .shelf {
+  display: grid;
+  height: calc(var(--dock-icon) * var(--zoom, 1));
+  place-items: end center;
+}
+#dock .shelf canvas {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 5px;
+  box-shadow: 0 2px 8px #0006;
+}
+#dock .shelf span {
+  width: 86%;
+  aspect-ratio: 1.4;
+  border-radius: 5px;
+  background: var(--surface);
+  box-shadow: 0 2px 8px #0005;
+}
+#dock .shelf .icon {
+  position: absolute;
+  right: 2px;
+  bottom: -3px;
+  width: 38%;
+}
+#dock .coming > * {
+  opacity: 0;
+}
+#dock-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 41;
+  filter: drop-shadow(0 6px 10px #0005);
+  pointer-events: none;
+}
+#dock-ghost.removing {
+  opacity: 0.75;
+}
+#dock-ghost.removing::after {
+  position: absolute;
+  bottom: 112%;
+  left: 50%;
+  padding: 4px 11px;
+  border-radius: 12px;
+  background: #1c1c1ed9;
+  color: #fff;
+  content: 'Remove';
+  translate: -50% 0;
+}
+@keyframes dock-grow {
+  from {
+    width: 0;
+    scale: 0.3;
+  }
 }
 #dock button:active .icon {
   filter: brightness(0.7);
@@ -304,8 +400,9 @@
   content: '';
   pointer-events: auto;
 }
-:is(.dock-hides, .has-full-window) #dock-zone:not(:hover) #dock {
+:is(.dock-hides, .has-full-window):not(.overview) #dock-zone:not(:hover) #dock {
   transform: translateY(130%);
+  transition: transform 0.28s cubic-bezier(0.5, 0, 0.8, 0.4);
 }
 #tooltip {
   position: fixed;
@@ -326,4 +423,181 @@
   20% {
     opacity: 1;
   }
+}
+
+/* Clock and battery widgets */
+.clock-widget {
+  padding: 9px;
+}
+.clock-widget .dial {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  font: 600 14px/1 var(--font-display);
+}
+.clock-widget .dial > span {
+  position: absolute;
+  translate: -50% -50%;
+}
+.clock-widget i {
+  position: absolute;
+  bottom: 50%;
+  left: calc(50% - var(--w) / 2);
+  width: var(--w);
+  height: var(--h);
+  border-radius: 3px;
+  background: currentColor;
+  transform-origin: 50% 100%;
+  animation: turn 60s linear infinite;
+}
+.clock-widget .hour {
+  --w: 5px;
+  --h: 25%;
+  animation-duration: 43200s;
+}
+.clock-widget .minute {
+  --w: 4px;
+  --h: 37%;
+  animation-duration: 3600s;
+}
+.clock-widget .second {
+  --w: 1.5px;
+  --h: 42%;
+  background: #ff9500;
+  /* One step a second needs no graphics card. */
+  animation-timing-function: steps(60);
+}
+.battery-widget {
+  align-items: center;
+  justify-content: center;
+}
+.battery-widget svg {
+  position: absolute;
+  inset: 26px;
+  fill: none;
+  rotate: -90deg;
+  stroke: var(--control-strong);
+  stroke-width: 7;
+}
+.battery-widget .value {
+  stroke: #34c759;
+  stroke-dasharray: 86 100;
+  stroke-linecap: round;
+}
+.battery-widget strong {
+  font: 600 22px/1 var(--font-display);
+}
+@keyframes turn {
+  to {
+    rotate: 360deg;
+  }
+}
+
+/* Editing widgets */
+.widget-slot {
+  position: relative;
+  animation: wobble 0.26s infinite alternate ease-in-out;
+}
+.widget-slot:nth-child(even) {
+  animation-delay: -0.13s;
+}
+.widget-slot.wide {
+  grid-column: 1 / -1;
+}
+.widget-slot > .widget {
+  width: 100%;
+  pointer-events: none;
+}
+.widget-slot > .remove,
+.choice > button {
+  position: absolute;
+  top: -7px;
+  left: -7px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #e4e4e8;
+  box-shadow: 0 1px 4px #0005;
+  color: #1d1d1f;
+}
+.widget-slot .symbol,
+.choice > button .symbol {
+  width: 13px;
+}
+@keyframes wobble {
+  from {
+    rotate: -0.5deg;
+  }
+  to {
+    rotate: 0.5deg;
+  }
+}
+#widget-gallery {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  z-index: 24;
+  width: min(860px, calc(100vw - 24px));
+  border-radius: 26px 26px 0 0;
+  translate: -50% 0;
+  animation: sheet-up var(--time-glide) var(--spring-glide);
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+.editing-widgets :is(#windows, #dock-zone, #stage-icons) {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.editing-widgets #windows * {
+  pointer-events: none !important;
+}
+.choices {
+  display: flex;
+  gap: 26px;
+  min-height: 236px;
+  overflow: auto;
+  padding: 26px 26px 14px;
+}
+.choice {
+  position: relative;
+  flex: none;
+  min-width: 165px;
+  text-align: center;
+}
+.choice .widget {
+  width: 165px;
+  text-align: left;
+}
+.choice .widget.wide {
+  width: 346px;
+}
+.choice > button {
+  background: #34c759;
+  color: #fff;
+}
+.choice > small {
+  display: block;
+  margin-top: 8px;
+}
+#widget-gallery footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+}
+#widget-gallery .primary {
+  height: 28px;
+  padding: 0 20px;
+  border-radius: 14px;
+  background: var(--accent);
+  color: #fff;
 }

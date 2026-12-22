@@ -59,6 +59,13 @@ export const symbols = {
   wind: 'M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7',
   drop: 'M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11Z',
   eye: 'M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12ZM12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5Z',
+  desktop: 'M4 5h16v14H4zM7 16h10',
+  columns: 'M4 5h16v14H4zM9.500 5v14M14.500 5v14',
+  gallery: 'M4 4h16v10H4zM5 18.500h2M11 18.500h2M17 18.500h2',
+  copy: 'M8 8h12v12H8zM16 8V4H4v12h4',
+  widgets: 'M4 4h7v7H4zM15 4h5v7h-5zM4 15h16v5H4z',
+  stage: 'M9 6h12v12H9zM3 7h2M3 12h2M3 17h2',
+  minus: 'M6 12h12',
   chevron: 'm10 7 5 5-5 5',
   windows: 'M4 5h10v8H4zM10 16v3h10v-9h-3',
 };

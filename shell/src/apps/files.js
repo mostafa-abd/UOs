@@ -1,28 +1,106 @@
 import { registerActions, runAction } from '../core/actions.js';
-import { on } from '../core/dom.js';
+import { $, $$, esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
-import { fileIcon, folderIcon, symbol } from '../art/icons.js';
-import { thumbnail } from '../art/wallpapers.js';
-import { folders } from '../data/folders.js';
-import { openWindow, renderWindow } from '../shell/windows.js';
+import { symbol } from '../art/icons.js';
+import {
+  createFolder,
+  duplicateItem,
+  emptyTrash,
+  findItem,
+  folders,
+  isProtected,
+  parentOf,
+  placeOf,
+  putBack,
+  refOf,
+  renameItem,
+  setTag,
+  tags,
+  trashItem,
+} from '../data/folders.js';
+import { addContextMenu } from '../shell/context-menu.js';
+import { item as menuItem, line } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
+import { closeLayer, layerIsOpen, openLayer } from '../shell/overlays.js';
+import { getActive, openWindow, renderWindow } from '../shell/windows.js';
+import { kinds, largePreview, smallPicture, tagDot } from './previews.js';
+import {
+  closeQuickLook,
+  onQuickLookMove,
+  openQuickLook,
+  quickLookIsOpen,
+  stepQuickLook,
+} from './quick-look.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
 
-const state = { current: 'home', back: [], forward: [] };
+const state = { current: 'home', back: [], forward: [], selected: null, renaming: null };
+let onChange = () => {};
+let lastPick = { ref: null, time: 0 };
 
-const kinds = { folder: 'Folder', installer: 'Windows app', picture: 'Image', file: 'Document' };
+/** The desktop shows the same files and redraws when they change. */
+export const onFilesChange = (listener) => (onChange = listener);
 
-function picture(item) {
-  if (item.kind === 'folder') return folderIcon(item.target);
-  if (item.kind === 'installer') return fileIcon('EXE', '#0a6ae0');
-  if (item.kind === 'picture') return `<img src="${thumbnail(item.target)}" alt="">`;
-  return fileIcon(item.label, item.color);
+/* ---------- Drawing ---------- */
+
+/** One file. The desktop and every view of the Files app use the same button. */
+export function fileButton(place, item, extra = '') {
+  const ref = refOf(place, item);
+  const name =
+    state.renaming === ref
+      ? `<input class="rename" value="${esc(item.name)}" aria-label="New name" autocomplete="off" spellcheck="false">`
+      : `<span>${tagDot(item)}${esc(item.name)}</span>`;
+  // A field inside a button cannot take a space, so a file that is being renamed is a plain box.
+  const tag = state.renaming === ref ? 'div' : 'button';
+  return `<${tag} class="file ${ref === state.selected ? 'selected' : ''}" data-ref="${ref}" ${on('files:pick', ref)}>${smallPicture(item)}${name}${extra}</${tag}>`;
 }
 
-const entry = (item, index) =>
-  `<button ${on('files:open', index)}>${picture(item)}<span>${item.name}</span>${prefs.filesView === 'list' ? `<small>${item.size ?? '--'}</small><small>${kinds[item.kind]}</small>` : ''}</button>`;
+const selectedHere = () =>
+  state.selected && placeOf(state.selected) === state.current ? findItem(state.selected) : null;
 
-const place = (id) => ({
+const views = {
+  icons: (place) =>
+    `<div class="file-grid">${folders[place].items.map((item) => fileButton(place, item)).join('')}</div>`,
+
+  list: (place) =>
+    `<div class="list-head"><span>Name</span><small>Size</small><small>Kind</small></div><div class="file-list">${folders[
+      place
+    ].items
+      .map((item) =>
+        fileButton(
+          place,
+          item,
+          `<small>${item.size ?? '--'}</small><small>${kinds[item.kind]}</small>`,
+        ),
+      )
+      .join('')}</div>`,
+
+  columns(place) {
+    const path = [place];
+    while (parentOf(path[0])) path.unshift(parentOf(path[0]));
+    const picked = selectedHere();
+    const column = (id, i) =>
+      `<div class="column" data-scroll="column-${i}">${folders[id].items
+        .map((item) => {
+          const inPath = item.kind === 'folder' && item.target === path[i + 1];
+          const html = fileButton(id, item, item.kind === 'folder' ? symbol('chevron', 2) : '');
+          return inPath ? html.replace('class="file', 'class="file in-path') : html;
+        })
+        .join('')}</div>`;
+    const preview =
+      picked && picked.kind !== 'folder'
+        ? `<div class="column preview">${largePreview(picked)}<b>${esc(picked.name)}</b><small>${kinds[picked.kind]} · ${picked.size}</small></div>`
+        : '';
+    return `<div class="file-columns">${path.map(column).join('')}${preview}</div>`;
+  },
+
+  gallery(place) {
+    const { items } = folders[place];
+    const picked = selectedHere() ?? items[0];
+    return `<div class="file-gallery"><div class="stage-view">${largePreview(picked)}</div><b>${esc(picked.name)}</b><div class="film">${items.map((item) => fileButton(place, item)).join('')}</div></div>`;
+  },
+};
+
+const sidebarPlace = (id) => ({
   action: 'files:go',
   value: id,
   name: folders[id].name,
@@ -30,14 +108,19 @@ const place = (id) => ({
   selected: id === state.current,
 });
 
+const viewButtons = [
+  ['icons', 'Icons', 'grid'],
+  ['list', 'List', 'list'],
+  ['columns', 'Columns', 'columns'],
+  ['gallery', 'Gallery', 'gallery'],
+];
+
 function render() {
   const { name, items } = folders[state.current];
-  const list = prefs.filesView === 'list';
-  const head = list
-    ? '<div class="list-head"><span>Name</span><small>Size</small><small>Kind</small></div>'
-    : '';
+  const inTrash = state.current === 'trash';
   return {
-    title: name,
+    className: 'files',
+    title: esc(name),
     leading: toolGroup([
       { action: 'files:back', label: 'Back', icon: 'back', disabled: !state.back.length },
       {
@@ -48,26 +131,40 @@ function render() {
       },
     ]),
     tools:
-      toolGroup([
-        { action: 'files:view', value: 'icons', label: 'Icons', icon: 'grid', pressed: !list },
-        { action: 'files:view', value: 'list', label: 'List', icon: 'list', pressed: list },
-      ]) + toolGroup([{ action: 'search', label: 'Search', icon: 'search' }]),
+      toolGroup(
+        viewButtons.map(([value, label, icon]) => ({
+          action: 'files:view',
+          value,
+          label,
+          icon,
+          pressed: prefs.filesView === value,
+        })),
+      ) +
+      (inTrash
+        ? `<button class="text-button" ${on('files:empty-ask')} ${items.length ? '' : 'disabled'}>Empty</button>`
+        : toolGroup([{ action: 'files:new', label: 'New Folder', icon: 'plus' }])) +
+      toolGroup([{ action: 'search', label: 'Search', icon: 'search' }]),
     sidebar: sidebarNav(
-      navGroup('Favorites', ['documents', 'downloads', 'pictures'].map(place)) +
-        navGroup('Locations', ['home', 'trash'].map(place)),
+      navGroup('Favorites', ['desktop', 'documents', 'downloads', 'pictures'].map(sidebarPlace)) +
+        navGroup('Locations', ['home', 'trash'].map(sidebarPlace)),
     ),
-    body: items.length
-      ? `${head}<div class="${list ? 'file-list' : 'file-grid'}">${items.map(entry).join('')}</div>`
-      : '<p class="empty">No items</p>',
+    body:
+      items.length || prefs.filesView === 'columns'
+        ? (views[prefs.filesView] ?? views.icons)(state.current)
+        : '<p class="empty">No items</p>',
     footer: `<footer class="status">${items.length} item${items.length === 1 ? '' : 's'}</footer>`,
   };
 }
 
+/* ---------- Moving around ---------- */
+
 function goTo(id) {
+  if (!folders[id]) return;
   if (id !== state.current) {
     state.back.push(state.current);
     state.forward = [];
     state.current = id;
+    state.selected = null;
   }
   openWindow('files');
   renderWindow('files');
@@ -77,25 +174,210 @@ function step(from, to) {
   if (!from.length) return;
   to.push(state.current);
   state.current = from.pop();
+  state.selected = null;
   renderWindow('files');
 }
 
-function openItem(index) {
-  const item = folders[state.current].items[index];
+function openItem(ref) {
+  const item = findItem(ref);
+  if (!item) return;
+  if (placeOf(ref) === 'trash') return notify('files', item.name, 'Put this item back to open it.');
   if (item.kind === 'folder') return goTo(item.target);
   if (item.kind === 'installer') return runAction('installer:open', item.target);
   if (item.kind === 'picture') return runAction('photos:show', item.target);
-  notify('files', item.name, 'Documents cannot be opened in this prototype.');
+  openQuickLook(ref);
+}
+
+/* ---------- Selection ---------- */
+
+export function select(ref) {
+  state.selected = ref;
+  const live = ['columns', 'gallery'].includes(prefs.filesView);
+  if (ref && live && placeOf(ref) === state.current && $('[data-window="files"]'))
+    renderWindow('files');
+  $$('[data-ref]').forEach((node) => node.classList.toggle('selected', node.dataset.ref === ref));
+}
+
+/** One click selects and two open. A finger opens with one tap. */
+function pick(ref) {
+  if (state.renaming === ref) return;
+  const now = performance.now();
+  const again = lastPick.ref === ref && now - lastPick.time < 450;
+  lastPick = { ref: again ? null : ref, time: now };
+  if (again || matchMedia('(pointer: coarse)').matches) return openItem(ref);
+  const item = findItem(ref);
+  const inWindow = document.activeElement?.closest('[data-window="files"]');
+  if (inWindow && prefs.filesView === 'columns') {
+    const place = item.kind === 'folder' ? item.target : placeOf(ref);
+    if (place !== state.current) goTo(place);
+  }
+  select(ref);
+}
+
+function stepSelection(key) {
+  const nodes = $$(`[data-ref^="${placeOf(state.selected)}/"]`).filter((node) => node.offsetParent);
+  const index = nodes.findIndex((node) => node.dataset.ref === state.selected);
+  if (index < 0) return;
+  const top = nodes[0].offsetTop;
+  const inRow = nodes.filter((node) => node.offsetTop === top).length;
+  const move = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -inRow, ArrowDown: inRow }[key];
+  const next = nodes[index + move];
+  if (!next) return;
+  select(next.dataset.ref);
+  $(`[data-ref="${next.dataset.ref}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+/* ---------- Changes ---------- */
+
+function changed(ref = null) {
+  state.selected = ref;
+  if ($('[data-window="files"]')) renderWindow('files');
+  onChange();
+}
+
+function startRename(ref) {
+  const item = findItem(ref);
+  if (!item || isProtected(item) || placeOf(ref) === 'trash') return;
+  state.renaming = ref;
+  changed(ref);
+  const input = $('.rename');
+  if (!input) return void (state.renaming = null);
+  input.focus();
+  const dot = item.kind === 'folder' ? -1 : item.name.lastIndexOf('.');
+  input.setSelectionRange(0, dot > 0 ? dot : item.name.length);
+}
+
+function endRename(save) {
+  const ref = state.renaming;
+  if (!ref) return;
+  const value = $('.rename')?.value ?? '';
+  state.renaming = null;
+  if (save) renameItem(ref, value);
+  changed(ref);
+}
+
+const askEmpty = () =>
+  openLayer(
+    `<div class="dialog glass thick" role="alertdialog" aria-label="Empty Trash"><h2>Delete the items in the Trash forever?</h2><p>You cannot undo this.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('files:empty')}>Empty Trash</button></div></div>`,
+    { dim: true },
+  );
+
+const newFolderIn = (place) => startRename(createFolder(place));
+
+/* ---------- Menus and keys ---------- */
+
+function fileMenu(ref) {
+  const item = findItem(ref);
+  if (!item) return null;
+  select(ref);
+  if (placeOf(ref) === 'trash')
+    return (
+      menuItem('Put Back', 'files:put-back', ref) +
+      line +
+      menuItem('Get Info', 'info:show', ref, { icon: 'info' }) +
+      menuItem('Quick Look', 'files:look', ref, { keys: 'Space', icon: 'eye' }) +
+      line +
+      menuItem('Empty Trash…', 'files:empty-ask')
+    );
+  const fixed = isProtected(item);
+  return (
+    menuItem('Open', 'files:open', ref) +
+    line +
+    menuItem('Move to Trash', 'files:trash', ref, { keys: 'Del', icon: 'trash', disabled: fixed }) +
+    line +
+    menuItem('Get Info', 'info:show', ref, { icon: 'info' }) +
+    menuItem('Rename', 'files:rename', ref, { keys: 'Enter', icon: 'pen', disabled: fixed }) +
+    menuItem('Duplicate', 'files:duplicate', ref, {
+      icon: 'copy',
+      disabled: item.kind === 'folder',
+    }) +
+    menuItem('Quick Look', 'files:look', ref, { keys: 'Space', icon: 'eye' }) +
+    line +
+    `<div class="tags">${Object.entries(tags)
+      .map(
+        ([id, [name, color]]) =>
+          `<button ${on('files:tag', `${ref}=${id}`)} aria-label="${name}" aria-pressed="${item.tag === id}" style="--color:${color}"></button>`,
+      )
+      .join('')}</div>`
+  );
+}
+
+const placeMenu = () =>
+  menuItem('New Folder', 'files:new', '', { disabled: state.current === 'trash' }) +
+  line +
+  viewButtons
+    .map(([id, name]) =>
+      menuItem(`as ${name}`, 'files:view', id, { checked: prefs.filesView === id }),
+    )
+    .join('');
+
+function onKey(event) {
+  if (state.renaming) {
+    if (event.key === 'Enter') endRename(true);
+    else if (event.key === 'Escape') endRename(false);
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
+  if (quickLookIsOpen()) {
+    const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+    if (step) stepQuickLook(step);
+    else if (event.key === ' ' || event.key === 'Escape') closeQuickLook();
+    else return;
+    event.preventDefault();
+    return;
+  }
+  const ref = state.selected;
+  const owner = ref && (placeOf(ref) === 'desktop' && getActive() !== 'files' ? null : 'files');
+  if (!ref || !findItem(ref) || getActive() !== owner || layerIsOpen()) return;
+  if (event.target.closest('input, textarea, [contenteditable]') || event.ctrlKey || event.altKey)
+    return;
+  if (event.key === ' ') openQuickLook(ref);
+  else if (event.key === 'Enter') startRename(ref);
+  else if (event.key === 'Delete') runAction('files:trash', ref);
+  else if (event.key.startsWith('Arrow')) stepSelection(event.key);
+  else return;
+  event.preventDefault();
 }
 
 export const files = {
   render,
-  init: () =>
+  init() {
     registerActions({
       'files:go': goTo,
       'files:back': () => step(state.back, state.forward),
       'files:forward': () => step(state.forward, state.back),
+      'files:pick': pick,
       'files:open': openItem,
       'files:view': (view) => setPref('filesView', view),
-    }),
+      'files:look': openQuickLook,
+      'files:new': (place) => {
+        if (place === 'desktop') return newFolderIn('desktop');
+        openWindow('files');
+        newFolderIn(state.current === 'trash' ? 'home' : state.current);
+      },
+      'files:rename': startRename,
+      'files:duplicate': (ref) => changed(duplicateItem(ref)),
+      'files:trash': (ref) => (trashItem(ref), changed()),
+      'files:put-back': (ref) => (putBack(ref), changed()),
+      'files:tag': (pair) => {
+        const [ref, tag] = pair.split('=');
+        setTag(ref, tag);
+        changed(ref);
+      },
+      'files:empty-ask': askEmpty,
+      'files:empty': () => (closeLayer(), emptyTrash(), changed()),
+    });
+    onQuickLookMove(select);
+    addContextMenu('[data-ref]', (element) => fileMenu(element.dataset.ref));
+    addContextMenu('[data-window="files"] .body', placeMenu);
+    // Before the shell's own keys, so that Escape first closes what is on top.
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('pointerdown', ({ target }) => {
+      if (state.renaming && !target.closest('.rename')) endRename(true);
+      const empty = target.closest('[data-window="files"] .body') && !target.closest('[data-ref]');
+      if (empty) select(null);
+    });
+  },
 };

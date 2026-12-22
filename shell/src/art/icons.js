@@ -55,8 +55,11 @@ export const fileIcon = (label, color) =>
 export const diskIcon = () =>
   '<svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 13a4 4 0 0 1 4-3h28a4 4 0 0 1 4 3l8 27H6z" fill="#e9ecf1"/><rect x="6" y="38" width="52" height="16" rx="5" fill="#b4bbc7"/><circle cx="50" cy="46" r="2.300" fill="#35c759"/></svg>';
 
-export const trashIcon = () =>
-  '<svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><path d="M11 12h42l-5 43a6 6 0 0 1-6 5H22a6 6 0 0 1-6-5z" fill="#fff" fill-opacity=".34"/><path d="M11 12h42l-5 43a6 6 0 0 1-6 5H22a6 6 0 0 1-6-5z" fill="none" stroke="#fff" stroke-opacity=".7"/><path d="m21 20 3 32M32 20v32M43 20l-3 32" stroke="#fff" stroke-opacity=".28" stroke-width="2.400" stroke-linecap="round"/><rect x="8" y="7" width="48" height="6.500" rx="3.200" fill="#fff" fill-opacity=".72"/></svg>';
+const crumpled =
+  '<path d="m15 14 5-9 8 4 7-6 7 7 6-1 2 6z" fill="#f4f5f8"/><path d="m20 5 5 9m10-11-3 11m10-4-4 5" stroke="#c3c8d2" fill="none"/>';
+
+export const trashIcon = (full = false) =>
+  `<svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><path d="M11 12h42l-5 43a6 6 0 0 1-6 5H22a6 6 0 0 1-6-5z" fill="#fff" fill-opacity=".34"/><path d="M11 12h42l-5 43a6 6 0 0 1-6 5H22a6 6 0 0 1-6-5z" fill="#7d828c" fill-opacity=".16" stroke="#6b707a" stroke-opacity=".45"/><path d="m21 20 3 32M32 20v32M43 20l-3 32" stroke="#6b707a" stroke-opacity=".38" stroke-width="2.400" stroke-linecap="round"/><rect x="8" y="7" width="48" height="6.500" rx="3.200" fill="#fff" fill-opacity=".8" stroke="#6b707a" stroke-opacity=".4"/>${full ? crumpled : ''}</svg>`;
 
 export const avatar = (initials, hue = 210) =>
   `<span class="avatar" style="--hue:${hue}" aria-hidden="true">${initials}</span>`;

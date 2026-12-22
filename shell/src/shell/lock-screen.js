@@ -11,14 +11,18 @@ function drawTime() {
   $('#lock time').textContent = now
     .toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
     .replace(/ [AP]M/, '');
-  $('#lock .date').textContent = now.toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-  });
+  const time = $('#lock time');
+  time.dataset.text = time.textContent;
+  $('#lock .date').textContent = now
+    .toLocaleDateString('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+    })
+    .replace(',', '');
 }
 
-function lock() {
+export function lock() {
   closePopovers();
   closeLayer();
   const screen = $('#lock');

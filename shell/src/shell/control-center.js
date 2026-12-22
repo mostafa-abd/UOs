@@ -1,7 +1,8 @@
 import { registerActions } from '../core/actions.js';
-import { $, on } from '../core/dom.js';
+import { $, $$, on } from '../core/dom.js';
 import { isDark, onPrefChange, prefs, setPref } from '../core/prefs.js';
 import { symbol } from '../art/icons.js';
+import { addLens } from '../art/refraction.js';
 import { modes } from '../data/catalog.js';
 import { nowPlaying } from '../apps/music.js';
 import { togglePopover } from './overlays.js';
@@ -22,6 +23,8 @@ function player() {
 }
 
 export function renderControlCenter() {
+  // Only the first drawing after opening may animate.
+  $('#control-center').classList.toggle('settled', $('#control-center').childElementCount > 0);
   if ($('#control-center').hidden) return;
   $('#control-center').innerHTML =
     pill('pref:toggle', 'wifi', 'Wi-Fi', prefs.wifi ? 'Home' : 'Off', 'wifi', prefs.wifi) +
@@ -35,19 +38,22 @@ export function renderControlCenter() {
       prefs.bluetooth,
     ) +
     pill('settings:open', 'mode', 'Mode', modes[prefs.mode].name, 'star', false) +
+    round('pref:toggle', 'stageManager', 'Stage Manager', 'stage', prefs.stageManager) +
     round('mission-control', '', 'Mission Control', 'windows') +
-    round('pref:toggle', 'reduceGlass', 'Reduce glass', 'glass', prefs.reduceGlass) +
     round('theme:toggle', '', 'Dark appearance', 'contrast', isDark()) +
     round('lock', '', 'Lock screen', 'lock') +
     pill('pref:toggle', 'focus', 'Focus', prefs.focus ? 'On' : 'Off', 'moon', prefs.focus) +
     slider('brightness', 'Display', 'sun') +
     slider('volume', 'Sound', 'volume');
+  $$('#control-center .tile').forEach((tile) => addLens(tile, 9));
 }
 
 export function initControlCenter() {
   registerActions({
-    'control-center': (_, element) =>
-      togglePopover('#control-center', element) && renderControlCenter(),
+    'control-center': (_, element) => {
+      if ($('#control-center').hidden) $('#control-center').innerHTML = '';
+      if (togglePopover('#control-center', element)) renderControlCenter();
+    },
     'pref:toggle': (key) => setPref(key, !prefs[key]),
   });
   onPrefChange((key) => {

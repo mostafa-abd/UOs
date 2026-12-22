@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { genieFrames } from '../shell/src/shell/genie.js';
+import { genieShape } from '../shell/src/shell/genie.js';
 import { zoneAt, zoneRect } from '../shell/src/shell/tiling.js';
 
 const area = { x: 0, y: 28, width: 1400, height: 760 };
@@ -23,12 +23,29 @@ test('screen edges choose the expected zone', () => {
   assert.equal(zoneAt(700, 400, area), null);
 });
 
-test('the genie effect starts in place and ends hidden at the dock', () => {
+test('the genie effect starts as the window and ends inside the dock icon', () => {
   const box = { left: 100, top: 60, width: 600, height: 400 };
-  const frames = genieFrames(box, { x: 900, width: 40, bottom: 800 });
-  assert.equal(frames[0].offset, 0);
-  assert.equal(frames.at(-1).offset, 1);
-  assert.match(frames[0].transform, /^matrix\(1, 0, 0, 1, 0, 0\)$/);
-  assert.equal(frames.at(-1).opacity, 0);
-  assert.ok(frames.every((frame) => !/NaN|Infinity/.test(frame.transform + frame.clipPath)));
+  const target = { x: 900, width: 40, bottom: 800 };
+  const start = genieShape(box, target, 0);
+  assert.equal(start.top, box.top);
+  assert.equal(start.bottom, box.top + box.height);
+  assert.deepEqual(start.rowAt(300), { left: box.left, width: box.width });
+
+  const end = genieShape(box, target, 1);
+  assert.ok(end.top >= target.bottom);
+  const last = end.rowAt(target.bottom);
+  assert.ok(Math.abs(last.width - target.width) < 1);
+  assert.ok(Math.abs(last.left + last.width / 2 - target.x) < 1);
+});
+
+test('the genie never leaves the space between the window and the icon', () => {
+  const box = { left: 100, top: 60, width: 600, height: 400 };
+  const target = { x: 900, width: 40, bottom: 800 };
+  for (let time = 0; time <= 1; time += 0.05) {
+    const shape = genieShape(box, target, time);
+    for (let y = shape.top; y < shape.bottom; y += 20) {
+      const { left, width } = shape.rowAt(y);
+      assert.ok(left >= box.left - 0.01 && left + width <= target.x + target.width / 2 + 0.01);
+    }
+  }
 });

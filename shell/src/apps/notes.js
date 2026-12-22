@@ -34,7 +34,7 @@ function render() {
     heading: '',
     tools: toolGroup([{ action: 'notes:new', label: 'New note', icon: 'compose' }]),
     body: note
-      ? `<textarea id="note-text" aria-label="Note" spellcheck="false">${esc(note.text)}</textarea>`
+      ? `<div id="note-text" class="note-text" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="Note" spellcheck="false" tabindex="0">${esc(note.text)}</div>`
       : '<p class="empty">No note selected</p>',
   };
 }
@@ -65,9 +65,10 @@ export const notes = {
     });
     document.addEventListener('input', ({ target }) => {
       if (target.id !== 'note-text') return;
+      const text = target.innerText.replace(/\n$/, '');
       setPref(
         'notes',
-        prefs.notes.map((note) => (note.id === selected ? { ...note, text: target.value } : note)),
+        prefs.notes.map((note) => (note.id === selected ? { ...note, text } : note)),
       );
       // Update the list row in place, so the text field keeps its caret.
       const note = prefs.notes.find((n) => n.id === selected);

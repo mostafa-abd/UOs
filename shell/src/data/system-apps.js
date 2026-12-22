@@ -15,6 +15,7 @@ export const systemApps = {
   calculator: { name: 'Calculator', colors: ['#5a5c63', '#26272b'], size: [248, 420] },
   terminal: { name: 'Terminal', colors: ['#3a3b40', '#0c0d0f'], size: [640, 410] },
   settings: { name: 'System Settings', colors: ['#aeb1b8', '#74777e'], size: [740, 690] },
+  info: { name: 'Info', colors: ['#aeb1b8', '#74777e'], size: [300, 560], hidden: true },
   about: {
     name: 'About This Computer',
     colors: ['#aeb1b8', '#74777e'],

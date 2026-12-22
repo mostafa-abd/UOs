@@ -4,19 +4,27 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Universal OS</title>
+    <link rel="icon" href="data:," />
     <meta name="description" content="Interactive prototype of the Universal OS desktop." />
     <link rel="stylesheet" href="styles/main.css" />
     <script type="module" src="src/main.js"></script>
   </head>
   <body>
-    <canvas id="wallpaper" aria-hidden="true"></canvas>
-    <main id="desktop">
-      <div id="widgets"></div>
-      <div id="desktop-icons"></div>
-    </main>
+    <div id="scene">
+      <canvas id="wallpaper" aria-hidden="true"></canvas>
+      <main id="desktop">
+        <div id="widgets"></div>
+        <div id="desktop-icons"></div>
+      </main>
+    </div>
+    <div id="selection" hidden></div>
+    <section id="widget-gallery" class="glass thick" aria-label="Widgets" hidden></section>
     <div id="tile-preview" hidden></div>
     <div id="windows"></div>
+    <div id="stage-icons"></div>
     <div id="overview-labels" aria-live="polite"></div>
+    <nav id="spaces-bar" class="glass thick" aria-label="Spaces"></nav>
+    <canvas id="genie" aria-hidden="true" hidden></canvas>
 
     <header id="menu-bar">
       <button data-action="menu" data-value="system" aria-label="System menu" aria-haspopup="menu">
@@ -141,6 +149,8 @@
     <div id="menu" class="popover menu glass thick" role="menu" hidden></div>
     <div id="tile-menu" class="popover menu glass thick" hidden></div>
     <div id="dock-menu" class="popover menu glass thick" role="menu" hidden></div>
+    <div id="context-menu" class="popover menu glass thick" role="menu" hidden></div>
+    <div id="stack" class="popover" role="menu" hidden></div>
     <section
       id="control-center"
       class="popover"
@@ -159,9 +169,12 @@
 
     <div id="dock-zone"><nav id="dock" class="glass" aria-label="Dock"></nav></div>
     <div id="tooltip" class="glass thick" role="tooltip" hidden></div>
+    <div id="dock-ghost" aria-hidden="true" hidden></div>
     <div id="layer" hidden></div>
+    <section id="quick-look" aria-label="Quick Look" hidden></section>
     <div id="switcher" class="glass thick" hidden></div>
     <section id="lock" aria-label="Lock screen" hidden></section>
+    <section id="power" aria-label="Startup screen" hidden></section>
     <div id="dimmer" aria-hidden="true"></div>
     <noscript>This prototype needs JavaScript.</noscript>
   </body>

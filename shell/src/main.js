@@ -1,19 +1,28 @@
-import { listenForActions, runAction } from './core/actions.js';
+import { listenForActions } from './core/actions.js';
+import { publishTimings } from './core/motion.js';
 import { onPrefChange, setPref } from './core/prefs.js';
+import { resetSnapshots } from './core/snapshot.js';
 import { $ } from './core/dom.js';
 import { initApps, renderApp } from './apps/index.js';
+import { onFilesChange } from './apps/files.js';
 import { onMusicChange } from './apps/music.js';
 import { initAppSwitcher } from './shell/app-switcher.js';
 import { applyAppearance, applyLiveSettings, watchSystemTheme } from './shell/appearance.js';
+import { initContextMenus } from './shell/context-menu.js';
 import { initControlCenter, renderControlCenter } from './shell/control-center.js';
-import { renderDesktop } from './shell/desktop.js';
+import { initDesktop, renderDesktop, renderDesktopIcons } from './shell/desktop.js';
 import { initDock, renderDock, setLauncher } from './shell/dock.js';
-import { initLockScreen } from './shell/lock-screen.js';
+import { initHotCorners } from './shell/hot-corners.js';
+import { initLockScreen, lock } from './shell/lock-screen.js';
 import { initMenuBar, renderMenuBar, updateClock } from './shell/menu-bar.js';
 import { initMissionControl } from './shell/mission-control.js';
 import { initNotifications } from './shell/notifications.js';
 import { closeLayer, closePopovers, initOverlays } from './shell/overlays.js';
+import { initPower } from './shell/power.js';
+import { initShowDesktop } from './shell/show-desktop.js';
+import { initStageManager } from './shell/stage-manager.js';
 import { initSpotlight, openLauncher } from './shell/spotlight.js';
+import { initWidgets } from './shell/widgets.js';
 import {
   initWindows,
   onWindowsChange,
@@ -29,6 +38,7 @@ const liveSettings = new Set(['glass', 'brightness', 'volume', 'dockSize']);
 const silentSettings = new Set(['notes']);
 
 function refresh() {
+  resetSnapshots();
   applyAppearance();
   renderDesktop();
   renderDock();
@@ -61,29 +71,40 @@ function listenForSettings() {
   });
 }
 
+publishTimings(document.documentElement.style);
 setAppRenderer(renderApp);
 setLauncher(openLauncher);
 initWindows();
 initOverlays();
-initDock({ onTrash: () => runAction('files:go', 'trash') });
+initDock();
 initMenuBar();
 initControlCenter();
 initNotifications();
 initSpotlight();
 initMissionControl();
+initStageManager();
+initShowDesktop();
+initDesktop();
+initWidgets();
+initHotCorners();
 initAppSwitcher();
 initLockScreen();
 initApps();
+initContextMenus();
 
 listenForActions();
 listenForSettings();
 onPrefChange(onSettingChange);
 onMusicChange(renderControlCenter);
+onFilesChange(() => {
+  renderDesktopIcons();
+  renderDock();
+});
 watchSystemTheme(refresh);
 onWindowsChange(() => {
   renderDock();
   renderMenuBar();
-  document.body.classList.toggle('window-active', Boolean($('.window:not([hidden])')));
+  document.body.classList.toggle('window-active', Boolean($('#windows > .window:not([hidden])')));
 });
 
 document.addEventListener('keydown', (event) => {
@@ -106,3 +127,4 @@ refresh();
 updateClock();
 document.body.classList.add('ready');
 if (innerWidth > 640) openWindow('settings');
+initPower(lock);

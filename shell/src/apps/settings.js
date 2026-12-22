@@ -7,6 +7,7 @@ import { deviceNames, memoryOptions, modes, rate, findApp } from '../data/catalo
 import { iconFor } from '../data/apps.js';
 import { settingsPanes } from '../data/settings-panes.js';
 import { accents } from '../shell/appearance.js';
+import { cornerActions, corners } from '../shell/hot-corners.js';
 import { openWindow, renderWindow } from '../shell/windows.js';
 import { toolGroup } from './ui.js';
 
@@ -167,10 +168,31 @@ const panes = {
         ['genie', 'Genie effect'],
         ['scale', 'Scale effect'],
       ]),
+      toggle('minimizeToIcon', 'Minimize windows into the app icon'),
       toggle('dockHide', 'Hide and show the dock automatically'),
     ) +
+    heading('Desktop &amp; Stage Manager') +
+    group(
+      toggle('stageManager', 'Stage Manager', 'One window in the middle, the others on the left'),
+      row('Widgets', `<button class="text-button" ${on('widgets:edit')}>Edit…</button>`),
+    ) +
     heading('Mission Control') +
-    group(value('Show all windows', 'F3 or Ctrl ↑'), value('Switch between apps', 'Alt `')),
+    group(
+      value('Show all windows', 'F3 or Ctrl ↑'),
+      value('Move between spaces', 'Ctrl ← and Ctrl →'),
+      value('Show desktop', 'F11 or click the wallpaper'),
+      value('Switch between apps', 'Alt `'),
+    ) +
+    heading('Hot corners') +
+    group(
+      ...Object.entries(corners).map(([key, name]) =>
+        select(
+          key,
+          name,
+          Object.entries(cornerActions).map(([id, action]) => [id, action.name]),
+        ),
+      ),
+    ),
   displays: () =>
     intro('displays', 'Brightness and size of this display.') +
     group(

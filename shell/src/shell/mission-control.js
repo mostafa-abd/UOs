@@ -1,11 +1,26 @@
 import { registerActions } from '../core/actions.js';
-import { $, esc } from '../core/dom.js';
-import { reducedMotion } from '../core/prefs.js';
+import { $, $$, esc, isSmallScreen, on } from '../core/dom.js';
+import { copyOf } from '../core/snapshot.js';
+import { symbol } from '../art/icons.js';
 import { appName } from '../data/apps.js';
 import { closeLayer, closePopovers } from './overlays.js';
-import { focusWindow, visibleWindows } from './windows.js';
+import { returnWindows } from './show-desktop.js';
+import { addSpace, currentSpace, isDesktop, MAX_SPACES, spaceName, spaces } from './spaces.js';
+import {
+  deleteSpace,
+  finishSpaceSlide,
+  focusWindow,
+  poses,
+  repose,
+  switchSpace,
+  visibleWindows,
+  windows,
+} from './windows.js';
 
+const THUMB = 148;
 let open = false;
+/** Transform of every window on screen, by app id. */
+let layout = new Map();
 
 /** Picks the grid that keeps windows as large as possible. */
 export function overviewLayout(boxes, width, height, gap = 36) {
@@ -32,65 +47,192 @@ export function overviewLayout(boxes, width, height, gap = 36) {
   });
 }
 
+/* ---------- Spaces bar ---------- */
+
+function renderBar(added) {
+  const bar = $('#spaces-bar');
+  const only = spaces.filter((space) => !space.app).length === 1;
+  bar.innerHTML = `<div>${spaces
+    .map((space) => {
+      const name = esc(spaceName(space, appName));
+      const remove =
+        only || space.app
+          ? ''
+          : `<button class="remove" ${on('space:remove', space.id)} aria-label="Remove ${name}">${symbol('close', 2.6)}</button>`;
+      return `<div class="space ${space.id === added ? 'added' : ''}"><button ${on('space:go', space.id)} data-space="${space.id}" ${space.id === currentSpace() ? 'aria-current="true"' : ''} aria-label="${name}"><span class="thumb"></span></button>${remove}<small>${name}</small></div>`;
+    })
+    .join(
+      '',
+    )}</div><button class="add" ${on('space:add')} aria-label="Add a desktop" ${spaces.length >= MAX_SPACES ? 'disabled' : ''}>${symbol('plus', 1.7)}</button>`;
+
+  const height = Math.round((THUMB * innerHeight) / innerWidth);
+  for (const button of $$('[data-space]', bar)) {
+    const thumb = $('.thumb', button);
+    const canvas = document.createElement('canvas');
+    canvas.width = THUMB * 2;
+    canvas.height = height * 2;
+    canvas.getContext('2d').drawImage($('#wallpaper'), 0, 0, canvas.width, canvas.height);
+    const stage = document.createElement('div');
+    stage.style.cssText = `width:${innerWidth}px;height:${innerHeight}px;scale:${THUMB / innerWidth}`;
+    for (const win of windows.values()) {
+      if (win.minimized || win.space !== Number(button.dataset.space)) continue;
+      const { left, top, width, height: tall, zIndex } = win.element.style;
+      const copy = copyOf(win.element);
+      copy.hidden = false;
+      copy.classList.add('moving');
+      Object.assign(copy.style, { left, top, width, height: tall, zIndex });
+      stage.append(copy);
+    }
+    thumb.style.height = `${height}px`;
+    thumb.append(canvas, stage);
+  }
+}
+
+/* ---------- Open and close ---------- */
+
+function arrange() {
+  const shown = visibleWindows().sort((a, b) => a[1].element.offsetLeft - b[1].element.offsetLeft);
+  const boxes = shown.map(([, { element }]) => ({
+    x: element.offsetLeft,
+    y: element.offsetTop,
+    width: element.offsetWidth,
+    height: element.offsetHeight,
+  }));
+  const top = $('#spaces-bar').offsetHeight - 8;
+  const spots = shown.length ? overviewLayout(boxes, innerWidth, innerHeight - top - 88) : [];
+  layout = new Map(
+    shown.map(([id], i) => {
+      const { x, y, scale } = spots[i];
+      const box = boxes[i];
+      const dx = x - box.x - box.width / 2;
+      const dy = y + top - box.y - box.height / 2;
+      return [id, `translate(${dx}px, ${dy}px) scale(${scale})`];
+    }),
+  );
+  $('#overview-labels').innerHTML = shown.length ? '' : '<p>No open windows</p>';
+}
+
+poses.push((id) => (open && layout.get(id)) || null);
+
 export function closeOverview(pick) {
   if (!open) return;
   open = false;
+  layout.clear();
   document.body.classList.remove('overview');
   $('#overview-labels').innerHTML = '';
-  for (const [, win] of visibleWindows()) win.element.style.transform = '';
-  const done = () => !open && document.body.classList.remove('overview-moving');
-  setTimeout(done, reducedMotion() ? 0 : 340);
   if (pick) focusWindow(pick);
+  repose();
 }
 
 function openOverview() {
   if (open) return closeOverview();
+  if (isSmallScreen()) return;
   closePopovers();
   closeLayer();
-  const shown = visibleWindows().sort((a, b) => a[1].element.offsetLeft - b[1].element.offsetLeft);
+  finishSpaceSlide();
+  returnWindows();
   open = true;
-  document.body.classList.add('overview', 'overview-moving');
-  if (!shown.length) {
-    $('#overview-labels').innerHTML = '<p>No open windows</p>';
-    return;
-  }
-  const boxes = shown.map(([, win]) => ({
-    x: win.element.offsetLeft,
-    y: win.element.offsetTop,
-    width: win.element.offsetWidth,
-    height: win.element.offsetHeight,
-  }));
-  const top = 44;
-  const layout = overviewLayout(boxes, innerWidth, innerHeight - top - 110);
-  $('#overview-labels').innerHTML = shown
-    .map(([id], i) => {
-      const spot = layout[i];
-      return `<span style="left:${spot.x}px;top:${spot.y + top + (boxes[i].height * spot.scale) / 2 + 8}px">${esc(appName(id))}</span>`;
-    })
-    .join('');
-  shown.forEach(([, win], i) => {
-    const { x, y, scale } = layout[i];
-    const box = boxes[i];
-    win.element.style.transform = `translate(${x - box.x - box.width / 2}px, ${y + top - box.y - box.height / 2}px) scale(${scale})`;
-  });
+  document.body.classList.add('overview');
+  renderBar();
+  arrange();
+  repose();
+}
+
+function refresh(added) {
+  renderBar(added);
+  arrange();
+  repose();
+}
+
+/* ---------- Pointer ---------- */
+
+function showLabel(event) {
+  if (!open) return;
+  const element = event.target.closest('#windows > .window');
+  const labels = $('#overview-labels');
+  if (!element) return void (visibleWindows().length && (labels.innerHTML = ''));
+  const box = element.getBoundingClientRect();
+  const name = esc(appName(element.dataset.window));
+  labels.innerHTML = `<span style="left:${box.left + box.width / 2}px;top:${box.bottom + 10}px">${name}</span>`;
+}
+
+/** A window can be dragged up to another desktop. A plain click opens it. */
+function startDrag(event) {
+  if (!open || event.target.closest('#dock, #menu-bar, .popover, #spaces-bar')) return;
+  event.stopPropagation();
+  event.preventDefault();
+  const element = event.target.closest('#windows > .window');
+  if (!element) return closeOverview();
+  const id = element.dataset.window;
+  const from = layout.get(id);
+  const [, x, y, scale] = from.match(/translate\((.+)px, (.+)px\) scale\((.+)\)/).map(Number);
+  const barHeight = $('#spaces-bar').offsetHeight;
+  let moved = false;
+  let target = null;
+
+  const move = (e) => {
+    const dx = e.clientX - event.clientX;
+    const dy = e.clientY - event.clientY;
+    if (!moved && Math.hypot(dx, dy) < 5) return;
+    moved = true;
+    $('#overview-labels').innerHTML = '';
+    element.classList.add('carried');
+    // Near the bar the window shrinks around the pointer to the size of a thumbnail.
+    const near = Math.min(1, Math.max(0, (barHeight + 160 - e.clientY) / 160));
+    const small = scale + ((THUMB * 0.6) / element.offsetWidth - scale) * near;
+    const grabX = event.clientX - (element.offsetLeft + element.offsetWidth / 2 + x);
+    const grabY = event.clientY - (element.offsetTop + element.offsetHeight / 2 + y);
+    const keep = 1 - small / scale;
+    element.style.transform = `translate(${x + dx + grabX * keep}px, ${y + dy + grabY * keep}px) scale(${small})`;
+    target?.classList.remove('target');
+    element.style.pointerEvents = 'none';
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    element.style.pointerEvents = '';
+    target = under?.closest('[data-space], #spaces-bar .add') ?? null;
+    target?.classList.add('target');
+  };
+  const end = () => {
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', end);
+    removeEventListener('pointercancel', end);
+    element.classList.remove('carried');
+    if (!moved) return closeOverview(id);
+    const win = windows.get(id);
+    const isNew = target?.matches('.add');
+    const space = isNew ? addSpace() : Number(target?.dataset.space);
+    if (win && space && isDesktop(space) && !win.full) win.space = space;
+    focusWindow(visibleWindows()[0]?.[0]);
+    finishSpaceSlide();
+    refresh(isNew ? space : null);
+  };
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', end);
+  addEventListener('pointercancel', end);
 }
 
 export function initMissionControl() {
-  registerActions({ 'mission-control': openOverview });
-  // Capture first, so a click picks a window instead of pressing something in it.
+  registerActions({
+    'mission-control': openOverview,
+    'space:go': (id) => {
+      closeOverview();
+      switchSpace(Number(id));
+    },
+    'space:add': () => refresh(addSpace()),
+    'space:remove': (id) => {
+      deleteSpace(Number(id));
+      refresh();
+    },
+  });
+  document.addEventListener('pointerdown', startDrag, true);
+  document.addEventListener('pointerover', showLabel);
+  // The press already did the work, so the click must not reach the window.
   document.addEventListener(
     'click',
     (event) => {
-      if (!open || event.target.closest('#dock, #menu-bar, .popover')) return;
+      if (!open || event.target.closest('#dock, #menu-bar, .popover, #spaces-bar')) return;
       event.stopPropagation();
       event.preventDefault();
-      closeOverview(event.target.closest('.window')?.dataset.window);
     },
-    true,
-  );
-  document.addEventListener(
-    'pointerdown',
-    (event) => open && event.target.closest('.window') && event.stopPropagation(),
     true,
   );
   document.addEventListener('keydown', (event) => {
@@ -99,4 +241,5 @@ export function initMissionControl() {
       openOverview();
     } else if (event.key === 'Escape') closeOverview();
   });
+  addEventListener('resize', () => closeOverview());
 }

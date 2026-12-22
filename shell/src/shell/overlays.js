@@ -2,23 +2,29 @@ import { registerActions, onBeforeAction } from '../core/actions.js';
 import { $, $$ } from '../core/dom.js';
 import { reducedMotion } from '../core/prefs.js';
 
-/** Panels that hang from the menu bar. Only one is open at a time. */
-const popovers = ['#menu', '#control-center', '#notification-center', '#dock-menu'];
+/** Panels that close when something else is used. Only one is open at a time. */
+const menus = ['#menu', '#dock-menu', '#context-menu'];
+const popovers = [...menus, '#control-center', '#notification-center', '#stack'];
 
-export function closePopovers(except) {
+/** `picked` keeps a menu on screen long enough for the chosen row to blink. */
+export function closePopovers({ picked = false } = {}) {
   for (const selector of popovers) {
     const panel = $(selector);
-    if (selector === except || panel.hidden || panel.dataset.leaving) continue;
-    if (reducedMotion() || selector === '#menu') {
+    if (panel.hidden || panel.dataset.leaving) continue;
+    if (reducedMotion()) {
       panel.hidden = true;
       continue;
     }
     panel.dataset.leaving = 'true';
+    const goal = { opacity: 0, transform: panel.dataset.exit ?? 'none' };
     panel
-      .animate([{ opacity: 1 }, { opacity: 0, transform: panel.dataset.exit ?? 'none' }], {
-        duration: 160,
-        easing: 'ease-in',
-      })
+      .animate(
+        picked ? [{ opacity: 1 }, { opacity: 1, offset: 0.4 }, goal] : [{ opacity: 1 }, goal],
+        {
+          duration: picked ? 300 : 170,
+          easing: 'ease-out',
+        },
+      )
       .finished.catch(() => {})
       .then(() => {
         if (!panel.dataset.leaving) return;
@@ -49,17 +55,33 @@ export function openLayer(html, { dim = false } = {}) {
   layer.hidden = false;
 }
 
+/** The layer stops being open at once. What it showed fades out behind the next action. */
 export function closeLayer() {
-  $('#layer').hidden = true;
-  $('#layer').innerHTML = '';
+  const layer = $('#layer');
+  if (layer.hidden) return;
+  if (!reducedMotion() && layer.firstElementChild) {
+    const old = layer.cloneNode(true);
+    old.id = '';
+    old.inert = true;
+    old.classList.add('layer-leaving');
+    old.querySelectorAll('[id]:not(svg *)').forEach((node) => node.removeAttribute('data-action'));
+    layer.after(old);
+    old
+      .animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: 'ease-out' })
+      .finished.finally(() => old.remove());
+  }
+  layer.hidden = true;
+  layer.innerHTML = '';
 }
 
 export const layerIsOpen = () => !$('#layer').hidden;
 
 export function initOverlays() {
   onBeforeAction((event, element) => {
-    if (element?.closest('#menu, #dock-menu')) closePopovers();
-    else if (!event.target.closest('.popover, #menu-bar, .banner')) closePopovers();
+    if (element?.closest(menus.join())) {
+      element.classList.add('picked');
+      closePopovers({ picked: true });
+    } else if (!event.target.closest('.popover:not(#stack), #menu-bar, .banner')) closePopovers();
     if (event.target.id === 'layer' || event.target.dataset.backdrop === 'true') closeLayer();
   });
   registerActions({ 'layer:close': closeLayer });

@@ -1,0 +1,10 @@
+# Runs only when test-qemu.sh --measure asks for it from outside the virtual computer.
+[Unit]
+Description=Measure the start
+ConditionCredential=universal-os.measure
+
+[Timer]
+OnActiveSec=1s
+
+[Install]
+WantedBy=timers.target

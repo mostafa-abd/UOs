@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Options of live-build. "lb config" runs this file.
+set -euo pipefail
+
+debian='http://deb.debian.org/debian/'
+security='http://security.debian.org/debian-security/'
+
+lb config noauto \
+  --mode debian \
+  --distribution trixie \
+  --architecture amd64 \
+  --archive-areas 'main non-free-firmware' \
+  --mirror-bootstrap "$debian" \
+  --mirror-chroot "$debian" \
+  --mirror-binary "$debian" \
+  --mirror-chroot-security "$security" \
+  --mirror-binary-security "$security" \
+  --security true \
+  --updates true \
+  --backports false \
+  --debootstrap-options '--variant=minbase' \
+  --apt-recommends false \
+  --apt-indices false \
+  --apt-source-archives false \
+  --firmware-chroot false \
+  --firmware-binary false \
+  --initsystem systemd \
+  --initramfs live-boot \
+  --debian-installer none \
+  --memtest none \
+  --binary-image iso-hybrid \
+  --bootloaders 'syslinux,grub-efi' \
+  --uefi-secure-boot auto \
+  --chroot-squashfs-compression-type zstd \
+  --checksums sha256 \
+  --bootappend-live 'boot=live nonetworking quiet splash loglevel=3 udev.log_level=3 vt.global_cursor_default=0' \
+  --bootappend-live-failsafe 'boot=live nonetworking universal-os.safe' \
+  --image-name universal-os \
+  --iso-application 'Universal OS' \
+  --iso-publisher 'Universal OS' \
+  --iso-volume 'UNIVERSAL_OS' \
+  "$@"

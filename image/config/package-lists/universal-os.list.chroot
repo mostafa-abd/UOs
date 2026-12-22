@@ -1,0 +1,29 @@
+# Recommended packages are off, so everything the system needs is named here.
+
+# Kernel and base
+linux-image-amd64
+zstd
+dbus
+libpam-systemd
+linux-sysctl-defaults
+systemd-resolved
+systemd-zram-generator
+
+# Security
+apparmor
+nftables
+intel-microcode
+amd64-microcode
+
+# Desktop
+labwc
+chromium
+libgl1-mesa-dri
+adwaita-icon-theme
+fontconfig
+fonts-dejavu-core
+plymouth
+
+# Intel and AMD graphics show nothing without these files
+firmware-intel-graphics
+firmware-amd-graphics

@@ -1,0 +1,15 @@
+[Unit]
+Description=Print the measurements on the serial port and shut down
+ConditionCredential=universal-os.measure
+SuccessAction=poweroff
+FailureAction=poweroff
+
+[Service]
+# Not oneshot: systemd would count this service as part of the start it measures.
+Type=simple
+User=live
+ExecStart=/usr/bin/universal-os-measure
+RuntimeMaxSec=20min
+TTYPath=/dev/ttyS0
+StandardOutput=tty
+StandardError=tty

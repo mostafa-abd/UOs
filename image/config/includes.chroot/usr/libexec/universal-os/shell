@@ -1,0 +1,26 @@
+#!/bin/sh
+# Shows the shell, one local page, full screen. This takes the place of the native shell for now.
+# The page may open nothing else: see /etc/chromium/policies/managed/universal-os.json.
+set -eu
+
+/usr/libexec/universal-os/mark compositor || true
+
+if [ "$UNIVERSAL_OS_GRAPHICS" = software ]; then
+  set -- --disable-gpu
+fi
+
+exec /usr/lib/chromium/chromium \
+  --ozone-platform=wayland \
+  --kiosk \
+  --no-first-run \
+  --no-default-browser-check \
+  --disable-background-networking \
+  --disable-component-update \
+  --disable-domain-reliability \
+  --disable-breakpad \
+  --disable-extensions \
+  --disable-pinch \
+  --hide-crash-restore-bubble \
+  --password-store=basic \
+  "$@" \
+  file:///usr/share/universal-os/index.html

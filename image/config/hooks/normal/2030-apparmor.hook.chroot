@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# AppArmor compiles its profiles at every start. The package brings more than a hundred, almost
+# all for programs that are not in this image, so only those with a program here stay on.
+set -euo pipefail
+
+keep=' chromium unix-chkpwd '
+
+mkdir -p /etc/apparmor.d/disable
+dpkg-query --listfiles apparmor | sed -n 's|^/etc/apparmor.d/\([^/]*\)$|\1|p' |
+  while read -r name; do
+    [ -f "/etc/apparmor.d/$name" ] || continue
+    case "$keep" in
+      *" $name "*) ;;
+      *) ln -sf "/etc/apparmor.d/$name" /etc/apparmor.d/disable/ ;;
+    esac
+  done
+
+for name in $keep; do
+  [ -f "/etc/apparmor.d/$name" ] || { echo "AppArmor has no profile $name." >&2; exit 1; }
+done

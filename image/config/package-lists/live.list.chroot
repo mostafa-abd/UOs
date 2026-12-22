@@ -1,0 +1,5 @@
+# Starting from a USB stick or a disc. This file replaces the list live-build would write,
+# which also brings live-config: a set of scripts that run at every start.
+live-boot
+live-boot-initramfs-tools
+systemd-sysv

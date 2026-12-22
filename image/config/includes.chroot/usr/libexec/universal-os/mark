@@ -1,0 +1,6 @@
+#!/bin/sh
+# Notes how many seconds after the kernel started a step was reached, for measure.sh.
+set -eu
+
+read -r seconds _ < /proc/uptime
+echo "$seconds $1" >> "$XDG_RUNTIME_DIR/universal-os-start"

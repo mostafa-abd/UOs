@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Installing the packages already built the library cache, the hardware list and the users.
+# Without this note, systemd would do it all again at every start of a live system.
+set -euo pipefail
+
+/usr/lib/systemd/systemd-update-done

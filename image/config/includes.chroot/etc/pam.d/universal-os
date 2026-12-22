@@ -1,0 +1,5 @@
+# The desktop service signs the live user in without a password. Nobody can sign in through it.
+auth     required pam_deny.so
+account  required pam_unix.so
+session  required pam_unix.so
+session  required pam_systemd.so

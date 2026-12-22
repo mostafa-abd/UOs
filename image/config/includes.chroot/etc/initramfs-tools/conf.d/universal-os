@@ -1,0 +1,6 @@
+# The firmware reads the start-up image slowly, so it holds only the drivers that hooks/universal-os
+# names. If the medium is not found at the start, try MODULES=most: larger, with every driver.
+MODULES=list
+COMPRESS=zstd
+COMPRESSLEVEL=19
+RESUME=none

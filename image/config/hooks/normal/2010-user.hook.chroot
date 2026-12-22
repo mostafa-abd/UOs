@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Adds the user of the live session. Neither this user nor root can sign in with a password.
+set -euo pipefail
+
+useradd --uid 1000 --create-home --shell /bin/bash --comment 'Universal OS' live
+passwd --lock live
+passwd --lock root

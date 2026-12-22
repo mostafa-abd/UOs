@@ -1,0 +1,21 @@
+#!/bin/sh
+# Picks the drivers of the start-up image. All others load later, from the system itself.
+set -e
+
+case "${1:-}" in
+  prereqs) exit 0 ;;
+esac
+
+. /usr/share/initramfs-tools/hook-functions
+
+# Everything the medium can be in: USB, optical, SATA and NVMe drives and card readers.
+copy_modules_dir kernel/drivers/usb/host
+auto_add_modules usb_storage ata block mmc
+manual_add_modules isofs udf sd_mod sr_mod
+
+# Disks and graphics of virtual computers.
+manual_add_modules virtio_scsi hv_storvsc vmw_pvscsi mptspi mptsas
+manual_add_modules bochs virtio-gpu vmwgfx vboxvideo hyperv_drm
+
+# live-boot also asks for all network cards and for graphics that are not needed this early.
+sed -i -e '/^=drivers\/net\//d' -e '/^nouveau$/d' -e '/^radeon$/d' "$__MODULES_TO_ADD"

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Makes the start-up screen of Universal OS the default. Fails if a file of it is missing.
+set -euo pipefail
+
+plymouth-set-default-theme universal-os

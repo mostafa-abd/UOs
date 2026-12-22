@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Chooses what runs. A masked unit cannot be started by anything else.
+set -euo pipefail
+
+systemctl enable \
+  nftables.service \
+  systemd-networkd.service \
+  systemd-resolved.service \
+  universal-os.service \
+  universal-os-measure.timer
+
+# The desktop does not wait for the network, and uses the first console itself.
+systemctl mask \
+  systemd-networkd-wait-online.service \
+  getty@tty1.service
+
+# Upkeep of an installed system. A live system forgets it all at shutdown.
+systemctl mask \
+  apt-daily.timer \
+  apt-daily-upgrade.timer \
+  dpkg-db-backup.timer \
+  e2scrub_all.timer \
+  e2scrub_reap.service \
+  fstrim.timer
+
+# Views into the kernel that only its developers need.
+systemctl mask \
+  sys-kernel-debug.mount \
+  sys-kernel-tracing.mount

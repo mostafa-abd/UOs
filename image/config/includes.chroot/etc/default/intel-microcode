@@ -1,0 +1,3 @@
+# Security fixes for processors. Take those for every model, not only for the one that builds.
+IUCODE_TOOL_INITRAMFS=early
+IUCODE_TOOL_SCANCPUS=no

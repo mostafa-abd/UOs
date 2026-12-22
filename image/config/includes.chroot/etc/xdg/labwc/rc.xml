@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<labwc_config>
+  <core>
+    <xwaylandPersistence>no</xwaylandPersistence>
+  </core>
+  <!-- Without a key and a mouse button here, labwc adds its own shortcuts, such as Alt Tab,
+       and takes them from the shell. -->
+  <keyboard>
+    <!-- Starts the desktop again if it hangs. -->
+    <keybind key="C-A-BackSpace">
+      <action name="Exit" />
+    </keybind>
+  </keyboard>
+  <mouse>
+    <context name="Root">
+      <mousebind button="Right" action="Press">
+        <action name="None" />
+      </mousebind>
+    </context>
+  </mouse>
+  <windowRules>
+    <windowRule identifier="*" serverDecoration="no">
+      <action name="Execute" command="/usr/libexec/universal-os/mark window" />
+    </windowRule>
+  </windowRules>
+</labwc_config>

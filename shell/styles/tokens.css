@@ -1,0 +1,50 @@
+/* Design tokens. Sizes and colors used across the shell live here. */
+:root {
+  color-scheme: light dark;
+
+  --font:
+    -apple-system, 'SF Pro Text', Inter, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-display:
+    -apple-system, 'SF Pro Display', Inter, 'Segoe UI Variable Display', 'Segoe UI', system-ui,
+    sans-serif;
+  --mono: ui-monospace, 'SF Mono', 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
+
+  --text: light-dark(#1d1d1f, #f2f2f4);
+  --text-soft: light-dark(#6a6a70, #a2a2a9);
+  --text-faint: light-dark(#85858c, #83838b);
+  --line: light-dark(#0000001a, #ffffff1c);
+  --surface: light-dark(#ffffff, #1e1e20);
+  --surface-group: light-dark(#f5f5f7, #29292c);
+  --surface-inactive: light-dark(#ececee, #2a2a2c);
+  --control: light-dark(#0000000f, #ffffff17);
+  --control-strong: light-dark(#0000001c, #ffffff29);
+  --raised: light-dark(#ffffff, #636368);
+  --selection: light-dark(#0000001a, #ffffff24);
+  --good: light-dark(#1f7a37, #4cd471);
+  --warn: light-dark(#955200, #ffb340);
+  --bad: light-dark(#c0271f, #ff7a72);
+
+  --accent: #0a7aff;
+  --accent-text: light-dark(
+    color-mix(in srgb, var(--accent), black 14%),
+    color-mix(in srgb, var(--accent), white 32%)
+  );
+  --glass-amount: 36%;
+  --glass-tint: light-dark(#ffffff, #1c1c1f);
+  --glass-edge: light-dark(#ffffffa6, #ffffff38);
+
+  --menu-bar: 28px;
+  --window-radius: 18px;
+  --sidebar: 232px;
+  --toolbar: 52px;
+  --dock-icon: 52px;
+
+  --spring: linear(0, 0.36 14%, 0.86 32%, 1.03 44%, 1.045 52%, 1.01 70%, 0.998 84%, 1);
+  --ease-out: cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}

@@ -1,0 +1,108 @@
+import { listenForActions, runAction } from './core/actions.js';
+import { onPrefChange, setPref } from './core/prefs.js';
+import { $ } from './core/dom.js';
+import { initApps, renderApp } from './apps/index.js';
+import { onMusicChange } from './apps/music.js';
+import { initAppSwitcher } from './shell/app-switcher.js';
+import { applyAppearance, applyLiveSettings, watchSystemTheme } from './shell/appearance.js';
+import { initControlCenter, renderControlCenter } from './shell/control-center.js';
+import { renderDesktop } from './shell/desktop.js';
+import { initDock, renderDock, setLauncher } from './shell/dock.js';
+import { initLockScreen } from './shell/lock-screen.js';
+import { initMenuBar, renderMenuBar, updateClock } from './shell/menu-bar.js';
+import { initMissionControl } from './shell/mission-control.js';
+import { initNotifications } from './shell/notifications.js';
+import { closeLayer, closePopovers, initOverlays } from './shell/overlays.js';
+import { initSpotlight, openLauncher } from './shell/spotlight.js';
+import {
+  initWindows,
+  onWindowsChange,
+  openWindow,
+  placeAllWindows,
+  renderAllWindows,
+  setAppRenderer,
+} from './shell/windows.js';
+
+/** Settings that only move a slider. They must not rebuild the page while dragging. */
+const liveSettings = new Set(['glass', 'brightness', 'volume', 'dockSize']);
+/** Settings that belong to one app, which redraws itself. */
+const silentSettings = new Set(['notes']);
+
+function refresh() {
+  applyAppearance();
+  renderDesktop();
+  renderDock();
+  renderMenuBar();
+  placeAllWindows();
+  renderAllWindows();
+}
+
+function onSettingChange(key) {
+  if (silentSettings.has(key)) return;
+  if (!liveSettings.has(key)) return refresh();
+  applyLiveSettings();
+  if (key === 'dockSize') renderDock();
+}
+
+function listenForSettings() {
+  document.addEventListener('input', ({ target }) => {
+    const { pref } = target.dataset;
+    if (!pref || target.type !== 'range') return;
+    target.style.setProperty(
+      '--value',
+      `${((target.value - target.min) / (target.max - target.min)) * 100}%`,
+    );
+    setPref(pref, Number(target.value));
+  });
+  document.addEventListener('change', ({ target }) => {
+    const { pref } = target.dataset;
+    if (pref && target.tagName === 'SELECT')
+      setPref(pref, pref === 'memory' ? Number(target.value) : target.value);
+  });
+}
+
+setAppRenderer(renderApp);
+setLauncher(openLauncher);
+initWindows();
+initOverlays();
+initDock({ onTrash: () => runAction('files:go', 'trash') });
+initMenuBar();
+initControlCenter();
+initNotifications();
+initSpotlight();
+initMissionControl();
+initAppSwitcher();
+initLockScreen();
+initApps();
+
+listenForActions();
+listenForSettings();
+onPrefChange(onSettingChange);
+onMusicChange(renderControlCenter);
+watchSystemTheme(refresh);
+onWindowsChange(() => {
+  renderDock();
+  renderMenuBar();
+  document.body.classList.toggle('window-active', Boolean($('.window:not([hidden])')));
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  closePopovers();
+  closeLayer();
+});
+
+let lastDay = new Date().getDate();
+setInterval(() => {
+  updateClock();
+  if (new Date().getDate() !== lastDay) {
+    lastDay = new Date().getDate();
+    renderDesktop();
+    renderDock();
+  }
+}, 5000);
+
+refresh();
+updateClock();
+document.body.classList.add('ready');
+if (innerWidth > 640) openWindow('settings');

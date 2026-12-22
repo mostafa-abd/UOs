@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Universal OS</title>
+    <meta name="description" content="Interactive prototype of the Universal OS desktop." />
+    <link rel="stylesheet" href="styles/main.css" />
+    <script type="module" src="src/main.js"></script>
+  </head>
+  <body>
+    <canvas id="wallpaper" aria-hidden="true"></canvas>
+    <main id="desktop">
+      <div id="widgets"></div>
+      <div id="desktop-icons"></div>
+    </main>
+    <div id="tile-preview" hidden></div>
+    <div id="windows"></div>
+    <div id="overview-labels" aria-live="polite"></div>
+
+    <header id="menu-bar">
+      <button data-action="menu" data-value="system" aria-label="System menu" aria-haspopup="menu">
+        <svg class="logo" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.6" />
+          <path
+            d="M8.6 8v4.200a3.400 3.400 0 0 0 6.800 0V8"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.6"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
+      <button id="app-menu" class="strong" data-action="menu" data-value="app" aria-haspopup="menu">
+        Files
+      </button>
+      <button class="wide-only" data-action="menu" data-value="file" aria-haspopup="menu">
+        File
+      </button>
+      <button class="wide-only" data-action="menu" data-value="edit" aria-haspopup="menu">
+        Edit
+      </button>
+      <button class="wide-only" data-action="menu" data-value="view" aria-haspopup="menu">
+        View
+      </button>
+      <button class="wide-only" data-action="menu" data-value="go" aria-haspopup="menu">Go</button>
+      <button class="wide-only" data-action="menu" data-value="window" aria-haspopup="menu">
+        Window
+      </button>
+      <button class="wide-only" data-action="menu" data-value="help" aria-haspopup="menu">
+        Help
+      </button>
+      <span class="grow"></span>
+      <button id="activity" data-action="store:find" hidden></button>
+      <button
+        id="menu-focus"
+        data-action="settings:open"
+        data-value="focus"
+        aria-label="Focus is on"
+        hidden
+      >
+        <svg class="symbol" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"
+            fill="currentColor"
+          />
+        </svg>
+      </button>
+      <button
+        id="menu-battery"
+        data-action="settings:open"
+        data-value="battery"
+        aria-label="Battery, sample level 86%"
+      >
+        <svg class="battery" viewBox="0 0 28 14" aria-hidden="true">
+          <rect
+            x=".6"
+            y=".6"
+            width="23.800"
+            height="12.800"
+            rx="4"
+            fill="none"
+            stroke="currentColor"
+            opacity=".45"
+          />
+          <rect x="2.200" y="2.200" width="17.500" height="9.600" rx="2.600" fill="currentColor" />
+          <path d="M26 5v4c1.300-.5 1.300-3.500 0-4z" fill="currentColor" opacity=".5" />
+        </svg>
+      </button>
+      <button id="menu-wifi" data-action="settings:open" data-value="wifi" aria-label="Wi-Fi">
+        <svg
+          class="symbol"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.500"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <path
+            d="M3.500 9.500a12.500 12.500 0 0 1 17 0M7 13.300a7.400 7.400 0 0 1 10 0M12 17.500h.01"
+          />
+        </svg>
+      </button>
+      <button data-action="search" aria-label="Search">
+        <svg
+          class="symbol"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.300"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <circle cx="10.500" cy="10.500" r="6.300" />
+          <path d="m15.500 15.500 4.500 4.500" />
+        </svg>
+      </button>
+      <button data-action="control-center" aria-label="Control Center">
+        <svg
+          class="symbol"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.900"
+          aria-hidden="true"
+        >
+          <rect x="3" y="4" width="18" height="7" rx="3.500" />
+          <rect x="3" y="13" width="18" height="7" rx="3.500" />
+          <circle cx="7" cy="7.500" r="1.600" fill="currentColor" />
+          <circle cx="17" cy="16.500" r="1.600" fill="currentColor" />
+        </svg>
+      </button>
+      <button
+        id="clock"
+        data-action="notification-center"
+        aria-label="Date and time, open Notification Center"
+      ></button>
+    </header>
+
+    <div id="menu" class="popover menu glass thick" role="menu" hidden></div>
+    <div id="tile-menu" class="popover menu glass thick" hidden></div>
+    <div id="dock-menu" class="popover menu glass thick" role="menu" hidden></div>
+    <section
+      id="control-center"
+      class="popover"
+      data-exit="translateY(-10px) scale(.96)"
+      aria-label="Control Center"
+      hidden
+    ></section>
+    <section
+      id="notification-center"
+      class="popover"
+      data-exit="translateX(40px)"
+      aria-label="Notification Center"
+      hidden
+    ></section>
+    <div id="banners" role="status"></div>
+
+    <div id="dock-zone"><nav id="dock" class="glass" aria-label="Dock"></nav></div>
+    <div id="tooltip" class="glass thick" role="tooltip" hidden></div>
+    <div id="layer" hidden></div>
+    <div id="switcher" class="glass thick" hidden></div>
+    <section id="lock" aria-label="Lock screen" hidden></section>
+    <div id="dimmer" aria-hidden="true"></div>
+    <noscript>This prototype needs JavaScript.</noscript>
+  </body>
+</html>

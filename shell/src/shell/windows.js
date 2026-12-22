@@ -1,0 +1,422 @@
+import { registerActions } from '../core/actions.js';
+import { $, $$, isSmallScreen, on } from '../core/dom.js';
+import { prefs, reducedMotion } from '../core/prefs.js';
+import { appName } from '../data/apps.js';
+import { systemApps } from '../data/system-apps.js';
+import { genieFrames } from './genie.js';
+import { layouts, zoneAt, zoneRect } from './tiling.js';
+
+const MENU_BAR = 28;
+const EASE_OUT = 'cubic-bezier(.2,.9,.25,1)';
+
+/** Open windows by app id: { element, x, y, width, height, order, minimized, tile, full }. */
+export const windows = new Map();
+let activeId = null;
+let topOrder = 10;
+let renderApp = () => ({ body: '' });
+const focusListeners = [];
+
+export const setAppRenderer = (renderer) => (renderApp = renderer);
+export const onWindowsChange = (listener) => focusListeners.push(listener);
+export const getActive = () => activeId;
+
+export function desktopArea() {
+  const dock = prefs.dockHide ? 0 : parseFloat(getComputedStyle($('#dock')).height) + 6;
+  return { x: 0, y: MENU_BAR, width: innerWidth, height: innerHeight - MENU_BAR - dock };
+}
+
+/* ---------- Drawing ---------- */
+
+const trafficLights = (id) => `<div class="lights">
+  <button class="close" ${on('window:close', id)} aria-label="Close"><svg viewBox="0 0 12 12"><path d="m3.300 3.300 5.400 5.400m0-5.400-5.400 5.400"/></svg></button>
+  <button class="minimize" ${on('window:minimize', id)} aria-label="Minimize"><svg viewBox="0 0 12 12"><path d="M2.600 6h6.800"/></svg></button>
+  <button class="zoom" ${on('window:zoom', id)} aria-label="Full screen"><svg viewBox="0 0 12 12"><path class="solid" d="M3.200 7.200V3.200h4zM8.800 4.800v4h-4z"/></svg></button>
+</div>`;
+
+/** Rebuilds a window from its app's view and keeps every scroll position. */
+export function renderWindow(id) {
+  const win = windows.get(id);
+  if (!win) return;
+  const { element } = win;
+  const scrolls = $$('[data-scroll]', element).map((node) => [node.dataset.scroll, node.scrollTop]);
+  const view = renderApp(id);
+  const title = view.title ?? appName(id);
+  const heading =
+    view.heading ??
+    `<div class="title"><b>${title}</b>${view.subtitle ? `<small>${view.subtitle}</small>` : ''}</div>`;
+
+  element.className = `window ${view.className ?? ''}`;
+  element.innerHTML = `
+    ${view.sidebar ? `<aside class="sidebar"><header class="bar">${trafficLights(id)}<span class="grow"></span>${view.sidebarTools ?? ''}</header>${view.sidebar}</aside>` : ''}
+    ${view.middle ? `<section class="middle">${view.middle}</section>` : ''}
+    <div class="pane">
+      <header class="bar">${view.sidebar ? '' : trafficLights(id)}${view.leading ?? ''}${heading}<span class="grow"></span>${view.tools ?? ''}</header>
+      <div class="body" data-scroll="body">${view.body}</div>${view.footer ?? ''}
+    </div>
+    <span class="grip"></span>`;
+  for (const [name, top] of scrolls) {
+    const node = $(`[data-scroll="${name}"]`, element);
+    if (node) node.scrollTop = top;
+  }
+  updateClasses(id);
+}
+
+export const renderAllWindows = () => windows.forEach((_, id) => renderWindow(id));
+
+function updateClasses(id) {
+  const { element, full } = windows.get(id);
+  element.classList.toggle('inactive', id !== activeId);
+  element.classList.toggle('full', full || isSmallScreen());
+}
+
+function place(win) {
+  const { element } = win;
+  const area = desktopArea();
+  if (win.full || isSmallScreen()) {
+    const height = win.full && !isSmallScreen() ? innerHeight - MENU_BAR : area.height;
+    Object.assign(element.style, {
+      left: 0,
+      top: `${MENU_BAR}px`,
+      width: '100%',
+      height: `${height}px`,
+      zIndex: win.order,
+    });
+    return;
+  }
+  const box = win.tile ? zoneRect(win.tile, area) : win;
+  if (!win.tile) {
+    win.width = Math.min(win.width, area.width - 12);
+    win.height = Math.min(win.height, area.height - 8);
+    win.x = Math.max(110 - win.width, Math.min(win.x, area.width - 110));
+    win.y = Math.max(MENU_BAR, Math.min(win.y, area.height));
+  }
+  Object.assign(element.style, {
+    left: `${box.x}px`,
+    top: `${box.y}px`,
+    width: `${box.width}px`,
+    height: `${box.height}px`,
+    zIndex: win.order,
+  });
+}
+
+export const placeAllWindows = () => windows.forEach(place);
+
+/* ---------- Focus and life cycle ---------- */
+
+export function focusWindow(id) {
+  const win = windows.get(id);
+  activeId = win && !win.minimized ? id : null;
+  if (activeId) win.order = ++topOrder;
+  windows.forEach((other, key) => {
+    other.element.hidden = other.minimized;
+    updateClasses(key);
+    place(other);
+  });
+  document.body.classList.toggle('has-full-window', Boolean(activeId && win.full));
+  focusListeners.forEach((listener) => listener(activeId));
+}
+
+export const visibleWindows = () =>
+  [...windows].filter(([, win]) => !win.minimized).sort((a, b) => b[1].order - a[1].order);
+
+const focusNext = () => focusWindow(visibleWindows()[0]?.[0]);
+
+export function openWindow(id) {
+  const existing = windows.get(id);
+  if (existing) {
+    const wasMinimized = existing.minimized;
+    existing.minimized = existing.leaving = false;
+    existing.element.classList.remove('moving');
+    existing.element.getAnimations().forEach((animation) => animation.cancel());
+    focusWindow(id);
+    if (wasMinimized)
+      playMinimize(id, true)
+        .catch(() => {})
+        .then(() => existing.element.classList.remove('moving'));
+    return;
+  }
+
+  const area = desktopArea();
+  const [idealWidth, idealHeight] = systemApps[id]?.size ?? [560, 420];
+  const width = Math.min(idealWidth, area.width - 24);
+  const height = Math.min(idealHeight, area.height - 16);
+  const step = windows.size * 24;
+  const beside = innerWidth > 1180 && width < 860 ? Math.min(400, area.width - width - 120) : 0;
+  const element = document.createElement('section');
+  element.dataset.window = id;
+  element.setAttribute('role', 'dialog');
+  element.setAttribute('aria-label', appName(id));
+  windows.set(id, {
+    element,
+    width,
+    height,
+    order: 0,
+    x: Math.max((area.width - width) / 2, beside) + step,
+    y: Math.min(
+      MENU_BAR + Math.max(8, (area.height - height) * 0.32) + step,
+      MENU_BAR + area.height - height,
+    ),
+  });
+  $('#windows').append(element);
+  renderWindow(id);
+  focusWindow(id);
+  if (!reducedMotion()) {
+    // Two animations: while opacity runs, the browser cannot blur behind the sidebar.
+    element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 90 });
+    element.animate([{ transform: 'scale(.92)' }, { transform: 'none' }], {
+      duration: 260,
+      easing: EASE_OUT,
+    });
+  }
+}
+
+export function closeWindow(id) {
+  const win = windows.get(id);
+  if (!win) return;
+  windows.delete(id);
+  focusNext();
+  if (reducedMotion()) return win.element.remove();
+  win.element.style.pointerEvents = 'none';
+  win.element
+    .animate(
+      [
+        { transform: 'none', opacity: 1 },
+        { transform: 'scale(.95)', opacity: 0 },
+      ],
+      {
+        duration: 150,
+        easing: 'ease-in',
+        fill: 'forwards',
+      },
+    )
+    .finished.finally(() => win.element.remove());
+}
+
+function playMinimize(id, reverse = false) {
+  const { element } = windows.get(id);
+  const button = $(`#dock [data-value="${id}"]`);
+  if (reducedMotion() || !button) return Promise.resolve();
+  const box = element.getBoundingClientRect();
+  const icon = button.getBoundingClientRect();
+  element.classList.add('moving');
+  const direction = reverse ? 'reverse' : 'normal';
+  if (prefs.minimizeEffect === 'scale' || prefs.reduceGlass || isSmallScreen()) {
+    const x = icon.left + icon.width / 2 - box.left - box.width / 2;
+    const y = icon.top + icon.height / 2 - box.top - box.height / 2;
+    return element.animate(
+      [
+        { transform: 'none', opacity: 1 },
+        { transform: `translate(${x}px,${y}px) scale(.06)`, opacity: 0.1 },
+      ],
+      { duration: 280, easing: 'cubic-bezier(.4,0,.2,1)', direction },
+    ).finished;
+  }
+  const target = { x: icon.left + icon.width / 2, width: icon.width * 0.8, bottom: icon.top + 8 };
+  return element.animate(genieFrames(box, target), { duration: 460, direction }).finished;
+}
+
+function minimizeWindow(id) {
+  const win = windows.get(id);
+  if (!win || win.leaving) return;
+  win.leaving = true;
+  const timeout = new Promise((resolve) => setTimeout(resolve, 480));
+  Promise.race([playMinimize(id), timeout])
+    .catch(() => {})
+    .then(() => {
+      if (windows.get(id) !== win || !win.leaving) return;
+      win.leaving = false;
+      win.minimized = true;
+      win.element.classList.remove('moving');
+      win.element.getAnimations().forEach((animation) => animation.cancel());
+      focusNext();
+    });
+}
+
+/** Moves a window with a short glide instead of a jump. */
+function glide(win, change) {
+  change();
+  win.element.classList.add('gliding');
+  setTimeout(() => win.element.classList.remove('gliding'), 320);
+}
+
+function toggleFull(id) {
+  const win = windows.get(id);
+  glide(win, () => (win.full = !win.full));
+  focusWindow(id);
+}
+
+export function tileWindow(id, zone) {
+  const win = windows.get(id);
+  glide(win, () => Object.assign(win, { tile: zone, full: false }));
+  focusWindow(id);
+}
+
+function arrange(layout, id) {
+  const order = [
+    id,
+    ...visibleWindows()
+      .map(([key]) => key)
+      .filter((key) => key !== id),
+  ];
+  layouts[layout].forEach((zone, i) => order[i] && tileWindow(order[i], zone));
+  focusWindow(id);
+}
+
+/* ---------- Green button menu ---------- */
+
+const picture = (rects) =>
+  `<svg viewBox="0 0 24 18" aria-hidden="true"><rect x="1" y="1" width="22" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.500"/>${rects
+    .map(
+      ([x, y, w, h, faint]) =>
+        `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.200" fill="currentColor" opacity="${faint ? 0.35 : 1}"/>`,
+    )
+    .join('')}</svg>`;
+
+const tileButton = (zone, label, rects) =>
+  `<button ${on('tile', zone)} aria-label="${label}" title="${label}">${picture(rects)}</button>`;
+const layoutButton = (layout, label, rects) =>
+  `<button ${on('arrange', layout)} aria-label="${label}" title="${label}">${picture(rects)}</button>`;
+
+let tileTimer;
+let tileTarget;
+
+function showTileMenu(button) {
+  tileTarget = button.dataset.value;
+  const menu = $('#tile-menu');
+  menu.innerHTML = `<h4>Move &amp; Resize</h4><div>
+    ${tileButton('left', 'Left', [[3, 3, 8, 12]])}${tileButton('right', 'Right', [[13, 3, 8, 12]])}
+    ${tileButton('top', 'Top', [[3, 3, 18, 5]])}${tileButton('bottom', 'Bottom', [[3, 10, 18, 5]])}</div>
+    <hr><h4>Fill &amp; Arrange</h4><div>
+    ${layoutButton('fill', 'Fill', [[3, 3, 18, 12]])}
+    ${layoutButton('halves', 'Left and right', [
+      [3, 3, 8, 12],
+      [13, 3, 8, 12, true],
+    ])}
+    ${layoutButton('leftAndQuarters', 'Left and quarters', [
+      [3, 3, 8, 12],
+      [13, 3, 8, 5, true],
+      [13, 10, 8, 5, true],
+    ])}
+    ${layoutButton('quarters', 'Quarters', [
+      [3, 3, 8, 5],
+      [13, 3, 8, 5, true],
+      [3, 10, 8, 5, true],
+      [13, 10, 8, 5, true],
+    ])}</div>
+    <hr><button class="row" ${on('window:zoom', tileTarget)}>Full Screen</button>`;
+  menu.hidden = false;
+  const box = button.getBoundingClientRect();
+  menu.style.left = `${Math.max(8, Math.min(box.left - 26, innerWidth - menu.offsetWidth - 8))}px`;
+  menu.style.top = `${box.bottom + 9}px`;
+}
+
+const hideTileMenu = () => ($('#tile-menu').hidden = true);
+
+/* ---------- Pointer ---------- */
+
+/** The lights lag behind a dragged window, then spring back. */
+function swingLights(element, dx) {
+  const lights = $('.lights', element);
+  lights.style.setProperty('--pull', `${Math.max(-7, Math.min(7, -dx * 0.5))}px`);
+}
+
+function startPointer(event) {
+  const element = event.target.closest('.window');
+  if (!element) return;
+  const id = element.dataset.window;
+  const win = windows.get(id);
+  if (!win) return;
+  if (activeId !== id) focusWindow(id);
+  const grip = event.target.closest('.grip');
+  const blocked = event.target.closest('button, input, select, textarea, [contenteditable]');
+  if (blocked || win.full || isSmallScreen() || !(grip || event.target.closest('.bar'))) return;
+
+  const start = {
+    px: event.clientX,
+    py: event.clientY,
+    x: win.x,
+    y: win.y,
+    w: win.width,
+    h: win.height,
+  };
+  const preview = $('#tile-preview');
+  let zone = null;
+  let lastX = event.clientX;
+  let restored = !win.tile;
+  element.setPointerCapture(event.pointerId);
+
+  const move = (e) => {
+    const dx = e.clientX - start.px;
+    const dy = e.clientY - start.py;
+    if (grip) {
+      if (win.tile) return;
+      const [minWidth, minHeight] = id === 'calculator' ? [230, 380] : [440, 280];
+      win.width = Math.max(minWidth, start.w + dx);
+      win.height = Math.max(minHeight, start.h + dy);
+      return place(win);
+    }
+    if (!restored) {
+      if (Math.hypot(dx, dy) < 6) return;
+      // A tiled window returns to its own size, centred under the pointer.
+      win.tile = null;
+      start.x = win.x = e.clientX - win.width / 2 - dx;
+      start.y = win.y = e.clientY - 20 - dy;
+      restored = true;
+    }
+    win.x = start.x + dx;
+    win.y = start.y + dy;
+    place(win);
+    swingLights(element, e.clientX - lastX);
+    lastX = e.clientX;
+    zone = zoneAt(e.clientX, e.clientY, desktopArea());
+    preview.hidden = !zone;
+    if (zone) {
+      const box = zoneRect(zone, desktopArea());
+      preview.style.cssText = `left:${box.x}px;top:${box.y}px;width:${box.width}px;height:${box.height}px`;
+    }
+  };
+  const end = () => {
+    element.removeEventListener('pointermove', move);
+    element.removeEventListener('pointerup', end);
+    element.removeEventListener('pointercancel', end);
+    swingLights(element, 0);
+    preview.hidden = true;
+    if (zone) tileWindow(id, zone);
+  };
+  element.addEventListener('pointermove', move);
+  element.addEventListener('pointerup', end);
+  element.addEventListener('pointercancel', end);
+}
+
+export function initWindows() {
+  document.addEventListener('pointerdown', startPointer);
+  document.addEventListener('dblclick', (event) => {
+    const bar = event.target.closest('.window .bar');
+    if (!bar || event.target.closest('button, input')) return;
+    const id = bar.closest('.window').dataset.window;
+    const win = windows.get(id);
+    glide(win, () => (win.tile = win.tile ? null : 'fill'));
+    focusWindow(id);
+  });
+  document.addEventListener('pointerover', (event) => {
+    if (event.pointerType === 'touch' || isSmallScreen()) return;
+    clearTimeout(tileTimer);
+    const zoom = event.target.closest('.lights .zoom');
+    const menu = $('#tile-menu');
+    if (zoom && menu.hidden)
+      tileTimer = setTimeout(() => zoom.isConnected && showTileMenu(zoom), 450);
+    else if (!menu.hidden && !zoom && !event.target.closest('#tile-menu')) {
+      tileTimer = setTimeout(hideTileMenu, 260);
+    }
+  });
+  addEventListener('resize', placeAllWindows);
+
+  registerActions({
+    'window:open': openWindow,
+    'window:close': closeWindow,
+    'window:minimize': minimizeWindow,
+    'window:zoom': (id) => (hideTileMenu(), clearTimeout(tileTimer), toggleFull(id)),
+    tile: (zone) => (hideTileMenu(), tileWindow(tileTarget, zone)),
+    arrange: (layout) => (hideTileMenu(), arrange(layout, tileTarget)),
+  });
+}

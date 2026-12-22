@@ -1,0 +1,247 @@
+.settings .body {
+  padding: 2px 20px 24px;
+}
+.settings .sidebar hr {
+  height: 12px;
+  margin: 0;
+  border: 0;
+}
+.settings .sidebar nav .icon {
+  width: 24px;
+  margin: -1px -1px -1px -2px;
+}
+.settings:not(.inactive) .sidebar [aria-current] {
+  background: var(--accent);
+  color: #fff;
+}
+.settings .account {
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 6px 8px;
+}
+.settings .account span {
+  display: grid;
+}
+.settings .account small {
+  color: var(--text-soft);
+}
+.settings .body h3 {
+  margin: 20px 0 8px 4px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.settings .body h3:first-child {
+  margin-top: 4px;
+}
+.group {
+  margin-bottom: 14px;
+  border-radius: 14px;
+  background: var(--surface-group);
+}
+.setting {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 42px;
+  padding: 7px 13px;
+}
+.setting + .setting::before {
+  position: absolute;
+  inset: 0 13px auto;
+  height: 1px;
+  background: var(--line);
+  content: '';
+}
+.setting small {
+  display: block;
+  color: var(--text-soft);
+}
+.setting .value {
+  display: flex;
+  gap: 6px;
+  color: var(--text-soft);
+  text-align: right;
+}
+.switch {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 22px;
+  border-radius: 11px;
+  background: var(--control-strong);
+  transition: background 0.2s;
+}
+.switch i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 26px;
+  height: 18px;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: 0 1px 3px #0003;
+}
+.switch[aria-checked='true'] {
+  background: var(--accent);
+}
+.switch[aria-checked='true'] i {
+  left: 16px;
+}
+.switch:active i {
+  transform: scale(1.12);
+}
+.slider-setting {
+  width: min(230px, 55%);
+}
+.slider-setting > div {
+  display: flex;
+  justify-content: space-between;
+}
+.select {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.select select {
+  height: 26px;
+  padding: 0 24px 0 11px;
+  appearance: none;
+  border: 0;
+  border-radius: 13px;
+  background: var(--control);
+}
+.select option {
+  background: var(--surface);
+  color: var(--text);
+}
+.select .symbol {
+  position: absolute;
+  right: 7px;
+  width: 13px;
+  pointer-events: none;
+}
+.intro {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 16px 40px 18px;
+  text-align: center;
+}
+.intro .icon {
+  width: 62px;
+}
+.intro h2 {
+  font-size: 20px;
+}
+.intro p {
+  color: var(--text-soft);
+}
+.picture-choice {
+  display: flex;
+  justify-content: space-around;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--surface-group);
+}
+.picture-choice button {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+.picture-choice [aria-pressed='true'] {
+  font-weight: 600;
+}
+.theme-art,
+.icon-art {
+  display: flex;
+  overflow: hidden;
+  border-radius: 9px;
+}
+.theme-art {
+  width: 100px;
+  height: 64px;
+}
+.theme-art i {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  background-size: 100px 64px;
+}
+.theme-art u {
+  position: absolute;
+  inset: 16px -8px -8px 14px;
+  border-radius: 6px;
+  background: #fffffff0;
+}
+.theme-art .dark u {
+  background: #2a2a2ef0;
+}
+.icon-art {
+  gap: 2px;
+  padding: 8px;
+  background: var(--control);
+}
+.icon-art .icon {
+  width: 38px;
+}
+:is(.picture-choice, .wallpaper-choice) [aria-pressed='true'] :is(.theme-art, .icon-art, img) {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.swatches button {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--color);
+  box-shadow: inset 0 0 0 0.5px #0003;
+}
+.swatches [aria-pressed='true']::after {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 2px #0008;
+  content: '';
+}
+.wallpaper-now {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--surface-group);
+}
+.wallpaper-now img {
+  width: 170px;
+  border-radius: 10px;
+}
+.wallpaper-now p {
+  color: var(--text-soft);
+}
+.wallpaper-choice {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 14px;
+  text-align: center;
+}
+.wallpaper-choice button {
+  text-align: center;
+}
+.wallpaper-choice img {
+  display: block;
+  width: 100%;
+  margin-bottom: 6px;
+  border-radius: 10px;
+}

@@ -1,0 +1,329 @@
+/* Wallpaper, menu bar, desktop, widgets and dock. */
+#wallpaper {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition:
+    transform 0.5s var(--ease-out),
+    filter 0.4s;
+}
+#dimmer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+}
+
+#menu-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  height: var(--menu-bar);
+  padding: 0 8px;
+  background: linear-gradient(#0000004d, #00000014 85%, transparent);
+  color: #fff;
+  text-shadow: 0 0 5px #0008;
+  white-space: nowrap;
+}
+#menu-bar button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 11px;
+}
+#menu-bar button[aria-expanded='true'] {
+  background: #ffffff3d;
+}
+#menu-bar .strong {
+  font-weight: 700;
+}
+#menu-bar .logo {
+  width: 15px;
+  height: 15px;
+}
+#menu-bar .battery {
+  width: 26px;
+  height: 13px;
+}
+#clock {
+  font-variant-numeric: tabular-nums;
+}
+#activity {
+  margin-right: 6px;
+  background: #000000b8;
+  animation: pop-in 0.4s var(--spring);
+}
+#activity .icon {
+  width: 17px;
+}
+#activity > svg:last-child {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: #fff4;
+  stroke-width: 3;
+  transform: rotate(-90deg);
+}
+#activity .value {
+  stroke: #4cd471;
+  stroke-dasharray: 0 100;
+}
+
+#widgets {
+  position: fixed;
+  top: 46px;
+  left: 16px;
+  display: grid;
+  grid-template-columns: 165px 165px;
+  gap: 16px;
+}
+.widget {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 165px;
+  overflow: hidden;
+  padding: 15px 16px;
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: 0 4px 16px #0000002b;
+  color: var(--text);
+  transition:
+    background 0.35s,
+    color 0.35s,
+    transform 0.2s var(--ease-out);
+}
+.widget:active {
+  transform: scale(0.97);
+}
+.widget.wide {
+  grid-column: 1 / -1;
+}
+.calendar-widget > b {
+  margin: 0 0 4px 5px;
+  color: #f0382e;
+  font-size: 11px;
+}
+.mini-month {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 17px;
+  text-align: center;
+  table-layout: fixed;
+}
+.mini-month th {
+  color: var(--text-soft);
+  font-weight: 500;
+}
+.mini-month td,
+.mini-month th {
+  padding: 0;
+}
+.mini-month .outside {
+  opacity: 0.32;
+}
+.widget .mini-month .outside {
+  visibility: hidden;
+}
+.mini-month .today span {
+  display: inline-block;
+  width: 17px;
+  border-radius: 50%;
+  background: #f0382e;
+  color: #fff;
+}
+.weather-widget {
+  background: linear-gradient(light-dark(#2f7fd0, #0f2c57), light-dark(#7db9ea, #2b5a94));
+  color: #fff;
+}
+.weather-widget strong {
+  font: 300 40px/1.1 var(--font-display);
+}
+.weather-widget > .weather-icon {
+  margin-top: auto;
+}
+.weather-icon {
+  width: 22px;
+  height: 22px;
+}
+.hours {
+  display: flex;
+  justify-content: space-between;
+  margin-top: auto;
+}
+.hours span {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.reminders-widget {
+  flex-direction: row;
+  gap: 18px;
+}
+.reminders-widget .count {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: #0a7aff;
+}
+.reminders-widget strong {
+  font: 700 28px/1 var(--font-display);
+}
+.reminders-widget .items {
+  flex: 1;
+  min-width: 0;
+}
+.reminders-widget .items span {
+  display: block;
+  overflow: hidden;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reminders-widget .items .none {
+  border: 0;
+  color: var(--text-soft);
+}
+
+/* Desktop widgets step back into tinted glass while a window is in use. */
+.window-active #widgets .widget {
+  background: #4a382b8c;
+  color: #fffffff0;
+  box-shadow:
+    inset 0 0 0 0.5px #ffffff3b,
+    0 4px 14px #0002;
+  --text-soft: #ffffffb8;
+  --line: #ffffff2e;
+}
+.window-active #widgets :is(.calendar-widget > b, .count) {
+  color: #fff;
+}
+.window-active #widgets .today span {
+  background: #fff;
+  color: #4a382b;
+}
+.window-active #widgets .weather-icon {
+  filter: grayscale(1) brightness(1.6);
+}
+.window-active.reduce-glass #widgets .widget {
+  background: #5a493d;
+}
+
+#desktop-icons {
+  position: fixed;
+  top: 42px;
+  right: 14px;
+  display: grid;
+  gap: 16px;
+}
+#desktop-icons button {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  width: 88px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+  text-shadow: 0 1px 3px #000a;
+}
+#desktop-icons .icon {
+  width: 62px;
+}
+#desktop-icons button:active .icon {
+  filter: brightness(0.75);
+}
+
+#dock-zone {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  height: calc(var(--dock-icon) * 1.46 + 6px);
+  pointer-events: none;
+}
+#dock {
+  display: flex;
+  align-items: flex-end;
+  height: calc(var(--dock-icon) * 1.46);
+  padding: 0 calc(var(--dock-icon) * 0.16) calc(var(--dock-icon) * 0.22);
+  border-radius: calc(var(--dock-icon) * 0.5);
+  pointer-events: auto;
+  transition: transform 0.36s var(--ease-out);
+}
+#dock.glass:not(.thick) {
+  background: color-mix(in srgb, var(--glass-tint) calc(var(--glass-amount) * 0.6), transparent);
+}
+#dock button {
+  position: relative;
+  flex: none;
+  width: calc(var(--dock-icon) * 1.15 * var(--zoom, 1));
+  padding: 0 calc(var(--dock-icon) * 0.075 * var(--zoom, 1));
+  transition:
+    width 0.12s ease-out,
+    padding 0.12s ease-out;
+}
+#dock button:active .icon {
+  filter: brightness(0.7);
+}
+#dock i {
+  align-self: center;
+  width: 1px;
+  height: calc(var(--dock-icon) * 0.86);
+  margin: calc(var(--dock-icon) * 0.22) calc(var(--dock-icon) * 0.13) 0;
+  background: light-dark(#00000030, #ffffff3d);
+}
+#dock .running::after {
+  position: absolute;
+  bottom: calc(var(--dock-icon) * -0.115);
+  left: calc(50% - 2px);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: light-dark(#000000b0, #ffffffd0);
+  content: '';
+}
+:is(.dock-hides, .has-full-window) #dock-zone::after {
+  position: absolute;
+  inset: auto 0 0;
+  height: 6px;
+  content: '';
+  pointer-events: auto;
+}
+:is(.dock-hides, .has-full-window) #dock-zone:not(:hover) #dock {
+  transform: translateY(130%);
+}
+#tooltip {
+  position: fixed;
+  z-index: 40;
+  padding: 5px 12px;
+  border-radius: 14px;
+  font-size: 13px;
+  pointer-events: none;
+  transform: translate(-50%, -100%);
+  white-space: nowrap;
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  20% {
+    opacity: 1;
+  }
+}

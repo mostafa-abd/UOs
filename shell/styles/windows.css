@@ -1,0 +1,321 @@
+#windows {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+.window {
+  position: absolute;
+  display: flex;
+  overflow: hidden;
+  border-radius: var(--window-radius);
+  background: transparent;
+  box-shadow:
+    0 0 0 0.5px light-dark(#00000038, #000000b0),
+    inset 0 0 0 0.5px #fff3,
+    0 24px 64px light-dark(#0000005c, #000000a0);
+  pointer-events: auto;
+}
+.window.inactive {
+  box-shadow:
+    0 0 0 0.5px light-dark(#0000002e, #00000090),
+    0 10px 30px #00000038;
+}
+.window.gliding {
+  transition:
+    left 0.3s var(--ease-out),
+    top 0.3s var(--ease-out),
+    width 0.3s var(--ease-out),
+    height 0.3s var(--ease-out);
+}
+.window.full {
+  border-radius: 0;
+}
+.pane,
+.middle {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--surface);
+}
+.pane {
+  flex: 1;
+}
+.middle {
+  flex: none;
+  width: 250px;
+  border-right: 1px solid var(--line);
+}
+.sidebar {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: var(--sidebar);
+  border-right: 0.5px solid var(--line);
+  background: light-dark(#f3f3f5c7, #28282bbd);
+  backdrop-filter: blur(40px) saturate(1.9);
+}
+.window:is(.inactive, .moving) .sidebar {
+  background: var(--surface-inactive);
+  backdrop-filter: none;
+}
+.window.inactive :is(.bar, .sidebar nav) {
+  color: var(--text-faint);
+}
+
+.bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  height: var(--toolbar);
+  padding: 0 12px;
+}
+.title {
+  display: grid;
+  min-width: 0;
+  padding: 0 4px;
+  line-height: 1.2;
+}
+.title b {
+  overflow: hidden;
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.title small {
+  color: var(--text-soft);
+}
+.body {
+  position: relative;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.window * {
+  scrollbar-color: light-dark(#0003, #fff3) transparent;
+  scrollbar-width: thin;
+}
+
+.lights {
+  display: flex;
+  gap: 9px;
+  margin: 0 8px 0 7px;
+  transform: translateX(var(--pull, 0));
+  transition: transform 0.5s var(--spring);
+}
+.lights button {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 18%, #ffffff8c, transparent 55%), var(--color);
+  box-shadow: inset 0 0 0 0.5px #0000002e;
+}
+.lights button::after {
+  position: absolute;
+  inset: -5px;
+  content: '';
+}
+.lights .close {
+  --color: #ff5f57;
+}
+.lights .minimize {
+  --color: #febc2e;
+}
+.lights .zoom {
+  --color: #28c840;
+}
+.lights svg {
+  opacity: 0;
+  fill: none;
+  stroke: #000000a0;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.lights .solid {
+  fill: #000000a0;
+  stroke: none;
+}
+.lights:hover svg {
+  opacity: 1;
+}
+.window.inactive .lights:not(:hover) button {
+  --color: light-dark(#cfcfd3, #56565a);
+  background: var(--color);
+}
+
+.tool-group {
+  display: flex;
+  flex: none;
+  height: 36px;
+  padding: 3px;
+  border-radius: 18px;
+  background: light-dark(#ffffff, #3a3a3d);
+  box-shadow:
+    0 0 0 0.5px light-dark(#00000014, #ffffff24),
+    0 2px 10px light-dark(#00000017, #00000040);
+}
+.tool-group button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 30px;
+  border-radius: 15px;
+}
+.tool-group button:only-child {
+  width: 30px;
+}
+.tool-group button:not(:disabled):hover,
+.tool-group [aria-pressed='true'] {
+  background: var(--control);
+}
+.text-button {
+  flex: none;
+  height: 28px;
+  padding: 0 13px;
+  border-radius: 14px;
+  background: var(--control-strong);
+  white-space: nowrap;
+}
+.text-button:active {
+  filter: brightness(0.85);
+}
+.segmented {
+  display: flex;
+  flex: none;
+  padding: 2px;
+  border-radius: 16px;
+  background: var(--control);
+}
+.segmented button {
+  height: 26px;
+  padding: 0 13px;
+  border-radius: 13px;
+}
+.segmented [aria-pressed='true'] {
+  background: var(--raised);
+  box-shadow: 0 1px 4px #0002;
+  font-weight: 600;
+}
+
+.sidebar nav {
+  flex: 1;
+  scrollbar-width: none;
+  overflow: auto;
+  padding: 0 10px 10px;
+}
+.sidebar h3 {
+  padding: 12px 8px 4px;
+  color: var(--text-soft);
+  font-size: 11px;
+  font-weight: 600;
+}
+.sidebar nav button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 3px 8px;
+  border-radius: 9px;
+}
+.sidebar nav button > span:not(.avatar) {
+  flex: 1;
+  min-width: 0;
+}
+.sidebar nav button > .symbol {
+  color: var(--accent);
+}
+.sidebar nav button > small {
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.sidebar nav [aria-current] {
+  background: var(--selection);
+}
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  margin: 0 10px 10px;
+  padding: 0 10px;
+  border-radius: 15px;
+  background: var(--control);
+  color: var(--text-soft);
+}
+.search-field:focus-within {
+  outline: 3px solid color-mix(in srgb, var(--accent), transparent 50%);
+}
+.search-field input {
+  width: 100%;
+  color: var(--text);
+}
+.search-field .symbol {
+  width: 14px;
+  height: 14px;
+}
+.grip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 18px;
+  height: 18px;
+  cursor: nwse-resize;
+}
+.full .grip {
+  display: none;
+}
+#tile-preview {
+  position: fixed;
+  z-index: 9;
+  border-radius: var(--window-radius);
+  background: #ffffff38;
+  box-shadow: inset 0 0 0 2px #ffffff8c;
+  animation: pop-in 0.22s var(--ease-out);
+}
+
+/* Mission Control */
+.overview-moving .window {
+  transition: transform 0.34s var(--ease-out);
+}
+.overview .window * {
+  pointer-events: none;
+}
+.overview .window:hover {
+  outline: 4px solid var(--accent);
+  outline-offset: 5px;
+}
+.overview #wallpaper {
+  filter: brightness(0.72);
+  transform: scale(1.03);
+}
+.overview #desktop {
+  visibility: hidden;
+}
+#overview-labels {
+  position: fixed;
+  inset: 0;
+  z-index: 11;
+  color: #fff;
+  font-weight: 600;
+  pointer-events: none;
+  text-shadow: 0 1px 4px #000a;
+}
+#overview-labels span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  animation: fade-in 0.3s 0.12s backwards;
+}
+#overview-labels p {
+  margin-top: 40vh;
+  font-size: 20px;
+  text-align: center;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}

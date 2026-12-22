@@ -75,3 +75,71 @@ export function turnPage(body, { old, scrollTop }, direction) {
     .finished.catch(() => {})
     .then(() => old.remove());
 }
+
+/* ---------- Windows that change their size ---------- */
+
+/** The transform that makes something laid out as `box` look as if it filled `rect`. */
+const fit = (box, rect) =>
+  `translate(${rect.left + rect.width / 2 - box.left - box.width / 2}px, ${rect.top + rect.height / 2 - box.top - box.height / 2}px) scale(${rect.width / box.width}, ${rect.height / box.height})`;
+
+const layoutOf = (element) => ({
+  left: element.offsetLeft,
+  top: element.offsetTop,
+  width: element.offsetWidth,
+  height: element.offsetHeight,
+});
+
+const morphs = new Map();
+let holds = 0;
+
+/** Shows still glass in the dock while something large moves behind it. Returns the way back. */
+export function holdGlass() {
+  document.body.classList.toggle('has-morph', ++holds > 0);
+  let held = true;
+  return () => {
+    if (held) document.body.classList.toggle('has-morph', --holds > 0);
+    held = false;
+  };
+}
+
+/**
+ * Moves a window to the place that `change` gives it. The window gets its new layout once and
+ * is then only scaled, because a new width in every frame would lay out and paint the whole
+ * window each time. If there is a `picture` of its old look, that fades out on top.
+ * While this runs, `.morphing` keeps the wide shadow out of the way.
+ */
+export function morph(element, picture, change) {
+  const from = element.getBoundingClientRect();
+  if (reducedMotion() || !from.width) return change();
+  const before = layoutOf(element);
+  change();
+  const after = layoutOf(element);
+  morphs.get(element)?.();
+  if (['left', 'top', 'width', 'height'].every((side) => after[side] === from[side])) return;
+
+  const { space } = timings;
+  const release = holdGlass();
+  const animations = [
+    element.animate([{ transform: fit(after, from) }, { transform: 'none' }], space),
+  ];
+  if (picture) {
+    picture.className = 'old-look';
+    for (const side in before) picture.style[side] = `${before[side]}px`;
+    picture.style.zIndex = element.style.zIndex;
+    element.after(picture);
+    animations.push(
+      picture.animate([{ transform: fit(before, from) }, { transform: fit(before, after) }], space),
+      picture.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 170, fill: 'forwards' }),
+    );
+  }
+  const finish = () => {
+    morphs.delete(element);
+    animations.forEach((animation) => animation.cancel());
+    picture?.remove();
+    element.classList.remove('morphing');
+    release();
+  };
+  morphs.set(element, finish);
+  element.classList.add('morphing');
+  setTimeout(() => morphs.get(element) === finish && finish(), space.duration + 20);
+}

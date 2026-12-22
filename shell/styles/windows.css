@@ -21,9 +21,9 @@
     0 0 0 0.5px light-dark(#0000002e, #00000090),
     0 10px 30px #00000038;
 }
-.window.gliding {
-  transition: var(--time-glide) var(--spring-glide);
-  transition-property: left, top, width, height, border-radius;
+.old-look {
+  position: absolute;
+  pointer-events: none;
 }
 .posing .window:not(.carried) {
   transition: transform var(--time-overview) var(--spring-overview);
@@ -31,9 +31,13 @@
 .window.full {
   border-radius: 0;
   box-shadow: none;
-}
-.window.full {
   transition: margin var(--time-panel) var(--ease-out);
+}
+/* While a window changes its size. The wide shadow comes back at the end. */
+.window.morphing {
+  border-radius: var(--window-radius);
+  box-shadow: 0 0 0 0.5px light-dark(#00000038, #000000b0);
+  will-change: transform;
 }
 .menu-peek .window.full {
   margin-top: var(--menu-bar);

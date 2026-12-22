@@ -306,6 +306,13 @@
     transparent
   );
 }
+/* A window passes behind the dock: still frosted wallpaper instead of live glass. */
+.has-morph #dock-glass.glass:not(.thick) {
+  background:
+    linear-gradient(color-mix(in srgb, var(--glass-tint) 30%, transparent) 0 0),
+    var(--frost) 50% 100% / 100vw 100vh;
+  backdrop-filter: none;
+}
 #dock {
   position: relative;
   display: flex;

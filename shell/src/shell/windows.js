@@ -18,7 +18,7 @@ import {
   spaces,
 } from './spaces.js';
 import { layouts, zoneAt, zoneRect } from './tiling.js';
-import { keepOldPage, placeThumbs, turnPage } from './transitions.js';
+import { holdGlass, keepOldPage, morph, placeThumbs, turnPage } from './transitions.js';
 
 const MENU_BAR = 28;
 const EDGES = ['n', 'e', 's', 'w', 'ne', 'se', 'sw', 'nw'];
@@ -272,11 +272,23 @@ const focusNext = () => focusWindow(visibleWindows()[0]?.[0]);
 function restoreWindow(id) {
   const win = windows.get(id);
   const from = win.leaving ? null : dockTarget(id);
-  win.minimized = win.leaving = false;
+  win.minimized = win.leaving = win.full = false;
   win.space = nearestDesktop();
   win.element.getAnimations().forEach((animation) => animation.cancel());
+  // It comes back the way it left.
+  if (win.wasFull) {
+    enterSpace(win.space);
+    finishSpaceSlide();
+    takeSpace(win, id);
+    win.wasFull = false;
+  }
   focusWindow(id);
-  if (from) playMinimize(win, from, true).finally(() => (win.element.style.visibility = ''));
+  if (!from) return;
+  const release = holdGlass();
+  playMinimize(win, from, true).finally(() => {
+    win.element.style.visibility = '';
+    release();
+  });
 }
 
 export function openWindow(id) {
@@ -344,8 +356,9 @@ function preparePicture(id) {
   const win = windows.get(id);
   if (!win || win.minimized || prefs.reduceGlass || isSmallScreen()) return null;
   if (performance.now() - (win.pictureTime ?? -9999) > 1500) {
-    win.pictureTime = performance.now();
+    const time = (win.pictureTime = performance.now());
     win.nextPicture = snapshot(win.element).catch(() => null);
+    win.nextPicture.then((picture) => win.pictureTime === time && (win.readyPicture = picture));
   }
   return win.nextPicture;
 }
@@ -354,7 +367,12 @@ function preparePicture(id) {
 function dockTarget(id) {
   const button =
     $(`#dock [data-minimized="${id}"]`) ?? $(`#dock [data-action="dock:open"][data-value="${id}"]`);
-  return button?.getBoundingClientRect() ?? null;
+  if (!button) return null;
+  const box = button.getBoundingClientRect();
+  if (document.body.matches('.dock-hides, .has-full-window')) return box;
+  // The dock may still be on its way in. Aim at the place where it will stop.
+  const { m42 } = new DOMMatrix(getComputedStyle($('#dock-float')).transform);
+  return new DOMRect(box.x, box.y - m42, box.width, box.height);
 }
 
 function playMinimize(win, icon, reverse = false) {
@@ -400,15 +418,22 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function minimizeWindow(id) {
   const win = windows.get(id);
   if (!win || win.leaving || win.minimized) return;
-  if (win.full) return toggleFull(id);
   win.leaving = true;
   win.picture = reducedMotion() ? null : await Promise.race([preparePicture(id), wait(220)]);
   const isLeaving = () => windows.get(id) === win && win.leaving;
   if (!isLeaving()) return;
+  // A full screen window goes straight to the dock, over the desktop it belongs to.
+  win.wasFull = win.full;
+  if (win.full) {
+    leaveSpace(win);
+    document.body.classList.remove('has-full-window', 'menu-peek');
+  }
+  const release = holdGlass();
   announce();
   await playMinimize(win, dockTarget(id)).catch(() => {});
+  release();
   if (!isLeaving()) return;
-  win.leaving = false;
+  win.leaving = win.full = false;
   win.minimized = true;
   win.element.hidden = true;
   win.element.style.visibility = '';
@@ -418,43 +443,65 @@ async function minimizeWindow(id) {
 
 /* ---------- Size and tiles ---------- */
 
-/** Moves a window with a spring instead of a jump. */
-function glide(win, change) {
-  change();
-  win.element.classList.add('gliding');
-  clearTimeout(win.glideTimer);
-  win.glideTimer = setTimeout(
-    () => win.element.classList.remove('gliding'),
-    timings.glide.duration + 40,
-  );
+/** Gives a window another size, with its last picture if that still shows how it looks. */
+function resize(win, change) {
+  const { element, readyPicture } = win;
+  const fresh =
+    readyPicture &&
+    performance.now() - win.pictureTime < 8000 &&
+    Math.abs(
+      readyPicture.width / readyPicture.height - element.offsetWidth / element.offsetHeight,
+    ) < 0.01;
+  win.readyPicture = win.pictureTime = undefined;
+  morph(element, fresh ? readyPicture : null, change);
 }
 
-/** A full screen window gets a space of its own, next to the desktop it came from. */
+/** Gives a window a space of its own, next to its desktop. The desktop stays behind it. */
+function takeSpace(win, id) {
+  if (position.moving) finishSpaceSlide();
+  const space = addSpace(id);
+  if (!space) return false;
+  Object.assign(win, { home: win.space, space, full: true, pinned: true });
+  enterSpace(space);
+  // The window covers the desktop at the end. Only then the space really changes.
+  clearTimeout(win.spaceTimer);
+  win.spaceTimer = setTimeout(() => {
+    if (win.pinned && !position.moving) finishSpaceSlide();
+  }, timings.space.duration);
+  return true;
+}
+
+/** Puts a full screen window back on its desktop, which is there at once. Nothing slides. */
+function leaveSpace(win) {
+  clearTimeout(win.spaceTimer);
+  leavingSpaces.push(win.space);
+  win.space = isDesktop(win.home) ? win.home : nearestDesktop();
+  enterSpace(win.space);
+  finishSpaceSlide();
+}
+
 function toggleFull(id) {
   const win = windows.get(id);
-  if (!win || isSmallScreen()) return;
-  if (win.full) {
-    leavingSpaces.push(win.space);
-    win.space = isDesktop(win.home) ? win.home : nearestDesktop();
-  } else {
-    if (position.moving) finishSpaceSlide();
-    const space = addSpace(id);
-    if (!space) return;
-    win.home = win.space;
-    win.space = space;
-  }
-  win.pinned = true;
-  enterSpace(win.space);
-  glide(win, () => (win.full = !win.full));
-  focusWindow(id);
-  slideToCurrent();
+  if (!win || win.leaving || isSmallScreen()) return;
+  resize(win, () => {
+    if (win.full) {
+      win.full = false;
+      leaveSpace(win);
+    } else if (!takeSpace(win, id)) return;
+    focusWindow(id);
+  });
 }
 
 export function tileWindow(id, zone) {
   const win = windows.get(id);
-  if (win.full) toggleFull(id);
-  glide(win, () => (win.tile = zone));
-  focusWindow(id);
+  resize(win, () => {
+    if (win.full) {
+      win.full = false;
+      leaveSpace(win);
+    }
+    win.tile = zone;
+    focusWindow(id);
+  });
 }
 
 function arrange(layout, id) {
@@ -612,8 +659,10 @@ export function initWindows() {
     if (!bar || event.target.closest('button, input')) return;
     const id = bar.closest('.window').dataset.window;
     const win = windows.get(id);
-    glide(win, () => (win.tile = win.tile ? null : 'fill'));
-    focusWindow(id);
+    resize(win, () => {
+      win.tile = win.tile ? null : 'fill';
+      focusWindow(id);
+    });
   });
   document.addEventListener('pointerover', (event) => {
     if (event.pointerType === 'touch' || isSmallScreen()) return;

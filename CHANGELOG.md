@@ -9,7 +9,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A start-up screen that begins with a U and becomes "Universal OS".
 - Any theme color with its own shade, color in windows, sidebar transparency, and a button that puts the original look back.
 - A read-only scanner for Windows that shows what can move to Universal OS, and how: programs, their settings, Steam games, and which programs are worth trying as they are.
-- A store for each system. In the desktop app they search the real catalogs of the App Store, the Microsoft Store and Flathub, and find the version of an app that runs here. Installing is still simulated.
+- A store for each system. In the desktop app they search the real catalogs of the App Store, the Microsoft Store and Flathub. Installing is still simulated.
+- For iPhone and Mac apps, the App Store finds the Linux, web, Windows or Android version of the same maker, or a similar app.
 - A tool that copies programs from Windows together with their data, and one that puts them in place.
 - The Store says how each app runs, and can use your own phone, Mac or copy of Windows for apps that have no other way. Simulated for now.
 - The files that build the first bootable image. It has not been built yet.

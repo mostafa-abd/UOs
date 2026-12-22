@@ -48,12 +48,32 @@ Every system has its own store here, with its own icon. A search in one of them 
 | --------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Google Play     | The real Google Play, in the Android space        | Google, with your own account                                                                                                                                                                               |
 | Microsoft Store | Its catalog, in our own window                    | Many entries are the maker's own installer, with an address and a checksum. They run through Wine. The others are Store packages, and for those the real Microsoft Store opens in the Windows space (way 5) |
-| App Store       | Its catalog for iPhone and Mac, in our own window | First the same app from the same maker in a version that runs here. If there is none, your own iPhone or Mac (way 3)                                                                                        |
+| App Store       | Its catalog for iPhone and Mac, in our own window | A version of the same app that runs here. If there is none, your own iPhone or Mac (way 3)                                                                                                                  |
 | Linux apps      | [Flathub](https://flathub.org) and Debian         | Their own servers                                                                                                                                                                                           |
 
 ### The same app, in a version that runs here
 
-Most well-known apps exist for more than one system. When someone picks an iPhone app, the Store looks for it in the other catalogs. Telegram, VLC, Spotify and Zoom from the App Store all have a Linux version, so that is what gets installed. A match needs the same name **and** the same maker, because anyone can publish an app with a famous name.
+Apps for iPhone and Mac cannot be installed on another system, and nobody has a working way around that. But most of them exist in a version that can. So the App Store here looks for that version, and offers in this order what runs on this computer alone:
+
+1. **Linux version** from Flathub.
+2. **Web version**, from a [short list](../stores/web-apps.js) of official sites.
+3. **Windows version** through Wine.
+4. **Android version.** Makers name their own Android apps in a public file on their site ([Digital Asset Links](https://developers.google.com/digital-asset-links)). The name is then compared with the page in Google Play.
+5. **Windows version** in the Windows space.
+6. **A similar app**, for the few Apple programs that exist only for Mac, such as Final Cut Pro.
+
+If nothing is found, the user can look in Google Play. The own iPhone or Mac comes last, because it needs that device: the app runs there and only its screen shows here.
+
+A match needs the same name **and** the same maker, because anyone can publish an app with a famous name. When the maker cannot be confirmed, the Store says so.
+
+Measured on 22 December 2026 with the most popular free apps of Apple's charts. "Found" means that a version exists, not that it was tested on Universal OS:
+
+| Chart                           | Apps | Version found |
+| ------------------------------- | ---- | ------------- |
+| iPhone, United States and Egypt | 166  | 103           |
+| Mac, United States              | 98   | 29            |
+
+Most of what is missing for Mac are extensions for Safari and tools for macOS itself.
 
 [`stores/`](../stores/index.js) does this today, with the real catalogs:
 
@@ -62,7 +82,7 @@ node stores/cli.mjs apple whatsapp       # search one store
 node stores/cli.mjs versions telegram    # find iPhone and Mac apps in the other stores
 ```
 
-A search sends the words and a country code to the store that is asked, and nothing else. The desktop app uses the same code. Installing is still simulated.
+A search sends the words and a country code to the store that is asked, and nothing else. Only when someone presses Get on an app, the site of its maker and Google Play are asked about that app. The desktop app uses the same code. Installing is still simulated.
 
 ### Before a public release
 

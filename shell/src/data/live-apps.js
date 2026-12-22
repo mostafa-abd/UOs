@@ -12,6 +12,8 @@ const looks = {
   linux: { source: 'linux', glyph: 'apps', color: '#5b6472' },
   microsoft: { source: 'windows', glyph: 'apps', color: '#1b7bd0' },
   apple: { source: 'apple', glyph: 'apps', color: '#7a8290' },
+  android: { source: 'android', glyph: 'apps', color: '#2f9e62' },
+  web: { source: 'web', glyph: 'browser', color: '#3a7bd5' },
 };
 
 /** Text from outside is never trusted as markup, even though the search cleans it already. */
@@ -29,7 +31,10 @@ function accept(item) {
     maker: text(item.maker),
     about: [text(item.maker), text(item.about), text(item.price)].filter(Boolean).join(' · '),
     image: /^https:\/\/[^\s"'<>]+$/.test(item.image) ? item.image : null,
-    memory: item.way === 'windowsSpace' ? 8 : 2,
+    memory: { windowsSpace: 8, container: 4 }[item.way] ?? 2,
+    limits: item.warning ? text(item.warning) : undefined,
+    best: item.best ?? null,
+    similar: Boolean(item.similar),
     live: true,
   };
   found.set(app.id, app);
@@ -39,8 +44,8 @@ function accept(item) {
 export const searchStore = async (store, words) =>
   (await globalThis.host.searchStore(store, words)).flatMap(accept);
 
-export const otherVersions = async ({ store, name, maker, way }) =>
-  (await globalThis.host.otherVersions({ store, name, maker, way })).flatMap(accept);
+export const otherVersions = async (id) =>
+  (await globalThis.host.otherVersions(id)).flatMap(accept);
 
 export const findLiveApp = (id) => found.get(id) ?? prefs.liveApps[id];
 

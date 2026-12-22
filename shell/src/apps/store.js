@@ -3,7 +3,16 @@ import { $, esc, on } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
 import { iconFor } from '../data/apps.js';
 import { symbol } from '../art/icons.js';
-import { catalog, deviceNames, findApp, rate, storeOf, wayOf, ways } from '../data/catalog.js';
+import {
+  catalog,
+  deviceNames,
+  findApp,
+  rate,
+  storeOf,
+  versionName,
+  wayOf,
+  ways,
+} from '../data/catalog.js';
 import { canSearch, searchStore } from '../data/live-apps.js';
 import { openWindow, renderWindow } from '../shell/windows.js';
 import { needsSetup, progress } from './installer.js';
@@ -35,8 +44,20 @@ function button(app) {
   return `<button class="get" ${on('store:find', app.alternative)}>See ${findApp(app.alternative).name}</button>`;
 }
 
+/** Apps from the App Store say which version runs here, before their own device is mentioned. */
+function status(app) {
+  if (!app.live || app.source !== 'apple') return rate(app);
+  if (app.best)
+    return {
+      level: 'ok',
+      label: versionName(app.best),
+      reason: ways[app.best].short ?? ways[app.best].reason,
+    };
+  return { level: '', label: 'Get looks for a version that runs here', reason: '' };
+}
+
 function row(app) {
-  const { level, label, reason } = rate(app);
+  const { level, label, reason } = status(app);
   return `<article class="store-row">${iconFor(app.id)}<div><b>${app.name}</b><span>${app.about}</span><small class="rating ${level}">${label}${reason ? ` · ${reason}` : ''}</small></div>${button(app)}</article>`;
 }
 

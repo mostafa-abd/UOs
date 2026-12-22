@@ -37,5 +37,7 @@ await mkdir(path('dist'), { recursive: true });
 await writeFile(path('dist/universal-os.html'), page);
 // The app in desktop/ packs its own copies.
 await writeFile(path('desktop/shell.html'), page);
-await copyFile(path('stores/index.js'), path('desktop/stores.js'));
+await mkdir(path('desktop/stores'), { recursive: true });
+for (const file of ['index.js', 'web-apps.js'])
+  await copyFile(path(`stores/${file}`), path(`desktop/stores/${file}`));
 console.log(`dist/universal-os.html  ${(Buffer.byteLength(page) / 1024).toFixed(1)} KB`);

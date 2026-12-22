@@ -248,8 +248,14 @@ export const storeOf = {
 export const ways = {
   direct: { about: 'It runs directly on this system.', short: 'runs directly' },
   wine: { about: 'It runs through Wine, without an emulator.', short: 'runs through Wine' },
-  container: { about: 'It runs in the Android space, without an emulator.' },
-  web: { about: 'It opens the official web version in its own window.' },
+  container: {
+    about: 'It runs in the Android space, without an emulator.',
+    short: 'runs in the Android space',
+  },
+  web: {
+    about: 'It opens the official web version in its own window.',
+    short: 'opens in its own window',
+  },
   phone: {
     about: 'It runs on your Android phone and opens here in its own window.',
     reason: 'opens from your Android phone',
@@ -336,6 +342,18 @@ export const modes = {
 
 export const findApp = (id) => catalog.find((app) => app.id === id) ?? findLiveApp(id);
 
+/** What to call a version of an app. The two systems of Apple need different devices. */
+export const versionName = (way) =>
+  ({
+    direct: 'Linux version',
+    web: 'Web version',
+    wine: 'Windows version',
+    windowsSpace: 'Windows version',
+    container: 'Android version',
+    iphone: 'On your iPhone',
+    mac: 'On your Mac',
+  })[way];
+
 /** Tells the user how an app will behave on this computer before they install it. */
 export function rate(app, memory = prefs.memory) {
   if (app.unsupported) return { level: 'no', label: 'Not supported', reason: app.unsupported };
@@ -343,7 +361,8 @@ export function rate(app, memory = prefs.memory) {
     return { level: 'no', label: 'Not for this computer', reason: `needs ${app.memory} GB` };
   }
   const { reason, short } = ways[wayOf(app)];
-  if (app.live) return { level: 'limited', label: 'Not tested yet', reason: reason ?? short };
+  if (app.live)
+    return { level: 'limited', label: 'Not tested yet', reason: app.limits ?? reason ?? short };
   if (reason) return { level: 'limited', label: 'Works with limits', reason };
   if (app.limits) return { level: 'limited', label: 'Works with limits', reason: app.limits };
   return { level: 'ok', label: 'Works great', reason: '' };

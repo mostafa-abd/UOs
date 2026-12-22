@@ -3,7 +3,10 @@
  * Runs in Node and in the desktop app. Nothing is installed or downloaded.
  *
  * A search sends the words and a country code to the store that is asked, and nothing else.
+ * Looking for the Android version of an app asks the site of its maker and Google Play.
  */
+import { similarApps, webApps } from './web-apps.js';
+
 const LIMIT = 12;
 const TIME = 15_000;
 
@@ -38,6 +41,14 @@ async function ask(url, body) {
   return answer.json();
 }
 
+/** The name of a public site. Makers write it themselves, so it must not lead into the own network. */
+const siteOf = (url) => {
+  if (!URL.canParse(url)) return null;
+  const { hostname } = new URL(url);
+  const local = /(^|\.)(localhost|local|internal|lan|home|arpa|test)$/.test(hostname);
+  return /^([a-z0-9-]+\.)+[a-z][a-z0-9-]+$/.test(hostname) && !local ? hostname : null;
+};
+
 /* ---------- App Store: the public search of Apple ---------- */
 
 const appleApp = (kind) => (app) => ({
@@ -50,13 +61,24 @@ const appleApp = (kind) => (app) => ({
   price: app.price ? plain(app.formattedPrice) : '',
   image: safeUrl(app.artworkUrl100, ['mzstatic.com']),
   page: safeUrl(app.trackViewUrl, ['apple.com']),
+  bundle: plain(app.bundleId),
+  site: siteOf(app.sellerUrl),
 });
 
 async function apple(words, country) {
   const url = (entity) =>
     `https://itunes.apple.com/search?${new URLSearchParams({ term: words, entity, country, limit: LIMIT })}`;
-  const [phone, mac] = await Promise.all([ask(url('software')), ask(url('macSoftware'))]);
-  return [...phone.results.map(appleApp('iphone')), ...mac.results.map(appleApp('mac'))];
+  // The same words in the other stores tell at once which apps have a version that runs here.
+  const [phone, mac, ...others] = await Promise.all([
+    ask(url('software')),
+    ask(url('macSoftware')),
+    ...['linux', 'microsoft'].map((store) => search(store, words, { country }).catch(() => [])),
+  ]);
+  const apps = [...phone.results.map(appleApp('iphone')), ...mac.results.map(appleApp('mac'))];
+  return apps.map((app) => {
+    const versions = [...others.flat().filter((other) => sameApp(app, other)), ...webVersion(app)];
+    return { ...app, best: versions.sort(byEffort)[0]?.way ?? null };
+  });
 }
 
 /* ---------- Microsoft Store: the catalog that winget reads ---------- */
@@ -135,12 +157,40 @@ export const stores = {
   apple: { name: 'App Store', find: apple },
 };
 
+/** Answers of the last minutes. Apple allows about 20 questions a minute. */
+const answers = new Map();
+const KEEP = 10 * 60_000;
+
+/** Apps that were found, so a later question needs only their number. */
+const seen = new Map();
+export const findSeen = (id) => seen.get(id);
+
+/** Asks every store anew. */
+export const forget = () => answers.clear();
+
+const remember = (map, key, value, most) => {
+  map.delete(key);
+  map.set(key, value);
+  if (map.size > most) map.delete(map.keys().next().value);
+};
+
 export async function search(store, query, { country = 'us' } = {}) {
   const words = String(query).trim().slice(0, 60);
   if (!Object.hasOwn(stores, store)) throw new Error(`Unknown store: ${store}`);
   if (words.length < 2) return [];
   const code = /^[a-z]{2}$/i.test(country) ? country.toLowerCase() : 'us';
-  return (await stores[store].find(words, code)).filter(({ name }) => name);
+  const key = `${store} ${code} ${words.toLowerCase()}`;
+  const old = answers.get(key);
+  if (old && Date.now() - old.time < KEEP) return old.apps;
+  const apps = stores[store].find(words, code).then((list) => list.filter(({ name }) => name));
+  remember(answers, key, { time: Date.now(), apps }, 60);
+  try {
+    for (const app of await apps) remember(seen, app.id, app, 2000);
+  } catch (error) {
+    answers.delete(key);
+    throw error;
+  }
+  return apps;
 }
 
 /* ---------- The same app in another store ---------- */
@@ -160,7 +210,7 @@ const words = (text, rest) =>
 
 /** "Firefox: Private, Safe Browser" is Firefox. */
 const shortName = (name) => {
-  const [first] = name.split(/\s[-–—|]\s|:\s/);
+  const [first] = name.split(/\s?[-–—|:]\s/);
   return words(first, fill).join(' ') || words(first, / {2}/g).join(' ');
 };
 
@@ -175,15 +225,124 @@ export function sameApp(a, b) {
   );
 }
 
-/** The ways that cost least come first. */
-const order = ['direct', 'wine', 'container', 'phone', 'iphone', 'mac', 'windowsSpace'];
+/** What runs on this computer alone comes first, and what needs another device comes last. */
+const order = ['direct', 'web', 'wine', 'container', 'windowsSpace', 'phone', 'iphone', 'mac'];
+const byEffort = (a, b) => order.indexOf(a.way) - order.indexOf(b.way);
 
-/** Versions of an app in the other stores that run on this system, best way first. */
+/* ---------- Web ---------- */
+
+function webVersion(app) {
+  const makers = words(app.maker, legal);
+  const found = webApps.find(
+    ([name, maker]) => shortName(name) === shortName(app.name) && makers.includes(maker),
+  );
+  if (!found) return [];
+  const [name, , page] = found;
+  const id = `web-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+  const about = 'Official website';
+  return [{ id, store: 'web', way: 'web', name, maker: app.maker, about, price: '', page }];
+}
+
+/* ---------- Android: what the maker says, checked in Google Play ---------- */
+
+/** Reads at most this much of a page, because the other side decides how long it is. */
+async function read(url, { redirect = 'follow', most = 4_000_000 } = {}) {
+  const answer = await fetch(url, { redirect, signal: AbortSignal.timeout(TIME / 2) });
+  if (!answer.ok) throw new Error(`${new URL(url).hostname} answered ${answer.status}`);
+  const decoder = new TextDecoder();
+  let text = '';
+  for await (const part of answer.body) {
+    text += decoder.decode(part, { stream: true });
+    if (text.length > most) throw new Error('The answer is too long');
+  }
+  return text;
+}
+
+const isPackage = (id) => /^[a-zA-Z]\w*(\.\w+)+$/.test(id);
+/** Makers also list what they use for tests, and versions for televisions, watches and cars. */
+const special =
+  /(^|[._])(debug|internal|canary|alpha|beta|dev|develop|staging|qa|test|kiosk|tv|wear|automotive|enterprise|nightly|preview|twa)([._]|$)/i;
+
+/** A site names its own Android apps in a file, so that links to it can open them. */
+async function namedBySite(site) {
+  if (!site) return [];
+  const main = site.split('.').slice(/\.(com?|gov|net|org|edu)\.[a-z]{2}$/.test(site) ? -3 : -2);
+  for (const host of new Set([site, main.join('.'), `www.${main.join('.')}`])) {
+    try {
+      const address = `https://${host}/.well-known/assetlinks.json`;
+      const list = JSON.parse(await read(address, { redirect: 'error', most: 1_000_000 }));
+      const ids = list
+        .map(({ target }) => target?.package_name)
+        .filter((id) => isPackage(id ?? ''));
+      if (ids.length) return [...new Set(ids)].filter((id) => !special.test(id));
+    } catch {
+      // Many sites have no such file.
+    }
+  }
+  return [];
+}
+
+async function playApp(id) {
+  const page = `https://play.google.com/store/apps/details?id=${id}`;
+  const text = await read(`${page}&hl=en`);
+  const [, json] = /<script type="application\/ld\+json"[^>]*>(.*?)<\/script>/s.exec(text) ?? [];
+  const { name, author, image } = JSON.parse(json);
+  return {
+    id: `android-${id}`,
+    store: 'android',
+    way: 'container',
+    name: plain(name),
+    maker: plain(author?.name),
+    about: 'Google Play',
+    price: '',
+    image: safeUrl(image, ['googleusercontent.com']),
+    page,
+  };
+}
+
+async function androidVersion(app) {
+  if (app.way !== 'iphone') return [];
+  const named = await namedBySite(app.site);
+  const name = shortName(app.name).split(' ');
+  const likely = (id) => name.filter((word) => id.toLowerCase().includes(word)).length;
+  const ids = named.sort((a, b) => likely(b) - likely(a)).slice(0, 5);
+  if (isPackage(app.bundle ?? '') && !ids.includes(app.bundle)) ids.push(app.bundle);
+  const found = (await Promise.allSettled(ids.map(playApp))).flatMap(({ value }) => value ?? []);
+  const same = found.find((other) => shortName(other.name) === shortName(app.name));
+  if (!same) return [];
+  // The site of the maker vouches for the app. Without it, both stores have to name the same maker.
+  const sure = named.includes(same.id.slice('android-'.length)) || sameApp(app, same);
+  const warning = !sure
+    ? `check that ${same.maker} is the right maker`
+    : app.about === 'Finance'
+      ? 'money apps often refuse other systems'
+      : null;
+  return [{ ...same, warning }];
+}
+
+/* ---------- All versions ---------- */
+
+async function similarVersion(app) {
+  if (!/^apple/i.test(app.maker)) return [];
+  const [name, id] = similarApps[shortName(app.name)] ?? [];
+  if (!name) return [];
+  const found = (await search('linux', name)).find((other) => other.id === `linux-${id}`);
+  return found ? [{ ...found, similar: true }] : [];
+}
+
+/** Versions of an app that run on this computer without another device, the easiest first. */
 export async function otherVersions(app) {
   const others = ['linux', 'microsoft'].filter((store) => store !== app.store);
-  const lists = await Promise.allSettled(others.map((store) => search(store, shortName(app.name))));
-  const found = lists.flatMap(({ value = [] }) => value.find((other) => sameApp(app, other)) ?? []);
-  return found
-    .filter(({ way }) => order.indexOf(way) < order.indexOf(app.way))
-    .sort((a, b) => order.indexOf(a.way) - order.indexOf(b.way));
+  const lists = await Promise.allSettled([
+    ...others.map(async (store) =>
+      (await search(store, shortName(app.name))).filter((other) => sameApp(app, other)).slice(0, 1),
+    ),
+    webVersion(app),
+    androidVersion(app),
+  ]);
+  const found = lists.flatMap(({ value = [] }) => value);
+  if (!found.length) found.push(...(await similarVersion(app).catch(() => [])));
+  const versions = found.filter((other) => byEffort(other, app) < 0).sort(byEffort);
+  for (const version of versions) remember(seen, version.id, version, 2000);
+  return versions;
 }

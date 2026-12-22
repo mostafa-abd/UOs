@@ -3,7 +3,7 @@ import { registerActions } from '../core/actions.js';
 import { on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { iconFor } from '../data/apps.js';
-import { findApp, rate, sources, wayOf, ways } from '../data/catalog.js';
+import { findApp, rate, sources, versionName, wayOf, ways } from '../data/catalog.js';
 import { canSearch, keepLiveApp, otherVersions } from '../data/live-apps.js';
 import { showActivity } from '../shell/menu-bar.js';
 import { notify } from '../shell/notifications.js';
@@ -55,28 +55,44 @@ const dialog = (id, title, text, buttons) =>
     { dim: true },
   );
 
-/** Looks for the same app in the other stores, and offers what runs here with the least effort. */
+/** Finds the versions of an app and offers first what runs on this computer alone. */
 async function chooseVersion(id) {
   const app = findApp(id);
+  const fromApple = app.source === 'apple';
   if (!canSearch() || wayOf(app) === 'direct') return install(id);
   dialog(
     id,
     app.name,
-    'Looking for the best version for this computer…',
+    'Looking for a version that runs on this computer…',
     `<button ${on('layer:close')}>Cancel</button>`,
   );
   const looking = document.querySelector('.dialog');
-  const others = await otherVersions(app).catch(() => []);
+  const others = await otherVersions(id).catch(() => []);
   // The dialog was closed, or another one took its place.
   if (!looking?.isConnected) return;
-  if (!others.length) return install(id);
-  const choice = (version, best) => {
-    const { reason, short } = ways[wayOf(version)];
-    return `<button class="version" ${on('install', version.id)}><b>${{ iphone: 'iPhone', mac: 'Mac' }[wayOf(version)] ?? sources[version.source]} version</b><small>${reason ?? short}${best ? ' · best for this computer' : ''}</small></button>`;
+  if (!others.length && !fromApple) return install(id);
+
+  const best = others.find((version) => rate(version).level !== 'no');
+  const choice = (version) => {
+    const { level, reason } = rate(version);
+    const way = wayOf(version);
+    // An app on another device needs a full sentence, or people expect it to be installed here.
+    const note = ['iphone', 'mac'].includes(way) ? ways[way].about : reason;
+    const notes = [note, version === best && !version.similar ? 'best for this computer' : ''];
+    const name = version.similar ? `${version.name}, a similar app` : versionName(way);
+    return `<button class="version" ${level === 'no' ? 'disabled' : on('install', version.id)}><b>${name}</b><small>${notes.filter(Boolean).join(' · ')}</small></button>`;
   };
+  const play = rate(findApp('play'));
+  const inPlay =
+    wayOf(app) === 'iphone' && !others.some((version) => version.source === 'android')
+      ? `<button class="version" ${play.level === 'no' ? 'disabled' : on('store:open', 'android')}><b>Look in Google Play</b><small>${play.level === 'no' ? play.reason : 'most iPhone apps are there too'}</small></button>`
+      : '';
+  const text = best
+    ? 'Versions of this app:'
+    : 'No version was found that runs on this computer alone.';
   closeLayer();
   openLayer(
-    `<div class="dialog versions glass thick" role="dialog" aria-label="${app.name}">${iconFor(id)}<h2>${app.name}</h2><p>The same app, from the same maker:</p>${[...others, app].map((version, i) => choice(version, !i)).join('')}<div><button ${on('layer:close')}>Cancel</button></div></div>`,
+    `<div class="dialog versions glass thick" role="dialog" aria-label="${app.name}">${iconFor(id)}<h2>${app.name}</h2><p>${text}</p>${others.map(choice).join('')}${inPlay}${choice(app)}<div><button ${on('layer:close')}>Cancel</button></div></div>`,
     { dim: true },
   );
 }

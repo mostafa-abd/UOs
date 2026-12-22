@@ -6,6 +6,6 @@ contextBridge.exposeInMainWorld('host', {
   paste: () => ipcRenderer.send('paste'),
   /** Searches a real store: 'linux', 'microsoft' or 'apple'. */
   searchStore: (store, words) => ipcRenderer.invoke('store:search', store, words),
-  /** Finds the same app in the other stores. */
-  otherVersions: (app) => ipcRenderer.invoke('store:versions', app),
+  /** Finds versions of an app from a search that run on this computer. */
+  otherVersions: (id) => ipcRenderer.invoke('store:versions', id),
 });

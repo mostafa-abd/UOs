@@ -17,7 +17,7 @@ Nothing in this section is built yet. The choices serve the [goals](goals.md), w
 
 ### Limits we accept
 
-- No compatibility layer runs every app, so the Store shows a rating for each one. [Apps from other systems](goals.md#apps-from-other-systems) has the details.
+- No compatibility layer runs every app, so the Store shows a rating for each one. [Running every app](compatibility.md) has the details.
 - Wine and the Android container run only while one of their apps is open. The first app therefore takes longer to start.
 - An app with a license that does not fit ours, such as an office suite, is shipped as a separate program and is never built into the system.
 

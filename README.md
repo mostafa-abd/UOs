@@ -69,20 +69,20 @@ App installs, Wi-Fi, battery, weather, mail, messages, music and the web browser
 
 ## Project layout
 
-| Path              | Contents                                                                                                                                                     |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `shell/src/core`  | DOM helpers, actions, preferences, and logic without a DOM                                                                                                   |
-| `shell/src/shell` | Windows, dock, menu bar, search, Control Center and overlays                                                                                                 |
-| `shell/src/apps`  | One file for each built-in app                                                                                                                               |
-| `shell/src/art`   | Icons, symbols and wallpapers, all drawn in code                                                                                                             |
-| `shell/src/data`  | App catalog, settings list and sample content                                                                                                                |
-| `shell/styles`    | Design tokens and styles                                                                                                                                     |
-| `desktop`         | The app that shows the shell in full screen                                                                                                                  |
-| `image`           | Files for the first bootable image, with its start-up screen                                                                                                 |
-| `migration`       | A scanner that shows what can move from Windows                                                                                                              |
-| `scripts`         | Development server, single-file build and the start-up screen                                                                                                |
-| `tests`           | Unit tests                                                                                                                                                   |
-| `docs`            | [Goals](docs/goals.md), [architecture](docs/architecture.md), [design](docs/design.md), [roadmap](docs/roadmap.md), [moving from Windows](docs/migration.md) |
+| Path              | Contents                                                                                                                                                                                                 |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `shell/src/core`  | DOM helpers, actions, preferences, and logic without a DOM                                                                                                                                               |
+| `shell/src/shell` | Windows, dock, menu bar, search, Control Center and overlays                                                                                                                                             |
+| `shell/src/apps`  | One file for each built-in app                                                                                                                                                                           |
+| `shell/src/art`   | Icons, symbols and wallpapers, all drawn in code                                                                                                                                                         |
+| `shell/src/data`  | App catalog, settings list and sample content                                                                                                                                                            |
+| `shell/styles`    | Design tokens and styles                                                                                                                                                                                 |
+| `desktop`         | The app that shows the shell in full screen                                                                                                                                                              |
+| `image`           | Files for the first bootable image, with its start-up screen                                                                                                                                             |
+| `migration`       | A scanner that shows what can move from Windows                                                                                                                                                          |
+| `scripts`         | Development server, single-file build and the start-up screen                                                                                                                                            |
+| `tests`           | Unit tests                                                                                                                                                                                               |
+| `docs`            | [Goals](docs/goals.md), [architecture](docs/architecture.md), [design](docs/design.md), [roadmap](docs/roadmap.md), [running every app](docs/compatibility.md), [moving from Windows](docs/migration.md) |
 
 ## Contributing
 

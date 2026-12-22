@@ -27,7 +27,9 @@ Order matters more than dates here. [Goals](goals.md) says what each part has to
 
 - [ ] Store with Linux apps
 - [ ] Windows apps through Wine, each in a private space
-- [ ] Android apps through Waydroid
+- [ ] Android apps through Waydroid, with a button that adds Google Play
+- [ ] Apps from the user's own phone or Mac, in normal windows
+- [ ] Windows apps from the public winget list
 - [ ] Tested app ratings instead of samples
 - [ ] Choose and include an office suite
 
@@ -35,7 +37,8 @@ Order matters more than dates here. [Goals](goals.md) says what each part has to
 
 - [x] A scanner that shows what can move from Windows
 - [ ] Installer that leaves the old system in place until the user decides
-- [ ] Bring files, settings and a list of apps from Windows
+- [ ] Bring files and settings from Windows
+- [ ] Bring programs: with their settings, games without a second download, or as they are
 - [ ] Disk encryption, signed updates and rollback
 
 ## 6. First public release

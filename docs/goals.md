@@ -28,11 +28,11 @@ Waking from sleep is the faster way back to work, so it gets the same attention 
 
 ## Move in without losing anything
 
-**Target:** someone who comes from another system keeps every file, and gets their apps back or a good replacement for each.
+**Target:** someone who comes from another system keeps every file, and gets their apps back with their settings, or a good replacement for each.
 
 **Check:** test moves from real installations, comparing every file before and after.
 
-**Limit:** files can be copied, but most installed programs cannot. They are installed again. [Moving from Windows](migration.md) explains how.
+**Limit:** files can always be copied. Installed programs can be tried as they are, but many only work after they are installed again. [Moving from Windows](migration.md) explains how.
 
 ## Secure by default
 
@@ -58,29 +58,13 @@ Waking from sleep is the faster way back to work, so it gets the same attention 
 
 **Limit:** the bar follows the real start. If the computer is ready sooner, the animation is cut short.
 
-## Apps from other systems
+## Apps from every system
 
-**Target:** apps run without an emulator or a virtual machine, so the resources in use are the app's own.
+**Target:** apps from Linux, Windows, Android, iPhone and Mac open in normal windows on one system. The resources in use are the app's own, so an emulator is never used, and a virtual machine only as a last resort that the user turns on.
 
 **Check:** each app in the Store is tested on real computers, and its rating says how it runs.
 
-| Apps    | How they run                             | Limit                                                                                                                                   |
-| ------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Linux   | Directly                                 | None                                                                                                                                    |
-| Windows | Wine and Proton, on the same kernel      | Not every program works, and some games refuse to run because of anti-cheat                                                             |
-| Android | Waydroid, a container on the same kernel | The container needs memory of its own. Apps made only for ARM processors need translation, which is slower                              |
-| macOS   | Not supported                            | [Darling](https://phoronix.com/news/Darling-Old-macOS-Games-Linux) runs a few programs and is still experimental. We keep an eye on it  |
-| iOS     | Not possible                             | [touchHLE](https://touchhle.org/faq.html), the closest project, runs only some games from about 2008 to 2011. Web versions fill the gap |
-
-Whatever an app needs to run starts with it and stops when it closes.
-
-### Other stores
-
-The Universal OS Store brings the sources together. It cannot contain the stores of other companies:
-
-- **Google Play** may only come preinstalled [under a license from Google](https://www.android.com/gms/), on [certified devices](https://support.google.com/googleplay/answer/7165974?hl=en). At most, users can add it themselves, and some apps will still refuse to run.
-- **Microsoft Store** and its own package formats, MSIX and UWP, [do not work in Wine](https://www.theregister.com/2026/01/15/wine_11_arrives_faster_and/) today. Ordinary Windows programs do not need it: they come straight from their makers.
-- **App Store**, for iPhone and Mac, works on Apple devices only.
+**Limit:** no technique runs everything. [Running every app](compatibility.md) lists the five ways we use, what each one needs, and what stays out of reach.
 
 ## An office suite
 

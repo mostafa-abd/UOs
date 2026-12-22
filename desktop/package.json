@@ -1,0 +1,17 @@
+{
+  "name": "universal-os-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Runs the Universal OS shell as a full screen app, to try it on a normal computer.",
+  "license": "SEE LICENSE IN LICENSE",
+  "type": "module",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "package": "node package.js"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.2"
+  }
+}

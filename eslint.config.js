@@ -2,10 +2,14 @@ import js from '@eslint/js';
 import globals from 'globals';
 
 export default [
-  { ignores: ['dist/'] },
+  { ignores: ['dist/', 'desktop/node_modules/'] },
   js.configs.recommended,
   { files: ['shell/src/**/*.js'], languageOptions: { globals: globals.browser } },
-  { files: ['scripts/**', 'tests/**', '*.config.js'], languageOptions: { globals: globals.node } },
+  {
+    files: ['scripts/**', 'tests/**', 'desktop/**', '*.config.js'],
+    languageOptions: { globals: globals.node },
+  },
+  { files: ['**/*.cjs'], languageOptions: { sourceType: 'commonjs' } },
   {
     rules: {
       eqeqeq: ['error', 'always', { null: 'ignore' }],

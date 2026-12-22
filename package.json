@@ -15,6 +15,8 @@
   "scripts": {
     "dev": "node scripts/serve.mjs",
     "build": "node scripts/build.mjs",
+    "app": "npm run build && npm --prefix desktop start",
+    "app:package": "npm run build && npm --prefix desktop run package",
     "format": "prettier --write .",
     "lint": "prettier --check . && eslint .",
     "test": "node --test"

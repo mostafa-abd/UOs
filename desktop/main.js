@@ -1,0 +1,41 @@
+/** Shows the shell as an app: full screen, without a browser around it. */
+import { app, BrowserWindow, ipcMain, Menu, session } from 'electron';
+import { fileURLToPath } from 'node:url';
+
+const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
+let window;
+
+function createWindow() {
+  window = new BrowserWindow({
+    fullscreen: true,
+    frame: false,
+    show: false,
+    backgroundColor: '#000000',
+    title: 'Universal OS',
+    icon: path('icon.ico'),
+    webPreferences: { preload: path('preload.cjs'), sandbox: true, spellcheck: false },
+  });
+  const { webContents } = window;
+  // The shell is one local page. Nothing may lead away from it.
+  webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  webContents.on('will-navigate', (event) => {
+    if (event.url !== webContents.getURL()) event.preventDefault();
+  });
+  webContents.on('did-finish-load', () => webContents.setVisualZoomLevelLimits(1, 1));
+  window.once('ready-to-show', () => window.show());
+  window.loadFile(path('shell.html'));
+}
+
+if (app.requestSingleInstanceLock()) {
+  // Without a menu, every shortcut goes to the shell. Alt F4 still closes the app.
+  Menu.setApplicationMenu(null);
+  app.on('second-instance', () => window?.focus());
+  app.on('window-all-closed', () => app.quit());
+  ipcMain.on('power-off', () => app.quit());
+  app.whenReady().then(() => {
+    session.defaultSession.setPermissionRequestHandler((_contents, _permission, answer) =>
+      answer(false),
+    );
+    createWindow();
+  });
+} else app.quit();

@@ -37,7 +37,11 @@
       "note": "Bookmarks and settings come back when you sign in, if sync was on.",
       "tested": false,
       "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/firefox-esr"
+      "source": "https://tracker.debian.org/pkg/firefox-esr",
+      "settings": {
+        "from": "%APPDATA%\\Mozilla\\Firefox",
+        "to": "~/.mozilla/firefox"
+      }
     },
     {
       "id": "edge",
@@ -81,7 +85,11 @@
       "note": "The same program.",
       "tested": false,
       "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/vlc"
+      "source": "https://tracker.debian.org/pkg/vlc",
+      "settings": {
+        "from": "%APPDATA%\\vlc",
+        "to": "~/.config/vlc"
+      }
     },
     {
       "id": "libreoffice",
@@ -92,7 +100,11 @@
       "note": "The same program. Documents open as they are.",
       "tested": false,
       "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/libreoffice"
+      "source": "https://tracker.debian.org/pkg/libreoffice",
+      "settings": {
+        "from": "%APPDATA%\\LibreOffice\\4",
+        "to": "~/.config/libreoffice/4"
+      }
     },
     {
       "id": "wps",
@@ -114,7 +126,11 @@
       "note": "Settings and extensions come back when you sign in, if sync was on.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://code.visualstudio.com/docs/setup/linux"
+      "source": "https://code.visualstudio.com/docs/setup/linux",
+      "settings": {
+        "from": "%APPDATA%\\Code\\User",
+        "to": "~/.config/Code/User"
+      }
     },
     {
       "id": "jetbrains",
@@ -158,7 +174,11 @@
       "note": "The same program.",
       "tested": false,
       "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/git"
+      "source": "https://tracker.debian.org/pkg/git",
+      "settings": {
+        "from": "%USERPROFILE%\\.gitconfig",
+        "to": "~/.gitconfig"
+      }
     },
     {
       "id": "nodejs",
@@ -202,7 +222,11 @@
       "note": "Sign in again.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://desktop.telegram.org/"
+      "source": "https://desktop.telegram.org/",
+      "settings": {
+        "from": "%APPDATA%\\Telegram Desktop\\tdata",
+        "to": "~/.local/share/TelegramDesktop/tdata"
+      }
     },
     {
       "id": "zoom",
@@ -257,7 +281,11 @@
       "note": "Java Edition only. Copy the worlds as files.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://www.minecraft.net/en-us/download"
+      "source": "https://www.minecraft.net/en-us/download",
+      "settings": {
+        "from": "%APPDATA%\\.minecraft",
+        "to": "~/.minecraft"
+      }
     },
     {
       "id": "epic",
@@ -279,7 +307,11 @@
       "note": "The same program.",
       "tested": false,
       "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/gimp"
+      "source": "https://tracker.debian.org/pkg/gimp",
+      "settings": {
+        "from": "%APPDATA%\\GIMP",
+        "to": "~/.config/GIMP"
+      }
     },
     {
       "id": "krita",
@@ -290,7 +322,11 @@
       "note": "The same program.",
       "tested": false,
       "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/krita"
+      "source": "https://tracker.debian.org/pkg/krita",
+      "settings": {
+        "from": "%APPDATA%\\krita",
+        "to": "~/.local/share/krita"
+      }
     },
     {
       "id": "inkscape",
@@ -301,7 +337,11 @@
       "note": "The same program.",
       "tested": false,
       "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/inkscape"
+      "source": "https://tracker.debian.org/pkg/inkscape",
+      "settings": {
+        "from": "%APPDATA%\\inkscape",
+        "to": "~/.config/inkscape"
+      }
     },
     {
       "id": "blender",
@@ -312,7 +352,11 @@
       "note": "The same program. Works best with a graphics card.",
       "tested": false,
       "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/blender"
+      "source": "https://tracker.debian.org/pkg/blender",
+      "settings": {
+        "from": "%APPDATA%\\Blender Foundation\\Blender",
+        "to": "~/.config/blender"
+      }
     },
     {
       "id": "audacity",
@@ -323,7 +367,11 @@
       "note": "The same program.",
       "tested": false,
       "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/audacity"
+      "source": "https://tracker.debian.org/pkg/audacity",
+      "settings": {
+        "from": "%APPDATA%\\audacity",
+        "to": "~/.config/audacity"
+      }
     },
     {
       "id": "obs",
@@ -334,7 +382,11 @@
       "note": "Scenes can be exported and imported.",
       "tested": false,
       "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/obs-studio"
+      "source": "https://tracker.debian.org/pkg/obs-studio",
+      "settings": {
+        "from": "%APPDATA%\\obs-studio",
+        "to": "~/.config/obs-studio"
+      }
     },
     {
       "id": "handbrake",
@@ -367,7 +419,11 @@
       "note": "The mail profile can be exported and imported.",
       "tested": false,
       "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/thunderbird"
+      "source": "https://tracker.debian.org/pkg/thunderbird",
+      "settings": {
+        "from": "%APPDATA%\\Thunderbird",
+        "to": "~/.thunderbird"
+      }
     },
     {
       "id": "filezilla",
@@ -378,7 +434,11 @@
       "note": "The list of servers can be exported and imported.",
       "tested": false,
       "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/filezilla"
+      "source": "https://tracker.debian.org/pkg/filezilla",
+      "settings": {
+        "from": "%APPDATA%\\FileZilla",
+        "to": "~/.config/filezilla"
+      }
     },
     {
       "id": "qbittorrent",
@@ -389,7 +449,11 @@
       "note": "The same program.",
       "tested": false,
       "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/qbittorrent"
+      "source": "https://tracker.debian.org/pkg/qbittorrent",
+      "settings": {
+        "from": "%LOCALAPPDATA%\\qBittorrent\\BT_backup",
+        "to": "~/.local/share/qBittorrent/BT_backup"
+      }
     },
     {
       "id": "anydesk",

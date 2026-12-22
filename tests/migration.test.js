@@ -204,3 +204,15 @@ test('the scanner writes one file and never asks for secrets', () => {
   assert.doesNotMatch(scanner, /key=clear|Login Data|places\.sqlite|DigitalProductId/i);
   assert.doesNotMatch(scanner, /Invoke-(WebRequest|RestMethod|Expression)|Net\.WebClient|Add-Type/);
 });
+
+test('settings folders are named once, on both systems', () => {
+  const places = map.programs.filter((program) => program.settings);
+  assert.ok(places.length > 10);
+  for (const { id, way, settings } of places) {
+    assert.equal(way, 'linux', `${id}: settings only help the same program`);
+    assert.match(settings.from, /^%(APPDATA|LOCALAPPDATA|USERPROFILE)%\\\S/, id);
+    assert.match(settings.to, /^~\/\./, id);
+  }
+  for (const side of ['from', 'to'])
+    assert.equal(new Set(places.map(({ settings }) => settings[side])).size, places.length);
+});

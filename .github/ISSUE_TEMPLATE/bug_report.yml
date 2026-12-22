@@ -1,0 +1,22 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: 1. Open Settings …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen, and what happens instead
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Computer and browser
+      placeholder: 2 GB memory, no graphics card, Firefox 140

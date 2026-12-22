@@ -3,6 +3,8 @@ import { app, BrowserWindow, ipcMain, Menu, session } from 'electron';
 import { fileURLToPath } from 'node:url';
 
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
+/** Both only bring keys such as Alt Tab to the shell. Everything else is refused. */
+const allowed = new Set(['fullscreen', 'keyboardLock']);
 let window;
 
 function createWindow() {
@@ -22,6 +24,8 @@ function createWindow() {
     if (event.url !== webContents.getURL()) event.preventDefault();
   });
   webContents.on('did-finish-load', () => webContents.setVisualZoomLevelLimits(1, 1));
+  // Alt and the space bar open the search, not the menu of the window.
+  window.on('system-context-menu', (event) => event.preventDefault());
   window.once('ready-to-show', () => window.show());
   window.loadFile(path('shell.html'));
 }
@@ -32,9 +36,10 @@ if (app.requestSingleInstanceLock()) {
   app.on('second-instance', () => window?.focus());
   app.on('window-all-closed', () => app.quit());
   ipcMain.on('power-off', () => app.quit());
+  ipcMain.on('paste', () => window?.webContents.paste());
   app.whenReady().then(() => {
-    session.defaultSession.setPermissionRequestHandler((_contents, _permission, answer) =>
-      answer(false),
+    session.defaultSession.setPermissionRequestHandler((_contents, permission, answer) =>
+      answer(allowed.has(permission)),
     );
     createWindow();
   });

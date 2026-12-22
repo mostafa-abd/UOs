@@ -23,6 +23,8 @@ export function runAction(name, value, element) {
 export function listenForActions(root = document) {
   root.addEventListener('click', (event) => {
     const element = event.target.closest('[data-action]');
+    // A click leaves no focus in the dock, or the next shortcut would draw a ring there.
+    if (event.detail && element?.closest('#dock')) element.blur();
     beforeAction.forEach((hook) => hook(event, element));
     if (element) runAction(element.dataset.action, element.dataset.value, element);
   });

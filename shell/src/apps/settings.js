@@ -286,7 +286,7 @@ const panes = {
             toggle(
               'captureKeys',
               'Use Alt Tab and the Windows key here',
-              'While Universal OS is in front, these keys do not reach Windows. Alt F4 still closes it.',
+              'While Universal OS is in front, these keys do not reach Windows. Alt F4 still closes it. Windows never passes on Alt Space, so search with the Windows key and Space.',
             ),
           ]
         : []),

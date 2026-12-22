@@ -24,14 +24,14 @@ function createWindow() {
     if (event.url !== webContents.getURL()) event.preventDefault();
   });
   webContents.on('did-finish-load', () => webContents.setVisualZoomLevelLimits(1, 1));
-  // Alt and the space bar open the search, not the menu of the window.
+  // Alt and the space bar would open the menu of the window, which the shell does not have.
   window.on('system-context-menu', (event) => event.preventDefault());
   window.once('ready-to-show', () => window.show());
   window.loadFile(path('shell.html'));
 }
 
 if (app.requestSingleInstanceLock()) {
-  // Without a menu, every shortcut goes to the shell. Alt F4 still closes the app.
+  // Without a menu, every shortcut goes to the shell, which answers Alt F4 itself.
   Menu.setApplicationMenu(null);
   app.on('second-instance', () => window?.focus());
   app.on('window-all-closed', () => app.quit());

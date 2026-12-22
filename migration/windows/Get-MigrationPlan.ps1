@@ -50,7 +50,7 @@ param(
     [switch] $SkipSizes,
     [ValidateRange(1, 3600)] [int] $MaxSeconds = 45,
     [switch] $Force,
-    [string] $MapFile = (Join-Path $PSScriptRoot '..\app-map.json')
+    [string] $MapFile
 )
 
 Set-StrictMode -Version Latest
@@ -423,6 +423,9 @@ function Get-Summary($Plan) {
 }
 
 # --- Main ---------------------------------------------------------------------
+
+# Windows PowerShell does not know the script's folder yet while it reads the parameters.
+if (-not $MapFile) { $MapFile = Join-Path $PSScriptRoot '..\app-map.json' }
 
 $target = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutFile)
 if (-not (Test-Path -LiteralPath (Split-Path $target) -PathType Container)) {

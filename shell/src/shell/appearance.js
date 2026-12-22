@@ -1,4 +1,5 @@
 import { $ } from '../core/dom.js';
+import { colorFrom, sidebarCover, tintAmount } from '../core/color.js';
 import { isDark, prefs } from '../core/prefs.js';
 import { folderColors } from '../art/icons.js';
 import { getWallpaper } from '../art/wallpapers.js';
@@ -13,6 +14,10 @@ export const accents = {
   green: ['Green', '#62ba46'],
   graphite: ['Graphite', '#8c8c91'],
 };
+
+/** The chosen theme color, ready for CSS. */
+export const accentColor = () =>
+  accents[prefs.accent]?.[1] ?? colorFrom(prefs.accentHue, prefs.accentShade);
 
 let painted = '';
 let thumb = '';
@@ -66,7 +71,11 @@ export function paintWallpaper() {
 }
 
 export function applyLiveSettings() {
-  document.documentElement.style.setProperty('--glass-amount', `${8 + prefs.glass * 0.7}%`);
+  const { style } = document.documentElement;
+  style.setProperty('--accent', accentColor());
+  style.setProperty('--glass-amount', `${8 + prefs.glass * 0.7}%`);
+  style.setProperty('--sidebar-amount', `${sidebarCover(prefs.sidebarGlass)}%`);
+  style.setProperty('--tint', `${tintAmount(prefs.windowTint)}%`);
   $('#dimmer').style.opacity = ((100 - prefs.brightness) / 100) * 0.7;
   $('#dimmer').hidden = prefs.brightness >= 100;
 }
@@ -74,7 +83,6 @@ export function applyLiveSettings() {
 export function applyAppearance() {
   const root = document.documentElement;
   root.style.colorScheme = prefs.theme === 'auto' ? '' : prefs.theme;
-  root.style.setProperty('--accent', accents[prefs.accent][1]);
   root.style.setProperty(
     '--highlight',
     prefs.highlight === 'auto'

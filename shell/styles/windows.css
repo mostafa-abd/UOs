@@ -74,7 +74,7 @@
   width: var(--sidebar);
   border-right: 0.5px solid var(--line);
   background:
-    linear-gradient(light-dark(#f3f3f5c7, #28282bbd) 0 0),
+    linear-gradient(color-mix(in srgb, var(--sidebar-tint) var(--sidebar-amount), transparent) 0 0),
     var(--frost) 0 0 / var(--frost-size, 100vw 100vh);
 }
 .window.inactive .sidebar {

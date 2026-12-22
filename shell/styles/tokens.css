@@ -16,12 +16,17 @@
   --mono: ui-monospace, 'SF Mono', 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
 
   --text: light-dark(#1d1d1f, #f2f2f4);
-  --text-soft: light-dark(#6a6a70, #a2a2a9);
+  /* Gets stronger with the color of the surface below it, so it stays readable. */
+  --text-soft: color-mix(in srgb, light-dark(#6a6a70, #a2a2a9), light-dark(#000, #fff) var(--tint));
   --text-faint: light-dark(#85858c, #83838b);
   --line: light-dark(#0000001a, #ffffff1c);
-  --surface: light-dark(#ffffff, #1e1e20);
-  --surface-group: light-dark(#f5f5f7, #29292c);
-  --surface-inactive: light-dark(#ececee, #2a2a2c);
+  /* Every surface takes a little of the theme color when the user asks for it. */
+  --tint: 0%;
+  --surface: color-mix(in srgb, light-dark(#ffffff, #1e1e20), var(--accent) var(--tint));
+  --surface-group: color-mix(in srgb, light-dark(#f5f5f7, #29292c), var(--accent) var(--tint));
+  --surface-inactive: color-mix(in srgb, light-dark(#ececee, #2a2a2c), var(--accent) var(--tint));
+  --sidebar-tint: color-mix(in srgb, light-dark(#f3f3f5, #28282b), var(--accent) var(--tint));
+  --sidebar-amount: 78%;
   --control: light-dark(#0000000f, #ffffff17);
   --control-strong: light-dark(#0000001c, #ffffff29);
   --raised: light-dark(#ffffff, #636368);
@@ -36,7 +41,7 @@
     color-mix(in srgb, var(--accent), white 32%)
   );
   --glass-amount: 36%;
-  --glass-tint: light-dark(#ffffff, #1c1c1f);
+  --glass-tint: color-mix(in srgb, light-dark(#ffffff, #1c1c1f), var(--accent) var(--tint));
   --glass-edge: light-dark(#ffffffa6, #ffffff38);
 
   --menu-bar: 28px;

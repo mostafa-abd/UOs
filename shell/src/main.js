@@ -39,7 +39,16 @@ import {
 } from './shell/windows.js';
 
 /** Settings that only move a slider. They must not rebuild the page while dragging. */
-const liveSettings = new Set(['glass', 'brightness', 'volume', 'dockSize']);
+const liveSettings = new Set([
+  'glass',
+  'sidebarGlass',
+  'windowTint',
+  'accentHue',
+  'accentShade',
+  'brightness',
+  'volume',
+  'dockSize',
+]);
 /** Settings that belong to one app, which redraws itself. */
 const silentSettings = new Set(['notes']);
 

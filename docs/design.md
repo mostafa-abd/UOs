@@ -31,6 +31,10 @@ Glass is a tint over a blurred background, with a thin bright edge. The **Liquid
 
 The dock and the Control Center tiles also bend what is behind their rim, like a thick lens. `art/refraction.js` draws the map for it. Only Chromium can do this to a backdrop, so other browsers show the plain blur.
 
+## Color
+
+The theme color is one of eight, or any color made from two sliders, hue and shade. Shades stop before white text on them becomes hard to read. **Color in windows** mixes up to 16% of the theme color into every surface, and **Sidebar transparency** lets more of the wallpaper through. **Original look** puts all of it back.
+
 ## Motion
 
 Movement uses springs, described by a duration and a bounce. The values are in `core/motion.js`. They were tuned by eye, not measured on another system.
@@ -47,6 +51,8 @@ Movement uses springs, described by a duration and a bounce. The values are in `
 Minimizing pours a picture of the window into the dock in 460 ms. Dock icons grow around the pointer, and the icon under the pointer stays under it. A slide between desktops can be turned around halfway and keeps its speed.
 
 Without a graphics card the processor draws every frame, and its time goes into pixels that lie on top of each other. So in Mission Control the wide shadows, the live glass of the dock and the widgets rest until the windows have arrived, and the thumbnails get their windows after that. On a 2011 laptop without graphics acceleration this gives 60 frames per second with two windows, and about 50 with three large ones.
+
+The start-up screen is black with a U that draws itself, moves aside and becomes "Universal OS" above a thin bar. The words never hold up the start: when the desktop is ready first, they stop.
 
 **Reduce motion**, in the shell or in the system, turns all of it off.
 

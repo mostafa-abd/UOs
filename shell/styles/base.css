@@ -150,6 +150,23 @@ input[type='range'] {
     center / 100% 4px no-repeat;
   border-radius: 2px;
 }
+/* The track shows the colors to choose from. */
+input[type='range'].hue {
+  background: linear-gradient(
+      in oklch longer hue to right,
+      oklch(0.62 0.17 0),
+      oklch(0.62 0.17 360)
+    )
+    center / 100% 8px no-repeat;
+}
+input[type='range'].shade {
+  background: linear-gradient(
+      in oklab to right,
+      oklch(from var(--accent) 0.38 c h),
+      oklch(from var(--accent) 0.62 c h)
+    )
+    center / 100% 8px no-repeat;
+}
 input[type='range']::-webkit-slider-thumb {
   width: 24px;
   height: 16px;

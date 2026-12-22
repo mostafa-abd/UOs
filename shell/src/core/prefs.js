@@ -4,8 +4,13 @@ const KEY = 'universal-os';
 export const defaults = {
   theme: 'auto',
   accent: 'blue',
+  /** Used when `accent` is "custom". */
+  accentHue: 255,
+  accentShade: 75,
   wallpaper: 'dunes',
   glass: 40,
+  sidebarGlass: 50,
+  windowTint: 0,
   iconStyle: 'default',
   folderColor: 'auto',
   highlight: 'auto',

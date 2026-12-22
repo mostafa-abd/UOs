@@ -1,6 +1,6 @@
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
-import { prefs, setPref } from '../core/prefs.js';
+import { defaults, prefs, setPref } from '../core/prefs.js';
 import { appIcon, avatar, folderColors, symbol } from '../art/icons.js';
 import { thumbnail, wallpapers } from '../art/wallpapers.js';
 import { deviceNames, memoryOptions, modes, rate, findApp } from '../data/catalog.js';
@@ -11,6 +11,19 @@ import { cornerActions, corners } from '../shell/hot-corners.js';
 import { openWindow, renderWindow } from '../shell/windows.js';
 import { toolGroup } from './ui.js';
 
+/** What "Original look" puts back. */
+const LOOK = [
+  'accent',
+  'accentHue',
+  'accentShade',
+  'glass',
+  'sidebarGlass',
+  'windowTint',
+  'reduceGlass',
+  'highlight',
+  'iconStyle',
+  'folderColor',
+];
 const state = { pane: 'appearance', back: [], forward: [], query: '' };
 
 /* ---------- Rows ---------- */
@@ -25,10 +38,10 @@ const toggle = (key, name, detail) =>
     `<button class="switch" role="switch" aria-checked="${prefs[key]}" aria-label="${name}" ${on('pref:toggle', key)}><i></i></button>`,
     detail,
   );
-const slider = (key, name, from, to, min = 0, max = 100) =>
+const slider = (key, name, from, to, min = 0, max = 100, className = '') =>
   row(
     name,
-    `<div class="slider-setting"><input type="range" min="${min}" max="${max}" data-pref="${key}" value="${prefs[key]}" style="--value:${((prefs[key] - min) / (max - min)) * 100}%" aria-label="${name}"><div><small>${from}</small><small>${to}</small></div></div>`,
+    `<div class="slider-setting"><input type="range" class="${className}" min="${min}" max="${max}" data-pref="${key}" value="${prefs[key]}" style="--value:${((prefs[key] - min) / (max - min)) * 100}%" aria-label="${name}"><div><small>${from}</small><small>${to}</small></div></div>`,
   );
 const select = (key, name, options, detail) =>
   row(
@@ -59,6 +72,7 @@ const iconStyleArt = (id) => {
   prefs.iconStyle = saved;
   return art;
 };
+const RAINBOW = 'conic-gradient(#f55,#fb3,#5c5,#39f,#b5f,#f55)';
 const swatches = (key, options) =>
   `<div class="swatches">${options.map(([id, name, color]) => `<button ${on('pref:set', `${key}=${id}`)} aria-pressed="${prefs[key] === id}" aria-label="${name}" title="${name}" style="--color:${color}"></button>`).join('')}</div>`;
 const folderSwatches = (key) => {
@@ -75,7 +89,7 @@ const folderSwatches = (key) => {
     Object.entries(folderColors).map(([id, color]) => [
       id,
       names[id],
-      id === 'auto' ? 'conic-gradient(#f55,#fb3,#5c5,#39f,#b5f,#f55)' : color,
+      id === 'auto' ? RAINBOW : color,
     ]),
   );
 };
@@ -188,17 +202,25 @@ const panes = {
     ]) +
     group(
       slider('glass', 'Liquid glass', 'Clear', 'Tinted'),
+      slider('sidebarGlass', 'Sidebar transparency', 'Solid', 'Clear'),
       toggle('reduceGlass', 'Reduce glass', 'Best for computers without a graphics card'),
     ) +
     heading('Theme') +
     group(
       row(
         'Color',
-        swatches(
-          'accent',
-          Object.entries(accents).map(([id, [name, color]]) => [id, name, color]),
-        ),
+        swatches('accent', [
+          ...Object.entries(accents).map(([id, [name, color]]) => [id, name, color]),
+          ['custom', 'Your own color', RAINBOW],
+        ]),
       ),
+      ...(prefs.accent === 'custom'
+        ? [
+            slider('accentHue', 'Hue', '', '', 0, 360, 'hue'),
+            slider('accentShade', 'Shade', 'Deep', 'Bright', 0, 100, 'shade'),
+          ]
+        : []),
+      slider('windowTint', 'Color in windows', 'None', 'Strong'),
       row('Text highlight', folderSwatches('highlight')),
     ) +
     heading('Icon &amp; folder style') +
@@ -208,7 +230,14 @@ const panes = {
       ['clear', 'Clear', iconStyleArt('clear')],
       ['tinted', 'Tinted', iconStyleArt('tinted')],
     ]) +
-    group(row('Folder color', folderSwatches('folderColor'))),
+    group(row('Folder color', folderSwatches('folderColor'))) +
+    group(
+      row(
+        'Original look',
+        `<button class="text-button" ${on('look:reset')}>Reset</button>`,
+        'Colors, glass and icons. Your wallpaper and dock stay.',
+      ),
+    ),
   dock: () =>
     heading('Dock') +
     group(
@@ -384,6 +413,11 @@ export const settings = {
         setPref(key, choice);
       },
       'mode:set': (id) => setPref('mode', id),
+      'look:reset': () => {
+        for (const key of LOOK) prefs[key] = defaults[key];
+        // One change is enough to save and draw them all.
+        setPref('theme', defaults.theme);
+      },
     });
     document.addEventListener('input', ({ target }) => {
       if (target.id !== 'settings-search') return;

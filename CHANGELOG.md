@@ -4,6 +4,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- A start-up screen that begins with a U and becomes "Universal OS".
+- Any theme color with its own shade, color in windows, sidebar transparency, and a button that puts the original look back.
+
 ## [0.1.0] - 2026-12-22
 
 The first approved version of the interface. It is still a prototype: there is no bootable image yet.

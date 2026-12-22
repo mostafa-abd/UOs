@@ -9,9 +9,17 @@ if [ "$UNIVERSAL_OS_GRAPHICS" = software ]; then
   set -- --disable-gpu
 fi
 
+# --app: a window without an address bar, whose hidden parts need a process of their own.
+# NetworkServiceInProcess2: the page uses no network, so the network needs no process of its own.
+#   That process stopped once during a slow start, and the page stayed white.
+# Together the two save about 50 MB of memory.
+# --disable-hang-monitor: no question about closing the page when the computer is slow.
 exec /usr/lib/chromium/chromium \
   --ozone-platform=wayland \
   --kiosk \
+  --app="file:///usr/share/universal-os/index.html?graphics=$UNIVERSAL_OS_GRAPHICS" \
+  --enable-features=NetworkServiceInProcess2 \
+  --disable-hang-monitor \
   --no-first-run \
   --no-default-browser-check \
   --disable-background-networking \
@@ -22,5 +30,4 @@ exec /usr/lib/chromium/chromium \
   --disable-pinch \
   --hide-crash-restore-bubble \
   --password-store=basic \
-  "$@" \
-  file:///usr/share/universal-os/index.html
+  "$@"

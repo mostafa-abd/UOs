@@ -13,8 +13,9 @@ Order matters more than dates here. [Goals](goals.md) says what each part has to
 
 ## 2. First bootable image
 
-- [ ] Minimal Debian 13 image with labwc
-- [ ] The prototype on top of it for now, to see the whole start
+- [x] Minimal Debian 13 image with labwc
+- [x] The prototype on top of it for now, to see the whole start
+- [ ] Start it on real computers, first from a USB stick
 - [ ] Measure start time, memory and disk use on a 2 GB computer
 - [ ] Publish the results and the way they were measured
 

@@ -1,6 +1,11 @@
 /** User preferences, saved in localStorage and observable by the shell. */
 const KEY = 'universal-os';
 
+/** The image says when the processor draws everything. With two cores the glass is too much then. */
+const isWeak = () =>
+  new URLSearchParams(globalThis.location?.search).get('graphics') === 'software' &&
+  globalThis.navigator.hardwareConcurrency <= 2;
+
 export const defaults = {
   theme: 'auto',
   accent: 'blue',
@@ -29,7 +34,7 @@ export const defaults = {
   menuBattery: true,
   menuWifi: true,
   captureKeys: true,
-  reduceGlass: false,
+  reduceGlass: isWeak(),
   reduceMotion: false,
   wifi: true,
   bluetooth: true,

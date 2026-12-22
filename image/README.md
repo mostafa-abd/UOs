@@ -2,7 +2,7 @@
 
 The first image of Universal OS that starts on a computer. It is a small Debian 13 for 64-bit PCs, made with live-build. The result is one ISO file for a USB stick, a disc or a virtual computer, with a BIOS or with UEFI.
 
-These files are new and no image has been built from them yet.
+The first image was built on 22 December 2026. It was started in a virtual computer with 1.5 GB of memory, with a BIOS and with UEFI. It has not been started on a real computer yet. The file has 570 MB, and the system uses about 410 MB of memory with the desktop open.
 
 ## What is inside
 
@@ -19,7 +19,7 @@ Chromium is used because it gets security updates in Debian 13 and supports all 
 
 ## Build
 
-Use Ubuntu 26.04 or Debian 13. In Windows, use WSL 2. The build needs about 8 GB of free space and downloads about 400 MB. Both numbers are estimates from the package list.
+Use Ubuntu 26.04 or Debian 13. In Windows, use WSL 2. The build downloads about 400 MB. Its folder grows to 3 GB, and the script asks for 8 GB to be safe. The first build took about 15 minutes with a processor from 2011.
 
 ```sh
 npm ci && npm run build   # in the main folder: makes dist/universal-os.html
@@ -72,5 +72,7 @@ Times from a virtual computer count only when it can use `/dev/kvm`. Without it 
 - Shut Down in the shell only darkens the screen. The page cannot reach the system yet.
 - Only wired networks. There are no files for Wi-Fi or NVIDIA graphics.
 - No sound.
+- The clock shows UTC, because there is no question about the place yet.
+- The window of the shell is white for a moment before the page is drawn.
 - A person at the computer can change the start options, as with every live system.
 - To start quickly, the start-up image has only the drivers for common computers. If the medium is not found, set `MODULES=most` in `config/includes.chroot/etc/initramfs-tools/conf.d/universal-os`.

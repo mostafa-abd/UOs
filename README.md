@@ -5,7 +5,7 @@ A light, secure desktop operating system for old and new computers, with one Sto
 ![The Universal OS desktop in light appearance](docs/images/desktop-light.jpg)
 ![Weather, Calculator and Control Center in dark appearance](docs/images/desktop-dark.jpg)
 
-> **Status: version 0.1.0, the first version of the interface.** What works today is an interactive prototype of the desktop, which runs in the browser and as a desktop app. There is no bootable image yet. See the [roadmap](docs/roadmap.md).
+> **Status: version 0.1.0, the first version of the interface.** What works today is an interactive prototype of the desktop, which runs in the browser and as a desktop app. A [first image](image/README.md) starts in a virtual computer and shows the same desktop. It is a test for developers and cannot be installed. See the [roadmap](docs/roadmap.md).
 
 ## Goals
 
@@ -78,7 +78,7 @@ App installs, Wi-Fi, battery, weather, mail, messages, music and the web browser
 | `shell/src/data`  | App catalog, settings list and sample content                                                                                                                                                            |
 | `shell/styles`    | Design tokens and styles                                                                                                                                                                                 |
 | `desktop`         | The app that shows the shell in full screen                                                                                                                                                              |
-| `image`           | Files for the first bootable image, with its start-up screen                                                                                                                                             |
+| `image`           | Builds the bootable image, with its start-up screen                                                                                                                                                      |
 | `migration`       | Tools that show what can move from Windows, and move programs with their data                                                                                                                            |
 | `stores`          | Search in the real catalogs of other stores                                                                                                                                                              |
 | `scripts`         | Development server, single-file build and the start-up screen                                                                                                                                            |

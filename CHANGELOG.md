@@ -13,8 +13,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - For iPhone and Mac apps, the App Store finds the Linux, web, Windows or Android version of the same maker, or a similar app.
 - A tool that copies programs from Windows together with their data, and one that puts them in place.
 - The Store says how each app runs, and can use your own phone, Mac or copy of Windows for apps that have no other way. Simulated for now.
-- The files that build the first bootable image. It has not been built yet.
-- The start-up screen as a Plymouth theme for the real system. It has not run on a real start yet.
+- The first bootable image, tested in a virtual computer. It uses about 410 MB of memory with the desktop open.
+- The start-up screen as a Plymouth theme, which the image shows while it starts.
+- Less glass from the start on computers with two processor cores and no usable graphics card.
 
 ## [0.1.0] - 2026-12-22
 

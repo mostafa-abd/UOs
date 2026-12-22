@@ -6,6 +6,8 @@ zstd
 dbus
 libpam-systemd
 linux-sysctl-defaults
+# Lets the person at the computer change to the text console and turn it off
+polkitd
 systemd-resolved
 systemd-zram-generator
 

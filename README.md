@@ -63,6 +63,8 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) first. Reports from old computers are es
 
 ## License
 
-A license has not been chosen yet. Until a `LICENSE` file is added, the default copyright rules apply.
+The source code is public, but this is **not an open source project**. Copyright © 2026 Mostafa Abd. All rights reserved.
+
+You may read the code, run it to try it, open issues, and send changes for review. You may not sell it, publish your own version, or use it in another project without written permission. The full terms are in [LICENSE](LICENSE).
 
 All icons, symbols and wallpapers here are original work made for this project. Universal OS is an independent project and is not affiliated with Apple, Microsoft, Google or any other company. Product names in the sample Store belong to their owners.

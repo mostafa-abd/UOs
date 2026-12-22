@@ -1,0 +1,79 @@
+Universal OS Source-Available License
+Version 1.0
+
+Copyright (c) 2026 Mostafa Abd. All rights reserved.
+
+This is not an open source license. The source code is public so that people
+can read it, report problems and offer improvements.
+
+1. Definitions
+
+"Project" means the source code, artwork, documentation and other files in this
+repository, except Third-Party Material.
+"Owner" means Mostafa Abd.
+"Contribution" means anything you submit for inclusion in the Project, such as
+code, artwork, text or a pull request.
+"Third-Party Material" means software and other material that belongs to others.
+
+2. What you may do
+
+You may, free of charge:
+
+  a. view and read the Project;
+  b. download it and run it on your own devices, only to evaluate it or to
+     prepare a Contribution;
+  c. change your copy, only to prepare a Contribution;
+  d. keep a fork on GitHub, only to prepare and submit a Contribution; and
+  e. open issues and take part in discussions about the Project.
+
+3. What you may not do
+
+Without written permission from the Owner, you may not:
+
+  a. sell, rent, sublicense or otherwise make money from the Project;
+  b. use the Project, or any part of it, in another product, project or service;
+  c. publish or distribute the Project or a changed version of it, except in a
+     fork allowed by section 2(d);
+  d. present the Project, or a changed version of it, as your own; or
+  e. remove or change copyright or license notices.
+
+4. Contributions
+
+You keep the copyright in your Contributions. By submitting a Contribution, you
+grant the Owner a perpetual, worldwide, non-exclusive, irrevocable, royalty-free
+license, which the Owner may transfer and sublicense, to use, copy, change,
+publish, distribute, sell and relicense it, under any terms, as part of the
+Project or otherwise. This includes a license to any patents you hold that your
+Contribution would otherwise infringe.
+
+You confirm that the Contribution is your own work, or that you have the right
+to submit it on these terms. The Owner decides whether to accept a Contribution
+and does not have to accept, keep or pay for any.
+
+5. Names
+
+This license gives no right to use the name "Universal OS", its logo, or the
+Owner's name, except to refer to the Project truthfully.
+
+6. Third-Party Material and other rights
+
+Third-Party Material stays under its own license, and nothing here limits the
+rights that license gives you. This license also does not limit rights that the
+law gives you and that cannot be waived, or the rights that GitHub's Terms of
+Service give to GitHub users.
+
+7. End of the license
+
+Your rights under this license end if you break it. They return if you fix the
+problem within 30 days of learning about it. Section 4 continues in every case.
+
+8. No warranty
+
+The Project is provided "as is", without any warranty, express or implied. To
+the extent the law allows, the Owner is not liable for any damage that comes
+from the Project or its use.
+
+9. Permission
+
+For any use that is not allowed here, ask the Owner for written permission
+through https://github.com/mostafa-abd.

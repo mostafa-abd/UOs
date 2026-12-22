@@ -11,6 +11,6 @@ export const about = {
       <h2>Universal OS</h2><p>Prototype 0.1</p>
       <dl><dt>Computer</dt><dd>${deviceNames[prefs.memory]}</dd><dt>Memory</dt><dd>${prefs.memory} GB (demo)</dd><dt>Base</dt><dd>Debian 13 (planned)</dd></dl>
       <button class="text-button" ${on('settings:open', 'general')}>More Info…</button>
-      <small>Open source and in active development.</small>`,
+      <small>© 2026 Mostafa Abd. All rights reserved.</small>`,
   }),
 };

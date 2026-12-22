@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "A light, secure desktop operating system for old and new computers.",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "repository": {
     "type": "git",

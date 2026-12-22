@@ -2,6 +2,12 @@
 
 Thank you for helping. The project is young, so small and focused changes are the easiest to accept.
 
+## License of your contributions
+
+The project is source-available, not open source. By opening a pull request you accept [section 4 of the license](LICENSE): you keep the copyright in your work, and you let the owner use, change, sell and relicense it. Only send work that is yours to give.
+
+The owner reviews every change and decides what is merged.
+
 ## Set up
 
 ```sh

@@ -1,0 +1,296 @@
+import { registerActions } from '../core/actions.js';
+import { $, esc, on } from '../core/dom.js';
+import { prefs, setPref } from '../core/prefs.js';
+import { appIcon, avatar, folderColors, symbol } from '../art/icons.js';
+import { thumbnail, wallpapers } from '../art/wallpapers.js';
+import { deviceNames, memoryOptions, modes, rate, findApp } from '../data/catalog.js';
+import { iconFor } from '../data/apps.js';
+import { settingsPanes } from '../data/settings-panes.js';
+import { accents } from '../shell/appearance.js';
+import { openWindow, renderWindow } from '../shell/windows.js';
+import { toolGroup } from './ui.js';
+
+const state = { pane: 'appearance', back: [], forward: [], query: '' };
+
+/* ---------- Rows ---------- */
+
+const row = (name, control, detail = '') =>
+  `<div class="setting"><span>${name}${detail ? `<small>${detail}</small>` : ''}</span>${control}</div>`;
+const group = (...rows) => `<div class="group">${rows.join('')}</div>`;
+const heading = (text) => `<h3>${text}</h3>`;
+const toggle = (key, name, detail) =>
+  row(
+    name,
+    `<button class="switch" role="switch" aria-checked="${prefs[key]}" aria-label="${name}" ${on('pref:toggle', key)}><i></i></button>`,
+    detail,
+  );
+const slider = (key, name, from, to, min = 0, max = 100) =>
+  row(
+    name,
+    `<div class="slider-setting"><input type="range" min="${min}" max="${max}" data-pref="${key}" value="${prefs[key]}" style="--value:${((prefs[key] - min) / (max - min)) * 100}%" aria-label="${name}"><div><small>${from}</small><small>${to}</small></div></div>`,
+  );
+const select = (key, name, options, detail) =>
+  row(
+    name,
+    `<label class="select"><select data-pref="${key}" aria-label="${name}">${options.map(([id, label]) => `<option value="${id}" ${String(prefs[key]) === String(id) ? 'selected' : ''}>${label}</option>`).join('')}</select>${symbol('select', 2.2)}</label>`,
+    detail,
+  );
+const value = (name, text) => row(name, `<span class="value">${text}</span>`);
+const intro = (id, text) => {
+  const pane = settingsPanes.find((p) => p.id === id);
+  return `<div class="group intro">${paneIcon(pane)}<h2>${pane.name}</h2><p>${text}</p></div>`;
+};
+const paneIcon = (pane) =>
+  appIcon(pane.glyph, [`color-mix(in srgb, ${pane.color}, white 18%)`, pane.color], true);
+
+/** Cards with a picture, used for themes and icon styles. */
+const pictureChoice = (key, options) =>
+  `<div class="picture-choice">${options.map(([id, name, art]) => `<button ${on('pref:set', `${key}=${id}`)} aria-pressed="${prefs[key] === id}">${art}<span>${name}</span></button>`).join('')}</div>`;
+const themeArt = (id) => {
+  const half = (dark) =>
+    `<i class="${dark ? 'dark' : ''}" style="background-image:url(${thumbnail(prefs.wallpaper, dark)})"><u></u></i>`;
+  return `<span class="theme-art">${id === 'auto' ? half(false) + half(true) : half(id === 'dark')}</span>`;
+};
+const iconStyleArt = (id) => {
+  const saved = prefs.iconStyle;
+  prefs.iconStyle = id;
+  const art = `<span class="icon-art">${iconFor('calendar')}${iconFor('files')}</span>`;
+  prefs.iconStyle = saved;
+  return art;
+};
+const swatches = (key, options) =>
+  `<div class="swatches">${options.map(([id, name, color]) => `<button ${on('pref:set', `${key}=${id}`)} aria-pressed="${prefs[key] === id}" aria-label="${name}" title="${name}" style="--color:${color}"></button>`).join('')}</div>`;
+const folderSwatches = (key) => {
+  const names = {
+    auto: 'Automatic',
+    purple: 'Purple',
+    pink: 'Pink',
+    orange: 'Orange',
+    green: 'Green',
+    graphite: 'Graphite',
+  };
+  return swatches(
+    key,
+    Object.entries(folderColors).map(([id, color]) => [
+      id,
+      names[id],
+      id === 'auto' ? 'conic-gradient(#f55,#fb3,#5c5,#39f,#b5f,#f55)' : color,
+    ]),
+  );
+};
+
+/* ---------- Panes ---------- */
+
+const panes = {
+  wifi: () =>
+    intro('wifi', 'Choose a network and control how this computer joins it. Sample networks.') +
+    group(toggle('wifi', 'Wi-Fi')) +
+    (prefs.wifi
+      ? group(
+          row(
+            'Home',
+            `<span class="value">${symbol('check', 2.4)}${symbol('lock', 2)}${symbol('wifi', 2)}</span>`,
+            'Connected',
+          ),
+        )
+      : ''),
+  bluetooth: () =>
+    intro('bluetooth', 'Connect headphones, keyboards and other accessories.') +
+    group(toggle('bluetooth', 'Bluetooth')) +
+    group(value('Nearby devices', 'None')),
+  network: () =>
+    intro('network', 'Everything that connects this computer to others.') +
+    group(value('Wi-Fi', prefs.wifi ? 'Connected' : 'Off'), value('Firewall', 'On by default')),
+  battery: () =>
+    intro('battery', 'Battery level is a sample.') +
+    group(value('Charge', '86%'), toggle('menuBattery', 'Show in menu bar')),
+  general: () =>
+    intro('general', 'About this computer and software updates.') +
+    group(
+      value('Version', 'Prototype 0.1'),
+      select(
+        'memory',
+        'Preview as',
+        memoryOptions.map((gb) => [gb, `${gb} GB`]),
+        deviceNames[prefs.memory],
+      ),
+      toggle('autoUpdates', 'Automatic updates', 'With rollback if an update fails'),
+    ) +
+    group(
+      row(
+        'Reset the prototype',
+        `<button class="text-button" ${on('restart')}>Reset…</button>`,
+        'Clears every choice saved on this page',
+      ),
+    ),
+  accessibility: () =>
+    intro('accessibility', 'Make the interface easier to see and use.') +
+    group(
+      toggle('reduceGlass', 'Reduce glass', 'Solid surfaces. Fastest on old computers.'),
+      toggle('reduceMotion', 'Reduce motion'),
+    ),
+  appearance: () =>
+    pictureChoice('theme', [
+      ['auto', 'Auto', themeArt('auto')],
+      ['light', 'Light', themeArt('light')],
+      ['dark', 'Dark', themeArt('dark')],
+    ]) +
+    group(
+      slider('glass', 'Liquid glass', 'Clear', 'Tinted'),
+      toggle('reduceGlass', 'Reduce glass', 'Best for computers without a graphics card'),
+    ) +
+    heading('Theme') +
+    group(
+      row(
+        'Color',
+        swatches(
+          'accent',
+          Object.entries(accents).map(([id, [name, color]]) => [id, name, color]),
+        ),
+      ),
+      row('Text highlight', folderSwatches('highlight')),
+    ) +
+    heading('Icon &amp; folder style') +
+    pictureChoice('iconStyle', [
+      ['default', 'Default', iconStyleArt('default')],
+      ['dark', 'Dark', iconStyleArt('dark')],
+      ['clear', 'Clear', iconStyleArt('clear')],
+      ['tinted', 'Tinted', iconStyleArt('tinted')],
+    ]) +
+    group(row('Folder color', folderSwatches('folderColor'))),
+  dock: () =>
+    heading('Dock') +
+    group(
+      slider('dockSize', 'Size', 'Small', 'Large', 36, 80),
+      toggle('dockMagnify', 'Magnification'),
+      select('minimizeEffect', 'Minimize windows using', [
+        ['genie', 'Genie effect'],
+        ['scale', 'Scale effect'],
+      ]),
+      toggle('dockHide', 'Hide and show the dock automatically'),
+    ) +
+    heading('Mission Control') +
+    group(value('Show all windows', 'F3 or Ctrl ↑'), value('Switch between apps', 'Alt `')),
+  displays: () =>
+    intro('displays', 'Brightness and size of this display.') +
+    group(
+      slider('brightness', 'Brightness', 'Dim', 'Bright', 20, 100),
+      value('Resolution', `${innerWidth} × ${innerHeight}`),
+    ),
+  'menu-bar': () =>
+    intro('menu-bar', 'Choose what appears at the top of the screen.') +
+    group(toggle('menuWifi', 'Wi-Fi'), toggle('menuBattery', 'Battery')),
+  search: () =>
+    intro('search', 'Find apps and settings, and do quick sums.') +
+    group(value('Open Search', 'Ctrl K or Ctrl Space')),
+  wallpaper: () =>
+    `<div class="wallpaper-now"><img src="${thumbnail(prefs.wallpaper)}" alt=""><div><h2>${(wallpapers[prefs.wallpaper] ?? wallpapers.dunes).name}</h2><p>Changes with light and dark appearance.</p></div></div>` +
+    heading('Universal OS') +
+    `<div class="wallpaper-choice">${Object.entries(wallpapers)
+      .map(
+        ([id, w]) =>
+          `<button ${on('pref:set', `wallpaper=${id}`)} aria-pressed="${prefs.wallpaper === id}"><img src="${thumbnail(id)}" alt=""><span>${w.name}</span></button>`,
+      )
+      .join('')}</div>`,
+  notifications: () =>
+    intro('notifications', 'Banners appear in the corner and stay in Notification Center.') +
+    group(toggle('focus', 'Focus', 'Silence banners')),
+  sound: () =>
+    intro('sound', 'Output volume. The prototype plays no sound.') +
+    group(slider('volume', 'Output volume', 'Quiet', 'Loud')),
+  focus: () =>
+    intro('focus', 'Keep banners away while you work.') + group(toggle('focus', 'Focus')),
+  mode: () =>
+    intro('mode', 'One light system. Each mode only adds the tools you need.') +
+    `<div class="group">${Object.entries(modes)
+      .map(([id, mode]) => {
+        const small = prefs.memory < mode.memory;
+        return `<button class="setting mode" ${on('mode:set', id)} aria-pressed="${prefs.mode === id}"><span>${mode.name}<small>${mode.about}${small ? ` Best with ${mode.memory} GB.` : ''}</small></span>${prefs.mode === id ? symbol('check', 2.6) : ''}</button>`;
+      })
+      .join('')}</div>` +
+    (modes[prefs.mode].apps.length
+      ? heading('Suggested apps') +
+        `<div class="group">${modes[prefs.mode].apps.map((id) => row(findApp(id).name, `<button class="text-button" ${on('store:find', id)}>View in Store</button>`, rate(findApp(id)).label)).join('')}</div>`
+      : ''),
+  privacy: () =>
+    intro('privacy', 'Control what apps can reach. These are planned defaults.') +
+    group(
+      toggle('isolateWindowsApps', 'Isolate Windows apps', 'Each app gets its own private space'),
+      toggle('askBeforeAccess', 'Ask before access', 'Camera, microphone, location and files'),
+    ) +
+    group(value('Disk encryption', 'Offered during setup'), value('App confinement', 'AppArmor')),
+};
+
+/* ---------- Window ---------- */
+
+function sidebarItems() {
+  const query = state.query.toLowerCase();
+  const list = settingsPanes.filter((pane) => pane.name.toLowerCase().includes(query));
+  if (!list.length) return '<p class="empty">No results</p>';
+  let last = list[0].group;
+  return list
+    .map((pane) => {
+      const gap = pane.group !== last ? '<hr>' : '';
+      last = pane.group;
+      return `${gap}<button ${on('settings:open', pane.id)} ${pane.id === state.pane ? 'aria-current="page"' : ''}>${paneIcon(pane)}<span>${pane.name}</span></button>`;
+    })
+    .join('');
+}
+
+const render = () => ({
+  className: 'settings',
+  title: settingsPanes.find((pane) => pane.id === state.pane).name,
+  leading: toolGroup([
+    { action: 'settings:back', label: 'Back', icon: 'back', disabled: !state.back.length },
+    {
+      action: 'settings:forward',
+      label: 'Forward',
+      icon: 'forward',
+      disabled: !state.forward.length,
+    },
+  ]),
+  sidebar: `<label class="search-field">${symbol('search', 2)}<input id="settings-search" placeholder="Search" aria-label="Search settings" value="${esc(state.query)}"></label><nav data-scroll="sidebar" id="settings-nav"><button class="account" ${on('window:open', 'about')}>${avatar('DU', 140)}<span><b>Demo User</b><small>Local account</small></span></button><div>${sidebarItems()}</div></nav>`,
+  body: panes[state.pane](),
+});
+
+function show(id) {
+  if (id !== state.pane) {
+    state.back.push(state.pane);
+    state.forward = [];
+    state.pane = id;
+  }
+  openWindow('settings');
+  renderWindow('settings');
+  $('[data-window="settings"] .body').scrollTop = 0;
+}
+
+function step(from, to) {
+  if (!from.length) return;
+  to.push(state.pane);
+  state.pane = from.pop();
+  renderWindow('settings');
+}
+
+export const settings = {
+  render,
+  init() {
+    registerActions({
+      'settings:open': (id) => {
+        $('#layer').hidden = true;
+        show(id);
+      },
+      'settings:back': () => step(state.back, state.forward),
+      'settings:forward': () => step(state.forward, state.back),
+      'pref:set': (pair) => {
+        const [key, choice] = pair.split('=');
+        setPref(key, choice);
+      },
+      'mode:set': (id) => setPref('mode', id),
+    });
+    document.addEventListener('input', ({ target }) => {
+      if (target.id !== 'settings-search') return;
+      state.query = target.value.trim();
+      $('#settings-nav > div').innerHTML = sidebarItems();
+    });
+  },
+};

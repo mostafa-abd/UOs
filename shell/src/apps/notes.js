@@ -1,0 +1,79 @@
+import { registerActions } from '../core/actions.js';
+import { $, esc, on } from '../core/dom.js';
+import { prefs, setPref } from '../core/prefs.js';
+import { symbol } from '../art/icons.js';
+import { openWindow, renderWindow } from '../shell/windows.js';
+import { navGroup, sidebarNav, toolGroup } from './ui.js';
+
+let selected = prefs.notes[0]?.id;
+
+const titleOf = (note) => note.text.split('\n').find((line) => line.trim()) ?? 'New Note';
+const summaryOf = (note) =>
+  note.text.split('\n').filter((line) => line.trim())[1] ?? 'No additional text';
+const row = (note) =>
+  `<button class="note-row" ${on('notes:open', note.id)} ${note.id === selected ? 'aria-current="page"' : ''}><b>${esc(titleOf(note))}</b><small>${esc(summaryOf(note))}</small></button>`;
+
+function render() {
+  const note = prefs.notes.find((n) => n.id === selected) ?? prefs.notes[0];
+  selected = note?.id;
+  return {
+    className: 'notes three-columns',
+    sidebar: sidebarNav(
+      navGroup('On This Computer', [
+        {
+          action: 'notes:all',
+          value: '',
+          name: 'Notes',
+          icon: symbol('documents'),
+          count: prefs.notes.length,
+          selected: true,
+        },
+      ]),
+    ),
+    middle: `<header class="bar"><div class="title"><b>Notes</b><small>${prefs.notes.length} notes</small></div><span class="grow"></span>${toolGroup([{ action: 'notes:delete', label: 'Delete note', icon: 'trash', disabled: !note }])}</header><div class="column-list" data-scroll="middle">${prefs.notes.map(row).join('')}</div>`,
+    heading: '',
+    tools: toolGroup([{ action: 'notes:new', label: 'New note', icon: 'compose' }]),
+    body: note
+      ? `<textarea id="note-text" aria-label="Note" spellcheck="false">${esc(note.text)}</textarea>`
+      : '<p class="empty">No note selected</p>',
+  };
+}
+
+export const notes = {
+  render,
+  init() {
+    registerActions({
+      'notes:all': () => {},
+      'notes:open': (id) => {
+        selected = Number(id);
+        renderWindow('notes');
+      },
+      'notes:new': () => {
+        selected = Math.max(0, ...prefs.notes.map((note) => note.id)) + 1;
+        setPref('notes', [{ id: selected, text: '' }, ...prefs.notes]);
+        openWindow('notes');
+        renderWindow('notes');
+        $('#note-text').focus();
+      },
+      'notes:delete': () => {
+        setPref(
+          'notes',
+          prefs.notes.filter((note) => note.id !== selected),
+        );
+        renderWindow('notes');
+      },
+    });
+    document.addEventListener('input', ({ target }) => {
+      if (target.id !== 'note-text') return;
+      setPref(
+        'notes',
+        prefs.notes.map((note) => (note.id === selected ? { ...note, text: target.value } : note)),
+      );
+      // Update the list row in place, so the text field keeps its caret.
+      const note = prefs.notes.find((n) => n.id === selected);
+      const current = $('.note-row[aria-current]');
+      $('b', current).textContent = titleOf(note);
+      $('small', current).textContent = summaryOf(note);
+    });
+  },
+};

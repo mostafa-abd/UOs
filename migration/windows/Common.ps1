@@ -1,0 +1,145 @@
+# What Get-MigrationPlan.ps1 and Copy-Programs.ps1 share. It only reads.
+
+function Format-Size([double] $Bytes) {
+    $culture = [Globalization.CultureInfo]::InvariantCulture
+    if ($Bytes -ge 1GB) { return [string]::Format($culture, '{0:N1} GB', $Bytes / 1GB) }
+    return [string]::Format($culture, '{0:N0} MB', $Bytes / 1MB)
+}
+
+function Get-RegistryValue([string] $Path, [string] $Name) {
+    $item = Get-ItemProperty -LiteralPath $Path -ErrorAction SilentlyContinue
+    if ($null -ne $item -and $item.PSObject.Properties[$Name]) { return $item.$Name }
+    return $null
+}
+
+# Where a program is installed, if it has a folder of its own.
+function Get-ProgramFolder($Key) {
+    $folder = "$($Key.GetValue('InstallLocation'))".Trim().Trim('"').TrimEnd('\')
+    if (-not $folder) {
+        $icon = "$($Key.GetValue('DisplayIcon'))".Trim() -replace ',-?\d+$', ''
+        $icon = $icon.Trim('"')
+        if ($icon -match '^[A-Za-z]:\\.+\.exe$') { $folder = Split-Path $icon }
+    }
+    # Shared places say nothing about one program.
+    $shared = @($env:SystemRoot, "$env:SystemRoot\System32", $env:ProgramFiles, ${env:ProgramFiles(x86)})
+    if ($folder -notmatch '^[A-Za-z]:\\.+' -or $shared -contains $folder -or
+        $folder -like "$env:SystemRoot\*") { return $null }
+    return $folder
+}
+
+# Programs of services and drivers, with their full paths.
+function Get-ServicePath {
+    $root = 'SYSTEM\CurrentControlSet\Services'
+    $list = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($root)
+    foreach ($id in $list.GetSubKeyNames()) {
+        try { $key = $list.OpenSubKey($id) } catch { continue }
+        if ($null -eq $key) { continue }
+        $path = "$($key.GetValue('ImagePath'))" -replace '^\\\?\?\\', ''
+        if ($path) { $path.TrimStart('"') }
+        $key.Close()
+    }
+}
+
+# A first guess from the outside. Only a real try shows whether a copy works.
+function Get-CopyAdvice($Program, [string[]] $Services) {
+    if ($Program.Kind -eq 'store') { return 'no', 'Store packages do not run in Wine.' }
+    if (-not $Program.Folder -or -not (Test-Path -LiteralPath $Program.Folder -PathType Container)) {
+        return 'unknown', 'Its folder was not found.'
+    }
+    $start = "$($Program.Folder)\"
+    if ($Services | Where-Object { $_.StartsWith($start, 'OrdinalIgnoreCase') }) {
+        return 'unlikely', 'It has a service or driver, which a copy does not bring along.'
+    }
+    return 'try', 'It has a folder of its own and no service or driver was found.'
+}
+
+function Get-DesktopProgram {
+    $places = @(
+        @('LocalMachine', 'Registry64'), @('LocalMachine', 'Registry32'), @('CurrentUser', 'Default')
+    )
+    foreach ($place in $places) {
+        $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey($place[0], $place[1])
+        $list = $base.OpenSubKey('SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall')
+        if ($null -eq $list) { continue }
+        foreach ($id in $list.GetSubKeyNames()) {
+            try { $key = $list.OpenSubKey($id) } catch { continue }
+            if ($null -eq $key) { continue }
+            $name = "$($key.GetValue('DisplayName'))".Trim()
+            $hidden = $key.GetValue('SystemComponent') -eq 1 -or
+                $key.GetValue('ParentKeyName') -or
+                $key.GetValue('ReleaseType') -or
+                -not $key.GetValue('UninstallString')
+            if ($name -and -not $hidden -and $name -notmatch '\bKB\d{6,}\b') {
+                [pscustomobject]@{
+                    Name = $name; Version = "$($key.GetValue('DisplayVersion'))"; Kind = 'desktop'
+                    Folder = Get-ProgramFolder $key
+                    Publisher = "$($key.GetValue('Publisher'))".Trim()
+                }
+            }
+            $key.Close()
+        }
+        $base.Close()
+    }
+}
+
+function Get-StoreProgram {
+    try {
+        $titles = @{}
+        foreach ($app in Get-StartApps) {
+            $family = ($app.AppID -split '!')[0]
+            if (-not $titles.ContainsKey($family)) { $titles[$family] = $app.Name }
+        }
+        # Apps that come with Windows are part of Windows.
+        $builtIn = '^(windows\.|Microsoft\.(Windows|Xbox|Bing|Zune|Gaming|MSPaint|Paint|Office\.OneNote|' +
+            'MicrosoftEdge|MicrosoftOfficeHub|MicrosoftSolitaire|MicrosoftStickyNotes|Microsoft3DViewer|' +
+            'MixedReality|People|Getstarted|GetHelp|ScreenSketch|SkypeApp|StorePurchase|Wallet|YourPhone|' +
+            'PowerAutomate|Todos|OutlookForWindows|Copilot|549981C3F5F10)|' +
+            'microsoft\.windowscommunicationsapps|MicrosoftWindows\.|Clipchamp|MicrosoftCorporationII\.)'
+        foreach ($package in Get-AppxPackage) {
+            if ($package.IsFramework -or $package.IsResourcePackage) { continue }
+            if ("$($package.SignatureKind)" -eq 'System' -or $package.Name -match $builtIn) { continue }
+            $title = $titles[$package.PackageFamilyName]
+            if ($title) {
+                [pscustomobject]@{
+                    Name = $title; Version = "$($package.Version)"; Kind = 'store'; Folder = $null; Publisher = ''
+                    Family = $package.PackageFamilyName
+                }
+            }
+        }
+    } catch { Write-Warning 'The list of Store apps could not be read.' }
+}
+
+# --- The list of known programs -----------------------------------------------
+
+function Read-ProgramMap([string] $Path) {
+    if (Test-Path -LiteralPath $Path) {
+        return [IO.File]::ReadAllText((Resolve-Path -LiteralPath $Path).ProviderPath) | ConvertFrom-Json
+    }
+    Write-Warning 'app-map.json was not found, so every program is reported as not known yet.'
+    return [pscustomobject]@{ programs = @(); parts = @() }
+}
+
+# Every installed program with what the list says about it. Parts of other programs are left out.
+function Get-KnownProgram($Map) {
+    $options = [Text.RegularExpressions.RegexOptions] 'IgnoreCase, CultureInvariant'
+    $rules = @($Map.programs | ForEach-Object { @{ Test = New-Object regex $_.match, $options; Entry = $_ } })
+    $parts = @($Map.parts | ForEach-Object { New-Object regex $_.match, $options })
+    foreach ($program in @(Get-DesktopProgram) + @(Get-StoreProgram) | Sort-Object Name, Kind -Unique) {
+        $isPart = [bool] ($parts | Where-Object { $_.IsMatch($program.Name) })
+        $rule = $rules | Where-Object { $_.Test.IsMatch($program.Name) } | Select-Object -First 1
+        [pscustomobject]@{
+            Program = $program; IsPart = $isPart; Rule = $(if ($rule) { $rule.Entry } else { $null })
+        }
+    }
+}
+
+# The places where the list says a program keeps its data, if they are there.
+function Get-KnownData($Rule) {
+    if ($null -eq $Rule -or -not $Rule.PSObject.Properties['data']) { return }
+    foreach ($place in $Rule.data) {
+        $path = [Environment]::ExpandEnvironmentVariables($place.from)
+        if (Test-Path -LiteralPath $path) {
+            [pscustomobject]@{ Path = $path; From = $place.from; To = $place.to; What = $place.what; Guess = $false }
+        }
+    }
+}

@@ -14,8 +14,8 @@ What the plan contains:
   - firmware type and memory
   - which browsers have profiles, and how many
   - the number of saved Wi-Fi networks
-  - the names and versions of installed programs, whether their settings folder
-    is there, and whether it is worth trying to copy them as they are
+  - the names and versions of installed programs, whether their data
+    was found, and whether it is worth trying to copy them as they are
   - the number and total size of installed Steam games
 
 What is never read or saved:
@@ -61,17 +61,7 @@ $ErrorActionPreference = 'Stop'
 # A first estimate for the system itself, until there is an image to measure.
 $SystemGB = 40
 
-function Format-Size([double] $Bytes) {
-    $culture = [Globalization.CultureInfo]::InvariantCulture
-    if ($Bytes -ge 1GB) { return [string]::Format($culture, '{0:N1} GB', $Bytes / 1GB) }
-    return [string]::Format($culture, '{0:N0} MB', $Bytes / 1MB)
-}
-
-function Get-RegistryValue([string] $Path, [string] $Name) {
-    $item = Get-ItemProperty -LiteralPath $Path -ErrorAction SilentlyContinue
-    if ($null -ne $item -and $item.PSObject.Properties[$Name]) { return $item.$Name }
-    return $null
-}
+. (Join-Path $PSScriptRoot 'Common.ps1')
 
 # --- Computer and drives ------------------------------------------------------
 
@@ -287,47 +277,6 @@ function Get-WifiCount {
 
 # --- Programs -----------------------------------------------------------------
 
-# The folder is only used to judge a copy. It is not saved in the plan.
-function Get-ProgramFolder($Key) {
-    $folder = "$($Key.GetValue('InstallLocation'))".Trim().Trim('"').TrimEnd('\')
-    if (-not $folder) {
-        $icon = "$($Key.GetValue('DisplayIcon'))".Trim() -replace ',-?\d+$', ''
-        $icon = $icon.Trim('"')
-        if ($icon -match '^[A-Za-z]:\\.+\.exe$') { $folder = Split-Path $icon }
-    }
-    # Shared places say nothing about one program.
-    $shared = @($env:SystemRoot, "$env:SystemRoot\System32", $env:ProgramFiles, ${env:ProgramFiles(x86)})
-    if ($folder -notmatch '^[A-Za-z]:\\.+' -or $shared -contains $folder -or
-        $folder -like "$env:SystemRoot\*") { return $null }
-    return $folder
-}
-
-# Programs of services and drivers, with their full paths.
-function Get-ServicePath {
-    $root = 'SYSTEM\CurrentControlSet\Services'
-    $list = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($root)
-    foreach ($id in $list.GetSubKeyNames()) {
-        try { $key = $list.OpenSubKey($id) } catch { continue }
-        if ($null -eq $key) { continue }
-        $path = "$($key.GetValue('ImagePath'))" -replace '^\\\?\?\\', ''
-        if ($path) { $path.TrimStart('"') }
-        $key.Close()
-    }
-}
-
-# A first guess from the outside. Only a real try shows whether a copy works.
-function Get-CopyAdvice($Program, [string[]] $Services) {
-    if ($Program.Kind -eq 'store') { return 'no', 'Store packages do not run in Wine.' }
-    if (-not $Program.Folder -or -not (Test-Path -LiteralPath $Program.Folder -PathType Container)) {
-        return 'unknown', 'Its folder was not found.'
-    }
-    $start = "$($Program.Folder)\"
-    if ($Services | Where-Object { $_.StartsWith($start, 'OrdinalIgnoreCase') }) {
-        return 'unlikely', 'It has a service or driver, which a copy does not bring along.'
-    }
-    return 'try', 'It has a folder of its own and no service or driver was found.'
-}
-
 # Steam writes one small text file for each game. Only the size in it is read.
 function Get-SteamReport {
     $steam = Get-RegistryValue 'HKCU:\Software\Valve\Steam' 'SteamPath'
@@ -349,80 +298,23 @@ function Get-SteamReport {
     return [ordered]@{ games = $games; bytes = $bytes }
 }
 
-function Get-DesktopProgram {
-    $places = @(
-        @('LocalMachine', 'Registry64'), @('LocalMachine', 'Registry32'), @('CurrentUser', 'Default')
-    )
-    foreach ($place in $places) {
-        $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey($place[0], $place[1])
-        $list = $base.OpenSubKey('SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall')
-        if ($null -eq $list) { continue }
-        foreach ($id in $list.GetSubKeyNames()) {
-            try { $key = $list.OpenSubKey($id) } catch { continue }
-            if ($null -eq $key) { continue }
-            $name = "$($key.GetValue('DisplayName'))".Trim()
-            $hidden = $key.GetValue('SystemComponent') -eq 1 -or
-                $key.GetValue('ParentKeyName') -or
-                $key.GetValue('ReleaseType') -or
-                -not $key.GetValue('UninstallString')
-            if ($name -and -not $hidden -and $name -notmatch '\bKB\d{6,}\b') {
-                [pscustomobject]@{
-                    Name = $name; Version = "$($key.GetValue('DisplayVersion'))"; Kind = 'desktop'
-                    Folder = Get-ProgramFolder $key
-                }
-            }
-            $key.Close()
-        }
-        $base.Close()
-    }
-}
-
-function Get-StoreProgram {
-    try {
-        $titles = @{}
-        foreach ($app in Get-StartApps) {
-            $family = ($app.AppID -split '!')[0]
-            if (-not $titles.ContainsKey($family)) { $titles[$family] = $app.Name }
-        }
-        # Apps that come with Windows are part of Windows.
-        $builtIn = '^(windows\.|Microsoft\.(Windows|Xbox|Bing|Zune|Gaming|MSPaint|Paint|Office\.OneNote|' +
-            'MicrosoftEdge|MicrosoftOfficeHub|MicrosoftSolitaire|MicrosoftStickyNotes|Microsoft3DViewer|' +
-            'MixedReality|People|Getstarted|GetHelp|ScreenSketch|SkypeApp|StorePurchase|Wallet|YourPhone|' +
-            'PowerAutomate|Todos|OutlookForWindows|Copilot|549981C3F5F10)|' +
-            'microsoft\.windowscommunicationsapps|MicrosoftWindows\.|Clipchamp|MicrosoftCorporationII\.)'
-        foreach ($package in Get-AppxPackage) {
-            if ($package.IsFramework -or $package.IsResourcePackage) { continue }
-            if ("$($package.SignatureKind)" -eq 'System' -or $package.Name -match $builtIn) { continue }
-            $title = $titles[$package.PackageFamilyName]
-            if ($title) {
-                [pscustomobject]@{ Name = $title; Version = "$($package.Version)"; Kind = 'store'; Folder = $null }
-            }
-        }
-    } catch { Write-Warning 'The list of Store apps could not be read.' }
-}
-
 function Get-ProgramReport($Map) {
-    $options = [Text.RegularExpressions.RegexOptions] 'IgnoreCase, CultureInvariant'
-    $rules = @($Map.programs | ForEach-Object { @{ Test = New-Object regex $_.match, $options; Entry = $_ } })
-    $parts = @($Map.parts | ForEach-Object { New-Object regex $_.match, $options })
-
-    $all = @(Get-DesktopProgram) + @(Get-StoreProgram) | Sort-Object Name, Kind -Unique
     $services = @(Get-ServicePath)
     $left = 0
-    $programs = @(foreach ($program in $all) {
-        if ($parts | Where-Object { $_.IsMatch($program.Name) }) { $left++; continue }
-        $rule = $rules | Where-Object { $_.Test.IsMatch($program.Name) } | Select-Object -First 1
+    $programs = @(foreach ($known in Get-KnownProgram $Map) {
+        if ($known.IsPart) { $left++; continue }
+        $program = $known.Program
         $entry = [ordered]@{
             name = $program.Name; version = $program.Version; kind = $program.Kind
             way = 'unknown'; target = $null; note = 'Not known yet.'; tested = $false
-            settingsFound = $false
+            dataFound = @(); signIn = 'unknown'; dataNote = $null
         }
-        if ($rule) {
-            foreach ($field in 'way', 'target', 'note', 'tested') { $entry[$field] = $rule.Entry.$field }
-            if ($rule.Entry.PSObject.Properties['settings']) {
-                $place = [Environment]::ExpandEnvironmentVariables($rule.Entry.settings.from)
-                $entry.settingsFound = Test-Path -LiteralPath $place
+        if ($known.Rule) {
+            foreach ($field in 'way', 'target', 'note', 'tested') { $entry[$field] = $known.Rule.$field }
+            foreach ($field in 'signIn', 'dataNote') {
+                if ($known.Rule.PSObject.Properties[$field]) { $entry[$field] = $known.Rule.$field }
             }
+            $entry.dataFound = @(Get-KnownData $known.Rule | ForEach-Object { $_.What })
         }
         # A Linux version is always better than a copy.
         if ($entry.way -notin 'linux', 'none') {
@@ -486,9 +378,11 @@ function Get-Summary($Plan) {
 
     $count = @{}
     foreach ($program in $Plan.programs) { $count[$program.way] = 1 + $count[$program.way] }
-    if ($count['linux']) { $move.Add("Programs with a Linux version: $($count['linux']). They are installed again.") }
-    $ready = @($Plan.programs | Where-Object { $_.settingsFound }).Count
-    if ($ready) { $move.Add("Settings of $ready of these programs, so they open the way you left them.") }
+    if ($count['linux']) { $move.Add("Programs with a Linux version: $($count['linux']). ") }
+    $ready = @($Plan.programs | Where-Object { $_.dataFound.Count -gt 0 })
+    if ($ready.Count) {
+        $move.Add("Programs that move with their data: $($ready.Count). $(($ready | ForEach-Object { $_.name }) -join ', ').")
+    }
     if ($Plan.steam -and $Plan.steam.games -gt 0) {
         $move.Add("Steam games: $($Plan.steam.games), $(Format-Size $Plan.steam.bytes). Their files are copied, so most of it is not downloaded again.")
     }
@@ -497,12 +391,13 @@ function Get-Summary($Plan) {
     if ($count['alternative']) { $steps.Add("Programs that need a replacement: $($count['alternative']). The plan suggests one for each.") }
     if ($count['unknown']) { $steps.Add("Programs not known yet: $($count['unknown']). Check that you have another way to do that work.") }
     $try = @($Plan.programs | Where-Object { $_.Contains('copy') -and $_.copy -eq 'try' }).Count
-    if ($try) { $steps.Add("Programs worth trying as they are: $try. You choose which. Some will still need their installer.") }
-    $steps.Add('Sign in again to your programs and websites. Passwords and licences are not copied.')
+    if ($try) { $steps.Add("Programs worth trying as they are: $try. Copy-Programs.ps1 takes their data along. Some will still need their installer.") }
+    $again = @($Plan.programs | Where-Object { $_.signIn -eq 'again' } | ForEach-Object { $_.name })
+    if ($again.Count) { $steps.Add("Sign in again to: $($again -join ', '). Windows encrypts their logins for this computer only.") }
     foreach ($program in $Plan.programs | Where-Object { $_.way -eq 'none' }) {
         $never.Add("$($program.name). $($program.note)")
     }
-    $never.Add('Windows itself, its drivers, and the settings of Windows programs.')
+    $never.Add('Windows itself, its drivers, and licences that are tied to this computer.')
     return [ordered]@{ willMove = @($move); needsYou = @($steps); cannotMove = @($never) }
 }
 
@@ -520,12 +415,7 @@ if ((Test-Path -LiteralPath $target) -and -not $Force) {
     throw "The file already exists. Choose another name or add -Force: $target"
 }
 
-$map = [pscustomobject]@{ programs = @(); parts = @() }
-if (Test-Path -LiteralPath $MapFile) {
-    $map = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $MapFile).ProviderPath) | ConvertFrom-Json
-} else {
-    Write-Warning 'app-map.json was not found, so every program is reported as not known yet.'
-}
+$map = Read-ProgramMap $MapFile
 
 # Stay out of the way of whatever else is running.
 try { (Get-Process -Id $PID).PriorityClass = 'BelowNormal' } catch { Write-Verbose "$_" }

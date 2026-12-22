@@ -32,7 +32,7 @@ Waking from sleep is the faster way back to work, so it gets the same attention 
 
 **Check:** test moves from real installations, comparing every file before and after.
 
-**Limit:** files can always be copied. Installed programs can be tried as they are, but many only work after they are installed again. [Moving from Windows](migration.md) explains how.
+**Limit:** files can always be copied. Programs move with their data, but some only work after they are installed again, and some logins only open in the old Windows. [Moving from Windows](migration.md) explains how.
 
 ## Secure by default
 

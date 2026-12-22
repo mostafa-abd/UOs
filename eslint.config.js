@@ -6,7 +6,7 @@ export default [
   js.configs.recommended,
   { files: ['shell/src/**/*.js'], languageOptions: { globals: globals.browser } },
   {
-    files: ['scripts/**', 'tests/**', 'desktop/**', '*.config.js'],
+    files: ['scripts/**', 'tests/**', 'desktop/**', 'migration/**', 'stores/**', '*.config.js'],
     languageOptions: { globals: globals.node },
   },
   { files: ['**/*.cjs'], languageOptions: { sourceType: 'commonjs' } },

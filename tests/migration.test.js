@@ -4,7 +4,9 @@ import { test } from 'node:test';
 
 const read = (path) => readFileSync(new URL(`../migration/${path}`, import.meta.url), 'utf8');
 const map = JSON.parse(read('app-map.json'));
-const scanner = read('windows/Get-MigrationPlan.ps1');
+const common = read('windows/Common.ps1');
+const scanner = read('windows/Get-MigrationPlan.ps1') + common;
+const copier = read('windows/Copy-Programs.ps1');
 
 const matching = (rules, name) => rules.filter((rule) => new RegExp(rule.match, 'i').test(name));
 
@@ -205,14 +207,36 @@ test('the scanner writes one file and never asks for secrets', () => {
   assert.doesNotMatch(scanner, /Invoke-(WebRequest|RestMethod|Expression)|Net\.WebClient|Add-Type/);
 });
 
-test('settings folders are named once, on both systems', () => {
-  const places = map.programs.filter((program) => program.settings);
-  assert.ok(places.length > 10);
-  for (const { id, way, settings } of places) {
-    assert.equal(way, 'linux', `${id}: settings only help the same program`);
-    assert.match(settings.from, /^%(APPDATA|LOCALAPPDATA|USERPROFILE)%\\\S/, id);
-    assert.match(settings.to, /^~\/\./, id);
+test('the copy tool changes nothing on the computer it copies from', () => {
+  assert.doesNotMatch(copier, /[^ -~\n]/);
+  assert.doesNotMatch(copier, /(Remove|Move|Rename|Set|Clear)-Item(Property)?\b|Stop-Process/);
+  assert.doesNotMatch(copier, /Invoke-(WebRequest|RestMethod|Expression)|Net\.WebClient|Add-Type/);
+  // The only thing it may delete is a copy that did not work.
+  assert.deepEqual(copier.match(/::Delete\([^)]*\)/g), ['::Delete($target)']);
+  assert.match(copier, /reg\.exe" export/);
+  assert.doesNotMatch(copier, /reg\.exe" (?!export)/);
+});
+
+test('data is named once, on both systems, and says what comes along', () => {
+  const programs = map.programs.filter((program) => program.data);
+  assert.ok(programs.length > 50);
+  const places = programs.flatMap(({ data }) => data);
+  for (const { id, way, data, signIn, dataNote } of programs) {
+    assert.ok(data.length && dataNote && ['kept', 'again', 'unknown'].includes(signIn), id);
+    for (const { from, to, what } of data) {
+      assert.match(from, /^%(APPDATA|LOCALAPPDATA|USERPROFILE|PROGRAMDATA)%\\\S/, id);
+      assert.ok(what, id);
+      if (to === null) continue;
+      assert.equal(way, 'linux', `${id}: a place on Linux only helps the same program`);
+      assert.match(to, /^~\/[^/]/, id);
+      assert.doesNotMatch(to, /\.\.|\\/, id);
+    }
   }
-  for (const side of ['from', 'to'])
-    assert.equal(new Set(places.map(({ settings }) => settings[side])).size, places.length);
+  for (const side of ['from', 'to']) {
+    const named = places.map((place) => place[side]).filter(Boolean);
+    assert.equal(new Set(named).size, named.length, side);
+    const slash = side === 'to' ? '/' : '\\';
+    for (const a of named)
+      for (const b of named) assert.ok(a === b || !a.startsWith(b + slash), `${a} is inside ${b}`);
+  }
 });

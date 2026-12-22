@@ -26,7 +26,27 @@
       "note": "Bookmarks and settings come back when you sign in, if sync was on.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://support.google.com/chrome/a/answer/7100626"
+      "source": "https://support.google.com/chrome/a/answer/7100626",
+      "data": [
+        {
+          "from": "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\Bookmarks",
+          "to": "~/.config/google-chrome/Default/Bookmarks",
+          "what": "Bookmarks"
+        },
+        {
+          "from": "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\History",
+          "to": "~/.config/google-chrome/Default/History",
+          "what": "Browsing history"
+        },
+        {
+          "from": "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\Favicons",
+          "to": "~/.config/google-chrome/Default/Favicons",
+          "what": "Site icons"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "Bookmarks and history of the first profile come along. Passwords, cookies and logins are locked to Windows, so use sync or export the passwords to a file first.",
+      "dataSource": "https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md"
     },
     {
       "id": "firefox",
@@ -34,14 +54,20 @@
       "match": "^(Mozilla )?Firefox\\b",
       "way": "linux",
       "target": "Firefox",
-      "note": "Bookmarks and settings come back when you sign in, if sync was on.",
+      "note": "The Linux version must not be older than the Windows version. Firefox may start with an empty profile: choose the old one in about:profiles.",
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/firefox-esr",
-      "settings": {
-        "from": "%APPDATA%\\Mozilla\\Firefox",
-        "to": "~/.mozilla/firefox"
-      }
+      "data": [
+        {
+          "from": "%APPDATA%\\Mozilla\\Firefox",
+          "to": "~/.mozilla/firefox",
+          "what": "Whole profile with bookmarks, history, passwords, cookies and add-ons"
+        }
+      ],
+      "signIn": "kept",
+      "dataNote": "The whole profile comes along, with passwords and cookies. Saved payment cards are locked to Windows.",
+      "dataSource": "https://firefox-source-docs.mozilla.org/toolkit/profile/index.html"
     },
     {
       "id": "edge",
@@ -52,7 +78,27 @@
       "note": "Microsoft publishes a Debian package.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://packages.microsoft.com/repos/edge/"
+      "source": "https://packages.microsoft.com/repos/edge/",
+      "data": [
+        {
+          "from": "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Default\\Bookmarks",
+          "to": "~/.config/microsoft-edge/Default/Bookmarks",
+          "what": "Bookmarks"
+        },
+        {
+          "from": "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Default\\History",
+          "to": "~/.config/microsoft-edge/Default/History",
+          "what": "Browsing history"
+        },
+        {
+          "from": "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Default\\Favicons",
+          "to": "~/.config/microsoft-edge/Default/Favicons",
+          "what": "Site icons"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "Bookmarks and history of the first profile come along. Passwords, cookies and logins are locked to Windows, so use sync or export the passwords to a file first.",
+      "dataSource": null
     },
     {
       "id": "brave",
@@ -63,7 +109,27 @@
       "note": "The vendor publishes a Debian package.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://brave.com/linux/"
+      "source": "https://brave.com/linux/",
+      "data": [
+        {
+          "from": "%LOCALAPPDATA%\\BraveSoftware\\Brave-Browser\\User Data\\Default\\Bookmarks",
+          "to": "~/.config/BraveSoftware/Brave-Browser/Default/Bookmarks",
+          "what": "Bookmarks"
+        },
+        {
+          "from": "%LOCALAPPDATA%\\BraveSoftware\\Brave-Browser\\User Data\\Default\\History",
+          "to": "~/.config/BraveSoftware/Brave-Browser/Default/History",
+          "what": "Browsing history"
+        },
+        {
+          "from": "%LOCALAPPDATA%\\BraveSoftware\\Brave-Browser\\User Data\\Default\\Favicons",
+          "to": "~/.config/BraveSoftware/Brave-Browser/Default/Favicons",
+          "what": "Site icons"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "Bookmarks and history of the first profile come along. Passwords, cookies and logins are locked to Windows, so use sync or export the passwords to a file first.",
+      "dataSource": null
     },
     {
       "id": "opera",
@@ -74,7 +140,22 @@
       "note": "Both browsers have a Debian package.",
       "tested": false,
       "evidence": "press",
-      "source": "https://www.omgubuntu.co.uk/2026/03/opera-gx-linux-released"
+      "source": "https://www.omgubuntu.co.uk/2026/03/opera-gx-linux-released",
+      "data": [
+        {
+          "from": "%APPDATA%\\Opera Software\\Opera Stable",
+          "to": null,
+          "what": "Opera profile"
+        },
+        {
+          "from": "%APPDATA%\\Opera Software\\Opera GX Stable",
+          "to": null,
+          "what": "Opera GX profile"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "The profile is saved but not put into the Linux version, so export the bookmarks to a file or use sync. Passwords and logins are locked to Windows.",
+      "dataSource": "https://forums.opera.com/topic/37611/where-are-opera-bookmarks-stored-in-windows-10"
     },
     {
       "id": "vlc",
@@ -86,10 +167,16 @@
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/vlc",
-      "settings": {
-        "from": "%APPDATA%\\vlc",
-        "to": "~/.config/vlc"
-      }
+      "data": [
+        {
+          "from": "%APPDATA%\\vlc",
+          "to": "~/.config/vlc",
+          "what": "Settings and recent files"
+        }
+      ],
+      "signIn": "unknown",
+      "dataNote": "Settings come along. Folders and sound or video outputs named in them are from Windows and may need to be set again.",
+      "dataSource": "https://wiki.videolan.org/Preferences/"
     },
     {
       "id": "libreoffice",
@@ -101,10 +188,16 @@
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/libreoffice",
-      "settings": {
-        "from": "%APPDATA%\\LibreOffice\\4",
-        "to": "~/.config/libreoffice/4"
-      }
+      "data": [
+        {
+          "from": "%APPDATA%\\LibreOffice\\4\\user",
+          "to": "~/.config/libreoffice/4/user",
+          "what": "Settings, templates, macros, dictionaries and AutoText"
+        }
+      ],
+      "signIn": "unknown",
+      "dataNote": "Settings, templates and macros come along. Paths to Windows folders and Java need to be set again.",
+      "dataSource": "https://ask.libreoffice.org/t/tutorial-user-profile/14609"
     },
     {
       "id": "wps",
@@ -115,7 +208,17 @@
       "note": "The vendor offers a Debian package.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://www.wps.com/office/linux/"
+      "source": "https://www.wps.com/office/linux/",
+      "data": [
+        {
+          "from": "%APPDATA%\\kingsoft",
+          "to": null,
+          "what": "Settings, templates and backups of documents"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "The folder is saved, but the Linux version keeps its settings in another form. Documents open as they are.",
+      "dataSource": "https://www.backup4all.com/wps-office-backup-plugin.html"
     },
     {
       "id": "vscode",
@@ -127,10 +230,21 @@
       "tested": false,
       "evidence": "vendor",
       "source": "https://code.visualstudio.com/docs/setup/linux",
-      "settings": {
-        "from": "%APPDATA%\\Code\\User",
-        "to": "~/.config/Code/User"
-      }
+      "data": [
+        {
+          "from": "%APPDATA%\\Code\\User",
+          "to": "~/.config/Code/User",
+          "what": "Settings, shortcuts, snippets, profiles and local file history"
+        },
+        {
+          "from": "%USERPROFILE%\\.vscode\\extensions",
+          "to": null,
+          "what": "Extensions"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "Settings, shortcuts, snippets and profiles come along. Extensions are installed again, because some are built only for Windows.",
+      "dataSource": "https://code.visualstudio.com/docs/configure/settings"
     },
     {
       "id": "jetbrains",
@@ -141,7 +255,62 @@
       "note": "The vendor lists Debian 13. The licence follows the account.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://www.jetbrains.com/help/idea/installation-guide.html"
+      "source": "https://www.jetbrains.com/help/idea/installation-guide.html",
+      "data": [
+        {
+          "from": "%APPDATA%\\JetBrains",
+          "to": "~/.config/JetBrains",
+          "what": "Settings, keymaps, templates and scratch files"
+        },
+        {
+          "from": "%USERPROFILE%\\IdeaProjects",
+          "to": "~/IdeaProjects",
+          "what": "IntelliJ IDEA projects"
+        },
+        {
+          "from": "%USERPROFILE%\\PycharmProjects",
+          "to": "~/PycharmProjects",
+          "what": "PyCharm projects"
+        },
+        {
+          "from": "%USERPROFILE%\\WebstormProjects",
+          "to": "~/WebstormProjects",
+          "what": "WebStorm projects"
+        },
+        {
+          "from": "%USERPROFILE%\\PhpstormProjects",
+          "to": "~/PhpstormProjects",
+          "what": "PhpStorm projects"
+        },
+        {
+          "from": "%USERPROFILE%\\CLionProjects",
+          "to": "~/CLionProjects",
+          "what": "CLion projects"
+        },
+        {
+          "from": "%USERPROFILE%\\GolandProjects",
+          "to": "~/GolandProjects",
+          "what": "GoLand projects"
+        },
+        {
+          "from": "%USERPROFILE%\\RiderProjects",
+          "to": "~/RiderProjects",
+          "what": "Rider projects"
+        },
+        {
+          "from": "%USERPROFILE%\\RubymineProjects",
+          "to": "~/RubymineProjects",
+          "what": "RubyMine projects"
+        },
+        {
+          "from": "%USERPROFILE%\\DataGripProjects",
+          "to": "~/DataGripProjects",
+          "what": "DataGrip projects"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "Settings and projects in the usual folders come along. Plugins, saved passwords, local history and paths to compilers or Python do not.",
+      "dataSource": "https://www.jetbrains.com/help/idea/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html"
     },
     {
       "id": "android-studio",
@@ -152,7 +321,27 @@
       "note": "Needs at least 8 GB of memory.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://developer.android.com/studio/install"
+      "source": "https://developer.android.com/studio/install",
+      "data": [
+        {
+          "from": "%APPDATA%\\Google",
+          "to": "~/.config/Google",
+          "what": "Settings of each Android Studio version"
+        },
+        {
+          "from": "%USERPROFILE%\\AndroidStudioProjects",
+          "to": "~/AndroidStudioProjects",
+          "what": "Projects"
+        },
+        {
+          "from": "%USERPROFILE%\\.android\\debug.keystore",
+          "to": "~/.android/debug.keystore",
+          "what": "Key that signs test builds"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "Settings, projects and the debug key come along. The Android SDK, emulators and plugins are downloaded again.",
+      "dataSource": "https://developer.android.com/studio/intro/studio-config"
     },
     {
       "id": "docker",
@@ -163,7 +352,22 @@
       "note": "Docker Desktop names Debian 12, Docker Engine also Debian 13. Export containers and volumes first.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://docs.docker.com/desktop/setup/install/linux/debian/"
+      "source": "https://docs.docker.com/desktop/setup/install/linux/debian/",
+      "data": [
+        {
+          "from": "%LOCALAPPDATA%\\Docker\\wsl",
+          "to": null,
+          "what": "Images, containers and volumes"
+        },
+        {
+          "from": "%USERPROFILE%\\.docker",
+          "to": null,
+          "what": "Settings and server contexts"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "The disk file with images, containers and volumes is saved, but Docker on Linux does not open it. Export volumes and push or save images first.",
+      "dataSource": "https://docs.docker.com/desktop/settings-and-maintenance/backup-and-restore/"
     },
     {
       "id": "git",
@@ -175,10 +379,31 @@
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/git",
-      "settings": {
-        "from": "%USERPROFILE%\\.gitconfig",
-        "to": "~/.gitconfig"
-      }
+      "data": [
+        {
+          "from": "%USERPROFILE%\\.gitconfig",
+          "to": "~/.gitconfig",
+          "what": "Name, email, aliases and settings"
+        },
+        {
+          "from": "%USERPROFILE%\\.config\\git",
+          "to": "~/.config/git",
+          "what": "More settings and the global ignore list"
+        },
+        {
+          "from": "%USERPROFILE%\\.ssh",
+          "to": "~/.ssh",
+          "what": "SSH keys and known servers"
+        },
+        {
+          "from": "%USERPROFILE%\\.git-credentials",
+          "to": "~/.git-credentials",
+          "what": "Logins saved by the simple credential helper"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "Settings and SSH keys come along. Logins kept by Windows do not, and lines that name Windows programs need a change.",
+      "dataSource": "https://git-scm.com/docs/git-config"
     },
     {
       "id": "nodejs",
@@ -189,7 +414,22 @@
       "note": "The same program. Global packages are installed again.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://nodejs.org/en/download"
+      "source": "https://nodejs.org/en/download",
+      "data": [
+        {
+          "from": "%USERPROFILE%\\.npmrc",
+          "to": "~/.npmrc",
+          "what": "npm settings and registry logins"
+        },
+        {
+          "from": "%APPDATA%\\npm",
+          "to": null,
+          "what": "Global packages"
+        }
+      ],
+      "signIn": "kept",
+      "dataNote": "npm settings and the logins in that file come along. Global packages are installed again.",
+      "dataSource": "https://docs.npmjs.com/cli/v11/configuring-npm/npmrc"
     },
     {
       "id": "python",
@@ -200,7 +440,22 @@
       "note": "Comes with Debian. Packages are installed again.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://docs.python.org/3/using/unix.html"
+      "source": "https://docs.python.org/3/using/unix.html",
+      "data": [
+        {
+          "from": "%APPDATA%\\pip\\pip.ini",
+          "to": "~/.config/pip/pip.conf",
+          "what": "pip settings"
+        },
+        {
+          "from": "%APPDATA%\\Python",
+          "to": null,
+          "what": "Packages installed for one user"
+        }
+      ],
+      "signIn": "unknown",
+      "dataNote": "pip settings come along. Packages and virtual environments are made again.",
+      "dataSource": "https://pip.pypa.io/en/stable/topics/configuration/"
     },
     {
       "id": "discord",
@@ -211,7 +466,17 @@
       "note": "Sign in again.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://discord.com/download"
+      "source": "https://discord.com/download",
+      "data": [
+        {
+          "from": "%APPDATA%\\discord",
+          "to": null,
+          "what": "Local settings and cache"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "Chats are on the Discord servers and come back after sign-in. The login is locked to Windows.",
+      "dataSource": "https://www.electronjs.org/docs/latest/api/safe-storage"
     },
     {
       "id": "telegram",
@@ -219,14 +484,20 @@
       "match": "^Telegram Desktop\\b",
       "way": "linux",
       "target": "Telegram Desktop",
-      "note": "Sign in again.",
+      "note": "Close Telegram on Windows before the move, and do not open it there again. The Linux version must not be older.",
       "tested": false,
       "evidence": "vendor",
       "source": "https://desktop.telegram.org/",
-      "settings": {
-        "from": "%APPDATA%\\Telegram Desktop\\tdata",
-        "to": "~/.local/share/TelegramDesktop/tdata"
-      }
+      "data": [
+        {
+          "from": "%APPDATA%\\Telegram Desktop\\tdata",
+          "to": "~/.local/share/TelegramDesktop/tdata",
+          "what": "Account and chats"
+        }
+      ],
+      "signIn": "kept",
+      "dataNote": "The account comes along and the chats load from Telegram. Anyone with this folder can open the account, and it must not run on both computers at once.",
+      "dataSource": "https://github.com/telegramdesktop/tdesktop/blob/dev/Telegram/SourceFiles/storage/storage_domain.cpp"
     },
     {
       "id": "zoom",
@@ -237,7 +508,22 @@
       "note": "The vendor describes the setup on Debian.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0063458"
+      "source": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0063458",
+      "data": [
+        {
+          "from": "%USERPROFILE%\\Documents\\Zoom",
+          "to": "~/Documents/Zoom",
+          "what": "Recordings saved on this computer"
+        },
+        {
+          "from": "%APPDATA%\\Zoom\\data",
+          "to": null,
+          "what": "Local chat history and settings"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "Recordings come along. The local chat database does not open on another computer.",
+      "dataSource": null
     },
     {
       "id": "slack",
@@ -248,7 +534,17 @@
       "note": "Sign in again.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://slack.com/downloads/linux"
+      "source": "https://slack.com/downloads/linux",
+      "data": [
+        {
+          "from": "%APPDATA%\\Slack",
+          "to": null,
+          "what": "Local settings and cache"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "Messages and files are on the Slack servers and come back after sign-in. The login is locked to Windows.",
+      "dataSource": "https://www.electronjs.org/docs/latest/api/safe-storage"
     },
     {
       "id": "spotify",
@@ -259,7 +555,17 @@
       "note": "The vendor offers a Debian package. Downloaded songs are downloaded again.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://www.spotify.com/us/download/linux/"
+      "source": "https://www.spotify.com/us/download/linux/",
+      "data": [
+        {
+          "from": "%APPDATA%\\Spotify",
+          "to": null,
+          "what": "Local settings"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "Playlists are in the account and come back after sign-in. Local files in playlists need their folder added again.",
+      "dataSource": null
     },
     {
       "id": "steam",
@@ -270,7 +576,17 @@
       "note": "Games are downloaded again. Some with anti-cheat will not run.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://store.steampowered.com/about/"
+      "source": "https://store.steampowered.com/about/",
+      "data": [
+        {
+          "from": "%USERPROFILE%\\Saved Games",
+          "to": null,
+          "what": "Saves of some games"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "Games with Steam Cloud bring their saves back. Other saves are in the Steam folder (userdata), in Documents or in AppData, and must be copied for each game.",
+      "dataSource": "https://partner.steamgames.com/doc/features/cloud"
     },
     {
       "id": "minecraft",
@@ -282,10 +598,51 @@
       "tested": false,
       "evidence": "vendor",
       "source": "https://www.minecraft.net/en-us/download",
-      "settings": {
-        "from": "%APPDATA%\\.minecraft",
-        "to": "~/.minecraft"
-      }
+      "data": [
+        {
+          "from": "%APPDATA%\\.minecraft\\saves",
+          "to": "~/.minecraft/saves",
+          "what": "Worlds"
+        },
+        {
+          "from": "%APPDATA%\\.minecraft\\resourcepacks",
+          "to": "~/.minecraft/resourcepacks",
+          "what": "Resource packs"
+        },
+        {
+          "from": "%APPDATA%\\.minecraft\\shaderpacks",
+          "to": "~/.minecraft/shaderpacks",
+          "what": "Shader packs"
+        },
+        {
+          "from": "%APPDATA%\\.minecraft\\screenshots",
+          "to": "~/.minecraft/screenshots",
+          "what": "Screenshots"
+        },
+        {
+          "from": "%APPDATA%\\.minecraft\\mods",
+          "to": "~/.minecraft/mods",
+          "what": "Mods"
+        },
+        {
+          "from": "%APPDATA%\\.minecraft\\config",
+          "to": "~/.minecraft/config",
+          "what": "Settings of mods"
+        },
+        {
+          "from": "%APPDATA%\\.minecraft\\options.txt",
+          "to": "~/.minecraft/options.txt",
+          "what": "Game settings"
+        },
+        {
+          "from": "%APPDATA%\\.minecraft\\servers.dat",
+          "to": "~/.minecraft/servers.dat",
+          "what": "Server list"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "Worlds, packs, screenshots, game settings, server list and mods come along. The launcher needs a new sign-in, and mod loaders are installed again.",
+      "dataSource": "https://hopper.minecraft.net/help/finding-minecraft-data-folder"
     },
     {
       "id": "epic",
@@ -296,7 +653,17 @@
       "note": "The Linux version is a preview for Debian 12 or newer. Not every game runs.",
       "tested": false,
       "evidence": "press",
-      "source": "https://www.gamingonlinux.com/2026/11/epic-games-launcher-preview-now-supported-across-fedora-ubuntu-and-debian/"
+      "source": "https://www.gamingonlinux.com/2026/11/epic-games-launcher-preview-now-supported-across-fedora-ubuntu-and-debian/",
+      "data": [
+        {
+          "from": "%LOCALAPPDATA%\\EpicGamesLauncher\\Saved",
+          "to": null,
+          "what": "Launcher settings and logs"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "The library is in the account. Saves come back only for games with cloud saves, and other saves are in the folder of each game.",
+      "dataSource": null
     },
     {
       "id": "gimp",
@@ -308,10 +675,16 @@
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/gimp",
-      "settings": {
-        "from": "%APPDATA%\\GIMP",
-        "to": "~/.config/GIMP"
-      }
+      "data": [
+        {
+          "from": "%APPDATA%\\GIMP",
+          "to": "~/.config/GIMP",
+          "what": "Settings, brushes, palettes and scripts of each version"
+        }
+      ],
+      "signIn": "unknown",
+      "dataNote": "Settings, brushes, palettes and scripts come along. Plugins made for Windows do not work.",
+      "dataSource": "https://gitlab.gnome.org/GNOME/gimp/-/blob/master/libgimpbase/gimpenv.c"
     },
     {
       "id": "krita",
@@ -323,10 +696,21 @@
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/krita",
-      "settings": {
-        "from": "%APPDATA%\\krita",
-        "to": "~/.local/share/krita"
-      }
+      "data": [
+        {
+          "from": "%APPDATA%\\krita",
+          "to": "~/.local/share/krita",
+          "what": "Brushes, bundles, palettes, templates and shortcuts"
+        },
+        {
+          "from": "%LOCALAPPDATA%\\kritarc",
+          "to": "~/.config/kritarc",
+          "what": "Settings"
+        }
+      ],
+      "signIn": "unknown",
+      "dataNote": "Brushes, bundles and settings come along. Graphics and tablet settings may need to be set again.",
+      "dataSource": "https://docs.krita.org/en/KritaFAQ.html"
     },
     {
       "id": "inkscape",
@@ -338,10 +722,16 @@
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/inkscape",
-      "settings": {
-        "from": "%APPDATA%\\inkscape",
-        "to": "~/.config/inkscape"
-      }
+      "data": [
+        {
+          "from": "%APPDATA%\\inkscape",
+          "to": "~/.config/inkscape",
+          "what": "Settings, extensions, templates and palettes"
+        }
+      ],
+      "signIn": "unknown",
+      "dataNote": "Settings, templates and palettes come along. Extensions that need Windows programs do not work.",
+      "dataSource": "https://inkscape.org/learn/faq/"
     },
     {
       "id": "blender",
@@ -353,10 +743,16 @@
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/blender",
-      "settings": {
-        "from": "%APPDATA%\\Blender Foundation\\Blender",
-        "to": "~/.config/blender"
-      }
+      "data": [
+        {
+          "from": "%APPDATA%\\Blender Foundation\\Blender",
+          "to": "~/.config/blender",
+          "what": "Preferences, startup file and add-ons of each version"
+        }
+      ],
+      "signIn": "unknown",
+      "dataNote": "Preferences, startup file and most add-ons come along. Each version has its own folder, so a Linux version older than the one on Windows does not use it.",
+      "dataSource": "https://docs.blender.org/manual/en/latest/advanced/blender_directory_layout.html"
     },
     {
       "id": "audacity",
@@ -368,10 +764,26 @@
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/audacity",
-      "settings": {
-        "from": "%APPDATA%\\audacity",
-        "to": "~/.config/audacity"
-      }
+      "data": [
+        {
+          "from": "%APPDATA%\\audacity\\audacity.cfg",
+          "to": "~/.config/audacity/audacity.cfg",
+          "what": "Settings"
+        },
+        {
+          "from": "%APPDATA%\\audacity\\Macros",
+          "to": "~/.local/share/audacity/Macros",
+          "what": "Macros"
+        },
+        {
+          "from": "%APPDATA%\\audacity\\Plug-Ins",
+          "to": "~/.local/share/audacity/Plug-Ins",
+          "what": "Nyquist plugins"
+        }
+      ],
+      "signIn": "unknown",
+      "dataNote": "Settings, macros and Nyquist plugins come along. Windows plugins do not, and sound devices and folders need to be set again.",
+      "dataSource": "https://github.com/audacity/audacity/blob/audacity3/libraries/lib-files/FileNames.cpp"
     },
     {
       "id": "obs",
@@ -383,10 +795,26 @@
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/obs-studio",
-      "settings": {
-        "from": "%APPDATA%\\obs-studio",
-        "to": "~/.config/obs-studio"
-      }
+      "data": [
+        {
+          "from": "%APPDATA%\\obs-studio\\basic\\scenes",
+          "to": "~/.config/obs-studio/basic/scenes",
+          "what": "Scene collections"
+        },
+        {
+          "from": "%APPDATA%\\obs-studio\\basic\\profiles",
+          "to": "~/.config/obs-studio/basic/profiles",
+          "what": "Profiles, with the stream key"
+        },
+        {
+          "from": "%APPDATA%\\obs-studio\\plugin_config",
+          "to": null,
+          "what": "Settings of plugins"
+        }
+      ],
+      "signIn": "unknown",
+      "dataNote": "Scenes, profiles and a stream key come along. Windows sources such as game capture, sound devices and paths to pictures need to be set again.",
+      "dataSource": "https://github.com/obsproject/obs-studio/blob/master/frontend/OBSApp.cpp"
     },
     {
       "id": "handbrake",
@@ -397,7 +825,17 @@
       "note": "The same program.",
       "tested": false,
       "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/handbrake"
+      "source": "https://tracker.debian.org/pkg/handbrake",
+      "data": [
+        {
+          "from": "%APPDATA%\\HandBrake\\presets.json",
+          "to": null,
+          "what": "Your own presets"
+        }
+      ],
+      "signIn": "unknown",
+      "dataNote": "Your own presets are saved. Export them in HandBrake on Windows and import them on Linux.",
+      "dataSource": "https://handbrake.fr/docs/en/latest/advanced/custom-presets.html"
     },
     {
       "id": "davinci",
@@ -408,7 +846,22 @@
       "note": "The vendor has a Linux version. It needs a graphics card, and Debian is not named.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://www.blackmagicdesign.com/products/davinciresolve/"
+      "source": "https://www.blackmagicdesign.com/products/davinciresolve/",
+      "data": [
+        {
+          "from": "%APPDATA%\\Blackmagic Design\\DaVinci Resolve\\Support\\Resolve Project Library",
+          "to": null,
+          "what": "Project library"
+        },
+        {
+          "from": "%APPDATA%\\Blackmagic Design\\DaVinci Resolve\\Support\\Resolve Disk Database",
+          "to": null,
+          "what": "Project library of older versions"
+        }
+      ],
+      "signIn": "unknown",
+      "dataNote": "The project library is saved. Exporting each project to a file and importing it on Linux is safer, and the media has to be linked again.",
+      "dataSource": "https://forum.blackmagicdesign.com/viewtopic.php?p=1147974"
     },
     {
       "id": "thunderbird",
@@ -420,10 +873,16 @@
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/thunderbird",
-      "settings": {
-        "from": "%APPDATA%\\Thunderbird",
-        "to": "~/.thunderbird"
-      }
+      "data": [
+        {
+          "from": "%APPDATA%\\Thunderbird",
+          "to": "~/.thunderbird",
+          "what": "Mail, accounts, address books, passwords and settings"
+        }
+      ],
+      "signIn": "kept",
+      "dataNote": "Mail, accounts, address books and saved passwords come along. Mail folders kept outside the profile and some add-ons do not.",
+      "dataSource": "https://support.mozilla.org/en-US/kb/profiles-where-thunderbird-stores-user-data"
     },
     {
       "id": "filezilla",
@@ -435,10 +894,16 @@
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/filezilla",
-      "settings": {
-        "from": "%APPDATA%\\FileZilla",
-        "to": "~/.config/filezilla"
-      }
+      "data": [
+        {
+          "from": "%APPDATA%\\FileZilla",
+          "to": "~/.config/filezilla",
+          "what": "Servers, saved passwords, settings and unfinished transfers"
+        }
+      ],
+      "signIn": "kept",
+      "dataNote": "Servers and their saved passwords come along, and a master password still applies. Local folders from Windows and key files need to be set again.",
+      "dataSource": null
     },
     {
       "id": "qbittorrent",
@@ -450,10 +915,31 @@
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/qbittorrent",
-      "settings": {
-        "from": "%LOCALAPPDATA%\\qBittorrent\\BT_backup",
-        "to": "~/.local/share/qBittorrent/BT_backup"
-      }
+      "data": [
+        {
+          "from": "%LOCALAPPDATA%\\qBittorrent\\BT_backup",
+          "to": "~/.local/share/qBittorrent/BT_backup",
+          "what": "List of torrents and their progress"
+        },
+        {
+          "from": "%APPDATA%\\qBittorrent\\qBittorrent.ini",
+          "to": "~/.config/qBittorrent/qBittorrent.conf",
+          "what": "Settings"
+        },
+        {
+          "from": "%APPDATA%\\qBittorrent\\categories.json",
+          "to": "~/.config/qBittorrent/categories.json",
+          "what": "Categories"
+        },
+        {
+          "from": "%APPDATA%\\qBittorrent\\rss",
+          "to": "~/.config/qBittorrent/rss",
+          "what": "RSS feeds and rules"
+        }
+      ],
+      "signIn": "unknown",
+      "dataNote": "The torrent list, settings and feeds come along. They still name Windows folders, so the save path of each torrent must be changed.",
+      "dataSource": "https://github.com/qbittorrent/qBittorrent/wiki/Frequently-Asked-Questions"
     },
     {
       "id": "anydesk",
@@ -464,7 +950,22 @@
       "note": "Set up remote access again.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://support.anydesk.com/docs/install-anydesk"
+      "source": "https://support.anydesk.com/docs/install-anydesk",
+      "data": [
+        {
+          "from": "%APPDATA%\\AnyDesk",
+          "to": null,
+          "what": "Settings and recent sessions"
+        },
+        {
+          "from": "%PROGRAMDATA%\\AnyDesk",
+          "to": null,
+          "what": "Settings and the AnyDesk ID of an installed copy"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "The settings are saved as a backup. The Linux computer gets its own AnyDesk ID and password.",
+      "dataSource": "https://support.anydesk.com/docs/back-up-anydesk-id-and-settings"
     },
     {
       "id": "teamviewer",
@@ -475,7 +976,17 @@
       "note": "Set up remote access again.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://www.teamviewer.com/en/download/linux/"
+      "source": "https://www.teamviewer.com/en/download/linux/",
+      "data": [
+        {
+          "from": "%APPDATA%\\TeamViewer",
+          "to": null,
+          "what": "Connection log"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "The contact list is in the account. This computer gets a new TeamViewer ID.",
+      "dataSource": null
     },
     {
       "id": "dropbox",
@@ -486,7 +997,17 @@
       "note": "Sign in again and the files sync.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://www.dropbox.com/install-linux"
+      "source": "https://www.dropbox.com/install-linux",
+      "data": [
+        {
+          "from": "%USERPROFILE%\\Dropbox",
+          "to": null,
+          "what": "Synced files"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "The files come back from Dropbox after sign-in. Let the sync finish on Windows first.",
+      "dataSource": null
     },
     {
       "id": "sumatrapdf",
@@ -497,7 +1018,17 @@
       "note": "The vendor now publishes a Debian package.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://www.sumatrapdfreader.org/docs/Why-only-Windows"
+      "source": "https://www.sumatrapdfreader.org/docs/Why-only-Windows",
+      "data": [
+        {
+          "from": "%LOCALAPPDATA%\\SumatraPDF\\SumatraPDF-settings.txt",
+          "to": "~/.config/SumatraPDF/SumatraPDF-settings.txt",
+          "what": "Settings, favorites and reading positions"
+        }
+      ],
+      "signIn": "unknown",
+      "dataNote": "Settings come along. Favorites and reading positions name Windows folders, so they may not match.",
+      "dataSource": "https://www.sumatrapdfreader.org/docs/Install-on-Linux"
     },
     {
       "id": "notepadpp",
@@ -508,7 +1039,17 @@
       "note": "The newest WineHQ report found is old: rated Silver with Wine 7.20.",
       "tested": false,
       "evidence": "winehq",
-      "source": "https://appdb.winehq.org/objectManager.php?sClass=version&iId=25722"
+      "source": "https://appdb.winehq.org/objectManager.php?sClass=version&iId=25722",
+      "data": [
+        {
+          "from": "%APPDATA%\\Notepad++",
+          "to": null,
+          "what": "Settings, session, unsaved notes, themes and macros"
+        }
+      ],
+      "signIn": "unknown",
+      "dataNote": "Settings, macros and unsaved notes come along when the program itself is moved.",
+      "dataSource": "https://npp-user-manual.org/docs/config-files/"
     },
     {
       "id": "winrar",
@@ -519,7 +1060,17 @@
       "note": "The newest WineHQ report found is old: rated Platinum with Wine 2.0. The archive manager opens most RAR files too.",
       "tested": false,
       "evidence": "winehq",
-      "source": "https://appdb.winehq.org/objectManager.php?bIsQueue=false&bIsRejected=false&sClass=distribution&iId=1417&sAction=view"
+      "source": "https://appdb.winehq.org/objectManager.php?bIsQueue=false&bIsRejected=false&sClass=distribution&iId=1417&sAction=view",
+      "data": [
+        {
+          "from": "%APPDATA%\\WinRAR",
+          "to": null,
+          "what": "Settings file, themes and license file, if they are there"
+        }
+      ],
+      "signIn": "unknown",
+      "dataNote": "Most settings are in the Windows registry, not in this folder.",
+      "dataSource": null
     },
     {
       "id": "irfanview",
@@ -530,7 +1081,17 @@
       "note": "The vendor suggests Wine. WineHQ reports broken dialogs with Wine 11.13 and none with 11.0.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://www.irfanview.com/faq.htm"
+      "source": "https://www.irfanview.com/faq.htm",
+      "data": [
+        {
+          "from": "%APPDATA%\\IrfanView",
+          "to": null,
+          "what": "Settings"
+        }
+      ],
+      "signIn": "unknown",
+      "dataNote": "Settings come along when the program itself is moved.",
+      "dataSource": "https://www.irfanview.com/faq.htm"
     },
     {
       "id": "foobar2000",
@@ -541,7 +1102,22 @@
       "note": "The newest WineHQ reports found are from Wine 6.",
       "tested": false,
       "evidence": "winehq",
-      "source": "https://appdb.winehq.org/objectManager.php?sClass=version&iId=39605"
+      "source": "https://appdb.winehq.org/objectManager.php?sClass=version&iId=39605",
+      "data": [
+        {
+          "from": "%APPDATA%\\foobar2000-v2",
+          "to": null,
+          "what": "Settings, playlists and components of version 2"
+        },
+        {
+          "from": "%APPDATA%\\foobar2000",
+          "to": null,
+          "what": "Settings, playlists and components of version 1"
+        }
+      ],
+      "signIn": "unknown",
+      "dataNote": "Settings and playlists come along when the program itself is moved. Playlists need the music at the same path.",
+      "dataSource": null
     },
     {
       "id": "ubisoft",
@@ -552,7 +1128,17 @@
       "note": "Rated Bronze on WineHQ with Wine 10.1. Expect problems.",
       "tested": false,
       "evidence": "winehq",
-      "source": "https://appdb.winehq.org/objectManager.php?sClass=version&iId=31215"
+      "source": "https://appdb.winehq.org/objectManager.php?sClass=version&iId=31215",
+      "data": [
+        {
+          "from": "%LOCALAPPDATA%\\Ubisoft Game Launcher",
+          "to": null,
+          "what": "Launcher settings and cache"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "The library is in the account. Saves without cloud sync are in the folder of the launcher (savegames) and must be copied from there.",
+      "dataSource": null
     },
     {
       "id": "office",
@@ -563,7 +1149,47 @@
       "note": "Some features are missing. LibreOffice opens the same files without a connection.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://support.microsoft.com/en-us/office/which-browsers-work-with-office-for-the-web-ad1303e0-a318-47aa-b409-d3a5eb44e452"
+      "source": "https://support.microsoft.com/en-us/office/which-browsers-work-with-office-for-the-web-ad1303e0-a318-47aa-b409-d3a5eb44e452",
+      "data": [
+        {
+          "from": "%LOCALAPPDATA%\\Microsoft\\Outlook",
+          "to": null,
+          "what": "Outlook data files"
+        },
+        {
+          "from": "%USERPROFILE%\\Documents\\Outlook Files",
+          "to": null,
+          "what": "Outlook data files and archives"
+        },
+        {
+          "from": "%APPDATA%\\Microsoft\\Signatures",
+          "to": null,
+          "what": "Mail signatures"
+        },
+        {
+          "from": "%APPDATA%\\Microsoft\\Templates",
+          "to": null,
+          "what": "Templates"
+        },
+        {
+          "from": "%APPDATA%\\Microsoft\\UProof",
+          "to": null,
+          "what": "Own dictionaries"
+        },
+        {
+          "from": "%LOCALAPPDATA%\\Microsoft\\OneNote",
+          "to": null,
+          "what": "OneNote cache and backups"
+        },
+        {
+          "from": "%LOCALAPPDATA%\\Microsoft\\Office\\UnsavedFiles",
+          "to": null,
+          "what": "Files that were not saved"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "Outlook data files, signatures and templates are saved. Mail that is on a server comes back after sign-in, but mail kept only in a PST file needs a program that opens it.",
+      "dataSource": "https://support.microsoft.com/en-us/office/introduction-to-outlook-data-files-pst-and-ost-222eaf92-a995-45d9-bde2-f331f60e2790"
     },
     {
       "id": "teams",
@@ -607,7 +1233,17 @@
       "note": "Link the phone again.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://www.whatsapp.com/download/desktop"
+      "source": "https://www.whatsapp.com/download/desktop",
+      "data": [
+        {
+          "from": "%LOCALAPPDATA%\\Packages\\5319275A.WhatsAppDesktop_cv1g1gvanyjgm",
+          "to": null,
+          "what": "Local messages and media"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "Recent chats come back from the phone after it is linked. The local copy is locked to Windows.",
+      "dataSource": null
     },
     {
       "id": "messenger",
@@ -651,7 +1287,17 @@
       "note": "The vendor offers a web version. Linux support is not checked.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://www.capcut.com/tools/desktop-video-editor"
+      "source": "https://www.capcut.com/tools/desktop-video-editor",
+      "data": [
+        {
+          "from": "%LOCALAPPDATA%\\CapCut\\User Data\\Projects",
+          "to": null,
+          "what": "Projects"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "Projects are saved, but nothing shows that the web version opens them. Export finished videos first.",
+      "dataSource": "https://www.minitool.com/news/capcut-project-file-location.html"
     },
     {
       "id": "autocad",
@@ -662,7 +1308,22 @@
       "note": "It has fewer tools than the full program, and the vendor names only Windows and Mac.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://help.autodesk.com/cloudhelp/ENU/AutoCAD-Web-Help/files/AutoCAD_Web_Help_FAQs_html.html"
+      "source": "https://help.autodesk.com/cloudhelp/ENU/AutoCAD-Web-Help/files/AutoCAD_Web_Help_FAQs_html.html",
+      "data": [
+        {
+          "from": "%APPDATA%\\Autodesk",
+          "to": null,
+          "what": "Profiles, tool palettes and plot styles"
+        },
+        {
+          "from": "%LOCALAPPDATA%\\Autodesk",
+          "to": null,
+          "what": "Templates and local settings"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "Settings are saved for the Windows version only. Drawings are normal files and open in the web version.",
+      "dataSource": null
     },
     {
       "id": "apple-music",
@@ -673,7 +1334,32 @@
       "note": "It cannot sync or back up an iPhone or iPad.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://music.apple.com"
+      "source": "https://music.apple.com",
+      "data": [
+        {
+          "from": "%USERPROFILE%\\Music\\iTunes",
+          "to": null,
+          "what": "iTunes library and music"
+        },
+        {
+          "from": "%USERPROFILE%\\Music\\Apple Music",
+          "to": null,
+          "what": "Apple Music library and music"
+        },
+        {
+          "from": "%USERPROFILE%\\Apple\\MobileSync\\Backup",
+          "to": null,
+          "what": "iPhone and iPad backups"
+        },
+        {
+          "from": "%APPDATA%\\Apple Computer\\MobileSync\\Backup",
+          "to": null,
+          "what": "iPhone and iPad backups of the older iTunes"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "The library, music files and phone backups are saved, but only Apple programs can restore the backups.",
+      "dataSource": "https://support.apple.com/en-us/108809"
     },
     {
       "id": "photoshop",
@@ -684,7 +1370,27 @@
       "note": "Both open PSD files, not always perfectly.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://www.photopea.com/learn/"
+      "source": "https://www.photopea.com/learn/",
+      "data": [
+        {
+          "from": "%APPDATA%\\Adobe\\Adobe Photoshop 2026",
+          "to": null,
+          "what": "Settings, brushes and actions of Photoshop 2026"
+        },
+        {
+          "from": "%APPDATA%\\Adobe\\Adobe Photoshop 2025",
+          "to": null,
+          "what": "Settings, brushes and actions of Photoshop 2025"
+        },
+        {
+          "from": "%APPDATA%\\Adobe\\Adobe Photoshop 2024",
+          "to": null,
+          "what": "Settings, brushes and actions of Photoshop 2024"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "Settings, brushes and actions are saved for the Windows version only.",
+      "dataSource": null
     },
     {
       "id": "lightroom",
@@ -695,7 +1401,32 @@
       "note": "Photos move. Edits made in Lightroom do not move completely.",
       "tested": false,
       "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/darktable"
+      "source": "https://tracker.debian.org/pkg/darktable",
+      "data": [
+        {
+          "from": "%USERPROFILE%\\Pictures\\Lightroom",
+          "to": null,
+          "what": "Catalog with edits, ratings and albums"
+        },
+        {
+          "from": "%APPDATA%\\Adobe\\Lightroom",
+          "to": null,
+          "what": "Settings and presets"
+        },
+        {
+          "from": "%APPDATA%\\Adobe\\CameraRaw",
+          "to": null,
+          "what": "Develop presets and profiles"
+        },
+        {
+          "from": "%LOCALAPPDATA%\\Adobe\\Lightroom CC",
+          "to": null,
+          "what": "Local library of the cloud version"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "The catalog is saved, but darktable cannot open it. Let Lightroom write the changes into XMP files first.",
+      "dataSource": "https://helpx.adobe.com/lightroom-classic/desktop/technical-support/workflow-issues/catalog-issues/catalog-faq-lightroom.html"
     },
     {
       "id": "illustrator",
@@ -706,7 +1437,27 @@
       "note": "Save drawings as SVG or PDF first.",
       "tested": false,
       "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/inkscape"
+      "source": "https://tracker.debian.org/pkg/inkscape",
+      "data": [
+        {
+          "from": "%APPDATA%\\Adobe\\Adobe Illustrator 30 Settings",
+          "to": null,
+          "what": "Settings, brushes and swatches of Illustrator 2026"
+        },
+        {
+          "from": "%APPDATA%\\Adobe\\Adobe Illustrator 29 Settings",
+          "to": null,
+          "what": "Settings, brushes and swatches of Illustrator 2025"
+        },
+        {
+          "from": "%APPDATA%\\Adobe\\Adobe Illustrator 28 Settings",
+          "to": null,
+          "what": "Settings, brushes and swatches of Illustrator 2024"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "Settings, brushes and swatches are saved for the Windows version only.",
+      "dataSource": null
     },
     {
       "id": "premiere",
@@ -717,7 +1468,22 @@
       "note": "Projects do not move. Finish or export them first.",
       "tested": false,
       "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/kdenlive"
+      "source": "https://tracker.debian.org/pkg/kdenlive",
+      "data": [
+        {
+          "from": "%USERPROFILE%\\Documents\\Adobe\\Premiere Pro",
+          "to": null,
+          "what": "Projects in the usual folder, layouts and shortcuts"
+        },
+        {
+          "from": "%APPDATA%\\Adobe\\Premiere Pro",
+          "to": null,
+          "what": "Settings"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "Projects and settings are saved, but only Premiere opens them.",
+      "dataSource": null
     },
     {
       "id": "acrobat",
@@ -728,7 +1494,17 @@
       "note": "It reads PDF files. Editing pages needs another program.",
       "tested": false,
       "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/okular"
+      "source": "https://tracker.debian.org/pkg/okular",
+      "data": [
+        {
+          "from": "%APPDATA%\\Adobe\\Acrobat",
+          "to": null,
+          "what": "Settings, stamps and digital IDs"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "Settings, stamps and digital ID files are saved for the Windows version. PDF files open as they are.",
+      "dataSource": null
     },
     {
       "id": "paintdotnet",
@@ -739,7 +1515,17 @@
       "note": "The vendor calls its own Wine package experimental.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://www.pinta-project.com/releases/"
+      "source": "https://www.pinta-project.com/releases/",
+      "data": [
+        {
+          "from": "%USERPROFILE%\\Documents\\paint.net App Files",
+          "to": null,
+          "what": "Palettes, effects and file types"
+        }
+      ],
+      "signIn": "unknown",
+      "dataNote": "Palettes and plugins are saved for the Windows version only.",
+      "dataSource": null
     },
     {
       "id": "visual-studio",
@@ -750,7 +1536,32 @@
       "note": "Projects that need Windows still need Windows to build.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://code.visualstudio.com/docs/setup/linux"
+      "source": "https://code.visualstudio.com/docs/setup/linux",
+      "data": [
+        {
+          "from": "%USERPROFILE%\\source\\repos",
+          "to": null,
+          "what": "Projects"
+        },
+        {
+          "from": "%USERPROFILE%\\Documents\\Visual Studio 2026",
+          "to": null,
+          "what": "Snippets and templates of version 2026"
+        },
+        {
+          "from": "%USERPROFILE%\\Documents\\Visual Studio 2022",
+          "to": null,
+          "what": "Snippets and templates of version 2022"
+        },
+        {
+          "from": "%LOCALAPPDATA%\\Microsoft\\VisualStudio",
+          "to": null,
+          "what": "Settings and extensions"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "The source code opens in any editor. Settings and extensions are for the Windows version only.",
+      "dataSource": null
     },
     {
       "id": "sharex",
@@ -761,7 +1572,17 @@
       "note": "Screenshots with drawing tools.",
       "tested": false,
       "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/flameshot"
+      "source": "https://tracker.debian.org/pkg/flameshot",
+      "data": [
+        {
+          "from": "%USERPROFILE%\\Documents\\ShareX",
+          "to": null,
+          "what": "Screenshots, history and settings"
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "Screenshots are normal pictures and are saved. Settings and upload accounts are for the Windows version only.",
+      "dataSource": "https://getsharex.com/docs/command-line-arguments"
     },
     {
       "id": "idm",
@@ -772,7 +1593,17 @@
       "note": "The browser buttons of the Windows program may not work through Wine.",
       "tested": false,
       "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/uget"
+      "source": "https://tracker.debian.org/pkg/uget",
+      "data": [
+        {
+          "from": "%APPDATA%\\IDM",
+          "to": null,
+          "what": "Download list and unfinished downloads"
+        }
+      ],
+      "signIn": "unknown",
+      "dataNote": "The list is saved for the Windows version only, and most settings are in the registry. Finish the downloads first.",
+      "dataSource": null
     },
     {
       "id": "7zip",
@@ -794,7 +1625,17 @@
       "note": "VLC brings its own codecs.",
       "tested": false,
       "evidence": "debian",
-      "source": "https://tracker.debian.org/pkg/vlc"
+      "source": "https://tracker.debian.org/pkg/vlc",
+      "data": [
+        {
+          "from": "%APPDATA%\\PotPlayerMini64",
+          "to": null,
+          "what": "PotPlayer playlists and settings"
+        }
+      ],
+      "signIn": "unknown",
+      "dataNote": "Only PotPlayer playlists and settings are saved, and VLC does not read them.",
+      "dataSource": null
     },
     {
       "id": "after-effects",

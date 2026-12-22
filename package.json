@@ -1,0 +1,28 @@
+{
+  "name": "universal-os",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A light, secure desktop operating system for old and new computers.",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mostafa-abd/UOs.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node scripts/serve.mjs",
+    "build": "node scripts/build.mjs",
+    "format": "prettier --write .",
+    "lint": "prettier --check . && eslint .",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3"
+  }
+}

@@ -1,0 +1,124 @@
+import { drawFolds } from './folds.js';
+
+const paint = (context, colors, x0, y0, x1, y1) => {
+  const gradient = context.createLinearGradient(x0, y0, x1, y1);
+  colors.forEach((color, i) => gradient.addColorStop(i / (colors.length - 1), color));
+  context.fillStyle = gradient;
+};
+
+/** Layered waves, each one lit along its crest. */
+function drawWaves(canvas, width, height, { sky, layers }) {
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  paint(context, sky, 0, 0, width * 0.4, height);
+  context.fillRect(0, 0, width, height);
+  layers.forEach((colors, i) => {
+    const base = height * (0.28 + i * 0.15);
+    context.beginPath();
+    context.moveTo(0, height);
+    for (let x = 0; x <= width; x += 4) {
+      const u = x / width;
+      context.lineTo(
+        x,
+        base + Math.sin(u * 4.2 + i * 1.5) * height * 0.09 + Math.sin(u * 8 - i) * height * 0.02,
+      );
+    }
+    context.lineTo(width, height);
+    paint(context, colors, 0, base - height * 0.1, width * 0.3, height);
+    context.shadowColor = '#0006';
+    context.shadowBlur = width * 0.02;
+    context.fill();
+  });
+}
+
+const waves = (light, dark) => (canvas, w, h, isDark) =>
+  drawWaves(canvas, w, h, isDark ? dark : light);
+
+export const wallpapers = {
+  dunes: { name: 'Dunes', draw: drawFolds },
+  tide: {
+    name: 'Tide',
+    draw: waves(
+      {
+        sky: ['#8fd0f5', '#2f7fd8'],
+        layers: [
+          ['#7cc4f2', '#2a6fd0'],
+          ['#4c9fe8', '#1a4fae'],
+          ['#bfe6fb', '#3a86dc'],
+          ['#2c6fce', '#0d2f7a'],
+        ],
+      },
+      {
+        sky: ['#0d2148', '#050b1c'],
+        layers: [
+          ['#17386f', '#0a1a3a'],
+          ['#1f4d93', '#0a1a3a'],
+          ['#2a5fa8', '#0c2048'],
+          ['#12305f', '#050d20'],
+        ],
+      },
+    ),
+  },
+  bloom: {
+    name: 'Bloom',
+    draw: waves(
+      {
+        sky: ['#ffd9a8', '#f58fa8'],
+        layers: [
+          ['#ffb08a', '#e85d7f'],
+          ['#f98aa8', '#a24fc0'],
+          ['#d9a0f0', '#6b4fd0'],
+          ['#7f6be8', '#2b2f8f'],
+        ],
+      },
+      {
+        sky: ['#3a1a35', '#120a1e'],
+        layers: [
+          ['#6b2a45', '#2a1030'],
+          ['#6a2f6e', '#241040'],
+          ['#4a3590', '#1a1245'],
+          ['#2c2a6e', '#0c0c28'],
+        ],
+      },
+    ),
+  },
+  meadow: {
+    name: 'Meadow',
+    draw: waves(
+      {
+        sky: ['#bfe6ff', '#6fb8f0'],
+        layers: [
+          ['#a8d8c8', '#4f9f90'],
+          ['#8fd080', '#3f9450'],
+          ['#b8e070', '#4fa040'],
+          ['#5fb050', '#1f6a35'],
+        ],
+      },
+      {
+        sky: ['#10243a', '#081220'],
+        layers: [
+          ['#1c4a4a', '#0a2228'],
+          ['#1f5238', '#0a2418'],
+          ['#2f6a30', '#0c2a14'],
+          ['#143f22', '#06180c'],
+        ],
+      },
+    ),
+  },
+};
+
+export const getWallpaper = (id) => wallpapers[id] ?? wallpapers.dunes;
+
+const thumbnails = new Map();
+
+/** Small previews are drawn once and reused as data URLs. */
+export function thumbnail(id, dark = false) {
+  const key = `${id}-${dark}`;
+  if (!thumbnails.has(key)) {
+    const canvas = document.createElement('canvas');
+    getWallpaper(id).draw(canvas, 320, 200, dark);
+    thumbnails.set(key, canvas.toDataURL('image/jpeg', 0.86));
+  }
+  return thumbnails.get(key);
+}

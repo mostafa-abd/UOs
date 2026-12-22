@@ -1,0 +1,68 @@
+# Universal OS
+
+A light, secure desktop operating system for old and new computers, with one Store for apps from Linux, Windows, Android and the web.
+
+![The Universal OS desktop in light appearance](docs/images/desktop-light.jpg)
+![Weather, Calculator and Control Center in dark appearance](docs/images/desktop-dark.jpg)
+
+> **Status: early prototype.** What works today is an interactive prototype of the desktop, written for the browser. There is no bootable image yet. See the [roadmap](docs/roadmap.md).
+
+## Goals
+
+- **Light.** The target is a computer with 2 GB of memory and no graphics card.
+- **Familiar.** A clean glass desktop with a dock, a menu bar, widgets and smooth motion.
+- **One Store.** Linux, Windows and Android apps install the same way and open in normal windows.
+- **Honest.** The Store says how an app will run on your computer before you install it.
+- **Secure by default.** Confined apps, a private space for each Windows app, and updates that can roll back.
+
+## Try the prototype
+
+You need [Node.js](https://nodejs.org) 20 or newer.
+
+```sh
+git clone https://github.com/mostafa-abd/UOs.git
+cd UOs
+npm ci
+npm run dev
+```
+
+Open <http://localhost:8765>. To get one HTML file that works offline, run `npm run build` and open `dist/universal-os.html`.
+
+### Keyboard shortcuts
+
+| Keys                            | Action                   |
+| ------------------------------- | ------------------------ |
+| `Ctrl` `K` or `Ctrl` `Space`    | Search                   |
+| `F3` or `Ctrl` `↑`              | Mission Control          |
+| `Alt` `` ` `` or `Ctrl` `` ` `` | Switch between open apps |
+| `Esc`                           | Close the open panel     |
+
+Drag a window to a screen edge to tile it, or rest the pointer on its green button.
+
+### What is simulated
+
+App installs, Wi-Fi, battery, weather, mail, messages, music and the web browser are demos with sample data. Nothing is downloaded and nothing leaves the page. Settings, notes and reminders are saved in your browser only.
+
+## Project layout
+
+| Path              | Contents                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------ |
+| `shell/src/core`  | DOM helpers, actions, preferences, and logic without a DOM                                 |
+| `shell/src/shell` | Windows, dock, menu bar, search, Control Center and overlays                               |
+| `shell/src/apps`  | One file for each built-in app                                                             |
+| `shell/src/art`   | Icons, symbols and wallpapers, all drawn in code                                           |
+| `shell/src/data`  | App catalog, settings list and sample content                                              |
+| `shell/styles`    | Design tokens and styles                                                                   |
+| `scripts`         | Development server and single-file build                                                   |
+| `tests`           | Unit tests                                                                                 |
+| `docs`            | [Architecture](docs/architecture.md), [design](docs/design.md), [roadmap](docs/roadmap.md) |
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) first. Reports from old computers are especially useful. For security problems, follow [SECURITY.md](SECURITY.md).
+
+## License
+
+A license has not been chosen yet. Until a `LICENSE` file is added, the default copyright rules apply.
+
+All icons, symbols and wallpapers here are original work made for this project. Universal OS is an independent project and is not affiliated with Apple, Microsoft, Google or any other company. Product names in the sample Store belong to their owners.

@@ -17,6 +17,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Sidebars of frosted wallpaper instead of a live blur, so computers without a graphics card stay smooth.
 - Window tiling and full screen that grow and shrink in one movement, and genie and scale effects for minimizing, also straight from full screen.
 - Built-in apps: Files, Browser, Messages, Mail, Photos, Calendar, Reminders, Notes, Weather, Music, Calculator, Store, Terminal and System Settings.
+- Tabs in Files, Browser and Terminal that can be dragged, with a view of all tabs.
+- Complete menus with submenus and check marks, for every app.
+- Mac shortcuts on any keyboard, a Keyboard page in System Settings, Hide, Force Quit, and a view of the windows of one app.
+- Sideways scrolling on a touchpad moves between desktops.
+- App icons drawn again with layers, light edges and squarer corners.
 - Light and dark appearance, accent colors, icon styles, and a mode without glass for old computers.
 - Source-available license and terms for contributions.
 - Single-file build, unit tests and continuous integration.

@@ -15,6 +15,16 @@ The desktop follows familiar conventions: a menu bar at the top, a dock at the b
 | Desktop widget      | 165 px square, 24 px corner, 16 px gap |
 | Control Center tile | 63 px high, 13 px gap                  |
 
+## Menus and tabs
+
+Menus are the clearest glass in the system. Rows are 24 px high, a check mark has its own column only in menus that need one, and just a few rows have an icon. A shortcut is written once, on its menu row, and the keyboard looks it up there. So a menu can never show a shortcut that does nothing.
+
+Tabs sit in a sunken track under the toolbar. The light capsule slides to the tab in front, while the page changes at once, because a tab is a place and not a step.
+
+## Icons
+
+Each icon is a rounded square with two or three layers of white glass, a soft shade under every raised part, and light on the top left edge. They follow the same style as other systems, but never their drawings.
+
 ## Glass
 
 Glass is a tint over a blurred background, with a thin bright edge. The **Liquid glass** slider changes the tint. **Reduce glass** replaces every translucent surface with a solid one and removes all blur, which is the right choice without a graphics card. Sidebars use a small blurred copy of the wallpaper instead of a live blur: it looks the same and is never drawn again while something moves.

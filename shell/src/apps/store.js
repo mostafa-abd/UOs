@@ -1,9 +1,12 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
+import { system } from '../core/system.js';
 import { iconFor } from '../data/apps.js';
 import { symbol } from '../art/icons.js';
+import { computerKnown, computerMemory } from '../data/computer.js';
 import {
+  canStart,
   catalog,
   deviceNames,
   findApp,
@@ -13,14 +16,19 @@ import {
   wayOf,
   ways,
 } from '../data/catalog.js';
-import { canSearch, searchStore } from '../data/live-apps.js';
+import { accept, canSearch, realStores, searchStore } from '../data/live-apps.js';
+import { updateApps } from '../data/real-apps.js';
 import { openWindow, renderWindow } from '../shell/windows.js';
-import { needsSetup, progress } from './installer.js';
+import { leaving, needsSetup, progress } from './installer.js';
 import { navGroup, sidebarNav } from './ui.js';
 
 const state = { section: 'discover', query: '' };
 /** Results from the real catalogs, by section: `null` while it searches, an error or a list. */
 const live = { query: '', lists: {} };
+/** Official web apps from our own list, on Universal OS only. */
+let webShelf = [];
+/** What the last update of all apps came to. */
+let updateState = '';
 let timer;
 const sourceIcon = {
   linux: 'linux',
@@ -34,8 +42,17 @@ function button(app) {
   if (progress.has(app.id)) {
     return `<span class="progress-ring" data-progress="${app.id}" style="--done:${progress.get(app.id)}%" role="progressbar" aria-label="Installing"></span>`;
   }
-  if (prefs.installed.includes(app.id))
-    return `<button class="get" ${on('launch', app.id)}>Open</button>`;
+  if (leaving.has(app.id)) return '<button class="get" disabled>Removing…</button>';
+  if (prefs.installed.includes(app.id)) {
+    const open = `<button class="get" ${on(system ? 'app:open' : 'launch', app.id)}>Open</button>`;
+    // Real apps have no window in the shell, so the way out is here.
+    return system && state.section === 'installed'
+      ? `${open}<button class="get" ${on('uninstall:ask', app.id)} aria-label="Remove ${app.name}">Remove</button>`
+      : open;
+  }
+  if (system && !app.unsupported) {
+    return `<button class="get" ${on(canStart(app) ? 'install' : 'install:choose', app.id)} aria-label="Get ${app.name}">Get</button>`;
+  }
   if (rate(app).level !== 'no') {
     const label = needsSetup(app) ? ways[wayOf(app)].setup.button : 'Get';
     return `<button class="get" ${on(app.live ? 'install:choose' : 'install', app.id)} aria-label="${label} ${app.name}">${app.live ? 'Get' : label}</button>`;
@@ -47,6 +64,7 @@ function button(app) {
 /** Apps from the App Store say which version runs here, before their own device is mentioned. */
 function status(app) {
   if (!app.live || app.source !== 'apple') return rate(app);
+  if (system && !canStart({ way: app.best ?? app.way })) return rate(app);
   if (app.best)
     return {
       level: 'ok',
@@ -68,12 +86,14 @@ const devices = () =>
     .map(([id, { setup }]) => {
       const { name, icon, text, button: label, memory = 0 } = setup;
       const ready = prefs.connected.includes(id);
-      const fits = prefs.memory >= memory;
-      const status = ready
-        ? 'Ready'
-        : fits
-          ? 'Not set up'
-          : `Not for this computer · needs ${memory} GB`;
+      const fits = computerMemory() >= memory;
+      const status = system
+        ? 'Not ready in this version'
+        : ready
+          ? 'Ready'
+          : fits
+            ? 'Not set up'
+            : `Not for this computer · needs ${memory} GB`;
       const action = ready
         ? `<button class="get" ${on('setup:remove', id)}>${id === 'windowsSpace' ? 'Remove' : 'Disconnect'}</button>`
         : `<button class="get" ${fits ? on('setup:ask', id) : 'disabled'}>${fits ? label : 'Unavailable'}</button>`;
@@ -96,7 +116,7 @@ function searchLive() {
   timer = setTimeout(() => {
     for (const id of sections) {
       searchStore(storeOf[id].search, query)
-        .catch(() => new Error('no answer'))
+        .catch(({ message }) => new Error(message))
         .then((list) => {
           if (live.query !== query || !(id in live.lists)) return;
           live.lists[id] = list;
@@ -114,7 +134,7 @@ function liveResults() {
         list === null
           ? '<p class="empty">Searching…</p>'
           : list instanceof Error
-            ? '<p class="empty">This store did not answer. Check the network.</p>'
+            ? `<p class="empty">${system ? esc(list.message) : 'This store did not answer. Check the network.'}</p>`
             : list.length
               ? list.map(row).join('')
               : '<p class="empty">Nothing with this name</p>';
@@ -128,18 +148,26 @@ function results() {
   const { section } = state;
   if (!query && section === 'devices') return devices();
   const real = storeOf[section]?.real;
-  const list = catalog.filter((app) =>
+  const shown = new Set(
+    Object.values(live.lists)
+      .flatMap((list) => (Array.isArray(list) ? list : []))
+      .map(({ id }) => id),
+  );
+  const list = [...catalog, ...webShelf].filter((app) =>
     query
       ? `${app.name} ${app.about}`.toLowerCase().includes(query) &&
-        (!isStore(section) || app.source === section)
+        (!isStore(section) || app.source === section) &&
+        // On Universal OS the samples are the real apps, so one row is enough.
+        !(system && shown.has(app.id))
       : section === 'discover'
-        ? !Object.values(storeOf).some((store) => store.real === app.id)
+        ? !app.shelf && !Object.values(storeOf).some((store) => store.real === app.id)
         : section !== 'installed' && app.source === section && app.id !== real,
   );
   if (section === 'installed' && !query) list.push(...prefs.installed.map(findApp).filter(Boolean));
   const found = liveResults();
-  const samples = list.map(row).join('');
-  if (query && found) return `${samples ? `<h3>Samples</h3>${samples}` : ''}${found}`;
+  const samples = list.map((app) => row(system ? findApp(app.id) : app)).join('');
+  if (query && found)
+    return `${samples ? `<h3>${system ? 'Suggestions' : 'Samples'}</h3>${samples}` : ''}${found}`;
   return samples || '<p class="empty">Nothing here yet</p>';
 }
 
@@ -160,9 +188,34 @@ function storeHead() {
   return `${field}${real && !query ? `<div class="store-real">${row(findApp(real))}</div>` : ''}`;
 }
 
+/** Real apps are updated together. Web apps are always new. */
+const updates = () =>
+  system && state.section === 'installed' && prefs.installed.length
+    ? `<p class="store-device"><button class="get" ${updating() ? 'disabled' : on('store:update')}>Update All</button> <span id="store-update">${esc(updateState)}</span></p>`
+    : '';
+const updating = () => updateState.startsWith('Updating');
+
+async function updateAll() {
+  if (updating()) return;
+  const show = (text) => {
+    updateState = text;
+    const place = $('#store-update');
+    if (place) place.textContent = text;
+  };
+  show('Updating… Looking for new versions');
+  renderWindow('store');
+  try {
+    await updateApps((percent) => show(`Updating… ${percent}%`));
+    show('Your apps are up to date.');
+  } catch ({ message }) {
+    show(`The update did not finish: ${message}`);
+  }
+  renderWindow('store');
+}
+
 function hero() {
   if (state.section !== 'discover' || state.query) return '';
-  return `<div class="hero"><div><small>One Store</small><h2>Apps from every system, in one place</h2><p>The Store picks the best way to run each app and rates it for your computer.</p></div><div class="hero-icons">${['vlc', 'npp', 'gimp', 'wa', 'code', 'krita'].map(iconFor).join('')}</div></div>`;
+  return `<div class="hero"><div><small>One Store</small><h2>Apps from every system, in one place</h2><p>${system ? 'Linux apps and web apps install here today. The other stores show what they have until their apps can start here.' : 'The Store picks the best way to run each app and rates it for your computer.'}</p></div><div class="hero-icons">${['vlc', 'npp', 'gimp', 'wa', 'code', 'krita'].map(iconFor).join('')}</div></div>`;
 }
 
 function render() {
@@ -194,14 +247,24 @@ function render() {
           Object.entries(storeOf).map(([id, { name }]) => section(id, name, sourceIcon[id])),
         ),
     )}`,
-    body: `${hero()}${storeHead()}<p class="store-device">Rated for: ${deviceNames[prefs.memory]}, ${prefs.memory} GB. Sample ratings.</p><div class="store-grid" id="store-results">${results()}</div>`,
+    body: `${hero()}${storeHead()}${system ? updates() || '<p class="store-device">Apps have not been tested on Universal OS yet.</p>' : `<p class="store-device">Rated for: ${deviceNames[prefs.memory]}, ${prefs.memory} GB. Sample ratings.</p>`}<div class="store-grid" id="store-results">${results()}</div>`,
   };
 }
 
 export const store = {
   render,
   init() {
+    realStores?.then(({ webCatalog }) => {
+      const known = new Set(catalog.map(({ id }) => id));
+      webShelf = webCatalog
+        .flatMap(accept)
+        .filter(({ id }) => !known.has(id))
+        .map((app) => ({ ...app, shelf: true }));
+      renderWindow('store');
+    });
+    computerKnown.then(() => system && renderWindow('store'));
     registerActions({
+      'store:update': updateAll,
       'store:section': (id) => {
         Object.assign(state, { section: id, query: '' });
         searchLive();

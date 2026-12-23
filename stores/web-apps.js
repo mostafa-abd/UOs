@@ -49,6 +49,7 @@ export const webApps = [
   ['Airbnb', 'airbnb', 'https://www.airbnb.com/'],
   ['Duolingo', 'duolingo', 'https://www.duolingo.com/'],
   ['Canva', 'canva', 'https://www.canva.com/'],
+  ['Photopea', 'photopea', 'https://www.photopea.com/'],
   ['Notion', 'notion', 'https://www.notion.so/'],
   ['Trello', 'atlassian', 'https://trello.com/'],
   ['Grammarly', 'superhuman', 'https://app.grammarly.com/'],
@@ -68,6 +69,9 @@ export const webApps = [
   ['Numbers', 'apple', 'https://www.icloud.com/numbers'],
   ['Keynote', 'apple', 'https://www.icloud.com/keynote'],
 ];
+
+/** The number of a web app in the shell, made from its name. */
+export const webId = (name) => `web-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 
 /** Apps of Apple that exist only for Apple, and a free program from Flathub that does the job. */
 export const similarApps = {

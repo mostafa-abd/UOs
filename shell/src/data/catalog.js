@@ -1,9 +1,10 @@
-import { prefs } from '../core/prefs.js';
+import { system } from '../core/system.js';
+import { computerMemory } from './computer.js';
 import { findLiveApp } from './live-apps.js';
 
 /**
  * Sample Store catalog. Ratings are placeholders until each app has been tested
- * on real hardware. `memory` is the smallest computer, in GB, the app suits.
+ * on real hardware, and Universal OS itself does not show them. `memory` is the smallest computer, in GB, the app suits.
  * `way` says how it runs, when that is not the usual way of its source.
  */
 export const catalog = [
@@ -76,6 +77,7 @@ export const catalog = [
   {
     id: 'wa',
     name: 'WhatsApp Web',
+    page: 'https://web.whatsapp.com/',
     about: 'Chats from the web version',
     source: 'web',
     glyph: 'messages',
@@ -85,6 +87,7 @@ export const catalog = [
   {
     id: 'photopea',
     name: 'Photopea',
+    page: 'https://www.photopea.com/',
     about: 'Photo editing in the browser',
     source: 'web',
     glyph: 'brush',
@@ -340,7 +343,17 @@ export const modes = {
   },
 };
 
-export const findApp = (id) => catalog.find((app) => app.id === id) ?? findLiveApp(id);
+const findSample = (id) => catalog.find((app) => app.id === id);
+
+/** On Universal OS the real app comes first, with its own name and icon. Web apps have none. */
+export function findApp(id) {
+  const sample = findSample(id);
+  if (!system || sample?.source === 'web') return sample ?? findLiveApp(id);
+  return findLiveApp(id) ?? sample;
+}
+
+/** Ways that work on Universal OS today. Elsewhere all of them are shown as they are planned. */
+export const canStart = (app) => !system || ['direct', 'web'].includes(wayOf(app));
 
 /** What to call a version of an app. The two systems of Apple need different devices. */
 export const versionName = (way) =>
@@ -354,9 +367,20 @@ export const versionName = (way) =>
     mac: 'On your Mac',
   })[way];
 
+/** Nothing was tested on Universal OS yet, so nothing gets a better word than that. */
+function rateReal(app, memory) {
+  if (!canStart(app)) {
+    const reason = `${sources[app.source]} apps cannot start in this version`;
+    return { level: 'no', label: 'Not ready yet', reason };
+  }
+  const reason = memory < app.memory ? 'may be slow on this computer' : (app.limits ?? '');
+  return { level: 'limited', label: 'Not tested yet', reason };
+}
+
 /** Tells the user how an app will behave on this computer before they install it. */
-export function rate(app, memory = prefs.memory) {
+export function rate(app, memory = computerMemory()) {
   if (app.unsupported) return { level: 'no', label: 'Not supported', reason: app.unsupported };
+  if (system) return rateReal(app, memory);
   if (memory < app.memory) {
     return { level: 'no', label: 'Not for this computer', reason: `needs ${app.memory} GB` };
   }

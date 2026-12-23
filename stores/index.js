@@ -5,10 +5,14 @@
  * A search sends the words and a country code to the store that is asked, and nothing else.
  * Looking for the Android version of an app asks the site of its maker and Google Play.
  */
-import { similarApps, webApps } from './web-apps.js';
+import { similarApps, webApps, webId } from './web-apps.js';
 
 const LIMIT = 12;
 const TIME = 15_000;
+
+/** Universal OS asks through a program next to the browser, because the page has no network. */
+let request = (...args) => fetch(...args);
+export const setFetch = (other) => (request = other);
 
 /** What a store sends is shown on the screen, so it becomes plain, short text first. */
 const plain = (text, length = 80) => {
@@ -29,7 +33,7 @@ const safeUrl = (url, hosts) => {
 };
 
 async function ask(url, body) {
-  const answer = await fetch(url, {
+  const answer = await request(url, {
     signal: AbortSignal.timeout(TIME),
     ...(body && {
       method: 'POST',
@@ -238,16 +242,17 @@ function webVersion(app) {
   );
   if (!found) return [];
   const [name, , page] = found;
-  const id = `web-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
   const about = 'Official website';
-  return [{ id, store: 'web', way: 'web', name, maker: app.maker, about, price: '', page }];
+  return [
+    { id: webId(name), store: 'web', way: 'web', name, maker: app.maker, about, price: '', page },
+  ];
 }
 
 /* ---------- Android: what the maker says, checked in Google Play ---------- */
 
 /** Reads at most this much of a page, because the other side decides how long it is. */
 async function read(url, { redirect = 'follow', most = 4_000_000 } = {}) {
-  const answer = await fetch(url, { redirect, signal: AbortSignal.timeout(TIME / 2) });
+  const answer = await request(url, { redirect, signal: AbortSignal.timeout(TIME / 2) });
   if (!answer.ok) throw new Error(`${new URL(url).hostname} answered ${answer.status}`);
   const decoder = new TextDecoder();
   let text = '';

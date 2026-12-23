@@ -69,7 +69,20 @@ pub fn list() -> Answer<Value> {
 }
 
 fn flatpak(args: &[&str], seconds: u64) -> Answer<String> {
-    run("flatpak", args, seconds).map_err(|reason| reason.trim_start_matches("error: ").to_owned())
+    run("flatpak", args, seconds).map_err(|reason| plain_reason(&reason))
+}
+
+/// Flatpak explains a missing network in many words, and people only need these.
+fn plain_reason(reason: &str) -> String {
+    let small = reason.to_lowercase();
+    let signs = ["resolve host", "network is unreachable", "couldn't connect", "failed to connect"];
+    if signs.iter().any(|sign| small.contains(sign)) {
+        return "There is no internet connection".into();
+    }
+    if small.contains("no space left") || small.contains("not enough disk space") {
+        return "There is not enough free space".into();
+    }
+    reason.trim().trim_start_matches("error: ").trim_start_matches("Error: ").to_owned()
 }
 
 /// Runs flatpak with a terminal of its own, because only then it tells how far it is.
@@ -103,7 +116,8 @@ fn follow(args: &[&str], mut on_progress: impl FnMut(u32, u32, u32)) -> Answer<(
         return Ok(());
     }
     let plain = without_colors(&text);
-    let reason = plain.lines().rev().find_map(|line| line.trim().strip_prefix("error: ").map(str::to_owned));
+    let is_error = |line: &&str| ["error: ", "Error: "].iter().any(|start| line.trim().starts_with(start));
+    let reason = plain.lines().rev().find(is_error).map(plain_reason);
     Err(reason.unwrap_or_else(|| "Flathub did not finish the work".into()))
 }
 
@@ -268,6 +282,13 @@ mod tests {
         assert_eq!(progress(text), Some((2, 3, 45)));
         assert_eq!(progress("Installing… 7%"), Some((1, 1, 7)));
         assert_eq!(progress("Looking for matches…"), None);
+    }
+
+    #[test]
+    fn reasons_are_short_and_plain() {
+        let offline = "error: Unable to load summary from remote flathub: [6] Could not resolve hostname";
+        assert_eq!(plain_reason(offline), "There is no internet connection");
+        assert_eq!(plain_reason("error: org.a.B/x86_64/stable is already installed"), "org.a.B/x86_64/stable is already installed");
     }
 
     #[test]

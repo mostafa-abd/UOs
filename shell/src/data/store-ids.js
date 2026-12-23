@@ -1,0 +1,27 @@
+/**
+ * The samples of the catalog have short names. This is what they are called in the real stores:
+ * "linux-" and the name at Flathub, or "web-" and the name in stores/web-apps.js.
+ */
+const storeIds = {
+  vlc: 'linux-org.videolan.VLC',
+  office: 'linux-org.libreoffice.LibreOffice',
+  gimp: 'linux-org.gimp.GIMP',
+  code: 'linux-com.visualstudio.code',
+  krita: 'linux-org.kde.krita',
+  kden: 'linux-org.kde.kdenlive',
+  steam: 'linux-com.valvesoftware.Steam',
+  blender: 'linux-org.blender.Blender',
+  wa: 'web-whatsapp',
+  photopea: 'web-photopea',
+};
+const shellIds = Object.fromEntries(Object.entries(storeIds).map(([id, real]) => [real, id]));
+
+export const storeId = (id) => storeIds[id] ?? id;
+
+/** The other way round, so an app has one name in the shell wherever it was found. */
+export const shellId = (id) => shellIds[id] ?? id;
+
+/** The name of a Linux app at Flathub, or null for every other app. */
+export const flathubId = (id) => /^linux-(.+)$/.exec(storeId(id))?.[1] ?? null;
+
+export const isWebApp = (id) => storeId(id).startsWith('web-');

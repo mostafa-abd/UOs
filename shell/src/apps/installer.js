@@ -1,22 +1,80 @@
 import { symbol } from '../art/icons.js';
 import { registerActions } from '../core/actions.js';
-import { on } from '../core/dom.js';
+import { esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
+import { system } from '../core/system.js';
 import { iconFor } from '../data/apps.js';
-import { findApp, rate, sources, versionName, wayOf, ways } from '../data/catalog.js';
+import { canStart, findApp, rate, sources, versionName, wayOf, ways } from '../data/catalog.js';
 import { canSearch, keepLiveApp, otherVersions } from '../data/live-apps.js';
+import { isWebApp } from '../data/store-ids.js';
+import { installApp, openApp, removeApp } from '../data/real-apps.js';
 import { showActivity } from '../shell/menu-bar.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 import { closeWindow, renderWindow } from '../shell/windows.js';
 
-/** Installs are simulated: nothing is downloaded and nothing is run. */
+/** How far each installation is, in percent. */
 export const progress = new Map();
+/** Apps that are being removed at the moment. */
+export const leaving = new Set();
 
 export const needsSetup = (app) => ways[wayOf(app)].setup && !prefs.connected.includes(wayOf(app));
 
+function showProgress(id, value) {
+  progress.set(id, value);
+  showActivity(id, value);
+  const ring = document.querySelector(`[data-progress="${CSS.escape(id)}"]`);
+  if (ring) ring.style.setProperty('--done', `${value}%`);
+}
+
+/** Takes an app out of the list, and the menu bar goes on with another one, if there is one. */
+function endProgress(id) {
+  progress.delete(id);
+  const [next] = progress;
+  if (next) showActivity(...next);
+  else showActivity(null);
+}
+
+/** Says why something did not work. The reason can come from outside, so it is only text. */
+const fail = (id, title, reason) =>
+  dialog(
+    id,
+    title,
+    `${esc(reason)}.`.replace(/([.!?])\.$/, '$1'),
+    `<button class="primary" ${on('layer:close')}>OK</button>`,
+  );
+
+/** On Universal OS the app is really downloaded and installed. */
+async function installReally(id) {
+  const app = findApp(id);
+  if (progress.has(id) || prefs.installed.includes(id)) return;
+  if (!canStart(app)) return chooseVersion(id);
+  showProgress(id, 0);
+  renderWindow('store');
+  try {
+    await installApp(id, (value) => showProgress(id, value));
+    notify(id, findApp(id).name, 'Installed. Find it in the dock and in Apps.');
+  } catch ({ message }) {
+    fail(id, `${app.name} was not installed`, message);
+  } finally {
+    endProgress(id);
+    renderWindow('store');
+  }
+}
+
+/** Opens an installed app in its own window, and says so when that does not work. */
+export async function startApp(id) {
+  try {
+    await openApp(id);
+  } catch ({ message }) {
+    fail(id, `${findApp(id)?.name ?? 'This app'} did not open`, message);
+  }
+}
+
+/** Elsewhere installs are simulated: nothing is downloaded and nothing is run. */
 function install(id) {
   closeLayer();
+  if (system) return installReally(id);
   const app = findApp(id);
   if (needsSetup(app)) return askSetup(wayOf(app), id);
   keepLiveApp(id);
@@ -25,21 +83,33 @@ function install(id) {
   renderWindow('store');
   const timer = setInterval(() => {
     const value = progress.get(id) + 4;
-    progress.set(id, value);
-    showActivity(id, value);
-    const ring = document.querySelector(`[data-progress="${id}"]`);
-    if (ring) ring.style.setProperty('--done', `${value}%`);
+    showProgress(id, value);
     if (value < 100) return;
     clearInterval(timer);
-    progress.delete(id);
-    if (!progress.size) showActivity(null);
+    endProgress(id);
     setPref('installed', [...prefs.installed, id]);
     notify(id, app.name, 'Installed. Find it in the dock and in Apps.');
   }, 70);
 }
 
+async function removeReally(id) {
+  if (leaving.has(id)) return;
+  const app = findApp(id);
+  leaving.add(id);
+  renderWindow('store');
+  try {
+    await removeApp(id);
+  } catch ({ message }) {
+    fail(id, `${app.name} was not removed`, message);
+  } finally {
+    leaving.delete(id);
+    renderWindow('store');
+  }
+}
+
 function remove(id) {
   closeLayer();
+  if (system) return removeReally(id);
   closeWindow(id);
   setPref(
     'installed',
@@ -59,7 +129,7 @@ const dialog = (id, title, text, buttons) =>
 async function chooseVersion(id) {
   const app = findApp(id);
   const fromApple = app.source === 'apple';
-  if (!canSearch() || wayOf(app) === 'direct') return install(id);
+  if (!canSearch() || wayOf(app) === 'direct' || (system && canStart(app))) return install(id);
   dialog(
     id,
     app.name,
@@ -67,17 +137,20 @@ async function chooseVersion(id) {
     `<button ${on('layer:close')}>Cancel</button>`,
   );
   const looking = document.querySelector('.dialog');
-  const others = await otherVersions(id).catch(() => []);
+  let problem = '';
+  const others = await otherVersions(id).catch(({ message }) => ((problem = message), []));
   // The dialog was closed, or another one took its place.
   if (!looking?.isConnected) return;
-  if (!others.length && !fromApple) return install(id);
+  if (!others.length && !fromApple && !system) return install(id);
+  const similar = system && app.alternative ? findApp(app.alternative) : null;
+  if (similar && !others.some(canStart)) others.push({ ...similar, similar: true });
 
   const best = others.find((version) => rate(version).level !== 'no');
   const choice = (version) => {
     const { level, reason } = rate(version);
     const way = wayOf(version);
     // An app on another device needs a full sentence, or people expect it to be installed here.
-    const note = ['iphone', 'mac'].includes(way) ? ways[way].about : reason;
+    const note = !system && ['iphone', 'mac'].includes(way) ? ways[way].about : reason;
     const notes = [note, version === best && !version.similar ? 'best for this computer' : ''];
     const name = version.similar ? `${version.name}, a similar app` : versionName(way);
     return `<button class="version" ${level === 'no' ? 'disabled' : on('install', version.id)}><b>${name}</b><small>${notes.filter(Boolean).join(' · ')}</small></button>`;
@@ -87,9 +160,14 @@ async function chooseVersion(id) {
     wayOf(app) === 'iphone' && !others.some((version) => version.source === 'android')
       ? `<button class="version" ${play.level === 'no' ? 'disabled' : on('store:open', 'android')}><b>Look in Google Play</b><small>${play.level === 'no' ? play.reason : 'most iPhone apps are there too'}</small></button>`
       : '';
-  const text = best
+  const found = best
     ? 'Versions of this app:'
-    : 'No version was found that runs on this computer alone.';
+    : problem
+      ? `${esc(problem)}, so other versions could not be looked up.`
+      : 'No version was found that runs on this computer alone.';
+  const text = system
+    ? `${sources[app.source]} apps cannot start in this version of Universal OS yet. ${best ? 'This runs here today:' : found}`
+    : found;
   closeLayer();
   openLayer(
     `<div class="dialog versions glass thick" role="dialog" aria-label="${app.name}">${iconFor(id)}<h2>${app.name}</h2><p>${text}</p>${others.map(choice).join('')}${inPlay}${choice(app)}<div><button ${on('layer:close')}>Cancel</button></div></div>`,
@@ -99,7 +177,13 @@ async function chooseVersion(id) {
 
 /** Connecting is simulated too: the prototype talks to no other device. */
 function askSetup(way, app = '') {
-  const { icon, title, text, button } = ways[way].setup;
+  const { icon, name, title, text, button } = ways[way].setup;
+  if (system) {
+    return openLayer(
+      `<div class="dialog glass thick" role="alertdialog" aria-label="${name}"><span class="way-icon">${symbol(icon)}</span><h2>${name}</h2><p>This does not work in this version of Universal OS yet. ${way === 'windowsSpace' ? 'No Windows program can start here today.' : 'No other device can be connected today.'}</p><div><button class="primary" ${on('layer:close')}>OK</button></div></div>`,
+      { dim: true },
+    );
+  }
   openLayer(
     `<div class="dialog glass thick" role="alertdialog" aria-label="${title}"><span class="way-icon">${symbol(icon)}</span><h2>${title}</h2><p>${text}</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('setup', `${way} ${app}`)}>${button}</button></div></div>`,
     { dim: true },
@@ -109,6 +193,7 @@ function askSetup(way, app = '') {
 /** Connects a way, and then installs the app that asked for it, if there was one. */
 function setUp(value) {
   const [way, app] = value.split(' ');
+  if (system) return askSetup(way);
   closeLayer();
   setPref('connected', [...new Set([...prefs.connected, way])]);
   notify('store', ways[way].setup.name, 'Ready to use.');
@@ -128,6 +213,7 @@ function disconnect(way) {
 const refresh = () => ['store', ...prefs.installed].forEach((id) => renderWindow(id));
 
 function openInstaller(id) {
+  if (system) return windowsNotReady();
   const app = findApp(id);
   const { level, reason } = rate(app);
   if (prefs.installed.includes(id)) {
@@ -157,6 +243,13 @@ function openInstaller(id) {
   );
 }
 
+/** For .exe and .msi files. They can be kept here, but not opened yet. */
+const windowsNotReady = () =>
+  openLayer(
+    `<div class="dialog glass thick" role="alertdialog" aria-label="Windows programs"><span class="way-icon">${symbol('windowsApp')}</span><h2>Windows programs cannot start yet</h2><p>This version of Universal OS opens Linux apps and web apps. The Store shows whether this program has one of these versions.</p><div><button ${on('layer:close')}>OK</button><button class="primary" ${on('store:open', 'windows')}>Open Store</button></div></div>`,
+    { dim: true },
+  );
+
 const article = (app) => (app.source === 'apple' || app.source === 'android' ? 'an' : 'a');
 
 /** Apps of a connected device never touch the files of this computer. */
@@ -166,13 +259,16 @@ const confirmRemove = (id) =>
   dialog(
     id,
     `Remove ${findApp(id).name}?`,
-    'The app and its private space will be deleted.',
+    system && isWebApp(id)
+      ? 'What you saved on its website stays there.'
+      : `The app and ${system ? 'all its data' : 'its private space'} will be deleted.`,
     `<button ${on('layer:close')}>Cancel</button><button class="primary" ${on('uninstall', id)}>Remove</button>`,
   );
 
 export const initInstaller = () =>
   registerActions({
     install,
+    'app:open': startApp,
     'install:choose': chooseVersion,
     setup: setUp,
     'setup:ask': (way) => askSetup(way),

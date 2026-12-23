@@ -1,14 +1,28 @@
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { defaults, prefs, setPref } from '../core/prefs.js';
-import { appIcon, avatar, folderColors, symbol } from '../art/icons.js';
+import { system } from '../core/system.js';
+import { avatar, folderColors, symbol } from '../art/icons.js';
 import { thumbnail, wallpapers } from '../art/wallpapers.js';
 import { deviceNames, memoryOptions, modes, rate, findApp } from '../data/catalog.js';
 import { iconFor } from '../data/apps.js';
 import { settingsPanes } from '../data/settings-panes.js';
 import { accents } from '../shell/appearance.js';
 import { cornerActions, corners } from '../shell/hot-corners.js';
-import { openWindow, renderWindow } from '../shell/windows.js';
+import { openWindow, renderWindow, windows } from '../shell/windows.js';
+import { initDevice } from '../shell/device.js';
+import { devicePanes, initDevicePanes, layoutRows, openDevicePane } from './device-panes.js';
+import {
+  group,
+  heading,
+  intro,
+  paneIcon,
+  row,
+  select,
+  slider,
+  toggle,
+  value,
+} from './settings-rows.js';
 import { toolGroup } from './ui.js';
 
 /** What "Original look" puts back. */
@@ -26,36 +40,7 @@ const LOOK = [
 ];
 const state = { pane: 'appearance', back: [], forward: [], query: '' };
 
-/* ---------- Rows ---------- */
-
-const row = (name, control, detail = '') =>
-  `<div class="setting"><span>${name}${detail ? `<small>${detail}</small>` : ''}</span>${control}</div>`;
-const group = (...rows) => `<div class="group">${rows.join('')}</div>`;
-const heading = (text) => `<h3>${text}</h3>`;
-const toggle = (key, name, detail) =>
-  row(
-    name,
-    `<button class="switch" role="switch" aria-checked="${prefs[key]}" aria-label="${name}" ${on('pref:toggle', key)}><i></i></button>`,
-    detail,
-  );
-const slider = (key, name, from, to, min = 0, max = 100, className = '') =>
-  row(
-    name,
-    `<div class="slider-setting"><input type="range" class="${className}" min="${min}" max="${max}" data-pref="${key}" value="${prefs[key]}" style="--value:${((prefs[key] - min) / (max - min)) * 100}%" aria-label="${name}"><div><small>${from}</small><small>${to}</small></div></div>`,
-  );
-const select = (key, name, options, detail) =>
-  row(
-    name,
-    `<label class="select"><select data-pref="${key}" aria-label="${name}">${options.map(([id, label]) => `<option value="${id}" ${String(prefs[key]) === String(id) ? 'selected' : ''}>${label}</option>`).join('')}</select>${symbol('select', 2.2)}</label>`,
-    detail,
-  );
-const value = (name, text) => row(name, `<span class="value">${text}</span>`);
-const intro = (id, text) => {
-  const pane = settingsPanes.find((p) => p.id === id);
-  return `<div class="group intro">${paneIcon(pane)}<h2>${pane.name}</h2><p>${text}</p></div>`;
-};
-const paneIcon = (pane) =>
-  appIcon(pane.glyph, [`color-mix(in srgb, ${pane.color}, white 18%)`, pane.color], true);
+/* ---------- Pictures and colors ---------- */
 
 /** Cards with a picture, used for themes and icon styles. */
 const pictureChoice = (key, options) =>
@@ -146,6 +131,7 @@ const shortcutGroups = [
 
 /* ---------- Panes ---------- */
 
+/** What a browser and the test app show. On the system, `devicePanes` take over their names. */
 const panes = {
   wifi: () =>
     intro('wifi', 'Choose a network and control how this computer joins it. Sample networks.') +
@@ -200,6 +186,7 @@ const panes = {
       ['light', 'Light', themeArt('light')],
       ['dark', 'Dark', themeArt('dark')],
     ]) +
+    (system ? '<p class="setting-note">Auto is dark from 7 PM to 6 AM.</p>' : '') +
     group(
       slider('glass', 'Liquid glass', 'Clear', 'Tinted'),
       slider('sidebarGlass', 'Sidebar transparency', 'Solid', 'Clear'),
@@ -310,7 +297,7 @@ const panes = {
       value('⌘ Command', 'Alt or the Windows key'),
       value('⌥ Option', 'Alt and the Windows key together, with ⌘'),
       value('⌃ Control', 'Ctrl'),
-      ...(globalThis.host
+      ...(globalThis.host && !system
         ? [
             toggle(
               'captureKeys',
@@ -320,6 +307,7 @@ const panes = {
           ]
         : []),
     ) +
+    (system ? layoutRows() : '') +
     shortcutGroups
       .map(
         ([name, rows]) =>
@@ -347,6 +335,8 @@ const panes = {
     ) +
     group(value('Disk encryption', 'Offered during setup'), value('App confinement', 'AppArmor')),
 };
+
+if (system) Object.assign(panes, devicePanes);
 
 /* ---------- Window ---------- */
 
@@ -376,7 +366,7 @@ const render = () => ({
       disabled: !state.forward.length,
     },
   ]),
-  sidebar: `<label class="search-field">${symbol('search', 2)}<input id="settings-search" placeholder="Search" aria-label="Search settings" value="${esc(state.query)}"></label><nav data-scroll="sidebar" id="settings-nav"><button class="account" ${on('window:open', 'about')}>${avatar('DU', 140)}<span><b>Demo User</b><small>Local account</small></span></button><div>${sidebarItems()}</div></nav>`,
+  sidebar: `<label class="search-field">${symbol('search', 2)}<input id="settings-search" placeholder="Search" aria-label="Search settings" value="${esc(state.query)}"></label><nav data-scroll="sidebar" id="settings-nav"><button class="account" ${on('window:open', 'about')}>${system ? `${avatar('U', 140)}<span><b>This computer</b><small>No password in this version</small></span>` : `${avatar('DU', 140)}<span><b>Demo User</b><small>Local account</small></span>`}</button><div>${sidebarItems()}</div></nav>`,
   body: panes[state.pane](),
 });
 
@@ -389,6 +379,7 @@ function show(id) {
   openWindow('settings');
   renderWindow('settings');
   $('[data-window="settings"] .body').scrollTop = 0;
+  if (system) openDevicePane(id);
 }
 
 function step(from, to) {
@@ -396,11 +387,14 @@ function step(from, to) {
   to.push(state.pane);
   state.pane = from.pop();
   renderWindow('settings');
+  if (system) openDevicePane(state.pane);
 }
 
 export const settings = {
   render,
   init() {
+    initDevice();
+    if (system) initDevicePanes(() => (windows.has('settings') ? state.pane : null));
     registerActions({
       'settings:open': (id) => {
         $('#layer').hidden = true;

@@ -1,7 +1,10 @@
 import { registerActions } from '../core/actions.js';
 import { $, on } from '../core/dom.js';
 import { reducedMotion } from '../core/prefs.js';
+import { call, system } from '../core/system.js';
+import { knownFacts } from './device.js';
 import { closeOverview } from './mission-control.js';
+import { notify } from './notifications.js';
 import { closeLayer, closePopovers, openLayer } from './overlays.js';
 
 /** The app around the shell, when there is one. See desktop/preload.cjs. */
@@ -60,12 +63,32 @@ async function goDark() {
   await fade(screen, 0, 1, 500);
 }
 
+async function comeBack() {
+  const screen = $('#power');
+  await fade(screen, 1, 0, 300);
+  screen.hidden = true;
+}
+
+/** Asks the computer itself. When it refuses, the desktop comes back and says why. */
+async function ask(what, title) {
+  await goDark();
+  try {
+    await call(`power.${what}`);
+    return true;
+  } catch (error) {
+    await comeBack();
+    notify('settings', title, error.message);
+    return false;
+  }
+}
+
 function restart() {
   sessionStorage.setItem(START, 'yes');
   location.reload();
 }
 
 async function shutDown() {
+  if (system) return ask('off', 'The computer was not shut down');
   await goDark();
   if (host) return host.powerOff();
   // A web page cannot close itself, so it waits for a press like a computer that is off.
@@ -74,8 +97,16 @@ async function shutDown() {
   $('#power button').focus();
 }
 
+/** The screen stays black until the computer is awake again, then shows the lock screen. */
+async function realSleep() {
+  if (!(await ask('sleep', 'This computer cannot sleep'))) return;
+  runLock();
+  comeBack();
+}
+
 /** The screen goes black until a key or the pointer wakes it at the lock screen. */
 async function sleep() {
+  if (system) return realSleep();
   await goDark();
   runLock();
   const wake = async () => {
@@ -90,28 +121,41 @@ async function sleep() {
   for (const type of ['keydown', 'pointerdown', 'pointermove']) addEventListener(type, wake, true);
 }
 
-const ask = (title, text, label, action) =>
+const question = (title, text, label, action) =>
   openLayer(
     `<div class="dialog glass thick" role="alertdialog" aria-label="${title}"><h2>${title}</h2><p>${text}</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on(action)}>${label}</button></div></div>`,
     { dim: true },
   );
 
+function closing() {
+  if (!system) return 'All windows will close.';
+  const text = 'All apps will close. Save your work first.';
+  return knownFacts()?.live
+    ? `${text} This live system also forgets all files, apps and settings.`
+    : text;
+}
+
 export function initPower(lock) {
   runLock = lock;
   registerActions({
     'power:ask-restart': () =>
-      ask('Restart Universal OS?', 'All windows will close.', 'Restart', 'power:restart'),
+      question('Restart Universal OS?', closing(), 'Restart', 'power:restart'),
     'power:ask-off': () =>
-      ask(
+      question(
         'Shut down Universal OS?',
-        'Only this prototype closes. Your computer stays on.',
+        system ? closing() : 'Only this prototype closes. Your computer stays on.',
         'Shut Down',
         'power:off',
       ),
     'power:sleep': sleep,
-    'power:restart': async () => (await goDark(), restart()),
+    'power:restart': async () => {
+      if (system) return ask('restart', 'The computer was not restarted');
+      await goDark();
+      restart();
+    },
     'power:off': shutDown,
     'power:start': restart,
   });
-  if (host || sessionStorage.getItem(START)) startUp();
+  // The system has shown its start before this page, and there is no password to ask for.
+  if (!system && (host || sessionStorage.getItem(START))) startUp();
 }

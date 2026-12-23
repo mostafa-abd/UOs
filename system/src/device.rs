@@ -210,8 +210,26 @@ pub fn set_wifi(on: bool) -> Answer<Value> {
 
 /* ---------- Bluetooth ---------- */
 
+/// "Failed to pair: org.bluez.Error.AuthenticationFailed"
+fn bluetooth_reason(reason: &str) -> String {
+    let texts = [
+        ("AuthenticationFailed", "The device did not accept the connection. It may ask for a code, which is not supported yet"),
+        ("AuthenticationRejected", "The device refused the connection"),
+        ("AuthenticationCanceled", "The device stopped the connection"),
+        ("AuthenticationTimeout", "The device did not answer in time"),
+        ("ConnectionAttemptFailed", "The device cannot be reached. Is it on and in pairing mode?"),
+        ("page-timeout", "The device cannot be reached. Is it on and near?"),
+        ("profile-unavailable", "This kind of device is not supported"),
+        ("NotReady", "Bluetooth is off"),
+        ("not available", "The device is no longer near"),
+        ("took too long", "The device did not answer in time"),
+    ];
+    let known = texts.iter().find(|(part, _)| reason.contains(part));
+    known.map_or_else(|| reason.to_owned(), |(_, text)| (*text).to_owned())
+}
+
 fn bluetoothctl(args: &[&str], seconds: u64) -> Answer<String> {
-    run("bluetoothctl", args, seconds)
+    run("bluetoothctl", args, seconds).map_err(|reason| bluetooth_reason(&reason))
 }
 
 fn has_line(text: &str, line: &str) -> bool {
@@ -261,8 +279,15 @@ pub fn use_device(address: &str, what: &str) -> Answer<Value> {
     let address = good_address(address)?;
     match what {
         "connect" => {
-            if !has_line(&bluetoothctl(&["info", address], 5).unwrap_or_default(), "Paired: yes") {
-                bluetoothctl(&["pair", address], 40)?;
+            let mut about = bluetoothctl(&["info", address], 5).unwrap_or_default();
+            if !about.contains("Paired:") {
+                // A device that was found a while ago is forgotten, so it is looked for again.
+                list_devices(true)?;
+                about = bluetoothctl(&["info", address], 5)?;
+            }
+            if !has_line(&about, "Paired: yes") {
+                // Nobody can type a code here, so only devices that need none are paired.
+                bluetoothctl(&["--agent", "NoInputNoOutput", "pair", address], 40)?;
                 bluetoothctl(&["trust", address], 5)?;
             }
             bluetoothctl(&["connect", address], 30)?;
@@ -313,6 +338,8 @@ mod tests {
         assert_eq!(fields(r"*:72:WPA2:Home\: 5G"), ["*", "72", "WPA2", "Home: 5G"]);
         assert!(good_address("AA:BB:CC:00:11:22").is_ok());
         assert!(good_address("--help").is_err());
+        assert_eq!(bluetooth_reason("Failed to pair: org.bluez.Error.NotReady"), "Bluetooth is off");
+        assert_eq!(bluetooth_reason("Something else"), "Something else");
     }
 
     #[test]

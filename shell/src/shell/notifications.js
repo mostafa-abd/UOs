@@ -1,6 +1,7 @@
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
+import { system } from '../core/system.js';
 import { iconFor } from '../data/apps.js';
 import { symbol } from '../art/icons.js';
 import { togglePopover } from './overlays.js';
@@ -11,7 +12,9 @@ const history = [
     id: 1,
     app: 'settings',
     title: 'Welcome',
-    text: 'This is an early prototype of the Universal OS shell.',
+    text: system
+      ? 'This is an early test version. What does not work yet says so.'
+      : 'This is an early prototype of the Universal OS shell.',
   },
 ];
 let nextId = 2;

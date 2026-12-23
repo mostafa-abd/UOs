@@ -1,4 +1,5 @@
 import { onPrefChange, prefs } from '../core/prefs.js';
+import { system } from '../core/system.js';
 
 let locked = false;
 
@@ -19,7 +20,8 @@ async function capture() {
 }
 
 export function initKeyCapture() {
-  if (!globalThis.host) return;
+  // On the system itself nothing else takes the keys.
+  if (!globalThis.host || system) return;
   document.addEventListener('pointerup', capture);
   document.addEventListener('keyup', capture);
   // Windows no longer sees this pair, so the shell closes the app itself.

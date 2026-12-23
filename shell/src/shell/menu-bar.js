@@ -1,6 +1,7 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { $, $$, isSmallScreen, on } from '../core/dom.js';
 import { isDark, prefs, resetPrefs, setPref } from '../core/prefs.js';
+import { status, system } from '../core/system.js';
 import { appName, iconFor } from '../data/apps.js';
 import { forgetRecent, menusOf } from './menus.js';
 import { togglePopover } from './overlays.js';
@@ -51,11 +52,40 @@ export function updateClock() {
   $('#clock').textContent = isSmallScreen() ? time : `${date}\u2002${time}`;
 }
 
+/** Shows the real battery and network. Without a battery or an adapter there is no icon. */
+function drawStatus() {
+  const { battery, network } = status() ?? {};
+  const bar = $('#menu-battery');
+  bar.hidden = !prefs.menuBattery || battery?.charge == null;
+  if (!bar.hidden) {
+    const { charge, state } = battery;
+    const charging = state === 'Charging';
+    const level = $('.level', bar);
+    level.setAttribute('width', (17.5 * charge) / 100);
+    level.style.fill = !charging && charge <= 20 ? '#ff453a' : '';
+    $('.bolt', bar).style.display = charging ? 'inline' : '';
+    const label = `Battery ${charge}%${charging ? ', charging' : ''}`;
+    bar.setAttribute('aria-label', label);
+    bar.title = label;
+  }
+  const radio = $('#menu-wifi');
+  radio.hidden = !prefs.menuWifi || !network?.adapter;
+  radio.style.opacity = network?.name ? '' : 0.45;
+  const wifi = !network?.wifi
+    ? 'Wi-Fi is off'
+    : network.name
+      ? `Wi-Fi, connected to ${network.name}`
+      : 'Wi-Fi, not connected';
+  radio.setAttribute('aria-label', wifi);
+  radio.title = wifi;
+}
+
 export function renderMenuBar() {
   $('#app-menu').textContent = appName(getActive() ?? 'files');
   drawTitles();
   $('#menu-wifi').hidden = !prefs.menuWifi;
   $('#menu-battery').hidden = !prefs.menuBattery;
+  if (system) drawStatus();
   $('#menu-focus').hidden = !prefs.focus;
 }
 

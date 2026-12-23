@@ -1,10 +1,16 @@
 import { registerActions } from '../core/actions.js';
 import { $ } from '../core/dom.js';
 import { reducedMotion } from '../core/prefs.js';
+import { system } from '../core/system.js';
 import { avatar } from '../art/icons.js';
 import { closeLayer, closePopovers } from './overlays.js';
 
 let timer;
+
+/** Without a password this is only a cover, and it says so. */
+const user = system
+  ? `${avatar('U', 140)}<b>This computer has no password</b><small>Anyone can open it. Click or press Enter.</small>`
+  : `${avatar('DU', 140)}<b>Demo User</b><small>Click or press Enter to unlock</small>`;
 
 function drawTime() {
   const now = new Date();
@@ -26,7 +32,7 @@ export function lock() {
   closePopovers();
   closeLayer();
   const screen = $('#lock');
-  screen.innerHTML = `<p class="date"></p><time></time><button data-action="unlock" data-value="">${avatar('DU', 140)}<b>Demo User</b><small>Click or press Enter to unlock</small></button>`;
+  screen.innerHTML = `<p class="date"></p><time></time><button data-action="unlock" data-value="">${user}</button>`;
   screen.hidden = false;
   document.body.classList.add('locked');
   drawTime();

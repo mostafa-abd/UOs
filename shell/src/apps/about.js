@@ -1,15 +1,32 @@
 import { on } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
+import { system } from '../core/system.js';
 import { thumbnail } from '../art/wallpapers.js';
 import { deviceNames } from '../data/catalog.js';
+import { knownFacts } from '../shell/device.js';
+import { factRows, LIVE_NOTE } from './device-panes.js';
+
+const samples = () => [
+  ['Computer', deviceNames[prefs.memory]],
+  ['Memory', `${prefs.memory} GB (demo)`],
+  ['Base', 'Debian 13 (planned)'],
+];
+
+/** The short list. General in System Settings has the rest. */
+function facts() {
+  const about = knownFacts();
+  if (!about) return [['Computer', 'Not known yet']];
+  return factRows(about).filter(([name]) => !['Graphics', 'Kernel'].includes(name));
+}
 
 export const about = {
   render: () => ({
     className: 'about',
     heading: '',
     body: `<div class="laptop"><i style="background-image:url(${thumbnail(prefs.wallpaper)})"></i></div>
-      <h2>Universal OS</h2><p>Prototype 0.1</p>
-      <dl><dt>Computer</dt><dd>${deviceNames[prefs.memory]}</dd><dt>Memory</dt><dd>${prefs.memory} GB (demo)</dd><dt>Base</dt><dd>Debian 13 (planned)</dd></dl>
+      <h2>Universal OS</h2><p>${system ? 'Version 0.1, an early test version' : 'Prototype 0.1'}</p>
+      <dl>${(system ? facts() : samples()).map(([name, text]) => `<dt>${name}</dt><dd>${text}</dd>`).join('')}</dl>
+      ${knownFacts()?.live ? `<p>${LIVE_NOTE}</p>` : ''}
       <button class="text-button" ${on('settings:open', 'general')}>More Info…</button>
       <small>© 2026 Mostafa Abd. All rights reserved.</small>`,
   }),

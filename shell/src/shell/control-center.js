@@ -1,6 +1,7 @@
 import { registerActions } from '../core/actions.js';
-import { $, $$, on } from '../core/dom.js';
+import { $, $$, esc, on } from '../core/dom.js';
 import { isDark, onPrefChange, prefs, setPref } from '../core/prefs.js';
+import { refreshStatus, status, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { addLens } from '../art/refraction.js';
 import { modes } from '../data/catalog.js';
@@ -11,8 +12,8 @@ const pill = (action, value, name, state, icon, active) =>
   `<button class="glass tile wide" ${on(action, value)} aria-pressed="${active}"><i>${symbol(icon, 2.2)}</i><span>${name}<small>${state}</small></span></button>`;
 const round = (action, value, name, icon, active) =>
   `<button class="glass tile" ${on(action, value)} aria-label="${name}" title="${name}" ${active == null ? '' : `aria-pressed="${active}"`}>${symbol(icon, 2)}</button>`;
-const slider = (key, name, icon) =>
-  `<div class="glass tile slider"><label for="cc-${key}">${name}</label><div class="range">${symbol(icon, 2)}<input id="cc-${key}" type="range" min="0" max="100" data-pref="${key}" value="${prefs[key]}" style="--value:${prefs[key]}%">${symbol(icon, 2.8)}</div></div>`;
+const slider = (key, name, icon, { least = 0, disabled = false } = {}) =>
+  `<div class="glass tile slider"><label for="cc-${key}">${name}</label><div class="range">${symbol(icon, 2)}<input id="cc-${key}" type="range" min="${least}" max="100" ${disabled ? 'disabled' : ''} data-pref="${key}" value="${prefs[key]}" style="--value:${prefs[key]}%">${symbol(icon, 2.8)}</div></div>`;
 
 function player() {
   const { album, playing } = nowPlaying();
@@ -22,29 +23,61 @@ function player() {
     <button ${on('music:step', '1')} aria-label="Next">${symbol('next', 1)}</button></div></div>`;
 }
 
+/** The real radios. A tile without its adapter leads to the settings, which say why. */
+function radios() {
+  const { network, bluetooth } = status() ?? {};
+  const wifi = !network?.adapter ? 'No adapter' : !network.wifi ? 'Off' : null;
+  const wifiText = wifi ?? (network.name ? esc(network.name) : 'Not connected');
+  const bluetoothText = !bluetooth?.adapter ? 'No adapter' : bluetooth.on ? 'On' : 'Off';
+  return [
+    pill(
+      ...(network?.adapter ? ['device:wifi', ''] : ['settings:open', 'wifi']),
+      'Wi-Fi',
+      wifiText,
+      'wifi',
+      !wifi,
+    ),
+    pill(
+      ...(bluetooth?.adapter ? ['device:bluetooth', ''] : ['settings:open', 'bluetooth']),
+      'Bluetooth',
+      bluetoothText,
+      'bluetooth',
+      Boolean(bluetooth?.on),
+    ),
+  ];
+}
+
+const sampleRadios = () => [
+  pill('pref:toggle', 'wifi', 'Wi-Fi', prefs.wifi ? 'Home' : 'Off', 'wifi', prefs.wifi),
+  pill(
+    'pref:toggle',
+    'bluetooth',
+    'Bluetooth',
+    prefs.bluetooth ? 'On' : 'Off',
+    'bluetooth',
+    prefs.bluetooth,
+  ),
+];
+
 export function renderControlCenter() {
   // Only the first drawing after opening may animate.
   $('#control-center').classList.toggle('settled', $('#control-center').childElementCount > 0);
   if ($('#control-center').hidden) return;
+  const [wifi, bluetooth] = system ? radios() : sampleRadios();
   $('#control-center').innerHTML =
-    pill('pref:toggle', 'wifi', 'Wi-Fi', prefs.wifi ? 'Home' : 'Off', 'wifi', prefs.wifi) +
+    wifi +
     player() +
-    pill(
-      'pref:toggle',
-      'bluetooth',
-      'Bluetooth',
-      prefs.bluetooth ? 'On' : 'Off',
-      'bluetooth',
-      prefs.bluetooth,
-    ) +
+    bluetooth +
     pill('settings:open', 'mode', 'Mode', modes[prefs.mode].name, 'star', false) +
     round('pref:toggle', 'stageManager', 'Stage Manager', 'stage', prefs.stageManager) +
     round('mission-control', '', 'Mission Control', 'windows') +
     round('theme:toggle', '', 'Dark appearance', 'contrast', isDark()) +
     round('lock', '', 'Lock screen', 'lock') +
     pill('pref:toggle', 'focus', 'Focus', prefs.focus ? 'On' : 'Off', 'moon', prefs.focus) +
-    slider('brightness', 'Display', 'sun') +
-    slider('volume', 'Sound', 'volume');
+    slider('brightness', 'Display', 'sun', { least: system ? 5 : 0 }) +
+    slider('volume', system && !status()?.sound ? 'Sound: no output' : 'Sound', 'volume', {
+      disabled: Boolean(system && !status()?.sound),
+    });
   $$('#control-center .tile').forEach((tile) => addLens(tile, 9));
 }
 
@@ -52,7 +85,9 @@ export function initControlCenter() {
   registerActions({
     'control-center': (_, element) => {
       if ($('#control-center').hidden) $('#control-center').innerHTML = '';
-      if (togglePopover('#control-center', element)) renderControlCenter();
+      if (!togglePopover('#control-center', element)) return;
+      renderControlCenter();
+      if (system) refreshStatus();
     },
     'pref:toggle': (key) => setPref(key, !prefs[key]),
   });

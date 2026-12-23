@@ -115,8 +115,10 @@ A request is one line of JSON, and news and the answer come back as lines. The b
 - Something new always opens the disk before something old stops. After a change, only the new password and the recovery key are left, also if somebody had added another password by hand.
 - After three wrong passwords there is a wait, up to a minute.
 - With an encrypted disk the desktop opens right after the start, because the password was just typed. Without encryption it starts locked.
-- While the screen is locked, the bridge refuses to show other windows and lets questions about files and apps wait. The screen is also locked before the computer sleeps.
-- The lock is drawn by the page, above which apps can open windows. The shell then comes to the front again, but such a window can be seen for a moment. The native shell will use the lock of the compositor, which has no such gap.
+- The compositor does the locking (`ext-session-lock-v1`). A small program, `universal-os-lock`, asks for it and draws the clock and the field on every display. Meanwhile the compositor shows no other window and gives keys to none. It goes on hiding everything when the program dies, and the bridge starts it again (`lock.rs`).
+- The program knows nothing about right and wrong. It sends the password to the keeper. The typed password is in memory that is never written to a disk, and it is wiped. The keeper alone removes `/run/universal-os/locked`, and as long as that file is there, the screen stays locked, also after a restart of the desktop.
+- It does without a library for windows or text, so it starts quickly and needs little memory. The wallpaper is a small blurred copy that the page wrote before.
+- While the screen is locked, only the keys for sound, brightness and power work. The bridge lets questions about files and apps wait. Before the computer sleeps, it waits a moment until the lock is on the displays.
 
 ### Recording the screen
 
@@ -127,7 +129,7 @@ An app from Flathub cannot see the screen by itself. It asks the portal, which a
 The bridge speaks a few Wayland protocols of wlroots by itself (`system/src/wayland.rs`), so no other tool has to run for them.
 
 - **Displays** (`displays.rs`, the rules in `displays_plan.rs`): the choice is kept for each set of connected displays in `~/.config/universal-os/displays.json`, and applied before the browser starts. The bridge counts the 15 seconds of a new picture, so it also goes back when nobody can see the question.
-- The desktop is one window, so the menu bar and the dock are on the main display only. Apps can use the others. While the screen is locked only the main one is on, because only it can show the lock.
+- The desktop is one window, so the menu bar and the dock are on the main display only. Apps can use the others. The lock is on all of them.
 - **Mouse and touchpad** (`pointer.rs`): the bridge writes numbers and fixed words into its copy of `rc.xml`, next to the keyboard layouts, and labwc reads it again.
 - **Time without use** (`idle.rs`): labwc keeps the time and tells the bridge once. Nothing looks again and again. On battery the display turns off in half the time.
 - **Power button and lid** (`buttons.rs`): systemd does its usual work. Only for another choice the bridge holds that button back.

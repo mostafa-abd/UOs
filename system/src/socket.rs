@@ -1,0 +1,164 @@
+//! The doors between the bridge, which has no more rights than the user, and the helpers that run
+//! as root. A request is one line of JSON. The answer is a line with "answer" or "error", and
+//! before it there can be lines with "event".
+
+use crate::run::Answer;
+use serde_json::{json, Value};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::fd::{AsRawFd, FromRawFd};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// The only user of the desktop, in the live system and after installing.
+pub const USER_ID: u32 = 1000;
+const LONGEST_LINE: u64 = 16 * 1024;
+/// systemd passes the first socket under this number.
+const FIRST_SOCKET: i32 = 3;
+
+fn line_of(value: &Value) -> Vec<u8> {
+    let mut line = value.to_string().into_bytes();
+    line.push(b'\n');
+    line
+}
+
+/* ---------- The bridge asks ---------- */
+
+/// Sends one request and waits for its answer, however long it takes.
+pub fn ask(door: &str, request: &Value, on_event: impl FnMut(Value)) -> Answer<Value> {
+    let mut stream = UnixStream::connect(door).map_err(|_| "This is not available on this system".to_owned())?;
+    stream.write_all(&line_of(request)).map_err(|error| error.to_string())?;
+    read_answer(BufReader::new(stream), on_event)
+}
+
+fn read_answer(input: impl BufRead, mut on_event: impl FnMut(Value)) -> Answer<Value> {
+    for line in input.lines().map_while(Result::ok) {
+        let Ok(mut message) = serde_json::from_str::<Value>(&line) else { break };
+        if let Some(event) = message.get_mut("event") {
+            on_event(event.take());
+        } else if let Some(reason) = message["error"].as_str() {
+            return Err(reason.to_owned());
+        } else {
+            return Ok(message["answer"].take());
+        }
+    }
+    Err("The system stopped answering".into())
+}
+
+/* ---------- The helper answers ---------- */
+
+/// The other end of a request, for news before the answer.
+pub struct Caller(UnixStream);
+
+impl Caller {
+    /// A caller that left does not matter: the work goes on without it.
+    pub fn tell(&mut self, event: Value) -> bool {
+        self.0.write_all(&line_of(&json!({ "event": event }))).is_ok()
+    }
+
+    fn finish(mut self, result: Answer<Value>) {
+        let message = match result {
+            Ok(value) => json!({ "answer": value }),
+            Err(reason) => json!({ "error": reason }),
+        };
+        let _ = self.0.write_all(&line_of(&message));
+    }
+}
+
+fn user_of(stream: &UnixStream) -> Option<u32> {
+    let mut peer = libc::ucred { pid: 0, uid: u32::MAX, gid: u32::MAX };
+    let mut size = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
+    let result = unsafe {
+        libc::getsockopt(
+            stream.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_PEERCRED,
+            std::ptr::from_mut(&mut peer).cast(),
+            &mut size,
+        )
+    };
+    (result == 0).then_some(peer.uid)
+}
+
+fn read_request(input: impl Read) -> Answer<Value> {
+    let mut line = String::new();
+    let mut input = BufReader::new(input.take(LONGEST_LINE));
+    input.read_line(&mut line).map_err(|_| "The request did not arrive".to_owned())?;
+    // Never says what was in it: it can hold a password.
+    match serde_json::from_str::<Value>(&line) {
+        Ok(request) if line.ends_with('\n') && request.is_object() => Ok(request),
+        _ => Err("The request was not understood".into()),
+    }
+}
+
+/// Answers requests on the socket that systemd passed, each in a thread of its own. Returns after
+/// `idle` without a request, as soon as `may_leave` agrees, and systemd starts it again later.
+pub fn serve(
+    idle: Duration,
+    may_leave: impl Fn() -> bool,
+    answer: impl Fn(&Value, &mut Caller) -> Answer<Value> + Send + Sync + 'static,
+) -> Answer<()> {
+    let number = |name: &str| std::env::var(name).ok().and_then(|text| text.parse::<u32>().ok());
+    if number("LISTEN_FDS") != Some(1) || number("LISTEN_PID") != Some(std::process::id()) {
+        return Err("This program is started by systemd".into());
+    }
+    unsafe { libc::fcntl(FIRST_SOCKET, libc::F_SETFD, libc::FD_CLOEXEC) };
+    let door = unsafe { UnixListener::from_raw_fd(FIRST_SOCKET) };
+    let answer = Arc::new(answer);
+    let busy = Arc::new(AtomicUsize::new(0));
+    loop {
+        let mut waiting = libc::pollfd { fd: door.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+        let ready = unsafe { libc::poll(&mut waiting, 1, idle.as_millis() as i32) };
+        if ready == 0 && busy.load(Ordering::SeqCst) == 0 && may_leave() {
+            return Ok(());
+        }
+        if ready <= 0 {
+            continue;
+        }
+        let Ok((stream, _)) = door.accept() else { continue };
+        if user_of(&stream) != Some(USER_ID) {
+            continue;
+        }
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+        let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
+        let (answer, busy) = (Arc::clone(&answer), Arc::clone(&busy));
+        busy.fetch_add(1, Ordering::SeqCst);
+        std::thread::spawn(move || {
+            let request = read_request(&stream);
+            let mut caller = Caller(stream);
+            let result = request.and_then(|request| answer(&request, &mut caller));
+            caller.finish(result);
+            busy.fetch_sub(1, Ordering::SeqCst);
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn events_come_before_the_answer() {
+        let mut seen = Vec::new();
+        let text = "{\"event\":1}\n{\"event\":{\"step\":\"copy\"}}\n{\"answer\":[2]}\n{\"event\":3}\n";
+        assert_eq!(read_answer(text.as_bytes(), |event| seen.push(event)), Ok(json!([2])));
+        assert_eq!(seen, [json!(1), json!({ "step": "copy" })]);
+    }
+
+    #[test]
+    fn errors_and_a_lost_helper_are_told() {
+        assert_eq!(read_answer("{\"error\":\"No\"}\n".as_bytes(), |_| ()), Err("No".into()));
+        assert_eq!(read_answer("{\"event\":1}\n".as_bytes(), |_| ()), Err("The system stopped answering".into()));
+    }
+
+    #[test]
+    fn a_request_is_one_whole_short_line() {
+        assert_eq!(read_request("{\"ask\":\"disks\"}\nmore".as_bytes()), Ok(json!({ "ask": "disks" })));
+        let long = format!("{{\"ask\":\"{}\"}}\n", "a".repeat(20_000));
+        for text in ["", "{\"ask\":\"disks\"}", "[1]\n", "secret\n", long.as_str()] {
+            let error = read_request(text.as_bytes()).unwrap_err();
+            assert_eq!(error, "The request was not understood");
+        }
+    }
+}

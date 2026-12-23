@@ -1,0 +1,240 @@
+//! What makes a copy of the live system a system of its own: its settings, and the commands that
+//! run inside of it. Like the plan, this only builds text and commands.
+
+use crate::plan::{Command, Efi, Ids, OPENED, ROOT_OPTIONS};
+use crate::request::{Mode, Request};
+use serde_json::json;
+
+pub struct File {
+    pub path: &'static str,
+    pub text: String,
+}
+
+fn command(parts: &[&str]) -> Command {
+    parts.iter().map(|part| (*part).to_owned()).collect()
+}
+
+/// The start options say which version of the system is "/", so an older one can start too.
+fn fstab(ids: &Ids) -> String {
+    format!(
+        "# The start options choose the subvolume of /, so that an older version can start as well.\n\
+         UUID={root} / btrfs {ROOT_OPTIONS} 0 0\n\
+         UUID={root} /home btrfs {ROOT_OPTIONS},subvol=@home 0 0\n\
+         UUID={boot} /boot ext4 noatime 0 2\n\
+         UUID={efi} /boot/efi vfat umask=0077 0 2\n",
+        root = ids.root,
+        boot = ids.boot,
+        efi = ids.efi,
+    )
+}
+
+/// tries=0: ask until the password is right, instead of ending in a text console.
+fn crypttab(ids: &Ids) -> String {
+    format!("{OPENED} UUID={} none luks,discard,initramfs,tries=0\n", ids.luks)
+}
+
+fn keyboard(layouts: &[String]) -> String {
+    let options = if layouts.len() > 1 { "grp:alt_shift_toggle" } else { "" };
+    format!(
+        "XKBMODEL=\"pc105\"\nXKBLAYOUT=\"{}\"\nXKBVARIANT=\"\"\nXKBOPTIONS=\"{options}\"\nBACKSPACE=\"guess\"\n",
+        layouts.join(",")
+    )
+}
+
+/// Next to Windows the menu is shown, because it is the way back to Windows.
+fn grub(mode: Mode) -> String {
+    let (style, seconds) = if mode == Mode::Beside { ("menu", 5) } else { ("hidden", 1) };
+    format!(
+        "# Hidden: press Esc in the first second for the menu.\n\
+         GRUB_DEFAULT=0\n\
+         GRUB_TIMEOUT_STYLE={style}\n\
+         GRUB_TIMEOUT={seconds}\n\
+         GRUB_DISTRIBUTOR=\"Universal OS\"\n\
+         GRUB_CMDLINE_LINUX_DEFAULT=\"quiet splash loglevel=3 udev.log_level=3 vt.global_cursor_default=0\"\n\
+         GRUB_GFXPAYLOAD_LINUX=keep\n\
+         GRUB_DISABLE_RECOVERY=true\n\
+         GRUB_DISABLE_OS_PROBER=true\n"
+    )
+}
+
+/// The start image of the live system has only the drivers for its medium. This one has to open
+/// the disk also after it moved to another computer, so it leaves out only networks and graphics.
+const INITRAMFS_HOOK: &str = "#!/bin/sh
+# Drivers for every disk and keyboard. Graphics start with what the firmware offers.
+set -e
+
+case \"${1:-}\" in
+  prereqs) exit 0 ;;
+esac
+
+. /usr/share/initramfs-tools/hook-functions
+
+auto_add_modules base scsi ata block mmc usb_storage firewire
+manual_add_modules btrfs sd_mod hv_storvsc hyperv_keyboard vmw_pvscsi
+manual_add_modules bochs virtio-gpu vmwgfx vboxvideo hyperv_drm
+";
+
+pub const INITRAMFS_HOOK_PATH: &str = "etc/initramfs-tools/hooks/universal-os";
+
+/// Files that are written into the new system. None of them holds a password.
+pub fn files(request: &Request, ids: &Ids, efi: Option<&Efi>, machine: &str, day: &str) -> Vec<File> {
+    let facts = json!({
+        "user": request.user, "name": request.name, "encrypted": request.encrypt, "luks": ids.luks, "day": day,
+        "efi": efi.map(|efi| json!({ "folder": efi.folder, "signed": efi.signed, "fallback": efi.fallback })),
+    });
+    let mut files = vec![
+        File { path: "etc/universal-os/installed.json", text: format!("{facts}\n") },
+        File { path: "etc/fstab", text: fstab(ids) },
+        File { path: "etc/crypttab", text: if request.encrypt { crypttab(ids) } else { String::new() } },
+        File { path: "etc/hostname", text: format!("{}\n", request.host) },
+        File {
+            path: "etc/hosts",
+            text: format!(
+                "127.0.0.1\tlocalhost\n127.0.1.1\t{}\n::1\tlocalhost ip6-localhost ip6-loopback\n\
+                 ff02::1\tip6-allnodes\nff02::2\tip6-allrouters\n",
+                request.host
+            ),
+        },
+        File { path: "etc/machine-id", text: format!("{machine}\n") },
+        File { path: "etc/timezone", text: format!("{}\n", request.zone) },
+        File { path: "etc/default/locale", text: "LANG=C.UTF-8\n".into() },
+        File { path: "etc/default/keyboard", text: keyboard(&request.layouts) },
+        File { path: "etc/default/grub.d/universal-os.cfg", text: grub(request.mode) },
+        File {
+            path: "etc/initramfs-tools/conf.d/universal-os",
+            text: "# hooks/universal-os names the drivers.\nMODULES=list\nCOMPRESS=zstd\nRESUME=none\n".into(),
+        },
+        File { path: INITRAMFS_HOOK_PATH, text: INITRAMFS_HOOK.into() },
+        File {
+            path: "etc/systemd/system/universal-os.service.d/installed.conf",
+            text: format!("[Service]\nUser={}\n", request.user),
+        },
+    ];
+    if !request.encrypt {
+        // Nobody has typed the password yet when the desktop appears.
+        files.push(File {
+            path: "etc/tmpfiles.d/universal-os-locked.conf",
+            text: "# The screen is locked from the start.\nf! /run/universal-os/locked 0644 root root -\n".into(),
+        });
+    }
+    files
+}
+
+/// Parts of the live system that an installed one must not have.
+pub const UNWANTED: [&str; 9] = [
+    // Opens the text console without a password.
+    "etc/systemd/system/getty@tty2.service.d",
+    "etc/systemd/system/universal-os-measure.service",
+    "etc/systemd/system/universal-os-measure.timer",
+    "etc/systemd/system/timers.target.wants/universal-os-measure.timer",
+    "etc/systemd/system/universal-os-installer.service",
+    "etc/systemd/system/universal-os-installer.socket",
+    "etc/systemd/system/sockets.target.wants/universal-os-installer.socket",
+    "usr/libexec/universal-os/installer",
+    "var/lib/systemd/random-seed",
+];
+
+/// Turns the copy of the live system into one with a user of its own.
+pub fn settle(request: &Request) -> Vec<Command> {
+    vec![
+        command(&["dpkg", "--purge", "live-boot", "live-boot-initramfs-tools"]),
+        command(&["userdel", "--force", "--remove", "live"]),
+        command(&[
+            "useradd", "--uid", "1000", "--user-group", "--groups", "netdev,bluetooth", "--create-home", "--shell",
+            "/bin/bash", "--comment", &request.name, &request.user,
+        ]),
+        command(&["chmod", "0700", &format!("/home/{}", request.user)]),
+        command(&["passwd", "--lock", "root"]),
+        command(&["systemctl", "unmask", "fstrim.timer"]),
+        command(&[
+            "systemctl", "enable", "fstrim.timer", "keyboard-setup.service", "console-setup.service",
+            "universal-os-update.timer",
+        ]),
+    ]
+}
+
+/// "name:password", the only thing that chpasswd reads. It goes through stdin.
+pub fn password_line(request: &Request) -> String {
+    format!("{}:{}\n", request.user, request.password)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plan;
+    use crate::request;
+
+    fn request(change: &[(&str, serde_json::Value)]) -> Request {
+        let mut value = request::tests::sample();
+        for (key, new) in change {
+            value[*key] = new.clone();
+        }
+        Request::read(&value, &[]).ok().unwrap()
+    }
+
+    fn ids() -> Ids {
+        Ids { root: "R".into(), luks: "L".into(), boot: "B".into(), efi: "12AB-34CD".into() }
+    }
+
+    fn text(request: &Request, path: &str) -> Option<String> {
+        let efi = plan::efi(request.mode, false, true).ok();
+        let files = files(request, &ids(), efi.as_ref(), "0123", "2026-12-23");
+        files.into_iter().find(|file| file.path == path).map(|file| file.text)
+    }
+
+    #[test]
+    fn an_encrypted_system_asks_before_it_starts() {
+        let request = request(&[]);
+        assert_eq!(text(&request, "etc/crypttab").unwrap(), "system UUID=L none luks,discard,initramfs,tries=0\n");
+        assert_eq!(text(&request, "etc/tmpfiles.d/universal-os-locked.conf"), None);
+        let fstab = text(&request, "etc/fstab").unwrap();
+        assert!(fstab.contains("UUID=R / btrfs noatime,compress=zstd:1 0 0\n"), "{fstab}");
+        assert!(fstab.contains("UUID=R /home btrfs noatime,compress=zstd:1,subvol=@home 0 0\n"));
+    }
+
+    #[test]
+    fn without_encryption_the_screen_starts_locked() {
+        let request = request(&[("encrypt", false.into())]);
+        assert_eq!(text(&request, "etc/crypttab").unwrap(), "");
+        assert!(text(&request, "etc/tmpfiles.d/universal-os-locked.conf").unwrap().contains("/run/universal-os/locked"));
+    }
+
+    #[test]
+    fn no_file_and_no_command_holds_the_password() {
+        let request = request(&[]);
+        for file in files(&request, &ids(), None, "0123", "2026-12-23") {
+            assert!(!file.text.contains(&request.password), "{}", file.path);
+        }
+        assert!(settle(&request).iter().flatten().all(|part| !part.contains(&request.password)));
+        assert_eq!(password_line(&request), "mona:correct horse\n");
+    }
+
+    #[test]
+    fn the_new_system_belongs_to_its_user() {
+        let request = request(&[]);
+        let unit = text(&request, "etc/systemd/system/universal-os.service.d/installed.conf").unwrap();
+        assert_eq!(unit, "[Service]\nUser=mona\n");
+        let commands = settle(&request);
+        let add = commands.iter().find(|command| command[0] == "useradd").unwrap();
+        assert!(add.ends_with(&["--comment".into(), "Mona Adel".into(), "mona".into()]));
+        assert!(add.contains(&"netdev,bluetooth".to_owned()));
+        assert!(UNWANTED.iter().any(|path| path.contains("getty@tty2")), "the console must ask for the password");
+        assert!(UNWANTED.iter().all(|path| !path.starts_with('/') && !path.contains("..")));
+    }
+
+    #[test]
+    fn the_way_back_to_windows_stays_visible() {
+        let beside = text(&request(&[("mode", "beside".into())]), "etc/default/grub.d/universal-os.cfg").unwrap();
+        assert!(beside.contains("GRUB_TIMEOUT_STYLE=menu\nGRUB_TIMEOUT=5\n"));
+        let whole = text(&request(&[]), "etc/default/grub.d/universal-os.cfg").unwrap();
+        assert!(whole.contains("GRUB_TIMEOUT_STYLE=hidden\nGRUB_TIMEOUT=1\n"));
+    }
+
+    #[test]
+    fn the_keyboard_of_the_password_comes_first() {
+        let keys = text(&request(&[]), "etc/default/keyboard").unwrap();
+        assert!(keys.contains("XKBLAYOUT=\"us,ara\"\n") && keys.contains("grp:alt_shift_toggle"));
+        let keys = text(&request(&[("layouts", serde_json::json!(["de"]))]), "etc/default/keyboard").unwrap();
+        assert!(keys.contains("XKBLAYOUT=\"de\"\n") && keys.contains("XKBOPTIONS=\"\"\n"));
+    }
+}

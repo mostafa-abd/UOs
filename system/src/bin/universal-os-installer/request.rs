@@ -1,0 +1,248 @@
+//! The answers of the user, checked before anything happens.
+
+use crate::run::Answer;
+use serde_json::Value;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Mode {
+    /// Erases the disk.
+    Whole,
+    /// Uses only space that belongs to no partition.
+    Beside,
+}
+
+/// Holds the password, so it has no `Debug` that could bring it into a log.
+#[derive(Clone)]
+pub struct Request {
+    pub disk: String,
+    pub size: u64,
+    pub state: String,
+    pub removable: bool,
+    pub mode: Mode,
+    pub name: String,
+    pub user: String,
+    pub password: String,
+    pub encrypt: bool,
+    pub zone: String,
+    pub layouts: Vec<String>,
+    pub host: String,
+}
+
+/// Layouts that can write the letters of a password, and those that cannot.
+const LATIN: [&str; 7] = ["us", "fr", "de", "es", "tr", "it", "pt"];
+const OTHER: [&str; 2] = ["ara", "ru"];
+pub const SHORTEST_PASSWORD: usize = 8;
+
+fn good_user(user: &str, taken: &[String]) -> Answer<()> {
+    let good = user.len() <= 31
+        && user.starts_with(|letter: char| letter.is_ascii_lowercase())
+        && user.bytes().all(|letter| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == b'-');
+    if !good || user.ends_with('-') {
+        return Err("The account name needs small English letters and numbers, and begins with a letter".into());
+    }
+    if user == "live" || taken.iter().any(|name| name == user) {
+        return Err("This account name belongs to the system. Choose another one".into());
+    }
+    Ok(())
+}
+
+fn good_name(name: &str) -> Answer<()> {
+    let bad = |letter: char| letter.is_control() || ":,=\\\"".contains(letter);
+    if name.is_empty() || name.chars().count() > 64 || name.contains(bad) {
+        return Err("The name is empty, too long, or has a sign that cannot be used".into());
+    }
+    Ok(())
+}
+
+/// The question at the start of the computer knows only the letters of English keyboards.
+fn good_password(password: &str) -> Answer<()> {
+    if password.len() < SHORTEST_PASSWORD {
+        return Err(format!("The password needs at least {SHORTEST_PASSWORD} letters"));
+    }
+    if password.len() > 128 || !password.bytes().all(|letter| (b' '..=b'~').contains(&letter)) {
+        return Err("The password can have English letters, numbers and signs, up to 128".into());
+    }
+    Ok(())
+}
+
+fn good_host(host: &str) -> Answer<()> {
+    let good = (1..=63).contains(&host.len())
+        && !host.starts_with('-')
+        && !host.ends_with('-')
+        && host.bytes().all(|letter| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == b'-');
+    if good { Ok(()) } else { Err("The computer name needs small English letters, numbers and dashes".into()) }
+}
+
+fn good_zone(zone: &str) -> bool {
+    zone.len() < 64
+        && zone.split('/').all(|part| {
+            part.starts_with(|letter: char| letter.is_ascii_uppercase())
+                && part.bytes().all(|letter| letter.is_ascii_alphanumeric() || b"_+-".contains(&letter))
+        })
+}
+
+/// Puts a layout with English letters first, because the password is typed with the first one.
+fn order_layouts(layouts: &[String]) -> Answer<Vec<String>> {
+    let known = |name: &String| LATIN.contains(&name.as_str()) || OTHER.contains(&name.as_str());
+    if layouts.is_empty() || layouts.len() > 4 || !layouts.iter().all(known) {
+        return Err("Unknown keyboard layout".into());
+    }
+    let mut ordered: Vec<String> = Vec::new();
+    let latin = layouts.iter().filter(|name| LATIN.contains(&name.as_str()));
+    let other = layouts.iter().filter(|name| OTHER.contains(&name.as_str()));
+    for name in latin.chain(other) {
+        if !ordered.contains(name) {
+            ordered.push(name.clone());
+        }
+    }
+    if OTHER.contains(&ordered[0].as_str()) {
+        ordered.insert(0, "us".into());
+        ordered.truncate(4);
+    }
+    Ok(ordered)
+}
+
+impl Request {
+    /// `taken` are the names of users and groups that the system has already.
+    pub fn read(value: &Value, taken: &[String]) -> Answer<Self> {
+        let text = |key: &str| value[key].as_str().unwrap_or_default().to_owned();
+        let flag = |key: &str| value[key].as_bool();
+        // Nobody erases a disk by leaving something out.
+        if flag("confirmed") != Some(true) {
+            return Err("The change of the disk was not confirmed".into());
+        }
+        let mode = match value["mode"].as_str() {
+            Some("whole") => Mode::Whole,
+            Some("beside") => Mode::Beside,
+            _ => return Err("Unknown way to install".into()),
+        };
+        if value["language"] != "en" {
+            return Err("Unknown language".into());
+        }
+        let layouts: Vec<String> =
+            value["layouts"].as_array().into_iter().flatten().filter_map(|name| name.as_str().map(str::to_owned)).collect();
+        let request = Request {
+            disk: text("disk"),
+            size: value["size"].as_u64().unwrap_or(0),
+            state: text("state"),
+            removable: flag("removable").unwrap_or(false),
+            mode,
+            name: text("name").trim().to_owned(),
+            user: text("user"),
+            password: text("password"),
+            encrypt: flag("encrypt").ok_or("It is not clear whether to encrypt")?,
+            zone: text("zone"),
+            layouts: order_layouts(&layouts)?,
+            host: text("host"),
+        };
+        if request.disk.is_empty() || request.size == 0 || request.state.is_empty() {
+            return Err("No disk was chosen".into());
+        }
+        good_name(&request.name)?;
+        good_user(&request.user, taken)?;
+        good_password(&request.password)?;
+        good_host(&request.host)?;
+        if !good_zone(&request.zone) {
+            return Err("Unknown time zone".into());
+        }
+        Ok(request)
+    }
+}
+
+/// The names in files such as /etc/passwd and /etc/group.
+pub fn names_in(text: &str) -> Vec<String> {
+    text.lines().filter_map(|line| line.split(':').next()).filter(|name| !name.is_empty()).map(str::to_owned).collect()
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+    use serde_json::json;
+
+    pub fn sample() -> Value {
+        json!({
+            "ask": "start", "disk": "id:ata-sample", "size": 500_000_000_000u64, "state": "abc", "mode": "whole",
+            "confirmed": true, "name": "Mona Adel", "user": "mona", "password": "correct horse", "encrypt": true,
+            "zone": "Africa/Cairo", "layouts": ["ara", "us"], "language": "en", "host": "universal-os",
+        })
+    }
+
+    fn with(key: &str, value: Value) -> Answer<Request> {
+        let mut request = sample();
+        request[key] = value;
+        Request::read(&request, &["root".into(), "audio".into()])
+    }
+
+    #[test]
+    fn a_whole_request_is_read() {
+        let request = with("ask", "start".into()).ok().unwrap();
+        assert_eq!((request.user.as_str(), request.mode, request.encrypt), ("mona", Mode::Whole, true));
+        assert_eq!(request.layouts, ["us", "ara"], "the password is typed with the first layout");
+        assert!(!request.removable);
+    }
+
+    #[test]
+    fn nothing_starts_without_a_confirmation() {
+        for value in [json!(false), Value::Null, json!("true"), json!(1)] {
+            assert!(with("confirmed", value).is_err());
+        }
+        assert!(with("mode", "all".into()).is_err());
+        assert!(with("mode", Value::Null).is_err());
+        assert!(with("encrypt", Value::Null).is_err());
+        assert!(with("disk", "".into()).is_err());
+        assert!(with("size", 0.into()).is_err());
+        assert!(with("state", Value::Null).is_err());
+    }
+
+    #[test]
+    fn names_of_users_are_checked() {
+        for good in ["mona", "m", "mona-2", &"a1234567890123456789012345678901"[..31]] {
+            assert!(with("user", good.into()).is_ok(), "{good}");
+        }
+        let long = "a".repeat(32);
+        for bad in ["", "Mona", "2mona", "-mona", "mona-", "mona adel", "mona:0", "../mona", "منى", "root", "audio", "live", &long] {
+            assert!(with("user", bad.into()).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn full_names_can_have_any_letters() {
+        for good in ["Mona Adel", "منى عادل", "O'Neill", "Zoë"] {
+            assert!(with("name", good.into()).is_ok(), "{good}");
+        }
+        for bad in ["", "  ", "a:b", "a,b", "a\nb", "a\"b"] {
+            assert!(with("name", bad.into()).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn passwords_can_be_typed_at_the_start() {
+        assert!(with("password", "a: b\\\"'$#!".into()).is_ok());
+        for bad in ["", "short", "كلمة سر طويلة", "two\nlines here", "tab\tinside it"] {
+            assert!(with("password", bad.into()).is_err());
+        }
+        assert!(with("password", "a".repeat(129).into()).is_err());
+    }
+
+    #[test]
+    fn places_keyboards_and_computer_names_are_checked() {
+        assert!(with("zone", "UTC".into()).is_ok());
+        for bad in ["", "../../etc/passwd", "Africa/", "Africa/Cairo x"] {
+            assert!(with("zone", bad.into()).is_err(), "{bad}");
+        }
+        assert_eq!(with("layouts", json!(["ara"])).ok().unwrap().layouts, ["us", "ara"]);
+        assert_eq!(with("layouts", json!(["ru", "de", "de"])).ok().unwrap().layouts, ["de", "ru"]);
+        for bad in [json!([]), json!(["xx"]), json!(["us\nX=1"]), json!(["us", "fr", "de", "es", "tr"])] {
+            assert!(with("layouts", bad).is_err());
+        }
+        for bad in ["", "-a", "a-", "My PC", "a.b"] {
+            assert!(with("host", bad.into()).is_err(), "{bad}");
+        }
+        assert!(with("language", "xx".into()).is_err());
+    }
+
+    #[test]
+    fn names_are_read_from_the_lists_of_the_system() {
+        assert_eq!(names_in("root:x:0:0::/root:/bin/bash\n\naudio:x:29:\n"), ["root", "audio"]);
+    }
+}

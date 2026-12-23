@@ -85,6 +85,8 @@ impl System {
             "files.folder" => files::make_folder(text(0), text(1)),
             "files.rename" => files::rename(text(0), text(1)),
             "files.duplicate" => files::duplicate(text(0)),
+            "files.copy" => files::copy(text(0), text(1)),
+            "files.move" => files::move_into(text(0), text(1)),
             "files.tag" => files::set_tag(text(0), text(1)),
             "files.trash" => files::throw_away(text(0)),
             "files.trashed" => files::list_trash(),
@@ -103,6 +105,7 @@ impl System {
 
             "windows.list" => Ok(self.windows()?.list()),
             "windows.act" => self.windows()?.act(number(0) as u32, text(1)).map(|()| Value::Null),
+            "windows.press" => Windows::press(text(0)).map(|()| Value::Null),
             "windows.front" => {
                 self.windows()?.front();
                 Ok(Value::Null)

@@ -115,9 +115,10 @@ pub fn listen_for_keys(on_key: impl Fn(&str)) -> std::io::Result<()> {
 pub fn picture() -> Answer<Value> {
     static LAST: AtomicU32 = AtomicU32::new(0);
     let number = LAST.fetch_add(1, Ordering::Relaxed);
-    let file = |number: u32| folder().join(format!("screen-{number}.jpg"));
+    let file = |number: u32| folder().join(format!("screen-{number}.png"));
+    // Not compressed: it only stays in memory for a moment, and speed counts.
     let path = file(number).to_string_lossy().into_owned();
-    run("grim", &["-t", "jpeg", "-q", "92", &path], 5)?;
+    run("grim", &["-t", "png", "-l", "0", &path], 5)?;
     // The one before may still be on the screen.
     let _ = fs::remove_file(file(number.wrapping_sub(2)));
     Ok(path.into())

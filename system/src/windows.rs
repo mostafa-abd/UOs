@@ -183,6 +183,44 @@ impl Windows {
         self.send(id, 4, &SEAT.to_ne_bytes());
     }
 
+    /// Presses keys for the app in front, for its menu in the menu bar. The page can only name
+    /// one of these, it cannot type.
+    pub fn press(name: &str) -> Result<(), String> {
+        let (held, key): (&[&str], &str) = match name {
+            "undo" => (&["ctrl"], "z"),
+            "redo" => (&["ctrl", "shift"], "z"),
+            "cut" => (&["ctrl"], "x"),
+            "copy" => (&["ctrl"], "c"),
+            "paste" => (&["ctrl"], "v"),
+            "select-all" => (&["ctrl"], "a"),
+            "find" => (&["ctrl"], "f"),
+            "print" => (&["ctrl"], "p"),
+            "zoom-in" => (&["ctrl"], "plus"),
+            "zoom-out" => (&["ctrl"], "minus"),
+            "zoom-reset" => (&["ctrl"], "0"),
+            "new-tab" => (&["ctrl"], "t"),
+            "reopen-tab" => (&["ctrl", "shift"], "t"),
+            "close-tab" => (&["ctrl"], "w"),
+            "new-window" => (&["ctrl"], "n"),
+            "new-private-window" => (&["ctrl", "shift"], "n"),
+            "reload" => (&["ctrl"], "r"),
+            "back" => (&["alt"], "Left"),
+            "forward" => (&["alt"], "Right"),
+            "history" => (&["ctrl"], "h"),
+            "bookmark" => (&["ctrl"], "d"),
+            "bookmarks" => (&["ctrl", "shift"], "o"),
+            "terminal-copy" => (&["ctrl", "shift"], "c"),
+            "terminal-paste" => (&["ctrl", "shift"], "v"),
+            "terminal-find" => (&["ctrl", "shift"], "r"),
+            "terminal-new-window" => (&["ctrl", "shift"], "n"),
+            _ => return Err("Unknown request".into()),
+        };
+        let mut args: Vec<&str> = held.iter().flat_map(|key| ["-M", key]).collect();
+        args.extend(["-k", key]);
+        args.extend(held.iter().rev().flat_map(|key| ["-m", key]));
+        crate::run::run("wtype", &args, 5).map(|_| ())
+    }
+
     pub fn act(&self, id: u32, what: &str) -> Result<(), String> {
         if !self.known(id) || *self.shell.lock().unwrap() == Some(id) {
             return Err("This window is not open any more".into());

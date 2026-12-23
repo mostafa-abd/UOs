@@ -75,6 +75,9 @@ impl Browser {
     }
 
     fn receive(&self, kind: &str, key: Value, value: &Value) {
+        if self.session.lock().unwrap().is_empty() {
+            return; // There is no page yet that could listen.
+        }
         let code = format!("uosReceive({},{key},{value})", json!(kind));
         self.send("Runtime.evaluate", json!({ "expression": code, "silent": true }));
     }
@@ -149,6 +152,8 @@ impl Browser {
         }
         let address = self.page.split('?').next().unwrap_or_default();
         self.send("Page.enable", json!({}));
+        // Without this, the page gets the binding too late and its calls are not reported.
+        self.send("Runtime.enable", json!({}));
         self.send("Runtime.addBinding", json!({ "name": "uosSend" }));
         self.send(
             "Page.addScriptToEvaluateOnNewDocument",

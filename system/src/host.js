@@ -30,6 +30,12 @@
     if (!listeners.has(name)) listeners.set(name, new Set());
     listeners.get(name).add(listener);
   };
-  const host = { system: true, call, on, powerOff: () => call('power.off'), paste: () => call('paste') };
+  const host = {
+    system: true,
+    call,
+    on,
+    powerOff: () => call('power.off'),
+    paste: () => call('paste'),
+  };
   Object.defineProperty(globalThis, 'host', { value: Object.freeze(host) });
 })();

@@ -78,7 +78,7 @@ export function warningFor(disk, mode) {
   return {
     title: 'Everything on this disk will be erased',
     text: isEmpty(disk)
-      ? `${name}. It looks empty.`
+      ? `${name}. It looks empty, but it can hold something that this system does not know.`
       : `${name}. You will lose: ${listOf(disk.contents)}, with all files and programs. Nobody can bring them back.`,
     confirm: 'I understand that everything on this disk will be erased',
     button: 'Erase and Install',

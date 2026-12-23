@@ -119,7 +119,11 @@ pub fn parse(list: &Value, mediums: &[String], extra: &dyn Fn(&str) -> Extra) ->
         let extra = extra(&text(node, "kname"));
         let flag = |key: &str| node[key].as_bool().unwrap_or(false);
         let size = node["size"].as_u64().unwrap_or(0);
-        let parts: Vec<Part> = children(node).iter().filter(|child| child["type"] == "part").map(part).collect();
+        let mut parts: Vec<Part> = children(node).iter().filter(|child| child["type"] == "part").map(part).collect();
+        // A disk can hold files, or an encrypted system, without any partition. It is not empty.
+        if parts.is_empty() && !text(node, "fstype").is_empty() {
+            parts.push(part(node));
+        }
         let names = [("id", "id-link"), ("wwn", "wwn"), ("serial", "serial")];
         let id = names.iter().map(|(kind, key)| (kind, text(node, key))).find(|(_, name)| !name.is_empty());
         let group = |format: &str| format.ends_with("raid_member");
@@ -226,6 +230,9 @@ const MAKE_ROOM: &str = "There is no free space of 16 GB on this disk. In Window
 
 /// Whether Universal OS fits next to what is there. `uefi` tells how the live system started.
 pub fn beside(disk: &Disk, table: &Value, uefi: bool) -> Answer<Gap> {
+    if disk.table.is_empty() && disk.parts.is_empty() {
+        return Err("There is nothing on this disk to keep".into());
+    }
     if disk.table != "gpt" {
         return Err("This disk has an old kind of partition table. It can only be erased as a whole".into());
     }
@@ -450,6 +457,13 @@ mod tests {
         assert_eq!(of(vec![part("a", "BitLocker", "x"), part("b", "ext4", "x")]), ["Windows, encrypted with BitLocker", "Linux"]);
         assert_eq!(of(vec![part("a", "crypto_LUKS", "x"), part("b", "ext4", "x")]), ["An encrypted Linux system", "Linux"]);
         assert_eq!(of(vec![part("a", "", "x")]), ["Partitions without a known name"]);
+        let mut whole = disk("sda", 500 * GB, vec![]);
+        whole["pttype"] = Value::Null;
+        assert!(beside(&read(vec![whole.clone()])[0], &Value::Null, true).unwrap_err().contains("nothing on this disk"));
+        whole["fstype"] = "crypto_LUKS".into();
+        let whole = &read(vec![whole])[0];
+        assert_eq!(contents(whole), ["An encrypted Linux system"]);
+        assert!(beside(whole, &Value::Null, true).unwrap_err().contains("erased as a whole"));
     }
 
     fn table(parts: &[(u64, u64)]) -> Value {

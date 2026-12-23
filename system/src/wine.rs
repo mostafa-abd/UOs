@@ -1,0 +1,948 @@
+//! Windows programs, through Wine from Flathub. Every program gets a space of its own: a small
+//! Windows folder that holds the program and all it saves. It cannot see the files of the user
+//! or the spaces of other programs.
+//!
+//! windows/<space>/wine        what the program sees. Nothing in it is trusted
+//! windows/<space>/about.json  the programs in it, out of their reach, like their icons
+
+use crate::apps::{self, Work};
+use crate::exe::Exe;
+use crate::files::{full_path, home};
+use crate::run::{run, Answer};
+use crate::shortcut::{split_arguments, Shortcut};
+use serde_json::{json, Value};
+use std::collections::HashSet;
+use std::fs::{self, File};
+use std::io::Read;
+use std::os::fd::{AsRawFd, FromRawFd};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{channel, Sender};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+const WINE: &str = "org.winehq.Wine";
+/// This branch runs 32-bit programs without a second set of 32-bit libraries and drivers.
+const BRANCH: &str = "stable-26.08";
+const RUNTIME: &str = "runtime/org.freedesktop.Platform/x86_64/26.08";
+/// Where the file that the user opened is kept inside its space.
+const APP: &str = "App";
+/// What a new space takes, about.
+const SPACE_SIZE: u64 = 1_000_000_000;
+
+const START_MENU: &str = "Microsoft/Windows/Start Menu";
+const PROGRAMS: [&str; 2] = ["Program Files", "Program Files (x86)"];
+
+static NEWS: Mutex<Option<Sender<Value>>> = Mutex::new(None);
+static RECORDS: Mutex<()> = Mutex::new(());
+
+/// Passes on what happens to Windows programs, also long after the page asked for something.
+pub fn listen(mut on_news: impl FnMut(Value)) {
+    let (sender, news) = channel();
+    *NEWS.lock().unwrap() = Some(sender);
+    news.into_iter().for_each(|value| on_news(value));
+}
+
+fn tell(value: Value) {
+    if let Some(sender) = NEWS.lock().unwrap().as_ref() {
+        let _ = sender.send(value);
+    }
+}
+
+/* ---------- Wine itself ---------- */
+
+fn flatpaks() -> PathBuf {
+    home().join(".local/share/flatpak")
+}
+
+fn is_installed() -> bool {
+    flatpaks().join("app").join(WINE).join("x86_64").join(BRANCH).join("active").exists()
+}
+
+/// Bytes to download, and bytes on the disk after that. Other apps may have brought a part.
+fn sizes() -> (u64, u64) {
+    let has_runtime = flatpaks().join(RUNTIME).join("active").exists();
+    if has_runtime { (350_000_000, 1_000_000_000) } else { (1_000_000_000, 2_700_000_000) }
+}
+
+pub fn status() -> Answer<Value> {
+    let (download, disk) = sizes();
+    let installed = is_installed();
+    let about = if installed {
+        run("flatpak", &["info", "--user", WINE, BRANCH], 20).unwrap_or_default()
+    } else {
+        String::new()
+    };
+    let version = about.lines().find_map(|line| line.trim().strip_prefix("Version:")).map(str::trim);
+    Ok(json!({ "installed": installed, "version": version, "download": download, "disk": disk }))
+}
+
+pub fn setup(tell: impl FnMut(Value)) -> Answer<Value> {
+    if !is_installed() {
+        let (_, disk) = sizes();
+        if apps::room() < disk {
+            return Err(format!("Windows support needs {:.1} GB of free space", disk as f64 / 1e9));
+        }
+        apps::add(WINE, &format!("app/{WINE}/x86_64/{BRANCH}"), tell)?;
+    }
+    // Our own starts give narrow rights each time. This is for starts from anywhere else.
+    run("flatpak", &["override", "--user", "--nofilesystem=host:reset", WINE], 30)?;
+    Ok(Value::Null)
+}
+
+/// How Wine is started for one space. `--sandbox` takes every right away, also the folder that
+/// all programs of a Flatpak app share, and then only these are given.
+fn arguments(wine: &str, folder: Option<&str>, program: &[String]) -> Vec<String> {
+    let mut args: Vec<String> = ["run", "--user", "--sandbox", "--share=network", "--share=ipc"].map(Into::into).into();
+    args.extend(["--socket=x11", "--socket=pulseaudio", "--device=dri"].map(Into::into));
+    // Wine needs both: old 32-bit calls, and programs that write into the memory of their own
+    // children, as every program made with Chromium does.
+    args.extend(["--allow=multiarch", "--allow=devel"].map(Into::into));
+    args.extend([
+        format!("--branch={BRANCH}"),
+        format!("--filesystem={wine}"),
+        format!("--env=WINEPREFIX={wine}"),
+        // Wine links "Documents" and other folders to the home folder. It gets one of its own.
+        format!("--env=HOME={wine}/home"),
+        "--env=WINEDEBUG=-all".into(),
+        // It would add menu entries that nobody sees.
+        "--env=WINEDLLOVERRIDES=winemenubuilder.exe=d".into(),
+    ]);
+    args.extend(folder.map(|folder| format!("--cwd={folder}")));
+    args.push(WINE.into());
+    args.extend_from_slice(program);
+    args
+}
+
+/* ---------- Spaces ---------- */
+
+fn spaces() -> PathBuf {
+    home().join(".local/share/universal-os/windows")
+}
+
+struct Space {
+    name: String,
+}
+
+impl Space {
+    fn new(name: &str) -> Answer<Self> {
+        let good = |letter: u8| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == b'-';
+        if name.is_empty() || name.len() > 40 || name.starts_with('-') || !name.bytes().all(good) {
+            return Err("This is not a Windows program".into());
+        }
+        Ok(Space { name: name.into() })
+    }
+
+    /// Finds the space of a program: "win-npp", or "win-office.2" for the second one in a space.
+    fn of(id: &str) -> Answer<Self> {
+        let name = id.strip_prefix("win-").unwrap_or_default();
+        let (name, count) = name.split_once('.').unwrap_or((name, "2"));
+        if count.is_empty() || count.len() > 3 || !count.bytes().all(|letter| letter.is_ascii_digit()) {
+            return Err("This is not a Windows program".into());
+        }
+        Space::new(name)
+    }
+
+    /// A new name for the space of a file, such as "npp-8-6-installer".
+    fn free(file: &str) -> Self {
+        let base = file.rsplit_once('.').map_or(file, |(base, _)| base).to_ascii_lowercase();
+        let words = base.split(|letter: char| !letter.is_ascii_alphanumeric()).filter(|word| !word.is_empty());
+        let mut name = words.collect::<Vec<_>>().join("-");
+        name.truncate(30);
+        let name = match name.trim_end_matches('-') {
+            "" => "program",
+            name => name,
+        };
+        let names = std::iter::once(name.to_owned()).chain((2..).map(|count| format!("{name}-{count}")));
+        let is_free = |name: &String| spaces().join(name).symlink_metadata().is_err();
+        Space { name: names.into_iter().find(is_free).unwrap() }
+    }
+
+    fn folder(&self) -> PathBuf {
+        spaces().join(&self.name)
+    }
+
+    fn wine(&self) -> PathBuf {
+        self.folder().join("wine")
+    }
+
+    fn drive(&self) -> Option<Drive> {
+        Drive::open(&self.wine())
+    }
+
+    fn start(&self, folder: Option<&Path>, program: &[String]) -> Answer<Child> {
+        let folder = folder.map(|folder| self.wine().join("drive_c").join(folder));
+        let mut command = Command::new("flatpak");
+        command
+            .args(arguments(&self.wine().to_string_lossy(), folder.as_deref().and_then(Path::to_str), program))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        // A session of its own, so the program does not end together with the shell.
+        unsafe {
+            command.pre_exec(|| {
+                libc::setsid();
+                Ok(())
+            });
+        }
+        command.spawn().map_err(|error| format!("Wine did not start: {error}"))
+    }
+
+    /// Everything that runs in this space, found by the folder that Wine was told to use.
+    fn processes(&self) -> Vec<i32> {
+        let mark = [b"WINEPREFIX=", self.wine().as_os_str().as_bytes()].concat();
+        let ids = fs::read_dir("/proc").into_iter().flatten().flatten();
+        ids.filter_map(|entry| entry.file_name().to_str()?.parse().ok())
+            .filter(|id| fs::read(format!("/proc/{id}/environ")).is_ok_and(|all| all.split(|byte| *byte == 0).any(|part| part == mark)))
+            .collect()
+    }
+
+    fn is_running(&self) -> bool {
+        !self.processes().is_empty()
+    }
+
+    /// Wine goes on for some seconds after its last program.
+    fn wait_until_quiet(&self, seconds: u64) -> bool {
+        let end = Instant::now() + Duration::from_secs(seconds);
+        while self.is_running() {
+            if Instant::now() > end {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        true
+    }
+
+    fn stop(&self) -> bool {
+        for _ in 0..10 {
+            for id in self.processes() {
+                unsafe { libc::kill(id, libc::SIGKILL) };
+            }
+            if self.wait_until_quiet(1) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Makes the small Windows folder. Nothing but Wine itself has run in it when this ends.
+    fn prepare(&self) -> Answer<()> {
+        let wine = self.wine();
+        fs::create_dir_all(wine.join("home")).map_err(|error| error.to_string())?;
+        let mut child = self.start(None, &["wineboot".into(), "--init".into()])?;
+        let end = Instant::now() + Duration::from_secs(1800);
+        while matches!(child.try_wait(), Ok(None)) {
+            if Instant::now() > end {
+                self.stop();
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("Wine took too long to get ready".into());
+            }
+            std::thread::sleep(Duration::from_millis(300));
+        }
+        if !self.wait_until_quiet(60) {
+            self.stop();
+        }
+        if !wine.join("drive_c/windows").is_dir() {
+            return Err("Wine could not make a space for this program".into());
+        }
+        cut_links(&wine).map_err(|error| error.to_string())
+    }
+
+    fn delete(&self) -> Answer<()> {
+        if !self.stop() {
+            return Err("This program could not be stopped".into());
+        }
+        // Without its list a space counts as unfinished, so half of one never comes back.
+        let _ = fs::remove_file(self.folder().join("about.json"));
+        match fs::remove_dir_all(self.folder()) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.to_string()),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Wine shows the whole sandbox as drive Z. What a program saves there would be lost, so only
+/// drive C stays. Links from the user's folders to other places become real folders.
+fn cut_links(wine: &Path) -> std::io::Result<()> {
+    for drive in fs::read_dir(wine.join("dosdevices"))?.flatten() {
+        if drive.file_name() != "c:" {
+            fs::remove_file(drive.path())?;
+        }
+    }
+    let mut folders = vec![(wine.join("drive_c/users"), 0)];
+    while let Some((folder, depth)) = folders.pop() {
+        for entry in fs::read_dir(folder)?.flatten() {
+            let kind = entry.file_type()?;
+            if kind.is_symlink() {
+                fs::remove_file(entry.path())?;
+                fs::create_dir(entry.path())?;
+            } else if kind.is_dir() && depth < 5 {
+                folders.push((entry.path(), depth + 1));
+            }
+        }
+    }
+    Ok(())
+}
+
+/* ---------- Reading what a program left in its space ---------- */
+
+/// Drive C of a space. Links are never followed, because a program could lead us out with them.
+struct Drive {
+    root: File,
+}
+
+impl Drive {
+    /// The program can replace everything inside the folder of Wine, but not that folder itself.
+    fn open(wine: &Path) -> Option<Self> {
+        let wine = Drive { root: File::open(wine).ok()? };
+        Some(Drive { root: wine.at(Path::new("drive_c"))? })
+    }
+
+    fn at(&self, path: &Path) -> Option<File> {
+        const NO_MAGIC_LINKS: u64 = 0x02;
+        const NO_LINKS: u64 = 0x04;
+        const BENEATH: u64 = 0x08;
+        let path = if path.as_os_str().is_empty() { Path::new(".") } else { path };
+        let name = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+        // Without waiting, or a pipe with the name of a program would stop us.
+        let flags = (libc::O_RDONLY | libc::O_CLOEXEC | libc::O_NONBLOCK) as u64;
+        let how: [u64; 3] = [flags, 0, NO_MAGIC_LINKS | NO_LINKS | BENEATH];
+        let size = std::mem::size_of_val(&how);
+        let file = unsafe { libc::syscall(libc::SYS_openat2, self.root.as_raw_fd(), name.as_ptr(), how.as_ptr(), size) };
+        (file >= 0).then(|| unsafe { File::from_raw_fd(file as i32) })
+    }
+
+    fn file(&self, path: &Path) -> Option<File> {
+        self.at(path).filter(|file| file.metadata().is_ok_and(|about| about.is_file()))
+    }
+
+    fn delete(&self, path: &Path) {
+        let folder = path.parent().and_then(|folder| self.at(folder));
+        let name = path.file_name().and_then(|name| std::ffi::CString::new(name.as_bytes()).ok());
+        if let (Some(folder), Some(name)) = (folder, name) {
+            unsafe { libc::unlinkat(folder.as_raw_fd(), name.as_ptr(), 0) };
+        }
+    }
+
+    /// Names in a folder, and whether each is a folder too.
+    fn list(&self, path: &Path) -> Vec<(String, bool)> {
+        let Some(folder) = self.at(path) else { return Vec::new() };
+        let entries = fs::read_dir(format!("/proc/self/fd/{}", folder.as_raw_fd())).into_iter().flatten().flatten();
+        let mut names: Vec<(String, bool)> = entries
+            .take(20_000)
+            .filter_map(|entry| Some((entry.file_name().into_string().ok()?, entry.file_type().ok()?)))
+            .filter(|(_, kind)| !kind.is_symlink())
+            .map(|(name, kind)| (name, kind.is_dir()))
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// Finds "C:\Program Files\x.exe". Windows does not care about capital letters.
+    fn find(&self, path: &str) -> Option<PathBuf> {
+        let rest = path.strip_prefix("C:").or_else(|| path.strip_prefix("c:"))?.strip_prefix(['\\', '/'])?;
+        let mut found = PathBuf::new();
+        for part in rest.split(['\\', '/']).filter(|part| !part.is_empty()) {
+            if part == "." || part == ".." {
+                return None;
+            }
+            let names = self.list(&found);
+            let same = names.iter().find(|(name, _)| name == part);
+            let small = part.to_lowercase();
+            let (name, _) = same.or_else(|| names.iter().find(|(name, _)| name.to_lowercase() == small))?;
+            found.push(name);
+        }
+        Some(found)
+    }
+
+    /// Files with this ending in a folder and below it.
+    fn collect(&self, folder: &Path, end: &str, deepest: usize) -> Vec<PathBuf> {
+        let mut found = Vec::new();
+        let mut folders = vec![(folder.to_owned(), 0)];
+        while let Some((folder, depth)) = folders.pop() {
+            for (name, is_folder) in self.list(&folder) {
+                let path = folder.join(&name);
+                if is_folder && depth < deepest && folders.len() < 1000 {
+                    folders.push((path, depth + 1));
+                } else if !is_folder && name.to_lowercase().ends_with(end) && found.len() < 500 {
+                    found.push(path);
+                }
+            }
+        }
+        found
+    }
+
+    fn users(&self) -> Vec<PathBuf> {
+        let users = Path::new("users");
+        self.list(users).into_iter().filter(|(_, is_folder)| *is_folder).map(|(name, _)| users.join(name)).collect()
+    }
+
+    fn shortcuts(&self) -> Vec<PathBuf> {
+        let mut all = self.collect(&Path::new("ProgramData").join(START_MENU), ".lnk", 4);
+        for user in self.users() {
+            all.extend(self.collect(&user.join("AppData/Roaming").join(START_MENU), ".lnk", 4));
+            all.extend(self.collect(&user.join("Desktop"), ".lnk", 0));
+        }
+        all
+    }
+
+    /// The folders of installed programs, to see later which of them are new.
+    fn installed(&self) -> HashSet<PathBuf> {
+        let mut parents: Vec<PathBuf> = PROGRAMS.iter().map(PathBuf::from).collect();
+        parents.extend(self.users().iter().map(|user| user.join("AppData/Local/Programs")));
+        parents.iter().flat_map(|parent| self.list(parent).into_iter().map(|(name, _)| parent.join(name))).collect()
+    }
+}
+
+fn windows_path(path: &Path) -> String {
+    format!("C:\\{}", path.to_string_lossy().replace('/', "\\"))
+}
+
+/* ---------- Programs ---------- */
+
+#[derive(Debug, Clone, PartialEq)]
+struct Program {
+    id: String,
+    name: String,
+    exe: String,
+    args: Vec<String>,
+    folder: String,
+}
+
+impl Program {
+    fn new(name: &str, exe: &Path) -> Self {
+        let folder = windows_path(exe.parent().unwrap_or(Path::new("")));
+        Program { id: String::new(), name: clean(name), exe: windows_path(exe), args: Vec::new(), folder }
+    }
+
+    fn read(value: &Value) -> Option<Self> {
+        let text = |key: &str| value[key].as_str().map(str::to_owned);
+        let args = value["args"].as_array()?.iter().filter_map(|arg| arg.as_str().map(str::to_owned)).collect();
+        Some(Program { id: text("id")?, name: text("name")?, exe: text("exe")?, folder: text("folder")?, args })
+    }
+
+    fn write(&self) -> Value {
+        json!({ "id": self.id, "name": self.name, "exe": self.exe, "args": self.args, "folder": self.folder })
+    }
+
+    fn exe_name(&self) -> String {
+        self.exe.rsplit('\\').next().unwrap_or_default().to_lowercase()
+    }
+}
+
+/// Names come from the program, so nothing in them may confuse the screen.
+fn clean(name: &str) -> String {
+    let hidden = |letter: &char| {
+        letter.is_control() || matches!(letter, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
+    };
+    let plain: String = name.chars().filter(|letter| !hidden(letter)).take(60).collect();
+    match plain.trim() {
+        "" => "Windows program".into(),
+        name => name.into(),
+    }
+}
+
+/// Uninstallers, help and links to websites are no programs of their own.
+fn is_extra(name: &str, exe: &str) -> bool {
+    let name = name.to_lowercase();
+    let words = [
+        "uninstall", "uninstaller", "uninst", "readme", "help", "manual", "license", "licence", "website", "homepage", "faq",
+        "changelog", "documentation",
+    ];
+    let phrases = ["read me", "web site", "home page", "release notes", "what's new"];
+    let stem = exe.rsplit(['\\', '/']).next().unwrap_or_default().to_lowercase();
+    name.split(|letter: char| !letter.is_alphanumeric()).any(|word| words.contains(&word))
+        || phrases.iter().any(|phrase| name.contains(phrase))
+        || name.starts_with("remove ")
+        || stem.starts_with("unins")
+        || stem.contains("uninst")
+}
+
+/// The programs that shortcuts lead to, each of them once.
+fn from_shortcuts(drive: &Drive) -> Vec<Program> {
+    let mut found: Vec<Program> = Vec::new();
+    for path in drive.shortcuts() {
+        let mut bytes = Vec::new();
+        let read = drive.file(&path).map(|file| file.take(65_536).read_to_end(&mut bytes));
+        let Some(link) = read.and_then(|_| Shortcut::read(&bytes)) else { continue };
+        let name = path.file_stem().unwrap_or_default().to_string_lossy();
+        let Some(exe) = drive.find(&link.target) else { continue };
+        let is_exe = exe.extension().is_some_and(|end| end.eq_ignore_ascii_case("exe"));
+        let is_windows = exe.starts_with("windows") || exe.starts_with("Windows");
+        if !is_exe || is_windows || is_extra(&name, &link.target) || drive.file(&exe).is_none() {
+            continue;
+        }
+        let mut program = Program::new(&name, &exe);
+        program.args = split_arguments(&link.arguments);
+        if let Some(folder) = drive.find(&link.folder) {
+            program.folder = windows_path(&folder);
+        }
+        // Some programs add a second shortcut with a special option. The plain one is enough.
+        match found.iter_mut().find(|other| other.exe == program.exe) {
+            Some(other) if program.args.len() < other.args.len() => *other = program,
+            Some(_) => {}
+            None => found.push(program),
+        }
+    }
+    found.sort_by_key(|program| program.name.to_lowercase());
+    found
+}
+
+/// For installers without shortcuts: the biggest program in each new folder.
+fn from_folders(drive: &Drive, before: &HashSet<PathBuf>) -> Vec<Program> {
+    let mut folders: Vec<PathBuf> = drive.installed().into_iter().filter(|folder| !before.contains(folder)).collect();
+    folders.sort();
+    let program = |folder: PathBuf| {
+        let exes = drive.collect(&folder, ".exe", 3).into_iter().filter(|exe| {
+            let name = exe.file_stem().unwrap_or_default().to_string_lossy().to_lowercase();
+            !is_extra("", &exe.to_string_lossy()) && !["setup", "update", "crash", "helper"].iter().any(|word| name.contains(word))
+        });
+        let size = |exe: &PathBuf| drive.file(exe).and_then(|file| file.metadata().ok()).map_or(0, |about| about.len());
+        let exe = exes.max_by_key(size)?;
+        let name = drive.file(&exe).and_then(|file| Exe::new(file).name());
+        Some(Program::new(&name.unwrap_or_else(|| folder.file_name().unwrap_or_default().to_string_lossy().into()), &exe))
+    };
+    folders.into_iter().filter_map(program).collect()
+}
+
+fn read_programs(space: &Space) -> Vec<Program> {
+    let about = fs::read(space.folder().join("about.json")).unwrap_or_default();
+    let about: Value = serde_json::from_slice(&about).unwrap_or_default();
+    about["programs"].as_array().into_iter().flatten().filter_map(Program::read).collect()
+}
+
+/// Gives every program a number that it keeps, also when others come and go.
+fn number(space: &str, old: &[Program], found: Vec<Program>) -> Vec<Program> {
+    let mut used: HashSet<String> = HashSet::new();
+    let mut programs = found;
+    for program in &mut programs {
+        if let Some(same) = old.iter().find(|other| other.exe == program.exe) {
+            program.id = same.id.clone();
+            used.insert(same.id.clone());
+        }
+    }
+    let mut ids = std::iter::once(format!("win-{space}")).chain((2..).map(|count| format!("win-{space}.{count}")));
+    for program in programs.iter_mut().filter(|program| program.id.is_empty()) {
+        program.id = ids.find(|id| !used.contains(id)).unwrap();
+    }
+    programs
+}
+
+/// Keeps the programs of a space, with their icons.
+fn save(space: &Space, found: Vec<Program>) -> Answer<Vec<Program>> {
+    let _one = RECORDS.lock().unwrap();
+    let old = read_programs(space);
+    let programs = number(&space.name, &old, found);
+    if programs == old {
+        return Ok(old);
+    }
+    if let Some(drive) = space.drive() {
+        for program in &programs {
+            let icon = drive.find(&program.exe).and_then(|exe| drive.file(&exe)).and_then(|file| Exe::new(file).icon());
+            for end in ["png", "ico"] {
+                let _ = fs::remove_file(space.folder().join(format!("{}.{end}", program.id)));
+            }
+            if let Some((end, bytes)) = icon {
+                let _ = fs::write(space.folder().join(format!("{}.{end}", program.id)), bytes);
+            }
+        }
+    }
+    let about = json!({ "programs": programs.iter().map(Program::write).collect::<Vec<_>>() });
+    let (new, file) = (space.folder().join("about.new"), space.folder().join("about.json"));
+    fs::write(&new, about.to_string()).and_then(|()| fs::rename(new, file)).map_err(|error| error.to_string())?;
+    Ok(programs)
+}
+
+fn describe(space: &Space, programs: &[Program]) -> Vec<Value> {
+    let icon = |id: &str| ["png", "ico"].iter().map(|end| space.folder().join(format!("{id}.{end}"))).find(|file| file.exists());
+    let about = |program: &Program| {
+        let others: Vec<&str> = programs.iter().filter(|other| other.id != program.id).map(|other| &*other.name).collect();
+        json!({
+            "id": program.id, "name": program.name, "window": program.exe_name(), "icon": icon(&program.id), "with": others,
+        })
+    };
+    programs.iter().map(about).collect()
+}
+
+pub fn list() -> Answer<Value> {
+    let names = fs::read_dir(spaces()).into_iter().flatten().flatten().filter_map(|entry| entry.file_name().into_string().ok());
+    let known = names.filter_map(|name| Space::new(&name).ok());
+    let mut all: Vec<Value> = known.flat_map(|space| describe(&space, &read_programs(&space))).collect();
+    all.sort_by_key(|program| program["name"].as_str().unwrap_or_default().to_lowercase());
+    Ok(all.into())
+}
+
+/* ---------- Starting ---------- */
+
+/// Looks for a program that ends at once. Everything else is left alone.
+fn failed_at_once(child: &mut Child) -> bool {
+    let end = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < end {
+        if let Ok(Some(status)) = child.try_wait() {
+            return !status.success();
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    false
+}
+
+/// Waits in the background until a program ends, and looks what it added to its space.
+fn follow(space: Space, mut child: Child) {
+    std::thread::spawn(move || {
+        let _ = child.wait();
+        while space.is_running() {
+            std::thread::sleep(Duration::from_secs(3));
+        }
+        let old = read_programs(&space);
+        let found = space.drive().map(|drive| from_shortcuts(&drive)).unwrap_or_default();
+        if old.is_empty() || found.is_empty() {
+            return;
+        }
+        // An installer that did not look like one has done its work now.
+        let kept = old.iter().filter(|program| !program.exe.starts_with(&format!("C:\\{APP}\\")));
+        let missing: Vec<Program> = kept.filter(|program| found.iter().all(|other| other.exe != program.exe)).cloned().collect();
+        let missing = missing.into_iter().filter(|program| space.drive().is_some_and(|drive| drive.find(&program.exe).is_some()));
+        let all: Vec<Program> = missing.chain(found.iter().cloned()).collect();
+        if save(&space, all).is_ok_and(|now| now != old) {
+            tell(json!({ "changed": true }));
+        }
+    });
+}
+
+pub fn launch(id: &str) -> Answer<Value> {
+    let space = Space::of(id)?;
+    if !is_installed() {
+        return Err("Windows support is not installed. Open the installer of a Windows program to get it".into());
+    }
+    let programs = read_programs(&space);
+    let program = programs.iter().find(|program| program.id == id).ok_or("This program is not installed any more")?;
+    let _work = Work::begin(&format!("win-{}", space.name))?;
+    // Two copies of Wine in one space would destroy its settings.
+    if !space.wait_until_quiet(6) {
+        return Ok(json!({ "running": true }));
+    }
+    let drive = space.drive().ok_or("The space of this program is damaged")?;
+    drive.find(&program.exe).ok_or("The program is not in its space any more. Remove it and install it again")?;
+    let command: Vec<String> = std::iter::once(program.exe.clone()).chain(program.args.iter().cloned()).collect();
+    let mut child = space.start(drive.find(&program.folder).as_deref(), &command)?;
+    if failed_at_once(&mut child) {
+        return Err("The program closed right after it started. Wine cannot run every Windows program".into());
+    }
+    follow(space, child);
+    Ok(Value::Null)
+}
+
+/// Ends everything in the space of a program, for one that hangs or works on without a window.
+pub fn stop(id: &str) -> Answer<Value> {
+    if Space::of(id)?.stop() { Ok(Value::Null) } else { Err("This program could not be stopped".into()) }
+}
+
+pub fn remove(id: &str) -> Answer<Value> {
+    let space = Space::of(id)?;
+    let _work = Work::begin(&format!("win-{}", space.name))?;
+    space.delete()?;
+    Ok(Value::Null)
+}
+
+/* ---------- Installing ---------- */
+
+/// Installers say what they were made with. Without such a sign, a file is a program itself.
+fn is_installer(name: &str, file: File) -> bool {
+    let name = name.to_lowercase();
+    if name.ends_with(".msi") || name.contains("setup") || name.contains("install") {
+        return true;
+    }
+    let mut start = Vec::new();
+    let _ = file.take(4_000_000).read_to_end(&mut start);
+    let signs: [&[u8]; 6] = [b"Nullsoft Install", b"NullsoftInst", b"Inno Setup", b"InstallShield", b".wixburn", b"Advanced Installer"];
+    signs.iter().any(|sign| start.windows(sign.len()).any(|part| part == *sign))
+}
+
+/// A name that Wine and Flatpak take without questions.
+fn plain_name(name: &str) -> String {
+    let (base, end) = name.rsplit_once('.').unwrap_or((name, "exe"));
+    let good = |letter: char| if letter.is_ascii_alphanumeric() || "._ ()+-".contains(letter) { letter } else { '_' };
+    let base: String = base.chars().map(good).take(80).collect();
+    let base = base.trim_matches([' ', '.', '-']);
+    format!("{}.{}", if base.is_empty() { "program" } else { base }, end.to_ascii_lowercase())
+}
+
+/// Spaces that were never finished, for example because the computer was turned off.
+fn forget_unfinished() {
+    for entry in fs::read_dir(spaces()).into_iter().flatten().flatten() {
+        let space = entry.file_name().to_str().and_then(|name| Space::new(name).ok());
+        if let Some(space) = space.filter(|space| !space.folder().join("about.json").exists() && !space.is_running()) {
+            let _ = space.delete();
+        }
+    }
+}
+
+/// Runs an installer, or a program that needs none, in a new space.
+pub fn run_file(path: &str) -> Answer<Value> {
+    let full = PathBuf::from(full_path(path)?);
+    let name = full.file_name().and_then(|name| name.to_str()).unwrap_or_default().to_owned();
+    let small = name.to_ascii_lowercase();
+    if !full.is_file() || !(small.ends_with(".exe") || small.ends_with(".msi")) {
+        return Err("This is not a Windows program".into());
+    }
+    if !is_installed() {
+        return Err("Windows support is not installed yet".into());
+    }
+    let _one = Work::begin("wine-run").map_err(|_| "Another Windows program is being installed. Finish that one first")?;
+    forget_unfinished();
+    let size = full.metadata().map_err(|error| error.to_string())?.len();
+    if apps::room() < SPACE_SIZE + size.saturating_mul(2) {
+        return Err("There is not enough free space. Every Windows program needs about 1 GB for its own space".into());
+    }
+    let space = Space::free(&name);
+    let done = install(&space, &full, &name);
+    if done.is_err() {
+        let _ = space.delete();
+        tell(json!({ "changed": true }));
+    }
+    done
+}
+
+fn install(space: &Space, full: &Path, name: &str) -> Answer<Value> {
+    // With the id, the page can stop what goes on in this space.
+    let step = |step: &str| tell(json!({ "step": step, "id": format!("win-{}", space.name) }));
+    step("prepare");
+    space.prepare()?;
+    let own = Path::new(APP).join(plain_name(name));
+    let copy = space.wine().join("drive_c").join(&own);
+    fs::create_dir_all(space.wine().join("drive_c").join(APP))
+        .and_then(|()| fs::copy(full, &copy))
+        .map_err(|error| error.to_string())?;
+    let drive = space.drive().ok_or("Wine could not make a space for this program")?;
+    let open = || File::open(&copy).map_err(|error| error.to_string());
+    let installer = is_installer(name, open()?);
+    let file = windows_path(&own);
+
+    if !installer {
+        let title = Exe::new(open()?).name();
+        let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+        let programs = save(space, vec![Program::new(title.as_deref().unwrap_or(stem), &own)])?;
+        tell(json!({ "changed": true }));
+        step("open");
+        let mut child = space.start(Some(Path::new(APP)), &[file])?;
+        if failed_at_once(&mut child) {
+            return Err("This program closed right after it started. Wine cannot run every Windows program".into());
+        }
+        follow(Space { name: space.name.clone() }, child);
+        return Ok(json!({ "installer": false, "programs": describe(space, &programs) }));
+    }
+
+    let before = drive.installed();
+    let command = if own.extension().is_some_and(|end| end == "msi") {
+        vec!["msiexec".into(), "/i".into(), file]
+    } else {
+        vec![file]
+    };
+    step("install");
+    let mut child = space.start(Some(Path::new(APP)), &command)?;
+    let _ = child.wait();
+    let found = wait_for_programs(space, &drive, &before);
+    if found.is_empty() {
+        return Err("Nothing was installed. The installer was closed, or Wine cannot run it".into());
+    }
+    // The installer is not needed any more. The user still has the first copy of it.
+    drive.delete(&own);
+    let programs = save(space, found)?;
+    tell(json!({ "changed": true }));
+    Ok(json!({ "installer": true, "programs": describe(space, &programs) }))
+}
+
+/// Many installers end while a helper goes on, and some start the new program at the end. So
+/// this waits until everything ended, or until the same shortcuts were there twice.
+fn wait_for_programs(space: &Space, drive: &Drive, before: &HashSet<PathBuf>) -> Vec<Program> {
+    let mut last = Vec::new();
+    loop {
+        let running = space.is_running();
+        let found = from_shortcuts(drive);
+        if !running {
+            return if found.is_empty() { from_folders(drive, before) } else { found };
+        }
+        if !found.is_empty() && found == last {
+            return found;
+        }
+        last = found;
+        std::thread::sleep(Duration::from_secs(3));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shortcut::tests::link;
+
+    fn place(name: &str) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("uos-wine-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&folder);
+        fs::create_dir_all(folder.join("drive_c")).unwrap();
+        folder
+    }
+
+    fn put(wine: &Path, path: &str, bytes: &[u8]) {
+        let full = wine.join("drive_c").join(path);
+        fs::create_dir_all(full.parent().unwrap()).unwrap();
+        fs::write(full, bytes).unwrap();
+    }
+
+    #[test]
+    fn a_program_gets_only_its_own_folder() {
+        let file = "C:\\App\\a b $(x).exe".to_owned();
+        let args = arguments("/home/live/w/npp/wine", Some("/home/live/w/npp/wine/drive_c/App"), std::slice::from_ref(&file));
+        assert_eq!(args.last(), Some(&file));
+        let wine = args.iter().position(|arg| arg == WINE).unwrap();
+        assert_eq!(wine, args.len() - 2);
+        assert!(args.contains(&"--sandbox".into()));
+        let folders: Vec<_> = args.iter().filter(|arg| arg.starts_with("--filesystem")).collect();
+        assert_eq!(folders, ["--filesystem=/home/live/w/npp/wine"]);
+    }
+
+    #[test]
+    fn ids_of_programs_are_checked() {
+        assert_eq!(Space::of("win-npp").unwrap().name, "npp");
+        assert_eq!(Space::of("win-office-2.12").unwrap().name, "office-2");
+        for id in ["", "win-", "npp", "win-../x", "win-a/b", "win-a.b", "win-a.", "win-a.1.2", "win--a", "win-A", "win-a b"] {
+            assert!(Space::of(id).is_err(), "{id}");
+        }
+        assert!(Space::of(&format!("win-{}", "a".repeat(41))).is_err());
+    }
+
+    #[test]
+    fn names_of_files_are_plain() {
+        assert_eq!(plain_name("npp 8.6 (x64).EXE"), "npp 8.6 (x64).exe");
+        assert_eq!(plain_name("--ملف:a.msi"), "___:a.msi".replace(':', "_"));
+        assert_eq!(plain_name("-.exe"), "program.exe");
+        assert_eq!(clean("  A\u{202e}b\nc "), "Abc");
+        assert_eq!(clean("\u{200f}"), "Windows program");
+    }
+
+    #[test]
+    fn extras_are_left_out() {
+        for name in ["Uninstall 7-Zip", "7-Zip Help", "Remove Foo", "Foo on the Web Site", "README"] {
+            assert!(is_extra(name, "C:\\a.exe"), "{name}");
+        }
+        assert!(is_extra("Foo", "C:\\Foo\\unins000.exe"));
+        for name in ["Notepad++", "HelpNDoc", "TeamSpeak 3 Client", "Removed Reality"] {
+            assert!(!is_extra(name, "C:\\Foo\\foo.exe"), "{name}");
+        }
+    }
+
+    #[test]
+    fn programs_are_found_once_through_their_shortcuts() {
+        let wine = place("links");
+        let menu = "ProgramData/Microsoft/Windows/Start Menu/Programs";
+        let exe = "C:\\Program Files\\Editor\\Editor.exe";
+        put(&wine, "Program Files/Editor/editor.EXE", b"MZ");
+        put(&wine, "Program Files/Editor/unins000.exe", b"MZ");
+        put(&wine, "windows/system32/notepad.exe", b"MZ");
+        put(&wine, &format!("{menu}/Editor/Editor (safe mode).lnk"), &link(exe, "--safe \"a b\"", ""));
+        put(&wine, &format!("{menu}/Editor/Editor.lnk"), &link(exe, "", "C:\\Program Files\\Editor"));
+        put(&wine, &format!("{menu}/Editor/Uninstall.lnk"), &link("C:\\Program Files\\Editor\\unins000.exe", "", ""));
+        put(&wine, &format!("{menu}/Notes.lnk"), &link("C:\\windows\\system32\\notepad.exe", "", ""));
+        put(&wine, &format!("{menu}/Gone.lnk"), &link("C:\\Gone\\gone.exe", "", ""));
+        put(&wine, &format!("{menu}/Out.lnk"), &link("C:\\..\\..\\etc\\passwd.exe", "", ""));
+        put(&wine, &format!("{menu}/Broken.lnk"), b"L\0\0\0");
+        put(&wine, "users/live/Desktop/Editor.lnk", &link(exe, "", ""));
+        let drive = Drive::open(&wine).unwrap();
+        let found = from_shortcuts(&drive);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!((&*found[0].name, &*found[0].exe), ("Editor", "C:\\Program Files\\Editor\\editor.EXE"));
+        assert!(found[0].args.is_empty());
+        assert_eq!(found[0].exe_name(), "editor.exe");
+        assert_eq!(Program::read(&found[0].write()).unwrap(), found[0]);
+        fs::remove_dir_all(wine).unwrap();
+    }
+
+    #[test]
+    fn links_never_lead_out_of_a_space() {
+        let wine = place("out");
+        let secret = place("secret");
+        put(&secret, "secret.exe", b"MZ");
+        std::os::unix::fs::symlink(secret.join("drive_c"), wine.join("drive_c/Program Files")).unwrap();
+        std::os::unix::fs::symlink(secret.join("drive_c/secret.exe"), wine.join("drive_c/a.exe")).unwrap();
+        let drive = Drive::open(&wine).unwrap();
+        assert!(drive.find("C:\\a.exe").is_none());
+        assert!(drive.find("C:\\Program Files\\secret.exe").is_none());
+        assert!(drive.file(Path::new("a.exe")).is_none());
+        assert!(drive.file(Path::new("Program Files/secret.exe")).is_none());
+        assert!(drive.at(Path::new("../../etc")).is_none());
+        assert!(drive.at(Path::new("/etc")).is_none());
+        drive.delete(Path::new("Program Files/secret.exe"));
+        assert!(secret.join("drive_c/secret.exe").exists());
+
+        fs::remove_dir_all(wine.join("drive_c")).unwrap_or_default();
+        let _ = fs::remove_file(wine.join("drive_c"));
+        std::os::unix::fs::symlink(secret.join("drive_c"), wine.join("drive_c")).unwrap();
+        assert!(Drive::open(&wine).is_none());
+        fs::remove_dir_all(wine).unwrap();
+        fs::remove_dir_all(secret).unwrap();
+    }
+
+    #[test]
+    fn without_shortcuts_the_biggest_new_program_counts() {
+        let wine = place("folders");
+        put(&wine, "Program Files/Internet Explorer/iexplore.exe", &[0; 900]);
+        let drive = Drive::open(&wine).unwrap();
+        let before = drive.installed();
+        put(&wine, "Program Files/Tool/bin/tool.exe", &[0; 50]);
+        put(&wine, "Program Files/Tool/small.exe", &[0; 5]);
+        put(&wine, "Program Files/Tool/uninstall.exe", &[0; 500]);
+        put(&wine, "Program Files/Data/readme.txt", &[0; 5]);
+        let found = from_folders(&drive, &before);
+        assert_eq!(found.len(), 1);
+        assert_eq!((&*found[0].name, &*found[0].exe), ("Tool", "C:\\Program Files\\Tool\\bin\\tool.exe"));
+        fs::remove_dir_all(wine).unwrap();
+    }
+
+    #[test]
+    fn programs_keep_their_ids() {
+        let program = |exe: &str| Program::new(exe, Path::new(exe));
+        let first = number("office", &[], vec![program("b.exe"), program("c.exe")]);
+        assert_eq!(first.iter().map(|one| &*one.id).collect::<Vec<_>>(), ["win-office", "win-office.2"]);
+        let next = number("office", &first, vec![program("a.exe"), program("b.exe"), program("c.exe")]);
+        assert_eq!(next.iter().map(|one| &*one.id).collect::<Vec<_>>(), ["win-office.3", "win-office", "win-office.2"]);
+    }
+
+    #[test]
+    fn folders_of_the_user_are_not_linked() {
+        let wine = place("cut");
+        let outside = place("documents");
+        fs::write(outside.join("plan.txt"), "plan").unwrap();
+        fs::create_dir_all(wine.join("dosdevices")).unwrap();
+        fs::create_dir_all(wine.join("drive_c/users/live/AppData/Roaming/Microsoft/Windows")).unwrap();
+        let link = |to: &Path, at: &str| std::os::unix::fs::symlink(to, wine.join(at)).unwrap();
+        link(Path::new("../drive_c"), "dosdevices/c:");
+        link(Path::new("/"), "dosdevices/z:");
+        link(&outside, "drive_c/users/live/Documents");
+        link(&outside, "drive_c/users/live/AppData/Roaming/Microsoft/Windows/Templates");
+        cut_links(&wine).unwrap();
+        assert!(wine.join("dosdevices/c:").exists() && !wine.join("dosdevices/z:").exists());
+        for folder in ["Documents", "AppData/Roaming/Microsoft/Windows/Templates"] {
+            let about = wine.join("drive_c/users/live").join(folder).symlink_metadata().unwrap();
+            assert!(about.is_dir(), "{folder}");
+        }
+        assert!(outside.join("plan.txt").exists());
+        fs::remove_dir_all(wine).unwrap();
+        fs::remove_dir_all(outside).unwrap();
+    }
+
+    #[test]
+    fn installers_are_told_from_programs() {
+        let folder = place("kinds");
+        let file = |bytes: &[u8]| {
+            fs::write(folder.join("x"), bytes).unwrap();
+            File::open(folder.join("x")).unwrap()
+        };
+        assert!(is_installer("npp.8.6.Installer.x64.exe", file(b"MZ")));
+        assert!(is_installer("a.msi", file(b"")));
+        assert!(is_installer("a.exe", file(b"MZ ... Inno Setup Setup Data")));
+        assert!(!is_installer("putty.exe", file(b"MZ")));
+        fs::remove_dir_all(folder).unwrap();
+    }
+}

@@ -9,11 +9,14 @@
 mod apps;
 mod browser;
 mod device;
+mod exe;
 mod files;
 mod run;
 mod session;
+mod shortcut;
 mod web;
 mod windows;
+mod wine;
 
 use browser::Browser;
 use run::Answer;
@@ -107,6 +110,14 @@ impl System {
             "apps.remove" => apps::remove(text(0)),
             "apps.update" => apps::update(progress),
 
+            "wine.status" => wine::status(),
+            "wine.setup" => wine::setup(progress),
+            "wine.run" => wine::run_file(text(0)),
+            "wine.list" => wine::list(),
+            "wine.launch" => wine::launch(text(0)),
+            "wine.stop" => wine::stop(text(0)),
+            "wine.remove" => wine::remove(text(0)),
+
             "windows.list" => Ok(self.windows()?.list()),
             "windows.act" => self.windows()?.act(number(0) as u32, text(1)).map(|()| Value::Null),
             "windows.press" => Windows::press(text(0)).map(|()| Value::Null),
@@ -193,6 +204,8 @@ fn main() {
         Err(error) => eprintln!("The windows of apps are not known: {error}"),
     }
     watch(&system);
+    let news = Arc::clone(&system);
+    std::thread::spawn(move || wine::listen(|value| news.browser.event("wine", &value)));
     let keys = Arc::clone(&system);
     std::thread::spawn(move || {
         if let Err(error) = session::listen_for_keys(|name| keys.browser.event("key", &name.into())) {

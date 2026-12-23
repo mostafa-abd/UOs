@@ -158,7 +158,7 @@ fn progress(text: &str) -> Option<(u32, u32, u32)> {
 }
 
 /// Free space for apps, in bytes.
-fn room() -> u64 {
+pub fn room() -> u64 {
     let path = std::ffi::CString::new(home().as_os_str().as_encoded_bytes()).unwrap_or_default();
     let mut about = unsafe { std::mem::zeroed::<libc::statvfs>() };
     if unsafe { libc::statvfs(path.as_ptr(), &mut about) } != 0 {
@@ -168,10 +168,10 @@ fn room() -> u64 {
 }
 
 /// Marks an app as being changed, and forgets it again at the end.
-struct Work(String);
+pub struct Work(String);
 
 impl Work {
-    fn begin(id: &str) -> Answer<Self> {
+    pub fn begin(id: &str) -> Answer<Self> {
         let mut busy = BUSY.lock().unwrap();
         if !busy.get_or_insert_with(HashSet::new).insert(id.to_owned()) {
             return Err("This app is already being changed".into());
@@ -188,14 +188,19 @@ impl Drop for Work {
     }
 }
 
-pub fn install(id: &str, mut tell: impl FnMut(Value)) -> Answer<Value> {
+pub fn install(id: &str, tell: impl FnMut(Value)) -> Answer<Value> {
     let id = good_id(id)?;
+    add(id, id, tell)
+}
+
+/// Installs an app. The reference names its branch too, for an app that has more than one.
+pub fn add(id: &str, reference: &str, mut tell: impl FnMut(Value)) -> Answer<Value> {
     let _work = Work::begin(id)?;
     if room() < 400_000_000 {
         return Err("There is not enough free space".into());
     }
     flatpak(&["remote-add", "--user", "--if-not-exists", "flathub", FLATHUB], 60)?;
-    follow(&["install", "--user", "--assumeyes", "flathub", id], |step, all, percent| {
+    follow(&["install", "--user", "--assumeyes", "flathub", reference], |step, all, percent| {
         tell(json!({ "id": id, "percent": ((step - 1) * 100 + percent) / all.max(1), "step": step, "steps": all }));
     })?;
     Ok(Value::Null)

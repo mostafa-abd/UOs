@@ -31,6 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Activity shows which apps and processes use the processor and the memory, with totals for swap, disk and network, and can quit them. It measures nothing while its window is closed or hidden. Not tried on a computer yet.
 - An installed system updates its apps once a day by itself. It waits while the connection costs money or the battery is low, and System Settings can turn it off. Not tried on a computer yet.
 - Any picture of yours as the wallpaper, from Photos or Files.
+- Several files at once in Files and on the desktop: choose them with Ctrl, Shift, a box or Select All, then copy, move, duplicate, tag, delete or put them back together.
 - Files can be dragged to folders, the sidebar, the desktop and the Trash. With Ctrl they are copied.
 - Mail with real accounts (IMAP and SMTP): reading, searching, moving, writing, drafts, files and messages about new letters. Formatted letters are shown in a frame that may do nothing. Not tried with a real provider yet, and Outlook.com does not work.
 - A Calendar that keeps your own events, repeats them and announces them.

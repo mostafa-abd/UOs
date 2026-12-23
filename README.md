@@ -51,7 +51,7 @@ Your apps are spread over different systems, and new versions of those systems l
 ![Mission Control with five open windows](docs/images/mission-control.jpg)
 
 - **Windows:** Mission Control, several desktops, Stage Manager, tiling at the edges, full screen, tabs, and an app switcher
-- **Files:** tags, Trash and drag and drop. USB sticks, external disks and discs appear by themselves, with an eject button. FAT32, exFAT, NTFS, ext4 and encrypted (LUKS) disks were tried in a virtual computer
+- **Files:** tags, Trash, drag and drop, and several files at once. USB sticks, external disks and discs appear by themselves, with an eject button. FAT32, exFAT, NTFS, ext4 and encrypted (LUKS) disks were tried in a virtual computer
 - **Finding things:** search for apps, the Store and quick sums from anywhere, an Apps view, Quick Look with the space bar
 - **Dock and menu bar:** a dock you can rearrange, full menus for the built-in apps, Control Center, notifications and widgets
 - **Your look:** light and dark, any theme color, glass from clear to tinted, icon styles, and your own picture as the wallpaper

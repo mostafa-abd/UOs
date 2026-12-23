@@ -59,7 +59,7 @@ const ask = (path) =>
   dialog(
     WINE,
     `Open ${esc(nameOf(path))}?`,
-    `It runs through Wine in a space of its own, which takes about 1 GB. It cannot see your files, but it can use the internet. Only open programs from makers you trust. ${HONEST}`,
+    `It runs through Wine in a space of its own, which takes about 400 MB. It cannot see your files, but it can use the internet. Only open programs from makers you trust. ${HONEST}`,
     `${cancel}<button class="primary" ${on('windows:run', path)}>Open</button>`,
   );
 

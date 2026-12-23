@@ -30,7 +30,7 @@ const RUNTIME: &str = "runtime/org.freedesktop.Platform/x86_64/26.08";
 /// Where the file that the user opened is kept inside its space.
 const APP: &str = "App";
 /// What a new space takes, about.
-const SPACE_SIZE: u64 = 1_000_000_000;
+const SPACE_SIZE: u64 = 400_000_000;
 
 const START_MENU: &str = "Microsoft/Windows/Start Menu";
 const PROGRAMS: [&str; 2] = ["Program Files", "Program Files (x86)"];
@@ -96,7 +96,11 @@ pub fn setup(tell: impl FnMut(Value)) -> Answer<Value> {
 /// all programs of a Flatpak app share, and then only these are given.
 fn arguments(wine: &str, folder: Option<&str>, program: &[String]) -> Vec<String> {
     let mut args: Vec<String> = ["run", "--user", "--sandbox", "--share=network", "--share=ipc"].map(Into::into).into();
-    args.extend(["--socket=x11", "--socket=pulseaudio", "--device=dri"].map(Into::into));
+    // Wine shows a window while it makes a space, and the shell already says the same.
+    if program[0] != "wineboot" {
+        args.push("--socket=x11".into());
+    }
+    args.extend(["--socket=pulseaudio", "--device=dri"].map(Into::into));
     // Wine needs both: old 32-bit calls, and programs that write into the memory of their own
     // children, as every program made with Chromium does.
     args.extend(["--allow=multiarch", "--allow=devel"].map(Into::into));
@@ -695,7 +699,7 @@ pub fn run_file(path: &str) -> Answer<Value> {
     forget_unfinished();
     let size = full.metadata().map_err(|error| error.to_string())?.len();
     if apps::room() < SPACE_SIZE + size.saturating_mul(2) {
-        return Err("There is not enough free space. Every Windows program needs about 1 GB for its own space".into());
+        return Err("There is not enough free space. Every Windows program needs about 400 MB for its own space".into());
     }
     let space = Space::free(&name);
     let done = install(&space, &full, &name);
@@ -801,6 +805,7 @@ mod tests {
         assert!(args.contains(&"--sandbox".into()));
         let folders: Vec<_> = args.iter().filter(|arg| arg.starts_with("--filesystem")).collect();
         assert_eq!(folders, ["--filesystem=/home/live/w/npp/wine"]);
+        assert!(args.contains(&"--socket=x11".into()));
     }
 
     #[test]

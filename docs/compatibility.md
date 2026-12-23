@@ -30,7 +30,7 @@ The first four need no emulator and no virtual machine. The fifth is the last re
 
 Open an `.exe` or `.msi` file in Files. The first time, Universal OS downloads [Wine from Flathub](https://flathub.org/apps/org.winehq.Wine): about 1 GB, or 350 MB when another app already brought the same base. It is not a part of the image.
 
-- **A space for each installer.** A space is a small Windows folder that takes about 1 GB. A program sees its own space, the network, the screen and the sound. It does not see your files or other spaces, and it cannot use the camera.
+- **A space for each installer.** A space is a small Windows folder that takes about 400 MB. A program sees its own space, the network, the screen and the sound. It does not see your files or other spaces, and it cannot use the camera.
 - **What a program saves stays in its space.** It is deleted together with the program. There is no way yet to open one of your own documents in a Windows program.
 - **Installed programs are apps like all others.** They are found through the shortcuts that the installer made. Uninstallers, help and links to websites are left out. A program without an installer is copied into its space.
 - **32-bit programs work without extra parts**, because this version of Wine (`stable-26.08`) translates them itself.

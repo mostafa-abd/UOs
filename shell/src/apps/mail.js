@@ -1,7 +1,7 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
-import { onSystem } from '../core/system.js';
+import { onSystem, system } from '../core/system.js';
 import { avatar, symbol } from '../art/icons.js';
 import { formatBytes } from '../data/home-files.js';
 import {
@@ -376,12 +376,12 @@ function onNews({ account, unread, news, problem }) {
     if (problem) state.problems[account] = problem;
     else delete state.problems[account];
   }
-  // The bridge knows of an account before this page does, for example at the start.
-  if (!state.accounts) starting ??= loadAccounts();
+  if (news?.length) tell(news);
+  // The mailboxes are missing when the internet was not there at the start.
+  if (problem === null && state.accounts && !state.boxes[account]) return loadBoxes(account);
   const inbox = boxFor(account, 'inbox');
   if (unread != null && inbox) inbox.unread = unread;
   countUnread();
-  if (news?.length) tell(news);
   const { place } = state;
   const shown = place?.account === account && place.box === inbox?.name && !state.find;
   if (unread != null && shown && windows.has('mail')) reload({ keepOlder: true });
@@ -677,7 +677,7 @@ export const mail = {
       },
       'mail:open': (uid) => open(Number(uid)),
       'mail:box': (value) => show(JSON.parse(value)),
-      'mail:reload': () => reload(),
+      'mail:reload': () => (state.place ? reload() : loadAccounts()),
       'mail:refresh': () => {
         accounts().forEach(({ id }) => loadBoxes(id));
         reload({ keepOlder: true });
@@ -716,6 +716,8 @@ export const mail = {
       const one = rowOf(Number(dataset.value));
       return one && messageItems(one, false);
     });
+    // The number in the dock is there before Mail was opened.
+    if (system) starting = loadAccounts();
     onSystem('mail', onNews);
     onSystem('link', (number) => {
       if ($('.letter-frame')) askLink(state.view.made?.links[number]);

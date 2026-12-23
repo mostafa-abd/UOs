@@ -39,7 +39,8 @@ Order matters more than dates here. [Goals](goals.md) says what each part has to
 
 - [x] A scanner that shows what can move from Windows
 - [x] Installer for a whole disk or for free space, written and tested without a disk
-- [ ] Test the installer on virtual and real disks
+- [x] Install on a whole virtual disk with encryption, and start from it
+- [ ] Test the other ways to install, and real disks
 - [ ] Make room next to Windows without leaving the installer
 - [ ] Bring files and settings from Windows
 - [ ] Bring programs together with their data

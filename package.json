@@ -7,7 +7,7 @@
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/mostafa-abd/UOs.git"
+    "url": "git+https://github.com/mostafa-abd/universal-os.git"
   },
   "engines": {
     "node": ">=20"

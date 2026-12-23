@@ -1,101 +1,163 @@
+<div align="center">
+
 # Universal OS
 
-A light, secure desktop operating system for old and new computers, with one Store for apps from Linux, Windows, Android and the web.
+**A lightweight desktop operating system with a Mac-like look, made to run apps from Linux, Windows, Android and the web in one place.**
 
-![The Universal OS desktop in light appearance](docs/images/desktop-light.jpg)
-![Weather, Calculator and Control Center in dark appearance](docs/images/desktop-dark.jpg)
+Built for old computers too: the target is 2 GB of memory and no graphics card.
 
-> **Status: version 0.1.0, the first version of the interface.** The desktop runs in the browser and as an app, with sample data. In the [image](image/README.md) it is connected to the computer: real apps from Flathub and the web, files, photos, music, networks and sound. The image is a test for developers. It runs from a USB stick. An installer is written, but has not been tried on a disk yet. See the [roadmap](docs/roadmap.md).
+[![CI](https://github.com/mostafa-abd/universal-os/actions/workflows/ci.yml/badge.svg)](https://github.com/mostafa-abd/universal-os/actions/workflows/ci.yml)
+![Status: early development](https://img.shields.io/badge/status-early_development-orange)
+![Base: Debian 13](https://img.shields.io/badge/base-Debian_13-a80030)
+![Bridge: Rust](https://img.shields.io/badge/bridge-Rust-b7410e)
 
-## Goals
+[Features](#features) · [What works today](#what-works-today) · [Try it](#try-it) · [Coming from another system](#coming-from-another-system) · [Roadmap](docs/roadmap.md) · [Discussions](https://github.com/mostafa-abd/universal-os/discussions)
 
-- **Light.** The target is a computer with 2 GB of memory and no graphics card.
-- **Familiar.** A clean glass desktop with a dock, a menu bar, widgets and smooth motion.
-- **A store for each system.** Google Play, Microsoft Store, App Store and Linux apps are in one place, and one search asks all the catalogs that allow it.
-- **Honest.** The Store says how an app will run on your computer before you install it.
-- **Secure by default.** Confined apps, a private space for each Windows app, and updates that can roll back.
+![The Universal OS desktop with a menu bar, widgets, a dock and the Photos app](docs/images/desktop-light.jpg)
 
-[Goals](docs/goals.md) has the targets, how each one is checked, and the limits.
+</div>
 
-## Try the prototype
+> [!WARNING]
+> Universal OS is in early development. It has run in virtual computers only, not on a real one yet. Do not install it on a computer with data you need.
 
-You need [Node.js](https://nodejs.org) 20 or newer.
+## Why Universal OS
+
+Your apps are spread over different systems, and new versions of those systems leave good computers behind. Universal OS wants to solve both:
+
+- **One home for your apps.** One Store and one search for Linux, Windows, Android and web apps. Each app opens from the same dock, in a window of its own.
+- **A desktop that feels finished.** A menu bar, a dock, widgets, Mission Control, Quick Look and smooth motion, ready from the first start.
+- **Light.** Built on a small Debian 13, with less glass on computers without a graphics card.
+- **Private.** Nothing about you is reported, apps are confined, and the disk can be encrypted.
+- **Honest.** The system says when an app cannot run here, and this page says what does not work yet.
+
+## Features
+
+### Apps from many systems
+
+![The Store with sections for Google Play, Microsoft Store, App Store, Linux apps and web apps](docs/images/store.jpg)
+
+| Apps               | How they run                                                                                                                                              | Today                                                           |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| **Linux**          | Directly, from [Flathub](https://flathub.org), each in a sandbox                                                                                          | Works                                                           |
+| **Web**            | In windows of their own, with an icon in the dock                                                                                                         | Works                                                           |
+| **Windows**        | `.exe` and `.msi` files through [Wine](https://www.winehq.org), without a virtual machine. Each installer gets a private space that cannot see your files | Works with small test programs. Wine does not run every program |
+| **Android**        | Through [Waydroid](https://waydro.id), with Google Play or without it                                                                                     | Written, not tried yet                                          |
+| **iPhone and Mac** | The Store looks for a Linux, web, Windows or Android version from the same maker. Using the app from your own iPhone or Mac is planned                    | The search works. The apps themselves do not run here           |
+
+[Running every app](docs/compatibility.md) explains each way and its limits.
+
+### A desktop you already know
+
+![Mission Control with five open windows](docs/images/mission-control.jpg)
+
+- **Windows:** Mission Control, several desktops, Stage Manager, tiling at the edges, full screen, tabs, and an app switcher
+- **Finding things:** search for apps, files and settings from anywhere, an Apps view, Quick Look with the space bar
+- **Dock and menu bar:** a dock you can rearrange, full menus for the built-in apps, Control Center, notifications and widgets
+- **Your look:** light and dark, any theme color, glass from clear to tinted, icon styles, and your own picture as the wallpaper
+- **Familiar keys:** [shortcuts](docs/shortcuts.md) like on a Mac, on a normal PC keyboard
+
+![Dark appearance with System Settings and Control Center](docs/images/desktop-dark.jpg)
+
+### Apps that come with it
+
+Files, Browser, Mail, Calendar, Photos, Music, Notes, Reminders, Weather, Calculator, Terminal, Store and System Settings.
+
+### Security and privacy
+
+- Disk encryption with one password for the disk and the screen lock
+- Linux apps in sandboxes, and a private space for each Windows installer
+- A firewall that refuses connections from outside, AppArmor on, and no remote login
+- System updates that install by themselves and keep earlier versions to go back to
+- No telemetry
+
+[The security policy](SECURITY.md) also names the known limits. Nobody outside the project has reviewed it yet.
+
+## What works today
+
+![The desktop of a system installed on an encrypted virtual disk](docs/images/installed-system.jpg)
+
+_Universal OS after it was installed on an encrypted virtual disk and started from it. The other pictures show the interface with sample data._
+
+| State                              | What                                                                                                                                                                                                 |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Tried in virtual computers**     | Start with a BIOS and with UEFI, Store with Linux and web apps, small Windows programs, Files, Photos, Browser, Terminal, Weather, installing on a whole encrypted disk with a BIOS, the screen lock |
+| **Written, not tried on hardware** | Wi-Fi, Bluetooth, sound, brightness, battery, sleep, several displays, Night Light, mouse and touchpad settings                                                                                      |
+| **Written, not tried yet**         | Android apps, Mail with a real provider, installing next to Windows, going back after an update                                                                                                      |
+| **Not working yet**                | Apps from your phone or Mac, Messages, Arabic and right-to-left layout, NVIDIA drivers, ARM computers                                                                                                |
+
+The [full list](image/README.md#what-works) is kept up to date.
+
+## Try it
+
+**The interface, in a minute.** It runs in your browser with sample data and changes nothing on your computer. You need [Node.js](https://nodejs.org) 20 or newer.
 
 ```sh
-git clone https://github.com/mostafa-abd/UOs.git
-cd UOs
+git clone https://github.com/mostafa-abd/universal-os.git
+cd universal-os
 npm ci
 npm run dev
 ```
 
-Open <http://localhost:8765>. To get one HTML file that works offline, run `npm run build` and open `dist/universal-os.html`.
+Open <http://localhost:8765>. There is also an [app for full screen](docs/try-the-app.md).
 
-### Try it as an app
+**The whole system, in a virtual computer.** There is no download yet, so you build the image yourself on Ubuntu, Debian or WSL 2. [Build the image](image/README.md#build) has the steps. It took about 15 minutes on a processor from 2011.
 
-The app fills the screen, without tabs or an address bar, and all shortcuts go to the shell. It needs Node.js 22.12 or newer, and about 700 MB of disk space for Electron and the finished app.
+## Coming from another system
 
-```sh
-npm --prefix desktop ci
-npm run app
+Universal OS is not ready to replace your main system yet. This is what the move is meant to look like, and how far each part is.
+
+**From Windows.** Your files stay files, and many Windows programs can open through Wine. A [scanner](docs/migration.md) already shows what can move from your computer, and a second tool copies programs with their data. The installer can use free space next to Windows, which has not been tried yet. Games with strict anti-cheat, and programs that need their own drivers, will not work.
+
+**From a Mac.** The dock, menu bar, Mission Control and shortcuts are where you expect them. Programs made only for macOS do not run. The Store looks for another version from the same maker.
+
+**From another Linux distribution.** Below is Debian 13 with Wayland, Flatpak, PipeWire and NetworkManager. The difference is on top: one desktop, one Store that also covers other systems, and settings that do not need a terminal.
+
+## How it is built
+
+```mermaid
+flowchart TD
+  Shell["Shell: desktop, dock, Store and built-in apps"] --> Bridge["Bridge in Rust, the only way to the computer"]
+  Bridge --> Apps["Flatpak, Wine, Waydroid"]
+  Bridge --> Devices["NetworkManager, BlueZ, PipeWire"]
+  Apps --> Labwc["labwc, a small Wayland compositor"]
+  Shell --> Labwc
+  Labwc --> Debian["Debian 13 and the Linux kernel"]
+  Devices --> Debian
 ```
 
-`npm run app:package` puts the finished app in `dist/app`. To leave it, choose **Shut Down…** in the system menu or press `Alt` `F4`.
+The shell is a web page in Chromium for now. A native one in Rust and GTK 4 is [planned](docs/roadmap.md). [Architecture](docs/architecture.md) has the details.
 
-### Keyboard shortcuts
+<details>
+<summary><b>Folders</b></summary>
 
-Shortcuts work like on a Mac. On a PC keyboard, `Alt` and the Windows key are both ⌘, the two together are ⌥⌘, and `Ctrl` is ⌃.
+| Path              | Contents                                                                                                                                                                                                                                 |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `shell/src/core`  | DOM helpers, actions, preferences, and logic without a DOM                                                                                                                                                                               |
+| `shell/src/shell` | Windows, dock, menu bar, search, Control Center and overlays                                                                                                                                                                             |
+| `shell/src/apps`  | One file for each built-in app                                                                                                                                                                                                           |
+| `shell/src/art`   | Icons, symbols and wallpapers, all drawn in code                                                                                                                                                                                         |
+| `shell/src/data`  | App catalog, settings list and sample content                                                                                                                                                                                            |
+| `shell/styles`    | Design tokens and styles                                                                                                                                                                                                                 |
+| `desktop`         | The app that shows the shell in full screen                                                                                                                                                                                              |
+| `system`          | The program that connects the shell with the computer, in Rust                                                                                                                                                                           |
+| `image`           | Builds the bootable image, with its start-up screen                                                                                                                                                                                      |
+| `migration`       | Tools that show what can move from Windows, and move programs with their data                                                                                                                                                            |
+| `stores`          | Search in the real catalogs of other stores                                                                                                                                                                                              |
+| `scripts`         | Development server, single-file build and the start-up screen                                                                                                                                                                            |
+| `tests`           | Unit tests                                                                                                                                                                                                                               |
+| `docs`            | [Goals](docs/goals.md), [architecture](docs/architecture.md), [design](docs/design.md), [roadmap](docs/roadmap.md), [running every app](docs/compatibility.md), [shortcuts](docs/shortcuts.md), [moving from Windows](docs/migration.md) |
 
-| Keys                       | Action                              |
-| -------------------------- | ----------------------------------- |
-| `⌘` `Space` or `⌃` `Space` | Search                              |
-| `⌘` `Tab`                  | Switch between open apps            |
-| `⌘` `T`, `⌘` `W`           | Open and close a tab                |
-| `⌃` `Tab`, `⇧⌘` `\`        | Next tab, all tabs                  |
-| `⌘` `H`, `⌘` `M`, `⌘` `Q`  | Hide, minimize, quit                |
-| `⌃⌘` `F`                   | Full screen                         |
-| `⌃` `←`, `⌃` `→`           | Move between desktops               |
-| `⌃` `↑` or `F3`, `⌃` `↓`   | Mission Control, windows of one app |
-| `F11`                      | Show the desktop                    |
-| `⌥⌘` `Esc`                 | Force quit                          |
-| `Space`, `Enter` on a file | Quick Look, rename                  |
+</details>
 
-Menus show the rest, and **System Settings › Keyboard** lists them all. Browsers and Windows keep some of these keys for themselves, so shortcuts work best in the app. There, `Alt` `Tab` and the Windows key go to the shell while it is in front. A switch in the same settings page gives them back to Windows. Windows never passes on `Alt` `Space`, so search with the Windows key and `Space`, or `Ctrl` `Space`.
+## Take part
 
-Drag a window to a screen edge to tile it, or rest the pointer on its green button.
-
-### What is simulated
-
-In the browser and in the app, everything about the computer is a demo with sample data: installs, files, Wi-Fi, battery, weather, music and the web browser. Settings, notes and reminders are saved in your browser only.
-
-In the image these are real. Messages is still a sample there. Mail and Android apps are written but not tried yet. Windows programs open through Wine, which does not run all of them. The [list of what works](image/README.md#what-works) is kept up to date.
-
-## Project layout
-
-| Path              | Contents                                                                                                                                                                                                 |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `shell/src/core`  | DOM helpers, actions, preferences, and logic without a DOM                                                                                                                                               |
-| `shell/src/shell` | Windows, dock, menu bar, search, Control Center and overlays                                                                                                                                             |
-| `shell/src/apps`  | One file for each built-in app                                                                                                                                                                           |
-| `shell/src/art`   | Icons, symbols and wallpapers, all drawn in code                                                                                                                                                         |
-| `shell/src/data`  | App catalog, settings list and sample content                                                                                                                                                            |
-| `shell/styles`    | Design tokens and styles                                                                                                                                                                                 |
-| `desktop`         | The app that shows the shell in full screen                                                                                                                                                              |
-| `system`          | The program that connects the shell with the computer, in Rust                                                                                                                                           |
-| `image`           | Builds the bootable image, with its start-up screen                                                                                                                                                      |
-| `migration`       | Tools that show what can move from Windows, and move programs with their data                                                                                                                            |
-| `stores`          | Search in the real catalogs of other stores                                                                                                                                                              |
-| `scripts`         | Development server, single-file build and the start-up screen                                                                                                                                            |
-| `tests`           | Unit tests                                                                                                                                                                                               |
-| `docs`            | [Goals](docs/goals.md), [architecture](docs/architecture.md), [design](docs/design.md), [roadmap](docs/roadmap.md), [running every app](docs/compatibility.md), [moving from Windows](docs/migration.md) |
-
-## Contributing
-
-Read [CONTRIBUTING.md](CONTRIBUTING.md) first. Reports from old computers are especially useful. For security problems, follow [SECURITY.md](SECURITY.md).
+- **Star the project** to follow it, and to help others find it.
+- **Tell us about your computer**, above all an old one, in [Discussions](https://github.com/mostafa-abd/universal-os/discussions).
+- **Report a problem** in [Issues](https://github.com/mostafa-abd/universal-os/issues). For security problems, follow [SECURITY.md](SECURITY.md).
+- **Send a change.** [CONTRIBUTING.md](CONTRIBUTING.md) says how.
 
 ## License
 
-The source code is public, but this is **not an open source project**. Copyright © 2026 Mostafa Abd. All rights reserved.
+Copyright © 2026 Mostafa Abd. The source is public, and you may read it, run it to try it, open issues and send changes. You may not sell it, publish your own version, or use it in another project without written permission. So it is source-available, not open source. The full terms are in [LICENSE](LICENSE).
 
-You may read the code, run it to try it, open issues, and send changes for review. You may not sell it, publish your own version, or use it in another project without written permission. The full terms are in [LICENSE](LICENSE).
-
-All icons, symbols and wallpapers here are original work made for this project. Universal OS is an independent project and is not affiliated with Apple, Microsoft, Google or any other company. Product names in the sample Store belong to their owners.
+All icons, symbols and wallpapers here were drawn for this project. Universal OS is independent and not affiliated with Apple, Microsoft, Google or any other company. Product names belong to their owners.

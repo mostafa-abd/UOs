@@ -1,0 +1,21 @@
+# Keyboard shortcuts
+
+Shortcuts work like on a Mac. On a PC keyboard, `Alt` and the Windows key are both ⌘, the two together are ⌥⌘, and `Ctrl` is ⌃.
+
+| Keys                       | Action                              |
+| -------------------------- | ----------------------------------- |
+| `⌘` `Space` or `⌃` `Space` | Search                              |
+| `⌘` `Tab`                  | Switch between open apps            |
+| `⌘` `T`, `⌘` `W`           | Open and close a tab                |
+| `⌃` `Tab`, `⇧⌘` `\`        | Next tab, all tabs                  |
+| `⌘` `H`, `⌘` `M`, `⌘` `Q`  | Hide, minimize, quit                |
+| `⌃⌘` `F`                   | Full screen                         |
+| `⌃` `←`, `⌃` `→`           | Move between desktops               |
+| `⌃` `↑` or `F3`, `⌃` `↓`   | Mission Control, windows of one app |
+| `F11`                      | Show the desktop                    |
+| `⌥⌘` `Esc`                 | Force quit                          |
+| `Space`, `Enter` on a file | Quick Look, rename                  |
+
+Menus show the rest, and **System Settings › Keyboard** lists them all. Browsers and Windows keep some of these keys for themselves, so shortcuts work best in the app. There, `Alt` `Tab` and the Windows key go to the shell while it is in front. A switch in the same settings page gives them back to Windows. Windows never passes on `Alt` `Space`, so search with the Windows key and `Space`, or `Ctrl` `Space`.
+
+Drag a window to a screen edge to tile it, or rest the pointer on its green button.

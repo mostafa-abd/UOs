@@ -34,7 +34,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Settings for the mouse and the touchpad: speed, scrolling, tap to click and swapped buttons.
 - The display turns off after a time without use and the screen locks after that. The power button and the lid do what you choose.
 - Sound comes out of and goes into the device you choose, with a volume for the input.
-- An installer in the image, for a whole disk or for free space next to Windows, with disk encryption. It says what will be erased and asks before it changes anything. Not tried on a disk yet.
+- An installer in the image, for a whole disk or for free space next to Windows, with disk encryption. It says what will be erased and asks before it changes anything. Tried on a whole virtual disk only.
 - In an installed system: a password that also opens the disk, a screen that is locked with it, and updates that keep the version from before.
 - Less glass from the start on computers with two processor cores and no usable graphics card.
 

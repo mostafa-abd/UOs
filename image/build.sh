@@ -22,16 +22,6 @@ live_build_file=live-build_20250505+deb13u1_all.deb
 live_build_url=https://deb.debian.org/debian/pool/main/l/live-build
 live_build_sum=58e09779881cbcc631c49ceb703413e0247a87db01823e597b2a1c40a2afd8f4
 
-check_only=no
-case "${1:-}" in
-  '') ;;
-  --check) check_only=yes ;;
-  *)
-    sed -n '2,3s/^# //p' "${BASH_SOURCE[0]}"
-    exit 2
-    ;;
-esac
-
 missing=()
 need() { missing+=("$1"); }
 has() { command -v "$1" > /dev/null; }
@@ -101,66 +91,82 @@ check_work_folder() {
   fi
 }
 
-check_system
-check_tools
-check_files
-check_work_folder
+# Bash reads a script while it runs. As a function it is read as a whole first, so changing this
+# file during a build does no harm.
+main() {
+  check_only=no
+  case "${1:-}" in
+    '') ;;
+    --check) check_only=yes ;;
+    *)
+      sed -n '2,3s/^# //p' "${BASH_SOURCE[0]}"
+      exit 2
+      ;;
+  esac
 
-if [ "${#missing[@]}" -gt 0 ]; then
-  echo 'The image cannot be built yet. Missing:' >&2
-  printf '\n- %s\n' "${missing[@]}" >&2
-  exit 1
-fi
-if [ "$check_only" = yes ]; then
-  echo 'Everything is here. Build the image with: sudo ./build.sh'
-  exit 0
-fi
-if [ "$(id -u)" != 0 ]; then
-  echo 'Building a system needs root. Run: sudo ./build.sh' >&2
-  exit 1
-fi
+  check_system
+  check_tools
+  check_files
+  check_work_folder
 
-# Only a folder this script made is ever cleaned, and never while the build is still mounted in it.
-if [ -d "$work" ] && [ ! -f "$work/.universal-os" ] && [ -n "$(ls -A "$work")" ]; then
-  echo "$work holds other files. Choose another folder with WORK=/folder." >&2
-  exit 1
-fi
-if grep -qF " $work/" /proc/mounts; then
-  echo "An earlier build is still mounted in $work. Restart Linux (in Windows: wsl --shutdown)." >&2
-  exit 1
-fi
+  if [ "${#missing[@]}" -gt 0 ]; then
+    echo 'The image cannot be built yet. Missing:' >&2
+    printf '\n- %s\n' "${missing[@]}" >&2
+    exit 1
+  fi
+  if [ "$check_only" = yes ]; then
+    echo 'Everything is here. Build the image with: sudo ./build.sh'
+    exit 0
+  fi
+  if [ "$(id -u)" != 0 ]; then
+    echo 'Building a system needs root. Run: sudo ./build.sh' >&2
+    exit 1
+  fi
 
-mkdir -p "$work"
-touch "$work/.universal-os"
-cd "$work"
-# Downloaded packages stay in cache/, so the next build is faster.
-if [ -d config ]; then lb clean; fi
-rm -rf auto config .build "$iso"
+  # Only a folder this script made is ever cleaned, and never while the build is still mounted in it.
+  if [ -d "$work" ] && [ ! -f "$work/.universal-os" ] && [ -n "$(ls -A "$work")" ]; then
+    echo "$work holds other files. Choose another folder with WORK=/folder." >&2
+    exit 1
+  fi
+  if grep -qF " $work/" /proc/mounts; then
+    echo "An earlier build is still mounted in $work. Restart Linux (in Windows: wsl --shutdown)." >&2
+    exit 1
+  fi
 
-# Files from a Windows disk can all look executable, so the rights are set again here.
-cp -r "$here/auto" "$here/config" .
-install -D -m 644 "$page" "$includes/usr/share/universal-os/index.html"
-# Linked without shared libraries, so it does not need those of the system it was built on.
-CARGO_TARGET_DIR="$work/cargo" RUSTFLAGS='-C target-feature=+crt-static' \
-  cargo build --release --locked --target "$target" --manifest-path "$repo/system/Cargo.toml"
-install -D -m 755 "$here/measure.sh" "$includes/usr/bin/universal-os-measure"
-find auto config -type d -exec chmod 755 {} +
-find auto config -type f -exec chmod 644 {} +
-grep -rlIZ '^#!' auto config | xargs -0 chmod 755
-install -D -m 755 "$work/cargo/$target/release/universal-os-bridge" "$includes/usr/libexec/universal-os/bridge"
+  mkdir -p "$work"
+  touch "$work/.universal-os"
+  cd "$work"
+  # Downloaded packages stay in cache/, so the next build is faster.
+  if [ -d config ]; then lb clean; fi
+  rm -rf auto config .build "$iso"
 
-lb config
-lb build 2>&1 | tee build.log
+  # Files from a Windows disk can all look executable, so the rights are set again here.
+  cp -r "$here/auto" "$here/config" .
+  install -D -m 644 "$page" "$includes/usr/share/universal-os/index.html"
+  # Linked without shared libraries, so it does not need those of the system it was built on.
+  CARGO_TARGET_DIR="$work/cargo" RUSTFLAGS='-C target-feature=+crt-static' \
+    cargo build --release --locked --target "$target" --manifest-path "$repo/system/Cargo.toml"
+  install -D -m 755 "$here/measure.sh" "$includes/usr/bin/universal-os-measure"
+  find auto config -type d -exec chmod 755 {} +
+  find auto config -type f -exec chmod 644 {} +
+  grep -rlIZ '^#!' auto config | xargs -0 chmod 755
+  install -D -m 755 "$work/cargo/$target/release/universal-os-bridge" "$includes/usr/libexec/universal-os/bridge"
 
-if [ ! -f "$iso" ]; then
-  echo "The build ended without an image. Read $work/build.log." >&2
-  exit 1
-fi
+  lb config
+  lb build 2>&1 | tee build.log
 
-mkdir -p "$out"
-cp "$iso" "$out/"
-(cd "$out" && sha256sum "$iso" > "$iso.sha256")
-if [ -n "${SUDO_UID:-}" ]; then
-  chown -R "$SUDO_UID:${SUDO_GID:-$SUDO_UID}" "$out" 2> /dev/null || true
-fi
-echo "Done: $out/$iso ($(du -h "$out/$iso" | cut -f 1))"
+  if [ ! -f "$iso" ]; then
+    echo "The build ended without an image. Read $work/build.log." >&2
+    exit 1
+  fi
+
+  mkdir -p "$out"
+  cp "$iso" "$out/"
+  (cd "$out" && sha256sum "$iso" > "$iso.sha256")
+  if [ -n "${SUDO_UID:-}" ]; then
+    chown -R "$SUDO_UID:${SUDO_GID:-$SUDO_UID}" "$out" 2> /dev/null || true
+  fi
+  echo "Done: $out/$iso ($(du -h "$out/$iso" | cut -f 1))"
+}
+
+main "$@"; exit

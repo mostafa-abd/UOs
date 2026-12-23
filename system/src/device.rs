@@ -43,7 +43,9 @@ pub fn about() -> Answer<Value> {
         "kernel": read("/proc/sys/kernel/osrelease"),
         // A live system keeps everything in memory and forgets it at shutdown.
         "live": read("/proc/cmdline").is_some_and(|line| line.contains("boot=live") && !line.contains("persistence")),
+        "installed": crate::owner::is_installed(),
         "user": std::env::var("USER").ok(),
+        "layouts": field("/etc/default/keyboard", "XKBLAYOUT"),
     }))
 }
 

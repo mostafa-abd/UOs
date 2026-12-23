@@ -104,6 +104,10 @@ pub fn files(request: &Request, ids: &Ids, efi: Option<&Efi>, machine: &str, day
             path: "etc/initramfs-tools/conf.d/universal-os",
             text: "# hooks/universal-os names the drivers.\nMODULES=list\nCOMPRESS=zstd\nRESUME=none\n".into(),
         },
+        File {
+            path: "etc/systemd/journald.conf.d/universal-os.conf",
+            text: "[Journal]\nStorage=persistent\nSystemMaxUse=100M\nRuntimeMaxUse=16M\n".into(),
+        },
         File { path: INITRAMFS_HOOK_PATH, text: INITRAMFS_HOOK.into() },
         File {
             path: "etc/systemd/system/universal-os.service.d/installed.conf",

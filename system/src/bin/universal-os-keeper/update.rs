@@ -1,0 +1,404 @@
+//! Updates of the installed system. Before each one, a snapshot keeps the version that worked, and
+//! the start menu can start it. "Back" makes such a version the normal one again. The files of the
+//! user are in another subvolume and are never taken back.
+
+use crate::run::{run, run_with, Answer};
+use crate::Facts;
+use serde_json::{json, Value};
+use std::ffi::CString;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+const STATE: &str = "/var/lib/universal-os/update.json";
+/// Read by /etc/grub.d/09_universal-os.
+const VERSIONS: &str = "/boot/universal-os/versions";
+const KEPT: usize = 3;
+pub const UNIT: &str = "universal-os-update.service";
+const START_PROGRAMS: [&str; 3] = ["shim-signed", "grub-efi-amd64-signed", "grub-pc-bin"];
+const HOUR: u64 = 3600;
+const GB: u64 = 1 << 30;
+
+fn boot_id() -> String {
+    fs::read_to_string("/proc/sys/kernel/random/boot_id").unwrap_or_default().trim().to_owned()
+}
+
+fn now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |time| time.as_secs())
+}
+
+/* ---------- What is known ---------- */
+
+fn read_state() -> Value {
+    let state = fs::read_to_string(STATE).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok());
+    state.filter(Value::is_object).unwrap_or_else(|| json!({}))
+}
+
+fn note(changes: Value) {
+    let mut state = read_state();
+    for (key, value) in changes.as_object().into_iter().flatten() {
+        state[key] = value.clone();
+    }
+    let _ = fs::create_dir_all(Path::new(STATE).parent().unwrap());
+    let draft = format!("{STATE}.new");
+    if let Err(error) = fs::write(&draft, state.to_string()).and_then(|()| fs::rename(&draft, STATE)) {
+        eprintln!("The state of the updates was not saved: {error}");
+    }
+}
+
+fn is_running() -> bool {
+    let state = run("systemctl", &["show", "--property=ActiveState", "--value", UNIT], 10).unwrap_or_default();
+    ["activating", "active", "deactivating"].contains(&state.trim())
+}
+
+pub fn state() -> Value {
+    let state = read_state();
+    let running = is_running();
+    json!({
+        "running": running,
+        "step": if running { state["step"].clone() } else { Value::Null },
+        "checked": state["checked"], "installed": state["installed"], "count": state["count"],
+        "error": if running { Value::Null } else { state["error"].clone() },
+        // Programs in memory are the old ones until the next start.
+        "restart": state["boot"].as_str().is_some_and(|boot| boot == boot_id()),
+        "old": on_old_version(),
+        "versions": versions().into_iter().rev().map(|version| version.name).collect::<Vec<_>>(),
+    })
+}
+
+pub fn start() -> Answer<()> {
+    run("systemctl", &["start", "--no-block", UNIT], 20).map(drop)
+}
+
+/* ---------- Versions ---------- */
+
+#[derive(Clone, Debug, PartialEq)]
+struct Version {
+    /// The time when it was put aside, and the name of its subvolume.
+    name: String,
+    kernel: String,
+}
+
+fn is_plain(text: &str) -> bool {
+    !text.is_empty()
+        && !text.starts_with(['.', '-'])
+        && text.bytes().all(|letter| letter.is_ascii_alphanumeric() || b".+_~-".contains(&letter))
+}
+
+fn parse_versions(text: &str) -> Vec<Version> {
+    let mut found = Vec::new();
+    for line in text.lines() {
+        if let Some((name, kernel)) = line.split_once(' ').filter(|(name, kernel)| is_plain(name) && is_plain(kernel)) {
+            found.push(Version { name: name.into(), kernel: kernel.into() });
+        }
+    }
+    // Names are times, so this is their order.
+    found.sort_by(|one, other| one.name.cmp(&other.name));
+    found
+}
+
+/// The versions that can still start.
+fn versions() -> Vec<Version> {
+    let mut found = parse_versions(&fs::read_to_string(VERSIONS).unwrap_or_default());
+    found.retain(|version| Path::new("/boot").join(format!("vmlinuz-{}", version.kernel)).exists());
+    found
+}
+
+fn write_versions(versions: &[Version]) -> Answer<()> {
+    let text: String = versions.iter().map(|version| format!("{} {}\n", version.name, version.kernel)).collect();
+    let folder = Path::new(VERSIONS).parent().unwrap();
+    fs::create_dir_all(folder).and_then(|()| fs::write(VERSIONS, text)).map_err(|error| error.to_string())
+}
+
+fn mount_fact(place: &str, column: &str) -> Answer<String> {
+    run("findmnt", &["--noheadings", "--first-only", "--nofsroot", "--output", column, place], 10)
+        .map(|text| text.trim().to_owned())
+}
+
+/// True when the start menu was used to start a version from before an update.
+fn on_old_version() -> bool {
+    mount_fact("/", "FSROOT").is_ok_and(|root| root != "/@")
+}
+
+fn newest_kernel(root: &Path) -> Answer<String> {
+    let folders = fs::read_dir(root.join("usr/lib/modules")).map_err(|error| error.to_string())?;
+    let names: Vec<String> = folders.flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
+    let sorted = run_with("sort", &["--version-sort"], Some(&(names.join("\n") + "\n")), 10)?;
+    let startable = |name: &&str| Path::new("/boot").join(format!("vmlinuz-{name}")).exists();
+    let newest = sorted.lines().rev().map(str::trim).filter(|name| is_plain(name)).find(startable);
+    newest.map(str::to_owned).ok_or_else(|| "No kernel was found".into())
+}
+
+/// The whole disk with all subvolumes, for as long as this is not dropped.
+struct Top {
+    folder: PathBuf,
+    device: String,
+}
+
+impl Top {
+    fn open() -> Answer<Self> {
+        // Made by systemd, and only for root.
+        let folder = std::env::var_os("RUNTIME_DIRECTORY").ok_or("This program is started by systemd")?;
+        let folder = PathBuf::from(folder).join("disk");
+        fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+        let device = mount_fact("/", "SOURCE")?;
+        run("mount", &["-t", "btrfs", "-o", "noatime,subvolid=5", &device, &folder.to_string_lossy()], 60)?;
+        Ok(Self { folder, device })
+    }
+
+    fn path(&self, name: &str) -> String {
+        self.folder.join(name).to_string_lossy().into_owned()
+    }
+
+    fn copy(&self, from: &str, to: &str) -> Answer<()> {
+        run("btrfs", &["subvolume", "snapshot", &self.path(from), &self.path(to)], 120).map(drop)
+    }
+
+    fn delete(&self, name: &str) -> Answer<()> {
+        if !self.folder.join(name).exists() {
+            return Ok(());
+        }
+        run("btrfs", &["subvolume", "delete", &self.path(name)], 300).map(drop)
+    }
+
+    /// Two folders change their names in one step, so there is never a moment without a system.
+    fn exchange(&self, one: &str, other: &str) -> Answer<()> {
+        let text = |name: &str| CString::new(self.path(name)).map_err(|error| error.to_string());
+        let (one, other) = (text(one)?, text(other)?);
+        let at = libc::AT_FDCWD;
+        let result = unsafe { libc::renameat2(at, one.as_ptr(), at, other.as_ptr(), libc::RENAME_EXCHANGE) };
+        if result == 0 { Ok(()) } else { Err(std::io::Error::last_os_error().to_string()) }
+    }
+
+    /// Keeps the newest versions and deletes the others.
+    fn thin_out(&self, mut versions: Vec<Version>) -> Answer<()> {
+        let old = versions.len().saturating_sub(KEPT);
+        for version in versions.drain(..old) {
+            if let Err(error) = self.delete(&format!("@snapshots/{}", version.name)) {
+                eprintln!("The old version {} was not deleted: {error}", version.name);
+            }
+        }
+        write_versions(&versions)
+    }
+}
+
+impl Drop for Top {
+    fn drop(&mut self) {
+        let folder = self.folder.to_string_lossy();
+        if run("umount", &["--recursive", &folder], 60).is_err() {
+            let _ = run("umount", &["--recursive", "--lazy", &folder], 60);
+        }
+    }
+}
+
+fn name_of_now() -> Answer<String> {
+    run("date", &["+%Y-%m-%d_%H-%M-%S"], 5).map(|text| text.trim().to_owned())
+}
+
+/* ---------- Update ---------- */
+
+/// Lines like "Inst chromium [1] (2 Debian-Security:13/stable-security [amd64])".
+fn count(simulation: &str) -> usize {
+    simulation.lines().filter(|line| line.starts_with("Inst ")).count()
+}
+
+fn apt(args: &[&str], seconds: u64) -> Answer<String> {
+    // Nobody is there to answer questions: settings that were changed here stay as they are.
+    let start = [
+        "DEBIAN_FRONTEND=noninteractive", "apt-get", "--yes", "-o", "Dpkg::Options::=--force-confdef",
+        "-o", "Dpkg::Options::=--force-confold", "-o", "DPkg::Lock::Timeout=300",
+    ];
+    run("env", &[&start, args].concat(), seconds)
+}
+
+fn free(place: &str) -> u64 {
+    let path = CString::new(place).unwrap_or_default();
+    let mut about = unsafe { std::mem::zeroed::<libc::statvfs>() };
+    if unsafe { libc::statvfs(path.as_ptr(), &mut about) } == 0 { about.f_bavail * about.f_frsize } else { 0 }
+}
+
+fn versions_of_start_programs() -> String {
+    run("dpkg-query", &[&["--show", "--showformat=${Version} "], &START_PROGRAMS[..]].concat(), 20).unwrap_or_default()
+}
+
+fn grub_for_uefi(efi: &Value) -> Option<Vec<String>> {
+    let folder = efi["folder"].as_str().filter(|folder| ["debian", "universal-os"].contains(folder))?;
+    let signed = if efi["signed"] == true { "--uefi-secure-boot" } else { "--no-uefi-secure-boot" };
+    let mut args = ["--target=x86_64-efi", "--efi-directory=/boot/efi", "--no-nvram", signed].map(str::to_owned).to_vec();
+    args.push(format!("--bootloader-id={folder}"));
+    if efi["fallback"] == true {
+        args.push("--force-extra-removable".into());
+    }
+    Some(args)
+}
+
+/// Copies new versions of the start programs to the places where the firmware looks for them.
+fn refresh_start_programs(facts: &Facts) -> Answer<()> {
+    if let Some(args) = grub_for_uefi(&facts.efi) {
+        run("grub-install", &args.iter().map(String::as_str).collect::<Vec<_>>(), 300)?;
+    }
+    if Path::new("/boot/grub/i386-pc").exists() {
+        let boot = mount_fact("/boot", "SOURCE")?;
+        let disk = run("lsblk", &["--noheadings", "--nodeps", "--paths", "--output", "PKNAME", &boot], 20)?;
+        run("grub-install", &["--target=i386-pc", disk.trim()], 300)?;
+    }
+    Ok(())
+}
+
+fn update(facts: &Facts) -> Answer<usize> {
+    if on_old_version() {
+        return Err("An older version of the system is running. Restart, or go back to it for good".into());
+    }
+    note(json!({ "step": "check", "error": null }));
+    let configure = ["DEBIAN_FRONTEND=noninteractive", "dpkg", "--force-confdef", "--force-confold", "--configure", "-a"];
+    run("env", &configure, HOUR).map_err(|reason| format!("An earlier update cannot be finished ({reason})"))?;
+    apt(&["--error-on=any", "update"], 900).map_err(|_| "Debian could not be reached".to_owned())?;
+    let waiting = count(&apt(&["--simulate", "--with-new-pkgs", "upgrade"], 300)?);
+    note(json!({ "checked": now() }));
+    if waiting == 0 {
+        return Ok(0);
+    }
+    if free("/") < 3 * GB || free("/boot") < GB / 4 {
+        return Err("There is not enough free space for the update".into());
+    }
+    note(json!({ "step": "download" }));
+    apt(&["--with-new-pkgs", "--download-only", "upgrade"], 6 * HOUR)
+        .map_err(|_| "The update could not be downloaded".to_owned())?;
+
+    // From here on, turning off the computer waits until the update is done.
+    unsafe { libc::signal(libc::SIGTERM, libc::SIG_IGN) };
+    note(json!({ "step": "install" }));
+    let start_programs = versions_of_start_programs();
+    // Old kernels go first, so the snapshot does not keep them.
+    if let Err(reason) = apt(&["autoremove"], HOUR) {
+        eprintln!("Old packages were not removed: {reason}");
+    }
+    let top = Top::open().map_err(|reason| format!("The version of now could not be kept ({reason})"))?;
+    let version = Version { name: name_of_now()?, kernel: newest_kernel(Path::new("/"))? };
+    top.copy("@", &format!("@snapshots/{}", version.name))
+        .map_err(|reason| format!("The version of now could not be kept ({reason})"))?;
+    let mut all = versions();
+    all.push(version);
+    top.thin_out(all)?;
+
+    // The desktop runs with old programs from the first changed file on.
+    note(json!({ "boot": boot_id() }));
+    let result = apt(&["--with-new-pkgs", "upgrade"], 4 * HOUR);
+    if versions_of_start_programs() != start_programs {
+        refresh_start_programs(facts).map_err(|reason| format!("The start programs were not updated ({reason})"))?;
+    }
+    run("update-grub", &[], 300).map_err(|reason| format!("The start menu was not updated ({reason})"))?;
+    result.map_err(|reason| format!("The update did not finish ({reason}). The version from before is in the list"))?;
+    let _ = apt(&["clean"], 300);
+    Ok(waiting)
+}
+
+/// The whole work of the update service.
+pub fn run_update(facts: &Facts) -> bool {
+    let result = update(facts);
+    note(json!({ "step": null }));
+    match result {
+        Ok(0) => println!("Everything is up to date"),
+        Ok(count) => {
+            println!("{count} packages were updated");
+            note(json!({ "installed": now(), "count": count }));
+        }
+        Err(reason) => {
+            eprintln!("{reason}");
+            note(json!({ "error": reason }));
+            return false;
+        }
+    }
+    true
+}
+
+/* ---------- Back ---------- */
+
+/// Settings that belong to the time of now, whatever version runs.
+const CARRIED: [&str; 3] = ["etc/shadow", "etc/NetworkManager/system-connections", "etc/default/keyboard"];
+
+/// Writes the start menu with the eyes of another version of the system.
+fn update_menu_in(top: &Top) -> Answer<()> {
+    let root = top.folder.with_file_name("next");
+    fs::create_dir_all(&root).map_err(|error| error.to_string())?;
+    let root = root.to_string_lossy().into_owned();
+    run("mount", &["-t", "btrfs", "-o", "noatime,subvol=@", &top.device, &root], 60)?;
+    let write = || -> Answer<()> {
+        for place in ["/dev", "/proc", "/sys", "/boot"] {
+            run("mount", &["--rbind", "--make-rslave", place, &format!("{root}{place}")], 60)?;
+        }
+        run("chroot", &[&root, "update-grub"], 300).map(drop)
+    };
+    let result = write();
+    if run("umount", &["--recursive", &root], 60).is_err() {
+        let _ = run("umount", &["--recursive", "--lazy", &root], 60);
+    }
+    result
+}
+
+/// Makes a version from before an update the normal one again. The one of now is kept too, so
+/// this can be taken back in the same way. It counts from the next start on.
+pub fn back(name: &str) -> Answer<()> {
+    if is_running() {
+        return Err("An update is running. Wait until it is done".into());
+    }
+    let mut all = versions();
+    if !all.iter().any(|version| version.name == name) {
+        return Err("This version is not there any more".into());
+    }
+    let top = Top::open()?;
+    top.delete("@next")?;
+    top.copy(&format!("@snapshots/{name}"), "@next")?;
+    for path in CARRIED {
+        let from = Path::new("/").join(path);
+        if from.exists() {
+            // -T: a folder takes the place of the folder, not a place inside of it.
+            run("cp", &["--archive", "-T", &from.to_string_lossy(), &top.path(&format!("@next/{path}"))], 60)?;
+        }
+    }
+    let now = Version { name: name_of_now()?, kernel: newest_kernel(&top.folder.join("@"))? };
+    top.exchange("@next", "@")?;
+    if let Err(reason) = update_menu_in(&top) {
+        top.exchange("@next", "@")?;
+        let _ = top.delete("@next");
+        return Err(format!("The start menu could not be changed ({reason}). Everything is as before"));
+    }
+    // What was "@" until now is called "@next".
+    fs::rename(top.path("@next"), top.path(&format!("@snapshots/{}", now.name))).map_err(|error| error.to_string())?;
+    all.push(now);
+    top.thin_out(all)?;
+    update_menu_in(&top)?;
+    note(json!({ "boot": boot_id() }));
+    eprintln!("The version {name} is the normal one from the next start on");
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn waiting_updates_are_counted() {
+        let text = "NOTE: This is only a simulation!\nInst chromium [1] (2 Debian [amd64])\nInst libc6 [1] (2 x)\nConf libc6 (2 x)\n";
+        assert_eq!(count(text), 2);
+        assert_eq!(count("0 upgraded, 0 newly installed\n"), 0);
+    }
+
+    #[test]
+    fn versions_are_read_in_order_and_checked() {
+        let text = "2026-12-23_10-00-00 6.12.9+deb13-amd64\n../../etc 6.12\n2026-12-20_10-00-00 6.12.8\nx y z\n-x 6\nalone\n";
+        let found = parse_versions(text);
+        let names: Vec<&str> = found.iter().map(|version| version.name.as_str()).collect();
+        assert_eq!(names, ["2026-12-20_10-00-00", "2026-12-23_10-00-00"]);
+        assert_eq!(found[1].kernel, "6.12.9+deb13-amd64");
+    }
+
+    #[test]
+    fn the_start_programs_go_where_the_installer_put_them() {
+        let args = grub_for_uefi(&json!({ "folder": "debian", "signed": true, "fallback": true })).unwrap();
+        assert!(args.contains(&"--uefi-secure-boot".into()) && args.contains(&"--force-extra-removable".into()));
+        let args = grub_for_uefi(&json!({ "folder": "universal-os", "signed": false, "fallback": false })).unwrap();
+        assert!(args.contains(&"--no-uefi-secure-boot".into()) && !args.contains(&"--force-extra-removable".into()));
+        assert_eq!(grub_for_uefi(&json!({ "folder": "../x" })), None);
+        assert_eq!(grub_for_uefi(&Value::Null), None);
+    }
+}

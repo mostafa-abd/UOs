@@ -11,9 +11,12 @@ mod browser;
 mod device;
 mod exe;
 mod files;
+mod owner;
 mod run;
 mod session;
 mod shortcut;
+#[allow(dead_code)]
+mod socket;
 mod web;
 mod windows;
 mod wine;
@@ -51,6 +54,7 @@ impl System {
         if name.starts_with("windows.") || name.starts_with("screen.") {
             eprintln!("asked: {name} {args:?}");
         }
+        owner::pass(name)?;
         match name {
             "about" => device::about(),
             "status" => Ok(device::status()),
@@ -68,6 +72,11 @@ impl System {
                 let names = args.first().and_then(Value::as_array).into_iter().flatten();
                 session::set_layouts(names.filter_map(|name| name.as_str().map(str::to_owned)).collect())
             }
+            "session.lock" => {
+                owner::lock()?;
+                self.windows()?.front();
+                Ok(Value::Null)
+            }
             "session.tell" => session::tell(text(0), text(1)),
             "screen.picture" => session::picture(),
             "screen.save" => session::save_picture(),
@@ -84,6 +93,16 @@ impl System {
             "bluetooth.on" => self.changed(device::set_bluetooth(flag(0))),
             "bluetooth.list" => device::list_devices(flag(0)),
             "bluetooth.use" => device::use_device(text(0), text(1)),
+
+            "install.disks" => owner::disks(),
+            "install.start" => owner::install(args.first().unwrap_or(&Value::Null), |step| self.browser.event("install", &step)),
+            "install.watch" => owner::watch_install(|step| self.browser.event("install", &step)),
+            "account.state" => owner::account(),
+            "account.unlock" => owner::unlock(text(0)),
+            "account.password" => owner::change_password(text(0), text(1)),
+            "updates.state" => owner::updates(),
+            "updates.start" => owner::update(),
+            "updates.back" => owner::go_back(text(0), text(1)),
 
             "files.list" => files::list(text(0)),
             "files.collect" => files::collect(text(0), text(1)),
@@ -180,6 +199,7 @@ fn main() {
         exit(2);
     };
     files::prepare();
+    owner::prepare();
     share_display();
 
     let (browser, mut child, answers) = match Browser::start(page, program, args.collect()) {
@@ -208,10 +228,25 @@ fn main() {
     std::thread::spawn(move || wine::listen(|value| news.browser.event("wine", &value)));
     let keys = Arc::clone(&system);
     std::thread::spawn(move || {
-        if let Err(error) = session::listen_for_keys(|name| keys.browser.event("key", &name.into())) {
+        let tell = |name: &str| {
+            if owner::key_works(name) {
+                keys.browser.event("key", &name.into());
+            }
+        };
+        if let Err(error) = session::listen_for_keys(tell) {
             eprintln!("Keys for all apps do not work: {error}");
         }
     });
+
+    if owner::is_installed() {
+        let sleeper = Arc::clone(&system);
+        std::thread::spawn(move || owner::lock_before_sleep(|| {
+            if let Ok(windows) = sleeper.windows() {
+                windows.front();
+            }
+            sleeper.browser.event("key", &"lock".into());
+        }));
+    }
 
     let caller = Arc::clone(&system);
     system.browser.listen(answers, |id, name, args| {

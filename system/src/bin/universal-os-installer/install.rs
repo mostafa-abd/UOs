@@ -398,7 +398,35 @@ fn change(plan: &Plan, request: &Request, tell: Tell) -> Answer<()> {
     Ok(())
 }
 
+/// Keeps the computer awake and on for as long as this is not dropped.
+struct Awake(Option<std::process::Child>);
+
+impl Awake {
+    fn start() -> Self {
+        let why = ["--who=Universal OS", "--why=The system is being installed", "--mode=block"];
+        // "cat" ends as soon as nothing holds its input any more.
+        let child = std::process::Command::new("systemd-inhibit")
+            .arg("--what=shutdown:sleep:idle:handle-lid-switch")
+            .args(why)
+            .arg("cat")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn();
+        Awake(child.ok())
+    }
+}
+
+impl Drop for Awake {
+    fn drop(&mut self) {
+        if let Some(child) = &mut self.0 {
+            // Waiting closes the input first.
+            let _ = child.wait();
+        }
+    }
+}
+
 pub fn install(request: &Request, tell: Tell) -> Answer<()> {
+    let _awake = Awake::start();
     tell("check", 0);
     let plan = check(request).map_err(|reason| format!("{reason}. Nothing was changed on the disk"))?;
     eprintln!("Installing on {} ({}, {:?})", plan.disk.path, plan.disk.id, request.mode);

@@ -1,7 +1,7 @@
 import { registerActions } from '../core/actions.js';
 import { $, on } from '../core/dom.js';
 import { reducedMotion } from '../core/prefs.js';
-import { call, system } from '../core/system.js';
+import { call, installed, startsLocked, system } from '../core/system.js';
 import { knownFacts } from './device.js';
 import { closeOverview } from './mission-control.js';
 import { notify } from './notifications.js';
@@ -99,6 +99,8 @@ async function shutDown() {
 
 /** The screen stays black until the computer is awake again, then shows the lock screen. */
 async function realSleep() {
+  // With a password the screen is locked before the computer sleeps, not after.
+  if (installed) runLock();
   if (!(await ask('sleep', 'This computer cannot sleep'))) return;
   runLock();
   comeBack();
@@ -156,6 +158,8 @@ export function initPower(lock) {
     'power:off': shutDown,
     'power:start': restart,
   });
-  // The system has shown its start before this page, and there is no password to ask for.
+  // The system has shown its start before this page. An encrypted disk has also asked for the
+  // password, and any other installed system starts locked.
+  if (startsLocked) lock();
   if (!system && (host || sessionStorage.getItem(START))) startUp();
 }

@@ -17,5 +17,6 @@ export const settingsPanes = [
   { id: 'focus', name: 'Focus', glyph: 'moon', color: '#5e5ce6', group: 3 },
   { id: 'keyboard', name: 'Keyboard', glyph: 'keys', color: '#8e8e93', group: 4 },
   { id: 'mode', name: 'Usage Mode', glyph: 'game', color: '#5e5ce6', group: 4 },
+  { id: 'users', name: 'Users & Password', glyph: 'person', color: '#5ac8fa', group: 4 },
   { id: 'privacy', name: 'Privacy & Security', glyph: 'lock', color: '#0a84ff', group: 4 },
 ];

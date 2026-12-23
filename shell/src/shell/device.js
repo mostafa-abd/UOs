@@ -125,6 +125,8 @@ export function initDevice() {
   if (prefs.layouts) sendLayouts();
   loadFacts().then((about) => {
     if (!about) return;
+    // The keyboards that were chosen while installing.
+    if (about.installed && about.layouts) prefs.layouts ??= about.layouts.split(',');
     // The Store rates its apps for this much memory.
     const memory = memoryOf(about);
     prefs.memory = memoryOptions.findLast((size) => size <= memory) ?? memoryOptions[0];

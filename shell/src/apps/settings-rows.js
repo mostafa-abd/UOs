@@ -6,6 +6,8 @@ import { settingsPanes } from '../data/settings-panes.js';
 
 export const row = (name, control, detail = '') =>
   `<div class="setting"><span>${name}${detail ? `<small>${detail}</small>` : ''}</span>${control}</div>`;
+export const button = (action, target, label, disabled = false) =>
+  `<button class="text-button" ${on(action, target)} ${disabled ? 'disabled' : ''}>${label}</button>`;
 export const group = (...rows) => `<div class="group">${rows.join('')}</div>`;
 export const heading = (text) => `<h3>${text}</h3>`;
 export const toggle = (key, name, detail) =>

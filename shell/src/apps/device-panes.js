@@ -1,7 +1,7 @@
 /** The panes of System Settings that show and change the real computer. */
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
-import { call, onStatus, status } from '../core/system.js';
+import { call, installed, onStatus, status } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { allZones, currentZone } from '../data/zones.js';
 import {
@@ -15,15 +15,25 @@ import {
   switchWifi,
   toggleLayout,
 } from '../shell/device.js';
+import { knownAccount } from '../shell/account.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 import { renderWindow } from '../shell/windows.js';
-import { group, heading, intro, row, slider, switchRow, toggle, value } from './settings-rows.js';
+import { initAccountPane, openAccountPane, updatesPart } from './account-pane.js';
+import {
+  button,
+  group,
+  heading,
+  intro,
+  row,
+  slider,
+  switchRow,
+  toggle,
+  value,
+} from './settings-rows.js';
 
 const draw = () => renderWindow('settings');
 const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
-const button = (action, target, label, disabled = false) =>
-  `<button class="text-button" ${on(action, target)} ${disabled ? 'disabled' : ''}>${label}</button>`;
 const buttons = (...list) => `<span class="setting-buttons">${list.join('')}</span>`;
 const problem = (text) => (text ? `<p class="setting-problem" role="alert">${esc(text)}</p>` : '');
 const LOOKING = value('Looking…', '');
@@ -379,13 +389,7 @@ function generalPane() {
     group(value('Universal OS', 'Version 0.1, an early test version'), ...rows) +
     (facts?.live ? `<p class="setting-note">${LIVE_NOTE}</p>` : '') +
     group(zoneRow()) +
-    group(
-      row(
-        'Updates of the system',
-        '<span class="value">Not ready yet</span>',
-        'For now, a new version comes as a new image. The Store updates its apps.',
-      ),
-    ) +
+    updatesPart() +
     group(
       row(
         'Reset the settings',
@@ -414,10 +418,20 @@ export const layoutRows = () => {
 
 const state = (name, text, detail) => row(name, `<span class="value">${text}</span>`, detail);
 
+/** What an installed system has more than the live system. */
+const installedStates = () => [
+  state('Password and screen lock', 'On', 'The screen is also locked before the computer sleeps'),
+  knownAccount()?.encrypted === false
+    ? state('Disk encryption', 'Off', 'Whoever takes out the disk can read your files')
+    : state('Disk encryption', knownAccount() ? 'On' : 'Not known', 'The password opens the disk'),
+  state('Automatic updates', 'On', 'The version from before each update is kept'),
+];
+
 const privacyPane = () =>
   intro('privacy', 'What protects this computer today, and what is still missing.') +
   heading('Active') +
   group(
+    ...(installed ? installedStates() : []),
     state('Firewall', 'On', 'Nothing can connect from outside'),
     state('Apps from Flathub', 'Separated', 'With the access that the maker of each app chose'),
     state(
@@ -428,11 +442,15 @@ const privacyPane = () =>
   ) +
   heading('Not ready yet') +
   group(
-    state('Password and screen lock', 'Missing', 'Anyone at this computer can use it'),
-    state('Disk encryption', 'Missing', 'It comes with the installation on a disk'),
+    ...(installed
+      ? []
+      : [
+          state('Password and screen lock', 'Missing', 'They come with the installation on a disk'),
+          state('Disk encryption', 'Missing', 'It comes with the installation on a disk'),
+          state('Automatic updates', 'Missing', 'They come with the installation on a disk'),
+        ]),
     state('Ask before access', 'Missing', 'For the camera, microphone and files of each app'),
     state('Private space for Windows apps', 'Missing', 'Install only Windows apps you trust'),
-    state('Automatic updates', 'Missing', 'With rollback if an update fails'),
   );
 
 /* ---------- All panes ---------- */
@@ -453,10 +471,12 @@ export function openDevicePane(id) {
   if (id === 'wifi' && status()?.network?.wifi) loadNetworks();
   if (id === 'bluetooth' && status()?.bluetooth?.on) loadDevices().then(() => loadDevices(true));
   if (id === 'general') loadFacts().then(draw);
+  openAccountPane(id);
 }
 
 /** `openPane` tells which pane is on the screen, or null. */
 export function initDevicePanes(openPane) {
+  initAccountPane();
   registerActions({
     ...wifiActions,
     ...bluetoothActions,

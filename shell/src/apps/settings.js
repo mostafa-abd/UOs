@@ -1,7 +1,7 @@
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { defaults, prefs, setPref } from '../core/prefs.js';
-import { system } from '../core/system.js';
+import { installed, system } from '../core/system.js';
 import { avatar, folderColors, symbol } from '../art/icons.js';
 import { thumbnail, wallpapers } from '../art/wallpapers.js';
 import { deviceNames, memoryOptions, modes, rate, findApp } from '../data/catalog.js';
@@ -11,6 +11,8 @@ import { accents } from '../shell/appearance.js';
 import { cornerActions, corners } from '../shell/hot-corners.js';
 import { openWindow, renderWindow, windows } from '../shell/windows.js';
 import { initDevice } from '../shell/device.js';
+import { initialsOf, knownAccount } from '../shell/account.js';
+import { usersPane } from './account-pane.js';
 import { devicePanes, initDevicePanes, layoutRows, openDevicePane } from './device-panes.js';
 import {
   group,
@@ -327,13 +329,17 @@ const panes = {
       ? heading('Suggested apps') +
         `<div class="group">${modes[prefs.mode].apps.map((id) => row(findApp(id).name, `<button class="text-button" ${on('store:find', id)}>View in Store</button>`, rate(findApp(id)).label)).join('')}</div>`
       : ''),
+  users: usersPane,
   privacy: () =>
     intro('privacy', 'Control what apps can reach. These are planned defaults.') +
     group(
       toggle('isolateWindowsApps', 'Isolate Windows apps', 'Each app gets its own private space'),
       toggle('askBeforeAccess', 'Ask before access', 'Camera, microphone, location and files'),
     ) +
-    group(value('Disk encryption', 'Offered during setup'), value('App confinement', 'AppArmor')),
+    group(
+      value('Disk encryption', 'Offered while installing'),
+      value('App confinement', 'AppArmor'),
+    ),
 };
 
 if (system) Object.assign(panes, devicePanes);
@@ -354,6 +360,15 @@ function sidebarItems() {
     .join('');
 }
 
+function accountButton() {
+  const show = (picture, name, detail) =>
+    `${avatar(esc(picture), 140)}<span><b>${esc(name)}</b><small>${detail}</small></span>`;
+  if (!system) return show('DU', 'Demo User', 'Local account');
+  if (!installed) return show('U', 'This computer', 'Live system, no password');
+  const name = knownAccount()?.name ?? 'This computer';
+  return show(initialsOf(name), name, 'Local account');
+}
+
 const render = () => ({
   className: 'settings',
   title: settingsPanes.find((pane) => pane.id === state.pane).name,
@@ -366,7 +381,7 @@ const render = () => ({
       disabled: !state.forward.length,
     },
   ]),
-  sidebar: `<label class="search-field">${symbol('search', 2)}<input id="settings-search" placeholder="Search" aria-label="Search settings" value="${esc(state.query)}"></label><nav data-scroll="sidebar" id="settings-nav"><button class="account" ${on('window:open', 'about')}>${system ? `${avatar('U', 140)}<span><b>This computer</b><small>No password in this version</small></span>` : `${avatar('DU', 140)}<span><b>Demo User</b><small>Local account</small></span>`}</button><div>${sidebarItems()}</div></nav>`,
+  sidebar: `<label class="search-field">${symbol('search', 2)}<input id="settings-search" placeholder="Search" aria-label="Search settings" value="${esc(state.query)}"></label><nav data-scroll="sidebar" id="settings-nav"><button class="account" ${on('settings:open', 'users')}>${accountButton()}</button><div>${sidebarItems()}</div></nav>`,
   body: panes[state.pane](),
 });
 

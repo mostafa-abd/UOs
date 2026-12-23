@@ -67,7 +67,7 @@ Drag a window to a screen edge to tile it, or rest the pointer on its green butt
 
 In the browser and in the app, everything about the computer is a demo with sample data: installs, files, Wi-Fi, battery, weather, music and the web browser. Settings, notes and reminders are saved in your browser only.
 
-In the image these are real. Mail and Messages are still samples there, and Windows and Android apps cannot start yet. The [list of what works](image/README.md#what-works) is kept up to date.
+In the image these are real. Mail and Messages are still samples there, and Android apps cannot start yet. Windows programs open through Wine, which does not run all of them. The [list of what works](image/README.md#what-works) is kept up to date.
 
 ## Project layout
 

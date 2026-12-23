@@ -1,4 +1,4 @@
-# Keeps the version of now, then installs what Debian has fixed. See docs/architecture.md.
+# Keeps the version of now, then installs what Debian and we have fixed. See docs/architecture.md.
 [Unit]
 Description=Universal OS updates
 ConditionPathExists=/etc/universal-os/installed.json

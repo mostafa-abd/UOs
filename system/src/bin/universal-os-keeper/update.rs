@@ -5,15 +5,18 @@
 use crate::run::{run, run_with, Answer};
 use crate::Facts;
 use serde_json::{json, Value};
-use std::ffi::CString;
+use std::ffi::{CString, OsStr};
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::{symlink, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 const STATE: &str = "/var/lib/universal-os/update.json";
 /// Read by /etc/grub.d/09_universal-os.
 const VERSIONS: &str = "/boot/universal-os/versions";
+/// The place that new versions of Universal OS itself come from, as apt reads it. It is not in
+/// /etc/apt, because only the keeper updates. Missing if the image was built without keys.
+const OURS: &str = "/usr/share/universal-os/update.sources";
 const KEPT: usize = 3;
 pub const UNIT: &str = "universal-os-update.service";
 const START_PROGRAMS: [&str; 3] = ["shim-signed", "grub-efi-amd64-signed", "grub-pc-bin"];
@@ -60,6 +63,7 @@ pub fn state() -> Value {
         "step": if running { state["step"].clone() } else { Value::Null },
         "checked": state["checked"], "installed": state["installed"], "count": state["count"],
         "error": if running { Value::Null } else { state["error"].clone() },
+        "missed": if running { Value::Null } else { state["missed"].clone() },
         // Programs in memory are the old ones until the next start.
         "restart": state["boot"].as_str().is_some_and(|boot| boot == boot_id()),
         "old": on_old_version(),
@@ -130,6 +134,11 @@ fn newest_kernel(root: &Path) -> Answer<String> {
     newest.map(str::to_owned).ok_or_else(|| "No kernel was found".into())
 }
 
+/// Made by systemd for each start of this program, and only for root.
+fn work_folder() -> Answer<PathBuf> {
+    std::env::var_os("RUNTIME_DIRECTORY").map(PathBuf::from).ok_or_else(|| "This program is started by systemd".into())
+}
+
 /// The whole disk with all subvolumes, for as long as this is not dropped.
 struct Top {
     folder: PathBuf,
@@ -138,9 +147,7 @@ struct Top {
 
 impl Top {
     fn open() -> Answer<Self> {
-        // Made by systemd, and only for root.
-        let folder = std::env::var_os("RUNTIME_DIRECTORY").ok_or("This program is started by systemd")?;
-        let folder = PathBuf::from(folder).join("disk");
+        let folder = work_folder()?.join("disk");
         fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
         let device = mount_fact("/", "SOURCE")?;
         run("mount", &["-t", "btrfs", "-o", "noatime,subvolid=5", &device, &folder.to_string_lossy()], 60)?;
@@ -198,18 +205,95 @@ fn name_of_now() -> Answer<String> {
 
 /* ---------- Update ---------- */
 
+/// Which servers an update uses. If one of the two does not answer, or sends something that apt does
+/// not trust, the updates of the other one still arrive.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Servers {
+    Both,
+    Debian,
+    Ours,
+}
+
+impl Servers {
+    /// What is left out, in a sentence for System Settings.
+    fn missed(self) -> Option<&'static str> {
+        match self {
+            Servers::Both => None,
+            Servers::Debian => Some("Universal OS itself could not be updated. Its server did not answer, or was not trusted"),
+            Servers::Ours => Some("The parts from Debian could not be updated. Its servers did not answer, or were not trusted"),
+        }
+    }
+
+    /// Options that make apt see only these servers.
+    fn options(self) -> Answer<Vec<String>> {
+        let folder = work_folder()?.join(format!("{self:?}"));
+        let link = |from: &Path, name: &OsStr| symlink(from, folder.join(name)).map_err(|error| error.to_string());
+        let _ = fs::remove_dir_all(&folder);
+        fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+        if self != Servers::Debian && Path::new(OURS).exists() {
+            link(Path::new(OURS), OsStr::new("universal-os-update.sources"))?;
+        }
+        let mut options = vec!["-o".into(), format!("Dir::Etc::sourceparts={}", folder.display())];
+        if self == Servers::Ours {
+            options.extend(["-o".into(), "Dir::Etc::sourcelist=/dev/null".into()]);
+            return Ok(options);
+        }
+        for entry in fs::read_dir("/etc/apt/sources.list.d").into_iter().flatten().flatten() {
+            link(&entry.path(), &entry.file_name())?;
+        }
+        Ok(options)
+    }
+}
+
+/// What to try, in this order, after asking the servers for news.
+fn attempts(debian: bool, ours: bool) -> &'static [Servers] {
+    match (debian, ours) {
+        // A download can still fail, and then one of the two may work alone.
+        (true, true) => &[Servers::Both, Servers::Debian, Servers::Ours],
+        (true, false) => &[Servers::Debian],
+        (false, true) => &[Servers::Ours],
+        (false, false) => &[],
+    }
+}
+
+/// Asks the servers which versions there are. Lists of the other servers stay as they are.
+fn look(from: Servers) -> bool {
+    let args = ["-o", "APT::Get::List-Cleanup=0", "--error-on=any", "update"];
+    let result = from.options().and_then(|options| apt(&options, &args, 900));
+    if let Err(reason) = &result {
+        eprintln!("Looking for updates ({from:?}) failed: {reason}");
+    }
+    result.is_ok()
+}
+
 /// Lines like "Inst chromium [1] (2 Debian-Security:13/stable-security [amd64])".
 fn count(simulation: &str) -> usize {
     simulation.lines().filter(|line| line.starts_with("Inst ")).count()
 }
 
-fn apt(args: &[&str], seconds: u64) -> Answer<String> {
+fn apt(options: &[String], args: &[&str], seconds: u64) -> Answer<String> {
     // Nobody is there to answer questions: settings that were changed here stay as they are.
     let start = [
         "DEBIAN_FRONTEND=noninteractive", "apt-get", "--yes", "-o", "Dpkg::Options::=--force-confdef",
         "-o", "Dpkg::Options::=--force-confold", "-o", "DPkg::Lock::Timeout=300",
     ];
-    run("env", &[&start, args].concat(), seconds)
+    let options: Vec<&str> = options.iter().map(String::as_str).collect();
+    run("env", &[&start, &options[..], args].concat(), seconds)
+}
+
+/// Downloads all that waits on these servers, and says how much it is.
+fn download(options: &[String]) -> Answer<usize> {
+    let why = |reason| format!("The update could not be downloaded ({reason})");
+    let waiting = count(&apt(options, &["--simulate", "--with-new-pkgs", "upgrade"], 300).map_err(why)?);
+    if waiting == 0 {
+        return Ok(0);
+    }
+    if free("/") < 3 * GB || free("/boot") < GB / 4 {
+        return Err("There is not enough free space for the update".into());
+    }
+    note(json!({ "step": "download" }));
+    apt(options, &["--with-new-pkgs", "--download-only", "upgrade"], 6 * HOUR).map_err(why)?;
+    Ok(waiting)
 }
 
 fn free(place: &str) -> u64 {
@@ -246,32 +330,46 @@ fn refresh_start_programs(facts: &Facts) -> Answer<()> {
     Ok(())
 }
 
-fn update(facts: &Facts) -> Answer<usize> {
+/// How many packages were updated, and which servers they came from.
+fn update(facts: &Facts) -> Answer<(usize, Servers)> {
     if on_old_version() {
         return Err("An older version of the system is running. Restart, or go back to it for good".into());
     }
     note(json!({ "step": "check", "error": null }));
     let configure = ["DEBIAN_FRONTEND=noninteractive", "dpkg", "--force-confdef", "--force-confold", "--configure", "-a"];
     run("env", &configure, HOUR).map_err(|reason| format!("An earlier update cannot be finished ({reason})"))?;
-    apt(&["--error-on=any", "update"], 900).map_err(|_| "Debian could not be reached".to_owned())?;
-    let waiting = count(&apt(&["--simulate", "--with-new-pkgs", "upgrade"], 300)?);
+    // Without keys in the image there is only Debian, and nothing is missed.
+    let has_ours = Path::new(OURS).exists();
+    let attempts = attempts(look(Servers::Debian), !has_ours || look(Servers::Ours));
+    if attempts.is_empty() {
+        return Err("The servers with the updates could not be reached".into());
+    }
     note(json!({ "checked": now() }));
+    let mut ready = Err(String::new());
+    for &from in attempts {
+        let options = from.options()?;
+        match download(&options) {
+            Ok(waiting) => {
+                ready = Ok((waiting, from, options));
+                break;
+            }
+            Err(reason) => {
+                eprintln!("{from:?}: {reason}");
+                ready = Err(reason);
+            }
+        }
+    }
+    let (waiting, from, options) = ready?;
     if waiting == 0 {
-        return Ok(0);
+        return Ok((0, from));
     }
-    if free("/") < 3 * GB || free("/boot") < GB / 4 {
-        return Err("There is not enough free space for the update".into());
-    }
-    note(json!({ "step": "download" }));
-    apt(&["--with-new-pkgs", "--download-only", "upgrade"], 6 * HOUR)
-        .map_err(|_| "The update could not be downloaded".to_owned())?;
 
     // From here on, turning off the computer waits until the update is done.
     unsafe { libc::signal(libc::SIGTERM, libc::SIG_IGN) };
     note(json!({ "step": "install" }));
     let start_programs = versions_of_start_programs();
     // Old kernels go first, so the snapshot does not keep them.
-    if let Err(reason) = apt(&["autoremove"], HOUR) {
+    if let Err(reason) = apt(&[], &["autoremove"], HOUR) {
         eprintln!("Old packages were not removed: {reason}");
     }
     let top = Top::open().map_err(|reason| format!("The version of now could not be kept ({reason})"))?;
@@ -284,14 +382,14 @@ fn update(facts: &Facts) -> Answer<usize> {
 
     // The desktop runs with old programs from the first changed file on.
     note(json!({ "boot": boot_id() }));
-    let result = apt(&["--with-new-pkgs", "upgrade"], 4 * HOUR);
+    let result = apt(&options, &["--with-new-pkgs", "upgrade"], 4 * HOUR);
     if versions_of_start_programs() != start_programs {
         refresh_start_programs(facts).map_err(|reason| format!("The start programs were not updated ({reason})"))?;
     }
     run("update-grub", &[], 300).map_err(|reason| format!("The start menu was not updated ({reason})"))?;
     result.map_err(|reason| format!("The update did not finish ({reason}). The version from before is in the list"))?;
-    let _ = apt(&["clean"], 300);
-    Ok(waiting)
+    let _ = apt(&[], &["clean"], 300);
+    Ok((waiting, from))
 }
 
 /// The whole work of the update service.
@@ -299,18 +397,20 @@ pub fn run_update(facts: &Facts) -> bool {
     let result = update(facts);
     note(json!({ "step": null }));
     match result {
-        Ok(0) => println!("Everything is up to date"),
-        Ok(count) => {
+        Ok((count, from)) => {
             println!("{count} packages were updated");
-            note(json!({ "installed": now(), "count": count }));
+            if count > 0 {
+                note(json!({ "installed": now(), "count": count }));
+            }
+            note(json!({ "missed": from.missed() }));
+            true
         }
         Err(reason) => {
             eprintln!("{reason}");
-            note(json!({ "error": reason }));
-            return false;
+            note(json!({ "error": reason, "missed": null }));
+            false
         }
     }
-    true
 }
 
 /* ---------- Back ---------- */
@@ -453,6 +553,17 @@ mod tests {
         assert_eq!(fs::metadata(&file).unwrap().mode() & 0o777, 0o640);
         assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn one_server_does_not_stop_the_updates_of_the_other() {
+        assert_eq!(attempts(true, true)[0], Servers::Both);
+        assert_eq!(attempts(true, false), [Servers::Debian]);
+        assert_eq!(attempts(false, true), [Servers::Ours]);
+        assert!(attempts(false, false).is_empty());
+        assert_eq!(Servers::Both.missed(), None);
+        assert!(Servers::Debian.missed().unwrap().starts_with("Universal OS"));
+        assert!(Servers::Ours.missed().unwrap().contains("Debian"));
     }
 
     #[test]

@@ -1,0 +1,97 @@
+# Brings a new version of Universal OS to installed systems. See docs/releasing.md.
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  # What is online gets a new date, or the systems would refuse it after 90 days. Does nothing until
+  # the variable UPDATES of the repository is "on", because before that there are no keys.
+  schedule:
+    - cron: '17 6 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  test:
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    if: github.ref_type == 'tag'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build
+      - run: rustup toolchain install stable --profile minimal
+      - run: ./image/package.sh out
+      # Fails if the version in package.json is not the one of the tag.
+      - run: test -f "out/universal-os_${GITHUB_REF_NAME#v}_amd64.deb" && test -f image/package/update-keys.asc
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y debootstrap debian-archive-keyring btrfs-progs apt-utils
+      - run: sudo ./image/test-updates.sh out/universal-os_*.deb
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: out/universal-os_*.deb
+          if-no-files-found: error
+
+  # Only this job sees the key, after the owner has allowed it. It runs no code but repository.sh.
+  sign:
+    if: ${{ !cancelled() && (needs.package.result == 'success' || (github.ref == 'refs/heads/main' && vars.UPDATES == 'on')) }}
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: updates
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y apt-utils
+      - if: github.ref_type == 'tag'
+        uses: actions/download-artifact@v8
+        with:
+          name: package
+          path: out
+      - env:
+          KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          KEY_PASSWORD: ${{ secrets.UPDATE_SIGNING_PASSWORD }}
+        run: |
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          printf '%s\n' "$KEY" | gpg --batch --quiet --import
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            ./image/repository.sh make out/universal-os_*.deb site/apt
+          else
+            ./image/repository.sh renew site/apt
+          fi
+          gpgconf --kill all
+          rm -rf "$GNUPGHOME"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  # GitHub Pages puts the whole folder online in one step.
+  publish:
+    if: ${{ !cancelled() && needs.sign.result == 'success' }}
+    needs: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v5

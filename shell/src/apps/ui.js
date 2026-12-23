@@ -19,8 +19,13 @@ export const segmented = (action, options, selected) =>
     )
     .join('')}</div>`;
 
-export const navItem = ({ action, value, name, icon, count, selected }) =>
-  `<button ${on(action, value)} ${selected ? 'aria-current="page"' : ''}>${icon ?? ''}<span>${esc(name)}</span>${count == null ? '' : `<small>${count}</small>`}</button>`;
+/** `side` is a small button of its own at the end of the row: { action, value, label, icon }. */
+export function navItem({ action, value, name, icon, count, selected, side }) {
+  const row = `<button ${on(action, value)} ${selected ? 'aria-current="page"' : ''}>${icon ?? ''}<span>${esc(name)}</span>${count == null ? '' : `<small>${count}</small>`}</button>`;
+  return side
+    ? `<div class="nav-row">${row}<button class="nav-side" ${on(side.action, side.value)} aria-label="${esc(side.label)}" title="${esc(side.label)}">${symbol(side.icon, 2)}</button></div>`
+    : row;
+}
 
 export const navGroup = (title, items) =>
   `${title ? `<h3>${title}</h3>` : ''}${items.map(navItem).join('')}`;

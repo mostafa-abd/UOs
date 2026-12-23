@@ -1,6 +1,9 @@
-/** Drags a file to a folder, the sidebar, the desktop or the Trash. With Ctrl it is copied. */
+/**
+ * Drags a file to a folder, the sidebar, the desktop or the Trash. With Ctrl it is copied. To
+ * another disk it is copied too, and only moved with Shift.
+ */
 import { $ } from '../core/dom.js';
-import { findItem, fitsInto, isProtected, placeOf } from '../data/folders.js';
+import { diskOf, findItem, fitsInto, isProtected, placeOf } from '../data/folders.js';
 import { smallPicture } from './previews.js';
 
 /** The folder under the pointer, and the element that shows it: { place, node }. */
@@ -9,7 +12,9 @@ function targetAt(x, y, current) {
   const file = under?.closest('[data-ref]');
   const item = file && findItem(file.dataset.ref);
   if (item?.kind === 'folder') return { place: item.target, node: file };
-  const link = under?.closest('.sidebar [data-action="files:go"], #dock [data-key="trash"]');
+  const link = under?.closest(
+    '.sidebar [data-action="files:go"], #dock [data-key="trash"], [data-disk][data-action="files:go"]',
+  );
   if (link) return { place: link.dataset.value, node: link };
   // In columns every column is a folder of its own, and its files say which one.
   const column = under?.closest('.column')?.querySelector('[data-ref]');
@@ -36,6 +41,8 @@ export function initFileDrag({ current, drop }) {
     let dragging = false;
     let target = null;
 
+    const copies = (e, place) =>
+      e.ctrlKey || (!e.shiftKey && diskOf(place)?.id !== diskOf(placeOf(ref))?.id);
     const aim = (next) => {
       target?.node?.classList.remove('drop-target');
       target = next;
@@ -53,9 +60,12 @@ export function initFileDrag({ current, drop }) {
       const useful =
         found &&
         (e.ctrlKey || found.place !== placeOf(ref)) &&
-        (found.place === 'trash' || fitsInto(item, found.place));
+        (found.place === 'trash' ? !diskOf(placeOf(ref))?.readOnly : fitsInto(item, found.place));
       aim(useful ? found : null);
-      ghost.classList.toggle('copying', Boolean(target) && e.ctrlKey && target.place !== 'trash');
+      ghost.classList.toggle(
+        'copying',
+        Boolean(target) && target.place !== 'trash' && copies(e, target.place),
+      );
     };
     const end = (e) => {
       removeEventListener('pointermove', move);
@@ -70,7 +80,7 @@ export function initFileDrag({ current, drop }) {
       const swallow = (click) => click.stopPropagation();
       addEventListener('click', swallow, { capture: true, once: true });
       setTimeout(() => removeEventListener('click', swallow, { capture: true }));
-      if (place) drop(ref, place, e.ctrlKey);
+      if (place) drop(ref, place, copies(e, place));
     };
     const cancel = (e) => {
       if (e.key !== 'Escape' || !dragging) return;

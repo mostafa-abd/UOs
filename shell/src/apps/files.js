@@ -8,8 +8,10 @@ import { appName } from '../data/apps.js';
 import {
   copyItem,
   createFolder,
+  diskOf,
   duplicateItem,
   emptyTrash,
+  eraseItem,
   findItem,
   folders,
   isLoaded,
@@ -34,6 +36,7 @@ import { newTab, useTabs } from '../shell/tabs.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, layerIsOpen, openLayer } from '../shell/overlays.js';
 import { getActive, openWindow, renderWindow, windows } from '../shell/windows.js';
+import { diskMenu, diskRows, initDisks } from './file-disks.js';
 import { initFileDrag } from './file-drag.js';
 import { kindOf, largePreview, markOf, smallPicture, tagDot } from './previews.js';
 import {
@@ -65,6 +68,10 @@ export const onFilesChange = (listener) => (onChange = listener);
 
 /** These places are made by the system, so nothing can be added to them. */
 const closedPlaces = ['trash', 'applications'];
+const isClosed = (place) =>
+  !folders[place] || closedPlaces.includes(place) || Boolean(diskOf(place)?.readOnly);
+/** A disk can be gone from one moment to the next, and what was shown of it with it. */
+const stay = (place) => (folders[place] ? place : 'home');
 
 /* ---------- Drawing ---------- */
 
@@ -149,6 +156,7 @@ function emptyText() {
 }
 
 function render() {
+  state.current = stay(state.current);
   const { name, items, error } = folders[state.current];
   const inTrash = state.current === 'trash';
   return {
@@ -181,7 +189,7 @@ function render() {
               action: 'files:new',
               label: 'New Folder',
               icon: 'newFolder',
-              disabled: closedPlaces.includes(state.current),
+              disabled: isClosed(state.current),
             },
           ])) +
       toolGroup([{ action: 'search', label: 'Search', icon: 'search' }]),
@@ -191,13 +199,18 @@ function render() {
         ['applications', 'desktop', 'documents', 'downloads', 'pictures', 'music', 'videos']
           .filter((id) => folders[id])
           .map(sidebarPlace),
-      ) + navGroup('Locations', ['home', 'trash'].map(sidebarPlace)),
+      ) +
+        navGroup('Locations', [
+          sidebarPlace('home'),
+          ...diskRows(state.current),
+          sidebarPlace('trash'),
+        ]),
     ),
     body:
       items.length || (prefs.filesView === 'columns' && !error)
         ? (views[prefs.filesView] ?? views.icons)(state.current)
         : `<p class="empty">${emptyText()}</p>`,
-    footer: `<footer class="status">${working || `${items.length} item${items.length === 1 ? '' : 's'}`}</footer>`,
+    footer: `<footer class="status">${working || `${items.length} item${items.length === 1 ? '' : 's'}${diskOf(state.current)?.readOnly ? ', can only be read' : ''}`}</footer>`,
   };
 }
 
@@ -224,7 +237,8 @@ function goTo(id) {
 }
 
 function step(from, to) {
-  if (!from.length) return;
+  while (from.length && !folders[from.at(-1)]) from.pop();
+  if (!from.length) return renderWindow('files');
   to.push(state.current);
   state.current = from.pop();
   state.selected = null;
@@ -318,6 +332,10 @@ function changed(ref = null) {
   onChange();
 }
 
+/** Items that cannot be changed: folders of the system, the Trash, and disks for reading. */
+const isFixed = (ref, item = findItem(ref)) =>
+  isProtected(item) || placeOf(ref) === 'trash' || Boolean(diskOf(placeOf(ref))?.readOnly);
+
 /** Does a change and selects the result. When it fails, the reason is shown. */
 async function change(work, title) {
   let ref = null;
@@ -334,7 +352,7 @@ async function change(work, title) {
 async function put(ref, place, copy) {
   working = copy ? 'Copying…' : 'Moving…';
   renderWindow('files');
-  await change(() => (copy ? copyItem : moveItem)(ref, place), findItem(ref).name);
+  await change(() => (copy ? copyItem : moveItem)(ref, place), findItem(ref)?.name ?? 'Files');
   working = '';
   renderWindow('files');
 }
@@ -342,20 +360,30 @@ async function put(ref, place, copy) {
 function paste(target) {
   const place = target || state.current;
   const { ref, cut } = clipboard ?? {};
-  if (!findItem(ref) || closedPlaces.includes(place)) return;
+  if (!findItem(ref) || isClosed(place)) return;
   if (cut) clipboard = null;
   return put(ref, place, !cut);
 }
 
 const throwAway = (ref) =>
-  change(async () => void (await trashItem(ref)), findItem(ref)?.name ?? 'Trash');
+  change(
+    async () => {
+      if ((await trashItem(ref)) === false) askErase(ref);
+    },
+    findItem(ref)?.name ?? 'Trash',
+  );
 
-const canPaste = (place) => !closedPlaces.includes(place) && Boolean(findItem(clipboard?.ref));
+const erase = (ref) => {
+  closeLayer();
+  return change(async () => void (await eraseItem(ref)), findItem(ref)?.name ?? 'Files');
+};
+
+const canPaste = (place) => !isClosed(place) && Boolean(findItem(clipboard?.ref));
 export const canPasteOnDesktop = () => canPaste('desktop');
 
 function startRename(ref) {
   const item = findItem(ref);
-  if (!item || isProtected(item) || placeOf(ref) === 'trash') return;
+  if (!item || isFixed(ref, item)) return;
   state.renaming = ref;
   changed(ref);
   const input = $('.rename');
@@ -381,6 +409,16 @@ const askEmpty = () =>
     { dim: true },
   );
 
+/** Where a disk has no place for a Trash, nothing is deleted without this question. */
+function askErase(ref) {
+  const { name } = findItem(ref) ?? {};
+  if (!name) return;
+  openLayer(
+    `<div class="dialog glass thick" role="alertdialog" aria-label="Delete forever"><h2>Delete “${esc(name)}” forever?</h2><p>This disk has no Trash. You cannot undo this.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('files:erase', ref)}>Delete</button></div></div>`,
+    { dim: true },
+  );
+}
+
 async function newFolderIn(place) {
   const ref = await change(() => createFolder(place), 'New Folder');
   if (ref) startRename(ref);
@@ -401,7 +439,7 @@ function fileMenu(ref) {
       line +
       menuItem('Empty Trash…', 'files:empty-ask')
     );
-  const fixed = isProtected(item);
+  const fixed = isFixed(ref, item);
   return (
     menuItem('Open', 'files:open', ref) +
     (item.kind === 'folder' ? menuItem('Open in New Tab', 'files:open-tab', item.target) : '') +
@@ -456,14 +494,16 @@ const viewItems = () =>
     .join('');
 
 const placeMenu = () =>
-  menuItem('New Folder', 'files:new', '', { disabled: closedPlaces.includes(state.current) }) +
+  menuItem('New Folder', 'files:new', '', { disabled: isClosed(state.current) }) +
   menuItem('Paste', 'files:paste', '', { keys: '⌘V', disabled: !canPaste(state.current) }) +
   line +
   viewItems();
 
 /** The place under the pointer in the sidebar. */
 const sidebarMenu = (place) =>
-  menuItem('Open', 'files:go', place) + menuItem('Open in New Tab', 'files:open-tab', place);
+  diskOf(place)
+    ? diskMenu(diskOf(place).id)
+    : menuItem('Open', 'files:go', place) + menuItem('Open in New Tab', 'files:open-tab', place);
 
 const goItems = () =>
   menuItem('Back', 'files:back', '', { keys: '⌘[', disabled: !state.back.length }) +
@@ -492,8 +532,8 @@ function menus() {
   const ref = state.selected;
   const item = ref && findItem(ref);
   const none = !item;
-  const fixed = none || isProtected(item) || placeOf(ref) === 'trash';
-  const closed = closedPlaces.includes(state.current);
+  const fixed = none || isFixed(ref, item);
+  const closed = isClosed(state.current);
   return {
     app: menuItem('Empty Trash…', 'files:empty-ask', '', {
       keys: '⇧⌘⌫',
@@ -547,7 +587,7 @@ function clipboardKey(event) {
   if (key === 'V') return canPaste(place) && (paste(place), true);
   const item = findItem(state.selected);
   if (!item || item.kind === 'app' || placeOf(state.selected) === 'trash') return false;
-  if (key === 'X' && isProtected(item)) return false;
+  if (key === 'X' && isFixed(state.selected, item)) return false;
   clipboard = { ref: state.selected, cut: key === 'X' };
   return true;
 }
@@ -624,11 +664,12 @@ export const files = {
       'files:new': (place) => {
         if (place === 'desktop') return newFolderIn('desktop');
         openWindow('files');
-        newFolderIn(closedPlaces.includes(state.current) ? 'home' : state.current);
+        newFolderIn(isClosed(state.current) ? 'home' : state.current);
       },
       'files:rename': startRename,
       'files:duplicate': (ref) => change(() => duplicateItem(ref), 'Duplicate'),
       'files:trash': throwAway,
+      'files:erase': erase,
       'files:put-back': (ref) =>
         change(async () => void (await putBack(ref)), findItem(ref)?.name ?? 'Trash'),
       'files:tag': (pair) => {
@@ -647,6 +688,18 @@ export const files = {
     readAgain();
     addEventListener('focus', readAgain);
     onQuickLookMove(select);
+    initDisks({
+      changed: () => changed(findItem(state.selected) ? state.selected : null),
+      leave(path) {
+        const isOnIt = (place) => `${folders[place]?.path}/`.startsWith(`${path}/`);
+        if (isOnIt(placeOf(state.selected ?? '')) && quickLookIsOpen()) closeQuickLook();
+        // A film in the preview of a column would keep the disk busy.
+        if (isOnIt(state.current)) Object.assign(state, { current: 'home', selected: null });
+        runAction('info:leave', path);
+        runAction('photos:leave', path);
+        runAction('music:leave', path);
+      },
+    });
     initFileDrag({
       current: () => state.current,
       drop: (ref, place, copy) => (place === 'trash' ? throwAway(ref) : put(ref, place, copy)),
@@ -655,6 +708,10 @@ export const files = {
     addContextMenu('[data-window="files"] .sidebar [data-action="files:go"]', (element) =>
       sidebarMenu(element.dataset.value),
     );
+    addContextMenu('[data-window="files"] .sidebar [data-action="disks:open"]', ({ dataset }) =>
+      diskMenu(dataset.value),
+    );
+    addContextMenu('#desktop-icons [data-disk]', ({ dataset }) => diskMenu(dataset.disk));
     addContextMenu('[data-window="files"] .body', placeMenu);
     // Before the shell's own keys, so that Escape first closes what is on top.
     document.addEventListener('keydown', onKey, true);

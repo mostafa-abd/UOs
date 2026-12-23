@@ -174,6 +174,12 @@ export function homePhotos() {
         useAsWallpaper(path).catch(({ message }) => notify('photos', 'Wallpaper', message)),
       /** A picture from any folder, opened in Files. */
       'photos:open': (path) => findHome().then(() => show(path)),
+      /** The disk with this path is leaving. */
+      'photos:leave': (path) => {
+        if (!state.open?.startsWith(`${path}/`)) return;
+        state.open = null;
+        renderWindow('photos');
+      },
     },
   };
 }

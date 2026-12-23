@@ -1,0 +1,905 @@
+//! Disks that are plugged in: USB sticks, external disks, memory cards and discs.
+//!
+//! udisks2 mounts them. It runs as root and lets the person at the computer use such disks, but
+//! not the disks inside the computer. The kernel tells about every new disk, so nothing here
+//! looks again and again, and udisks2 does not even start before the first disk is plugged in.
+
+use crate::owner;
+use crate::run::{run, run_with, Answer};
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, HashSet};
+use std::ffi::CString;
+use std::fs;
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
+use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
+
+const SERVICE: &str = "org.freedesktop.UDisks2";
+const TOP: &str = "/org/freedesktop/UDisks2";
+/// No program starts from a disk by itself, and links on it lead nowhere, for every app alike.
+const SAFE: &str = "nosuid,nodev,noexec,nosymfollow";
+/// udisks2 mounts below one of these. A disk that is mounted anywhere else belongs to the system.
+const PLACES: [&str; 2] = ["/media/", "/run/media/"];
+
+const UNKNOWN: &str = "This disk is empty, or its format is not known here.";
+const NOT_EJECTED: &str = "This disk was not ejected the last time, so it can only be read here. Windows can check and repair it.";
+
+/* ---------- What udisks2 knows ---------- */
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Kind {
+    Files,
+    Locked,
+    Unknown,
+}
+
+/// How a disk leaves the computer after everything is written.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Way {
+    PowerOff,
+    /// The drive stays, and only what is in it goes.
+    Eject,
+    Stay,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Found {
+    /// Another disk on the same plug has another key.
+    key: String,
+    block: String,
+    drive: String,
+    /// The drive, and when this disk came into it.
+    visit: String,
+    /// The encrypted partition behind it, once that is open.
+    vault: Option<String>,
+    name: String,
+    kind: Kind,
+    format: String,
+    size: u64,
+    places: Vec<PathBuf>,
+    way: Way,
+    disc: bool,
+}
+
+/// Paths and names come as bytes with a zero at the end.
+fn bytes(value: &Value) -> Vec<u8> {
+    value.as_array().into_iter().flatten().filter_map(Value::as_u64).map(|byte| byte as u8).take_while(|byte| *byte != 0).collect()
+}
+
+fn path(value: &Value) -> PathBuf {
+    PathBuf::from(std::ffi::OsStr::from_bytes(&bytes(value)))
+}
+
+struct Objects<'a>(&'a Value);
+
+impl Objects<'_> {
+    fn get(&self, object: &str, interface: &str, key: &str) -> &Value {
+        &self.0[object][format!("{SERVICE}.{interface}")][key]["data"]
+    }
+
+    fn text(&self, object: &str, interface: &str, key: &str) -> &str {
+        self.get(object, interface, key).as_str().unwrap_or_default().trim()
+    }
+
+    fn flag(&self, object: &str, interface: &str, key: &str) -> bool {
+        self.get(object, interface, key).as_bool().unwrap_or(false)
+    }
+
+    fn has(&self, object: &str, interface: &str) -> bool {
+        !self.0[object][format!("{SERVICE}.{interface}")].is_null()
+    }
+
+    fn blocks(&self) -> impl Iterator<Item = &str> {
+        self.0.as_object().into_iter().flatten().map(|(object, _)| object.as_str()).filter(|object| self.has(object, "Block"))
+    }
+
+    /// The partition that holds the data: for an opened encrypted one, the partition itself.
+    fn real<'b>(&'b self, block: &'b str) -> &'b str {
+        match self.text(block, "Block", "CryptoBackingDevice") {
+            "" | "/" => block,
+            vault => vault,
+        }
+    }
+
+    fn drive(&self, block: &str) -> Option<&str> {
+        Some(self.text(self.real(block), "Block", "Drive")).filter(|drive| drive.len() > 1)
+    }
+
+    fn places(&self, block: &str) -> Vec<PathBuf> {
+        self.get(block, "Filesystem", "MountPoints").as_array().into_iter().flatten().map(path).collect()
+    }
+
+    /// The system itself, or an installer, uses something on the drive of this block.
+    fn is_of_system(&self, block: &str) -> bool {
+        let ours = |place: &PathBuf| PLACES.iter().any(|start| place.starts_with(start));
+        self.flag(block, "Swapspace", "Active") || !self.places(block).iter().all(ours)
+    }
+}
+
+/// A name for people. A disk can hold any name, so nothing in it may move the cursor or break a line.
+fn plain(name: &str) -> String {
+    let odd = |letter: char| letter.is_control() || ('\u{202a}'..='\u{202e}').contains(&letter) || ('\u{2066}'..='\u{2069}').contains(&letter);
+    name.chars().filter(|letter| !odd(*letter)).take(60).collect::<String>().trim().to_owned()
+}
+
+/// Reads the list of udisks2. `is_outside` tells whether a device, such as "sdb1", can be pulled out.
+fn read(objects: &Value, is_outside: &dyn Fn(&str) -> bool) -> Vec<Found> {
+    let all = Objects(objects);
+    let system: HashSet<&str> = all.blocks().filter(|block| all.is_of_system(block)).filter_map(|block| all.drive(block)).collect();
+    let mut drives: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for block in all.blocks() {
+        let device = path(all.get(all.real(block), "Block", "Device"));
+        let device = device.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+        if let Some(drive) = all.drive(block).filter(|drive| !system.contains(drive) && is_outside(device)) {
+            drives.entry(drive).or_default().push(block);
+        }
+    }
+
+    let mut found = Vec::new();
+    for (drive, blocks) in drives {
+        let optical = all.flag(drive, "Drive", "Optical");
+        let can_eject = all.flag(drive, "Drive", "Ejectable") && all.flag(drive, "Drive", "MediaRemovable");
+        let way = match () {
+            () if optical && can_eject => Way::Eject,
+            () if all.flag(drive, "Drive", "CanPowerOff") => Way::PowerOff,
+            () if can_eject => Way::Eject,
+            () => Way::Stay,
+        };
+        let visit = format!("{drive} {}", all.get(drive, "Drive", "TimeMediaDetected"));
+        let make = |block: &str, kind: Kind| {
+            let about = |key: &str| all.text(block, "Block", key);
+            let (vendor, model) = (all.text(drive, "Drive", "Vendor"), all.text(drive, "Drive", "Model"));
+            let model = if model.starts_with(vendor) { model.to_owned() } else { format!("{vendor} {model}") };
+            let names = [plain(about("IdLabel")), plain(&model), if optical { "Disc" } else { "Disk" }.to_owned()];
+            Found {
+                key: format!("{block} {visit} {}", about("IdUUID")),
+                block: block.to_owned(),
+                drive: drive.to_owned(),
+                visit: visit.clone(),
+                vault: Some(all.real(block)).filter(|real| *real != block).map(str::to_owned),
+                name: names.into_iter().find(|name| !name.is_empty()).unwrap_or_default(),
+                kind,
+                format: about("IdType").to_owned(),
+                size: all.get(block, "Block", "Size").as_u64().unwrap_or(0),
+                places: all.places(block),
+                way,
+                disc: optical,
+            }
+        };
+        let before = found.len();
+        for block in &blocks {
+            if all.has(block, "PartitionTable") || all.flag(block, "Block", "HintIgnore") {
+                continue;
+            }
+            let is_open = || blocks.iter().any(|other| other != block && all.real(other) == *block);
+            match all.text(block, "Block", "IdUsage") {
+                "filesystem" if all.has(block, "Filesystem") => found.push(make(block, Kind::Files)),
+                "crypto" if all.has(block, "Encrypted") && !is_open() => found.push(make(block, Kind::Locked)),
+                _ => {}
+            }
+        }
+        let size = |block: &&&str| all.get(block, "Block", "Size").as_u64().unwrap_or(0);
+        if let Some(largest) = blocks.iter().max_by_key(size).filter(|block| found.len() == before && size(block) > 0) {
+            found.push(make(largest, Kind::Unknown));
+        }
+    }
+    found
+}
+
+/// Whether a device can be pulled out while the computer runs. `place` is where it is in /sys.
+fn can_be_pulled(place: &str, is_card: impl Fn(&str) -> bool) -> bool {
+    let name = place.rsplit('/').next().unwrap_or_default();
+    let on_usb = place.split('/').any(|part| part.strip_prefix("usb").is_some_and(|bus| !bus.is_empty() && bus.bytes().all(|b| b.is_ascii_digit())));
+    // Memory that is soldered to the computer uses the same plug as a card.
+    let card = place.contains("/mmc_host/") && place.split_once("/block/").is_some_and(|(device, _)| is_card(device));
+    !place.contains("/virtual/") && (on_usb || card || name.starts_with("sr"))
+}
+
+fn is_outside(device: &str) -> bool {
+    let is_card = |device: &str| fs::read_to_string(format!("{device}/type")).is_ok_and(|kind| kind.trim() == "SD");
+    let place = fs::canonicalize(format!("/sys/class/block/{device}")).unwrap_or_default();
+    can_be_pulled(&place.to_string_lossy(), is_card)
+}
+
+/// Looks without udisks2 whether there is anything for it to do.
+fn something_is_there() -> bool {
+    let number = |device: &str, name: &str| fs::read_to_string(format!("/sys/class/block/{device}/{name}")).unwrap_or_default().trim().to_owned();
+    fs::read_dir("/sys/block").into_iter().flatten().flatten().any(|entry| {
+        let device = entry.file_name().to_string_lossy().into_owned();
+        // A drive for discs has a size without a disc too. The notes of udev know better.
+        let has_medium = if device.starts_with("sr") {
+            let notes = fs::read_to_string(format!("/run/udev/data/b{}", number(&device, "dev"))).unwrap_or_default();
+            notes.contains("ID_CDROM_MEDIA=1")
+        } else {
+            number(&device, "size") != "0"
+        };
+        has_medium && is_outside(&device)
+    })
+}
+
+/* ---------- Asking udisks2 ---------- */
+
+fn call(object: &str, interface: &str, method: &str, args: &[&str], seconds: u64) -> Answer<Value> {
+    let interface = if interface.contains('.') { interface.to_owned() } else { format!("{SERVICE}.{interface}") };
+    // A large stick can need many minutes to write what is still in memory.
+    let timeout = format!("--timeout={seconds}");
+    let mut all = vec!["--system", "--json=short", &timeout, "call", SERVICE, object, &interface, method];
+    all.extend(args);
+    let answer = run("busctl", &all, seconds + 5).map_err(|reason| reason.trim_start_matches("Call failed: ").to_owned())?;
+    let answer: Value = serde_json::from_str(answer.trim()).unwrap_or_default();
+    Ok(answer["data"][0].clone())
+}
+
+/// For methods that only want their options, and need none.
+const NO_OPTIONS: [&str; 2] = ["a{sv}", "0"];
+
+fn mount(block: &str, options: &str) -> Answer<PathBuf> {
+    let place = call(block, "Filesystem", "Mount", &["a{sv}", "1", "options", "s", options], 180)?;
+    Ok(PathBuf::from(place.as_str().unwrap_or_default()))
+}
+
+/// Why a disk was not mounted, in words that help.
+fn plain_reason(reason: &str, format: &str) -> String {
+    if reason.contains("unknown filesystem type") {
+        return format!("The format of this disk ({format}) is not known here.");
+    }
+    if reason.contains("Not authorized") {
+        return "You are not allowed to open this disk.".into();
+    }
+    "This disk cannot be read. It is damaged, or it was pulled out too early.".into()
+}
+
+/* ---------- The disks that the page sees ---------- */
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum State {
+    Opening,
+    Ready,
+    Locked,
+    /// Not mounted, because something else needed the disk. A click opens it.
+    Closed,
+    Broken,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Root {
+    path: PathBuf,
+    /// The number of the file system. After the disk is gone, the same path is something else.
+    device: u64,
+    read_only: bool,
+}
+
+#[derive(Clone, Debug)]
+struct Disk {
+    id: u32,
+    found: Found,
+    state: State,
+    root: Option<Root>,
+    note: Option<String>,
+}
+
+#[derive(Default)]
+struct All {
+    disks: Vec<Disk>,
+    last: u32,
+    /// Drives that something else needs, such as the installer. They are not opened by themselves.
+    resting: HashSet<String>,
+    /// Drives that are on their way out.
+    leaving: HashSet<String>,
+    /// What was ejected and is still in its drive. It is not shown again.
+    gone: HashSet<String>,
+    /// Pulled out while they were open.
+    lost: Vec<String>,
+    /// What the page heard last.
+    told: Value,
+}
+
+static ALL: Mutex<Option<All>> = Mutex::new(None);
+static LOOKING: Mutex<()> = Mutex::new(());
+static TELL: OnceLock<Box<dyn Fn(Value) + Send + Sync>> = OnceLock::new();
+
+fn with<T>(work: impl FnOnce(&mut All) -> T) -> T {
+    work(ALL.lock().unwrap().get_or_insert_with(All::default))
+}
+
+fn root_at(path: PathBuf) -> Option<Root> {
+    let device = path.metadata().ok()?.dev();
+    let mut about = unsafe { std::mem::zeroed::<libc::statvfs>() };
+    let name = CString::new(path.as_os_str().as_bytes()).ok()?;
+    let read_only = unsafe { libc::statvfs(name.as_ptr(), &mut about) } == 0 && about.f_flag & libc::ST_RDONLY != 0;
+    Some(Root { path, device, read_only })
+}
+
+impl All {
+    /// Takes over a new list. Disks that stay keep their number.
+    fn accept(&mut self, found: Vec<Found>) {
+        let mut before = std::mem::take(&mut self.disks);
+        self.resting.retain(|drive| found.iter().any(|found| found.drive == *drive));
+        self.gone.retain(|visit| found.iter().any(|found| found.visit == *visit));
+        for found in found {
+            let root = found.places.first().cloned().and_then(root_at);
+            if let Some(at) = before.iter().position(|disk| disk.found.key == found.key) {
+                let mut disk = before.remove(at);
+                match (&root, disk.state) {
+                    (Some(_), _) => disk.state = State::Ready,
+                    (None, State::Ready) => (disk.state, disk.note) = (State::Closed, None),
+                    _ => {}
+                }
+                (disk.found, disk.root) = (found, root);
+                self.disks.push(disk);
+                continue;
+            }
+            let state = match found.kind {
+                Kind::Locked => State::Locked,
+                Kind::Unknown => State::Broken,
+                Kind::Files if root.is_some() => State::Ready,
+                Kind::Files if self.resting.contains(&found.drive) => State::Closed,
+                Kind::Files => State::Opening,
+            };
+            self.last += 1;
+            let note = (state == State::Broken).then(|| UNKNOWN.to_owned());
+            self.disks.push(Disk { id: self.last, found, state, root, note });
+        }
+        let lost = before.into_iter().filter(|disk| disk.state == State::Ready && !self.leaving.contains(&disk.found.drive));
+        self.lost.extend(lost.filter(|disk| disk.root.as_ref().is_none_or(|root| !root.read_only)).map(|disk| disk.found.name));
+    }
+
+    fn view(&self) -> Value {
+        // While a drive leaves, what is closed on it is as good as gone.
+        let leaves = |disk: &Disk| disk.state == State::Closed && self.leaving.contains(&disk.found.drive);
+        let shown = self.disks.iter().filter(|disk| !self.gone.contains(&disk.found.visit) && !leaves(disk));
+        shown
+            .map(|disk| {
+                let state = match disk.state {
+                    State::Opening => "opening",
+                    State::Ready => "ready",
+                    State::Locked => "locked",
+                    State::Closed => "closed",
+                    State::Broken => "broken",
+                };
+                json!({
+                    "id": disk.id, "name": disk.found.name, "size": disk.found.size, "state": state, "note": disk.note,
+                    "disc": disk.found.disc, "root": disk.root.as_ref().map(|root| root.path.to_string_lossy()),
+                    "readOnly": disk.root.as_ref().is_some_and(|root| root.read_only),
+                })
+            })
+            .collect()
+    }
+
+    fn find(&self, id: u64) -> Answer<&Disk> {
+        self.disks.iter().find(|disk| u64::from(disk.id) == id).ok_or_else(|| GONE.into())
+    }
+}
+
+const GONE: &str = "This disk is not there any more";
+
+pub fn list() -> Value {
+    with(|all| json!({ "disks": all.view(), "lost": [] }))
+}
+
+fn announce() {
+    let news = with(|all| {
+        let (disks, lost) = (all.view(), std::mem::take(&mut all.lost));
+        let is_new = disks != all.told || !lost.is_empty();
+        all.told = disks.clone();
+        is_new.then(|| json!({ "disks": disks, "lost": lost }))
+    });
+    if let (Some(news), Some(tell)) = (news, TELL.get()) {
+        tell(news);
+    }
+}
+
+/// Where the files of an open disk are. `id` comes from the page.
+pub fn root(id: &str) -> Answer<PathBuf> {
+    let number = id.bytes().all(|digit| digit.is_ascii_digit()).then(|| id.parse::<u64>().ok()).flatten().ok_or(GONE)?;
+    let root = with(|all| all.find(number).map(|disk| disk.root.clone()))?.ok_or("This disk is not open")?;
+    // After a disk was pulled out, this path is an empty folder of the system or nothing at all.
+    if root.path.metadata().is_ok_and(|about| about.dev() == root.device) { Ok(root.path) } else { Err(GONE.into()) }
+}
+
+/// The open disks: number and place.
+pub fn roots() -> Vec<(u32, PathBuf)> {
+    let ids: Vec<u32> = with(|all| all.disks.iter().filter(|disk| disk.root.is_some()).map(|disk| disk.id).collect());
+    ids.into_iter().filter_map(|id| Some((id, root(&id.to_string()).ok()?))).collect()
+}
+
+/// Reads the list again and opens what is new. Nothing is opened while the screen is locked.
+fn look() {
+    let _one = LOOKING.lock().unwrap();
+    owner::wait_until_open();
+    if with(|all| all.disks.is_empty()) && !something_is_there() {
+        return;
+    }
+    match call(TOP, "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", &[], 30) {
+        Ok(objects) => with(|all| all.accept(read(&objects, &is_outside))),
+        Err(reason) => return eprintln!("The disks are not known: {reason}"),
+    }
+    announce();
+    let new: Vec<u32> = with(|all| all.disks.iter().filter(|disk| disk.state == State::Opening).map(|disk| disk.id).collect());
+    for id in new {
+        owner::wait_until_open();
+        let _ = open_now(id);
+        announce();
+    }
+}
+
+fn open_now(id: u32) -> Answer<()> {
+    let found = with(|all| all.find(id.into()).map(|disk| disk.found.clone()))?;
+    if found.kind == Kind::Unknown {
+        return Err(UNKNOWN.into());
+    }
+    let (opened, note) = match mount(&found.block, SAFE) {
+        // Such a disk can still be read, and that changes nothing on it.
+        Err(reason) => match mount(&found.block, &format!("ro,{SAFE}")) {
+            Ok(place) => (Ok(place), Some(NOT_EJECTED.to_owned())),
+            Err(_) => (Err(plain_reason(&reason, &found.format)), None),
+        },
+        Ok(place) => (Ok(place), None),
+    };
+    with(|all| {
+        let Some(disk) = all.disks.iter_mut().find(|disk| disk.id == id) else { return Err(GONE.into()) };
+        disk.root = opened.as_ref().ok().cloned().and_then(root_at);
+        disk.state = if disk.root.is_some() { State::Ready } else { State::Broken };
+        disk.note = opened.as_ref().err().cloned().or(note);
+        opened.map(drop)
+    })
+}
+
+/// Opens a disk that is not open, because the user wants to see it.
+pub fn open(id: u64) -> Answer<Value> {
+    let result = {
+        let _one = LOOKING.lock().unwrap();
+        let (id, state) = with(|all| all.find(id).map(|disk| (disk.id, disk.state)))?;
+        if matches!(state, State::Closed | State::Broken) { open_now(id) } else { Ok(()) }
+    };
+    announce();
+    result.map(|()| id.into())
+}
+
+/// Opens an encrypted disk and returns the number of what is inside.
+pub fn unlock(id: u64, password: &str) -> Answer<Value> {
+    let block = with(|all| all.find(id).map(|disk| disk.found.block.clone()))?;
+    let name = block.trim_start_matches(TOP).trim_start_matches('/');
+    // The password goes through a pipe. Arguments could be read by every program.
+    let args = ["unlock", "--no-user-interaction", "--object-path", name, "--key-file", "/dev/stdin"];
+    run_with("udisksctl", &args, Some(password), 120).map_err(|reason| {
+        let wrong = ["Operation not permitted", "passphrase", "Invalid argument"].iter().any(|sign| reason.contains(sign));
+        if wrong { "The password is not right.".to_owned() } else { "This disk cannot be opened. It is damaged, or it was pulled out.".into() }
+    })?;
+    look();
+    let inside = with(|all| all.disks.iter().find(|disk| disk.found.vault.as_deref() == Some(&block)).map(|disk| (disk.id, disk.state)));
+    let (id, state) = inside.ok_or(GONE)?;
+    if state == State::Closed { open(id.into()) } else { Ok(id.into()) }
+}
+
+/* ---------- Letting go ---------- */
+
+/// The programs of the user that have something open on a disk.
+fn users(device: u64) -> Vec<String> {
+    let on_disk = |path: PathBuf| path.metadata().is_ok_and(|about| about.dev() == device);
+    let mut names = Vec::new();
+    for entry in fs::read_dir("/proc").into_iter().flatten().flatten() {
+        let folder = entry.path();
+        if !entry.file_name().as_bytes().iter().all(u8::is_ascii_digit) {
+            continue;
+        }
+        let files = fs::read_dir(folder.join("fd")).into_iter().flatten().flatten().map(|file| file.path());
+        if on_disk(folder.join("cwd")) || on_disk(folder.join("exe")) || files.into_iter().any(on_disk) {
+            let name = fs::read_to_string(folder.join("comm")).unwrap_or_default();
+            let name = match name.trim() {
+                "chromium" => "Browser",
+                "foot" | "bash" => "Terminal",
+                // The bridge itself, which is copying.
+                "bridge" | "universal-os-br" | "cp" => "Files",
+                "" => continue,
+                other => other,
+            };
+            if !names.iter().any(|other| other == name) {
+                names.push(name.to_owned());
+            }
+        }
+    }
+    names
+}
+
+fn unmount(disk: &Disk) -> Answer<()> {
+    let Some(root) = &disk.root else { return Ok(()) };
+    // A preview that was just closed needs a moment.
+    for wait in [250, 500, 750, 1500, 0] {
+        let Err(reason) = call(&disk.found.block, "Filesystem", "Unmount", &NO_OPTIONS, 3600) else { return Ok(()) };
+        if reason.contains("not mounted") {
+            return Ok(());
+        }
+        if !reason.contains("busy") {
+            return Err(format!("“{}” was not ejected: {reason}", disk.found.name));
+        }
+        std::thread::sleep(Duration::from_millis(wait));
+    }
+    let who = match users(root.device).as_slice() {
+        [] => "Another program".to_owned(),
+        [name] => name.clone(),
+        [names @ .., last] => format!("{} and {last}", names.join(", ")),
+    };
+    Err(format!("{who} still uses files on “{}”. Close them there and eject again.", disk.found.name))
+}
+
+/// Writes everything and closes all that is on a drive.
+fn close(disks: &[Disk]) -> Answer<()> {
+    disks.iter().try_for_each(unmount)?;
+    for vault in disks.iter().filter_map(|disk| disk.found.vault.as_ref()) {
+        call(vault, "Encrypted", "Lock", &NO_OPTIONS, 60).map_err(|_| "The encrypted disk could not be locked again")?;
+    }
+    Ok(())
+}
+
+fn on_drive(drive: &str) -> Vec<Disk> {
+    with(|all| all.disks.iter().filter(|disk| disk.found.drive == drive).cloned().collect())
+}
+
+/// Ejects the whole drive, with everything on it. When this succeeds, it can be pulled out.
+pub fn eject(id: u64) -> Answer<Value> {
+    let found = with(|all| all.find(id).map(|disk| disk.found.clone()))?;
+    let drive = found.drive;
+    if !with(|all| all.leaving.insert(drive.clone())) {
+        return Err("This disk is already being ejected".into());
+    }
+    let disks = on_drive(&drive);
+    let result = close(&disks);
+    if result.is_ok() {
+        // Everything is written. When the drive stays on, pulling it out is just as safe.
+        let _ = match found.way {
+            Way::PowerOff => call(&drive, "Drive", "PowerOff", &NO_OPTIONS, 60),
+            Way::Eject => call(&drive, "Drive", "Eject", &NO_OPTIONS, 60),
+            Way::Stay => Ok(Value::Null),
+        };
+        with(|all| all.gone.insert(found.visit));
+    }
+    look();
+    if result.is_err() {
+        let _one = LOOKING.lock().unwrap();
+        for disk in disks.iter().filter(|disk| disk.root.is_some()) {
+            if with(|all| all.find(disk.id.into()).is_ok_and(|disk| disk.state == State::Closed)) {
+                let _ = open_now(disk.id);
+            }
+        }
+    }
+    with(|all| all.leaving.remove(&drive));
+    announce();
+    result.map(|()| json!({ "disc": found.disc }))
+}
+
+/// Closes all disks that nobody uses and leaves them alone, so that the installer can have them.
+pub fn make_way() {
+    let drives: HashSet<String> = with(|all| {
+        let drives: HashSet<String> = all.disks.iter().map(|disk| disk.found.drive.clone()).collect();
+        all.resting.extend(drives.iter().cloned());
+        drives
+    });
+    for drive in &drives {
+        let _ = close(&on_drive(drive));
+    }
+    if !drives.is_empty() {
+        look();
+    }
+}
+
+/* ---------- News from the kernel ---------- */
+
+/// Hears about devices after udev has looked at them. Every user may listen.
+fn news() -> std::io::Result<OwnedFd> {
+    const FROM_UDEV: u32 = 2;
+    let socket = unsafe { libc::socket(libc::AF_NETLINK, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, libc::NETLINK_KOBJECT_UEVENT) };
+    if socket < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let socket = unsafe { OwnedFd::from_raw_fd(socket) };
+    let mut address = unsafe { std::mem::zeroed::<libc::sockaddr_nl>() };
+    address.nl_family = libc::AF_NETLINK as u16;
+    address.nl_groups = FROM_UDEV;
+    let size = size_of::<libc::sockaddr_nl>() as u32;
+    if unsafe { libc::bind(socket.as_raw_fd(), (&raw const address).cast(), size) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(socket)
+}
+
+/// Waits for news about a disk, for ever or for some milliseconds. False when there were none.
+fn hear(socket: &OwnedFd, wait: Option<u64>) -> bool {
+    let end = wait.map(|wait| std::time::Instant::now() + Duration::from_millis(wait));
+    let mut message = [0u8; 8192];
+    loop {
+        let left = end.map_or(-1, |end| end.saturating_duration_since(std::time::Instant::now()).as_millis() as i32);
+        let mut waiting = libc::pollfd { fd: socket.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+        match unsafe { libc::poll(&mut waiting, 1, left) } {
+            0 => return false,
+            1.. => {}
+            _ => continue,
+        }
+        let size = unsafe { libc::recv(socket.as_raw_fd(), message.as_mut_ptr().cast(), message.len(), 0) };
+        // An error means that so much happened that something was left out.
+        if size < 0 || message[..size as usize].split(|byte| *byte == 0).any(|line| line == b"SUBSYSTEM=block") {
+            return true;
+        }
+    }
+}
+
+/// Follows the disks as long as the desktop runs.
+pub fn listen(tell: impl Fn(Value) + Send + Sync + 'static) {
+    let _ = TELL.set(Box::new(tell));
+    let socket = news();
+    look();
+    let socket = match socket {
+        Ok(socket) => socket,
+        Err(error) => return eprintln!("New disks are not noticed: {error}"),
+    };
+    loop {
+        hear(&socket, None);
+        loop {
+            // One stick makes many messages. udisks2 gets them at the same time and needs a moment.
+            while hear(&socket, Some(400)) {}
+            look();
+            if !hear(&socket, Some(2000)) {
+                break;
+            }
+        }
+        // A slow disk is known to udisks2 only now.
+        look();
+    }
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+    use crate::files;
+
+    /// Makes a folder look like an open disk, for the tests of files.rs. Returns its number.
+    pub fn pretend(folder: PathBuf) -> u32 {
+        with(|all| {
+            all.last += 1;
+            let found = Found {
+                key: format!("test {}", all.last), block: String::new(), drive: String::new(), visit: String::new(), vault: None,
+                name: "Test".into(), kind: Kind::Files, format: "ext4".into(), size: 1, places: Vec::new(), way: Way::Stay, disc: false,
+            };
+            all.disks.push(Disk { id: all.last, found, state: State::Ready, root: root_at(folder), note: None });
+            all.last
+        })
+    }
+
+    const DRIVES: &str = "/org/freedesktop/UDisks2/drives/";
+    const BLOCKS: &str = "/org/freedesktop/UDisks2/block_devices/";
+
+    fn text(value: &str) -> Value {
+        json!({ "type": "s", "data": value })
+    }
+
+    fn letters(value: &str) -> Value {
+        value.bytes().chain([0]).collect()
+    }
+
+    /// A list in the form of udisks2.
+    fn objects(blocks: &[(&str, &str, &str, &str, &str, &[&str])]) -> Value {
+        let mut all = json!({});
+        for (device, drive, usage, format, label, places) in blocks {
+            let [block, disk, table] = ["Block", "Drive", "PartitionTable"].map(|name| format!("{SERVICE}.{name}"));
+            let (drive, vault) = match drive.strip_prefix("in ") {
+                Some(vault) => ("/".to_owned(), format!("{BLOCKS}{vault}")),
+                None => (format!("{DRIVES}{drive}"), "/".to_owned()),
+            };
+            let mut object = json!({ block: {
+                "Device": { "data": letters(&format!("/dev/{device}")) }, "Drive": text(&drive), "CryptoBackingDevice": text(&vault),
+                "IdUsage": text(usage), "IdType": text(format), "IdLabel": text(label), "IdUUID": text("u"), "Size": { "data": 1000 },
+            } });
+            match *usage {
+                "filesystem" => {
+                    let places: Vec<Value> = places.iter().map(|place| letters(place)).collect();
+                    object[format!("{SERVICE}.Filesystem")] = json!({ "MountPoints": { "type": "aay", "data": places } });
+                }
+                "crypto" => object[format!("{SERVICE}.Encrypted")] = json!({ "HintEncryptionType": text("luks2") }),
+                "table" => object[table] = json!({ "Type": text("dos") }),
+                _ => {}
+            }
+            all[format!("{BLOCKS}{device}")] = object;
+            if drive.len() > 1 {
+                all[drive] = json!({ disk: { "Model": text("Stick"), "Vendor": text("Some"), "CanPowerOff": { "data": true }, "TimeMediaDetected": { "data": 5 } } });
+            }
+        }
+        all
+    }
+
+    fn names(blocks: &[(&str, &str, &str, &str, &str, &[&str])]) -> Vec<(String, Kind)> {
+        read(&objects(blocks), &|device| !device.starts_with("inside")).into_iter().map(|found| (found.name, found.kind)).collect()
+    }
+
+    #[test]
+    fn only_disks_that_can_be_pulled_out_are_listed() {
+        let found = names(&[
+            ("inside1", "ssd", "filesystem", "ntfs", "Windows", &[]),
+            ("sdb", "stick", "table", "", "", &[]),
+            ("sdb1", "stick", "filesystem", "vfat", "Ho\u{202e}li\nday ", &["/media/live/Holiday"]),
+            ("sdb2", "stick", "crypto", "crypto_LUKS", "", &[]),
+        ]);
+        assert_eq!(found, [("Holiday".to_owned(), Kind::Files), ("Some Stick".to_owned(), Kind::Locked)]);
+        // An open encrypted disk is there once, with what is inside.
+        let found = names(&[("sdb", "stick", "crypto", "crypto_LUKS", "", &[]), ("dm-0", "in sdb", "filesystem", "ext4", "Secret", &[])]);
+        assert_eq!(found, [("Secret".to_owned(), Kind::Files)]);
+        for empty in [("sdb", "stick", "", "", "", &[][..]), ("sdb", "stick", "table", "", "", &[])] {
+            assert_eq!(names(&[empty]), [("Some Stick".to_owned(), Kind::Unknown)]);
+        }
+    }
+
+    #[test]
+    fn what_the_system_runs_from_is_never_listed() {
+        let data = ("sdb2", "stick", "filesystem", "ext4", "Data", &[][..]);
+        for place in ["/run/live/medium", "/", "/boot/efi", "/tmp/universal-os-installer/efi"] {
+            assert!(names(&[("sdb1", "stick", "filesystem", "iso9660", "LIVE", &[place]), data]).is_empty(), "{place}");
+        }
+        // An installed system on an external disk: its root is inside an encrypted partition.
+        let root = ("dm-0", "in sdb3", "filesystem", "btrfs", "", &["/", "/home"][..]);
+        assert!(names(&[root, ("sdb3", "stick", "crypto", "crypto_LUKS", "", &[]), data]).is_empty());
+        assert_eq!(names(&[data]).len(), 1);
+    }
+
+    #[test]
+    fn disks_inside_the_computer_are_known_by_their_plug() {
+        let usb = "/sys/devices/pci0000:00/0000:00:14.0/usb2/2-1/2-1:1.0/host6/target6:0:0/6:0:0:0/block/sdb/sdb1";
+        let card = "/sys/devices/pci0000:00/0000:00:1a.0/mmc_host/mmc0/mmc0:0001/block/mmcblk0/mmcblk0p1";
+        let sata = "/sys/devices/pci0000:00/0000:00:1f.2/ata1/host0/target0:0:0/0:0:0:0/block/sda/sda1";
+        let disc = "/sys/devices/pci0000:00/0000:00:1f.2/ata2/host1/target1:0:0/1:0:0:0/block/sr0";
+        let is_card = |device: &str| device.ends_with("/mmc0:0001");
+        assert!(can_be_pulled(usb, is_card) && can_be_pulled(card, is_card) && can_be_pulled(disc, is_card));
+        assert!(!can_be_pulled(card, |_| false), "soldered memory");
+        for place in [sata, "/sys/devices/virtual/block/loop0", "/sys/devices/virtual/block/zram0", ""] {
+            assert!(!can_be_pulled(place, is_card), "{place}");
+        }
+    }
+
+    #[test]
+    fn a_disk_keeps_its_number_until_it_is_gone() {
+        let list = |time: u64, place: &[&str]| {
+            let mut all = objects(&[("sdb1", "stick", "filesystem", "vfat", "A", place)]);
+            all[format!("{DRIVES}stick")][format!("{SERVICE}.Drive")]["TimeMediaDetected"]["data"] = time.into();
+            read(&all, &|_| true)
+        };
+        // Any folder that exists does here.
+        let open = list(1, &["/"]).is_empty();
+        assert!(open, "the root of the system is not a disk");
+        let here = std::env::temp_dir();
+        let mount = |mut found: Vec<Found>| {
+            found[0].places = vec![here.clone()];
+            found
+        };
+        let mut all = All::default();
+        all.accept(list(1, &[]));
+        assert_eq!((all.disks[0].id, all.disks[0].state), (1, State::Opening));
+        all.accept(mount(list(1, &[])));
+        assert_eq!((all.disks[0].id, all.disks[0].state), (1, State::Ready));
+        // Another stick on the same plug is another disk, and the first one was pulled out.
+        all.accept(list(2, &[]));
+        assert_eq!((all.disks[0].id, all.disks[0].state, all.lost.len()), (2, State::Opening, 1));
+        // Ejected, but still in its plug: nothing opens it again, and nothing is lost.
+        all.accept(mount(list(2, &[])));
+        all.leaving.insert(format!("{DRIVES}stick"));
+        all.accept(list(2, &[]));
+        assert!(all.disks[0].state == State::Closed && all.view().as_array().unwrap().is_empty());
+        all.leaving.clear();
+        assert_eq!(all.view()[0]["state"], "closed", "it did not leave after all");
+        all.accept(mount(list(2, &[])));
+        all.gone.insert(all.disks[0].found.visit.clone());
+        all.accept(list(2, &[]));
+        assert!(all.disks[0].state == State::Closed && all.view().as_array().unwrap().is_empty());
+        all.accept(Vec::new());
+        assert!(all.lost.len() == 1 && all.gone.is_empty());
+        // The installer needs the disks.
+        all.resting.insert(format!("{DRIVES}stick"));
+        all.accept(list(3, &[]));
+        assert_eq!(all.view()[0]["state"], "closed");
+    }
+
+    /// Everything Files does, on the disks that are plugged in while it runs. It writes to them,
+    /// so it is only for a virtual computer. Run it with --ignored and a session on its screen.
+    #[test]
+    #[ignore = "writes to every disk that is plugged in"]
+    fn real_disks() {
+        let home = files::home();
+        for name in ["Documents", ".local/share"] {
+            fs::create_dir_all(home.join(name)).unwrap();
+        }
+        fs::write(home.join("victim"), "untouched").unwrap();
+        fs::write(home.join("secret.png"), "secret").unwrap();
+        let (news, disks) = std::sync::mpsc::channel();
+        owner::set_locked(true);
+        std::thread::spawn(move || listen(move |list| news.send(list).unwrap()));
+        println!("LAB locked");
+        let mut left: u32 = std::env::var("UOS_DISKS").unwrap().parse().unwrap();
+        let first = disks.recv_timeout(Duration::from_secs(60));
+        println!("LAB while locked: {} {:?}", first.is_err(), fs::read_to_string("/proc/self/mountinfo").unwrap().contains(" /media/"));
+        owner::set_locked(false);
+        let mut done = HashSet::new();
+        while left > 0 {
+            let list = disks.recv().unwrap();
+            println!("LAB {list}");
+            for disk in list["disks"].as_array().unwrap() {
+                let (id, state) = (disk["id"].as_u64().unwrap(), disk["state"].as_str().unwrap());
+                if state == "opening" || !done.insert((id, state.to_owned())) {
+                    continue;
+                }
+                match state {
+                    "ready" => use_disk(id, &home, disk["readOnly"] == true),
+                    "locked" => {
+                        println!("LAB wrong password: {:?}", unlock(id, "wrong"));
+                        println!("LAB right password: {:?}", unlock(id, "open sesame"));
+                        continue;
+                    }
+                    _ => println!("LAB open: {:?}", open(id)),
+                }
+                left -= 1;
+                println!("LAB eject: {:?}", eject(id));
+                println!("LAB files after: {:?}; next", files::list(&format!("/disk:{id}")));
+            }
+        }
+        let _ = fs::remove_file(home.join("victim"));
+        println!("LAB end");
+        // From here on, disks are pulled out without ejecting them.
+        while let Ok(list) = disks.recv_timeout(Duration::from_secs(90)) {
+            println!("LAB {list}");
+            for disk in list["disks"].as_array().unwrap().iter().filter(|disk| disk["state"] == "ready") {
+                let top = format!("/disk:{}", disk["id"]);
+                println!("LAB watched: {:?} {}; next", files::make_folder(&top, "Left"), files::list(&top).is_ok());
+            }
+        }
+    }
+
+    fn use_disk(id: u64, home: &std::path::Path, read_only: bool) {
+        let top = format!("/disk:{id}");
+        let at = |path: &str| format!("{top}/{path}");
+        println!("LAB list: {}", files::list(&top).unwrap());
+        for path in ["etc", "etc/passwd", "home/victim", "p.txt", "up.txt", "pic.png", "../../etc/passwd"] {
+            let path = at(path);
+            assert!(files::read_text(&path).is_err() && files::list(&path).is_err() && files::copy(&path, "Documents").is_err(), "{path}");
+            assert!(files::make_folder(&path, "x").is_err() && files::read_picture(&path).is_err(), "{path}");
+        }
+        if read_only {
+            println!("LAB read only: {:?} {:?}", files::make_folder(&top, "x"), files::throw_away(&at("read.txt")));
+            return println!("LAB copy: {:?}", files::copy(&at("read.txt"), "Documents"));
+        }
+        // What a run before this one has left.
+        for name in ["Work", "Work 2", "Other", "OTHER", "a:b?"] {
+            let _ = files::erase(&at(name));
+        }
+        let old = home.join("Documents/Work");
+        fs::create_dir_all(old.join("ملفات")).unwrap();
+        fs::write(old.join("ملفات/a b.txt"), "hello").unwrap();
+        fs::write(old.join("big.bin"), vec![7u8; 400 << 10]).unwrap();
+        println!("LAB copy: {:?}", files::copy("Documents/Work", &top));
+        println!("LAB copy again: {:?}", files::copy("Documents/Work", &top));
+        println!("LAB duplicate: {:?}", files::duplicate(&at("Work/big.bin")));
+        assert_eq!(files::read_text(&at("Work/ملفات/a b.txt")).unwrap(), "hello");
+        println!("LAB rename: {:?} {:?}", files::rename(&at("Work 2"), "Other"), files::rename(&at("Other"), "OTHER"));
+        println!("LAB odd names: {:?}", files::rename(&at("OTHER"), "a:b?"));
+        println!("LAB move there: {:?}", files::move_into("Documents/Work", &at("Work")));
+        assert!(!old.exists() && files::read_text(&at("Work/Work/ملفات/a b.txt")).unwrap() == "hello");
+        println!("LAB move back: {:?}", files::move_into(&at("Work/Work"), "Documents"));
+        assert!(fs::read(old.join("big.bin")).unwrap().len() == 400 << 10 && files::list(&at("Work/Work")).is_err());
+        println!("LAB tag: {:?}", files::set_tag(&at("Work"), "red"));
+        println!("LAB full: {:?}", { fs::write(old.join("huge.bin"), vec![1u8; 60 << 20]).unwrap(); files::copy("Documents/Work", &top) });
+        fs::remove_file(old.join("huge.bin")).unwrap();
+        println!("LAB move of what is too large: {:?}", { fs::write(home.join("huge"), vec![1u8; 60 << 20]).unwrap(); files::move_into("huge", &top) });
+        assert_eq!(home.join("huge").metadata().unwrap().len(), 60 << 20);
+        println!("LAB trash: {:?}", files::throw_away(&at("Work")));
+        println!("LAB in the Trash: {}", files::list_trash().unwrap());
+        println!("LAB put back: {:?} {:?}", files::put_back("Work", Some(id)), files::list(&at("Work")).map(|list| list.as_array().unwrap().len()));
+        println!("LAB trash and empty: {:?} {:?}", files::throw_away(&at("Work")), files::empty_trash());
+        println!("LAB erase: {:?}", files::list(&top).unwrap().as_array().unwrap().iter().filter(|item| item["name"] != "good.txt")
+            .map(|item| files::erase(&at(item["name"].as_str().unwrap()))).collect::<Vec<_>>());
+        println!("LAB list: {}", files::list(&top).unwrap());
+        assert_eq!(fs::read_to_string(home.join("victim")).unwrap(), "untouched");
+        fs::remove_dir_all(old).unwrap();
+        let held = fs::File::create(PathBuf::from(root(&id.to_string()).unwrap()).join("held")).unwrap();
+        println!("LAB eject while in use: {:?}", eject(id));
+        assert!(files::list(&top).is_ok(), "it stays open");
+        drop(held);
+    }
+}

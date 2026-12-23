@@ -189,6 +189,10 @@ export function homeMusic({ cover, change, state }) {
         ),
       'music:toggle': toggle,
       'music:step': (direction) => step(Number(direction)),
+      /** The disk with this path is leaving. */
+      'music:leave': (path) => {
+        if (view.track?.path.startsWith(`${path}/`)) stop();
+      },
       /** A song from any folder, opened in Files. */
       'music:open': (path) => {
         openWindow('music');

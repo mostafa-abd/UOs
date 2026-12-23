@@ -124,6 +124,17 @@ pub fn pass(name: &str) -> Answer<()> {
     }
 }
 
+/// Waits for the unlocking when the screen is locked.
+pub fn wait_until_open() {
+    drop(UNLOCKED.wait_while(LOCKED.lock().unwrap(), |locked| *locked).unwrap());
+}
+
+#[cfg(test)]
+pub fn set_locked(locked: bool) {
+    *LOCKED.lock().unwrap() = locked;
+    UNLOCKED.notify_all();
+}
+
 /// Keys that work in every app, and also on a locked screen.
 pub fn key_works(name: &str) -> bool {
     !is_locked() || ["louder", "quieter", "mute", "brighter", "darker"].contains(&name)

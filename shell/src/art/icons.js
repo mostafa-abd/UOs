@@ -70,8 +70,13 @@ export function folderIcon(mark) {
 export const fileIcon = (label, color) =>
   `<svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><path d="M17 4h22l13 13v38a5 5 0 0 1-5 5H17a5 5 0 0 1-5-5V9a5 5 0 0 1 5-5z" fill="#fff" stroke="#d2d4da"/><path d="M39 4l13 13H43a4 4 0 0 1-4-4z" fill="#e6e8ec"/><text x="32" y="47" text-anchor="middle" font-size="12" font-weight="700" fill="${color}">${label}</text></svg>`;
 
-export const diskIcon = () =>
-  '<svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 13a4 4 0 0 1 4-3h28a4 4 0 0 1 4 3l8 27H6z" fill="#e9ecf1"/><rect x="6" y="38" width="52" height="16" rx="5" fill="#b4bbc7"/><circle cx="50" cy="46" r="2.300" fill="#35c759"/></svg>';
+/** The disk of the system is grey. One that is plugged in is orange, and a disc is round. */
+export function diskIcon(kind = 'inside') {
+  if (kind === 'disc')
+    return '<svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26" fill="#dfe3ea"/><path d="M32 6a26 26 0 0 1 24 16L38 29a8 8 0 0 0-6-5zM32 58A26 26 0 0 1 8 42l18-7a8 8 0 0 0 6 5z" fill="#fff" fill-opacity=".75"/><circle cx="32" cy="32" r="9" fill="#b4bbc7"/><circle cx="32" cy="32" r="4" fill="#6b707a"/></svg>';
+  const [top, front] = kind === 'outside' ? ['#ffc46b', '#f09a2a'] : ['#e9ecf1', '#b4bbc7'];
+  return `<svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 13a4 4 0 0 1 4-3h28a4 4 0 0 1 4 3l8 27H6z" fill="${top}"/><rect x="6" y="38" width="52" height="16" rx="5" fill="${front}"/><circle cx="50" cy="46" r="2.300" fill="#35c759"/></svg>`;
+}
 
 /** A frosted bin without a lid. */
 export function trashIcon(full = false) {

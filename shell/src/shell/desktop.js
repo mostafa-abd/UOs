@@ -3,6 +3,7 @@ import { installed, system } from '../core/system.js';
 import { diskIcon } from '../art/icons.js';
 import { iconFor } from '../data/apps.js';
 import { folders } from '../data/folders.js';
+import { diskButtons } from '../apps/file-disks.js';
 import { canPasteOnDesktop, fileButton, select } from '../apps/files.js';
 import { addContextMenu } from './context-menu.js';
 import { item, line } from './menu.js';
@@ -18,6 +19,7 @@ const installerIcon =
 export function renderDesktopIcons() {
   $('#desktop-icons').innerHTML =
     `<button ${on('files:go', 'home')}>${diskIcon()}<span>System Disk</span></button>` +
+    diskButtons() +
     installerIcon +
     folders.desktop.items.map((entry) => fileButton('desktop', entry)).join('');
 }

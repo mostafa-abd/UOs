@@ -1,28 +1,39 @@
-//! The files of the user. Every path has to be inside the home folder.
+//! The files of the user. Every path has to be inside the home folder, or on a disk that is
+//! plugged in: "/disk:3/Pictures" is a folder on the disk with the number 3, see disks.rs.
 
+use crate::carry::{self, move_new};
+use crate::disks;
 use crate::run::{run, Answer};
 use serde_json::{json, Value};
 use std::ffi::CString;
 use std::fs;
 use std::io::Read;
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-const TAG: &str = "user.universal-os.tag";
+pub const TAG: &str = "user.universal-os.tag";
 
 pub fn home() -> PathBuf {
     std::env::var_os("HOME").map_or_else(|| "/".into(), PathBuf::from)
 }
 
-fn trash() -> PathBuf {
-    home().join(".local/share/Trash")
-}
+/// The beginning of a path on a disk. No path inside the home folder starts like this.
+const DISK: &str = "/disk:";
 
-fn why(error: std::io::Error) -> String {
+pub fn why(error: std::io::Error) -> String {
     use std::io::ErrorKind::*;
+    match error.raw_os_error() {
+        Some(libc::EIO | libc::ENXIO | libc::ENODEV) => return "The disk cannot be read. It is damaged, or it was pulled out".into(),
+        Some(libc::EINVAL | libc::ENAMETOOLONG | libc::EILSEQ) => return "This name cannot be used here".into(),
+        Some(libc::ELOOP) => return "This item only points to another place, and that is not followed on a disk".into(),
+        _ => {}
+    }
     match error.kind() {
         NotFound => "This item is not there any more".into(),
+        ReadOnlyFilesystem => "This disk can only be read".into(),
+        FileTooLarge => "This file is too large for this disk. Disks with the format FAT32 take files of up to 4 GB".into(),
         PermissionDenied => "You are not allowed to change this item".into(),
         AlreadyExists => "There is already an item with this name".into(),
         StorageFull => "The disk is full".into(),
@@ -43,33 +54,66 @@ fn refuse_private(home: &Path, full: &Path) -> Answer<()> {
     Ok(())
 }
 
-/// Turns "Documents/plan.txt" into a full path. Links that lead out of the home folder are refused.
+/// Where a path of the page begins: the home folder, or a disk. The page can only name disks that
+/// are open at the moment.
+struct Root {
+    path: PathBuf,
+    disk: bool,
+}
+
+fn root_of(path: &str) -> Answer<(Root, &Path)> {
+    let Some(rest) = path.strip_prefix(DISK) else {
+        return Ok((Root { path: home().canonicalize().map_err(why)?, disk: false }, Path::new(path)));
+    };
+    let (id, rest) = rest.split_once('/').unwrap_or((rest, ""));
+    Ok((Root { path: disks::root(id)?.canonicalize().map_err(why)?, disk: true }, Path::new(rest)))
+}
+
+impl Root {
+    /// The last check of every path, after all links in it were followed.
+    fn check(&self, full: PathBuf) -> Answer<PathBuf> {
+        if !full.starts_with(&self.path) {
+            return Err(if self.disk { "This place is outside the disk" } else { "This place is outside your files" }.into());
+        }
+        if !self.disk {
+            refuse_private(&self.path, &full)?;
+        }
+        Ok(full)
+    }
+}
+
+/// Turns "Documents/plan.txt" into a full path. Links that lead out of the home folder, or out
+/// of the disk, are refused.
 fn inside(path: &str) -> Answer<PathBuf> {
-    let relative = Path::new(path);
+    let (root, relative) = root_of(path)?;
     if relative.components().any(|part| !matches!(part, Component::Normal(_))) {
         return Err("This place cannot be opened".into());
     }
-    let home = home().canonicalize().map_err(why)?;
-    let full = home.join(relative);
-    let folder = match full.parent() {
-        Some(parent) if full != home => parent.canonicalize().map_err(why)?,
-        _ => home.clone(),
-    };
-    if !folder.starts_with(&home) {
-        return Err("This place is outside your files".into());
-    }
+    let full = root.path.join(relative);
+    let Some(name) = full.file_name().filter(|_| full != root.path) else { return root.check(root.path.clone()) };
     // The folder can have been a link, so its real place counts.
-    let full = full.file_name().filter(|_| full != home).map_or(full.clone(), |name| folder.join(name));
-    refuse_private(&home, &full)?;
-    Ok(full)
+    let folder = full.parent().unwrap_or(&root.path).canonicalize().map_err(why)?;
+    root.check(folder.join(name))
 }
 
 /// The same for something that is read or listed, where the last part may be a link too.
 fn existing(path: &str) -> Answer<PathBuf> {
-    let full = inside(path)?.canonicalize().map_err(why)?;
-    let home = home().canonicalize().map_err(why)?;
-    refuse_private(&home, &full)?;
-    if full.starts_with(home) { Ok(full) } else { Err("This place is outside your files".into()) }
+    root_of(path)?.0.check(inside(path)?.canonicalize().map_err(why)?)
+}
+
+/// The same for something that is moved or deleted. A disk itself is not an item.
+fn item(path: &str) -> Answer<PathBuf> {
+    let full = inside(path)?;
+    if full == root_of(path)?.0.path { Err("This item cannot be moved".into()) } else { Ok(full) }
+}
+
+/// Opens a file for reading. A pipe or a device would never come to an end.
+fn open(path: &str) -> Answer<fs::File> {
+    let full = existing(path)?;
+    if !full.metadata().map_err(why)?.is_file() {
+        return Err("This is not a file".into());
+    }
+    fs::File::open(full).map_err(why)
 }
 
 fn good_name(name: &str) -> Answer<&str> {
@@ -80,17 +124,18 @@ fn good_name(name: &str) -> Answer<&str> {
     Ok(name)
 }
 
-/// "Plan.txt" becomes "Plan 2.txt" when there is one already.
-fn free(folder: &Path, name: &str) -> PathBuf {
-    let path = folder.join(name);
-    if path.symlink_metadata().is_err() {
-        return path;
-    }
+/// "Plan.txt", then "Plan 2.txt" and so on.
+fn names(name: &str) -> impl Iterator<Item = String> + '_ {
     let (base, end) = match name.rfind('.') {
         Some(at) if at > 0 => name.split_at(at),
         _ => (name, ""),
     };
-    (2..).map(|count| folder.join(format!("{base} {count}{end}"))).find(|path| path.symlink_metadata().is_err()).unwrap()
+    std::iter::once(name.to_owned()).chain((2..).map(move |count| format!("{base} {count}{end}")))
+}
+
+/// "Plan.txt" becomes "Plan 2.txt" when there is one already.
+fn free(folder: &Path, name: &str) -> PathBuf {
+    names(name).map(|name| folder.join(name)).find(|path| path.symlink_metadata().is_err()).unwrap()
 }
 
 fn kind_of(path: &Path, is_folder: bool) -> &'static str {
@@ -132,7 +177,13 @@ pub fn set_tag(path: &str, tag: &str) -> Answer<Value> {
             libc::setxattr(path.as_ptr(), name.as_ptr(), tag.as_ptr().cast(), tag.len(), 0)
         }
     };
-    if result == 0 { Ok(Value::Null) } else { Err(why(std::io::Error::last_os_error())) }
+    match std::io::Error::last_os_error() {
+        _ if result == 0 => Ok(Value::Null),
+        // Taking away a tag that is not there.
+        error if error.raw_os_error() == Some(libc::ENODATA) => Ok(Value::Null),
+        error if error.raw_os_error() == Some(libc::EOPNOTSUPP) => Err("The format of this disk has no place for tags".into()),
+        error => Err(why(error)),
+    }
 }
 
 fn describe(path: &Path) -> Option<Value> {
@@ -148,13 +199,30 @@ fn describe(path: &Path) -> Option<Value> {
     }))
 }
 
+/// A link on a disk. It is shown, so that it can be deleted, but nothing behind it is looked at.
+fn describe_link(entry: &fs::DirEntry) -> Option<Value> {
+    let time = entry.metadata().ok()?.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_millis() as u64;
+    Some(json!({ "name": entry.file_name().to_str()?, "kind": "file", "bytes": 0, "modified": time, "created": time, "tag": null }))
+}
+
+fn describe_all(folder: &Path, on_disk: bool) -> std::io::Result<Vec<Value>> {
+    let look = |entry: fs::DirEntry| match entry.file_type() {
+        Ok(kind) if on_disk && kind.is_symlink() => describe_link(&entry),
+        _ => describe(&entry.path()),
+    };
+    let shown = |entry: &fs::DirEntry| !entry.file_name().as_bytes().starts_with(b".");
+    Ok(fs::read_dir(folder)?.flatten().filter(shown).filter_map(look).collect())
+}
+
+/// Folders that systems make for themselves at the top of a disk.
+const OF_SYSTEMS: [&str; 3] = ["System Volume Information", "$RECYCLE.BIN", "lost+found"];
+
 pub fn list(path: &str) -> Answer<Value> {
-    let mut items: Vec<Value> = fs::read_dir(existing(path)?)
-        .map_err(why)?
-        .flatten()
-        .filter(|entry| !entry.file_name().as_bytes().starts_with(b"."))
-        .filter_map(|entry| describe(&entry.path()))
-        .collect();
+    let on_disk = path.starts_with(DISK);
+    let mut items = describe_all(&existing(path)?, on_disk).map_err(why)?;
+    if on_disk && !path[DISK.len()..].contains('/') {
+        items.retain(|item| !OF_SYSTEMS.iter().any(|name| item["name"] == *name));
+    }
     items.sort_by_key(|item| item["name"].as_str().unwrap_or_default().to_lowercase());
     Ok(items.into())
 }
@@ -197,19 +265,41 @@ fn name_of(path: &Path) -> Value {
     path.file_name().map(|name| name.to_string_lossy().into_owned()).into()
 }
 
-/// Moves without ever replacing what is already there.
+/// Moves an item, also to another disk. There it is copied first, and deleted here only when
+/// everything has arrived.
 fn move_to(from: &Path, to: &Path) -> Answer<()> {
-    let (old, new) = (c_path(from), c_path(to));
-    let done = unsafe {
-        libc::renameat2(libc::AT_FDCWD, old.as_ptr(), libc::AT_FDCWD, new.as_ptr(), libc::RENAME_NOREPLACE)
-    };
-    if done == 0 { Ok(()) } else { Err(why(std::io::Error::last_os_error())) }
+    match move_new(from, to) {
+        Err(error) if error.raw_os_error() == Some(libc::EXDEV) => {
+            carry::copy_new(from, to)?;
+            carry::settle(to)?;
+            carry::remove_copied(from, to).map_err(|error| {
+                format!("Everything was copied, but the original could not be deleted: {}", why(error))
+            })
+        }
+        result => result.map_err(why),
+    }
+}
+
+/// Some disks do not tell "plan.txt" from "Plan.txt", and then the item is in its own way.
+fn changes_only_letters(full: &Path, new: &Path) -> bool {
+    let number = |path: &Path| path.symlink_metadata().map(|about| (about.dev(), about.ino())).ok();
+    let small = |path: &Path| path.file_name().map(|name| name.to_string_lossy().to_lowercase());
+    full != new && small(full) == small(new) && number(new).is_some() && number(full) == number(new)
 }
 
 pub fn rename(path: &str, name: &str) -> Answer<Value> {
-    let full = inside(path)?;
+    let full = item(path)?;
     let folder = full.parent().ok_or("This item has no folder")?;
-    let new = free(folder, good_name(name)?);
+    let wanted = folder.join(good_name(name)?);
+    if changes_only_letters(&full, &wanted) {
+        let between = free(folder, ".universal-os-rename");
+        move_new(&full, &between).map_err(why)?;
+        return match move_new(&between, &wanted) {
+            Ok(()) => Ok(name_of(&wanted)),
+            Err(error) => move_new(&between, &full).and(Err(error)).map_err(why),
+        };
+    }
+    let new = free(folder, name.trim());
     move_to(&full, &new)?;
     Ok(name_of(&new))
 }
@@ -222,14 +312,17 @@ pub fn duplicate(path: &str) -> Answer<Value> {
         _ => (name, ""),
     };
     let new = free(full.parent().ok_or("This item has no folder")?, &format!("{base} copy{end}"));
-    copy_to(&full, &new)?;
+    copy_to(&full, &new, path.starts_with(DISK))?;
     Ok(name_of(&new))
 }
 
 /// Copies a file or a whole folder with its dates and tags. Half a copy is removed again.
-fn copy_to(from: &Path, to: &Path) -> Answer<()> {
+fn copy_to(from: &Path, to: &Path, with_disk: bool) -> Answer<()> {
     if to.starts_with(from) {
         return Err("A folder cannot be put into itself".into());
+    }
+    if with_disk {
+        return carry::copy_new(from, to);
     }
     let (old, new) = (from.to_string_lossy(), to.to_string_lossy());
     run("cp", &["--archive", "--no-target-directory", "--", &old, &new], 3600).map(drop).map_err(|reason| {
@@ -243,11 +336,12 @@ fn copy_to(from: &Path, to: &Path) -> Answer<()> {
 }
 
 /// Puts a copy of an item into another folder and returns its name there.
-pub fn copy(path: &str, folder: &str) -> Answer<Value> {
+pub fn copy(path: &str, folder_name: &str) -> Answer<Value> {
+    item(path)?;
     let full = existing(path)?;
     let name = full.file_name().and_then(|name| name.to_str()).ok_or("This name cannot be used")?;
-    let new = free(&existing(folder)?, name);
-    copy_to(&full, &new)?;
+    let new = free(&existing(folder_name)?, name);
+    copy_to(&full, &new, [path, folder_name].iter().any(|path| path.starts_with(DISK)))?;
     Ok(name_of(&new))
 }
 
@@ -270,7 +364,7 @@ pub fn take_in(from: &Path, folder: &str, name: &str) -> Answer<Value> {
 
 /// Moves an item into another folder and returns its name there.
 pub fn move_into(path: &str, folder: &str) -> Answer<Value> {
-    let full = inside(path)?;
+    let full = item(path)?;
     let folder = existing(folder)?;
     let name = full.file_name().and_then(|name| name.to_str()).ok_or("This name cannot be used")?;
     if folder.starts_with(&full) {
@@ -310,18 +404,114 @@ fn decode(text: &str) -> PathBuf {
     PathBuf::from(std::ffi::OsString::from(String::from_utf8_lossy(&bytes).into_owned()))
 }
 
+/// The Trash of the home folder, or the one that a disk brings along, so that nothing has to be
+/// copied to be thrown away.
+struct Bin {
+    folder: PathBuf,
+    /// Number and top folder of the disk.
+    disk: Option<(u32, PathBuf)>,
+}
+
+impl Bin {
+    fn of_home() -> Self {
+        Bin { folder: home().join(".local/share/Trash"), disk: None }
+    }
+
+    fn of_disk(id: u32, top: PathBuf) -> Self {
+        Bin { folder: top.join(format!(".Trash-{}", unsafe { libc::getuid() })), disk: Some((id, top)) }
+    }
+
+    fn all() -> Vec<Self> {
+        let disks = disks::roots().into_iter().map(|(id, top)| Self::of_disk(id, top)).filter(Self::is_there);
+        std::iter::once(Self::of_home()).chain(disks).collect()
+    }
+
+    fn find(disk: Option<u64>) -> Answer<Self> {
+        match disk {
+            None => Ok(Self::of_home()),
+            Some(id) => Self::all().into_iter().find(|bin| bin.id().map(u64::from) == Some(id)).ok_or_else(|| "This disk is not there any more".into()),
+        }
+    }
+
+    fn id(&self) -> Option<u32> {
+        self.disk.as_ref().map(|(id, _)| *id)
+    }
+
+    fn files(&self) -> PathBuf {
+        self.folder.join("files")
+    }
+
+    fn info(&self) -> PathBuf {
+        self.folder.join("info")
+    }
+
+    /// On a disk from somewhere else, each folder could be a link to other files.
+    fn is_real(&self, folder: &Path) -> bool {
+        let about = if self.disk.is_some() { folder.symlink_metadata() } else { folder.metadata() };
+        about.is_ok_and(|about| about.is_dir())
+    }
+
+    fn is_there(&self) -> bool {
+        [self.folder.clone(), self.files(), self.info()].iter().all(|folder| self.is_real(folder))
+    }
+
+    fn make(&self) -> std::io::Result<()> {
+        let mut maker = fs::DirBuilder::new();
+        maker.mode(0o700).recursive(self.disk.is_none());
+        for folder in [self.folder.clone(), self.files(), self.info()] {
+            match maker.create(&folder) {
+                Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => return Err(error),
+                // Looked at before anything is made inside of it.
+                _ if !self.is_real(&folder) => return Err(std::io::ErrorKind::NotADirectory.into()),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Writes the note about an item under a name that is not taken, and returns note and place.
+    fn note(&self, name: &str, text: &str) -> std::io::Result<(PathBuf, PathBuf)> {
+        for name in names(name) {
+            let (note, place) = (self.info().join(format!("{name}.trashinfo")), self.files().join(&name));
+            // Never written through a link that is already there.
+            match fs::File::create_new(&note) {
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                file if place.symlink_metadata().is_err() => {
+                    let written = file.and_then(|mut file| std::io::Write::write_all(&mut file, text.as_bytes()));
+                    return written.map(|()| (note.clone(), place)).inspect_err(|_| drop(fs::remove_file(&note)));
+                }
+                _ => drop(fs::remove_file(&note)),
+            }
+        }
+        unreachable!("there is always another number")
+    }
+}
+
+/// Puts an item into the Trash. Where a disk has no place for one, nothing happens and the
+/// answer says so, because then the page has to ask before the item is deleted.
 pub fn throw_away(path: &str) -> Answer<Value> {
-    let full = inside(path)?;
+    let full = item(path)?;
     let name = full.file_name().and_then(|name| name.to_str()).ok_or("This item cannot be moved")?;
-    if path.is_empty() || full.symlink_metadata().is_err() {
+    if full.symlink_metadata().is_err() {
         return Err("This item is not there any more".into());
     }
-    let (files, info) = (trash().join("files"), trash().join("info"));
-    fs::create_dir_all(&files).and_then(|()| fs::create_dir_all(&info)).map_err(why)?;
-    let target = free(&files, name);
+    let id = path.strip_prefix(DISK).and_then(|rest| rest.split('/').next()?.parse::<u32>().ok());
+    let bin = match id {
+        Some(id) => Bin::of_disk(id, root_of(path)?.0.path),
+        None => Bin::of_home(),
+    };
+    if full.starts_with(&bin.folder) {
+        return Err("This item is in the Trash already".into());
+    }
+    if let Err(error) = bin.make() {
+        let no_trash = bin.disk.is_some() && error.kind() != std::io::ErrorKind::ReadOnlyFilesystem;
+        return if no_trash { Ok(json!({ "noTrash": true })) } else { Err(why(error)) };
+    }
+    // On a disk the old place is written from its top, because the disk moves around.
+    let old = bin.disk.as_ref().and_then(|(_, top)| full.strip_prefix(top).ok()).unwrap_or(&full);
     let date = run("date", &["+%Y-%m-%dT%H:%M:%S"], 5)?;
-    let note = info.join(format!("{}.trashinfo", target.file_name().unwrap_or_default().to_string_lossy()));
-    fs::write(&note, format!("[Trash Info]\nPath={}\nDeletionDate={}\n", encode(&full), date.trim())).map_err(why)?;
+    let text = format!("[Trash Info]\nPath={}\nDeletionDate={}\n", encode(old), date.trim());
+    let (note, target) = bin.note(name, &text).map_err(why)?;
     if let Err(reason) = move_to(&full, &target) {
         let _ = fs::remove_file(note);
         return Err(reason);
@@ -329,19 +519,54 @@ pub fn throw_away(path: &str) -> Answer<Value> {
     Ok(Value::Null)
 }
 
-pub fn list_trash() -> Answer<Value> {
-    let entries = fs::read_dir(trash().join("files")).into_iter().flatten().flatten();
-    Ok(entries.filter_map(|entry| describe(&entry.path())).collect())
+/// Deletes an item of a disk for good. Items in the home folder always go through the Trash.
+pub fn erase(path: &str) -> Answer<Value> {
+    let full = item(path)?;
+    if !path.starts_with(DISK) {
+        return Err("This item has to go into the Trash first".into());
+    }
+    remove(&full).map_err(why)?;
+    Ok(Value::Null)
 }
 
-pub fn put_back(name: &str) -> Answer<Value> {
-    let from = trash().join("files").join(good_trash_name(name)?);
-    let note = trash().join("info").join(format!("{name}.trashinfo"));
-    let about = fs::read_to_string(&note).map_err(why)?;
+/// Links are deleted themselves, never what they point to.
+fn remove(path: &Path) -> std::io::Result<()> {
+    if path.symlink_metadata()?.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) }
+}
+
+/// Everything in the Trash. An item on a disk says on which one, and its path for the page.
+pub fn list_trash() -> Answer<Value> {
+    let mut items = Vec::new();
+    for bin in Bin::all() {
+        for mut item in describe_all(&bin.files(), bin.disk.is_some()).unwrap_or_default() {
+            if let Some((id, top)) = &bin.disk {
+                let place = bin.files().strip_prefix(top).map(Path::to_path_buf).unwrap_or_default();
+                item["disk"] = (*id).into();
+                item["path"] = format!("{DISK}{id}/{}/{}", place.display(), item["name"].as_str().unwrap_or_default()).into();
+            }
+            items.push(item);
+        }
+    }
+    Ok(items.into())
+}
+
+fn read_note(note: &Path) -> Answer<String> {
+    let about = note.symlink_metadata().map_err(why)?;
+    if !about.is_file() || about.len() > 1 << 16 {
+        return Err("Its old place is not known".into());
+    }
+    fs::read_to_string(note).map_err(why)
+}
+
+pub fn put_back(name: &str, disk: Option<u64>) -> Answer<Value> {
+    let bin = Bin::find(disk)?;
+    let from = bin.files().join(good_trash_name(name)?);
+    let note = bin.info().join(format!("{name}.trashinfo"));
+    let about = read_note(&note)?;
     let old = about.lines().find_map(|line| line.strip_prefix("Path=")).map(decode).ok_or("Its old place is not known")?;
-    let home = home().canonicalize().map_err(why)?;
-    let folder = old.parent().and_then(|folder| folder.canonicalize().ok());
-    let folder = folder.filter(|folder| folder.starts_with(&home)).unwrap_or(home);
+    let top = bin.disk.map_or_else(home, |(_, top)| top).canonicalize().map_err(why)?;
+    let folder = top.join(&old).parent().and_then(|folder| folder.canonicalize().ok());
+    let folder = folder.filter(|folder| folder.starts_with(&top)).unwrap_or(top);
     let old_name = old.file_name().and_then(|name| name.to_str()).unwrap_or(name);
     move_to(&from, &free(&folder, old_name))?;
     let _ = fs::remove_file(note);
@@ -355,32 +580,31 @@ fn good_trash_name(name: &str) -> Answer<&str> {
     Ok(name)
 }
 
+/// Empties every Trash. One that cannot be emptied does not keep the others full.
 pub fn empty_trash() -> Answer<Value> {
-    for part in ["files", "info"] {
-        for entry in fs::read_dir(trash().join(part)).into_iter().flatten().flatten() {
-            let path = entry.path();
-            // Links are deleted themselves, never what they point to.
-            let is_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
-            if is_folder { fs::remove_dir_all(path) } else { fs::remove_file(path) }.map_err(why)?;
+    let mut result = Ok(Value::Null);
+    for folder in Bin::all().iter().flat_map(|bin| [bin.files(), bin.info()]) {
+        for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+            if let Err(error) = remove(&entry.path()) {
+                result = Err(why(error));
+            }
         }
     }
-    Ok(Value::Null)
+    result
 }
 
 /// The beginning of a text file, for a preview.
 pub fn read_text(path: &str) -> Answer<Value> {
     let mut bytes = Vec::new();
-    let file = fs::File::open(existing(path)?).map_err(why)?;
-    file.take(200_000).read_to_end(&mut bytes).map_err(why)?;
+    open(path)?.take(200_000).read_to_end(&mut bytes).map_err(why)?;
     Ok(String::from_utf8_lossy(&bytes).into_owned().into())
 }
 
 /// A whole picture, which the page needs to make a smaller copy for the wallpaper.
 pub fn read_picture(path: &str) -> Answer<Value> {
     const LARGEST: u64 = 60_000_000;
-    let file = fs::File::open(existing(path)?).map_err(why)?;
-    let about = file.metadata().map_err(why)?;
-    if !about.is_file() || about.len() > LARGEST {
+    let file = open(path)?;
+    if file.metadata().map_err(why)?.len() > LARGEST {
         return Err("This picture is too large".into());
     }
     let mut bytes = Vec::new();
@@ -480,13 +704,74 @@ mod tests {
 
         throw_away("Documents/b.txt").unwrap();
         assert_eq!(list("Documents").unwrap().as_array().unwrap().len(), 3);
-        put_back("b.txt").unwrap();
+        put_back("b.txt", None).unwrap();
         assert_eq!(read_text("Documents/b.txt").unwrap(), "hello");
         throw_away("Documents/b.txt").unwrap();
         empty_trash().unwrap();
         assert!(list_trash().unwrap().as_array().unwrap().is_empty());
         assert!(Path::new("/etc/passwd").exists());
         fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn a_disk_is_a_place_of_its_own() {
+        use std::os::unix::fs::symlink;
+        let disk = std::env::temp_dir().join(format!("uos-disk-{}", std::process::id()));
+        let own = std::env::temp_dir().join(format!("uos-not-disk-{}", std::process::id()));
+        fs::create_dir_all(disk.join("Pictures/In")).unwrap();
+        fs::create_dir_all(&own).unwrap();
+        fs::write(own.join("mine"), "mine").unwrap();
+        fs::write(disk.join("a.txt"), "a").unwrap();
+        fs::write(disk.join("Pictures/In/b.txt"), "b").unwrap();
+        symlink("/etc", disk.join("out")).unwrap();
+        symlink(own.join("mine"), disk.join("mine.png")).unwrap();
+        symlink(&own, disk.join("Pictures/up")).unwrap();
+        let top = format!("/disk:{}", crate::disks::tests::pretend(disk.clone()));
+        let at = |path: &str| format!("{top}/{path}");
+
+        for path in ["out", "out/passwd", "mine.png", "Pictures/up/mine", "../x", "Pictures/../../x", "/etc/passwd", "./a.txt"] {
+            let path = at(path);
+            assert!(read_text(&path).is_err() && list(&path).is_err() && read_picture(&path).is_err(), "{path} was opened");
+            assert!(copy(&path, &top).is_err() && make_folder(&path, "x").is_err() && full_path(&path).is_err(), "{path} was used");
+        }
+        for path in ["/disk:0/a.txt", "/disk:/a.txt", "/disk:+1/a.txt", "/disk:99999999999999999999999", "/disk:1x", "/disk"] {
+            assert!(read_text(path).is_err() && list(path).is_err() && throw_away(path).is_err(), "{path} was opened");
+        }
+        for result in [rename(&top, "x"), move_into(&top, &top), throw_away(&top), erase(&top), copy(&top, &top), erase("Documents")] {
+            assert!(result.is_err(), "the disk itself is not an item");
+        }
+        // A link is shown as what it is. Nobody follows it, not even for its size.
+        let items = list(&top).unwrap();
+        let link = items.as_array().unwrap().iter().find(|item| item["name"] == "mine.png").unwrap();
+        assert!(link["kind"] == "file" && link["bytes"] == 0);
+
+        assert_eq!(copy(&at("a.txt"), &at("Pictures")).unwrap(), "a.txt");
+        assert_eq!(copy(&at("a.txt"), &at("Pictures")).unwrap(), "a 2.txt");
+        assert!(copy(&at("Pictures"), &at("Pictures/In")).is_err());
+        assert!(duplicate(&at("Pictures")).unwrap_err().contains("only points to another place"));
+        assert_eq!(rename(&at("a.txt"), "A.txt").unwrap(), "A.txt");
+
+        // A disk from somebody else can bring a Trash that leads to the files of the user.
+        let bin = disk.join(format!(".Trash-{}", unsafe { libc::getuid() }));
+        symlink(&own, &bin).unwrap();
+        assert_eq!(throw_away(&at("A.txt")).unwrap(), json!({ "noTrash": true }));
+        fs::remove_file(&bin).unwrap();
+        fs::create_dir_all(bin.join("files")).unwrap();
+        fs::create_dir(bin.join("info")).unwrap();
+        symlink(own.join("mine"), bin.join("info/A.txt.trashinfo")).unwrap();
+        throw_away(&at("A.txt")).unwrap();
+        assert_eq!(fs::read_to_string(own.join("mine")).unwrap(), "mine");
+        assert_eq!(fs::read_dir(&own).unwrap().count(), 1);
+        let bin = Bin::of_disk(1, disk.clone());
+        assert!(bin.files().join("A 2.txt").exists() && read_note(&bin.info().join("A 2.txt.trashinfo")).unwrap().contains("Path=A.txt\n"));
+        assert!(read_note(&bin.info().join("A.txt.trashinfo")).is_err(), "a link is not a note");
+
+        erase(&at("mine.png")).unwrap();
+        erase(&at("Pictures")).unwrap();
+        assert_eq!(fs::read_to_string(own.join("mine")).unwrap(), "mine", "only the links are deleted");
+        fs::remove_dir_all(&disk).unwrap();
+        assert!(list(&top).is_err(), "the disk is gone");
+        fs::remove_dir_all(own).unwrap();
     }
 
     #[test]

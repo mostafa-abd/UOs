@@ -52,6 +52,7 @@ const does = {
   'files.copy': (path, to) => put(path, join(to, nameOf(path)), true),
   'files.move': (path, to) => put(path, join(to, nameOf(path))),
   'files.trash': (path) => {
+    if (path.startsWith('/disk:2/')) return { noTrash: true };
     trash.set(nameOf(path), [path, disk.get(path)]);
     disk.delete(path);
   },
@@ -59,6 +60,7 @@ const does = {
     disk.set(...trash.get(name));
     trash.delete(name);
   },
+  'files.erase': (path) => inside(path).forEach(([each]) => disk.delete(each)),
   'files.emptyTrash': () => trash.clear(),
   'files.text': () => 'hello',
 };
@@ -69,7 +71,8 @@ globalThis.host = {
 };
 
 const files = await import('../shell/src/data/folders.js');
-const { formatBytes } = await import('../shell/src/data/home-files.js');
+const { fileUrl, formatBytes } = await import('../shell/src/data/home-files.js');
+const { setDisks } = await import('../shell/src/data/disks.js');
 const { largePreview, smallPicture } = await import('../shell/src/apps/previews.js');
 const { folders, findItem, refOf } = files;
 
@@ -140,4 +143,54 @@ test('names from outside are safe in addresses and markup', async () => {
   assert.equal(formatBytes(48_300), '48 KB');
   assert.equal(formatBytes(3_140_000), '3.1 MB');
   assert.equal(formatBytes(999_900), '1.0 MB');
+});
+
+test('files on a disk behave like files in the home folder, until the disk is gone', async () => {
+  const stick = { id: 1, name: 'Stick', state: 'ready', root: '/media/live/A #1' };
+  const card = { id: 2, name: 'Card', state: 'ready', root: '/media/live/Card', readOnly: true };
+  disk.set('/disk:1', 'folder').set('/disk:1/Trip', 'folder').set('/disk:1/Trip/b.txt', 'text');
+  disk.set('/disk:2', 'folder').set('/disk:2/c.pdf', 'file');
+  setDisks([stick, card]);
+  await files.setDiskPlaces([stick, card]);
+  await files.refreshFolders('disk-1', 'disk-2');
+  const trip = await open('disk-1', 'Trip');
+  assert.equal(files.wayTo(trip), 'Stick › Trip');
+  assert.equal(files.diskOf(trip).id, 1);
+  assert.equal(files.diskOf('documents'), null);
+  assert.equal(fileUrl('/disk:1/Trip/b.txt'), 'file:///media/live/A%20%231/Trip/b.txt');
+  assert.equal(fileUrl('/disk:7/b.txt').includes('/media/'), false);
+
+  const copy = await files.copyItem(refTo('disk-1', 'Trip'), 'documents');
+  assert.equal(findItem(copy).path, 'Documents/Trip');
+  assert.equal(files.fitsInto(findItem(copy), 'disk-2'), false, 'this disk can only be read');
+
+  assert.equal(await files.trashItem(refTo('disk-2', 'c.pdf')), false);
+  assert.ok(refTo('disk-2', 'c.pdf'), 'without a Trash nothing happens before the question');
+  await files.eraseItem(refTo('disk-2', 'c.pdf'));
+  assert.equal(folders['disk-2'].items.length, 0);
+
+  setDisks([card]);
+  await files.setDiskPlaces([card]);
+  assert.equal(folders['disk-1'] ?? folders[trip], undefined);
+  assert.ok(refTo('documents', 'Trip'), 'the copy stays');
+});
+
+test('the Trash keeps files with one name from two disks apart', async () => {
+  const listed = does['files.trashed'];
+  const back = does['files.putBack'];
+  const old = { name: 'Old.txt', kind: 'text', bytes: 1, modified: 1, created: 1 };
+  const path = '/disk:2/.Trash-1000/files/Old.txt';
+  does['files.trashed'] = () => [old, { ...old, disk: 2, path }];
+  const asked = [];
+  does['files.putBack'] = (...args) => void asked.push(args);
+  await files.refreshFolders('trash');
+  const refs = folders.trash.items.map((item) => refOf('trash', item));
+  assert.equal(new Set(refs).size, 2);
+  for (const ref of refs) await files.putBack(ref);
+  assert.deepEqual(asked, [
+    ['Old.txt', null],
+    ['Old.txt', 2],
+  ]);
+  does['files.trashed'] = listed;
+  does['files.putBack'] = back;
 });

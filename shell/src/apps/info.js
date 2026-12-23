@@ -35,6 +35,12 @@ export const info = {
     // The number of items in a folder and the text of a file arrive a moment later.
     onFoldersChange(() => renderWindow('info'));
     registerActions({
+      /** The disk with this path is leaving. */
+      'info:leave': (path) => {
+        if (!findItem(ref)?.path?.startsWith(`${path}/`)) return;
+        ref = null;
+        renderWindow('info');
+      },
       'info:show': (value) => {
         ref = value;
         openWindow('info');

@@ -4,7 +4,7 @@ import { fileIcon, folderIcon } from '../art/icons.js';
 import { thumbnail } from '../art/wallpapers.js';
 import { iconFor } from '../data/apps.js';
 import { findApp } from '../data/catalog.js';
-import { folders, isLoaded, tags, textOf } from '../data/folders.js';
+import { diskOf, folders, isLoaded, tags, textOf } from '../data/folders.js';
 import { endOf, fileUrl } from '../data/home-files.js';
 
 const kinds = {
@@ -42,9 +42,12 @@ const colors = {
 
 const marks = { music: 'note', videos: 'play' };
 const plainFolder = /^folder-/;
-/** The symbol of a folder that every user has. Other folders carry none. */
-export const markOf = (place) =>
-  !place || plainFolder.test(place) ? null : (marks[place] ?? place);
+/** The symbol of a folder that every user has, or of a disk. Other folders carry none. */
+export function markOf(place) {
+  if (!place || plainFolder.test(place)) return null;
+  if (place.startsWith('disk-')) return diskOf(place)?.disc ? 'disc' : 'disk';
+  return marks[place] ?? place;
+}
 
 const isApk = ({ name }) => endOf(name) === 'APK';
 

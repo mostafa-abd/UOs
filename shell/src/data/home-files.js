@@ -3,6 +3,7 @@
  * only a copy of the lists, read again when a folder opens and after every change.
  */
 import { call } from '../core/system.js';
+import { diskAt, diskPath } from './disks.js';
 
 const TRASH = '.local/share/Trash/files';
 
@@ -44,11 +45,18 @@ export const findHome = () =>
     () => (homeKnown = null),
   ));
 
+const addressOf = (top, path) =>
+  `file://${join(top.replace(/\/$/, ''), path).split('/').map(encodeURIComponent).join('/')}`;
+
 /** The address of a file for the page. Every special character in a name is encoded. */
-export const fileUrl = (path) =>
-  home === null
-    ? ''
-    : `file://${join(home.replace(/\/$/, ''), path).split('/').map(encodeURIComponent).join('/')}`;
+export function fileUrl(path) {
+  const disk = diskAt(path);
+  if (disk) return disk.root ? addressOf(disk.root, path.slice(diskPath(disk.id).length + 1)) : '';
+  return home === null ? '' : addressOf(home, path);
+}
+
+/** Names in the Trash can be there twice, from the home folder and from a disk. */
+const keyOf = ({ disk, name }) => (disk ? `${diskPath(disk)}/${name}` : name);
 
 export function homeFiles() {
   const folders = {};
@@ -72,15 +80,16 @@ export function homeFiles() {
   /** An item keeps its number as long as it keeps its name, so the selection survives. */
   function accept(place, found) {
     const folder = folders[place];
-    const before = new Map(folder.items.map((item) => [item.name, item]));
+    const before = new Map(folder.items.map((item) => [keyOf(item), item]));
     const items = found.map((entry) => {
-      const { name, kind, bytes, modified, created, tag } = entry;
-      const path = join(folder.path, name);
+      const { name, kind, bytes, modified, created, tag, disk } = entry;
+      const key = keyOf(entry);
+      const path = entry.path ?? join(folder.path, name);
       const mark = [kind, bytes, modified, tag].join();
-      const old = before.get(name);
+      const old = before.get(key);
       if (old?.mark === mark) return old;
-      if (!folder.ids.has(name)) folder.ids.set(name, nextId++);
-      const item = { id: folder.ids.get(name), name, kind, path, mark, tag: tag || null };
+      if (!folder.ids.has(key)) folder.ids.set(key, nextId++);
+      const item = { id: folder.ids.get(key), name, kind, path, mark, tag: tag || null, disk };
       Object.assign(item, { created: new Date(created), modified: new Date(modified) });
       if (kind === 'folder') {
         // A folder in the Trash is not opened, so it needs no place of its own.
@@ -138,6 +147,16 @@ export function homeFiles() {
     }
   }
 
+  /** Forgets every folder on a disk that is gone. */
+  function dropDisk(id) {
+    const top = diskPath(id);
+    for (const [place, { path }] of Object.entries(folders)) {
+      if (path !== top && !path?.startsWith(`${top}/`)) continue;
+      byPath.delete(path);
+      delete folders[place];
+    }
+  }
+
   const refByName = (place, name) => {
     const item = folders[place].items.find((other) => other.name === name);
     return item ? `${place}/${item.id}` : null;
@@ -149,6 +168,18 @@ export function homeFiles() {
     folders,
     refresh,
     onChange: (listener) => listeners.push(listener),
+
+    /** Takes over which disks are open. Each one is a folder without a parent. */
+    setDisks(open) {
+      const shown = Object.keys(folders).filter((id) => /^disk-/.test(id));
+      for (const place of shown)
+        if (!open.some(({ id }) => place === `disk-${id}`)) dropDisk(place.slice(5));
+      for (const { id, name } of open)
+        if (!folders[`disk-${id}`]) addFolder(`disk-${id}`, name, diskPath(id), null);
+      changed();
+      // Every disk brings a Trash along.
+      return refresh('trash');
+    },
 
     async createFolder(place, name) {
       const made = await call('files.folder', folders[place].path, name);
@@ -174,23 +205,34 @@ export function homeFiles() {
     async copyTo(item, to) {
       const made = await call('files.copy', item.path, folders[to].path);
       await refresh(to);
-      return refByName(to, made);
+      return folders[to] ? refByName(to, made) : null;
     },
 
     async moveTo(place, item, to) {
-      const made = await call('files.move', item.path, folders[to].path);
+      const made = await call('files.move', item.path, folders[to].path).catch(async (error) => {
+        // Between two disks, a copy can be there although the original could not be deleted.
+        await refresh(place, to);
+        throw error;
+      });
       if (item.kind === 'folder') moveFolder(item.path, join(folders[to].path, made), to);
       await refresh(place, to);
-      return refByName(to, made);
+      return folders[to] ? refByName(to, made) : null;
     },
 
+    /** Returns false when the disk has no place for a Trash. Then nothing has happened. */
     async trash(place, item) {
-      await call('files.trash', item.path);
+      const answer = await call('files.trash', item.path);
       await refresh(place, 'trash');
+      return !answer?.noTrash;
+    },
+
+    /** Deletes an item on a disk for good. */
+    async erase(place, item) {
+      await call('files.erase', item.path).finally(() => refresh(place));
     },
 
     async putBack(item) {
-      await call('files.putBack', item.name);
+      await call('files.putBack', item.name, item.disk ?? null);
       await refresh('trash', ...Object.keys(folders).filter((id) => folders[id].loaded));
     },
 

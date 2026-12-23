@@ -293,6 +293,29 @@
 .sidebar nav [aria-current] {
   background: var(--selection);
 }
+/* A row with a button of its own at the end, such as Eject. */
+.nav-row {
+  position: relative;
+}
+.sidebar .nav-row > button:first-child {
+  padding-right: 34px;
+}
+.sidebar .nav-row > .nav-side {
+  position: absolute;
+  inset: 4px 5px 4px auto;
+  justify-content: center;
+  width: 24px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 7px;
+}
+.sidebar .nav-row > .nav-side:hover {
+  background: var(--control-strong);
+}
+.sidebar .nav-row > .nav-side .symbol {
+  width: 15px;
+  color: var(--text-soft);
+}
 .search-field {
   display: flex;
   align-items: center;

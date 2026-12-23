@@ -16,7 +16,9 @@ mod app_updates;
 mod apps;
 mod browser;
 mod buttons;
+mod carry;
 mod device;
+mod disks;
 mod displays;
 mod displays_plan;
 mod exe;
@@ -159,9 +161,15 @@ impl System {
             "bluetooth.list" => device::list_devices(flag(0)),
             "bluetooth.use" => device::use_device(text(0), text(1)),
 
-            "install.disks" => owner::disks(),
+            "install.disks" => {
+                disks::make_way();
+                owner::disks()
+            }
             "install.key" => owner::install_key(),
-            "install.start" => owner::install(args.first().unwrap_or(&Value::Null), |step| self.browser.event("install", &step)),
+            "install.start" => {
+                disks::make_way();
+                owner::install(args.first().unwrap_or(&Value::Null), |step| self.browser.event("install", &step))
+            }
             "install.watch" => owner::watch_install(|step| self.browser.event("install", &step)),
             "account.state" => owner::account(),
             "account.unlock" => {
@@ -194,9 +202,15 @@ impl System {
             "files.tag" => files::set_tag(text(0), text(1)),
             "files.trash" => files::throw_away(text(0)),
             "files.trashed" => files::list_trash(),
-            "files.putBack" => files::put_back(text(0)),
+            "files.putBack" => files::put_back(text(0), args.get(1).and_then(Value::as_u64)),
+            "files.erase" => files::erase(text(0)),
             "files.emptyTrash" => files::empty_trash(),
             "files.open" => apps::open_file(text(0)),
+
+            "disks.list" => Ok(disks::list()),
+            "disks.open" => disks::open(number(0)),
+            "disks.unlock" => disks::unlock(number(0), text(1)),
+            "disks.eject" => disks::eject(number(0)),
 
             "web.fetch" => web::fetch(text(0), args.get(1).unwrap_or(&Value::Null)),
             "web.open" => apps::open_page(text(0), flag(1)),
@@ -401,6 +415,8 @@ fn main() {
         Err(error) => eprintln!("The windows of apps are not known: {error}"),
     }
     watch(&system);
+    let news = Arc::clone(&system);
+    std::thread::spawn(move || disks::listen(move |value| news.browser.event("disks", &value)));
     let news = Arc::clone(&system);
     std::thread::spawn(move || wine::listen(|value| news.browser.event("wine", &value)));
     let news = Arc::clone(&system);

@@ -5,6 +5,7 @@
  * Every change gives its result back, or a promise for it on the real system.
  */
 import { system } from '../core/system.js';
+import { diskAt } from './disks.js';
 import { homeFiles } from './home-files.js';
 
 const real = system && homeFiles();
@@ -93,6 +94,10 @@ if (!real) for (const place of Object.values(folders)) place.items = place.items
 /** Reads folders again. Samples never change by themselves. */
 export const refreshFolders = (...places) => real?.refresh(...places) ?? Promise.resolve();
 export const onFoldersChange = (listener) => real?.onChange(listener);
+/** The disks that are open, each of them a place of its own. */
+export const setDiskPlaces = (open) => real?.setDisks(open);
+/** The disk that a place is on, or null for the disk of the system. */
+export const diskOf = (place) => diskAt(folders[place]?.path);
 /** False until the first list of a real folder has arrived. */
 export const isLoaded = (place) => folders[place]?.loaded !== false;
 /** The text of a file, or null while it is on its way. */
@@ -193,7 +198,7 @@ export function duplicateItem(ref) {
 export function fitsInto(item, to) {
   for (let place = to; place; place = parentOf(place))
     if (item.kind === 'folder' && place === item.target) return false;
-  return Boolean(folders[to]) && !['trash', 'applications'].includes(to);
+  return Boolean(folders[to]) && !['trash', 'applications'].includes(to) && !diskOf(to)?.readOnly;
 }
 
 const refuse = () => {
@@ -227,6 +232,12 @@ export function trashItem(ref) {
   if (!item || isProtected(item) || placeOf(ref) === 'trash') return null;
   if (real) return real.trash(placeOf(ref), item);
   return move(ref, 'trash', { from: placeOf(ref) });
+}
+
+/** Deletes an item for good, where a disk has no Trash. */
+export function eraseItem(ref) {
+  const item = findItem(ref);
+  return item && !isProtected(item) && real ? real.erase(placeOf(ref), item) : null;
 }
 
 export function putBack(ref) {

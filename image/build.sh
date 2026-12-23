@@ -150,7 +150,7 @@ main() {
   find auto config -type d -exec chmod 755 {} +
   find auto config -type f -exec chmod 644 {} +
   grep -rlIZ '^#!' auto config | xargs -0 chmod 755
-  for program in bridge installer keeper; do
+  for program in bridge installer keeper android; do
     install -D -m 755 "$work/cargo/$target/release/universal-os-$program" "$includes/usr/libexec/universal-os/$program"
   done
 

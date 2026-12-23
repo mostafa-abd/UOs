@@ -1,0 +1,14 @@
+# The door between the desktop and the helper that sets up Android and starts and stops it. Only
+# for the user of the desktop.
+[Unit]
+Description=Universal OS Android support
+ConditionPathExists=/usr/bin/waydroid
+
+[Socket]
+ListenStream=/run/universal-os-android.sock
+SocketUser=1000
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

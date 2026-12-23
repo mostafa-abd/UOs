@@ -1,0 +1,8 @@
+Explanation: Only Waydroid and the libraries that it needs in the same version.
+Package: waydroid python3-gbinder libgbinder1 libglibutil1
+Pin: release n=trixie-backports
+Pin-Priority: 500
+
+Package: *
+Pin: release n=trixie-backports
+Pin-Priority: -1

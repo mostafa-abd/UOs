@@ -50,6 +50,10 @@ curl
 # Without it no secure connection can be checked, and nothing can be installed
 ca-certificates
 
+# Android apps. This is only the program that runs them, from trixie-backports (see archives/).
+# Android itself is downloaded when the user wants the first app.
+waydroid
+
 # Networks, Bluetooth and sound
 network-manager
 wpasupplicant

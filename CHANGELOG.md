@@ -30,6 +30,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Mail with real accounts (IMAP and SMTP): reading, searching, moving, writing, drafts, files and messages about new letters. Formatted letters are shown in a frame that may do nothing. Not tried with a real provider yet, and Outlook.com does not work.
 - A Calendar that keeps your own events, repeats them and announces them.
 - Drivers for common Wi-Fi, Bluetooth and sound chips in the image.
+- Settings for displays: resolution, refresh rate, size of text, which one is the main one, a second one beside it, with the same picture or off, and Night Light. A change goes back by itself after 15 seconds unless you keep it.
+- Settings for the mouse and the touchpad: speed, scrolling, tap to click and swapped buttons.
+- The display turns off after a time without use and the screen locks after that. The power button and the lid do what you choose.
+- Sound comes out of and goes into the device you choose, with a volume for the input.
 - An installer in the image, for a whole disk or for free space next to Windows, with disk encryption. It says what will be erased and asks before it changes anything. Not tried on a disk yet.
 - In an installed system: a password that also opens the disk, a screen that is locked with it, and updates that keep the version from before.
 - Less glass from the start on computers with two processor cores and no usable graphics card.

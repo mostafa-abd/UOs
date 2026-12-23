@@ -68,9 +68,10 @@ Tried in the system built from these files, without real Wi-Fi, Bluetooth, sound
 - Browser and Terminal, their windows, menus, minimizing, and menus and search above them.
 - Files, Quick Look, copy and paste, Trash, Photos, Music, pictures of the screen, and Weather.
 - Windows programs through Wine: an installer (`.exe`), an `.msi` file and a program without an installer, from opening the file to removing the program. Only with small test programs so far.
+- Several displays without a real screen: which one is the main one, beside or the same picture, size of text, going back after 15 seconds, and the choice after a new start. The display that turns off and wakes up again.
 - Calendar with your own events, which may repeat. The messages before an event are written, but were not seen on the system yet.
 
-Written, but not tried on a computer with the hardware: Wi-Fi, Bluetooth, volume, brightness, battery, sleep, and keys for volume and brightness.
+Written, but not tried on a computer with the hardware: Wi-Fi, Bluetooth, volume, brightness, battery, sleep, keys for volume and brightness, resolutions and refresh rates of real displays, Night Light, the settings of the mouse and the touchpad, the microphone, the lid and the power button.
 
 Written and covered by unit tests, but not tried yet, not even in a virtual computer: the installer, the password, the lock of the screen, updates with a way back, Android apps through Waydroid, and Mail, which was tried only with a small mail server inside its tests.
 

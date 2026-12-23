@@ -101,6 +101,16 @@ A request is one line of JSON, and news and the answer come back as lines. The b
 - While the screen is locked, the bridge refuses to show other windows and lets questions about files and apps wait. The screen is also locked before the computer sleeps.
 - The lock is drawn by the page, above which apps can open windows. The shell then comes to the front again, but such a window can be seen for a moment. The native shell will use the lock of the compositor, which has no such gap.
 
+### Displays, pointer and time without use
+
+The bridge speaks a few Wayland protocols of wlroots by itself (`system/src/wayland.rs`), so no other tool has to run for them.
+
+- **Displays** (`displays.rs`, the rules in `displays_plan.rs`): the choice is kept for each set of connected displays in `~/.config/universal-os/displays.json`, and applied before the browser starts. The bridge counts the 15 seconds of a new picture, so it also goes back when nobody can see the question.
+- The desktop is one window, so the menu bar and the dock are on the main display only. Apps can use the others. While the screen is locked only the main one is on, because only it can show the lock.
+- **Mouse and touchpad** (`pointer.rs`): the bridge writes numbers and fixed words into its copy of `rc.xml`, next to the keyboard layouts, and labwc reads it again.
+- **Time without use** (`idle.rs`): labwc keeps the time and tells the bridge once. Nothing looks again and again. On battery the display turns off in half the time.
+- **Power button and lid** (`buttons.rs`): systemd does its usual work. Only for another choice the bridge holds that button back.
+
 ### Updates
 
 An installed system looks for updates of Debian ten minutes after the start and then four times a day. Before it installs any, it keeps a snapshot of the system. The files of the user are not part of it. The three newest snapshots are in the start menu and in System Settings, where one can become the normal system again.

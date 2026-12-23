@@ -70,6 +70,10 @@ In the image, the page is shown by Chromium, and `system/` is the program around
 
 `system/src/disks.rs` hears from the kernel about new disks and asks udisks2 to mount them, never while the screen is locked. Only disks that can be pulled out are shown, and never a drive that the system uses. No program starts from such a disk, and links on it lead nowhere. The page names files on them as `/disk:3/folder/file`. The number is never used again, and every path is checked after its links were followed. `carry.rs` copies between disks: nothing is replaced, half a copy is removed, and an original is deleted only after its copy was written.
 
+### Text files
+
+`system/src/text.rs` opens and saves text for Text Editor, with the same checks for paths as Files. A file is never written in place: the new text goes to a file beside it, which gets the owner, rights and attributes of the old one and then takes its name. The page gets a mark of the content with each file and sends it back when it saves. If the file has another mark by then, nothing is written and the app asks. Unsaved text is kept in `~/.local/share/universal-os/text-editor` until it is saved or thrown away.
+
 ### Activity
 
 `system/src/processes.rs` reads `/proc` when the page asks, which is every three seconds while the window of Activity can be seen. It returns counters that only grow, and the page works out the use between two looks. The memory of a process is what belongs to it alone, in memory or in swap, so shared memory is not counted several times. A process is ended only if it belongs to the user, is not a part of the desktop, and still has the start time that the list showed.

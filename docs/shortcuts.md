@@ -15,6 +15,10 @@ Shortcuts work like on a Mac. On a PC keyboard, `Alt` and the Windows key are bo
 | `F11`                      | Show the desktop                    |
 | `⌥⌘` `Esc`, `⌃⇧` `Esc`     | Force quit                          |
 | `Space`, `Enter` on a file | Quick Look, rename                  |
+| `⌘` `S`, `⇧⌘` `S`          | Text Editor: save, save as          |
+| `⌘` `F`, `⌥⌘` `F`          | Text Editor: find, replace          |
+| `⌘` `G`, `⇧⌘` `G`          | Text Editor: next, previous match   |
+| `⌘` `+`, `⌘` `-`           | Text Editor: size of the text       |
 | `⌘` `1`, `⌘` `2`           | Activity: apps, all processes       |
 | `⌥⌘` `Q`                   | Activity: quit what is chosen       |
 

@@ -23,6 +23,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Wi-Fi, Bluetooth, sound, brightness, battery, time zone, keyboard layouts, sleep, restart and shut down.
   - Weather for a city the user chooses, from MET Norway.
   - Pictures of the screen, and messages above open apps.
+- A Calendar that keeps your own events, repeats them and announces them.
 - Drivers for common Wi-Fi, Bluetooth and sound chips in the image.
 - Less glass from the start on computers with two processor cores and no usable graphics card.
 

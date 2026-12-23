@@ -4,6 +4,7 @@ import { onPrefChange, setPref } from './core/prefs.js';
 import { resetSnapshots } from './core/snapshot.js';
 import { $ } from './core/dom.js';
 import { initApps, renderApp } from './apps/index.js';
+import { announceEvents } from './apps/calendar.js';
 import { onFilesChange } from './apps/files.js';
 import { onMusicChange } from './apps/music.js';
 import { initAppSwitcher } from './shell/app-switcher.js';
@@ -146,6 +147,7 @@ document.addEventListener('keydown', (event) => {
 let lastDay = new Date().getDate();
 setInterval(() => {
   updateClock();
+  announceEvents();
   if (new Date().getDate() !== lastDay) {
     lastDay = new Date().getDate();
     renderDesktop();

@@ -1,14 +1,30 @@
 import { registerActions } from '../core/actions.js';
 import { isSameDay, monthGrid } from '../core/calendar.js';
-import { on } from '../core/dom.js';
+import { $, esc, on } from '../core/dom.js';
+import {
+  dayKey,
+  dueAt,
+  eventsOn,
+  fromClock,
+  layOut,
+  repeats,
+  timeName,
+  toClock,
+} from '../core/events.js';
+import { prefs, setPref } from '../core/prefs.js';
+import { system } from '../core/system.js';
 import { calendarEvents } from '../data/demo.js';
 import { item, line } from '../shell/menu.js';
-import { renderWindow } from '../shell/windows.js';
+import { notify } from '../shell/notifications.js';
+import { closeLayer, openLayer } from '../shell/overlays.js';
+import { onWindowsChange, openWindow, renderWindow, windows } from '../shell/windows.js';
 import { miniMonth } from '../shell/widgets.js';
 import { segmented, toolGroup } from './ui.js';
 
-const FIRST_HOUR = 8;
-const LAST_HOUR = 20;
+const OPENS_AT = 7.5;
+/** Minutes between the message about an event and its start. */
+const AHEAD = 10;
+const calendars = { Home: '#0a84ff', Work: '#bf3fd6', Family: '#ff9500' };
 const HOUR_HEIGHT = 48;
 const state = { view: 'week', date: new Date() };
 
@@ -16,22 +32,19 @@ const startOfWeek = (date) =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate() - date.getDay());
 const addDays = (date, days) =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
-const hourName = (hour) => `${hour % 12 || 12} ${hour < 12 ? 'AM' : 'PM'}`;
 
-/** Sample events repeat every week, so each week has something to show. */
-const eventsOn = (date) => calendarEvents.filter((event) => event.day === date.getDay());
+const colorOf = (event) => calendars[event.calendar] ?? calendars.Home;
+const allEvents = () => (system ? prefs.events : [...calendarEvents, ...prefs.events]);
+const eventsOf = (date) => eventsOn(allEvents(), date);
+const px = (minutes) => (minutes / 60) * HOUR_HEIGHT;
 
-const block = (event) =>
-  `<div class="event" style="--color:${event.color};top:${(event.start - FIRST_HOUR) * HOUR_HEIGHT}px;height:${event.length * HOUR_HEIGHT - 3}px"><b>${event.title}</b><small>${hourName(event.start)}</small></div>`;
+const block = ({ event, column, columns }) =>
+  `<button class="event" ${on('calendar:edit', event.id)} style="--color:${colorOf(event)};top:${px(event.start)}px;height:${Math.max(18, px(event.end - event.start) - 3)}px;left:calc(${(100 * column) / columns}% + 1px);width:calc(${100 / columns}% - 4px)"><b>${esc(event.title)}</b><small>${timeName(event.start)}</small></button>`;
 
 function dayColumns(days) {
   const now = new Date();
-  const hours = Array.from({ length: LAST_HOUR - FIRST_HOUR }, (_, i) => FIRST_HOUR + i);
-  const hourNow = now.getHours() + now.getMinutes() / 60;
-  const line =
-    hourNow >= FIRST_HOUR && hourNow < LAST_HOUR
-      ? `<hr class="now" style="top:${(hourNow - FIRST_HOUR) * HOUR_HEIGHT}px">`
-      : '';
+  const hours = Array.from({ length: 24 }, (_, i) => i);
+  const line = `<hr class="now" style="top:${px(now.getHours() * 60 + now.getMinutes())}px">`;
   return `<div class="week" style="--days:${days.length};--hour:${HOUR_HEIGHT}px"><div class="week-head"><span></span>${days
     .map(
       (d) =>
@@ -39,10 +52,10 @@ function dayColumns(days) {
     )
     .join(
       '',
-    )}</div><div class="week-body"><div class="hour-names">${hours.map((h) => `<span>${hourName(h)}</span>`).join('')}</div>${days
+    )}</div><div class="week-body"><div class="hour-names">${hours.map((h) => `<span>${timeName(h * 60)}</span>`).join('')}</div>${days
     .map(
       (d) =>
-        `<div class="day">${eventsOn(d).map(block).join('')}${isSameDay(d, now) ? line : ''}</div>`,
+        `<div class="day" data-day="${dayKey(d)}">${layOut(eventsOf(d)).map(block).join('')}${isSameDay(d, now) ? line : ''}</div>`,
     )
     .join('')}</div></div>`;
 }
@@ -56,10 +69,13 @@ function monthView() {
     .flat()
     .map(
       ({ day, date, inMonth }) =>
-        `<div class="${inMonth ? '' : 'outside'} ${isSameDay(date, now) ? 'today' : ''}"><span>${day}</span>${eventsOn(
+        `<div data-day="${dayKey(date)}" class="${inMonth ? '' : 'outside'} ${isSameDay(date, now) ? 'today' : ''}"><span>${day}</span>${eventsOf(
           date,
         )
-          .map((e) => `<small style="--color:${e.color}">${e.title}</small>`)
+          .map(
+            (e) =>
+              `<button ${on('calendar:edit', e.id)} style="--color:${colorOf(e)}">${esc(e.title)}</button>`,
+          )
           .join('')}</div>`,
     )
     .join('')}</div>`;
@@ -87,9 +103,12 @@ function render() {
     // Days, weeks and months lie in a row, so they slide.
     row: view,
     place: date.getTime(),
-    sidebar: `<nav data-scroll="sidebar"><h3>Calendars</h3><p class="calendar-key" style="--color:#0a84ff">Work</p><p class="calendar-key" style="--color:#bf3fd6">Design</p><p class="calendar-key" style="--color:#ff9500">Testing</p></nav><div class="sidebar-foot">${miniMonth(new Date(), date)}</div>`,
+    sidebar: `<nav data-scroll="sidebar"><h3>Calendars</h3>${Object.entries(calendars)
+      .map(([name, color]) => `<p class="calendar-key" style="--color:${color}">${name}</p>`)
+      .join('')}</nav><div class="sidebar-foot">${miniMonth(new Date(), date)}</div>`,
     heading: `<div class="big-title">${view === 'year' ? `<b>${date.getFullYear()}</b>` : `<b>${month}</b> ${date.getFullYear()}`}</div>`,
     tools:
+      toolGroup([{ action: 'calendar:new', label: 'New event', icon: 'plus' }]) +
       segmented(
         'calendar:view',
         [
@@ -105,6 +124,79 @@ function render() {
       toolGroup([{ action: 'calendar:step', value: 1, label: 'Next', icon: 'forward' }]),
     body: views[view](),
   };
+}
+
+/* ---------- One event ---------- */
+
+const options = (list, chosen) =>
+  Object.entries(list)
+    .map(
+      ([id, name]) => `<option value="${id}" ${id === chosen ? 'selected' : ''}>${name}</option>`,
+    )
+    .join('');
+
+function ask(event) {
+  const isNew = event.id == null;
+  const names = Object.fromEntries(Object.keys(calendars).map((name) => [name, name]));
+  openLayer(
+    `<form class="dialog event-dialog glass thick" data-form="event" data-event="${event.id ?? ''}" role="dialog" aria-label="Event"><input name="title" value="${esc(event.title)}" placeholder="New Event" aria-label="Title" maxlength="200" autocomplete="off"><label>Date<input type="date" name="date" value="${event.date}" required></label><label>Starts<input type="time" name="start" value="${toClock(event.start)}" required></label><label>Ends<input type="time" name="end" value="${toClock(event.end % 1440)}" required></label><label>Repeat<select name="repeat">${options(repeats, event.repeat)}</select></label><label>Calendar<select name="calendar">${options(names, event.calendar)}</select></label><div>${isNew ? `<button type="button" ${on('layer:close')}>Cancel</button>` : `<button type="button" ${on('calendar:delete', event.id)}>Delete</button>`}<button class="primary">${isNew ? 'Add' : 'Save'}</button></div></form>`,
+    { dim: true },
+  );
+  $('.event-dialog [name="title"]').focus();
+}
+
+function newEvent(date = dayKey(state.date), start = null) {
+  const next = Math.min(22, new Date().getHours() + 1) * 60;
+  const from = start ?? next;
+  ask({ title: '', date, start: from, end: from + 60, repeat: 'never', calendar: 'Home' });
+}
+
+/** An event cannot go over midnight. It ends with the day then. */
+function submit(form) {
+  const { title, date, start, end, repeat, calendar } = Object.fromEntries(new FormData(form));
+  if (!date || !start || !end) return;
+  const from = fromClock(start);
+  const to = fromClock(end);
+  const id = Number(form.dataset.event) || Date.now();
+  const event = { id, title: title.trim() || 'New Event', date, start: from, repeat, calendar };
+  event.end = to > from ? to : 1440;
+  setPref('events', [...prefs.events.filter((other) => other.id !== id), event]);
+  closeLayer();
+  state.date = new Date(`${date}T12:00`);
+  renderWindow('calendar');
+}
+
+/** Tells about an event before it begins, and once more when it begins. */
+let lastMinute = '';
+export function announceEvents(now = new Date()) {
+  const minute = `${dayKey(now)} ${now.getHours()}:${now.getMinutes()}`;
+  if (minute === lastMinute) return;
+  lastMinute = minute;
+  const list = system ? prefs.events : [];
+  for (const event of dueAt(list, now, AHEAD))
+    notify('calendar', event.title, `Starts in ${AHEAD} minutes, at ${timeName(event.start)}.`);
+  for (const event of dueAt(list, now)) notify('calendar', event.title, 'Starts now.');
+}
+
+function onDoubleClick(event) {
+  const day = event.target.closest('.calendar [data-day]');
+  if (!day || event.target.closest('button')) return;
+  if (day.closest('.month')) return newEvent(day.dataset.day);
+  const minutes = ((event.clientY - day.getBoundingClientRect().top) / HOUR_HEIGHT) * 60;
+  newEvent(day.dataset.day, Math.max(0, Math.min(1380, Math.floor(minutes / 30) * 30)));
+}
+
+let shown = null;
+/** The day opens in the morning, not at midnight. */
+function scrollToMorning() {
+  const element = windows.get('calendar')?.element ?? null;
+  if (element === shown) return;
+  shown = element;
+  // The window is on the page before its size is known.
+  requestAnimationFrame(() => {
+    const body = element && $('[data-part="body"]', element);
+    if (body && $('.week', body)) body.scrollTop = OPENS_AT * HOUR_HEIGHT;
+  });
 }
 
 function step(direction) {
@@ -123,6 +215,7 @@ function step(direction) {
 }
 
 const menus = () => ({
+  File: item('New Event…', 'calendar:new', '', { keys: '⌘N', icon: 'plus' }),
   View:
     ['day', 'week', 'month', 'year']
       .map((view, i) =>
@@ -141,8 +234,28 @@ const menus = () => ({
 export const calendar = {
   render,
   menus,
-  init: () =>
+  submit,
+  init() {
+    document.addEventListener('dblclick', onDoubleClick);
+    onWindowsChange(scrollToMorning);
     registerActions({
+      'calendar:new': () => {
+        openWindow('calendar');
+        newEvent();
+      },
+      'calendar:edit': (id) => {
+        const event = prefs.events.find((other) => other.id === Number(id));
+        if (event) ask(event);
+        else notify('calendar', 'This is a sample', 'Your own events can be changed.');
+      },
+      'calendar:delete': (id) => {
+        setPref(
+          'events',
+          prefs.events.filter((event) => event.id !== Number(id)),
+        );
+        closeLayer();
+        renderWindow('calendar');
+      },
       'calendar:step': step,
       'calendar:view': (view) => {
         state.view = view;
@@ -153,5 +266,6 @@ export const calendar = {
         state.view = 'month';
         renderWindow('calendar');
       },
-    }),
+    });
+  },
 };

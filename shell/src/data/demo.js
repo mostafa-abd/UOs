@@ -121,7 +121,7 @@ export const albums = [
 ];
 
 export const calendarEvents = [
-  { day: 1, start: 10, length: 1, title: 'Planning', color: '#0a84ff' },
-  { day: 2, start: 13, length: 2, title: 'Shell review', color: '#bf3fd6' },
-  { day: 4, start: 11, length: 1.5, title: 'Hardware test', color: '#ff9500' },
-];
+  { id: -1, date: '2026-01-05', start: 600, end: 660, title: 'Planning', calendar: 'Home' },
+  { id: -2, date: '2026-01-06', start: 780, end: 900, title: 'Shell review', calendar: 'Work' },
+  { id: -3, date: '2026-01-08', start: 660, end: 750, title: 'Hardware test', calendar: 'Family' },
+].map((event) => ({ ...event, repeat: 'weekly' }));

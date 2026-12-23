@@ -66,13 +66,14 @@ Tried in the system built from these files, without real Wi-Fi, Bluetooth, sound
 - Installing an app from the Store, and opening it from search. The first app also brings shared libraries, for VLC about 2.5 GB in all.
 - Browser and Terminal, their windows, menus, minimizing, and menus and search above them.
 - Files, Quick Look, copy and paste, Trash, Photos, Music, pictures of the screen, and Weather.
+- Calendar with your own events, which may repeat. It announces them.
 
 Written, but not tried on a computer with the hardware: Wi-Fi, Bluetooth, volume, brightness, battery, sleep, and keys for volume and brightness.
 
 Visible, but not working yet. The system says so when they are used:
 
 - Windows and Android apps, and apps from a phone or a Mac
-- Mail, Messages and Calendar, which show samples
+- Mail and Messages, which show samples
 - A password, disk encryption and updates of the system
 - Bluetooth devices that ask for a code, and Wi-Fi of companies with a user name
 

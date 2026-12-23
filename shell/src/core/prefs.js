@@ -6,6 +6,9 @@ const isWeak = () =>
   new URLSearchParams(globalThis.location?.search).get('graphics') === 'software' &&
   globalThis.navigator.hardwareConcurrency <= 2;
 
+/** A real computer starts empty. The samples are only for the browser and the test app. */
+const samples = (list) => (globalThis.host?.system ? [] : list);
+
 export const defaults = {
   theme: 'auto',
   accent: 'blue',
@@ -52,12 +55,13 @@ export const defaults = {
   /** Devices and spaces that are set up, by the names in `ways`. */
   connected: [],
   filesView: 'icons',
-  reminders: [
+  events: [],
+  reminders: samples([
     { text: 'Choose a wallpaper', done: true },
     { text: 'Test the Store on a 2 GB computer', done: false },
     { text: 'Write the first release notes', done: false },
-  ],
-  notes: [
+  ]),
+  notes: samples([
     {
       id: 1,
       text: 'Interface ideas\n\nThe dock shows installed apps from every source.\nThe Store tells the truth before you install.',
@@ -66,7 +70,7 @@ export const defaults = {
       id: 2,
       text: 'Release checklist\n\nMeasure memory on a 2 GB computer.\nTest suspend and resume.',
     },
-  ],
+  ]),
 };
 
 export const prefs = { ...structuredClone(defaults), ...read() };

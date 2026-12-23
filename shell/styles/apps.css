@@ -975,7 +975,6 @@
 }
 .event {
   position: absolute;
-  inset: 0 3px auto;
   overflow: hidden;
   padding: 4px 7px;
   border-left: 3px solid var(--color);
@@ -986,6 +985,7 @@
     color-mix(in srgb, var(--color), white 60%)
   );
   font-size: 11px;
+  text-align: left;
 }
 .event small {
   display: block;
@@ -998,6 +998,33 @@
   margin: 0;
   border: 0;
   background: #f0382e;
+}
+.event-dialog > input,
+.event-dialog > label > * {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  background: var(--control-strong);
+  color: var(--text);
+}
+.event-dialog > input {
+  width: 100%;
+  height: 32px;
+  margin-bottom: 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.event-dialog > label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.event-dialog > label > * {
+  width: 150px;
+}
+.event-dialog > div {
+  margin-top: 16px;
 }
 .month {
   display: grid;
@@ -1028,8 +1055,9 @@
 .month .outside {
   color: var(--text-faint);
 }
-.month small {
+.month button {
   display: block;
+  width: 100%;
   overflow: hidden;
   margin-top: 2px;
   padding: 1px 5px;

@@ -1,6 +1,6 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { $, $$, isSmallScreen, on } from '../core/dom.js';
-import { isDark, prefs, resetPrefs, setPref } from '../core/prefs.js';
+import { isDark, prefs, setPref } from '../core/prefs.js';
 import { status, system } from '../core/system.js';
 import { appName, iconFor } from '../data/apps.js';
 import { forgetRecent, menusOf } from './menus.js';
@@ -151,7 +151,6 @@ export function initMenuBar() {
   initSubmenu();
   registerActions({
     menu: openMenu,
-    restart: resetPrefs,
     edit,
     'menu:none': () => {},
     'menu:forget': forgetRecent,

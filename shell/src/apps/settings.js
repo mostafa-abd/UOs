@@ -174,8 +174,8 @@ const panes = {
     group(
       row(
         'Reset the prototype',
-        `<button class="text-button" ${on('restart')}>Reset…</button>`,
-        'Clears every choice saved on this page',
+        `<button class="text-button" ${on('settings:ask-reset')}>Reset…</button>`,
+        'Notes, reminders, events and apps stay',
       ),
     ),
   accessibility: () =>

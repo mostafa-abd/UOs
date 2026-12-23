@@ -103,23 +103,36 @@ function read() {
   }
 }
 
+let isSaved = true;
+let onFailure = () => {};
+/** Hears once when a change could not be saved, and again only after one was. */
+export const onSaveFailure = (listener) => (onFailure = listener);
+
 export function setPref(key, value) {
   prefs[key] = value;
   try {
     localStorage.setItem(KEY, JSON.stringify(prefs));
+    isSaved = true;
   } catch {
-    // Private windows can refuse storage. The session still works without it.
+    // The disk can be full, and private windows can refuse storage. The session works without it.
+    if (isSaved) setTimeout(onFailure);
+    isSaved = false;
   }
   listeners.forEach((listener) => listener(key, value));
 }
 
 export const onPrefChange = (listener) => listeners.push(listener);
 
+/** What the user made or installed. It is saved with the settings, but it is none. */
+const CONTENT = ['notes', 'reminders', 'events', 'installed', 'liveApps', 'connected'];
+
+/** Puts back the settings and nothing else. */
 export function resetPrefs() {
+  const kept = CONTENT.filter((key) => key in prefs).map((key) => [key, prefs[key]]);
   try {
-    localStorage.removeItem(KEY);
+    localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(kept)));
   } catch {
-    // Nothing was stored.
+    // Better all stays as it was than that notes are lost.
   }
   location.reload();
 }

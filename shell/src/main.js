@@ -35,6 +35,7 @@ import { initShowDesktop } from './shell/show-desktop.js';
 import { initShortcuts } from './shell/shortcuts.js';
 import { initStageManager } from './shell/stage-manager.js';
 import { initSpotlight, openLauncher } from './shell/spotlight.js';
+import { initReset } from './shell/reset.js';
 import { initSwipe } from './shell/swipe.js';
 import { initTabs } from './shell/tabs.js';
 import { initWidgets } from './shell/widgets.js';
@@ -128,6 +129,7 @@ initShortcuts();
 initKeyCapture();
 initRealWindows();
 initRealMenus();
+initReset();
 onRealWindows(() => {
   addRecent(frontApp());
   renderDock();

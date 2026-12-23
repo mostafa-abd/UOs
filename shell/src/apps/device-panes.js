@@ -351,8 +351,8 @@ function generalPane() {
     group(
       row(
         'Reset the settings',
-        button('restart', '', 'Reset…'),
-        'Clears every choice made in the desktop. Your files stay.',
+        button('settings:ask-reset', '', 'Reset…'),
+        'Your files, notes, reminders, events and apps stay.',
       ),
     )
   );

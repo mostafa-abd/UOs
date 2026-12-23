@@ -69,18 +69,20 @@ Tried in the system built from these files, without real Wi-Fi, Bluetooth, sound
 - Files, Quick Look, copy and paste, Trash, Photos, Music, pictures of the screen, and Weather.
 - Windows programs through Wine: an installer (`.exe`), an `.msi` file and a program without an installer, from opening the file to removing the program. Only with small test programs so far.
 - Several displays without a real screen: which one is the main one, beside or the same picture, size of text, going back after 15 seconds, and the choice after a new start. The display that turns off and wakes up again.
-- Installing on a whole virtual disk with encryption, in a virtual computer with a BIOS. The new system asks for the password, starts from its own disk, keeps files after a restart, and locks its screen. A changed password opens the disk and the screen, and the old one is refused.
+- Installing on a whole virtual disk with encryption, in virtual computers with a BIOS and with UEFI and Secure Boot. The new system asks for the password, starts from its own disk, keeps files after a restart, and locks its screen. A changed password opens the disk and the screen, and the old one is refused.
+- The recovery key: it opens the disk at the start, and sets a new password in System Settings.
+- An update from System Settings, from a small test server, and going back to the version from before it. The files stay, and the older version takes only the new password.
+- A USB stick that is plugged in while the system runs: it appears in Files and on the desktop, and can be ejected.
 - Recording the screen from the browser, in a virtual computer: the question, the picture, the sign in the menu bar and the button that stops it.
 - Calendar with your own events, which may repeat. The messages before an event are written, but were not seen on the system yet.
 
 Written, but not tried on a computer with the hardware: Wi-Fi, Bluetooth, volume, brightness, battery, sleep, keys for volume and brightness, resolutions and refresh rates of real displays, Night Light, the settings of the mouse and the touchpad, the microphone, the lid and the power button.
 
-Written and covered by unit tests, but not tried yet, not even in a virtual computer: installing with UEFI, without encryption or next to another system, updates with a way back, Android apps through Waydroid, and Mail, which was tried only with a small mail server inside its tests.
+Written and covered by unit tests, but not tried yet, not even in a virtual computer: installing without encryption or next to another system, Android apps through Waydroid, and Mail, which was tried only with a small mail server inside its tests.
 
 Visible, but not working yet. The system says so when they are used:
 
 - Apps from a phone or a Mac
-- Messages, which shows samples
 - Outlook.com in Mail. Microsoft lets only registered apps in, and Universal OS is not registered yet
 - Bluetooth devices that ask for a code, and Wi-Fi of companies with a user name
 
@@ -123,7 +125,6 @@ After installing:
 - There are no files for NVIDIA graphics.
 - The clock shows UTC until a place is chosen in System Settings.
 - While Wi-Fi is joined, other programs of the same user could see its password for a moment. Apps from the Store cannot.
-- The window of the shell is white for a moment before the page is drawn.
 - A person at the computer can change the start options, as with every live system. In an installed system this is possible too, but an encrypted disk stays closed without the password.
 - With Secure Boot, the installed system starts through the programs that Debian has signed. If another Debian or Ubuntu-like system on the same disk already uses the folder `EFI/debian`, Secure Boot has to be off to install next to it.
 - To start quickly, the start-up image has only the drivers for common computers. If the medium is not found, set `MODULES=most` in `config/includes.chroot/etc/initramfs-tools/conf.d/universal-os`.

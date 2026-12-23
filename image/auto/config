@@ -5,6 +5,8 @@ set -euo pipefail
 debian='http://deb.debian.org/debian/'
 security='http://security.debian.org/debian-security/'
 
+# Secure Boot: "auto" treats the signed start programs as its own tools and removes them at the end.
+# Our package needs them, so the build would stop there.
 lb config noauto \
   --mode debian \
   --distribution trixie \
@@ -30,7 +32,7 @@ lb config noauto \
   --memtest none \
   --binary-image iso-hybrid \
   --bootloaders 'syslinux,grub-efi' \
-  --uefi-secure-boot auto \
+  --uefi-secure-boot enable \
   --chroot-squashfs-compression-type zstd \
   --checksums sha256 \
   --bootappend-live 'boot=live nonetworking quiet splash loglevel=3 udev.log_level=3 vt.global_cursor_default=0' \

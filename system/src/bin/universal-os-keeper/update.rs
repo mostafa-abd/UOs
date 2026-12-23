@@ -7,6 +7,8 @@ use crate::Facts;
 use serde_json::{json, Value};
 use std::ffi::CString;
 use std::fs;
+use std::io::Write;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 const STATE: &str = "/var/lib/universal-os/update.json";
@@ -45,7 +47,7 @@ fn note(changes: Value) {
     }
 }
 
-fn is_running() -> bool {
+pub fn is_running() -> bool {
     let state = run("systemctl", &["show", "--property=ActiveState", "--value", UNIT], 10).unwrap_or_default();
     ["activating", "active", "deactivating"].contains(&state.trim())
 }
@@ -316,6 +318,55 @@ pub fn run_update(facts: &Facts) -> bool {
 /// Settings that belong to the time of now, whatever version runs.
 const CARRIED: [&str; 3] = ["etc/shadow", "etc/NetworkManager/system-connections", "etc/default/keyboard"];
 
+/// The line of a user in /etc/shadow.
+fn line_of<'a>(shadow: &'a str, user: &str) -> Option<&'a str> {
+    shadow.lines().find(|line| line.split(':').next() == Some(user))
+}
+
+/// The same file with the line of one user from another one. Everybody else stays as they were.
+fn with_line_of(old: &str, new: &str, user: &str) -> Option<String> {
+    let line = line_of(new, user)?;
+    line_of(old, user)?;
+    Some(old.lines().map(|other| if other.split(':').next() == Some(user) { line } else { other }).fold(
+        String::new(),
+        |text, line| text + line + "\n",
+    ))
+}
+
+/// Puts the password of now into one older version. A new file takes the place of the old one in
+/// one step, so a power cut cannot leave half of it.
+fn give_password(file: &Path, new: &str, user: &str) -> Answer<()> {
+    let say = |error: std::io::Error| error.to_string();
+    let about = fs::symlink_metadata(file).map_err(say)?;
+    let text = with_line_of(&fs::read_to_string(file).map_err(say)?, new, user).ok_or("The user is not in it")?;
+    let draft = file.with_file_name("shadow.uos");
+    let _ = fs::remove_file(&draft);
+    let mut out = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&draft).map_err(say)?;
+    out.write_all(text.as_bytes()).and_then(|()| out.sync_all()).map_err(say)?;
+    std::os::unix::fs::fchown(&out, Some(about.uid()), Some(about.gid())).map_err(say)?;
+    out.set_permissions(about.permissions()).map_err(say)?;
+    fs::rename(&draft, file).map_err(say)
+}
+
+/// Every version in the start menu takes the password of now, and none the one from before.
+pub fn carry_password(user: &str) -> Answer<()> {
+    let new = fs::read_to_string("/etc/shadow").map_err(|error| error.to_string())?;
+    let top = Top::open()?;
+    let folders = match fs::read_dir(top.path("@snapshots")) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        folders => folders.map_err(|error| error.to_string())?,
+    };
+    let mut result = Ok(());
+    // Also the ones that the menu does not list any more.
+    for folder in folders.flatten().map(|entry| entry.path()).chain([top.folder.join("@")]) {
+        let file = folder.join("etc/shadow");
+        if file.exists() {
+            result = give_password(&file, &new, user).and(result);
+        }
+    }
+    result
+}
+
 /// Writes the start menu with the eyes of another version of the system.
 fn update_menu_in(top: &Top) -> Answer<()> {
     let root = top.folder.with_file_name("next");
@@ -381,6 +432,27 @@ mod tests {
         let text = "NOTE: This is only a simulation!\nInst chromium [1] (2 Debian [amd64])\nInst libc6 [1] (2 x)\nConf libc6 (2 x)\n";
         assert_eq!(count(text), 2);
         assert_eq!(count("0 upgraded, 0 newly installed\n"), 0);
+    }
+
+    #[test]
+    fn older_versions_take_the_new_password() {
+        let old = "root:!:1::\nmona:$old$:1:0:99999\nmonarch:$other$:1::\n";
+        let new = "root:x:2::\nnews:!:2::\nmona:$new$:2:0:99999\n";
+        let text = with_line_of(old, new, "mona").unwrap();
+        assert_eq!(text, "root:!:1::\nmona:$new$:2:0:99999\nmonarch:$other$:1::\n");
+        assert_eq!(with_line_of(old, new, "monarch"), None);
+        assert_eq!(with_line_of("root:!::\n", new, "mona"), None);
+
+        let folder = std::env::temp_dir().join(format!("uos-shadow-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("shadow");
+        fs::write(&file, old).unwrap();
+        fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o640)).unwrap();
+        give_password(&file, new, "mona").unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), text);
+        assert_eq!(fs::metadata(&file).unwrap().mode() & 0o777, 0o640);
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

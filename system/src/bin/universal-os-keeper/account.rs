@@ -144,12 +144,16 @@ fn with_disk(action: &str, disk: &str, key: &str, new_key: Option<&str>) -> Answ
 }
 
 /// The disk gets the new password first and loses the old one last. Whatever goes wrong between,
-/// at least one of them opens it.
+/// at least one of them opens it. The older versions in the start menu get it at the end.
 pub fn change(facts: &Facts, old: &str, new: &str) -> Answer<()> {
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     let _one = ONE_AT_A_TIME.lock().unwrap();
     verify(&facts.user, old)?;
     check_new(old, new)?;
+    // It keeps a version of the system just now, and that would hold the old password.
+    if crate::update::is_running() {
+        return Err("An update is running. Change the password when it is done".into());
+    }
     let disk = facts.luks.as_ref().map(|uuid| format!("/dev/disk/by-uuid/{uuid}"));
     if let Some(disk) = &disk {
         let key = unnamed_file(new)?;
@@ -169,7 +173,9 @@ pub fn change(facts: &Facts, old: &str, new: &str) -> Answer<()> {
             .map_err(|reason| format!("The password is new, but the old one still opens the disk too ({reason})"))?;
     }
     eprintln!("The password was changed");
-    Ok(())
+    crate::update::carry_password(&facts.user).map_err(|reason| {
+        format!("The password is new, but older versions in the start menu may still take the old one ({reason})")
+    })
 }
 
 #[cfg(test)]

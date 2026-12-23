@@ -60,7 +60,10 @@ fn answer(facts: &Facts, request: &Value) -> Answer<Value> {
         "updates" => Ok(update::state()),
         // Nothing else works while the screen is locked.
         _ if account::is_locked() => Err("The screen is locked".into()),
-        "password" => account::change(facts, text("old"), text("new")).map(done),
+        "password" => {
+            let _one = CHANGES.lock().unwrap();
+            account::change(facts, text("old"), text("new")).map(done)
+        }
         "update" => update::start().map(done),
         "back" => {
             account::verify(&facts.user, text("password"))?;

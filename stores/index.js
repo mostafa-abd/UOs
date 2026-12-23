@@ -132,6 +132,16 @@ export async function installer(id) {
   };
 }
 
+/** The website of the maker, as the Microsoft Store knows it. */
+export async function makerSite(id) {
+  const number = id.replace('microsoft-', '');
+  if (!/^[A-Z0-9]{12,14}$/.test(number)) return null;
+  const { Data } = await ask(`${MICROSOFT}/packageManifests/${number}`);
+  const url = Data?.Versions?.[0]?.DefaultLocale?.PublisherUrl;
+  const site = siteOf(url);
+  return site && safeUrl(url, [site]);
+}
+
 /* ---------- Linux: Flathub ---------- */
 
 async function linux(words) {

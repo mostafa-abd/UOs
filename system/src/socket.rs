@@ -4,7 +4,7 @@
 
 use crate::run::Answer;
 use serde_json::{json, Value};
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -13,7 +13,7 @@ use std::time::Duration;
 
 /// The only user of the desktop, in the live system and after installing.
 pub const USER_ID: u32 = 1000;
-const LONGEST_LINE: u64 = 16 * 1024;
+const LONGEST_LINE: usize = 16 * 1024;
 /// systemd passes the first socket under this number.
 const FIRST_SOCKET: i32 = 3;
 
@@ -81,15 +81,42 @@ fn user_of(stream: &UnixStream) -> Option<u32> {
     (result == 0).then_some(peer.uid)
 }
 
-fn read_request(input: impl Read) -> Answer<Value> {
-    let mut line = String::new();
-    let mut input = BufReader::new(input.take(LONGEST_LINE));
-    input.read_line(&mut line).map_err(|_| "The request did not arrive".to_owned())?;
-    // Never says what was in it: it can hold a password.
-    match serde_json::from_str::<Value>(&line) {
-        Ok(request) if line.ends_with('\n') && request.is_object() => Ok(request),
-        _ => Err("The request was not understood".into()),
+/// Written in a way that the compiler does not leave out.
+fn wipe(bytes: &mut [u8]) {
+    bytes.iter_mut().for_each(|byte| unsafe { std::ptr::from_mut(byte).write_volatile(0) });
+}
+
+/// Every text of a request can be a password, so none of them stays in memory.
+fn forget(value: &mut Value) {
+    match value {
+        // Zeros are still a correct text.
+        Value::String(text) => wipe(unsafe { text.as_bytes_mut() }),
+        Value::Array(list) => list.iter_mut().for_each(forget),
+        Value::Object(map) => map.values_mut().for_each(forget),
+        _ => {}
     }
+}
+
+fn read_request(mut input: impl Read) -> Answer<Value> {
+    // It never grows, because that would leave copies behind.
+    let mut line = vec![0; LONGEST_LINE];
+    let mut end = 0;
+    while end < line.len() && !line[..end].contains(&b'\n') {
+        match input.read(&mut line[end..]) {
+            Ok(0) => break,
+            Ok(size) => end += size,
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(_) => {
+                wipe(&mut line);
+                return Err("The request did not arrive".into());
+            }
+        }
+    }
+    let request = line[..end].split_inclusive(|byte| *byte == b'\n').next().filter(|line| line.ends_with(b"\n"));
+    let request = request.and_then(|line| serde_json::from_slice::<Value>(line).ok()).filter(Value::is_object);
+    wipe(&mut line);
+    // Never says what was in it: it can hold a password.
+    request.ok_or_else(|| "The request was not understood".into())
 }
 
 /// Answers requests on the socket that systemd passed, each in a thread of its own. Returns after
@@ -127,7 +154,11 @@ pub fn serve(
         std::thread::spawn(move || {
             let request = read_request(&stream);
             let mut caller = Caller(stream);
-            let result = request.and_then(|request| answer(&request, &mut caller));
+            let result = request.and_then(|mut request| {
+                let result = answer(&request, &mut caller);
+                forget(&mut request);
+                result
+            });
             caller.finish(result);
             busy.fetch_sub(1, Ordering::SeqCst);
         });
@@ -160,5 +191,13 @@ mod tests {
             let error = read_request(text.as_bytes()).unwrap_err();
             assert_eq!(error, "The request was not understood");
         }
+    }
+
+    #[test]
+    fn no_text_of_a_request_is_kept() {
+        let mut request = json!({ "ask": "unlock", "password": "geheim", "answers": { "list": ["ü", 7] } });
+        forget(&mut request);
+        assert_eq!(request["password"], "\0".repeat(6));
+        assert_eq!(request["answers"], json!({ "list": ["\0\0", 7] }));
     }
 }

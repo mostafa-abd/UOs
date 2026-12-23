@@ -60,7 +60,7 @@ function render() {
     className: 'photos',
     sidebar,
     title: state.section === 'library' ? 'Library' : 'Favorites',
-    subtitle: `${shown.length} photos`,
+    subtitle: `${shown.length} ${shown.length === 1 ? 'photo' : 'photos'}`,
     body: shown.length
       ? `<div class="photo-grid">${shown.map((photo) => `<button ${on('photos:show', keyOf(photo))} aria-label="${wallpapers[photo.id].name}"><img src="${thumbnail(photo.id, photo.dark)}" alt=""></button>`).join('')}</div>`
       : '<p class="empty">No favorites yet</p>',

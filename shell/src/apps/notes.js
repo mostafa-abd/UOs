@@ -31,7 +31,7 @@ function render() {
         },
       ]),
     ),
-    middle: `<header class="bar"><div class="title"><b>Notes</b><small>${prefs.notes.length} notes</small></div><span class="grow"></span>${toolGroup([{ action: 'notes:delete', label: 'Delete note', icon: 'trash', disabled: !note }])}</header><div class="column-list" data-scroll="middle">${prefs.notes.map(row).join('')}</div>`,
+    middle: `<header class="bar"><div class="title"><b>Notes</b><small>${prefs.notes.length} ${prefs.notes.length === 1 ? 'note' : 'notes'}</small></div><span class="grow"></span>${toolGroup([{ action: 'notes:delete', label: 'Delete note', icon: 'trash', disabled: !note }])}</header><div class="column-list" data-scroll="middle">${prefs.notes.map(row).join('')}</div>`,
     heading: '',
     tools: toolGroup([{ action: 'notes:new', label: 'New note', icon: 'compose' }]),
     body: note

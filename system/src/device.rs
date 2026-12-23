@@ -38,6 +38,8 @@ pub fn about() -> Answer<Value> {
         "memoryKb": memory,
         "disk": disk.f_blocks * disk.f_frsize, "free": disk.f_bavail * disk.f_frsize,
         "graphics": std::env::var("UNIVERSAL_OS_GRAPHICS").ok(),
+        // Belongs to the package "universal-os".
+        "version": read("/usr/share/universal-os/version"),
         "base": field("/etc/os-release", "PRETTY_NAME"),
         "kernel": read("/proc/sys/kernel/osrelease"),
         // A live system keeps everything in memory and forgets it at shutdown.

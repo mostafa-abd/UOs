@@ -3,6 +3,7 @@ import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { call, installed, onStatus, status } from '../core/system.js';
 import { symbol } from '../art/icons.js';
+import { nameOfSystem } from '../data/updates.js';
 import { allZones, currentZone } from '../data/zones.js';
 import {
   attempt,
@@ -344,7 +345,7 @@ function generalPane() {
   const rows = facts ? factRows(facts).map(([name, text]) => value(name, text)) : [LOOKING];
   return (
     intro('general', 'About this computer and its system.') +
-    group(value('Universal OS', 'Version 0.1, an early test version'), ...rows) +
+    group(value('Universal OS', esc(nameOfSystem(facts?.version))), ...rows) +
     (facts?.live ? `<p class="setting-note">${LIVE_NOTE}</p>` : '') +
     group(zoneRow()) +
     updatesPart() +

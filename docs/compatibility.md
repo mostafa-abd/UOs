@@ -31,6 +31,7 @@ The first four need no emulator and no virtual machine. The fifth is the last re
 Open an `.exe` or `.msi` file in Files. The first time, Universal OS downloads [Wine from Flathub](https://flathub.org/apps/org.winehq.Wine): about 1 GB, or 350 MB when another app already brought the same base. It is not a part of the image.
 
 - **A space for each installer.** A space is a small Windows folder that takes about 400 MB. A program sees its own space, the network, the screen and the sound. It does not see your files or other spaces, and it cannot use the camera.
+- **The folder of a program can come along.** When the file lies in a folder of its own, Universal OS offers to copy the files next to it into the space too. Folders like Downloads are never copied.
 - **What a program saves stays in its space.** It is deleted together with the program. There is no way yet to open one of your own documents in a Windows program.
 - **Installed programs are apps like all others.** They are found through the shortcuts that the installer made. Uninstallers, help and links to websites are left out. A program without an installer is copied into its space.
 - **32-bit programs work without extra parts**, because this version of Wine (`stable-26.08`) translates them itself.
@@ -38,7 +39,6 @@ Open an `.exe` or `.msi` file in Files. The first time, Universal OS downloads [
 The limits today:
 
 - Wine does not run every program. Drivers, some copy protection, and most anti-cheat do not work.
-- A program that needs other files next to it, for example from an unpacked folder, does not find them. Only the file that was opened is copied.
 - Programs of the same installer share a space, and only one of them can be open at a time.
 - Windows programs use the older X11 screen. Such a program can see the windows and keys of other X11 programs that are open at the same time, but not those of the shell or of Wayland apps.
 - The network is always allowed. There is no switch for it yet.

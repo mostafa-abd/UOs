@@ -331,6 +331,11 @@ impl Drive {
         }
     }
 
+    /// Goes in through the open folder, so a link in its place cannot lead the deletion away.
+    fn delete_folder(&self, name: &str) {
+        let _ = fs::remove_dir_all(format!("/proc/self/fd/{}/{name}", self.root.as_raw_fd()));
+    }
+
     /// Names in a folder, and whether each is a folder too.
     fn list(&self, path: &Path) -> Vec<(String, bool)> {
         let Some(folder) = self.at(path) else { return Vec::new() };
@@ -420,6 +425,11 @@ impl Program {
     fn new(name: &str, exe: &Path) -> Self {
         let folder = windows_path(exe.parent().unwrap_or(Path::new("")));
         Program { id: String::new(), name: clean(name), exe: windows_path(exe), args: Vec::new(), folder }
+    }
+
+    fn is_inside(&self, folder: &Path) -> bool {
+        let folder = format!("{}\\", windows_path(folder)).to_lowercase();
+        self.exe.to_lowercase().starts_with(&folder)
     }
 
     fn read(value: &Value) -> Option<Self> {
@@ -674,6 +684,70 @@ fn plain_name(name: &str) -> String {
     format!("{}.{}", if base.is_empty() { "program" } else { base }, end.to_ascii_lowercase())
 }
 
+/// The files next to a program: how many, and their size. A program that was unpacked into a
+/// folder of its own often needs them. Folders like Downloads belong to the user instead.
+struct Beside {
+    files: usize,
+    size: u64,
+}
+
+const MOST_FILES: usize = 20_000;
+
+fn beside(full: &Path) -> Option<Beside> {
+    let folder = full.parent()?;
+    let home = home().canonicalize().ok()?;
+    let shared = folder == home || folder.parent() == Some(&home);
+    let mut all = Beside { files: 0, size: 0 };
+    if shared || !walk(folder, 0, &mut |path, about| {
+        if path != full {
+            all.files += 1;
+            all.size += about.len();
+        }
+        all.files <= MOST_FILES
+    }) {
+        return None;
+    }
+    (all.files > 0).then_some(all)
+}
+
+/// Calls `each` for every file below a folder, until it says no. Links are left out.
+fn walk(folder: &Path, depth: usize, each: &mut impl FnMut(&Path, &fs::Metadata) -> bool) -> bool {
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let Ok(about) = entry.path().symlink_metadata() else { continue };
+        let goes_on = match about.file_type() {
+            kind if kind.is_dir() => depth < 20 && walk(&entry.path(), depth + 1, each),
+            kind if kind.is_file() => each(&entry.path(), &about),
+            _ => true,
+        };
+        if !goes_on {
+            return false;
+        }
+    }
+    true
+}
+
+/// What the page tells the user before a file is opened.
+pub fn look(path: &str) -> Answer<Value> {
+    let full = PathBuf::from(full_path(path)?);
+    let folder = full.parent().and_then(Path::file_name).and_then(|name| name.to_str());
+    Ok(beside(&full).map_or(Value::Null, |all| json!({ "folder": folder, "files": all.files, "size": all.size })))
+}
+
+/// Copies the files next to a program into the new space. Nothing of Wine runs at this time.
+fn copy_beside(full: &Path, to: &Path) -> std::io::Result<()> {
+    let from = full.parent().unwrap_or(full);
+    let mut result = Ok(());
+    walk(from, 0, &mut |path, _| {
+        let target = to.join(path.strip_prefix(from).unwrap_or(path));
+        let folder = target.parent().unwrap_or(to);
+        if path != full {
+            result = fs::create_dir_all(folder).and_then(|()| fs::copy(path, &target)).map(|_| ());
+        }
+        result.is_ok()
+    });
+    result
+}
+
 /// Spaces that were never finished, for example because the computer was turned off.
 fn forget_unfinished() {
     for entry in fs::read_dir(spaces()).into_iter().flatten().flatten() {
@@ -684,8 +758,9 @@ fn forget_unfinished() {
     }
 }
 
-/// Runs an installer, or a program that needs none, in a new space.
-pub fn run_file(path: &str) -> Answer<Value> {
+/// Runs an installer, or a program that needs none, in a new space. `whole` also brings the
+/// files next to it.
+pub fn run_file(path: &str, whole: bool) -> Answer<Value> {
     let full = PathBuf::from(full_path(path)?);
     let name = full.file_name().and_then(|name| name.to_str()).unwrap_or_default().to_owned();
     let small = name.to_ascii_lowercase();
@@ -697,12 +772,13 @@ pub fn run_file(path: &str) -> Answer<Value> {
     }
     let _one = Work::begin("wine-run").map_err(|_| "Another Windows program is being installed. Finish that one first")?;
     forget_unfinished();
-    let size = full.metadata().map_err(|error| error.to_string())?.len();
+    let more = if whole { beside(&full) } else { None };
+    let size = full.metadata().map_err(|error| error.to_string())?.len() + more.as_ref().map_or(0, |more| more.size);
     if apps::room() < SPACE_SIZE + size.saturating_mul(2) {
         return Err("There is not enough free space. Every Windows program needs about 400 MB for its own space".into());
     }
     let space = Space::free(&name);
-    let done = install(&space, &full, &name);
+    let done = install(&space, &full, &name, more.is_some());
     if done.is_err() {
         let _ = space.delete();
         tell(json!({ "changed": true }));
@@ -710,14 +786,16 @@ pub fn run_file(path: &str) -> Answer<Value> {
     done
 }
 
-fn install(space: &Space, full: &Path, name: &str) -> Answer<Value> {
+fn install(space: &Space, full: &Path, name: &str, whole: bool) -> Answer<Value> {
     // With the id, the page can stop what goes on in this space.
     let step = |step: &str| tell(json!({ "step": step, "id": format!("win-{}", space.name) }));
     step("prepare");
     space.prepare()?;
     let own = Path::new(APP).join(plain_name(name));
+    let folder = space.wine().join("drive_c").join(APP);
     let copy = space.wine().join("drive_c").join(&own);
-    fs::create_dir_all(space.wine().join("drive_c").join(APP))
+    fs::create_dir_all(&folder)
+        .and_then(|()| if whole { copy_beside(full, &folder) } else { Ok(()) })
         .and_then(|()| fs::copy(full, &copy))
         .map_err(|error| error.to_string())?;
     let drive = space.drive().ok_or("Wine could not make a space for this program")?;
@@ -753,7 +831,11 @@ fn install(space: &Space, full: &Path, name: &str) -> Answer<Value> {
         return Err("Nothing was installed. The installer was closed, or Wine cannot run it".into());
     }
     // The installer is not needed any more. The user still has the first copy of it.
-    drive.delete(&own);
+    if whole && !found.iter().any(|program| program.is_inside(Path::new(APP))) {
+        drive.delete_folder(APP);
+    } else {
+        drive.delete(&own);
+    }
     let programs = save(space, found)?;
     tell(json!({ "changed": true }));
     Ok(json!({ "installer": true, "programs": describe(space, &programs) }))
@@ -816,6 +898,31 @@ mod tests {
             assert!(Space::of(id).is_err(), "{id}");
         }
         assert!(Space::of(&format!("win-{}", "a".repeat(41))).is_err());
+    }
+
+    #[test]
+    fn files_next_to_a_program_come_along() {
+        let from = place("beside").join("drive_c");
+        for path in ["Setup/setup.exe", "Setup/data1.cab", "Setup/lang/en.ini"] {
+            fs::create_dir_all(from.join(path).parent().unwrap()).unwrap();
+            fs::write(from.join(path), "1234").unwrap();
+        }
+        std::os::unix::fs::symlink("/etc", from.join("Setup/link")).unwrap();
+        let exe = from.join("Setup/setup.exe");
+        let to = from.join("App");
+        copy_beside(&exe, &to).unwrap();
+        assert_eq!(fs::read(to.join("lang/en.ini")).unwrap(), b"1234");
+        assert!(to.join("data1.cab").exists());
+        assert!(!to.join("setup.exe").exists() && !to.join("link").exists());
+
+        let drive = Drive::open(from.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(from.join("Setup"), from.join("Trap")).unwrap();
+        drive.delete_folder("Trap");
+        drive.delete_folder(APP);
+        assert!(!to.exists() && from.join("Setup/data1.cab").exists());
+        let program = |exe: &str| Program::new("x", Path::new(exe)).is_inside(Path::new(APP));
+        assert!(program("app/x.exe") && !program("Apps/x.exe"));
+        fs::remove_dir_all(from.parent().unwrap()).unwrap();
     }
 
     #[test]

@@ -118,10 +118,15 @@ export const windowsSupport = () => call('wine.status');
 export const getWindowsSupport = (onProgress) => follow(WINE, onProgress, () => call('wine.setup'));
 export const removeWindowsSupport = () => call('apps.remove', WINE);
 
-/** Opens an .exe or .msi. Answers with the programs that came of it, when it is done. */
-export async function runInstaller(path) {
+/** The files in the folder around a program: { folder, files, size }, or null. */
+export const lookAround = (path) => call('wine.look', path);
+/**
+ * Opens an .exe or .msi, and with `whole` also brings its folder. Answers with the programs that
+ * came of it, when it is done.
+ */
+export async function runInstaller(path, whole = false) {
   try {
-    return await call('wine.run', path);
+    return await call('wine.run', path, whole);
   } finally {
     await syncApps();
   }

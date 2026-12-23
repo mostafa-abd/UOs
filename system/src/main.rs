@@ -132,7 +132,8 @@ impl System {
 
             "wine.status" => wine::status(),
             "wine.setup" => wine::setup(progress),
-            "wine.run" => wine::run_file(text(0)),
+            "wine.look" => wine::look(text(0)),
+            "wine.run" => wine::run_file(text(0), flag(1)),
             "wine.list" => wine::list(),
             "wine.launch" => wine::launch(text(0)),
             "wine.stop" => wine::stop(text(0)),

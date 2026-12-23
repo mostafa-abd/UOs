@@ -206,7 +206,7 @@ test('an installer is run by its path, and its programs appear when it is done',
   const { programs } = await runInstaller('Downloads/npp setup.exe');
   assert.equal(programs.length, 1);
   assert.deepEqual(steps, ['prepare', 'install']);
-  assert.ok(calls.some((asked) => asked.join() === 'wine.run,Downloads/npp setup.exe'));
+  assert.ok(calls.some((asked) => asked.join() === 'wine.run,Downloads/npp setup.exe,false'));
   assert.deepEqual(prefs.installed, ['win-npp']);
 
   answers['wine.run'] = () => Promise.reject(new Error('Nothing was installed'));

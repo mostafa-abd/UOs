@@ -8,6 +8,7 @@ import { formatBytes } from '../data/home-files.js';
 import { realStores } from '../data/live-apps.js';
 import {
   getWindowsSupport,
+  lookAround,
   onInstallerStep,
   removeWindowsSupport,
   runInstaller,
@@ -55,13 +56,22 @@ async function open(path) {
   );
 }
 
-const ask = (path) =>
+async function ask(path) {
+  const around = await lookAround(path).catch(() => null);
+  const files = around?.files === 1 ? 'one more file' : `${around?.files} more files`;
+  const folder = around
+    ? ` Its folder “${esc(around.folder)}” holds ${files} (${formatBytes(around.size)}). A program that was unpacked often needs them. They are copied into the space.`
+    : '';
+  const open = around
+    ? `<button ${on('windows:run', path)}>File Only</button><button class="primary" ${on('windows:run-whole', path)}>With Folder</button>`
+    : `<button class="primary" ${on('windows:run', path)}>Open</button>`;
   dialog(
     WINE,
     `Open ${esc(nameOf(path))}?`,
-    `It runs through Wine in a space of its own, which takes about 400 MB. It cannot see your files, but it can use the internet. Only open programs from makers you trust. ${HONEST}`,
-    `${cancel}<button class="primary" ${on('windows:run', path)}>Open</button>`,
+    `It runs through Wine in a space of its own, which takes about 400 MB. It cannot see your files, but it can use the internet. Only open programs from makers you trust. ${HONEST}${folder}`,
+    `${cancel}${open}`,
   );
+}
 
 /** Downloads Wine, and then goes on with the file that needed it, if there was one. */
 async function get(path) {
@@ -83,7 +93,7 @@ async function get(path) {
 
 const waitingTitle = (name) => `Getting ${name} ready`;
 
-async function run(path) {
+async function run(path, whole = false) {
   if (current) return busy();
   const name = nameOf(path);
   const mine = { name, id: null, stopped: false };
@@ -96,7 +106,7 @@ async function run(path) {
     `<button ${on('windows:stop')}>Stop</button><button class="primary" ${on('layer:close')}>Hide</button>`,
   );
   try {
-    const { installer, programs } = await runInstaller(path);
+    const { installer, programs } = await runInstaller(path, whole);
     const [first, ...others] = programs;
     const names = others.length ? `${first.name} and ${others.length} more` : first.name;
     notify(
@@ -225,7 +235,8 @@ export function initWindowsPrograms() {
   registerActions({
     'windows:open': open,
     'windows:get': get,
-    'windows:run': run,
+    'windows:run': (path) => run(path),
+    'windows:run-whole': (path) => run(path, true),
     'windows:stop': stop,
     'windows:restart': restart,
     'windows:maker': toMaker,

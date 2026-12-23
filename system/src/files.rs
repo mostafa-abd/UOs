@@ -86,7 +86,7 @@ fn kind_of(path: &Path, is_folder: bool) -> &'static str {
         "mp3" | "ogg" | "oga" | "opus" | "flac" | "m4a" | "wav" | "aac" => "audio",
         "mp4" | "webm" | "mkv" | "mov" | "m4v" | "ogv" => "video",
         "txt" | "md" | "log" | "csv" | "json" | "xml" | "ini" | "conf" | "sh" | "py" | "js" | "css" => "text",
-        "exe" | "msi" => "installer",
+        "exe" | "msi" | "apk" => "installer",
         _ => "file",
     }
 }

@@ -6,6 +6,10 @@
 //! It starts the browser that shows the page and answers what the page asks: files, apps,
 //! networks, sound, power. It runs as the user and has no more rights than the user.
 
+mod android;
+mod android_apk;
+#[allow(dead_code)]
+mod android_facts;
 mod apps;
 mod browser;
 mod device;
@@ -139,6 +143,19 @@ impl System {
             "wine.stop" => wine::stop(text(0)),
             "wine.remove" => wine::remove(text(0)),
 
+            "android.status" => android::status(),
+            "android.setup" => android::setup(flag(0), progress),
+            "android.delete" => android::delete(),
+            "android.look" => android::look(text(0)),
+            "android.install" => android::install(text(0)),
+            "android.list" => android::list(),
+            "android.launch" => android::launch(text(0)),
+            "android.remove" => android::remove(text(0)),
+            "android.play" => android::show_in_play(text(0)),
+            "android.fdroid" => android::add_fdroid(),
+            "android.number" => android::number(),
+            "android.stop" => android::stop(),
+
             "windows.list" => Ok(self.windows()?.list()),
             "windows.act" => self.windows()?.act(number(0) as u32, text(1)).map(|()| Value::Null),
             "windows.press" => Windows::press(text(0)).map(|()| Value::Null),
@@ -228,6 +245,16 @@ fn main() {
     watch(&system);
     let news = Arc::clone(&system);
     std::thread::spawn(move || wine::listen(|value| news.browser.event("wine", &value)));
+    let news = Arc::clone(&system);
+    std::thread::spawn(move || {
+        let windows = Arc::clone(&news);
+        // Where windows are not known, Android stays, because one of its apps could be open.
+        let has_window = move || {
+            let list = windows.windows().map(Windows::list).unwrap_or(Value::Null);
+            list.as_array().is_none_or(|list| list.iter().any(|window| android::is_window(window["app"].as_str().unwrap_or_default())))
+        };
+        android::listen(has_window, |value| news.browser.event("android", &value));
+    });
     let keys = Arc::clone(&system);
     std::thread::spawn(move || {
         let tell = |name: &str| {

@@ -73,7 +73,7 @@ fn flatpak(args: &[&str], seconds: u64) -> Answer<String> {
 }
 
 /// Flatpak explains a missing network in many words, and people only need these.
-fn plain_reason(reason: &str) -> String {
+pub fn plain_reason(reason: &str) -> String {
     let small = reason.to_lowercase();
     let signs = ["resolve host", "network is unreachable", "couldn't connect", "failed to connect"];
     if signs.iter().any(|sign| small.contains(sign)) {
@@ -216,11 +216,12 @@ pub fn remove(id: &str) -> Answer<Value> {
 }
 
 pub fn update(tell: impl FnMut(Value)) -> Answer<Value> {
-    let _work = Work::begin("update")?;
+    let _work = Work::begin("update").map_err(|_| "Your apps are already being updated")?;
     let mut tell = tell;
     follow(&["update", "--user", "--assumeyes"], |step, all, percent| {
         tell(json!({ "id": "update", "percent": ((step - 1) * 100 + percent) / all.max(1) }));
     })?;
+    crate::app_updates::remember();
     Ok(Value::Null)
 }
 

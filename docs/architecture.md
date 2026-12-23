@@ -124,6 +124,8 @@ An installed system looks for updates of Debian ten minutes after the start and 
 - Everything we make ourselves is the package `universal-os`, and the image is built from it. It comes from our own signed server, which may bring only packages of that name. The keeper asks both servers in one update with one snapshot, and goes on with one if the other fails.
 - Our defaults lie in `/usr`. A file of the same name in `/etc` wins and is never touched. Nothing is restarted, so new helpers must understand the page of the version before. See [releasing](releasing.md).
 
+Apps are updated apart from this, by the bridge and as the user (`app_updates.rs`). Once a day it asks Flathub for new versions with the lowest priority for the processor and the disk. It waits for a connection that does not cost money, enough battery and 1.5 GB of free space, and after a failure for three hours. A live system keeps its files in the memory, so nothing is updated there. Like the button in the Store, an update accepts new permissions that an app asks for.
+
 ### Windows of real apps
 
 Real apps have their own windows, which labwc draws above the page. `shell/real-windows.js` puts them into the dock, the app switcher and the menu bar. The page cannot draw over them, so it comes to the front when a menu, a search or Control Center opens, and shows a picture of the screen behind it. When the menu closes, the apps come back in the same order.

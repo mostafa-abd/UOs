@@ -12,6 +12,7 @@ mod android;
 mod android_apk;
 #[allow(dead_code)]
 mod android_facts;
+mod app_updates;
 mod apps;
 mod browser;
 mod buttons;
@@ -201,6 +202,8 @@ impl System {
             "apps.install" => apps::install(text(0), progress),
             "apps.remove" => apps::remove(text(0)),
             "apps.update" => apps::update(progress),
+            "apps.automatic" => app_updates::set(flag(0)),
+            "apps.updated" => Ok(app_updates::state()),
             "apps.end" => apps::end(text(0)),
 
             "wine.status" => wine::status(),
@@ -388,6 +391,8 @@ fn main() {
     watch(&system);
     let news = Arc::clone(&system);
     std::thread::spawn(move || wine::listen(|value| news.browser.event("wine", &value)));
+    let news = Arc::clone(&system);
+    std::thread::spawn(move || app_updates::keep_new(|value| news.browser.event("updated", &value)));
     let letters = Arc::clone(&system);
     std::thread::spawn(move || mail::listen(|value| letters.browser.event("mail", &value)));
     let news = Arc::clone(&system);

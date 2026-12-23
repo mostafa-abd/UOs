@@ -21,6 +21,7 @@ import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 import { renderWindow } from '../shell/windows.js';
 import { initAccountPane, openAccountPane, updatesPart } from './account-pane.js';
+import { appUpdatesPart, initAppUpdates, openAppUpdates } from './app-updates.js';
 import { displaysPane, initDisplaysPane, openDisplaysPane } from './displays-pane.js';
 import { initPointerPane, openPointerPane, pointerPane } from './pointer-pane.js';
 import { initPowerPane, openPowerPane, powerPane } from './power-pane.js';
@@ -349,6 +350,7 @@ function generalPane() {
     (facts?.live ? `<p class="setting-note">${LIVE_NOTE}</p>` : '') +
     group(zoneRow()) +
     updatesPart() +
+    appUpdatesPart() +
     group(
       row(
         'Reset the settings',
@@ -436,6 +438,7 @@ export function openDevicePane(id) {
   if (id === 'sound') openSoundPane();
   if (id === 'pointer') openPointerPane();
   if (id === 'power') openPowerPane();
+  if (id === 'general') openAppUpdates();
   openAccountPane(id);
 }
 
@@ -446,6 +449,7 @@ export function initDevicePanes(openPane) {
   initSoundPane(() => openPane() === 'sound');
   initPointerPane();
   initPowerPane();
+  initAppUpdates();
   registerActions({
     ...wifiActions,
     ...bluetoothActions,

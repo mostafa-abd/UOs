@@ -25,6 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Pictures of the screen, and messages above open apps.
 - Windows programs: `.exe` and `.msi` files open from Files through Wine, each in a space that sees nothing of the user's files.
 - Android apps through Waydroid, with Google Play or without it: from the Store, from F-Droid and from `.apk` files. Android is downloaded only when the first app is wanted, and stops with the last one. Not tried on a computer yet.
+- An installed system updates its apps once a day by itself. It waits while the connection costs money or the battery is low, and System Settings can turn it off. Not tried on a computer yet.
 - Any picture of yours as the wallpaper, from Photos or Files.
 - Files can be dragged to folders, the sidebar, the desktop and the Trash. With Ctrl they are copied.
 - Mail with real accounts (IMAP and SMTP): reading, searching, moving, writing, drafts, files and messages about new letters. Formatted letters are shown in a frame that may do nothing. Not tried with a real provider yet, and Outlook.com does not work.

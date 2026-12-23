@@ -351,7 +351,7 @@ export function openWindow(id) {
     height,
     order: 0,
     space: nearestDesktop(),
-    x: Math.max((area.width - width) / 2, beside) + step,
+    x: Math.min(Math.max((area.width - width) / 2, beside) + step, area.width - width),
     y: Math.min(
       MENU_BAR + Math.max(8, (area.height - height) * 0.32) + step,
       MENU_BAR + area.height - height,

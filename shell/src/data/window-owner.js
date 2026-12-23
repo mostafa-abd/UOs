@@ -1,6 +1,7 @@
 /** Which app a window of the compositor belongs to. */
 import { prefs } from '../core/prefs.js';
 import { findApp } from './catalog.js';
+import { WINDOWS_WINDOW } from './live-apps.js';
 import { flathubId } from './store-ids.js';
 
 /** The app behind a name in the dock, by what its windows say about themselves. */
@@ -21,5 +22,7 @@ export function idOfWindow({ app }) {
       (site && name.startsWith(`chrome-${site}_`))
     );
   });
-  return known ?? app;
+  if (known) return known;
+  // Wine names a window after its program, such as "setup.exe". Installers are not listed.
+  return name.endsWith('.exe') ? WINDOWS_WINDOW : app;
 }

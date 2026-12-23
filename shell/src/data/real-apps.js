@@ -2,15 +2,19 @@
 import { prefs, setPref } from '../core/prefs.js';
 import { call, onSystem, system } from '../core/system.js';
 import { findApp } from './catalog.js';
-import { fromComputer, realStores } from './live-apps.js';
-import { flathubId, isWebApp } from './store-ids.js';
+import { fromComputer, fromWindows, realStores, WINDOWS_WINDOW } from './live-apps.js';
+import { flathubId, isWebApp, isWindowsProgram } from './store-ids.js';
 
 /** Built-in apps that are programs of their own and not a part of the page. */
 const programs = ['browser', 'terminal'];
 
+/** Wine at Flathub. It is only there after the first Windows program was opened. */
+const WINE = 'org.winehq.Wine';
+
 /** Real apps have windows of their own, outside the page. */
 export const isReal = (id) =>
-  Boolean(system) && (programs.includes(id) || prefs.installed.includes(id));
+  Boolean(system) &&
+  (programs.includes(id) || id === WINDOWS_WINDOW || prefs.installed.includes(id));
 
 /** Starts an app. Fails with a reason that can be shown. */
 export async function openApp(id) {
@@ -21,6 +25,12 @@ export async function openApp(id) {
     if (!page) throw new Error('The address of this app is not known');
     return call('web.open', page, true);
   }
+  if (isWindowsProgram(id)) {
+    const answer = await call('wine.launch', id);
+    if (!answer?.running) return answer;
+    // It has no window, but two copies in one space would damage its settings.
+    throw Object.assign(new Error('It is still working without a window'), { running: true });
+  }
   const name = flathubId(id);
   if (!name) throw new Error('Apps of this system cannot start in this version yet');
   return call('apps.launch', name);
@@ -28,8 +38,13 @@ export async function openApp(id) {
 
 /** Shows exactly the apps that are there: new ones appear, and removed ones disappear. */
 export async function syncApps() {
-  const [list, { webPage }] = await Promise.all([call('apps.list'), realStores]);
-  const real = new Map(list.map(fromComputer).map((app) => [app.id, app]));
+  const [list, windows, { webPage }] = await Promise.all([
+    call('apps.list'),
+    call('wine.list'),
+    realStores,
+  ]);
+  const all = [...list.map(fromComputer), ...(windows ?? []).map(fromWindows)];
+  const real = new Map(all.map((app) => [app.id, app]));
   const isKept = (id) => real.has(id) || (isWebApp(id) && webPage(id));
   const installed = [...new Set([...prefs.installed.filter(isKept), ...real.keys()])];
   const liveApps = {};
@@ -75,6 +90,10 @@ export async function installApp(id, onProgress) {
 }
 
 export async function removeApp(id) {
+  if (isWindowsProgram(id)) {
+    await call('wine.remove', id);
+    return syncApps();
+  }
   if (!isWebApp(id)) {
     await call('apps.remove', flathubId(id));
     return syncApps();
@@ -91,5 +110,28 @@ export async function updateApps(onProgress) {
   await follow('update', onProgress, () => call('apps.update'));
   await syncApps();
 }
+
+/* ---------- Windows programs ---------- */
+
+/** Whether Wine is there, its version, and in bytes what it downloads and takes. */
+export const windowsSupport = () => call('wine.status');
+export const getWindowsSupport = (onProgress) => follow(WINE, onProgress, () => call('wine.setup'));
+export const removeWindowsSupport = () => call('apps.remove', WINE);
+
+/** Opens an .exe or .msi. Answers with the programs that came of it, when it is done. */
+export async function runInstaller(path) {
+  try {
+    return await call('wine.run', path);
+  } finally {
+    await syncApps();
+  }
+}
+/** Ends all that runs in the space of a program, or of an installer. */
+export const stopProgram = (id) => call('wine.stop', id);
+/** Hears about each step of an installer: { step, id }. */
+export const onInstallerStep = (listener) =>
+  onSystem('wine', (news) => news.step && listener(news));
+
+onSystem('wine', ({ changed }) => changed && syncApps().catch(() => {}));
 
 if (system) syncApps().catch((error) => console.error('The apps are not known:', error));

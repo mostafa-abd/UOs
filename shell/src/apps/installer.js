@@ -1,12 +1,21 @@
 import { symbol } from '../art/icons.js';
-import { registerActions } from '../core/actions.js';
+import { registerActions, runAction } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { system } from '../core/system.js';
 import { iconFor } from '../data/apps.js';
-import { canStart, findApp, rate, sources, versionName, wayOf, ways } from '../data/catalog.js';
+import {
+  canStart,
+  findApp,
+  needsInstaller,
+  rate,
+  sources,
+  versionName,
+  wayOf,
+  ways,
+} from '../data/catalog.js';
 import { canSearch, keepLiveApp, otherVersions } from '../data/live-apps.js';
-import { isWebApp } from '../data/store-ids.js';
+import { isWebApp, isWindowsProgram } from '../data/store-ids.js';
 import { installApp, openApp, removeApp } from '../data/real-apps.js';
 import { showActivity } from '../shell/menu-bar.js';
 import { notify } from '../shell/notifications.js';
@@ -20,7 +29,7 @@ export const leaving = new Set();
 
 export const needsSetup = (app) => ways[wayOf(app)].setup && !prefs.connected.includes(wayOf(app));
 
-function showProgress(id, value) {
+export function showProgress(id, value) {
   progress.set(id, value);
   showActivity(id, value);
   const ring = document.querySelector(`[data-progress="${CSS.escape(id)}"]`);
@@ -28,7 +37,7 @@ function showProgress(id, value) {
 }
 
 /** Takes an app out of the list, and the menu bar goes on with another one, if there is one. */
-function endProgress(id) {
+export function endProgress(id) {
   progress.delete(id);
   const [next] = progress;
   if (next) showActivity(...next);
@@ -36,7 +45,7 @@ function endProgress(id) {
 }
 
 /** Says why something did not work. The reason can come from outside, so it is only text. */
-const fail = (id, title, reason) =>
+export const fail = (id, title, reason) =>
   dialog(
     id,
     title,
@@ -48,6 +57,7 @@ const fail = (id, title, reason) =>
 async function installReally(id) {
   const app = findApp(id);
   if (progress.has(id) || prefs.installed.includes(id)) return;
+  if (needsInstaller(app)) return runAction('windows:maker', id);
   if (!canStart(app)) return chooseVersion(id);
   showProgress(id, 0);
   renderWindow('store');
@@ -66,7 +76,8 @@ async function installReally(id) {
 export async function startApp(id) {
   try {
     await openApp(id);
-  } catch ({ message }) {
+  } catch ({ message, running }) {
+    if (running) return runAction('app:running', id);
     fail(id, `${findApp(id)?.name ?? 'This app'} did not open`, message);
   }
 }
@@ -119,7 +130,7 @@ function remove(id) {
   setPref('liveApps', Object.fromEntries(kept));
 }
 
-const dialog = (id, title, text, buttons) =>
+export const dialog = (id, title, text, buttons) =>
   openLayer(
     `<div class="dialog glass thick" role="alertdialog" aria-label="${title}">${iconFor(id)}<h2>${title}</h2><p>${text}</p><div>${buttons}</div></div>`,
     { dim: true },
@@ -165,9 +176,14 @@ async function chooseVersion(id) {
     : problem
       ? `${esc(problem)}, so other versions could not be looked up.`
       : 'No version was found that runs on this computer alone.';
-  const text = system
-    ? `${sources[app.source]} apps cannot start in this version of Universal OS yet. ${best ? 'This runs here today:' : found}`
-    : found;
+  const today = best && canStart(best) ? 'This runs here today:' : null;
+  const reason = needsInstaller(app)
+    ? 'The Microsoft Store does not install apps here.'
+    : wayOf(app) === 'windowsSpace'
+      ? 'This app needs a real copy of Windows, which cannot be set up here yet.'
+      : `${sources[app.source]} apps cannot start in this version of Universal OS yet.`;
+  const other = needsInstaller(app) ? 'The installer of the maker may run through Wine:' : found;
+  const text = system ? `${reason} ${today ?? other}` : found;
   closeLayer();
   openLayer(
     `<div class="dialog versions glass thick" role="dialog" aria-label="${app.name}">${iconFor(id)}<h2>${app.name}</h2><p>${text}</p>${others.map(choice).join('')}${inPlay}${choice(app)}<div><button ${on('layer:close')}>Cancel</button></div></div>`,
@@ -180,7 +196,7 @@ function askSetup(way, app = '') {
   const { icon, name, title, text, button } = ways[way].setup;
   if (system) {
     return openLayer(
-      `<div class="dialog glass thick" role="alertdialog" aria-label="${name}"><span class="way-icon">${symbol(icon)}</span><h2>${name}</h2><p>This does not work in this version of Universal OS yet. ${way === 'windowsSpace' ? 'No Windows program can start here today.' : 'No other device can be connected today.'}</p><div><button class="primary" ${on('layer:close')}>OK</button></div></div>`,
+      `<div class="dialog glass thick" role="alertdialog" aria-label="${name}"><span class="way-icon">${symbol(icon)}</span><h2>${name}</h2><p>This does not work in this version of Universal OS yet. ${way === 'windowsSpace' ? 'Many Windows programs run without it: open their installer in Files.' : 'No other device can be connected today.'}</p><div><button class="primary" ${on('layer:close')}>OK</button></div></div>`,
       { dim: true },
     );
   }
@@ -213,7 +229,6 @@ function disconnect(way) {
 const refresh = () => ['store', ...prefs.installed].forEach((id) => renderWindow(id));
 
 function openInstaller(id) {
-  if (system) return windowsNotReady();
   const app = findApp(id);
   const { level, reason } = rate(app);
   if (prefs.installed.includes(id)) {
@@ -245,25 +260,27 @@ function openInstaller(id) {
   );
 }
 
-/** For .exe and .msi files. They can be kept here, but not opened yet. */
-const windowsNotReady = () =>
-  openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="Windows programs"><span class="way-icon">${symbol('windowsApp')}</span><h2>Windows programs cannot start yet</h2><p>This version of Universal OS opens Linux apps and web apps. The Store shows whether this program has one of these versions.</p><div><button ${on('layer:close')}>OK</button><button class="primary" ${on('store:open', 'windows')}>Open Store</button></div></div>`,
-    { dim: true },
-  );
-
 const article = (app) => (app.source === 'apple' || app.source === 'android' ? 'an' : 'a');
 
 /** Apps of a connected device never touch the files of this computer. */
 const runsElsewhere = (app) => ['phone', 'iphone', 'mac'].includes(wayOf(app));
 
+function whatLeaves(id) {
+  if (system && isWebApp(id)) return 'What you saved on its website stays there.';
+  if (!isWindowsProgram(id))
+    return `The app and ${system ? 'all its data' : 'its private space'} will be deleted.`;
+  const { with: others = [] } = findApp(id);
+  const more = others.length
+    ? ` ${esc(others.join(', '))} came with it and will be removed too.`
+    : '';
+  return `Its whole space will be deleted, with every document that was saved in it.${more}`;
+}
+
 const confirmRemove = (id) =>
   dialog(
     id,
     `Remove ${findApp(id).name}?`,
-    system && isWebApp(id)
-      ? 'What you saved on its website stays there.'
-      : `The app and ${system ? 'all its data' : 'its private space'} will be deleted.`,
+    whatLeaves(id),
     `<button ${on('layer:close')}>Cancel</button><button class="primary" ${on('uninstall', id)}>Remove</button>`,
   );
 

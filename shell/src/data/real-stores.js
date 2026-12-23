@@ -3,7 +3,7 @@
  * the program next to the browser asks the stores. Only loaded there, see live-apps.js.
  */
 import { call } from '../core/system.js';
-import { findSeen, otherVersions, search, setFetch } from '../../../stores/index.js';
+import { findSeen, makerSite, otherVersions, search, setFetch } from '../../../stores/index.js';
 import { webApps, webId } from '../../../stores/web-apps.js';
 import { storeId } from './store-ids.js';
 
@@ -51,6 +51,15 @@ export async function versionsOf(id) {
   if (!found.length && offline) throw new Error(OFFLINE);
   return found;
 }
+
+/** Where the makers of the samples offer their installers. */
+const makers = {
+  npp: 'https://notepad-plus-plus.org/downloads/',
+  '7z': 'https://www.7-zip.org/download.html',
+};
+
+/** The website of a maker, or null when the store does not know it. */
+export const makerPage = async (id) => makers[id] ?? makerSite(id);
 
 /** Every official web app. When two names lead to the same site, the first one is enough. */
 export const webCatalog = webApps

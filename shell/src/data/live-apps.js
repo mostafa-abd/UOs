@@ -9,6 +9,10 @@ import { shellId } from './store-ids.js';
  */
 const found = new Map();
 
+/** Stand-ins that have no entry in any store: Wine itself, and windows of unknown programs. */
+const WINE = 'wine';
+export const WINDOWS_WINDOW = 'wine-window';
+
 /** The search and the list of web apps, on Universal OS only. */
 export const realStores = system && import('./real-stores.js');
 
@@ -76,6 +80,29 @@ export const fromComputer = ({ id, name, about, icon, window }) => ({
   memory: 2,
   live: true,
 });
+
+/** A Windows program that has a space on this computer. */
+export const fromWindows = ({ id, name, icon, window, with: others }) => ({
+  ...looks.microsoft,
+  id,
+  store: 'microsoft',
+  way: 'wine',
+  name: text(name),
+  about: 'Windows program in a space of its own',
+  image: icon ? fileUrl(icon) : null,
+  window: window ?? null,
+  // Other programs of the same installer. They share the space, so they also leave together.
+  with: (others ?? []).map(text),
+  limits: 'Wine does not run every program',
+  memory: 2,
+  live: true,
+});
+
+if (system) {
+  const standIn = { ...looks.microsoft, about: '', memory: 2, live: true };
+  found.set(WINE, { ...standIn, id: WINE, name: 'Windows support' });
+  found.set(WINDOWS_WINDOW, { ...standIn, id: WINDOWS_WINDOW, name: 'Windows program' });
+}
 
 export const findLiveApp = (id) => prefs.liveApps[id] ?? found.get(id);
 

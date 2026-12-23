@@ -23,8 +23,18 @@ const { catalog, findApp, rate } = await import('../shell/src/data/catalog.js');
 const { otherVersions, searchStore } = await import('../shell/src/data/live-apps.js');
 const { fetchThroughSystem, webCatalog, webPage } =
   await import('../shell/src/data/real-stores.js');
-const { installApp, isReal, openApp, removeApp, syncApps } =
-  await import('../shell/src/data/real-apps.js');
+const {
+  getWindowsSupport,
+  installApp,
+  isReal,
+  onInstallerStep,
+  openApp,
+  removeApp,
+  runInstaller,
+  syncApps,
+} = await import('../shell/src/data/real-apps.js');
+const { appName, iconFor } = await import('../shell/src/data/apps.js');
+const { idOfWindow } = await import('../shell/src/data/window-owner.js');
 const { flathubId, shellId, storeId } = await import('../shell/src/data/store-ids.js');
 
 const vlc = {
@@ -35,8 +45,17 @@ const vlc = {
   window: 'vlc',
 };
 
+const editor = {
+  id: 'win-npp',
+  name: 'Notepad++ <i>',
+  icon: '/home/live/win-npp.png',
+  window: 'notepad++.exe',
+  with: ['Plugin <b>'],
+};
+
 beforeEach(async () => {
   answers['apps.list'] = [];
+  answers['wine.list'] = [];
   prefs.installed = [];
   await syncApps();
   calls.length = 0;
@@ -115,7 +134,9 @@ test('nothing is called tested, and other systems are not ready', async () => {
   for (const app of catalog) assert.notEqual(rate(app).level, 'ok', app.id);
   assert.equal(rate(findApp('vlc')).label, 'Not tested yet');
   assert.match(rate(findApp('blender')).reason, /slow/);
-  assert.equal(rate(findApp('npp')).label, 'Not ready yet');
+  assert.equal(rate(findApp('npp')).label, 'Needs its installer');
+  assert.equal(rate(findApp('ps')).label, 'Not ready yet');
+  assert.equal(rate(findApp('val')).label, 'Not supported');
 });
 
 test('the stores are asked through the system', async () => {
@@ -136,4 +157,63 @@ test('the stores are asked through the system', async () => {
   assert.equal((await fetchThroughSystem('https://a.example/')).ok, false);
   answers['web.fetch'] = () => Promise.reject(new Error('There is no internet connection'));
   await assert.rejects(searchStore('linux', 'another'), /no internet/);
+});
+
+test('Windows programs are apps like all others', async () => {
+  answers['apps.list'] = [vlc];
+  answers['wine.list'] = [editor];
+  await syncApps();
+  assert.deepEqual(prefs.installed, ['vlc', 'win-npp']);
+  const app = findApp('win-npp');
+  assert.deepEqual([app.name, app.source, app.with], ['Notepad++ i', 'windows', ['Plugin b']]);
+  assert.equal(rate(app).label, 'Not tested yet');
+  assert.ok(isReal('win-npp'));
+  await openApp('win-npp');
+  assert.deepEqual(calls.at(-1), ['wine.launch', 'win-npp']);
+
+  answers['wine.launch'] = { running: true };
+  await assert.rejects(openApp('win-npp'), { running: true });
+  delete answers['wine.launch'];
+
+  answers['wine.remove'] = () => void (answers['wine.list'] = []);
+  await removeApp('win-npp');
+  assert.ok(calls.some(([name, id]) => name === 'wine.remove' && id === 'win-npp'));
+  assert.deepEqual(prefs.installed, ['vlc']);
+});
+
+test('windows of Wine belong to their program, and unknown ones have a name too', async () => {
+  answers['wine.list'] = [editor];
+  await syncApps();
+  assert.equal(idOfWindow({ app: 'notepad++.exe' }), 'win-npp');
+  assert.equal(idOfWindow({ app: 'Notepad++.exe' }), 'win-npp');
+  const other = idOfWindow({ app: 'npp.8.6.Installer.x64.exe' });
+  assert.equal(appName(other), 'Windows program');
+  assert.ok(isReal(other) && !prefs.installed.includes(other));
+  await assert.rejects(openApp(other), /cannot start/);
+  assert.equal(appName('org.example.Unknown'), 'App');
+  assert.match(iconFor('org.example.Unknown'), /^<svg/);
+});
+
+test('an installer is run by its path, and its programs appear when it is done', async () => {
+  const steps = [];
+  onInstallerStep(({ step }) => steps.push(step));
+  answers['wine.run'] = async () => {
+    listeners.wine({ step: 'prepare', id: 'win-npp' });
+    listeners.wine({ step: 'install', id: 'win-npp' });
+    answers['wine.list'] = [editor];
+    return { installer: true, programs: [editor] };
+  };
+  const { programs } = await runInstaller('Downloads/npp setup.exe');
+  assert.equal(programs.length, 1);
+  assert.deepEqual(steps, ['prepare', 'install']);
+  assert.ok(calls.some((asked) => asked.join() === 'wine.run,Downloads/npp setup.exe'));
+  assert.deepEqual(prefs.installed, ['win-npp']);
+
+  answers['wine.run'] = () => Promise.reject(new Error('Nothing was installed'));
+  await assert.rejects(runInstaller('Downloads/x.exe'), /Nothing/);
+
+  const seen = [];
+  answers['wine.setup'] = async () => listeners.progress({ id: 'org.winehq.Wine', percent: 30 });
+  await getWindowsSupport((percent) => seen.push(percent));
+  assert.deepEqual(seen, [30]);
 });

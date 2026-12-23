@@ -12,3 +12,7 @@ test('an unknown window still gets a name of its own', () => {
   assert.ok(one);
   assert.notEqual(one, idOfWindow({ app: 'org.example.Two' }));
 });
+
+test('a window of an unknown Windows program is known as one', () => {
+  assert.equal(idOfWindow({ app: 'Setup.exe' }), idOfWindow({ app: 'msiexec.exe' }));
+});

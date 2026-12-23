@@ -24,4 +24,7 @@ export const shellId = (id) => shellIds[id] ?? id;
 /** The name of a Linux app at Flathub, or null for every other app. */
 export const flathubId = (id) => /^linux-(.+)$/.exec(storeId(id))?.[1] ?? null;
 
+/** A Windows program on this computer. It came from an installer and not from a store. */
+export const isWindowsProgram = (id) => String(id).startsWith('win-');
+
 export const isWebApp = (id) => storeId(id).startsWith('web-');

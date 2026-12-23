@@ -20,6 +20,7 @@ import { settings } from './settings.js';
 import { store } from './store.js';
 import { terminal } from './terminal.js';
 import { weather } from './weather.js';
+import { initWindowsPrograms } from './windows-programs.js';
 
 /** Built-in apps. Each has `render()`, and may have `init()`, `submit(form)` and `menus()`. */
 const apps = {
@@ -57,6 +58,7 @@ const forms = {
 export function initApps() {
   setAppMenus((id) => apps[id]?.menus?.() ?? {});
   initInstaller();
+  initWindowsPrograms();
   initQuickLook();
   Object.values(apps).forEach((app) => app.init?.());
   document.addEventListener('submit', (event) => {

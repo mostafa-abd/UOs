@@ -39,7 +39,8 @@ export const frontApp = () => ((above || covered) && visible().at(-1)?.key) || n
 export const isMinimized = (key) =>
   list.some((win) => win.key === key) && list.every((win) => win.key !== key || win.minimized);
 
-const fail = (key) => (error) => notify(key, 'This did not work', error.message);
+const fail = (key) => (error) =>
+  error.running ? runAction('app:running', key) : notify(key, 'This did not work', error.message);
 const act = (win, what) => call('windows.act', win.id, what).catch(() => {});
 
 function show(key) {

@@ -1,6 +1,7 @@
 import { system } from '../core/system.js';
 import { computerMemory } from './computer.js';
 import { findLiveApp } from './live-apps.js';
+import { isWindowsProgram } from './store-ids.js';
 
 /**
  * Sample Store catalog. Ratings are placeholders until each app has been tested
@@ -353,7 +354,12 @@ export function findApp(id) {
 }
 
 /** Ways that work on Universal OS today. Elsewhere all of them are shown as they are planned. */
-export const canStart = (app) => !system || ['direct', 'web'].includes(wayOf(app));
+export const canStart = (app) =>
+  !system || isWindowsProgram(app.id) || ['direct', 'web'].includes(wayOf(app));
+
+/** Windows apps that the user can only bring with the installer of their maker. */
+export const needsInstaller = (app) =>
+  Boolean(system) && wayOf(app) === 'wine' && !app.unsupported && !isWindowsProgram(app.id);
 
 /** What to call a version of an app. The two systems of Apple need different devices. */
 export const versionName = (way) =>
@@ -369,8 +375,15 @@ export const versionName = (way) =>
 
 /** Nothing was tested on Universal OS yet, so nothing gets a better word than that. */
 function rateReal(app, memory) {
+  if (needsInstaller(app)) {
+    const reason = 'get it from the maker, then open it in Files';
+    return { level: 'limited', label: 'Needs its installer', reason };
+  }
   if (!canStart(app)) {
-    const reason = `${sources[app.source]} apps cannot start in this version`;
+    const reason =
+      wayOf(app) === 'windowsSpace'
+        ? 'it needs a real copy of Windows'
+        : `${sources[app.source]} apps cannot start in this version`;
     return { level: 'no', label: 'Not ready yet', reason };
   }
   const reason = memory < app.memory ? 'may be slow on this computer' : (app.limits ?? '');

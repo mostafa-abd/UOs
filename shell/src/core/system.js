@@ -11,7 +11,7 @@ export const system = host?.system ? host : null;
 export const call = (name, ...args) =>
   system ? system.call(name, ...args) : Promise.reject(new Error('Not on Universal OS'));
 
-/** Listens to 'status', 'windows', 'progress' or 'key'. */
+/** Listens to 'status', 'windows', 'wine', 'progress' or 'key'. */
 export const onSystem = (event, listener) => system?.on(event, listener);
 
 /**

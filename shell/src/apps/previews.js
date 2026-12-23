@@ -67,14 +67,14 @@ export const countItems = (place) => {
   return `${count} item${count === 1 ? '' : 's'}`;
 };
 
-const WINDOWS_LATER = 'Universal OS cannot start Windows programs yet.';
+const THROUGH_WINE = 'Runs through Wine, in a space of its own. Not every program works.';
 
 function detailOf(item) {
   if (item.kind === 'folder') return countItems(item.target);
   if (item.kind === 'app') return 'Universal OS';
   if (item.kind !== 'installer') return item.size;
   return item.path
-    ? `${item.size}<br>${WINDOWS_LATER}`
+    ? `${item.size}<br>${THROUGH_WINE}`
     : `${findApp(item.target).name} · ${item.size}`;
 }
 

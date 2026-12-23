@@ -126,7 +126,7 @@ impl Browser {
             // Frames have sessions of their own. They can report a click and nothing else.
             let ours = message["sessionId"].as_str().is_none_or(|session| session == *self.session.lock().unwrap());
             match message["method"].as_str() {
-                Some("Page.navigatedWithinDocument") if !ours => {
+                Some("Page.navigatedWithinDocument") => {
                     let link = params["url"].as_str().and_then(|url| url.strip_prefix(LINK)?.parse::<u32>().ok());
                     if let Some(link) = link {
                         self.event("link", &link.into());

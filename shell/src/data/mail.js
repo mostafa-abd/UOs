@@ -1,0 +1,234 @@
+/** What Mail works out by itself: names, times, answers and the links in a text. */
+
+/** Mailboxes that every account can have, in the order of the sidebar, with their symbols. */
+export const roles = {
+  inbox: 'inbox',
+  drafts: 'pen',
+  sent: 'send',
+  archive: 'archive',
+  junk: 'close',
+  trash: 'trash',
+};
+const roleNames = { junk: 'Junk', trash: 'Trash', archive: 'Archive', inbox: 'Inbox' };
+export const boxName = ({ role, title }) =>
+  roleNames[role] ?? (role ? role[0].toUpperCase() + role.slice(1) : title);
+
+/** The well-known mailboxes first, and then the others by their names. */
+export function sortBoxes(boxes) {
+  const order = Object.keys(roles);
+  const place = ({ role }) => (order.includes(role) ? order.indexOf(role) : order.length);
+  return [...boxes].sort((a, b) => place(a) - place(b) || a.title.localeCompare(b.title));
+}
+
+/**
+ * What people have to know about a provider before they add an account. Without `servers` Mail
+ * cannot work with it yet, and only the website is left.
+ */
+export const providers = {
+  google: {
+    name: 'Gmail',
+    servers: true,
+    text: 'Google does not take your usual password here. Turn on 2-Step Verification, create an app password, and enter that one.',
+    page: 'https://myaccount.google.com/apppasswords',
+  },
+  apple: {
+    name: 'iCloud',
+    servers: true,
+    text: 'Apple does not take your usual password here. Create an app-specific password in your Apple Account, and enter that one.',
+    page: 'https://account.apple.com/account/manage',
+  },
+  yahoo: {
+    name: 'Yahoo',
+    servers: true,
+    text: 'Yahoo does not take your usual password here. Create an app password in the security settings of your account, and enter that one.',
+    page: 'https://login.yahoo.com/account/security',
+  },
+  aol: {
+    name: 'AOL',
+    servers: true,
+    text: 'AOL does not take your usual password here. Create an app password in the security settings of your account, and enter that one.',
+    page: 'https://login.aol.com/account/security',
+  },
+  fastmail: {
+    name: 'Fastmail',
+    servers: true,
+    text: 'Fastmail does not take your usual password here. Create an app password in its settings, and enter that one.',
+    page: 'https://app.fastmail.com/settings/security',
+  },
+  microsoft: {
+    name: 'Outlook.com',
+    text: 'Microsoft lets only registered apps into its mail, and Universal OS is not registered yet. Until then, your mail opens on its website.',
+    page: 'https://outlook.live.com/mail/',
+  },
+  proton: {
+    name: 'Proton Mail',
+    text: 'Proton encrypts mail in a way that only its own apps can read. Your mail opens on its website.',
+    page: 'https://mail.proton.me/',
+  },
+  tuta: {
+    name: 'Tuta',
+    text: 'Tuta encrypts mail in a way that only its own apps can read. Your mail opens on its website.',
+    page: 'https://app.tuta.com/',
+  },
+  oauth: {
+    name: 'This provider',
+    text: 'This provider lets only registered apps into its mail, and Universal OS is not registered yet. Use its website until then.',
+  },
+};
+
+export const nameOf = (person) => person?.name || person?.address || 'Unknown Sender';
+
+export function initialsOf(name) {
+  const words = name.split(/[\s.@_-]+/).filter((word) => /^[\p{L}\p{N}]/u.test(word));
+  const first = (word) => [...word][0].toUpperCase();
+  return words.length > 1
+    ? first(words[0]) + first(words[1])
+    : words.length
+      ? first(words[0])
+      : '?';
+}
+
+/** The same person always gets the same color. */
+export const hueOf = (text) =>
+  [...text.toLowerCase()].reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)) % 360, 7);
+
+const clock = { hour: 'numeric', minute: '2-digit' };
+
+/** 9:30 AM, Yesterday, Dec 3 or 12/3/25. A letter without a date shows none. */
+export function shortTime(time, now = new Date()) {
+  if (time == null) return '';
+  const date = new Date(time);
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  // A clock that is wrong can send letters from the future.
+  if (date >= midnight && date - midnight < 86_400_000) return date.toLocaleTimeString('en', clock);
+  if (date >= yesterday && date < midnight) return 'Yesterday';
+  if (date.getFullYear() === now.getFullYear())
+    return date.toLocaleDateString('en', { month: 'short', day: 'numeric' });
+  return date.toLocaleDateString('en', { year: '2-digit', month: 'numeric', day: 'numeric' });
+}
+
+export const longTime = (time) =>
+  time == null
+    ? 'No date'
+    : new Date(time).toLocaleString('en', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        ...clock,
+      });
+
+/* ---------- Writing ---------- */
+
+/** One address as it stands in a field of a new letter. */
+export const written = ({ name, address }) =>
+  !name
+    ? address
+    : /^[\p{L}\p{N} '_-]+$/u.test(name)
+      ? `${name} <${address}>`
+      : `"${name.replace(/["\\]/g, '')}" <${address}>`;
+
+const listOf = (people) =>
+  people
+    .filter(({ address }) => address)
+    .map(written)
+    .join(', ');
+
+const withMark = (mark, subject) =>
+  new RegExp(`^${mark}:`, 'i').test(subject) ? subject : `${mark}: ${subject}`;
+
+const quoted = (text) =>
+  text
+    .split('\n')
+    .map((line) => (line.startsWith('>') ? `>${line}` : `> ${line}`))
+    .join('\n');
+
+const empty = { to: '', cc: '', bcc: '', subject: '', text: '', files: [], references: [] };
+
+export const newDraft = (more = {}) => ({ ...empty, ...more });
+
+/** An answer to one person, or with `all` to everybody but the user. */
+export function answerTo(letter, own, all = false) {
+  const same = (address) => address.toLowerCase() === own.toLowerCase();
+  // Who answers an own letter writes to the same people once more.
+  const mine = same(letter.from.address ?? '');
+  const back = letter.replyTo?.length ? letter.replyTo : [letter.from];
+  const to = mine ? letter.to : back;
+  const seen = new Set([own.toLowerCase(), ...to.map(({ address }) => address.toLowerCase())]);
+  const others = [...(mine ? [] : letter.to), ...letter.cc].filter(({ address }) => {
+    const key = address.toLowerCase();
+    return key && !seen.has(key) && seen.add(key);
+  });
+  return newDraft({
+    to: listOf(to),
+    cc: all ? listOf(others) : '',
+    subject: withMark('Re', letter.subject),
+    text: `\n\nOn ${longTime(letter.time)}, ${nameOf(letter.from)} wrote:\n${quoted(letter.text)}`,
+    answers: letter.id,
+    references: [...(letter.references ?? []), letter.id].filter(Boolean),
+  });
+}
+
+/** The files of the letter go along. `place` says where the letter is: { box, uid }. */
+export const forwardOf = (letter, place) =>
+  newDraft({
+    subject: withMark('Fwd', letter.subject),
+    text: `\n\nBegin forwarded message:\n\nFrom: ${written(letter.from)}\nSubject: ${letter.subject}\nDate: ${longTime(letter.time)}\nTo: ${listOf(letter.to)}\n\n${letter.text}`,
+    files: letter.files.map(({ part, name, size }) => ({ ...place, part, name, size })),
+  });
+
+/** Goes on with a letter from Drafts, which is replaced by the next one. */
+export const openedDraft = (letter, place) =>
+  newDraft({
+    to: listOf(letter.to),
+    cc: listOf(letter.cc),
+    bcc: listOf(letter.bcc ?? []),
+    subject: letter.subject,
+    text: letter.text,
+    answers: letter.references?.at(-1),
+    references: letter.references ?? [],
+    files: letter.files.map(({ part, name, size }) => ({ ...place, part, name, size })),
+    draft: place,
+  });
+
+const contents = ({ to, cc, bcc, subject, text, files }) =>
+  JSON.stringify([to, cc, bcc, subject, text, files]);
+export const isChanged = (draft, saved) => contents(draft) !== contents(saved);
+
+/** A link of the kind mailto:sam@example.com?subject=Hello */
+export function draftFromLink(link) {
+  const url = new URL(link);
+  const get = (name) => url.searchParams.get(name) ?? '';
+  const people = [decodeURIComponent(url.pathname), get('to')].filter(Boolean).join(', ');
+  return newDraft({ to: people, cc: get('cc'), subject: get('subject'), text: get('body') });
+}
+
+/* ---------- Links ---------- */
+
+/** The address behind a link as the browser understands it, or null when Mail does not open it. */
+export function goodLink(text) {
+  try {
+    const url = new URL(text);
+    return ['http:', 'https:', 'mailto:'].includes(url.protocol) ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Cuts a text into pieces, of which some have a `link`. */
+export function splitLinks(text) {
+  const pieces = [];
+  let end = 0;
+  for (const match of text.matchAll(/\b(?:https?:\/\/|mailto:)[^\s<>"]+/gi)) {
+    // The full stop after a link belongs to the sentence, and so does a bracket around it.
+    let found = match[0].replace(/[.,;:!?'*]+$/, '');
+    if (found.endsWith(')') && !found.includes('(')) found = found.slice(0, -1);
+    const link = goodLink(found);
+    if (!link) continue;
+    if (match.index > end) pieces.push({ text: text.slice(end, match.index) });
+    pieces.push({ text: found, link });
+    end = match.index + found.length;
+  }
+  if (end < text.length) pieces.push({ text: text.slice(end) });
+  return pieces;
+}

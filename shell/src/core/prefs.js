@@ -55,6 +55,8 @@ export const defaults = {
   /** Devices and spaces that are set up, by the names in `ways`. */
   connected: [],
   filesView: 'icons',
+  /** Whether Mail shows a message as its sender made it, and not only its text. */
+  mailFormatted: false,
   events: [],
   reminders: samples([
     { text: 'Choose a wallpaper', done: true },

@@ -1,0 +1,330 @@
+/* Mail: search, notes above a letter, files, writing and the dialogs. The lists are in apps.css. */
+.mail-warning {
+  color: var(--warn);
+}
+.mail-row :is(b, em) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mail-row em {
+  grid-column: 1;
+}
+.mail-row em:not(:has(+ u)) {
+  grid-column: 1 / -1;
+}
+.mail-row small {
+  overflow-wrap: anywhere;
+}
+.mail-row u {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  color: var(--text-soft);
+}
+.mail-row u .symbol {
+  width: 12px;
+}
+.column-list .mail-more {
+  justify-content: center;
+  color: var(--accent-text);
+}
+
+/* A letter */
+.letter header b {
+  overflow-wrap: anywhere;
+}
+.letter header small {
+  overflow: hidden;
+  color: var(--text-soft);
+  font-weight: 400;
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+.letter header > div > small {
+  white-space: nowrap;
+}
+.letter header div:not(.avatar) {
+  min-width: 0;
+}
+.letter > p {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.letter .link,
+.mail-dialog .link {
+  display: inline;
+  height: auto;
+  background: none;
+  color: var(--accent-text);
+  text-align: start;
+  text-decoration: underline;
+  user-select: text;
+}
+.mail .body:has(.letter.formatted) {
+  display: flex;
+  overflow: hidden;
+}
+.letter.formatted {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding-bottom: 0;
+}
+.letter.formatted header {
+  margin-bottom: 12px;
+}
+.letter-frame {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -24px;
+  background: #fff;
+}
+.letter-frame iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.mail-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 8px 8px 8px 14px;
+  border-radius: 14px;
+  background: var(--surface-group);
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.mail-note p {
+  flex: 1;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.mail-note.problem {
+  color: var(--bad);
+}
+.mail :is(.body, .column-list) > .mail-note {
+  margin: 10px;
+}
+.mail-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.mail-file {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 11px;
+  background: var(--control);
+}
+.mail-file > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mail-file small {
+  flex: none;
+  color: var(--text-soft);
+}
+.mail-file .symbol {
+  flex: none;
+  width: 15px;
+}
+.mail-file button .symbol {
+  width: 11px;
+}
+.mail-welcome {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 10px;
+  min-height: 100%;
+  padding: 24px;
+  text-align: center;
+}
+.mail-welcome .symbol {
+  width: 56px;
+  height: 56px;
+  color: var(--accent-text);
+}
+.mail-welcome p {
+  max-width: 340px;
+  color: var(--text-soft);
+}
+
+/* Writing */
+.compose {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 0 24px 14px;
+}
+.compose[inert] {
+  opacity: 0.55;
+}
+.compose label {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  border-bottom: 1px solid var(--line);
+}
+.compose label > span {
+  color: var(--text-soft);
+}
+.compose label :is(input, select) {
+  flex: 1;
+  min-width: 0;
+}
+.compose .mail-files {
+  margin: 12px 0 0;
+}
+.compose textarea {
+  flex: 1;
+  min-height: 200px;
+  margin-top: 14px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: 14px/1.55 var(--font);
+  resize: none;
+}
+
+/* Dialogs */
+.mail-dialog {
+  width: min(380px, calc(100vw - 32px));
+  max-height: calc(100vh - 80px);
+  overflow: auto;
+}
+.mail-dialog p {
+  margin-bottom: 12px;
+}
+.mail-dialog .problem {
+  margin: 0 0 12px;
+  color: var(--bad);
+  overflow-wrap: anywhere;
+}
+.mail-dialog .problem:empty {
+  display: none;
+}
+.mail-dialog .link {
+  margin: -6px 0 14px;
+}
+.mail-dialog label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  color: var(--text-soft);
+}
+.mail-dialog label :is(input, select) {
+  width: 210px;
+  height: 30px;
+  margin-left: auto;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--control-strong);
+  color: var(--text);
+}
+.mail-dialog input:focus {
+  outline: 3px solid color-mix(in srgb, var(--accent), transparent 50%);
+}
+.mail-dialog details {
+  margin: 4px 0 12px;
+}
+.mail-dialog summary {
+  margin-bottom: 8px;
+  color: var(--text-soft);
+}
+.mail-dialog h3 {
+  margin: 10px 0 8px;
+  font: 600 12px/1.3 var(--font);
+}
+.mail-link {
+  width: min(400px, calc(100vw - 32px));
+}
+.mail-link p :is(b, span) {
+  display: block;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.mail-link p span {
+  max-height: 120px;
+  overflow: auto;
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.file-picker {
+  width: min(420px, calc(100vw - 32px));
+}
+.file-picker header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.file-picker header button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+}
+.file-picker section :is(.symbol, .icon) {
+  flex: none;
+  width: 20px;
+  margin: 0;
+}
+.file-picker section {
+  height: 260px;
+  margin: 12px 0;
+  overflow: auto;
+}
+.file-picker section button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: none;
+  font-weight: 400;
+  text-align: start;
+}
+.file-picker section button:hover {
+  background: var(--control);
+}
+.file-picker section span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-picker small {
+  color: var(--text-soft);
+}
+
+/* The number of new messages, on the large icon of the dock */
+#dock .badge {
+  position: absolute;
+  top: -4%;
+  right: -4%;
+  min-width: 34%;
+  padding: 0 7%;
+  border-radius: 99px;
+  background: #ff3b30;
+  color: #fff;
+  font: 600 calc(var(--dock-icon) * 0.42) / calc(var(--dock-icon) * 0.6) var(--font);
+  text-align: center;
+}

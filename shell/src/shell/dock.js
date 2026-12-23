@@ -32,8 +32,18 @@ let iconSize = 52;
 
 /* ---------- Drawing ---------- */
 
+/** Numbers on the icons, such as that of the unread messages. */
+const badges = new Map();
+export function setBadge(id, count) {
+  if ((badges.get(id) ?? 0) === count) return;
+  badges.set(id, count);
+  renderDock();
+}
+const badge = (id) =>
+  badges.get(id) ? `<em class="badge">${badges.get(id) > 999 ? '999+' : badges.get(id)}</em>` : '';
+
 const appButton = (id) =>
-  `<button ${on('dock:open', id)} data-key="${id}" class="${windows.has(id) || openApps().includes(id) ? 'running' : ''}" aria-label="${appName(id)}"><span class="art">${iconFor(id)}</span></button>`;
+  `<button ${on('dock:open', id)} data-key="${id}" class="${windows.has(id) || openApps().includes(id) ? 'running' : ''}" aria-label="${appName(id)}${badges.get(id) ? `, ${badges.get(id)} new` : ''}"><span class="art">${iconFor(id)}${badge(id)}</span></button>`;
 
 /** A minimized window waits on the right side as a small picture of itself. */
 const windowButton = ([id, win]) =>

@@ -32,6 +32,12 @@ export UNIVERSAL_OS_GRAPHICS="$graphics"
 export XCURSOR_THEME=Adwaita
 export XDG_CURRENT_DESKTOP=labwc:wlroots
 
+# The keyboards that were chosen while installing. The shell changes them later.
+if [ -f /etc/universal-os/installed.json ]; then
+  . /etc/default/keyboard
+  export XKB_DEFAULT_LAYOUT="$XKBLAYOUT" XKB_DEFAULT_OPTIONS="$XKBOPTIONS"
+fi
+
 # The bridge writes the space that the menu bar and the dock take into this copy.
 folder="$XDG_RUNTIME_DIR/universal-os"
 mkdir -p "$folder"

@@ -1,0 +1,15 @@
+[Unit]
+Description=Universal OS keeper
+ConditionPathExists=/etc/universal-os/installed.json
+
+[Service]
+ExecStart=/usr/libexec/universal-os/keeper
+RuntimeDirectory=universal-os-keeper
+RuntimeDirectoryMode=0700
+# Older versions of the system are only visible to this service.
+PrivateMounts=yes
+# It reads passwords. No network, and no picture of its memory on a disk.
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+LimitCORE=0
+UMask=0022

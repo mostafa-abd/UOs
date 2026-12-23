@@ -18,3 +18,7 @@ max-visible=4
 icons=1
 max-icon-size=38
 format=<b>%s</b>\n%b
+
+# While the screen is locked, messages wait.
+[mode=locked]
+invisible=1

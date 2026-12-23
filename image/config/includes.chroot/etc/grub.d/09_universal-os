@@ -1,0 +1,55 @@
+#!/bin/sh
+# The first entries of the start menu of an installed system. 10_linux adds its own after them.
+set -e
+
+[ -f /etc/universal-os/installed.json ] || exit 0
+. "$pkgdatadir/grub-mkconfig_lib"
+
+boot="$(make_system_path_relative_to_its_root /boot | sed 's|/$||')"
+
+# $1 name, $2 id, $3 version of the kernel, $4 subvolume, $5 options
+entry() {
+  echo "menuentry '$(echo "$1" | grub_quote)' --class universal-os --id '$2' {"
+  echo '  load_video'
+  echo '  set gfxpayload=keep'
+  prepare_grub_to_access_device "$GRUB_DEVICE_BOOT" | sed 's/^/  /'
+  echo "  linux $boot/vmlinuz-$3 root=UUID=$GRUB_DEVICE_UUID ro rootflags=subvol=$4 $5"
+  echo "  initrd $boot/initrd.img-$3"
+  echo '}'
+}
+
+# After going back to an older version, /boot can hold a kernel that this version does not know.
+newest="$(
+  for file in /boot/vmlinuz-*; do
+    kernel="${file#/boot/vmlinuz-}"
+    if [ -d "/usr/lib/modules/$kernel" ] && [ -f "/boot/initrd.img-$kernel" ]; then
+      echo "$kernel"
+    fi
+  done | sort -V | tail -n 1
+)"
+
+if [ -n "$newest" ]; then
+  entry 'Universal OS' universal-os "$newest" @ "$GRUB_CMDLINE_LINUX_DEFAULT"
+  entry 'Universal OS (safe graphics)' universal-os-safe "$newest" @ universal-os.safe
+fi
+
+# The versions from before each update. The keeper writes this list: a name and a kernel per line.
+if [ -f /boot/universal-os/versions ]; then
+  while read -r name kernel; do
+    case "$name$kernel" in
+      '' | *[!A-Za-z0-9.+_~-]*) continue ;;
+    esac
+    if [ -f "/boot/vmlinuz-$kernel" ] && [ -f "/boot/initrd.img-$kernel" ]; then
+      entry "Universal OS before the update of $name" "universal-os-$name" "$kernel" \
+        "@snapshots/$name" "$GRUB_CMDLINE_LINUX_DEFAULT"
+    fi
+  done < /boot/universal-os/versions
+fi
+
+if [ -f /boot/efi/EFI/Microsoft/Boot/bootmgfw.efi ]; then
+  echo "menuentry 'Windows' --class windows --id windows {"
+  echo '  insmod chain'
+  prepare_grub_to_access_device "$(${grub_probe:-grub-probe} --target=device /boot/efi)" | sed 's/^/  /'
+  echo '  chainloader /EFI/Microsoft/Boot/bootmgfw.efi'
+  echo '}'
+fi

@@ -1,0 +1,16 @@
+# Started by its socket. Changes nothing until the user has confirmed a disk.
+[Unit]
+Description=Universal OS installer
+ConditionKernelCommandLine=boot=live
+
+[Service]
+ExecStart=/usr/libexec/universal-os/installer
+RuntimeDirectory=universal-os-installer
+RuntimeDirectoryMode=0700
+# The mounts of the new system are seen by nobody else, and end with this service.
+PrivateMounts=yes
+# It reads the password of the user. No network, and no picture of its memory on a disk.
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+LimitCORE=0
+UMask=0022

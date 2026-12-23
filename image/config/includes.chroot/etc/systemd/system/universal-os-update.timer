@@ -1,0 +1,12 @@
+[Unit]
+Description=Look for updates of Universal OS
+ConditionPathExists=/etc/universal-os/installed.json
+
+[Timer]
+# Not while the desktop starts.
+OnBootSec=10min
+OnUnitInactiveSec=6h
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

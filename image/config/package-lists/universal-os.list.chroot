@@ -74,3 +74,22 @@ firmware-brcm80211
 firmware-mediatek
 firmware-misc-nonfree
 firmware-sof-signed
+
+# Installing on a disk, and starting from it: encryption, file systems, the start menu
+cryptsetup
+cryptsetup-initramfs
+btrfs-progs
+dosfstools
+e2fsprogs
+fdisk
+squashfs-tools
+grub2-common
+grub-pc-bin
+grub-efi-amd64-bin
+# Secure Boot starts only programs that are signed
+grub-efi-amd64-signed
+shim-signed
+efibootmgr
+# The keyboard of the question for the password at the start
+console-setup
+keyboard-configuration

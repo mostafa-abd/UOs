@@ -9,7 +9,14 @@ systemctl enable \
   systemd-resolved.service \
   systemd-timesyncd.service \
   universal-os.service \
+  universal-os-installer.socket \
+  universal-os-keeper.socket \
   universal-os-measure.timer
+
+# Only an installed system asks for a password on a text screen. The installer turns these on.
+systemctl disable \
+  keyboard-setup.service \
+  console-setup.service
 
 # The desktop does not wait for the network, and uses the first console itself.
 systemctl mask \
@@ -18,7 +25,8 @@ systemctl mask \
   systemd-networkd.socket \
   getty@tty1.service
 
-# Upkeep of an installed system. A live system forgets it all at shutdown.
+# Upkeep of an installed system. A live system forgets it all at shutdown. Updates come from
+# the keeper, which can also take them back.
 systemctl mask \
   apt-daily.timer \
   apt-daily-upgrade.timer \

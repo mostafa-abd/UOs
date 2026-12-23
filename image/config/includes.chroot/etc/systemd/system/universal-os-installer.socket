@@ -1,0 +1,14 @@
+# The door between the installer that the user sees and the part that may change disks. Only in
+# the live system, and only for its user.
+[Unit]
+Description=Universal OS installer
+ConditionKernelCommandLine=boot=live
+
+[Socket]
+ListenStream=/run/universal-os-installer.sock
+SocketUser=live
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

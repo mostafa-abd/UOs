@@ -1,0 +1,18 @@
+# Keeps the version of now, then installs what Debian has fixed. See docs/architecture.md.
+[Unit]
+Description=Universal OS updates
+ConditionPathExists=/etc/universal-os/installed.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/universal-os/keeper --update
+RuntimeDirectory=universal-os-update
+RuntimeDirectoryMode=0700
+PrivateMounts=yes
+# Whoever uses the computer comes first.
+Nice=10
+CPUWeight=20
+IOSchedulingClass=idle
+# Only the keeper hears about a shutdown. It stops a download, and finishes an installation.
+KillMode=mixed
+TimeoutStopSec=30min

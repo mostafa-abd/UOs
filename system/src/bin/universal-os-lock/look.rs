@@ -110,11 +110,11 @@ pub fn draw_form(canvas: &mut Canvas, fonts: &mut Fonts, scale: f32, form: &Form
     canvas.fill(&bright, |_| white(1.0));
     canvas.fill(&soft, |_| white(0.75));
 
-    // hsl(210 42% 62%) to hsl(210 42% 42%), as in the shell.
+    // hsl(140 42% 62%) to hsl(140 42% 42%), as in System Settings.
     let circle = [154.0, ABOVE_FORM, 52.0, 52.0].map(|side| side * scale);
     canvas.round(circle, 26.0 * scale, None, |part| {
         let mix = |top: f32, bottom: f32| top + (bottom - top) * part;
-        [mix(0.460, 0.244), mix(0.620, 0.420), mix(0.780, 0.596), 1.0]
+        [mix(0.460, 0.244), mix(0.780, 0.596), mix(0.567, 0.361), 1.0]
     });
     let mut letters = empty();
     let mut writer = Writer { fonts, scale, width: canvas.width as f32 };

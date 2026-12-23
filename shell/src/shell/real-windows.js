@@ -19,6 +19,8 @@ let list = [];
 let above = false;
 /** True while the shell is in front only for a menu or a search. */
 let covered = false;
+/** True as soon as the picture is there and the apps may no longer be seen themselves. */
+let settled = false;
 /** Apps that were asked to start and have no window yet. */
 const starting = new Set();
 const listeners = [];
@@ -99,9 +101,18 @@ function toBack() {
   leaveShell();
 }
 
+/** Until the page is drawn with what changed, or a moment if an app hides all of it. */
+const drawn = () =>
+  Promise.race([
+    new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    new Promise((done) => setTimeout(done, 150)),
+  ]);
+
+const raiseShell = () => call('windows.front').catch(() => {});
+
 async function cover() {
   covered = true;
-  above = false;
+  above = settled = false;
   const isFresh = prepared && performance.now() - prepared.time < 1200;
   if (!isFresh) prepared = { path: call('screen.picture').catch(() => null) };
   const path = await prepared.path;
@@ -115,8 +126,11 @@ async function cover() {
     const { y, height } = desktopArea();
     image.style.clipPath = `inset(${y}px 0 ${innerHeight - y - height}px)`;
     image.hidden = document.body.classList.contains('overview');
+    await drawn();
+    if (!covered) return;
   }
-  call('windows.front').catch(() => {});
+  await raiseShell();
+  settled = true;
 }
 
 const PANELS =
@@ -136,16 +150,22 @@ function follow() {
 
 function onList(next) {
   const had = list.length;
+  const known = new Set(list.map((win) => win.id));
   list = next.map((win) => ({ ...win, key: idOfWindow(win) }));
-  if (list.some((win) => win.active && !win.minimized)) {
-    // A window that opens or is chosen comes to the front by itself.
-    above = true;
-    // An app that is ready while the screen is locked waits behind it.
-    if (document.body.classList.contains('locked')) {
+  const active = visible().find((win) => win.active);
+  if (active) {
+    const isNew = !known.has(active.id);
+    // An app that is ready while the screen is locked, or while a question or a menu is open,
+    // waits behind it.
+    if (document.body.classList.contains('locked') || (needsShell() && (covered || isNew))) {
+      if (!covered || settled || isNew) raiseShell();
       above = false;
       covered = true;
-      call('windows.front').catch(() => {});
-    } else if (!needsShell()) {
+    } else if (needsShell()) {
+      above = true;
+    } else {
+      // A window that opens or is chosen comes to the front by itself.
+      above = true;
       covered = false;
       setTimeout(() => covered || hidePicture(), 120);
     }

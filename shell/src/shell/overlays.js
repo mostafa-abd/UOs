@@ -53,6 +53,11 @@ export function openLayer(html, { dim = false } = {}) {
   layer.innerHTML = html;
   layer.classList.toggle('dim', dim);
   layer.hidden = false;
+  // The keyboard works in what opened, not in what lies behind it.
+  const dialog = layer.querySelector('.dialog');
+  if (!dialog) return;
+  dialog.tabIndex = -1;
+  dialog.focus({ preventScroll: true });
 }
 
 /** The layer stops being open at once. What it showed fades out behind the next action. */

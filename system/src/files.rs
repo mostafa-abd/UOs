@@ -30,6 +30,19 @@ fn why(error: std::io::Error) -> String {
     }
 }
 
+/// The passwords of Mail are here, and the page never needs them.
+const PRIVATE: &str = ".config/universal-os/mail";
+
+/// Refuses the private folder, what is in it, and the folders around it: whoever could move or
+/// copy one of those would take it along. The files next to it can still be used.
+fn refuse_private(home: &Path, full: &Path) -> Answer<()> {
+    let private = home.join(PRIVATE);
+    if full.starts_with(&private) || (full != home && private.starts_with(full)) {
+        return Err("This place cannot be opened".into());
+    }
+    Ok(())
+}
+
 /// Turns "Documents/plan.txt" into a full path. Links that lead out of the home folder are refused.
 fn inside(path: &str) -> Answer<PathBuf> {
     let relative = Path::new(path);
@@ -45,6 +58,9 @@ fn inside(path: &str) -> Answer<PathBuf> {
     if !folder.starts_with(&home) {
         return Err("This place is outside your files".into());
     }
+    // The folder can have been a link, so its real place counts.
+    let full = full.file_name().filter(|_| full != home).map_or(full.clone(), |name| folder.join(name));
+    refuse_private(&home, &full)?;
     Ok(full)
 }
 
@@ -52,10 +68,7 @@ fn inside(path: &str) -> Answer<PathBuf> {
 fn existing(path: &str) -> Answer<PathBuf> {
     let full = inside(path)?.canonicalize().map_err(why)?;
     let home = home().canonicalize().map_err(why)?;
-    // The passwords of Mail are there, and the page never needs them.
-    if full.starts_with(home.join(".config/universal-os/mail")) {
-        return Err("This place cannot be opened".into());
-    }
+    refuse_private(&home, &full)?;
     if full.starts_with(home) { Ok(full) } else { Err("This place is outside your files".into()) }
 }
 
@@ -422,6 +435,27 @@ mod tests {
             assert!(throw_away(path).is_err() || path == "way-out", "{path} was moved");
         }
         assert!(Path::new("/etc/passwd").exists());
+
+        let private = home.join(PRIVATE);
+        fs::create_dir_all(&private).unwrap();
+        fs::write(private.join("accounts.json"), "secret").unwrap();
+        std::os::unix::fs::symlink(&private, home.join("Documents/short-cut")).unwrap();
+        std::os::unix::fs::symlink(home.join(".config"), home.join("settings")).unwrap();
+        for path in [
+            PRIVATE, ".config/universal-os/mail/accounts.json", ".config/universal-os", ".config",
+            "Documents/short-cut/accounts.json", "settings/universal-os", "settings/universal-os/mail",
+        ] {
+            assert!(read_text(path).is_err() && list(path).is_err(), "{path} was opened");
+            assert!(rename(path, "x").is_err(), "{path} was renamed");
+            assert!(move_into(path, "Documents").is_err(), "{path} was moved");
+            assert!(copy(path, "Documents").is_err() && duplicate(path).is_err(), "{path} was copied");
+            assert!(throw_away(path).is_err(), "{path} was thrown away");
+            assert!(make_folder(path, "x").is_err() && full_path(path).is_err(), "{path} was used");
+        }
+        assert_eq!(fs::read_to_string(private.join("accounts.json")).unwrap(), "secret");
+        for link in ["Documents/short-cut", "settings"] {
+            fs::remove_file(home.join(link)).unwrap();
+        }
 
         fs::write(home.join("Documents/ملف 1%.txt"), "hello").unwrap();
         assert_eq!(rename("Documents/ملف 1%.txt", "b.txt").unwrap(), "b.txt");

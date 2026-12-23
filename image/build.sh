@@ -11,6 +11,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(dirname "$here")"
 page="$repo/dist/universal-os.html"
 work="${WORK:-/var/tmp/universal-os-build}"
+target=x86_64-unknown-linux-gnu
 out="$here/out"
 iso=universal-os-amd64.hybrid.iso
 includes=config/includes.chroot
@@ -44,6 +45,7 @@ check_system() {
 
 check_tools() {
   has debootstrap || need 'debootstrap. Install it with: sudo apt install debootstrap'
+  has cargo && has cc || need 'cargo and gcc. Install them with: sudo apt install cargo gcc libc6-dev'
   has rsync || need 'rsync. Install it with: sudo apt install rsync'
   has gpgv || has sqv || has sopv || need 'gpgv. Install it with: sudo apt install gpgv'
   if ! compgen -G '/usr/share/keyrings/debian-archive-keyring.*' > /dev/null; then
@@ -138,10 +140,14 @@ rm -rf auto config .build "$iso"
 # Files from a Windows disk can all look executable, so the rights are set again here.
 cp -r "$here/auto" "$here/config" .
 install -D -m 644 "$page" "$includes/usr/share/universal-os/index.html"
+# Linked without shared libraries, so it does not need those of the system it was built on.
+CARGO_TARGET_DIR="$work/cargo" RUSTFLAGS='-C target-feature=+crt-static' \
+  cargo build --release --locked --target "$target" --manifest-path "$repo/system/Cargo.toml"
 install -D -m 755 "$here/measure.sh" "$includes/usr/bin/universal-os-measure"
 find auto config -type d -exec chmod 755 {} +
 find auto config -type f -exec chmod 644 {} +
 grep -rlIZ '^#!' auto config | xargs -0 chmod 755
+install -D -m 755 "$work/cargo/$target/release/universal-os-bridge" "$includes/usr/libexec/universal-os/bridge"
 
 lb config
 lb build 2>&1 | tee build.log

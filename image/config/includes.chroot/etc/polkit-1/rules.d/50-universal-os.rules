@@ -1,0 +1,10 @@
+// The person at the computer may set its clock to another place. All else keeps the defaults.
+polkit.addRule(function (action, subject) {
+  if (
+    action.id === 'org.freedesktop.timedate1.set-timezone' &&
+    subject.local &&
+    subject.active &&
+    subject.isInGroup('netdev')
+  )
+    return polkit.Result.YES;
+});

@@ -1,25 +1,67 @@
 <?xml version="1.0"?>
+<!-- The bridge copies this file and fills in the margin, the theme and nothing else. -->
 <labwc_config>
   <core>
+    <decoration>server</decoration>
+    <gap>0</gap>
     <xwaylandPersistence>no</xwaylandPersistence>
   </core>
-  <!-- Without a key and a mouse button here, labwc adds its own shortcuts, such as Alt Tab,
-       and takes them from the shell. -->
+  <theme>
+    <name>Universal-OS</name>
+    <titlebar>
+      <layout>close,iconify,max:</layout>
+    </titlebar>
+    <cornerRadius>11</cornerRadius>
+    <dropShadows>yes</dropShadows>
+    <font place="ActiveWindow"><name>Noto Sans</name><size>10</size><weight>Bold</weight></font>
+    <font place="InactiveWindow"><name>Noto Sans</name><size>10</size><weight>Bold</weight></font>
+  </theme>
+  <!-- The menu bar and the dock stay free. New and full windows are placed between them. -->
+  <margin top="28" bottom="76" left="0" right="0" />
+  <placement>
+    <policy>Cascade</policy>
+  </placement>
+  <!-- These keys work in every app. The shell decides what they do. Only with a key here does
+       labwc leave out its own, such as Alt Tab. -->
   <keyboard>
     <!-- Starts the desktop again if it hangs. -->
-    <keybind key="C-A-BackSpace">
-      <action name="Exit" />
-    </keybind>
+    <keybind key="C-A-BackSpace"><action name="Exit" /></keybind>
+    <keybind key="W-space"><action name="Execute" command="/usr/libexec/universal-os/bridge --key search" /></keybind>
+    <keybind key="A-Tab"><action name="Execute" command="/usr/libexec/universal-os/bridge --key next-app" /></keybind>
+    <keybind key="W-Tab"><action name="Execute" command="/usr/libexec/universal-os/bridge --key next-app" /></keybind>
+    <keybind key="A-S-Tab"><action name="Execute" command="/usr/libexec/universal-os/bridge --key last-app" /></keybind>
+    <keybind key="W-S-Tab"><action name="Execute" command="/usr/libexec/universal-os/bridge --key last-app" /></keybind>
+    <keybind key="W-q"><action name="Execute" command="/usr/libexec/universal-os/bridge --key close" /></keybind>
+    <keybind key="A-F4"><action name="Execute" command="/usr/libexec/universal-os/bridge --key close" /></keybind>
+    <keybind key="W-m"><action name="Execute" command="/usr/libexec/universal-os/bridge --key minimize" /></keybind>
+    <keybind key="W-h"><action name="Execute" command="/usr/libexec/universal-os/bridge --key minimize" /></keybind>
+    <keybind key="Print"><action name="Execute" command="/usr/libexec/universal-os/bridge --key picture" /></keybind>
+    <keybind key="W-S-3"><action name="Execute" command="/usr/libexec/universal-os/bridge --key picture" /></keybind>
+    <keybind key="C-W-q"><action name="Execute" command="/usr/libexec/universal-os/bridge --key lock" /></keybind>
+    <keybind key="XF86AudioRaiseVolume"><action name="Execute" command="/usr/libexec/universal-os/bridge --key louder" /></keybind>
+    <keybind key="XF86AudioLowerVolume"><action name="Execute" command="/usr/libexec/universal-os/bridge --key quieter" /></keybind>
+    <keybind key="XF86AudioMute"><action name="Execute" command="/usr/libexec/universal-os/bridge --key mute" /></keybind>
+    <keybind key="XF86MonBrightnessUp"><action name="Execute" command="/usr/libexec/universal-os/bridge --key brighter" /></keybind>
+    <keybind key="XF86MonBrightnessDown"><action name="Execute" command="/usr/libexec/universal-os/bridge --key darker" /></keybind>
   </keyboard>
   <mouse>
+    <default />
     <context name="Root">
-      <mousebind button="Right" action="Press">
-        <action name="None" />
+      <mousebind button="Right" action="Press"><action name="None" /></mousebind>
+    </context>
+    <!-- A click on the desktop, the menu bar or the dock must not cover the open apps. -->
+    <context name="Client">
+      <mousebind button="Left" action="Press">
+        <action name="Focus" />
+        <action name="If">
+          <query identifier="*title_universal_os_*" />
+          <else><action name="Raise" /></else>
+        </action>
       </mousebind>
     </context>
   </mouse>
   <windowRules>
-    <windowRule identifier="*" serverDecoration="no">
+    <windowRule identifier="*" matchOnce="yes">
       <action name="Execute" command="/usr/libexec/universal-os/mark window" />
     </windowRule>
   </windowRules>

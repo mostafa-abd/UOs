@@ -1,6 +1,7 @@
 #!/bin/sh
 # Shows the shell, one local page, full screen. This takes the place of the native shell for now.
-# The page may open nothing else: see /etc/chromium/policies/managed/universal-os.json.
+# The bridge (system/ in the repository) starts the browser and connects the page with the
+# computer. It ends when the page tries to open anything else.
 set -eu
 
 /usr/libexec/universal-os/mark compositor || true
@@ -9,16 +10,19 @@ if [ "$UNIVERSAL_OS_GRAPHICS" = software ]; then
   set -- --disable-gpu
 fi
 
-# --app: a window without an address bar, whose hidden parts need a process of their own.
+# The shell has a profile of its own, so the Browser of the user shares nothing with it.
 # NetworkServiceInProcess2: the page uses no network, so the network needs no process of its own.
 #   That process stopped once during a slow start, and the page stayed white.
-# Together the two save about 50 MB of memory.
 # --disable-hang-monitor: no question about closing the page when the computer is slow.
-exec /usr/lib/chromium/chromium \
+# systemd-cat: the compositor drops what its programs say, and the journal keeps it.
+exec systemd-cat --identifier=universal-os-shell /usr/libexec/universal-os/bridge \
+  "file:///usr/share/universal-os/index.html?graphics=$UNIVERSAL_OS_GRAPHICS" \
+  /usr/lib/chromium/chromium \
+  --user-data-dir="$HOME/.config/universal-os/shell" \
   --ozone-platform=wayland \
   --kiosk \
-  --app="file:///usr/share/universal-os/index.html?graphics=$UNIVERSAL_OS_GRAPHICS" \
   --enable-features=NetworkServiceInProcess2 \
+  --autoplay-policy=no-user-gesture-required \
   --disable-hang-monitor \
   --no-first-run \
   --no-default-browser-check \

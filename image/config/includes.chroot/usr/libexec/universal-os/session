@@ -30,5 +30,11 @@ esac
 export UNIVERSAL_OS_GRAPHICS="$graphics"
 [ "$graphics" = hardware ] || export WLR_RENDERER=pixman
 export XCURSOR_THEME=Adwaita
+export XDG_CURRENT_DESKTOP=labwc:wlroots
 
-exec labwc -S /usr/libexec/universal-os/shell
+# The bridge writes the space that the menu bar and the dock take into this copy.
+folder="$XDG_RUNTIME_DIR/universal-os"
+mkdir -p "$folder"
+cp /etc/xdg/labwc/rc.xml "$folder/rc.xml"
+
+exec labwc -C "$folder" -S /usr/libexec/universal-os/shell

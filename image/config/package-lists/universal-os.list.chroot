@@ -10,6 +10,7 @@ linux-sysctl-defaults
 polkitd
 systemd-resolved
 systemd-zram-generator
+systemd-timesyncd
 
 # Security
 apparmor
@@ -24,8 +25,52 @@ libgl1-mesa-dri
 adwaita-icon-theme
 fontconfig
 fonts-dejavu-core
+fonts-noto-core
+fonts-noto-color-emoji
 plymouth
+xwayland
+# Pictures of the screen, and messages of apps
+grim
+mako-notifier
+libnotify-bin
+# Presses keys for the menus of apps in the menu bar
+wtype
+# Light or dark for apps, and opening files with the right one
+dconf-gsettings-backend
+gsettings-desktop-schemas
+libglib2.0-bin
+xdg-utils
+foot
+
+# Apps from Flathub, each in a sandbox, with doors for files and pictures of the screen
+flatpak
+xdg-desktop-portal-gtk
+xdg-desktop-portal-wlr
+curl
+# Without it no secure connection can be checked, and nothing can be installed
+ca-certificates
+
+# Networks, Bluetooth and sound
+network-manager
+wpasupplicant
+wireless-regdb
+bluez
+pipewire
+pipewire-pulse
+pipewire-alsa
+wireplumber
+libspa-0.2-bluetooth
+alsa-ucm-conf
 
 # Intel and AMD graphics show nothing without these files
 firmware-intel-graphics
 firmware-amd-graphics
+
+# Wi-Fi, Bluetooth and sound chips that need files of their makers
+firmware-iwlwifi
+firmware-realtek
+firmware-atheros
+firmware-brcm80211
+firmware-mediatek
+firmware-misc-nonfree
+firmware-sof-signed

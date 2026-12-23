@@ -4,14 +4,18 @@ set -euo pipefail
 
 systemctl enable \
   nftables.service \
-  systemd-networkd.service \
+  NetworkManager.service \
+  bluetooth.service \
   systemd-resolved.service \
+  systemd-timesyncd.service \
   universal-os.service \
   universal-os-measure.timer
 
 # The desktop does not wait for the network, and uses the first console itself.
 systemctl mask \
-  systemd-networkd-wait-online.service \
+  NetworkManager-wait-online.service \
+  systemd-networkd.service \
+  systemd-networkd.socket \
   getty@tty1.service
 
 # Upkeep of an installed system. A live system forgets it all at shutdown.

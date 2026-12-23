@@ -2,6 +2,7 @@
 # Adds the user of the live session. Neither this user nor root can sign in with a password.
 set -euo pipefail
 
-useradd --uid 1000 --create-home --shell /bin/bash --comment 'Universal OS' live
+# netdev: may save networks. bluetooth: may connect devices.
+useradd --uid 1000 --groups netdev,bluetooth --create-home --shell /bin/bash --comment 'Universal OS' live
 passwd --lock live
 passwd --lock root

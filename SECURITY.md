@@ -22,6 +22,23 @@ Known limits of Android apps. Until the user sets up Android, nothing of it runs
 - Android gets newer versions only when the user asks for them in the Store.
 - Waydroid comes from trixie-backports, which the security team of Debian does not look after.
 
+## Mail
+
+A letter is written by a stranger and shown inside the page that controls the computer. So:
+
+- The bridge never reads a letter and never talks to a mail server. A second process does (`universal-os-bridge --mail`), and only while there is an account. It is written in Rust and may read only `/etc` (certificates, names of servers) and the folder of Mail (Landlock). A letter that breaks a parser ends this process and not the desktop. Letters, names, headers, nested parts and files have limits. The limits for files do not cover the network: a letter that took over this process could still send something out, also the passwords of Mail.
+- Connections are always encrypted, with TLS from the start or STARTTLS that cannot be left out. The certificate is always checked against the authorities of the system, and there is no button to go on without it. The password is sent only after that.
+- Mail shows the text of a letter, escaped like every other text. "Show Formatted" shows the HTML in an `<iframe sandbox="">` without any permission: no scripts, no forms, no windows, no way to the page around it, and no `host`. Before that, `shell/src/data/mail-page.js` copies only known elements and attributes. A policy inside the frame forbids everything but styles and pictures that came with the letter. We chose this over cleaned HTML in the page itself, because one mistake in the cleaning would have given a stranger the computer.
+- Pictures from the internet tell the sender that you read the letter, and from where. They are loaded only after "Load Pictures", only over HTTPS, and only for this letter.
+- The frame cannot open a link. The bridge sees which one was clicked, and the shell shows the real address and asks. Only `http`, `https` and `mailto` work, and pages open in the real browser.
+- Files are saved in Downloads only when you ask, under a cleaned name, never over another file, and nothing opens by itself.
+
+The passwords of mail accounts are in `~/.config/universal-os/mail/accounts.json`, which only the user may read, and the disk is encrypted if you chose that. We compared other places. The keyring of the kernel forgets everything at a restart. A keyring service needs a password to open it, but the desktop opens without asking for one after the disk was unlocked. The keyring would then be open for every program of the session, or have an empty password, which protects no better than the file and costs memory. What this means: without disk encryption, somebody with the disk can read these passwords, and so can every program that may read your home folder. Where a provider offers app passwords, use one, because it can be taken back alone. The page never gets a stored password, and no password is in a log, an error or a command.
+
+Letters are not stored on the computer. Mail asks the server each time.
+
+## Reporting a vulnerability
+
 Please do not describe a vulnerability in a public issue. Open the repository's **Security** tab and choose **Report a vulnerability**. If that option is missing, open an issue that only asks for a private contact, without any details.
 
 Include what you did, what happened, and which version or commit you used.

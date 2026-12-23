@@ -72,12 +72,13 @@ Tried in the system built from these files, without real Wi-Fi, Bluetooth, sound
 
 Written, but not tried on a computer with the hardware: Wi-Fi, Bluetooth, volume, brightness, battery, sleep, and keys for volume and brightness.
 
-Written and covered by unit tests, but not tried yet, not even in a virtual computer: the installer, the password, the lock of the screen, updates with a way back, and Android apps through Waydroid.
+Written and covered by unit tests, but not tried yet, not even in a virtual computer: the installer, the password, the lock of the screen, updates with a way back, Android apps through Waydroid, and Mail, which was tried only with a small mail server inside its tests.
 
 Visible, but not working yet. The system says so when they are used:
 
 - Apps from a phone or a Mac
-- Mail and Messages, which show samples
+- Messages, which shows samples
+- Outlook.com in Mail. Microsoft lets only registered apps in, and Universal OS is not registered yet
 - Bluetooth devices that ask for a code, and Wi-Fi of companies with a user name
 
 ## Install

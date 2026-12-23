@@ -27,6 +27,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Android apps through Waydroid, with Google Play or without it: from the Store, from F-Droid and from `.apk` files. Android is downloaded only when the first app is wanted, and stops with the last one. Not tried on a computer yet.
 - Any picture of yours as the wallpaper, from Photos or Files.
 - Files can be dragged to folders, the sidebar, the desktop and the Trash. With Ctrl they are copied.
+- Mail with real accounts (IMAP and SMTP): reading, searching, moving, writing, drafts, files and messages about new letters. Formatted letters are shown in a frame that may do nothing. Not tried with a real provider yet, and Outlook.com does not work.
 - A Calendar that keeps your own events, repeats them and announces them.
 - Drivers for common Wi-Fi, Bluetooth and sound chips in the image.
 - An installer in the image, for a whole disk or for free space next to Windows, with disk encryption. It says what will be erased and asks before it changes anything. Not tried on a disk yet.

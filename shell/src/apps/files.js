@@ -399,6 +399,9 @@ function fileMenu(ref) {
     (item.path && ['picture', 'audio'].includes(item.kind)
       ? menuItem('Open with Another App', 'files:open-with', ref)
       : '') +
+    (item.path && item.kind === 'picture'
+      ? menuItem('Set as Wallpaper', 'photos:wallpaper', item.path)
+      : '') +
     line +
     menuItem('Move to Trash', 'files:trash', ref, {
       keys: '⌘⌫',

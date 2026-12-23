@@ -8,7 +8,12 @@ import { announceEvents } from './apps/calendar.js';
 import { onFilesChange } from './apps/files.js';
 import { onMusicChange } from './apps/music.js';
 import { initAppSwitcher } from './shell/app-switcher.js';
-import { applyAppearance, applyLiveSettings, watchSystemTheme } from './shell/appearance.js';
+import {
+  applyAppearance,
+  applyLiveSettings,
+  startOwnWallpaper,
+  watchSystemTheme,
+} from './shell/appearance.js';
 import { prepareThumbnails } from './art/wallpapers.js';
 import { initContextMenus } from './shell/context-menu.js';
 import { initControlCenter, renderControlCenter } from './shell/control-center.js';
@@ -156,6 +161,7 @@ setInterval(() => {
 }, 5000);
 
 refresh();
+startOwnWallpaper();
 updateClock();
 (globalThis.requestIdleCallback ?? setTimeout)(prepareThumbnails, { timeout: 4000 });
 document.body.classList.add('ready');

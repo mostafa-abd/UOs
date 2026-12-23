@@ -4,6 +4,7 @@ import { prefs, setPref } from '../core/prefs.js';
 import { symbol } from '../art/icons.js';
 import { fileUrl, findHome } from '../data/home-files.js';
 import { library } from '../data/library.js';
+import { useAsWallpaper } from '../shell/appearance.js';
 import { item } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { getActive, openWindow, renderWindow } from '../shell/windows.js';
@@ -95,7 +96,8 @@ export function homePhotos() {
               pressed: favorites().includes(path),
               disabled: at < 0,
             },
-          ]) + `<button class="text-button" ${on('photos:wallpaper')}>Set as Wallpaper</button>`,
+          ]) +
+          `<button class="text-button" ${on('photos:wallpaper', path)}>Set as Wallpaper</button>`,
         body: `<div class="photo-view"><img src="${esc(fileUrl(path))}" alt="${esc(name)}"></div>`,
       };
     }
@@ -168,8 +170,8 @@ export function homePhotos() {
         renderWindow('photos');
       },
       'photos:favorite': favorite,
-      'photos:wallpaper': () =>
-        notify('photos', 'Wallpaper', 'Your own pictures cannot be the wallpaper yet.'),
+      'photos:wallpaper': (path) =>
+        useAsWallpaper(path).catch(({ message }) => notify('photos', 'Wallpaper', message)),
       /** A picture from any folder, opened in Files. */
       'photos:open': (path) => findHome().then(() => show(path)),
     },

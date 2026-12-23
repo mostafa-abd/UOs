@@ -3,7 +3,7 @@ import { $, esc, on } from '../core/dom.js';
 import { defaults, prefs, setPref } from '../core/prefs.js';
 import { installed, system } from '../core/system.js';
 import { avatar, folderColors, symbol } from '../art/icons.js';
-import { thumbnail, wallpapers } from '../art/wallpapers.js';
+import { getWallpaper, hasOwnWallpaper, thumbnail, wallpapers } from '../art/wallpapers.js';
 import { deviceNames, memoryOptions, modes, rate, findApp } from '../data/catalog.js';
 import { iconFor } from '../data/apps.js';
 import { settingsPanes } from '../data/settings-panes.js';
@@ -277,9 +277,15 @@ const panes = {
     intro('search', 'Find apps and settings, and do quick sums.') +
     group(value('Open Search', 'Ctrl K or Ctrl Space')),
   wallpaper: () =>
-    `<div class="wallpaper-now"><img src="${thumbnail(prefs.wallpaper)}" alt=""><div><h2>${(wallpapers[prefs.wallpaper] ?? wallpapers.dunes).name}</h2><p>Changes with light and dark appearance.</p></div></div>` +
+    `<div class="wallpaper-now"><img src="${thumbnail(prefs.wallpaper)}" alt=""><div><h2>${getWallpaper(prefs.wallpaper).name}</h2><p>${prefs.wallpaper === 'own' ? 'The same by day and by night.' : 'Changes with light and dark appearance.'}</p></div></div>` +
+    (system
+      ? `<div class="setting-end"><button class="text-button" ${on('window:open', 'photos')}>Choose Your Own Picture…</button></div>`
+      : '') +
     heading('Universal OS') +
-    `<div class="wallpaper-choice">${Object.entries(wallpapers)
+    `<div class="wallpaper-choice">${Object.entries({
+      ...(hasOwnWallpaper() ? { own: getWallpaper('own') } : {}),
+      ...wallpapers,
+    })
       .map(
         ([id, w]) =>
           `<button ${on('pref:set', `wallpaper=${id}`)} aria-pressed="${prefs.wallpaper === id}"><img src="${thumbnail(id)}" alt=""><span>${w.name}</span></button>`,

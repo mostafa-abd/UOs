@@ -109,9 +109,66 @@ export const wallpapers = {
   },
 };
 
-export const getWallpaper = (id) => wallpapers[id] ?? wallpapers.dunes;
-
 const thumbnails = new Map();
+
+/* ---------- A picture of the user ---------- */
+
+const OWN_KEY = 'universal-os-wallpaper';
+/** The widest screen that the wallpaper is drawn for. */
+const LARGEST = 1920;
+let own = null;
+
+/** Fills the canvas and cuts off what is too much, from the middle. */
+function drawPicture(canvas, width, height, picture) {
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d', { alpha: false });
+  // Black until the picture is ready, which is a moment after the start.
+  if (!picture) return;
+  const scale = Math.max(width / picture.naturalWidth, height / picture.naturalHeight);
+  const [w, h] = [picture.naturalWidth * scale, picture.naturalHeight * scale];
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(picture, (width - w) / 2, (height - h) / 2, w, h);
+}
+
+const ownWallpaper = {
+  name: 'Your Picture',
+  own: true,
+  draw: (canvas, width, height) => drawPicture(canvas, width, height, own),
+};
+
+export const getWallpaper = (id) =>
+  id === 'own' ? ownWallpaper : (wallpapers[id] ?? wallpapers.dunes);
+export const hasOwnWallpaper = () => Boolean(own);
+
+async function open(address) {
+  const picture = new Image();
+  picture.src = address;
+  await picture.decode();
+  own = picture;
+  thumbnails.delete('own-false');
+}
+
+/** Opens the picture that was chosen earlier, and says whether there is one. */
+export async function loadOwnWallpaper() {
+  const address = localStorage.getItem(OWN_KEY);
+  if (address) await open(address);
+  return hasOwnWallpaper();
+}
+
+/** Keeps a copy in the size of a screen, so the file itself can be moved or deleted. */
+export async function setOwnWallpaper(address) {
+  const picture = new Image();
+  picture.src = address;
+  await picture.decode();
+  const { naturalWidth: width, naturalHeight: height } = picture;
+  const scale = Math.min(1, LARGEST / Math.min(width, height * 1.6));
+  const canvas = document.createElement('canvas');
+  drawPicture(canvas, Math.round(width * scale), Math.round(height * scale), picture);
+  const copy = canvas.toDataURL('image/jpeg', 0.88);
+  localStorage.setItem(OWN_KEY, copy);
+  await open(copy);
+}
 
 /** Draws every preview before it is needed, one at a time so nothing has to wait. */
 export async function prepareThumbnails() {
@@ -124,7 +181,8 @@ export async function prepareThumbnails() {
 
 /** Small previews are drawn once and reused as data URLs. */
 export function thumbnail(id, dark = false) {
-  const key = `${id}-${dark}`;
+  // A picture is the same by day and by night.
+  const key = `${id}-${dark && id !== 'own'}`;
   if (!thumbnails.has(key)) {
     const canvas = document.createElement('canvas');
     getWallpaper(id).draw(canvas, 320, 200, dark);

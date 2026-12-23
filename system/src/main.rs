@@ -107,6 +107,7 @@ impl System {
             "files.list" => files::list(text(0)),
             "files.collect" => files::collect(text(0), text(1)),
             "files.text" => files::read_text(text(0)),
+            "files.picture" => files::read_picture(text(0)),
             "files.path" => files::full_path(text(0)).map(Value::from),
             "files.folder" => files::make_folder(text(0), text(1)),
             "files.rename" => files::rename(text(0), text(1)),

@@ -341,6 +341,32 @@ pub fn read_text(path: &str) -> Answer<Value> {
     Ok(String::from_utf8_lossy(&bytes).into_owned().into())
 }
 
+/// A whole picture, which the page needs to make a smaller copy for the wallpaper.
+pub fn read_picture(path: &str) -> Answer<Value> {
+    const LARGEST: u64 = 60_000_000;
+    let file = fs::File::open(existing(path)?).map_err(why)?;
+    let about = file.metadata().map_err(why)?;
+    if !about.is_file() || about.len() > LARGEST {
+        return Err("This picture is too large".into());
+    }
+    let mut bytes = Vec::new();
+    file.take(LARGEST).read_to_end(&mut bytes).map_err(why)?;
+    Ok(base64(&bytes).into())
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut text = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for part in bytes.chunks(3) {
+        let all = (0..3).fold(0, |all, at| all << 8 | u32::from(*part.get(at).unwrap_or(&0)));
+        for at in 0..4 {
+            let letter = LETTERS[(all >> (18 - 6 * at)) as usize & 63];
+            text.push(if at > part.len() { '=' } else { letter.into() });
+        }
+    }
+    text
+}
+
 pub fn full_path(path: &str) -> Answer<String> {
     existing(path)?.into_os_string().into_string().map_err(|_| "This name cannot be used".into())
 }
@@ -355,6 +381,14 @@ pub fn prepare() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pictures_are_written_as_text() {
+        for (bytes, text) in [("", ""), ("M", "TQ=="), ("Ma", "TWE="), ("Man", "TWFu"), ("Many", "TWFueQ==")] {
+            assert_eq!(base64(bytes.as_bytes()), text);
+        }
+        assert_eq!(base64(&[0xff, 0xfe, 0xfd]), "//79");
+    }
 
     #[test]
     fn files_stay_inside_the_home_folder() {

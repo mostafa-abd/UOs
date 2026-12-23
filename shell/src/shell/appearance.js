@@ -1,9 +1,9 @@
 import { $ } from '../core/dom.js';
 import { colorFrom, sidebarCover, tintAmount } from '../core/color.js';
-import { isDark, prefs } from '../core/prefs.js';
-import { status } from '../core/system.js';
+import { isDark, prefs, setPref } from '../core/prefs.js';
+import { call, status } from '../core/system.js';
 import { folderColors } from '../art/icons.js';
-import { getWallpaper } from '../art/wallpapers.js';
+import { getWallpaper, loadOwnWallpaper, setOwnWallpaper } from '../art/wallpapers.js';
 
 export const accents = {
   blue: ['Blue', '#0a7aff'],
@@ -69,6 +69,33 @@ export function paintWallpaper() {
   );
   frostWallpaper();
   drawThumb();
+}
+
+/** Also when it is the wallpaper already, because every small preview has to change with it. */
+function showOwnWallpaper() {
+  painted = '';
+  setPref('wallpaper', 'own');
+}
+
+/** Shows the picture of the user, if it was the wallpaper the last time. */
+export const startOwnWallpaper = () =>
+  loadOwnWallpaper()
+    .then((found) => {
+      if (prefs.wallpaper !== 'own') return;
+      if (!found) throw new Error('The picture is gone');
+      showOwnWallpaper();
+    })
+    .catch(() => prefs.wallpaper === 'own' && setPref('wallpaper', 'dunes'));
+
+/** Makes a picture from the home folder the wallpaper. The page cannot read files itself. */
+export async function useAsWallpaper(path) {
+  await setOwnWallpaper(`data:image/*;base64,${await call('files.picture', path)}`).catch(
+    (error) => {
+      // A picture that the browser cannot open has no reason of its own.
+      throw error instanceof DOMException ? new Error('This picture cannot be opened') : error;
+    },
+  );
+  showOwnWallpaper();
 }
 
 export function applyLiveSettings() {

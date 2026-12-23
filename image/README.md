@@ -16,7 +16,8 @@ The first image was built on 22 December 2026, before the desktop was connected 
 | Apps     | Flatpak with Flathub, each app in its own sandbox                                                                           |
 | Devices  | NetworkManager, BlueZ and PipeWire                                                                                          |
 | Security | AppArmor on, firewall closed for incoming connections, no SSH server, root locked, nothing reported                         |
-| Updates  | The security source of Debian is set                                                                                        |
+| Install  | An installer for the whole disk or for free space next to Windows, with encryption. Not in use before you open it           |
+| Updates  | An installed system takes the updates of Debian by itself and keeps the versions from before                                |
 
 Chromium is used because it gets security updates in Debian 13 and supports all the CSS of the shell. It runs with its sandbox on and reports nothing. The Browser app is a second Chromium with a profile of its own.
 
@@ -70,12 +71,31 @@ Tried in the system built from these files, without real Wi-Fi, Bluetooth, sound
 
 Written, but not tried on a computer with the hardware: Wi-Fi, Bluetooth, volume, brightness, battery, sleep, and keys for volume and brightness.
 
+Written and covered by unit tests, but not tried yet, not even in a virtual computer: the installer, the password, the lock of the screen, and updates with a way back.
+
 Visible, but not working yet. The system says so when they are used:
 
 - Windows and Android apps, and apps from a phone or a Mac
 - Mail and Messages, which show samples
-- A password, disk encryption and updates of the system
 - Bluetooth devices that ask for a code, and Wi-Fi of companies with a user name
+
+## Install
+
+"Install Universal OS" is on the desktop of the live system and in Apps. It asks for the keyboard, the disk, your name and a password. Then it says what will be erased and waits for a tick. Until then nothing changes on any disk.
+
+- **Erase the whole disk** makes a system that starts with a BIOS and with UEFI.
+- **Install next to what is there** uses free space of 16 GB or more on a disk with GPT, on a computer that started with UEFI. It changes no other partition. It cannot make a Windows partition smaller: do that first in Windows, in Disk Management.
+
+The disk is encrypted unless you turn that off. The password is then asked before the system starts, and nobody can bring back your files without it. Use a virtual disk or an empty computer for now.
+
+Not offered, with the reason shown: the medium that the live system runs from, disks in use, disks that can only be read, parts of a RAID, and disks under 16 GB. Removable disks are listed apart.
+
+If something fails, the window says why.
+
+After installing:
+
+- **Menu of the start**: press Esc right after the computer was turned on. It has safe graphics and the versions from before each update. Next to Windows it is always shown for 5 seconds.
+- **Text console**: Ctrl Alt F2 asks for the name and the password.
 
 ## Files
 
@@ -89,11 +109,12 @@ Visible, but not working yet. The system says so when they are used:
 
 ## Limits of this image
 
-- It is a live system: it runs from the medium and forgets everything at shutdown, also installed apps. There is no installer.
+- Until it is installed on a disk, it runs from the medium and forgets everything at shutdown, also installed apps.
 - Apps and files are kept in memory. A large app does not fit on a computer with little of it.
 - There are no files for NVIDIA graphics.
 - The clock shows UTC until a place is chosen in System Settings.
 - While Wi-Fi is joined, other programs of the same user could see its password for a moment. Apps from the Store cannot.
 - The window of the shell is white for a moment before the page is drawn.
-- A person at the computer can change the start options, as with every live system.
+- A person at the computer can change the start options, as with every live system. In an installed system this is possible too, but an encrypted disk stays closed without the password.
+- With Secure Boot, the installed system starts through the programs that Debian has signed. If another Debian or Ubuntu-like system on the same disk already uses the folder `EFI/debian`, Secure Boot has to be off to install next to it.
 - To start quickly, the start-up image has only the drivers for common computers. If the medium is not found, set `MODULES=most` in `config/includes.chroot/etc/initramfs-tools/conf.d/universal-os`.

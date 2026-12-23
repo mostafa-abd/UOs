@@ -25,6 +25,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Pictures of the screen, and messages above open apps.
 - A Calendar that keeps your own events, repeats them and announces them.
 - Drivers for common Wi-Fi, Bluetooth and sound chips in the image.
+- An installer in the image, for a whole disk or for free space next to Windows, with disk encryption. It says what will be erased and asks before it changes anything. Not tried on a disk yet.
+- In an installed system: a password that also opens the disk, a screen that is locked with it, and updates that keep the version from before.
 - Less glass from the start on computers with two processor cores and no usable graphics card.
 
 ## [0.1.0] - 2026-12-22

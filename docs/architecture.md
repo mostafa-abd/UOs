@@ -2,7 +2,7 @@
 
 ## The operating system (planned)
 
-The image has the base, the compositor, AppArmor and zram. The rest is not built yet. The choices serve the [goals](goals.md), which also list what can be promised and what cannot.
+The image has the base, the compositor, AppArmor and zram. The installer and the updates with a way back are written, but not tried on a computer yet. The rest is not built yet. The choices serve the [goals](goals.md), which also list what can be promised and what cannot.
 
 | Layer        | Choice                      | Why                                                     |
 | ------------ | --------------------------- | ------------------------------------------------------- |
@@ -65,6 +65,47 @@ In the image, the page is shown by Chromium, and `system/` is the program around
 - The page may run only its own script. The build writes the script's fingerprint into the page.
 
 `core/system.js` is the only module that knows about `host`. Without it, the shell shows samples.
+
+### Helpers with more rights
+
+The desktop, the bridge and all apps run as the user, without any way to become root. Two small programs do what needs root. systemd starts each one when the bridge opens its socket, which only the user of the desktop may open.
+
+| Program                  | Where                | What it does                                                          |
+| ------------------------ | -------------------- | --------------------------------------------------------------------- |
+| `universal-os-installer` | Only the live system | Lists the disks and installs                                          |
+| `universal-os-keeper`    | Only installed       | Checks and changes the password, locks the screen, updates, goes back |
+
+A request is one line of JSON, and news and the answer come back as lines. The bridge only passes them on, and the helper checks everything again. A password goes only through these sockets and through the input of other programs. It is never in a command, a file on a disk or a log.
+
+### Installing
+
+1. The disk is chosen by a name that stays the same, its size, and a mark of its partition table. All three are checked again right before the first change. If anything differs, nothing is written.
+2. The plan is worked out first, as plain data in `plan.rs`, with tests. Only `install.rs` starts programs that write.
+3. The files come from the compressed system on the medium. Then the copy gets its own user, name, keys and start menu.
+
+| Partition | Size     | What                                                                |
+| --------- | -------- | ------------------------------------------------------------------- |
+| 1         | 1 MB     | Start with a BIOS                                                   |
+| 2         | 512 MB   | EFI, start with UEFI. Next to Windows, its own one is used          |
+| 3         | 1 GB     | `/boot`, ext4, not encrypted                                        |
+| 4         | the rest | LUKS2 with Argon2id, in it btrfs with `@`, `@home` and `@snapshots` |
+
+`/boot` is open, so GRUB never needs the password, and it can be asked with the picture of the start. One guess of the password needs 256 MB of memory. That is little enough for a computer with 1 GB.
+
+### Password and lock
+
+- The password of the user is also the one of the disk. A change adds the new one to the disk, sets it for the user, and only then removes the old one.
+- After three wrong passwords there is a wait, up to a minute.
+- With an encrypted disk the desktop opens right after the start, because the password was just typed. Without encryption it starts locked.
+- While the screen is locked, the bridge refuses to show other windows and lets questions about files and apps wait. The screen is also locked before the computer sleeps.
+- The lock is drawn by the page, above which apps can open windows. The shell then comes to the front again, but such a window can be seen for a moment. The native shell will use the lock of the compositor, which has no such gap.
+
+### Updates
+
+An installed system looks for updates of Debian ten minutes after the start and then four times a day. Before it installs any, it keeps a snapshot of the system. The files of the user are not part of it. The three newest snapshots are in the start menu and in System Settings, where one can become the normal system again.
+
+- A system that does not start any more goes back only when a person chooses that in the start menu.
+- The desktop itself is not a package of Debian. A new version of it still needs a new image.
 
 ### Windows of real apps
 

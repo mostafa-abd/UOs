@@ -5,7 +5,7 @@ A light, secure desktop operating system for old and new computers, with one Sto
 ![The Universal OS desktop in light appearance](docs/images/desktop-light.jpg)
 ![Weather, Calculator and Control Center in dark appearance](docs/images/desktop-dark.jpg)
 
-> **Status: version 0.1.0, the first version of the interface.** The desktop runs in the browser and as an app, with sample data. In the [image](image/README.md) it is connected to the computer: real apps from Flathub and the web, files, photos, music, networks and sound. The image is a test for developers. It runs from a USB stick and cannot be installed on a disk yet. See the [roadmap](docs/roadmap.md).
+> **Status: version 0.1.0, the first version of the interface.** The desktop runs in the browser and as an app, with sample data. In the [image](image/README.md) it is connected to the computer: real apps from Flathub and the web, files, photos, music, networks and sound. The image is a test for developers. It runs from a USB stick. An installer is written, but has not been tried on a disk yet. See the [roadmap](docs/roadmap.md).
 
 ## Goals
 

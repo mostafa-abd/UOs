@@ -38,11 +38,14 @@ Order matters more than dates here. [Goals](goals.md) says what each part has to
 ## 5. Moving in
 
 - [x] A scanner that shows what can move from Windows
-- [ ] Installer that leaves the old system in place until the user decides
+- [x] Installer for a whole disk or for free space, written and tested without a disk
+- [ ] Test the installer on virtual and real disks
+- [ ] Make room next to Windows without leaving the installer
 - [ ] Bring files and settings from Windows
 - [ ] Bring programs together with their data
 - [ ] Start the old Windows inside the Windows space
-- [ ] Disk encryption, signed updates and rollback
+- [x] Disk encryption, password, and updates with rollback, not tried on a computer yet
+- [ ] Updates of the desktop itself, signed
 
 ## 6. First public release
 

@@ -108,6 +108,8 @@ function findResults(query) {
       detail: installed ? 'App' : `${app.about} · Store`,
     });
   }
+  for (const id of prefs.installed.filter((id) => !catalog.some((app) => app.id === id)))
+    results.push({ action: 'launch', value: id, icon: id, title: appName(id), detail: 'App' });
   for (const pane of settingsPanes) {
     results.push({
       action: 'settings:open',

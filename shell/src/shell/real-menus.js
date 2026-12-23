@@ -1,0 +1,76 @@
+/**
+ * Menus for real apps. The page cannot reach into them, so a menu row presses the keys that the
+ * app itself knows for it. Which keys a name stands for is written in system/src/windows.rs.
+ */
+import { registerActions } from '../core/actions.js';
+import { call } from '../core/system.js';
+import { appName } from '../data/apps.js';
+import { item, line } from './menu.js';
+
+const press = (label, name, keys) => item(label, 'real:press', name, { keys });
+
+const edit = () =>
+  press('Undo', 'undo', '⌃Z') +
+  press('Redo', 'redo', '⇧⌃Z') +
+  line +
+  press('Cut', 'cut', '⌃X') +
+  press('Copy', 'copy', '⌃C') +
+  press('Paste', 'paste', '⌃V') +
+  press('Select All', 'select-all', '⌃A') +
+  line +
+  press('Find…', 'find', '⌃F');
+
+const zoom = () =>
+  press('Zoom In', 'zoom-in', '⌃+') +
+  press('Zoom Out', 'zoom-out', '⌃-') +
+  press('Actual Size', 'zoom-reset', '⌃0');
+
+const own = {
+  browser: () => ({
+    File:
+      press('New Tab', 'new-tab', '⌃T') +
+      press('New Window', 'new-window', '⌃N') +
+      press('New Private Window', 'new-private-window', '⇧⌃N') +
+      line +
+      press('Close Tab', 'close-tab', '⌃W') +
+      line +
+      press('Print…', 'print', '⌃P'),
+    Edit: edit(),
+    View: press('Reload Page', 'reload', '⌃R') + line + zoom(),
+    History:
+      press('Back', 'back', '⌥←') +
+      press('Forward', 'forward', '⌥→') +
+      line +
+      press('Show History', 'history', '⌃H') +
+      press('Reopen Last Closed Tab', 'reopen-tab', '⇧⌃T'),
+    Bookmarks:
+      press('Add Bookmark…', 'bookmark', '⌃D') + press('Show Bookmarks', 'bookmarks', '⇧⌃O'),
+  }),
+  terminal: () => ({
+    File: press('New Window', 'terminal-new-window', '⇧⌃N'),
+    Edit:
+      press('Copy', 'terminal-copy', '⇧⌃C') +
+      press('Paste', 'terminal-paste', '⇧⌃V') +
+      line +
+      press('Find…', 'terminal-find', '⇧⌃R'),
+    View: zoom(),
+  }),
+};
+
+/** In the same form as `menusOf` in menus.js, without the menu of the system. */
+export const realMenus = (id) => ({
+  app:
+    item(`Hide ${appName(id)}`, 'window:hide', id) +
+    line +
+    item(`Quit ${appName(id)}`, 'window:close', id, { keys: '⌘Q' }),
+  ...(own[id]?.() ?? { Edit: edit() }),
+  Window:
+    item('Minimize', 'window:minimize', id, { keys: '⌘M' }) + item('Close', 'window:close', id),
+});
+
+export const initRealMenus = () =>
+  registerActions({
+    // The menu closes first and the app gets the keyboard back. Then the keys reach it.
+    'real:press': (name) =>
+      setTimeout(() => call('windows.press', name).catch((error) => console.error(error)), 350),
+  });

@@ -1,7 +1,9 @@
 /** What the menus in the menu bar hold. Each app adds its own, see `menus()` in the apps. */
 import { appName } from '../data/apps.js';
+import { isReal } from '../data/real-apps.js';
 import { systemApps } from '../data/system-apps.js';
 import { item, line, submenu } from './menu.js';
+import { realMenus } from './real-menus.js';
 import { hasTabs, tabBarShows, tabCount } from './tabs.js';
 import { onWindowsChange, windows } from './windows.js';
 
@@ -11,10 +13,11 @@ let appMenus = () => ({});
 export const setAppMenus = (provider) => (appMenus = provider);
 
 const recent = [];
-onWindowsChange((id) => {
+export const addRecent = (id) => {
   if (!id || systemApps[id]?.hidden || recent[0] === id) return;
   recent.splice(0, recent.length, ...[id, ...recent.filter((other) => other !== id)].slice(0, 8));
-});
+};
+onWindowsChange(addRecent);
 
 const recentItems = () =>
   recent.map((id) => item(appName(id), 'dock:open', id)).join('') +
@@ -145,6 +148,7 @@ const help = () =>
 
 /** The menus of the app in front, in order: { File: '<markup>', … }. */
 export function menusOf(id) {
+  if (id && isReal(id)) return { system: system(), ...realMenus(id), Help: help() };
   const own = appMenus(id ?? 'files');
   return {
     system: system(),

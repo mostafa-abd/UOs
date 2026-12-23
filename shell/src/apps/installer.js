@@ -232,9 +232,11 @@ function openInstaller(id) {
       `<button class="primary" ${on('layer:close')}>OK</button>`,
     );
   }
-  const place = prefs.isolateWindowsApps
-    ? 'It will run in its own private space and cannot read your files until you allow it.'
-    : 'Isolation is off, so it will be able to read your files.';
+  const place = system
+    ? 'It runs in its own sandbox and gets only the rights its makers asked for.'
+    : prefs.isolateWindowsApps
+      ? 'It will run in its own private space and cannot read your files until you allow it.'
+      : 'Isolation is off, so it will be able to read your files.';
   dialog(
     id,
     `Install ${app.name}?`,

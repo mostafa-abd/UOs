@@ -37,6 +37,10 @@ const focusListeners = [];
 export const setAppRenderer = (renderer) => (renderApp = renderer);
 export const onWindowsChange = (listener) => focusListeners.push(listener);
 export const getActive = () => activeId;
+
+/** Apps with windows that the compositor draws. See real-windows.js. */
+let real = { isReal: () => false };
+export const setRealApps = (apps) => (real = apps);
 /** Not on any desktop: in the dock, or hidden. */
 export const isOut = (win) => Boolean(win.minimized || win.away);
 const announce = () => focusListeners.forEach((listener) => listener(activeId));
@@ -324,6 +328,7 @@ function restoreWindow(id) {
 }
 
 export function openWindow(id) {
+  if (real.isReal(id)) return real.open(id);
   const existing = windows.get(id);
   if (existing) existing.away = false;
   if (existing) return existing.minimized || existing.leaving ? restoreWindow(id) : focusWindow(id);
@@ -361,6 +366,7 @@ export function openWindow(id) {
 }
 
 export function closeWindow(id) {
+  if (real.isReal(id)) return real.close(id);
   const win = windows.get(id);
   if (!win) return;
   windows.delete(id);
@@ -386,6 +392,7 @@ export function closeWindow(id) {
 
 /** Hidden windows keep their place and come back from the dock, all at once. */
 function hideWindow(id) {
+  if (real.isReal(id)) return real.minimize(id);
   const win = windows.get(id);
   if (!win || isOut(win) || win.leaving) return;
   // A full screen app keeps its space, so only the view goes back to the desktop.
@@ -477,6 +484,7 @@ function playMinimize(win, icon, reverse = false) {
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function minimizeWindow(id) {
+  if (real.isReal(id)) return real.minimize(id);
   const win = windows.get(id);
   if (!win || win.leaving || win.minimized) return;
   win.leaving = true;

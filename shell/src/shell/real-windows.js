@@ -1,0 +1,245 @@
+/**
+ * Windows of real apps. The compositor draws them above the page, so the page cannot put
+ * anything over them. When a menu, a search or a window of the shell opens, the shell comes to
+ * the front for that time. Behind a menu it shows a picture of the screen, so the apps seem to
+ * stay where they are.
+ */
+import { registerActions, runAction } from '../core/actions.js';
+import { $, $$ } from '../core/dom.js';
+import { call, onSystem, status, system } from '../core/system.js';
+import { onPrefChange, prefs, setPref } from '../core/prefs.js';
+import { isReal, openApp } from '../data/real-apps.js';
+import { idOfWindow } from '../data/window-owner.js';
+import { notify } from './notifications.js';
+import { desktopArea, onWindowsChange, setRealApps, windows } from './windows.js';
+
+/** From the back to the front: { id, app, title, active, minimized }, and `key`, the app's id. */
+let list = [];
+/** True while the apps are in front of the shell. */
+let above = false;
+/** True while the shell is in front only for a menu or a search. */
+let covered = false;
+/** Apps that were asked to start and have no window yet. */
+const starting = new Set();
+const listeners = [];
+
+export const onRealWindows = (listener) => listeners.push(listener);
+const announce = () => {
+  document.body.classList.toggle('real-front', Boolean(frontApp()));
+  listeners.forEach((listener) => listener());
+};
+
+const visible = () => list.filter((win) => !win.minimized);
+const lastOf = (key) => list.findLast((win) => win.key === key);
+
+/** Ids of apps with a window, the last used first. */
+export const openApps = () => [...new Set(list.toReversed().map((win) => win.key))];
+/** The real app in front of everything, or null while a window of the shell is in front. */
+export const frontApp = () => ((above || covered) && visible().at(-1)?.key) || null;
+export const isMinimized = (key) =>
+  list.some((win) => win.key === key) && list.every((win) => win.key !== key || win.minimized);
+
+const fail = (key) => (error) => notify(key, 'This did not work', error.message);
+const act = (win, what) => call('windows.act', win.id, what).catch(() => {});
+
+function show(key) {
+  const own = list.filter((win) => win.key === key);
+  if (!own.length) {
+    if (starting.has(key)) return;
+    starting.add(key);
+    openApp(key)
+      .catch(fail(key))
+      .finally(() => starting.delete(key));
+    return;
+  }
+  // All windows of an app come forward together, its last used one in front.
+  const open = own.filter((win) => !win.minimized);
+  (open.length ? open : own.slice(-1)).forEach((win) => act(win, 'show'));
+  leaveShell();
+}
+
+/* ---------- In front or behind ---------- */
+
+const picture = () => $('#apps-picture');
+let prepared = null;
+
+/** Taken when a press begins, before the menu it opens is on the screen itself. */
+function prepare() {
+  if (!above || !visible().length) return;
+  prepared = { time: performance.now(), path: call('screen.picture').catch(() => null) };
+}
+
+function hidePicture() {
+  picture().hidden = true;
+  picture().removeAttribute('src');
+}
+
+function leaveShell() {
+  above = true;
+  covered = false;
+  // The apps need a moment to be drawn above the page.
+  setTimeout(() => covered || hidePicture(), 120);
+  announce();
+}
+
+function toFront() {
+  above = covered = false;
+  hidePicture();
+  call('windows.front').catch(() => {});
+  announce();
+}
+
+function toBack() {
+  if (!visible().length) return;
+  call(
+    'windows.back',
+    visible().map((win) => win.id),
+  ).catch(() => {});
+  leaveShell();
+}
+
+async function cover() {
+  covered = true;
+  above = false;
+  const isFresh = prepared && performance.now() - prepared.time < 1200;
+  if (!isFresh) prepared = { path: call('screen.picture').catch(() => null) };
+  const path = await prepared.path;
+  prepared = null;
+  if (!covered) return;
+  if (path) {
+    const image = picture();
+    image.src = `file://${path}`;
+    await image.decode().catch(() => {});
+    if (!covered) return;
+    const { y, height } = desktopArea();
+    image.style.clipPath = `inset(${y}px 0 ${innerHeight - y - height}px)`;
+    image.hidden = document.body.classList.contains('overview');
+  }
+  call('windows.front').catch(() => {});
+}
+
+const PANELS =
+  '#menu, #tile-menu, #dock-menu, #context-menu, #submenu, #stack, #control-center, #notification-center, #layer, #switcher, #power, #widget-gallery';
+const MODES = ['overview', 'locked', 'desktop-shown'];
+const needsShell = () =>
+  $$(PANELS).some((panel) => !panel.hidden && !panel.dataset.leaving) ||
+  MODES.some((mode) => document.body.classList.contains(mode));
+
+function follow() {
+  const needed = needsShell();
+  if (needed && above && visible().length) cover();
+  else if (!needed && covered) toBack();
+}
+
+/* ---------- News from the compositor ---------- */
+
+function onList(next) {
+  const had = list.length;
+  list = next.map((win) => ({ ...win, key: idOfWindow(win) }));
+  if (list.some((win) => win.active && !win.minimized)) {
+    // A window that opens or is chosen comes to the front by itself.
+    above = true;
+    // An app that is ready while the screen is locked waits behind it.
+    if (document.body.classList.contains('locked')) {
+      above = false;
+      covered = true;
+      call('windows.front').catch(() => {});
+    } else if (!needsShell()) {
+      covered = false;
+      setTimeout(() => covered || hidePicture(), 120);
+    }
+  }
+  if (!visible().length) {
+    above = covered = false;
+    hidePicture();
+  }
+  if (had !== list.length) starting.clear();
+  announce();
+}
+
+/** Keys that the compositor passes on, whatever app has the focus. */
+const keys = {
+  search: () => runAction('search'),
+  close: () =>
+    runAction(
+      'window:close',
+      frontApp() ?? $('#windows > .window:not(.inactive, [hidden])')?.dataset.window ?? '',
+    ),
+  minimize: () =>
+    runAction(
+      'window:minimize',
+      frontApp() ?? $('#windows > .window:not(.inactive, [hidden])')?.dataset.window ?? '',
+    ),
+  lock: () => runAction('lock'),
+  picture: () => saveScreen(),
+  louder: () => changeVolume(6),
+  quieter: () => changeVolume(-6),
+  mute: () => changeVolume(-100),
+  brighter: () => change('brightness', status()?.brightness ?? prefs.brightness, 10),
+  darker: () => change('brightness', status()?.brightness ?? prefs.brightness, -10),
+};
+
+const change = (key, now, step) => setPref(key, Math.max(0, Math.min(100, now + step)));
+const changeVolume = (step) => change('volume', status()?.sound?.volume ?? prefs.volume, step);
+
+const saveScreen = () =>
+  call('screen.save').then(
+    (name) => notify('photos', 'Picture of the screen', `${name} is in Pictures › Screenshots.`),
+    fail('photos'),
+  );
+
+const sendMargins = () => {
+  const { y, height } = desktopArea();
+  call('session.margins', y, Math.max(0, Math.round(innerHeight - y - height))).catch(() => {});
+};
+
+/** The app switcher adds its own keys, because it also needs to know when they are let go. */
+export const onKeyFromSystem = (name, handler) => (keys[name] = handler);
+
+export function initRealWindows() {
+  if (!system) return;
+  setRealApps({
+    isReal,
+    open: show,
+    close: (key) => list.filter((win) => win.key === key).forEach((win) => act(win, 'close')),
+    minimize: (key) => {
+      const win = lastOf(key);
+      if (win) act(win, 'minimize');
+    },
+  });
+  onSystem('windows', onList);
+  onSystem('key', (name) => {
+    if (document.body.classList.contains('locked') || !Object.hasOwn(keys, name)) return;
+    prepare();
+    keys[name]();
+  });
+  registerActions({ 'screen:save': saveScreen });
+
+  onWindowsChange((id) => {
+    if (id) {
+      if (above || covered) toFront();
+    } else if (!needsShell()) toBack();
+  });
+  document.addEventListener(
+    'pointerdown',
+    ({ target }) => {
+      if (!above) return;
+      // The visible part of a window that lies under the apps.
+      if (target.closest('#windows > .window')) toFront();
+      else prepare();
+    },
+    true,
+  );
+  const watcher = new MutationObserver(follow);
+  for (const panel of $$(PANELS))
+    watcher.observe(panel, { attributes: true, attributeFilter: ['hidden', 'data-leaving'] });
+  watcher.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
+  onPrefChange((key) => {
+    if (key === 'dockHide' || key === 'dockSize') setTimeout(sendMargins, 400);
+  });
+  sendMargins();
+  call('windows.list').then(onList, () => {});
+  // Only one of them is on top, so the shell starts in front.
+  if (windows.size) call('windows.front').catch(() => {});
+}

@@ -1,10 +1,11 @@
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
-import { system } from '../core/system.js';
+import { call, system } from '../core/system.js';
 import { iconFor } from '../data/apps.js';
 import { symbol } from '../art/icons.js';
 import { togglePopover } from './overlays.js';
+import { frontApp } from './real-windows.js';
 import { calendarWidget, remindersWidget, weatherWidget } from './widgets.js';
 
 const history = [
@@ -29,6 +30,8 @@ export function notify(app, title, text) {
   history.length = Math.min(history.length, 6);
   if (!$('#notification-center').hidden) return render();
   if (prefs.focus) return;
+  // Windows of real apps are above the page, so the system shows the banner then.
+  if (frontApp()) return void call('session.tell', title, text).catch(() => {});
   const banners = $('#banners');
   banners.innerHTML = card(item, true);
   setTimeout(() => $(`#banners [data-notification="${item.id}"]`)?.classList.add('leaving'), 4200);

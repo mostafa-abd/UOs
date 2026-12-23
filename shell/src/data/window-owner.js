@@ -1,0 +1,25 @@
+/** Which app a window of the compositor belongs to. */
+import { prefs } from '../core/prefs.js';
+import { findApp } from './catalog.js';
+import { flathubId } from './store-ids.js';
+
+/** The app behind a name in the dock, by what its windows say about themselves. */
+const OWN = { browser: ['chromium', 'chromium-browser'], terminal: ['foot', 'footclient'] };
+
+export function idOfWindow({ app }) {
+  const name = app.toLowerCase();
+  const own = Object.keys(OWN).find((id) => OWN[id].includes(name));
+  if (own) return own;
+  const known = prefs.installed.find((id) => {
+    const about = findApp(id);
+    // Chromium names the window of a web app after its site: chrome-web.whatsapp.com__-Default
+    const site =
+      URL.canParse(about?.page) && about.source === 'web' && new URL(about.page).hostname;
+    return (
+      flathubId(id)?.toLowerCase() === name ||
+      about?.window?.toLowerCase() === name ||
+      (site && name.startsWith(`chrome-${site}_`))
+    );
+  });
+  return known ?? app;
+}

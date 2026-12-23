@@ -5,20 +5,24 @@ import { status, system } from '../core/system.js';
 import { appName, iconFor } from '../data/apps.js';
 import { forgetRecent, menusOf } from './menus.js';
 import { togglePopover } from './overlays.js';
+import { frontApp } from './real-windows.js';
 import { currentSpace, isDesktop } from './spaces.js';
 import { initSubmenu, leaveSubmenu, openSubmenu, submenuIsOpen } from './submenu.js';
 import { getActive } from './windows.js';
 
+/** The app whose menus are shown: a real one, or one of the shell. */
+const inFront = () => frontApp() ?? getActive();
+
 function openMenu(name, button) {
   if (!togglePopover('#menu', button)) return;
   const menu = $('#menu');
-  menu.innerHTML = menusOf(getActive())[name];
+  menu.innerHTML = menusOf(inFront())[name];
   menu.style.left = `${Math.max(6, Math.min(button.getBoundingClientRect().left, innerWidth - menu.offsetWidth - 6))}px`;
 }
 
 /** The titles right of the app's name. Each app has its own. */
 function drawTitles() {
-  const names = Object.keys(menusOf(getActive())).slice(2);
+  const names = Object.keys(menusOf(inFront())).slice(2);
   const place = $('#app-menus');
   if (place.dataset.names === names.join()) return;
   place.dataset.names = names.join();
@@ -81,7 +85,7 @@ function drawStatus() {
 }
 
 export function renderMenuBar() {
-  $('#app-menu').textContent = appName(getActive() ?? 'files');
+  $('#app-menu').textContent = appName(inFront() ?? 'files');
   drawTitles();
   $('#menu-wifi').hidden = !prefs.menuWifi;
   $('#menu-battery').hidden = !prefs.menuBattery;

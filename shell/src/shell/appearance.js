@@ -1,6 +1,7 @@
 import { $ } from '../core/dom.js';
 import { colorFrom, sidebarCover, tintAmount } from '../core/color.js';
 import { isDark, prefs } from '../core/prefs.js';
+import { status } from '../core/system.js';
 import { folderColors } from '../art/icons.js';
 import { getWallpaper } from '../art/wallpapers.js';
 
@@ -77,7 +78,8 @@ export function applyLiveSettings() {
   style.setProperty('--sidebar-amount', `${sidebarCover(prefs.sidebarGlass)}%`);
   style.setProperty('--tint', `${tintAmount(prefs.windowTint)}%`);
   $('#dimmer').style.opacity = ((100 - prefs.brightness) / 100) * 0.7;
-  $('#dimmer').hidden = prefs.brightness >= 100;
+  // A display that can change its own light needs no layer that darkens the picture.
+  $('#dimmer').hidden = status()?.brightness != null || prefs.brightness >= 100;
 }
 
 export function applyAppearance() {

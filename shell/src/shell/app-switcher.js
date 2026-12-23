@@ -2,6 +2,9 @@ import { runAction } from '../core/actions.js';
 import { $, $$ } from '../core/dom.js';
 import { modifiersOf } from '../core/keys.js';
 import { appName, iconFor } from '../data/apps.js';
+import { findApp } from '../data/catalog.js';
+import { systemApps } from '../data/system-apps.js';
+import { frontApp, onKeyFromSystem, openApps } from './real-windows.js';
 import { closeWindow, openWindow, windows } from './windows.js';
 
 /**
@@ -52,11 +55,13 @@ function close() {
 function pick() {
   const id = order[index];
   close();
-  if (windows.has(id)) openWindow(id);
+  if (windows.has(id) || openApps().includes(id)) openWindow(id);
 }
 
 function start() {
-  order = [...windows].sort((a, b) => b[1].order - a[1].order).map(([id]) => id);
+  const own = [...windows].sort((a, b) => b[1].order - a[1].order).map(([id]) => id);
+  const real = openApps().filter((id) => systemApps[id] || findApp(id));
+  order = frontApp() ? [...real, ...own] : [...own, ...real];
   index = 0;
   open = true;
   render();
@@ -67,7 +72,7 @@ function onKey(event) {
   const { command, control } = modifiersOf(event);
   const steps =
     (event.code === 'Tab' && command) || (event.code === 'Backquote' && (command || control));
-  if (steps && (open || windows.size)) {
+  if (steps && (open || windows.size || openApps().length)) {
     if (!open) start();
     select(index + (event.shiftKey ? -1 : 1));
   } else if (!open) return;
@@ -88,7 +93,24 @@ function onKey(event) {
   event.stopPropagation();
 }
 
+/**
+ * While a real app has the focus, the compositor passes the keys on. The shell only hears that
+ * the key was let go once it is in front, so a quick press switches after a moment by itself.
+ */
+function stepFromSystem(step) {
+  if (!open) {
+    if (!windows.size && !openApps().length) return;
+    start();
+  }
+  select(index + step);
+  clearTimeout(patience);
+  patience = setTimeout(() => open && pick(), 1100);
+}
+let patience;
+
 export function initAppSwitcher() {
+  onKeyFromSystem('next-app', () => stepFromSystem(1));
+  onKeyFromSystem('last-app', () => stepFromSystem(-1));
   const panel = $('#switcher');
   const indexOf = (event) => $$('[data-app]', panel).indexOf(event.target.closest('[data-app]'));
   document.addEventListener('keydown', onKey, true);

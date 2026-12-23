@@ -18,10 +18,13 @@ import { initHotCorners } from './shell/hot-corners.js';
 import { initKeyCapture } from './shell/key-capture.js';
 import { initLockScreen, lock } from './shell/lock-screen.js';
 import { initMenuBar, renderMenuBar, updateClock } from './shell/menu-bar.js';
+import { addRecent } from './shell/menus.js';
 import { initMissionControl } from './shell/mission-control.js';
 import { initNotifications } from './shell/notifications.js';
 import { closeLayer, closePopovers, initOverlays } from './shell/overlays.js';
 import { initPower } from './shell/power.js';
+import { initRealMenus } from './shell/real-menus.js';
+import { frontApp, initRealWindows, onRealWindows } from './shell/real-windows.js';
 import { initShowDesktop } from './shell/show-desktop.js';
 import { initShortcuts } from './shell/shortcuts.js';
 import { initStageManager } from './shell/stage-manager.js';
@@ -111,6 +114,13 @@ initApps();
 initContextMenus();
 initShortcuts();
 initKeyCapture();
+initRealWindows();
+initRealMenus();
+onRealWindows(() => {
+  addRecent(frontApp());
+  renderDock();
+  renderMenuBar();
+});
 
 listenForActions();
 listenForSettings();

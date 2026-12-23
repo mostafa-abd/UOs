@@ -7,10 +7,12 @@ import { folderIcon, symbol, trashIcon } from '../art/icons.js';
 import { addLens } from '../art/refraction.js';
 import { smallPicture } from '../apps/previews.js';
 import { appName, iconFor } from '../data/apps.js';
+import { findApp } from '../data/catalog.js';
 import { folders, refOf } from '../data/folders.js';
 import { dockApps, systemApps } from '../data/system-apps.js';
 import { item, line, submenu } from './menu.js';
 import { closePopovers, togglePopover } from './overlays.js';
+import { isMinimized, openApps } from './real-windows.js';
 import { hasTabs } from './tabs.js';
 import { getActive, isOut, openWindow, windows } from './windows.js';
 
@@ -31,7 +33,7 @@ let iconSize = 52;
 /* ---------- Drawing ---------- */
 
 const appButton = (id) =>
-  `<button ${on('dock:open', id)} data-key="${id}" class="${windows.has(id) ? 'running' : ''}" aria-label="${appName(id)}"><span class="art">${iconFor(id)}</span></button>`;
+  `<button ${on('dock:open', id)} data-key="${id}" class="${windows.has(id) || openApps().includes(id) ? 'running' : ''}" aria-label="${appName(id)}"><span class="art">${iconFor(id)}</span></button>`;
 
 /** A minimized window waits on the right side as a small picture of itself. */
 const windowButton = ([id, win]) =>
@@ -51,8 +53,8 @@ let drawnKeys = '';
 export function renderDock() {
   if (dragging) return;
   const pinned = pinnedApps();
-  const others = [...new Set([...prefs.installed, ...windows.keys()])].filter(
-    (id) => !pinned.includes(id) && !systemApps[id]?.hidden,
+  const others = [...new Set([...prefs.installed, ...windows.keys(), ...openApps()])].filter(
+    (id) => !pinned.includes(id) && !systemApps[id]?.hidden && (systemApps[id] || findApp(id)),
   );
   const shelf = prefs.minimizeToIcon
     ? []
@@ -245,7 +247,7 @@ function bounce(id) {
 
 function openFromDock(id) {
   if (id === 'apps') return openLauncher();
-  const isNew = !windows.has(id);
+  const isNew = !windows.has(id) && !openApps().includes(id);
   openWindow(id);
   if (isNew) bounce(id);
 }
@@ -259,7 +261,7 @@ export const setLauncher = (launcher) => (openLauncher = launcher);
 function openStack(_value, button) {
   if (!togglePopover('#stack')) return;
   const stack = $('#stack');
-  const { items } = folders.downloads;
+  const items = [...folders.downloads.items].sort((a, b) => (b.modified ?? 0) - (a.modified ?? 0));
   const shown = items.slice(0, 7);
   const box = button.getBoundingClientRect();
   stack.innerHTML =
@@ -285,15 +287,15 @@ function showMenu(event) {
   let items = '';
   if (button.dataset.action === 'dock:open') {
     const pinned = pinnedApps().includes(id);
-    const win = windows.get(id);
+    const win = windows.get(id) ?? (openApps().includes(id) ? { real: true } : undefined);
     if (win) items = item(appName(id), 'window:open', id, { checked: id === getActive() }) + line;
     if (hasTabs(id)) items += item('New Tab', 'tabs:new', id) + line;
     if (!FIXED.includes(id))
       items += submenu('Options', item('Keep in Dock', 'dock:pin', id, { checked: pinned })) + line;
     if (win)
       items +=
-        item('Show All Windows', 'mission-control:app', id) +
-        (win.away
+        (win.real ? '' : item('Show All Windows', 'mission-control:app', id)) +
+        (win.away || (win.real && isMinimized(id))
           ? item('Show', 'window:open', id)
           : item('Hide', 'window:hide', id, { disabled: isOut(win) })) +
         (id === 'files' ? '' : item('Quit', 'window:close', id));

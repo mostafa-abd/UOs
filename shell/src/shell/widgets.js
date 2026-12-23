@@ -2,9 +2,10 @@ import { registerActions } from '../core/actions.js';
 import { monthGrid, isSameDay, weekdayInitials } from '../core/calendar.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
+import { status, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
-import { weatherIcon } from '../art/weather.js';
-import { forecast } from '../data/demo.js';
+import { skyIcon } from '../art/sky.js';
+import { currentWeather } from '../data/weather.js';
 import { closePopovers } from './overlays.js';
 
 export function miniMonth(now, date = now) {
@@ -23,11 +24,14 @@ export function calendarWidget() {
 }
 
 export function weatherWidget(wide = false) {
-  const { city, now, condition, hours } = forecast;
+  const { city, now, condition, icon, hours, missing } = currentWeather();
+  const open = `<button class="widget weather-widget ${wide ? 'wide' : ''}" ${on('window:open', 'weather')}`;
+  if (missing)
+    return `${open} aria-label="Weather"><b>${esc(city)}</b><span>${esc(missing)}</span></button>`;
   const strip = wide
-    ? `<div class="hours">${hours.map(([time, icon, degrees]) => `<span>${time}${weatherIcon(icon)}${degrees}°</span>`).join('')}</div>`
-    : `${weatherIcon('cloudSun')}<span>${condition}</span>`;
-  return `<button class="widget weather-widget ${wide ? 'wide' : ''}" ${on('window:open', 'weather')} aria-label="Weather, sample data"><b>${city}</b><strong>${now}°</strong>${strip}</button>`;
+    ? `<div class="hours">${hours.map(([time, sky, degrees]) => `<span>${time}${skyIcon(sky)}${degrees}°</span>`).join('')}</div>`
+    : `${skyIcon(icon)}<span>${condition}</span>`;
+  return `${open} aria-label="Weather${system ? '' : ', sample data'}"><b>${esc(city)}</b><strong>${now}°</strong>${strip}</button>`;
 }
 
 export function remindersWidget() {
@@ -53,8 +57,15 @@ function clockWidget() {
   return `<button class="widget clock-widget" ${on('window:open', 'calendar')} aria-label="Clock"><span class="dial">${numbers}${hand('hour', 43200)}${hand('minute', 3600)}${hand('second', 60)}</span></button>`;
 }
 
-const batteryWidget = () =>
-  `<button class="widget battery-widget" ${on('settings:open', 'battery')} aria-label="Battery, sample level 86%"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="32"/><circle class="value" cx="40" cy="40" r="32" pathLength="100"/></svg><strong>86%</strong></button>`;
+function batteryWidget() {
+  const charge = system ? status()?.battery?.charge : 86;
+  const ring =
+    charge == null
+      ? ''
+      : `<circle class="value" cx="40" cy="40" r="32" pathLength="100" style="stroke-dasharray:${charge} 100"/>`;
+  const label = charge == null ? 'None' : `${charge}%`;
+  return `<button class="widget battery-widget" ${on('settings:open', 'battery')} aria-label="Battery, ${system ? '' : 'sample level '}${label}"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="32"/>${ring}</svg><strong>${label}</strong></button>`;
+}
 
 const gallery = {
   calendar: ['Calendar', calendarWidget],

@@ -66,6 +66,10 @@ In the image, the page is shown by Chromium, and `system/` is the program around
 
 `core/system.js` is the only module that knows about `host`. Without it, the shell shows samples.
 
+### Activity
+
+`system/src/processes.rs` reads `/proc` when the page asks, which is every three seconds while the window of Activity can be seen. It returns counters that only grow, and the page works out the use between two looks. The memory of a process is what belongs to it alone, in memory or in swap, so shared memory is not counted several times. A process is ended only if it belongs to the user, is not a part of the desktop, and still has the start time that the list showed.
+
 ### Helpers with more rights
 
 The desktop, the bridge and all apps run as the user, without any way to become root. Three small programs do what needs root. systemd starts each one when the bridge opens its socket, which only the user of the desktop may open.

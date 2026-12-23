@@ -16,6 +16,7 @@ export const systemApps = {
   store: { name: 'Store', colors: ['#3fb8ff', '#0a6cf0'], size: [1000, 640] },
   calculator: { name: 'Calculator', colors: ['#6a6d75', '#2c2e33'], size: [248, 420] },
   terminal: { name: 'Terminal', colors: ['#2e2f33', '#0b0c0e'], size: [640, 410] },
+  activity: { name: 'Activity', colors: ['#3d434e', '#14171d'], size: [780, 580] },
   settings: { name: 'System Settings', colors: ['#b4b8c0', '#6f737b'], size: [740, 690] },
   /** Gone once the system is on a disk. */
   setup: {

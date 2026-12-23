@@ -2,6 +2,7 @@ import { $ } from '../core/dom.js';
 import { setAppMenus } from '../shell/menus.js';
 import { hasTabs, withTabs } from '../shell/tabs.js';
 import { about } from './about.js';
+import { activity } from './activity.js';
 import { initAndroidApps } from './android-apps.js';
 import { browser } from './browser.js';
 import { calculator } from './calculator.js';
@@ -27,6 +28,7 @@ import { initWindowsPrograms } from './windows-programs.js';
 /** Built-in apps. Each has `render()`, and may have `init()`, `submit(form)` and `menus()`. */
 const apps = {
   about,
+  activity,
   browser,
   calculator,
   calendar,

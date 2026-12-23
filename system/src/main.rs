@@ -25,6 +25,7 @@ mod idle;
 mod mail;
 mod owner;
 mod pointer;
+mod processes;
 mod run;
 mod session;
 mod sharing;
@@ -213,6 +214,9 @@ impl System {
             "apps.automatic" => app_updates::set(flag(0)),
             "apps.updated" => Ok(app_updates::state()),
             "apps.end" => apps::end(text(0)),
+
+            "processes.list" => processes::list(),
+            "processes.end" => processes::end(number(0), number(1), flag(2)),
 
             "wine.status" => wine::status(),
             "wine.setup" => wine::setup(progress),

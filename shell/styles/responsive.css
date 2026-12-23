@@ -97,6 +97,23 @@
   .list-head {
     grid-template-columns: 1fr 60px;
   }
+  .activity .pane .bar {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: 8px;
+  }
+  .activity .bar .search-field {
+    flex-basis: 100%;
+  }
+  .activity-totals {
+    grid-template-columns: 1fr 1fr;
+  }
+  .activity-totals section:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+  .activity-totals section:nth-child(3) {
+    border-left: 0;
+  }
   .apps {
     grid-template-columns: repeat(4, 1fr);
   }

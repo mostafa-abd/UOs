@@ -62,7 +62,7 @@ Mission Control, Stage Manager, tiling and tabs work with the built-in apps toda
 
 ### Apps that come with it
 
-Files, Browser, Mail, Calendar, Photos, Music, Notes, Reminders, Weather, Calculator, Terminal, Store and System Settings.
+Files, Browser, Mail, Calendar, Photos, Music, Notes, Reminders, Weather, Calculator, Terminal, Activity, Store and System Settings.
 
 ### Security and privacy
 

@@ -131,6 +131,13 @@ const shortcutGroups = [
       ['Lock the screen', '⌃⌘Q'],
     ],
   ],
+  [
+    'Activity',
+    [
+      ['Apps, and all processes', '⌘1', '⌘2'],
+      ['Quit what is chosen', '⌥⌘Q'],
+    ],
+  ],
 ];
 
 /* ---------- Panes ---------- */

@@ -45,7 +45,7 @@ Order matters more than dates here. [Goals](goals.md) says what each part has to
 - [ ] Bring files and settings from Windows
 - [ ] Bring programs together with their data
 - [ ] Start the old Windows inside the Windows space
-- [x] Disk encryption, password, and updates with rollback, not tried on a computer yet
+- [x] Disk encryption, password, and updates with rollback, tried in virtual computers only
 - [ ] Updates of the desktop itself, signed
 
 ## 6. First public release

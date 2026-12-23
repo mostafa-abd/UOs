@@ -11,7 +11,7 @@ import { accents } from '../shell/appearance.js';
 import { cornerActions, corners } from '../shell/hot-corners.js';
 import { openWindow, renderWindow, windows } from '../shell/windows.js';
 import { initDevice } from '../shell/device.js';
-import { initialsOf, knownAccount } from '../shell/account.js';
+import { initialsOf, knownAccount, loadAccount } from '../shell/account.js';
 import { usersPane } from './account-pane.js';
 import { devicePanes, initDevicePanes, layoutRows, openDevicePane } from './device-panes.js';
 import { pointerPane } from './pointer-pane.js';
@@ -418,6 +418,8 @@ function step(from, to) {
 export const settings = {
   render,
   init() {
+    // The window can be drawn before the computer has said who uses it.
+    if (installed) loadAccount().then(() => windows.has('settings') && renderWindow('settings'));
     initDevice();
     if (system) initDevicePanes(() => (windows.has('settings') ? state.pane : null));
     registerActions({

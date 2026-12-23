@@ -17,6 +17,9 @@ systemctl disable \
   keyboard-setup.service \
   console-setup.service
 
+# Starts by itself as soon as somebody asks for it, which is when a disk is plugged in.
+systemctl disable udisks2.service
+
 # The desktop does not wait for the network, and uses the first console itself.
 systemctl mask \
   NetworkManager-wait-online.service \

@@ -56,6 +56,11 @@ ca-certificates
 # Android itself is downloaded when the user wants the first app.
 waydroid
 
+# Opens and ejects USB sticks, external disks and memory cards. Runs only once one was plugged in.
+udisks2
+# Opens the drawer of a disc drive
+eject
+
 # Networks, Bluetooth and sound
 network-manager
 wpasupplicant

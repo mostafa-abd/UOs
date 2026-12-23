@@ -13,11 +13,13 @@ mod android_apk;
 mod android_facts;
 mod apps;
 mod browser;
+mod buttons;
 mod device;
 mod displays;
 mod displays_plan;
 mod exe;
 mod files;
+mod idle;
 mod mail;
 mod owner;
 mod pointer;
@@ -33,7 +35,9 @@ mod windows;
 mod wine;
 
 use browser::Browser;
+use buttons::PowerButton;
 use displays::Displays;
+use idle::Idle;
 use run::Answer;
 use serde_json::Value;
 use std::io::{BufRead, BufReader};
@@ -46,6 +50,7 @@ struct System {
     browser: Browser,
     windows: OnceLock<Windows>,
     displays: Option<Arc<Displays>>,
+    idle: OnceLock<Arc<Idle>>,
 }
 
 impl System {
@@ -123,6 +128,13 @@ impl System {
             "displays.back" => self.displays()?.go_back(),
             "pointer.list" => pointer::connected(),
             "pointer.set" => session::set_pointer(pointer::Pointer::read(args.first().unwrap_or(&Value::Null))?),
+            "idle.set" => {
+                // Without a password there is nothing that a lock could protect.
+                let lock = args.get(1).and_then(Value::as_u64).filter(|_| owner::is_installed());
+                self.idle.get().ok_or("The displays cannot turn off by themselves here")?.set(number(0), lock)
+            }
+            "buttons.list" => Ok(buttons::connected()),
+            "buttons.set" => buttons::set(text(0), text(1)),
             "sound.volume" => sound::set_volume(number(0)),
             "sound.list" => sound::list(),
             "sound.use" => self.changed(sound::choose(text(0))),
@@ -228,6 +240,55 @@ impl System {
     }
 }
 
+/// What the timers of idle.rs need.
+struct Room(Arc<System>);
+
+impl idle::Room for Room {
+    fn on_battery(&self) -> bool {
+        device::battery()["state"] == "Discharging"
+    }
+
+    fn is_watching(&self) -> bool {
+        let list = self.0.windows().map(Windows::list).unwrap_or_default();
+        let is_full = |window: &Value| window["active"] == true && window["full"] == true;
+        list.as_array().is_some_and(|list| list.iter().any(is_full)) && sound::is_playing()
+    }
+
+    fn paint(&self, black: bool) {
+        self.0.browser.event("black", &black.into());
+    }
+
+    fn power(&self, on: bool) {
+        if let Some(displays) = &self.0.displays {
+            displays.sleep(!on);
+        }
+    }
+
+    fn lock(&self) {
+        if owner::is_locked() {
+            return;
+        }
+        match owner::lock() {
+            Ok(_) => self.0.show_lock(),
+            Err(reason) => eprintln!("The screen was not locked: {reason}"),
+        }
+    }
+}
+
+/// The power button, when Settings gave it something else to do than turning the computer off.
+fn press_power(system: &System) {
+    match buttons::power_button() {
+        PowerButton::Off => {}
+        // On a locked screen nobody can answer.
+        PowerButton::Ask if !owner::is_locked() => system.browser.event("key", &"power".into()),
+        PowerButton::Ask | PowerButton::Sleep => {
+            if let Err(reason) = device::power("sleep") {
+                let _ = session::tell("This computer cannot sleep", &reason);
+            }
+        }
+    }
+}
+
 /// Apps that D-Bus or systemd start later have to find the display too.
 fn share_display() {
     let names = ["WAYLAND_DISPLAY", "DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XCURSOR_THEME"];
@@ -291,10 +352,14 @@ fn main() {
             exit(1);
         }
     };
-    let system = Arc::new(System { browser, windows: OnceLock::new(), displays });
+    let system = Arc::new(System { browser, windows: OnceLock::new(), displays, idle: OnceLock::new() });
     if let Some(displays) = &system.displays {
         let system = Arc::clone(&system);
         displays.listen(move |view| system.browser.event("displays", &view));
+    }
+    match Idle::connect(Room(Arc::clone(&system))) {
+        Ok(idle) => drop(system.idle.set(idle)),
+        Err(error) => eprintln!("The displays do not turn off by themselves: {error}"),
     }
 
     // Connected before the browser has a window, so the first window is known to be the shell.
@@ -327,7 +392,9 @@ fn main() {
     let keys = Arc::clone(&system);
     std::thread::spawn(move || {
         let tell = |name: &str| {
-            if owner::key_works(name) {
+            if name == "power" {
+                press_power(&keys);
+            } else if owner::key_works(name) {
                 keys.browser.event("key", &name.into());
             }
         };

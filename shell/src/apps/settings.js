@@ -15,6 +15,7 @@ import { initialsOf, knownAccount } from '../shell/account.js';
 import { usersPane } from './account-pane.js';
 import { devicePanes, initDevicePanes, layoutRows, openDevicePane } from './device-panes.js';
 import { pointerPane } from './pointer-pane.js';
+import { powerPane } from './power-pane.js';
 import {
   group,
   heading,
@@ -338,6 +339,7 @@ const panes = {
       : ''),
   users: usersPane,
   pointer: pointerPane,
+  power: powerPane,
   privacy: () =>
     intro('privacy', 'Control what apps can reach. These are planned defaults.') +
     group(

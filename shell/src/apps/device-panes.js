@@ -22,6 +22,7 @@ import { renderWindow } from '../shell/windows.js';
 import { initAccountPane, openAccountPane, updatesPart } from './account-pane.js';
 import { displaysPane, initDisplaysPane, openDisplaysPane } from './displays-pane.js';
 import { initPointerPane, openPointerPane, pointerPane } from './pointer-pane.js';
+import { initPowerPane, openPowerPane, powerPane } from './power-pane.js';
 import { initSoundPane, openSoundPane, soundPane } from './sound-pane.js';
 import {
   LOOKING,
@@ -420,6 +421,7 @@ export const devicePanes = {
   sound: soundPane,
   displays: displaysPane,
   pointer: pointerPane,
+  power: powerPane,
   general: generalPane,
   privacy: privacyPane,
 };
@@ -432,6 +434,7 @@ export function openDevicePane(id) {
   if (id === 'displays') openDisplaysPane();
   if (id === 'sound') openSoundPane();
   if (id === 'pointer') openPointerPane();
+  if (id === 'power') openPowerPane();
   openAccountPane(id);
 }
 
@@ -441,6 +444,7 @@ export function initDevicePanes(openPane) {
   initDisplaysPane();
   initSoundPane(() => openPane() === 'sound');
   initPointerPane();
+  initPowerPane();
   registerActions({
     ...wifiActions,
     ...bluetoothActions,

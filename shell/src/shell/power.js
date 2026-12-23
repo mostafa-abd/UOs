@@ -1,7 +1,7 @@
 import { registerActions } from '../core/actions.js';
 import { $, on } from '../core/dom.js';
 import { reducedMotion } from '../core/prefs.js';
-import { call, installed, startsLocked, system } from '../core/system.js';
+import { call, installed, onSystem, startsLocked, system } from '../core/system.js';
 import { knownFacts } from './device.js';
 import { closeOverview } from './mission-control.js';
 import { notify } from './notifications.js';
@@ -67,6 +67,16 @@ async function comeBack() {
   const screen = $('#power');
   await fade(screen, 1, 0, 300);
   screen.hidden = true;
+}
+
+/** Before the displays turn off, so they do not show the desktop for a moment when they wake. */
+async function paintBlack(black) {
+  const screen = $('#power');
+  if (screen.hidden !== black) return;
+  if (!black) return comeBack();
+  screen.innerHTML = '';
+  screen.hidden = false;
+  await fade(screen, 0, 1, 600);
 }
 
 /** Asks the computer itself. When it refuses, the desktop comes back and says why. */
@@ -158,6 +168,7 @@ export function initPower(lock) {
     'power:off': shutDown,
     'power:start': restart,
   });
+  onSystem('black', paintBlack);
   // The system has shown its start before this page. An encrypted disk has also asked for the
   // password, and any other installed system starts locked.
   if (startsLocked) lock();

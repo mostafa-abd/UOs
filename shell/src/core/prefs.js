@@ -48,6 +48,11 @@ export const defaults = {
   /** "evening" is from 7 PM to 6 AM. */
   nightLight: 'off',
   nightWarmth: 50,
+  /** In minutes. The lock follows the display, or is "never". */
+  screenOff: 10,
+  lockAfter: 5,
+  powerButton: 'off',
+  lidClose: 'sleep',
   leftHanded: false,
   mouseSpeed: 0,
   mouseScroll: 100,

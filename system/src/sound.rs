@@ -139,6 +139,12 @@ pub fn choose(key: &str) -> Answer<Value> {
     .map(|_| Value::Null)
 }
 
+/// True while an app plays sound.
+pub fn is_playing() -> bool {
+    let is_stream = |node: &Value| node["info"]["state"] == "running" && node["info"]["props"]["media.class"] == "Stream/Output/Audio";
+    dump().is_ok_and(|dump| objects(&dump, "Node").any(is_stream))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

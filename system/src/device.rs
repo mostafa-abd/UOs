@@ -60,7 +60,7 @@ pub fn power(what: &str) -> Answer<Value> {
     run("systemctl", &[command], 20).map(|_| Value::Null)
 }
 
-fn battery() -> Value {
+pub fn battery() -> Value {
     let find = |file: &str, value: &str| {
         children("/sys/class/power_supply").into_iter().find(|item| read(item.join(file)).as_deref() == Some(value))
     };

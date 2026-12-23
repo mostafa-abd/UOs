@@ -92,7 +92,7 @@ pub fn gate(name: &str) -> Gate {
         | "display.brightness" | "sound.volume" => Gate::Open,
         _ if name.starts_with("power.") => Gate::Open,
         "session.lock" | "session.margins" | "session.dark" | "session.layouts" => Gate::Open,
-        "pointer.set" | "display.warm" => Gate::Open,
+        "pointer.set" | "idle.set" | "buttons.set" | "display.warm" => Gate::Open,
         "paste" | "screen.save" => Gate::Never,
         _ if name.starts_with("windows.") => Gate::Never,
         _ => Gate::Later,
@@ -185,7 +185,7 @@ mod tests {
 
     #[test]
     fn a_locked_screen_lets_only_harmless_requests_through() {
-        for name in ["status", "account.unlock", "power.sleep", "windows.front", "session.lock", "display.warm"] {
+        for name in ["status", "account.unlock", "power.sleep", "windows.front", "session.lock", "idle.set"] {
             assert_eq!(gate(name), Gate::Open, "{name}");
         }
         for name in ["windows.act", "windows.back", "windows.press", "paste", "screen.save"] {

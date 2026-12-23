@@ -119,12 +119,16 @@ export function updatesPart() {
     restart && !running
       ? `<button class="text-button" ${on('power:ask-restart')}>Restart…</button>`
       : button('updates:start', '', 'Update Now', running || old || !updates);
+  const source =
+    updates?.ours === false
+      ? 'They come from Debian by themselves. The desktop itself still needs a new image.'
+      : 'They come by themselves.';
   return (
     group(
       row(
         'Updates of the system',
         `<span class="setting-buttons"><span class="value">${text}</span>${action}</span>`,
-        `${esc(detail)}<br>${updates?.ours === false ? 'They come from Debian by themselves. The desktop itself still needs a new image.' : 'They come by themselves.'}`,
+        [esc(detail), ...(old || updates?.waits ? [] : [source])].join('<br>'),
       ),
     ) +
     (versions.length

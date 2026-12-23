@@ -1,0 +1,596 @@
+//! Locks the screen of an installed system. The bridge starts it and starts it again when it ends
+//! too early. See docs/architecture.md, "Password and lock".
+//!
+//! universal-os-lock <picture>: the wallpaper as the shell has written it, see look.rs
+//!
+//! It asks the compositor to lock (ext-session-lock-v1). From then on the compositor shows only
+//! the surfaces of this program and gives keys only to them. It goes on hiding everything when
+//! this program dies. The keeper alone decides whether a password is right, and removes the file
+//! that says that the screen is locked. This program only brings the compositor in line with it.
+//!
+//! For the bridge it writes "locked" as soon as the compositor hides the desktop, and "shown" when all displays
+//! show the lock. It ends with 0 only after unlocking.
+
+mod keymap;
+mod letters;
+mod look;
+mod paint;
+mod screen;
+mod secret;
+#[allow(dead_code)]
+#[path = "../../wayland.rs"]
+mod wayland;
+
+use keymap::{is_shortcut, Keymap, Sign};
+use letters::Fonts;
+use look::Form;
+use screen::{now, wait, Buffer, Minutes, Offers, Screen};
+use secret::{wipe, Secret};
+use serde_json::{json, Value};
+use std::collections::VecDeque;
+use std::fs::File;
+use std::io::{ErrorKind, Read, Write};
+use std::os::fd::{AsRawFd, FromRawFd};
+use std::os::unix::net::UnixStream;
+use std::process::exit;
+use std::time::{Duration, Instant};
+use wayland::Arg::{New, Number};
+use wayland::{number, read_text, Wayland, REGISTRY};
+
+const KEEPER: &str = "/run/universal-os-keeper.sock";
+const LOCKED: &str = "/run/universal-os/locked";
+/// The keeper itself waits up to 20 seconds for the program that compares passwords.
+const PATIENCE: Duration = Duration::from_secs(30);
+const BACKSPACE: u32 = 14;
+const LETTER_U: u32 = 22;
+const DISPLAY: u32 = 1;
+
+/// A question that the keeper has not answered yet.
+struct Question {
+    stream: UnixStream,
+    answer: Vec<u8>,
+    until: Instant,
+    is_password: bool,
+}
+
+struct Lock {
+    wayland: Wayland,
+    offers: Offers,
+    /// Displays that were there before everything else was known.
+    outputs: Vec<(u32, u32)>,
+    screens: Vec<Screen>,
+    picture: Option<Buffer>,
+    fonts: Fonts,
+    lock: u32,
+    is_locked: bool,
+    is_shown: bool,
+    /// The answer to this says that the compositor has done all that was asked before.
+    sync: u32,
+    is_open: bool,
+
+    keyboard: u32,
+    pointer: u32,
+    keymap: Keymap,
+    mods: u32,
+    layout: usize,
+    /// How long until Backspace deletes again while it is held, and how often then.
+    repeat: Option<(Duration, Duration)>,
+    next_repeat: Option<Instant>,
+
+    secret: Secret,
+    question: Option<Question>,
+    name: String,
+    initials: String,
+    message: String,
+}
+
+/// Tells the bridge. If it is gone, nobody has to know.
+fn tell(word: &str) {
+    let mut output = std::io::stdout();
+    let _ = writeln!(output, "{word}").and_then(|()| output.flush());
+}
+
+fn fail(reason: &str) -> ! {
+    eprintln!("The lock ended: {reason}");
+    exit(1);
+}
+
+impl Lock {
+    /* ---------- The keeper ---------- */
+
+    fn ask(&mut self, is_password: bool) {
+        let send = |secret: &mut Secret| -> std::io::Result<UnixStream> {
+            let mut stream = UnixStream::connect(KEEPER)?;
+            if is_password {
+                secret.send(&mut stream)?;
+            } else {
+                stream.write_all(b"{\"ask\":\"state\"}\n")?;
+            }
+            stream.set_nonblocking(true)?;
+            Ok(stream)
+        };
+        match send(&mut self.secret) {
+            Ok(stream) => {
+                self.question = Some(Question { stream, answer: Vec::new(), until: Instant::now() + PATIENCE, is_password });
+            }
+            Err(error) => {
+                eprintln!("The keeper cannot be asked: {error}");
+                self.secret.clear();
+                if is_password {
+                    self.say("The password cannot be checked now. Try again");
+                } else {
+                    self.greet(&json!({ "name": "Universal OS" }));
+                }
+            }
+        }
+    }
+
+    /// Reads what the keeper answered so far.
+    fn hear(&mut self) {
+        let Some(question) = &mut self.question else { return };
+        let mut part = [0; 1024];
+        let is_done = match question.stream.read(&mut part) {
+            Ok(0) => true,
+            Ok(size) => {
+                question.answer.extend(&part[..size]);
+                question.answer.contains(&b'\n') || question.answer.len() > 64 * 1024
+            }
+            Err(error) => error.kind() != ErrorKind::WouldBlock && error.kind() != ErrorKind::Interrupted,
+        };
+        if !is_done && question.until > Instant::now() {
+            return;
+        }
+        let Some(Question { answer, is_password, .. }) = self.question.take() else { return };
+        let answer = read_answer(&answer);
+        match (is_password, answer) {
+            (true, Ok(_)) => self.open(),
+            (true, Err(reason)) => self.say(&reason),
+            (false, Ok(state)) => self.greet(&state),
+            (false, Err(reason)) => {
+                eprintln!("The name of the user is not known: {reason}");
+                self.greet(&json!({ "name": "Universal OS" }));
+            }
+        }
+        self.form_changed();
+    }
+
+    /// Shows who the computer belongs to.
+    fn greet(&mut self, state: &Value) {
+        let text = |key: &str| state[key].as_str().unwrap_or_default();
+        let is_written = |fonts: &mut Fonts, text: &str| fonts.line(text, letters::Style::Bold, 15.0, 0.0).is_some();
+        let name = letters::arrange(text("name")).filter(|name| is_written(&mut self.fonts, name));
+        self.name = name.unwrap_or_else(|| text("user").to_owned());
+        let initials = letters::arrange(&letters::initials(text("name"))).filter(|name| is_written(&mut self.fonts, name));
+        self.initials = initials.unwrap_or_else(|| letters::initials(text("user")));
+    }
+
+    fn say(&mut self, message: &str) {
+        message.clone_into(&mut self.message);
+        self.form_changed();
+    }
+
+    /* ---------- Typing ---------- */
+
+    fn press(&mut self, key: u32) {
+        let sign = self.keymap.sign(key, self.mods, self.layout);
+        if sign == Sign::Nothing || self.question.as_ref().is_some_and(|question| question.is_password) {
+            return;
+        }
+        if is_shortcut(self.mods) {
+            // As in every text field: Ctrl U, and Ctrl or Alt with Backspace, delete all of it.
+            if (key == LETTER_U && self.mods & keymap::CONTROL != 0) || sign == Sign::Backspace {
+                self.secret.clear();
+                self.form_changed();
+            }
+            return;
+        }
+        match sign {
+            Sign::Enter if self.secret.len() == 0 => return,
+            Sign::Enter if !self.secret.is_possible() => {
+                self.secret.clear();
+                let has_others = self.keymap.names.len() > 1;
+                self.message = "The password has only English letters".into();
+                if has_others {
+                    self.message += ". Press Alt and Shift";
+                }
+            }
+            Sign::Enter => {
+                self.message.clear();
+                self.ask(true);
+            }
+            Sign::Escape => self.secret.clear(),
+            sign => {
+                self.message.clear();
+                self.secret.press(sign);
+            }
+        }
+        self.form_changed();
+    }
+
+    fn keyboard_event(&mut self, opcode: u16, args: &[u8], file: Option<File>) {
+        match opcode {
+            0 => {
+                let size = u64::from(number(args, 4));
+                if let Some(text) = file.and_then(|file| read_shared(&file, size)) {
+                    self.keymap = Keymap::read(&text);
+                }
+            }
+            // The keyboard goes somewhere else, or comes back with nothing held.
+            1 | 2 => self.next_repeat = None,
+            3 => {
+                let (key, is_down) = (number(args, 8), number(args, 12) == 1);
+                self.next_repeat = None;
+                if is_down {
+                    self.press(key);
+                    if key == BACKSPACE {
+                        self.next_repeat = self.repeat.map(|(first, _)| Instant::now() + first);
+                    }
+                }
+            }
+            4 => {
+                self.mods = number(args, 4) | number(args, 8) | number(args, 12);
+                self.layout = number(args, 16) as usize;
+            }
+            5 => {
+                let (rate, delay) = (u64::from(number(args, 0)), u64::from(number(args, 4)));
+                self.repeat = (1..=1000).contains(&rate).then(|| (Duration::from_millis(delay), Duration::from_millis(1000 / rate)));
+            }
+            _ => {}
+        }
+        if matches!(opcode, 0 | 4) {
+            self.form_changed();
+        }
+    }
+
+    /* ---------- The compositor ---------- */
+
+    fn offered(&mut self, args: &[u8]) {
+        let (name, interface) = (number(args, 0), read_text(args, 4));
+        let version = number(args, 8 + (number(args, 4) as usize).next_multiple_of(4));
+        let bind = |most: u32| self.wayland.bind(name, &interface, version.min(most));
+        match interface.as_str() {
+            "wl_compositor" => self.offers.compositor = bind(4),
+            "wl_subcompositor" => self.offers.subcompositor = bind(1),
+            "wl_shm" => self.offers.shm = bind(1),
+            "wp_viewporter" => self.offers.viewporter = bind(1),
+            "wp_fractional_scale_manager_v1" => self.offers.scales = bind(1),
+            "ext_session_lock_manager_v1" => self.offers.locker = bind(1),
+            "wl_seat" if self.offers.seat == 0 => self.offers.seat = bind(4),
+            "wl_output" => {
+                let output = bind(1);
+                if self.lock == 0 {
+                    self.outputs.push((name, output));
+                } else {
+                    self.screens.push(Screen::new(&self.wayland, &self.offers, self.lock, name, output));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Everything the compositor offers is known.
+    fn begin(&mut self, picture: &(usize, usize, Vec<u32>)) {
+        if !self.offers.is_enough() {
+            fail("the compositor cannot lock");
+        }
+        // First of all, so the desktop is hidden as early as possible.
+        self.lock = self.wayland.send(self.offers.locker, 1, &[New]);
+        match Buffer::picture(&self.wayland, self.offers.shm, picture) {
+            Ok(buffer) => self.picture = Some(buffer),
+            Err(error) => fail(&error.to_string()),
+        }
+        for (name, output) in std::mem::take(&mut self.outputs) {
+            self.screens.push(Screen::new(&self.wayland, &self.offers, self.lock, name, output));
+        }
+    }
+
+    fn seat_event(&mut self, abilities: u32) {
+        let seat = self.offers.seat;
+        if abilities & 1 != 0 && self.pointer == 0 {
+            self.pointer = self.wayland.send(seat, 0, &[New]);
+        }
+        // Without this the keyboard is asked for again when the first one is plugged in later.
+        if abilities & 2 != 0 && self.keyboard == 0 {
+            self.keyboard = self.wayland.send(seat, 1, &[New]);
+        } else if abilities & 2 == 0 && self.keyboard != 0 {
+            self.wayland.send(self.keyboard, 0, &[]);
+            self.keyboard = 0;
+        }
+    }
+
+    /// The password was right. The compositor has to know before this program ends.
+    fn open(&mut self) {
+        self.is_open = true;
+        self.wayland.send(self.lock, 2, &[]);
+        self.sync = self.wayland.send(DISPLAY, 0, &[New]);
+    }
+
+    fn event(&mut self, object: u32, opcode: u16, args: &[u8], files: &mut VecDeque<File>, picture: &(usize, usize, Vec<u32>)) {
+        match (object, opcode) {
+            (DISPLAY, 0) => fail(&read_text(args, 8)),
+            (REGISTRY, 0) => self.offered(args),
+            (REGISTRY, 1) => {
+                let name = number(args, 0);
+                self.outputs.retain(|(other, _)| *other != name);
+                if let Some(at) = self.screens.iter().position(|screen| screen.name == name) {
+                    self.screens.remove(at).end(&self.wayland);
+                    self.look_whether_shown();
+                }
+            }
+            _ if object == self.sync && self.is_open => {
+                tell("open");
+                exit(0);
+            }
+            _ if object == self.sync => {
+                self.sync = 0;
+                self.begin(picture);
+            }
+            _ if object == self.lock && opcode == 0 => {
+                self.is_locked = true;
+                tell("locked");
+                // The last lock program died after the right password and before it could say so.
+                if !std::fs::exists(LOCKED).unwrap_or(true) {
+                    return self.open();
+                }
+                self.look_whether_shown();
+            }
+            _ if object == self.lock => fail("another program has locked the screen"),
+            _ if object == self.offers.seat && opcode == 0 => self.seat_event(number(args, 0)),
+            _ if object == self.keyboard => {
+                // Only the keymap comes with a file.
+                let file = if opcode == 0 { files.pop_front() } else { None };
+                self.keyboard_event(opcode, args, file);
+            }
+            // There is nothing to click, so the pointer is not shown.
+            _ if object == self.pointer && opcode == 0 => {
+                self.wayland.send(self.pointer, 0, &[number(args, 0), 0, 0, 0].map(Number));
+            }
+            _ => self.screen_event(object, args),
+        }
+    }
+
+    fn screen_event(&mut self, object: u32, args: &[u8]) {
+        for screen in &mut self.screens {
+            if object == screen.cover {
+                let size = [number(args, 4) as i32, number(args, 8) as i32];
+                if let Some(picture) = &self.picture {
+                    screen.resize(&self.wayland, number(args, 0), size, picture);
+                }
+            } else if object == screen.scaler {
+                screen.scale = number(args, 0).clamp(60, 480);
+                (screen.clock.stale, screen.form.stale) = (true, true);
+            } else if object == screen.frame {
+                screen.is_seen = true;
+            } else {
+                screen.release(object);
+            }
+        }
+        self.look_whether_shown();
+    }
+
+    fn look_whether_shown(&mut self) {
+        if self.is_locked && !self.is_shown && self.screens.iter().all(|screen| screen.is_seen) {
+            self.is_shown = true;
+            tell("shown");
+        }
+    }
+
+    /* ---------- Drawing ---------- */
+
+    fn form_changed(&mut self) {
+        self.screens.iter_mut().for_each(|screen| screen.form.stale = true);
+    }
+
+    fn draw(&mut self) {
+        if self.is_open {
+            return;
+        }
+        let caps = self.mods & keymap::LOCK != 0;
+        let message = match (caps, self.message.as_str()) {
+            (true, "") => "Caps Lock is on".to_owned(),
+            (true, message) => format!("{message} · Caps Lock is on"),
+            (false, message) => message.to_owned(),
+        };
+        let names = &self.keymap.names;
+        let layout = if names.len() > 1 { names[self.layout % names.len()].as_str() } else { "" };
+        let form = Form {
+            name: &self.name,
+            initials: &self.initials,
+            letters: self.secret.len(),
+            busy: self.question.as_ref().is_some_and(|question| question.is_password),
+            message: &message,
+            layout,
+        };
+        for screen in &mut self.screens {
+            if screen.size[0] == 0 {
+                continue;
+            }
+            let (factor, width) = (screen.factor(), screen.size[0]);
+            if screen.clock.stale {
+                let (time, day) = now();
+                let paint = |canvas: &mut paint::Canvas| look::draw_clock(canvas, &mut self.fonts, factor, width, &time, &day);
+                screen.clock.draw(&self.wayland, self.offers.shm, factor, paint);
+            }
+            if screen.form.stale {
+                let paint = |canvas: &mut paint::Canvas| look::draw_form(canvas, &mut self.fonts, factor, &form);
+                screen.form.draw(&self.wayland, self.offers.shm, factor, paint);
+            }
+        }
+    }
+
+    /// How long nothing has to be done, in milliseconds.
+    fn pause(&self) -> i32 {
+        let next = [self.next_repeat, self.question.as_ref().map(|question| question.until)].into_iter().flatten().min();
+        next.map_or(-1, |next| next.saturating_duration_since(Instant::now()).as_millis() as i32 + 1)
+    }
+}
+
+/// The answer of the keeper is one line, as in socket.rs.
+fn read_answer(bytes: &[u8]) -> Result<Value, String> {
+    let line = bytes.split(|byte| *byte == b'\n').next().unwrap_or_default();
+    let Ok(mut message) = serde_json::from_slice::<Value>(line) else { return Err("The system stopped answering".into()) };
+    match message["error"].as_str() {
+        Some(reason) => Err(reason.to_owned()),
+        None if message.get("answer").is_some() => Ok(message["answer"].take()),
+        None => Err("The system stopped answering".into()),
+    }
+}
+
+/// Reads a file without moving the place that others share.
+fn read_shared(file: &File, size: u64) -> Option<String> {
+    let mut bytes = vec![0; size.min(4 * 1024 * 1024) as usize];
+    std::os::unix::fs::FileExt::read_exact_at(file, &mut bytes, 0).ok()?;
+    let end = bytes.iter().position(|byte| *byte == 0).unwrap_or(bytes.len());
+    bytes.truncate(end);
+    String::from_utf8(bytes).ok()
+}
+
+/// What came from the compositor and is not read yet, with the open files in it.
+struct Inbox {
+    socket: UnixStream,
+    bytes: Vec<u8>,
+    end: usize,
+    files: VecDeque<File>,
+}
+
+impl Inbox {
+    fn new(socket: UnixStream) -> Self {
+        // No message is longer than what fits into this twice.
+        Inbox { socket, bytes: vec![0; 128 * 1024], end: 0, files: VecDeque::new() }
+    }
+
+    /// False when the compositor has ended.
+    fn fill(&mut self) -> bool {
+        let mut space = [0u64; 32];
+        unsafe {
+            let room = &mut self.bytes[self.end..];
+            let mut part = libc::iovec { iov_base: room.as_mut_ptr().cast(), iov_len: room.len() };
+            let mut head: libc::msghdr = std::mem::zeroed();
+            head.msg_iov = &mut part;
+            head.msg_iovlen = 1;
+            head.msg_control = space.as_mut_ptr().cast();
+            head.msg_controllen = std::mem::size_of_val(&space) as _;
+            let size = libc::recvmsg(self.socket.as_raw_fd(), &mut head, libc::MSG_CMSG_CLOEXEC);
+            if size < 1 {
+                return size < 0 && std::io::Error::last_os_error().kind() == ErrorKind::Interrupted;
+            }
+            self.end += size as usize;
+            let mut control = libc::CMSG_FIRSTHDR(&head);
+            while let Some(message) = control.as_ref() {
+                if (message.cmsg_level, message.cmsg_type) == (libc::SOL_SOCKET, libc::SCM_RIGHTS) {
+                    let count = (message.cmsg_len as usize - libc::CMSG_LEN(0) as usize) / 4;
+                    let first = libc::CMSG_DATA(control).cast::<libc::c_int>();
+                    self.files.extend((0..count).map(|at| File::from_raw_fd(first.add(at).read_unaligned())));
+                }
+                control = libc::CMSG_NXTHDR(&head, control);
+            }
+        }
+        true
+    }
+
+    /// Takes the whole messages that are there. Keys tell the password, so nothing of them stays.
+    fn take(&mut self, mut handle: impl FnMut(u32, u16, &[u8], &mut VecDeque<File>)) {
+        let mut at = 0;
+        while self.end - at >= 8 {
+            let word = number(&self.bytes, at + 4);
+            let size = (word >> 16).max(8) as usize;
+            if self.end - at < size {
+                break;
+            }
+            handle(number(&self.bytes, at), word as u16, &self.bytes[at + 8..at + size], &mut self.files);
+            at += size;
+        }
+        self.bytes.copy_within(at..self.end, 0);
+        wipe(&mut self.bytes[self.end - at..self.end]);
+        self.end -= at;
+    }
+}
+
+fn main() {
+    unsafe {
+        // Other programs of the user cannot look into its memory, and a crash leaves no picture of it.
+        libc::prctl(libc::PR_SET_DUMPABLE, 0);
+    }
+    let picture = std::env::args_os().nth(1).and_then(|path| std::fs::read(path).ok());
+    let picture = picture.and_then(|bytes| look::read_picture(&bytes)).unwrap_or_else(look::plain_picture);
+    let wayland = Wayland::connect().unwrap_or_else(|error| fail(&error.to_string()));
+    let socket = wayland.socket().unwrap_or_else(|error| fail(&error.to_string()));
+    let minutes = Minutes::new().unwrap_or_else(|error| fail(&error.to_string()));
+    let sync = wayland.send(DISPLAY, 0, &[New]);
+    let mut lock = Lock {
+        wayland, sync, offers: Offers::default(), outputs: Vec::new(), screens: Vec::new(), picture: None, fonts: Fonts::new(),
+        lock: 0, is_locked: false, is_shown: false, is_open: false, keyboard: 0, pointer: 0, keymap: Keymap::default(), mods: 0,
+        layout: 0, repeat: None, next_repeat: None, secret: Secret::new(), question: None, name: String::new(),
+        initials: String::new(), message: String::new(),
+    };
+    let mut inbox = Inbox::new(socket);
+    lock.ask(false);
+    loop {
+        let keeper = lock.question.as_ref().map_or(-1, |question| question.stream.as_raw_fd());
+        let [compositor, clock, _] = wait([inbox.socket.as_raw_fd(), minutes.number(), keeper], lock.pause());
+        if compositor {
+            if !inbox.fill() {
+                fail("the compositor is gone");
+            }
+            inbox.take(|object, opcode, args, files| lock.event(object, opcode, args, files, &picture));
+        }
+        if clock {
+            minutes.wind();
+            lock.screens.iter_mut().for_each(|screen| screen.clock.stale = true);
+        }
+        lock.hear();
+        if lock.next_repeat.is_some_and(|next| next <= Instant::now()) {
+            lock.press(BACKSPACE);
+            lock.next_repeat = lock.repeat.map(|(_, then)| Instant::now() + then);
+        }
+        lock.draw();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wayland::{message, text};
+
+    #[test]
+    fn answers_of_the_keeper_are_understood() {
+        assert_eq!(read_answer(b"{\"answer\":null}\n"), Ok(Value::Null));
+        assert_eq!(read_answer(b"{\"error\":\"The password is not right\"}\n"), Err("The password is not right".into()));
+        // Everything else keeps the screen locked.
+        for text in ["", "{}\n", "{\"answer\"", "[]\n", "true\n", "{\"event\":1}\n"] {
+            assert!(read_answer(text.as_bytes()).is_err(), "{text}");
+        }
+    }
+
+    #[test]
+    fn messages_are_cut_out_whole_and_leave_nothing() {
+        let (mut compositor, socket) = UnixStream::pair().unwrap();
+        let mut inbox = Inbox::new(socket);
+        let bytes = [message(7, 3, &[1, 2, 3, 4]), message(9, 0, &text("eDP-1"))].concat();
+        let mut seen = Vec::new();
+        for part in [&bytes[..17], &bytes[17..]] {
+            compositor.write_all(part).unwrap();
+            assert!(inbox.fill());
+            inbox.take(|object, opcode, args, _| seen.push((object, opcode, args.to_vec())));
+        }
+        assert_eq!(seen, [(7, 3, vec![1, 2, 3, 4]), (9, 0, text("eDP-1"))]);
+        assert!(inbox.end == 0 && inbox.bytes.iter().all(|byte| *byte == 0));
+        drop(compositor);
+        assert!(!inbox.fill());
+    }
+
+    #[test]
+    fn the_keymap_is_read_from_a_shared_file() {
+        let (compositor, socket) = UnixStream::pair().unwrap();
+        let wayland = Wayland::on(compositor);
+        let path = std::env::temp_dir().join(format!("uos-keymap-{}", std::process::id()));
+        std::fs::write(&path, "xkb_keymap {}\0\0").unwrap();
+        wayland.send_file(5, 0, &[Number(1), Number(15)], &File::open(&path).unwrap());
+        let _ = std::fs::remove_file(path);
+        let mut inbox = Inbox::new(socket);
+        assert!(inbox.fill());
+        let mut read = None;
+        inbox.take(|_, _, args, files| read = read_shared(&files.pop_front().unwrap(), number(args, 4).into()));
+        assert_eq!(read.as_deref(), Some("xkb_keymap {}"));
+    }
+}

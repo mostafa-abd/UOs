@@ -6,7 +6,7 @@
  */
 import { registerActions, runAction } from '../core/actions.js';
 import { $, $$ } from '../core/dom.js';
-import { call, onSystem, status, system } from '../core/system.js';
+import { call, onSystem, screenIsLocked, status, system } from '../core/system.js';
 import { onPrefChange, prefs, setPref } from '../core/prefs.js';
 import { isReal, openApp } from '../data/real-apps.js';
 import { idOfWindow } from '../data/window-owner.js';
@@ -68,7 +68,8 @@ let prepared = null;
 
 /** Taken when a press begins, before the menu it opens is on the screen itself. */
 function prepare() {
-  if (!above || !visible().length) return;
+  // On a locked screen there is only the lock to take a picture of.
+  if (!above || !visible().length || screenIsLocked()) return;
   prepared = { time: performance.now(), path: call('screen.picture').catch(() => null) };
 }
 

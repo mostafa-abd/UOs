@@ -50,6 +50,23 @@ pub enum Arg<'a> {
     New,
 }
 
+/// `last` is the number of the newest object.
+fn write_args(args: &[Arg], last: &mut u32) -> (Vec<u8>, u32) {
+    let (mut bytes, mut new) = (Vec::new(), 0);
+    for arg in args {
+        match arg {
+            Arg::Number(value) => bytes.extend(value.to_ne_bytes()),
+            Arg::Text(value) => bytes.extend(text(value)),
+            Arg::New => {
+                *last += 1;
+                new = *last;
+                bytes.extend(new.to_ne_bytes());
+            }
+        }
+    }
+    (bytes, new)
+}
+
 /// A connection that gives every new object the next number, as the protocol asks for.
 pub struct Wayland {
     socket: Mutex<(UnixStream, u32)>,
@@ -63,27 +80,17 @@ impl Wayland {
     /// Returns the number of the new object, or 0 when the message makes none.
     pub fn send(&self, object: u32, opcode: u16, args: &[Arg]) -> u32 {
         let mut socket = self.socket.lock().unwrap();
-        let (mut bytes, mut new) = (Vec::new(), 0);
-        for arg in args {
-            match arg {
-                Arg::Number(value) => bytes.extend(value.to_ne_bytes()),
-                Arg::Text(value) => bytes.extend(text(value)),
-                Arg::New => {
-                    socket.1 += 1;
-                    new = socket.1;
-                    bytes.extend(new.to_ne_bytes());
-                }
-            }
-        }
+        let (bytes, new) = write_args(args, &mut socket.1);
         // A closed socket means that the compositor ended, and the desktop ends with it.
         let _ = socket.0.write_all(&message(object, opcode, &bytes));
         new
     }
 
-    /// Sends a message whose only argument is an open file.
-    pub fn send_file(&self, object: u32, opcode: u16, file: &File) {
-        let bytes = message(object, opcode, &[]);
-        let socket = self.socket.lock().unwrap();
+    /// The same for a message that also passes an open file.
+    pub fn send_file(&self, object: u32, opcode: u16, args: &[Arg], file: &File) -> u32 {
+        let mut socket = self.socket.lock().unwrap();
+        let (bytes, new) = write_args(args, &mut socket.1);
+        let bytes = message(object, opcode, &bytes);
         let mut part = libc::iovec { iov_base: bytes.as_ptr() as *mut _, iov_len: bytes.len() };
         let mut space = [0u64; 4];
         unsafe {
@@ -99,6 +106,19 @@ impl Wayland {
             libc::CMSG_DATA(control).cast::<libc::c_int>().write_unaligned(file.as_raw_fd());
             libc::sendmsg(socket.0.as_raw_fd(), &head, libc::MSG_NOSIGNAL);
         }
+        new
+    }
+
+    /// Only the tests of the lock need it.
+    #[cfg(test)]
+    #[allow(dead_code)]
+    pub fn on(socket: UnixStream) -> Self {
+        Wayland { socket: Mutex::new((socket, REGISTRY)) }
+    }
+
+    /// The same connection once more, for a program that reads it in its own way.
+    pub fn socket(&self) -> std::io::Result<UnixStream> {
+        self.socket.lock().unwrap().0.try_clone()
     }
 
     /// Takes something that the registry offered.
@@ -108,7 +128,7 @@ impl Wayland {
 
     /// Reads events until the compositor ends: the object, the number of the event, its arguments.
     pub fn listen(&self, mut handle: impl FnMut(u32, u16, &[u8])) {
-        let Ok(socket) = self.socket.lock().unwrap().0.try_clone() else { return };
+        let Ok(socket) = self.socket() else { return };
         read_events(socket, |object, opcode, args| {
             if (object, opcode) == (1, 0) {
                 eprintln!("Wayland: {}", read_text(args, 8));

@@ -5,9 +5,9 @@
 use crate::displays_plan::{is_in_place, key, plan, view, Arrangement, Choice, Head, Mode, Place};
 use crate::files::home;
 use crate::run::{run, Answer};
+use crate::session;
 use crate::wayland::Arg::{New, Number};
 use crate::wayland::{number, read_text, Wayland, REGISTRY};
-use crate::{owner, session};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
@@ -198,8 +198,7 @@ impl Displays {
         });
     }
 
-    /// Shows the displays that are connected as they were chosen the last time. While the screen
-    /// is locked only the main one is on, because the lock covers no other.
+    /// Shows the displays that are connected as they were chosen the last time.
     pub fn settle(&self) {
         let (choice, known) = {
             let mut state = self.state.lock().unwrap();
@@ -221,10 +220,7 @@ impl Displays {
 
     fn show(&self, choice: &Choice) -> Answer<()> {
         let _one = self.changing.lock().unwrap();
-        let mut choice = choice.clone();
-        if owner::is_locked() {
-            choice.arrangement = Arrangement::One;
-        }
+        let choice = choice.clone();
         for _ in 0..4 {
             let state = self.state.lock().unwrap();
             let heads = state.heads();
@@ -407,7 +403,7 @@ impl Displays {
             Ok(file)
         };
         match table() {
-            Ok(file) => self.wayland.send_file(light.control, 0, &file),
+            Ok(file) => drop(self.wayland.send_file(light.control, 0, &[], &file)),
             Err(error) => eprintln!("The colours were not changed: {error}"),
         }
     }

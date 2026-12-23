@@ -86,7 +86,6 @@ function arrangementRows() {
         ['one', 'Off'],
       ],
       choice.arrangement,
-      'It is also off while the screen is locked',
     ),
   );
 }

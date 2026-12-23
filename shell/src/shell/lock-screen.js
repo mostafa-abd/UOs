@@ -1,9 +1,9 @@
 import { registerActions } from '../core/actions.js';
-import { $, esc } from '../core/dom.js';
+import { $ } from '../core/dom.js';
 import { reducedMotion } from '../core/prefs.js';
-import { call, installed, system } from '../core/system.js';
+import { call, installed, onSystem, system } from '../core/system.js';
 import { avatar } from '../art/icons.js';
-import { initialsOf, knownAccount, loadAccount } from './account.js';
+import { notify } from './notifications.js';
 import { closeLayer, closePopovers } from './overlays.js';
 
 let timer;
@@ -16,12 +16,6 @@ const openCover = () =>
   system
     ? cover('U', 'This computer has no password', 'Anyone can open it. Click or press Enter.')
     : cover('DU', 'Demo User', 'Click or press Enter to unlock');
-
-/** Only in an installed system. The keeper checks the password, the page never knows it. */
-function passwordForm() {
-  const name = knownAccount()?.name ?? 'Universal OS';
-  return `<form data-form="unlock">${avatar(esc(initialsOf(name)), 140)}<b>${esc(name)}</b><input id="unlock-password" type="password" placeholder="Enter Password" aria-label="Password" autocomplete="off" spellcheck="false" maxlength="128"><small role="alert"></small></form>`;
-}
 
 function drawTime() {
   const now = new Date();
@@ -39,31 +33,31 @@ function drawTime() {
     .replace(',', '');
 }
 
-function draw(way) {
-  $('#lock').innerHTML = `<p class="date"></p><time></time>${way}`;
-  drawTime();
-  $('#lock :is(button, input)').focus();
-}
-
-export function lock() {
-  if (isLocked()) return;
+function closeAll() {
   closePopovers();
   closeLayer();
+}
+
+/**
+ * With a password, a program of the system covers all displays and asks for it (system/ in the
+ * repository, universal-os-lock). The page only asks for that and never sees the password.
+ */
+const lockSystem = () =>
+  call('session.lock').catch(({ message }) =>
+    notify('settings', 'The screen could not be locked', message),
+  );
+
+export function lock() {
+  if (installed) return lockSystem();
+  if (isLocked()) return;
+  closeAll();
   document.body.classList.add('locked');
   $('#lock').hidden = false;
-  draw(installed ? passwordForm() : openCover());
+  $('#lock').innerHTML = `<p class="date"></p><time></time>${openCover()}`;
+  drawTime();
+  $('#lock button').focus();
   clearInterval(timer);
   timer = setInterval(drawTime, 5000);
-  if (!installed) return;
-  call('session.lock').catch(({ message }) =>
-    // Better an honest cover than a lock that nobody can open.
-    draw(cover('U', 'The screen could not be locked', `${esc(message)}. Click to go back.`)),
-  );
-  // The name is not known yet when the system starts with this screen.
-  if (!knownAccount())
-    loadAccount().then((account) => {
-      if (account && isLocked() && $('#unlock-password')) draw(passwordForm());
-    });
 }
 
 function unlock() {
@@ -79,49 +73,21 @@ function unlock() {
     .finished.finally(() => (screen.hidden = !isLocked()));
 }
 
-async function tryPassword(form) {
-  const field = $('input', form);
-  const answer = $('small', form);
-  if (!field.value || field.disabled) return;
-  field.disabled = true;
-  answer.textContent = '';
-  try {
-    await call('account.unlock', field.value);
-    unlock();
-  } catch ({ message }) {
-    answer.textContent = message;
-    if (!reducedMotion())
-      field.animate(
-        [0, -9, 8, -6, 4, 0].map((x) => ({ transform: `translateX(${x}px)` })),
-        { duration: 380 },
-      );
-  }
-  field.value = '';
-  field.disabled = false;
-  field.focus();
-}
-
-const stop = (event) => {
-  event.preventDefault();
-  event.stopImmediatePropagation();
-};
-
-/** On a locked screen only plain typing does something, no shortcut of the browser or the shell. */
-function guard(event) {
-  if (!installed || !isLocked()) return;
-  const { key, ctrlKey, altKey, metaKey } = event;
-  const isShortcut = (ctrlKey || altKey || metaKey) && !event.getModifierState('AltGraph');
-  if (isShortcut || /^(F\d+|Browser|Launch|ContextMenu)/.test(key)) return stop(event);
-  const field = $('#unlock-password');
-  if (field && document.activeElement !== field) field.focus();
+/**
+ * A display that changed behind the lock, and changed back, leaves the page with the size it had
+ * between. Some monitors do that each time they sleep.
+ */
+function fitDisplay() {
+  const isOff = (size, side) => Math.abs(size - side) > 2;
+  if (isOff(innerWidth, screen.width) || isOff(innerHeight, screen.height))
+    call('windows.fit').catch(() => {});
 }
 
 export function initLockScreen() {
   registerActions({ lock, unlock });
-  document.addEventListener('submit', ({ target }) => {
-    if (target.dataset.form === 'unlock') tryPassword(target);
+  onSystem('locked', (locked) => {
+    // Also when the system locks by itself. Nobody can see how the menus close.
+    if (locked) closeAll();
+    else for (const time of [600, 2500]) setTimeout(fitDisplay, time);
   });
-  addEventListener('keydown', guard, true);
-  addEventListener('contextmenu', (event) => installed && isLocked() && stop(event), true);
-  loadAccount();
 }

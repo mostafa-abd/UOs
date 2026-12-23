@@ -1,7 +1,7 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
-import { onSystem, system } from '../core/system.js';
+import { onSystem, screenIsLocked, system } from '../core/system.js';
 import { avatar, symbol } from '../art/icons.js';
 import { formatBytes } from '../data/home-files.js';
 import {
@@ -390,7 +390,7 @@ function onNews({ account, unread, news, problem }) {
 
 function tell(news) {
   // Nobody has to read on a locked screen who wrote.
-  const locked = document.body.classList.contains('locked');
+  const locked = screenIsLocked() || document.body.classList.contains('locked');
   if (locked || news.length > 3)
     return notify('mail', 'Mail', `${news.length} new message${news.length > 1 ? 's' : ''}`);
   for (const { from, subject } of [...news].reverse())

@@ -11,13 +11,15 @@ export const system = host?.system ? host : null;
 const address = new URLSearchParams(globalThis.location?.search);
 /** True on a system that was installed on a disk. Only there is a password. */
 export const installed = Boolean(system) && address.get('installed') === 'yes';
-export const startsLocked = installed && address.get('locked') === 'yes';
+/** True while the system hides everything behind the question for the password. */
+let locked = installed && address.get('locked') === 'yes';
+export const screenIsLocked = () => locked;
 
 /** Asks the computer, for example `call('files.list', 'Documents')`. Failures have a reason to show. */
 export const call = (name, ...args) =>
   system ? system.call(name, ...args) : Promise.reject(new Error('Not on Universal OS'));
 
-/** Listens to 'status', 'windows', 'disks', 'wine', 'android', 'mail', 'link', 'install', 'progress' or 'key'. */
+/** Listens to 'status', 'windows', 'disks', 'wine', 'android', 'mail', 'link', 'install', 'progress', 'locked' or 'key'. */
 export const onSystem = (event, listener) => system?.on(event, listener);
 
 /**
@@ -41,5 +43,12 @@ export const refreshStatus = () => call('status').then(setStatus, () => {});
 
 if (system) {
   system.on('status', setStatus);
+  system.on('locked', (now) => (locked = now));
+  // Somebody can unlock before this page listens.
+  if (locked)
+    call('account.state').then(
+      (account) => (locked &&= account.locked),
+      () => {},
+    );
   refreshStatus();
 }

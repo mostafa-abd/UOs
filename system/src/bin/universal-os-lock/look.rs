@@ -1,0 +1,221 @@
+//! What the locked screen shows: the clock above, and below it who has to type the password. The
+//! sizes are those of #lock in shell/styles/overlays.css.
+
+use crate::letters::{Fonts, Line, Style};
+use crate::paint::{white, Canvas, Color, Mask};
+
+/// Width and height of the two parts, with room for the shadow of the letters.
+pub const CLOCK: [i32; 2] = [480, 190];
+pub const FORM: [i32; 2] = [360, 200];
+/// The empty space above the first line of each part.
+const ABOVE_CLOCK: f32 = 24.0;
+const ABOVE_FORM: f32 = 16.0;
+const FORM_HEIGHT: f32 = 144.0;
+const FIELD: [f32; 4] = [85.0, 105.0, 190.0, 30.0];
+const MOST_DOTS: usize = 15;
+const SHADOW: Color = [0.0, 0.0, 0.0, 0.32];
+
+/// Where the parts stand on a screen of this size.
+pub fn place_clock(width: i32, height: i32) -> [i32; 2] {
+    [(width - CLOCK[0]) / 2, (height as f32 * 0.09 - ABOVE_CLOCK) as i32]
+}
+
+pub fn place_form(width: i32, height: i32) -> [i32; 2] {
+    [(width - FORM[0]) / 2, (height as f32 * 0.94 - FORM_HEIGHT - ABOVE_FORM) as i32]
+}
+
+pub struct Form<'a> {
+    pub name: &'a str,
+    pub initials: &'a str,
+    pub letters: usize,
+    /// The keeper is looking at the password.
+    pub busy: bool,
+    pub message: &'a str,
+    /// The keyboard layout, when there are several.
+    pub layout: &'a str,
+}
+
+/// Writes lines into the middle of a part.
+struct Writer<'a> {
+    fonts: &'a mut Fonts,
+    scale: f32,
+    /// In dots of the screen.
+    width: f32,
+}
+
+impl Writer<'_> {
+    /// Text that is too long gets smaller. Nothing when a letter is in no font.
+    fn line(&mut self, text: &str, style: Style, size: f32, spacing: f32) -> Option<Line> {
+        let size = size * self.scale;
+        let line = self.fonts.line(text, style, size, spacing)?;
+        let most = self.width * 0.9;
+        if line.width <= most { Some(line) } else { self.fonts.line(text, style, size * most / line.width, spacing) }
+    }
+
+    fn write(&self, mask: &mut Mask, line: &Line, baseline: f32) {
+        self.fonts.draw(line, mask, (self.width - line.width) / 2.0, baseline * self.scale);
+    }
+}
+
+/// Cut from glass: bright at the upper edge of the numbers and less at the lower one.
+fn glass(part: f32) -> Color {
+    let light = if part < 0.55 { 0.88 - part / 0.55 * 0.8 } else { 0.08 + (part - 0.55) / 0.45 * 0.37 };
+    white(1.0 - (1.0 - light.clamp(0.0, 1.0)) * (1.0 - 0.56))
+}
+
+pub fn draw_clock(canvas: &mut Canvas, fonts: &mut Fonts, scale: f32, screen_width: i32, time: &str, date: &str) {
+    let mut writer = Writer { fonts, scale, width: canvas.width as f32 };
+    let size = (screen_width as f32 * 0.084).clamp(76.0, 112.0);
+    let top = ABOVE_CLOCK + 28.0;
+    let (width, height) = (canvas.width, canvas.height);
+    let empty = || Mask::new(width, height);
+    let (mut days, mut numbers, mut shadow) = (empty(), empty(), empty());
+    if let Some(line) = writer.line(date, Style::Bold, 21.0, 0.0) {
+        writer.write(&mut days, &line, ABOVE_CLOCK + 22.0);
+    }
+    if let Some(line) = writer.line(time, Style::Digits, size, -0.035) {
+        writer.write(&mut numbers, &line, top + size * 0.889);
+    }
+    for mask in [&days, &numbers] {
+        shadow.lay(mask, (2.0 * scale) as usize);
+    }
+    shadow.blur((7.0 * scale) as usize);
+    canvas.fill(&shadow, |_| SHADOW);
+    canvas.fill(&days, |_| white(1.0));
+    canvas.fill(&numbers, |row| glass((row as f32 / scale - top) / (size * 1.05)));
+}
+
+pub fn draw_form(canvas: &mut Canvas, fonts: &mut Fonts, scale: f32, form: &Form) {
+    let mut writer = Writer { fonts, scale, width: canvas.width as f32 };
+    let (width, height) = (canvas.width, canvas.height);
+    let empty = || Mask::new(width, height);
+    let (mut bright, mut soft, mut placeholder) = (empty(), empty(), empty());
+    let mut write = |mask: &mut Mask, text: &str, style, size, baseline| {
+        if let Some(line) = writer.line(text, style, size, 0.0) {
+            writer.write(mask, &line, baseline);
+        }
+    };
+    write(&mut bright, form.name, Style::Bold, 15.0, 90.5);
+    write(&mut bright, form.message, Style::Regular, 12.0, 154.0);
+    write(&mut soft, form.layout, Style::Regular, 12.0, 173.0);
+    if form.letters == 0 && !form.busy {
+        write(&mut placeholder, "Enter Password", Style::Regular, 14.0, FIELD[1] + 20.0);
+    }
+    let mut shadow = empty();
+    for mask in [&bright, &soft] {
+        shadow.lay(mask, (2.0 * scale) as usize);
+    }
+    shadow.blur((5.0 * scale) as usize);
+    canvas.fill(&shadow, |_| [0.0, 0.0, 0.0, 0.5]);
+    canvas.fill(&bright, |_| white(1.0));
+    canvas.fill(&soft, |_| white(0.75));
+
+    // hsl(210 42% 62%) to hsl(210 42% 42%), as in the shell.
+    let circle = [154.0, ABOVE_FORM, 52.0, 52.0].map(|side| side * scale);
+    canvas.round(circle, 26.0 * scale, None, |part| {
+        let mix = |top: f32, bottom: f32| top + (bottom - top) * part;
+        [mix(0.460, 0.244), mix(0.620, 0.420), mix(0.780, 0.596), 1.0]
+    });
+    let mut letters = empty();
+    let mut writer = Writer { fonts, scale, width: canvas.width as f32 };
+    if let Some(line) = writer.line(form.initials, Style::Bold, 18.0, 0.0) {
+        writer.write(&mut letters, &line, ABOVE_FORM + 32.5);
+    }
+    canvas.fill(&letters, |_| white(1.0));
+
+    let field = FIELD.map(|side| side * scale);
+    canvas.round(field, field[3] / 2.0, None, |_| white(0.28));
+    canvas.round(field, field[3] / 2.0, Some(scale.max(1.0) / 2.0), |_| white(0.4));
+    canvas.fill(&placeholder, |_| white(0.7));
+    let dots = form.letters.min(MOST_DOTS);
+    let (size, step) = (7.0 * scale, 11.0 * scale);
+    let left = field[0] + field[2] / 2.0 - (dots as f32 * step - step + size) / 2.0;
+    for dot in 0..dots {
+        let place = [left + dot as f32 * step, field[1] + (field[3] - size) / 2.0, size, size];
+        canvas.round(place, size / 2.0, None, |_| white(if form.busy { 0.5 } else { 1.0 }));
+    }
+}
+
+/* ---------- Behind it ---------- */
+
+/// The wallpaper, small and blurred, as the shell has written it: width and height with two
+/// bytes each, then red, green and blue of each dot. The compositor makes it as large as the
+/// screen, which costs hardly any memory.
+pub fn read_picture(bytes: &[u8]) -> Option<(usize, usize, Vec<u32>)> {
+    let side = |at: usize| Some(usize::from(u16::from_le_bytes([*bytes.get(at)?, *bytes.get(at + 1)?])));
+    let (width, height) = (side(0)?, side(2)?);
+    let dots = &bytes[4..];
+    if !(16..=480).contains(&width) || !(16..=480).contains(&height) || dots.len() != width * height * 3 {
+        return None;
+    }
+    let dot = |dot: &[u8]| 0xff00_0000 | u32::from(dot[0]) << 16 | u32::from(dot[1]) << 8 | u32::from(dot[2]);
+    Some((width, height, dots.chunks_exact(3).map(dot).collect()))
+}
+
+/// Before the shell has written one: from a warm evening sky down to the dark.
+pub fn plain_picture() -> (usize, usize, Vec<u32>) {
+    let (width, height) = (16, 90);
+    let row = |y: usize| {
+        let mix = |top: usize, bottom: usize| ((top * (height - 1 - y) + bottom * y) / (height - 1)) as u32;
+        0xff00_0000 | mix(0x5b, 0x1d) << 16 | mix(0x6f, 0x1f) << 8 | mix(0x9c, 0x38)
+    };
+    (width, height, (0..height).flat_map(|y| [row(y); 16]).collect())
+}
+
+/// The part of the picture that has the shape of the screen: left, top, width and height. Two
+/// points stay out on each side, because the compositor mixes black into the ones at the edge.
+pub fn cut([width, height]: [f64; 2], screen: [f64; 2]) -> [f64; 4] {
+    let scale = ((width - 4.0) / screen[0]).min((height - 4.0) / screen[1]);
+    let (wide, high) = (screen[0] * scale, screen[1] * scale);
+    [(width - wide) / 2.0, (height - high) / 2.0, wide, high]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pictures_with_a_wrong_size_are_refused() {
+        let picture = |width: u16, height: u16, dots: usize| {
+            let mut bytes = [width.to_le_bytes(), height.to_le_bytes()].concat();
+            bytes.extend(std::iter::repeat_n([255, 128, 0], dots).flatten());
+            read_picture(&bytes)
+        };
+        let (width, height, dots) = picture(20, 16, 320).unwrap();
+        assert_eq!((width, height, dots.len(), dots[0]), (20, 16, 320, 0xffff_8000));
+        for (width, height, dots) in [(20, 16, 319), (20, 16, 321), (0, 0, 0), (65535, 65535, 4), (15, 16, 240)] {
+            assert!(picture(width, height, dots).is_none());
+        }
+        assert!(read_picture(b"").is_none() && read_picture(b"abc").is_none());
+        let (width, height, dots) = plain_picture();
+        assert_eq!(width * height, dots.len());
+    }
+
+    #[test]
+    fn the_wallpaper_is_cut_and_never_stretched() {
+        assert_eq!(cut([244.0, 139.0], [1920.0, 1080.0]), [2.0, 2.0, 240.0, 135.0]);
+        assert_eq!(cut([244.0, 124.0], [1000.0, 1000.0]), [62.0, 2.0, 120.0, 120.0]);
+        assert_eq!(cut([104.0, 104.0], [2000.0, 1000.0]), [2.0, 27.0, 100.0, 50.0]);
+    }
+
+    #[test]
+    fn every_state_can_be_drawn_in_every_size() {
+        let mut fonts = Fonts::new();
+        for scale in [1.0, 1.25, 2.0] {
+            let [width, height] = FORM.map(|side| (side as f32 * scale).ceil() as usize);
+            let mut pixels = vec![0; width * height];
+            let mut canvas = Canvas { width, height, pixels: &mut pixels };
+            let long = "A very long name that does not fit into the middle of the screen";
+            for (letters, busy) in [(0, false), (3, false), (128, true)] {
+                let form = Form { name: long, initials: "AV", letters, busy, message: long, layout: "Arabic" };
+                draw_form(&mut canvas, &mut fonts, scale, &form);
+            }
+            // The first and the last column stay empty, so nothing was cut off.
+            assert!((0..height).all(|row| canvas.pixels[row * width] == 0 && canvas.pixels[(row + 1) * width - 1] == 0));
+            let [width, height] = CLOCK.map(|side| (side as f32 * scale).ceil() as usize);
+            let mut pixels = vec![0; width * height];
+            draw_clock(&mut Canvas { width, height, pixels: &mut pixels }, &mut fonts, scale, 1920, "12:44", "Wed Dec 23");
+            assert!(pixels.iter().any(|dot| *dot > 0xf000_0000) && pixels[width * height - 1] == 0);
+        }
+    }
+}

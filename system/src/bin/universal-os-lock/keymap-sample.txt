@@ -1,0 +1,178 @@
+xkb_keymap {
+xkb_keycodes "(unnamed)" {
+	minimum = 8;
+	maximum = 708;
+	<ESC>                = 9;
+	<AE01>               = 10;
+	<AE02>               = 11;
+	<BKSP>               = 22;
+	<TAB>                = 23;
+	<AD01>               = 24;
+	<AD06>               = 29;
+	<RTRN>               = 36;
+	<LCTL>               = 37;
+	<AC02>               = 39;
+	<TLDE>               = 49;
+	<LFSH>               = 50;
+	<RTSH>               = 62;
+	<LALT>               = 64;
+	<SPCE>               = 65;
+	<CAPS>               = 66;
+	<NMLK>               = 77;
+	<KP1>                = 87;
+	<LVL3>               = 92;
+	<LSGT>               = 94;
+	<KPEN>               = 104;
+	<RALT>               = 108;
+	<LWIN>               = 133;
+	alias <LatQ>         = <AD01>;
+};
+
+xkb_types "(unnamed)" {
+	virtual_modifiers NumLock,Alt,LevelThree,LevelFive,Meta,Super,Hyper,ScrollLock;
+
+	type "ONE_LEVEL" {
+		modifiers= none;
+		level_name[1]= "Any";
+	};
+	type "TWO_LEVEL" {
+		modifiers= Shift;
+		map[Shift]= 2;
+		level_name[1]= "Base";
+		level_name[2]= "Shift";
+	};
+	type "ALPHABETIC" {
+		modifiers= Shift+Lock;
+		map[Shift]= 2;
+		map[Lock]= 2;
+		level_name[1]= "Base";
+		level_name[2]= "Caps";
+	};
+	type "PC_ALT_LEVEL2" {
+		modifiers= Alt;
+		map[Alt]= 2;
+		level_name[1]= "Base";
+		level_name[2]= "Alt";
+	};
+	type "FOUR_LEVEL" {
+		modifiers= Shift+LevelThree;
+		map[Shift]= 2;
+		map[LevelThree]= 3;
+		map[Shift+LevelThree]= 4;
+		level_name[1]= "Base";
+		level_name[2]= "Shift";
+		level_name[3]= "AltGr";
+		level_name[4]= "Shift AltGr";
+	};
+	type "KEYPAD" {
+		modifiers= Shift+NumLock;
+		map[NumLock]= 2;
+		level_name[1]= "Base";
+		level_name[2]= "Number";
+	};
+	type "FOUR_LEVEL_SEMIALPHABETIC" {
+		modifiers= Shift+Lock+LevelThree;
+		map[Shift]= 2;
+		map[Lock]= 2;
+		map[LevelThree]= 3;
+		map[Shift+LevelThree]= 4;
+		map[Lock+LevelThree]= 3;
+		preserve[Lock+LevelThree]= Lock;
+		map[Shift+Lock+LevelThree]= 4;
+		preserve[Shift+Lock+LevelThree]= Lock;
+		level_name[1]= "Base";
+		level_name[2]= "Shift";
+		level_name[3]= "AltGr";
+		level_name[4]= "Shift AltGr";
+	};
+};
+
+xkb_symbols "(unnamed)" {
+	name[Group1]="English (US)";
+	name[Group2]="Arabic";
+	name[Group3]="German";
+
+	key <ESC>                {	[          Escape ] };
+	key <AE01>               {
+		type[Group2]= "FOUR_LEVEL",
+		symbols[Group1]= [               1,          exclam ],
+		symbols[Group2]= [               1,          exclam,        Arabic_1,        NoSymbol ],
+		symbols[Group3]= [               1,          exclam,     onesuperior,      exclamdown ]
+	};
+	key <AE02>               {
+		type[Group2]= "FOUR_LEVEL",
+		symbols[Group1]= [               2,              at ],
+		symbols[Group2]= [               2,              at,        Arabic_2,        NoSymbol ],
+		symbols[Group3]= [               2,        quotedbl,     twosuperior,       oneeighth ]
+	};
+	key <BKSP>               {	[       BackSpace,       BackSpace ] };
+	key <TAB>                {	[             Tab,    ISO_Left_Tab ] };
+	key <AD01>               {
+		type[Group2]= "FOUR_LEVEL",
+		symbols[Group1]= [               q,               Q ],
+		symbols[Group2]= [      Arabic_dad,    Arabic_fatha,        NoSymbol,           U2066 ],
+		symbols[Group3]= [               q,               Q,              at,     Greek_OMEGA ]
+	};
+	key <AD06>               {
+		type[Group2]= "FOUR_LEVEL",
+		symbols[Group1]= [               y,               Y ],
+		symbols[Group2]= [    Arabic_ghain, Arabic_hamzaunderalef,        NoSymbol,           U202A ],
+		symbols[Group3]= [               z,               Z,       leftarrow,             yen ]
+	};
+	key <RTRN>               {	[          Return ] };
+	key <LCTL>               {	[       Control_L ] };
+	key <AC02>               {
+		type[Group2]= "FOUR_LEVEL",
+		symbols[Group1]= [               s,               S ],
+		symbols[Group2]= [     Arabic_seen, Arabic_kasratan,        NoSymbol,        NoSymbol ],
+		symbols[Group3]= [               s,               S,           U017F,           U1E9E ]
+	};
+	key <TLDE>               {
+		type[Group2]= "FOUR_LEVEL",
+		symbols[Group1]= [           grave,      asciitilde ],
+		symbols[Group2]= [     Arabic_thal,   Arabic_shadda,  Arabic_percent,           U0609 ],
+		symbols[Group3]= [ dead_circumflex,          degree,           U2032,           U2033 ]
+	};
+	key <LFSH>               {
+		type= "PC_ALT_LEVEL2",
+		symbols[Group1]= [         Shift_L,  ISO_Next_Group ]
+	};
+	key <RTSH>               {
+		type= "PC_ALT_LEVEL2",
+		symbols[Group1]= [         Shift_R,  ISO_Next_Group ]
+	};
+	key <LALT>               {
+		type= "TWO_LEVEL",
+		symbols[Group1]= [           Alt_L,  ISO_Next_Group ]
+	};
+	key <SPCE>               {	[           space ] };
+	key <CAPS>               {	[       Caps_Lock ] };
+	key <NMLK>               {	[        Num_Lock ] };
+	key <KP1>                {	[          KP_End,            KP_1 ] };
+	key <LVL3>               {	[ ISO_Level3_Shift ] };
+	key <LSGT>               {
+		type= "FOUR_LEVEL",
+		symbols[Group1]= [            less,         greater,             bar,       brokenbar ],
+		symbols[Group2]= [             bar,        ellipsis,       brokenbar,        NoSymbol ],
+		symbols[Group3]= [            less,         greater,             bar, dead_belowmacron ]
+	};
+	key <KPEN>               {	[        KP_Enter ] };
+	key <RALT>               {
+		type[Group1]= "TWO_LEVEL",
+		type[Group2]= "ONE_LEVEL",
+		type[Group3]= "ONE_LEVEL",
+		symbols[Group1]= [           Alt_R,  ISO_Next_Group ],
+		symbols[Group2]= [ ISO_Level3_Shift ],
+		symbols[Group3]= [ ISO_Level3_Shift ]
+	};
+	key <LWIN>               {	[         Super_L ] };
+	modifier_map Shift { <LFSH>, <RTSH> };
+	modifier_map Lock { <CAPS> };
+	modifier_map Control { <LCTL>, <RCTL> };
+	modifier_map Mod1 { <LALT>, <RALT>, <ALT>, <META> };
+	modifier_map Mod2 { <NMLK> };
+	modifier_map Mod4 { <LWIN>, <RWIN>, <SUPR>, <HYPR> };
+	modifier_map Mod5 { <LVL3> };
+};
+
+};

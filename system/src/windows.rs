@@ -207,6 +207,15 @@ impl Windows {
         }
     }
 
+    /// Gives the shell the size of its display again. The compositor tells the size only when it
+    /// changes, so the shell leaves the full screen and comes back before anything is drawn.
+    pub fn fit(&self) {
+        if let Some(shell) = *self.shell.lock().unwrap() {
+            self.send(shell, 9, &[]);
+            self.send(shell, 8, &[0; 4]);
+        }
+    }
+
     /// Puts the apps in front of the shell again, in the order they had.
     pub fn back(&self, order: &[u32]) {
         for id in order {

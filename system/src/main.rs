@@ -24,6 +24,7 @@ mod displays_plan;
 mod exe;
 mod files;
 mod idle;
+mod lock;
 mod mail;
 mod owner;
 mod pointer;
@@ -69,22 +70,6 @@ impl System {
         self.displays.as_ref().ok_or_else(|| "The displays cannot be managed here".into())
     }
 
-    /// Only the main display has the lock, so the others are off while the screen is locked.
-    fn settle_displays(&self) {
-        if let Some(displays) = &self.displays {
-            displays.settle();
-        }
-    }
-
-    /// Tells the page to draw the lock, after the keeper has locked.
-    fn show_lock(&self) {
-        self.settle_displays();
-        if let Ok(windows) = self.windows() {
-            windows.front();
-        }
-        self.browser.event("key", &"lock".into());
-    }
-
     fn tell_status(&self) {
         self.browser.event("status", &device::status());
     }
@@ -105,7 +90,7 @@ impl System {
             "status" => Ok(device::status()),
             "power.off" => device::power("off"),
             "power.restart" => device::power("restart"),
-            "power.sleep" => device::power("sleep"),
+            "power.sleep" => sleep(),
             "paste" => {
                 self.browser.paste();
                 Ok(Value::Null)
@@ -117,12 +102,8 @@ impl System {
                 let names = args.first().and_then(Value::as_array).into_iter().flatten();
                 session::set_layouts(names.filter_map(|name| name.as_str().map(str::to_owned)).collect())
             }
-            "session.lock" => {
-                owner::lock()?;
-                self.settle_displays();
-                self.windows()?.front();
-                Ok(Value::Null)
-            }
+            "session.lock" => owner::lock(),
+            "session.wallpaper" => lock::keep_picture(text(0)),
             "session.tell" => session::tell(text(0), text(1)),
             "screen.picture" => session::picture(),
             "screen.save" => session::save_picture(),
@@ -173,17 +154,8 @@ impl System {
             }
             "install.watch" => owner::watch_install(|step| self.browser.event("install", &step)),
             "account.state" => owner::account(),
-            "account.unlock" => {
-                owner::unlock(text(0))?;
-                self.settle_displays();
-                Ok(Value::Null)
-            }
             "account.password" => owner::change_password(text(0), text(1)),
-            "account.recover" => {
-                owner::recover(text(0), text(1))?;
-                self.settle_displays();
-                Ok(Value::Null)
-            }
+            "account.recover" => owner::recover(text(0), text(1)),
             "account.newKey" => owner::new_key(),
             "account.useKey" => owner::use_key(text(0), text(1)),
             "updates.state" => owner::updates(),
@@ -265,6 +237,10 @@ impl System {
             "windows.list" => Ok(self.windows()?.list()),
             "windows.act" => self.windows()?.act(number(0) as u32, text(1)).map(|()| Value::Null),
             "windows.press" => Windows::press(text(0)).map(|()| Value::Null),
+            "windows.fit" => {
+                self.windows()?.fit();
+                Ok(Value::Null)
+            }
             "windows.front" => {
                 self.windows()?.front();
                 Ok(Value::Null)
@@ -294,6 +270,10 @@ impl idle::Room for Room {
     }
 
     fn is_watching(&self) -> bool {
+        // Nobody watches it behind the lock.
+        if owner::is_locked() {
+            return false;
+        }
         let list = self.0.windows().map(Windows::list).unwrap_or_default();
         let is_full = |window: &Value| window["active"] == true && window["full"] == true;
         list.as_array().is_some_and(|list| list.iter().any(is_full)) && sound::is_playing()
@@ -313,11 +293,18 @@ impl idle::Room for Room {
         if owner::is_locked() {
             return;
         }
-        match owner::lock() {
-            Ok(_) => self.0.show_lock(),
-            Err(reason) => eprintln!("The screen was not locked: {reason}"),
+        if let Err(reason) = owner::lock() {
+            eprintln!("The screen was not locked: {reason}");
         }
     }
+}
+
+/// With a password the screen is locked before the computer sleeps, not after.
+fn sleep() -> Answer<Value> {
+    if owner::is_installed() {
+        owner::lock_for_sleep()?;
+    }
+    device::power("sleep")
 }
 
 /// The power button, when Settings gave it something else to do than turning the computer off.
@@ -327,7 +314,7 @@ fn press_power(system: &System) {
         // On a locked screen nobody can answer.
         PowerButton::Ask if !owner::is_locked() => system.browser.event("key", &"power".into()),
         PowerButton::Ask | PowerButton::Sleep => {
-            if let Err(reason) = device::power("sleep") {
+            if let Err(reason) = sleep() {
                 let _ = session::tell("This computer cannot sleep", &reason);
             }
         }
@@ -424,6 +411,8 @@ fn main() {
     }
     watch(&system);
     let news = Arc::clone(&system);
+    owner::listen(move |locked| news.browser.event("locked", &locked.into()));
+    let news = Arc::clone(&system);
     std::thread::spawn(move || disks::listen(move |value| news.browser.event("disks", &value)));
     let news = Arc::clone(&system);
     std::thread::spawn(move || wine::listen(|value| news.browser.event("wine", &value)));
@@ -446,6 +435,11 @@ fn main() {
         let tell = |name: &str| {
             if name == "power" {
                 press_power(&keys);
+            } else if name == "lock" && owner::is_installed() {
+                // Without the page, which could hang.
+                if let Err(reason) = owner::lock() {
+                    let _ = session::tell("The screen was not locked", &reason);
+                }
             } else if let Some(filming) = name.strip_prefix("sharing-") {
                 keys.browser.event("sharing", &(filming == "on").into());
             } else if owner::key_works(name) {
@@ -469,8 +463,7 @@ fn main() {
     });
 
     if owner::is_installed() {
-        let sleeper = Arc::clone(&system);
-        std::thread::spawn(move || owner::lock_before_sleep(|| sleeper.show_lock()));
+        std::thread::spawn(owner::lock_before_sleep);
     }
 
     let caller = Arc::clone(&system);

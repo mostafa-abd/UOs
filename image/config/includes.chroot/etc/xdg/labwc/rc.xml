@@ -43,15 +43,16 @@
     <keybind key="C-W-q"><action name="Execute" command="/usr/libexec/universal-os/bridge --key lock" /></keybind>
     <keybind key="A-W-Escape"><action name="Execute" command="/usr/libexec/universal-os/bridge --key force-quit" /></keybind>
     <keybind key="C-S-Escape"><action name="Execute" command="/usr/libexec/universal-os/bridge --key force-quit" /></keybind>
-    <keybind key="XF86AudioRaiseVolume"><action name="Execute" command="/usr/libexec/universal-os/bridge --key louder" /></keybind>
-    <keybind key="XF86AudioLowerVolume"><action name="Execute" command="/usr/libexec/universal-os/bridge --key quieter" /></keybind>
-    <keybind key="XF86AudioMute"><action name="Execute" command="/usr/libexec/universal-os/bridge --key mute" /></keybind>
-    <keybind key="XF86MonBrightnessUp"><action name="Execute" command="/usr/libexec/universal-os/bridge --key brighter" /></keybind>
-    <keybind key="XF86MonBrightnessDown"><action name="Execute" command="/usr/libexec/universal-os/bridge --key darker" /></keybind>
+    <!-- The compositor passes these on while the screen is locked too, and no others. -->
+    <keybind key="XF86AudioRaiseVolume" allowWhenLocked="yes"><action name="Execute" command="/usr/libexec/universal-os/bridge --key louder" /></keybind>
+    <keybind key="XF86AudioLowerVolume" allowWhenLocked="yes"><action name="Execute" command="/usr/libexec/universal-os/bridge --key quieter" /></keybind>
+    <keybind key="XF86AudioMute" allowWhenLocked="yes"><action name="Execute" command="/usr/libexec/universal-os/bridge --key mute" /></keybind>
+    <keybind key="XF86MonBrightnessUp" allowWhenLocked="yes"><action name="Execute" command="/usr/libexec/universal-os/bridge --key brighter" /></keybind>
+    <keybind key="XF86MonBrightnessDown" allowWhenLocked="yes"><action name="Execute" command="/usr/libexec/universal-os/bridge --key darker" /></keybind>
     <!-- Only when the user chose this in Settings. Else systemd turns the computer off. -->
-    <keybind key="XF86PowerOff"><action name="Execute" command="/usr/libexec/universal-os/bridge --key power" /></keybind>
+    <keybind key="XF86PowerOff" allowWhenLocked="yes"><action name="Execute" command="/usr/libexec/universal-os/bridge --key power" /></keybind>
     <!-- Not for people: the bridge presses it to move the desktop to the main display. -->
-    <keybind key="XF86Launch9">
+    <keybind key="XF86Launch9" allowWhenLocked="yes">
       <action name="ForEach">
         <query identifier="*title_universal_os_*" />
         <then><action name="MoveToOutput" output="none" /></then>

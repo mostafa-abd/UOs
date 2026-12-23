@@ -1,19 +1,19 @@
 //! What needs more rights than the user has: installing on a disk, the password, the lock of the
 //! screen and updates. The bridge only passes the question on to a helper that runs as root, and
-//! that one decides. See socket.rs.
+//! that one decides. See socket.rs. lock.rs shows the locked screen.
 
+use crate::lock::{self, Step};
 use crate::run::{run, Answer};
 use crate::socket::ask;
 use serde_json::{json, Value};
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
-use std::sync::{Condvar, Mutex};
+use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
 const INSTALLER: &str = "/run/universal-os-installer.sock";
 const KEEPER: &str = "/run/universal-os-keeper.sock";
-const LOCKED_FILE: &str = "/run/universal-os/locked";
 
 pub fn is_installed() -> bool {
     fs::exists("/etc/universal-os/installed.json").unwrap_or(false)
@@ -48,41 +48,73 @@ pub fn watch_install(on_step: impl FnMut(Value)) -> Answer<Value> {
 
 static LOCKED: Mutex<bool> = Mutex::new(false);
 static UNLOCKED: Condvar = Condvar::new();
+static TELL: OnceLock<Box<dyn Fn(bool) + Send + Sync>> = OnceLock::new();
+
+/// `tell` hears each time the screen is locked or unlocked.
+pub fn listen(tell: impl Fn(bool) + Send + Sync + 'static) {
+    let _ = TELL.set(Box::new(tell));
+}
 
 fn hide_messages(hide: bool) {
     let _ = run("makoctl", &["mode", if hide { "-a" } else { "-r" }, "locked"], 5);
 }
 
-/// The desktop can start with a locked screen.
+/// The desktop can start with a locked screen. Nothing of it is shown before the lock is.
 pub fn prepare() {
-    let locked = fs::exists(LOCKED_FILE).unwrap_or(false);
-    *LOCKED.lock().unwrap() = locked;
-    if locked {
-        hide_messages(true);
+    if !is_installed() || !lock::is_wanted() {
+        return;
     }
+    *LOCKED.lock().unwrap() = true;
+    lock::cover(opened);
+    while !lock::wait_for(Step::Hidden, Duration::from_secs(10)) {
+        eprintln!("The desktop waits for the lock of the screen");
+    }
+    hide_messages(is_locked());
 }
 
 pub fn is_locked() -> bool {
     *LOCKED.lock().unwrap()
 }
 
+/// Returns when nothing of the desktop can be seen or used any more.
 pub fn lock() -> Answer<Value> {
+    // Better no lock than one that nobody can open.
+    if !lock::is_there() {
+        return Err("The program that locks the screen is missing".into());
+    }
     ask(KEEPER, &json!({ "ask": "lock" }), |_| ())?;
+    let is_new = !std::mem::replace(&mut *LOCKED.lock().unwrap(), true);
+    lock::cover(opened);
+    // An unlocking that was just being finished may have said the opposite.
     *LOCKED.lock().unwrap() = true;
-    hide_messages(true);
-    Ok(Value::Null)
+    let is_hidden = lock::wait_for(Step::Hidden, Duration::from_secs(4));
+    if is_new {
+        if let Some(tell) = TELL.get() {
+            tell(is_locked());
+        }
+        hide_messages(is_locked());
+    }
+    if is_hidden { Ok(Value::Null) } else { Err("The screen is not locked yet. The system keeps trying".into()) }
 }
 
-pub fn unlock(password: &str) -> Answer<Value> {
-    ask(KEEPER, &json!({ "ask": "unlock", "password": password }), |_| ())?;
-    opened();
-    Ok(Value::Null)
+/// Locks before the computer sleeps. The lock is the first thing to see when it wakes.
+pub fn lock_for_sleep() -> Answer<()> {
+    lock()?;
+    // A display that is off never shows it.
+    lock::wait_for(Step::Shown, Duration::from_millis(1500));
+    Ok(())
 }
 
+/// The keeper has taken the lock away, and the compositor shows the desktop again.
 fn opened() {
     *LOCKED.lock().unwrap() = false;
     UNLOCKED.notify_all();
-    hide_messages(false);
+    std::thread::spawn(|| {
+        if let Some(tell) = TELL.get().filter(|_| !is_locked()) {
+            tell(false);
+        }
+        hide_messages(is_locked());
+    });
 }
 
 /// What the page may still ask while the screen is locked.
@@ -97,12 +129,13 @@ pub enum Gate {
 
 pub fn gate(name: &str) -> Gate {
     match name {
-        "about" | "status" | "account.state" | "account.unlock" | "account.recover" | "windows.list" | "windows.front" | "screen.picture"
+        "account.recover" => Gate::Open,
+        "about" | "status" | "account.state" | "windows.list" | "windows.front"
         | "display.brightness" | "sound.volume" => Gate::Open,
         _ if name.starts_with("power.") => Gate::Open,
-        "session.lock" | "session.margins" | "session.dark" | "session.layouts" => Gate::Open,
+        "session.lock" | "session.margins" | "session.dark" | "session.layouts" | "session.wallpaper" => Gate::Open,
         "sharing.stop" | "pointer.set" | "idle.set" | "buttons.set" | "display.warm" => Gate::Open,
-        "paste" | "screen.save" => Gate::Never,
+        "paste" | "screen.save" | "screen.picture" => Gate::Never,
         _ if name.starts_with("windows.") => Gate::Never,
         _ => Gate::Later,
     }
@@ -142,7 +175,7 @@ pub fn key_works(name: &str) -> bool {
 
 /// Locks the screen before the computer sleeps, also when only its lid was closed. The computer
 /// waits for this as long as "systemd-inhibit" holds it.
-pub fn lock_before_sleep(on_lock: impl Fn()) {
+pub fn lock_before_sleep() {
     let command = [
         "--what=sleep", "--mode=delay", "--who=Universal OS", "--why=The screen is being locked", "gdbus", "monitor",
         "--system", "--dest", "org.freedesktop.login1", "--object-path", "/org/freedesktop/login1",
@@ -158,18 +191,15 @@ pub fn lock_before_sleep(on_lock: impl Fn()) {
             if let Some(output) = child.stdout.take() {
                 let mut lines = BufReader::new(output).lines().map_while(Result::ok);
                 if lines.any(|line| is_going_to_sleep(&line)) {
-                    if let Err(reason) = lock() {
+                    if let Err(reason) = lock_for_sleep() {
                         eprintln!("The screen was not locked before sleeping: {reason}");
                     }
-                    on_lock();
-                    // The page needs a moment to draw it.
-                    std::thread::sleep(Duration::from_millis(400));
                 }
             }
             let _ = child.kill();
             let _ = child.wait();
         }
-        std::thread::sleep(Duration::from_secs(5));
+        std::thread::sleep(Duration::from_secs(2));
     }
 }
 
@@ -190,7 +220,7 @@ pub fn change_password(old: &str, new: &str) -> Answer<Value> {
 /// A new password with the recovery key. It works on a locked screen too, and unlocks it.
 pub fn recover(key: &str, new: &str) -> Answer<Value> {
     ask(KEEPER, &json!({ "ask": "recover", "key": key, "new": new }), |_| ())?;
-    opened();
+    lock::look_again();
     Ok(Value::Null)
 }
 
@@ -221,13 +251,13 @@ mod tests {
 
     #[test]
     fn a_locked_screen_lets_only_harmless_requests_through() {
-        for name in ["status", "account.unlock", "power.sleep", "windows.front", "session.lock", "idle.set"] {
+        for name in ["status", "session.wallpaper", "account.recover", "power.sleep", "windows.front", "session.lock", "idle.set"] {
             assert_eq!(gate(name), Gate::Open, "{name}");
         }
-        for name in ["windows.act", "windows.back", "windows.press", "paste", "screen.save"] {
+        for name in ["windows.act", "windows.back", "windows.press", "paste", "screen.save", "screen.picture"] {
             assert_eq!(gate(name), Gate::Never, "{name}");
         }
-        for name in ["files.list", "files.text", "apps.launch", "account.password", "updates.back", "session.tell", "new"] {
+        for name in ["files.list", "files.text", "apps.launch", "account.password", "account.useKey", "updates.back", "session.tell", "new"] {
             assert_eq!(gate(name), Gate::Later, "{name}");
         }
     }

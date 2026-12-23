@@ -1,8 +1,19 @@
-//! Two fixed commands inside Android. Its answers are not trusted: only known words and digits
-//! of them are used.
+//! Three fixed commands inside Android. Its answers are not trusted: only known words, names of
+//! packages and digits of them are used.
 
-use crate::android_facts::WAITING_INSIDE;
+use crate::android_facts::{good_package, Folder, WAITING, WAITING_FILE};
 use crate::run::{run, Answer};
+use crate::session::{self, DATA};
+use crate::socket::USER_ID;
+use std::collections::HashSet;
+use std::fs::{self, File};
+use std::io::{self, Read, Write};
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+
+/// Where Android looks for the app: the folder below its data, and as it sees the file.
+const PLACE: &str = "waydroid_tmp";
+const PLACE_INSIDE: &str = "/data/waydroid_tmp/base.apk";
 
 fn shell(command: &[&str], seconds: u64) -> Answer<String> {
     run("waydroid", &[&["shell", "--"], command].concat(), seconds)
@@ -31,8 +42,50 @@ fn result_of(output: &str) -> Answer<()> {
     Err(known.map_or("Android did not install this app", |(_, reason)| reason).into())
 }
 
-pub fn install() -> Answer<()> {
-    result_of(&shell(&["pm", "install", "-r", WAITING_INSIDE], 900)?)
+/// Copies the app that waits in the home of the user to where Android looks for it. Neither the
+/// home nor the data of Android can lead to another place with a link.
+fn put_in_place(home: &Path, data: &Path, user: u32) -> Answer<(Folder, PathBuf)> {
+    let from = Folder::open(home, WAITING).and_then(|folder| folder.file(WAITING_FILE));
+    let from = from.ok_or("The app could not be read")?;
+    let about = from.metadata().map_err(|error| error.to_string())?;
+    if about.uid() != user {
+        return Err("The app could not be read".into());
+    }
+    let lost = "Android did not keep a place for the app";
+    let folder = Folder::open(data, ".").ok_or(lost)?;
+    let _ = fs::create_dir(folder.path(PLACE));
+    let folder = Folder::open(data, PLACE).ok_or(lost)?;
+    let place = folder.path("base.apk");
+    let _ = fs::remove_file(&place);
+    let mut to = File::create_new(&place).map_err(|error| error.to_string())?;
+    // Not more than was there when it was looked at, so it cannot grow without an end.
+    let copied = io::copy(&mut from.take(about.len()), &mut to).and_then(|_| to.flush());
+    copied.map_err(|error| {
+        let _ = fs::remove_file(&place);
+        error.to_string()
+    })?;
+    Ok((folder, place))
+}
+
+/// "package:/data/app/~~x==/org.fdroid.fdroid-y==/base.apk=org.fdroid.fdroid". Each install puts
+/// an app at a new place, so the only line that is new names the app. Google Play may have
+/// installed another one at the same time, and then it is not known.
+fn installed_between(before: &str, after: &str) -> Option<String> {
+    let old: HashSet<&str> = before.lines().collect();
+    let mut new = after.lines().filter(|line| line.starts_with("package:") && !old.contains(line));
+    let name = new.next()?.trim().rsplit_once('=')?.1;
+    (new.next().is_none() && good_package(name)).then(|| name.to_owned())
+}
+
+/// Answers with the package, if it is known.
+pub fn install() -> Answer<Option<String>> {
+    let list = || shell(&["pm", "list", "packages", "-f"], 60);
+    let before = list();
+    let (_folder, place) = put_in_place(&session::user()?.home, Path::new(DATA), USER_ID)?;
+    let output = shell(&["pm", "install", "-r", PLACE_INSIDE], 900);
+    let _ = fs::remove_file(place);
+    result_of(&output?)?;
+    Ok(before.ok().and_then(|before| installed_between(&before, &list().ok()?)))
 }
 
 fn number_in(output: &str) -> Answer<String> {
@@ -61,6 +114,49 @@ mod tests {
         assert!(failure("INSTALL_PARSE_FAILED_NOT_APK").contains("damaged"));
         assert_eq!(failure("<b>Success</b>"), "Android did not install this app");
         assert!(result_of("").is_err());
+    }
+
+    #[test]
+    fn the_installed_app_is_the_one_with_a_new_place() {
+        let line = |place: &str, name: &str| format!("package:/data/app/~~{place}==/{name}-{place}==/base.apk={name}\n");
+        let before = line("a", "org.one") + &line("b", "org.two");
+        let known = |after: &str| installed_between(&before, after);
+        assert_eq!(known(&(line("a", "org.one") + &line("c", "org.two"))).as_deref(), Some("org.two"), "an update");
+        assert_eq!(known(&(before.clone() + &line("c", "org.three"))).as_deref(), Some("org.three"));
+        assert_eq!(known(&before), None);
+        assert_eq!(known(&(line("c", "org.one") + &line("c", "org.two"))), None);
+        for odd in ["package:/a/b.apk=../../etc\n", "package:nothing\n", "words = org.three\n"] {
+            assert_eq!(known(&(before.clone() + odd)), None, "{odd}");
+        }
+    }
+
+    #[test]
+    fn only_a_file_of_the_user_reaches_android() {
+        use std::os::unix::fs::symlink;
+        let base = std::env::temp_dir().join(format!("universal-os-waiting-{}", std::process::id()));
+        let (home, data) = (base.join("home"), base.join("data"));
+        fs::create_dir_all(home.join(WAITING)).unwrap();
+        fs::create_dir_all(&data).unwrap();
+        let waiting = home.join(WAITING).join(WAITING_FILE);
+        let me = unsafe { libc::geteuid() };
+        let put = |user| put_in_place(&home, &data, user).map(|(_folder, place)| fs::read(place).unwrap());
+        assert!(put(me).is_err());
+        symlink("/etc/passwd", &waiting).unwrap();
+        assert!(put(me).is_err());
+        fs::remove_file(&waiting).unwrap();
+        fs::write(&waiting, "app").unwrap();
+        assert!(put(me + 1).is_err());
+        assert_eq!(put(me).unwrap(), b"app");
+        // A link that is already there is replaced and not written through.
+        fs::write(base.join("precious"), "old").unwrap();
+        fs::remove_file(data.join("waydroid_tmp/base.apk")).unwrap();
+        symlink(base.join("precious"), data.join("waydroid_tmp/base.apk")).unwrap();
+        assert_eq!(put(me).unwrap(), b"app");
+        assert_eq!(fs::read(base.join("precious")).unwrap(), b"old");
+        fs::remove_dir_all(data.join(PLACE)).unwrap();
+        symlink(&base, data.join(PLACE)).unwrap();
+        assert!(put(me).is_err());
+        fs::remove_dir_all(base).unwrap();
     }
 
     #[test]

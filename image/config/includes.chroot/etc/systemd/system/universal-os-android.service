@@ -1,5 +1,5 @@
-# It downloads Android, loads a module of the kernel and enters the container, so it keeps the
-# rights for that. Its requests carry no names, paths or commands.
+# It downloads Android, loads a module of the kernel, starts the container and enters it, so it
+# keeps the rights for that. Its requests carry no names, paths or commands.
 [Unit]
 Description=Universal OS Android support
 

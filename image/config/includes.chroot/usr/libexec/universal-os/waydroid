@@ -1,0 +1,155 @@
+#!/usr/bin/python3 -I
+"""Runs Waydroid, from its own package, with a few changes made while it runs.
+
+As root this is the service that keeps the container. Android cannot replace its own system
+through it: that is done only when the user asks for it in the Store.
+
+As the user it is the part that talks to the running Android. The service listens only to root,
+so whatever this part wants from it is asked from universal-os-android, which takes no paths and
+decides itself what the container gets to see.
+
+If Waydroid changed so much that the changes do not fit, it does not run at all. The build of the
+image tries that with --check.
+"""
+
+import json
+import logging
+import os
+import signal
+import socket
+import sys
+
+sys.path.insert(0, "/usr/lib/waydroid")
+
+import dbus
+import tools
+import tools.actions.app_manager
+import tools.actions.session_manager
+import tools.helpers.images
+import tools.helpers.ipc
+from gi.repository import GLib
+from tools.interfaces import IHardware
+from tools.services import hardware_manager
+
+DOOR = "/run/universal-os-android.sock"
+SERVICE = "id.waydro.Container"
+ICONS = "/var/lib/universal-os/android/icons"
+
+
+def check():
+    """Stops here if a place that is changed below is not there any more."""
+    inside = [getattr(part, "co_name", "") for part in hardware_manager.start.__code__.co_consts]
+    fits = (
+        "upgrade" in inside
+        and callable(getattr(tools.helpers.images, "replace", None))
+        and callable(getattr(IHardware, "add_service", None))
+        and callable(getattr(tools.helpers.ipc, "DBusContainerService", None))
+        and callable(getattr(tools.actions.session_manager, "start", None))
+    )
+    if not fits:
+        sys.exit("ERROR: This version of Waydroid does not fit Universal OS")
+
+
+# As root
+
+
+def change_service():
+    def ignore(*_):
+        logging.warning("Android wanted to replace its system. This is done only from the Store")
+
+    def refuse(*_):
+        raise RuntimeError("Android is replaced only from the Store")
+
+    add_service = IHardware.add_service
+
+    def add_checked_service(args, *calls):
+        add_service(args, *(ignore if call.__name__ == "upgrade" else call for call in calls))
+
+    IHardware.add_service = add_checked_service
+    tools.helpers.images.replace = refuse
+
+    # Waydroid sends this signal to the process of the session when Android ended by itself. Here
+    # that is this service, so it ends too, and the part of the user notices.
+    def end():
+        os.kill(os.getpid(), signal.SIGTERM)
+        return GLib.SOURCE_CONTINUE
+
+    GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGUSR1, end)
+
+
+# As the user
+
+
+def ask(what):
+    """Sends one request to universal-os-android and waits for its answer."""
+    reason = "The system stopped answering"
+    try:
+        with socket.socket(socket.AF_UNIX) as door:
+            door.connect(DOOR)
+            door.sendall(json.dumps({"ask": what}).encode() + b"\n")
+            for line in door.makefile():
+                message = json.loads(line)
+                if "answer" in message:
+                    return
+                if "error" in message:
+                    reason = message["error"]
+                    break
+    except (OSError, ValueError) as error:
+        reason = str(error)
+    # Waydroid writes down the reasons of errors with this name.
+    raise dbus.DBusException("ERROR: " + reason, name="org.freedesktop.DBus.Python.Refused")
+
+
+class Container:
+    """Stands where Waydroid expects its service."""
+
+    def Start(self, _session):
+        ask("start")
+        # The service ends with Android, and the session has to end with the service.
+        self.watch = dbus.SystemBus().watch_name_owner(
+            SERVICE, lambda owner: owner or os.kill(os.getpid(), signal.SIGUSR1)
+        )
+
+    def Stop(self, _quit_session):
+        ask("stop")
+
+    def GetSession(self):
+        # Before it uses a sleeping Android, Waydroid wakes it up. That does no harm to another.
+        return {"state": "FROZEN"}
+
+    def Unfreeze(self):
+        ask("wake")
+
+    def Freeze(self):
+        """Android goes to sleep by itself."""
+
+
+def change_session():
+    container = Container()
+    tools.helpers.ipc.DBusContainerService = lambda *_: container
+
+    # The data of Android is only for root, but copies of the icons are for everybody. The notes
+    # of Waydroid stay in the home.
+    defaults = tools.config.session_defaults
+    os.makedirs(defaults["waydroid_user_state"], exist_ok=True)
+    if os.path.isdir(ICONS):
+        defaults["waydroid_data"] = os.path.dirname(ICONS)
+
+    def refuse(*_, **__):
+        raise RuntimeError("WayDroid session is stopped")
+
+    # Opening an app never starts Android on the side, where nobody would stop it.
+    if sys.argv[1:3] != ["session", "start"]:
+        tools.actions.session_manager.start = refuse
+
+
+if __name__ == "__main__":
+    os.umask(0o022)
+    check()
+    if sys.argv[1:] == ["--check"]:
+        sys.exit(0)
+    if os.geteuid() == 0:
+        change_service()
+    else:
+        change_session()
+    sys.exit(tools.main())

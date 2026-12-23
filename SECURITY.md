@@ -20,6 +20,8 @@ Known limits of Android apps. Until the user sets up Android, nothing of it runs
 
 - Android runs in a container without a user namespace: root in Android is root for the kernel, with fewer rights. The AppArmor profiles of Waydroid only write notes, so they are off. An app that breaks out of Android itself is therefore more dangerous than one that breaks out of a Flatpak.
 - The container has the whole Wayland connection of the desktop, through which it could also see the screen, and the devices for cameras and graphics.
+- Only a small helper that runs as root can set up or start Android, and it takes no paths. The data of Android can be read only by root.
+- A program of the user can talk to a running Android and control it, also its apps and their settings. While Android was started once, the devices for cameras and graphics are open to all programs until the next restart.
 - Google Play and Android come from the servers of the Waydroid project over HTTPS, with checksums from the same server and no separate signature.
 - Android gets newer versions only when the user asks for them in the Store.
 - Waydroid comes from trixie-backports, which the security team of Debian does not look after.

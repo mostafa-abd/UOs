@@ -74,7 +74,7 @@ The desktop, the bridge and all apps run as the user, without any way to become 
 | ------------------------ | -------------------- | --------------------------------------------------------------------- |
 | `universal-os-installer` | Only the live system | Lists the disks and installs                                          |
 | `universal-os-keeper`    | Only installed       | Checks and changes the password, locks the screen, updates, goes back |
-| `universal-os-android`   | Both                 | Sets up Android, starts, stops and removes it                         |
+| `universal-os-android`   | Both                 | Sets up Android, starts, stops and removes it, and installs its apps  |
 
 A request is one line of JSON, and news and the answer come back as lines. The bridge only passes them on, and the helper checks everything again. A password goes only through these sockets and through the input of other programs. It is never in a command, a file on a disk or a log.
 
@@ -148,9 +148,11 @@ How a hostile letter is kept away from the computer, and where the passwords are
 
 ### Android apps
 
-Waydroid has a service that runs as root and a part that runs as the user. The bridge (`system/src/android.rs`) runs the second one, opens apps, and stops everything when no window of Android is left. `universal-os-android` does the rest: the download, the settings, the start of `pm install` inside Android, and removing it. Its six requests carry no names, paths or commands. An app that waits to be installed lies at one fixed place.
+Waydroid has a service that runs as root and a part that runs as the user. The bridge (`system/src/android.rs`) runs the second one, opens apps, and stops everything when no window of Android is left. `universal-os-android` does the rest: the download, the settings, starting, waking and stopping Android, `pm install` inside it, copies of the icons, and removing it. Its nine requests carry no names, paths or commands. An app that waits to be installed lies at one fixed place.
 
-- Until the user sets up Android, its service cannot start, also when another program asks for it. The services of LXC never start.
+- Only root may talk to the service of Waydroid. The helper alone decides what the container gets: the data of Android, which only root may enter (`/home/.universal-os-android`), and the screen and the sound of the user.
+- Both parts of Waydroid start through `libexec/universal-os/waydroid`, which changes a few places of the package while it runs. If a new version does not fit, it does not start.
+- The service of Waydroid can start only after the helper has prepared a start. The services of LXC never start.
 - Windows of Android have the name `waydroid.` and the package. Labels and icons come from apps, so they are cleaned, and links in the data of Android are never followed.
 - Android gets its own network. The firewall lets it out, lets nothing in, and lets it ask this computer only for an address and for names.
 - Where the desktop is drawn by the processor, Android is too. The helper writes that into the settings before each start.

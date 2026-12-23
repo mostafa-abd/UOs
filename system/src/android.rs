@@ -2,33 +2,37 @@
 //! downloaded when the user wants the first app, starts with the first app that is opened, and
 //! stops a minute after the last one is closed.
 //!
-//! What needs root is asked from bin/universal-os-android. Names, labels and icons come from
-//! apps, so nothing in them is trusted.
+//! What needs root is asked from bin/universal-os-android, also by the part of Waydroid that runs
+//! as the user (libexec/universal-os/waydroid). Names, labels and icons come from apps, so nothing
+//! in them is trusted.
 
 use crate::android_apk;
-use crate::android_facts::{good_package, installed, sizes, Computer, Folder, DATA, WAITING};
+use crate::android_facts::{good_package, installed, sizes, Computer, ICONS, RUNNING, WAITING, WAITING_FILE};
 use crate::apps::room;
 use crate::files::{full_path, home};
 use crate::run::{run, Answer};
 use crate::socket;
 use serde_json::{json, Value};
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Write};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
-use std::sync::Mutex;
+use std::sync::{Mutex, TryLockError};
 use std::time::{Duration, Instant};
 
 const HELPER: &str = "/run/universal-os-android.sock";
-const WAYDROID: &str = "waydroid";
+/// Waydroid with our changes.
+const WAYDROID: &str = "/usr/libexec/universal-os/waydroid";
 const PLAY: &str = "com.android.vending";
 /// The first start on an old computer takes minutes.
 const LONGEST_START: Duration = Duration::from_secs(420);
 /// How long Android stays after the last window of an app was closed.
 const STAYS: Duration = Duration::from_secs(60);
+/// How long an app that was opened may take to show its first window.
+const LONGEST_OPENING: Duration = Duration::from_secs(120);
 
 /// F-Droid is a store of free apps. This version is part of our source with its hash, and it
 /// keeps itself up to date after that.
@@ -43,6 +47,12 @@ static RUNS: AtomicBool = AtomicBool::new(false);
 static SETTING_UP: AtomicBool = AtomicBool::new(false);
 /// How many requests need Android right now, so it does not stop under them.
 static NEEDED: AtomicUsize = AtomicUsize::new(0);
+/// Held while Android starts or stops, so nobody uses one that is about to end.
+static CHANGES: Mutex<()> = Mutex::new(());
+/// The part of Waydroid that runs as the user. It is there until it has ended completely.
+static SESSION: Mutex<Option<Child>> = Mutex::new(None);
+/// Until when an app that was opened may still show its first window.
+static OPENS: Mutex<Option<Instant>> = Mutex::new(None);
 
 fn tell(value: Value) {
     if let Some(sender) = NEWS.lock().unwrap().as_ref() {
@@ -101,13 +111,13 @@ struct Needed;
 impl Needed {
     /// Starts Android, unless it already runs.
     fn start() -> Answer<Self> {
-        static STARTS: Mutex<()> = Mutex::new(());
         if installed().is_none() {
             return Err("Android is not set up yet".into());
         }
         NEEDED.fetch_add(1, Ordering::SeqCst);
         let needed = Needed;
-        let _one = STARTS.lock().unwrap();
+        // Also waits for the end of an Android that is stopping.
+        let _one = CHANGES.lock().unwrap();
         if !RUNS.load(Ordering::SeqCst) {
             start_android()?;
         }
@@ -124,7 +134,7 @@ impl Drop for Needed {
 fn start_android() -> Answer<()> {
     tell(json!({ "starting": true }));
     // Something from an earlier desktop could still be there, with a display that is gone.
-    helper("stop")?;
+    end_session()?;
     helper("prepare")?;
     start_session()?;
     // A window for each app is a setting that Android can keep in its own data too.
@@ -133,7 +143,7 @@ fn start_android() -> Answer<()> {
         return Ok(());
     }
     waydroid(&["prop", "set", WINDOWS, "true"], 30)?;
-    stop()?;
+    end_session()?;
     start_session()
 }
 
@@ -154,42 +164,100 @@ fn start_session() -> Answer<()> {
     }
     let mut child = command.spawn().map_err(|error| format!("Waydroid did not start: {error}"))?;
     let output = child.stderr.take().ok_or("No output")?;
+    let number = child.id();
+    *SESSION.lock().unwrap() = Some(child);
     let (sender, ready) = channel();
     std::thread::spawn(move || {
         // Reads until the end, because Waydroid writes as long as Android runs.
         for line in BufReader::new(output).split(b'\n').map_while(Result::ok) {
-            if String::from_utf8_lossy(&line).contains("Android with user 0 is ready") {
+            let line = String::from_utf8_lossy(&line);
+            if line.contains("Android with user 0 is ready") {
                 RUNS.store(true, Ordering::SeqCst);
                 tell(json!({ "runs": true }));
-                let _ = sender.send(());
+                let _ = sender.send(Ok(()));
+            } else if let Some((_, reason)) = line.split_once("ERROR: ") {
+                let _ = sender.send(Err(clean_reason(reason)));
             }
         }
-        let _ = child.wait();
-        RUNS.store(false, Ordering::SeqCst);
-        tell(json!({ "runs": false }));
+        while has_session(number) {
+            std::thread::sleep(Duration::from_millis(50));
+        }
     });
 
-    ready.recv_timeout(LONGEST_START).map_err(|reason| {
-        let _ = helper("stop");
-        match reason {
+    let result = ready.recv_timeout(LONGEST_START).unwrap_or_else(|reason| {
+        Err(match reason {
             RecvTimeoutError::Timeout => "Android took too long to start".into(),
             RecvTimeoutError::Disconnected => "Android did not start. Restart the computer and try again".into(),
-        }
-    })
+        })
+    });
+    if result.is_err() {
+        let _ = end_session();
+    }
+    result
 }
 
-pub fn stop() -> Answer<Value> {
+/// Whether the session with this number has not ended yet. Whoever sees the end first tells it.
+fn has_session(number: u32) -> bool {
+    let mut session = SESSION.lock().unwrap();
+    if session.as_mut().is_some_and(|child| !matches!(child.try_wait(), Ok(None))) {
+        *session = None;
+        RUNS.store(false, Ordering::SeqCst);
+        tell(json!({ "runs": false }));
+    }
+    session.as_ref().is_some_and(|child| child.id() == number)
+}
+
+/// Stops Android and returns when nothing of it is left, so a new one can start at once.
+fn end_session() -> Answer<()> {
     helper("stop")?;
-    let end = Instant::now() + Duration::from_secs(20);
-    while RUNS.load(Ordering::SeqCst) && Instant::now() < end {
-        std::thread::sleep(Duration::from_millis(100));
+    let Some(number) = SESSION.lock().unwrap().as_ref().map(Child::id) else { return Ok(()) };
+    let ends_within = |seconds| {
+        let end = Instant::now() + Duration::from_secs(seconds);
+        while has_session(number) && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        !has_session(number)
+    };
+    if !ends_within(20) {
+        // It leads a group of its own, and it was not waited for yet, so the number is still its own.
+        unsafe { libc::kill(-(number as i32), libc::SIGKILL) };
+        if !ends_within(5) {
+            return Err("Android did not stop. Restart the computer and try again".into());
+        }
+    }
+    Ok(())
+}
+
+/// Stops Android because the user wants that, also in the middle of a start.
+pub fn stop() -> Answer<Value> {
+    match CHANGES.try_lock() {
+        Ok(_one) => {
+            // Stores inside Android may have changed icons.
+            let _ = helper("icons");
+            end_session()?;
+        }
+        // The start that is under way fails with this, and cleans up after itself.
+        Err(TryLockError::WouldBlock) => drop(helper("stop")?),
+        Err(TryLockError::Poisoned(error)) => return Err(error.to_string()),
     }
     Ok(Value::Null)
 }
 
-/// Waydroid often only writes a note about an error, and ends as if all went well.
+/// Stops Android unless it is needed again by now.
+fn stop_unused() {
+    let Ok(_one) = CHANGES.try_lock() else { return };
+    // Whoever needs it from here on waits for the end, and starts a new one.
+    if NEEDED.load(Ordering::SeqCst) == 0 {
+        let _ = helper("icons");
+        let _ = end_session();
+    }
+}
+
+/// Waydroid often only writes a note about an error, and ends as if all went well. While Android
+/// is not ready for a question, it asks once a second and writes that down too.
 fn has_failed(notes: &str) -> bool {
-    ["session is stopped", "Failed to ", "ERROR: "].iter().any(|sign| notes.contains(sign))
+    let mut notes = notes.lines().filter(|line| !line.ends_with("trying again..."));
+    notes.any(|line| ["session is stopped", "Failed to ", "ERROR: "].iter().any(|sign| line.contains(sign)))
 }
 
 fn waydroid(args: &[&str], seconds: u64) -> Answer<String> {
@@ -210,13 +278,22 @@ pub fn is_window(app: &str) -> bool {
     app == "Waydroid" || app.starts_with("waydroid.")
 }
 
+/// Whether somebody uses Android now. An app that was opened counts until its first window shows,
+/// which takes long on a slow computer.
+fn is_used(needed: bool, window: bool, opens: &mut Option<Instant>, now: Instant) -> bool {
+    if window || opens.is_some_and(|end| now >= end) {
+        *opens = None;
+    }
+    needed || window || opens.is_some()
+}
+
 /// Passes on what happens to Android apps, and stops Android when nobody uses it.
 pub fn listen(has_window: impl Fn() -> bool + Send + 'static, mut on_news: impl FnMut(Value)) {
     let (sender, news) = channel();
     *NEWS.lock().unwrap() = Some(sender);
     std::thread::spawn(move || {
         // Left by a desktop that ended without a word.
-        if Path::new("/sys/class/net/waydroid0").exists() {
+        if Path::new(RUNNING).exists() {
             let _ = helper("stop");
         }
         let (mut used, mut before) = (Instant::now(), list_apps());
@@ -227,15 +304,16 @@ pub fn listen(has_window: impl Fn() -> bool + Send + 'static, mut on_news: impl 
                 continue;
             }
             // Stores inside Android install and remove apps on their own.
-            let now = list_apps();
-            if now != before {
-                before = now;
+            if list_apps() != before {
+                let _ = helper("icons");
+                before = list_apps();
                 tell(json!({ "changed": true }));
             }
-            if NEEDED.load(Ordering::SeqCst) > 0 || has_window() {
+            let needed = NEEDED.load(Ordering::SeqCst) > 0;
+            if is_used(needed, has_window(), &mut OPENS.lock().unwrap(), Instant::now()) {
                 used = Instant::now();
             } else if used.elapsed() > STAYS {
-                let _ = stop();
+                stop_unused();
             }
         }
     });
@@ -251,6 +329,11 @@ fn clean(name: &str) -> String {
     };
     let plain: String = name.chars().filter(|letter| !hidden(letter)).take(60).collect();
     plain.trim().to_owned()
+}
+
+/// The words of a reason come from the helper or from Waydroid, which can put anything into it.
+fn clean_reason(reason: &str) -> String {
+    reason.chars().filter(|letter| !letter.is_control()).take(200).collect::<String>().trim().to_owned()
 }
 
 /// Waydroid writes "a\nb" with a backslash, like all such files.
@@ -281,16 +364,10 @@ fn label(entry: &str) -> Option<String> {
     Some(clean(&unescape(value("Name")?)))
 }
 
+/// The helper has checked these, and only root can change them.
 fn icon(package: &str) -> Option<String> {
-    let icons = format!("{DATA}/icons");
-    Folder::open(&home(), &icons)?;
-    let file = home().join(icons).join(format!("{package}.png"));
-    let about = file.symlink_metadata().ok()?;
-    let mut start = [0; 8];
-    if !about.is_file() || about.len() > 2_000_000 || File::open(&file).ok()?.read_exact(&mut start).is_err() {
-        return None;
-    }
-    (start == *b"\x89PNG\r\n\x1a\n").then(|| file.to_str().map(str::to_owned))?
+    let file = format!("{ICONS}/{package}.png");
+    Path::new(&file).is_file().then_some(file)
 }
 
 /// The files that Waydroid keeps for each app, also while Android is stopped.
@@ -334,10 +411,16 @@ fn known(package: &str) -> Answer<&str> {
     there.then_some(package).ok_or_else(|| "This Android app is not installed".into())
 }
 
+/// Notes that a window is on its way. Called while Android is still held.
+fn opens() {
+    *OPENS.lock().unwrap() = Some(Instant::now() + LONGEST_OPENING);
+}
+
 pub fn launch(package: &str) -> Answer<Value> {
     known(package)?;
     let _needed = Needed::start()?;
     waydroid(&["app", "launch", package], 60)?;
+    opens();
     Ok(Value::Null)
 }
 
@@ -349,6 +432,7 @@ pub fn show_in_play(package: &str) -> Answer<Value> {
     known(PLAY).map_err(|_| "Google Play is not here".to_owned())?;
     let _needed = Needed::start()?;
     waydroid(&["app", "intent", "android.intent.action.VIEW", &format!("market://details?id={package}")], 60)?;
+    opens();
     Ok(Value::Null)
 }
 
@@ -397,34 +481,37 @@ fn install_file(file: &Path) -> Answer<Value> {
     static INSTALLS: Mutex<()> = Mutex::new(());
     let _one = INSTALLS.lock().unwrap();
     let size = fs::metadata(file).map_err(|error| error.to_string())?.len();
-    if room() < size * 3 + 200_000_000 {
+    // It is copied for the helper and again for Android, which unpacks it.
+    if room() < size * 4 + 200_000_000 {
         return Err("There is not enough free space".into());
     }
     let _needed = Needed::start()?;
     let before = list_apps();
     let waiting = put_in_place(file)?;
     let result = helper("install");
-    let _ = fs::remove_file(waiting.path("base.apk"));
-    result?;
-    let new = || list_apps().into_iter().find(|app| !before.contains(app));
-    wait_for(|| new().is_some());
+    let _ = fs::remove_file(waiting);
+    let package = result?;
+    // An app that is updated was in the list before, so what Android says counts more.
+    let installed = || match package.as_str() {
+        Some(package) => find(package),
+        None => list_apps().into_iter().find(|app| !before.contains(app)),
+    };
+    wait_for(|| installed().is_some());
+    let _ = helper("icons");
     tell(json!({ "changed": true }));
-    Ok(new().unwrap_or(Value::Null))
+    Ok(installed().unwrap_or(Value::Null))
 }
 
-/// Copies an app to where Android looks for it. Android can put links into its own data, so
-/// they are never followed, and a file that is already there is never written to.
-fn put_in_place(file: &Path) -> Answer<Folder> {
-    let lost = "Android did not keep a place for the app";
-    let data = Folder::open(&home(), DATA).ok_or(lost)?;
-    let _ = fs::create_dir(data.path("waydroid_tmp"));
-    let folder = Folder::open(&home(), WAITING).ok_or(lost)?;
-    let place = folder.path("base.apk");
+/// Copies an app to where the helper looks for it.
+fn put_in_place(file: &Path) -> Answer<PathBuf> {
+    let folder = home().join(WAITING);
+    fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+    let place = folder.join(WAITING_FILE);
     let _ = fs::remove_file(&place);
     let mut from = File::open(file).map_err(|error| error.to_string())?;
     let mut to = File::create_new(&place).map_err(|error| error.to_string())?;
     std::io::copy(&mut from, &mut to).and_then(|_| to.flush()).map_err(|error| error.to_string())?;
-    Ok(folder)
+    Ok(place)
 }
 
 /* ---------- Stores ---------- */
@@ -433,7 +520,7 @@ pub fn add_fdroid() -> Answer<Value> {
     if let Some(app) = find(FDROID) {
         return Ok(app);
     }
-    let folder = home().join(".cache/universal-os");
+    let folder = home().join(WAITING);
     fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
     let file = folder.join(FDROID_FILE);
     let result = load_fdroid(&file).and_then(|()| install_file(&file));
@@ -495,6 +582,21 @@ mod tests {
         assert!(has_failed("[10:30:01] WayDroid session is stopped\n"));
         assert!(has_failed("[10:30:01] Failed to access IPlatform service\n"));
         assert!(!has_failed("[10:30:01] Starting\n") && !has_failed(""));
+        assert!(!has_failed("[10:30:01] Failed to get service waydroidplatform, trying again...\n"));
+    }
+
+    #[test]
+    fn an_opened_app_gets_time_for_its_first_window() {
+        let start = Instant::now();
+        let at = |seconds| start + Duration::from_secs(seconds);
+        let mut opens = Some(at(120));
+        assert!(is_used(false, false, &mut opens, at(119)));
+        assert!(!is_used(false, false, &mut opens, at(120)) && opens.is_none());
+        // After the first window only windows count.
+        opens = Some(at(120));
+        assert!(is_used(false, true, &mut opens, at(5)));
+        assert!(!is_used(false, false, &mut opens, at(6)));
+        assert!(is_used(true, false, &mut opens, at(500)));
     }
 
     #[test]

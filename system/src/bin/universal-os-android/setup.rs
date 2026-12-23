@@ -1,12 +1,13 @@
 //! Android on the disk: downloading it through Waydroid, its settings, and removing it.
 
-use crate::android_facts::{installed, sizes, with_settings, Computer, Folder, CONFIG, UNFINISHED, WORK};
+use crate::android_facts::{installed, sizes, with_settings, Computer, Folder, CONFIG, ICONS, UNFINISHED, WORK};
+use crate::icons;
 use crate::run::{run, Answer};
-use crate::socket::USER_ID;
+use crate::session::{self, STORE};
 use serde_json::{json, Value};
 use std::fs;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
@@ -156,7 +157,7 @@ pub fn setup(google: bool, mut tell: impl FnMut(Value)) -> Answer<()> {
         return Err(reason);
     }
     let before = installed();
-    crate::stop()?;
+    session::stop()?;
     forget_downloads();
     if let Some(reason) = computer.no_room(google) {
         return Err(reason);
@@ -180,6 +181,7 @@ pub fn setup(google: bool, mut tell: impl FnMut(Value)) -> Answer<()> {
     }
     apply_settings(computer.hardware)?;
     fs::remove_file(UNFINISHED).map_err(|error| error.to_string())?;
+    icons::copy()?;
     installed().map(|_| ()).ok_or_else(|| "Waydroid could not get Android ready".into())
 }
 
@@ -206,14 +208,6 @@ pub fn prepare() -> Answer<()> {
 
 /* ---------- Removing ---------- */
 
-fn home_in(users: &str) -> Option<PathBuf> {
-    users.lines().find_map(|line| {
-        let parts: Vec<&str> = line.split(':').collect();
-        let is_user = parts.get(2)?.parse() == Ok(USER_ID);
-        parts.get(5).filter(|home| is_user && home.starts_with('/')).map(PathBuf::from)
-    })
-}
-
 fn uses(mounts: &str, folder: &str) -> bool {
     mounts.lines().filter_map(|line| line.split(' ').nth(1)).any(|place| {
         place.strip_prefix(folder).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
@@ -229,15 +223,17 @@ fn gone(result: std::io::Result<()>) -> Answer<()> {
 
 /// The apps keep their data under users of their own, so the user cannot delete it alone.
 pub fn remove() -> Answer<()> {
-    crate::stop()?;
+    session::stop()?;
     let mounts = fs::read_to_string("/proc/self/mounts").unwrap_or_default();
     if uses(&mounts, WORK) {
         return Err("Android is still in use. Restart the computer and try again".into());
     }
     // From now on it does not count as installed, whatever happens.
     let _ = fs::write(UNFINISHED, "");
-    let users = fs::read_to_string("/etc/passwd").unwrap_or_default();
-    if let Some(folder) = home_in(&users).and_then(|home| Folder::open(&home, ".local/share")) {
+    gone(fs::remove_dir_all(STORE))?;
+    gone(fs::remove_dir_all(ICONS))?;
+    // The part of Waydroid that runs as the user keeps some notes there.
+    if let Some(folder) = session::user().ok().and_then(|user| Folder::open(&user.home, ".local/share")) {
         gone(fs::remove_dir_all(folder.path("waydroid")))?;
     }
     for entry in fs::read_dir(WORK).into_iter().flatten().flatten() {
@@ -288,14 +284,6 @@ mod tests {
         send_lines(Some(&b"[1] one\n[2] two\n\r[Downloading] 1.0 MB/2.0 MB 1 MB/s(approx.) "[..]), sender);
         let lines: Vec<String> = lines.iter().filter(|line| !line.trim().is_empty()).collect();
         assert_eq!(lines, ["[1] one\n", "[2] two\n", "[Downloading] 1.0 MB/2.0 MB 1 MB/s(approx.) "]);
-    }
-
-    #[test]
-    fn only_the_home_of_the_user_is_cleaned() {
-        let users = "root:x:0:0:root:/root:/bin/bash\nlive:x:1000:1000:,,,:/home/live:/bin/bash\n";
-        assert_eq!(home_in(users), Some("/home/live".into()));
-        assert_eq!(home_in("root:x:0:0:root:/root:/bin/bash\n"), None);
-        assert_eq!(home_in("odd:x:1000:1000::relative:/bin/sh\n"), None);
     }
 
     #[test]

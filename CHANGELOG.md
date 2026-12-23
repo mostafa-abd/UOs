@@ -39,6 +39,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Messages opens the services that people use, such as Google Messages for SMS, WhatsApp and Telegram, each in a window of its own. The invented conversations are gone.
 - Force Quit ends real programs that hang: Linux apps, Windows programs, Android and the browser. `Ctrl` `Shift` `Esc` opens it too.
 - The desktop asks before an app records the screen, and the menu bar shows it as long as one does, with a way to stop it.
+- Android is started only by the helper of the system, with fixed folders, and its data is separate from the home folder.
+- An Android app that is updated from a file opens again, an app opened while Android stops now opens, and a slow app gets two minutes for its first window.
 - Less glass from the start on computers with two processor cores and no usable graphics card.
 
 ## [0.1.0] - 2026-12-22

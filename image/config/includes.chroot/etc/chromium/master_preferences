@@ -1,0 +1,46 @@
+{
+  "distribution": {
+    "import_bookmarks": false,
+    "make_chrome_default_for_user": false
+  },
+  "browser": {
+    "show_home_button": false,
+    "has_seen_welcome_page": true,
+    "check_default_browser": false
+  },
+  "bookmark_bar": {
+    "show_on_all_tabs": false
+  },
+  "homepage_is_newtabpage": true,
+  "net": {
+    "network_prediction_options": 2
+  },
+  "search": {
+    "suggest_enabled": false
+  },
+  "signin": {
+    "allowed": false,
+    "allowed_on_next_startup": false
+  },
+  "autofill": {
+    "profile_enabled": false,
+    "credit_card_enabled": false
+  },
+  "payments": {
+    "can_make_payment_enabled": false
+  },
+  "profile": {
+    "default_content_setting_values": {
+      "payment_handler": 2
+    }
+  },
+  "safebrowsing": {
+    "enabled": false
+  },
+  "alternate_error_pages": {
+    "enabled": false
+  },
+  "credentials_enable_service": false,
+  "credentials_enable_autosignin": false,
+  "default_apps": "noinstall"
+}

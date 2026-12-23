@@ -5,6 +5,7 @@ The project has no supported release yet. The image is for tests only. The live 
 A system installed on a disk has a password, disk encryption and updates. This part is new and has not been reviewed by others, so do not trust it with important data yet. Known limits:
 
 - `/boot` is not encrypted. Somebody who has the computer in their hands twice could change it in between and learn the password. Secure Boot does not prevent this, because the start image (initramfs) is not signed.
+- Updates of Universal OS itself are signed with a key that is used only after the owner approves. Computers trust two keys, only for our server and only for packages named `universal-os`. An old state is refused after 90 days. Whoever has the GitHub account and that approval could still send programs to all computers. An image built without keys gets no updates of our own parts, and the keys do not exist yet. The image itself is not signed.
 - The lock of the screen is drawn by the desktop. A window that an app opens while the screen is locked can be seen for a moment.
 - There is no key to recover an encrypted disk. Without the password the files are lost.
 - An app from Flathub can record the screen only after the desktop asked you. A program without a sandbox, such as one started in the Terminal, can do it without a question.

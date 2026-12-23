@@ -121,7 +121,8 @@ The bridge speaks a few Wayland protocols of wlroots by itself (`system/src/wayl
 An installed system looks for updates of Debian ten minutes after the start and then four times a day. Before it installs any, it keeps a snapshot of the system. The files of the user are not part of it. The three newest snapshots are in the start menu and in System Settings, where one can become the normal system again.
 
 - A system that does not start any more goes back only when a person chooses that in the start menu.
-- The desktop itself is not a package of Debian. A new version of it still needs a new image.
+- Everything we make ourselves is the package `universal-os`, and the image is built from it. It comes from our own signed server, which may bring only packages of that name. The keeper asks both servers in one update with one snapshot, and goes on with one if the other fails.
+- Our defaults lie in `/usr`. A file of the same name in `/etc` wins and is never touched. Nothing is restarted, so new helpers must understand the page of the version before. See [releasing](releasing.md).
 
 ### Windows of real apps
 

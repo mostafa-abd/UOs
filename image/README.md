@@ -103,14 +103,17 @@ After installing:
 
 ## Files
 
-| Path                      | Use                                                    |
-| ------------------------- | ------------------------------------------------------ |
-| `auto/config`             | Options of live-build                                  |
-| `config/package-lists/`   | Packages                                               |
-| `config/archives/`        | Where Waydroid comes from, and nothing else            |
-| `config/hooks/normal/`    | Steps that run inside the new system during the build  |
-| `config/includes.chroot/` | Files copied into the system as they are               |
-| `config/bootloaders/`     | Start menus for BIOS (`isolinux`) and UEFI (`grub-pc`) |
+| Path                      | Use                                                                                                                   |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `auto/config`             | Options of live-build                                                                                                 |
+| `config/package-lists/`   | Packages                                                                                                              |
+| `config/archives/`        | Where Waydroid comes from, and nothing else                                                                           |
+| `config/hooks/normal/`    | Steps that run inside the new system during the build. `2025-android` and `2030-apparmor` run again after each update |
+| `package.sh`, `package/`  | Make the package `universal-os` from our own parts, see [releasing](../docs/releasing.md)                             |
+| `repository.sh`           | Makes the signed place for updates                                                                                    |
+| `test-updates.sh`         | Tries an update in a small system                                                                                     |
+| `config/includes.chroot/` | Files copied into the system as they are                                                                              |
+| `config/bootloaders/`     | Start menus for BIOS (`isolinux`) and UEFI (`grub-pc`)                                                                |
 
 ## Limits of this image
 

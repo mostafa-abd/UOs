@@ -69,7 +69,7 @@ Files, Browser, Mail, Calendar, Photos, Music, Notes, Reminders, Weather, Calcul
 - Disk encryption with one password for the disk and the screen lock
 - Linux apps in sandboxes, and a private space for each Windows installer
 - A firewall that refuses connections from outside, AppArmor on, and no remote login
-- System updates that install by themselves and keep earlier versions to go back to
+- System updates that install by themselves and keep earlier versions to go back to. Signed updates of Universal OS itself are built and tried on a small test system, and start with the first release
 - No telemetry
 
 [The security policy](SECURITY.md) also names the known limits. Nobody outside the project has reviewed it yet.

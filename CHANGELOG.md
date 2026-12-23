@@ -41,6 +41,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The desktop asks before an app records the screen, and the menu bar shows it as long as one does, with a way to stop it.
 - Android is started only by the helper of the system, with fixed folders, and its data is separate from the home folder.
 - An Android app that is updated from a file opens again, an app opened while Android stops now opens, and a slow app gets two minutes for its first window.
+- New versions of Universal OS itself can reach installed systems as a signed package, in the same update as Debian. If one of the two servers fails, the other part still arrives, and System Settings says what is missing. The first signed release is not out yet, and systems installed from earlier images have to be installed again.
+- Settings and About show the version that is installed.
 - Less glass from the start on computers with two processor cores and no usable graphics card.
 
 ## [0.1.0] - 2026-12-22

@@ -1,0 +1,396 @@
+/**
+ * "Install Universal OS": asks a few questions, says what will be erased, and then shows the
+ * progress. A helper of the system does the work and checks every answer again. In a browser and
+ * in the test app this is a demo with sample disks.
+ */
+import { registerActions, runAction } from '../core/actions.js';
+import { $, esc, on } from '../core/dom.js';
+import { call, installed, onSystem, system } from '../core/system.js';
+import { iconFor } from '../data/apps.js';
+import {
+  describeDisk,
+  problemWith,
+  requestFor,
+  sampleDisks,
+  sizeOf,
+  steps,
+  suggestUser,
+  warningFor,
+  work,
+} from '../data/setup.js';
+import { allZones, currentZone } from '../data/zones.js';
+import { symbol } from '../art/icons.js';
+import { chosenLayouts, layouts, toggleLayout } from '../shell/device.js';
+import { notify } from '../shell/notifications.js';
+import { renderWindow, windows } from '../shell/windows.js';
+import { group, heading, row, switchRow, value } from './settings-rows.js';
+import { demoNote } from './ui.js';
+
+const NO_LATIN = ['ara', 'ru'];
+
+const fresh = () => ({
+  disk: null,
+  mode: 'whole',
+  confirmed: false,
+  name: '',
+  user: '',
+  password: '',
+  again: '',
+  encrypt: true,
+  zone: currentZone(),
+  host: 'universal-os',
+});
+let answers = fresh();
+/** `step` is one of `steps`, or 'progress', 'done' or 'failed'. */
+const state = { step: steps[0], disks: null, problem: '', work: 'check', percent: 0 };
+
+const draw = () => renderWindow('setup');
+const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
+const chosenDisk = () => state.disks?.find(({ id }) => id === answers.disk);
+
+/** The password is typed with the first keyboard, so that one needs English letters. */
+function keyboards() {
+  const chosen = chosenLayouts();
+  const ordered = [
+    ...chosen.filter((id) => !NO_LATIN.includes(id)),
+    ...chosen.filter((id) => NO_LATIN.includes(id)),
+  ];
+  return NO_LATIN.includes(ordered[0]) ? ['us', ...ordered].slice(0, 4) : ordered;
+}
+
+/* ---------- The questions ---------- */
+
+const pages = {
+  keyboard: () => ({
+    title: 'Language and Keyboard',
+    text: 'Choose every keyboard you use. You can change this later.',
+    html:
+      group(value('Language', 'English')) +
+      heading('Keyboards') +
+      group(
+        ...Object.entries(layouts).map(([id, name]) =>
+          switchRow(name, chosenLayouts().includes(id), on('setup:layout', id)),
+        ),
+      ) +
+      `<p class="setting-note">The password at the start of the computer is typed with the keyboard for ${layouts[keyboards()[0]]}. Press Alt and Shift together to change between keyboards.</p>`,
+    next: 'Continue',
+  }),
+
+  disk: () => ({
+    title: 'Where to Install',
+    text: 'Nothing changes on any disk until you confirm it at the end.',
+    html: diskList(),
+    next: 'Continue',
+    ready: Boolean(chosenDisk()),
+  }),
+
+  user: () => ({
+    title: 'Who Are You?',
+    text: 'This computer belongs to one person. The password protects it.',
+    html:
+      group(
+        field('name', 'Your name', { autocomplete: 'off', maxlength: 64 }),
+        field('user', 'Account name', { maxlength: 31, detail: 'The name of your home folder' }),
+        field('password', 'Password', { type: 'password', maxlength: 128 }),
+        field('again', 'Password again', { type: 'password', maxlength: 128 }),
+      ) +
+      group(
+        switchRow(
+          'Encrypt the disk',
+          answers.encrypt,
+          on('setup:encrypt'),
+          answers.encrypt
+            ? 'The password is asked before the system starts. Nobody can bring back your files if you forget it'
+            : 'Whoever takes out the disk can read all your files',
+        ),
+      ) +
+      group(
+        field('host', 'Computer name', { maxlength: 63, detail: 'How others see it in a network' }),
+        zoneRow(),
+      ),
+    next: 'Continue',
+  }),
+
+  summary: () => {
+    const disk = chosenDisk();
+    const warning = warningFor(disk, answers.mode);
+    return {
+      title: 'Ready to Install',
+      text: 'Read this carefully. This is the last question.',
+      html:
+        `<div class="setup-warning" role="alert">${symbol('info', 2)}<div><b>${warning.title}</b><p>${esc(warning.text)}</p></div></div>` +
+        `<label class="setup-confirm"><input type="checkbox" data-setup="confirmed" ${answers.confirmed ? 'checked' : ''}><span>${warning.confirm}</span></label>` +
+        group(
+          value('Account', `${esc(answers.name.trim())} (${esc(answers.user)})`),
+          value('Disk encryption', answers.encrypt ? 'On' : 'Off'),
+          value(
+            'Keyboards',
+            keyboards()
+              .map((id) => layouts[id])
+              .join(', '),
+          ),
+          value('Time zone', esc(answers.zone.replaceAll('_', ' '))),
+        ),
+      next: warning.button,
+      ready: answers.confirmed,
+      danger: true,
+    };
+  },
+
+  progress: () => ({
+    title: system ? 'Installing Universal OS' : 'Installing (Demo)',
+    text: `${work[state.work] ?? 'Working'}…`,
+    html: `<div class="setup-bar" role="progressbar" aria-label="Installation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${state.percent}"><i style="width:${state.percent}%"></i></div><p class="setup-text">This takes a while. Leave the computer on, and leave the medium in it. You can use other apps meanwhile.</p>`,
+  }),
+
+  done: () => ({
+    title: system ? 'Universal OS Is Installed' : 'The Demo Is Over',
+    text: system
+      ? 'Restart the computer, and take out the medium as soon as the screen is black.'
+      : 'Nothing was installed and nothing was changed.',
+    html: system
+      ? `<p class="setup-text">${answers.encrypt ? 'Your password is asked before the system starts.' : 'Your password is asked when the desktop appears.'} Files that you saved in this live system are not copied.</p>`
+      : '',
+    next: system ? 'Restart…' : 'Start Again',
+  }),
+
+  failed: () => ({
+    title: 'Universal OS Was Not Installed',
+    text: '',
+    html: `<div class="setup-warning" role="alert">${symbol('info', 2)}<div><p>${esc(state.problem)}.</p></div></div>`,
+    next: 'Back to the Disks',
+  }),
+};
+
+function field(key, name, { type = 'text', maxlength, detail = '' }) {
+  const input = `<input class="setup-field" data-setup="${key}" type="${type}" value="${esc(answers[key])}" aria-label="${name}" maxlength="${maxlength}" autocomplete="off" autocapitalize="off" spellcheck="false">`;
+  return row(name, input, detail);
+}
+
+function zoneRow() {
+  const options = allZones().map(
+    (id) =>
+      `<option value="${esc(id)}" ${id === answers.zone ? 'selected' : ''}>${esc(id.replaceAll('_', ' '))}</option>`,
+  );
+  return row(
+    'Time zone',
+    `<label class="select"><select class="setup-zone" data-setup="zone" aria-label="Time zone">${options.join('')}</select>${symbol('select', 2.2)}</label>`,
+  );
+}
+
+function diskRow(disk) {
+  const picked = disk.id === answers.disk;
+  const about = disk.problem ?? describeDisk(disk);
+  return `<button class="setting setup-disk" ${on('setup:disk', disk.id)} aria-pressed="${picked}" ${disk.problem ? 'disabled' : ''}><span>${esc(disk.model)}, ${sizeOf(disk.size)}<small>${esc(about)}</small></span>${picked ? symbol('check', 2.6) : `<span class="value">${esc(disk.name)}</span>`}</button>`;
+}
+
+function modeRows(disk) {
+  const choice = (id, name, detail, disabled) =>
+    `<button class="setting setup-disk" ${on('setup:mode', id)} aria-pressed="${answers.mode === id}" ${disabled ? 'disabled' : ''}><span>${name}<small>${esc(detail)}</small></span>${answers.mode === id ? symbol('check', 2.6) : ''}</button>`;
+  const { free, problem } = disk.beside;
+  return (
+    heading('How') +
+    group(
+      choice('whole', 'Erase the whole disk', 'Everything on it is lost'),
+      choice(
+        'beside',
+        'Install next to what is there',
+        free ? `Uses ${sizeOf(free)} of free space and leaves the rest alone` : `${problem}.`,
+        !free,
+      ),
+    ) +
+    (disk.bitlocker && free
+      ? '<p class="setting-note">Windows on this disk is encrypted with BitLocker. Have its recovery key ready, because Windows can ask for it once.</p>'
+      : '')
+  );
+}
+
+function diskList() {
+  if (state.problem)
+    return `<p class="setting-problem" role="alert">${esc(state.problem)}</p>${again()}`;
+  if (!state.disks) return group(value('Looking for disks…', ''));
+  const inside = state.disks.filter(({ removable }) => !removable);
+  const outside = state.disks.filter(({ removable }) => removable);
+  const disk = chosenDisk();
+  return (
+    heading('Disks in this computer') +
+    group(...(inside.length ? inside.map(diskRow) : [value('No disk was found', '')])) +
+    (outside.length ? heading('Removable disks') + group(...outside.map(diskRow)) : '') +
+    again() +
+    (disk ? modeRows(disk) : '')
+  );
+}
+
+const again = () =>
+  `<div class="setting-end"><button class="text-button" ${on('setup:look')}>Look Again</button></div>`;
+
+/* ---------- Window ---------- */
+
+function render() {
+  const { title, text, html, next, ready = true, danger } = pages[state.step]();
+  const place = steps.indexOf(state.step);
+  const back = place > 0 ? `<button class="text-button" ${on('setup:back')}>Back</button>` : '';
+  const cancel =
+    place >= 0
+      ? `<button class="text-button setup-cancel" ${on('setup:cancel')}>Cancel</button>`
+      : '';
+  const go = next
+    ? `<button class="text-button ${danger ? 'setup-danger' : 'setup-go'}" ${on('setup:next')} ${ready ? '' : 'disabled'}>${next}</button>`
+    : '';
+  const problem =
+    state.problem && state.step === 'user'
+      ? `<p class="setting-problem" role="alert">${esc(state.problem)}</p>`
+      : '';
+  return {
+    className: 'setup',
+    title: 'Install Universal OS',
+    page: state.step,
+    row: place >= 0 ? 'questions' : undefined,
+    place,
+    body: `<div class="setup-head">${iconFor('setup')}<h2>${title}</h2><p>${text}</p></div>${html}${system ? '' : demoNote('This is a demo with sample disks. It cannot install anything.')}`,
+    footer: `<div class="setup-buttons">${back}<span class="grow"></span>${problem}${cancel}${go}</div>`,
+  };
+}
+
+function goTo(step) {
+  Object.assign(state, { step, problem: '' });
+  answers.confirmed = false;
+  draw();
+  if (step === 'disk' && !state.disks) loadDisks();
+  // Nothing is erased by pressing Enter too often.
+  if (step === 'summary') $('.setup-cancel')?.focus();
+  if (step === 'user') $('[data-setup=name]')?.focus();
+}
+
+async function loadDisks() {
+  Object.assign(state, { disks: null, problem: '' });
+  draw();
+  try {
+    state.disks = system ? await call('install.disks') : sampleDisks;
+  } catch (error) {
+    state.problem = error.message;
+  }
+  if (!chosenDisk() || chosenDisk().problem) answers.disk = null;
+  if (chosenDisk() && !chosenDisk().beside.free) answers.mode = 'whole';
+  draw();
+}
+
+/* ---------- Installing ---------- */
+
+function onWork({ step, percent }) {
+  Object.assign(state, { step: 'progress', work: step, percent });
+  draw();
+}
+
+function finish(problem = '') {
+  Object.assign(state, { step: problem ? 'failed' : 'done', problem, disks: null });
+  Object.assign(answers, { password: '', again: '', confirmed: false });
+  draw();
+  if (!windows.has('setup') && system)
+    notify('setup', 'Install Universal OS', problem || 'Universal OS is installed. Restart now.');
+}
+
+async function playDemo() {
+  const names = Object.keys(work);
+  for (const [i, step] of names.entries()) {
+    onWork({ step, percent: Math.round((i / names.length) * 100) });
+    await wait(700);
+  }
+}
+
+async function start() {
+  const request = requestFor(answers, chosenDisk(), keyboards());
+  onWork({ step: 'check', percent: 0 });
+  try {
+    await (system ? call('install.start', request) : playDemo());
+    finish();
+  } catch (error) {
+    finish(error.message);
+  }
+}
+
+/** The desktop can start again while the installation goes on. */
+async function follow() {
+  try {
+    const { state: result } = await call('install.watch');
+    if (result === 'done') finish();
+  } catch (error) {
+    // An error before any step only says that there is no installer here.
+    if (state.step === 'progress') finish(error.message);
+  }
+}
+
+function next() {
+  if (state.step === 'user') {
+    const problem = problemWith(answers);
+    if (problem) {
+      state.problem = problem;
+      return draw();
+    }
+  }
+  if (state.step === 'summary') return answers.confirmed && start();
+  if (state.step === 'failed') {
+    state.disks = null;
+    return goTo('disk');
+  }
+  if (state.step === 'done') {
+    if (system) return runAction('power:ask-restart');
+    answers = fresh();
+    return goTo(steps[0]);
+  }
+  goTo(steps[steps.indexOf(state.step) + 1]);
+}
+
+/** Keeps what was typed. Only the parts that depend on it are drawn again. */
+function onInput({ target }) {
+  const key = target.dataset?.setup;
+  if (!key) return;
+  if (key === 'confirmed') {
+    answers.confirmed = target.checked;
+    return draw();
+  }
+  const wasSuggested = answers.user === suggestUser(answers.name);
+  answers[key] = target.value;
+  if (key === 'name' && wasSuggested) {
+    answers.user = suggestUser(answers.name);
+    $('[data-setup=user]').value = answers.user;
+  }
+}
+
+export const setup = {
+  render,
+  init() {
+    registerActions({
+      'setup:next': next,
+      'setup:back': () => goTo(steps[steps.indexOf(state.step) - 1]),
+      'setup:cancel': () => {
+        answers = fresh();
+        goTo(steps[0]);
+        runAction('window:close', 'setup');
+      },
+      'setup:look': loadDisks,
+      'setup:layout': (id) => {
+        toggleLayout(id);
+        draw();
+      },
+      'setup:disk': (id) => {
+        answers.disk = id;
+        // Erasing is the only way that works on every disk, and the last page asks about it.
+        answers.mode = 'whole';
+        draw();
+      },
+      'setup:mode': (mode) => {
+        answers.mode = mode;
+        draw();
+      },
+      'setup:encrypt': () => {
+        answers.encrypt = !answers.encrypt;
+        draw();
+      },
+    });
+    document.addEventListener('input', onInput);
+    if (!system || installed) return;
+    onSystem('install', onWork);
+    follow();
+  },
+};

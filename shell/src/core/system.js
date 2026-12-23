@@ -7,11 +7,17 @@ const { host } = globalThis;
 
 export const system = host?.system ? host : null;
 
+/** What the start script knows before the first question. See image/, libexec/universal-os/shell. */
+const address = new URLSearchParams(globalThis.location?.search);
+/** True on a system that was installed on a disk. Only there is a password. */
+export const installed = Boolean(system) && address.get('installed') === 'yes';
+export const startsLocked = installed && address.get('locked') === 'yes';
+
 /** Asks the computer, for example `call('files.list', 'Documents')`. Failures have a reason to show. */
 export const call = (name, ...args) =>
   system ? system.call(name, ...args) : Promise.reject(new Error('Not on Universal OS'));
 
-/** Listens to 'status', 'windows', 'wine', 'progress' or 'key'. */
+/** Listens to 'status', 'windows', 'wine', 'install', 'progress' or 'key'. */
 export const onSystem = (event, listener) => system?.on(event, listener);
 
 /**

@@ -320,3 +320,128 @@
   gap: 7px;
   margin-bottom: 16px;
 }
+
+/* Install Universal OS */
+.setup .body {
+  padding: 2px 24px 16px;
+}
+.setup-head {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 4px 20px 18px;
+  text-align: center;
+}
+.setup-head .icon {
+  width: 72px;
+  margin-bottom: 6px;
+}
+.setup-head h2 {
+  font-size: 20px;
+}
+.setup-head p,
+.setup-text {
+  color: var(--text-soft);
+}
+.setup-text {
+  padding: 0 30px;
+  text-align: center;
+}
+.setup .body h3 {
+  margin: 16px 0 8px 4px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.setup-disk {
+  border-radius: 14px;
+  text-align: left;
+}
+.setup-disk:disabled {
+  opacity: 0.5;
+}
+.setup-disk[aria-pressed='true'] {
+  font-weight: 600;
+}
+.setup-disk[aria-pressed='true'] small {
+  font-weight: 400;
+}
+.setup-disk > .symbol {
+  flex: none;
+  width: 17px;
+  color: var(--accent);
+}
+.setup-field {
+  width: min(240px, 52%);
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--control);
+  color: var(--text);
+}
+.setup-field:focus {
+  outline: 3px solid color-mix(in srgb, var(--accent), transparent 50%);
+}
+.setup-zone {
+  max-width: 230px;
+}
+.setup-warning {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, #ff3b30, transparent 86%);
+}
+.setup-warning .symbol {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: #ff3b30;
+}
+.setup-warning p {
+  margin-top: 3px;
+}
+.setup-confirm {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 4px 16px;
+  font-weight: 600;
+}
+.setup-bar {
+  height: 7px;
+  margin: 18px 30px 16px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--control-strong);
+}
+.setup-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--accent);
+  transition: width 0.4s;
+}
+.setup-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 24px 16px;
+}
+.setup-buttons .grow {
+  flex: 1;
+}
+.setup-buttons .setting-problem {
+  margin: 0 4px;
+}
+.setup-buttons .text-button:disabled {
+  opacity: 0.45;
+}
+.setup-go,
+.setup-danger {
+  background: color-mix(in srgb, var(--accent), black 8%);
+  color: #fff;
+}
+.setup-danger {
+  background: #d70015;
+}

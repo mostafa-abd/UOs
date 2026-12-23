@@ -1,3 +1,5 @@
+import { installed } from '../core/system.js';
+
 /** Built-in apps: name, icon colors and the size of a new window. */
 export const systemApps = {
   files: { name: 'Files', colors: ['#5fc3ff', '#0a7cf5'], size: [800, 490] },
@@ -15,6 +17,13 @@ export const systemApps = {
   calculator: { name: 'Calculator', colors: ['#6a6d75', '#2c2e33'], size: [248, 420] },
   terminal: { name: 'Terminal', colors: ['#2e2f33', '#0b0c0e'], size: [640, 410] },
   settings: { name: 'System Settings', colors: ['#b4b8c0', '#6f737b'], size: [740, 690] },
+  /** Gone once the system is on a disk. */
+  setup: {
+    name: 'Install Universal OS',
+    colors: ['#5fd0ff', '#0a6cf0'],
+    size: [560, 610],
+    hidden: installed,
+  },
   info: { name: 'Info', colors: ['#aeb1b8', '#74777e'], size: [300, 560], hidden: true },
   about: {
     name: 'About This Computer',

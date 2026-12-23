@@ -33,6 +33,8 @@ const layered = {
   terminal:
     '<path d="m14.500 17.500 7.500 6-7.500 6M25.500 31.500h11" fill="none" stroke="#fff" stroke-width="3.600" stroke-linecap="round" stroke-linejoin="round"/>',
   settings: `<path d="${gear(14, 23.5, 19.2)}" fill="url(#@s)" transform="translate(0 1.400)"/><path d="${gear(14, 23.5, 19.2)}M32 16.500a15.500 15.500 0 1 0 0 31 15.500 15.500 0 0 0 0-31Z" fill="url(#@w)" fill-rule="evenodd" stroke="url(#@w)" stroke-width="1" stroke-linejoin="round"/><path d="M32 32V17M32 32l-13 7.500M32 32l13 7.500" stroke="#fff" stroke-opacity=".86" stroke-width="3.600"/><circle cx="32" cy="32" r="6.800" fill="#fff"/><circle cx="32" cy="32" r="2.700" fill="#84888f"/>`,
+  setup:
+    '<path d="M18 19.500h28a5 5 0 0 1 4.700 3.300l3.300 14H10l3.300-14a5 5 0 0 1 4.700-3.300z" fill="#fff" fill-opacity=".55"/><rect x="10" y="36.500" width="44" height="16" rx="5" fill="url(#@s)"/><rect x="10" y="35" width="44" height="15.500" rx="5" fill="url(#@w)"/><circle cx="46" cy="42.800" r="2.300" fill="#1f9bf5"/><path d="M16.500 42.800h15" stroke="#0a6cf0" stroke-opacity=".35" stroke-width="2.600" stroke-linecap="round"/><path d="M32 9.500v17m-7-6.500 7 7 7-7" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
   apps: grid((x, y, i) => {
     const [top, bottom] = [
       ['#ff8077', '#f8382e'],

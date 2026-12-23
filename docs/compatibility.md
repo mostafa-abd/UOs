@@ -2,7 +2,7 @@
 
 The aim is one system for apps from Linux, Windows, Android, iPhone and Mac. No single technique can do that, so the Store tries several, one after the other, and picks the first that works for the app and the computer.
 
-> **Status:** this is the plan. None of it has been built or tested on Universal OS yet.
+> **Status:** this is the plan. In the image, Linux and web apps are installed today, and Windows programs are opened through Wine. No list of tested apps exists yet, and the rest has not been built.
 
 ## The five ways
 
@@ -26,6 +26,23 @@ The first four need no emulator and no virtual machine. The fifth is the last re
 | iPhone  | Your iPhone, or the web  |                                                                       | Apps without a web version, for people without an iPhone. Protected video |
 | Mac     | Linux or Windows version | Your Mac, or [Darling](https://www.darlinghq.org) for the few it runs | Mac-only apps, for people without a Mac                                   |
 
+### Windows programs
+
+Open an `.exe` or `.msi` file in Files. The first time, Universal OS downloads [Wine from Flathub](https://flathub.org/apps/org.winehq.Wine): about 1 GB, or 350 MB when another app already brought the same base. It is not a part of the image.
+
+- **A space for each installer.** A space is a small Windows folder that takes about 1 GB. A program sees its own space, the network, the screen and the sound. It does not see your files or other spaces, and it cannot use the camera.
+- **What a program saves stays in its space.** It is deleted together with the program. There is no way yet to open one of your own documents in a Windows program.
+- **Installed programs are apps like all others.** They are found through the shortcuts that the installer made. Uninstallers, help and links to websites are left out. A program without an installer is copied into its space.
+- **32-bit programs work without extra parts**, because this version of Wine (`stable-26.08`) translates them itself.
+
+The limits today:
+
+- Wine does not run every program. Drivers, some copy protection, and most anti-cheat do not work.
+- A program that needs other files next to it, for example from an unpacked folder, does not find them. Only the file that was opened is copied.
+- Programs of the same installer share a space, and only one of them can be open at a time.
+- Windows programs use the older X11 screen. Such a program can see the windows and keys of other X11 programs that are open at the same time, but not those of the shell or of Wayland apps.
+- The network is always allowed. There is no switch for it yet.
+
 ### Android phone
 
 [scrcpy](https://github.com/Genymobile/scrcpy) opens an app from the phone on a [screen of its own](https://sources.debian.org/src/scrcpy/3.3.4-1/doc/virtual_display.md), so the app gets a normal window while the phone stays free. It is open source and part of Debian. The app runs on a certified phone with its own Google Play.
@@ -44,12 +61,12 @@ macOS has screen sharing built in, and a Linux computer can connect to it. Apple
 
 Every system has its own store here, with its own icon. A search in one of them asks its real catalog, and an app opens from the dock like any other.
 
-| Store           | What you see                                      | Where apps come from                                                                                                                                                                                        |
-| --------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Google Play     | The real Google Play, in the Android space        | Google, with your own account                                                                                                                                                                               |
-| Microsoft Store | Its catalog, in our own window                    | Many entries are the maker's own installer, with an address and a checksum. They run through Wine. The others are Store packages, and for those the real Microsoft Store opens in the Windows space (way 5) |
-| App Store       | Its catalog for iPhone and Mac, in our own window | A version of the same app that runs here. If there is none, your own iPhone or Mac (way 3)                                                                                                                  |
-| Linux apps      | [Flathub](https://flathub.org) and Debian         | Their own servers                                                                                                                                                                                           |
+| Store           | What you see                                      | Where apps come from                                                                                                                                                                                                                                                                                     |
+| --------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Google Play     | The real Google Play, in the Android space        | Google, with your own account                                                                                                                                                                                                                                                                            |
+| Microsoft Store | Its catalog, in our own window                    | Many entries are the maker's own installer, with an address and a checksum. They run through Wine. Today the Store only leads to the website of the maker, and you open the installer yourself. The others are Store packages, and for those the real Microsoft Store opens in the Windows space (way 5) |
+| App Store       | Its catalog for iPhone and Mac, in our own window | A version of the same app that runs here. If there is none, your own iPhone or Mac (way 3)                                                                                                                                                                                                               |
+| Linux apps      | [Flathub](https://flathub.org) and Debian         | Their own servers                                                                                                                                                                                                                                                                                        |
 
 ### The same app, in a version that runs here
 
@@ -82,7 +99,7 @@ node stores/cli.mjs apple whatsapp       # search one store
 node stores/cli.mjs versions telegram    # find iPhone and Mac apps in the other stores
 ```
 
-A search sends the words and a country code to the store that is asked, and nothing else. Only when someone presses Get on an app, the site of its maker and Google Play are asked about that app. The desktop app uses the same code, and installing is simulated there. In the image, Linux and web apps are really installed.
+A search sends the words and a country code to the store that is asked, and nothing else. Only when someone presses Get on an app, the site of its maker and Google Play are asked about that app. The desktop app uses the same code, and installing is simulated there. In the image, Linux and web apps are really installed, and a Windows app needs the installer of its maker.
 
 ### Before a public release
 

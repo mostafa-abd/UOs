@@ -70,6 +70,7 @@ Tried in the system built from these files, without real Wi-Fi, Bluetooth, sound
 - Windows programs through Wine: an installer (`.exe`), an `.msi` file and a program without an installer, from opening the file to removing the program. Only with small test programs so far.
 - Several displays without a real screen: which one is the main one, beside or the same picture, size of text, going back after 15 seconds, and the choice after a new start. The display that turns off and wakes up again.
 - Installing on a whole virtual disk with encryption, in a virtual computer with a BIOS. The new system asks for the password, starts from its own disk, keeps files after a restart, and locks its screen. A changed password opens the disk and the screen, and the old one is refused.
+- Recording the screen from the browser, in a virtual computer: the question, the picture, the sign in the menu bar and the button that stops it.
 - Calendar with your own events, which may repeat. The messages before an event are written, but were not seen on the system yet.
 
 Written, but not tried on a computer with the hardware: Wi-Fi, Bluetooth, volume, brightness, battery, sleep, keys for volume and brightness, resolutions and refresh rates of real displays, Night Light, the settings of the mouse and the touchpad, the microphone, the lid and the power button.

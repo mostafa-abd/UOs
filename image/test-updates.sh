@@ -1,0 +1,244 @@
+#!/usr/bin/env bash
+# Tries the updates of an installed system: a small Debian on a disk in a file, with the real package
+# and the real keeper. Two servers on this computer play Debian and Universal OS, with keys that are
+# thrown away. Usage: sudo ./test-updates.sh <package.deb> [folder for the work]
+# Needs debootstrap, debian-archive-keyring, btrfs-progs, apt-utils, gpg, gpgv, curl and python3.
+set -euo pipefail
+umask 022
+export LC_ALL=C.UTF-8
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+[ $# -ge 1 ] && [ "$(id -u)" = 0 ] || { sed -n '2,5s/^# //p' "${BASH_SOURCE[0]}"; exit 2; }
+package="$(realpath "$1")"
+work="${2:-/var/tmp/universal-os-updates}"
+root="$work/root"
+ours=8141
+debian=8142
+bad=0
+
+mkdir -p "$work"
+cd "$work"
+rm -rf keys parts ours debian log
+mkdir -p root keys parts ours debian
+chmod 700 keys
+export GNUPGHOME="$work/keys" KEY_PASSWORD='only a test'
+
+finish() {
+  kill $(jobs -p) 2> /dev/null || true
+  gpgconf --kill all 2> /dev/null || true
+  umount --recursive "$root" 2> /dev/null || true
+}
+trap finish EXIT
+
+check() {
+  local what="$1"
+  shift
+  if "$@"; then echo "  ok      $what"; else echo "  NOT OK  $what"; bad=$((bad + 1)); fi
+}
+
+# ---------- The two servers ----------
+
+for name in ours second other debian; do
+  gpg --batch --quiet --pinentry-mode loopback --passphrase "$KEY_PASSWORD" --quick-gen-key "$name@test" ed25519 sign never 2> /dev/null
+done
+# Two keys, as in a real system. The second one is only kept for a change.
+gpg --armor --export ours@test second@test > keys.asc
+
+# $1 folder, $2 key: signs all packages in it
+sign() {
+  local lists="$1/dists/stable/main/binary-all" label='Universal OS'
+  [ "$1" = ours ] || label=Debian
+  rm -rf "$1/dists"
+  mkdir -p "$lists" "$1/dists/stable/main/binary-amd64"
+  (cd "$1" && apt-ftparchive packages pool) > "$lists/Packages"
+  cp "$lists/Packages" "$1/dists/stable/main/binary-amd64/"
+  (cd "$1/dists/stable" && apt-ftparchive -o APT::FTPArchive::Release::Codename=stable -o APT::FTPArchive::Release::Suite=stable \
+    -o APT::FTPArchive::Release::Components=main -o APT::FTPArchive::Release::Architectures=amd64 \
+    -o APT::FTPArchive::Release::Origin="$label" -o APT::FTPArchive::Release::Label="$label" release .) > parts/Release
+  gpg --batch --yes --quiet --pinentry-mode loopback --passphrase "$KEY_PASSWORD" --local-user "$2" --clearsign --output "$1/dists/stable/InRelease" parts/Release
+}
+
+# $1 folder, $2 name, $3 version: an empty package
+empty_package() {
+  rm -rf parts/empty
+  mkdir -p parts/empty/DEBIAN "$1/pool"
+  printf 'Package: %s\nVersion: %s\nArchitecture: amd64\nMaintainer: Test <test@test>\nDescription: Test\n' \
+    "$2" "$3" > parts/empty/DEBIAN/control
+  dpkg-deb --root-owner-group -Zgzip --build parts/empty "$1/pool/$2_${3#*:}.deb" > /dev/null
+}
+
+# $1 version: "news" is a package that Debian has a new version of
+debian_brings() {
+  empty_package debian news "$1"
+  sign debian debian@test
+}
+
+# $1 version: our package, with the keys and the address of this test, and changes after the first
+our_package() {
+  local tree=parts/tree
+  sed -i "s/^Version: .*/Version: $1/" $tree/DEBIAN/control
+  echo "$1" > $tree/usr/share/universal-os/version
+  if [ "$1" != 90.1 ]; then
+    grep -q uos-new-part $tree/DEBIAN/control || sed -i 's/^Depends: /&uos-new-part, /' $tree/DEBIAN/control
+    echo "<!-- $1 -->" >> $tree/etc/xdg/labwc/rc.xml
+    echo "# $1" >> $tree/etc/universal-os/firewall.nft
+  fi
+  dpkg-deb --root-owner-group -Zgzip -z1 --build $tree "parts/universal-os_$1_amd64.deb" > /dev/null
+}
+
+# $1 version, and settings for repository.sh
+we_bring() {
+  local version="$1"
+  shift
+  our_package "$version"
+  env KEYS="$work/keys.asc" "$@" "$here/repository.sh" make "parts/universal-os_${version}_amd64.deb" ours > /dev/null
+}
+
+serve() { python3 -m http.server --bind 127.0.0.1 --directory "$work/$1" "$2" > /dev/null 2>&1 & }
+
+# ---------- The installed system ----------
+
+inside() { chroot "$root" env -i PATH=/usr/sbin:/usr/bin HOME=/root DEBIAN_FRONTEND=noninteractive "$@"; }
+version_of() { inside dpkg-query -W -f '${Version}' "$1" 2> /dev/null || true; }
+has() { [ "$(version_of "$1")" = "$2" ]; }
+note_has() { grep -qF "$1" "$root/var/lib/universal-os/update.json"; }
+
+# What systemd does for universal-os-update.service.
+look_for_updates() {
+  echo "$1"
+  mkdir -p "$root/run/universal-os-update"
+  inside RUNTIME_DIRECTORY=/run/universal-os-update unshare --mount /usr/libexec/universal-os/keeper --update > log 2>&1 || true
+  sed 's/^/          | /' log
+}
+
+if [ ! -f disk ]; then
+  truncate -s 6G disk
+  mkfs.btrfs -q disk
+  mount -o compress=zstd:1 disk "$root"
+  btrfs -q subvolume create "$root/@"
+  btrfs -q subvolume create "$root/@snapshots"
+  btrfs -q subvolume create "$root/fresh"
+  debootstrap --variant=minbase --include=btrfs-progs,mount \
+    --keyring=/usr/share/keyrings/debian-archive-keyring.gpg trixie "$root/fresh" http://deb.debian.org/debian > debootstrap.log
+  umount "$root"
+fi
+mount -o compress=zstd:1 disk "$root"
+btrfs -q subvolume delete "$root/@" "$root"/@snapshots/*/ > /dev/null 2>&1 || true
+btrfs -q subvolume snapshot "$root/fresh" "$root/@" > /dev/null
+umount "$root"
+mount -o compress=zstd:1,subvol=@ disk "$root"
+mount --rbind --make-rslave /dev "$root/dev"
+mount -t proc proc "$root/proc"
+
+mkdir -p "$root/etc/universal-os" "$root/usr/lib/modules/6.0-test" "$root/boot"
+touch "$root/boot/vmlinuz-6.0-test"
+echo '{"user":"mona","name":"Mona","encrypted":false,"luks":"","efi":null}' > "$root/etc/universal-os/installed.json"
+printf '#!/bin/sh\necho "$0 $*" >> /called\n' | tee "$root/usr/sbin/update-grub" > "$root/usr/sbin/update-initramfs"
+chmod +x "$root/usr/sbin/update-grub" "$root/usr/sbin/update-initramfs"
+gpg --armor --export debian@test > "$root/usr/share/keyrings/debian-test.asc"
+rm -f "$root"/etc/apt/sources.list.d/*
+echo "deb [signed-by=/usr/share/keyrings/debian-test.asc] http://127.0.0.1:$debian stable main" > "$root/etc/apt/sources.list"
+
+dpkg-deb -R "$package" parts/tree
+install -D -m 644 keys.asc parts/tree/usr/share/keyrings/universal-os.asc
+sed "s|^URIs: .*|URIs: http://localhost:$ours|" "$here/package/update.sources" > parts/tree/usr/share/universal-os/update.sources
+sed -i 's/origin ".*"/origin "localhost"/' parts/tree/etc/apt/preferences.d/universal-os.pref
+
+echo 'The first version is installed'
+for name in $(sed -n 's/^Depends: //p' parts/tree/DEBIAN/control | tr -d ,) uos-new-part; do
+  # The programs of the small Debian stay. A high version, or some of them refuse to be next to it.
+  [ -n "$(version_of "$name")" ] || empty_package debian "$name" 9:1
+done
+debian_brings 1
+serve debian $debian
+serve ours $ours
+servers=$!
+sleep 1
+our_package 90.1
+cp parts/universal-os_90.1_amd64.deb "$root/first.deb"
+inside apt-get -q update > log 2>&1
+inside apt-get -qy --no-install-recommends install /first.deb news > log 2>&1 || cat log
+check 'it is there' has universal-os 90.1
+check 'the start image was built' grep -q update-initramfs "$root/called"
+echo '<!-- mine -->' >> "$root/etc/xdg/labwc/rc.xml"
+rm "$root/called"
+
+debian_brings 2
+we_bring 90.2
+look_for_updates 'Both have something new'
+check 'ours arrived' has universal-os 90.2
+check 'the one of Debian arrived' has news 2
+check 'a new package that ours needs arrived with it' has uos-new-part 9:1
+check 'a changed setting stayed' grep -q mine "$root/etc/xdg/labwc/rc.xml"
+check 'an unchanged setting is the new one' grep -q 90.2 "$root/etc/universal-os/firewall.nft"
+check 'the start image was not built again' test "$(grep -c initramfs "$root/called" || true)" = 0
+check 'nothing was missed' note_has '"missed":null'
+mount -o subvolid=5 disk "$work/parts/empty"
+check 'the version from before is kept' grep -qx 90.1 "$work"/parts/empty/@snapshots/*/usr/share/universal-os/version
+umount "$work/parts/empty"
+
+kill "$servers"
+debian_brings 3
+look_for_updates 'Our server is away'
+check 'the one of Debian arrived' has news 3
+check 'it says what is missing' note_has 'Universal OS itself could not be updated'
+serve ours $ours
+
+mv debian/dists debian/away
+we_bring 90.3
+look_for_updates 'Debian is away'
+check 'ours arrived' has universal-os 90.3
+check 'it says what is missing' note_has 'The parts from Debian could not be updated'
+rm -r debian/away
+
+# $1 version of "news", $2 what is wrong with our server
+is_refused() {
+  debian_brings "$1"
+  look_for_updates "Our server sends $2"
+  check 'it is refused' has universal-os 90.3
+  check 'the one of Debian arrived' has news "$1"
+  check 'it says what is missing' note_has 'Universal OS itself could not be updated'
+}
+
+our_package 90.4
+rm ours/pool/*
+cp parts/universal-os_90.4_amd64.deb ours/pool/
+sign ours other@test
+is_refused 4 'something signed with another key'
+inside apt-get -o Dir::Etc::sourceparts=/usr/share/universal-os update > log 2>&1 || true
+check 'and the key is the reason' grep -qi 'missing key\|NO_PUBKEY' log
+KEYS=keys.asc "$here/repository.sh" make parts/universal-os_90.4_amd64.deb ours > /dev/null 2>&1 || true
+we_bring 90.4 VALID=1
+sleep 2
+is_refused 5 'something that is too old'
+we_bring 90.4
+sed -i 's/^Version: 90.4/Version: 90.9/' ours/dists/stable/main/binary-amd64/Packages ours/dists/stable/main/binary-amd64/by-hash/SHA256/*
+is_refused 6 'a changed list'
+we_bring 90.4
+printf 'x' | dd of=ours/pool/universal-os_90.4_amd64.deb bs=1 seek=100000 conv=notrunc status=none
+is_refused 7 'a changed package'
+
+we_bring 90.4
+empty_package ours news 99
+empty_package ours foreign 99
+# The second key, which is kept for the day when the first one is lost.
+sign ours second@test
+debian_brings 8
+look_for_updates 'Our server also has packages that are not ours'
+check 'ours arrived' has universal-os 90.4
+check 'the others did not' has news 8
+check 'nor can they be asked for' test -z "$(inside apt-cache -o Dir::Etc::sourceparts=/usr/share/universal-os policy foreign | grep 'Candidate: 99')"
+
+we_bring 90.5
+sleep 1
+KEYS=keys.asc BASE="http://localhost:$ours" "$here/repository.sh" renew "$work/parts/renewed" > /dev/null
+check 'a new date can be signed for what is online' cmp ours/pool/universal-os_90.5_amd64.deb parts/renewed/pool/universal-os_90.5_amd64.deb
+# An old file that the web server still sends under this name must not matter.
+echo 'old' > ours/dists/stable/main/binary-amd64/Packages
+look_for_updates 'All is well again'
+check 'ours arrived' has universal-os 90.5
+check 'the setting is still there' grep -q mine "$root/etc/xdg/labwc/rc.xml"
+check 'nothing was missed' note_has '"missed":null'
+
+[ "$bad" = 0 ] || { echo "$bad checks failed." >&2; exit 1; }
+echo 'All checks passed.'

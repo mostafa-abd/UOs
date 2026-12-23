@@ -38,6 +38,9 @@ export function flashTitle(name) {
 }
 
 function edit(command) {
+  // An app can do it in its own way, such as an undo that knows more than the field.
+  const wanted = new CustomEvent('edit', { detail: command, bubbles: true, cancelable: true });
+  if (document.activeElement?.dispatchEvent(wanted) === false) return;
   if (command !== 'paste') return document.execCommand(command);
   // The app around the shell can paste by itself. A browser asks for permission first.
   if (globalThis.host?.paste) return globalThis.host.paste();

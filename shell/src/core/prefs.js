@@ -74,6 +74,8 @@ export const defaults = {
   filesView: 'icons',
   /** Whether Mail shows a message as its sender made it, and not only its text. */
   mailFormatted: false,
+  editorWrap: true,
+  editorSize: 14,
   events: [],
   reminders: samples([
     { text: 'Choose a wallpaper', done: true },

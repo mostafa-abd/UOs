@@ -37,11 +37,11 @@ function show() {
   $('.force-quit .primary').focus();
 }
 
-/** Windows of the shell save by themselves. Other programs lose what they did not save. */
+/** Windows of the shell save by themselves, or ask. Other programs lose what they did not save. */
 function ask() {
   if (!isReal(chosen)) {
-    closeWindow(chosen);
-    return closeLayer();
+    closeLayer();
+    return closeWindow(chosen);
   }
   const name = appName(chosen);
   openLayer(

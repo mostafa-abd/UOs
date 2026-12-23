@@ -127,6 +127,8 @@ export function renderWindow(id) {
   Object.assign(win, { shape, page, tab: view.tab, row: view.row, place: view.place });
   updateClasses(id);
   placeThumbs(element);
+  // For what markup cannot say, such as the text in a field.
+  view.ready?.(element);
 }
 
 export const renderAllWindows = () => windows.forEach((_, id) => renderWindow(id));
@@ -365,10 +367,14 @@ export function openWindow(id) {
   }
 }
 
+/** By app: returns true to keep the window open, for example to ask about unsaved text first. */
+const guards = new Map();
+export const guardClose = (id, holds) => guards.set(id, holds);
+
 export function closeWindow(id) {
   if (real.isReal(id)) return real.close(id);
   const win = windows.get(id);
-  if (!win) return;
+  if (!win || guards.get(id)?.()) return;
   windows.delete(id);
   if (win.full) {
     leavingSpaces.push(win.space);

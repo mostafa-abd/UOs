@@ -21,7 +21,7 @@ let onMove = () => {};
 export const quickLookIsOpen = () => current !== null;
 export const onQuickLookMove = (listener) => (onMove = listener);
 
-const openers = { picture: 'Photos', audio: 'Music', folder: 'Files' };
+const openers = { picture: 'Photos', audio: 'Music', text: 'Text Editor', folder: 'Files' };
 
 /** Samples have a stand-in installer. A real Windows program cannot be opened yet. */
 function openerOf({ kind, path }) {

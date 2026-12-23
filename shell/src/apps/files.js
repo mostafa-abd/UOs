@@ -261,6 +261,7 @@ function openItem(ref) {
   if (item.path) return openReal(ref, item);
   if (item.kind === 'installer') return runAction('installer:open', item.target);
   if (item.kind === 'picture') return runAction('photos:show', item.target);
+  if (item.label === 'TXT') return runAction('editor:open', `${placeOf(ref)}/${item.name}`);
   openQuickLook(ref);
 }
 
@@ -268,13 +269,14 @@ function openItem(ref) {
 async function openReal(ref, { name, kind, path }) {
   if (kind === 'picture') return runAction('photos:open', path);
   if (kind === 'audio') return runAction('music:open', path);
+  if (kind === 'text') return runAction('editor:open', path);
   if (kind === 'installer')
     return runAction(/\.apk$/i.test(path) ? 'android:open' : 'windows:open', path);
   try {
     await call('files.open', path);
   } catch (error) {
-    // Without an app for it, the shell can still show these two.
-    if (['text', 'video'].includes(kind) && findItem(ref)) openQuickLook(ref);
+    // Without an app for it, the shell can still show a film.
+    if (kind === 'video' && findItem(ref)) openQuickLook(ref);
     else notify('files', name, error.message);
   }
 }
@@ -443,7 +445,7 @@ function fileMenu(ref) {
   return (
     menuItem('Open', 'files:open', ref) +
     (item.kind === 'folder' ? menuItem('Open in New Tab', 'files:open-tab', item.target) : '') +
-    (item.path && ['picture', 'audio'].includes(item.kind)
+    (item.path && ['picture', 'audio', 'text'].includes(item.kind)
       ? menuItem('Open with Another App', 'files:open-with', ref)
       : '') +
     (item.path && item.kind === 'picture'

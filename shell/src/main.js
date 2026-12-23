@@ -67,7 +67,7 @@ const liveSettings = new Set([
   'dockSize',
 ]);
 /** Settings that belong to one app, which redraws itself. */
-const silentSettings = new Set(['notes']);
+const silentSettings = new Set(['notes', 'editorWrap', 'editorSize']);
 
 function refresh() {
   resetSnapshots();

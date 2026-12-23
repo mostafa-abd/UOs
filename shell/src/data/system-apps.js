@@ -11,6 +11,7 @@ export const systemApps = {
   calendar: { name: 'Calendar', colors: ['#ffffff', '#f3f3f5'], size: [1040, 620] },
   reminders: { name: 'Reminders', colors: ['#ffffff', '#f1f1f4'], size: [780, 560] },
   notes: { name: 'Notes', colors: ['#ffffff', '#f1f1f4'], size: [940, 580] },
+  editor: { name: 'Text Editor', colors: ['#ffffff', '#eceef3'], size: [760, 560] },
   weather: { name: 'Weather', colors: ['#5ab8f5', '#1c66d2'], size: [940, 620] },
   music: { name: 'Music', colors: ['#ff6379', '#f0203f'], size: [960, 600] },
   store: { name: 'Store', colors: ['#3fb8ff', '#0a6cf0'], size: [1000, 640] },

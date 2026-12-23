@@ -1,0 +1,207 @@
+/* Text Editor */
+.editor .body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.editor-paper {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+/* The marks of a search lie behind the text, so both have exactly the same shape. */
+.editor-text {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 10px 20px 40px;
+  overflow: auto;
+  resize: none;
+  background: none;
+  font: var(--text-size) / 1.5 var(--mono);
+  letter-spacing: 0;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  tab-size: 4;
+  scrollbar-gutter: stable;
+  /* Every line goes in the direction of its own first letter. For a long text this is many times
+     faster than dir="auto", which does the same. */
+  unicode-bidi: plaintext;
+  text-align: start;
+}
+.unwrapped .editor-text {
+  white-space: pre;
+}
+.editor-marks {
+  color: transparent;
+  pointer-events: none;
+  user-select: none;
+}
+::highlight(editor-found) {
+  background: light-dark(#ffe58f, #6b5a16);
+}
+::highlight(editor-found-now) {
+  background: light-dark(#ffb02e, #b87708);
+}
+/* While another field has the focus, the mark shows the match. */
+.editor-text:not(:focus)::selection {
+  background: transparent;
+}
+.window .editor-text {
+  scrollbar-color: light-dark(#0003, #fff3) transparent;
+}
+.editor-note {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 20px;
+  background: var(--surface-group);
+  color: var(--text-soft);
+}
+.editor-note .symbol {
+  flex: none;
+  width: 16px;
+}
+.editor-status {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-inline: 20px;
+  text-align: start;
+}
+.editor-status span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.editor-status span:first-child {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A dot in the close button says that something is not saved. */
+.window[data-edited] .lights:not(:hover) .close {
+  background: radial-gradient(circle, #0000009e 0 2.4px, transparent 3px), var(--color);
+}
+
+.find-bar {
+  display: grid;
+  flex: none;
+  gap: 6px;
+  /* The ring around a field needs a little room. */
+  padding: 4px 14px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.find-bar > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.find-bar .search-field {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.find-bar .search-field small {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.find-bar button:not(.text-button) {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+}
+.find-bar button:not(.text-button):hover {
+  background: var(--control);
+}
+.find-bar .match-case {
+  font-weight: 600;
+}
+.find-bar .match-case[aria-pressed='true'] {
+  background: var(--accent);
+  color: #fff;
+}
+.find-bar .symbol {
+  width: 16px;
+}
+
+.editor-dialog {
+  width: min(320px, calc(100vw - 32px));
+}
+.editor-dialog h2,
+.editor-rename h2 {
+  overflow-wrap: anywhere;
+}
+.editor-dialog button {
+  padding: 0 8px;
+  white-space: nowrap;
+}
+.dialog:is(.editor-rename, .file-panel) input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: var(--control);
+}
+.dialog:is(.editor-rename, .file-panel) input:focus {
+  outline: 3px solid color-mix(in srgb, var(--accent), transparent 50%);
+}
+.editor-rename input {
+  margin: 12px 0 16px;
+}
+.file-panel {
+  width: min(500px, calc(100vw - 32px));
+}
+.file-panel label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  white-space: nowrap;
+}
+.file-panel header h2 {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-panel nav {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  max-width: 60%;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+.file-panel nav button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  padding: 0 10px 0 7px;
+  background: none;
+  white-space: nowrap;
+}
+.file-panel nav [aria-pressed='true'] {
+  background: var(--control-strong);
+}
+.file-panel nav .symbol {
+  width: 16px;
+}
+.file-panel:focus-visible {
+  outline: 0;
+}
+.file-panel .problem {
+  margin: 0 0 12px;
+  color: var(--warn);
+}
+.file-panel .problem:empty {
+  display: none;
+}

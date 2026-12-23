@@ -35,6 +35,7 @@ mod shortcut;
 #[allow(dead_code)]
 mod socket;
 mod sound;
+mod text;
 mod wayland;
 mod web;
 mod windows;
@@ -206,6 +207,13 @@ impl System {
             "files.erase" => files::erase(text(0)),
             "files.emptyTrash" => files::empty_trash(),
             "files.open" => apps::open_file(text(0)),
+
+            "text.open" => text::open(text(0)),
+            "text.save" => text::save(text(0), text(1), text(2)),
+            "text.create" => text::create(text(0), text(1), text(2)),
+            "text.keep" => text::keep(number(0), args.get(1).unwrap_or(&Value::Null)),
+            "text.kept" => text::kept(),
+            "text.forget" => text::forget(number(0)),
 
             "disks.list" => Ok(disks::list()),
             "disks.open" => disks::open(number(0)),

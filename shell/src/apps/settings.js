@@ -132,6 +132,15 @@ const shortcutGroups = [
     ],
   ],
   [
+    'Text Editor',
+    [
+      ['Save, and save as', '⌘S', '⇧⌘S'],
+      ['Find, and replace', '⌘F', '⌥⌘F'],
+      ['Next and previous match', '⌘G', '⇧⌘G'],
+      ['Bigger and smaller text', '⌘+', '⌘-'],
+    ],
+  ],
+  [
     'Activity',
     [
       ['Apps, and all processes', '⌘1', '⌘2'],

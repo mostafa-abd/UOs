@@ -23,9 +23,10 @@ let nextId = 1;
 
 /**
  * `fresh()` returns the state of a new tab and `title(state)` its name. `icon(state)` and
- * `ready(isNew)`, which runs after another tab came to the front, may be left out.
+ * `ready(isNew)`, which runs after another tab came to the front, may be left out. So may
+ * `holds(state, id)`, which returns true to keep a tab open for now.
  */
-export function useTabs(app, { state, fresh, title, icon, ready }) {
+export function useTabs(app, { state, fresh, title, icon, ready, holds }) {
   const first = { id: nextId++ };
   groups.set(app, {
     app,
@@ -34,6 +35,7 @@ export function useTabs(app, { state, fresh, title, icon, ready }) {
     title,
     icon,
     ready,
+    holds,
     tabs: [first],
     current: first.id,
     showsBar: false,
@@ -59,6 +61,12 @@ export const tabList = (app) => {
     icon: group.icon?.(stateOf(group, tab)) ?? '',
     selected: tab.id === group.current,
   }));
+};
+
+/** The state of every tab: { id, state }. */
+export const tabStates = (app) => {
+  const group = groups.get(app);
+  return living(group).map((tab) => ({ id: tab.id, state: stateOf(group, tab) }));
 };
 
 /* ---------- Drawing ---------- */
@@ -172,7 +180,7 @@ export function newTab(app, values = {}) {
   delete tab.isNew;
 }
 
-function pickTab(app, id) {
+export function pickTab(app, id) {
   const group = groups.get(app);
   const tab = living(group).find((one) => one.id === id);
   if (!tab || (id === group.current && !group.overview)) return;
@@ -184,7 +192,7 @@ export function closeTab(app, id = groups.get(app)?.current) {
   const group = groups.get(app);
   if (!group || living(group).length < 2) return closeWindow(app);
   const tab = living(group).find((one) => one.id === id);
-  if (!tab) return;
+  if (!tab || group.holds?.(stateOf(group, tab), id)) return;
   const { next } = removeTab(living(group), id);
   const wasOverview = group.overview;
   if (id === group.current) {

@@ -7,6 +7,7 @@ import { initAndroidApps } from './android-apps.js';
 import { browser } from './browser.js';
 import { calculator } from './calculator.js';
 import { calendar } from './calendar.js';
+import { editor } from './editor.js';
 import { files } from './files.js';
 import { info } from './info.js';
 import { renderInstalledApp } from './installed-app.js';
@@ -32,6 +33,7 @@ const apps = {
   browser,
   calculator,
   calendar,
+  editor,
   files,
   info,
   mail,
@@ -54,6 +56,7 @@ export function renderApp(id) {
 
 const forms = {
   address: browser,
+  'editor-panel': editor,
   event: calendar,
   reminder: reminders,
   terminal,

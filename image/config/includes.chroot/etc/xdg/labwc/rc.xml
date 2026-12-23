@@ -58,12 +58,30 @@
           <else><action name="Raise" /></else>
         </action>
       </mousebind>
+      <mousebind button="Right" action="Press">
+        <action name="Focus" />
+        <action name="If">
+          <query identifier="*title_universal_os_*" />
+          <else><action name="Raise" /></else>
+        </action>
+      </mousebind>
+      <mousebind button="Middle" action="Press">
+        <action name="Focus" />
+        <action name="If">
+          <query identifier="*title_universal_os_*" />
+          <else><action name="Raise" /></else>
+        </action>
+      </mousebind>
     </context>
   </mouse>
   <windowRules>
     <!-- Chromium asks to come to the front with every click. For the shell that would hide the
          open apps, so only the bridge brings it forward. -->
     <windowRule identifier="*title_universal_os_*" ignoreFocusRequest="yes" />
+    <!-- Windows programs ask for the corner of the screen when they have no wish. -->
+    <windowRule identifier="*.exe">
+      <action name="AutoPlace" policy="center" />
+    </windowRule>
     <windowRule identifier="*" matchOnce="yes">
       <action name="Execute" command="/usr/libexec/universal-os/mark window" />
     </windowRule>

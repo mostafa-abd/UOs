@@ -20,6 +20,8 @@ pub struct Browser {
     last: AtomicU64,
     session: Mutex<String>,
     page: String,
+    /// The last command that has to be done before the page may open.
+    prepared: AtomicU64,
 }
 
 fn pipe() -> std::io::Result<(OwnedFd, OwnedFd)> {
@@ -56,12 +58,13 @@ impl Browser {
             last: AtomicU64::new(0),
             session: Mutex::new(String::new()),
             page,
+            prepared: AtomicU64::new(0),
         };
         browser.send("Target.setDiscoverTargets", json!({ "discover": true }));
         Ok((browser, child, BufReader::new(File::from(answers_out))))
     }
 
-    fn send(&self, method: &str, params: Value) {
+    fn send(&self, method: &str, params: Value) -> u64 {
         let id = self.last.fetch_add(1, Ordering::Relaxed) + 1;
         let mut message = json!({ "id": id, "method": method, "params": params });
         let session = self.session.lock().unwrap().clone();
@@ -72,6 +75,7 @@ impl Browser {
         bytes.push(0);
         // A closed pipe means that the browser ended, and the main loop notices that by itself.
         let _ = self.pipe.lock().unwrap().write_all(&bytes);
+        id
     }
 
     fn receive(&self, kind: &str, key: Value, value: &Value) {
@@ -129,6 +133,15 @@ impl Browser {
                         return;
                     }
                 }
+                // The page itself opens only now. Chromium does not keep the order: on a slow
+                // computer the page would be there before its host, and show samples.
+                None if message["id"].as_u64() == Some(self.prepared.load(Ordering::Relaxed)) => {
+                    if !message["error"].is_null() {
+                        eprintln!("The page cannot be connected: {}", message["error"]);
+                        return;
+                    }
+                    self.send("Page.navigate", json!({ "url": self.page }));
+                }
                 None if !message["error"].is_null() => eprintln!("Chromium: {}", message["error"]),
                 _ => {}
             }
@@ -155,10 +168,13 @@ impl Browser {
         // Without this, the page gets the binding too late and its calls are not reported.
         self.send("Runtime.enable", json!({}));
         self.send("Runtime.addBinding", json!({ "name": "uosSend" }));
-        self.send(
+        // No white while the page loads.
+        let black = json!({ "color": { "r": 0, "g": 0, "b": 0, "a": 1 } });
+        self.send("Emulation.setDefaultBackgroundColorOverride", black);
+        let last = self.send(
             "Page.addScriptToEvaluateOnNewDocument",
             json!({ "source": HOST.replace("PAGE", &json!(address).to_string()) }),
         );
-        self.send("Page.navigate", json!({ "url": self.page }));
+        self.prepared.store(last, Ordering::Relaxed);
     }
 }

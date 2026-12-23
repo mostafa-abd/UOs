@@ -190,7 +190,7 @@ export function duplicateItem(ref) {
 }
 
 /** A folder cannot go into itself or into a folder inside it. */
-function fits(item, to) {
+export function fitsInto(item, to) {
   for (let place = to; place; place = parentOf(place))
     if (item.kind === 'folder' && place === item.target) return false;
   return Boolean(folders[to]) && !['trash', 'applications'].includes(to);
@@ -203,14 +203,14 @@ const refuse = () => {
 export function copyItem(ref, to) {
   const item = findItem(ref);
   if (!item || item.kind === 'app') return null;
-  if (!fits(item, to)) return refuse();
+  if (!fitsInto(item, to)) return refuse();
   return real ? real.copyTo(item, to) : add(to, clone(item, freeName(to, item.name)));
 }
 
 export function moveItem(ref, to) {
   const item = findItem(ref);
   if (!item || isProtected(item)) return null;
-  if (!fits(item, to)) return refuse();
+  if (!fitsInto(item, to)) return refuse();
   if (placeOf(ref) === to) return ref;
   return real ? real.moveTo(placeOf(ref), item, to) : move(ref, to);
 }

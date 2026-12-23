@@ -48,6 +48,38 @@
   background: var(--control-strong);
   color: var(--text);
 }
+#file-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 41;
+  width: 64px;
+  opacity: 0.8;
+  filter: drop-shadow(0 6px 10px #0005);
+  pointer-events: none;
+}
+#file-ghost > * {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+}
+#file-ghost.copying::after {
+  position: absolute;
+  top: 0;
+  right: -6px;
+  width: 20px;
+  border-radius: 50%;
+  background: #28a745;
+  color: #fff;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+  content: '+';
+}
+.drop-target {
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent), transparent 55%) !important;
+}
 .tag {
   display: inline-block;
   width: 9px;

@@ -34,6 +34,7 @@ import { newTab, useTabs } from '../shell/tabs.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, layerIsOpen, openLayer } from '../shell/overlays.js';
 import { getActive, openWindow, renderWindow, windows } from '../shell/windows.js';
+import { initFileDrag } from './file-drag.js';
 import { kindOf, largePreview, markOf, smallPicture, tagDot } from './previews.js';
 import {
   closeQuickLook,
@@ -328,18 +329,25 @@ async function change(work, title) {
   return ref;
 }
 
-async function paste(target) {
-  const place = target || state.current;
-  const { ref, cut } = clipboard ?? {};
-  const item = findItem(ref);
-  if (!item || closedPlaces.includes(place)) return;
-  if (cut) clipboard = null;
-  working = cut ? 'Moving…' : 'Copying…';
+/** Moves or copies an item into a folder. A large one takes a while. */
+async function put(ref, place, copy) {
+  working = copy ? 'Copying…' : 'Moving…';
   renderWindow('files');
-  await change(() => (cut ? moveItem : copyItem)(ref, place), item.name);
+  await change(() => (copy ? copyItem : moveItem)(ref, place), findItem(ref).name);
   working = '';
   renderWindow('files');
 }
+
+function paste(target) {
+  const place = target || state.current;
+  const { ref, cut } = clipboard ?? {};
+  if (!findItem(ref) || closedPlaces.includes(place)) return;
+  if (cut) clipboard = null;
+  return put(ref, place, !cut);
+}
+
+const throwAway = (ref) =>
+  change(async () => void (await trashItem(ref)), findItem(ref)?.name ?? 'Trash');
 
 const canPaste = (place) => !closedPlaces.includes(place) && Boolean(findItem(clipboard?.ref));
 export const canPasteOnDesktop = () => canPaste('desktop');
@@ -619,8 +627,7 @@ export const files = {
       },
       'files:rename': startRename,
       'files:duplicate': (ref) => change(() => duplicateItem(ref), 'Duplicate'),
-      'files:trash': (ref) =>
-        change(async () => void (await trashItem(ref)), findItem(ref)?.name ?? 'Trash'),
+      'files:trash': throwAway,
       'files:put-back': (ref) =>
         change(async () => void (await putBack(ref)), findItem(ref)?.name ?? 'Trash'),
       'files:tag': (pair) => {
@@ -639,6 +646,10 @@ export const files = {
     readAgain();
     addEventListener('focus', readAgain);
     onQuickLookMove(select);
+    initFileDrag({
+      current: () => state.current,
+      drop: (ref, place, copy) => (place === 'trash' ? throwAway(ref) : put(ref, place, copy)),
+    });
     addContextMenu('[data-ref]', (element) => fileMenu(element.dataset.ref));
     addContextMenu('[data-window="files"] .sidebar [data-action="files:go"]', (element) =>
       sidebarMenu(element.dataset.value),

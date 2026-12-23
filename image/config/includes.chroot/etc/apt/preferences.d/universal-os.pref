@@ -1,0 +1,8 @@
+Explanation: Our own server may bring our own packages, and nothing that Debian brings.
+Package: universal-os universal-os-*
+Pin: origin "mostafa-abd.github.io"
+Pin-Priority: 500
+
+Package: *
+Pin: origin "mostafa-abd.github.io"
+Pin-Priority: -1

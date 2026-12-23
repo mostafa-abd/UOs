@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Waydroid is in the image, but nothing of it runs until the user opens an Android app.
+# Waydroid is in the image, but nothing of it runs until the user opens an Android app. Also runs
+# after each update of the package "universal-os", so it must work a second time.
 set -euo pipefail
 
-systemctl enable universal-os-android.socket
-
-# Started through D-Bus with the first app, and not with the computer.
+# Started by universal-os-android with the first app, and not with the computer.
 systemctl disable waydroid-container.service
 
 # LXC would make a network for containers at every start. Waydroid brings its own.
@@ -16,7 +15,7 @@ systemctl mask \
 # These packages bring programs that anybody can start as root. Nothing here needs them.
 dpkg-query --listfiles pkexec lxc liblxc-common | sort -u |
   while read -r file; do
-    if [ -f "$file" ] && [ ! -L "$file" ] && [ -u "$file" ]; then
+    if [ -f "$file" ] && [ ! -L "$file" ] && [ -u "$file" ] && ! dpkg-statoverride --list "$file" > /dev/null; then
       dpkg-statoverride --update --add root root 0755 "$file"
     fi
   done
@@ -29,3 +28,6 @@ dpkg-query --listfiles liblxc-common waydroid | sed -n 's|^/etc/apparmor.d/\([^/
       ln -sf "/etc/apparmor.d/$name" /etc/apparmor.d/disable/
     fi
   done
+
+# Fails if a new version of Waydroid does not fit what we change in it. Last, so that all else is done.
+/usr/libexec/universal-os/waydroid --check

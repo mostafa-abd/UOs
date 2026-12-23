@@ -1,0 +1,42 @@
+#!/bin/sh
+# Runs when the image is built and after each update. Nothing that runs is restarted here: the
+# desktop goes on with the old programs in memory, and the new ones count from the next start.
+set -e
+
+[ "$1" = configure ] || exit 0
+
+# A broken image must not be finished. An installed system must: a package that is half installed
+# would stop all later updates, also those of Debian.
+problem() {
+  echo "universal-os: $1" >&2
+  [ -f /etc/universal-os/installed.json ] || exit 1
+}
+
+# New units are turned on. One that somebody has turned off stays off.
+for unit in $(cd /usr/lib/systemd/system && grep -l '^\[Install\]' universal-os*); do
+  if deb-systemd-helper --quiet was-enabled "$unit"; then
+    deb-systemd-helper enable "$unit" > /dev/null || problem "$unit was not turned on"
+  else
+    deb-systemd-helper update-state "$unit" > /dev/null || true
+  fi
+done
+
+# What the packages of Debian bring and this system does not want. They may be new or have changed.
+for step in /usr/lib/universal-os/setup.d/*; do
+  "$step" || problem "$step failed"
+done
+
+# The start image holds copies of these files. Building it is slow, so only when they are new.
+note=/var/lib/universal-os/start-image
+sum="$(cat /usr/share/plymouth/themes/universal-os/* /etc/initramfs-tools/hooks/universal-os \
+  /etc/initramfs-tools/conf.d/universal-os | sha256sum)"
+if [ "$sum" != "$(cat "$note" 2> /dev/null)" ]; then
+  if update-initramfs -u; then
+    mkdir -p "${note%/*}"
+    echo "$sum" > "$note"
+  else
+    problem 'the start image was not built'
+  fi
+fi
+
+if [ -d /run/systemd/system ]; then systemctl daemon-reload || true; fi

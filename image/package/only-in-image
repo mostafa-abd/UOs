@@ -1,0 +1,18 @@
+# Files of config/includes.chroot that are not in the package "universal-os". The image gets them
+# once, and no update changes them later. Everything else there is packed by package.sh.
+
+# The live system only. The installer takes them away or writes its own.
+etc/hostname
+etc/hosts
+etc/systemd/journald.conf.d/zz-universal-os-live.conf
+etc/systemd/system/getty@tty2.service.d
+etc/systemd/system/universal-os-installer.service
+etc/systemd/system/universal-os-installer.socket
+etc/systemd/system/universal-os-measure.service
+etc/systemd/system/universal-os-measure.timer
+
+# Settings that belong to packages of Debian, with our first choice in them.
+etc/default/amd64-microcode
+etc/default/intel-microcode
+etc/plymouth/plymouthd.conf
+etc/xdg/foot/foot.ini

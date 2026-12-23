@@ -28,3 +28,12 @@ table inet filter {
 		oifname "waydroid0" ct state established,related accept
 	}
 }
+
+# Android apps go out under the address of this computer. Waydroid makes such a rule too, but
+# loading this file again deletes it.
+table ip android {
+	chain out {
+		type nat hook postrouting priority srcnat; policy accept;
+		ip saddr 192.168.240.0/24 ip daddr != 192.168.240.0/24 masquerade
+	}
+}

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # AppArmor compiles its profiles at every start. The package brings more than a hundred, almost
-# all for programs that are not in this image, so only those with a program here stay on.
+# all for programs that are not in this image, so only those with a program here stay on. Also runs
+# after each update of the package "universal-os", so it must work a second time.
 set -euo pipefail
 
 keep=' chromium unix-chkpwd '

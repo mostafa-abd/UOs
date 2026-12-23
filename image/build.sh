@@ -91,6 +91,20 @@ check_work_folder() {
   fi
 }
 
+# Our own parts come from the package that installed systems get later as an update, so what is tried
+# is what is updated. It brings the packages of Debian with it, and the steps of its hooks.
+use_package() {
+  CARGO_TARGET_DIR="$work/cargo" "$here/package.sh" "$work/package"
+  mkdir -p config/packages.chroot
+  cp "$work"/package/universal-os_*.deb config/packages.chroot/
+  rm config/package-lists/universal-os.list.chroot
+  rm config/hooks/normal/{2025-android,2030-apparmor}.hook.chroot
+  # Only the files that the package does not have are left.
+  rm -r "$includes"
+  mkdir "$includes"
+  (cd "$here/$includes" && grep '^[^#]' "$here/package/only-in-image" | xargs cp -r --parents -t "$work/$includes")
+}
+
 # Bash reads a script while it runs. As a function it is read as a whole first, so changing this
 # file during a build does no harm.
 main() {
@@ -142,17 +156,12 @@ main() {
 
   # Files from a Windows disk can all look executable, so the rights are set again here.
   cp -r "$here/auto" "$here/config" .
-  install -D -m 644 "$page" "$includes/usr/share/universal-os/index.html"
-  # Linked without shared libraries, so it does not need those of the system it was built on.
-  CARGO_TARGET_DIR="$work/cargo" RUSTFLAGS='-C target-feature=+crt-static' \
-    cargo build --release --locked --target "$target" --manifest-path "$repo/system/Cargo.toml"
-  install -D -m 755 "$here/measure.sh" "$includes/usr/bin/universal-os-measure"
+  use_package
   find auto config -type d -exec chmod 755 {} +
   find auto config -type f -exec chmod 644 {} +
   grep -rlIZ '^#!' auto config | xargs -0 chmod 755
-  for program in bridge installer keeper android; do
-    install -D -m 755 "$work/cargo/$target/release/universal-os-$program" "$includes/usr/libexec/universal-os/$program"
-  done
+  # Not in the package: an installed system does not need it.
+  install -D -m 755 "$work/cargo/$target/release/universal-os-installer" "$includes/usr/libexec/universal-os/installer"
 
   lb config
   lb build 2>&1 | tee build.log
@@ -169,6 +178,9 @@ main() {
     chown -R "$SUDO_UID:${SUDO_GID:-$SUDO_UID}" "$out" 2> /dev/null || true
   fi
   echo "Done: $out/$iso ($(du -h "$out/$iso" | cut -f 1))"
+  if [ ! -f "$here/package/update-keys.asc" ]; then
+    echo 'WARNING: without keys, so a system installed from it gets NO UPDATES OF UNIVERSAL OS ITSELF.' >&2
+  fi
 }
 
 main "$@"; exit

@@ -2,5 +2,6 @@
 # names. If the medium is not found at the start, try MODULES=most: larger, with every driver.
 MODULES=list
 COMPRESS=zstd
-COMPRESSLEVEL=19
+# The image is built once. An installed computer builds it with each new kernel, so it is quicker there.
+[ -f /etc/universal-os/installed.json ] || COMPRESSLEVEL=19
 RESUME=none

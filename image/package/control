@@ -1,0 +1,14 @@
+Package: universal-os
+Version: @VERSION@
+Architecture: amd64
+Maintainer: Mostafa Abd <mostafa-abd@users.noreply.github.com>
+Section: misc
+Priority: optional
+Protected: yes
+Installed-Size: @SIZE@
+Depends: @DEPENDS@
+Homepage: https://github.com/mostafa-abd/universal-os
+Description: Universal OS, on top of Debian
+ The desktop, the bridge between it and the computer, the helpers that run as
+ root, and the settings of the system. It depends on all packages of Debian that
+ the system is made of, so a new version can also bring new ones.

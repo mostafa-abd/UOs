@@ -280,7 +280,7 @@ fn configure(plan: &Plan, request: &Request) -> Answer<()> {
     }
     remove("var/lib/dbus/machine-id")?;
     for file in target::files(request, &plan.ids, Some(&plan.efi), &machine, day.trim()) {
-        write(file.path, &file.text, if file.path == target::INITRAMFS_HOOK_PATH { 0o755 } else { 0o644 })?;
+        write(file.path, &file.text, 0o644)?;
     }
     remove("etc/localtime")?;
     symlink(format!("/usr/share/zoneinfo/{}", request.zone), format!("{TARGET}/etc/localtime"))

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Chooses what runs. A masked unit cannot be started by anything else.
+# Chooses what runs. A masked unit cannot be started by anything else. Runs only while the image is
+# built. The package "universal-os" turns on its own units, also new ones after an update.
 set -euo pipefail
 
 systemctl enable \
@@ -8,9 +9,7 @@ systemctl enable \
   bluetooth.service \
   systemd-resolved.service \
   systemd-timesyncd.service \
-  universal-os.service \
   universal-os-installer.socket \
-  universal-os-keeper.socket \
   universal-os-measure.timer
 
 # Only an installed system asks for a password on a text screen. The installer turns these on.

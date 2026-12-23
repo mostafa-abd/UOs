@@ -57,26 +57,8 @@ fn grub(mode: Mode) -> String {
     )
 }
 
-/// The start image of the live system has only the drivers for its medium. This one has to open
-/// the disk also after it moved to another computer, so it leaves out only networks and graphics.
-const INITRAMFS_HOOK: &str = "#!/bin/sh
-# Drivers for every disk and keyboard. Graphics start with what the firmware offers.
-set -e
-
-case \"${1:-}\" in
-  prereqs) exit 0 ;;
-esac
-
-. /usr/share/initramfs-tools/hook-functions
-
-auto_add_modules base scsi ata block mmc usb_storage firewire
-manual_add_modules btrfs sd_mod hv_storvsc hyperv_keyboard vmw_pvscsi
-manual_add_modules bochs virtio-gpu vmwgfx vboxvideo hyperv_drm
-";
-
-pub const INITRAMFS_HOOK_PATH: &str = "etc/initramfs-tools/hooks/universal-os";
-
-/// Files that are written into the new system. None of them holds a password.
+/// Files that are written into the new system. None of them holds a password. Files of the package
+/// "universal-os" are left alone, or updates could not change them any more.
 pub fn files(request: &Request, ids: &Ids, efi: Option<&Efi>, machine: &str, day: &str) -> Vec<File> {
     let facts = json!({
         "user": request.user, "name": request.name, "encrypted": request.encrypt, "luks": ids.luks, "day": day,
@@ -101,15 +83,6 @@ pub fn files(request: &Request, ids: &Ids, efi: Option<&Efi>, machine: &str, day
         File { path: "etc/default/keyboard", text: keyboard(&request.layouts) },
         File { path: "etc/default/grub.d/universal-os.cfg", text: grub(request.mode) },
         File {
-            path: "etc/initramfs-tools/conf.d/universal-os",
-            text: "# hooks/universal-os names the drivers.\nMODULES=list\nCOMPRESS=zstd\nRESUME=none\n".into(),
-        },
-        File {
-            path: "etc/systemd/journald.conf.d/universal-os.conf",
-            text: "[Journal]\nStorage=persistent\nSystemMaxUse=100M\nRuntimeMaxUse=16M\n".into(),
-        },
-        File { path: INITRAMFS_HOOK_PATH, text: INITRAMFS_HOOK.into() },
-        File {
             path: "etc/systemd/system/universal-os.service.d/installed.conf",
             text: format!("[Service]\nUser={}\n", request.user),
         },
@@ -125,7 +98,8 @@ pub fn files(request: &Request, ids: &Ids, efi: Option<&Efi>, machine: &str, day
 }
 
 /// Parts of the live system that an installed one must not have.
-pub const UNWANTED: [&str; 9] = [
+pub const UNWANTED: [&str; 10] = [
+    "etc/systemd/journald.conf.d/zz-universal-os-live.conf",
     // Opens the text console without a password.
     "etc/systemd/system/getty@tty2.service.d",
     "etc/systemd/system/universal-os-measure.service",
@@ -224,6 +198,22 @@ mod tests {
         assert!(add.contains(&"netdev,bluetooth".to_owned()));
         assert!(UNWANTED.iter().any(|path| path.contains("getty@tty2")), "the console must ask for the password");
         assert!(UNWANTED.iter().all(|path| !path.starts_with('/') && !path.contains("..")));
+    }
+
+    #[test]
+    fn files_of_the_package_are_left_to_its_updates() {
+        let image = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../image");
+        let list = std::fs::read_to_string(image.join("package/only-in-image")).unwrap();
+        let live = list.split("\n\n").find(|part| part.starts_with("# The live system only")).unwrap();
+        let request = request(&[]);
+        let written: Vec<&str> = files(&request, &ids(), None, "0", "").iter().map(|file| file.path).collect();
+        for path in live.lines().filter(|line| !line.starts_with('#')) {
+            assert!(UNWANTED.contains(&path) || written.contains(&path), "{path} would stay in an installed system");
+        }
+        for path in written.iter().chain(&UNWANTED) {
+            let ours = image.join("config/includes.chroot").join(path).exists();
+            assert!(!ours || list.lines().any(|line| line == *path), "{path} belongs to the package");
+        }
     }
 
     #[test]

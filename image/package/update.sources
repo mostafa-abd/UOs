@@ -1,0 +1,9 @@
+# Where new versions of the package "universal-os" come from. Only the keeper reads this file, so
+# neither the live system nor the build of the image asks this server.
+Types: deb
+URIs: https://mostafa-abd.github.io/universal-os/apt
+Suites: stable
+Components: main
+Architectures: amd64
+Languages: none
+Signed-By: /usr/share/keyrings/universal-os.asc

@@ -244,13 +244,14 @@ pub fn launch(id: &str) -> Answer<Value> {
     Ok(Value::Null)
 }
 
-/// The programs behind our own apps, by the arguments that a process was started with. The shell is
-/// a Chromium too, with a folder of its own, and the helpers of one end together with it.
-fn is_of(id: &str, program: &Path, args: &[&str]) -> bool {
+/// The programs behind our own apps, by the line that a process was started with. The shell is a
+/// Chromium too, with a folder of its own, and the helpers of one end together with it. The helpers
+/// write their line anew, with spaces instead of zeros between the arguments.
+pub fn is_of(id: &str, program: &Path, line: &str) -> bool {
     match id {
         "browser" => {
             program == Path::new("/usr/lib/chromium/chromium")
-                && !args.iter().any(|arg| arg.starts_with("--type=") || arg.starts_with("--user-data-dir="))
+                && !line.split(['\0', ' ']).any(|arg| arg.starts_with("--type=") || arg.starts_with("--user-data-dir="))
         }
         "terminal" => program == Path::new("/usr/bin/foot"),
         _ => false,
@@ -269,8 +270,7 @@ pub fn end(id: &str) -> Answer<Value> {
         let (Ok(program), Ok(line)) = (fs::read_link(entry.path().join("exe")), fs::read(entry.path().join("cmdline"))) else {
             continue;
         };
-        let line = String::from_utf8_lossy(&line);
-        if is_of(id, &program, &line.split('\0').collect::<Vec<_>>()) {
+        if is_of(id, &program, &String::from_utf8_lossy(&line)) {
             ended |= unsafe { libc::kill(number, libc::SIGKILL) } == 0;
         }
     }
@@ -318,11 +318,12 @@ mod tests {
     #[test]
     fn the_shell_is_never_ended_with_the_browser() {
         let chromium = Path::new("/usr/lib/chromium/chromium");
-        assert!(is_of("browser", chromium, &["/usr/lib/chromium/chromium", "--app=https://x.y/"]));
-        assert!(!is_of("browser", chromium, &["chromium", "--user-data-dir=/home/a/.config/universal-os/shell", "--kiosk"]));
-        assert!(!is_of("browser", chromium, &["chromium", "--type=renderer"]));
-        assert!(!is_of("browser", Path::new("/usr/bin/foot"), &["foot"]));
-        assert!(is_of("terminal", Path::new("/usr/bin/foot"), &["foot"]));
+        assert!(is_of("browser", chromium, "/usr/lib/chromium/chromium\0--app=https://x.y/\0"));
+        assert!(!is_of("browser", chromium, "chromium\0--user-data-dir=/home/a/.config/universal-os/shell\0--kiosk\0"));
+        assert!(!is_of("browser", chromium, "chromium\0--type=gpu-process\0"));
+        assert!(!is_of("browser", chromium, "chromium --type=renderer --user-data-dir=/home/a/x\0\0\0"));
+        assert!(!is_of("browser", Path::new("/usr/bin/foot"), "foot\0"));
+        assert!(is_of("terminal", Path::new("/usr/bin/foot"), "foot\0"));
         assert!(end("--all").is_err() && end("").is_err());
     }
 

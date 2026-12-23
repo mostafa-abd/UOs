@@ -1,6 +1,7 @@
 //! What runs on this computer, for the app Activity: read from /proc, one look for each question
 //! of the page. Nothing here looks by itself, so it costs nothing while the window is closed.
 
+use crate::apps;
 use crate::files::home;
 use crate::run::Answer;
 use serde_json::{json, Value};
@@ -121,17 +122,11 @@ impl Place {
         if let Some(app) = app {
             return Some(format!("flatpak:{app}"));
         }
-        // The same rules as for ending these two, see apps.rs.
         let program = fs::read_link(self.proc.join(one.number.to_string()).join("exe")).unwrap_or_default();
         match program.to_str().unwrap_or_default() {
             "/usr/bin/foot" => return Some("terminal".into()),
             "/usr/bin/labwc" => return Some(DESKTOP.into()),
-            "/usr/lib/chromium/chromium" => {
-                let line = self.read(one.number, "cmdline");
-                if !line.split('\0').any(|arg| arg.starts_with("--type=") || arg.starts_with("--user-data-dir=")) {
-                    return Some("browser".into());
-                }
-            }
+            _ if apps::is_of("browser", &program, &self.read(one.number, "cmdline")) => return Some("browser".into()),
             _ => {}
         }
         is_service(&place).then(|| DESKTOP.into())
@@ -372,7 +367,7 @@ mod tests {
             .add(10, 1, "labwc", 1000, &[("exe", "/usr/bin/labwc")]).add(11, 10, "Xwayland", 1000, &[]).add(12, 10, "sh", 1000, &[])
             .add(20, 12, "universal-os-br", 1000, &[]).add(21, 20, "nmcli", 1000, &[])
             .add(30, 20, "chromium", 1000, &[("exe", CHROMIUM), ("cmdline", "chromium\0--user-data-dir=/home/a/x\0--kiosk\0")])
-            .add(31, 30, "chromium", 1000, &[("exe", CHROMIUM), ("cmdline", "chromium\0--type=renderer\0")])
+            .add(31, 30, "chromium", 1000, &[("exe", CHROMIUM), ("cmdline", "chromium --type=renderer --user-data-dir=/home/a/x\0\0")])
             .add(40, 20, "chromium", 1000, &[("exe", CHROMIUM), ("cmdline", "chromium\0--app=https://x.y/\0")])
             .add(41, 40, "chromium", 1000, &[("exe", CHROMIUM), ("cmdline", "chromium\0--type=zygote\0")])
             .add(42, 41, "chromium", 1000, &[("exe", CHROMIUM), ("cmdline", "chromium\0--type=renderer\0")])

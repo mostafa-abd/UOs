@@ -179,6 +179,20 @@ async function draw() {
     240,
     34,
   );
+
+  // Pictures of text, so the start image needs no fonts.
+  const line = async (name, text, color) => {
+    await run(`
+      document.querySelector('#shape')?.remove();
+      const line = document.createElement('div');
+      line.id = 'shape';
+      line.textContent = ${JSON.stringify(text)};
+      line.style.cssText = 'position:fixed;left:20px;top:20px;white-space:nowrap;font:400 13px/18px var(--font, Inter), Inter, sans-serif;color:${color}';
+      document.body.append(line);`);
+    await picture(name, await run(`return box(document.querySelector('#shape'))`), 0);
+  };
+  await line('hint', 'Password or recovery key', '#ffffff99');
+  await line('wrong', 'Wrong password. Try again.', '#ff6961');
   return {
     word: { width: Math.round(word.width), height: Math.round(word.height) },
     small,
@@ -237,6 +251,7 @@ fill.SetPosition(Math.Int(middle_x - 100), bar_y, 2);
 
 time = 0;
 done = 0;
+shaking = 0;
 # Going down there is nothing to wait for, so the name is simply there.
 if (Plymouth.GetMode() == "shutdown") {
   time = 10;
@@ -291,6 +306,10 @@ fun refresh() {
     draw_letters();
   }
   global.time = time + 0.02;
+  if (shaking > 0) {
+    global.shaking = Math.Max(0, shaking - 0.02);
+    field.SetX(field_x + Math.Int(Math.Sin(shaking * 42) * shaking * 28));
+  }
 }
 Plymouth.SetRefreshFunction(refresh);
 
@@ -304,7 +323,8 @@ Plymouth.SetBootProgressFunction(progress);
 
 # The password of an encrypted disk takes the place of the bar.
 field = Sprite(Image("field.png"));
-field.SetPosition(Math.Int(middle_x - 120), bar_y - 15, 20);
+field_x = Math.Int(middle_x - 120);
+field.SetPosition(field_x, bar_y - 15, 20);
 field.SetOpacity(0);
 dot_image = Image("dot.png");
 MOST_DOTS = 14;
@@ -313,14 +333,33 @@ for (i = 0; i < MOST_DOTS; i++) {
   dot[i].SetOpacity(0);
 }
 
+# The line under the field. After an answer, the same question again means that it was wrong.
+hint_image = Image("hint.png");
+wrong_image = Image("wrong.png");
+line = Sprite();
+asking = 0;
+answers = 0;
+fun show_line(image) {
+  line.SetImage(image);
+  line.SetPosition(Math.Int(middle_x - image.GetWidth() / 2), bar_y + 30, 20);
+}
+
 fun show_bar(visible) {
   track.SetOpacity(visible);
   fill.SetOpacity(visible);
   field.SetOpacity(1 - visible);
+  line.SetOpacity(1 - visible);
 }
 
 fun ask_password(prompt, typed) {
   show_bar(0);
+  if (asking == 0) {
+    global.asking = 1;
+    if (answers > 0) {
+      show_line(wrong_image);
+      global.shaking = 0.4;
+    } else show_line(hint_image);
+  } else if (typed > 0) show_line(hint_image);
   count = Math.Min(typed, MOST_DOTS);
   for (i = 0; i < MOST_DOTS; i++) {
     dot[i].SetPosition(Math.Int(middle_x - count * 7 + 3 + i * 14), bar_y - 2, 21);
@@ -332,6 +371,8 @@ Plymouth.SetDisplayPasswordFunction(ask_password);
 
 fun back_to_normal() {
   show_bar(1);
+  global.answers = answers + asking;
+  global.asking = 0;
   for (i = 0; i < MOST_DOTS; i++) dot[i].SetOpacity(0);
 }
 Plymouth.SetDisplayNormalFunction(back_to_normal);

@@ -24,43 +24,6 @@ export const forecast = {
   ],
 };
 
-export const conversations = [
-  {
-    id: 'design',
-    name: 'Design Team',
-    initials: 'DT',
-    hue: 280,
-    time: '9:41 AM',
-    messages: [
-      ['in', 'The new sidebar looks great'],
-      ['out', 'Thanks! The glass slider is next'],
-      ['in', 'Can we test it on the old laptop?'],
-    ],
-  },
-  {
-    id: 'sam',
-    name: 'Sam Rivers',
-    initials: 'SR',
-    hue: 150,
-    time: 'Yesterday',
-    messages: [
-      ['in', 'Did the build finish?'],
-      ['out', 'Yes, all checks passed'],
-    ],
-  },
-  {
-    id: 'noor',
-    name: 'Noor Adel',
-    initials: 'NA',
-    hue: 25,
-    time: 'Monday',
-    messages: [
-      ['out', 'Lunch at one?'],
-      ['in', 'See you there'],
-    ],
-  },
-];
-
 export const albums = [
   {
     id: 'first-light',

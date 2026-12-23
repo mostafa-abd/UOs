@@ -29,6 +29,7 @@ export const webApps = [
   ['Google Docs', 'google', 'https://docs.google.com/document/'],
   ['Google Sheets', 'google', 'https://docs.google.com/spreadsheets/'],
   ['Google Calendar', 'google', 'https://calendar.google.com/'],
+  ['Google Messages', 'google', 'https://messages.google.com/web/'],
   ['Google Meet', 'google', 'https://meet.google.com/'],
   ['Google Translate', 'google', 'https://translate.google.com/'],
   ['Google Gemini', 'google', 'https://gemini.google.com/'],

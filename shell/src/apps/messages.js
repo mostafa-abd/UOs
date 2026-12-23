@@ -1,49 +1,78 @@
-import { registerActions } from '../core/actions.js';
-import { $, esc, on } from '../core/dom.js';
-import { avatar, symbol } from '../art/icons.js';
-import { conversations } from '../data/demo.js';
+/**
+ * Messages has no service of its own. It opens the ones that people already use, each in a window
+ * of its own, and says where the messages go. Nothing here pretends to send anything.
+ */
+import { registerActions, runAction } from '../core/actions.js';
+import { on } from '../core/dom.js';
+import { prefs } from '../core/prefs.js';
+import { system } from '../core/system.js';
+import { appIcon } from '../art/icons.js';
+import { messengers } from '../data/messengers.js';
+import { accept, realStores } from '../data/live-apps.js';
+import { installApp } from '../data/real-apps.js';
 import { item } from '../shell/menu.js';
+import { notify } from '../shell/notifications.js';
 import { renderWindow } from '../shell/windows.js';
-import { sidebarNav, toolGroup } from './ui.js';
+import { sidebarNav } from './ui.js';
 
-let selected = conversations[0].id;
-const current = () => conversations.find((chat) => chat.id === selected);
+let selected = messengers[0].id;
+const current = () => messengers.find(({ id }) => id === selected);
+const isUsed = ({ id }) => Boolean(system) && prefs.installed.includes(id);
+/** The test app keeps every page out, so only a browser and the system itself can open one. */
+const canOpen = Boolean(system) || !globalThis.host;
 
-const preview = (chat) =>
-  `<button class="conversation" ${on('messages:open', chat.id)} ${chat.id === selected ? 'aria-current="page"' : ''}>${avatar(chat.initials, chat.hue)}<span><b>${chat.name}</b><time>${chat.time}</time><small>${esc(chat.messages.at(-1)[1])}</small></span></button>`;
+const icon = ({ color }) => appIcon('messages', [`color-mix(in srgb, ${color}, white 26%)`, color]);
 
-/** Only the last bubble of a run from one person gets a tail. */
-const bubble = ([side, text], i, all) =>
-  `<p class="bubble ${side} ${all[i + 1]?.[0] === side ? '' : 'tail'}">${esc(text)}</p>`;
+const row = (service) =>
+  `<button class="messenger" ${on('messages:choose', service.id)} ${service.id === selected ? 'aria-current="page"' : ''}>${icon(service)}<span><b>${service.name}</b><small>${service.about}</small></span></button>`;
+
+function list() {
+  const used = messengers.filter(isUsed);
+  const others = messengers.filter((service) => !isUsed(service));
+  return (
+    (used.length ? `<h3>Yours</h3>${used.map(row).join('')}` : '') +
+    (others.length
+      ? `<h3>${used.length ? 'More' : 'Services'}</h3>${others.map(row).join('')}`
+      : '')
+  );
+}
 
 function render() {
-  const chat = current();
+  const service = current();
+  const used = isUsed(service);
   return {
     className: 'messages',
-    sidebarTools: toolGroup([
-      { action: 'messages:compose', label: 'Write a message', icon: 'compose' },
-    ]),
-    sidebar: sidebarNav(conversations.map(preview).join('')),
-    heading: `<div class="contact">${avatar(chat.initials, chat.hue)}<b>${chat.name}</b></div>`,
-    body: `<div class="thread"><time>${chat.time}</time>${chat.messages.map(bubble).join('')}</div>`,
-    footer: `<form class="composer" data-form="message"><input id="message-input" placeholder="Message" aria-label="Message" autocomplete="off"><button aria-label="Send">${symbol('send', 2)}</button></form>`,
+    sidebar: sidebarNav(list()),
+    heading: `<h1>${service.name}</h1>`,
+    body: `<div class="messenger-page">${icon(service)}<h2>${service.name}</h2><p>${service.start}</p><button class="text-button primary" ${canOpen ? on('messages:start', service.id) : 'disabled'}>Open ${service.name}</button>${used ? `<button class="link" ${on('uninstall:ask', service.id)}>Remove from this computer…</button>` : ''}<small>${canOpen ? `It opens in a window of its own, from ${new URL(service.page).hostname}. New messages only arrive while that window is open.` : 'Pages of others only open on Universal OS itself.'}</small></div>`,
   };
 }
 
-const scrollDown = () => {
-  const body = $('[data-window="messages"] .body');
-  if (body) body.scrollTop = body.scrollHeight;
-};
+async function start(id) {
+  const service = messengers.find((other) => other.id === id);
+  if (!system) return void open(service.page, '_blank', 'noopener');
+  try {
+    if (!isUsed(service)) {
+      // The Store knows it too, so it is there in the dock and in Apps like any other app.
+      (await realStores).webCatalog.forEach(accept);
+      await installApp(id);
+    }
+    runAction('app:open', id);
+  } catch ({ message }) {
+    notify('messages', `${service.name} did not open`, message);
+  }
+  renderWindow('messages');
+}
 
 const menus = () => ({
-  File: item('New Message', 'messages:compose', '', { keys: '⌘N', icon: 'compose' }),
+  File: item(`Open ${current().name}`, 'messages:start', selected, {
+    keys: '⌘O',
+    disabled: !canOpen,
+  }),
   afterView: {
-    Conversation: conversations
-      .map((chat, i) =>
-        item(chat.name, 'messages:open', chat.id, {
-          keys: `⌘${i + 1}`,
-          checked: chat.id === selected,
-        }),
+    Service: messengers
+      .map(({ id, name }, i) =>
+        item(name, 'messages:choose', id, { keys: `⌘${i + 1}`, checked: id === selected }),
       )
       .join(''),
   },
@@ -54,21 +83,10 @@ export const messages = {
   menus,
   init: () =>
     registerActions({
-      'messages:open': (id) => {
+      'messages:choose': (id) => {
         selected = id;
         renderWindow('messages');
-        scrollDown();
       },
-      'messages:compose': () => $('#message-input').focus(),
+      'messages:start': start,
     }),
-  submit(form) {
-    const text = $('input', form).value.trim();
-    if (!text) return;
-    current().messages.push(['out', text]);
-    current().time = 'Now';
-    renderWindow('messages');
-    scrollDown();
-    $('.thread .bubble:last-child').classList.add('new');
-    $('#message-input').focus();
-  },
 };

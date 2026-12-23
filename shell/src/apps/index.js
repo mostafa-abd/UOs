@@ -53,7 +53,6 @@ export function renderApp(id) {
 const forms = {
   address: browser,
   event: calendar,
-  message: messages,
   reminder: reminders,
   terminal,
 };

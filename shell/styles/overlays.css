@@ -410,6 +410,7 @@
 .smoke {
   width: min(520px, calc(100vw - 24px));
   overflow: auto;
+  scrollbar-width: none;
   border-radius: 34px;
   animation: drop var(--time-panel) var(--spring-panel);
 }

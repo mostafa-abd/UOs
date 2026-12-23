@@ -7,6 +7,8 @@ import { catalog, findApp, sources, storeOf } from '../data/catalog.js';
 import { settingsPanes } from '../data/settings-panes.js';
 import { systemApps } from '../data/system-apps.js';
 import { symbol } from '../art/icons.js';
+import { addContextMenu } from './context-menu.js';
+import { appMenu } from './dock.js';
 import { closeLayer, closePopovers, layerIsOpen, openLayer } from './overlays.js';
 
 const builtIn = Object.keys(systemApps).filter((id) => id !== 'apps' && !systemApps[id].hidden);
@@ -148,6 +150,9 @@ function renderResults() {
 }
 
 export function initSpotlight() {
+  addContextMenu('#app-grid .apps button', ({ dataset }) =>
+    findApp(dataset.value) || systemApps[dataset.value] ? appMenu(dataset.value) : null,
+  );
   registerActions({
     search: () => (mode === 'search' && layerIsOpen() ? closeLayer() : openSearch()),
     launcher: openLauncher,

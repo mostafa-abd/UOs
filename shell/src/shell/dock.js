@@ -291,7 +291,12 @@ function showMenu(event) {
     if (win) items = item(appName(id), 'window:open', id, { checked: id === getActive() }) + line;
     if (hasTabs(id)) items += item('New Tab', 'tabs:new', id) + line;
     if (!FIXED.includes(id))
-      items += submenu('Options', item('Keep in Dock', 'dock:pin', id, { checked: pinned })) + line;
+      items +=
+        submenu(
+          'Options',
+          item('Keep in Dock', 'dock:pin', id, { checked: pinned }) +
+            (prefs.installed.includes(id) ? item('Remove App…', 'uninstall:ask', id) : ''),
+        ) + line;
     if (win)
       items +=
         (win.real ? '' : item('Show All Windows', 'mission-control:app', id)) +
@@ -319,6 +324,17 @@ function showMenu(event) {
   menu.style.left = `${Math.max(8, Math.min(box.left + box.width / 2 - menu.offsetWidth / 2, innerWidth - menu.offsetWidth - 8))}px`;
   menu.style.bottom = `${innerHeight - box.top + 14}px`;
   $('#tooltip').hidden = true;
+}
+
+/** What can be done with an app where it is not open, such as in the list of all apps. */
+export function appMenu(id) {
+  const keep = FIXED.includes(id)
+    ? ''
+    : item('Keep in Dock', 'dock:pin', id, { checked: pinnedApps().includes(id) });
+  const remove = prefs.installed.includes(id)
+    ? line + item('Remove App…', 'uninstall:ask', id)
+    : '';
+  return item('Open', 'launch', id) + keep + remove;
 }
 
 function togglePin(id) {

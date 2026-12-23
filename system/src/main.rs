@@ -20,6 +20,7 @@ mod exe;
 mod files;
 mod mail;
 mod owner;
+mod pointer;
 mod run;
 mod session;
 mod shortcut;
@@ -120,6 +121,8 @@ impl System {
             "displays.try" => self.displays()?.try_out(args.first().unwrap_or(&Value::Null)),
             "displays.keep" => self.displays()?.keep(),
             "displays.back" => self.displays()?.go_back(),
+            "pointer.list" => pointer::connected(),
+            "pointer.set" => session::set_pointer(pointer::Pointer::read(args.first().unwrap_or(&Value::Null))?),
             "sound.volume" => sound::set_volume(number(0)),
             "sound.list" => sound::list(),
             "sound.use" => self.changed(sound::choose(text(0))),

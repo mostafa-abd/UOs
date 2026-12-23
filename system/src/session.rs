@@ -2,6 +2,7 @@
 //! pictures of the screen and messages.
 
 use crate::files::home;
+use crate::pointer::Pointer;
 use crate::run::{run, Answer};
 use serde_json::Value;
 use std::fs;
@@ -29,10 +30,11 @@ struct Look {
     dark: bool,
     layouts: Vec<String>,
     display: Option<MainDisplay>,
+    pointer: Option<Pointer>,
 }
 
 static LOOK: Mutex<Look> =
-    Mutex::new(Look { top: 28, bottom: 76, dark: false, layouts: Vec::new(), display: None });
+    Mutex::new(Look { top: 28, bottom: 76, dark: false, layouts: Vec::new(), display: None, pointer: None });
 
 /// The folder of this session in memory. Only this user can read it.
 pub fn folder() -> PathBuf {
@@ -44,8 +46,10 @@ fn settings(template: &str, look: &Look) -> String {
     let display = look.display.as_ref().filter(|display| display.has_neighbours);
     let display = display.map(|display| format!(r#"output="{}" "#, display.name)).unwrap_or_default();
     let margin = format!(r#"<margin top="{}" bottom="{}" left="0" right="0" {display}/>"#, look.top, look.bottom);
+    let pointer = look.pointer.as_ref().map(Pointer::settings);
     let change = |line: &str| match line.trim_start() {
         text if text.starts_with("<margin ") => format!("  {margin}"),
+        text if text.starts_with("<libinput />") => pointer.clone().unwrap_or_else(|| line.to_owned()),
         text if text.contains(NO_DISPLAY) => match &look.display {
             Some(display) => line.replace(NO_DISPLAY, &format!(r#"output="{}""#, display.name)),
             None => line.to_owned(),
@@ -100,6 +104,16 @@ pub fn set_layouts(layouts: Vec<String>) -> Answer<Value> {
     }
     let mut look = LOOK.lock().unwrap();
     look.layouts = layouts;
+    apply(&look)
+}
+
+/// Speed, direction and buttons of the mouse and the touchpad.
+pub fn set_pointer(pointer: Pointer) -> Answer<Value> {
+    let mut look = LOOK.lock().unwrap();
+    if look.pointer.as_ref() == Some(&pointer) {
+        return Ok(Value::Null);
+    }
+    look.pointer = Some(pointer);
     apply(&look)
 }
 
@@ -182,7 +196,7 @@ mod tests {
 
     #[test]
     fn only_the_marked_lines_change() {
-        let look = Look { top: 28, bottom: 90, dark: true, layouts: Vec::new(), display: None };
+        let look = Look { top: 28, bottom: 90, dark: true, layouts: Vec::new(), display: None, pointer: None };
         let text = "<a>\n  <margin top=\"1\" />\n  <theme>\n    <name>Universal-OS</name>\n    <name>Noto</name>\n";
         assert_eq!(
             settings(text, &look),
@@ -193,13 +207,15 @@ mod tests {
     #[test]
     fn the_real_template_takes_every_change() {
         let template = include_str!("../../image/config/includes.chroot/etc/xdg/labwc/rc.xml");
-        let mut look = Look { top: 28, bottom: 90, dark: false, layouts: Vec::new(), display: None };
+        let mut look = Look { top: 28, bottom: 90, dark: false, layouts: Vec::new(), display: None, pointer: None };
         let plain = settings(template, &look);
-        assert!(plain.contains(NO_DISPLAY));
+        assert!(plain.contains(NO_DISPLAY) && plain.contains("<libinput />"));
         look.display = Some(MainDisplay { name: "HDMI-A-1".into(), has_neighbours: true });
+        look.pointer = Some(Pointer::default());
         let changed = settings(template, &look);
         assert!(!changed.contains(NO_DISPLAY));
         assert_eq!(changed.matches(r#"output="HDMI-A-1""#).count(), 3);
+        assert_eq!(changed.matches("<libinput>").count(), 1);
         // The keys and the buttons of the image stay.
         for part in ["<keybind ", "<mousebind ", "<windowRule "] {
             assert_eq!(changed.matches(part).count(), template.matches(part).count(), "{part}");

@@ -58,6 +58,10 @@ const liveSettings = new Set([
   'volume',
   'inputVolume',
   'nightWarmth',
+  'mouseSpeed',
+  'mouseScroll',
+  'touchpadSpeed',
+  'touchpadScroll',
   'dockSize',
 ]);
 /** Settings that belong to one app, which redraws itself. */

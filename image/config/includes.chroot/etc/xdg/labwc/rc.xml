@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
-<!-- The bridge copies this file and fills in the margin, the theme and the main display
-     ("none" here), and nothing else. -->
+<!-- The bridge copies this file and fills in the margin, the theme, the pointer and the main
+     display ("none" here), and nothing else. -->
 <labwc_config>
   <core>
     <decoration>server</decoration>
@@ -22,6 +22,8 @@
   <placement>
     <policy>Cascade</policy>
   </placement>
+  <!-- The mouse and the touchpad, as chosen in Settings. -->
+  <libinput />
   <!-- These keys work in every app. The shell decides what they do. Only with a key here does
        labwc leave out its own, such as Alt Tab. -->
   <keyboard>

@@ -14,6 +14,7 @@ import { initDevice } from '../shell/device.js';
 import { initialsOf, knownAccount } from '../shell/account.js';
 import { usersPane } from './account-pane.js';
 import { devicePanes, initDevicePanes, layoutRows, openDevicePane } from './device-panes.js';
+import { pointerPane } from './pointer-pane.js';
 import {
   group,
   heading,
@@ -336,6 +337,7 @@ const panes = {
         `<div class="group">${modes[prefs.mode].apps.map((id) => row(findApp(id).name, `<button class="text-button" ${on('store:find', id)}>View in Store</button>`, rate(findApp(id)).label)).join('')}</div>`
       : ''),
   users: usersPane,
+  pointer: pointerPane,
   privacy: () =>
     intro('privacy', 'Control what apps can reach. These are planned defaults.') +
     group(

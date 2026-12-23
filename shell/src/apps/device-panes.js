@@ -21,6 +21,7 @@ import { closeLayer, openLayer } from '../shell/overlays.js';
 import { renderWindow } from '../shell/windows.js';
 import { initAccountPane, openAccountPane, updatesPart } from './account-pane.js';
 import { displaysPane, initDisplaysPane, openDisplaysPane } from './displays-pane.js';
+import { initPointerPane, openPointerPane, pointerPane } from './pointer-pane.js';
 import { initSoundPane, openSoundPane, soundPane } from './sound-pane.js';
 import {
   LOOKING,
@@ -418,6 +419,7 @@ export const devicePanes = {
   battery: batteryPane,
   sound: soundPane,
   displays: displaysPane,
+  pointer: pointerPane,
   general: generalPane,
   privacy: privacyPane,
 };
@@ -429,6 +431,7 @@ export function openDevicePane(id) {
   if (id === 'general') loadFacts().then(draw);
   if (id === 'displays') openDisplaysPane();
   if (id === 'sound') openSoundPane();
+  if (id === 'pointer') openPointerPane();
   openAccountPane(id);
 }
 
@@ -437,6 +440,7 @@ export function initDevicePanes(openPane) {
   initAccountPane();
   initDisplaysPane();
   initSoundPane(() => openPane() === 'sound');
+  initPointerPane();
   registerActions({
     ...wifiActions,
     ...bluetoothActions,

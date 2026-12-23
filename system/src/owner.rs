@@ -92,7 +92,7 @@ pub fn gate(name: &str) -> Gate {
         | "display.brightness" | "sound.volume" => Gate::Open,
         _ if name.starts_with("power.") => Gate::Open,
         "session.lock" | "session.margins" | "session.dark" | "session.layouts" => Gate::Open,
-        "display.warm" => Gate::Open,
+        "pointer.set" | "display.warm" => Gate::Open,
         "paste" | "screen.save" => Gate::Never,
         _ if name.starts_with("windows.") => Gate::Never,
         _ => Gate::Later,

@@ -1,5 +1,5 @@
 /** The rows that the panes of System Settings are made of. */
-import { on } from '../core/dom.js';
+import { esc, on } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
 import { appIcon, symbol } from '../art/icons.js';
 import { settingsPanes } from '../data/settings-panes.js';
@@ -28,12 +28,18 @@ export const switchRow = (name, isOn, action, detail = '', disabled = false) =>
     `<button class="switch" role="switch" aria-checked="${isOn}" aria-label="${name}" ${action} ${disabled ? 'disabled' : ''}><i></i></button>`,
     detail,
   );
-export const select = (key, name, options, detail) =>
+/** A menu that does something other than keeping a preference. `attribute` says what it is for. */
+export const menuRow = (attribute, name, options, now, detail) =>
   row(
     name,
-    `<label class="select"><select data-pref="${key}" aria-label="${name}">${options.map(([id, label]) => `<option value="${id}" ${String(prefs[key]) === String(id) ? 'selected' : ''}>${label}</option>`).join('')}</select>${symbol('select', 2.2)}</label>`,
+    `<label class="select"><select ${attribute} aria-label="${name}">${options.map(([id, label]) => `<option value="${id}" ${String(now) === String(id) ? 'selected' : ''}>${label}</option>`).join('')}</select>${symbol('select', 2.2)}</label>`,
     detail,
   );
+export const select = (key, name, options, detail) =>
+  menuRow(`data-pref="${key}"`, name, options, prefs[key], detail);
+export const problem = (text) =>
+  text ? `<p class="setting-problem" role="alert">${esc(text)}</p>` : '';
+export const LOOKING = row('Looking…', '');
 export const value = (name, text) => row(name, `<span class="value">${text}</span>`);
 export const intro = (id, text) => {
   const pane = settingsPanes.find((p) => p.id === id);

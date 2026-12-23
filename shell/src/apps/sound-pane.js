@@ -1,0 +1,143 @@
+/** Sound: where it comes out and goes in, and how loud. */
+import { registerActions } from '../core/actions.js';
+import { $, esc, on } from '../core/dom.js';
+import { limited } from '../core/limited.js';
+import { onPrefChange, prefs, setPref } from '../core/prefs.js';
+import { call, refreshStatus, status } from '../core/system.js';
+import { attempt } from '../shell/device.js';
+import { renderWindow } from '../shell/windows.js';
+import {
+  LOOKING,
+  button,
+  group,
+  heading,
+  intro,
+  menuRow,
+  problem,
+  row,
+  slider,
+  switchRow,
+  value,
+} from './settings-rows.js';
+
+/** Headphones and televisions come and go while this pane is open. */
+const LOOK_AGAIN = 3000;
+
+/** { outputs: [{ key, name, plug, used }], inputs, input: { volume, muted } or null } */
+let sound = null;
+let error = '';
+let isOpen = () => false;
+let timer;
+/** The volume of the input before it was muted. */
+let loud = 50;
+
+async function load() {
+  const before = JSON.stringify([sound, error]);
+  try {
+    sound = await call('sound.list');
+    error = '';
+  } catch ({ message }) {
+    error = message;
+  }
+  // A new drawing would take the slider out of the hand.
+  if (before === JSON.stringify([sound, error]) || $('input[type=range]:active')) return;
+  if (sound?.input) prefs.inputVolume = sound.input.muted ? 0 : Math.min(100, sound.input.volume);
+  if (prefs.inputVolume) loud = prefs.inputVolume;
+  refreshStatus();
+  renderWindow('settings');
+}
+
+const menu = (name, devices) =>
+  menuRow(
+    'data-sound',
+    name,
+    [
+      ...(devices.some(({ used }) => used) ? [] : [['', 'Choose…']]),
+      ...devices.map(({ key, name: title, plug }) => [
+        esc(key),
+        esc([title ?? 'Unknown', plug].filter(Boolean).join(' · ')),
+      ]),
+    ],
+    esc(devices.find(({ used }) => used)?.key ?? ''),
+  );
+
+export function soundPane() {
+  const head = intro('sound', 'Where sound comes from, and how loud it is.') + problem(error);
+  if (!sound) return error ? head : head + group(LOOKING);
+  const { outputs, inputs, input } = sound;
+  return (
+    head +
+    heading('Output') +
+    (outputs.length
+      ? group(
+          menu('Play through', outputs),
+          ...(status()?.sound ? [slider('volume', 'Output volume', 'Quiet', 'Loud')] : []),
+          row('Test', button('sound:test', '', 'Play a Sound')),
+        )
+      : group(value('Output', 'No sound output was found'))) +
+    heading('Input') +
+    (inputs.length
+      ? group(
+          menu('Record with', inputs),
+          ...(input
+            ? [
+                slider('inputVolume', 'Input volume', 'Quiet', 'Loud'),
+                switchRow('Mute', input.muted, on('sound:mute-input'), 'No app hears you'),
+              ]
+            : []),
+        )
+      : group(value('Input', 'No microphone was found')))
+  );
+}
+
+/** Two short, soft notes. */
+function playTest() {
+  const audio = new AudioContext();
+  [523, 659].forEach((pitch, i) => {
+    const start = audio.currentTime + 0.05 + i * 0.22;
+    const note = new OscillatorNode(audio, { frequency: pitch });
+    const volume = new GainNode(audio, { gain: 0 });
+    volume.gain.setValueAtTime(0.0001, start);
+    volume.gain.exponentialRampToValueAtTime(0.3, start + 0.02);
+    volume.gain.exponentialRampToValueAtTime(0.0001, start + 0.5);
+    note.connect(volume).connect(audio.destination);
+    note.start(start);
+    note.stop(start + 0.55);
+    if (i) note.onended = () => audio.close();
+  });
+}
+
+async function choose(key) {
+  if (key) await attempt('The sound was not changed', 'sound.use', key);
+  // Another profile of the sound card needs a moment.
+  setTimeout(load, 600);
+}
+
+const sendInput = limited((percent) =>
+  call('sound.input', percent).then(() => setTimeout(load, 200)),
+);
+
+export function openSoundPane() {
+  clearTimeout(timer);
+  if (!isOpen()) return;
+  const again = () => (timer = setTimeout(openSoundPane, LOOK_AGAIN));
+  if (document.hidden) again();
+  else load().then(again);
+}
+
+/** `open` tells whether this pane is on the screen. */
+export function initSoundPane(open) {
+  isOpen = open;
+  registerActions({
+    'sound:test': playTest,
+    'sound:mute-input': () => setPref('inputVolume', sound?.input?.muted ? loud : 0),
+  });
+  onPrefChange((key, percent) => {
+    if (key !== 'inputVolume') return;
+    if (percent) loud = percent;
+    sendInput(percent);
+  });
+  document.addEventListener('change', ({ target }) => {
+    if (target.matches('select[data-sound]')) choose(target.value);
+  });
+}

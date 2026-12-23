@@ -20,11 +20,14 @@ import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 import { renderWindow } from '../shell/windows.js';
 import { initAccountPane, openAccountPane, updatesPart } from './account-pane.js';
+import { initSoundPane, openSoundPane, soundPane } from './sound-pane.js';
 import {
+  LOOKING,
   button,
   group,
   heading,
   intro,
+  problem,
   row,
   slider,
   switchRow,
@@ -35,8 +38,6 @@ import {
 const draw = () => renderWindow('settings');
 const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
 const buttons = (...list) => `<span class="setting-buttons">${list.join('')}</span>`;
-const problem = (text) => (text ? `<p class="setting-problem" role="alert">${esc(text)}</p>` : '');
-const LOOKING = value('Looking…', '');
 
 /* ---------- Wi-Fi ---------- */
 
@@ -243,7 +244,7 @@ const bluetoothActions = {
   },
 };
 
-/* ---------- Network, battery, sound, display ---------- */
+/* ---------- Network, battery, display ---------- */
 
 function networkPane() {
   const head = intro('network', 'Everything that connects this computer to others.');
@@ -286,36 +287,6 @@ function batteryPane() {
       toggle('menuBattery', 'Show in menu bar'),
     )
   );
-}
-
-function soundPane() {
-  const head = intro('sound', 'How loud this computer is.');
-  if (!status()) return head + group(LOOKING);
-  if (!status().sound) return head + group(value('Output', 'No sound output was found'));
-  return (
-    head +
-    group(
-      slider('volume', 'Output volume', 'Quiet', 'Loud'),
-      row('Test', button('sound:test', '', 'Play a Sound')),
-    )
-  );
-}
-
-/** Two short, soft notes. */
-function playTest() {
-  const audio = new AudioContext();
-  [523, 659].forEach((pitch, i) => {
-    const start = audio.currentTime + 0.05 + i * 0.22;
-    const note = new OscillatorNode(audio, { frequency: pitch });
-    const loud = new GainNode(audio, { gain: 0 });
-    loud.gain.setValueAtTime(0.0001, start);
-    loud.gain.exponentialRampToValueAtTime(0.3, start + 0.02);
-    loud.gain.exponentialRampToValueAtTime(0.0001, start + 0.5);
-    note.connect(loud).connect(audio.destination);
-    note.start(start);
-    note.stop(start + 0.55);
-    if (i) note.onended = () => audio.close();
-  });
 }
 
 function displaysPane() {
@@ -471,16 +442,17 @@ export function openDevicePane(id) {
   if (id === 'wifi' && status()?.network?.wifi) loadNetworks();
   if (id === 'bluetooth' && status()?.bluetooth?.on) loadDevices().then(() => loadDevices(true));
   if (id === 'general') loadFacts().then(draw);
+  if (id === 'sound') openSoundPane();
   openAccountPane(id);
 }
 
 /** `openPane` tells which pane is on the screen, or null. */
 export function initDevicePanes(openPane) {
   initAccountPane();
+  initSoundPane(() => openPane() === 'sound');
   registerActions({
     ...wifiActions,
     ...bluetoothActions,
-    'sound:test': playTest,
     'keyboard:layout': toggleLayout,
   });
   let before = '';

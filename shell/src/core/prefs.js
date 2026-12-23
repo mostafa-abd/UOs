@@ -43,6 +43,7 @@ export const defaults = {
   bluetooth: true,
   focus: false,
   volume: 60,
+  inputVolume: 60,
   brightness: 100,
   isolateWindowsApps: true,
   autoUpdates: true,

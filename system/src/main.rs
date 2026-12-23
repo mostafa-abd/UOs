@@ -23,6 +23,7 @@ mod session;
 mod shortcut;
 #[allow(dead_code)]
 mod socket;
+mod sound;
 mod web;
 mod windows;
 mod wine;
@@ -88,7 +89,10 @@ impl System {
             "screen.save" => session::save_picture(),
 
             "display.brightness" => device::set_brightness(number(0)),
-            "sound.volume" => device::set_volume(number(0)),
+            "sound.volume" => sound::set_volume(number(0)),
+            "sound.list" => sound::list(),
+            "sound.use" => self.changed(sound::choose(text(0))),
+            "sound.input" => sound::set_input(number(0)),
             "time.zone" => device::set_zone(text(0)),
 
             "wifi.on" => self.changed(device::set_wifi(flag(0))),

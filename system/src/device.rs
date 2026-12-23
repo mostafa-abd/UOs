@@ -1,13 +1,12 @@
-//! The computer itself: power, battery, display, sound, networks, Bluetooth and time.
+//! The computer itself: power, battery, brightness, networks, Bluetooth and time.
 
 use crate::files::home;
 use crate::run::{run, Answer};
+use crate::sound;
 use serde_json::{json, Value};
 use std::ffi::CString;
 use std::fs;
 use std::path::PathBuf;
-
-const OUTPUT: &str = "@DEFAULT_AUDIO_SINK@";
 
 fn read(path: impl AsRef<std::path::Path>) -> Option<String> {
     fs::read_to_string(path).ok().map(|text| text.trim().to_owned())
@@ -89,28 +88,6 @@ pub fn set_brightness(percent: u64) -> Answer<Value> {
         "org.freedesktop.login1.Session", "SetBrightness", "ssu", "backlight", &name, &value,
     ];
     run("busctl", &args, 5).map(|_| Value::Null)
-}
-
-/* ---------- Sound ---------- */
-
-/// "Volume: 0.40 [MUTED]"
-fn parse_volume(text: &str) -> Option<(u32, bool)> {
-    let value: f32 = text.trim().strip_prefix("Volume: ")?.split(' ').next()?.parse().ok()?;
-    Some(((value * 100.0).round() as u32, text.contains("[MUTED]")))
-}
-
-fn sound() -> Value {
-    let volume = run("wpctl", &["get-volume", OUTPUT], 3).ok();
-    match volume.as_deref().and_then(parse_volume) {
-        Some((volume, muted)) => json!({ "volume": volume, "muted": muted }),
-        None => Value::Null,
-    }
-}
-
-pub fn set_volume(percent: u64) -> Answer<Value> {
-    let volume = format!("{}%", percent.min(100));
-    run("wpctl", &["set-mute", OUTPUT, if percent == 0 { "1" } else { "0" }], 5)?;
-    run("wpctl", &["set-volume", OUTPUT, &volume], 5).map(|_| Value::Null)
 }
 
 /* ---------- Networks ---------- */
@@ -320,7 +297,7 @@ pub fn set_zone(zone: &str) -> Answer<Value> {
 pub fn status() -> Value {
     let brightness = backlight().map(|(_, now, most)| (now * 100 + most / 2) / most.max(1));
     let (network, sound, bluetooth) = std::thread::scope(|scope| {
-        let (network, sound, bluetooth) = (scope.spawn(network), scope.spawn(sound), scope.spawn(bluetooth));
+        let (network, sound, bluetooth) = (scope.spawn(network), scope.spawn(sound::state), scope.spawn(bluetooth));
         (network.join().unwrap_or_default(), sound.join().unwrap_or_default(), bluetooth.join().unwrap_or_default())
     });
     json!({
@@ -334,9 +311,6 @@ mod tests {
 
     #[test]
     fn answers_of_the_tools_are_read() {
-        assert_eq!(parse_volume("Volume: 0.40\n"), Some((40, false)));
-        assert_eq!(parse_volume("Volume: 1.00 [MUTED]"), Some((100, true)));
-        assert_eq!(parse_volume("nothing"), None);
         assert_eq!(fields(r"*:72:WPA2:Home\: 5G"), ["*", "72", "WPA2", "Home: 5G"]);
         assert!(good_address("AA:BB:CC:00:11:22").is_ok());
         assert!(good_address("--help").is_err());

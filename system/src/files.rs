@@ -205,10 +205,48 @@ pub fn duplicate(path: &str) -> Answer<Value> {
         _ => (name, ""),
     };
     let new = free(full.parent().ok_or("This item has no folder")?, &format!("{base} copy{end}"));
-    if full.is_dir() {
-        return Err("Folders cannot be duplicated yet".into());
+    copy_to(&full, &new)?;
+    Ok(name_of(&new))
+}
+
+/// Copies a file or a whole folder with its dates and tags. Half a copy is removed again.
+fn copy_to(from: &Path, to: &Path) -> Answer<()> {
+    if to.starts_with(from) {
+        return Err("A folder cannot be put into itself".into());
     }
-    fs::copy(&full, &new).map_err(why)?;
+    let (old, new) = (from.to_string_lossy(), to.to_string_lossy());
+    run("cp", &["--archive", "--no-target-directory", "--", &old, &new], 3600).map(drop).map_err(|reason| {
+        let _ = if to.is_dir() { fs::remove_dir_all(to) } else { fs::remove_file(to) };
+        match reason {
+            reason if reason.ends_with("No space left on device") => "The disk is full".into(),
+            reason if reason.ends_with("Permission denied") => "You are not allowed to copy this item".into(),
+            reason => reason,
+        }
+    })
+}
+
+/// Puts a copy of an item into another folder and returns its name there.
+pub fn copy(path: &str, folder: &str) -> Answer<Value> {
+    let full = existing(path)?;
+    let name = full.file_name().and_then(|name| name.to_str()).ok_or("This name cannot be used")?;
+    let new = free(&existing(folder)?, name);
+    copy_to(&full, &new)?;
+    Ok(name_of(&new))
+}
+
+/// Moves an item into another folder and returns its name there.
+pub fn move_into(path: &str, folder: &str) -> Answer<Value> {
+    let full = inside(path)?;
+    let folder = existing(folder)?;
+    let name = full.file_name().and_then(|name| name.to_str()).ok_or("This name cannot be used")?;
+    if folder.starts_with(&full) {
+        return Err("A folder cannot be put into itself".into());
+    }
+    if full.parent() == Some(&*folder) {
+        return Ok(name.into());
+    }
+    let new = free(&folder, name);
+    move_to(&full, &new)?;
     Ok(name_of(&new))
 }
 
@@ -338,6 +376,18 @@ mod tests {
         assert!(rename("Documents/b.txt", ".hidden").is_err());
         assert_eq!(make_folder("Documents", "New").unwrap(), "New");
         assert_eq!(make_folder("Documents", "New").unwrap(), "New 2");
+
+        fs::write(home.join("Documents/New/-in.txt"), "in").unwrap();
+        assert_eq!(duplicate("Documents/New").unwrap(), "New copy");
+        assert_eq!(read_text("Documents/New copy/-in.txt").unwrap(), "in");
+        assert!(copy("Documents/New", "Documents/New").is_err());
+        assert!(move_into("Documents/New", "Documents/New").is_err());
+        assert!(copy("Documents/New", "../").is_err());
+        assert!(move_into("Documents/New", "way-out").is_err());
+        assert_eq!(copy("Documents/New/-in.txt", "Documents").unwrap(), "-in.txt");
+        assert_eq!(move_into("Documents/-in.txt", "Documents/New").unwrap(), "-in 2.txt");
+        assert_eq!(move_into("Documents/New copy", "").unwrap(), "New copy");
+        assert_eq!(read_text("New copy/-in.txt").unwrap(), "in");
 
         throw_away("Documents/b.txt").unwrap();
         assert_eq!(list("Documents").unwrap().as_array().unwrap().len(), 3);

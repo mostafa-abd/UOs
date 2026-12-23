@@ -1,20 +1,27 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { $, $$, esc, on } from '../core/dom.js';
+import { keysOf } from '../core/keys.js';
 import { prefs, setPref } from '../core/prefs.js';
+import { call } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { appName } from '../data/apps.js';
 import {
+  copyItem,
   createFolder,
   duplicateItem,
   emptyTrash,
   findItem,
   folders,
+  isLoaded,
   isProtected,
   listApplications,
+  moveItem,
+  onFoldersChange,
   parentOf,
   placeOf,
   putBack,
   refOf,
+  refreshFolders,
   renameItem,
   setTag,
   tags,
@@ -27,7 +34,7 @@ import { newTab, useTabs } from '../shell/tabs.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, layerIsOpen, openLayer } from '../shell/overlays.js';
 import { getActive, openWindow, renderWindow, windows } from '../shell/windows.js';
-import { kinds, largePreview, smallPicture, tagDot } from './previews.js';
+import { kindOf, largePreview, markOf, smallPicture, tagDot } from './previews.js';
 import {
   closeQuickLook,
   onQuickLookMove,
@@ -47,6 +54,10 @@ const fresh = () => ({
 const state = fresh();
 let onChange = () => {};
 let lastPick = { ref: null, time: 0 };
+/** The item that Paste puts into another folder: { ref, cut }. */
+let clipboard = null;
+/** Shown at the bottom of the window while a long change runs. */
+let working = '';
 
 /** The desktop shows the same files and redraws when they change. */
 export const onFilesChange = (listener) => (onChange = listener);
@@ -83,7 +94,7 @@ const views = {
         fileButton(
           place,
           item,
-          `<small>${item.size ?? '--'}</small><small>${kinds[item.kind]}</small>`,
+          `<small>${item.size ?? '--'}</small><small>${kindOf(item)}</small>`,
         ),
       )
       .join('')}</div>`,
@@ -102,7 +113,7 @@ const views = {
         .join('')}</div>`;
     const preview =
       picked && picked.kind !== 'folder'
-        ? `<div class="column preview">${largePreview(picked)}<b>${esc(picked.name)}</b><small>${kinds[picked.kind]} · ${picked.size}</small></div>`
+        ? `<div class="column preview">${largePreview(picked)}<b>${esc(picked.name)}</b><small>${kindOf(picked)} · ${picked.size}</small></div>`
         : '';
     return `<div class="file-columns">${path.map(column).join('')}${preview}</div>`;
   },
@@ -118,7 +129,7 @@ const sidebarPlace = (id) => ({
   action: 'files:go',
   value: id,
   name: folders[id].name,
-  icon: symbol(id),
+  icon: symbol(markOf(id)),
   selected: id === state.current,
 });
 
@@ -129,8 +140,15 @@ const viewButtons = [
   ['gallery', 'Gallery', 'gallery'],
 ];
 
+/** What a folder shows when there is nothing to list. */
+function emptyText() {
+  const { error } = folders[state.current];
+  if (error) return esc(error);
+  return isLoaded(state.current) ? 'No items' : 'Opening…';
+}
+
 function render() {
-  const { name, items } = folders[state.current];
+  const { name, items, error } = folders[state.current];
   const inTrash = state.current === 'trash';
   return {
     className: 'files',
@@ -169,18 +187,27 @@ function render() {
     sidebar: sidebarNav(
       navGroup(
         'Favorites',
-        ['applications', 'desktop', 'documents', 'downloads', 'pictures'].map(sidebarPlace),
+        ['applications', 'desktop', 'documents', 'downloads', 'pictures', 'music', 'videos']
+          .filter((id) => folders[id])
+          .map(sidebarPlace),
       ) + navGroup('Locations', ['home', 'trash'].map(sidebarPlace)),
     ),
     body:
-      items.length || prefs.filesView === 'columns'
+      items.length || (prefs.filesView === 'columns' && !error)
         ? (views[prefs.filesView] ?? views.icons)(state.current)
-        : '<p class="empty">No items</p>',
-    footer: `<footer class="status">${items.length} item${items.length === 1 ? '' : 's'}</footer>`,
+        : `<p class="empty">${emptyText()}</p>`,
+    footer: `<footer class="status">${working || `${items.length} item${items.length === 1 ? '' : 's'}`}</footer>`,
   };
 }
 
 /* ---------- Moving around ---------- */
+
+/** Reads the folder in front again, and with it the folders that the columns show. */
+function refreshShown(...more) {
+  const shown = [...more];
+  for (let place = state.current; place; place = parentOf(place)) shown.push(place);
+  return refreshFolders(...shown);
+}
 
 function goTo(id) {
   if (!folders[id]) return;
@@ -192,6 +219,7 @@ function goTo(id) {
   }
   openWindow('files');
   renderWindow('files');
+  refreshShown();
 }
 
 function step(from, to) {
@@ -200,6 +228,7 @@ function step(from, to) {
   state.current = from.pop();
   state.selected = null;
   renderWindow('files');
+  refreshShown();
 }
 
 /** Goes to the folder that holds this one. */
@@ -214,10 +243,32 @@ function openItem(ref) {
   if (placeOf(ref) === 'trash') return notify('files', item.name, 'Put this item back to open it.');
   if (item.kind === 'folder') return goTo(item.target);
   if (item.kind === 'app') return runAction('dock:open', item.target);
+  if (item.path) return openReal(ref, item);
   if (item.kind === 'installer') return runAction('installer:open', item.target);
   if (item.kind === 'picture') return runAction('photos:show', item.target);
   openQuickLook(ref);
 }
+
+/** Photos and Music open their own kinds. Every other file goes to the app that knows it. */
+async function openReal(ref, { name, kind, path }) {
+  if (kind === 'picture') return runAction('photos:open', path);
+  if (kind === 'audio') return runAction('music:open', path);
+  if (kind === 'installer')
+    return notify('files', name, 'Windows programs cannot be started here yet.');
+  try {
+    await call('files.open', path);
+  } catch (error) {
+    // Without an app for it, the shell can still show these two.
+    if (['text', 'video'].includes(kind) && findItem(ref)) openQuickLook(ref);
+    else notify('files', name, error.message);
+  }
+}
+
+/** Opens a file with the app that is set for its kind, also when Photos or Music know it. */
+const openWithApp = (ref) => {
+  const { name, path } = findItem(ref) ?? {};
+  if (path) call('files.open', path).catch((error) => notify('files', name, error.message));
+};
 
 /* ---------- Selection ---------- */
 
@@ -266,6 +317,34 @@ function changed(ref = null) {
   onChange();
 }
 
+/** Does a change and selects the result. When it fails, the reason is shown. */
+async function change(work, title) {
+  let ref = null;
+  try {
+    ref = (await work()) ?? null;
+  } catch (error) {
+    notify('files', title, error.message);
+  }
+  changed(ref);
+  return ref;
+}
+
+async function paste(target) {
+  const place = target || state.current;
+  const { ref, cut } = clipboard ?? {};
+  const item = findItem(ref);
+  if (!item || closedPlaces.includes(place)) return;
+  if (cut) clipboard = null;
+  working = cut ? 'Moving…' : 'Copying…';
+  renderWindow('files');
+  await change(() => (cut ? moveItem : copyItem)(ref, place), item.name);
+  working = '';
+  renderWindow('files');
+}
+
+const canPaste = (place) => !closedPlaces.includes(place) && Boolean(findItem(clipboard?.ref));
+export const canPasteOnDesktop = () => canPaste('desktop');
+
 function startRename(ref) {
   const item = findItem(ref);
   if (!item || isProtected(item) || placeOf(ref) === 'trash') return;
@@ -282,9 +361,10 @@ function endRename(save) {
   const ref = state.renaming;
   if (!ref) return;
   const value = $('.rename')?.value ?? '';
+  const { name } = findItem(ref) ?? {};
   state.renaming = null;
-  if (save) renameItem(ref, value);
   changed(ref);
+  if (save && name) change(async () => (await renameItem(ref, value), ref), name);
 }
 
 const askEmpty = () =>
@@ -293,7 +373,10 @@ const askEmpty = () =>
     { dim: true },
   );
 
-const newFolderIn = (place) => startRename(createFolder(place));
+async function newFolderIn(place) {
+  const ref = await change(() => createFolder(place), 'New Folder');
+  if (ref) startRename(ref);
+}
 
 /* ---------- Menus and keys ---------- */
 
@@ -314,6 +397,9 @@ function fileMenu(ref) {
   return (
     menuItem('Open', 'files:open', ref) +
     (item.kind === 'folder' ? menuItem('Open in New Tab', 'files:open-tab', item.target) : '') +
+    (item.path && ['picture', 'audio'].includes(item.kind)
+      ? menuItem('Open with Another App', 'files:open-with', ref)
+      : '') +
     line +
     menuItem('Move to Trash', 'files:trash', ref, {
       keys: '⌘⌫',
@@ -325,9 +411,17 @@ function fileMenu(ref) {
     menuItem('Rename', 'files:rename', ref, { keys: '↩', disabled: fixed }) +
     menuItem('Duplicate', 'files:duplicate', ref, {
       keys: '⌘D',
-      disabled: ['folder', 'app'].includes(item.kind),
+      disabled: fixed,
     }) +
     menuItem('Quick Look', 'files:look', ref, { keys: 'Space', icon: 'eye' }) +
+    line +
+    menuItem('Cut', 'files:cut', ref, { keys: '⌘X', disabled: fixed }) +
+    menuItem('Copy', 'files:copy', ref, { keys: '⌘C', disabled: item.kind === 'app' }) +
+    (item.kind === 'folder'
+      ? menuItem('Paste into Folder', 'files:paste', item.target, {
+          disabled: !canPaste(item.target),
+        })
+      : '') +
     (item.kind === 'app' ? '' : line + tagRow(item, ref))
   );
 }
@@ -352,6 +446,7 @@ const viewItems = () =>
 
 const placeMenu = () =>
   menuItem('New Folder', 'files:new', '', { disabled: closedPlaces.includes(state.current) }) +
+  menuItem('Paste', 'files:paste', '', { keys: '⌘V', disabled: !canPaste(state.current) }) +
   line +
   viewItems();
 
@@ -370,10 +465,13 @@ const goItems = () =>
     ['downloads', '⌥⌘L'],
     ['home', '⇧⌘H'],
     ['pictures', ''],
+    ['music', ''],
+    ['videos', ''],
     ['applications', '⇧⌘A'],
     ['trash', ''],
   ]
-    .map(([id, keys]) => menuItem(folders[id].name, 'files:go', id, { icon: id, keys }))
+    .filter(([id]) => folders[id])
+    .map(([id, keys]) => menuItem(folders[id].name, 'files:go', id, { icon: markOf(id), keys }))
     .join('') +
   line +
   menuItem('Terminal', 'window:open', 'terminal', { icon: 'terminal' });
@@ -401,7 +499,7 @@ function menus() {
       menuItem('Rename', 'files:rename', ref ?? '', { disabled: fixed }) +
       menuItem('Duplicate', 'files:duplicate', ref ?? '', {
         keys: '⌘D',
-        disabled: fixed || item.kind === 'folder',
+        disabled: fixed,
       }) +
       menuItem('Quick Look', 'files:look', ref ?? '', {
         keys: '⌘Y',
@@ -414,10 +512,33 @@ function menus() {
         icon: 'trash',
         disabled: fixed,
       }),
-    Edit: menuItem('Find…', 'search', '', { keys: '⌘F' }),
+    // The rows above these belong to text. The same keys work for a selected file, see onKey.
+    Edit:
+      menuItem('Cut Item', 'files:cut', ref ?? '', { disabled: fixed }) +
+      menuItem('Copy Item', 'files:copy', ref ?? '', {
+        disabled: none || item.kind === 'app' || placeOf(ref) === 'trash',
+      }) +
+      menuItem('Paste Item', 'files:paste', '', { disabled: !canPaste(state.current) }) +
+      line +
+      menuItem('Find…', 'search', '', { keys: '⌘F' }),
     View: viewItems(),
     afterView: { Go: goItems() },
   };
+}
+
+/** ⌘C, ⌘X and ⌘V, or with Ctrl, act on files when no text field has the focus. */
+function clipboardKey(event) {
+  const key = keysOf(event)?.match(/^[⌘⌃]([CXV])$/)?.[1];
+  const inFiles = getActive() === 'files';
+  if (!key || layerIsOpen() || (getActive() && !inFiles)) return false;
+  if (event.target.closest('input, textarea, [contenteditable]')) return false;
+  const place = inFiles ? state.current : 'desktop';
+  if (key === 'V') return canPaste(place) && (paste(place), true);
+  const item = findItem(state.selected);
+  if (!item || item.kind === 'app' || placeOf(state.selected) === 'trash') return false;
+  if (key === 'X' && isProtected(item)) return false;
+  clipboard = { ref: state.selected, cut: key === 'X' };
+  return true;
 }
 
 function onKey(event) {
@@ -437,6 +558,7 @@ function onKey(event) {
     event.preventDefault();
     return;
   }
+  if (clipboardKey(event)) return (event.preventDefault(), event.stopPropagation());
   const ref = state.selected;
   const owner = ref && (placeOf(ref) === 'desktop' && getActive() !== 'files' ? null : 'files');
   if (!ref || !findItem(ref) || getActive() !== owner || layerIsOpen()) return;
@@ -470,6 +592,7 @@ export const files = {
       state,
       fresh,
       title: ({ current }) => folders[current]?.name ?? 'Files',
+      ready: () => refreshShown(),
     });
     registerActions({
       'files:go': goTo,
@@ -478,6 +601,10 @@ export const files = {
       'files:up': goUp,
       'files:pick': pick,
       'files:open': openItem,
+      'files:open-with': openWithApp,
+      'files:cut': (ref) => (clipboard = { ref, cut: true }),
+      'files:copy': (ref) => (clipboard = { ref, cut: false }),
+      'files:paste': paste,
       'files:open-tab': (place) => newTab('files', { current: place }),
       // One window holds everything, so another window is another tab in it.
       'files:window': () => (windows.has('files') ? newTab('files') : openWindow('files')),
@@ -489,17 +616,26 @@ export const files = {
         newFolderIn(closedPlaces.includes(state.current) ? 'home' : state.current);
       },
       'files:rename': startRename,
-      'files:duplicate': (ref) => changed(duplicateItem(ref)),
-      'files:trash': (ref) => (trashItem(ref), changed()),
-      'files:put-back': (ref) => (putBack(ref), changed()),
+      'files:duplicate': (ref) => change(() => duplicateItem(ref), 'Duplicate'),
+      'files:trash': (ref) =>
+        change(async () => void (await trashItem(ref)), findItem(ref)?.name ?? 'Trash'),
+      'files:put-back': (ref) =>
+        change(async () => void (await putBack(ref)), findItem(ref)?.name ?? 'Trash'),
       'files:tag': (pair) => {
         const [ref, tag] = pair.split('=');
-        setTag(ref, tag);
-        changed(ref);
+        change(async () => (await setTag(ref, tag), ref), 'Tag');
       },
       'files:empty-ask': askEmpty,
-      'files:empty': () => (closeLayer(), emptyTrash(), changed()),
+      'files:empty': () => (closeLayer(), change(() => emptyTrash(), 'Trash')),
     });
+    onFoldersChange(() => {
+      // A new drawing would put the old name back while a new one is typed.
+      if (!state.renaming) changed(findItem(state.selected) ? state.selected : null);
+    });
+    // Other apps change files too, so the lists are read again when the shell gets the focus.
+    const readAgain = () => refreshShown('home', 'desktop', 'downloads', 'trash');
+    readAgain();
+    addEventListener('focus', readAgain);
     onQuickLookMove(select);
     addContextMenu('[data-ref]', (element) => fileMenu(element.dataset.ref));
     addContextMenu('[data-window="files"] .sidebar [data-action="files:go"]', (element) =>

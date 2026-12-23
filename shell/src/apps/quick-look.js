@@ -3,7 +3,15 @@ import { $, esc, on } from '../core/dom.js';
 import { timings } from '../core/motion.js';
 import { reducedMotion } from '../core/prefs.js';
 import { symbol } from '../art/icons.js';
-import { findItem, folders, placeOf, refOf } from '../data/folders.js';
+import {
+  findItem,
+  folders,
+  isLoaded,
+  onFoldersChange,
+  placeOf,
+  refOf,
+  refreshFolders,
+} from '../data/folders.js';
 import { largePreview } from './previews.js';
 
 /** Quick Look: a preview that grows out of the file and returns into it. */
@@ -13,14 +21,30 @@ let onMove = () => {};
 export const quickLookIsOpen = () => current !== null;
 export const onQuickLookMove = (listener) => (onMove = listener);
 
-const openers = { picture: 'Photos', installer: 'Installer', folder: 'Files' };
+const openers = { picture: 'Photos', audio: 'Music', folder: 'Files' };
+
+/** Samples have a stand-in installer. A real Windows program cannot be opened yet. */
+function openerOf({ kind, path }) {
+  if (kind === 'installer') return path ? null : 'Installer';
+  return openers[kind] ?? (path ? 'an app' : null);
+}
 
 function render() {
   const item = findItem(current);
   const panel = $('#quick-look');
-  const opener = openers[item.kind];
-  panel.className = `glass thick ${item.kind}${item.text || item.table ? ' paper' : ''}${panel.classList.contains('wide') ? ' wide' : ''}`;
+  const opener = openerOf(item);
+  panel.className = `glass thick ${item.kind}${item.kind === 'text' || item.text || item.table ? ' paper' : ''}${panel.classList.contains('wide') ? ' wide' : ''}`;
   panel.innerHTML = `<header><button ${on('look:close')} aria-label="Close">${symbol('close', 2.4)}</button><button ${on('look:wide')} aria-label="Full screen">${symbol('max', 2.2)}</button><b>${esc(item.name)}</b>${opener ? `<button class="text-button" ${on('look:open')}>Open with ${opener}</button>` : ''}</header><div>${largePreview(item)}</div>`;
+  const { kind, target } = item;
+  if (kind === 'folder' && target && !isLoaded(target)) refreshFolders(target);
+}
+
+/** Only what arrives later is drawn again. A film goes on playing. */
+function update() {
+  if (!current) return;
+  const item = findItem(current);
+  if (!item) return closeQuickLook();
+  if (['text', 'folder'].includes(item.kind)) render();
 }
 
 function flight() {
@@ -50,6 +74,7 @@ export function closeQuickLook() {
   const panel = $('#quick-look');
   const to = flight();
   current = null;
+  panel.querySelectorAll('audio, video').forEach((player) => player.pause());
   if (reducedMotion()) return void (panel.hidden = true);
   panel
     .animate([{ transform: 'none', opacity: 1 }, { opacity: 1, offset: 0.6 }, to], {
@@ -73,7 +98,8 @@ export function stepQuickLook(step) {
   onMove(current);
 }
 
-export const initQuickLook = () =>
+export function initQuickLook() {
+  onFoldersChange(update);
   registerActions({
     'look:close': closeQuickLook,
     'look:wide': () => $('#quick-look').classList.toggle('wide'),
@@ -83,3 +109,4 @@ export const initQuickLook = () =>
       runAction('files:open', ref);
     },
   });
+}

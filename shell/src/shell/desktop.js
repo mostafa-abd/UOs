@@ -1,7 +1,7 @@
 import { $, $$, on } from '../core/dom.js';
 import { diskIcon } from '../art/icons.js';
 import { folders } from '../data/folders.js';
-import { fileButton, select } from '../apps/files.js';
+import { canPasteOnDesktop, fileButton, select } from '../apps/files.js';
 import { addContextMenu } from './context-menu.js';
 import { item, line } from './menu.js';
 import { toggleDesktop } from './show-desktop.js';
@@ -67,6 +67,7 @@ export function initDesktop() {
     '#scene',
     () =>
       item('New Folder', 'files:new', 'desktop') +
+      item('Paste', 'files:paste', 'desktop', { keys: '⌘V', disabled: !canPasteOnDesktop() }) +
       line +
       item('Change Wallpaper…', 'settings:open', 'wallpaper', { icon: 'pictures' }) +
       item('Edit Widgets…', 'widgets:edit', '', { icon: 'widgets' }) +

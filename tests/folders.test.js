@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  copyItem,
   createFolder,
   duplicateItem,
   emptyTrash,
   findItem,
   folders,
+  moveItem,
   parentOf,
   putBack,
   refOf,
@@ -52,4 +54,16 @@ test('tags switch on and off, and the Trash empties', () => {
   trashItem(ref);
   emptyTrash();
   assert.equal(folders.trash.items.length, 0);
+});
+
+test('folders are copied with everything inside and never into themselves', () => {
+  const outer = createFolder('documents');
+  const inner = createFolder(findItem(outer).target);
+  assert.throws(() => moveItem(outer, findItem(inner).target), /into itself/);
+  const copy = findItem(copyItem(outer, 'pictures'));
+  assert.equal(folders[copy.target].items.length, 1);
+  assert.notEqual(folders[copy.target].items[0].target, findItem(inner).target);
+  const moved = moveItem(outer, 'downloads');
+  assert.equal(findItem(outer), null);
+  assert.equal(parentOf(findItem(moved).target), 'downloads');
 });

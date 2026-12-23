@@ -1,9 +1,11 @@
 import { registerActions } from '../core/actions.js';
 import { on } from '../core/dom.js';
+import { system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { albums } from '../data/demo.js';
 import { item } from '../shell/menu.js';
 import { renderWindow } from '../shell/windows.js';
+import { homeMusic } from './home-music.js';
 import { demoNote, navGroup, sidebarNav } from './ui.js';
 
 const state = { album: null, playing: false };
@@ -20,6 +22,9 @@ function change(next) {
 
 const cover = (album) =>
   `<span class="cover" style="--a:${album.colors[0]};--b:${album.colors[1]}"></span>`;
+
+/** On Universal OS itself the player plays the music of the user. */
+const real = system && homeMusic({ cover, change, state });
 
 function render() {
   const { album, playing } = state;
@@ -70,15 +75,15 @@ const menus = () => ({
   },
 });
 
+const samples = {
+  'music:home': () => {},
+  'music:play': (id) => change({ album: albums.find((album) => album.id === id), playing: true }),
+  'music:toggle': () => change({ album: state.album ?? albums[0], playing: !state.playing }),
+  'music:step': step,
+};
+
 export const music = {
-  render,
+  render: real ? real.render : render,
   menus,
-  init: () =>
-    registerActions({
-      'music:home': () => {},
-      'music:play': (id) =>
-        change({ album: albums.find((album) => album.id === id), playing: true }),
-      'music:toggle': () => change({ album: state.album ?? albums[0], playing: !state.playing }),
-      'music:step': step,
-    }),
+  init: () => registerActions(real ? real.actions : samples),
 };

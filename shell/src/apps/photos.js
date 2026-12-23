@@ -1,10 +1,12 @@
 import { registerActions } from '../core/actions.js';
 import { on } from '../core/dom.js';
 import { setPref } from '../core/prefs.js';
+import { system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { thumbnail, wallpapers } from '../art/wallpapers.js';
 import { item } from '../shell/menu.js';
 import { openWindow, renderWindow } from '../shell/windows.js';
+import { homePhotos } from './home-photos.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
 
 const state = { open: null, favorites: [], section: 'library' };
@@ -83,27 +85,31 @@ const menus = () => ({
     item('Favorites', 'photos:section', 'favorites', { keys: '⌘2' }),
 });
 
+const samples = {
+  'photos:show': (key) => {
+    state.open = key || null;
+    openWindow('photos');
+    renderWindow('photos');
+  },
+  'photos:section': (id) => {
+    Object.assign(state, { section: id, open: null });
+    renderWindow('photos');
+  },
+  'photos:favorite': (key) => {
+    const { favorites } = state;
+    state.favorites = favorites.includes(key)
+      ? favorites.filter((k) => k !== key)
+      : [...favorites, key];
+    renderWindow('photos');
+  },
+  'photos:wallpaper': (id) => setPref('wallpaper', id),
+};
+
+/** On Universal OS itself, Photos shows the pictures of the user. */
+const real = system && homePhotos();
+
 export const photos = {
-  render,
-  menus,
-  init: () =>
-    registerActions({
-      'photos:show': (key) => {
-        state.open = key || null;
-        openWindow('photos');
-        renderWindow('photos');
-      },
-      'photos:section': (id) => {
-        Object.assign(state, { section: id, open: null });
-        renderWindow('photos');
-      },
-      'photos:favorite': (key) => {
-        const { favorites } = state;
-        state.favorites = favorites.includes(key)
-          ? favorites.filter((k) => k !== key)
-          : [...favorites, key];
-        renderWindow('photos');
-      },
-      'photos:wallpaper': (id) => setPref('wallpaper', id),
-    }),
+  render: real ? real.render : render,
+  menus: real ? real.menus : menus,
+  init: () => registerActions(real ? real.actions : samples),
 };

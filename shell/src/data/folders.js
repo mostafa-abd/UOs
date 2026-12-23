@@ -1,4 +1,16 @@
-/** Sample file system shown by the Files app and the desktop. It lasts until the page closes. */
+/**
+ * The folders that the Files app and the desktop show. On Universal OS itself they hold the
+ * files of the user, see home-files.js. Anywhere else they hold samples until the page closes.
+ *
+ * Every change gives its result back, or a promise for it on the real system.
+ */
+import { system } from '../core/system.js';
+import { homeFiles } from './home-files.js';
+
+const real = system && homeFiles();
+
+/* ---------- Samples ---------- */
+
 const doc = (name, label, color, size, preview) => ({
   name,
   kind: 'file',
@@ -28,7 +40,7 @@ const release = doc('Release notes.txt', 'TXT', '#6b6f78', '4 KB', {
   text: 'Release notes\n\n- New dock with live previews of minimized windows\n- Desktops that slide\n- Quick Look for files',
 });
 
-export const folders = {
+const samples = {
   home: {
     name: 'Home',
     items: [
@@ -60,6 +72,9 @@ export const folders = {
   trash: { name: 'Trash', items: [] },
 };
 
+/* ---------- Both ---------- */
+
+export const folders = real ? real.folders : samples;
 const builtIn = new Set([...Object.keys(folders), 'applications']);
 
 export const tags = {
@@ -73,13 +88,23 @@ export const tags = {
 
 let nextId = 1;
 const withId = (item) => ({ ...item, id: nextId++, created: item.created ?? new Date() });
-for (const place of Object.values(folders)) place.items = place.items.map(withId);
+if (!real) for (const place of Object.values(folders)) place.items = place.items.map(withId);
+
+/** Reads folders again. Samples never change by themselves. */
+export const refreshFolders = (...places) => real?.refresh(...places) ?? Promise.resolve();
+export const onFoldersChange = (listener) => real?.onChange(listener);
+/** False until the first list of a real folder has arrived. */
+export const isLoaded = (place) => folders[place]?.loaded !== false;
+/** The text of a file, or null while it is on its way. */
+export const textOf = (item) =>
+  item.text ?? (real && item.kind === 'text' ? real.textOf(item) : null);
 
 /** This folder lists what is installed at the moment. The Files app says what that is. */
 let applications = () => [];
 export const listApplications = (list) => (applications = list);
 folders.applications = {
   name: 'Applications',
+  parent: null,
   get items() {
     return applications();
   },
@@ -97,12 +122,21 @@ export function findItem(ref) {
 
 export const isProtected = (item) =>
   item.kind === 'app' || (item.kind === 'folder' && builtIn.has(item.target));
-export const parentOf = (place) =>
-  place === 'home'
-    ? null
-    : (Object.keys(folders).find((id) =>
-        folders[id].items.some((item) => item.kind === 'folder' && item.target === place),
-      ) ?? null);
+export const parentOf = (place) => {
+  if (place === 'home') return null;
+  if (folders[place]?.parent !== undefined) return folders[place].parent;
+  const holds = (id) =>
+    folders[id].items.some((item) => item.kind === 'folder' && item.target === place);
+  return Object.keys(folders).find(holds) ?? null;
+};
+
+/** The names of the folders on the way to a place, for example "Home › Documents". */
+export function wayTo(place) {
+  const parent = parentOf(place);
+  return parent ? `${wayTo(parent)} › ${folders[place].name}` : folders[place].name;
+}
+
+const NEW_FOLDER = 'untitled folder';
 
 function freeName(place, name) {
   const taken = new Set(folders[place].items.map((item) => item.name));
@@ -113,58 +147,101 @@ function freeName(place, name) {
   return `${base} ${count}${end ?? ''}`;
 }
 
-export function createFolder(place) {
-  const id = `folder-${nextId}`;
-  const name = freeName(place, 'untitled folder');
-  folders[id] = { name, items: [] };
-  const item = withId(folder(name, id));
+/** Puts an item into a folder of the samples and returns its reference. */
+function add(place, item) {
   folders[place].items.push(item);
   return refOf(place, item);
+}
+
+export function createFolder(place) {
+  if (real) return real.createFolder(place, NEW_FOLDER);
+  const id = `folder-${nextId}`;
+  const name = freeName(place, NEW_FOLDER);
+  folders[id] = { name, items: [] };
+  return add(place, withId(folder(name, id)));
 }
 
 export function renameItem(ref, name) {
   const item = findItem(ref);
   const clean = name.trim().replaceAll('/', ':');
   if (!item || !clean || clean === item.name || isProtected(item)) return;
+  if (real) return real.rename(placeOf(ref), item, clean);
   item.name = freeName(placeOf(ref), clean);
   if (item.kind === 'folder') folders[item.target].name = item.name;
 }
 
+/** A copy of a sample. A folder gets copies of everything inside it. */
+function clone(item, name) {
+  if (item.kind !== 'folder') return withId({ ...item, name });
+  const id = `folder-${nextId}`;
+  folders[id] = { name, items: [] };
+  const copy = withId({ ...item, name, target: id });
+  folders[id].items = folders[item.target].items.map((child) => clone(child, child.name));
+  return copy;
+}
+
 export function duplicateItem(ref) {
   const item = findItem(ref);
-  if (!item || item.kind === 'folder') return null;
+  if (!item || isProtected(item)) return null;
   const place = placeOf(ref);
+  if (real) return real.duplicate(place, item);
   const [, base, end] = item.name.match(/^(.*?)(\.[^.]+)?$/);
-  const copy = withId({ ...item, name: freeName(place, `${base} copy${end ?? ''}`) });
-  folders[place].items.push(copy);
-  return refOf(place, copy);
+  return add(place, clone(item, freeName(place, `${base} copy${end ?? ''}`)));
+}
+
+/** A folder cannot go into itself or into a folder inside it. */
+function fits(item, to) {
+  for (let place = to; place; place = parentOf(place))
+    if (item.kind === 'folder' && place === item.target) return false;
+  return Boolean(folders[to]) && !['trash', 'applications'].includes(to);
+}
+
+const refuse = () => {
+  throw new Error('A folder cannot be put into itself');
+};
+
+export function copyItem(ref, to) {
+  const item = findItem(ref);
+  if (!item || item.kind === 'app') return null;
+  if (!fits(item, to)) return refuse();
+  return real ? real.copyTo(item, to) : add(to, clone(item, freeName(to, item.name)));
+}
+
+export function moveItem(ref, to) {
+  const item = findItem(ref);
+  if (!item || isProtected(item)) return null;
+  if (!fits(item, to)) return refuse();
+  if (placeOf(ref) === to) return ref;
+  return real ? real.moveTo(placeOf(ref), item, to) : move(ref, to);
 }
 
 function move(ref, to, extra) {
   const item = findItem(ref);
-  if (!item) return null;
   const from = folders[placeOf(ref)];
   from.items = from.items.filter((other) => other !== item);
-  const moved = { ...item, ...extra, name: freeName(to, item.name) };
-  folders[to].items.push(moved);
-  return refOf(to, moved);
+  return add(to, { ...item, ...extra, name: freeName(to, item.name) });
 }
 
 export function trashItem(ref) {
   const item = findItem(ref);
   if (!item || isProtected(item) || placeOf(ref) === 'trash') return null;
+  if (real) return real.trash(placeOf(ref), item);
   return move(ref, 'trash', { from: placeOf(ref) });
 }
 
 export function putBack(ref) {
   const item = findItem(ref);
   if (!item || placeOf(ref) !== 'trash') return null;
+  if (real) return real.putBack(item);
   return move(ref, folders[item.from] ? item.from : 'home', { from: undefined });
 }
 
-export const emptyTrash = () => (folders.trash.items = []);
+export const emptyTrash = () => (real ? real.emptyTrash() : void (folders.trash.items = []));
 
 export function setTag(ref, tag) {
   const item = findItem(ref);
-  if (item) item.tag = item.tag === tag ? null : tag;
+  if (!item) return;
+  const next = item.tag === tag ? null : tag;
+  if (real) return real.setTag(placeOf(ref), item, next);
+  item.tag = next;
 }

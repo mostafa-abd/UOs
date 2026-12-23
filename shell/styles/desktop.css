@@ -84,6 +84,12 @@
   background: #000000b8;
   animation: pop-in var(--time-bouncy) var(--spring-bouncy);
 }
+#menu-sharing {
+  margin-right: 6px;
+  background: #c0392b;
+  color: #fff;
+  font-weight: 600;
+}
 #activity .icon {
   width: 17px;
 }

@@ -540,6 +540,12 @@
   background: color-mix(in srgb, var(--accent), black 8%);
   color: #fff;
 }
+.share-screen > .many {
+  flex-direction: column;
+}
+.share-screen > .many button {
+  flex: none;
+}
 .force-quit {
   position: absolute;
   inset: 0;

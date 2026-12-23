@@ -1,0 +1,7 @@
+# An app may film the screen only after the shell asked the user. The bridge prints the display
+# that was chosen, or nothing for no. While something films, the menu bar shows it.
+[screencast]
+chooser_type=simple
+chooser_cmd=/usr/libexec/universal-os/bridge --share-screen
+exec_before=/usr/libexec/universal-os/bridge --key sharing-on
+exec_after=/usr/libexec/universal-os/bridge --key sharing-off

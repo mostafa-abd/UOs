@@ -46,6 +46,8 @@ foot
 flatpak
 xdg-desktop-portal-gtk
 xdg-desktop-portal-wlr
+# Draws the frame around a part of the screen, when an app asks for a picture
+slurp
 curl
 # Without it no secure connection can be checked, and nothing can be installed
 ca-certificates

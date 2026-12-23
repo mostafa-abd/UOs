@@ -2,6 +2,7 @@
 //!
 //! universal-os-bridge <page> <browser> [options of the browser]
 //! universal-os-bridge --key <name>: tells the running one about a key
+//! universal-os-bridge --share-screen: asks whether an app may film the screen
 //! universal-os-bridge --mail: the process for Mail, which the running one starts
 //!
 //! It starts the browser that shows the page and answers what the page asks: files, apps,
@@ -25,6 +26,7 @@ mod owner;
 mod pointer;
 mod run;
 mod session;
+mod sharing;
 mod shortcut;
 #[allow(dead_code)]
 mod socket;
@@ -119,6 +121,11 @@ impl System {
             "session.tell" => session::tell(text(0), text(1)),
             "screen.picture" => session::picture(),
             "screen.save" => session::save_picture(),
+            "sharing.answer" => sharing::answer(args.first().unwrap_or(&Value::Null)),
+            "sharing.stop" => {
+                self.browser.event("sharing", &false.into());
+                sharing::stop()
+            }
 
             "display.brightness" => device::set_brightness(number(0)),
             "display.warm" => self.displays()?.warm(number(0)),
@@ -194,6 +201,7 @@ impl System {
             "apps.install" => apps::install(text(0), progress),
             "apps.remove" => apps::remove(text(0)),
             "apps.update" => apps::update(progress),
+            "apps.end" => apps::end(text(0)),
 
             "wine.status" => wine::status(),
             "wine.setup" => wine::setup(progress),
@@ -201,7 +209,6 @@ impl System {
             "wine.run" => wine::run_file(text(0), flag(1)),
             "wine.list" => wine::list(),
             "wine.launch" => wine::launch(text(0)),
-            "apps.end" => apps::end(text(0)),
             "wine.stop" => wine::stop(text(0)),
             "wine.remove" => wine::remove(text(0)),
 
@@ -324,6 +331,9 @@ fn main() {
         let sent = session::send_key(&std::env::args().nth(2).unwrap_or_default());
         exit(sent.is_err().into());
     }
+    if std::env::args().nth(1).as_deref() == Some("--share-screen") {
+        exit(sharing::ask().is_err().into());
+    }
     if std::env::args().nth(1).as_deref() == Some("--mail") {
         return mail::service::main();
     }
@@ -395,12 +405,25 @@ fn main() {
         let tell = |name: &str| {
             if name == "power" {
                 press_power(&keys);
+            } else if let Some(filming) = name.strip_prefix("sharing-") {
+                keys.browser.event("sharing", &(filming == "on").into());
             } else if owner::key_works(name) {
                 keys.browser.event("key", &name.into());
             }
         };
         if let Err(error) = session::listen_for_keys(tell) {
             eprintln!("Keys for all apps do not work: {error}");
+        }
+    });
+
+    let asker = Arc::clone(&system);
+    std::thread::spawn(move || {
+        let displays = || match &asker.displays {
+            Some(displays) if !owner::is_locked() => displays.view()["displays"].as_array().cloned().unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        if let Err(error) = sharing::listen(displays, |list| asker.browser.event("share", &list.into())) {
+            eprintln!("Apps cannot ask for pictures of the screen: {error}");
         }
     });
 

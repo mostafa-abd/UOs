@@ -2,7 +2,7 @@
 
 The image of Universal OS that starts on a computer. It is a small Debian 13 for 64-bit PCs, made with live-build. The result is one ISO file for a USB stick, a disc or a virtual computer, with a BIOS or with UEFI.
 
-The first image was built on 22 December 2026, before the desktop was connected to the computer. It was started in a virtual computer with 1.5 GB of memory, with a BIOS and with UEFI. It has not been started on a real computer yet. The file has 570 MB, and the system uses about 410 MB of memory with the desktop open.
+The first image was built on 22 December 2026, before the desktop was connected to the computer. It was started in a virtual computer with 1.5 GB of memory, with a BIOS and with UEFI. It has not been started on a real computer yet. That file had 570 MB, and the system used about 410 MB of memory with the desktop open. The image of 23 December has 835 MB. Installed on a virtual disk it takes 1.3 GB, and uses about 490 MB of memory with System Settings and Terminal open.
 
 ## What is inside
 
@@ -69,12 +69,12 @@ Tried in the system built from these files, without real Wi-Fi, Bluetooth, sound
 - Files, Quick Look, copy and paste, Trash, Photos, Music, pictures of the screen, and Weather.
 - Windows programs through Wine: an installer (`.exe`), an `.msi` file and a program without an installer, from opening the file to removing the program. Only with small test programs so far.
 - Several displays without a real screen: which one is the main one, beside or the same picture, size of text, going back after 15 seconds, and the choice after a new start. The display that turns off and wakes up again.
-- Installing on a whole virtual disk with encryption, in a virtual computer with a BIOS. The new system asks for the password, starts from its own disk, and locks its screen.
+- Installing on a whole virtual disk with encryption, in a virtual computer with a BIOS. The new system asks for the password, starts from its own disk, keeps files after a restart, and locks its screen. A changed password opens the disk and the screen, and the old one is refused.
 - Calendar with your own events, which may repeat. The messages before an event are written, but were not seen on the system yet.
 
 Written, but not tried on a computer with the hardware: Wi-Fi, Bluetooth, volume, brightness, battery, sleep, keys for volume and brightness, resolutions and refresh rates of real displays, Night Light, the settings of the mouse and the touchpad, the microphone, the lid and the power button.
 
-Written and covered by unit tests, but not tried yet, not even in a virtual computer: installing with UEFI, without encryption or next to another system, changing the password, updates with a way back, Android apps through Waydroid, and Mail, which was tried only with a small mail server inside its tests.
+Written and covered by unit tests, but not tried yet, not even in a virtual computer: installing with UEFI, without encryption or next to another system, updates with a way back, Android apps through Waydroid, and Mail, which was tried only with a small mail server inside its tests.
 
 Visible, but not working yet. The system says so when they are used:
 

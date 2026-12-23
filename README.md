@@ -51,10 +51,12 @@ Your apps are spread over different systems, and new versions of those systems l
 ![Mission Control with five open windows](docs/images/mission-control.jpg)
 
 - **Windows:** Mission Control, several desktops, Stage Manager, tiling at the edges, full screen, tabs, and an app switcher
-- **Finding things:** search for apps, files and settings from anywhere, an Apps view, Quick Look with the space bar
+- **Finding things:** search for apps, the Store and quick sums from anywhere, an Apps view, Quick Look with the space bar
 - **Dock and menu bar:** a dock you can rearrange, full menus for the built-in apps, Control Center, notifications and widgets
 - **Your look:** light and dark, any theme color, glass from clear to tinted, icon styles, and your own picture as the wallpaper
 - **Familiar keys:** [shortcuts](docs/shortcuts.md) like on a Mac, on a normal PC keyboard
+
+Mission Control, Stage Manager, tiling and tabs work with the built-in apps today. Windows of installed apps are in the dock, the app switcher and the menu bar. Search does not look inside your folders yet.
 
 ![Dark appearance with System Settings and Control Center](docs/images/desktop-dark.jpg)
 

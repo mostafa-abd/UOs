@@ -26,6 +26,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Windows programs: `.exe` and `.msi` files open from Files through Wine, each in a space that sees nothing of the user's files.
 - Android apps through Waydroid, with Google Play or without it: from the Store, from F-Droid and from `.apk` files. Android is downloaded only when the first app is wanted, and stops with the last one. Not tried on a computer yet.
 - A recovery key for encrypted disks. The installer shows it once. It opens the disk when the password is forgotten and sets a new one, and System Settings can replace it. Not tried in a full installation yet.
+- Files opens USB sticks, external disks and discs, also encrypted ones. It says when a disk can be pulled out, which program still uses it, and when it was pulled out too early. Each disk has its own Trash. Where that is not possible, Files asks before it deletes for good.
 - Activity shows which apps and processes use the processor and the memory, with totals for swap, disk and network, and can quit them. It measures nothing while its window is closed or hidden. Not tried on a computer yet.
 - An installed system updates its apps once a day by itself. It waits while the connection costs money or the battery is low, and System Settings can turn it off. Not tried on a computer yet.
 - Any picture of yours as the wallpaper, from Photos or Files.

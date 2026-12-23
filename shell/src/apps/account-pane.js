@@ -7,8 +7,9 @@ import { describeUpdates, nameOfVersion } from '../data/updates.js';
 import { attempt } from '../shell/device.js';
 import { knownAccount, loadAccount } from '../shell/account.js';
 import { notify } from '../shell/notifications.js';
-import { closeLayer, openLayer } from '../shell/overlays.js';
 import { renderWindow, windows } from '../shell/windows.js';
+import { openForm, refuse, secret, send } from './password-dialog.js';
+import { initRecoveryKey, keyRows } from './recovery-key.js';
 import { button, group, heading, intro, row, value } from './settings-rows.js';
 
 const draw = () => renderWindow('settings');
@@ -58,55 +59,32 @@ export function usersPane() {
         'Also with Ctrl, the Windows key and Q, and before the computer sleeps',
       ),
     ) +
+    group(...keyRows(account)) +
     (account.encrypted
-      ? '<p class="setting-note">The disk is encrypted. Nobody can bring back your files if you forget the password.</p>'
+      ? '<p class="setting-note">The disk is encrypted. Without the password or a recovery key, nobody can bring back your files.</p>'
       : '')
   );
 }
-
-const input = (id, label) =>
-  `<input id="${id}" type="password" placeholder="${label}" aria-label="${label}" autocomplete="off" spellcheck="false" required maxlength="128">`;
 
 function askNewPassword() {
   const detail = knownAccount()?.encrypted
     ? 'The new one also opens the disk when the computer starts.'
     : 'It opens the locked screen.';
-  openLayer(
-    `<form class="dialog password-dialog glass thick" data-form="new-password" role="dialog" aria-label="Change the password"><h2>Change the password</h2><p>${detail}</p>${input('old-password', 'Old password')}${input('new-password', 'New password')}${input('new-password-again', 'New password again')}<div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">Change</button></div></form>`,
-    { dim: true },
-  );
-  $('#old-password').focus();
-}
-
-/** Sends a dialog and closes it, or shows in it why that did not work. */
-async function send(form, busy, work) {
-  const go = $('.primary', form);
-  const label = go.textContent;
-  go.disabled = true;
-  go.textContent = busy;
-  const problem = await work().then(
-    () => '',
-    ({ message }) => message,
-  );
-  if (!form.isConnected) {
-    if (problem) notify('settings', 'This did not work', problem);
-    return !problem;
-  }
-  if (!problem) {
-    closeLayer();
-    return true;
-  }
-  go.disabled = false;
-  go.textContent = label;
-  $('p', form).textContent = problem;
-  $('input', form).select();
-  return false;
+  openForm('new-password', {
+    title: 'Change the password',
+    text: detail,
+    fields:
+      secret('old-password', 'Old password') +
+      secret('new-password', 'New password') +
+      secret('new-password-again', 'New password again'),
+    go: 'Change',
+  });
 }
 
 async function submitNewPassword(form) {
   const [old, next, again] = [...form.querySelectorAll('input')].map((field) => field.value);
   const problem = problemWithPassword(next, again);
-  if (problem) return ($('p', form).textContent = problem);
+  if (problem) return refuse(form, problem);
   const done = await send(form, 'Changing…', () => call('account.password', old, next));
   if (done) notify('settings', 'Password', 'The new password is used from now on.');
 }
@@ -161,11 +139,13 @@ export function updatesPart() {
 }
 
 function askBack(version) {
-  openLayer(
-    `<form class="dialog password-dialog glass thick" data-form="go-back" data-version="${esc(version)}" role="dialog" aria-label="Go back to an older version"><h2>Go back?</h2><p>The system becomes the one from ${esc(nameOfVersion(version).replace('Before', 'before'))}. Your files and apps stay, and you can return from there. Enter your password.</p>${input('back-password', 'Password')}<div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">Go Back</button></div></form>`,
-    { dim: true },
-  );
-  $('#back-password').focus();
+  openForm('go-back', {
+    title: 'Go back?',
+    text: `The system becomes the one from ${esc(nameOfVersion(version).replace('Before', 'before'))}. Your files and apps stay, and you can return from there. Enter your password.`,
+    fields: secret('back-password', 'Password'),
+    go: 'Go Back',
+    data: `data-version="${esc(version)}"`,
+  });
 }
 
 async function submitBack(form) {
@@ -186,6 +166,7 @@ export function openAccountPane(id) {
 
 export function initAccountPane() {
   if (!installed) return;
+  initRecoveryKey();
   registerActions({
     'account:password': askNewPassword,
     'updates:start': async () => {

@@ -314,6 +314,35 @@
 .password-dialog > input:focus {
   outline: 3px solid color-mix(in srgb, var(--accent), transparent 50%);
 }
+/* The font of code tells similar letters apart. */
+.recovery-key {
+  display: grid;
+  grid-template-columns: repeat(4, max-content);
+  justify-content: center;
+  gap: 8px 18px;
+  margin-bottom: 14px;
+  padding: 14px 10px;
+  border-radius: 12px;
+  background: var(--control);
+  color: var(--text);
+  font:
+    600 17px ui-monospace,
+    'DejaVu Sans Mono',
+    monospace;
+  letter-spacing: 0.08em;
+}
+.password-dialog > .recovery-key {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: 8px 24px;
+}
+.password-dialog > input[type='text'],
+.setup-field[data-setup='lastGroup'] {
+  text-transform: uppercase;
+}
+.password-dialog > input[type='text']::placeholder {
+  text-transform: none;
+}
 .password-dialog > label {
   display: flex;
   align-items: center;
@@ -346,6 +375,9 @@
 .setup-text {
   padding: 0 30px;
   text-align: center;
+}
+.setup-key-note {
+  margin-bottom: 16px;
 }
 .setup .body h3 {
   margin: 16px 0 8px 4px;

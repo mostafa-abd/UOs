@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { dayOf, problemWithLastGroup, sampleKey } from '../shell/src/data/recovery-key.js';
 import {
   describeDisk,
   problemWith,
   requestFor,
   sampleDisks,
   sizeOf,
-  steps,
+  stepsFor,
   suggestUser,
   warningFor,
 } from '../shell/src/data/setup.js';
@@ -90,4 +91,23 @@ test('the installer gets the disk as it was shown', () => {
   assert.ok(!('again' in request));
 });
 
-test('the summary is the last question', () => assert.equal(steps.at(-1), 'summary'));
+test('the summary is the last question, after the recovery key of an encrypted disk', () => {
+  assert.deepEqual(stepsFor(answers).slice(-3), ['user', 'key', 'summary']);
+  assert.deepEqual(stepsFor({ encrypt: false }).slice(-2), ['user', 'summary']);
+});
+
+test('the installer gets a recovery key only for an encrypted disk', () => {
+  const withKey = { ...answers, key: sampleKey, lastGroup: 'x' };
+  assert.equal(requestFor(withKey, windows, ['us']).key, sampleKey);
+  assert.equal(requestFor({ ...withKey, encrypt: false }, windows, ['us']).key, null);
+  assert.ok(!('lastGroup' in requestFor(withKey, windows, ['us'])));
+});
+
+test('the last group shows that the key was written down', () => {
+  for (const typed of ['ESAMP', 'esamp', ' Esamp-'])
+    assert.equal(problemWithLastGroup(sampleKey, typed), '');
+  assert.match(problemWithLastGroup(sampleKey, ''), /Write the key down/);
+  for (const typed of ['SAMPL', 'ESAM', sampleKey])
+    assert.match(problemWithLastGroup(sampleKey, typed), /not the last group/);
+  assert.equal(dayOf('2026-12-23'), 'December 23, 2026');
+});

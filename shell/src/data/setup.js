@@ -1,6 +1,8 @@
 /** The questions of the installer and what follows from the answers. Nothing here changes a disk. */
 
-export const steps = ['keyboard', 'disk', 'user', 'summary'];
+const allSteps = ['keyboard', 'disk', 'user', 'key', 'summary'];
+/** The recovery key opens an encrypted disk, so without encryption there is none. */
+export const stepsFor = ({ encrypt }) => allSteps.filter((step) => encrypt || step !== 'key');
 
 /** The same limits as in the installer itself: system/src/bin/universal-os-installer/request.rs */
 export const SHORTEST_PASSWORD = 8;
@@ -97,6 +99,7 @@ export const requestFor = (answers, disk, layouts) => ({
   user: answers.user,
   password: answers.password,
   encrypt: answers.encrypt,
+  key: answers.encrypt ? answers.key : null,
   zone: answers.zone,
   layouts,
   language: 'en',

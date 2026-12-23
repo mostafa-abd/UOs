@@ -13,16 +13,18 @@ import {
   requestFor,
   sampleDisks,
   sizeOf,
-  steps,
+  stepsFor,
   suggestUser,
   warningFor,
   work,
 } from '../data/setup.js';
+import { problemWithLastGroup, sampleKey } from '../data/recovery-key.js';
 import { allZones, currentZone } from '../data/zones.js';
 import { symbol } from '../art/icons.js';
 import { chosenLayouts, layouts, toggleLayout } from '../shell/device.js';
 import { notify } from '../shell/notifications.js';
 import { renderWindow, windows } from '../shell/windows.js';
+import { keyView } from './recovery-key.js';
 import { group, heading, row, switchRow, value } from './settings-rows.js';
 import { demoNote } from './ui.js';
 
@@ -37,12 +39,15 @@ const fresh = () => ({
   password: '',
   again: '',
   encrypt: true,
+  /** The recovery key, and what the user typed from the paper. */
+  key: '',
+  lastGroup: '',
   zone: currentZone(),
   host: 'universal-os',
 });
 let answers = fresh();
-/** `step` is one of `steps`, or 'progress', 'done' or 'failed'. */
-const state = { step: steps[0], disks: null, problem: '', work: 'check', percent: 0 };
+/** `step` is one of `stepsFor`, or 'progress', 'done' or 'failed'. */
+const state = { step: 'keyboard', disks: null, problem: '', work: 'check', percent: 0 };
 
 const draw = () => renderWindow('setup');
 const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
@@ -100,7 +105,7 @@ const pages = {
           answers.encrypt,
           on('setup:encrypt'),
           answers.encrypt
-            ? 'The password is asked before the system starts. Nobody can bring back your files if you forget it'
+            ? 'The password is asked before the system starts. The next page has a key for the day when you forget it'
             : 'Whoever takes out the disk can read all your files',
         ),
       ) +
@@ -109,6 +114,22 @@ const pages = {
         zoneRow(),
       ),
     next: 'Continue',
+  }),
+
+  key: () => ({
+    title: 'Write Down Your Recovery Key',
+    text: 'If you forget your password, only this key opens the disk. If you lose both, nobody can bring back your files.',
+    html:
+      (answers.key ? keyView(answers.key) : group(value('Making a key…', ''))) +
+      '<p class="setup-text setup-key-note">Write it on paper and keep it away from the computer. This key is never shown again. It is typed where the password is asked, and dashes and capitals do not matter.</p>' +
+      group(
+        field('lastGroup', 'Last group of the key', {
+          maxlength: 8,
+          detail: 'Type it from your paper',
+        }),
+      ),
+    next: 'Continue',
+    ready: Boolean(answers.key),
   }),
 
   summary: () => {
@@ -122,7 +143,7 @@ const pages = {
         `<label class="setup-confirm"><input type="checkbox" data-setup="confirmed" ${answers.confirmed ? 'checked' : ''}><span>${warning.confirm}</span></label>` +
         group(
           value('Account', `${esc(answers.name.trim())} (${esc(answers.user)})`),
-          value('Disk encryption', answers.encrypt ? 'On' : 'Off'),
+          value('Disk encryption', answers.encrypt ? 'On, with a recovery key' : 'Off'),
           value(
             'Keyboards',
             keyboards()
@@ -149,7 +170,7 @@ const pages = {
       ? 'Restart the computer, and take out the medium as soon as the screen is black.'
       : 'Nothing was installed and nothing was changed.',
     html: system
-      ? `<p class="setup-text">${answers.encrypt ? 'Your password is asked before the system starts.' : 'Your password is asked when the desktop appears.'} Files that you saved in this live system are not copied.</p>`
+      ? `<p class="setup-text">${answers.encrypt ? 'Your password is asked before the system starts. If you forget it, type the recovery key there.' : 'Your password is asked when the desktop appears.'} Files that you saved in this live system are not copied.</p>`
       : '',
     next: system ? 'Restart…' : 'Start Again',
   }),
@@ -228,7 +249,7 @@ const again = () =>
 
 function render() {
   const { title, text, html, next, ready = true, danger } = pages[state.step]();
-  const place = steps.indexOf(state.step);
+  const place = stepsFor(answers).indexOf(state.step);
   const back = place > 0 ? `<button class="text-button" ${on('setup:back')}>Back</button>` : '';
   const cancel =
     place >= 0
@@ -238,7 +259,7 @@ function render() {
     ? `<button class="text-button ${danger ? 'setup-danger' : 'setup-go'}" ${on('setup:next')} ${ready ? '' : 'disabled'}>${next}</button>`
     : '';
   const problem =
-    state.problem && state.step === 'user'
+    state.problem && ['user', 'key'].includes(state.step)
       ? `<p class="setting-problem" role="alert">${esc(state.problem)}</p>`
       : '';
   return {
@@ -260,6 +281,18 @@ function goTo(step) {
   // Nothing is erased by pressing Enter too often.
   if (step === 'summary') $('.setup-cancel')?.focus();
   if (step === 'user') $('[data-setup=name]')?.focus();
+  if (step === 'key') showKey();
+}
+
+/** The same key stays until the end, also when the user goes back to another question. */
+async function showKey() {
+  try {
+    answers.key ||= system ? await call('install.key') : sampleKey;
+  } catch (error) {
+    state.problem = error.message;
+  }
+  draw();
+  $('[data-setup=lastGroup]')?.focus();
 }
 
 async function loadDisks() {
@@ -284,7 +317,7 @@ function onWork({ step, percent }) {
 
 function finish(problem = '') {
   Object.assign(state, { step: problem ? 'failed' : 'done', problem, disks: null });
-  Object.assign(answers, { password: '', again: '', confirmed: false });
+  Object.assign(answers, { password: '', again: '', key: '', lastGroup: '', confirmed: false });
   draw();
   if (!windows.has('setup') && system)
     notify('setup', 'Install Universal OS', problem || 'Universal OS is installed. Restart now.');
@@ -321,8 +354,11 @@ async function follow() {
 }
 
 function next() {
-  if (state.step === 'user') {
-    const problem = problemWith(answers);
+  if (['user', 'key'].includes(state.step)) {
+    const problem =
+      state.step === 'user'
+        ? problemWith(answers)
+        : problemWithLastGroup(answers.key, answers.lastGroup);
     if (problem) {
       state.problem = problem;
       return draw();
@@ -336,9 +372,14 @@ function next() {
   if (state.step === 'done') {
     if (system) return runAction('power:ask-restart');
     answers = fresh();
-    return goTo(steps[0]);
+    return goTo('keyboard');
   }
-  goTo(steps[steps.indexOf(state.step) + 1]);
+  move(1);
+}
+
+function move(by) {
+  const steps = stepsFor(answers);
+  goTo(steps[steps.indexOf(state.step) + by]);
 }
 
 /** Keeps what was typed. Only the parts that depend on it are drawn again. */
@@ -362,10 +403,10 @@ export const setup = {
   init() {
     registerActions({
       'setup:next': next,
-      'setup:back': () => goTo(steps[steps.indexOf(state.step) - 1]),
+      'setup:back': () => move(-1),
       'setup:cancel': () => {
         answers = fresh();
-        goTo(steps[0]);
+        goTo('keyboard');
         runAction('window:close', 'setup');
       },
       'setup:look': loadDisks,

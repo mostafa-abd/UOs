@@ -115,9 +115,10 @@ export function updatesPart() {
     );
   const { text, detail } = describeUpdates(updates);
   const { running, restart, old, versions = [] } = updates ?? {};
-  const action = restart
-    ? `<button class="text-button" ${on('power:ask-restart')}>Restart…</button>`
-    : button('updates:start', '', 'Update Now', running || old || !updates);
+  const action =
+    restart && !running
+      ? `<button class="text-button" ${on('power:ask-restart')}>Restart…</button>`
+      : button('updates:start', '', 'Update Now', running || old || !updates);
   return (
     group(
       row(

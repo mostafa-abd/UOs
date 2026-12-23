@@ -44,6 +44,10 @@ impl System {
         let number = |at: usize| args.get(at).and_then(Value::as_u64).unwrap_or(0);
         let flag = |at: usize| args.get(at).and_then(Value::as_bool).unwrap_or(false);
         let progress = |value: Value| self.browser.event("progress", &value);
+        #[cfg(debug_assertions)]
+        if name.starts_with("windows.") || name.starts_with("screen.") {
+            eprintln!("asked: {name} {args:?}");
+        }
         match name {
             "about" => device::about(),
             "status" => Ok(device::status()),

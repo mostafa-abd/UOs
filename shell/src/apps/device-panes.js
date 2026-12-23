@@ -20,6 +20,7 @@ import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 import { renderWindow } from '../shell/windows.js';
 import { initAccountPane, openAccountPane, updatesPart } from './account-pane.js';
+import { displaysPane, initDisplaysPane, openDisplaysPane } from './displays-pane.js';
 import { initSoundPane, openSoundPane, soundPane } from './sound-pane.js';
 import {
   LOOKING,
@@ -29,7 +30,6 @@ import {
   intro,
   problem,
   row,
-  slider,
   switchRow,
   toggle,
   value,
@@ -244,7 +244,7 @@ const bluetoothActions = {
   },
 };
 
-/* ---------- Network, battery, display ---------- */
+/* ---------- Network, battery ---------- */
 
 function networkPane() {
   const head = intro('network', 'Everything that connects this computer to others.');
@@ -286,21 +286,6 @@ function batteryPane() {
       value('State', batteryStates[battery.state] ?? 'Not known'),
       toggle('menuBattery', 'Show in menu bar'),
     )
-  );
-}
-
-function displaysPane() {
-  const real = status()?.brightness != null;
-  const size = (pixels) => Math.round(pixels * devicePixelRatio);
-  return (
-    intro('displays', 'Brightness and size of this display.') +
-    group(
-      slider('brightness', 'Brightness', 'Dim', 'Bright', real ? 5 : 20, 100),
-      value('Resolution', `${size(innerWidth)} × ${size(innerHeight)}`),
-    ) +
-    (real
-      ? ''
-      : '<p class="setting-note">The system cannot reach the light of this display. The slider only darkens the desktop, not the windows of other apps.</p>')
   );
 }
 
@@ -442,6 +427,7 @@ export function openDevicePane(id) {
   if (id === 'wifi' && status()?.network?.wifi) loadNetworks();
   if (id === 'bluetooth' && status()?.bluetooth?.on) loadDevices().then(() => loadDevices(true));
   if (id === 'general') loadFacts().then(draw);
+  if (id === 'displays') openDisplaysPane();
   if (id === 'sound') openSoundPane();
   openAccountPane(id);
 }
@@ -449,6 +435,7 @@ export function openDevicePane(id) {
 /** `openPane` tells which pane is on the screen, or null. */
 export function initDevicePanes(openPane) {
   initAccountPane();
+  initDisplaysPane();
   initSoundPane(() => openPane() === 'sound');
   registerActions({
     ...wifiActions,

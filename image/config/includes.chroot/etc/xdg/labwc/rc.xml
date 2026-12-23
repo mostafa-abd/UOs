@@ -1,5 +1,6 @@
 <?xml version="1.0"?>
-<!-- The bridge copies this file and fills in the margin, the theme and nothing else. -->
+<!-- The bridge copies this file and fills in the margin, the theme and the main display
+     ("none" here), and nothing else. -->
 <labwc_config>
   <core>
     <decoration>server</decoration>
@@ -43,6 +44,13 @@
     <keybind key="XF86AudioMute"><action name="Execute" command="/usr/libexec/universal-os/bridge --key mute" /></keybind>
     <keybind key="XF86MonBrightnessUp"><action name="Execute" command="/usr/libexec/universal-os/bridge --key brighter" /></keybind>
     <keybind key="XF86MonBrightnessDown"><action name="Execute" command="/usr/libexec/universal-os/bridge --key darker" /></keybind>
+    <!-- Not for people: the bridge presses it to move the desktop to the main display. -->
+    <keybind key="XF86Launch9">
+      <action name="ForEach">
+        <query identifier="*title_universal_os_*" />
+        <then><action name="MoveToOutput" output="none" /></then>
+      </action>
+    </keybind>
   </keyboard>
   <mouse>
     <default />
@@ -77,7 +85,9 @@
   <windowRules>
     <!-- Chromium asks to come to the front with every click. For the shell that would hide the
          open apps, so only the bridge brings it forward. -->
-    <windowRule identifier="*title_universal_os_*" ignoreFocusRequest="yes" />
+    <windowRule identifier="*title_universal_os_*" ignoreFocusRequest="yes">
+      <action name="MoveToOutput" output="none" />
+    </windowRule>
     <!-- Windows programs ask for the corner of the screen when they have no wish. -->
     <windowRule identifier="*.exe">
       <action name="AutoPlace" policy="center" />

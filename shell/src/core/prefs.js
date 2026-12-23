@@ -45,6 +45,9 @@ export const defaults = {
   volume: 60,
   inputVolume: 60,
   brightness: 100,
+  /** "evening" is from 7 PM to 6 AM. */
+  nightLight: 'off',
+  nightWarmth: 50,
   isolateWindowsApps: true,
   autoUpdates: true,
   askBeforeAccess: true,

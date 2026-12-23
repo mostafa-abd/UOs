@@ -11,6 +11,16 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 
 const TEMPLATE: &str = "/etc/xdg/labwc/rc.xml";
+/// Stands in the template where the name of the main display belongs.
+const NO_DISPLAY: &str = r#"output="none""#;
+
+/// The display with the menu bar and the dock, when there are several.
+#[derive(Clone, PartialEq)]
+pub struct MainDisplay {
+    pub name: String,
+    /// The others show more of the desktop, not the same.
+    pub has_neighbours: bool,
+}
 
 /// What the shell changes in the settings of the compositor.
 struct Look {
@@ -18,9 +28,11 @@ struct Look {
     bottom: u64,
     dark: bool,
     layouts: Vec<String>,
+    display: Option<MainDisplay>,
 }
 
-static LOOK: Mutex<Look> = Mutex::new(Look { top: 28, bottom: 76, dark: false, layouts: Vec::new() });
+static LOOK: Mutex<Look> =
+    Mutex::new(Look { top: 28, bottom: 76, dark: false, layouts: Vec::new(), display: None });
 
 /// The folder of this session in memory. Only this user can read it.
 pub fn folder() -> PathBuf {
@@ -29,9 +41,15 @@ pub fn folder() -> PathBuf {
 
 fn settings(template: &str, look: &Look) -> String {
     let theme = if look.dark { "Universal-OS-dark" } else { "Universal-OS" };
-    let margin = format!(r#"<margin top="{}" bottom="{}" left="0" right="0" />"#, look.top, look.bottom);
+    let display = look.display.as_ref().filter(|display| display.has_neighbours);
+    let display = display.map(|display| format!(r#"output="{}" "#, display.name)).unwrap_or_default();
+    let margin = format!(r#"<margin top="{}" bottom="{}" left="0" right="0" {display}/>"#, look.top, look.bottom);
     let change = |line: &str| match line.trim_start() {
         text if text.starts_with("<margin ") => format!("  {margin}"),
+        text if text.contains(NO_DISPLAY) => match &look.display {
+            Some(display) => line.replace(NO_DISPLAY, &format!(r#"output="{}""#, display.name)),
+            None => line.to_owned(),
+        },
         text if text.starts_with("<name>Universal-OS") => format!("    <name>{theme}</name>"),
         _ => line.to_owned(),
     };
@@ -85,6 +103,20 @@ pub fn set_layouts(layouts: Vec<String>) -> Answer<Value> {
     apply(&look)
 }
 
+/// Returns true when it was another one before.
+pub fn set_main_display(display: Option<MainDisplay>) -> Answer<bool> {
+    let good = |name: &str| name.len() <= 40 && name.bytes().all(|letter| letter.is_ascii_alphanumeric() || letter == b'-');
+    if display.as_ref().is_some_and(|display| !good(&display.name)) {
+        return Err("Unknown display".into());
+    }
+    let mut look = LOOK.lock().unwrap();
+    if look.display == display {
+        return Ok(false);
+    }
+    look.display = display;
+    apply(&look).map(|_| true)
+}
+
 /* ---------- Keys ---------- */
 
 fn socket() -> PathBuf {
@@ -118,7 +150,13 @@ pub fn picture() -> Answer<Value> {
     let file = |number: u32| folder().join(format!("screen-{number}.png"));
     // Not compressed: it only stays in memory for a moment, and speed counts.
     let path = file(number).to_string_lossy().into_owned();
-    run("grim", &["-t", "png", "-l", "0", &path], 5)?;
+    let mut args = vec!["-t", "png", "-l", "0"];
+    let display = LOOK.lock().unwrap().display.clone();
+    if let Some(display) = &display {
+        args.extend(["-o", &display.name]);
+    }
+    args.push(&path);
+    run("grim", &args, 5)?;
     // The one before may still be on the screen.
     let _ = fs::remove_file(file(number.wrapping_sub(2)));
     Ok(path.into())
@@ -144,12 +182,29 @@ mod tests {
 
     #[test]
     fn only_the_marked_lines_change() {
-        let look = Look { top: 28, bottom: 90, dark: true, layouts: Vec::new() };
+        let look = Look { top: 28, bottom: 90, dark: true, layouts: Vec::new(), display: None };
         let text = "<a>\n  <margin top=\"1\" />\n  <theme>\n    <name>Universal-OS</name>\n    <name>Noto</name>\n";
         assert_eq!(
             settings(text, &look),
             "<a>\n  <margin top=\"28\" bottom=\"90\" left=\"0\" right=\"0\" />\n  <theme>\n    <name>Universal-OS-dark</name>\n    <name>Noto</name>\n"
         );
+    }
+
+    #[test]
+    fn the_real_template_takes_every_change() {
+        let template = include_str!("../../image/config/includes.chroot/etc/xdg/labwc/rc.xml");
+        let mut look = Look { top: 28, bottom: 90, dark: false, layouts: Vec::new(), display: None };
+        let plain = settings(template, &look);
+        assert!(plain.contains(NO_DISPLAY));
+        look.display = Some(MainDisplay { name: "HDMI-A-1".into(), has_neighbours: true });
+        let changed = settings(template, &look);
+        assert!(!changed.contains(NO_DISPLAY));
+        assert_eq!(changed.matches(r#"output="HDMI-A-1""#).count(), 3);
+        // The keys and the buttons of the image stay.
+        for part in ["<keybind ", "<mousebind ", "<windowRule "] {
+            assert_eq!(changed.matches(part).count(), template.matches(part).count(), "{part}");
+        }
+        assert!(set_main_display(Some(MainDisplay { name: "a\" /><x".into(), has_neighbours: true })).is_err());
     }
 
     #[test]

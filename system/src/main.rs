@@ -14,6 +14,8 @@ mod android_facts;
 mod apps;
 mod browser;
 mod device;
+mod displays;
+mod displays_plan;
 mod exe;
 mod files;
 mod mail;
@@ -24,11 +26,13 @@ mod shortcut;
 #[allow(dead_code)]
 mod socket;
 mod sound;
+mod wayland;
 mod web;
 mod windows;
 mod wine;
 
 use browser::Browser;
+use displays::Displays;
 use run::Answer;
 use serde_json::Value;
 use std::io::{BufRead, BufReader};
@@ -40,11 +44,32 @@ use windows::Windows;
 struct System {
     browser: Browser,
     windows: OnceLock<Windows>,
+    displays: Option<Arc<Displays>>,
 }
 
 impl System {
     fn windows(&self) -> Answer<&Windows> {
         self.windows.get().ok_or_else(|| "Windows cannot be managed here".into())
+    }
+
+    fn displays(&self) -> Answer<&Arc<Displays>> {
+        self.displays.as_ref().ok_or_else(|| "The displays cannot be managed here".into())
+    }
+
+    /// Only the main display has the lock, so the others are off while the screen is locked.
+    fn settle_displays(&self) {
+        if let Some(displays) = &self.displays {
+            displays.settle();
+        }
+    }
+
+    /// Tells the page to draw the lock, after the keeper has locked.
+    fn show_lock(&self) {
+        self.settle_displays();
+        if let Ok(windows) = self.windows() {
+            windows.front();
+        }
+        self.browser.event("key", &"lock".into());
     }
 
     fn tell_status(&self) {
@@ -81,6 +106,7 @@ impl System {
             }
             "session.lock" => {
                 owner::lock()?;
+                self.settle_displays();
                 self.windows()?.front();
                 Ok(Value::Null)
             }
@@ -89,6 +115,11 @@ impl System {
             "screen.save" => session::save_picture(),
 
             "display.brightness" => device::set_brightness(number(0)),
+            "display.warm" => self.displays()?.warm(number(0)),
+            "displays.list" => Ok(self.displays()?.view()),
+            "displays.try" => self.displays()?.try_out(args.first().unwrap_or(&Value::Null)),
+            "displays.keep" => self.displays()?.keep(),
+            "displays.back" => self.displays()?.go_back(),
             "sound.volume" => sound::set_volume(number(0)),
             "sound.list" => sound::list(),
             "sound.use" => self.changed(sound::choose(text(0))),
@@ -108,7 +139,11 @@ impl System {
             "install.start" => owner::install(args.first().unwrap_or(&Value::Null), |step| self.browser.event("install", &step)),
             "install.watch" => owner::watch_install(|step| self.browser.event("install", &step)),
             "account.state" => owner::account(),
-            "account.unlock" => owner::unlock(text(0)),
+            "account.unlock" => {
+                owner::unlock(text(0))?;
+                self.settle_displays();
+                Ok(Value::Null)
+            }
             "account.password" => owner::change_password(text(0), text(1)),
             "updates.state" => owner::updates(),
             "updates.start" => owner::update(),
@@ -234,6 +269,17 @@ fn main() {
     files::prepare();
     owner::prepare();
     share_display();
+    // Before the browser, so the desktop opens with the right size on the right display.
+    let displays = match Displays::connect() {
+        Ok(displays) => {
+            displays.settle();
+            Some(displays)
+        }
+        Err(error) => {
+            eprintln!("The displays are not known: {error}");
+            None
+        }
+    };
 
     let (browser, mut child, answers) = match Browser::start(page, program, args.collect()) {
         Ok(parts) => parts,
@@ -242,7 +288,11 @@ fn main() {
             exit(1);
         }
     };
-    let system = Arc::new(System { browser, windows: OnceLock::new() });
+    let system = Arc::new(System { browser, windows: OnceLock::new(), displays });
+    if let Some(displays) = &system.displays {
+        let system = Arc::clone(&system);
+        displays.listen(move |view| system.browser.event("displays", &view));
+    }
 
     // Connected before the browser has a window, so the first window is known to be the shell.
     match Windows::connect() {
@@ -285,12 +335,7 @@ fn main() {
 
     if owner::is_installed() {
         let sleeper = Arc::clone(&system);
-        std::thread::spawn(move || owner::lock_before_sleep(|| {
-            if let Ok(windows) = sleeper.windows() {
-                windows.front();
-            }
-            sleeper.browser.event("key", &"lock".into());
-        }));
+        std::thread::spawn(move || owner::lock_before_sleep(|| sleeper.show_lock()));
     }
 
     let caller = Arc::clone(&system);

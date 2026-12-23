@@ -57,6 +57,7 @@ const liveSettings = new Set([
   'brightness',
   'volume',
   'inputVolume',
+  'nightWarmth',
   'dockSize',
 ]);
 /** Settings that belong to one app, which redraws itself. */

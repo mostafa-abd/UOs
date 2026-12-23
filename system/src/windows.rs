@@ -1,13 +1,13 @@
 //! Follows the windows of real apps through the "foreign toplevel" protocol of the compositor,
 //! so the dock can show, bring forward and close them. It speaks the few messages it needs.
 
+use crate::wayland::{message, number, open, read_events, read_text, text, REGISTRY};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex};
 
-const REGISTRY: u32 = 2;
 const SEAT: u32 = 3;
 const MANAGER: u32 = 4;
 
@@ -35,40 +35,9 @@ pub struct Windows {
     shell: Mutex<Option<u32>>,
 }
 
-fn message(object: u32, opcode: u16, args: &[u8]) -> Vec<u8> {
-    let size = (8 + args.len()) as u32;
-    let mut bytes = object.to_ne_bytes().to_vec();
-    bytes.extend((size << 16 | u32::from(opcode)).to_ne_bytes());
-    bytes.extend(args);
-    bytes
-}
-
-fn text(value: &str) -> Vec<u8> {
-    let mut bytes = (value.len() as u32 + 1).to_ne_bytes().to_vec();
-    bytes.extend(value.as_bytes());
-    bytes.push(0);
-    bytes.resize(bytes.len().next_multiple_of(4), 0);
-    bytes
-}
-
-fn number(bytes: &[u8], at: usize) -> u32 {
-    bytes.get(at..at + 4).map_or(0, |part| u32::from_ne_bytes(part.try_into().unwrap()))
-}
-
-fn read_text(bytes: &[u8], at: usize) -> String {
-    let length = number(bytes, at) as usize;
-    let end = (at + 4 + length).min(bytes.len());
-    let part = bytes.get(at + 4..end).unwrap_or_default();
-    String::from_utf8_lossy(part.strip_suffix(&[0]).unwrap_or(part)).into_owned()
-}
-
 impl Windows {
     pub fn connect() -> std::io::Result<Self> {
-        let folder = std::env::var("XDG_RUNTIME_DIR").unwrap_or_default();
-        let display = std::env::var("WAYLAND_DISPLAY").unwrap_or_else(|_| "wayland-0".into());
-        let mut socket = UnixStream::connect(std::path::Path::new(&folder).join(display))?;
-        socket.write_all(&message(1, 1, &REGISTRY.to_ne_bytes()))?;
-        Ok(Windows { socket: Mutex::new(socket), state: Arc::default(), shell: Mutex::new(None) })
+        Ok(Windows { socket: Mutex::new(open()?), state: Arc::default(), shell: Mutex::new(None) })
     }
 
     fn send(&self, object: u32, opcode: u16, args: &[u8]) {
@@ -77,18 +46,12 @@ impl Windows {
 
     /// Reads events until the compositor ends, and tells `on_change` when a window changed.
     pub fn listen(&self, mut on_change: impl FnMut(Value)) {
-        let Ok(mut socket) = self.socket.lock().unwrap().try_clone() else { return };
-        let mut head = [0; 8];
-        while socket.read_exact(&mut head).is_ok() {
-            let (object, word) = (number(&head, 0), number(&head, 4));
-            let mut args = vec![0; (word >> 16).saturating_sub(8) as usize];
-            if socket.read_exact(&mut args).is_err() {
-                return;
-            }
-            if self.handle(object, word as u16, &args) {
+        let Ok(socket) = self.socket.lock().unwrap().try_clone() else { return };
+        read_events(socket, |object, opcode, args| {
+            if self.handle(object, opcode, args) {
                 on_change(self.list());
             }
-        }
+        });
     }
 
     /// Returns true when there is something new to tell.

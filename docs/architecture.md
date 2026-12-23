@@ -2,7 +2,7 @@
 
 ## The operating system (planned)
 
-Nothing in this section is built yet. The choices serve the [goals](goals.md), which also list what can be promised and what cannot.
+The image has the base, the compositor, AppArmor and zram. The rest is not built yet. The choices serve the [goals](goals.md), which also list what can be promised and what cannot.
 
 | Layer        | Choice                      | Why                                                     |
 | ------------ | --------------------------- | ------------------------------------------------------- |
@@ -56,9 +56,27 @@ Mission Control, Stage Manager and Show Desktop do not move windows themselves. 
 
 `core/snapshot.js` turns a window into a picture, which the genie effect, the dock shelf and the thumbnails use. It is taken when the pointer reaches the window buttons, so that minimizing starts at once.
 
+### The bridge
+
+In the image, the page is shown by Chromium, and `system/` is the program around it. It starts Chromium as its child and talks to it through a pipe, so there is no port that another program could connect to. The page gets an object called `host` with two functions: `call(name, ...values)` asks for something, and `on(event, listener)` hears news. Every request is in one list in `system/src/main.rs`. All else is refused.
+
+- Values are checked in Rust and passed to other programs one by one, never through a command line. Paths outside the home folder are refused.
+- Only the page of the shell gets `host`. When another page is shown in its place, the bridge ends the session.
+- The page may run only its own script. The build writes the script's fingerprint into the page.
+
+`core/system.js` is the only module that knows about `host`. Without it, the shell shows samples.
+
+### Windows of real apps
+
+Real apps have their own windows, which labwc draws above the page. `shell/real-windows.js` puts them into the dock, the app switcher and the menu bar. The page cannot draw over them, so it comes to the front when a menu, a search or Control Center opens, and shows a picture of the screen behind it. When the menu closes, the apps come back in the same order.
+
+A real app does not share its menus. The rows in the menu bar press the keys that the app knows for them, from a fixed list in `system/src/windows.rs`.
+
+While a window of the shell itself is chosen, all real apps are behind the shell. The native shell removes this limit.
+
 ### The app
 
-`desktop/` shows the built page in a full screen window without a browser around it, so every shortcut reaches the shell. It uses [Electron](https://www.electronjs.org) and exists only to try the prototype on a normal computer. It is not part of the operating system: the native shell replaces it. The page can ask the app for one thing, which is to close.
+`desktop/` shows the built page in a full screen window without a browser around it, so every shortcut reaches the shell. It uses [Electron](https://www.electronjs.org) and exists only to try the prototype on a normal computer. It is not part of the operating system: the native shell replaces it. The page can ask the app to close, to paste, and to search the catalogs of the stores.
 
 ### Wallpapers
 

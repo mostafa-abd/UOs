@@ -15,6 +15,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The Store says how each app runs, and can use your own phone, Mac or copy of Windows for apps that have no other way. Simulated for now.
 - The first bootable image, tested in a virtual computer. It uses about 410 MB of memory with the desktop open.
 - The start-up screen as a Plymouth theme, which the image shows while it starts.
+- In the image, the desktop works with the real computer:
+  - The Store installs, opens, updates and removes apps from Flathub, and web apps.
+  - Windows of real apps are in the dock, the app switcher and the menu bar.
+  - Files, Photos and Music show the user's own files, with copy, move, tags and Trash.
+  - A real browser and a real Terminal.
+  - Wi-Fi, Bluetooth, sound, brightness, battery, time zone, keyboard layouts, sleep, restart and shut down.
+  - Weather for a city the user chooses, from MET Norway.
+  - Pictures of the screen, and messages above open apps.
+- Drivers for common Wi-Fi, Bluetooth and sound chips in the image.
 - Less glass from the start on computers with two processor cores and no usable graphics card.
 
 ## [0.1.0] - 2026-12-22

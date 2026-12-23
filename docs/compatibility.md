@@ -82,7 +82,7 @@ node stores/cli.mjs apple whatsapp       # search one store
 node stores/cli.mjs versions telegram    # find iPhone and Mac apps in the other stores
 ```
 
-A search sends the words and a country code to the store that is asked, and nothing else. Only when someone presses Get on an app, the site of its maker and Google Play are asked about that app. The desktop app uses the same code. Installing is still simulated.
+A search sends the words and a country code to the store that is asked, and nothing else. Only when someone presses Get on an app, the site of its maker and Google Play are asked about that app. The desktop app uses the same code, and installing is simulated there. In the image, Linux and web apps are really installed.
 
 ### Before a public release
 

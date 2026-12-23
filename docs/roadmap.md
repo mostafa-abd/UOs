@@ -15,6 +15,7 @@ Order matters more than dates here. [Goals](goals.md) says what each part has to
 
 - [x] Minimal Debian 13 image with labwc
 - [x] The prototype on top of it for now, to see the whole start
+- [x] Real files, networks, sound, power and app windows, through a small program in Rust
 - [ ] Start it on real computers, first from a USB stick
 - [ ] Measure start time, memory and disk use on a 2 GB computer
 - [ ] Publish the results and the way they were measured
@@ -26,7 +27,7 @@ Order matters more than dates here. [Goals](goals.md) says what each part has to
 
 ## 4. Store and compatibility
 
-- [ ] Store with Linux apps
+- [x] Store with Linux apps and web apps
 - [ ] Windows apps through Wine, each in a private space
 - [ ] Android apps through Waydroid, with a button that adds Google Play
 - [ ] Apps from the user's own phone or Mac, in normal windows

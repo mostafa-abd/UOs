@@ -1,21 +1,24 @@
 # Image
 
-The first image of Universal OS that starts on a computer. It is a small Debian 13 for 64-bit PCs, made with live-build. The result is one ISO file for a USB stick, a disc or a virtual computer, with a BIOS or with UEFI.
+The image of Universal OS that starts on a computer. It is a small Debian 13 for 64-bit PCs, made with live-build. The result is one ISO file for a USB stick, a disc or a virtual computer, with a BIOS or with UEFI.
 
-The first image was built on 22 December 2026. It was started in a virtual computer with 1.5 GB of memory, with a BIOS and with UEFI. It has not been started on a real computer yet. The file has 570 MB, and the system uses about 410 MB of memory with the desktop open.
+The first image was built on 22 December 2026, before the desktop was connected to the computer. It was started in a virtual computer with 1.5 GB of memory, with a BIOS and with UEFI. It has not been started on a real computer yet. The file has 570 MB, and the system uses about 410 MB of memory with the desktop open.
 
 ## What is inside
 
-| Part     | Choice                                                                                              |
-| -------- | --------------------------------------------------------------------------------------------------- |
-| Start    | A picture of the letter U that becomes "Universal OS" (Plymouth), then straight to the desktop      |
-| Desktop  | labwc, a small Wayland compositor. It draws with the processor when there is no usable graphics     |
-| Shell    | The web prototype, one local page shown by Chromium. A native shell takes its place later           |
-| Memory   | Swap is compressed and stays in memory (zram)                                                       |
-| Security | AppArmor on, firewall closed for incoming connections, no SSH server, root locked, nothing reported |
-| Updates  | The security source of Debian is set                                                                |
+| Part     | Choice                                                                                                                      |
+| -------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Start    | A picture of the letter U that becomes "Universal OS" (Plymouth), then straight to the desktop                              |
+| Desktop  | labwc, a small Wayland compositor. It draws with the processor when there is no usable graphics                             |
+| Shell    | The web prototype, one local page shown by Chromium. A native shell takes its place later                                   |
+| Memory   | Swap is compressed and stays in memory (zram)                                                                               |
+| Bridge   | A small program in Rust, the only way from the page to the computer. See [architecture](../docs/architecture.md#the-bridge) |
+| Apps     | Flatpak with Flathub, each app in its own sandbox                                                                           |
+| Devices  | NetworkManager, BlueZ and PipeWire                                                                                          |
+| Security | AppArmor on, firewall closed for incoming connections, no SSH server, root locked, nothing reported                         |
+| Updates  | The security source of Debian is set                                                                                        |
 
-Chromium is used because it gets security updates in Debian 13 and supports all the CSS of the shell. It runs with its sandbox on, may open only the page of the shell, and reports nothing.
+Chromium is used because it gets security updates in Debian 13 and supports all the CSS of the shell. It runs with its sandbox on and reports nothing. The Browser app is a second Chromium with a profile of its own.
 
 ## Build
 
@@ -56,6 +59,23 @@ In the text console, run `universal-os-measure`. It is a copy of `measure.sh` an
 
 Times from a virtual computer count only when it can use `/dev/kvm`. Without it the processor is emulated and everything is many times slower. The time to compare with the goal of 5 seconds comes from a real computer, and has to be taken from the power button, because the firmware and the boot loader are not in the numbers of the system.
 
+## What works
+
+Tried in the system built from these files, without real Wi-Fi, Bluetooth, sound or battery:
+
+- Installing an app from the Store, and opening it from search. The first app also brings shared libraries, for VLC about 2.5 GB in all.
+- Browser and Terminal, their windows, menus, minimizing, and menus and search above them.
+- Files, Quick Look, copy and paste, Trash, Photos, Music, pictures of the screen, and Weather.
+
+Written, but not tried on a computer with the hardware: Wi-Fi, Bluetooth, volume, brightness, battery, sleep, and keys for volume and brightness.
+
+Visible, but not working yet. The system says so when they are used:
+
+- Windows and Android apps, and apps from a phone or a Mac
+- Mail, Messages and Calendar, which show samples
+- A password, disk encryption and updates of the system
+- Bluetooth devices that ask for a code, and Wi-Fi of companies with a user name
+
 ## Files
 
 | Path                      | Use                                                    |
@@ -66,13 +86,13 @@ Times from a virtual computer count only when it can use `/dev/kvm`. Without it 
 | `config/includes.chroot/` | Files copied into the system as they are               |
 | `config/bootloaders/`     | Start menus for BIOS (`isolinux`) and UEFI (`grub-pc`) |
 
-## Limits of this first image
+## Limits of this image
 
-- It is a live system: it runs from the medium and forgets everything at shutdown. There is no installer.
-- Shut Down in the shell only darkens the screen. The page cannot reach the system yet.
-- Only wired networks. There are no files for Wi-Fi or NVIDIA graphics.
-- No sound.
-- The clock shows UTC, because there is no question about the place yet.
+- It is a live system: it runs from the medium and forgets everything at shutdown, also installed apps. There is no installer.
+- Apps and files are kept in memory. A large app does not fit on a computer with little of it.
+- There are no files for NVIDIA graphics.
+- The clock shows UTC until a place is chosen in System Settings.
+- While Wi-Fi is joined, other programs of the same user could see its password for a moment. Apps from the Store cannot.
 - The window of the shell is white for a moment before the page is drawn.
 - A person at the computer can change the start options, as with every live system.
 - To start quickly, the start-up image has only the drivers for common computers. If the medium is not found, set `MODULES=most` in `config/includes.chroot/etc/initramfs-tools/conf.d/universal-os`.

@@ -9,9 +9,11 @@ import { shellId } from './store-ids.js';
  */
 const found = new Map();
 
-/** Stand-ins that have no entry in any store: Wine itself, and windows of unknown programs. */
+/** Stand-ins that have no entry in any store: Wine and Android, and windows of unknown programs. */
 const WINE = 'wine';
 export const WINDOWS_WINDOW = 'wine-window';
+export const ANDROID = 'waydroid';
+export const ANDROID_WINDOW = 'waydroid-window';
 
 /** The search and the list of web apps, on Universal OS only. */
 export const realStores = system && import('./real-stores.js');
@@ -98,10 +100,27 @@ export const fromWindows = ({ id, name, icon, window, with: others }) => ({
   live: true,
 });
 
+/** An app inside the Android of this computer. Its name and icon come from the app itself. */
+export const fromAndroid = ({ package: name, name: label, icon }) => ({
+  ...looks.android,
+  id: shellId(`android-${name}`),
+  store: 'android',
+  way: 'container',
+  name: text(label),
+  about: 'Android app',
+  image: icon ? fileUrl(icon) : null,
+  window: `waydroid.${name}`,
+  memory: 4,
+  live: true,
+});
+
 if (system) {
   const standIn = { ...looks.microsoft, about: '', memory: 2, live: true };
   found.set(WINE, { ...standIn, id: WINE, name: 'Windows support' });
   found.set(WINDOWS_WINDOW, { ...standIn, id: WINDOWS_WINDOW, name: 'Windows program' });
+  const android = { ...standIn, ...looks.android };
+  found.set(ANDROID, { ...android, id: ANDROID, name: 'Android apps' });
+  found.set(ANDROID_WINDOW, { ...android, id: ANDROID_WINDOW, name: 'Android' });
 }
 
 export const findLiveApp = (id) => prefs.liveApps[id] ?? found.get(id);

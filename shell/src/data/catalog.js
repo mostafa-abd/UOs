@@ -355,7 +355,7 @@ export function findApp(id) {
 
 /** Ways that work on Universal OS today. Elsewhere all of them are shown as they are planned. */
 export const canStart = (app) =>
-  !system || isWindowsProgram(app.id) || ['direct', 'web'].includes(wayOf(app));
+  !system || isWindowsProgram(app.id) || ['direct', 'web', 'container'].includes(wayOf(app));
 
 /** Windows apps that the user can only bring with the installer of their maker. */
 export const needsInstaller = (app) =>
@@ -383,10 +383,13 @@ function rateReal(app, memory) {
     const reason =
       wayOf(app) === 'windowsSpace'
         ? 'it needs a real copy of Windows'
-        : `${sources[app.source]} apps cannot start in this version`;
+        : wayOf(app) === 'phone'
+          ? 'a phone cannot be connected in this version'
+          : `${sources[app.source]} apps cannot start in this version`;
     return { level: 'no', label: 'Not ready yet', reason };
   }
-  const reason = memory < app.memory ? 'may be slow on this computer' : (app.limits ?? '');
+  const about = wayOf(app) === 'container' ? ways.container.short : '';
+  const reason = memory < app.memory ? 'may be slow on this computer' : (app.limits ?? about);
   return { level: 'limited', label: 'Not tested yet', reason };
 }
 

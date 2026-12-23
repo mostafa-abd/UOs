@@ -2,6 +2,7 @@ import { $ } from '../core/dom.js';
 import { setAppMenus } from '../shell/menus.js';
 import { hasTabs, withTabs } from '../shell/tabs.js';
 import { about } from './about.js';
+import { initAndroidApps } from './android-apps.js';
 import { browser } from './browser.js';
 import { calculator } from './calculator.js';
 import { calendar } from './calendar.js';
@@ -61,6 +62,7 @@ export function initApps() {
   setAppMenus((id) => apps[id]?.menus?.() ?? {});
   initInstaller();
   initWindowsPrograms();
+  initAndroidApps();
   initQuickLook();
   Object.values(apps).forEach((app) => app.init?.());
   document.addEventListener('submit', (event) => {

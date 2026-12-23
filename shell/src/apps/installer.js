@@ -15,7 +15,7 @@ import {
   ways,
 } from '../data/catalog.js';
 import { canSearch, keepLiveApp, otherVersions } from '../data/live-apps.js';
-import { isWebApp, isWindowsProgram } from '../data/store-ids.js';
+import { androidId, isWebApp, isWindowsProgram } from '../data/store-ids.js';
 import { installApp, openApp, removeApp } from '../data/real-apps.js';
 import { showActivity } from '../shell/menu-bar.js';
 import { notify } from '../shell/notifications.js';
@@ -59,6 +59,7 @@ async function installReally(id) {
   if (progress.has(id) || prefs.installed.includes(id)) return;
   if (needsInstaller(app)) return runAction('windows:maker', id);
   if (!canStart(app)) return chooseVersion(id);
+  if (androidId(id)) return runAction('android:get', id);
   showProgress(id, 0);
   renderWindow('store');
   try {

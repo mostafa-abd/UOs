@@ -20,6 +20,7 @@ import { accept, canSearch, realStores, searchStore } from '../data/live-apps.js
 import { updateApps } from '../data/real-apps.js';
 import { openWindow, renderWindow } from '../shell/windows.js';
 import { leaving, needsSetup, progress } from './installer.js';
+import { androidRows, readAndroid } from './android-apps.js';
 import { readSupport, supportRow } from './windows-programs.js';
 import { navGroup, sidebarNav } from './ui.js';
 
@@ -186,7 +187,8 @@ function storeHead() {
     search && canSearch()
       ? `<label class="search-field">${symbol('search', 2)}<input data-store-search="${section}" placeholder="Search ${name}" aria-label="Search ${name}" value="${esc(query)}"></label>`
       : '';
-  const support = section === 'windows' && !query ? supportRow() : '';
+  const rows = { windows: supportRow, android: androidRows }[section];
+  const support = system && rows && !query ? rows() : '';
   return `${field}${support}${real && !query ? `<div class="store-real">${row(findApp(real))}</div>` : ''}`;
 }
 
@@ -217,7 +219,7 @@ async function updateAll() {
 
 function hero() {
   if (state.section !== 'discover' || state.query) return '';
-  return `<div class="hero"><div><small>One Store</small><h2>Apps from every system, in one place</h2><p>${system ? 'Linux apps and web apps install here today. Many Windows programs run when you open their installer in Files. The other stores show what they have until their apps can start here.' : 'The Store picks the best way to run each app and rates it for your computer.'}</p></div><div class="hero-icons">${['vlc', 'npp', 'gimp', 'wa', 'code', 'krita'].map(iconFor).join('')}</div></div>`;
+  return `<div class="hero"><div><small>One Store</small><h2>Apps from every system, in one place</h2><p>${system ? 'Linux apps and web apps install here today. Many Windows programs run when you open their installer in Files, and Android apps run in an Android of their own. The App Store shows which apps have a version for this computer.' : 'The Store picks the best way to run each app and rates it for your computer.'}</p></div><div class="hero-icons">${['vlc', 'npp', 'gimp', 'wa', 'code', 'krita'].map(iconFor).join('')}</div></div>`;
 }
 
 function render() {
@@ -272,6 +274,7 @@ export const store = {
         searchLive();
         renderWindow('store');
         if (id === 'windows') readSupport();
+        if (id === 'android') readAndroid();
       },
       'store:open': (id) => {
         runAction('layer:close', '');

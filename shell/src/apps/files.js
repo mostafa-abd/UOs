@@ -254,7 +254,8 @@ function openItem(ref) {
 async function openReal(ref, { name, kind, path }) {
   if (kind === 'picture') return runAction('photos:open', path);
   if (kind === 'audio') return runAction('music:open', path);
-  if (kind === 'installer') return runAction('windows:open', path);
+  if (kind === 'installer')
+    return runAction(/\.apk$/i.test(path) ? 'android:open' : 'windows:open', path);
   try {
     await call('files.open', path);
   } catch (error) {

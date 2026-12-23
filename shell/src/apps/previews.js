@@ -9,7 +9,7 @@ import { endOf, fileUrl } from '../data/home-files.js';
 
 const kinds = {
   folder: () => 'Folder',
-  installer: () => 'Windows app',
+  installer: (end) => (end === 'APK' ? 'Android app' : 'Windows app'),
   picture: (end) => `${end || 'PNG'} image`,
   audio: (end) => `${end} audio`,
   video: (end) => `${end} video`,
@@ -46,10 +46,13 @@ const plainFolder = /^folder-/;
 export const markOf = (place) =>
   !place || plainFolder.test(place) ? null : (marks[place] ?? place);
 
+const isApk = ({ name }) => endOf(name) === 'APK';
+
 export function smallPicture(item) {
   if (item.kind === 'folder') return folderIcon(markOf(item.target));
   if (item.kind === 'app') return iconFor(item.target);
-  if (item.kind === 'installer') return fileIcon('EXE', '#0a6ae0');
+  if (item.kind === 'installer')
+    return isApk(item) ? fileIcon('APK', '#2f9e62') : fileIcon('EXE', '#0a6ae0');
   if (item.kind === 'picture')
     return item.path
       ? `<img src="${esc(fileUrl(item.path))}" alt="" loading="lazy" decoding="async">`
@@ -68,13 +71,14 @@ export const countItems = (place) => {
 };
 
 const THROUGH_WINE = 'Runs through Wine, in a space of its own. Not every program works.';
+const IN_ANDROID = 'Runs in the Android space of this computer. Not every app works.';
 
 function detailOf(item) {
   if (item.kind === 'folder') return countItems(item.target);
   if (item.kind === 'app') return 'Universal OS';
   if (item.kind !== 'installer') return item.size;
   return item.path
-    ? `${item.size}<br>${THROUGH_WINE}`
+    ? `${item.size}<br>${isApk(item) ? IN_ANDROID : THROUGH_WINE}`
     : `${findApp(item.target).name} · ${item.size}`;
 }
 

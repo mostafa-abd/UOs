@@ -2,8 +2,15 @@
 import { prefs, setPref } from '../core/prefs.js';
 import { call, onSystem, system } from '../core/system.js';
 import { findApp } from './catalog.js';
-import { fromComputer, fromWindows, realStores, WINDOWS_WINDOW } from './live-apps.js';
-import { flathubId, isWebApp, isWindowsProgram } from './store-ids.js';
+import {
+  ANDROID_WINDOW,
+  fromAndroid,
+  fromComputer,
+  fromWindows,
+  realStores,
+  WINDOWS_WINDOW,
+} from './live-apps.js';
+import { androidId, flathubId, isWebApp, isWindowsProgram } from './store-ids.js';
 
 /** Built-in apps that are programs of their own and not a part of the page. */
 const programs = ['browser', 'terminal'];
@@ -14,7 +21,7 @@ const WINE = 'org.winehq.Wine';
 /** Real apps have windows of their own, outside the page. */
 export const isReal = (id) =>
   Boolean(system) &&
-  (programs.includes(id) || id === WINDOWS_WINDOW || prefs.installed.includes(id));
+  ([...programs, WINDOWS_WINDOW, ANDROID_WINDOW].includes(id) || prefs.installed.includes(id));
 
 /** Starts an app. Fails with a reason that can be shown. */
 export async function openApp(id) {
@@ -31,6 +38,7 @@ export async function openApp(id) {
     // It has no window, but two copies in one space would damage its settings.
     throw Object.assign(new Error('It is still working without a window'), { running: true });
   }
+  if (androidId(id)) return call('android.launch', androidId(id));
   const name = flathubId(id);
   if (!name) throw new Error('Apps of this system cannot start in this version yet');
   return call('apps.launch', name);
@@ -38,12 +46,17 @@ export async function openApp(id) {
 
 /** Shows exactly the apps that are there: new ones appear, and removed ones disappear. */
 export async function syncApps() {
-  const [list, windows, { webPage }] = await Promise.all([
+  const [list, windows, android, { webPage }] = await Promise.all([
     call('apps.list'),
     call('wine.list'),
+    call('android.list'),
     realStores,
   ]);
-  const all = [...list.map(fromComputer), ...(windows ?? []).map(fromWindows)];
+  const all = [
+    ...list.map(fromComputer),
+    ...(windows ?? []).map(fromWindows),
+    ...(android ?? []).map(fromAndroid),
+  ];
   const real = new Map(all.map((app) => [app.id, app]));
   const isKept = (id) => real.has(id) || (isWebApp(id) && webPage(id));
   const installed = [...new Set([...prefs.installed.filter(isKept), ...real.keys()])];
@@ -94,6 +107,10 @@ export async function removeApp(id) {
     await call('wine.remove', id);
     return syncApps();
   }
+  if (androidId(id)) {
+    await call('android.remove', androidId(id));
+    return syncApps();
+  }
   if (!isWebApp(id)) {
     await call('apps.remove', flathubId(id));
     return syncApps();
@@ -137,6 +154,40 @@ export const stopProgram = (id) => call('wine.stop', id);
 export const onInstallerStep = (listener) =>
   onSystem('wine', (news) => news.step && listener(news));
 
-onSystem('wine', ({ changed }) => changed && syncApps().catch(() => {}));
+/* ---------- Android ---------- */
+
+/**
+ * Whether Android is there and with Google Play, why it cannot be, what slows it down, and for
+ * both kinds (`free` and `play`) what they download and take, in bytes.
+ */
+export const androidSupport = () => call('android.status');
+export const getAndroid = (google, onProgress) =>
+  follow('android', onProgress, () => call('android.setup', google));
+/** Deletes Android with every app in it. */
+export async function deleteAndroid() {
+  await call('android.delete');
+  await syncApps();
+}
+export const stopAndroid = () => call('android.stop');
+
+/** Fails with a reason when an .apk cannot run here. Otherwise answers with its size. */
+export const lookIntoApk = (path) => call('android.look', path);
+/** Installs an .apk, or F-Droid without a path. Answers with the new app, if it has a window. */
+export async function installApk(path) {
+  const app = await (path ? call('android.install', path) : call('android.fdroid'));
+  await syncApps();
+  return app ? fromAndroid(app) : null;
+}
+/** Opens the page of an app in Google Play. */
+export const showInPlay = (id) => call('android.play', androidId(id));
+/** The number under which Google knows the Android of this computer. */
+export const googleNumber = () => call('android.number');
+/** Hears when Android starts, runs and stops: { starting }, { runs }. */
+export const onAndroid = (listener) => onSystem('android', listener);
+
+/* ---------- News ---------- */
+
+for (const source of ['wine', 'android'])
+  onSystem(source, ({ changed }) => changed && syncApps().catch(() => {}));
 
 if (system) syncApps().catch((error) => console.error('The apps are not known:', error));

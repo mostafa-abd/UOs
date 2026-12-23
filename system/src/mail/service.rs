@@ -1,0 +1,580 @@
+//! The process that talks to mail servers and reads letters. It runs only while there is an
+//! account. A letter that breaks a parser ends this process and not the desktop, and the system
+//! lets it reach no files but its own.
+//!
+//! It gets requests as lines of JSON, { id, ask, about }, and answers with { id, answer } or
+//! { id, error }. News are { event }.
+
+use super::accounts::{self, folder, line_of, Account};
+use super::imap::{Imap, Item, Message, Part, Selected, REFUSED};
+use super::{letter, smtp};
+use crate::run::Answer;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::io::{BufRead, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
+
+/// Letters in one part of the list.
+const PAGE: usize = 40;
+/// Servers take about 25 MB, and in a letter a file grows by a third.
+const LARGEST_FILES: u64 = 25 << 20;
+const LARGEST_SAVED: u32 = 68 << 20;
+const LARGEST_PICTURE: u32 = 4 << 20;
+const MINUTE: Duration = Duration::from_secs(60);
+
+type Out = Arc<dyn Fn(Value) + Send + Sync>;
+
+/// One account at work.
+struct Post {
+    account: Account,
+    line: Mutex<Option<(Imap, Instant)>>,
+    /// What the numbers of the letters in a list belong to. See `Selected::validity`.
+    known: Mutex<HashMap<String, u32>>,
+    gone: AtomicBool,
+}
+
+impl Post {
+    fn new(account: Account) -> Arc<Post> {
+        Arc::new(Post { account, line: Mutex::default(), known: Mutex::default(), gone: AtomicBool::new(false) })
+    }
+
+    /// Does something on the connection of this account, which is opened again when it was lost.
+    fn with<T>(&self, work: impl FnOnce(&mut Imap) -> Answer<T>) -> Answer<T> {
+        let mut line = self.line.lock().unwrap();
+        let still_there = line.take().and_then(|(mut line, used)| {
+            let fresh = used.elapsed() < MINUTE / 2 || line.run("NOOP").is_ok();
+            fresh.then_some(line)
+        });
+        let mut open = match still_there {
+            Some(open) => open,
+            None => Imap::open(&self.account)?,
+        };
+        let result = work(&mut open);
+        if open.is_alive() {
+            *line = Some((open, Instant::now()));
+        }
+        result
+    }
+
+    /// Opens a mailbox whose numbers the page has from a list.
+    fn enter(&self, line: &mut Imap, name: &str) -> Answer<Selected> {
+        let selected = line.enter(name)?;
+        match self.known.lock().unwrap().get(name) {
+            Some(known) if *known != selected.validity => Err("This mailbox changed on the server. Open it again".into()),
+            _ => Ok(selected),
+        }
+    }
+}
+
+pub struct Service {
+    posts: Mutex<Vec<Arc<Post>>>,
+    out: Out,
+}
+
+fn uid_of(about: &Value) -> Answer<u32> {
+    about["uid"].as_u64().and_then(|uid| u32::try_from(uid).ok()).filter(|uid| *uid > 0).ok_or("Unknown message".into())
+}
+
+impl Service {
+    pub fn start(accounts: Vec<Account>, out: Out) -> Arc<Service> {
+        let service = Arc::new(Service { posts: Mutex::default(), out });
+        for account in accounts {
+            service.begin(account);
+        }
+        service
+    }
+
+    fn begin(&self, account: Account) {
+        let post = Post::new(account);
+        self.posts.lock().unwrap().push(Arc::clone(&post));
+        let out = Arc::clone(&self.out);
+        std::thread::spawn(move || watch(&post, &out));
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.posts.lock().unwrap().is_empty()
+    }
+
+    fn end(&self, address: &str) {
+        self.posts.lock().unwrap().retain(|post| {
+            let ends = post.account.address == address;
+            post.gone.fetch_or(ends, Ordering::Relaxed);
+            !ends
+        });
+    }
+
+    fn save(&self) -> Answer<()> {
+        let list: Vec<Account> = self.posts.lock().unwrap().iter().map(|post| post.account.clone()).collect();
+        accounts::save(&list)
+    }
+
+    pub fn answer(&self, ask: &str, about: &Value) -> Answer<Value> {
+        match ask {
+            "mail.add" => return self.add(about),
+            "mail.remove" => {
+                self.end(about["account"].as_str().unwrap_or_default());
+                return self.save().map(|()| Value::Null);
+            }
+            _ => {}
+        }
+        let id = about["account"].as_str().unwrap_or_default();
+        let post = self.posts.lock().unwrap().iter().find(|post| post.account.address == id).cloned().ok_or("Unknown account")?;
+        let place = about["box"].as_str().unwrap_or_default();
+        match ask {
+            "mail.boxes" => post.with(boxes),
+            "mail.list" => list(&post, place, about),
+            "mail.read" => read(&post, place, uid_of(about)?),
+            "mail.mark" => {
+                let mark = match about["mark"].as_str() {
+                    Some("read") => "\\Seen",
+                    Some("flagged") => "\\Flagged",
+                    _ => return Err("Unknown mark".into()),
+                };
+                let uid = uid_of(about)?;
+                post.with(|line| {
+                    post.enter(line, place)?;
+                    line.mark(uid, mark, about["on"].as_bool().unwrap_or(false))
+                })?;
+                Ok(Value::Null)
+            }
+            "mail.move" => {
+                let uid = uid_of(about)?;
+                let role = about["to"].as_str().unwrap_or_default();
+                post.with(|line| {
+                    let target = line.place_for(role)?;
+                    post.enter(line, place)?;
+                    if target == place { Ok(()) } else { line.move_to(uid, &target) }
+                })?;
+                Ok(Value::Null)
+            }
+            "mail.erase" => {
+                let uid = uid_of(about)?;
+                post.with(|line| {
+                    post.enter(line, place)?;
+                    line.erase(uid)
+                })?;
+                Ok(Value::Null)
+            }
+            "mail.save" => {
+                let (part, bytes) = attached(&post, place, uid_of(about)?, about["part"].as_str().unwrap_or_default(), LARGEST_SAVED)?;
+                let file = new_file();
+                std::fs::write(folder().join(&file), bytes).map_err(|error| format!("The file was not saved: {error}"))?;
+                Ok(json!({ "file": file, "name": letter::name_of(&part) }))
+            }
+            "mail.picture" => {
+                let (part, bytes) = attached(&post, place, uid_of(about)?, about["part"].as_str().unwrap_or_default(), LARGEST_PICTURE)?;
+                match part.kind.as_str() {
+                    "image/png" | "image/jpeg" | "image/gif" | "image/webp" => Ok(format!("data:{};base64,{}", part.kind, super::imap::base64(&bytes)).into()),
+                    _ => Err("This is not a picture".into()),
+                }
+            }
+            "mail.send" => send(&post, about),
+            "mail.draft" => {
+                let written = write(&post, about, true)?;
+                post.with(|line| {
+                    let place = line.place_for("drafts")?;
+                    line.add(&place, "\\Draft \\Seen", &written.bytes)?;
+                    drop_old_draft(&post, line, about);
+                    // Where it is now, so that the next one can take its place.
+                    line.enter(&place)?;
+                    let found = line.search(&format!("UID SEARCH HEADER Message-ID \"{}\"", written.id), None)?;
+                    Ok(json!({ "box": place, "uid": found.last() }))
+                })
+            }
+            _ => Err("Unknown request".into()),
+        }
+    }
+
+    /// An account is saved only after both servers took the password.
+    fn add(&self, about: &Value) -> Answer<Value> {
+        let account = Account::read(about)?;
+        Imap::open(&account)?;
+        smtp::check(&account)?;
+        self.end(&account.address);
+        self.begin(account);
+        self.save()?;
+        Ok(Value::Null)
+    }
+}
+
+/* ---------- Reading ---------- */
+
+fn boxes(line: &mut Imap) -> Answer<Value> {
+    let found = line.boxes()?;
+    let mut list = Vec::new();
+    for place in found {
+        // Counting all of them would take a request each. These are the ones people look at.
+        let unread = if place.role == Some("inbox") { line.unread(&place.name).unwrap_or(0) } else { 0 };
+        list.push(json!({ "name": place.name, "title": place.title, "role": place.role, "unread": unread }));
+    }
+    Ok(list.into())
+}
+
+const HEADERS: &str = "BODY[HEADER.FIELDS (DATE FROM TO CC SUBJECT)]";
+
+/// The text that the user reads in a letter, and not a file that happens to be a text.
+fn is_shown(part: &Part) -> bool {
+    let named = part.details.iter().any(|(name, _)| name.starts_with("filename") || name.starts_with("name"));
+    matches!(part.kind.as_str(), "text/plain" | "text/html") && !part.attached && !named
+}
+
+/// Lines for the list. `read` asks for the letters, and then the beginnings of their texts come,
+/// with one request for all letters that are built alike.
+fn rows(line: &mut Imap, read: impl FnOnce(&mut Imap, &str, &mut dyn FnMut(&Message)) -> Answer<()>) -> Answer<Vec<Value>> {
+    let mut rows = Vec::new();
+    let mut texts: HashMap<(String, String), HashMap<u32, Part>> = HashMap::new();
+    let what = format!("UID FLAGS BODYSTRUCTURE {}<0.16384>", HEADERS.replacen("BODY", "BODY.PEEK", 1));
+    read(line, &what, &mut |message| {
+        // Erased letters can still be there.
+        let Some(uid) = message.uid().filter(|_| !message.has("\\Deleted") && rows.len() < PAGE) else { return };
+        let parts = message.parts();
+        let mut row = letter::head(message.bytes(HEADERS));
+        row["uid"] = uid.into();
+        row["read"] = message.has("\\Seen").into();
+        row["flagged"] = message.has("\\Flagged").into();
+        row["answered"] = message.has("\\Answered").into();
+        row["files"] = parts.iter().any(|part| !is_shown(part) && (part.attached || part.id.is_empty())).into();
+        rows.push(row);
+        let mut shown = parts.into_iter().filter(is_shown).collect::<Vec<_>>();
+        shown.sort_by_key(|part| part.kind != "text/plain");
+        if let Some(part) = shown.into_iter().next() {
+            texts.entry((part.path.clone(), part.kind.clone())).or_default().insert(uid, part);
+        }
+    })?;
+    for ((path, kind), parts) in texts {
+        let uids = parts.keys().map(u32::to_string).collect::<Vec<_>>().join(",");
+        // The beginning of a page is often only about its looks.
+        let size = if kind == "text/html" { 6000 } else { 800 };
+        line.read(&uids, &format!("UID BODY.PEEK[{path}]<0.{size}>"), &mut |message: &Message| {
+            let part = message.uid().and_then(|uid| parts.get(&uid));
+            let row = rows.iter_mut().find(|row| row["uid"].as_u64() == message.uid().map(u64::from));
+            if let (Some(part), Some(row)) = (part, row) {
+                row["preview"] = letter::preview(part, message.bytes(&format!("BODY[{path}]"))).into();
+            }
+        })?;
+    }
+    rows.sort_by_key(|row| std::cmp::Reverse(row["uid"].as_u64()));
+    Ok(rows)
+}
+
+/// A part of a mailbox, newest first: the newest letters, or those `before` a uid. With `find` or
+/// `flagged` only the letters that the server finds.
+fn list(post: &Post, place: &str, about: &Value) -> Answer<Value> {
+    let before = about["before"].as_u64().and_then(|uid| u32::try_from(uid).ok());
+    let find = line_of(&about["find"], 200)?;
+    let flagged = about["flagged"].as_bool().unwrap_or(false);
+    post.with(|line| {
+        let selected = line.select(place)?;
+        post.known.lock().unwrap().insert(place.to_owned(), selected.validity);
+        let more;
+        let items;
+        if find.is_empty() && !flagged {
+            let end = match before {
+                Some(uid) => line.place_of(uid)?.map_or(selected.count, |place| place - 1),
+                None => selected.count,
+            };
+            let start = end.saturating_sub(PAGE as u32) + 1;
+            items = if end > 0 { rows(line, |line, what, add| line.read_places(start, end, what, add))? } else { Vec::new() };
+            more = start > 1 && end > 0;
+        } else {
+            let older = before.map_or(String::new(), |uid| format!(" UID 1:{}", uid.saturating_sub(1).max(1)));
+            let marks = if flagged { " FLAGGED" } else { "" };
+            let mut found = line.search(&format!("UID SEARCH{older}{marks}{}", if older.is_empty() && !flagged { " ALL" } else { "" }), Some(find.as_str()).filter(|text| !text.is_empty()))?;
+            found.retain(|uid| before.is_none_or(|before| *uid < before));
+            found.sort_unstable_by(|a, b| b.cmp(a));
+            more = found.len() > PAGE;
+            let uids: Vec<String> = found.iter().take(PAGE).map(u32::to_string).collect();
+            items = if uids.is_empty() { Vec::new() } else { rows(line, |line, what, add| line.read(&uids.join(","), what, add))? };
+        }
+        // The page asks for the next part with the last uid, so it has to get one.
+        Ok(json!({ "more": more && !items.is_empty(), "items": items, "count": selected.count }))
+    })
+}
+
+fn read(post: &Post, place: &str, uid: u32) -> Answer<Value> {
+    post.with(|line| {
+        post.enter(line, place)?;
+        let mut found = None;
+        line.read(&uid.to_string(), "UID FLAGS BODYSTRUCTURE BODY.PEEK[HEADER]<0.65536>", &mut |message| {
+            if message.uid() == Some(uid) {
+                found = Some((letter::head(message.bytes("BODY[HEADER]")), message.parts()));
+            }
+        })?;
+        let (mut head, parts) = found.ok_or("This message is not there any more")?;
+        // Four parts are enough for every honest letter.
+        let shown: Vec<&Part> = parts.iter().filter(|part| is_shown(part)).take(4).collect();
+        let (mut text, mut html) = (String::new(), String::new());
+        if !shown.is_empty() {
+            let what = shown.iter().map(|part| format!("BODY.PEEK[{}]<0.{}>", part.path, letter::LONGEST_HTML)).collect::<Vec<_>>();
+            line.read(&uid.to_string(), &format!("UID {}", what.join(" ")), &mut |message| {
+                for part in &shown {
+                    let data = message.bytes(&format!("BODY[{}]", part.path));
+                    let (whole, more) = if part.kind == "text/html" { (&mut html, letter::html_of(part, data)) } else { (&mut text, letter::text_of(part, data)) };
+                    if whole.len() + more.len() <= letter::LONGEST_HTML * 2 {
+                        whole.push_str(if whole.is_empty() { "" } else { "\n" });
+                        whole.push_str(&more);
+                    }
+                }
+            })?;
+        }
+        if text.trim().is_empty() && !html.is_empty() {
+            text = letter::html_as_text(&html);
+        }
+        let files = parts.iter().filter(|part| !shown.contains(part)).map(|part| {
+            json!({ "part": part.path, "name": letter::name_of(part), "kind": letter::clean(&part.kind, 80), "size": file_size(part), "id": letter::clean(&part.id, 300) })
+        });
+        head["uid"] = uid.into();
+        head["files"] = files.collect();
+        head["text"] = text.into();
+        head["html"] = html.into();
+        Ok(head)
+    })
+}
+
+/// About how large a file is after its encoding is taken off.
+fn file_size(part: &Part) -> u64 {
+    let size = u64::from(part.size);
+    if part.encoding == "base64" { size * 73 / 100 } else { size }
+}
+
+fn attached(post: &Post, place: &str, uid: u32, path: &str, largest: u32) -> Answer<(Part, Vec<u8>)> {
+    post.with(|line| {
+        post.enter(line, place)?;
+        let mut parts = Vec::new();
+        line.read(&uid.to_string(), "UID BODYSTRUCTURE", &mut |message| parts = message.parts())?;
+        // Only a part that the letter really has, so the path cannot be anything else.
+        let part = parts.into_iter().find(|part| part.path == path).ok_or("This file is not there any more")?;
+        if part.size > largest {
+            return Err(format!("{} is too large for Mail", letter::name_of(&part)));
+        }
+        let mut bytes = None;
+        line.read(&uid.to_string(), &format!("UID BODY.PEEK[{path}]"), &mut |message| {
+            if let Some(Item::Text(data)) = message.field(&format!("BODY[{path}]")) {
+                bytes = Some(letter::decode(&part, data));
+            }
+        })?;
+        Ok((part, bytes.ok_or("This file is not there any more")?))
+    })
+}
+
+/// A new name in the folder of Mail. The bridge takes the file away from there.
+fn new_file() -> String {
+    static LAST: AtomicU32 = AtomicU32::new(0);
+    format!("in-{}", LAST.fetch_add(1, Ordering::Relaxed))
+}
+
+/* ---------- Sending ---------- */
+
+fn write(post: &Post, about: &Value, is_draft: bool) -> Answer<letter::Letter> {
+    let mut files = Vec::new();
+    let mut left = LARGEST_FILES;
+    let too_large = || format!("The files are too large. A letter can hold {} MB", LARGEST_FILES >> 20);
+    for file in about["files"].as_array().into_iter().flatten() {
+        let bytes = if let Some(name) = file["file"].as_str() {
+            // The bridge put it here, under a name that it made itself.
+            let path = folder().join(name);
+            if !name.starts_with("out-") || name.contains('/') || path.metadata().map_or(0, |about| about.len()) > left {
+                return Err(too_large());
+            }
+            std::fs::read(path).map_err(|error| format!("A file cannot be read: {error}"))?
+        } else {
+            let place = file["box"].as_str().unwrap_or_default();
+            attached(post, place, uid_of(file)?, file["part"].as_str().unwrap_or_default(), LARGEST_SAVED)?.1
+        };
+        left = left.checked_sub(bytes.len() as u64).ok_or_else(too_large)?;
+        let name = Some(letter::clean_name(file["name"].as_str().unwrap_or_default())).filter(|name| !name.is_empty());
+        files.push(letter::File { name: name.unwrap_or_else(|| "Attachment".into()), bytes });
+    }
+    letter::write(&post.account.name, &post.account.address, about, files, is_draft)
+}
+
+/// A draft that was sent or saved again is not needed any more.
+fn drop_old_draft(post: &Post, line: &mut Imap, about: &Value) {
+    let old = &about["draft"];
+    if let (Some(place), Ok(uid)) = (old["box"].as_str(), uid_of(old)) {
+        let _ = post.enter(line, place).and_then(|_| line.erase(uid));
+    }
+}
+
+/// Answers with { saved }: false when the letter went out, but Sent has no copy of it.
+fn send(post: &Post, about: &Value) -> Answer<Value> {
+    let written = write(post, about, false)?;
+    smtp::send(&post.account, &written.people, &written.bytes)?;
+    let saved = post.with(|line| {
+        drop_old_draft(post, line, about);
+        let answered = &about["answered"];
+        if let (Some(place), Ok(uid)) = (answered["box"].as_str(), uid_of(answered)) {
+            let _ = post.enter(line, place).and_then(|_| line.mark(uid, "\\Answered", true));
+        }
+        // Gmail puts a copy there by itself.
+        if post.account.imap.host == "imap.gmail.com" {
+            return Ok(());
+        }
+        let place = line.place_for("sent")?;
+        line.add(&place, "\\Seen", &written.bytes)
+    });
+    Ok(json!({ "saved": saved.is_ok() }))
+}
+
+/* ---------- New letters ---------- */
+
+/// The last letter that was seen, together with what its number belongs to.
+type Seen = Option<(u32, u32)>;
+
+/// Tells about new letters for as long as the account exists.
+fn watch(post: &Post, out: &Out) {
+    let tell = |mut event: Value| {
+        if !post.gone.load(Ordering::Relaxed) {
+            event["account"] = post.account.address.clone().into();
+            out(event);
+        }
+    };
+    let mut seen = None;
+    let mut pause = Duration::from_secs(5);
+    while !post.gone.load(Ordering::Relaxed) {
+        let start = Instant::now();
+        if let Err(reason) = stay(post, &mut seen, &tell) {
+            // A server that says no again and again would lock the account.
+            let refused = reason.starts_with(REFUSED);
+            if start.elapsed() > MINUTE {
+                pause = Duration::from_secs(5);
+            } else {
+                tell(json!({ "problem": reason }));
+            }
+            rest(post, if refused { MINUTE * 30 } else { pause });
+            pause = (pause * 2).min(MINUTE * 2);
+        }
+    }
+}
+
+/// Sleeps, but not longer than the account exists.
+fn rest(post: &Post, time: Duration) {
+    let end = Instant::now() + time;
+    while Instant::now() < end && !post.gone.load(Ordering::Relaxed) {
+        std::thread::sleep(Duration::from_secs(5).min(time));
+    }
+}
+
+fn stay(post: &Post, seen: &mut Seen, tell: &impl Fn(Value)) -> Answer<()> {
+    const INBOX: &str = "INBOX";
+    let mut line = Imap::open(&post.account)?;
+    let mut selected = line.select(INBOX)?;
+    let mut changed = true;
+    loop {
+        if changed {
+            let newest = line.newest()?;
+            let news = match *seen {
+                Some((validity, last)) if validity == selected.validity && newest > last => new_since(&mut line, last)?,
+                _ => Vec::new(),
+            };
+            *seen = Some((selected.validity, newest));
+            tell(json!({ "unread": line.unread(INBOX)?, "news": news, "problem": null }));
+        }
+        let (clock, start) = (SystemTime::now(), Instant::now());
+        // The clock goes on while the computer sleeps, and the connection is dead after that.
+        let slept = || clock.elapsed().unwrap_or_default() > start.elapsed() + MINUTE;
+        changed = if line.can("IDLE") {
+            // Some routers forget a silent connection after ten minutes.
+            line.idle(|| start.elapsed() < MINUTE * 9 && !slept() && !post.gone.load(Ordering::Relaxed))?
+        } else {
+            rest(post, MINUTE * 5);
+            true
+        };
+        if slept() || post.gone.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        if changed {
+            // Several letters often come together.
+            std::thread::sleep(Duration::from_secs(1));
+            selected = line.select(INBOX)?;
+        }
+    }
+}
+
+fn new_since(line: &mut Imap, last: u32) -> Answer<Vec<Value>> {
+    // "*" is the last letter, also when it is an old one.
+    let found = rows(line, |line, what, add| line.read(&format!("{}:*", last + 1), what, add))?;
+    Ok(found.into_iter().filter(|row| row["uid"].as_u64() > Some(last.into()) && row["read"] == false).collect())
+}
+
+/* ---------- The process ---------- */
+
+/// Folders this process may read: they say which certificates are good, and how the names of
+/// servers are found. The file for the names is often a link to another folder.
+fn readable() -> Vec<PathBuf> {
+    let names = std::fs::canonicalize("/etc/resolv.conf").ok().and_then(|file| file.parent().map(Path::to_owned));
+    [Some("/etc".into()), Some("/run/systemd/resolve".into()), names.filter(|folder| folder != Path::new("/"))].into_iter().flatten().collect()
+}
+
+/// Takes away what this process does not need, before it hears from anybody.
+fn confine() -> Answer<()> {
+    #[repr(C, packed)]
+    struct Below {
+        allowed: u64,
+        folder: i32,
+    }
+    const READ: u64 = 1 << 2 | 1 << 3;
+    /// Everything that the first version of Landlock knows about files.
+    const ALL: u64 = (1 << 13) - 1;
+    const PATH_BENEATH: i32 = 1;
+    let limit = |what, most| unsafe {
+        let limit = libc::rlimit { rlim_cur: most, rlim_max: most };
+        libc::setrlimit(what, &limit);
+    };
+    limit(libc::RLIMIT_CORE, 0);
+    // A letter that needs more memory than this ends the process, not the desktop.
+    limit(libc::RLIMIT_DATA, 512 << 20);
+    unsafe {
+        // Other programs of the user cannot look into its memory, where the passwords are.
+        libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0);
+        libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
+        let rules = libc::syscall(libc::SYS_landlock_create_ruleset, &ALL, 8usize, 0) as i32;
+        if rules < 0 {
+            return Err("this kernel has no Landlock".into());
+        }
+        for (path, allowed) in readable().into_iter().map(|path| (path, READ)).chain([(folder(), ALL & !1)]) {
+            if let Ok(folder) = std::fs::File::open(path) {
+                let below = Below { allowed, folder: std::os::fd::AsRawFd::as_raw_fd(&folder) };
+                libc::syscall(libc::SYS_landlock_add_rule, rules, PATH_BENEATH, &below, 0);
+            }
+        }
+        let done = libc::syscall(libc::SYS_landlock_restrict_self, rules, 0);
+        libc::close(rules);
+        if done == 0 { Ok(()) } else { Err("Landlock refused the rules".into()) }
+    }
+}
+
+/// Runs until the bridge closes the door, or until there is no account any more.
+pub fn main() {
+    let _ = accounts::prepare_folder();
+    let accounts = accounts::load();
+    if let Err(reason) = confine() {
+        eprintln!("Mail runs without its limits for files: {reason}");
+    }
+    let door = Mutex::new(std::io::stdout());
+    let out: Out = Arc::new(move |message: Value| {
+        let mut door = door.lock().unwrap();
+        let _ = door.write_all(format!("{message}\n").as_bytes()).and_then(|()| door.flush());
+    });
+    let tell = Arc::clone(&out);
+    let service = Service::start(accounts, Arc::new(move |event| tell(json!({ "event": event }))));
+    let busy = Arc::new(AtomicUsize::new(0));
+    for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+        let Ok(mut request) = serde_json::from_str::<Value>(&line) else { continue };
+        busy.fetch_add(1, Ordering::SeqCst);
+        let (service, out, busy) = (Arc::clone(&service), Arc::clone(&out), Arc::clone(&busy));
+        std::thread::spawn(move || {
+            let result = service.answer(request["ask"].as_str().unwrap_or_default(), &request["about"]);
+            out(match result {
+                Ok(value) => json!({ "id": request["id"].take(), "answer": value }),
+                Err(reason) => json!({ "id": request["id"].take(), "error": reason }),
+            });
+            if busy.fetch_sub(1, Ordering::SeqCst) == 1 && service.is_empty() {
+                std::process::exit(0);
+            }
+        });
+    }
+}

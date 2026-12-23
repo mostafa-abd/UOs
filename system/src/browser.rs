@@ -13,6 +13,9 @@ use std::sync::Mutex;
 
 /// Black, so the screen does not flash between the start-up screen and the desktop.
 const FIRST_PAGE: &str = "data:text/html,<title>Universal OS</title><body style=background:black>";
+/// Where the links of a letter lead (see mail-page.js). Its frame may not open anything, so this
+/// is how the shell hears of a click.
+const LINK: &str = "about:srcdoc#uos-";
 const HOST: &str = include_str!("host.js");
 
 pub struct Browser {
@@ -65,9 +68,13 @@ impl Browser {
     }
 
     fn send(&self, method: &str, params: Value) -> u64 {
+        let session = self.session.lock().unwrap().clone();
+        self.send_to(&session, method, params)
+    }
+
+    fn send_to(&self, session: &str, method: &str, params: Value) -> u64 {
         let id = self.last.fetch_add(1, Ordering::Relaxed) + 1;
         let mut message = json!({ "id": id, "method": method, "params": params });
-        let session = self.session.lock().unwrap().clone();
         if !session.is_empty() {
             message["sessionId"] = session.into();
         }
@@ -116,8 +123,20 @@ impl Browser {
             bytes.pop();
             let Ok(message) = serde_json::from_slice::<Value>(&bytes) else { continue };
             let params = &message["params"];
+            // Frames have sessions of their own. They can report a click and nothing else.
+            let ours = message["sessionId"].as_str().is_none_or(|session| session == *self.session.lock().unwrap());
             match message["method"].as_str() {
+                Some("Page.navigatedWithinDocument") if !ours => {
+                    let link = params["url"].as_str().and_then(|url| url.strip_prefix(LINK)?.parse::<u32>().ok());
+                    if let Some(link) = link {
+                        self.event("link", &link.into());
+                    }
+                }
+                Some("Page.frameNavigated" | "Runtime.bindingCalled") if !ours => {}
                 Some("Target.targetCreated" | "Target.targetInfoChanged") => self.found(&params["targetInfo"]),
+                Some("Target.attachedToTarget") if params["targetInfo"]["type"] == "iframe" => {
+                    self.send_to(params["sessionId"].as_str().unwrap_or_default(), "Page.enable", json!({}));
+                }
                 Some("Target.attachedToTarget") => self.attached(params),
                 Some("Runtime.bindingCalled") => {
                     let payload = params["payload"].as_str().unwrap_or_default();
@@ -165,6 +184,7 @@ impl Browser {
         }
         let address = self.page.split('?').next().unwrap_or_default();
         self.send("Page.enable", json!({}));
+        self.send("Target.setAutoAttach", json!({ "autoAttach": true, "waitForDebuggerOnStart": false, "flatten": true }));
         // Without this, the page gets the binding too late and its calls are not reported.
         self.send("Runtime.enable", json!({}));
         self.send("Runtime.addBinding", json!({ "name": "uosSend" }));

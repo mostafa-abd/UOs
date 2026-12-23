@@ -2,6 +2,7 @@
 //!
 //! universal-os-bridge <page> <browser> [options of the browser]
 //! universal-os-bridge --key <name>: tells the running one about a key
+//! universal-os-bridge --mail: the process for Mail, which the running one starts
 //!
 //! It starts the browser that shows the page and answers what the page asks: files, apps,
 //! networks, sound, power. It runs as the user and has no more rights than the user.
@@ -15,6 +16,7 @@ mod browser;
 mod device;
 mod exe;
 mod files;
+mod mail;
 mod owner;
 mod run;
 mod session;
@@ -128,6 +130,11 @@ impl System {
             "web.fetch" => web::fetch(text(0), args.get(1).unwrap_or(&Value::Null)),
             "web.open" => apps::open_page(text(0), flag(1)),
 
+            "mail.accounts" | "mail.find" | "mail.add" | "mail.remove" | "mail.boxes" | "mail.list" | "mail.read" | "mail.picture"
+            | "mail.save" | "mail.mark" | "mail.move" | "mail.erase" | "mail.draft" | "mail.send" => {
+                mail::call(name, args.first().unwrap_or(&Value::Null))
+            }
+
             "apps.list" => apps::list(),
             "apps.launch" => apps::launch(text(0)),
             "apps.install" => apps::install(text(0), progress),
@@ -213,6 +220,9 @@ fn main() {
         let sent = session::send_key(&std::env::args().nth(2).unwrap_or_default());
         exit(sent.is_err().into());
     }
+    if std::env::args().nth(1).as_deref() == Some("--mail") {
+        return mail::service::main();
+    }
     let (Some(page), Some(program)) = (args.next().and_then(|page| page.into_string().ok()), args.next()) else {
         eprintln!("Use: universal-os-bridge <page> <browser> [options]");
         exit(2);
@@ -245,6 +255,8 @@ fn main() {
     watch(&system);
     let news = Arc::clone(&system);
     std::thread::spawn(move || wine::listen(|value| news.browser.event("wine", &value)));
+    let letters = Arc::clone(&system);
+    std::thread::spawn(move || mail::listen(|value| letters.browser.event("mail", &value)));
     let news = Arc::clone(&system);
     std::thread::spawn(move || {
         let windows = Arc::clone(&news);

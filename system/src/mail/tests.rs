@@ -1,0 +1,494 @@
+//! Mail against a small mail server of its own, over real encrypted connections.
+
+use super::accounts::{self, folder};
+use super::service::Service;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer};
+use rustls::{ServerConfig, ServerConnection, StreamOwned};
+use serde_json::{json, Value};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::mpsc::{channel, Receiver};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::{Duration, Instant};
+
+/* ---------- The server ---------- */
+
+struct Papers {
+    authority: CertificateDer<'static>,
+    settings: Arc<ServerConfig>,
+}
+
+fn papers() -> &'static Papers {
+    static PAPERS: OnceLock<Papers> = OnceLock::new();
+    PAPERS.get_or_init(|| {
+        let made = rcgen::generate_simple_self_signed(vec!["localhost".to_owned()]).unwrap();
+        let key = PrivateKeyDer::try_from(made.signing_key.serialize_der()).unwrap();
+        let authority = made.cert.der().clone();
+        let settings = ServerConfig::builder_with_provider(super::net::provider())
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![authority.clone()], key)
+            .unwrap();
+        Papers { authority, settings: Arc::new(settings) }
+    })
+}
+
+/// The only authority that the tests trust besides those of the computer.
+pub fn authority() -> CertificateDer<'static> {
+    papers().authority.clone()
+}
+
+trait Talk: Read + Write + Send {}
+impl<T: Read + Write + Send> Talk for T {}
+
+#[derive(Clone)]
+struct Kept {
+    uid: u32,
+    marks: Vec<String>,
+    structure: String,
+    /// The parts by their names in IMAP, such as "HEADER" and "1.2".
+    parts: Vec<(&'static str, Vec<u8>)>,
+}
+
+#[derive(Default)]
+struct State {
+    boxes: Vec<(String, Vec<Kept>)>,
+    letters: Vec<(Vec<String>, String)>,
+    /// All that arrived before the encryption.
+    in_the_open: String,
+    abilities: &'static str,
+}
+
+impl State {
+    fn place(&mut self, name: &str) -> &mut Vec<Kept> {
+        let name = name.trim_matches('"');
+        if !self.boxes.iter().any(|(own, _)| own == name) {
+            self.boxes.push((name.to_owned(), Vec::new()));
+        }
+        &mut self.boxes.iter_mut().find(|(own, _)| own == name).unwrap().1
+    }
+}
+
+type Shared = Arc<Mutex<State>>;
+
+fn listen(serve: impl Fn(TcpStream) + Send + Sync + 'static) -> u16 {
+    let door = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = door.local_addr().unwrap().port();
+    let serve = Arc::new(serve);
+    std::thread::spawn(move || {
+        for stream in door.incoming().flatten() {
+            let serve = Arc::clone(&serve);
+            std::thread::spawn(move || serve(stream));
+        }
+    });
+    port
+}
+
+fn encrypt(stream: TcpStream) -> impl Talk {
+    StreamOwned::new(ServerConnection::new(Arc::clone(&papers().settings)).unwrap(), stream)
+}
+
+fn say(stream: &mut BufReader<Box<dyn Talk>>, text: &str) -> bool {
+    stream.get_mut().write_all(text.as_bytes()).and_then(|()| stream.get_mut().flush()).is_ok()
+}
+
+fn hear(stream: &mut BufReader<Box<dyn Talk>>) -> Option<String> {
+    let mut line = String::new();
+    (stream.read_line(&mut line).ok()? > 0).then(|| line.trim_end().to_owned())
+}
+
+/// Reads the text that a command announces with {size}.
+fn literal(stream: &mut BufReader<Box<dyn Talk>>, line: &str) -> Vec<u8> {
+    let size = line.rsplit_once('{').unwrap().1.trim_end_matches('}').parse().unwrap();
+    say(stream, "+ go on\r\n");
+    let mut bytes = vec![0; size];
+    stream.read_exact(&mut bytes).unwrap();
+    hear(stream);
+    bytes
+}
+
+/// sam's password is "p\u{e4}ss\"word".
+const PASSWORD: &str = "p\u{e4}ss\"word";
+
+fn imap(state: Shared, stream: TcpStream) {
+    let mut stream = BufReader::new(Box::new(encrypt(stream)) as Box<dyn Talk>);
+    say(&mut stream, "* OK hello\r\n");
+    let mut open = String::new();
+    while let Some(line) = hear(&mut stream) {
+        let (tag, command) = line.split_once(' ').unwrap_or((&line, ""));
+        let words: Vec<&str> = command.split(' ').collect();
+        let mut answer = String::new();
+        let mut result = "OK done".to_owned();
+        match words[0] {
+            "CAPABILITY" => answer = format!("* CAPABILITY IMAP4rev1 AUTH=PLAIN {}\r\n", state.lock().unwrap().abilities),
+            "AUTHENTICATE" => {
+                say(&mut stream, "+ \r\n");
+                let secret = hear(&mut stream).unwrap();
+                if secret != super::imap::plain_login("sam", PASSWORD) {
+                    result = "NO [AUTHENTICATIONFAILED] Wrong".into();
+                }
+            }
+            "LIST" => {
+                for (name, _) in &state.lock().unwrap().boxes {
+                    let mark = if name == "Bin" { "\\Trash" } else { "\\HasNoChildren" };
+                    answer += &format!("* LIST ({mark}) \"/\" \"{name}\"\r\n");
+                }
+            }
+            "CREATE" => drop(state.lock().unwrap().place(words[1])),
+            "SELECT" => {
+                open = words[1].trim_matches('"').to_owned();
+                answer = format!("* {} EXISTS\r\n* OK [UIDVALIDITY 7] fine\r\n", state.lock().unwrap().place(&open).len());
+            }
+            "STATUS" => {
+                let count = state.lock().unwrap().place(words[1]).iter().filter(|kept| !kept.marks.contains(&"\\Seen".into())).count();
+                answer = format!("* STATUS {} (UNSEEN {count})\r\n", words[1]);
+            }
+            "APPEND" => {
+                let bytes = literal(&mut stream, command);
+                let mut state = state.lock().unwrap();
+                let place = state.place(words[1]);
+                let uid = place.last().map_or(1, |kept| kept.uid + 1);
+                place.push(simple(uid, &String::from_utf8(bytes).unwrap()));
+            }
+            "IDLE" => {
+                say(&mut stream, "+ idling\r\n");
+                let before = state.lock().unwrap().place(&open).len();
+                let end = Instant::now() + Duration::from_secs(5);
+                while state.lock().unwrap().place(&open).len() == before && Instant::now() < end {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                say(&mut stream, &format!("* {} EXISTS\r\n", before + 1));
+                hear(&mut stream);
+            }
+            "SEARCH" | "UID" if command.contains("SEARCH") => {
+                let text = command.contains('{').then(|| String::from_utf8(literal(&mut stream, command)).unwrap());
+                let mut state = state.lock().unwrap();
+                let from = command.split(" UID ").nth(1).and_then(|range| range.split(':').next()?.parse::<u32>().ok()).unwrap_or(0);
+                answer = "* SEARCH".into();
+                for (at, kept) in state.place(&open).iter().enumerate() {
+                    let id = command.split_once("Message-ID \"").map(|(_, id)| id.trim_end_matches('"').to_owned());
+                    let found = text.as_ref().or(id.as_ref()).is_none_or(|text| kept.parts.iter().any(|(_, part)| String::from_utf8_lossy(part).contains(text)));
+                    if found && kept.uid >= from && (!command.contains("FLAGGED") || kept.marks.contains(&"\\Flagged".into())) {
+                        answer += &format!(" {}", if words[0] == "UID" { kept.uid } else { at as u32 + 1 });
+                    }
+                }
+                answer += "\r\n";
+            }
+            "FETCH" => answer = fetch(&mut state.lock().unwrap(), &open, words[1], command, false),
+            "UID" => {
+                let mut state = state.lock().unwrap();
+                let uid = words[2].parse().unwrap_or(0);
+                match words[1] {
+                    "FETCH" => answer = fetch(&mut state, &open, words[2], command, true),
+                    "STORE" => {
+                        let mark = words[4].trim_matches(['(', ')']).to_owned();
+                        for kept in state.place(&open).iter_mut().filter(|kept| kept.uid == uid) {
+                            kept.marks.retain(|own| *own != mark);
+                            if words[3].starts_with('+') {
+                                kept.marks.push(mark.clone());
+                            }
+                        }
+                    }
+                    "COPY" | "MOVE" => {
+                        let mut copy = state.place(&open).iter().find(|kept| kept.uid == uid).unwrap().clone();
+                        copy.uid = state.place(words[3]).last().map_or(1, |kept| kept.uid + 1);
+                        state.place(words[3]).push(copy);
+                        if words[1] == "MOVE" {
+                            state.place(&open).retain(|kept| kept.uid != uid);
+                        }
+                    }
+                    "EXPUNGE" => state.place(&open).retain(|kept| kept.uid != uid || !kept.marks.contains(&"\\Deleted".into())),
+                    _ => result = "BAD what".into(),
+                }
+            }
+            "NOOP" | "SUBSCRIBE" => {}
+            _ => result = "BAD what".into(),
+        }
+        if !say(&mut stream, &format!("{answer}{tag} {result}\r\n")) {
+            return;
+        }
+    }
+}
+
+fn fetch(state: &mut State, open: &str, range: &str, command: &str, by_uid: bool) -> String {
+    let place = state.place(open).clone();
+    let last = if by_uid { place.last().map_or(0, |kept| kept.uid) } else { place.len() as u32 };
+    let number = |text: &str| if text == "*" { last } else { text.parse().unwrap() };
+    let inside = |value: u32| {
+        range.split(',').any(|range| {
+            let (start, end) = range.split_once(':').unwrap_or((range, range));
+            let (start, end) = (number(start), number(end));
+            (start.min(end)..=start.max(end)).contains(&value)
+        })
+    };
+    let mut answer = String::new();
+    for (at, kept) in place.iter().enumerate().filter(|(at, kept)| inside(if by_uid { kept.uid } else { *at as u32 + 1 })) {
+        answer += &format!("* {} FETCH (UID {} FLAGS ({})", at + 1, kept.uid, kept.marks.join(" "));
+        if command.contains("BODYSTRUCTURE") {
+            answer += &format!(" BODYSTRUCTURE {}", kept.structure);
+        }
+        for asked in command.split("BODY.PEEK[").skip(1) {
+            let asked = asked.split(']').next().unwrap();
+            let name = if asked.starts_with("HEADER") { "HEADER" } else { asked };
+            let part = kept.parts.iter().find(|(own, _)| *own == name).map(|(_, part)| part.as_slice()).unwrap_or_default();
+            answer += &format!(" BODY[{asked}]<0> {{{}}}\r\n{}", part.len(), std::str::from_utf8(part).unwrap());
+        }
+        answer += ")\r\n";
+    }
+    answer
+}
+
+fn smtp(state: Shared, stream: TcpStream) {
+    let mut plain = BufReader::new(Box::new(stream.try_clone().unwrap()) as Box<dyn Talk>);
+    say(&mut plain, "220 hello\r\n");
+    hear(&mut plain);
+    say(&mut plain, "250-me\r\n250 STARTTLS\r\n");
+    let asked = hear(&mut plain).unwrap_or_default();
+    state.lock().unwrap().in_the_open += &asked;
+    say(&mut plain, "220 go\r\n");
+    let mut stream = BufReader::new(Box::new(encrypt(stream)) as Box<dyn Talk>);
+    let mut people = Vec::new();
+    while let Some(line) = hear(&mut stream) {
+        let answer = match line.split([' ', ':']).next().unwrap() {
+            "EHLO" => "250-me\r\n250 AUTH LOGIN PLAIN".to_owned(),
+            "AUTH" if line.ends_with(&super::imap::plain_login("sam@example.com", PASSWORD)) => "235 fine".into(),
+            "AUTH" => "535 wrong".into(),
+            "RCPT" if line.contains("nobody") => "550 no such person".into(),
+            "RCPT" => {
+                people.push(line);
+                "250 fine".into()
+            }
+            "DATA" => {
+                say(&mut stream, "354 go on\r\n");
+                let mut letter = String::new();
+                while let Some(line) = hear(&mut stream).filter(|line| line != ".") {
+                    letter += &format!("{line}\r\n");
+                }
+                state.lock().unwrap().letters.push((std::mem::take(&mut people), letter));
+                "250 fine".into()
+            }
+            _ => "250 fine".into(),
+        };
+        say(&mut stream, &format!("{answer}\r\n"));
+    }
+}
+
+/* ---------- Letters ---------- */
+
+fn simple(uid: u32, letter: &str) -> Kept {
+    let (header, text) = letter.split_once("\r\n\r\n").unwrap();
+    Kept {
+        uid,
+        marks: Vec::new(),
+        structure: format!("(\"TEXT\" \"PLAIN\" (\"CHARSET\" \"utf-8\") NIL NIL \"8BIT\" {} 1 NIL NIL NIL)", text.len()),
+        parts: vec![("HEADER", format!("{header}\r\n\r\n").into_bytes()), ("TEXT", text.into()), ("1", text.into())],
+    }
+}
+
+fn rich(uid: u32) -> Kept {
+    let header = "From: =?utf-8?B?2LPYp9mF?= <sam@example.org>\r\nTo: \"A, B\" <a@example.com>, c@example.com\r\nSubject: Two\r\n =?utf-8?Q?_lines?=\r\nDate: Wed, 23 Dec 2026 10:00:00 +0200\r\nMessage-ID: <1@example.org>\r\nReferences: <a@x> <b@x>\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n";
+    let html = "<p>Hello <b>you</b></p><script>bad()</script>";
+    Kept {
+        uid,
+        marks: Vec::new(),
+        structure: concat!(
+            r#"(("TEXT" "HTML" ("CHARSET" "utf-8") NIL NIL "BASE64" 64 1 NIL NIL NIL)"#,
+            r#"("APPLICATION" "PDF" ("NAME" "x") NIL NIL "BASE64" 8 NIL ("ATTACHMENT" ("FILENAME*" "utf-8''..%2F..%2F%D9%85%E2%80%AEfdp.exe")) NIL) "MIXED" ("BOUNDARY" "b") NIL NIL)"#
+        ).to_owned(),
+        parts: vec![
+            ("HEADER", header.into()),
+            ("TEXT", format!("--b\r\nContent-Type: text/html; charset=utf-8\r\n\r\n{html}\r\n").into_bytes()),
+            ("1", super::imap::base64(html.as_bytes()).into_bytes()),
+            ("2", b"aGVsbG8=".to_vec()),
+        ],
+    }
+}
+
+/* ---------- The tests ---------- */
+
+struct Lab {
+    state: Shared,
+    service: Arc<Service>,
+    news: Receiver<Value>,
+    imap: u16,
+    smtp: u16,
+    _alone: MutexGuard<'static, ()>,
+}
+
+/// The tests share the folder of Mail, so they go one after the other.
+fn lab(abilities: &'static str) -> Lab {
+    static ALONE: Mutex<()> = Mutex::new(());
+    let alone = ALONE.lock().unwrap_or_else(|broken| broken.into_inner());
+    let _ = std::fs::remove_dir_all(folder());
+    accounts::prepare_folder().unwrap();
+    let state = Shared::new(Mutex::new(State { abilities, ..State::default() }));
+    for uid in 1..=100 {
+        let letter = format!("From: Noor <noor@example.org>\r\nSubject: Letter {uid}\r\n\r\nText of letter {uid}");
+        state.lock().unwrap().place("INBOX").push(simple(uid * 2, &letter));
+    }
+    state.lock().unwrap().place("INBOX").push(rich(300));
+    state.lock().unwrap().place("Bin");
+    let (one, two) = (Arc::clone(&state), Arc::clone(&state));
+    let (sender, news) = channel();
+    let sender = Mutex::new(sender);
+    Lab {
+        imap: listen(move |stream| imap(Arc::clone(&one), stream)),
+        smtp: listen(move |stream| smtp(Arc::clone(&two), stream)),
+        service: Service::start(Vec::new(), Arc::new(move |event| drop(sender.lock().unwrap().send(event)))),
+        state,
+        news,
+        _alone: alone,
+    }
+}
+
+impl Lab {
+    fn account(&self, password: &str) -> Value {
+        json!({ "name": "Sam", "address": "sam@example.com", "password": password,
+            "imap": { "host": "localhost", "port": self.imap, "starttls": false, "user": "sam" },
+            "smtp": { "host": "localhost", "port": self.smtp, "starttls": true, "user": "sam@example.com" } })
+    }
+
+    fn ask(&self, name: &str, about: Value) -> Result<Value, String> {
+        let mut about = about;
+        about["account"] = "sam@example.com".into();
+        self.service.answer(name, &about)
+    }
+}
+
+#[test]
+fn an_account_is_kept_only_when_its_password_works() {
+    let lab = lab("");
+    let error = lab.service.answer("mail.add", &lab.account("guess")).unwrap_err();
+    assert!(error.starts_with(super::imap::REFUSED) && !error.contains("guess"), "{error}");
+    assert!(accounts::load().is_empty() && lab.service.is_empty());
+
+    lab.service.answer("mail.add", &lab.account(PASSWORD)).unwrap();
+    assert_eq!(accounts::load().len(), 1);
+    let file = folder().join("accounts.json");
+    let mode = std::os::unix::fs::PermissionsExt::mode(&file.metadata().unwrap().permissions());
+    assert_eq!(mode & 0o777, 0o600);
+    assert_eq!(lab.state.lock().unwrap().in_the_open, "STARTTLS");
+
+    lab.ask("mail.remove", json!({})).unwrap();
+    assert!(!file.exists() && lab.service.is_empty());
+}
+
+#[test]
+fn letters_are_listed_read_and_moved() {
+    let lab = lab("UIDPLUS IDLE");
+    lab.service.answer("mail.add", &lab.account(PASSWORD)).unwrap();
+    let boxes = lab.ask("mail.boxes", json!({})).unwrap();
+    assert_eq!(boxes[0], json!({ "name": "INBOX", "title": "INBOX", "role": "inbox", "unread": 101 }));
+    assert_eq!(boxes[1]["role"], "trash");
+
+    let list = lab.ask("mail.list", json!({ "box": "INBOX" })).unwrap();
+    let uids = |list: &Value| list["items"].as_array().unwrap().iter().map(|row| row["uid"].as_u64().unwrap()).collect::<Vec<_>>();
+    assert_eq!((uids(&list).len(), uids(&list)[..3].to_vec(), &list["more"]), (40, vec![300, 200, 198], &json!(true)));
+    assert_eq!(list["items"][0]["from"], json!({ "name": "سام", "address": "sam@example.org" }));
+    assert_eq!((&list["items"][0]["subject"], &list["items"][0]["preview"], &list["items"][0]["files"]), (&json!("Two lines"), &json!("Hello you"), &json!(true)));
+    assert_eq!((&list["items"][1]["preview"], &list["items"][1]["read"]), (&json!("Text of letter 100"), &json!(false)));
+    let next = lab.ask("mail.list", json!({ "box": "INBOX", "before": uids(&list)[39] })).unwrap();
+    assert_eq!((uids(&next)[0], uids(&next).len()), (uids(&list)[39] - 2, 40));
+    let last = lab.ask("mail.list", json!({ "box": "INBOX", "before": uids(&next)[39] })).unwrap();
+    assert_eq!((uids(&last).len(), *uids(&last).last().unwrap(), &last["more"]), (21, 2, &json!(false)));
+    let found = lab.ask("mail.list", json!({ "box": "INBOX", "find": "letter 77" })).unwrap();
+    assert_eq!((uids(&found), &found["more"]), (vec![154], &json!(false)));
+
+    let letter = lab.ask("mail.read", json!({ "box": "INBOX", "uid": 300 })).unwrap();
+    assert_eq!((&letter["text"], &letter["html"]), (&json!("Hello you"), &json!("<p>Hello <b>you</b></p><script>bad()</script>")));
+    assert_eq!(letter["to"][0], json!({ "name": "A, B", "address": "a@example.com" }));
+    assert_eq!((&letter["id"], &letter["references"], &letter["time"]), (&json!("1@example.org"), &json!(["a@x", "b@x"]), &json!(1_798_012_800_000_u64)));
+    // No way out of the folder, and no turned text that hides the real end.
+    assert_eq!(letter["files"], json!([{ "part": "2", "name": "_.._مfdp.exe", "kind": "application/pdf", "size": 5, "id": "" }]));
+
+    let saved = lab.ask("mail.save", json!({ "box": "INBOX", "uid": 300, "part": "2" })).unwrap();
+    assert_eq!(std::fs::read(folder().join(saved["file"].as_str().unwrap())).unwrap(), b"hello");
+    assert!(lab.ask("mail.save", json!({ "box": "INBOX", "uid": 300, "part": "2] BODY[1" })).is_err());
+    assert!(lab.ask("mail.picture", json!({ "box": "INBOX", "uid": 300, "part": "2" })).is_err());
+    assert!(lab.ask("mail.read", json!({ "box": "INBOX\r\nu1 DELETE INBOX", "uid": 1 })).is_err());
+
+    lab.ask("mail.mark", json!({ "box": "INBOX", "uid": 300, "mark": "flagged", "on": true })).unwrap();
+    assert_eq!(uids(&lab.ask("mail.list", json!({ "box": "INBOX", "flagged": true })).unwrap()), [300]);
+    // Without MOVE the letter is copied and then erased.
+    lab.ask("mail.move", json!({ "box": "INBOX", "uid": 300, "to": "trash" })).unwrap();
+    lab.ask("mail.move", json!({ "box": "INBOX", "uid": 200, "to": "archive" })).unwrap();
+    let mut state = lab.state.lock().unwrap();
+    assert_eq!((state.place("INBOX").len(), state.place("Bin").len(), state.place("Archive").len()), (99, 1, 1));
+}
+
+#[test]
+fn a_letter_is_sent_and_kept() {
+    let lab = lab("MOVE UIDPLUS");
+    lab.service.answer("mail.add", &lab.account(PASSWORD)).unwrap();
+    std::fs::write(folder().join("out-1"), "a file").unwrap();
+    let mut draft = json!({ "to": "Noor <noor@example.org>, a@example.org", "bcc": "hidden@example.org", "subject": "Über\u{202e} x", "text": "One\n.\nسلام",
+        "answers": "1@example.org", "references": ["a@x", "1@example.org"], "files": [{ "file": "out-1", "name": "plan.txt" }, { "box": "INBOX", "uid": 300, "part": "2", "name": "b.pdf" }] });
+    let first = lab.ask("mail.draft", draft.clone()).unwrap();
+    draft["draft"] = first.clone();
+    let second = lab.ask("mail.draft", draft.clone()).unwrap();
+    assert_eq!((&first, &second), (&json!({ "box": "Drafts", "uid": 1 }), &json!({ "box": "Drafts", "uid": 2 })));
+    assert_eq!(lab.state.lock().unwrap().place("Drafts").len(), 1);
+    let kept = lab.state.lock().unwrap().place("Drafts")[0].clone();
+    assert!(String::from_utf8_lossy(&kept.parts[0].1).contains("Bcc: <hidden@example.org>"));
+
+    draft["draft"] = json!({ "box": "Drafts", "uid": kept.uid });
+    draft["answered"] = json!({ "box": "INBOX", "uid": 300 });
+    assert_eq!(lab.ask("mail.send", draft.clone()).unwrap(), json!({ "saved": true }));
+    {
+        let mut state = lab.state.lock().unwrap();
+        let (people, letter) = state.letters.pop().unwrap();
+        assert_eq!(people, ["RCPT TO:<noor@example.org>", "RCPT TO:<a@example.org>", "RCPT TO:<hidden@example.org>"]);
+        assert!(!letter.contains("hidden"));
+        let read = mail_parser::MessageParser::default().parse(&letter).unwrap();
+        assert_eq!(read.body_text(0).unwrap().replace('\r', ""), "One\n.\nسلام");
+        assert_eq!((read.attachment(0).unwrap().contents(), read.attachment(1).unwrap().contents()), (&b"a file"[..], &b"hello"[..]));
+        assert_eq!(read.in_reply_to().as_text(), Some("1@example.org"));
+        assert!(read.message_id().unwrap().ends_with("@example.com"));
+        assert_eq!((state.place("Sent").len(), state.place("Drafts").len()), (1, 0));
+        assert!(state.place("INBOX").last().unwrap().marks.contains(&"\\Answered".into()));
+    }
+
+    draft["to"] = "nobody@example.org".into();
+    assert!(lab.ask("mail.send", draft.clone()).unwrap_err().contains("nobody@example.org"));
+    draft["to"] = "a@example.org\r\nBcc: x@example.org".into();
+    assert!(lab.ask("mail.send", draft.clone()).is_err());
+    draft["to"] = "a@example.org".into();
+    draft["files"] = json!([{ "file": "../../../etc/passwd" }]);
+    assert!(lab.ask("mail.send", draft).is_err());
+    assert!(lab.state.lock().unwrap().letters.is_empty());
+}
+
+#[test]
+fn new_letters_are_told() {
+    let lab = lab("IDLE");
+    lab.service.answer("mail.add", &lab.account(PASSWORD)).unwrap();
+    let next = || lab.news.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(next(), json!({ "account": "sam@example.com", "unread": 101, "news": [], "problem": null }));
+    std::thread::sleep(Duration::from_millis(300));
+    lab.state.lock().unwrap().place("INBOX").push(simple(301, "From: Noor <noor@example.org>\r\nSubject: New\r\n\r\nHi"));
+    let news = next();
+    assert_eq!((&news["unread"], news["news"].as_array().unwrap().len(), &news["news"][0]["subject"]), (&json!(102), 1, &json!("New")));
+}
+
+#[test]
+fn a_wrong_server_gets_nothing() {
+    let lab = lab("");
+    // The certificate is for another name.
+    let mut account = lab.account(PASSWORD);
+    account["imap"]["host"] = "127.0.0.1".into();
+    let error = lab.service.answer("mail.add", &account).unwrap_err();
+    assert!(error.contains("could not prove"), "{error}");
+
+    // Somebody adds an answer before the encryption begins.
+    let port = listen(|mut stream| {
+        let _ = stream.write_all(b"* OK hello\r\n");
+        let mut bytes = [0; 100];
+        let _ = stream.read(&mut bytes);
+        let _ = stream.write_all(b"u1 OK go\r\n* CAPABILITY IMAP4rev1 AUTH=PLAIN\r\n");
+        std::thread::sleep(Duration::from_secs(1));
+    });
+    account["imap"] = json!({ "host": "localhost", "port": port, "starttls": true, "user": "sam" });
+    let error = lab.service.answer("mail.add", &account).unwrap_err();
+    assert!(error.contains("before the encryption"), "{error}");
+}

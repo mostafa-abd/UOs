@@ -52,6 +52,10 @@ fn inside(path: &str) -> Answer<PathBuf> {
 fn existing(path: &str) -> Answer<PathBuf> {
     let full = inside(path)?.canonicalize().map_err(why)?;
     let home = home().canonicalize().map_err(why)?;
+    // The passwords of Mail are there, and the page never needs them.
+    if full.starts_with(home.join(".config/universal-os/mail")) {
+        return Err("This place cannot be opened".into());
+    }
     if full.starts_with(home) { Ok(full) } else { Err("This place is outside your files".into()) }
 }
 
@@ -231,6 +235,23 @@ pub fn copy(path: &str, folder: &str) -> Answer<Value> {
     let name = full.file_name().and_then(|name| name.to_str()).ok_or("This name cannot be used")?;
     let new = free(&existing(folder)?, name);
     copy_to(&full, &new)?;
+    Ok(name_of(&new))
+}
+
+/// Copies a file of the user for Mail. The size is checked again when it is read.
+pub fn copy_out(path: &str, to: &Path) -> Answer<()> {
+    let full = existing(path)?;
+    let about = full.metadata().map_err(why)?;
+    if !about.is_file() || about.len() > 25 << 20 {
+        return Err("Only files of up to 25 MB can go with a letter".into());
+    }
+    fs::copy(full, to).map(drop).map_err(why)
+}
+
+/// Moves a file that Mail made to the files of the user and returns its name there.
+pub fn take_in(from: &Path, folder: &str, name: &str) -> Answer<Value> {
+    let new = free(&existing(folder)?, good_name(name)?);
+    move_to(from, &new)?;
     Ok(name_of(&new))
 }
 

@@ -46,7 +46,13 @@ export function renderApp(id) {
   return hasTabs(id) ? withTabs(id, apps[id].render) : apps[id].render();
 }
 
-const forms = { address: browser, event: calendar, message: messages, reminder: reminders, terminal };
+const forms = {
+  address: browser,
+  event: calendar,
+  message: messages,
+  reminder: reminders,
+  terminal,
+};
 
 export function initApps() {
   setAppMenus((id) => apps[id]?.menus?.() ?? {});

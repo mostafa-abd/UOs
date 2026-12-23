@@ -10,7 +10,8 @@ RuntimeDirectoryMode=0700
 # The mounts of the new system are seen by nobody else, and end with this service.
 PrivateMounts=yes
 # It reads the password of the user. No network, and no picture of its memory on a disk.
+# AF_ALG is how cryptsetup asks the kernel to encrypt.
 IPAddressDeny=any
-RestrictAddressFamilies=AF_UNIX AF_NETLINK
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_ALG
 LimitCORE=0
 UMask=0022

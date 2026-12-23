@@ -194,3 +194,24 @@ test('the Trash keeps files with one name from two disks apart', async () => {
   does['files.trashed'] = listed;
   does['files.putBack'] = back;
 });
+
+test('many items are changed with one look at each folder', async () => {
+  for (const name of ['one.txt', 'two.txt', 'three.txt']) disk.set(`Documents/${name}`, 'text');
+  await files.refreshFolders('documents', 'desktop');
+  const list = does['files.list'];
+  let looks = 0;
+  does['files.list'] = (path) => (looks++, list(path));
+  const refs = folders.documents.items.map((item) => refOf('documents', item));
+  const names = folders.documents.items.map(({ name }) => name);
+  assert.ok(refs.length > 2);
+  const batch = files.newBatch();
+  for (const ref of refs) assert.equal(await files.copyItem(ref, 'desktop', batch), null);
+  assert.equal(looks, 0);
+  const made = await files.finishBatch(batch);
+  assert.equal(looks, 1);
+  assert.deepEqual(
+    made.map((ref) => findItem(ref).name),
+    names,
+  );
+  does['files.list'] = list;
+});

@@ -87,13 +87,14 @@ export function closeQuickLook() {
     );
 }
 
-/** Shows the file before or after this one. */
-export function stepQuickLook(step) {
+/** Shows the file before or after this one, of those that are chosen or of the whole folder. */
+export function stepQuickLook(step, chosen) {
   const place = placeOf(current);
-  const { items } = folders[place];
-  const next = items[items.findIndex((item) => refOf(place, item) === current) + step];
+  const all = folders[place].items.map((item) => refOf(place, item));
+  const refs = chosen.length > 1 ? all.filter((ref) => chosen.includes(ref)) : all;
+  const next = refs[refs.indexOf(current) + step];
   if (!next) return;
-  current = refOf(place, next);
+  current = next;
   render();
   onMove(current);
 }

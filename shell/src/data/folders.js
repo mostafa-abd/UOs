@@ -141,6 +141,15 @@ export function wayTo(place) {
   return parent ? `${wayTo(parent)} › ${folders[place].name}` : folders[place].name;
 }
 
+/**
+ * Changes of many items take a batch as their last argument. The folders are then read once, in
+ * `finishBatch`, which returns the references of all new items.
+ */
+export const newBatch = () => ({ places: new Set(), names: [], made: [] });
+export const finishBatch = async (batch) => (real ? real.finish(batch) : batch.made);
+/** Samples change at once, so a batch only collects what is new. */
+const collect = (batch, ref) => (batch?.made.push(ref), ref);
+
 const NEW_FOLDER = 'untitled folder';
 
 function freeName(place, name) {
@@ -185,13 +194,13 @@ function clone(item, name) {
   return copy;
 }
 
-export function duplicateItem(ref) {
+export function duplicateItem(ref, batch) {
   const item = findItem(ref);
   if (!item || isProtected(item)) return null;
   const place = placeOf(ref);
-  if (real) return real.duplicate(place, item);
+  if (real) return real.duplicate(place, item, batch);
   const [, base, end] = item.name.match(/^(.*?)(\.[^.]+)?$/);
-  return add(place, clone(item, freeName(place, `${base} copy${end ?? ''}`)));
+  return collect(batch, add(place, clone(item, freeName(place, `${base} copy${end ?? ''}`))));
 }
 
 /** A folder cannot go into itself or into a folder inside it. */
@@ -205,19 +214,20 @@ const refuse = () => {
   throw new Error('A folder cannot be put into itself');
 };
 
-export function copyItem(ref, to) {
+export function copyItem(ref, to, batch) {
   const item = findItem(ref);
   if (!item || item.kind === 'app') return null;
   if (!fitsInto(item, to)) return refuse();
-  return real ? real.copyTo(item, to) : add(to, clone(item, freeName(to, item.name)));
+  if (real) return real.copyTo(item, to, batch);
+  return collect(batch, add(to, clone(item, freeName(to, item.name))));
 }
 
-export function moveItem(ref, to) {
+export function moveItem(ref, to, batch) {
   const item = findItem(ref);
   if (!item || isProtected(item)) return null;
   if (!fitsInto(item, to)) return refuse();
   if (placeOf(ref) === to) return ref;
-  return real ? real.moveTo(placeOf(ref), item, to) : move(ref, to);
+  return real ? real.moveTo(placeOf(ref), item, to, batch) : collect(batch, move(ref, to));
 }
 
 function move(ref, to, extra) {
@@ -227,32 +237,32 @@ function move(ref, to, extra) {
   return add(to, { ...item, ...extra, name: freeName(to, item.name) });
 }
 
-export function trashItem(ref) {
+export function trashItem(ref, batch) {
   const item = findItem(ref);
   if (!item || isProtected(item) || placeOf(ref) === 'trash') return null;
-  if (real) return real.trash(placeOf(ref), item);
+  if (real) return real.trash(placeOf(ref), item, batch);
   return move(ref, 'trash', { from: placeOf(ref) });
 }
 
 /** Deletes an item for good, where a disk has no Trash. */
-export function eraseItem(ref) {
+export function eraseItem(ref, batch) {
   const item = findItem(ref);
-  return item && !isProtected(item) && real ? real.erase(placeOf(ref), item) : null;
+  return item && !isProtected(item) && real ? real.erase(placeOf(ref), item, batch) : null;
 }
 
-export function putBack(ref) {
+export function putBack(ref, batch) {
   const item = findItem(ref);
   if (!item || placeOf(ref) !== 'trash') return null;
-  if (real) return real.putBack(item);
+  if (real) return real.putBack(item, batch);
   return move(ref, folders[item.from] ? item.from : 'home', { from: undefined });
 }
 
 export const emptyTrash = () => (real ? real.emptyTrash() : void (folders.trash.items = []));
 
-export function setTag(ref, tag) {
+export function setTag(ref, tag, batch) {
   const item = findItem(ref);
   if (!item) return;
   const next = item.tag === tag ? null : tag;
-  if (real) return real.setTag(placeOf(ref), item, next);
+  if (real) return real.setTag(placeOf(ref), item, next, batch);
   item.tag = next;
 }

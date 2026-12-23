@@ -162,6 +162,16 @@ export function homeFiles() {
     return item ? `${place}/${item.id}` : null;
   };
 
+  /** Reads the folders that changed, or leaves that to the end of a batch, see folders.js. */
+  const after = (batch, ...ids) =>
+    batch ? void ids.forEach((id) => batch.places.add(id)) : refresh(...ids);
+  /** The reference of a new item. In a batch, `finish` finds it. */
+  const madeIn = (batch, place, name) => {
+    if (!batch) return folders[place] ? refByName(place, name) : null;
+    batch.names.push([place, name]);
+    return null;
+  };
+
   const texts = new WeakMap();
 
   return {
@@ -196,52 +206,58 @@ export function homeFiles() {
       await refresh(place);
     },
 
-    async duplicate(place, item) {
+    /** Reads everything that a batch changed, once, and returns the references of what is new. */
+    async finish({ places, names }) {
+      await refresh(...places);
+      return names.map(([place, name]) => madeIn(null, place, name)).filter(Boolean);
+    },
+
+    async duplicate(place, item, batch) {
       const made = await call('files.duplicate', item.path);
-      await refresh(place);
-      return refByName(place, made);
+      await after(batch, place);
+      return madeIn(batch, place, made);
     },
 
-    async copyTo(item, to) {
+    async copyTo(item, to, batch) {
       const made = await call('files.copy', item.path, folders[to].path);
-      await refresh(to);
-      return folders[to] ? refByName(to, made) : null;
+      await after(batch, to);
+      return madeIn(batch, to, made);
     },
 
-    async moveTo(place, item, to) {
+    async moveTo(place, item, to, batch) {
       const made = await call('files.move', item.path, folders[to].path).catch(async (error) => {
         // Between two disks, a copy can be there although the original could not be deleted.
-        await refresh(place, to);
+        await after(batch, place, to);
         throw error;
       });
       if (item.kind === 'folder') moveFolder(item.path, join(folders[to].path, made), to);
-      await refresh(place, to);
-      return folders[to] ? refByName(to, made) : null;
+      await after(batch, place, to);
+      return madeIn(batch, to, made);
     },
 
     /** Returns false when the disk has no place for a Trash. Then nothing has happened. */
-    async trash(place, item) {
+    async trash(place, item, batch) {
       const answer = await call('files.trash', item.path);
-      await refresh(place, 'trash');
+      await after(batch, place, 'trash');
       return !answer?.noTrash;
     },
 
     /** Deletes an item on a disk for good. */
-    async erase(place, item) {
-      await call('files.erase', item.path).finally(() => refresh(place));
+    async erase(place, item, batch) {
+      await call('files.erase', item.path).finally(() => after(batch, place));
     },
 
-    async putBack(item) {
+    async putBack(item, batch) {
       await call('files.putBack', item.name, item.disk ?? null);
-      await refresh('trash', ...Object.keys(folders).filter((id) => folders[id].loaded));
+      await after(batch, 'trash', ...Object.keys(folders).filter((id) => folders[id].loaded));
     },
 
     /** What could not be deleted is still in the list afterwards. */
     emptyTrash: () => call('files.emptyTrash').finally(() => refresh('trash')),
 
-    async setTag(place, item, tag) {
+    async setTag(place, item, tag, batch) {
       await call('files.tag', item.path, tag ?? '');
-      await refresh(place);
+      await after(batch, place);
     },
 
     /** The beginning of a text file, or null until it has arrived. */

@@ -58,10 +58,31 @@
   filter: drop-shadow(0 6px 10px #0005);
   pointer-events: none;
 }
-#file-ghost > * {
+#file-ghost > :not(b) {
   width: 64px;
   height: 64px;
   object-fit: contain;
+}
+/* Up to three of them lie on each other, and a number says how many there are. */
+#file-ghost > :not(b, :first-child) {
+  position: absolute;
+  inset: 6px auto auto 6px;
+}
+#file-ghost > :nth-child(3):not(b) {
+  inset: 12px auto auto 12px;
+}
+#file-ghost > b {
+  position: absolute;
+  top: 0;
+  left: -8px;
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: #ff3b30;
+  color: #fff;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
 }
 #file-ghost.copying::after {
   position: absolute;

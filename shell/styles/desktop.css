@@ -14,9 +14,9 @@
 }
 #selection {
   position: fixed;
-  z-index: 9;
-  border: 1px solid #ffffffa6;
-  background: #ffffff33;
+  z-index: 40;
+  border: 1px solid light-dark(#0000004d, #ffffffa6);
+  background: #8888884d;
 }
 #dimmer {
   position: fixed;

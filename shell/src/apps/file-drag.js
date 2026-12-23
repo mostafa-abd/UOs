@@ -1,6 +1,6 @@
 /**
- * Drags a file to a folder, the sidebar, the desktop or the Trash. With Ctrl it is copied. To
- * another disk it is copied too, and only moved with Shift.
+ * Drags files to a folder, the sidebar, the desktop or the Trash. With Ctrl they are copied. To
+ * another disk they are copied too, and only moved with Shift.
  */
 import { $ } from '../core/dom.js';
 import { diskOf, findItem, fitsInto, isProtected, placeOf } from '../data/folders.js';
@@ -24,8 +24,11 @@ function targetAt(x, y, current) {
   return null;
 }
 
-/** `current()` is the open folder, and `drop(ref, place, copy)` does the work. */
-export function initFileDrag({ current, drop }) {
+/**
+ * `current()` is the open folder, `together(ref)` returns everything that goes along with an item,
+ * and `drop(refs, place, copy)` does the work.
+ */
+export function initFileDrag({ current, together, drop }) {
   // The browser would drag the picture itself.
   document.addEventListener('dragstart', (event) => {
     if (event.target.closest?.('[data-ref]')) event.preventDefault();
@@ -37,6 +40,7 @@ export function initFileDrag({ current, drop }) {
     const { ref } = button.dataset;
     const item = findItem(ref);
     if (!item || isProtected(item) || placeOf(ref) === 'trash') return;
+    const refs = together(ref).filter((one) => findItem(one) && !isProtected(findItem(one)));
     const ghost = $('#file-ghost');
     let dragging = false;
     let target = null;
@@ -52,7 +56,10 @@ export function initFileDrag({ current, drop }) {
       if (!dragging) {
         if (Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) < 6) return;
         dragging = true;
-        ghost.innerHTML = smallPicture(item);
+        const others = refs.filter((one) => one !== ref).slice(0, 2);
+        ghost.innerHTML =
+          [...others.map(findItem), item].map(smallPicture).join('') +
+          (refs.length > 1 ? `<b>${refs.length}</b>` : '');
         ghost.hidden = false;
       }
       ghost.style.translate = `${e.clientX - 32}px ${e.clientY - 32}px`;
@@ -60,7 +67,9 @@ export function initFileDrag({ current, drop }) {
       const useful =
         found &&
         (e.ctrlKey || found.place !== placeOf(ref)) &&
-        (found.place === 'trash' ? !diskOf(placeOf(ref))?.readOnly : fitsInto(item, found.place));
+        (found.place === 'trash'
+          ? !diskOf(placeOf(ref))?.readOnly
+          : refs.every((one) => !findItem(one) || fitsInto(findItem(one), found.place)));
       aim(useful ? found : null);
       ghost.classList.toggle(
         'copying',
@@ -80,7 +89,7 @@ export function initFileDrag({ current, drop }) {
       const swallow = (click) => click.stopPropagation();
       addEventListener('click', swallow, { capture: true, once: true });
       setTimeout(() => removeEventListener('click', swallow, { capture: true }));
-      if (place) drop(ref, place, copies(e, place));
+      if (place) drop(refs, place, copies(e, place));
     };
     const cancel = (e) => {
       if (e.key !== 'Escape' || !dragging) return;

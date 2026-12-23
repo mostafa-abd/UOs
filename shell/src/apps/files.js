@@ -13,11 +13,13 @@ import {
   emptyTrash,
   eraseItem,
   findItem,
+  finishBatch,
   folders,
   isLoaded,
   isProtected,
   listApplications,
   moveItem,
+  newBatch,
   onFoldersChange,
   parentOf,
   placeOf,
@@ -29,6 +31,8 @@ import {
   tags,
   trashItem,
 } from '../data/folders.js';
+import { formatBytes } from '../data/home-files.js';
+import { click, keepOnly, nothing, only } from '../data/selection.js';
 import { systemApps } from '../data/system-apps.js';
 import { addContextMenu } from '../shell/context-menu.js';
 import { item as menuItem, line } from '../shell/menu.js';
@@ -36,6 +40,7 @@ import { newTab, useTabs } from '../shell/tabs.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, layerIsOpen, openLayer } from '../shell/overlays.js';
 import { getActive, openWindow, renderWindow, windows } from '../shell/windows.js';
+import { dragBox } from './file-box.js';
 import { diskMenu, diskRows, initDisks } from './file-disks.js';
 import { initFileDrag } from './file-drag.js';
 import { kindOf, largePreview, markOf, smallPicture, tagDot } from './previews.js';
@@ -48,20 +53,34 @@ import {
 } from './quick-look.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
 
+/** So many items are opened at once. */
+const MOST = 10;
+
 const fresh = () => ({
   current: 'home',
   back: [],
   forward: [],
-  selected: null,
+  chosen: nothing,
   renaming: null,
 });
 const state = fresh();
 let onChange = () => {};
 let lastPick = { ref: null, time: 0 };
-/** The item that Paste puts into another folder: { ref, cut }. */
+/** The keys that were held during the last click. */
+let held = {};
+/** The items that Paste puts into another folder: { refs, cut }. */
 let clipboard = null;
 /** Shown at the bottom of the window while a long change runs. */
 let working = '';
+/** Items that wait for the answer whether they may be deleted for good. */
+let doomed = [];
+
+const lead = () => state.chosen.lead;
+/** What a menu or a key acts on: everything that is chosen, or an item that is not among it. */
+const targets = (ref) => (state.chosen.refs.includes(ref) ? state.chosen.refs : ref ? [ref] : []);
+/** The name of an item, or how many there are. */
+const nameOf = (refs) =>
+  refs.length > 1 ? `${refs.length} items` : (findItem(refs[0])?.name ?? 'Files');
 
 /** The desktop shows the same files and redraws when they change. */
 export const onFilesChange = (listener) => (onChange = listener);
@@ -84,11 +103,10 @@ export function fileButton(place, item, extra = '') {
       : `<span>${tagDot(item)}${esc(item.name)}</span>`;
   // A field inside a button cannot take a space, so a file that is being renamed is a plain box.
   const tag = state.renaming === ref ? 'div' : 'button';
-  return `<${tag} class="file ${ref === state.selected ? 'selected' : ''}" data-ref="${ref}" ${on('files:pick', ref)}>${smallPicture(item)}${name}${extra}</${tag}>`;
+  return `<${tag} class="file ${state.chosen.refs.includes(ref) ? 'selected' : ''}" data-ref="${ref}" ${on('files:pick', ref)}>${smallPicture(item)}${name}${extra}</${tag}>`;
 }
 
-const selectedHere = () =>
-  state.selected && placeOf(state.selected) === state.current ? findItem(state.selected) : null;
+const selectedHere = () => (lead() && placeOf(lead()) === state.current ? findItem(lead()) : null);
 
 const views = {
   icons: (place) =>
@@ -119,8 +137,10 @@ const views = {
           return inPath ? html.replace('class="file', 'class="file in-path') : html;
         })
         .join('')}</div>`;
-    const preview =
-      picked && picked.kind !== 'folder'
+    const many = state.chosen.refs.length > 1;
+    const preview = many
+      ? `<div class="column preview"><b>${state.chosen.refs.length} items</b></div>`
+      : picked && picked.kind !== 'folder'
         ? `<div class="column preview">${largePreview(picked)}<b>${esc(picked.name)}</b><small>${kindOf(picked)} · ${picked.size}</small></div>`
         : '';
     return `<div class="file-columns">${path.map(column).join('')}${preview}</div>`;
@@ -153,6 +173,27 @@ function emptyText() {
   const { error } = folders[state.current];
   if (error) return esc(error);
   return isLoaded(state.current) ? 'No items' : 'Opening…';
+}
+
+function statusText() {
+  if (working) return working;
+  const { items } = folders[state.current];
+  const chosen = state.chosen.refs.filter((ref) => placeOf(ref) === state.current).map(findItem);
+  if (chosen.length) {
+    // The size of a folder is not known without a walk through all of it.
+    const isKnown = chosen.every((item) => item?.bytes !== undefined);
+    const size = isKnown
+      ? `, ${formatBytes(chosen.reduce((sum, { bytes }) => sum + bytes, 0))}`
+      : '';
+    return `${chosen.length} of ${items.length} selected${size}`;
+  }
+  const fixed = diskOf(state.current)?.readOnly ? ', can only be read' : '';
+  return `${items.length} item${items.length === 1 ? '' : 's'}${fixed}`;
+}
+
+function showStatus() {
+  const node = $('[data-window="files"] .status');
+  if (node) node.textContent = statusText();
 }
 
 function render() {
@@ -210,7 +251,7 @@ function render() {
       items.length || (prefs.filesView === 'columns' && !error)
         ? (views[prefs.filesView] ?? views.icons)(state.current)
         : `<p class="empty">${emptyText()}</p>`,
-    footer: `<footer class="status">${working || `${items.length} item${items.length === 1 ? '' : 's'}${diskOf(state.current)?.readOnly ? ', can only be read' : ''}`}</footer>`,
+    footer: `<footer class="status">${statusText()}</footer>`,
   };
 }
 
@@ -229,7 +270,7 @@ function goTo(id) {
     state.back.push(state.current);
     state.forward = [];
     state.current = id;
-    state.selected = null;
+    state.chosen = nothing;
   }
   openWindow('files');
   renderWindow('files');
@@ -241,7 +282,7 @@ function step(from, to) {
   if (!from.length) return renderWindow('files');
   to.push(state.current);
   state.current = from.pop();
-  state.selected = null;
+  state.chosen = nothing;
   renderWindow('files');
   refreshShown();
 }
@@ -263,6 +304,19 @@ function openItem(ref) {
   if (item.kind === 'picture') return runAction('photos:show', item.target);
   if (item.label === 'TXT') return runAction('editor:open', `${placeOf(ref)}/${item.name}`);
   openQuickLook(ref);
+}
+
+/** Opens everything that is chosen. Folders come in tabs, so that all of them are there. */
+function open(ref) {
+  const refs = targets(ref);
+  if (refs.length < 2) return openItem(ref);
+  if (refs.length > MOST) return notify('files', nameOf(refs), `Open up to ${MOST} at a time.`);
+  for (const one of refs) {
+    const item = findItem(one);
+    if (item?.kind === 'folder' && placeOf(one) !== 'trash')
+      newTab('files', { current: item.target });
+    else openItem(one);
+  }
 }
 
 /** Photos and Music open their own kinds. Every other file goes to the app that knows it. */
@@ -289,17 +343,31 @@ const openWithApp = (ref) => {
 
 /* ---------- Selection ---------- */
 
-export function select(ref) {
-  state.selected = ref;
+function choose(chosen) {
+  const { refs } = (state.chosen = chosen);
   const live = ['columns', 'gallery'].includes(prefs.filesView);
-  if (ref && live && placeOf(ref) === state.current && $('[data-window="files"]'))
+  if (live && refs.length && placeOf(refs[0]) === state.current && $('[data-window="files"]'))
     renderWindow('files');
-  $$('[data-ref]').forEach((node) => node.classList.toggle('selected', node.dataset.ref === ref));
+  const names = new Set(refs);
+  $$('[data-ref]').forEach((node) =>
+    node.classList.toggle('selected', names.has(node.dataset.ref)),
+  );
+  showStatus();
 }
+
+/** Chooses exactly these items. */
+export const select = (refs) =>
+  choose(refs.length ? { refs, lead: refs.at(-1), anchor: refs[0] } : nothing);
+
+const orderOf = (place) => folders[place].items.map((item) => refOf(place, item));
 
 /** One click selects and two open. A finger opens with one tap. */
 function pick(ref) {
   if (state.renaming === ref) return;
+  if (held.add || held.range) {
+    lastPick = { ref: null, time: 0 };
+    return choose(click(state.chosen, ref, held, orderOf(placeOf(ref))));
+  }
   const now = performance.now();
   const again = lastPick.ref === ref && now - lastPick.time < 450;
   lastPick = { ref: again ? null : ref, time: now };
@@ -310,33 +378,67 @@ function pick(ref) {
     const place = item.kind === 'folder' ? item.target : placeOf(ref);
     if (place !== state.current) goTo(place);
   }
-  select(ref);
+  choose(only(ref));
 }
 
-function stepSelection(key) {
-  const nodes = $$(`[data-ref^="${placeOf(state.selected)}/"]`).filter((node) => node.offsetParent);
-  const index = nodes.findIndex((node) => node.dataset.ref === state.selected);
+function stepSelection(key, range) {
+  const nodes = $$(`[data-ref^="${placeOf(lead())}/"]`).filter((node) => node.offsetParent);
+  const index = nodes.findIndex((node) => node.dataset.ref === lead());
   if (index < 0) return;
   const top = nodes[0].offsetTop;
   const inRow = nodes.filter((node) => node.offsetTop === top).length;
   const move = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -inRow, ArrowDown: inRow }[key];
   const next = nodes[index + move];
   if (!next) return;
-  select(next.dataset.ref);
-  $(`[data-ref="${next.dataset.ref}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  const { ref } = next.dataset;
+  choose(click(state.chosen, ref, { range }, orderOf(placeOf(ref))));
+  $(`[data-ref="${ref}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+/** Whether the window shows this folder. Columns also show the folders around the open one. */
+function isShown(place) {
+  if (place === state.current) return true;
+  if (prefs.filesView !== 'columns') return false;
+  let above = parentOf(state.current);
+  while (above && above !== place) above = parentOf(above);
+  return Boolean(above);
+}
+
+/** Keys and menus only act on what can be seen in front, never on files that went elsewhere. */
+function leadInFront() {
+  if (!lead() || !findItem(lead())) return null;
+  const place = placeOf(lead());
+  const inFront = getActive();
+  const isSeen = inFront ? inFront === 'files' && isShown(place) : place === 'desktop';
+  return isSeen ? lead() : null;
+}
+
+/** The folder that the keys act on: the open one, the desktop, or null. */
+function placeInFront() {
+  if (layerIsOpen()) return null;
+  const inFront = getActive();
+  if (!inFront) return 'desktop';
+  if (inFront !== 'files') return null;
+  return leadInFront() ? placeOf(lead()) : state.current;
+}
+
+function selectAll() {
+  const place = placeInFront();
+  if (place) select(orderOf(place));
+  return Boolean(place);
 }
 
 /* ---------- Changes ---------- */
 
-function changed(ref = null) {
-  state.selected = ref;
+function changed(chosen) {
+  state.chosen = keepOnly(chosen, findItem);
   if ($('[data-window="files"]')) renderWindow('files');
   onChange();
 }
 
 /** Items that cannot be changed: folders of the system, the Trash, and disks for reading. */
 const isFixed = (ref, item = findItem(ref)) =>
-  isProtected(item) || placeOf(ref) === 'trash' || Boolean(diskOf(placeOf(ref))?.readOnly);
+  !item || isProtected(item) || placeOf(ref) === 'trash' || Boolean(diskOf(placeOf(ref))?.readOnly);
 
 /** Does a change and selects the result. When it fails, the reason is shown. */
 async function change(work, title) {
@@ -346,48 +448,88 @@ async function change(work, title) {
   } catch (error) {
     notify('files', title, error.message);
   }
-  changed(ref);
+  changed(only(ref));
   return ref;
 }
 
-/** Moves or copies an item into a folder. A large one takes a while. */
-async function put(ref, place, copy) {
-  working = copy ? 'Copying…' : 'Moving…';
-  renderWindow('files');
-  await change(() => (copy ? copyItem : moveItem)(ref, place), findItem(ref)?.name ?? 'Files');
+/**
+ * Does the same with several items, one after the other, and selects what is new. What does not
+ * work is told at the end and does not stop the others. `name` says what happens meanwhile.
+ */
+async function changeAll(refs, work, name = '') {
+  const batch = newBatch();
+  const title = nameOf(refs);
+  const problems = [];
+  let done = 0;
+  for (const ref of refs) {
+    if (name) {
+      working = `${name}${refs.length > 1 ? ` ${++done} of ${refs.length}` : ''}…`;
+      showStatus();
+    }
+    const item = findItem(ref);
+    try {
+      if (item) await work(ref, batch);
+    } catch ({ message }) {
+      problems.push(refs.length > 1 ? `“${item.name}”: ${message}` : message);
+    }
+  }
   working = '';
-  renderWindow('files');
+  const made = await finishBatch(batch);
+  const more = problems.length > 1 ? ` (and ${problems.length - 1} more)` : '';
+  if (problems.length) notify('files', title, problems[0] + more);
+  changed(made.length ? { refs: made, lead: made.at(-1), anchor: made[0] } : nothing);
 }
+
+/** Moves or copies items into a folder. */
+const put = (refs, place, copy) =>
+  changeAll(
+    refs,
+    (ref, batch) => (copy ? copyItem : moveItem)(ref, place, batch),
+    copy ? 'Copying' : 'Moving',
+  );
 
 function paste(target) {
   const place = target || state.current;
-  const { ref, cut } = clipboard ?? {};
-  if (!findItem(ref) || isClosed(place)) return;
+  if (!canPaste(place)) return;
+  const { refs, cut } = clipboard;
   if (cut) clipboard = null;
-  return put(ref, place, !cut);
+  return put(refs, place, !cut);
 }
 
-const throwAway = (ref) =>
-  change(
-    async () => {
-      if ((await trashItem(ref)) === false) askErase(ref);
-    },
-    findItem(ref)?.name ?? 'Trash',
-  );
+async function throwAway(refs) {
+  const left = [];
+  await changeAll(refs, async (ref, batch) => {
+    if ((await trashItem(ref, batch)) === false) left.push(ref);
+  });
+  // What is in the Trash now is not selected there.
+  changed(nothing);
+  if (left.length) askErase(left);
+}
 
-const erase = (ref) => {
+function erase() {
   closeLayer();
-  return change(async () => void (await eraseItem(ref)), findItem(ref)?.name ?? 'Files');
-};
+  return changeAll(doomed.splice(0), eraseItem);
+}
 
-const canPaste = (place) => !isClosed(place) && Boolean(findItem(clipboard?.ref));
+/** The first click gives all items the tag, and the next one takes it away again. */
+function tagAll(refs, tag) {
+  const have = (ref) => findItem(ref)?.tag === tag;
+  const all = refs.every(have);
+  const { chosen } = state;
+  return changeAll(
+    refs.filter((ref) => have(ref) === all),
+    (ref, batch) => setTag(ref, tag, batch),
+  ).then(() => changed(chosen));
+}
+
+const canPaste = (place) => !isClosed(place) && Boolean(clipboard?.refs.some(findItem));
 export const canPasteOnDesktop = () => canPaste('desktop');
 
 function startRename(ref) {
   const item = findItem(ref);
   if (!item || isFixed(ref, item)) return;
   state.renaming = ref;
-  changed(ref);
+  changed(only(ref));
   const input = $('.rename');
   if (!input) return void (state.renaming = null);
   input.focus();
@@ -401,7 +543,7 @@ function endRename(save) {
   const value = $('.rename')?.value ?? '';
   const { name } = findItem(ref) ?? {};
   state.renaming = null;
-  changed(ref);
+  changed(only(ref));
   if (save && name) change(async () => (await renameItem(ref, value), ref), name);
 }
 
@@ -412,11 +554,11 @@ const askEmpty = () =>
   );
 
 /** Where a disk has no place for a Trash, nothing is deleted without this question. */
-function askErase(ref) {
-  const { name } = findItem(ref) ?? {};
-  if (!name) return;
+function askErase(refs) {
+  doomed = refs;
+  const what = refs.length > 1 ? nameOf(refs) : `“${esc(nameOf(refs))}”`;
   openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="Delete forever"><h2>Delete “${esc(name)}” forever?</h2><p>This disk has no Trash. You cannot undo this.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('files:erase', ref)}>Delete</button></div></div>`,
+    `<div class="dialog glass thick" role="alertdialog" aria-label="Delete forever"><h2>Delete ${what} forever?</h2><p>This disk has no Trash. You cannot undo this.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('files:erase')}>Delete</button></div></div>`,
     { dim: true },
   );
 }
@@ -431,24 +573,28 @@ async function newFolderIn(place) {
 function fileMenu(ref) {
   const item = findItem(ref);
   if (!item) return null;
-  select(ref);
+  if (!state.chosen.refs.includes(ref)) choose(only(ref));
+  const refs = targets(ref);
+  const one = refs.length === 1;
   if (placeOf(ref) === 'trash')
     return (
       menuItem('Put Back', 'files:put-back', ref) +
       line +
-      menuItem('Get Info', 'info:show', ref, { icon: 'info' }) +
+      menuItem('Get Info', 'info:show', ref, { icon: 'info', disabled: !one }) +
       menuItem('Quick Look', 'files:look', ref, { keys: 'Space', icon: 'eye' }) +
       line +
       menuItem('Empty Trash…', 'files:empty-ask')
     );
-  const fixed = isFixed(ref, item);
+  const fixed = refs.some((each) => isFixed(each));
   return (
     menuItem('Open', 'files:open', ref) +
-    (item.kind === 'folder' ? menuItem('Open in New Tab', 'files:open-tab', item.target) : '') +
-    (item.path && ['picture', 'audio', 'text'].includes(item.kind)
+    (one && item.kind === 'folder'
+      ? menuItem('Open in New Tab', 'files:open-tab', item.target)
+      : '') +
+    (one && item.path && ['picture', 'audio', 'text'].includes(item.kind)
       ? menuItem('Open with Another App', 'files:open-with', ref)
       : '') +
-    (item.path && item.kind === 'picture'
+    (one && item.path && item.kind === 'picture'
       ? menuItem('Set as Wallpaper', 'photos:wallpaper', item.path)
       : '') +
     line +
@@ -458,8 +604,8 @@ function fileMenu(ref) {
       disabled: fixed,
     }) +
     line +
-    menuItem('Get Info', 'info:show', ref, { icon: 'info' }) +
-    menuItem('Rename', 'files:rename', ref, { keys: '↩', disabled: fixed }) +
+    menuItem('Get Info', 'info:show', ref, { icon: 'info', disabled: !one }) +
+    menuItem('Rename', 'files:rename', ref, { keys: '↩', disabled: fixed || !one }) +
     menuItem('Duplicate', 'files:duplicate', ref, {
       keys: '⌘D',
       disabled: fixed,
@@ -468,20 +614,20 @@ function fileMenu(ref) {
     line +
     menuItem('Cut', 'files:cut', ref, { keys: '⌘X', disabled: fixed }) +
     menuItem('Copy', 'files:copy', ref, { keys: '⌘C', disabled: item.kind === 'app' }) +
-    (item.kind === 'folder'
+    (one && item.kind === 'folder'
       ? menuItem('Paste into Folder', 'files:paste', item.target, {
           disabled: !canPaste(item.target),
         })
       : '') +
-    (item.kind === 'app' ? '' : line + tagRow(item, ref))
+    (item.kind === 'app' ? '' : line + tagRow(ref))
   );
 }
 
-const tagRow = (item, ref) =>
+const tagRow = (ref) =>
   `<div class="tags">${Object.entries(tags)
     .map(
       ([id, [name, color]]) =>
-        `<button ${on('files:tag', `${ref}=${id}`)} aria-label="${name}" aria-pressed="${item.tag === id}" style="--color:${color}"></button>`,
+        `<button ${on('files:tag', `${ref}=${id}`)} aria-label="${name}" aria-pressed="${targets(ref).every((one) => findItem(one)?.tag === id)}" style="--color:${color}"></button>`,
     )
     .join('')}</div>`;
 
@@ -531,10 +677,11 @@ const goItems = () =>
 
 /** The menu bar while Files is in front. Its rows act on what is selected. */
 function menus() {
-  const ref = state.selected;
-  const item = ref && findItem(ref);
+  const ref = leadInFront();
+  const item = findItem(ref);
   const none = !item;
-  const fixed = none || isFixed(ref, item);
+  const many = targets(ref).length > 1;
+  const fixed = none || targets(ref).some((one) => isFixed(one));
   const closed = isClosed(state.current);
   return {
     app: menuItem('Empty Trash…', 'files:empty-ask', '', {
@@ -548,8 +695,12 @@ function menus() {
       menuItem('New Tab', 'tabs:new', 'files', { keys: '⌘T' }) +
       menuItem('Open', 'files:open', ref ?? '', { keys: '⌘↓', disabled: none }) +
       line +
-      menuItem('Get Info', 'info:show', ref ?? '', { keys: '⌘I', icon: 'info', disabled: none }) +
-      menuItem('Rename', 'files:rename', ref ?? '', { disabled: fixed }) +
+      menuItem('Get Info', 'info:show', ref ?? '', {
+        keys: '⌘I',
+        icon: 'info',
+        disabled: none || many,
+      }) +
+      menuItem('Rename', 'files:rename', ref ?? '', { disabled: fixed || many }) +
       menuItem('Duplicate', 'files:duplicate', ref ?? '', {
         keys: '⌘D',
         disabled: fixed,
@@ -579,18 +730,23 @@ function menus() {
   };
 }
 
-/** ⌘C, ⌘X and ⌘V, or with Ctrl, act on files when no text field has the focus. */
+const isText = (node) => Boolean(node?.closest?.('input, textarea, [contenteditable]'));
+
+/** ⌘A, ⌘C, ⌘X and ⌘V, or with Ctrl, act on files when no text field has the focus. */
 function clipboardKey(event) {
-  const key = keysOf(event)?.match(/^[⌘⌃]([CXV])$/)?.[1];
+  const key = keysOf(event)?.match(/^[⌘⌃]([ACXV])$/)?.[1];
   const inFiles = getActive() === 'files';
   if (!key || layerIsOpen() || (getActive() && !inFiles)) return false;
-  if (event.target.closest('input, textarea, [contenteditable]')) return false;
+  if (isText(event.target)) return false;
+  if (key === 'A') return selectAll();
   const place = inFiles ? state.current : 'desktop';
   if (key === 'V') return canPaste(place) && (paste(place), true);
-  const item = findItem(state.selected);
-  if (!item || item.kind === 'app' || placeOf(state.selected) === 'trash') return false;
-  if (key === 'X' && isFixed(state.selected, item)) return false;
-  clipboard = { ref: state.selected, cut: key === 'X' };
+  const refs = targets(leadInFront());
+  const items = refs.map(findItem);
+  if (!refs.length || items.some((item) => !item || item.kind === 'app')) return false;
+  if (placeOf(refs[0]) === 'trash') return false;
+  if (key === 'X' && refs.some((ref) => isFixed(ref))) return false;
+  clipboard = { refs, cut: key === 'X' };
   return true;
 }
 
@@ -605,22 +761,21 @@ function onKey(event) {
   }
   if (quickLookIsOpen()) {
     const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
-    if (step) stepQuickLook(step);
+    if (step) stepQuickLook(step, state.chosen.refs);
     else if (event.key === ' ' || event.key === 'Escape') closeQuickLook();
     else return;
     event.preventDefault();
     return;
   }
   if (clipboardKey(event)) return (event.preventDefault(), event.stopPropagation());
-  const ref = state.selected;
-  const owner = ref && (placeOf(ref) === 'desktop' && getActive() !== 'files' ? null : 'files');
-  if (!ref || !findItem(ref) || getActive() !== owner || layerIsOpen()) return;
-  if (event.target.closest('input, textarea, [contenteditable]')) return;
+  const ref = leadInFront();
+  if (!ref || layerIsOpen()) return;
+  if (isText(event.target)) return;
   if (event.ctrlKey || event.altKey || event.metaKey) return;
   if (event.key === ' ') openQuickLook(ref);
-  else if (event.key === 'Enter') startRename(ref);
+  else if (event.key === 'Enter') state.chosen.refs.length === 1 && startRename(ref);
   else if (event.key === 'Delete') runAction('files:trash', ref);
-  else if (event.key.startsWith('Arrow')) stepSelection(event.key);
+  else if (event.key.startsWith('Arrow')) stepSelection(event.key, event.shiftKey);
   else return;
   event.preventDefault();
 }
@@ -653,10 +808,10 @@ export const files = {
       'files:forward': () => step(state.forward, state.back),
       'files:up': goUp,
       'files:pick': pick,
-      'files:open': openItem,
+      'files:open': open,
       'files:open-with': openWithApp,
-      'files:cut': (ref) => (clipboard = { ref, cut: true }),
-      'files:copy': (ref) => (clipboard = { ref, cut: false }),
+      'files:cut': (ref) => (clipboard = { refs: targets(ref), cut: true }),
+      'files:copy': (ref) => (clipboard = { refs: targets(ref), cut: false }),
       'files:paste': paste,
       'files:open-tab': (place) => newTab('files', { current: place }),
       // One window holds everything, so another window is another tab in it.
@@ -669,34 +824,35 @@ export const files = {
         newFolderIn(isClosed(state.current) ? 'home' : state.current);
       },
       'files:rename': startRename,
-      'files:duplicate': (ref) => change(() => duplicateItem(ref), 'Duplicate'),
-      'files:trash': throwAway,
+      'files:duplicate': (ref) => changeAll(targets(ref), duplicateItem, 'Copying'),
+      'files:trash': (ref) => throwAway(targets(ref)),
       'files:erase': erase,
-      'files:put-back': (ref) =>
-        change(async () => void (await putBack(ref)), findItem(ref)?.name ?? 'Trash'),
+      'files:put-back': (ref) => changeAll(targets(ref), putBack).then(() => changed(nothing)),
       'files:tag': (pair) => {
         const [ref, tag] = pair.split('=');
-        change(async () => (await setTag(ref, tag), ref), 'Tag');
+        tagAll(targets(ref), tag);
       },
       'files:empty-ask': askEmpty,
       'files:empty': () => (closeLayer(), change(() => emptyTrash(), 'Trash')),
     });
     onFoldersChange(() => {
       // A new drawing would put the old name back while a new one is typed.
-      if (!state.renaming) changed(findItem(state.selected) ? state.selected : null);
+      if (!state.renaming) changed(state.chosen);
     });
     // Other apps change files too, so the lists are read again when the shell gets the focus.
     const readAgain = () => refreshShown('home', 'desktop', 'downloads', 'trash');
     readAgain();
     addEventListener('focus', readAgain);
-    onQuickLookMove(select);
+    onQuickLookMove((ref) =>
+      choose(state.chosen.refs.includes(ref) ? { ...state.chosen, lead: ref } : only(ref)),
+    );
     initDisks({
-      changed: () => changed(findItem(state.selected) ? state.selected : null),
+      changed: () => changed(state.chosen),
       leave(path) {
         const isOnIt = (place) => `${folders[place]?.path}/`.startsWith(`${path}/`);
-        if (isOnIt(placeOf(state.selected ?? '')) && quickLookIsOpen()) closeQuickLook();
+        if (isOnIt(placeOf(lead() ?? '')) && quickLookIsOpen()) closeQuickLook();
         // A film in the preview of a column would keep the disk busy.
-        if (isOnIt(state.current)) Object.assign(state, { current: 'home', selected: null });
+        if (isOnIt(state.current)) Object.assign(state, { current: 'home', chosen: nothing });
         runAction('info:leave', path);
         runAction('photos:leave', path);
         runAction('music:leave', path);
@@ -704,7 +860,8 @@ export const files = {
     });
     initFileDrag({
       current: () => state.current,
-      drop: (ref, place, copy) => (place === 'trash' ? throwAway(ref) : put(ref, place, copy)),
+      together: targets,
+      drop: (refs, place, copy) => (place === 'trash' ? throwAway(refs) : put(refs, place, copy)),
     });
     addContextMenu('[data-ref]', (element) => fileMenu(element.dataset.ref));
     addContextMenu('[data-window="files"] .sidebar [data-action="files:go"]', (element) =>
@@ -717,10 +874,29 @@ export const files = {
     addContextMenu('[data-window="files"] .body', placeMenu);
     // Before the shell's own keys, so that Escape first closes what is on top.
     document.addEventListener('keydown', onKey, true);
-    document.addEventListener('pointerdown', ({ target }) => {
+    document.addEventListener(
+      'click',
+      ({ ctrlKey, metaKey, altKey, shiftKey }) =>
+        (held = { add: ctrlKey || metaKey || altKey, range: shiftKey }),
+      true,
+    );
+    // The menu bar asks the app in front before it selects text.
+    document.addEventListener('edit', (event) => {
+      if (event.detail === 'selectAll' && !isText(event.target) && selectAll())
+        event.preventDefault();
+    });
+    document.addEventListener('pointerdown', (event) => {
+      const { target, ctrlKey, metaKey, altKey, shiftKey } = event;
       if (state.renaming && !target.closest('.rename')) endRename(true);
-      const empty = target.closest('[data-window="files"] .body') && !target.closest('[data-ref]');
-      if (empty) select(null);
+      const body = target.closest('[data-window="files"] .body');
+      if (!body || target.closest('[data-ref]')) return;
+      const before = ctrlKey || metaKey || altKey || shiftKey ? state.chosen.refs : [];
+      if (!before.length) select([]);
+      // In columns and in the gallery there is no room for a box. A finger scrolls the list.
+      const hasRoom = ['icons', 'list'].includes(prefs.filesView);
+      const onBar = event.offsetX > target.clientWidth && target === body;
+      if (event.button !== 0 || event.pointerType === 'touch' || !hasRoom || onBar) return;
+      dragBox(event, body, { choose: (refs) => select([...new Set([...before, ...refs])]) });
     });
   },
 };

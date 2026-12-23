@@ -1,4 +1,5 @@
 /** What the menus in the menu bar hold. Each app adds its own, see `menus()` in the apps. */
+import { system as onComputer } from '../core/system.js';
 import { appName } from '../data/apps.js';
 import { isReal } from '../data/real-apps.js';
 import { systemApps } from '../data/system-apps.js';
@@ -144,7 +145,9 @@ const help = () =>
   item('Search', 'search', '', { keys: '⌘Space' }) +
   item('Keyboard Shortcuts', 'settings:open', 'keyboard') +
   line +
-  item('Try Installing a Windows App', 'files:go', 'downloads');
+  (onComputer
+    ? item('Get Apps', 'window:open', 'store')
+    : item('Try Installing a Windows App', 'files:go', 'downloads'));
 
 /** The menus of the app in front, in order: { File: '<markup>', … }. */
 export function menusOf(id) {

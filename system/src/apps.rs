@@ -243,6 +243,39 @@ pub fn launch(id: &str) -> Answer<Value> {
     Ok(Value::Null)
 }
 
+/// The programs behind our own apps, by the arguments that a process was started with. The shell is
+/// a Chromium too, with a folder of its own, and the helpers of one end together with it.
+fn is_of(id: &str, program: &Path, args: &[&str]) -> bool {
+    match id {
+        "browser" => {
+            program == Path::new("/usr/lib/chromium/chromium")
+                && !args.iter().any(|arg| arg.starts_with("--type=") || arg.starts_with("--user-data-dir="))
+        }
+        "terminal" => program == Path::new("/usr/bin/foot"),
+        _ => false,
+    }
+}
+
+/// Ends an app at once, for one that hangs. What was not saved is lost.
+pub fn end(id: &str) -> Answer<Value> {
+    if !["browser", "terminal"].contains(&id) {
+        return flatpak(&["kill", good_id(id)?], 20).map(|_| Value::Null);
+    }
+    let mut ended = false;
+    for entry in fs::read_dir("/proc").map_err(|error| error.to_string())?.flatten() {
+        let Some(number) = entry.file_name().to_str().and_then(|name| name.parse::<i32>().ok()) else { continue };
+        // The programs of others cannot be looked at, so only those of the user are left.
+        let (Ok(program), Ok(line)) = (fs::read_link(entry.path().join("exe")), fs::read(entry.path().join("cmdline"))) else {
+            continue;
+        };
+        let line = String::from_utf8_lossy(&line);
+        if is_of(id, &program, &line.split('\0').collect::<Vec<_>>()) {
+            ended |= unsafe { libc::kill(number, libc::SIGKILL) } == 0;
+        }
+    }
+    if ended { Ok(Value::Null) } else { Err("This app is not running any more".into()) }
+}
+
 /// Opens a page: in the browser, or in a window of its own as an app.
 pub fn open_page(url: &str, alone: bool) -> Answer<Value> {
     let url = good_page(url)?;
@@ -279,6 +312,17 @@ mod tests {
         for id in ["", "vlc", "--help", "org.-x", "org.a;reboot", "org.a b", "org..a", "org.$(id)", "../x.y"] {
             assert!(good_id(id).is_err(), "{id}");
         }
+    }
+
+    #[test]
+    fn the_shell_is_never_ended_with_the_browser() {
+        let chromium = Path::new("/usr/lib/chromium/chromium");
+        assert!(is_of("browser", chromium, &["/usr/lib/chromium/chromium", "--app=https://x.y/"]));
+        assert!(!is_of("browser", chromium, &["chromium", "--user-data-dir=/home/a/.config/universal-os/shell", "--kiosk"]));
+        assert!(!is_of("browser", chromium, &["chromium", "--type=renderer"]));
+        assert!(!is_of("browser", Path::new("/usr/bin/foot"), &["foot"]));
+        assert!(is_of("terminal", Path::new("/usr/bin/foot"), &["foot"]));
+        assert!(end("--all").is_err() && end("").is_err());
     }
 
     #[test]

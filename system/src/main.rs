@@ -201,6 +201,7 @@ impl System {
             "wine.run" => wine::run_file(text(0), flag(1)),
             "wine.list" => wine::list(),
             "wine.launch" => wine::launch(text(0)),
+            "apps.end" => apps::end(text(0)),
             "wine.stop" => wine::stop(text(0)),
             "wine.remove" => wine::remove(text(0)),
 

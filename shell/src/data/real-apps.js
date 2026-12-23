@@ -72,6 +72,25 @@ export async function syncApps() {
   setPref('installed', installed);
 }
 
+/** Web apps are windows of the browser, and Android apps live in one Android. */
+export const endsMore = (id) =>
+  id === 'browser' || isWebApp(id)
+    ? 'The browser and all web apps quit together.'
+    : id === ANDROID_WINDOW || androidId(id)
+      ? 'All Android apps quit together.'
+      : '';
+
+/** Ends an app that hangs, without asking it. */
+export async function endApp(id) {
+  if (id === 'browser' || isWebApp(id)) return call('apps.end', 'browser');
+  if (id === 'terminal') return call('apps.end', id);
+  if (id === ANDROID_WINDOW || androidId(id)) return stopAndroid();
+  if (isWindowsProgram(id)) return stopProgram(id);
+  // An installer of a Windows program has no name of its own here. Its card has a button.
+  if (id === WINDOWS_WINDOW) throw new Error('Stop it where it was opened');
+  return call('apps.end', flathubId(id) ?? id);
+}
+
 /** Listeners by the name of the app at Flathub, or "update". */
 const working = new Map();
 onSystem('progress', ({ id, percent }) => working.get(id)?.(percent));

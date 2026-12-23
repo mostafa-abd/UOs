@@ -238,6 +238,8 @@ export function initRealWindows() {
 
   onPrefChange((key) => {
     if (key === 'dockHide' || key === 'dockSize') setTimeout(sendMargins, 400);
+    // A window can be there before the list of apps that says whose it is.
+    if (key === 'installed') list = list.map((win) => ({ ...win, key: idOfWindow(win) }));
   });
   sendMargins();
   call('windows.list').then(onList, () => {});

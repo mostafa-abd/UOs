@@ -14,6 +14,14 @@ Known limits of Windows programs, which run in a space of their own and do not s
 - They use the older X11 screen, so they can see windows and keys of other X11 programs that are open at the same time.
 - They can always use the network.
 
+Known limits of Android apps. Until the user sets up Android, nothing of it runs:
+
+- Android runs in a container without a user namespace: root in Android is root for the kernel, with fewer rights. The AppArmor profiles of Waydroid only write notes, so they are off. An app that breaks out of Android itself is therefore more dangerous than one that breaks out of a Flatpak.
+- The container has the whole Wayland connection of the desktop, through which it could also see the screen, and the devices for cameras and graphics.
+- Google Play and Android come from the servers of the Waydroid project over HTTPS, with checksums from the same server and no separate signature.
+- Android gets newer versions only when the user asks for them in the Store.
+- Waydroid comes from trixie-backports, which the security team of Debian does not look after.
+
 Please do not describe a vulnerability in a public issue. Open the repository's **Security** tab and choose **Report a vulnerability**. If that option is missing, open an issue that only asks for a private contact, without any details.
 
 Include what you did, what happened, and which version or commit you used.

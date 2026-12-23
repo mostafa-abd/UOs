@@ -72,11 +72,11 @@ Tried in the system built from these files, without real Wi-Fi, Bluetooth, sound
 
 Written, but not tried on a computer with the hardware: Wi-Fi, Bluetooth, volume, brightness, battery, sleep, and keys for volume and brightness.
 
-Written and covered by unit tests, but not tried yet, not even in a virtual computer: the installer, the password, the lock of the screen, and updates with a way back.
+Written and covered by unit tests, but not tried yet, not even in a virtual computer: the installer, the password, the lock of the screen, updates with a way back, and Android apps through Waydroid.
 
 Visible, but not working yet. The system says so when they are used:
 
-- Android apps, and apps from a phone or a Mac
+- Apps from a phone or a Mac
 - Mail and Messages, which show samples
 - Bluetooth devices that ask for a code, and Wi-Fi of companies with a user name
 
@@ -104,6 +104,7 @@ After installing:
 | ------------------------- | ------------------------------------------------------ |
 | `auto/config`             | Options of live-build                                  |
 | `config/package-lists/`   | Packages                                               |
+| `config/archives/`        | Where Waydroid comes from, and nothing else            |
 | `config/hooks/normal/`    | Steps that run inside the new system during the build  |
 | `config/includes.chroot/` | Files copied into the system as they are               |
 | `config/bootloaders/`     | Start menus for BIOS (`isolinux`) and UEFI (`grub-pc`) |

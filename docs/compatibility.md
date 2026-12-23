@@ -2,7 +2,7 @@
 
 The aim is one system for apps from Linux, Windows, Android, iPhone and Mac. No single technique can do that, so the Store tries several, one after the other, and picks the first that works for the app and the computer.
 
-> **Status:** this is the plan. In the image, Linux and web apps are installed today, and Windows programs are opened through Wine. No list of tested apps exists yet, and the rest has not been built.
+> **Status:** this is the plan. In the image, Linux and web apps are installed today, and Windows programs are opened through Wine. Android apps through Waydroid are written, but were not tried on a computer yet. No list of tested apps exists yet, and the rest has not been built.
 
 ## The five ways
 
@@ -42,6 +42,40 @@ The limits today:
 - Programs of the same installer share a space, and only one of them can be open at a time.
 - Windows programs use the older X11 screen. Such a program can see the windows and keys of other X11 programs that are open at the same time, but not those of the shell or of Wayland apps.
 - The network is always allowed. There is no switch for it yet.
+
+### Android apps today
+
+Everything here was written from the documentation and the source of [Waydroid](https://waydro.id) and is covered by unit tests. It has not run on a computer yet.
+
+Waydroid runs a real Android (LineageOS 20, which is Android 13) in a container on the same kernel. Only the program is in the image, about 11 MB to download and 38 MB on the disk. Android itself is downloaded from the servers of the Waydroid project when you want the first app, in the Store under Google Play or by opening an `.apk` file in Files. You choose the kind:
+
+| Kind             | Download | On the disk | Free space it asks for | Where apps come from                                                  |
+| ---------------- | -------- | ----------- | ---------------------- | --------------------------------------------------------------------- |
+| Without Google   | 1.0 GB   | 2.4 GB      | 4 GB                   | [F-Droid](https://f-droid.org), a store of free apps, or `.apk` files |
+| With Google Play | 1.4 GB   | 3.2 GB      | 5 GB                   | Google Play, with your own account, and all of the above              |
+
+Sizes are of 23 December 2026, for 64-bit computers. Waydroid checks each download with the SHA-256 from its own server.
+
+- **Installed apps are apps like all others**, with their name and icon in the dock, Apps, search and the Store. Each opens in a window of its own.
+- **Android runs only while it is needed.** It starts with the first app, which takes a while, and stops a minute after the last window was closed. Messages for an app do not arrive after that. A store inside Android has to stay open until its download is done.
+- **Google Play needs one more step.** Google does not know this Android, so you [register it](https://docs.waydro.id/faq/google-play-certification) once with your own account. The Store shows the number and opens the page. We ship no files of Google.
+- **F-Droid** is one version whose SHA-256 is written in our source. Anything else is refused. After that it updates itself.
+- **An `.apk` is looked at first.** An app that was made only for the processors of phones (ARM) is refused before anything is downloaded.
+- **Updates**: Update in the Store gets a newer Android, if there is one. It does not come by itself.
+
+What a computer needs. If something is missing, the Store says what:
+
+- A processor with SSSE3. Without SSE4.2 it gets the 32-bit Android, which runs only 32-bit apps.
+- The binder module of the kernel, which Debian has.
+- 2 GB of memory at least. The Waydroid project names no number, so under 4 GB the Store warns that it will be slow.
+- An installed system in most cases. Without one, everything is kept in memory, which is rarely enough.
+- A graphics card is not needed. With Intel and AMD graphics, apps are drawn by it. On all others the processor draws, which is slow and too little for most games.
+
+The limits today:
+
+- Many apps exist only for ARM, and we add no translation for them. Apps that check the device, such as most banking apps, refuse to run.
+- Android has files of its own. There is no way yet to open one of your documents in an Android app.
+- The container is weaker than a sandbox for Linux apps. [The security policy](../SECURITY.md) says how.
 
 ### Android phone
 
@@ -99,7 +133,7 @@ node stores/cli.mjs apple whatsapp       # search one store
 node stores/cli.mjs versions telegram    # find iPhone and Mac apps in the other stores
 ```
 
-A search sends the words and a country code to the store that is asked, and nothing else. Only when someone presses Get on an app, the site of its maker and Google Play are asked about that app. The desktop app uses the same code, and installing is simulated there. In the image, Linux and web apps are really installed, and a Windows app needs the installer of its maker.
+A search sends the words and a country code to the store that is asked, and nothing else. Only when someone presses Get on an app, the site of its maker and Google Play are asked about that app. The desktop app uses the same code, and installing is simulated there. In the image, Linux and web apps are really installed, a Windows app needs the installer of its maker, and an Android app is installed by Google Play itself, which the Store opens at the right page.
 
 ### Before a public release
 

@@ -68,12 +68,13 @@ In the image, the page is shown by Chromium, and `system/` is the program around
 
 ### Helpers with more rights
 
-The desktop, the bridge and all apps run as the user, without any way to become root. Two small programs do what needs root. systemd starts each one when the bridge opens its socket, which only the user of the desktop may open.
+The desktop, the bridge and all apps run as the user, without any way to become root. Three small programs do what needs root. systemd starts each one when the bridge opens its socket, which only the user of the desktop may open.
 
 | Program                  | Where                | What it does                                                          |
 | ------------------------ | -------------------- | --------------------------------------------------------------------- |
 | `universal-os-installer` | Only the live system | Lists the disks and installs                                          |
 | `universal-os-keeper`    | Only installed       | Checks and changes the password, locks the screen, updates, goes back |
+| `universal-os-android`   | Both                 | Sets up Android, starts, stops and removes it                         |
 
 A request is one line of JSON, and news and the answer come back as lines. The bridge only passes them on, and the helper checks everything again. A password goes only through these sockets and through the input of other programs. It is never in a command, a file on a disk or a log.
 
@@ -118,6 +119,15 @@ While a window of the shell itself is chosen, all real apps are behind the shell
 ### Windows programs
 
 `system/src/wine.rs` runs Wine from Flathub with `flatpak run --sandbox`, which takes every right away, and then gives back the network, the screen, the sound and one folder. That folder is the space of the program: `~/.local/share/universal-os/windows/<name>/wine`. The list of its programs and their icons lie next to it, where the program cannot change them.
+
+### Android apps
+
+Waydroid has a service that runs as root and a part that runs as the user. The bridge (`system/src/android.rs`) runs the second one, opens apps, and stops everything when no window of Android is left. `universal-os-android` does the rest: the download, the settings, the start of `pm install` inside Android, and removing it. Its six requests carry no names, paths or commands. An app that waits to be installed lies at one fixed place.
+
+- Until the user sets up Android, its service cannot start, also when another program asks for it. The services of LXC never start.
+- Windows of Android have the name `waydroid.` and the package. Labels and icons come from apps, so they are cleaned, and links in the data of Android are never followed.
+- Android gets its own network. The firewall lets it out, lets nothing in, and lets it ask this computer only for an address and for names.
+- Where the desktop is drawn by the processor, Android is too. The helper writes that into the settings before each start.
 
 ### The app
 

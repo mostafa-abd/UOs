@@ -124,7 +124,7 @@ export function updatesPart() {
       row(
         'Updates of the system',
         `<span class="setting-buttons"><span class="value">${text}</span>${action}</span>`,
-        `${esc(detail)}<br>They come from Debian by themselves. The desktop itself still needs a new image.`,
+        `${esc(detail)}<br>${updates?.ours === false ? 'They come from Debian by themselves. The desktop itself still needs a new image.' : 'They come by themselves.'}`,
       ),
     ) +
     (versions.length

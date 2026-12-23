@@ -67,6 +67,8 @@ pub fn state() -> Value {
         // Programs in memory are the old ones until the next start.
         "restart": state["boot"].as_str().is_some_and(|boot| boot == boot_id()),
         "old": on_old_version(),
+        // Without our own keys, only Debian brings updates.
+        "ours": Path::new(OURS).exists(),
         "versions": versions().into_iter().rev().map(|version| version.name).collect::<Vec<_>>(),
     })
 }

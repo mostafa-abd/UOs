@@ -142,7 +142,7 @@ export function updatesPart() {
 function askBack(version) {
   openForm('go-back', {
     title: 'Go back?',
-    text: `The system becomes the one from ${esc(nameOfVersion(version).replace('Before', 'before'))}. Your files and apps stay, and you can return from there. Enter your password.`,
+    text: `The system becomes the one from ${esc(nameOfVersion(version).replace('Before', 'before'))}. Your files and apps stay, and you can return from there. Updates pause for a week. Enter your password.`,
     fields: secret('back-password', 'Password'),
     go: 'Go Back',
     data: `data-version="${esc(version)}"`,

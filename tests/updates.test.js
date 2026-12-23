@@ -16,6 +16,12 @@ test('a restart and a problem are never hidden', () => {
   assert.match(failed.detail, /Debian could not be reached\./);
 });
 
+test('updates that wait after going back say until when', () => {
+  const { text, detail } = describeUpdates({ checked: 1, waits: 1798640000 });
+  assert.equal(text, 'Paused');
+  assert.match(detail, /wait until Dec 30/);
+});
+
 test('the part that was not updated is named, also before a restart', () => {
   const missed = 'Universal OS itself could not be updated';
   const partly = describeUpdates({ checked: 1, missed });

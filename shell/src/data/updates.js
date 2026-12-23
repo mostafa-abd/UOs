@@ -32,6 +32,11 @@ export function describeUpdates(state) {
       detail:
         'An older version was chosen at the start. Updates wait until you restart, or go back to it for good.',
     };
+  if (state.waits)
+    return {
+      text: 'Paused',
+      detail: `You went back to an older version, so updates wait until ${day(state.waits)}. Update Now ends this.`,
+    };
   if (state.error) return { text: 'Not finished', detail: `${state.error}. ${checked}` };
   if (!state.checked)
     return { text: 'Not looked yet', detail: 'The first look comes soon after the start.' };

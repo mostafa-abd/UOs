@@ -131,7 +131,7 @@ mount --rbind --make-rslave /dev "$root/dev"
 mount -t proc proc "$root/proc"
 
 mkdir -p "$root/etc/universal-os" "$root/usr/lib/modules/6.0-test" "$root/boot"
-touch "$root/boot/vmlinuz-6.0-test"
+touch "$root/boot/vmlinuz-6.0-test" "$root/boot/initrd.img-6.0-test"
 echo '{"user":"mona","name":"Mona","encrypted":false,"luks":"","efi":null}' > "$root/etc/universal-os/installed.json"
 printf '#!/bin/sh\necho "$0 $*" >> /called\n' | tee "$root/usr/sbin/update-grub" > "$root/usr/sbin/update-initramfs"
 chmod +x "$root/usr/sbin/update-grub" "$root/usr/sbin/update-initramfs"
@@ -175,6 +175,7 @@ check 'the start image was not built again' test "$(grep -c initramfs "$root/cal
 check 'nothing was missed' note_has '"missed":null'
 mount -o subvolid=5 disk "$work/parts/empty"
 check 'the version from before is kept' grep -qx 90.1 "$work"/parts/empty/@snapshots/*/usr/share/universal-os/version
+check 'its start files are kept' test "$(find "$root/boot/universal-os" -name initrd.img -links 2 | wc -l)" = 1
 umount "$work/parts/empty"
 
 kill "$servers"

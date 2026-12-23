@@ -18,9 +18,12 @@ const VERSIONS: &str = "/boot/universal-os/versions";
 /// /etc/apt, because only the keeper updates. Missing if the image was built without keys.
 const OURS: &str = "/usr/share/universal-os/update.sources";
 const KEPT: usize = 3;
+const BOOT: &str = "/boot";
 pub const UNIT: &str = "universal-os-update.service";
 const START_PROGRAMS: [&str; 3] = ["shim-signed", "grub-efi-amd64-signed", "grub-pc-bin"];
 const HOUR: u64 = 3600;
+/// Whoever went back did not want the update. It may not return by itself a few minutes later.
+const WAIT: u64 = 7 * 24 * HOUR;
 const GB: u64 = 1 << 30;
 
 fn boot_id() -> String {
@@ -34,20 +37,34 @@ fn now() -> u64 {
 /* ---------- What is known ---------- */
 
 fn read_state() -> Value {
-    let state = fs::read_to_string(STATE).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok());
+    read_state_in(Path::new(STATE))
+}
+
+fn read_state_in(file: &Path) -> Value {
+    let state = fs::read_to_string(file).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok());
     state.filter(Value::is_object).unwrap_or_else(|| json!({}))
 }
 
+/// Until when updates do not start by themselves. A clock that was wrong cannot make this longer.
+fn waits(state: &Value, now: u64) -> Option<u64> {
+    state["wait"].as_u64().filter(|&until| until > now && until - now <= WAIT)
+}
+
 fn note(changes: Value) {
-    let mut state = read_state();
+    if let Err(error) = note_in(Path::new(STATE), changes) {
+        eprintln!("The state of the updates was not saved: {error}");
+    }
+}
+
+fn note_in(file: &Path, changes: Value) -> std::io::Result<()> {
+    let mut state = read_state_in(file);
     for (key, value) in changes.as_object().into_iter().flatten() {
         state[key] = value.clone();
     }
-    let _ = fs::create_dir_all(Path::new(STATE).parent().unwrap());
-    let draft = format!("{STATE}.new");
-    if let Err(error) = fs::write(&draft, state.to_string()).and_then(|()| fs::rename(&draft, STATE)) {
-        eprintln!("The state of the updates was not saved: {error}");
-    }
+    fs::create_dir_all(file.parent().unwrap())?;
+    let draft = file.with_extension("new");
+    fs::write(&draft, state.to_string())?;
+    fs::rename(&draft, file)
 }
 
 pub fn is_running() -> bool {
@@ -67,6 +84,7 @@ pub fn state() -> Value {
         // Programs in memory are the old ones until the next start.
         "restart": state["boot"].as_str().is_some_and(|boot| boot == boot_id()),
         "old": on_old_version(),
+        "waits": waits(&state, now()),
         // Without our own keys, only Debian brings updates.
         "ours": Path::new(OURS).exists(),
         "versions": versions().into_iter().rev().map(|version| version.name).collect::<Vec<_>>(),
@@ -74,6 +92,7 @@ pub fn state() -> Value {
 }
 
 pub fn start() -> Answer<()> {
+    note(json!({ "wait": null }));
     run("systemctl", &["start", "--no-block", UNIT], 20).map(drop)
 }
 
@@ -107,8 +126,49 @@ fn parse_versions(text: &str) -> Vec<Version> {
 /// The versions that can still start.
 fn versions() -> Vec<Version> {
     let mut found = parse_versions(&fs::read_to_string(VERSIONS).unwrap_or_default());
-    found.retain(|version| Path::new("/boot").join(format!("vmlinuz-{}", version.kernel)).exists());
+    let boot = Path::new(BOOT);
+    found.retain(|version| {
+        version.start_folder(boot).exists() || boot.join(format!("vmlinuz-{}", version.kernel)).exists()
+    });
     found
+}
+
+impl Version {
+    fn start_folder(&self, boot: &Path) -> PathBuf {
+        boot.join("universal-os").join(&self.name)
+    }
+
+    /// The files in /boot, and the names under which this version keeps them.
+    fn start_files(&self, boot: &Path) -> [(PathBuf, PathBuf); 2] {
+        ["vmlinuz", "initrd.img"]
+            .map(|file| (boot.join(format!("{file}-{}", self.kernel)), self.start_folder(boot).join(file)))
+    }
+
+    /// An update can replace the start files without a new kernel. If the new ones do not start,
+    /// the older versions need theirs. These are second names, so only replaced files take space.
+    fn keep_start(&self, boot: &Path) -> std::io::Result<()> {
+        fs::create_dir_all(self.start_folder(boot))?;
+        self.start_files(boot).iter().try_for_each(|(file, kept)| link(file, kept))
+    }
+
+    /// Makes the start files of this version the normal ones. Older versions may have none.
+    fn use_start(&self, boot: &Path) -> std::io::Result<()> {
+        if !self.start_folder(boot).exists() {
+            return Ok(());
+        }
+        self.start_files(boot).iter().try_for_each(|(file, kept)| link(kept, file))
+    }
+}
+
+/// Gives a file a second name, in the place of what had that name. There is always one of the two.
+fn link(file: &Path, name: &Path) -> std::io::Result<()> {
+    let new = name.with_file_name("universal-os.new");
+    let _ = fs::remove_file(&new);
+    fs::hard_link(file, &new)?;
+    fs::rename(&new, name)?;
+    // Nothing is renamed if both were the same file already.
+    let _ = fs::remove_file(&new);
+    Ok(())
 }
 
 fn write_versions(versions: &[Version]) -> Answer<()> {
@@ -187,6 +247,7 @@ impl Top {
             if let Err(error) = self.delete(&format!("@snapshots/{}", version.name)) {
                 eprintln!("The old version {} was not deleted: {error}", version.name);
             }
+            let _ = fs::remove_dir_all(version.start_folder(Path::new(BOOT)));
         }
         write_versions(&versions)
     }
@@ -376,6 +437,7 @@ fn update(facts: &Facts) -> Answer<(usize, Servers)> {
     }
     let top = Top::open().map_err(|reason| format!("The version of now could not be kept ({reason})"))?;
     let version = Version { name: name_of_now()?, kernel: newest_kernel(Path::new("/"))? };
+    version.keep_start(Path::new(BOOT)).map_err(|reason| format!("The version of now could not be kept ({reason})"))?;
     top.copy("@", &format!("@snapshots/{}", version.name))
         .map_err(|reason| format!("The version of now could not be kept ({reason})"))?;
     let mut all = versions();
@@ -396,6 +458,10 @@ fn update(facts: &Facts) -> Answer<(usize, Servers)> {
 
 /// The whole work of the update service.
 pub fn run_update(facts: &Facts) -> bool {
+    if waits(&read_state(), now()).is_some() {
+        println!("Updates wait, because an older version was chosen");
+        return true;
+    }
     let result = update(facts);
     note(json!({ "step": null }));
     match result {
@@ -495,9 +561,10 @@ pub fn back(name: &str) -> Answer<()> {
         return Err("An update is running. Wait until it is done".into());
     }
     let mut all = versions();
-    if !all.iter().any(|version| version.name == name) {
+    let Some(older) = all.iter().find(|version| version.name == name).cloned() else {
         return Err("This version is not there any more".into());
-    }
+    };
+    let boot = Path::new(BOOT);
     let top = Top::open()?;
     top.delete("@next")?;
     top.copy(&format!("@snapshots/{name}"), "@next")?;
@@ -508,10 +575,16 @@ pub fn back(name: &str) -> Answer<()> {
             run("cp", &["--archive", "-T", &from.to_string_lossy(), &top.path(&format!("@next/{path}"))], 60)?;
         }
     }
+    let state = top.folder.join("@next").join(STATE.trim_start_matches('/'));
+    note_in(&state, json!({ "wait": now() + WAIT, "error": null, "missed": null })).map_err(|error| error.to_string())?;
     let now = Version { name: name_of_now()?, kernel: newest_kernel(&top.folder.join("@"))? };
+    now.keep_start(boot).map_err(|reason| format!("The version of now could not be kept ({reason})"))?;
     top.exchange("@next", "@")?;
-    if let Err(reason) = update_menu_in(&top) {
+    let changed = older.use_start(boot).map_err(|error| error.to_string()).and_then(|()| update_menu_in(&top));
+    if let Err(reason) = changed {
         top.exchange("@next", "@")?;
+        now.use_start(boot).map_err(|error| error.to_string())?;
+        let _ = fs::remove_dir_all(now.start_folder(boot));
         let _ = top.delete("@next");
         return Err(format!("The start menu could not be changed ({reason}). Everything is as before"));
     }
@@ -566,6 +639,51 @@ mod tests {
         assert_eq!(Servers::Both.missed(), None);
         assert!(Servers::Debian.missed().unwrap().starts_with("Universal OS"));
         assert!(Servers::Ours.missed().unwrap().contains("Debian"));
+    }
+
+    #[test]
+    fn updates_wait_after_going_back() {
+        let file = std::env::temp_dir().join(format!("uos-state-{}/update.json", std::process::id()));
+        note_in(&file, json!({ "checked": 5 })).unwrap();
+        note_in(&file, json!({ "wait": 1000 + WAIT })).unwrap();
+        let state = read_state_in(&file);
+        assert_eq!(state["checked"], 5);
+        assert_eq!(waits(&state, 1000), Some(1000 + WAIT));
+        assert_eq!(waits(&state, 1000 + WAIT), None);
+        // The clock was in the future when the wait began.
+        assert_eq!(waits(&state, 999), None);
+        assert_eq!(waits(&json!({ "wait": null }), 1), None);
+        fs::remove_dir_all(file.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn older_versions_keep_their_start_files() {
+        let boot = std::env::temp_dir().join(format!("uos-boot-{}", std::process::id()));
+        fs::create_dir_all(&boot).unwrap();
+        let write = |text: &str| {
+            for file in ["vmlinuz-6.12", "initrd.img-6.12"] {
+                // As dpkg and update-initramfs do it.
+                fs::write(boot.join("made"), format!("{file} {text}")).unwrap();
+                fs::rename(boot.join("made"), boot.join(file)).unwrap();
+            }
+        };
+        let read = |file: &str| fs::read_to_string(boot.join(file)).unwrap();
+        let version = |name: &str| Version { name: name.into(), kernel: "6.12".into() };
+        write("one");
+        version("a").keep_start(&boot).unwrap();
+        version("a").keep_start(&boot).unwrap();
+        assert_eq!(fs::metadata(boot.join("initrd.img-6.12")).unwrap().nlink(), 2);
+        write("two");
+        assert_eq!(read("universal-os/a/initrd.img"), "initrd.img-6.12 one");
+        version("b").keep_start(&boot).unwrap();
+        version("a").use_start(&boot).unwrap();
+        assert_eq!(read("initrd.img-6.12"), "initrd.img-6.12 one");
+        assert_eq!(read("universal-os/b/vmlinuz"), "vmlinuz-6.12 two");
+        // One from before this was done keeps what is there.
+        version("c").use_start(&boot).unwrap();
+        assert_eq!(read("vmlinuz-6.12"), "vmlinuz-6.12 one");
+        assert_eq!(fs::read_dir(&boot).unwrap().count(), 3);
+        fs::remove_dir_all(boot).unwrap();
     }
 
     #[test]

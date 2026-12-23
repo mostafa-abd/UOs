@@ -7,14 +7,14 @@ set -e
 
 boot="$(make_system_path_relative_to_its_root /boot | sed 's|/$||')"
 
-# $1 name, $2 id, $3 version of the kernel, $4 subvolume, $5 options
+# $1 name, $2 id, $3 kernel, $4 start image, $5 subvolume, $6 options
 entry() {
   echo "menuentry '$(echo "$1" | grub_quote)' --class universal-os --id '$2' {"
   echo '  load_video'
   echo '  set gfxpayload=keep'
   prepare_grub_to_access_device "$GRUB_DEVICE_BOOT" | sed 's/^/  /'
-  echo "  linux $boot/vmlinuz-$3 root=UUID=$GRUB_DEVICE_UUID ro rootflags=subvol=$4 $5"
-  echo "  initrd $boot/initrd.img-$3"
+  echo "  linux $boot/$3 root=UUID=$GRUB_DEVICE_UUID ro rootflags=subvol=$5 $6"
+  echo "  initrd $boot/$4"
   echo '}'
 }
 
@@ -29,18 +29,22 @@ newest="$(
 )"
 
 if [ -n "$newest" ]; then
-  entry 'Universal OS' universal-os "$newest" @ "$GRUB_CMDLINE_LINUX_DEFAULT"
-  entry 'Universal OS (safe graphics)' universal-os-safe "$newest" @ universal-os.safe
+  set -- "vmlinuz-$newest" "initrd.img-$newest"
+  entry 'Universal OS' universal-os "$1" "$2" @ "$GRUB_CMDLINE_LINUX_DEFAULT"
+  entry 'Universal OS (safe graphics)' universal-os-safe "$1" "$2" @ universal-os.safe
 fi
 
 # The versions from before each update. The keeper writes this list: a name and a kernel per line.
+# It also keeps the start files of each version, because an update can replace them.
 if [ -f /boot/universal-os/versions ]; then
   while read -r name kernel; do
     case "$name$kernel" in
       '' | *[!A-Za-z0-9.+_~-]*) continue ;;
     esac
-    if [ -f "/boot/vmlinuz-$kernel" ] && [ -f "/boot/initrd.img-$kernel" ]; then
-      entry "Universal OS before the update of $name" "universal-os-$name" "$kernel" \
+    set -- "universal-os/$name/vmlinuz" "universal-os/$name/initrd.img"
+    if [ ! -f "/boot/$1" ] || [ ! -f "/boot/$2" ]; then set -- "vmlinuz-$kernel" "initrd.img-$kernel"; fi
+    if [ -f "/boot/$1" ] && [ -f "/boot/$2" ]; then
+      entry "Universal OS before the update of $name" "universal-os-$name" "$1" "$2" \
         "@snapshots/$name" "$GRUB_CMDLINE_LINUX_DEFAULT"
     fi
   done < /boot/universal-os/versions

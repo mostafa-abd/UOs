@@ -7,6 +7,7 @@ A system installed on a disk has a password, disk encryption and updates. This p
 - `/boot` is not encrypted. Somebody who has the computer in their hands twice could change it in between and learn the password. Secure Boot does not prevent this, because the start image (initramfs) is not signed.
 - The lock of the screen is drawn by the desktop. A window that an app opens while the screen is locked can be seen for a moment.
 - There is no key to recover an encrypted disk. Without the password the files are lost.
+- An app from Flathub can record the screen only after the desktop asked you. A program without a sandbox, such as one started in the Terminal, can do it without a question.
 - The screen locks by itself only some time after the displays turned off, 15 minutes without use unless you change it. It stays open while an app asks to keep the screen on, or plays sound in a full-screen window.
 - A program of the user can ask for the same: it can keep the screen from locking as long as it runs.
 

@@ -36,6 +36,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Sound comes out of and goes into the device you choose, with a volume for the input.
 - An installer in the image, for a whole disk or for free space next to Windows, with disk encryption. It says what will be erased and asks before it changes anything. Tried on a whole virtual disk only.
 - In an installed system: a password that also opens the disk, a screen that is locked with it, and updates that keep the version from before.
+- Messages opens the services that people use, such as Google Messages for SMS, WhatsApp and Telegram, each in a window of its own. The invented conversations are gone.
+- Force Quit ends real programs that hang: Linux apps, Windows programs, Android and the browser. `Ctrl` `Shift` `Esc` opens it too.
+- The desktop asks before an app records the screen, and the menu bar shows it as long as one does, with a way to stop it.
 - Less glass from the start on computers with two processor cores and no usable graphics card.
 
 ## [0.1.0] - 2026-12-22

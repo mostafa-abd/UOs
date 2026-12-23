@@ -4,16 +4,16 @@
 
 The image has the base, the compositor, AppArmor and zram. The installer and the updates with a way back are written, but not tried on a computer yet. The rest is not built yet. The choices serve the [goals](goals.md), which also list what can be promised and what cannot.
 
-| Layer        | Choice                      | Why                                                     |
-| ------------ | --------------------------- | ------------------------------------------------------- |
-| Base         | Debian 13, minimal          | Stable, wide hardware support, long security updates    |
-| Compositor   | labwc (Wayland)             | Small, and works without a graphics card                |
-| Shell        | Rust and GTK 4              | Memory safety and low overhead                          |
-| Windows apps | Wine and Proton             | Runs apps on the same kernel, without a virtual machine |
-| Android apps | Waydroid                    | Runs Android in a container on the same kernel          |
-| Security     | AppArmor and per-app spaces | Limits what each app can reach                          |
-| Memory       | zram                        | Compressed swap for computers with little memory        |
-| Updates      | Snapshots with rollback     | A failed update does not break the computer             |
+| Layer        | Choice                  | Why                                                     |
+| ------------ | ----------------------- | ------------------------------------------------------- |
+| Base         | Debian 13, minimal      | Stable, wide hardware support, long security updates    |
+| Compositor   | labwc (Wayland)         | Small, and works without a graphics card                |
+| Shell        | Rust and GTK 4          | Memory safety and low overhead                          |
+| Windows apps | Wine and Proton         | Runs apps on the same kernel, without a virtual machine |
+| Android apps | Waydroid                | Runs Android in a container on the same kernel          |
+| Security     | Sandboxes and spaces    | Flatpak and the spaces of Wine limit what apps reach    |
+| Memory       | zram                    | Compressed swap for computers with little memory        |
+| Updates      | Snapshots with rollback | A failed update does not break the computer             |
 
 ### Limits we accept
 
@@ -96,10 +96,15 @@ A request is one line of JSON, and news and the answer come back as lines. The b
 ### Password and lock
 
 - The password of the user is also the one of the disk. A change adds the new one to the disk, sets it for the user, and only then removes the old one.
+- The older versions of the system in the start menu get the new password too. None of them opens with the old one.
 - After three wrong passwords there is a wait, up to a minute.
 - With an encrypted disk the desktop opens right after the start, because the password was just typed. Without encryption it starts locked.
 - While the screen is locked, the bridge refuses to show other windows and lets questions about files and apps wait. The screen is also locked before the computer sleeps.
 - The lock is drawn by the page, above which apps can open windows. The shell then comes to the front again, but such a window can be seen for a moment. The native shell will use the lock of the compositor, which has no such gap.
+
+### Recording the screen
+
+An app from Flathub cannot see the screen by itself. It asks the portal, which asks `xdg-desktop-portal-wlr`, and that starts `bridge --share-screen`. The bridge lets the page show the question and prints the display that the user chose. Without a yes within a minute, or while the screen is locked, it prints nothing, and nothing is recorded (`system/src/sharing.rs`). Each recording needs a new yes.
 
 ### Displays, pointer and time without use
 

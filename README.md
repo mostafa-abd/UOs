@@ -85,7 +85,7 @@ _Universal OS after it was installed on an encrypted virtual disk and started fr
 | **Tried in virtual computers**     | Start with a BIOS and with UEFI, Store with Linux and web apps, small Windows programs, Files, Photos, Browser, Terminal, Weather, installing on a whole encrypted disk with a BIOS, the screen lock |
 | **Written, not tried on hardware** | Wi-Fi, Bluetooth, sound, brightness, battery, sleep, several displays, Night Light, mouse and touchpad settings                                                                                      |
 | **Written, not tried yet**         | Android apps, Mail with a real provider, installing next to Windows, going back after an update                                                                                                      |
-| **Not working yet**                | Apps from your phone or Mac, Messages, Arabic and right-to-left layout, NVIDIA drivers, ARM computers                                                                                                |
+| **Not working yet**                | Apps from your phone or Mac, Arabic and right-to-left layout, NVIDIA drivers, ARM computers                                                                                                          |
 
 The [full list](image/README.md#what-works) is kept up to date.
 

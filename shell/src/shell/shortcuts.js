@@ -17,6 +17,7 @@ const everywhere = {
   F11: ['desktop:show'],
   '⌃←': ['space:step', '-1'],
   '⌃→': ['space:step', '1'],
+  '⌃⇧⎋': ['force-quit'],
   '⌥⌘D': ['dock:toggle-hide'],
   '⇧⌘[': ['tabs:step', '-1'],
   '⇧⌘]': ['tabs:step', '1'],

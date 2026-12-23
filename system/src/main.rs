@@ -1,0 +1,204 @@
+//! Connects the shell of Universal OS with the computer.
+//!
+//! universal-os-bridge <page> <browser> [options of the browser]
+//! universal-os-bridge --key <name>: tells the running one about a key
+//!
+//! It starts the browser that shows the page and answers what the page asks: files, apps,
+//! networks, sound, power. It runs as the user and has no more rights than the user.
+
+mod apps;
+mod browser;
+mod device;
+mod files;
+mod run;
+mod session;
+mod web;
+mod windows;
+
+use browser::Browser;
+use run::Answer;
+use serde_json::Value;
+use std::io::{BufRead, BufReader};
+use std::process::{exit, Command, Stdio};
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+use windows::Windows;
+
+struct System {
+    browser: Browser,
+    windows: OnceLock<Windows>,
+}
+
+impl System {
+    fn windows(&self) -> Answer<&Windows> {
+        self.windows.get().ok_or_else(|| "Windows cannot be managed here".into())
+    }
+
+    fn tell_status(&self) {
+        self.browser.event("status", &device::status());
+    }
+
+    /// Does what the page asked. Everything it can ask is in this list.
+    fn call(&self, name: &str, args: &[Value]) -> Answer<Value> {
+        let text = |at: usize| args.get(at).and_then(Value::as_str).unwrap_or_default();
+        let number = |at: usize| args.get(at).and_then(Value::as_u64).unwrap_or(0);
+        let flag = |at: usize| args.get(at).and_then(Value::as_bool).unwrap_or(false);
+        let progress = |value: Value| self.browser.event("progress", &value);
+        match name {
+            "about" => device::about(),
+            "status" => Ok(device::status()),
+            "power.off" => device::power("off"),
+            "power.restart" => device::power("restart"),
+            "power.sleep" => device::power("sleep"),
+            "paste" => {
+                self.browser.paste();
+                Ok(Value::Null)
+            }
+
+            "session.margins" => session::set_margins(number(0), number(1)),
+            "session.dark" => session::set_dark(flag(0)),
+            "session.layouts" => {
+                let names = args.first().and_then(Value::as_array).into_iter().flatten();
+                session::set_layouts(names.filter_map(|name| name.as_str().map(str::to_owned)).collect())
+            }
+            "session.tell" => session::tell(text(0), text(1)),
+            "screen.picture" => session::picture(),
+            "screen.save" => session::save_picture(),
+
+            "display.brightness" => device::set_brightness(number(0)),
+            "sound.volume" => device::set_volume(number(0)),
+            "time.zone" => device::set_zone(text(0)),
+
+            "wifi.on" => self.changed(device::set_wifi(flag(0))),
+            "wifi.list" => device::list_networks(flag(0)),
+            "wifi.join" => self.changed(device::join_network(text(0), text(1))),
+            "wifi.leave" => self.changed(device::leave_network(text(0))),
+            "wifi.forget" => self.changed(device::forget_network(text(0))),
+            "bluetooth.on" => self.changed(device::set_bluetooth(flag(0))),
+            "bluetooth.list" => device::list_devices(flag(0)),
+            "bluetooth.use" => device::use_device(text(0), text(1)),
+
+            "files.list" => files::list(text(0)),
+            "files.collect" => files::collect(text(0), text(1)),
+            "files.text" => files::read_text(text(0)),
+            "files.path" => files::full_path(text(0)).map(Value::from),
+            "files.folder" => files::make_folder(text(0), text(1)),
+            "files.rename" => files::rename(text(0), text(1)),
+            "files.duplicate" => files::duplicate(text(0)),
+            "files.tag" => files::set_tag(text(0), text(1)),
+            "files.trash" => files::throw_away(text(0)),
+            "files.trashed" => files::list_trash(),
+            "files.putBack" => files::put_back(text(0)),
+            "files.emptyTrash" => files::empty_trash(),
+            "files.open" => apps::open_file(text(0)),
+
+            "web.fetch" => web::fetch(text(0), args.get(1).unwrap_or(&Value::Null)),
+            "web.open" => apps::open_page(text(0), flag(1)),
+
+            "apps.list" => apps::list(),
+            "apps.launch" => apps::launch(text(0)),
+            "apps.install" => apps::install(text(0), progress),
+            "apps.remove" => apps::remove(text(0)),
+            "apps.update" => apps::update(progress),
+
+            "windows.list" => Ok(self.windows()?.list()),
+            "windows.act" => self.windows()?.act(number(0) as u32, text(1)).map(|()| Value::Null),
+            "windows.front" => {
+                self.windows()?.front();
+                Ok(Value::Null)
+            }
+            "windows.back" => {
+                let order: Vec<u32> = args.first().and_then(Value::as_array).into_iter().flatten()
+                    .filter_map(|id| id.as_u64().map(|id| id as u32)).collect();
+                self.windows()?.back(&order);
+                Ok(Value::Null)
+            }
+            _ => Err(format!("Unknown request: {name}")),
+        }
+    }
+
+    fn changed(&self, result: Answer<Value>) -> Answer<Value> {
+        self.tell_status();
+        result
+    }
+}
+
+/// Apps that D-Bus or systemd start later have to find the display too.
+fn share_display() {
+    let names = ["WAYLAND_DISPLAY", "DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XCURSOR_THEME"];
+    let _ = Command::new("dbus-update-activation-environment").arg("--systemd").args(names).stderr(Stdio::null()).status();
+}
+
+/// Tells the page about the battery now and then, and about networks as soon as they change.
+fn watch(system: &Arc<System>) {
+    let slow = Arc::clone(system);
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(30));
+        slow.tell_status();
+    });
+    let networks = Arc::clone(system);
+    std::thread::spawn(move || loop {
+        let child = Command::new("nmcli").arg("monitor").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
+        if let Ok(mut child) = child {
+            if let Some(output) = child.stdout.take() {
+                for _ in BufReader::new(output).lines().map_while(Result::ok) {
+                    networks.tell_status();
+                }
+            }
+            let _ = child.wait();
+        }
+        std::thread::sleep(Duration::from_secs(10));
+    });
+}
+
+fn main() {
+    let mut args = std::env::args_os().skip(1);
+    if std::env::args().nth(1).as_deref() == Some("--key") {
+        let sent = session::send_key(&std::env::args().nth(2).unwrap_or_default());
+        exit(sent.is_err().into());
+    }
+    let (Some(page), Some(program)) = (args.next().and_then(|page| page.into_string().ok()), args.next()) else {
+        eprintln!("Use: universal-os-bridge <page> <browser> [options]");
+        exit(2);
+    };
+    files::prepare();
+    share_display();
+
+    let (browser, mut child, answers) = match Browser::start(page, program, args.collect()) {
+        Ok(parts) => parts,
+        Err(error) => {
+            eprintln!("The browser did not start: {error}");
+            exit(1);
+        }
+    };
+    let system = Arc::new(System { browser, windows: OnceLock::new() });
+
+    // Connected before the browser has a window, so the first window is known to be the shell.
+    match Windows::connect() {
+        Ok(windows) => {
+            let _ = system.windows.set(windows);
+            let system = Arc::clone(&system);
+            std::thread::spawn(move || {
+                let windows = system.windows.get().expect("it was set above");
+                windows.listen(|list| system.browser.event("windows", &list));
+            });
+        }
+        Err(error) => eprintln!("The windows of apps are not known: {error}"),
+    }
+    watch(&system);
+    let keys = Arc::clone(&system);
+    std::thread::spawn(move || {
+        if let Err(error) = session::listen_for_keys(|name| keys.browser.event("key", &name.into())) {
+            eprintln!("Keys for all apps do not work: {error}");
+        }
+    });
+
+    let caller = Arc::clone(&system);
+    system.browser.listen(answers, |id, name, args| {
+        let system = Arc::clone(&caller);
+        std::thread::spawn(move || system.browser.answer(id, system.call(&name, &args)));
+    });
+    let _ = child.kill();
+    let status = child.wait().map(|status| status.code().unwrap_or(1)).unwrap_or(1);
+    exit(status);
+}

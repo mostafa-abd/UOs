@@ -1,0 +1,324 @@
+//! The computer itself: power, battery, display, sound, networks, Bluetooth and time.
+
+use crate::files::home;
+use crate::run::{run, Answer};
+use serde_json::{json, Value};
+use std::ffi::CString;
+use std::fs;
+use std::path::PathBuf;
+
+const OUTPUT: &str = "@DEFAULT_AUDIO_SINK@";
+
+fn read(path: impl AsRef<std::path::Path>) -> Option<String> {
+    fs::read_to_string(path).ok().map(|text| text.trim().to_owned())
+}
+
+fn children(folder: &str) -> Vec<PathBuf> {
+    fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path()).collect()
+}
+
+/* ---------- About ---------- */
+
+pub fn about() -> Answer<Value> {
+    let field = |file: &str, key: &str| {
+        let text = fs::read_to_string(file).unwrap_or_default();
+        let line = text.lines().find(|line| line.starts_with(key)).map(str::to_owned);
+        line.and_then(|line| line.split_once([':', '=']).map(|(_, value)| value.trim().trim_matches('"').to_owned()))
+    };
+    let memory: u64 = field("/proc/meminfo", "MemTotal")
+        .and_then(|text| text.split(' ').next()?.parse().ok())
+        .unwrap_or(0);
+    let name = |file: &str| read(format!("/sys/class/dmi/id/{file}")).filter(|name| !name.is_empty() && !name.starts_with("To be filled"));
+    let path = CString::new(home().as_os_str().as_encoded_bytes()).unwrap_or_default();
+    let mut disk = unsafe { std::mem::zeroed::<libc::statvfs>() };
+    unsafe { libc::statvfs(path.as_ptr(), &mut disk) };
+    Ok(json!({
+        "maker": name("sys_vendor"), "model": name("product_name"),
+        "processor": field("/proc/cpuinfo", "model name"),
+        "cores": std::thread::available_parallelism().map_or(1, usize::from),
+        "memoryKb": memory,
+        "disk": disk.f_blocks * disk.f_frsize, "free": disk.f_bavail * disk.f_frsize,
+        "graphics": std::env::var("UNIVERSAL_OS_GRAPHICS").ok(),
+        "base": field("/etc/os-release", "PRETTY_NAME"),
+        "kernel": read("/proc/sys/kernel/osrelease"),
+        // A live system keeps everything in memory and forgets it at shutdown.
+        "live": read("/proc/cmdline").is_some_and(|line| line.contains("boot=live") && !line.contains("persistence")),
+        "user": std::env::var("USER").ok(),
+    }))
+}
+
+/* ---------- Power ---------- */
+
+pub fn power(what: &str) -> Answer<Value> {
+    let command = match what {
+        "off" => "poweroff",
+        "restart" => "reboot",
+        "sleep" => "suspend",
+        _ => return Err("Unknown request".into()),
+    };
+    run("systemctl", &[command], 20).map(|_| Value::Null)
+}
+
+fn battery() -> Value {
+    let find = |file: &str, value: &str| {
+        children("/sys/class/power_supply").into_iter().find(|item| read(item.join(file)).as_deref() == Some(value))
+    };
+    // A mouse with a battery of its own says "Device" here.
+    let main = find("type", "Battery").filter(|item| read(item.join("scope")).as_deref() != Some("Device"));
+    let Some(main) = main else { return Value::Null };
+    let charge = read(main.join("capacity")).and_then(|text| text.parse::<u8>().ok());
+    json!({ "charge": charge, "state": read(main.join("status")) })
+}
+
+/* ---------- Display ---------- */
+
+fn backlight() -> Option<(String, u64, u64)> {
+    let folder = children("/sys/class/backlight").into_iter().next()?;
+    let value = |file: &str| read(folder.join(file))?.parse::<u64>().ok();
+    Some((folder.file_name()?.to_str()?.to_owned(), value("brightness")?, value("max_brightness")?))
+}
+
+pub fn set_brightness(percent: u64) -> Answer<Value> {
+    let (name, _, most) = backlight().ok_or("The brightness of this display cannot be changed from here")?;
+    // Never fully dark, or nobody finds the slider again.
+    let value = (most * percent.clamp(5, 100) / 100).max(1).to_string();
+    let args = [
+        "--quiet", "call", "org.freedesktop.login1", "/org/freedesktop/login1/session/auto",
+        "org.freedesktop.login1.Session", "SetBrightness", "ssu", "backlight", &name, &value,
+    ];
+    run("busctl", &args, 5).map(|_| Value::Null)
+}
+
+/* ---------- Sound ---------- */
+
+/// "Volume: 0.40 [MUTED]"
+fn parse_volume(text: &str) -> Option<(u32, bool)> {
+    let value: f32 = text.trim().strip_prefix("Volume: ")?.split(' ').next()?.parse().ok()?;
+    Some(((value * 100.0).round() as u32, text.contains("[MUTED]")))
+}
+
+fn sound() -> Value {
+    let volume = run("wpctl", &["get-volume", OUTPUT], 3).ok();
+    match volume.as_deref().and_then(parse_volume) {
+        Some((volume, muted)) => json!({ "volume": volume, "muted": muted }),
+        None => Value::Null,
+    }
+}
+
+pub fn set_volume(percent: u64) -> Answer<Value> {
+    let volume = format!("{}%", percent.min(100));
+    run("wpctl", &["set-mute", OUTPUT, if percent == 0 { "1" } else { "0" }], 5)?;
+    run("wpctl", &["set-volume", OUTPUT, &volume], 5).map(|_| Value::Null)
+}
+
+/* ---------- Networks ---------- */
+
+/// nmcli writes "a:b\:c", where a colon that belongs to the text has a backslash.
+fn fields(line: &str) -> Vec<String> {
+    let mut parts = vec![String::new()];
+    let mut letters = line.chars();
+    while let Some(letter) = letters.next() {
+        match letter {
+            '\\' => parts.last_mut().unwrap().extend(letters.next()),
+            ':' => parts.push(String::new()),
+            _ => parts.last_mut().unwrap().push(letter),
+        }
+    }
+    parts
+}
+
+fn nmcli(args: &[&str], seconds: u64) -> Answer<String> {
+    let all = [&["--terse", "--colors", "no"], args].concat();
+    run("nmcli", &all, seconds).map_err(|reason| {
+        let reason = reason.trim_start_matches("Error: ");
+        if reason.contains("Secrets were required") || reason.contains("802-11-wireless-security") {
+            return "The password is not right".into();
+        }
+        reason.to_owned()
+    })
+}
+
+fn network() -> Value {
+    let devices = nmcli(&["--fields", "TYPE,STATE,CONNECTION", "device"], 5).unwrap_or_default();
+    let mut result = json!({ "wired": false, "adapter": false, "wifi": false, "name": null });
+    for line in devices.lines().map(fields) {
+        let [kind, state, name] = &line[..] else { continue };
+        let connected = state.starts_with("connected") && !state.contains("externally");
+        match kind.as_str() {
+            "ethernet" if connected => result["wired"] = true.into(),
+            "wifi" => {
+                result["adapter"] = true.into();
+                if connected {
+                    result["name"] = name.as_str().into();
+                }
+            }
+            _ => {}
+        }
+    }
+    result["wifi"] = nmcli(&["radio", "wifi"], 5).is_ok_and(|text| text.trim() == "enabled").into();
+    result
+}
+
+pub fn list_networks(search: bool) -> Answer<Value> {
+    let scan = if search { "yes" } else { "auto" };
+    let text = nmcli(&["--fields", "IN-USE,SIGNAL,SECURITY,SSID", "device", "wifi", "list", "--rescan", scan], 25)?;
+    let known = nmcli(&["--fields", "TYPE,NAME", "connection"], 5).unwrap_or_default();
+    let known: Vec<String> = known.lines().map(fields).filter(|line| line[0].contains("wireless")).map(|line| line[1..].concat()).collect();
+    let mut networks: Vec<Value> = Vec::new();
+    for line in text.lines().map(fields) {
+        let [used, signal, security, name] = &line[..] else { continue };
+        // One network often has several stations. The list comes with the strongest first.
+        if name.is_empty() || networks.iter().any(|network| network["name"] == name.as_str()) {
+            continue;
+        }
+        networks.push(json!({
+            "name": name, "signal": signal.parse::<u8>().unwrap_or(0), "used": used == "*",
+            "secured": !security.is_empty() && security != "--", "known": known.contains(name),
+            "company": security.contains("802.1X"),
+        }));
+    }
+    Ok(networks.into())
+}
+
+pub fn join_network(name: &str, password: &str) -> Answer<Value> {
+    if name.is_empty() || name.starts_with('-') || name.len() > 64 {
+        return Err("This network cannot be joined".into());
+    }
+    let result = if password.is_empty() {
+        nmcli(&["device", "wifi", "connect", name], 60)
+    } else {
+        nmcli(&["device", "wifi", "connect", name, "password", password], 60)
+    };
+    if result.is_err() && !password.is_empty() {
+        // Without this, the wrong password would be used again next time.
+        let _ = nmcli(&["connection", "delete", "id", name], 10);
+    }
+    result.map(|_| Value::Null)
+}
+
+pub fn leave_network(name: &str) -> Answer<Value> {
+    nmcli(&["connection", "down", "id", name], 20).map(|_| Value::Null)
+}
+
+pub fn forget_network(name: &str) -> Answer<Value> {
+    nmcli(&["connection", "delete", "id", name], 20).map(|_| Value::Null)
+}
+
+pub fn set_wifi(on: bool) -> Answer<Value> {
+    nmcli(&["radio", "wifi", if on { "on" } else { "off" }], 10).map(|_| Value::Null)
+}
+
+/* ---------- Bluetooth ---------- */
+
+fn bluetoothctl(args: &[&str], seconds: u64) -> Answer<String> {
+    run("bluetoothctl", args, seconds)
+}
+
+fn has_line(text: &str, line: &str) -> bool {
+    text.lines().any(|other| other.trim() == line)
+}
+
+fn bluetooth() -> Value {
+    if children("/sys/class/bluetooth").is_empty() {
+        return json!({ "adapter": false, "on": false });
+    }
+    let about = bluetoothctl(&["show"], 5).unwrap_or_default();
+    json!({ "adapter": true, "on": has_line(&about, "Powered: yes") })
+}
+
+pub fn set_bluetooth(on: bool) -> Answer<Value> {
+    bluetoothctl(&["power", if on { "on" } else { "off" }], 10).map(|_| Value::Null)
+}
+
+/// "AA:BB:CC:DD:EE:FF"
+fn good_address(address: &str) -> Answer<&str> {
+    let good = |part: &str| part.len() == 2 && part.bytes().all(|letter| letter.is_ascii_hexdigit());
+    if address.split(':').count() == 6 && address.split(':').all(good) { Ok(address) } else { Err("Unknown device".into()) }
+}
+
+pub fn list_devices(search: bool) -> Answer<Value> {
+    if search {
+        let _ = bluetoothctl(&["--timeout", "8", "scan", "on"], 15);
+    }
+    let text = bluetoothctl(&["devices"], 5)?;
+    let mut devices = Vec::new();
+    for line in text.lines().filter_map(|line| line.strip_prefix("Device ")) {
+        let Some((address, name)) = line.split_once(' ') else { continue };
+        // Devices without a name show their address again, and nobody knows what they are.
+        if good_address(address).is_err() || name.replace('-', ":") == address {
+            continue;
+        }
+        let about = bluetoothctl(&["info", address], 5).unwrap_or_default();
+        devices.push(json!({
+            "address": address, "name": name,
+            "paired": has_line(&about, "Paired: yes"), "connected": has_line(&about, "Connected: yes"),
+        }));
+    }
+    Ok(devices.into())
+}
+
+pub fn use_device(address: &str, what: &str) -> Answer<Value> {
+    let address = good_address(address)?;
+    match what {
+        "connect" => {
+            if !has_line(&bluetoothctl(&["info", address], 5).unwrap_or_default(), "Paired: yes") {
+                bluetoothctl(&["pair", address], 40)?;
+                bluetoothctl(&["trust", address], 5)?;
+            }
+            bluetoothctl(&["connect", address], 30)?;
+        }
+        "disconnect" => drop(bluetoothctl(&["disconnect", address], 15)?),
+        "remove" => drop(bluetoothctl(&["remove", address], 15)?),
+        _ => return Err("Unknown request".into()),
+    }
+    Ok(Value::Null)
+}
+
+/* ---------- Time ---------- */
+
+pub fn set_zone(zone: &str) -> Answer<Value> {
+    let good = zone.split('/').all(|part| {
+        part.starts_with(|letter: char| letter.is_ascii_uppercase())
+            && part.bytes().all(|letter| letter.is_ascii_alphanumeric() || b"_+-".contains(&letter))
+    });
+    if !good {
+        return Err("Unknown time zone".into());
+    }
+    run("timedatectl", &["--no-ask-password", "set-timezone", zone], 15).map(|_| Value::Null)
+}
+
+/* ---------- All at once ---------- */
+
+/// Everything the menu bar and Control Center show.
+pub fn status() -> Value {
+    let brightness = backlight().map(|(_, now, most)| (now * 100 + most / 2) / most.max(1));
+    let (network, sound, bluetooth) = std::thread::scope(|scope| {
+        let (network, sound, bluetooth) = (scope.spawn(network), scope.spawn(sound), scope.spawn(bluetooth));
+        (network.join().unwrap_or_default(), sound.join().unwrap_or_default(), bluetooth.join().unwrap_or_default())
+    });
+    json!({
+        "battery": battery(), "brightness": brightness, "sound": sound, "network": network, "bluetooth": bluetooth,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn answers_of_the_tools_are_read() {
+        assert_eq!(parse_volume("Volume: 0.40\n"), Some((40, false)));
+        assert_eq!(parse_volume("Volume: 1.00 [MUTED]"), Some((100, true)));
+        assert_eq!(parse_volume("nothing"), None);
+        assert_eq!(fields(r"*:72:WPA2:Home\: 5G"), ["*", "72", "WPA2", "Home: 5G"]);
+        assert!(good_address("AA:BB:CC:00:11:22").is_ok());
+        assert!(good_address("--help").is_err());
+    }
+
+    #[test]
+    fn only_time_zones_are_accepted() {
+        for zone in ["../../etc/passwd", "", "Africa/", "africa/cairo", "Africa/Cairo;x"] {
+            assert_eq!(set_zone(zone), Err("Unknown time zone".into()), "{zone}");
+        }
+    }
+}

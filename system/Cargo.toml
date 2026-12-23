@@ -1,0 +1,17 @@
+[package]
+name = "universal-os-bridge"
+version = "0.1.0"
+edition = "2021"
+description = "Connects the shell of Universal OS with the computer"
+publish = false
+
+[dependencies]
+libc = "0.2"
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

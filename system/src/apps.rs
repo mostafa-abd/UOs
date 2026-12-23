@@ -1,0 +1,280 @@
+//! Real apps: what is installed, installing from Flathub, starting and removing.
+
+use crate::files::{full_path, home};
+use crate::run::{run, start, Answer};
+use serde_json::{json, Value};
+use std::collections::HashSet;
+use std::fs;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::Mutex;
+
+/// Address and key of Flathub. It is part of the image, so the key does not come from the network.
+const FLATHUB: &str = "/usr/share/universal-os/flathub.flatpakrepo";
+const BROWSER: &str = "/usr/bin/chromium";
+
+static BUSY: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
+/// "org.videolan.VLC". It can never look like an option.
+fn good_id(id: &str) -> Answer<&str> {
+    let parts: Vec<&str> = id.split('.').collect();
+    let good = |part: &&str| {
+        !part.is_empty()
+            && !part.starts_with('-')
+            && part.bytes().all(|letter| letter.is_ascii_alphanumeric() || b"-_".contains(&letter))
+    };
+    if parts.len() < 2 || id.len() > 255 || !parts.iter().all(good) {
+        return Err("This is not the name of an app".into());
+    }
+    Ok(id)
+}
+
+fn exports() -> PathBuf {
+    home().join(".local/share/flatpak/exports/share")
+}
+
+fn icon(name: &str) -> Option<String> {
+    let folder = exports().join("icons/hicolor");
+    ["128x128", "256x256", "512x512", "scalable", "64x64", "48x48"].iter().find_map(|size| {
+        let file = |end| folder.join(size).join("apps").join(format!("{name}.{end}"));
+        [file("png"), file("svg")].into_iter().find(|file| file.exists())?.to_str().map(str::to_owned)
+    })
+}
+
+/// Reads the entry that every Linux app brings along.
+fn entry(file: &Path) -> Option<Value> {
+    let text = fs::read_to_string(file).ok()?;
+    let main = text.split("\n[").next()?;
+    let value = |key: &str| main.lines().find_map(|line| line.strip_prefix(key)?.strip_prefix('=')).map(str::trim);
+    if value("Type") != Some("Application") || value("NoDisplay") == Some("true") || value("Hidden") == Some("true") {
+        return None;
+    }
+    let id = value("X-Flatpak").or_else(|| file.file_stem()?.to_str())?;
+    Some(json!({
+        "id": good_id(id).ok()?, "name": value("Name")?, "about": value("Comment").unwrap_or_default(),
+        "icon": value("Icon").and_then(icon), "window": value("StartupWMClass"),
+        "types": value("MimeType").unwrap_or_default(),
+    }))
+}
+
+pub fn list() -> Answer<Value> {
+    let mut seen = HashSet::new();
+    let files = fs::read_dir(exports().join("applications")).into_iter().flatten().flatten();
+    let mut apps: Vec<Value> = files.filter_map(|file| entry(&file.path())).collect();
+    apps.sort_by_key(|app| app["name"].as_str().unwrap_or_default().to_lowercase());
+    // Some programs bring more than one entry. The first one starts them.
+    apps.retain(|app| seen.insert(app["id"].to_string()));
+    Ok(apps.into())
+}
+
+fn flatpak(args: &[&str], seconds: u64) -> Answer<String> {
+    run("flatpak", args, seconds).map_err(|reason| reason.trim_start_matches("error: ").to_owned())
+}
+
+/// Runs flatpak with a terminal of its own, because only then it tells how far it is.
+fn follow(args: &[&str], mut on_progress: impl FnMut(u32, u32, u32)) -> Answer<()> {
+    // Every argument was checked before and holds no characters that a shell would notice.
+    let line = format!("flatpak {}", args.join(" "));
+    let mut child = Command::new("script")
+        .args(["--quiet", "--return", "--flush", "--command", &line, "/dev/null"])
+        .env("LC_ALL", "C.UTF-8")
+        .env("COLUMNS", "120")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|error| error.to_string())?;
+    let mut output = child.stdout.take().ok_or("No output")?;
+    let mut bytes = [0; 4096];
+    let mut text = String::new();
+    let mut last = (0, 0, 0);
+    while let Ok(size @ 1..) = output.read(&mut bytes) {
+        text.push_str(&String::from_utf8_lossy(&bytes[..size]));
+        if let Some(now) = progress(&text).filter(|now| *now != last) {
+            last = now;
+            on_progress(now.0, now.1, now.2);
+        }
+        if text.len() > 20_000 {
+            text = text.chars().skip(text.chars().count() / 2).collect();
+        }
+    }
+    if child.wait().is_ok_and(|status| status.success()) {
+        return Ok(());
+    }
+    let plain = without_colors(&text);
+    let reason = plain.lines().rev().find_map(|line| line.trim().strip_prefix("error: ").map(str::to_owned));
+    Err(reason.unwrap_or_else(|| "Flathub did not finish the work".into()))
+}
+
+fn without_colors(text: &str) -> String {
+    let mut plain = String::new();
+    let mut letters = text.chars();
+    while let Some(letter) = letters.next() {
+        match letter {
+            '\u{1b}' => {
+                if letters.next() == Some('[') {
+                    letters.by_ref().find(|letter| letter.is_ascii_alphabetic() || *letter == '@');
+                }
+            }
+            '\r' => plain.push('\n'),
+            _ => plain.push(letter),
+        }
+    }
+    plain
+}
+
+/// Finds "Installing 2/3… ███ 45%" in what flatpak wrote last: (2, 3, 45).
+fn progress(text: &str) -> Option<(u32, u32, u32)> {
+    let plain = without_colors(text);
+    let line = plain.lines().rev().find(|line| {
+        ["Installing", "Updating", "Uninstalling"].iter().any(|word| line.trim_start().starts_with(word)) && line.contains('%')
+    })?;
+    let digits = |text: &str| -> Option<u32> {
+        let digits: String = text.chars().rev().take_while(char::is_ascii_digit).collect();
+        digits.chars().rev().collect::<String>().parse().ok()
+    };
+    let percent = digits(line.split('%').next()?)?;
+    let steps = line.split_once('/').and_then(|(before, after)| {
+        let all: String = after.chars().take_while(char::is_ascii_digit).collect();
+        Some((digits(before)?, all.parse().ok()?))
+    });
+    let (step, all) = steps.unwrap_or((1, 1));
+    Some((step, all, percent.min(100)))
+}
+
+/// Free space for apps, in bytes.
+fn room() -> u64 {
+    let path = std::ffi::CString::new(home().as_os_str().as_encoded_bytes()).unwrap_or_default();
+    let mut about = unsafe { std::mem::zeroed::<libc::statvfs>() };
+    if unsafe { libc::statvfs(path.as_ptr(), &mut about) } != 0 {
+        return u64::MAX;
+    }
+    about.f_bavail * about.f_frsize
+}
+
+/// Marks an app as being changed, and forgets it again at the end.
+struct Work(String);
+
+impl Work {
+    fn begin(id: &str) -> Answer<Self> {
+        let mut busy = BUSY.lock().unwrap();
+        if !busy.get_or_insert_with(HashSet::new).insert(id.to_owned()) {
+            return Err("This app is already being changed".into());
+        }
+        Ok(Work(id.to_owned()))
+    }
+}
+
+impl Drop for Work {
+    fn drop(&mut self) {
+        if let Some(busy) = BUSY.lock().unwrap().as_mut() {
+            busy.remove(&self.0);
+        }
+    }
+}
+
+pub fn install(id: &str, mut tell: impl FnMut(Value)) -> Answer<Value> {
+    let id = good_id(id)?;
+    let _work = Work::begin(id)?;
+    if room() < 400_000_000 {
+        return Err("There is not enough free space".into());
+    }
+    flatpak(&["remote-add", "--user", "--if-not-exists", "flathub", FLATHUB], 60)?;
+    follow(&["install", "--user", "--assumeyes", "flathub", id], |step, all, percent| {
+        tell(json!({ "id": id, "percent": ((step - 1) * 100 + percent) / all.max(1), "step": step, "steps": all }));
+    })?;
+    Ok(Value::Null)
+}
+
+pub fn remove(id: &str) -> Answer<Value> {
+    let id = good_id(id)?;
+    let _work = Work::begin(id)?;
+    flatpak(&["uninstall", "--user", "--assumeyes", "--delete-data", id], 300)?;
+    // Parts that other apps shared with it. It is no problem when they stay.
+    let _ = flatpak(&["uninstall", "--user", "--assumeyes", "--unused"], 300);
+    Ok(Value::Null)
+}
+
+pub fn update(tell: impl FnMut(Value)) -> Answer<Value> {
+    let _work = Work::begin("update")?;
+    let mut tell = tell;
+    follow(&["update", "--user", "--assumeyes"], |step, all, percent| {
+        tell(json!({ "id": "update", "percent": ((step - 1) * 100 + percent) / all.max(1) }));
+    })?;
+    Ok(Value::Null)
+}
+
+/* ---------- Starting ---------- */
+
+fn good_page(url: &str) -> Answer<&str> {
+    let safe = url.starts_with("https://") || url.starts_with("http://");
+    if !safe || url.bytes().any(|letter| letter <= b' ' || letter == 127) {
+        return Err("This address cannot be opened".into());
+    }
+    Ok(url)
+}
+
+pub fn launch(id: &str) -> Answer<Value> {
+    match id {
+        "browser" => start(BROWSER, &[])?,
+        "terminal" => start("foot", &[])?,
+        _ => start("flatpak", &["run", "--user", good_id(id)?])?,
+    }
+    Ok(Value::Null)
+}
+
+/// Opens a page: in the browser, or in a window of its own as an app.
+pub fn open_page(url: &str, alone: bool) -> Answer<Value> {
+    let url = good_page(url)?;
+    let page = if alone { format!("--app={url}") } else { url.to_owned() };
+    start(BROWSER, &[&page])?;
+    Ok(Value::Null)
+}
+
+/// Opens a file with the app that knows its kind.
+pub fn open_file(path: &str) -> Answer<Value> {
+    let full = full_path(path)?;
+    let end = full.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
+    if ["pdf", "html", "htm", "xhtml"].contains(&end.as_str()) {
+        start(BROWSER, &[&full])?;
+        return Ok(Value::Null);
+    }
+    let kind = run("xdg-mime", &["query", "filetype", &full], 10)?;
+    let handler = run("xdg-mime", &["query", "default", kind.trim()], 10)?;
+    if handler.trim().is_empty() {
+        return Err("No app here can open this file yet. The Store has apps for it.".into());
+    }
+    start("xdg-open", &[&full])?;
+    Ok(Value::Null)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_of_apps_are_checked() {
+        assert!(good_id("org.videolan.VLC").is_ok());
+        assert!(good_id("com.github.tchx84.Flatseal").is_ok());
+        for id in ["", "vlc", "--help", "org.-x", "org.a;reboot", "org.a b", "org..a", "org.$(id)", "../x.y"] {
+            assert!(good_id(id).is_err(), "{id}");
+        }
+    }
+
+    #[test]
+    fn progress_is_read_from_the_terminal() {
+        let text = "\u{1b}[?25l\rInstalling 1/3… ████ 20%  1.0 MB/s\r\u{1b}[KInstalling 2/3… ███████▌ 45%  4.9 MB/s  00:12";
+        assert_eq!(progress(text), Some((2, 3, 45)));
+        assert_eq!(progress("Installing… 7%"), Some((1, 1, 7)));
+        assert_eq!(progress("Looking for matches…"), None);
+    }
+
+    #[test]
+    fn only_web_pages_are_opened() {
+        assert!(good_page("https://web.whatsapp.com").is_ok());
+        for url in ["file:///etc/passwd", "--headless", "javascript:alert(1)", "https://a b"] {
+            assert!(good_page(url).is_err(), "{url}");
+        }
+    }
+}

@@ -1,0 +1,159 @@
+//! Shows the page of the shell in Chromium and talks to it through two pipes that only this
+//! program holds. There is no port, so no other program and no web page can reach it.
+
+use serde_json::{json, Value};
+use std::ffi::OsString;
+use std::fs::File;
+use std::io::{BufRead, BufReader, Write};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::unix::process::CommandExt;
+use std::process::{Child, Command};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
+
+/// Black, so the screen does not flash between the start-up screen and the desktop.
+const FIRST_PAGE: &str = "data:text/html,<title>Universal OS</title><body style=background:black>";
+const HOST: &str = include_str!("host.js");
+
+pub struct Browser {
+    pipe: Mutex<File>,
+    last: AtomicU64,
+    session: Mutex<String>,
+    page: String,
+}
+
+fn pipe() -> std::io::Result<(OwnedFd, OwnedFd)> {
+    let mut ends = [0; 2];
+    if unsafe { libc::pipe2(ends.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(unsafe { (OwnedFd::from_raw_fd(ends[0]), OwnedFd::from_raw_fd(ends[1])) })
+}
+
+impl Browser {
+    pub fn start(page: String, program: OsString, args: Vec<OsString>) -> std::io::Result<(Self, Child, BufReader<File>)> {
+        let (commands_out, commands_in) = pipe()?;
+        let (answers_out, answers_in) = pipe()?;
+        let (read, write) = (commands_out.as_raw_fd(), answers_in.as_raw_fd());
+        let mut command = Command::new(program);
+        command.args(args).arg("--remote-debugging-pipe").arg(format!("--app={FIRST_PAGE}"));
+        // Chromium expects its commands on 3 and writes its answers to 4.
+        unsafe {
+            command.pre_exec(move || {
+                let read = libc::fcntl(read, libc::F_DUPFD, 10);
+                let write = libc::fcntl(write, libc::F_DUPFD, 10);
+                if read < 0 || write < 0 || libc::dup2(read, 3) < 0 || libc::dup2(write, 4) < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                libc::close(read);
+                libc::close(write);
+                Ok(())
+            });
+        }
+        let child = command.spawn()?;
+        let browser = Browser {
+            pipe: Mutex::new(File::from(commands_in)),
+            last: AtomicU64::new(0),
+            session: Mutex::new(String::new()),
+            page,
+        };
+        browser.send("Target.setDiscoverTargets", json!({ "discover": true }));
+        Ok((browser, child, BufReader::new(File::from(answers_out))))
+    }
+
+    fn send(&self, method: &str, params: Value) {
+        let id = self.last.fetch_add(1, Ordering::Relaxed) + 1;
+        let mut message = json!({ "id": id, "method": method, "params": params });
+        let session = self.session.lock().unwrap().clone();
+        if !session.is_empty() {
+            message["sessionId"] = session.into();
+        }
+        let mut bytes = message.to_string().into_bytes();
+        bytes.push(0);
+        // A closed pipe means that the browser ended, and the main loop notices that by itself.
+        let _ = self.pipe.lock().unwrap().write_all(&bytes);
+    }
+
+    fn receive(&self, kind: &str, key: Value, value: &Value) {
+        let code = format!("uosReceive({},{key},{value})", json!(kind));
+        self.send("Runtime.evaluate", json!({ "expression": code, "silent": true }));
+    }
+
+    pub fn answer(&self, id: u64, result: Result<Value, String>) {
+        match result {
+            Ok(value) => self.receive("answer", id.into(), &value),
+            Err(reason) => self.receive("error", id.into(), &reason.into()),
+        }
+    }
+
+    pub fn event(&self, name: &str, value: &Value) {
+        self.receive("event", name.into(), value);
+    }
+
+    /// Pastes into the text field that has the focus, as if the user had pressed the keys.
+    pub fn paste(&self) {
+        let key = |kind| json!({ "type": kind, "commands": ["Paste"], "key": "v", "code": "KeyV", "modifiers": 2 });
+        self.send("Input.dispatchKeyEvent", key("rawKeyDown"));
+        self.send("Input.dispatchKeyEvent", key("keyUp"));
+    }
+
+    /// Reads messages until the browser ends. Calls of the page go to `on_call`.
+    pub fn listen(&self, mut answers: BufReader<File>, mut on_call: impl FnMut(u64, String, Vec<Value>)) {
+        let mut bytes = Vec::new();
+        loop {
+            bytes.clear();
+            match answers.read_until(0, &mut bytes) {
+                Ok(0) | Err(_) => return,
+                Ok(_) => {}
+            }
+            bytes.pop();
+            let Ok(message) = serde_json::from_slice::<Value>(&bytes) else { continue };
+            let params = &message["params"];
+            match message["method"].as_str() {
+                Some("Target.targetCreated" | "Target.targetInfoChanged") => self.found(&params["targetInfo"]),
+                Some("Target.attachedToTarget") => self.attached(params),
+                Some("Runtime.bindingCalled") => {
+                    let payload = params["payload"].as_str().unwrap_or_default();
+                    if let Ok((id, name, args)) = serde_json::from_str(payload) {
+                        on_call(id, name, args);
+                    }
+                }
+                // The page never leaves for another one. If it does, the desktop starts again.
+                Some("Page.frameNavigated") if params["frame"]["parentId"].is_null() => {
+                    let url = params["frame"]["url"].as_str().unwrap_or_default();
+                    if !url.starts_with(&self.page) && !url.starts_with("data:") {
+                        eprintln!("The page of the shell tried to open another page.");
+                        return;
+                    }
+                }
+                None if !message["error"].is_null() => eprintln!("Chromium: {}", message["error"]),
+                _ => {}
+            }
+        }
+    }
+
+    fn found(&self, target: &Value) {
+        let ours = target["type"] == "page" && target["url"].as_str().is_some_and(|url| url.starts_with("data:"));
+        if ours && target["attached"] == false && self.session.lock().unwrap().is_empty() {
+            self.send("Target.attachToTarget", json!({ "targetId": target["targetId"], "flatten": true }));
+        }
+    }
+
+    fn attached(&self, params: &Value) {
+        {
+            let mut session = self.session.lock().unwrap();
+            if !session.is_empty() {
+                return;
+            }
+            *session = params["sessionId"].as_str().unwrap_or_default().to_owned();
+        }
+        let address = self.page.split('?').next().unwrap_or_default();
+        self.send("Page.enable", json!({}));
+        self.send("Runtime.addBinding", json!({ "name": "uosSend" }));
+        self.send(
+            "Page.addScriptToEvaluateOnNewDocument",
+            json!({ "source": HOST.replace("PAGE", &json!(address).to_string()) }),
+        );
+        self.send("Page.navigate", json!({ "url": self.page }));
+    }
+}

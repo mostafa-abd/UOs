@@ -28,7 +28,7 @@ Order matters more than dates here. [Goals](goals.md) says what each part has to
 ## 4. Store and compatibility
 
 - [x] Store with Linux apps and web apps
-- [ ] Windows apps through Wine, each in a private space
+- [x] Windows apps through Wine, each in a private space
 - [ ] Android apps through Waydroid, with a button that adds Google Play
 - [ ] Apps from the user's own phone or Mac, in normal windows
 - [ ] A store for each system: Google Play, Microsoft Store, App Store and Linux apps

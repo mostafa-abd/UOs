@@ -23,6 +23,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Wi-Fi, Bluetooth, sound, brightness, battery, time zone, keyboard layouts, sleep, restart and shut down.
   - Weather for a city the user chooses, from MET Norway.
   - Pictures of the screen, and messages above open apps.
+- Windows programs: `.exe` and `.msi` files open from Files through Wine, each in a space that sees nothing of the user's files.
 - A Calendar that keeps your own events, repeats them and announces them.
 - Drivers for common Wi-Fi, Bluetooth and sound chips in the image.
 - An installer in the image, for a whole disk or for free space next to Windows, with disk encryption. It says what will be erased and asks before it changes anything. Not tried on a disk yet.

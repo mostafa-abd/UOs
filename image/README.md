@@ -67,7 +67,8 @@ Tried in the system built from these files, without real Wi-Fi, Bluetooth, sound
 - Installing an app from the Store, and opening it from search. The first app also brings shared libraries, for VLC about 2.5 GB in all.
 - Browser and Terminal, their windows, menus, minimizing, and menus and search above them.
 - Files, Quick Look, copy and paste, Trash, Photos, Music, pictures of the screen, and Weather.
-- Calendar with your own events, which may repeat. It announces them.
+- Windows programs through Wine: an installer (`.exe`), an `.msi` file and a program without an installer, from opening the file to removing the program. Only with small test programs so far.
+- Calendar with your own events, which may repeat. The messages before an event are written, but were not seen on the system yet.
 
 Written, but not tried on a computer with the hardware: Wi-Fi, Bluetooth, volume, brightness, battery, sleep, and keys for volume and brightness.
 
@@ -75,7 +76,7 @@ Written and covered by unit tests, but not tried yet, not even in a virtual comp
 
 Visible, but not working yet. The system says so when they are used:
 
-- Windows and Android apps, and apps from a phone or a Mac
+- Android apps, and apps from a phone or a Mac
 - Mail and Messages, which show samples
 - Bluetooth devices that ask for a code, and Wi-Fi of companies with a user name
 

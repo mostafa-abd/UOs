@@ -115,6 +115,10 @@ A real app does not share its menus. The rows in the menu bar press the keys tha
 
 While a window of the shell itself is chosen, all real apps are behind the shell. The native shell removes this limit.
 
+### Windows programs
+
+`system/src/wine.rs` runs Wine from Flathub with `flatpak run --sandbox`, which takes every right away, and then gives back the network, the screen, the sound and one folder. That folder is the space of the program: `~/.local/share/universal-os/windows/<name>/wine`. The list of its programs and their icons lie next to it, where the program cannot change them.
+
 ### The app
 
 `desktop/` shows the built page in a full screen window without a browser around it, so every shortcut reaches the shell. It uses [Electron](https://www.electronjs.org) and exists only to try the prototype on a normal computer. It is not part of the operating system: the native shell replaces it. The page can ask the app to close, to paste, and to search the catalogs of the stores.

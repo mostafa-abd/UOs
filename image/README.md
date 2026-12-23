@@ -91,7 +91,7 @@ Visible, but not working yet. The system says so when they are used:
 - **Erase the whole disk** makes a system that starts with a BIOS and with UEFI.
 - **Install next to what is there** uses free space of 16 GB or more on a disk with GPT, on a computer that started with UEFI. It changes no other partition. It cannot make a Windows partition smaller: do that first in Windows, in Disk Management.
 
-The disk is encrypted unless you turn that off. The password is then asked before the system starts, and nobody can bring back your files without it. Use a virtual disk or an empty computer for now.
+The disk is encrypted unless you turn that off. The password is then asked before the system starts. The installer also shows a recovery key: write it down, because without the password or this key nobody can bring back your files. Use a virtual disk or an empty computer for now.
 
 Not offered, with the reason shown: the medium that the live system runs from, disks in use, disks that can only be read, parts of a RAID, and disks under 16 GB. Removable disks are listed apart.
 

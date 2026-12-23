@@ -70,11 +70,11 @@ In the image, the page is shown by Chromium, and `system/` is the program around
 
 The desktop, the bridge and all apps run as the user, without any way to become root. Three small programs do what needs root. systemd starts each one when the bridge opens its socket, which only the user of the desktop may open.
 
-| Program                  | Where                | What it does                                                          |
-| ------------------------ | -------------------- | --------------------------------------------------------------------- |
-| `universal-os-installer` | Only the live system | Lists the disks and installs                                          |
-| `universal-os-keeper`    | Only installed       | Checks and changes the password, locks the screen, updates, goes back |
-| `universal-os-android`   | Both                 | Sets up Android, starts, stops and removes it, and installs its apps  |
+| Program                  | Where                | What it does                                                                               |
+| ------------------------ | -------------------- | ------------------------------------------------------------------------------------------ |
+| `universal-os-installer` | Only the live system | Lists the disks and installs                                                               |
+| `universal-os-keeper`    | Only installed       | Checks and changes the password and the recovery key, locks the screen, updates, goes back |
+| `universal-os-android`   | Both                 | Sets up Android, starts, stops and removes it, and installs its apps                       |
 
 A request is one line of JSON, and news and the answer come back as lines. The bridge only passes them on, and the helper checks everything again. A password goes only through these sockets and through the input of other programs. It is never in a command, a file on a disk or a log.
 
@@ -97,6 +97,10 @@ A request is one line of JSON, and news and the answer come back as lines. The b
 
 - The password of the user is also the one of the disk. A change adds the new one to the disk, sets it for the user, and only then removes the old one.
 - The older versions of the system in the start menu get the new password too. None of them opens with the old one.
+- An encrypted disk also has a recovery key in a slot of its own (`recovery_key.rs`, `luks.rs`). A mark in the header of the disk says which slot it is, and since when. Its slot is quick to check, because nobody can guess 128 random bits.
+- `/etc/crypttab` names `usr/lib/universal-os/unlock`, which asks at the start. It takes the key with or without dashes and capitals, and passes a password on as it was typed.
+- With the key, the keeper sets a new password for the disk, the user and the older versions, also on a locked screen. Wrong keys count like wrong passwords.
+- Something new always opens the disk before something old stops. After a change, only the new password and the recovery key are left, also if somebody had added another password by hand.
 - After three wrong passwords there is a wait, up to a minute.
 - With an encrypted disk the desktop opens right after the start, because the password was just typed. Without encryption it starts locked.
 - While the screen is locked, the bridge refuses to show other windows and lets questions about files and apps wait. The screen is also locked before the computer sleeps.

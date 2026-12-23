@@ -66,7 +66,7 @@ Files, Browser, Mail, Calendar, Photos, Music, Notes, Reminders, Weather, Calcul
 
 ### Security and privacy
 
-- Disk encryption with one password for the disk and the screen lock
+- Disk encryption with one password for the disk and the screen lock, and a recovery key for the day you forget it
 - Linux apps in sandboxes, and a private space for each Windows installer
 - A firewall that refuses connections from outside, AppArmor on, and no remote login
 - System updates that install by themselves and keep earlier versions to go back to. Signed updates of Universal OS itself are built and tried on a small test system, and start with the first release

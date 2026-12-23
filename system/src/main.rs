@@ -159,6 +159,7 @@ impl System {
             "bluetooth.use" => device::use_device(text(0), text(1)),
 
             "install.disks" => owner::disks(),
+            "install.key" => owner::install_key(),
             "install.start" => owner::install(args.first().unwrap_or(&Value::Null), |step| self.browser.event("install", &step)),
             "install.watch" => owner::watch_install(|step| self.browser.event("install", &step)),
             "account.state" => owner::account(),
@@ -168,6 +169,13 @@ impl System {
                 Ok(Value::Null)
             }
             "account.password" => owner::change_password(text(0), text(1)),
+            "account.recover" => {
+                owner::recover(text(0), text(1))?;
+                self.settle_displays();
+                Ok(Value::Null)
+            }
+            "account.newKey" => owner::new_key(),
+            "account.useKey" => owner::use_key(text(0), text(1)),
             "updates.state" => owner::updates(),
             "updates.start" => owner::update(),
             "updates.back" => owner::go_back(text(0), text(1)),

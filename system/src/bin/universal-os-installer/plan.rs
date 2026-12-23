@@ -2,6 +2,7 @@
 //! program: every command is only built.
 
 use crate::disks::{Gap, STEP};
+use crate::luks::GUESS_MEMORY;
 use crate::request::Mode;
 use crate::run::Answer;
 use serde_json::Value;
@@ -147,10 +148,6 @@ pub fn number_of(part: &str, disk: &str) -> Option<String> {
 }
 
 /* ---------- Encryption and file systems ---------- */
-
-/// How hard one guess is, in KB of memory. Enough to hurt a graphics card, and a computer with
-/// 1 GB can still open the disk. GRUB never opens it, because /boot is not encrypted.
-const GUESS_MEMORY: &str = "262144";
 
 /// The password comes through stdin.
 pub fn encrypt(part: &str, uuid: &str) -> Command {

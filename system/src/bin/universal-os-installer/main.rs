@@ -2,12 +2,18 @@
 //! systemd when the shell asks for something. See docs/architecture.md.
 //!
 //! { "ask": "disks" }  the disks of this computer. Changes nothing.
+//! { "ask": "key" }    a new recovery key, which the user writes down before anything starts.
 //! { "ask": "start" }  installs, with the answers of the user. See request.rs.
 //! { "ask": "watch" }  follows an installation that runs already.
 
 mod disks;
 mod install;
+#[allow(dead_code)]
+#[path = "../../luks.rs"]
+mod luks;
 mod plan;
+#[path = "../../recovery_key.rs"]
+mod recovery_key;
 mod request;
 #[allow(dead_code)]
 #[path = "../../run.rs"]
@@ -96,6 +102,7 @@ impl Job {
 fn answer(job: &Arc<Job>, request: &Value, caller: &mut Caller) -> Answer<Value> {
     match request["ask"].as_str() {
         Some("disks") => Ok(disks::now()?.iter().map(disks::describe).collect()),
+        Some("key") => recovery_key::Key::new().map(|key| key.shown().into()),
         Some("start") => {
             let read = |path| fs::read_to_string(path).unwrap_or_default();
             let taken = [read("/etc/passwd"), read("/etc/group")].map(|text| request::names_in(&text)).concat();

@@ -25,6 +25,11 @@ pub fn disks() -> Answer<Value> {
     ask(INSTALLER, &json!({ "ask": "disks" }), |_| ())
 }
 
+/// A recovery key for the page to show before anything is installed. It goes back with the answers.
+pub fn install_key() -> Answer<Value> {
+    ask(INSTALLER, &json!({ "ask": "key" }), |_| ())
+}
+
 /// The answers of the user, with the password, go on as they are. The installer checks them.
 pub fn install(answers: &Value, on_step: impl FnMut(Value)) -> Answer<Value> {
     let mut request = answers.clone();
@@ -70,10 +75,14 @@ pub fn lock() -> Answer<Value> {
 
 pub fn unlock(password: &str) -> Answer<Value> {
     ask(KEEPER, &json!({ "ask": "unlock", "password": password }), |_| ())?;
+    opened();
+    Ok(Value::Null)
+}
+
+fn opened() {
     *LOCKED.lock().unwrap() = false;
     UNLOCKED.notify_all();
     hide_messages(false);
-    Ok(Value::Null)
 }
 
 /// What the page may still ask while the screen is locked.
@@ -88,7 +97,7 @@ pub enum Gate {
 
 pub fn gate(name: &str) -> Gate {
     match name {
-        "about" | "status" | "account.state" | "account.unlock" | "windows.list" | "windows.front" | "screen.picture"
+        "about" | "status" | "account.state" | "account.unlock" | "account.recover" | "windows.list" | "windows.front" | "screen.picture"
         | "display.brightness" | "sound.volume" => Gate::Open,
         _ if name.starts_with("power.") => Gate::Open,
         "session.lock" | "session.margins" | "session.dark" | "session.layouts" => Gate::Open,
@@ -165,6 +174,22 @@ pub fn account() -> Answer<Value> {
 
 pub fn change_password(old: &str, new: &str) -> Answer<Value> {
     ask(KEEPER, &json!({ "ask": "password", "old": old, "new": new }), |_| ())
+}
+
+/// A new password with the recovery key. It works on a locked screen too, and unlocks it.
+pub fn recover(key: &str, new: &str) -> Answer<Value> {
+    ask(KEEPER, &json!({ "ask": "recover", "key": key, "new": new }), |_| ())?;
+    opened();
+    Ok(Value::Null)
+}
+
+/// A new recovery key for the page to show. It opens nothing until `use_key`.
+pub fn new_key() -> Answer<Value> {
+    ask(KEEPER, &json!({ "ask": "key" }), |_| ())
+}
+
+pub fn use_key(key: &str, password: &str) -> Answer<Value> {
+    ask(KEEPER, &json!({ "ask": "use-key", "key": key, "password": password }), |_| ())
 }
 
 pub fn updates() -> Answer<Value> {

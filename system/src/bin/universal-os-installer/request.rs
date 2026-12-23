@@ -1,5 +1,6 @@
 //! The answers of the user, checked before anything happens.
 
+use crate::recovery_key::{looks_like_one, Key};
 use crate::run::Answer;
 use serde_json::Value;
 
@@ -11,7 +12,7 @@ pub enum Mode {
     Beside,
 }
 
-/// Holds the password, so it has no `Debug` that could bring it into a log.
+/// Holds the password and the recovery key, so it has no `Debug` that could bring it into a log.
 #[derive(Clone)]
 pub struct Request {
     pub disk: String,
@@ -23,6 +24,8 @@ pub struct Request {
     pub user: String,
     pub password: String,
     pub encrypt: bool,
+    /// Always there with encryption, and never without it.
+    pub key: Option<Key>,
     pub zone: String,
     pub layouts: Vec<String>,
     pub host: String,
@@ -61,6 +64,9 @@ fn good_password(password: &str) -> Answer<()> {
     }
     if password.len() > 128 || !password.bytes().all(|letter| (b' '..=b'~').contains(&letter)) {
         return Err("The password can have English letters, numbers and signs, up to 128".into());
+    }
+    if looks_like_one(password) {
+        return Err("The password looks like a recovery key. Choose another one".into());
     }
     Ok(())
 }
@@ -119,6 +125,7 @@ impl Request {
         if value["language"] != "en" {
             return Err("Unknown language".into());
         }
+        let encrypt = flag("encrypt").ok_or("It is not clear whether to encrypt")?;
         let layouts: Vec<String> =
             value["layouts"].as_array().into_iter().flatten().filter_map(|name| name.as_str().map(str::to_owned)).collect();
         let request = Request {
@@ -130,7 +137,8 @@ impl Request {
             name: text("name").trim().to_owned(),
             user: text("user"),
             password: text("password"),
-            encrypt: flag("encrypt").ok_or("It is not clear whether to encrypt")?,
+            encrypt,
+            key: if encrypt { Some(Key::read(&text("key"))?) } else { None },
             zone: text("zone"),
             layouts: order_layouts(&layouts)?,
             host: text("host"),
@@ -163,7 +171,7 @@ pub mod tests {
         json!({
             "ask": "start", "disk": "id:ata-sample", "size": 500_000_000_000u64, "state": "abc", "mode": "whole",
             "confirmed": true, "name": "Mona Adel", "user": "mona", "password": "correct horse", "encrypt": true,
-            "zone": "Africa/Cairo", "layouts": ["ara", "us"], "language": "en", "host": "universal-os",
+            "key": Key::new().ok().unwrap().shown(), "zone": "Africa/Cairo", "layouts": ["ara", "us"], "language": "en", "host": "universal-os",
         })
     }
 
@@ -222,6 +230,17 @@ pub mod tests {
             assert!(with("password", bad.into()).is_err());
         }
         assert!(with("password", "a".repeat(129).into()).is_err());
+    }
+
+    #[test]
+    fn an_encrypted_disk_always_has_a_recovery_key() {
+        let key = Key::new().ok().unwrap();
+        assert!(with("key", key.shown().into()).ok().unwrap().key.is_some_and(|read| read.shown() == key.shown()));
+        for bad in [Value::Null, "".into(), "BCDEF".into(), key.shown()[1..].into()] {
+            assert!(with("key", bad).is_err());
+        }
+        assert!(with("password", key.shown().into()).is_err());
+        assert!(with("encrypt", false.into()).ok().unwrap().key.is_none());
     }
 
     #[test]

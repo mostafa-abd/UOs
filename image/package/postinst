@@ -29,7 +29,7 @@ done
 # The start image holds copies of these files. Building it is slow, so only when they are new.
 note=/var/lib/universal-os/start-image
 sum="$(cat /usr/share/plymouth/themes/universal-os/* /etc/initramfs-tools/hooks/universal-os \
-  /etc/initramfs-tools/conf.d/universal-os | sha256sum)"
+  /etc/initramfs-tools/conf.d/universal-os /usr/lib/universal-os/unlock | sha256sum)"
 if [ "$sum" != "$(cat "$note" 2> /dev/null)" ]; then
   if update-initramfs -u; then
     mkdir -p "${note%/*}"

@@ -2,6 +2,7 @@
 //! with commands from `plan` and `target`, after `check` has looked at the disk once more.
 
 use crate::disks::{self, Disk};
+use crate::luks;
 use crate::plan::{self, Command, Efi, Ids, NewPart, Role};
 use crate::request::{Mode, Request};
 use crate::run::{run, run_with, Answer};
@@ -187,6 +188,11 @@ fn format(plan: &Plan, paths: &Paths, request: &Request, tell: Tell) -> Answer<S
         tell("encrypt", 4);
         let problem = "The disk could not be encrypted";
         go(&plan::encrypt(&paths.root, &plan.ids.luks), Some(&request.password), 5, problem)?;
+        if let Some(key) = &request.key {
+            let day = run("date", &["+%F"], 5)?;
+            luks::set_recovery_key(&paths.root, &request.password, key, day.trim())
+                .map_err(|reason| format!("{problem}. {reason}"))?;
+        }
         go(&plan::open(&paths.root), Some(&request.password), 5, problem)?;
         format!("/dev/mapper/{}", plan::OPENED)
     } else {

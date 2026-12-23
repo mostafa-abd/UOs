@@ -5,6 +5,9 @@
 //! { "ask": "lock" }
 //! { "ask": "unlock", "password" }
 //! { "ask": "password", "old", "new" }       for the desktop and for the disk together
+//! { "ask": "recover", "key", "new" }        the same with the recovery key, and unlocks
+//! { "ask": "key" }                          a new recovery key, which opens nothing yet
+//! { "ask": "use-key", "key", "password" }   makes it the one of the disk
 //! { "ask": "updates" }                      what is known about updates and older versions
 //! { "ask": "update" }                       starts one now
 //! { "ask": "back", "version", "password" }  makes an older version the normal one
@@ -12,6 +15,10 @@
 //! universal-os-keeper --update: the work of the update service
 
 mod account;
+#[path = "../../luks.rs"]
+mod luks;
+#[path = "../../recovery_key.rs"]
+mod recovery_key;
 #[allow(dead_code)]
 #[path = "../../run.rs"]
 mod run;
@@ -53,16 +60,25 @@ fn answer(facts: &Facts, request: &Value) -> Answer<Value> {
     match request["ask"].as_str().unwrap_or_default() {
         "state" => Ok(json!({
             "user": facts.user, "name": facts.name, "encrypted": facts.luks.is_some(),
-            "locked": account::is_locked(), "wait": account::wait(),
+            "locked": account::is_locked(), "wait": account::wait(), "key": account::recovery(facts),
         })),
         "lock" => account::lock().map(done),
         "unlock" => account::unlock(facts, text("password")).map(done),
+        "recover" => {
+            let _one = CHANGES.lock().unwrap();
+            account::recover(facts, text("key"), text("new")).map(done)
+        }
         "updates" => Ok(update::state()),
         // Nothing else works while the screen is locked.
         _ if account::is_locked() => Err("The screen is locked".into()),
         "password" => {
             let _one = CHANGES.lock().unwrap();
             account::change(facts, text("old"), text("new")).map(done)
+        }
+        "key" => recovery_key::Key::new().map(|key| key.shown().into()),
+        "use-key" => {
+            let _one = CHANGES.lock().unwrap();
+            account::use_key(facts, text("key"), text("password")).map(done)
         }
         "update" => update::start().map(done),
         "back" => {

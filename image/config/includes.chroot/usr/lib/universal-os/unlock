@@ -1,0 +1,25 @@
+#!/bin/sh
+# Asks for the password of the encrypted disk at the start of the computer. /etc/crypttab names
+# this file as its "keyscript", so cryptsetup puts a copy of it into the start image.
+#
+# Instead of the password, the recovery key can be typed, with or without dashes, in capitals or
+# not. The disk knows it as 40 small letters. Every other text goes on exactly as it was typed.
+# The same rule is in system/src/recovery_key.rs, which refuses passwords in this form.
+
+typed="$(/lib/cryptsetup/askpass "Password or recovery key: ")" || exit 1
+key="$(printf %s "$typed" | tr -cd A-Za-z | tr A-Z a-z)"
+
+# The desktop then offers to set a new password. Only the last answer counts.
+mark=/run/universal-os/started-with-key
+rm -f "$mark"
+
+case "$key" in
+  *[!bcdefhjklnprstux]*) ;;
+  *)
+    if [ "${#key}" -eq 40 ]; then
+      typed="$key"
+      mkdir -p "${mark%/*}" && : > "$mark"
+    fi
+    ;;
+esac
+printf %s "$typed"

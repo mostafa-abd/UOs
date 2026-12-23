@@ -5,6 +5,9 @@ use crate::plan::{Command, Efi, Ids, OPENED, ROOT_OPTIONS};
 use crate::request::{Mode, Request};
 use serde_json::json;
 
+/// A file of the package "universal-os". cryptsetup copies it into the start image.
+const UNLOCK: &str = "/usr/lib/universal-os/unlock";
+
 pub struct File {
     pub path: &'static str,
     pub text: String,
@@ -28,9 +31,10 @@ fn fstab(ids: &Ids) -> String {
     )
 }
 
-/// tries=0: ask until the password is right, instead of ending in a text console.
+/// tries=0: ask until the password is right, instead of ending in a text console. The keyscript
+/// asks, and also takes the recovery key.
 fn crypttab(ids: &Ids) -> String {
-    format!("{OPENED} UUID={} none luks,discard,initramfs,tries=0\n", ids.luks)
+    format!("{OPENED} UUID={} none luks,discard,initramfs,tries=0,keyscript={UNLOCK}\n", ids.luks)
 }
 
 fn keyboard(layouts: &[String]) -> String {
@@ -163,7 +167,9 @@ mod tests {
     #[test]
     fn an_encrypted_system_asks_before_it_starts() {
         let request = request(&[]);
-        assert_eq!(text(&request, "etc/crypttab").unwrap(), "system UUID=L none luks,discard,initramfs,tries=0\n");
+        assert_eq!(text(&request, "etc/crypttab").unwrap(), "system UUID=L none luks,discard,initramfs,tries=0,keyscript=/usr/lib/universal-os/unlock\n");
+        let image = concat!(env!("CARGO_MANIFEST_DIR"), "/../image/config/includes.chroot");
+        assert!(std::path::Path::new(&format!("{image}{UNLOCK}")).is_file());
         assert_eq!(text(&request, "etc/tmpfiles.d/universal-os-locked.conf"), None);
         let fstab = text(&request, "etc/fstab").unwrap();
         assert!(fstab.contains("UUID=R / btrfs noatime,compress=zstd:1 0 0\n"), "{fstab}");
@@ -182,6 +188,8 @@ mod tests {
         let request = request(&[]);
         for file in files(&request, &ids(), None, "0123", "2026-12-23") {
             assert!(!file.text.contains(&request.password), "{}", file.path);
+            let key = request.key.as_ref().unwrap();
+            assert!(!file.text.contains(key.passphrase()) && !file.text.contains(&key.shown()), "{}", file.path);
         }
         assert!(settle(&request).iter().flatten().all(|part| !part.contains(&request.password)));
         assert_eq!(password_line(&request), "mona:correct horse\n");

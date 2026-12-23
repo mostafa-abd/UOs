@@ -1,12 +1,13 @@
 //! The password of the user: checking it, slowing down guesses, and changing it for the desktop
-//! and for the encrypted disk together. The password only goes through stdin of other programs, or
-//! through a file in memory that has no name.
+//! and for the encrypted disk together. The recovery key takes its place when it is forgotten.
+//! Both only go through stdin of other programs, or through a file in memory that has no name.
 
-use crate::run::{run_with, Answer};
+use crate::luks;
+use crate::recovery_key::{looks_like_one, Key};
+use crate::run::{run, run_with, Answer};
 use crate::Facts;
+use serde_json::{json, Value};
 use std::fs;
-use std::io::Write;
-use std::os::fd::{AsRawFd, FromRawFd};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -14,13 +15,13 @@ use std::time::{Duration, Instant};
 const LOCKED: &str = "/run/universal-os/locked";
 /// The program of PAM that compares a password. It is asked directly, as root.
 const CHECKER: &str = "/usr/sbin/unix_chkpwd";
-/// The same as in the installer: see plan.rs there.
-const GUESS_MEMORY: &str = "262144";
+/// Left by usr/lib/universal-os/unlock when the disk was opened with the recovery key.
+const STARTED_WITH_KEY: &str = "/run/universal-os/started-with-key";
 const SHORTEST: usize = 8;
 
 /* ---------- Guesses ---------- */
 
-/// Seconds to wait after this many wrong passwords in a row.
+/// Seconds to wait after this many wrong passwords or recovery keys in a row.
 fn wait_after(failures: u32) -> u64 {
     match failures {
         0..=2 => 0,
@@ -62,21 +63,27 @@ pub fn wait() -> u64 {
 }
 
 /// Held during the whole check, so many guesses at the same time wait for each other.
-pub fn verify(user: &str, password: &str) -> Answer<()> {
+fn guess(what: &str, is_right: impl FnOnce() -> bool) -> Answer<()> {
     let mut guesses = GUESSES.lock().unwrap();
     let wait = guesses.wait(Instant::now());
     if wait > 0 {
         return Err(format!("Wait {wait} seconds before you try again"));
     }
-    // A zero ends the password for the program, so there can be none inside of it.
-    let possible = !password.is_empty() && password.len() <= 128 && !password.contains('\0');
-    let right = possible && run_with(CHECKER, &[user, "nonull"], Some(&format!("{password}\0")), 20).is_ok();
+    let right = is_right();
     guesses.count(right, Instant::now());
     if right {
         return Ok(());
     }
-    eprintln!("A wrong password was tried ({} in a row)", guesses.failures);
-    Err("The password is not right".into())
+    eprintln!("A wrong {what} was tried ({} in a row)", guesses.failures);
+    Err(format!("The {what} is not right"))
+}
+
+pub fn verify(user: &str, password: &str) -> Answer<()> {
+    // A zero ends the password for the program, so there can be none inside of it.
+    let possible = !password.is_empty() && password.len() <= 128 && !password.contains('\0');
+    guess("password", || {
+        possible && run_with(CHECKER, &[user, "nonull"], Some(&format!("{password}\0")), 20).is_ok()
+    })
 }
 
 /* ---------- Lock ---------- */
@@ -92,6 +99,10 @@ pub fn lock() -> Answer<()> {
 
 pub fn unlock(facts: &Facts, password: &str) -> Answer<()> {
     verify(&facts.user, password)?;
+    open_screen()
+}
+
+fn open_screen() -> Answer<()> {
     match fs::remove_file(LOCKED) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.to_string()),
         _ => Ok(()),
@@ -108,74 +119,85 @@ fn check_new(old: &str, new: &str) -> Answer<()> {
     if new.len() > 128 || !new.bytes().all(|letter| (b' '..=b'~').contains(&letter)) {
         return Err("The new password can have English letters, numbers and signs, up to 128".into());
     }
+    if looks_like_one(new) {
+        return Err("The new password looks like a recovery key. Choose another one".into());
+    }
     if new == old {
         return Err("The new password is the same as the old one".into());
     }
     Ok(())
 }
 
-/// A file in memory that only this program and the ones it starts can read.
-fn unnamed_file(text: &str) -> Answer<fs::File> {
-    let number = unsafe { libc::memfd_create(c"key".as_ptr(), 0) };
-    if number < 0 {
-        return Err("There is no memory for the new password".into());
-    }
-    let mut file = unsafe { fs::File::from_raw_fd(number) };
-    file.write_all(text.as_bytes()).map_err(|error| error.to_string())?;
-    Ok(file)
+fn disk_of(facts: &Facts) -> Option<String> {
+    facts.luks.as_ref().map(|uuid| format!("/dev/disk/by-uuid/{uuid}"))
 }
 
-fn cryptsetup(action: &str, disk: &str, new_key: Option<&str>) -> Vec<String> {
-    let mut args = vec![action, "--batch-mode", "--key-file=-"];
-    match action {
-        "luksAddKey" => args.extend(["--pbkdf", "argon2id", "--pbkdf-memory", GUESS_MEMORY, "--iter-time", "2000"]),
-        "open" => args.push("--test-passphrase"),
-        _ => {}
-    }
-    args.push(disk);
-    args.extend(new_key);
-    args.into_iter().map(str::to_owned).collect()
-}
-
-fn with_disk(action: &str, disk: &str, key: &str, new_key: Option<&str>) -> Answer<()> {
-    let args = cryptsetup(action, disk, new_key);
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    run_with("cryptsetup", &args, Some(key), 120).map(drop)
-}
-
-/// The disk gets the new password first and loses the old one last. Whatever goes wrong between,
-/// at least one of them opens it. The older versions in the start menu get it at the end.
-pub fn change(facts: &Facts, old: &str, new: &str) -> Answer<()> {
-    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-    let _one = ONE_AT_A_TIME.lock().unwrap();
-    verify(&facts.user, old)?;
-    check_new(old, new)?;
+/// Sets the new password for the user, for the disk and for older versions in the start menu.
+/// `secret` opens the disk now.
+fn set(facts: &Facts, secret: &str, new: &str) -> Answer<()> {
     // It keeps a version of the system just now, and that would hold the old password.
     if crate::update::is_running() {
         return Err("An update is running. Change the password when it is done".into());
     }
-    let disk = facts.luks.as_ref().map(|uuid| format!("/dev/disk/by-uuid/{uuid}"));
-    if let Some(disk) = &disk {
-        let key = unnamed_file(new)?;
-        let path = format!("/dev/fd/{}", key.as_raw_fd());
-        with_disk("luksAddKey", disk, old, Some(&path))
-            .and_then(|()| with_disk("open", disk, new, None))
-            .map_err(|reason| format!("The password of the disk was not changed ({reason}). Nothing is different"))?;
+    let for_user = || {
+        run_with("chpasswd", &[], Some(&format!("{}:{new}\n", facts.user)), 60)
+            .map(drop)
+            .map_err(|reason| format!("The password was not changed ({reason})"))
+    };
+    match disk_of(facts) {
+        Some(disk) => luks::change_password(&disk, secret, new, for_user)?,
+        None => for_user()?,
     }
-    if let Err(reason) = run_with("chpasswd", &[], Some(&format!("{}:{new}\n", facts.user)), 60) {
-        if let Some(disk) = &disk {
-            let _ = with_disk("luksRemoveKey", disk, new, None);
-        }
-        return Err(format!("The password was not changed ({reason})"));
-    }
-    if let Some(disk) = &disk {
-        with_disk("luksRemoveKey", disk, old, None)
-            .map_err(|reason| format!("The password is new, but the old one still opens the disk too ({reason})"))?;
-    }
+    let _ = fs::remove_file(STARTED_WITH_KEY);
     eprintln!("The password was changed");
     crate::update::carry_password(&facts.user).map_err(|reason| {
         format!("The password is new, but older versions in the start menu may still take the old one ({reason})")
     })
+}
+
+pub fn change(facts: &Facts, old: &str, new: &str) -> Answer<()> {
+    verify(&facts.user, old)?;
+    check_new(old, new)?;
+    set(facts, old, new)
+}
+
+/* ---------- The recovery key ---------- */
+
+/// What the shell shows: whether there is a key, since when, and whether it opened the disk today.
+pub fn recovery(facts: &Facts) -> Value {
+    let day = disk_of(facts).and_then(|disk| {
+        luks::recovery_day(&disk).unwrap_or_else(|reason| {
+            eprintln!("It is not known whether there is a recovery key: {reason}");
+            None
+        })
+    });
+    json!({ "made": day, "used": fs::exists(STARTED_WITH_KEY).unwrap_or(false) })
+}
+
+const NO_KEY: &str = "The disk is not encrypted, so there is no recovery key";
+
+/// Makes this the recovery key. The shell has shown it before, and the one from before works until
+/// here, so nobody is left with a key that was never written down.
+pub fn use_key(facts: &Facts, key: &str, password: &str) -> Answer<()> {
+    let disk = disk_of(facts).ok_or(NO_KEY)?;
+    let key = Key::read(key)?;
+    verify(&facts.user, password)?;
+    let day = run("date", &["+%F"], 5)?;
+    luks::set_recovery_key(&disk, password, &key, day.trim())?;
+    eprintln!("There is a new recovery key");
+    Ok(())
+}
+
+/// For somebody who forgot the password: a new one with the recovery key. It also unlocks the
+/// screen, because the same key opens the whole disk.
+pub fn recover(facts: &Facts, key: &str, new: &str) -> Answer<()> {
+    let disk = disk_of(facts).ok_or(NO_KEY)?;
+    // A key with a typing mistake is no guess: everybody can see that it opens nothing.
+    let key = Key::read(key)?;
+    guess("recovery key", || luks::opens_with_key(&disk, &key).unwrap_or(false))?;
+    check_new("", new)?;
+    set(facts, key.passphrase(), new)?;
+    open_screen()
 }
 
 #[cfg(test)]
@@ -207,11 +229,28 @@ mod tests {
     }
 
     #[test]
-    fn keys_are_never_arguments() {
-        let add = cryptsetup("luksAddKey", "/dev/x", Some("/dev/fd/7"));
-        assert!(add.contains(&"--key-file=-".to_owned()));
-        assert!(add.ends_with(&["/dev/x".into(), "/dev/fd/7".into()]));
-        assert!(cryptsetup("open", "/dev/x", None).contains(&"--test-passphrase".to_owned()));
-        assert_eq!(cryptsetup("luksRemoveKey", "/dev/x", None), ["luksRemoveKey", "--batch-mode", "--key-file=-", "/dev/x"]);
+    fn a_recovery_key_is_no_password() {
+        let key = Key::new().ok().unwrap();
+        for text in [key.shown(), key.passphrase().to_owned()] {
+            assert!(check_new("old password", &text).is_err());
+        }
+    }
+
+    #[test]
+    fn without_encryption_there_is_no_key() {
+        let facts = Facts { user: "mona".into(), name: "Mona".into(), luks: None, efi: Value::Null };
+        let key = Key::new().ok().unwrap().shown();
+        assert_eq!(use_key(&facts, &key, "password"), Err(NO_KEY.into()));
+        assert_eq!(recover(&facts, &key, "new password"), Err(NO_KEY.into()));
+        assert_eq!(recovery(&facts)["made"], Value::Null);
+    }
+
+    #[test]
+    fn a_typing_mistake_in_a_key_is_no_guess() {
+        let facts = Facts { user: "mona".into(), name: "Mona".into(), luks: Some("none".into()), efi: Value::Null };
+        for text in ["", "password", "BCDEF-BCDEF"] {
+            assert!(recover(&facts, text, "new password").unwrap_err().contains("8 groups"));
+            assert!(use_key(&facts, text, "password").unwrap_err().contains("8 groups"));
+        }
     }
 }

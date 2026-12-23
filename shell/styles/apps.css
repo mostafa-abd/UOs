@@ -1151,6 +1151,10 @@
 .weather .body {
   padding: 0 20px 20px;
 }
+.weather .body > p {
+  color: #ffffffd9;
+  text-align: center;
+}
 .weather-now {
   margin-bottom: 26px;
   font-size: 16px;

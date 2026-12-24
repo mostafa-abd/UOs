@@ -1,0 +1,23 @@
+{
+  "$schema": "../schema.json",
+  "id": "thunderbird",
+  "name": "Thunderbird",
+  "summary": "Mail, calendar and contacts for all accounts",
+  "description": [
+    "Reads the mail of every provider in one place, with folders, filters, a calendar and encryption."
+  ],
+  "developer": "MZLA Technologies, part of the Mozilla Foundation",
+  "license": "MPL-2.0",
+  "website": "https://www.thunderbird.net/",
+  "category": "office",
+  "from": {
+    "type": "flathub",
+    "app": "org.mozilla.thunderbird"
+  },
+  "memory": 4,
+  "words": ["email", "outlook", "gmail"],
+  "insteadOf": {
+    "apps": ["Outlook"],
+    "why": "Free, for the mail of every provider"
+  }
+}

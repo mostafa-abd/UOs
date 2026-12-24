@@ -1,0 +1,16 @@
+{
+  "$schema": "../schema.json",
+  "id": "youtube",
+  "name": "YouTube",
+  "summary": "YouTube in a window of its own",
+  "description": ["With its own sign-in, apart from the browser."],
+  "developer": "Google",
+  "license": "Proprietary",
+  "website": "https://www.youtube.com/",
+  "category": "media",
+  "from": {
+    "type": "web",
+    "url": "https://www.youtube.com/"
+  },
+  "words": ["video"]
+}

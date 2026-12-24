@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "geogebra",
+  "name": "GeoGebra",
+  "summary": "Geometry and functions that move",
+  "description": ["Draw figures and graphs, change them with the mouse, and see what happens."],
+  "developer": "GeoGebra Institute",
+  "license": "Proprietary",
+  "website": "https://www.geogebra.org",
+  "category": "education",
+  "from": {
+    "type": "flathub",
+    "app": "org.geogebra.GeoGebra"
+  },
+  "memory": 2,
+  "words": ["math", "graph"]
+}

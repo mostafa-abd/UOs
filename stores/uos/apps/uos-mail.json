@@ -1,0 +1,16 @@
+{
+  "$schema": "../schema.json",
+  "id": "uos-mail",
+  "name": "Mail",
+  "summary": "Reads and writes mail",
+  "description": ["For the mail of your provider, with the server and password you know."],
+  "developer": "Universal OS",
+  "license": "Universal OS Source-Available License 1.0",
+  "website": "https://github.com/mostafa-abd/universal-os",
+  "category": "office",
+  "from": {
+    "type": "builtin",
+    "app": "mail"
+  },
+  "words": ["email"]
+}

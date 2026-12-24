@@ -1,0 +1,19 @@
+{
+  "$schema": "../schema.json",
+  "id": "losslesscut",
+  "name": "LosslessCut",
+  "summary": "Cuts videos without making them worse",
+  "description": [
+    "Takes a part out of a long video in seconds, because it does not compute the picture again."
+  ],
+  "developer": "Mikael Finstad",
+  "license": "GPL-2.0",
+  "website": "https://losslesscut.app/",
+  "category": "media",
+  "from": {
+    "type": "flathub",
+    "app": "no.mifi.losslesscut"
+  },
+  "memory": 2,
+  "words": ["trim", "video"]
+}

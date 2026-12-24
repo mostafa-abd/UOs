@@ -1,0 +1,23 @@
+{
+  "$schema": "../schema.json",
+  "id": "boxes",
+  "name": "Boxes",
+  "summary": "Another system in a window",
+  "description": [
+    "Runs Windows or another Linux as a virtual computer. It needs a strong computer and an image of that system."
+  ],
+  "developer": "The GNOME Project",
+  "license": "LGPL-2.1-or-later",
+  "website": "https://useboxes.org",
+  "category": "utilities",
+  "from": {
+    "type": "flathub",
+    "app": "org.gnome.Boxes"
+  },
+  "memory": 8,
+  "words": ["virtual", "machine"],
+  "insteadOf": {
+    "apps": ["VirtualBox"],
+    "why": "Simpler, for a whole system in a window"
+  }
+}

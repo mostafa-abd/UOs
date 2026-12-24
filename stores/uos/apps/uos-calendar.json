@@ -1,0 +1,16 @@
+{
+  "$schema": "../schema.json",
+  "id": "uos-calendar",
+  "name": "Calendar",
+  "summary": "Days, weeks and months",
+  "description": ["Your events, on this computer."],
+  "developer": "Universal OS",
+  "license": "Universal OS Source-Available License 1.0",
+  "website": "https://github.com/mostafa-abd/universal-os",
+  "category": "office",
+  "from": {
+    "type": "builtin",
+    "app": "calendar"
+  },
+  "words": ["events"]
+}

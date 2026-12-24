@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "blender",
+  "name": "Blender",
+  "summary": "3D models, animation and film",
+  "description": ["From modelling to the finished film, as used in real productions."],
+  "developer": "Blender Foundation",
+  "license": "GPL-3.0",
+  "website": "https://www.blender.org",
+  "category": "graphics",
+  "from": {
+    "type": "flathub",
+    "app": "org.blender.Blender"
+  },
+  "memory": 8,
+  "words": ["3d", "render", "animation"]
+}

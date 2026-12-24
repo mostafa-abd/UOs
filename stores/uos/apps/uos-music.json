@@ -1,0 +1,16 @@
+{
+  "$schema": "../schema.json",
+  "id": "uos-music",
+  "name": "Music",
+  "summary": "Plays the music of this computer",
+  "description": ["Shows and plays what is in the Music folder."],
+  "developer": "Universal OS",
+  "license": "Universal OS Source-Available License 1.0",
+  "website": "https://github.com/mostafa-abd/universal-os",
+  "category": "media",
+  "from": {
+    "type": "builtin",
+    "app": "music"
+  },
+  "words": ["player", "songs"]
+}

@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "luanti",
+  "name": "Luanti",
+  "summary": "Worlds made of blocks, with thousands of mods",
+  "description": ["Build alone or with others. Games and mods are loaded inside the app."],
+  "developer": "Luanti Team",
+  "license": "LGPL-2.1-or-later AND CC-BY-SA-3.0 AND MIT AND Apache-2.0",
+  "website": "https://www.luanti.org",
+  "category": "games",
+  "from": {
+    "type": "flathub",
+    "app": "org.luanti.luanti"
+  },
+  "memory": 2,
+  "words": ["voxel", "minecraft"]
+}

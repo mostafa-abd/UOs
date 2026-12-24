@@ -1,0 +1,18 @@
+{
+  "$schema": "../schema.json",
+  "id": "excalidraw",
+  "name": "Excalidraw",
+  "summary": "A whiteboard for quick sketches",
+  "description": [
+    "Boxes, arrows and handwriting that look drawn by hand. Others can draw on the same board."
+  ],
+  "developer": "Excalidraw",
+  "license": "MIT",
+  "website": "https://excalidraw.com/",
+  "category": "graphics",
+  "from": {
+    "type": "web",
+    "url": "https://excalidraw.com/"
+  },
+  "words": ["whiteboard", "diagram"]
+}

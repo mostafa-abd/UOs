@@ -1,0 +1,23 @@
+{
+  "$schema": "../schema.json",
+  "id": "vscodium",
+  "name": "VSCodium",
+  "summary": "The same editor as VS Code, without tracking",
+  "description": [
+    "Made from the open source of VS Code, without what sends data to Microsoft. Extensions come from Open VSX."
+  ],
+  "developer": "The VSCodium team",
+  "license": "MIT",
+  "website": "https://vscodium.com/",
+  "category": "development",
+  "from": {
+    "type": "flathub",
+    "app": "com.vscodium.codium"
+  },
+  "memory": 4,
+  "words": ["code", "editor", "ide"],
+  "insteadOf": {
+    "apps": ["VS Code"],
+    "why": "The same editor, without usage data"
+  }
+}

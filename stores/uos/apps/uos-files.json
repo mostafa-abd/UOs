@@ -1,0 +1,18 @@
+{
+  "$schema": "../schema.json",
+  "id": "uos-files",
+  "name": "Files",
+  "summary": "Your folders, disks and the Trash",
+  "description": [
+    "Tabs, tags, previews and search, with the folders of Windows and Android apps in the same place."
+  ],
+  "developer": "Universal OS",
+  "license": "Universal OS Source-Available License 1.0",
+  "website": "https://github.com/mostafa-abd/universal-os",
+  "category": "utilities",
+  "from": {
+    "type": "builtin",
+    "app": "files"
+  },
+  "words": ["finder", "explorer"]
+}

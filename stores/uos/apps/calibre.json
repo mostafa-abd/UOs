@@ -1,0 +1,19 @@
+{
+  "$schema": "../schema.json",
+  "id": "calibre",
+  "name": "calibre",
+  "summary": "A library for your books",
+  "description": [
+    "Sorts electronic books, turns one format into another, and sends them to a reader."
+  ],
+  "developer": "Kovid Goyal",
+  "license": "GPL-3.0",
+  "website": "https://calibre-ebook.com/",
+  "category": "education",
+  "from": {
+    "type": "flathub",
+    "app": "com.calibre_ebook.calibre"
+  },
+  "memory": 2,
+  "words": ["ebook", "epub", "kindle"]
+}

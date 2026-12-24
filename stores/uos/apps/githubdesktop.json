@@ -1,0 +1,19 @@
+{
+  "$schema": "../schema.json",
+  "id": "githubdesktop",
+  "name": "GitHub Desktop",
+  "summary": "Git and GitHub without commands",
+  "description": [
+    "See what changed, commit, change branches and send it to GitHub. This version for Linux is made by volunteers."
+  ],
+  "developer": "shiftkey",
+  "license": "MIT",
+  "website": "https://github.com/shiftkey/desktop",
+  "category": "development",
+  "from": {
+    "type": "flathub",
+    "app": "io.github.shiftey.Desktop"
+  },
+  "memory": 4,
+  "words": ["git"]
+}

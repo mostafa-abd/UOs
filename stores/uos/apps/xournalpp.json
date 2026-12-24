@@ -1,0 +1,19 @@
+{
+  "$schema": "../schema.json",
+  "id": "xournalpp",
+  "name": "Xournal++",
+  "summary": "Handwriting on pages and on PDF files",
+  "description": [
+    "For a pen, a tablet or a mouse: write by hand, solve exercises on a PDF, and record sound with your notes."
+  ],
+  "developer": "Xournalpp Developers",
+  "license": "GPL-2.0",
+  "website": "https://xournalpp.github.io/",
+  "category": "office",
+  "from": {
+    "type": "flathub",
+    "app": "com.github.xournalpp.xournalpp"
+  },
+  "memory": 2,
+  "words": ["handwriting", "notes", "pen", "onenote"]
+}

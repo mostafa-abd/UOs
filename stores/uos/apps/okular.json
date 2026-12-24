@@ -1,0 +1,23 @@
+{
+  "$schema": "../schema.json",
+  "id": "okular",
+  "name": "Okular",
+  "summary": "Reads PDF files and books, and writes in them",
+  "description": [
+    "Highlights, notes, forms and signatures in PDF files. It opens books and comics too."
+  ],
+  "developer": "KDE",
+  "license": "GPL-2.0-or-later AND GFDL-1.3",
+  "website": "https://okular.kde.org/",
+  "category": "office",
+  "from": {
+    "type": "flathub",
+    "app": "org.kde.okular"
+  },
+  "memory": 2,
+  "words": ["pdf", "reader", "epub"],
+  "insteadOf": {
+    "apps": ["Adobe Acrobat Reader"],
+    "why": "Smaller, and signs and marks for free"
+  }
+}

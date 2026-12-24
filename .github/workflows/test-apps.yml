@@ -1,0 +1,122 @@
+# Really installs and starts the apps that the Store offers, on Debian 13 with the window manager of
+# Universal OS, without a graphics card and with 2 GB of memory. docs/app-tests.md explains it.
+name: Test apps
+
+on:
+  workflow_dispatch:
+    inputs:
+      apps:
+        description: 'Only these: Flathub names or web-… names. Empty means all of the uos Store.'
+        default: ''
+      popular:
+        description: 'How many of the most popular apps of Flathub too'
+        default: '60'
+  schedule:
+    - cron: '23 3 * * 6'
+  push:
+    branches: [work/stores]
+    paths: [scripts/test-apps/**, .github/workflows/test-apps.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-apps-${{ github.ref }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: plan
+        env:
+          APPS: ${{ inputs.apps }}
+          POPULAR: ${{ inputs.popular || '60' }}
+        run: echo "plan=$(node scripts/test-apps/plan.mjs "$APPS" "$POPULAR" 9)" >> "$GITHUB_OUTPUT"
+
+  # These jobs run programs of many makers, so they get no right to change anything.
+  linux:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.plan).linux[0] }}
+    strategy:
+      fail-fast: false
+      matrix:
+        apps: ${{ fromJSON(needs.plan.outputs.plan).linux }}
+    name: linux ${{ strategy.job-index }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    container:
+      image: debian:13
+      options: --privileged --shm-size=1g
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: scripts/test-apps/setup.sh
+      - env:
+          APPS: ${{ matrix.apps }}
+        # The names have no spaces in them, so the shell may split them.
+        run: scripts/test-apps/run.py linux out $APPS
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: apps-linux-${{ strategy.job-index }}
+          path: out
+
+  web:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.plan).web[0] }}
+    strategy:
+      fail-fast: false
+      matrix:
+        apps: ${{ fromJSON(needs.plan.outputs.plan).web }}
+    name: web ${{ strategy.job-index }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    container:
+      image: debian:13
+      options: --privileged --shm-size=1g
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: scripts/test-apps/setup.sh
+      - env:
+          APPS: ${{ matrix.apps }}
+        run: scripts/test-apps/run.py web out $APPS
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: apps-web-${{ strategy.job-index }}
+          path: out
+
+  # Writes the results into the branch that was tested.
+  save:
+    needs: [linux, web]
+    if: ${{ !cancelled() && github.event_name != 'push' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: apps-*
+          path: results
+      - run: node scripts/test-apps/merge.mjs results && node --test tests/tested.test.js
+      - run: |
+          git diff --quiet -- stores/tested.json && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'chore(store): newest results of the app tests' -- stores/tested.json
+          git pull --rebase --autostash
+          git push

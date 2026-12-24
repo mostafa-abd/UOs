@@ -1,0 +1,22 @@
+{
+  "$schema": "../schema.json",
+  "id": "photopea",
+  "name": "Photopea",
+  "summary": "Edits files of Photoshop, in the browser",
+  "description": [
+    "Opens PSD files with their layers, without anything to install. Your files stay on this computer. It shows ads."
+  ],
+  "developer": "Photopea",
+  "license": "Proprietary",
+  "website": "https://www.photopea.com/",
+  "category": "graphics",
+  "from": {
+    "type": "web",
+    "url": "https://www.photopea.com/"
+  },
+  "words": ["psd", "photo"],
+  "insteadOf": {
+    "apps": ["Photoshop"],
+    "why": "Works at once, with nothing to install"
+  }
+}

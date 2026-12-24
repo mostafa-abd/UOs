@@ -1,0 +1,21 @@
+{
+  "$schema": "../schema.json",
+  "id": "heroic",
+  "name": "Heroic",
+  "summary": "Games from Epic, GOG and Amazon",
+  "description": ["Signs in to your accounts there, and installs and starts what you own."],
+  "developer": "Heroic Games Launcher",
+  "license": "GPL-3.0",
+  "website": "https://heroicgameslauncher.com",
+  "category": "games",
+  "from": {
+    "type": "flathub",
+    "app": "com.heroicgameslauncher.hgl"
+  },
+  "memory": 4,
+  "words": ["epic", "gog"],
+  "insteadOf": {
+    "apps": ["Epic Games Launcher"],
+    "why": "Your games of Epic, on Linux"
+  }
+}

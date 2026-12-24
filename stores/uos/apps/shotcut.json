@@ -1,0 +1,19 @@
+{
+  "$schema": "../schema.json",
+  "id": "shotcut",
+  "name": "Shotcut",
+  "summary": "A video editor that is quick to learn",
+  "description": [
+    "Drop clips on the timeline, cut, add filters and text, and save for every place."
+  ],
+  "developer": "Meltytech, LLC",
+  "license": "GPL-3.0-only",
+  "website": "https://www.shotcut.org/",
+  "category": "media",
+  "from": {
+    "type": "flathub",
+    "app": "org.shotcut.Shotcut"
+  },
+  "memory": 4,
+  "words": ["video", "editor"]
+}

@@ -1,0 +1,19 @@
+{
+  "$schema": "../schema.json",
+  "id": "bottles",
+  "name": "Bottles",
+  "summary": "More control over Windows programs",
+  "description": [
+    "For programs that do not run by themselves: several spaces with their own Wine versions and settings."
+  ],
+  "developer": "The Bottles Contributors",
+  "license": "GPL-3.0-only",
+  "website": "https://usebottles.com",
+  "category": "utilities",
+  "from": {
+    "type": "flathub",
+    "app": "com.usebottles.bottles"
+  },
+  "memory": 4,
+  "words": ["wine", "windows"]
+}

@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "strawberry",
+  "name": "Strawberry",
+  "summary": "Plays and sorts a large music collection",
+  "description": ["For people with their own music files: albums, playlists, tags and good sound."],
+  "developer": "Jonas Kvinge",
+  "license": "GPL-3.0-or-later",
+  "website": "https://www.strawberrymusicplayer.org/",
+  "category": "media",
+  "from": {
+    "type": "flathub",
+    "app": "org.strawberrymusicplayer.strawberry"
+  },
+  "memory": 1,
+  "words": ["music", "player"]
+}

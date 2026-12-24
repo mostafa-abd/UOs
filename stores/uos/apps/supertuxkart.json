@@ -1,0 +1,18 @@
+{
+  "$schema": "../schema.json",
+  "id": "supertuxkart",
+  "name": "SuperTuxKart",
+  "summary": "A colorful kart race for everybody",
+  "description": ["Alone, on one screen with friends, or over the network."],
+  "developer": "SuperTuxKart Team",
+  "license": "GPL-3.0-or-later",
+  "website": "https://supertuxkart.net",
+  "category": "games",
+  "from": {
+    "type": "flathub",
+    "app": "net.supertuxkart.SuperTuxKart"
+  },
+  "memory": 2,
+  "words": ["racing", "kart"],
+  "featured": true
+}

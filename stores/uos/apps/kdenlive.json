@@ -1,0 +1,21 @@
+{
+  "$schema": "../schema.json",
+  "id": "kdenlive",
+  "name": "Kdenlive",
+  "summary": "Cuts videos on many tracks",
+  "description": ["Cut, titles, effects, transitions and sound on as many tracks as you need."],
+  "developer": "KDE",
+  "license": "GPL-3.0-only",
+  "website": "https://kdenlive.org/?mtm_campaign=appstream_data&mtm_kwd=homepage",
+  "category": "media",
+  "from": {
+    "type": "flathub",
+    "app": "org.kde.kdenlive"
+  },
+  "memory": 4,
+  "words": ["video", "editor"],
+  "insteadOf": {
+    "apps": ["Premiere Pro"],
+    "why": "Free, with many tracks and effects"
+  }
+}

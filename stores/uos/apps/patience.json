@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "patience",
+  "name": "KPatience",
+  "summary": "Fourteen card games for one",
+  "description": ["Klondike, Spider, FreeCell and more, with hints."],
+  "developer": "KDE",
+  "license": "GPL-2.0-or-later",
+  "website": "https://apps.kde.org/kpat",
+  "category": "games",
+  "from": {
+    "type": "flathub",
+    "app": "org.kde.kpat"
+  },
+  "memory": 1,
+  "words": ["solitaire", "cards"]
+}

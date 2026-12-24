@@ -1,0 +1,23 @@
+{
+  "$schema": "../schema.json",
+  "id": "onlyoffice",
+  "name": "ONLYOFFICE Desktop Editors",
+  "summary": "An office that looks like Microsoft's",
+  "description": [
+    "Texts, tables, slides and PDF forms in one window with tabs. Its own format is the one of Word, Excel and PowerPoint, so files look the same on both sides."
+  ],
+  "developer": "ONLYOFFICE",
+  "license": "AGPL-3.0-only",
+  "website": "https://onlyoffice.com",
+  "category": "office",
+  "from": {
+    "type": "flathub",
+    "app": "org.onlyoffice.desktopeditors"
+  },
+  "memory": 4,
+  "words": ["word", "excel", "powerpoint", "docx", "xlsx"],
+  "insteadOf": {
+    "apps": ["Microsoft Office", "Microsoft 365"],
+    "why": "Looks and saves like Microsoft Office"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "kiwix",
+  "name": "Kiwix",
+  "summary": "Wikipedia without the internet",
+  "description": ["Load whole libraries once, and read them everywhere."],
+  "developer": "The Kiwix Foundation",
+  "license": "GPL-3.0-or-later",
+  "website": "https://www.kiwix.org/",
+  "category": "education",
+  "from": {
+    "type": "flathub",
+    "app": "org.kiwix.desktop"
+  },
+  "memory": 2,
+  "words": ["encyclopedia", "offline"]
+}

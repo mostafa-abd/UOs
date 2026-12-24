@@ -1,0 +1,19 @@
+{
+  "$schema": "../schema.json",
+  "id": "filezilla",
+  "name": "FileZilla",
+  "summary": "Moves files to and from a server",
+  "description": [
+    "FTP and SFTP with two panes: this computer on the left, the server on the right."
+  ],
+  "developer": "Tim Kosse",
+  "license": "GPL-2.0-or-later",
+  "website": "https://filezilla-project.org/",
+  "category": "internet",
+  "from": {
+    "type": "flathub",
+    "app": "org.filezillaproject.Filezilla"
+  },
+  "memory": 1,
+  "words": ["ftp", "sftp", "server"]
+}

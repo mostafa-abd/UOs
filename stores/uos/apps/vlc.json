@@ -4,14 +4,18 @@
   "name": "VLC",
   "summary": "Plays nearly every video and music file",
   "description": [
-    "VLC opens films, music, discs, network streams and playlists of nearly every kind, without anything else to install.",
+    "Films, music, discs, network streams and playlists of nearly every kind, without anything else to install.",
     "It loads subtitles by itself, changes the speed, and turns files into other formats."
   ],
-  "developer": "VideoLAN",
+  "developer": "VideoLAN et al.",
   "license": "GPL-2.0-or-later",
   "website": "https://www.videolan.org/vlc/",
   "category": "media",
-  "from": { "type": "flathub", "app": "org.videolan.VLC" },
+  "from": {
+    "type": "flathub",
+    "app": "org.videolan.VLC"
+  },
   "memory": 2,
-  "words": ["player", "video", "music"]
+  "words": ["player", "video", "music"],
+  "featured": true
 }

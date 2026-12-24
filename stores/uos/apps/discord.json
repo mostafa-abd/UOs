@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "discord",
+  "name": "Discord",
+  "summary": "Voice, video and text for groups",
+  "description": ["Servers for friends, games and communities."],
+  "developer": "Discord Inc.",
+  "license": "Proprietary",
+  "website": "https://discord.com",
+  "category": "social",
+  "from": {
+    "type": "flathub",
+    "app": "com.discordapp.Discord"
+  },
+  "memory": 4,
+  "words": ["chat", "voice", "gaming"]
+}

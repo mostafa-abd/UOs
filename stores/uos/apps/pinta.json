@@ -1,0 +1,21 @@
+{
+  "$schema": "../schema.json",
+  "id": "pinta",
+  "name": "Pinta",
+  "summary": "A simple picture editor with layers",
+  "description": ["Crop, draw, write and use effects, without a long time of learning."],
+  "developer": "Jonathan Pobst",
+  "license": "MIT",
+  "website": "https://www.pinta-project.com",
+  "category": "graphics",
+  "from": {
+    "type": "flathub",
+    "app": "com.github.PintaProject.Pinta"
+  },
+  "memory": 2,
+  "words": ["paint"],
+  "insteadOf": {
+    "apps": ["Paint.NET"],
+    "why": "Works in the same simple way"
+  }
+}

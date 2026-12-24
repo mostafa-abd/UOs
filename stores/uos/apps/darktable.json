@@ -1,0 +1,21 @@
+{
+  "$schema": "../schema.json",
+  "id": "darktable",
+  "name": "darktable",
+  "summary": "Develops the raw photos of a camera",
+  "description": ["A light table and a darkroom. The original file is never changed."],
+  "developer": "darktable developers",
+  "license": "GPL-3.0-or-later",
+  "website": "https://www.darktable.org/",
+  "category": "graphics",
+  "from": {
+    "type": "flathub",
+    "app": "org.darktable.Darktable"
+  },
+  "memory": 4,
+  "words": ["raw", "photo", "camera"],
+  "insteadOf": {
+    "apps": ["Lightroom"],
+    "why": "Free, for raw photos"
+  }
+}

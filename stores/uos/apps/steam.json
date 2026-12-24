@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "steam",
+  "name": "Steam",
+  "summary": "The largest shop for PC games",
+  "description": ["Buys, installs and starts games. With Proton, many games for Windows run too."],
+  "developer": "Valve Corporation",
+  "license": "Proprietary",
+  "website": "https://store.steampowered.com/",
+  "category": "games",
+  "from": {
+    "type": "flathub",
+    "app": "com.valvesoftware.Steam"
+  },
+  "memory": 4,
+  "words": ["games", "proton"]
+}

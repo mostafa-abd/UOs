@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "bitwarden",
+  "name": "Bitwarden",
+  "summary": "Your passwords on all your devices",
+  "description": ["Keeps passwords encrypted at Bitwarden or on your own server."],
+  "developer": "Bitwarden Inc.",
+  "license": "Proprietary",
+  "website": "https://www.bitwarden.com/",
+  "category": "utilities",
+  "from": {
+    "type": "flathub",
+    "app": "com.bitwarden.desktop"
+  },
+  "memory": 4,
+  "words": ["password", "manager"]
+}

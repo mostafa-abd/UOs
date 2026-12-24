@@ -1,0 +1,16 @@
+{
+  "$schema": "../schema.json",
+  "id": "uos-cleaner",
+  "name": "Cleaner",
+  "summary": "Finds what takes up space",
+  "description": ["Shows what can go without harm, and removes only what you choose."],
+  "developer": "Universal OS",
+  "license": "Universal OS Source-Available License 1.0",
+  "website": "https://github.com/mostafa-abd/universal-os",
+  "category": "utilities",
+  "from": {
+    "type": "builtin",
+    "app": "cleaner"
+  },
+  "words": ["disk", "space"]
+}

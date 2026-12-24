@@ -1,0 +1,23 @@
+{
+  "$schema": "../schema.json",
+  "id": "freecad",
+  "name": "FreeCAD",
+  "summary": "Designs parts and machines with exact measures",
+  "description": [
+    "Models that you can change later by their numbers, with drawings on paper and export for 3D printers."
+  ],
+  "developer": "The FreeCAD Team",
+  "license": "LGPL-2.1",
+  "website": "https://www.freecad.org/",
+  "category": "graphics",
+  "from": {
+    "type": "flathub",
+    "app": "org.freecad.FreeCAD"
+  },
+  "memory": 4,
+  "words": ["cad", "3d", "print"],
+  "insteadOf": {
+    "apps": ["AutoCAD"],
+    "why": "Free, for exact 3D parts"
+  }
+}

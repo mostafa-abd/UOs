@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "digikam",
+  "name": "digiKam",
+  "summary": "Sorts very large photo collections",
+  "description": ["Albums, tags, stars and faces, search by place and date, and an editor."],
+  "developer": "digiKam Team",
+  "license": "GPL-2.0-or-later",
+  "website": "https://www.digikam.org/",
+  "category": "graphics",
+  "from": {
+    "type": "flathub",
+    "app": "org.kde.digikam"
+  },
+  "memory": 4,
+  "words": ["photos", "albums"]
+}

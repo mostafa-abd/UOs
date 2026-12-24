@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "tuxpaint",
+  "name": "Tux Paint",
+  "summary": "Drawing for children",
+  "description": ["Large buttons, funny sounds, stamps and magic brushes."],
+  "developer": "Bill Kendrick, et al.",
+  "license": "GPL-2.0-or-later",
+  "website": "https://tuxpaint.org/",
+  "category": "education",
+  "from": {
+    "type": "flathub",
+    "app": "org.tuxpaint.Tuxpaint"
+  },
+  "memory": 1,
+  "words": ["kids", "paint"]
+}

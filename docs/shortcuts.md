@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-Shortcuts work like on a Mac. On a PC keyboard, `Alt` and the Windows key are both ⌘, the two together are ⌥⌘, and `Ctrl` is ⌃.
+Shortcuts work like on a Mac. On a PC keyboard the Windows key is ⌘, `Alt` is ⌥ and `Ctrl` is ⌃. In the apps of Universal OS, `Alt` alone also works as ⌘, and with the Windows key it is ⌥⌘. Every shortcut can be changed, see below.
 
 | Keys                       | Action                              |
 | -------------------------- | ----------------------------------- |
@@ -23,8 +23,30 @@ Shortcuts work like on a Mac. On a PC keyboard, `Alt` and the Windows key are bo
 | `⌘` `1`, `⌘` `2`           | Activity: apps, all processes       |
 | `⌥⌘` `Q`                   | Activity: quit what is chosen       |
 
-Menus show the rest, and **System Settings › Keyboard** lists them all. Browsers and Windows keep some of these keys for themselves, so shortcuts work best in the app. There, `Alt` `Tab` and the Windows key go to the shell while it is in front. A switch in the same settings page gives them back to Windows. Windows never passes on `Alt` `Space`, so search with the Windows key and `Space`, or `Ctrl` `Space`.
+Menus show the rest, and **System Settings › Keyboard › Shortcuts** lists them all. Browsers and Windows keep some of these keys for themselves, so shortcuts work best in the app. There, `Alt` `Tab` and the Windows key go to the shell while it is in front. A switch in the same settings page gives them back to Windows. Windows never passes on `Alt` `Space`, so search with the Windows key and `Space`, or `Ctrl` `Space`.
+
+On Universal OS itself, these also work above every app, where `⌃` `↑` and its neighbors belong to the app:
+
+| Keys                         | Action                                            |
+| ---------------------------- | ------------------------------------------------- |
+| `⌃⌥` `A`                     | Apps                                              |
+| `⌃⌥` `N`                     | Notification Center                               |
+| `⌃⌥` `↑`, `⌃⌥` `↓`           | Mission Control, windows of one app               |
+| `⌃⌥` `D`                     | Show the desktop                                  |
+| `⌃⌥` `←`, `⌃⌥` `→`           | Move between desktops                             |
+| `⌥⇧`                         | Next input source                                 |
+| `⌃⌘` `Q`                     | Lock the screen                                   |
+| `⇧⌘` `3`, `⇧⌘` `4`, `⇧⌘` `5` | Picture of the screen, of a part, and all options |
 
 In Files and on the desktop, a click with `⌘` or `⌃` adds a file to the chosen ones, a click with `⇧` adds everything in between, and a box can be dragged around files.
 
 Drag a window to a screen edge to tile it, or rest the pointer on its green button.
+
+## Changing them
+
+- **Shortcuts:** click the keys of a shortcut in **System Settings › Keyboard › Shortcuts** and press the new ones. `Backspace` turns it off. ⌘ alone is possible for what works above every app, such as Apps. When something else has the keys, Settings says what and asks. A shortcut of your own opens an app, a file, a folder or a website. Keys without `⌃`, `⌥` or `⌘` are not taken, because you could not type them any more, and neither are the keys that open the text console or start the desktop again.
+- **Input sources:** up to four keyboard layouts at the same time, in the order you like. The menu bar shows the one that is on, and a click there changes to the next.
+- **Keys:** a click on the drawn keyboard changes what a key does, also to nothing or to an action. In the **Mac style** the key beside the space bar is ⌘ and copies in every app. In the **Windows style** `Ctrl` does. New keys go back to the old ones after 15 seconds unless you keep them, so nobody is locked out.
+- **Mouse:** the extra buttons and the tilting wheel can copy, paste, go back, open an app or press any keys. This is in **Mouse & Touchpad**, and counts for every mouse.
+
+The keys do what is printed on them while the password of an encrypted disk is asked, because that is before the system starts.

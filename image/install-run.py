@@ -249,6 +249,13 @@ def android_play(computer):
     press_blue(computer, 'Open Google Play')
     for number in range(8):
         computer.do('wait:20', f'shot:29-play-{number}')
+    # Google Play may have closed to update itself. Then it opens again and has to stay.
+    if 'Sign in' not in words(computer):
+        say('Google Play closed by itself')
+        computer.do('click:1236,213')
+        for number in range(9):
+            computer.do('wait:20', f'shot:29-again-{number}')
+        say('it stays open' if 'Sign in' in words(computer) else 'it closed again')
     look_inside(computer, '30-inside')
     computer.do('wait:3', 'shot:31-back')
 

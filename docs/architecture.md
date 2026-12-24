@@ -94,11 +94,11 @@ In the image, the page is shown by Chromium, and `system/` is the program around
 
 The desktop, the bridge and all apps run as the user, without any way to become root. Three small programs do what needs root. systemd starts each one when the bridge opens its socket, which only the user of the desktop may open.
 
-| Program                  | Where                | What it does                                                                               |
-| ------------------------ | -------------------- | ------------------------------------------------------------------------------------------ |
-| `universal-os-installer` | Only the live system | Lists the disks and installs                                                               |
-| `universal-os-keeper`    | Only installed       | Checks and changes the password and the recovery key, locks the screen, updates, goes back |
-| `universal-os-android`   | Both                 | Sets up Android, starts, stops and removes it, and installs its apps                       |
+| Program                  | Where                | What it does                                                                                                 |
+| ------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `universal-os-installer` | Only the live system | Lists the disks and installs                                                                                 |
+| `universal-os-keeper`    | Only installed       | Checks and changes the password and the recovery key, locks the screen, updates, goes back, installs drivers |
+| `universal-os-android`   | Both                 | Sets up Android, starts, stops and removes it, and installs its apps                                         |
 
 A request is one line of JSON, and news and the answer come back as lines. The bridge only passes them on, and the helper checks everything again. A password goes only through these sockets and through the input of other programs. It is never in a command, a file on a disk or a log.
 
@@ -141,6 +141,11 @@ An app from Flathub cannot see the screen by itself. It asks the portal, which a
 The bridge speaks a few Wayland protocols of wlroots by itself (`system/src/wayland.rs`), so no other tool has to run for them.
 
 - **Displays** (`displays.rs`, the rules in `displays_plan.rs`): the choice is kept for each set of connected displays in `~/.config/universal-os/displays.json`, and applied before the browser starts. The bridge counts the 15 seconds of a new picture, so it also goes back when nobody can see the question.
+- **Brighter, warmer and clearer** (`tone.rs`): one table for red, green and blue that the graphics card applies to everything, through the protocol of Night Light. Brightness above 100%, Night Light, contrast, middle tones, color warmth and the calibration of a color profile all go into this one table, so it costs nothing while it is used. Above 100% the lamp is at its brightest and the table lifts dark and middle tones. Black and white stay where they are, so nothing is cut off. `shell/picture.js` sends the numbers.
+- Graphics that take no table, as in many virtual computers, are asked once at the start. Settings says so then, and the slider darkens only the desktop.
+- **The lamp of monitors** (`ddc.rs`): DDC/CI over the cable, written and read by the bridge. A udev rule gives the person at the computer the wires of the graphics cards, and no others.
+- **Text** (`font_look.rs`): four looks are written as a file for fontconfig. Programs read it when they start.
+- labwc 0.8 has no way to change how vivid colors are, and none to use the reserve of HDR displays. When it does, `tone.rs` is the place for it.
 - The desktop is one window, so the menu bar and the dock are on the main display only. Apps can use the others. The lock is on all of them.
 - **Mouse and touchpad** (`pointer.rs`): the bridge writes numbers and fixed words into its copy of `rc.xml`, next to the keyboard layouts, and labwc reads it again.
 - **Time without use** (`idle.rs`): labwc keeps the time and tells the bridge once. Nothing looks again and again. On battery the display turns off in half the time.
@@ -155,6 +160,20 @@ An installed system looks for updates of Debian ten minutes after the start and 
 - Our defaults lie in `/usr`. A file of the same name in `/etc` wins and is never touched. Nothing is restarted, so new helpers must understand the page of the version before. See [releasing](releasing.md).
 
 Apps are updated apart from this, by the bridge and as the user (`app_updates.rs`). Once a day it asks Flathub for new versions with the lowest priority for the processor and the disk. It waits for a connection that does not cost money, enough battery and 1.5 GB of free space, and after a failure for three hours. A live system keeps its files in the memory, so nothing is updated there. Like the button in the Store, an update accepts new permissions that an app asks for.
+
+### Drivers
+
+The kernel of Debian holds almost all drivers. What is missing in practice is firmware, a newer kernel, or one of a few drivers that are not free. System Settings › Drivers shows every part and what it needs.
+
+- **Looking** (`hardware.rs`, `drivers.rs`): the bridge reads the parts, their names and their drivers from `/sys`, without another program. Only root may read which firmware the kernel did not find, so `universal-os-hardware.service` writes that down after each start.
+- **Knowing** (`driver_tables.rs`, `system/data/`): `scripts/driver-tables.mjs` makes two small tables from Debian's own lists. They say which package holds a firmware file, and which package or newer kernel knows a device. Run it again for a new version of Debian. `test-computers.json` holds the parts of 13 computers and what has to be said about them. They were written down from public lists, not recorded.
+- **Doing** (`repair.rs` in the keeper): the bridge may only send words such as `nvidia` or `firmware:firmware-realtek`. The keeper looks at the computer itself and does nothing that no part needs. It turns each word into a fixed list of packages. Other places of Debian (`contrib`, `non-free`, backports) are added only when a word needs them, and pinned so that nothing else comes from there.
+- **By itself**: together with the updates, so also soon after installing, it brings free firmware and a newer kernel when a part needs them. Drivers that are not free wait for a yes. The desktop says once that there is one.
+- **The first start** with a new kernel or graphics driver is a trial. A snapshot is kept before. The start menu counts one try. If the desktop does not ask the keeper within a few minutes, the computer starts the version from before, makes it the normal one again and remembers what did not work. That also works when the kernel does not start at all, after turning the computer off and on.
+- **Secure Boot**: drivers that are built on the computer are signed with a key that is made there. Only a person at the keyboard can add it, so Settings shows the steps and a code for it.
+- **Firmware of the computer** comes through `fwupd`, which is installed when somebody looks for it. Each device needs its own yes.
+
+`image/test-drivers.sh` installs all of this into a small Debian system with written-down computers. It needs root, btrfs and about 10 GB, and downloads about 1.5 GB.
 
 ### Windows of real apps
 

@@ -124,6 +124,7 @@ After installing:
 | `package.sh`, `package/`  | Make the package `universal-os` from our own parts, see [releasing](../docs/releasing.md)                             |
 | `repository.sh`           | Makes the signed place for updates                                                                                    |
 | `test-updates.sh`         | Tries an update in a small system                                                                                     |
+| `test-drivers.sh`         | Tries to install drivers in a small system, with the parts of written-down computers                                  |
 | `config/includes.chroot/` | Files copied into the system as they are                                                                              |
 | `config/bootloaders/`     | Start menus for BIOS (`isolinux`) and UEFI (`grub-pc`)                                                                |
 
@@ -131,7 +132,7 @@ After installing:
 
 - Until it is installed on a disk, it runs from the medium and forgets everything at shutdown, also installed apps.
 - Apps and files are kept in memory. A large app does not fit on a computer with little of it.
-- There are no files for NVIDIA graphics.
+- NVIDIA graphics start with the free driver, and on newer cards the processor draws the desktop. Once installed, System Settings › Drivers can bring the driver of NVIDIA.
 - The clock shows UTC until a place is chosen in System Settings.
 - While Wi-Fi is joined, other programs of the same user could see its password for a moment. Apps from the Store cannot.
 - A person at the computer can change the start options, as with every live system. In an installed system this is possible too, but an encrypted disk stays closed without the password.

@@ -41,6 +41,10 @@ class Computer(screens.Computer):
             at = next(i for i, part in enumerate(self.options) if 'media=cdrom' in part)
             del self.options[at - 1 : at + 3]
         self.options = [o.replace(f'file:{folder}/serial.txt', f'file:{folder}/serial-{"live" if medium else "disk"}.txt') for o in self.options]
+        if os.environ.get('FIRMWARE') == 'bios':
+            while any('if=pflash' in part for part in self.options):
+                at = next(i for i, part in enumerate(self.options) if 'if=pflash' in part)
+                del self.options[at - 1 : at + 1]
         at = self.options.index('hda-duplex')
         self.options[at - 1 : at + 1] = ['-audiodev', 'none,id=a', '-device', 'hda-duplex,audiodev=a']
 
@@ -150,8 +154,18 @@ def install():
         computer.do('wait:3', 'shot:09-installed', 'wait:5')
 
 
+def start_menu(computer):
+    """Esc in the first second, then safe graphics on the second page."""
+    for _ in range(40):
+        computer.keys('esc')
+        time.sleep(0.2)
+    computer.do('shot:m1-menu', 'key:down', 'wait:1', 'shot:m2-more', 'key:ret', 'wait:2', 'shot:m3-page', 'key:ret', 'wait:3', 'shot:m4-start')
+
+
 def use():
     with Computer(medium=False) as computer:
+        if STAGE == 'menu':
+            start_menu(computer)
         for attempt in range(3):
             time.sleep(25)
             computer.shot(f'10-password-{attempt}')
@@ -162,8 +176,9 @@ def use():
             sys.exit(1)
         time.sleep(10)
         computer.shot('11-first-desktop')
-        computer.do(*app('terminal', 6), 'type:df -h /; free -m; systemd-analyze', 'key:ret', 'wait:6', 'shot:13-terminal', *quit_app)
-        {'free': android_free, 'play': android_play}[STAGE](computer)
+        computer.do(*app('terminal', 6), 'type:df -h /; free -m; systemd-analyze; cat /proc/cmdline; ls /etc/grub.d -l; ls /sys/firmware', 'key:ret', 'wait:6', 'shot:13-terminal', *quit_app)
+        if STAGE != 'menu':
+            {'free': android_free, 'play': android_play}[STAGE](computer)
 
 
 def app(name, wait=5):
@@ -224,9 +239,18 @@ def android_play(computer):
     open_guide(computer)
     if not press_blue(computer, 'Download'):
         return
-    text = wait_for(computer, '23-setup', ['Open Page', 'Try Again', 'not set up'], 1500)
-    computer.do('key:esc', 'wait:2')
-    look_inside(computer, '24-inside')
+    text = wait_for(computer, '23-setup', ['Registered', 'Paste the', 'Try Again', 'not set up'], 1500)
+    if 'Paste' not in text and 'Registered' not in text:
+        return look_inside(computer, '24-inside')
+    # The page of Google opens. Nobody signs in.
+    press_blue(computer, 'Open Page')
+    computer.do('wait:12', 'shot:25-page', 'wait:15', 'shot:26-page', *quit_app, 'wait:3', 'shot:27-guide')
+    computer.do('click:705,602', 'wait:6', 'shot:28-registered')
+    press_blue(computer, 'Open Google Play')
+    for number in range(8):
+        computer.do('wait:20', f'shot:29-play-{number}')
+    look_inside(computer, '30-inside')
+    computer.do('wait:3', 'shot:31-back')
 
 
 install()

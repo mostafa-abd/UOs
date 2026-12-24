@@ -14,8 +14,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stage: [free, play]
-        memory: [2048, 4096]
+        include:
+          - { stage: play, memory: 4096, firmware: uefi }
+          - { stage: play, memory: 2048, firmware: uefi }
+          - { stage: menu, memory: 2048, firmware: uefi }
+          - { stage: menu, memory: 2048, firmware: bios }
     steps:
       - uses: actions/checkout@v7
       - env:
@@ -27,7 +30,7 @@ jobs:
           sudo chmod 666 /dev/kvm
           df -h / /mnt
           truncate -s 40G disk.raw
-          export STAGE=${{ matrix.stage }} MEMORY=${{ matrix.memory }}
+          export STAGE=${{ matrix.stage }} MEMORY=${{ matrix.memory }} FIRMWARE=${{ matrix.firmware }}
           DISK="$PWD/disk.raw" SIZE=1600x1000 python3 image/install-run.py image/out/universal-os-amd64.hybrid.iso pictures
       - if: always()
         run: |
@@ -42,5 +45,5 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: pictures-${{ matrix.stage }}-${{ matrix.memory }}
+          name: pictures-${{ matrix.stage }}-${{ matrix.memory }}-${{ matrix.firmware }}
           path: pictures/

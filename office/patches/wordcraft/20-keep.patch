@@ -79,7 +79,7 @@ index f9c5ba3..b6bcd41 100644
          let retry = matches!(id, "file.open" | "file.newFromTemplate").then(|| params.clone());
          let retry_path = retry.clone();
 diff --git a/crates/ui-egui/src/app/files.rs b/crates/ui-egui/src/app/files.rs
-index 3b5c1cb..d733d37 100644
+index 3b5c1cb..90d8142 100644
 --- a/crates/ui-egui/src/app/files.rs
 +++ b/crates/ui-egui/src/app/files.rs
 @@ -348,6 +348,20 @@ impl WordApp {
@@ -95,7 +95,7 @@ index 3b5c1cb..d733d37 100644
 +    pub(crate) fn hold_save_that_drops(&mut self) -> bool {
 +        let drops = self.save_drops();
 +        if !drops.is_empty() {
-+            dialogs::prompts::open_save_drops(self, wordcraft_engine::kept::message(&drops, "Word Processor"));
++            crate::dialogs::prompts::open_save_drops(self, wordcraft_engine::kept::message(&drops, "Word Processor"));
 +        }
 +        !drops.is_empty()
 +    }

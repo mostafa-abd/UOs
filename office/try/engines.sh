@@ -31,4 +31,5 @@ one() { # file cli-kind
   convert $t/a.png $t/b.png $t/c.png -append -quality 80 "/out/pages/$b.jpg"
 }
 export -f one ref pages say; export WORD GRID DECK
+# The guard is newer than the programs: it only compares.
 find /docs -type f -name '*.*x' | sort | xargs -P 1 -I{} bash -c 'one "{}"'

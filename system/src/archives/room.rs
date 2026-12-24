@@ -95,7 +95,7 @@ pub enum Output {
 /// A job that can be watched and stopped from outside.
 #[derive(Default)]
 pub struct Job {
-    pub stop: AtomicBool,
+    pub stop: Arc<AtomicBool>,
     /// Bytes of all there are, when the bridge itself carries them.
     pub moved: AtomicU64,
     pub all: u64,

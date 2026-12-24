@@ -1,0 +1,26 @@
+name: Input probe
+
+on:
+  push:
+    branches: [work/input]
+    paths: ['tests/input-probe/**', '.github/workflows/input-probe.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          uname -r
+          sudo modprobe uinput || (sudo apt-get update && sudo apt-get install -y "linux-modules-extra-$(uname -r)" && sudo modprobe uinput) || true
+          ls -l /dev/uinput /dev/input || true
+      - run: mkdir -p out && docker run --rm --privileged -v /dev:/dev -v /run/udev:/run/udev:ro -v "$PWD:/w" -w /w debian:13 bash tests/input-probe/run.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: probe
+          path: out

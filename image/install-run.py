@@ -146,7 +146,7 @@ def install():
             computer.do(f'click:555,{y}', 'wait:0.4')
             if is_red(computer.color(1000, 698)) and computer.color(1000, 698)[0] > 200:
                 break
-        computer.do('shot:07-confirmed', 'click:994,698', 'wait:4', 'shot:08-installing')
+        computer.do('shot:07-confirmed', 'click:1022,698', 'wait:4', 'shot:08-installing')
         begin = time.time()
         if not until('installed', lambda: is_blue(computer.color(985, 698)), 400, 5):
             computer.shot('09-end')

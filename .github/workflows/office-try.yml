@@ -67,10 +67,12 @@ jobs:
           p=/usr/bin/universal-os
           # A new keyboard needs a moment until the program listens to it.
           k='wtype -s 1500' ctrl='-s 700 -M ctrl' up='-m ctrl' ret='-s 700 -k Return'
-          # The question, then "Save a Copy" with its default button, then the name as it stands.
-          copy='wtype -s 1500 -k Return; sleep 4; grim /out/$name-2b.png; wtype -s 1500 -k Return'
+          # The question, then "Save a Copy", then Save in the file dialog with the mouse.
+          click='sleep 1; wlrctl pointer click left; sleep 4'
+          copy="wtype -s 1500 -k Return; sleep 4; wlrctl pointer move 1138 -50; $click"
           gui writer-guard light C.UTF-8 "$k x $ctrl s $up" "$copy" $p-writer /docs/bug59058.docx
           gui slides-guard dark C.UTF-8 "$k $ctrl s $up" "$copy" $p-slides /docs/table_test.pptx
+          gui tables-guard dark C.UTF-8 "$k x $ret; wlrctl pointer move 56 -27; $click" "wlrctl pointer move 544 307; $click; grim /out/tables-guard-2b.png; wlrctl pointer move 538 -330; $click" $p-tables /docs/ConditionalFormattingSamples.xlsx
           cat out/numbers.txt
       - uses: actions/upload-artifact@v7
         if: always()

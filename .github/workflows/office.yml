@@ -75,3 +75,36 @@ jobs:
           name: office-${{ matrix.program }}
           path: /out
           retention-days: 5
+
+  # One package for all four. Nothing here is signed or published: see docs/releasing.md.
+  package:
+    needs: build
+    runs-on: ubuntu-latest
+    container: debian:13
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends ca-certificates git dpkg-dev binutils file desktop-file-utils
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: office-*
+          path: programs
+      - name: Pack
+        run: |
+          for name in programs/office-*; do mv "$name" "programs/${name##*/office-}"; done
+          office/package.sh programs out
+          ls -la out && dpkg-deb --info out/*.deb && dpkg-deb --contents out/*.deb
+          desktop-file-validate office/package/applications/*.desktop
+      - name: Install it and ask each program for its version
+        run: |
+          apt-get install -y --no-install-recommends ./out/*.deb
+          du -shc /usr/bin/universal-os-* | tail -1
+          for name in writer tables slides pdf; do "universal-os-$name" --version; done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: out
+          retention-days: 14

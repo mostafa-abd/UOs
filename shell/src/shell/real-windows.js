@@ -40,6 +40,8 @@ const lastOf = (key) => list.findLast((win) => win.key === key);
 export const openApps = () => [...new Set(list.toReversed().map((win) => win.key))];
 /** The real app in front of everything, or null while a window of the shell is in front. */
 export const frontApp = () => ((above || covered) && visible().at(-1)?.key) || null;
+/** The windows that can be seen, from the back to the front. */
+export const realWindows = () => visible().map(({ id, key, title }) => ({ id, key, title }));
 export const isMinimized = (key) =>
   list.some((win) => win.key === key) && list.every((win) => win.key !== key || win.minimized);
 
@@ -60,6 +62,13 @@ function show(key) {
   // All windows of an app come forward together, its last used one in front.
   const open = own.filter((win) => !win.minimized);
   (open.length ? open : own.slice(-1)).forEach((win) => act(win, 'show'));
+  leaveShell();
+}
+
+/** Brings one window forward, with the others behind it as they were. */
+export function showRealWindow(id) {
+  const others = visible().filter((win) => win.id !== id);
+  call('windows.back', [...others.map((win) => win.id), id]).catch(() => {});
   leaveShell();
 }
 

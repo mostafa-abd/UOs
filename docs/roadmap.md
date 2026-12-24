@@ -24,7 +24,7 @@ Order matters more than dates here. [Goals](goals.md) says what each part has to
 ## 3. Native shell
 
 - [ ] Menu bar, dock and settings in Rust and GTK 4
-- [ ] Real windows in Mission Control, Stage Manager and the dock
+- [ ] Real windows in Stage Manager, and with their picture in Mission Control and the dock
 
 ## 4. Store and compatibility
 

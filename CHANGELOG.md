@@ -65,6 +65,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Phone** links phones and computers for files, messages, calls, notifications and the clipboard. Files also go over LocalSend, Bluetooth, or a page that any browser opens. This computer can be a hotspot. Not tried with a real phone yet.
 - **Drivers** in System Settings shows every part of the computer and its state, finds problems and fixes them. Free firmware comes by itself, and other drivers after a yes. When the first start with a new driver fails, the old one comes back.
 - Displays: brightness up to 200%, where everything above 100% is done in the picture, brightness of external monitors, contrast, gamma, warmth, color profiles, and sharpness of text.
+- Windows of installed apps are in Mission Control too, as cards with their icon and title.
 - A monitor in the menu bar for processor, memory, graphics, network, disk, temperature and power.
 
 ### Changed

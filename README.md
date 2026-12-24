@@ -62,7 +62,7 @@ The numbers come from [a test that really opens the apps](docs/app-tests.md) eve
 - **Familiar keys:** [shortcuts](docs/shortcuts.md) like on a Mac or like on Windows, and every shortcut, key and extra mouse button can be changed
 - **Drivers:** one page shows every part of the computer, finds what is missing and fixes it. If a new driver breaks the start, the old one comes back
 
-Mission Control, Stage Manager, tiling and tabs work with the built-in apps today. Windows of installed apps are in the dock, the app switcher and the menu bar. Search does not look inside your folders yet.
+Stage Manager, tiling and tabs work with the built-in apps today. Windows of installed apps are in the dock, the app switcher, the menu bar and, as cards with their icon, in Mission Control. Search does not look inside your folders yet.
 
 ![Dark appearance with System Settings and Control Center](docs/images/desktop-dark.jpg)
 

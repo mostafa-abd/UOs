@@ -568,6 +568,72 @@
   width: 26px;
   height: 26px;
 }
+/* Windows of real apps, as cards: their icon on an empty window. */
+#overview-apps {
+  position: fixed;
+  inset: 0;
+  z-index: 13;
+  pointer-events: none;
+}
+#overview-apps > button {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: light-dark(#f6f6f8, #242428);
+  box-shadow:
+    0 0 0 0.5px light-dark(#00000038, #000000b0),
+    0 10px 30px #00000038;
+  pointer-events: auto;
+  animation: fade-in 0.2s;
+}
+#overview-apps > button:is(:hover, :focus-visible) {
+  outline: 4px solid var(--accent);
+  outline-offset: 6px;
+}
+#overview-apps .icon {
+  width: min(72px, 40%);
+  height: auto;
+}
+#overview-apps small {
+  color: light-dark(#0009, #fff9);
+}
+.real-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px;
+  background: light-dark(#ececf0, #303036);
+}
+.real-bar i {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ff5f57;
+}
+.real-bar i:nth-child(2) {
+  background: #febc2e;
+}
+.real-bar i:nth-child(3) {
+  background: #28c840;
+}
+.real-bar b {
+  flex: 1;
+  overflow: hidden;
+  padding-right: 33px;
+  font-size: 10px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 #overview-labels {
   position: fixed;
   inset: 0;

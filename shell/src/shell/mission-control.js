@@ -3,9 +3,10 @@ import { $, $$, esc, isSmallScreen, on } from '../core/dom.js';
 import { timings } from '../core/motion.js';
 import { copyOf } from '../core/snapshot.js';
 import { symbol } from '../art/icons.js';
-import { appName } from '../data/apps.js';
+import { appName, iconFor } from '../data/apps.js';
 import { wallpaperThumb } from './appearance.js';
 import { closeLayer, closePopovers } from './overlays.js';
+import { frontApp, onRealWindows, realWindows, showRealWindow } from './real-windows.js';
 import { holdGlass } from './transitions.js';
 import { returnWindows } from './show-desktop.js';
 import { addSpace, currentSpace, isDesktop, MAX_SPACES, spaceName, spaces } from './spaces.js';
@@ -100,6 +101,28 @@ function fillThumbs() {
   }
 }
 
+/* ---------- Windows of real apps ---------- */
+
+/** Nobody but the compositor knows their size, and it does not give their picture. */
+const REAL = { width: 860, height: 560 };
+
+const realCard = ({ id, key, title }, { x, y, scale }, top) => {
+  const [width, height] = [REAL.width * scale, REAL.height * scale];
+  const name = esc(appName(key));
+  return `<button data-real="${id}" aria-label="${name}: ${esc(title)}" style="left:${x - width / 2}px;top:${y + top - height / 2}px;width:${width}px;height:${height}px"><span class="real-bar"><i></i><i></i><i></i><b dir="auto">${esc(title)}</b></span>${iconFor(key)}<small>${name}</small></button>`;
+};
+
+let shownCards = '';
+function drawCards(html) {
+  // The same cards stay as they are, so they do not appear a second time.
+  if (html !== shownCards) $('#overview-apps').innerHTML = shownCards = html;
+}
+
+function openReal(card) {
+  closeOverview();
+  showRealWindow(Number(card.dataset.real));
+}
+
 /* ---------- Open and close ---------- */
 
 function arrange() {
@@ -113,8 +136,11 @@ function arrange() {
     width: element.offsetWidth,
     height: element.offsetHeight,
   }));
+  const others = realWindows().filter(({ key }) => !only || key === only);
   const top = $('#spaces-bar').offsetHeight - 8;
-  const spots = shown.length ? overviewLayout(boxes, innerWidth, innerHeight - top - 88) : [];
+  const all = [...boxes, ...others.map(() => REAL)];
+  const spots = all.length ? overviewLayout(all, innerWidth, innerHeight - top - 88) : [];
+  drawCards(others.map((win, i) => realCard(win, spots[shown.length + i], top)).join(''));
   layout = new Map(
     shown.map(([id], i) => {
       const { x, y, scale } = spots[i];
@@ -124,7 +150,7 @@ function arrange() {
       return [id, `translate(${dx}px, ${dy}px) scale(${scale})`];
     }),
   );
-  $('#overview-labels').innerHTML = shown.length ? '' : '<p>No open windows</p>';
+  $('#overview-labels').innerHTML = all.length ? '' : '<p>No open windows</p>';
   windows.forEach((win, id) => win.element.classList.toggle('aside', Boolean(only) && id !== only));
 }
 
@@ -155,6 +181,7 @@ export function closeOverview(pick) {
   });
   document.body.classList.remove('overview');
   $('#overview-labels').innerHTML = '';
+  drawCards('');
   if (pick) focusWindow(pick);
   repose();
 }
@@ -162,7 +189,7 @@ export function closeOverview(pick) {
 function openOverview(app) {
   if (open) return closeOverview();
   if (isSmallScreen()) return;
-  only = windows.has(app) ? app : null;
+  only = windows.has(app) || realWindows().some(({ key }) => key === app) ? app : null;
   closePopovers();
   closeLayer();
   finishSpaceSlide();
@@ -189,7 +216,7 @@ function showLabel(event) {
   if (!open) return;
   const element = event.target.closest('#windows > .window');
   const labels = $('#overview-labels');
-  if (!element) return void (visibleWindows().length && (labels.innerHTML = ''));
+  if (!element) return void (labels.firstElementChild?.matches('span') && (labels.innerHTML = ''));
   const box = element.getBoundingClientRect();
   const name = esc(appName(element.dataset.window));
   labels.innerHTML = `<span style="left:${box.left + box.width / 2}px;top:${box.bottom + 10}px">${name}</span>`;
@@ -200,6 +227,8 @@ function startDrag(event) {
   if (!open || event.target.closest('#dock, #menu-bar, .popover, #spaces-bar')) return;
   event.stopPropagation();
   event.preventDefault();
+  const card = event.target.closest('[data-real]');
+  if (card) return openReal(card);
   const element = event.target.closest('#windows > .window');
   if (!element) return closeOverview();
   const id = element.dataset.window;
@@ -252,7 +281,7 @@ function startDrag(event) {
 export function initMissionControl() {
   registerActions({
     'mission-control': () => openOverview(),
-    'mission-control:app': () => openOverview(getActive()),
+    'mission-control:app': () => openOverview(frontApp() ?? getActive()),
     'space:go': (id) => {
       closeOverview();
       switchSpace(Number(id));
@@ -269,6 +298,12 @@ export function initMissionControl() {
     finishSpaceSlide();
     refresh();
   });
+  // An app can close or open a window meanwhile.
+  onRealWindows(() => {
+    if (!open) return;
+    arrange();
+    repose();
+  });
   document.addEventListener('pointerdown', startDrag, true);
   document.addEventListener('pointerover', showLabel);
   // The press already did the work, so the click must not reach the window.
@@ -278,6 +313,9 @@ export function initMissionControl() {
       if (!open || event.target.closest('#dock, #menu-bar, .popover, #spaces-bar')) return;
       event.stopPropagation();
       event.preventDefault();
+      // Enter on a card, which no press came before.
+      const card = !event.detail && event.target.closest('[data-real]');
+      if (card) openReal(card);
     },
     true,
   );

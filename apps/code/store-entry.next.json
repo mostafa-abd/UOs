@@ -17,7 +17,7 @@
     "type": "bundle",
     "app": "io.github.mostafa_abd.UniversalCode",
     "version": "1.151.0.1",
-    "installed": 445900000,
+    "installed": 457600000,
     "runtime": "org.gnome.Sdk/x86_64/50"
   },
   "icon": "https://raw.githubusercontent.com/mostafa-abd/universal-os/main/apps/code/icon.svg",

@@ -48,6 +48,11 @@ type:word processor
 wait:2
 key:ret
 wait:12
+type:f
+wait:3
+shot:writer-start
+click:326,240
+wait:5
 type:Hello from Universal OS
 wait:4
 shot:writer
@@ -78,7 +83,7 @@ type:terminal
 wait:2
 key:ret
 wait:8
-type:free -m; systemctl --failed --no-pager; journalctl -b -p 3 --no-pager | tail -25
+type:free -m; dbus-send --session --print-reply --dest=org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop org.freedesktop.portal.Settings.ReadOne string:org.gnome.desktop.interface string:color-scheme; systemctl --failed --no-pager; journalctl -b -p 3 --no-pager | tail -25
 key:ret
 wait:5
 shot:terminal

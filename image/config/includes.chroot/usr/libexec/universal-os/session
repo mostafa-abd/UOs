@@ -45,4 +45,7 @@ mkdir -p "$folder"
 rm -f "$folder/environment"
 /usr/libexec/universal-os/bridge --prepare || cp /etc/xdg/labwc/rc.xml "$folder/rc.xml"
 
-exec labwc -C "$folder" -S /usr/libexec/universal-os/shell
+# Debian lets every desktop wake the computer with a timer (CAP_WAKE_ALARM), which nothing here
+# needs. The portal does not have that right and may not look at a program that has more than itself,
+# so it would refuse every question: light or dark, choosing a file, sharing the screen.
+exec setpriv --ambient-caps=-all --inh-caps=-all labwc -C "$folder" -S /usr/libexec/universal-os/shell

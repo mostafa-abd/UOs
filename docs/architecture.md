@@ -1,19 +1,23 @@
 # Architecture
 
-## The operating system (planned)
+## The operating system
 
-The image has the base, the compositor, AppArmor and zram. The installer and the updates with a way back are written, but not tried on a computer yet. The rest is not built yet. The choices serve the [goals](goals.md), which also list what can be promised and what cannot.
+[The image](../image/README.md) starts all of this, and the installer puts it on a disk. Each part below says what was tried and where. The choices serve the [goals](goals.md), which also list what can be promised and what cannot.
 
-| Layer        | Choice                  | Why                                                     |
-| ------------ | ----------------------- | ------------------------------------------------------- |
-| Base         | Debian 13, minimal      | Stable, wide hardware support, long security updates    |
-| Compositor   | labwc (Wayland)         | Small, and works without a graphics card                |
-| Shell        | Rust and GTK 4          | Memory safety and low overhead                          |
-| Windows apps | Wine and Proton         | Runs apps on the same kernel, without a virtual machine |
-| Android apps | Waydroid                | Runs Android in a container on the same kernel          |
-| Security     | Sandboxes and spaces    | Flatpak and the spaces of Wine limit what apps reach    |
-| Memory       | zram                    | Compressed swap for computers with little memory        |
-| Updates      | Snapshots with rollback | A failed update does not break the computer             |
+| Layer        | Choice                    | Why                                                                            |
+| ------------ | ------------------------- | ------------------------------------------------------------------------------ |
+| Base         | Debian 13, minimal        | Stable, wide hardware support, long security updates                           |
+| Compositor   | labwc (Wayland)           | Small, and works without a graphics card                                       |
+| Desktop      | A page in Brave           | Drawn by the browser that is there anyway, so it needs no toolkit of its own   |
+| Bridge       | Rust, one static program  | Memory safety. The page reaches the computer only through its list of requests |
+| Linux apps   | Flatpak and Flathub       | Each app has its own files and says which rights it wants                      |
+| Windows apps | Wine                      | Runs apps on the same kernel, without a virtual machine                        |
+| Android apps | Waydroid                  | Runs Android in a container on the same kernel                                 |
+| Security     | AppArmor, nftables, LUKS2 | Apps are limited, nobody comes in from the network, and the disk is encrypted  |
+| Memory       | zram                      | Compressed swap for computers with little memory                               |
+| Updates      | btrfs snapshots           | A failed update does not break the computer                                    |
+
+A desktop without a browser below it, in Rust and GTK 4, is [planned](roadmap.md).
 
 ### Limits we accept
 
@@ -21,9 +25,9 @@ The image has the base, the compositor, AppArmor and zram. The installer and the
 - Wine and the Android container run only while one of their apps is open. The first app therefore takes longer to start.
 - An app with a license that does not fit ours, such as LibreOffice, stays a separate program and is never built into the system. The programs of [Office](office.md) are a package of their own too, with their own licenses.
 
-## The shell prototype
+## The shell
 
-The prototype in `shell/` is plain HTML, CSS and JavaScript modules. It exists to settle the design before the native shell is written.
+The desktop in `shell/` is plain HTML, CSS and JavaScript modules. In the image it works with the real computer. Opened in any browser, it shows samples, which is how the design is tried.
 
 ```
 index.html
@@ -185,7 +189,9 @@ A request is one line of JSON, and news and the answer come back as lines. The b
 
 ### Recording the screen
 
-An app from Flathub cannot see the screen by itself. It asks the portal, which asks `xdg-desktop-portal-wlr`, and that starts `bridge --share-screen`. The bridge lets the page show the question and prints the display that the user chose. Without a yes within a minute, or while the screen is locked, it prints nothing, and nothing is recorded (`system/src/sharing.rs`). Each recording needs a new yes.
+An app cannot see the screen by itself. It asks the portal, which asks `xdg-desktop-portal-wlr`, and that starts `bridge --share-screen`. The bridge lets the page show the question and prints the display that the user chose. Without a yes within a minute, or while the screen is locked, it prints nothing, and nothing is recorded (`system/src/sharing.rs`). Each recording needs a new yes.
+
+The portal answers only programs that have no more rights than itself. Therefore `libexec/universal-os/session` starts the desktop without the right to wake the computer, which Debian would give it.
 
 ### Above all windows
 

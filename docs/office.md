@@ -10,7 +10,7 @@ This is not all of Microsoft 365, and it does not want to look as if it were. Th
 | --------- | --------------------------------------------------- | ------------------------------------------------ | ------------------------------------- |
 | Documents | [WordCraft](https://github.com/storytold/wordcraft) | docx, docm, dotx, dotm, doc, odt, rtf            | docx, docm, dotx, dotm, odt, rtf, PDF |
 | Tables    | [GridCraft](https://github.com/storytold/gridcraft) | xlsx, xlsm, xltx, xltm, xls, xlsb, ods, csv, tsv | xlsx, xlsm, ods, csv, PDF             |
-| Slides    | [DeckCraft](https://github.com/storytold/deckcraft) | pptx, potx, ppsx, ppt                            | pptx, potx, ppsx, PDF                 |
+| Slides    | [DeckCraft](https://github.com/storytold/deckcraft) | pptx, pptm, potx, ppsx, ppt                      | pptx, potx, ppsx, PDF                 |
 | PDF       | [PdfCraft](https://github.com/storytold/pdfcraft)   | pdf                                              | pdf                                   |
 
 They are by the ArtCraft team, under the MIT License or the Apache License 2.0, and written in Rust. The ArtCraft team does not make or support our version. [`office/`](../office/README.md) has our changes and builds the package `universal-os-office`.
@@ -66,6 +66,7 @@ We built and tried the candidates on Debian 13 without a graphics card and with 
 | Results of formulas, compared with Excel     | 9,356 of 9,359                                                                                              |
 | First window                                 | about half a second                                                                                         |
 | Memory of one program with a small file      | 90 to 150 MB                                                                                                |
+| Size of all four together                    | 136 MB to download, 620 MB on the disk                                                                      |
 
 - **One program for everything** exists too: [OfficeCraft](https://github.com/HarshaChittella/officecraft) puts the same four into tabs. We built it for Linux, and it runs. It has older versions of the four, brings the same fonts several times (450 MB), and its makers build it only for Windows and Mac. Another program with the same name has no license, so nobody may use its code.
 - **LibreOffice** is older and knows more: macros, databases, odp, large and unusual files. It takes 335 MB to download and 811 MB on the disk. License: MPL-2.0.

@@ -3,7 +3,8 @@ The light JavaScript and TypeScript service for more projects, and with all uses
 What: a project with "baseUrl" stays on tsrs, which is shown a text of the configuration that says the same with
 "paths". A project that only offers its own TypeScript ("typescript.tsdk" in its settings) stays on tsrs too, until the
 person chooses "Use Workspace Version". "Rename Symbol" and "Find All References" find the uses of exports.name = ... in
-other files. The settings "javascript.validate.enable" and its like count.
+other files. The settings "javascript.validate.enable" and its like count. While letters come in, the mistakes of the
+text are not asked for; they are 300 to 800 ms after the last one, as VS Code does.
 Why: such projects started VS Code's two TypeScript servers, some 500 MB for Vue's. tsrs knows where a use of an export
 of a CommonJS file leads to, but leaves the uses out of its answers.
 From: own.
@@ -244,10 +245,10 @@ index 0000000000000000000000000000000000000000..a38253bdd46d110103f72456eaf1ab2f
 +});
 diff --git a/port/tools/tsrs/tsrs-exports.js b/port/tools/tsrs/tsrs-exports.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..fdf0e2d4e213f2fc9d6db434efa4610fa0401096
+index 0000000000000000000000000000000000000000..479e5a4e6b7762cefbd5e2134db96279ab2e150d
 --- /dev/null
 +++ b/port/tools/tsrs/tsrs-exports.js
-@@ -0,0 +1,169 @@
+@@ -0,0 +1,194 @@
 +// "Rename" and "Find All References" for what a CommonJS file gives with `exports.name = …`. tsrs answers with the
 +// place of the assignment only, but it does know where each use leads to. So the uses are looked up one by one.
 +
@@ -358,6 +359,21 @@ index 0000000000000000000000000000000000000000..fdf0e2d4e213f2fc9d6db434efa4610f
 +}
 +exports.validates = validates;
 +
++/** How long a changed text waits for its mistakes, bufferSyncSupport.ts `requestDiagnostic`. */
++const delayOf = lines => Math.min(Math.max(Math.ceil(lines / 20), 300), 800);
++
++/** Waits, and ends as the language client expects it when the text changes again: it asks anew. */
++const quiet = (vscode, time, token) => new Promise((resolve, reject) => {
++	const stopped = token.onCancellationRequested(() => {
++		clearTimeout(timer);
++		reject(new vscode.CancellationError());
++	});
++	const timer = setTimeout(() => {
++		stopped.dispose();
++		resolve();
++	}, time);
++});
++
 +/** What the language client asks before and after tsrs. */
 +exports.middleware = function (vscode, clientOf) {
 +	const search = async (document, position, token) => {
@@ -378,6 +394,8 @@ index 0000000000000000000000000000000000000000..fdf0e2d4e213f2fc9d6db434efa4610f
 +			},
 +		}, document.uri.toString(), { line: position.line, character: position.character }, () => token.isCancellationRequested);
 +	};
++	// The version of each text whose mistakes were asked for.
++	const versions = new WeakMap();
 +	const rangeOf = (place, name) => new vscode.Range(place.line, place.character, place.line, place.character + name.length);
 +	const has = (range, place) => range.start.line === place.line && range.start.character === place.character;
 +	const uriOf = place => vscode.Uri.parse(place.uri);
@@ -392,7 +410,15 @@ index 0000000000000000000000000000000000000000..fdf0e2d4e213f2fc9d6db434efa4610f
 +	};
 +	return {
 +		handleDiagnostics: (uri, diagnostics, next) => next(uri, validates(vscode, uri) ? diagnostics : []),
-+		provideDiagnostics: (document, previous, token, next) => validates(vscode, document.uri ?? document) ? next(document, previous, token) : { kind: 'full', items: [] },
++		provideDiagnostics(document, previous, token, next) {
++			if (!validates(vscode, document.uri ?? document)) return { kind: 'full', items: [] };
++			const ask = () => {
++				versions.set(document, document.version);
++				return next(document, previous, token);
++			};
++			const changed = versions.has(document) && versions.get(document) !== document.version;
++			return changed ? quiet(vscode, delayOf(document.lineCount), token).then(ask) : ask();
++		},
 +		async provideRenameEdits(document, position, newName, token, next) {
 +			const edits = await next(document, position, newName, token);
 +			return extended(document, position, token, edits, ({ name, declaration, uses }) => {
@@ -419,10 +445,10 @@ index 0000000000000000000000000000000000000000..fdf0e2d4e213f2fc9d6db434efa4610f
 +};
 diff --git a/port/tools/tsrs/tsrs-exports.test.ts b/port/tools/tsrs/tsrs-exports.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..fc80c178dce62bcaed62bc557781d7573fb9224c
+index 0000000000000000000000000000000000000000..494365c030cce0e83daef74ba6131b813f12441e
 --- /dev/null
 +++ b/port/tools/tsrs/tsrs-exports.test.ts
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,109 @@
 +import { expect, test } from 'bun:test';
 +import { exportedName, middleware, placesOf, usesOf } from './tsrs-exports.js';
 +
@@ -505,6 +531,32 @@ index 0000000000000000000000000000000000000000..fc80c178dce62bcaed62bc557781d757
 +	expect(shown({ 'typescript.validate.enable': false }, 'a.tsx')).toBe(false);
 +	expect(shown({ 'js/ts.validate.enabled': false }, 'a.ts')).toBe(false);
 +	expect(shown({ 'js/ts.validate.enabled': true, 'typescript.validate.enable': false }, 'a.ts')).toBe(true);
++});
++
++test('the mistakes of a changed text wait until the letters stop', async () => {
++	class CancellationError extends Error {}
++	const uri = { path: '/a/a.ts', toString: () => 'file:///a/a.ts' };
++	const document = { uri, languageId: 'typescript', lineCount: 10, version: 1 };
++	const vscode = { CancellationError, workspace: { textDocuments: [document], getConfiguration: () => ({ get: (_: string, otherwise: unknown) => otherwise, inspect: () => undefined }) } };
++	const { provideDiagnostics } = middleware(vscode, () => undefined);
++	let asked = 0;
++	const pull = () => {
++		let cancel = () => {};
++		const token = { onCancellationRequested: (listener: () => void) => (cancel = listener, { dispose() {} }) };
++		return { answer: provideDiagnostics(document, undefined, token, () => ({ kind: 'full', items: [++asked] })), cancel: () => cancel() };
++	};
++	expect(pull().answer.items).toEqual([1]);
++	expect(pull().answer.items).toEqual([2]);
++	document.version++;
++	const first = pull();
++	first.cancel();
++	await expect(first.answer).rejects.toBeInstanceOf(CancellationError);
++	document.version++;
++	const begun = performance.now();
++	const last = pull();
++	expect(asked).toBe(2);
++	expect((await last.answer).items).toEqual([3]);
++	expect(performance.now() - begun).toBeGreaterThan(290);
 +});
 diff --git a/port/tools/tsrs/tsrs-service.test.ts b/port/tools/tsrs/tsrs-service.test.ts
 new file mode 100644

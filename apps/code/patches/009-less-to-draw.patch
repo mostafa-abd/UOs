@@ -6,7 +6,8 @@ suggestions, the occurrences, the hints) draws the editor and the status bar onl
 is shown already. While keys come in, these answers are drawn with the next key, or after 100 ms. The menu bar asks for
 the titles of its menus without building the menus, and menus are sorted without a copy of each title. The title of a group
 and the text below it share the keys their menus depend on. The list of suggestions knows its place before it is
-drawn, so a letter that makes it shorter does not draw twice.
+drawn, so a letter that makes it shorter does not draw twice. The symbols of a text for the outline and the path above
+it are asked for 350 ms after the last letter, as VS Code does, not after each.
 Why: for each press of Down the whole window was laid out three times: once for the cursor, once for Git's name of the
 writer, once for an empty list of hints. A letter brought up to six such draws.
 From: own.
@@ -710,10 +711,50 @@ index f5f975f12fdc9e0c87482113d1593b1bda4dafd7..7986b94fbc11b0f38a31c74b12481a59
          // Reserve space for both forms of a localized title so showing its mnemonic cannot shift the overflow.
          let mut overflow_start = None;
 diff --git a/native/crates/app/src/workbench/outline_pane.rs b/native/crates/app/src/workbench/outline_pane.rs
-index 5d995795d279392a8ad393326b64e0dc2b8d8dda..2b9a2f9edef6bcfa104b5da5e9ab7cc532de8fff 100644
+index 5d995795d279392a8ad393326b64e0dc2b8d8dda..b4cf8563193b4185e18bc3564446dd1613c5bbd4 100644
 --- a/native/crates/app/src/workbench/outline_pane.rs
 +++ b/native/crates/app/src/workbench/outline_pane.rs
-@@ -144,7 +144,11 @@ impl Workbench {
+@@ -18,6 +18,9 @@ use crate::outline_model::{OutlineChildren, OutlineElement, OutlineMarker, Outli
+ 
+ /// documentSymbolsTree.ts `DocumentSymbolVirtualDelegate.getHeight`.
+ const ROW_HEIGHT: f32 = 22.;
++/// documentSymbolsOutline.ts `getDebounceValue`, from `{ min: 350 }`: a changed text waits this long before its symbols
++/// are asked for.
++const CHANGE_DELAY: Duration = Duration::from_millis(350);
+ /// MarkerSeverity.Error.
+ const ERROR: u32 = 8;
+ /// SymbolTag.Deprecated.
+@@ -100,8 +103,11 @@ impl Workbench {
+         if self.outline_pane.key == key {
+             return;
+         }
++        // `onDidChangeModelContent`: the shown editor has a new text, not another editor or provider.
++        let model = key.map(|(model_id, _)| model_id);
++        let changed = self.outline_pane.key.map(|(model_id, _)| model_id) == model && matches!(&self.outline_pane.status, Status::Ready { model_id, .. } if Some(*model_id) == model);
+         // `_handleEditorChanged`: another editor gets a new tree, without the find widget and its history.
+-        if self.outline_pane.key.map(|(model_id, _)| model_id) != key.map(|(model_id, _)| model_id) {
++        if self.outline_pane.key.map(|(model_id, _)| model_id) != model {
+             self.outline_pane.find = super::outline_find::OutlineFind::new(cx);
+         }
+         self.outline_pane.key = key;
+@@ -137,14 +143,27 @@ impl Workbench {
+                 });
+             }));
+         }
+-        let outline = self.outline_model(model_id, cx);
++        let asked = (!changed).then(|| self.outline_model(model_id, cx));
++        // The next change drops this request.
+         self.outline_pane._request = Some(cx.spawn(async move |workbench, cx| {
++            let outline = match asked {
++                Some(outline) => outline,
++                None => {
++                    cx.background_executor().timer(CHANGE_DELAY).await;
++                    let Ok(outline) = workbench.update(cx, |workbench, cx| workbench.outline_model(model_id, cx)) else { return };
++                    outline
++                }
++            };
+             let Some(outline) = outline.await else { return };
+             let _ = workbench.update(cx, |workbench, cx| {
                  workbench.outline_pane._loading = None;
                  workbench.outline_pane.status = Status::Ready { model_id, name, outline };
                  workbench.reveal_outline_active_element(true, cx);
@@ -726,6 +767,57 @@ index 5d995795d279392a8ad393326b64e0dc2b8d8dda..2b9a2f9edef6bcfa104b5da5e9ab7cc5
              });
          }));
      }
+diff --git a/native/crates/app/src/workbench/outline_pane/tests.rs b/native/crates/app/src/workbench/outline_pane/tests.rs
+index 4494b3cd20a77e6d1d35eace8cde417b3477d9ac..9bd758aad46dbfd0ff5447de0c066db6293f2c93 100644
+--- a/native/crates/app/src/workbench/outline_pane/tests.rs
++++ b/native/crates/app/src/workbench/outline_pane/tests.rs
+@@ -376,3 +376,46 @@ fn a_custom_text_editor_s_navigation_drives_the_outline(cx: &mut TestAppContext)
+     assert_eq!(reveal.args, [handle, range((1, 1), (3, 20)), ltr((1, 7), (1, 7)), json!(true)], "the symbol's range, its name's start selected");
+     assert_eq!(head(cx), before, "the text editor under the panel keeps its cursor");
+ }
++
++/// documentSymbolsOutline.ts `updateSoon`: the symbols of a text that changes are asked for once the letters stop, and
++/// those of the last answer stay until then.
++#[gpui::test]
++fn the_symbols_wait_until_the_letters_stop(cx: &mut TestAppContext) {
++    let (workbench, cx, receiver, _) = open(cx, "outline-typing", "const b = 1;\n");
++    let asked = |cx: &mut gpui::VisualTestContext| {
++        cx.run_until_parked();
++        let requests: Vec<_> = receiver.try_iter().filter(|message| message.method == "$provideDocumentSymbols").collect();
++        let count = requests.len();
++        let range = json!({ "startLineNumber": 1, "startColumn": 1, "endLineNumber": 1, "endColumn": 13 });
++        for request in requests {
++            let _ = request.reply.expect("a call").send(Ok(json!([{ "name": "b", "detail": "", "kind": 13, "range": range, "selectionRange": range, "children": [] }])));
++        }
++        cx.run_until_parked();
++        count
++    };
++    let shown = |cx: &mut gpui::VisualTestContext| workbench.read_with(cx, |workbench, _| matches!(&workbench.outline_pane.status, Status::Ready { outline, .. } if !outline.groups.is_empty()));
++    let letter = |cx: &mut gpui::VisualTestContext| {
++        workbench.update(cx, |workbench, cx| {
++            workbench.editors.active_mut().unwrap().type_text("x");
++            workbench.refresh_outline_pane(cx);
++        });
++    };
++    asked(cx);
++    workbench.update(cx, |workbench, cx| {
++        workbench.language_features.register(crate::workbench::document_symbols::REGISTER, vec![json!(11), json!("*"), json!("Test")]);
++        workbench.language_providers_changed(crate::workbench::document_symbols::REGISTER, cx);
++    });
++    assert_eq!(asked(cx), 1, "a new provider is asked at once");
++    assert!(shown(cx));
++    cx.executor().advance_clock(CHANGE_DELAY * 2);
++    asked(cx);
++    for _ in 0..5 {
++        letter(cx);
++        cx.executor().advance_clock(CHANGE_DELAY / 3);
++        assert_eq!(asked(cx), 0, "the letters still come");
++        assert!(shown(cx));
++    }
++    cx.executor().advance_clock(CHANGE_DELAY);
++    assert_eq!(asked(cx), 1, "once for all of them");
++    assert!(shown(cx));
++}
 diff --git a/native/crates/app/src/workbench/part_view.rs b/native/crates/app/src/workbench/part_view.rs
 index a25dc8bfc199f6fef398f00d86c956126de464a8..77734ce8ac741785bb846ad82ae93f99dc8d6a22 100644
 --- a/native/crates/app/src/workbench/part_view.rs

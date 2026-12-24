@@ -1,4 +1,6 @@
 /** App icon glyphs on a 64x64 grid. Original artwork for Universal OS. */
+import { officeGlyphs } from './office-glyphs.js';
+
 /** A square with corners that ease into the sides instead of starting at once. */
 export const SQUIRCLE =
   'M21 4H43C50.500 4 54 5.400 56.300 7.700S60 13.500 60 21V43C60 50.500 58.600 54 56.300 56.300S50.500 60 43 60H21C13.500 60 10 58.600 7.700 56.300S4 50.500 4 43V21C4 13.500 5.400 10 7.700 7.700S13.500 4 21 4Z';
@@ -84,6 +86,7 @@ const layered = {
 };
 
 export const glyphs = {
+  ...officeGlyphs,
   ...layered,
   play: '<path d="M25 19v26a2 2 0 0 0 3 1.700l21-13a2 2 0 0 0 0-3.400L28 17.300A2 2 0 0 0 25 19z" fill="#fff"/>',
   doc: '<path d="M21 12h16l9 9v28a3 3 0 0 1-3 3H21a3 3 0 0 1-3-3V15a3 3 0 0 1 3-3z" fill="#fff"/><path d="M25 29h14M25 36h14M25 43h9" stroke="#2787d9" stroke-width="3" stroke-linecap="round"/>',

@@ -17,6 +17,7 @@ import { mail } from './mail.js';
 import { messages } from './messages.js';
 import { music } from './music.js';
 import { notes } from './notes.js';
+import { officeHome, officeProgram } from './office.js';
 import { photos } from './photos.js';
 import { initQuickLook } from './quick-look.js';
 import { reminders } from './reminders.js';
@@ -43,13 +44,18 @@ const apps = {
   messages,
   music,
   notes,
+  office: officeHome,
+  pdf: officeProgram('pdf'),
   photos,
   reminders,
   settings,
   setup,
+  slides: officeProgram('slides'),
   store,
+  tables: officeProgram('tables'),
   terminal,
   weather,
+  writer: officeProgram('writer'),
 };
 
 export function renderApp(id) {

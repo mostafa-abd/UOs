@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Mail
+Comment=Writes and reads mail
+Icon=internet-mail
+Exec=/usr/libexec/universal-os/bridge --open-with mail %U
+MimeType=x-scheme-handler/mailto;
+Categories=Network;Email;
+StartupNotify=false
+NoDisplay=true
+X-Universal-OS-App=mail

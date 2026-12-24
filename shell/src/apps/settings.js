@@ -13,6 +13,7 @@ import { openWindow, renderWindow, windows } from '../shell/windows.js';
 import { initDevice } from '../shell/device.js';
 import { initialsOf, knownAccount, loadAccount } from '../shell/account.js';
 import { usersPane } from './account-pane.js';
+import { defaultsPane } from './defaults-pane.js';
 import { devicePanes, initDevicePanes, layoutRows, openDevicePane } from './device-panes.js';
 import { menuBarPane } from './menu-bar-pane.js';
 import { driversPane } from './drivers-pane.js';
@@ -353,6 +354,7 @@ const panes = {
       ? heading('Suggested apps') +
         `<div class="group">${modes[prefs.mode].apps.map((id) => row(findApp(id).name, `<button class="text-button" ${on('store:find', id)}>View in Store</button>`, rate(findApp(id)).label)).join('')}</div>`
       : ''),
+  defaults: defaultsPane,
   users: usersPane,
   drivers: driversPane,
   pointer: pointerPane,

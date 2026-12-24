@@ -15,6 +15,9 @@ const signs = {
   [ANDROID_WINDOW]: 'store-android',
 };
 const unknown = ['#8b93a1', '#5b6472'];
+/** The name as it is, for a file. Names from the stores are safe for markup, so ' is &#39; there. */
+export const plainName = (id) =>
+  appName(id).replace(/&#(\d+);/g, (_, code) => String.fromCharCode(code));
 
 /** Its own picture first, then a drawing, and at last its first letter. Never the sign of a kind. */
 export function iconFor(id) {

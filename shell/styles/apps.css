@@ -84,6 +84,28 @@
   line-height: 20px;
   text-align: center;
 }
+/* Icons of the desktop keep their places to each other. */
+#file-ghost.placed > div {
+  position: absolute;
+  inset: 0 auto auto 0;
+  height: auto;
+}
+#file-ghost.placed > div > * {
+  width: 100%;
+}
+#file-ghost.linking::after {
+  position: absolute;
+  top: 0;
+  right: -6px;
+  width: 20px;
+  border-radius: 50%;
+  background: #1c1c1ed9;
+  color: #fff;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+  content: '↗';
+}
 #file-ghost.copying::after {
   position: absolute;
   top: 0;

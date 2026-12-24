@@ -24,6 +24,9 @@ use std::sync::mpsc::{channel, Sender};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+mod given;
+pub use given::{open, ENTRY};
+
 const WINE: &str = "org.winehq.Wine";
 /// This branch runs 32-bit programs without a second set of 32-bit libraries and drivers.
 const BRANCH: &str = "stable-26.08";
@@ -579,6 +582,7 @@ fn describe(space: &Space, programs: &[Program]) -> Vec<Value> {
 }
 
 pub fn list() -> Answer<Value> {
+    given::note();
     let names = fs::read_dir(spaces()).into_iter().flatten().flatten().filter_map(|entry| entry.file_name().into_string().ok());
     let known = names.filter_map(|name| Space::new(&name).ok());
     let mut all: Vec<Value> = known.flat_map(|space| describe(&space, &read_programs(&space))).collect();
@@ -624,6 +628,11 @@ fn follow(space: Space, mut child: Child) {
 }
 
 pub fn launch(id: &str) -> Answer<Value> {
+    launch_with(id, None)
+}
+
+/// Starts a program, with a file if there is one: "C:\users\me\Documents\Plan.txt".
+fn launch_with(id: &str, file: Option<String>) -> Answer<Value> {
     let space = Space::of(id)?;
     if !is_installed() {
         return Err("Windows support is not installed. Open the installer of a Windows program to get it".into());
@@ -637,7 +646,7 @@ pub fn launch(id: &str) -> Answer<Value> {
     }
     let drive = space.drive().ok_or("The space of this program is damaged")?;
     drive.find(&program.exe).ok_or("The program is not in its space any more. Remove it and install it again")?;
-    let command: Vec<String> = std::iter::once(program.exe.clone()).chain(program.args.iter().cloned()).collect();
+    let command: Vec<String> = std::iter::once(program.exe.clone()).chain(program.args.iter().cloned()).chain(file).collect();
     let mut child = space.start(drive.find(&program.folder).as_deref(), &command)?;
     if failed_at_once(&mut child) {
         return Err("The program closed right after it started. Wine cannot run every Windows program".into());

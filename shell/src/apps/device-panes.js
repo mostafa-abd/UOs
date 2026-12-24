@@ -22,6 +22,7 @@ import { closeLayer, openLayer } from '../shell/overlays.js';
 import { renderWindow } from '../shell/windows.js';
 import { initAccountPane, openAccountPane, updatesPart } from './account-pane.js';
 import { appUpdatesPart, initAppUpdates, openAppUpdates } from './app-updates.js';
+import { initDefaultsPane, openDefaultsPane } from './defaults-pane.js';
 import { displaysPane, initDisplaysPane, openDisplaysPane } from './displays-pane.js';
 import { driversPane, initDriversPane, openDriversPane } from './drivers-pane.js';
 import { initPointerPane, openPointerPane, pointerPane } from './pointer-pane.js';
@@ -436,6 +437,7 @@ export function openDevicePane(id) {
   if (id === 'wifi' && status()?.network?.wifi) loadNetworks();
   if (id === 'bluetooth' && status()?.bluetooth?.on) loadDevices().then(() => loadDevices(true));
   if (id === 'general') loadFacts().then(draw);
+  if (id === 'defaults') openDefaultsPane();
   if (id === 'displays') openDisplaysPane();
   if (id === 'drivers') openDriversPane();
   if (id === 'sound') openSoundPane();
@@ -448,6 +450,7 @@ export function openDevicePane(id) {
 /** `openPane` tells which pane is on the screen, or null. */
 export function initDevicePanes(openPane) {
   initAccountPane();
+  initDefaultsPane();
   initDisplaysPane();
   initDriversPane(() => openPane() === 'drivers');
   initSoundPane(() => openPane() === 'sound');

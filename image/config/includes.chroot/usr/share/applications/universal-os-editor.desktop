@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Text Editor
+Comment=Opens and changes plain text
+Icon=accessories-text-editor
+Exec=/usr/libexec/universal-os/bridge --open-with editor %F
+MimeType=text/plain;text/markdown;text/x-log;application/json;application/xml;application/x-shellscript;application/toml;application/yaml;
+Categories=Utility;TextEditor;
+StartupNotify=false
+NoDisplay=true
+X-Universal-OS-App=editor

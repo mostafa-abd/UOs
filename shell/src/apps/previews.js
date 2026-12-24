@@ -2,13 +2,14 @@
 import { esc } from '../core/dom.js';
 import { fileIcon, folderIcon } from '../art/icons.js';
 import { thumbnail } from '../art/wallpapers.js';
-import { iconFor } from '../data/apps.js';
+import { appName, iconFor } from '../data/apps.js';
 import { isArchive } from '../data/archives.js';
 import { findApp } from '../data/catalog.js';
-import { diskOf, folders, isLoaded, tags, textOf } from '../data/folders.js';
+import { diskOf, folders, isLoaded, tags, textOf, titleOf } from '../data/folders.js';
 import { endOf, fileUrl } from '../data/home-files.js';
 
 const kinds = {
+  launcher: () => 'App shortcut',
   folder: () => 'Folder',
   installer: (end) => (end === 'APK' ? 'Android app' : 'Windows app'),
   picture: (end) => `${end || 'PNG'} image`,
@@ -21,7 +22,7 @@ const kinds = {
 };
 
 /** What a file is, in words. The end of its name is plain letters and digits. */
-export const kindOf = (item) => kinds[item.kind](endOf(item.name));
+export const kindOf = (item) => (item.alias ? 'Alias' : kinds[item.kind](endOf(item.name)));
 
 /** Colors of file icons, by the end of the name or the kind. */
 const colors = {
@@ -58,7 +59,22 @@ export function markOf(place) {
 
 const isApk = ({ name }) => endOf(name) === 'APK';
 
-export function smallPicture(item) {
+/** The small arrow of an alias, at the lower left corner of its icon. */
+const arrow =
+  '<g><rect x="2.500" y="41.500" width="20" height="20" rx="6" fill="#fff" stroke="#000" stroke-opacity=".22" stroke-width=".8"/><path d="M8 57.500c0-5 2.600-7.700 8-7.700m-3.600-4L16.600 49.800l-4.200 4" fill="none" stroke="#2b2d33" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/></g>';
+
+function withArrow(picture) {
+  if (picture.startsWith('<svg')) return picture.replace(/<\/svg>\s*$/, `${arrow}</svg>`);
+  const source = /\ssrc="([^"]*)"/.exec(picture)?.[1];
+  return `<svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><image href="${source}" width="64" height="64"/>${arrow}</svg>`;
+}
+
+/** An alias looks like its original, with an arrow. So does an app that lies in a folder. */
+export const smallPicture = (item) =>
+  item.alias || item.kind === 'launcher' ? withArrow(plainPicture(item)) : plainPicture(item);
+
+function plainPicture(item) {
+  if (item.kind === 'launcher') return iconFor(item.target);
   if (item.kind === 'folder') return folderIcon(markOf(item.target));
   if (item.kind === 'app') return iconFor(item.target);
   if (item.kind === 'installer')
@@ -86,6 +102,7 @@ const IN_ANDROID = 'Runs in the Android space of this computer. Not every app wo
 function detailOf(item) {
   if (item.kind === 'folder') return countItems(item.target);
   if (item.kind === 'app') return 'Universal OS';
+  if (item.kind === 'launcher') return `Opens ${appName(item.target)}`;
   if (item.kind !== 'installer') return item.size;
   return item.path
     ? `${item.size}<br>${isApk(item) ? IN_ANDROID : THROUGH_WINE}`
@@ -107,5 +124,5 @@ export function largePreview(item) {
     return `<div class="sheet"><table>${item.table.map((cells) => `<tr>${cells.map((cell) => `<td>${esc(cell)}</td>`).join('')}</tr>`).join('')}</table></div>`;
   if (item.video) return '<div class="video"><span></span><small>Sample video</small></div>';
   const art = item.kind === 'installer' && !item.path ? iconFor(item.target) : smallPicture(item);
-  return `<div class="plain">${art}<div><h2>${esc(item.name)}</h2><p>${kindOf(item)}<br>${detailOf(item)}</p></div></div>`;
+  return `<div class="plain">${art}<div><h2>${esc(titleOf(item))}</h2><p>${kindOf(item)}<br>${detailOf(item)}</p></div></div>`;
 }

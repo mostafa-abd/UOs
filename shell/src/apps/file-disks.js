@@ -41,13 +41,8 @@ export const diskRows = (current) =>
     };
   });
 
-export const diskButtons = () =>
-  listDisks()
-    .map(
-      (disk) =>
-        `<button data-disk="${disk.id}" ${on(...target(disk))}>${diskIcon(disk.disc ? 'disc' : 'outside')}<span>${esc(disk.name)}</span></button>`,
-    )
-    .join('');
+export const diskButton = (disk) =>
+  `<button data-disk="${disk.id}" ${on(...target(disk))}>${diskIcon(disk.disc ? 'disc' : 'outside')}<span>${esc(disk.name)}</span></button>`;
 
 export function diskMenu(id) {
   const disk = findDisk(id);

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Android
+Comment=Gives links to the Android app that takes them
+Icon=phone
+Exec=/usr/libexec/universal-os/bridge --open-with android %U
+MimeType=x-scheme-handler/mailto;x-scheme-handler/tel;x-scheme-handler/sms;x-scheme-handler/geo;
+Categories=Network;
+StartupNotify=false
+NoDisplay=true
+X-Universal-OS-App=android

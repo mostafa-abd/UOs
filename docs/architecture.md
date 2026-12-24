@@ -74,6 +74,21 @@ In the image, the page is shown by [Brave](brave.md), and `system/` is the progr
 
 `system/src/text.rs` opens and saves text for Text Editor, with the same checks for paths as Files. A file is never written in place: the new text goes to a file beside it, which gets the owner, rights and attributes of the old one and then takes its name. The page gets a mark of the content with each file and sends it back when it saves. If the file has another mark by then, nothing is written and the app asks. Unsaved text is kept in `~/.local/share/universal-os/text-editor` until it is saved or thrown away.
 
+### Aliases and launchers
+
+An alias is a symbolic link and an app on the desktop is a `.desktop` file, both made by `system/src/alias.rs`, so other programs understand them. The shell never runs the command in a `.desktop` file. It reads which app the file stands for, and opens that app itself when it is installed. A file that no installed app belongs to is shown as a plain file.
+
+The places of icons on the desktop are kept for each size of the screen (`shell/src/data/desktop-places.js`). An icon that would be outside of the screen comes back into view, and its old place counts again when the old screen is back.
+
+### Default apps
+
+`system/src/defaults.rs` decides which app opens a file or a link, by the same rules as GLib and `xdg-open`: first `mimeapps.list` of the user, then the one of the system, then any app whose entry names the type. Choices are written to `~/.config/mimeapps.list`, so all other programs follow them too. `xdg-open` is a small script of ours in `/usr/local/bin` that hands over to `gio open`, because the one of Debian finds no type without more packages and then opens files in the browser. The terminal is kept in `~/.config/xdg-terminals.list`.
+
+The apps of the shell have entries as well, `universal-os-*.desktop`. They start `bridge --open <file or link>`, which passes it to the running bridge through a socket that only the user can reach (`handover.rs`). There it is checked: only files that Files can show, only a few kinds of links, and only names that an app can have. While the screen is locked it waits.
+
+- **Windows programs** see only their own space. `wine/given.rs` puts a copy of the file into it and writes back what the program saves. When the file was changed from somewhere else too, both versions stay.
+- **Android apps** can be given links, but Android has no way to the files of the user.
+
 ### Removing apps
 
 `apps.weigh`, `wine.weigh` and `web.weigh` count what belongs to an app before the question is shown. A file with several names counts once, and links are not followed.

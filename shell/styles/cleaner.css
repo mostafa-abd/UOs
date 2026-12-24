@@ -64,7 +64,7 @@
 .cleaner-app .setting-buttons {
   margin-left: auto;
 }
-.check {
+button.check {
   display: grid;
   flex: none;
   place-items: center;
@@ -74,10 +74,10 @@
   background: var(--control-strong);
   color: transparent;
 }
-.check .symbol {
+button.check .symbol {
   width: 13px;
 }
-.check[aria-checked='true'] {
+button.check[aria-checked='true'] {
   background: var(--accent);
   color: #fff;
 }

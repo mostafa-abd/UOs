@@ -10,6 +10,7 @@ use crate::android_apk;
 use crate::android_facts::{good_package, installed, sizes, Computer, ICONS, RUNNING, WAITING, WAITING_FILE};
 use crate::apps::room;
 use crate::files::{full_path, home};
+use crate::handover::check_link;
 use crate::run::{run, Answer};
 use crate::socket;
 use serde_json::{json, Value};
@@ -432,6 +433,25 @@ pub fn show_in_play(package: &str) -> Answer<Value> {
     known(PLAY).map_err(|_| "Google Play is not here".to_owned())?;
     let _needed = Needed::start()?;
     waydroid(&["app", "intent", "android.intent.action.VIEW", &format!("market://details?id={package}")], 60)?;
+    opens();
+    Ok(Value::Null)
+}
+
+pub fn is_here() -> bool {
+    installed().is_some()
+}
+
+/// Opens a link in Android, which asks when more than one app takes it. Android has no way to the
+/// files of the user, so links are all that it can be given.
+pub fn open_link(link: &str) -> Answer<Value> {
+    if !check_link(link) {
+        return Err("Android cannot open this link".into());
+    }
+    if !is_here() {
+        return Err("Android is not set up on this computer. The Store has it".into());
+    }
+    let _needed = Needed::start()?;
+    waydroid(&["app", "intent", "android.intent.action.VIEW", link], 60)?;
     opens();
     Ok(Value::Null)
 }

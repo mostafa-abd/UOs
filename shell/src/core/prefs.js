@@ -28,6 +28,16 @@ export const defaults = {
   dockMagnify: true,
   dockHide: false,
   dock: null,
+  /** Files and folders beside the Trash. null means the first ones, see data/dock-items.js. */
+  dockFiles: null,
+  /** Developers have the terminal in the dock, until they take it out. */
+  dockTerminal: true,
+  /** Places of the icons for each size of the screen, see shell/desktop.js. */
+  desktopPlaces: {},
+  desktopSort: 'none',
+  desktopSnap: true,
+  desktopIconSize: 62,
+  desktopDisks: true,
   minimizeEffect: 'genie',
   minimizeToIcon: false,
   stageManager: false,

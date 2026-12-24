@@ -51,7 +51,10 @@ const samples = {
       folder('Pictures', 'pictures'),
     ],
   },
-  desktop: { name: 'Desktop', items: [folder('Documents', 'documents')] },
+  desktop: {
+    name: 'Desktop',
+    items: [{ ...folder('Documents', 'documents'), alias: true, original: 'Documents' }],
+  },
   documents: { name: 'Documents', items: [plan, expenses, release] },
   downloads: {
     name: 'Downloads',
@@ -115,6 +118,33 @@ folders.applications = {
   },
 };
 
+/** The path of a folder inside the home folder, or on a disk. Samples get theirs from their names. */
+export function folderPath(place) {
+  if (real) return folders[place]?.path;
+  const parent = parentOf(place);
+  return parent ? joinPath(folderPath(parent), folders[place].name) : '';
+}
+const joinPath = (folder, name) => (folder ? `${folder}/${name}` : name);
+export const pathOf = (ref) =>
+  findItem(ref)?.path ?? joinPath(folderPath(placeOf(ref)), findItem(ref)?.name);
+
+/** The folder at a path, also when it was never opened, or null. */
+export function placeAt(path) {
+  if (real) return real.reach(path);
+  const isHere = (id) => !['trash', 'applications'].includes(id) && folderPath(id) === path;
+  return Object.keys(folders).find(isHere) ?? null;
+}
+
+/** Looks for a file or folder by its path. Its folder is read first. Returns a reference or null. */
+export async function findByPath(path) {
+  const at = path.lastIndexOf('/');
+  const place = placeAt(path.slice(0, Math.max(at, 0)));
+  if (!place) return null;
+  await refreshFolders(place);
+  const item = folders[place]?.items.find((other) => other.name === path.slice(at + 1));
+  return item ? refOf(place, item) : null;
+}
+
 /** A reference is "folder/item", for example "documents/4". */
 export const refOf = (place, item) => `${place}/${item.id}`;
 export const placeOf = (ref) => ref.split('/')[0];
@@ -126,12 +156,14 @@ export function findItem(ref) {
 }
 
 export const isProtected = (item) =>
-  item.kind === 'app' || (item.kind === 'folder' && builtIn.has(item.target));
+  item.kind === 'app' || (item.kind === 'folder' && !item.alias && builtIn.has(item.target));
 export const parentOf = (place) => {
   if (place === 'home') return null;
   if (folders[place]?.parent !== undefined) return folders[place].parent;
   const holds = (id) =>
-    folders[id].items.some((item) => item.kind === 'folder' && item.target === place);
+    folders[id].items.some(
+      (item) => item.kind === 'folder' && !item.alias && item.target === place,
+    );
   return Object.keys(folders).find(holds) ?? null;
 };
 
@@ -181,12 +213,12 @@ export function renameItem(ref, name) {
   if (!item || !clean || clean === item.name || isProtected(item)) return;
   if (real) return real.rename(placeOf(ref), item, clean);
   item.name = freeName(placeOf(ref), clean);
-  if (item.kind === 'folder') folders[item.target].name = item.name;
+  if (item.kind === 'folder' && !item.alias) folders[item.target].name = item.name;
 }
 
 /** A copy of a sample. A folder gets copies of everything inside it. */
 function clone(item, name) {
-  if (item.kind !== 'folder') return withId({ ...item, name });
+  if (item.kind !== 'folder' || item.alias) return withId({ ...item, name });
   const id = `folder-${nextId}`;
   folders[id] = { name, items: [] };
   const copy = withId({ ...item, name, target: id });
@@ -206,9 +238,13 @@ export function duplicateItem(ref, batch) {
 /** A folder cannot go into itself or into a folder inside it. */
 export function fitsInto(item, to) {
   for (let place = to; place; place = parentOf(place))
-    if (item.kind === 'folder' && place === item.target) return false;
-  return Boolean(folders[to]) && !['trash', 'applications'].includes(to) && !diskOf(to)?.readOnly;
+    if (item.kind === 'folder' && !item.alias && place === item.target) return false;
+  return canHold(to);
 }
+
+/** Whether something can be put into a folder at all. */
+const canHold = (to) =>
+  Boolean(folders[to]) && !['trash', 'applications'].includes(to) && !diskOf(to)?.readOnly;
 
 const refuse = () => {
   throw new Error('A folder cannot be put into itself');
@@ -221,6 +257,34 @@ export function copyItem(ref, to, batch) {
   if (real) return real.copyTo(item, to, batch);
   return collect(batch, add(to, clone(item, freeName(to, item.name))));
 }
+
+/** Makes a second way to an item in another folder, or beside it. For an app that is a launcher. */
+export function makeAlias(ref, to, batch) {
+  const item = findItem(ref);
+  if (!item || !canHold(to)) return null;
+  if (item.kind === 'app') return makeLauncher(item.target, item.name, to, batch);
+  if (item.kind === 'launcher') return copyItem(ref, to, batch);
+  if (real) return real.makeAlias(item, to, batch);
+  const [, base, end] = item.name.match(/^(.*?)(\.[^.]+)?$/);
+  const isTaken = folders[to].items.some(({ name }) => name === item.name);
+  const name = isTaken ? freeName(to, `${base} alias${end ?? ''}`) : item.name;
+  const original = item.original ?? pathOf(ref);
+  return collect(batch, add(to, withId({ ...item, name, alias: true, original, tag: null })));
+}
+
+/** Puts an app into a folder, where a double click starts it. */
+export function makeLauncher(app, name, to, batch) {
+  if (!canHold(to)) return null;
+  if (real) return real.makeLauncher(app, name, to, batch);
+  const file = freeName(to, `${name.replaceAll('/', ':')}${LAUNCHER}`);
+  const item = { name: file, kind: 'launcher', target: app, app, size: '--' };
+  return collect(batch, add(to, withId(item)));
+}
+
+/** The end of a launcher's name. It is not shown, and it stays when the launcher is renamed. */
+export const LAUNCHER = '.desktop';
+export const titleOf = ({ name, kind }) =>
+  kind === 'launcher' && name.endsWith(LAUNCHER) ? name.slice(0, -LAUNCHER.length) : name;
 
 export function moveItem(ref, to, batch) {
   const item = findItem(ref);

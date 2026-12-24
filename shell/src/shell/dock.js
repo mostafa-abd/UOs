@@ -1,17 +1,29 @@
-import { onBeforeAction, registerActions } from '../core/actions.js';
+import { onBeforeAction, registerActions, runAction } from '../core/actions.js';
 import { $, $$, esc, isSmallScreen, on } from '../core/dom.js';
 import { SpringValue, timings } from '../core/motion.js';
 import { patch } from '../core/patch.js';
 import { prefs, reducedMotion, setPref } from '../core/prefs.js';
-import { folderIcon, symbol, trashIcon } from '../art/icons.js';
+import { symbol, trashIcon } from '../art/icons.js';
 import { addLens } from '../art/refraction.js';
 import { smallPicture } from '../apps/previews.js';
 import { appName, iconFor } from '../data/apps.js';
 import { findApp } from '../data/catalog.js';
-import { folders, refOf } from '../data/folders.js';
+import { entryOf, FIRST_FILES, FIXED, putAt, samePath } from '../data/dock-items.js';
+import {
+  findByPath,
+  findItem,
+  folders,
+  pathOf,
+  placeAt,
+  refOf,
+  refreshFolders,
+  titleOf,
+} from '../data/folders.js';
 import { dockApps, systemApps } from '../data/system-apps.js';
-import { item, line, submenu } from './menu.js';
+import { dockIsHeld, initDockDrag, shiftIcons } from './dock-drag.js';
+import { item, line } from './menu.js';
 import { closePopovers, togglePopover } from './overlays.js';
+import { notify } from './notifications.js';
 import { isMinimized, openApps } from './real-windows.js';
 import { hasTabs } from './tabs.js';
 import { getActive, isOut, openWindow, windows } from './windows.js';
@@ -24,8 +36,6 @@ const REACH = 3.1;
 const GROWTH = 0.75;
 /** Icons are drawn at their largest size, so growing never has to draw them again. */
 const LARGEST = 1 + GROWTH;
-/** These stay in the dock, as the way back to everything else. */
-const FIXED = ['files', 'apps'];
 
 let known = new Set();
 let iconSize = 52;
@@ -53,15 +63,31 @@ const pinnedApps = () => {
   const pinned = (prefs.dock ?? dockApps).filter(
     (id) => systemApps[id] || prefs.installed.includes(id),
   );
-  if (prefs.mode === 'developer' && !pinned.includes('terminal')) pinned.push('terminal');
+  if (prefs.mode === 'developer' && prefs.dockTerminal && !pinned.includes('terminal'))
+    pinned.push('terminal');
   return pinned;
 };
+
+/** Files and folders that are kept beside the Trash: { path, name, kind }. */
+const dockFiles = () => prefs.dockFiles ?? FIRST_FILES;
+
+/** What is known of a file now, or what was kept of it while its folder was never read. */
+function lookOf(entry) {
+  const at = entry.path.lastIndexOf('/');
+  const place = placeAt(entry.path.slice(0, Math.max(at, 0)));
+  const known = folders[place]?.items.find(({ name }) => name === entry.path.slice(at + 1));
+  if (known) return { ...known, alias: false };
+  return entry.kind === 'folder' ? { ...entry, target: placeAt(entry.path) } : entry;
+}
+
+const fileButton = (entry) =>
+  `<button ${on('dock:file', entry.path)} data-key="file-${esc(entry.path)}" aria-label="${esc(titleOf(entry))}"><span class="art">${smallPicture(lookOf(entry))}</span></button>`;
 
 let drawnHtml = '';
 let drawnKeys = '';
 
 export function renderDock() {
-  if (dragging) return;
+  if (dockIsHeld()) return;
   const pinned = pinnedApps();
   const others = [...new Set([...prefs.installed, ...windows.keys(), ...openApps()])].filter(
     (id) => !pinned.includes(id) && !systemApps[id]?.hidden && (systemApps[id] || findApp(id)),
@@ -69,11 +95,11 @@ export function renderDock() {
   const shelf = prefs.minimizeToIcon
     ? []
     : [...windows].filter(([, win]) => win.minimized || win.leaving);
-  const html = `${pinned.map(appButton).join('')}${others.length ? `<i data-key="line-apps"></i>${others.map(appButton).join('')}` : ''}<i data-key="line"></i>${shelf.map(windowButton).join('')}
-    <button ${on('dock:stack')} data-key="downloads" aria-label="Downloads"><span class="art">${folderIcon('downloads')}</span></button>
+  const files = dockFiles();
+  const html = `${pinned.map(appButton).join('')}${others.length ? `<i data-key="line-apps"></i>${others.map(appButton).join('')}` : ''}<i data-key="line"></i>${shelf.map(windowButton).join('')}${files.map(fileButton).join('')}
     <button ${on('files:go', 'trash')} data-key="trash" aria-label="Trash"><span class="art">${trashIcon(folders.trash.items.length > 0)}</span></button>`;
 
-  const count = pinned.length + others.length + shelf.length + 2;
+  const count = pinned.length + others.length + shelf.length + files.length + 1;
   const room = (innerWidth - 70) / (count * CELL + 0.7);
   const size = isSmallScreen() ? 50 : Math.min(prefs.dockSize, room);
   const keys = [...html.matchAll(/data-key="([^"]+)"/g)].map(([, key]) => key).join();
@@ -195,7 +221,7 @@ function drawDock() {
   }
   const at = cells.findIndex((c) => goal >= c.left && goal < c.left + c.width * c.zoom);
   const button = items[at];
-  const free = $('#dock-menu').hidden && $('#stack').hidden && !dragging;
+  const free = $('#dock-menu').hidden && $('#stack').hidden && !dockIsHeld();
   if (!hovering || !free || !button?.matches('button')) return showLabel(null);
   showLabel(button.getAttribute('aria-label'), centers[at] * iconSize, cells[at].zoom * iconSize);
 }
@@ -220,7 +246,7 @@ function showLabel(text, x, height) {
 let labelBase = 0;
 
 function onMove(event) {
-  if (event.pointerType === 'touch' || isSmallScreen() || dragging) return;
+  if (event.pointerType === 'touch' || isSmallScreen() || dockIsHeld()) return;
   if (!hovering) {
     hovering = true;
     labelBase = $('#dock').getBoundingClientRect().bottom - iconSize * 0.22;
@@ -265,27 +291,80 @@ function openFromDock(id) {
 let openLauncher = () => {};
 export const setLauncher = (launcher) => (openLauncher = launcher);
 
-/* ---------- Downloads stack ---------- */
+/** What an app can be dragged to outside of the dock. Files knows about folders. */
+let outside = {};
+export const setOutside = (hooks) => (outside = hooks);
+
+/* ---------- Files and folders ---------- */
+
+const isGone = (name) =>
+  notify('files', name, 'It is not there any more. A right click removes it from the Dock.');
+
+async function openFile(path, button) {
+  const entry = dockFiles().find((other) => other.path === path);
+  if (entry?.kind === 'folder') return openStack(entry, button);
+  const ref = await findByPath(path);
+  if (!ref) return isGone(titleOf(entry));
+  runAction('files:open-one', ref);
+}
 
 /** Opens a folder of the dock as a fan. */
-function openStack(_value, button) {
+async function openStack({ path, name }, button) {
   if (!togglePopover('#stack')) return;
   const stack = $('#stack');
-  const items = [...folders.downloads.items].sort((a, b) => (b.modified ?? 0) - (a.modified ?? 0));
+  stack.innerHTML = '';
+  $('#tooltip').hidden = true;
+  const place = placeAt(path);
+  if (place) await refreshFolders(place);
+  if (stack.hidden) return;
+  if (!folders[place] || folders[place].error) {
+    closePopovers();
+    return isGone(name);
+  }
+  const items = [...folders[place].items].sort((a, b) => (b.modified ?? 0) - (a.modified ?? 0));
   const shown = items.slice(0, 7);
   const box = button.getBoundingClientRect();
   stack.innerHTML =
-    `<button ${on('files:go', 'downloads')} style="--i:${shown.length}"><span>Open in Files</span><b>${symbol('forward', 2.2)}</b></button>` +
+    `<button ${on('files:go', place)} style="--i:${shown.length}"><span>Open in Files</span><b>${symbol('forward', 2.2)}</b></button>` +
     shown
       .map(
         (item, i) =>
-          `<button ${on('files:open', refOf('downloads', item))} style="--i:${shown.length - 1 - i}"><span>${esc(item.name)}</span>${smallPicture(item)}</button>`,
+          `<button ${on('files:open-one', refOf(place, item))} style="--i:${shown.length - 1 - i}"><span>${esc(titleOf(item))}</span>${smallPicture(item)}</button>`,
       )
       .join('');
   stack.style.right = `${innerWidth - box.right + (box.width - 52) / 2}px`;
   stack.style.bottom = `${innerHeight - box.top + 6}px`;
-  $('#tooltip').hidden = true;
 }
+
+export const isFileInDock = (path) => dockFiles().some((entry) => entry.path === path);
+
+/** Puts a file or folder beside the Trash, or takes it away from there. */
+function toggleFile(ref) {
+  const path = pathOf(ref);
+  const kept = dockFiles();
+  const entry = entryOf(findItem(ref), path);
+  setPref(
+    'dockFiles',
+    isFileInDock(path)
+      ? kept.filter((other) => other.path !== path)
+      : putAt(kept, entry, undefined, samePath),
+  );
+}
+
+/** A file in the dock stays there when it gets another name. */
+export function followFile(from, ref) {
+  if (!isFileInDock(from)) return;
+  const entry = entryOf(findItem(ref), pathOf(ref));
+  setPref(
+    'dockFiles',
+    dockFiles().map((other) => (other.path === from ? entry : other)),
+  );
+}
+
+/** What was dropped beside the Trash waits here until the order is known. */
+let dropped = [];
+export const announceFiles = (refs) =>
+  (dropped = refs.map((ref) => entryOf(findItem(ref), pathOf(ref))));
 
 /* ---------- Menu ---------- */
 
@@ -296,17 +375,10 @@ function showMenu(event) {
   const id = button.dataset.value;
   let items = '';
   if (button.dataset.action === 'dock:open') {
-    const pinned = pinnedApps().includes(id);
     const win = windows.get(id) ?? (openApps().includes(id) ? { real: true } : undefined);
     if (win) items = item(appName(id), 'window:open', id, { checked: id === getActive() }) + line;
     if (hasTabs(id)) items += item('New Tab', 'tabs:new', id) + line;
-    if (!FIXED.includes(id))
-      items +=
-        submenu(
-          'Options',
-          item('Keep in Dock', 'dock:pin', id, { checked: pinned }) +
-            (prefs.installed.includes(id) ? item('Remove App…', 'uninstall:ask', id) : ''),
-        ) + line;
+    if (!FIXED.includes(id)) items += pinItem(id) + desktopItem(id) + removeItem(id) + line;
     if (win)
       items +=
         (win.real ? '' : item('Show All Windows', 'mission-control:app', id)) +
@@ -316,6 +388,13 @@ function showMenu(event) {
         (id === 'files' ? '' : item('Quit', 'window:close', id));
     else items += item('Open', 'dock:open', id);
     items += line;
+  } else if (button.dataset.action === 'dock:file') {
+    items =
+      item('Open', 'files:open-path', id) +
+      item('Show in Files', 'files:show-path', id) +
+      line +
+      item('Remove from Dock', 'dock:remove-file', id) +
+      line;
   } else if (button.dataset.key === 'trash') {
     items = item('Open', 'files:go', 'trash');
     if (folders.trash.items.length) items += item('Empty Trash…', 'files:empty-ask');
@@ -337,107 +416,36 @@ function showMenu(event) {
 }
 
 /** What can be done with an app where it is not open, such as in the list of all apps. */
-export function appMenu(id) {
-  const keep = FIXED.includes(id)
-    ? ''
-    : item('Keep in Dock', 'dock:pin', id, { checked: pinnedApps().includes(id) });
-  const remove = prefs.installed.includes(id)
-    ? line + item('Remove App…', 'uninstall:ask', id)
-    : '';
-  return item('Open', 'launch', id) + keep + remove;
+export const appMenu = (id) =>
+  item('Open', 'launch', id) + line + pinItem(id) + desktopItem(id) + removeItem(id, line);
+
+/** Files and the list of all apps stay in the dock, as the way back to everything else. */
+export function pinItem(id) {
+  if (FIXED.includes(id)) return '';
+  return item(pinnedApps().includes(id) ? 'Remove from Dock' : 'Keep in Dock', 'dock:pin', id);
 }
+const desktopItem = (id) => item('Add to Desktop', 'files:add-app', id);
+const removeItem = (id, before = '') =>
+  prefs.installed.includes(id) ? before + item('Remove App…', 'uninstall:ask', id) : '';
 
 function togglePin(id) {
   const pinned = pinnedApps();
-  setPref('dock', pinned.includes(id) ? pinned.filter((other) => other !== id) : [...pinned, id]);
+  const isIn = pinned.includes(id);
+  // The terminal is there by itself for developers, so its way out is kept on its own.
+  if (id === 'terminal') setPref('dockTerminal', !isIn);
+  setPref('dock', isIn ? pinned.filter((other) => other !== id) : putAt(pinned, id));
 }
 
-/* ---------- Drag to arrange or remove ---------- */
-
-let dragging = false;
-let swallowClick = false;
-
-/** Moves the other icons to their new place with a spring. */
-function shiftIcons(change) {
-  const buttons = $$('#dock button');
-  const before = new Map(buttons.map((button) => [button, button.getBoundingClientRect().left]));
-  const glass = $('#dock-glass');
-  const { width } = glass.getBoundingClientRect();
-  change();
-  if (reducedMotion()) return;
-  const grown = (glass.getBoundingClientRect().width - width) / 2;
-  if (Math.abs(grown) > 1)
-    glass.animate([{ inset: `0 ${grown}px` }, { inset: '0' }], timings.panel);
-  for (const [button, left] of before) {
-    const dx = left - button.getBoundingClientRect().left;
-    if (Math.abs(dx) > 1)
-      button.animate([{ translate: `${dx}px 0` }, { translate: '0 0' }], timings.panel);
+/** The order of one side after something was dragged. */
+function keepOrder(side, values) {
+  if (side === 'files') {
+    const known = [...dropped.splice(0), ...dockFiles()];
+    const entry = (path) => known.find((other) => other.path === path);
+    return setPref('dockFiles', [...new Set(values)].map(entry).filter(Boolean));
   }
-}
-
-function startDrag(event) {
-  const button = event.target.closest('#dock [data-action="dock:open"]');
-  if (!button || event.button !== 0 || event.pointerType === 'touch') return;
-  const id = button.dataset.value;
-  const ghost = $('#dock-ghost');
-  const dockTop = $('#dock').getBoundingClientRect().top;
-  let removing = false;
-
-  const begin = () => {
-    dragging = true;
-    settle();
-    strength.stop(0);
-    ghost.innerHTML = iconFor(id);
-    ghost.style.width = `${iconSize}px`;
-    ghost.hidden = false;
-    button.classList.add('taken');
-  };
-  const move = (e) => {
-    if (!dragging && Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) < 7) return;
-    if (!dragging) begin();
-    ghost.style.translate = `${e.clientX - iconSize / 2}px ${e.clientY - iconSize / 2}px`;
-    removing = !FIXED.includes(id) && e.clientY < dockTop - iconSize * 1.5;
-    ghost.classList.toggle('removing', removing);
-    if (button.classList.contains('out') !== removing)
-      shiftIcons(() => button.classList.toggle('out', removing));
-    if (removing) return;
-    const apps = $$('#dock [data-action="dock:open"]').filter((other) => other !== button);
-    const next = apps.find((other) => {
-      const box = other.getBoundingClientRect();
-      return e.clientX < box.left + box.width / 2;
-    });
-    const place = next ?? $('#dock > i:last-of-type');
-    if (place !== button.nextElementSibling) shiftIcons(() => place.before(button));
-  };
-  const end = () => {
-    removeEventListener('pointermove', move);
-    removeEventListener('pointerup', end);
-    removeEventListener('pointercancel', end);
-    if (!dragging) return;
-    swallowClick = true;
-    setTimeout(() => (swallowClick = false));
-    const divider = $('#dock > i');
-    const order = $$('#dock [data-action="dock:open"]')
-      .filter((other) => divider.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_PRECEDING)
-      .map((other) => other.dataset.value);
-    const target = button.getBoundingClientRect();
-    const finish = () => {
-      ghost.hidden = true;
-      ghost.classList.remove('removing');
-      dragging = false;
-      setPref('dock', removing ? pinnedApps().filter((other) => other !== id) : order);
-    };
-    const effect = removing
-      ? [{ scale: 1.4, opacity: 0, filter: 'blur(8px)' }]
-      : [{ translate: `${target.left + (target.width - iconSize) / 2}px ${target.top}px` }];
-    if (reducedMotion()) return finish();
-    ghost
-      .animate(effect, { duration: removing ? 220 : 180, easing: 'ease-out' })
-      .finished.finally(finish);
-  };
-  addEventListener('pointermove', move);
-  addEventListener('pointerup', end);
-  addEventListener('pointercancel', end);
+  if (pinnedApps().includes('terminal') !== values.includes('terminal'))
+    setPref('dockTerminal', values.includes('terminal'));
+  setPref('dock', values);
 }
 
 export function initDock() {
@@ -446,22 +454,32 @@ export function initDock() {
   addLens($('#dock-glass'));
   whole.addEventListener('pointermove', onMove);
   whole.addEventListener('pointerleave', settle);
-  dock.addEventListener('pointerdown', startDrag);
   dock.addEventListener('contextmenu', showMenu);
-  dock.addEventListener(
-    'click',
-    (event) => {
-      if (swallowClick) event.stopPropagation();
-    },
-    true,
-  );
+  initDockDrag({
+    size: () => iconSize,
+    calm: () => (settle(), strength.stop(0)),
+    draw: renderDock,
+    picture: (side, id) =>
+      side === 'apps'
+        ? iconFor(id)
+        : smallPicture(lookOf(dockFiles().find(({ path }) => path === id))),
+    put: keepOrder,
+    folderAt: (event) => outside.folderAt(event),
+    addApp: (...args) => outside.addApp(...args),
+  });
   addEventListener('resize', renderDock);
   onBeforeAction((event) => {
     if (event.target.closest('#dock')) $('#tooltip').hidden = true;
   });
   registerActions({
     'dock:open': openFromDock,
-    'dock:stack': openStack,
+    'dock:file': openFile,
+    'dock:keep-file': toggleFile,
+    'dock:remove-file': (path) =>
+      setPref(
+        'dockFiles',
+        dockFiles().filter((other) => other.path !== path),
+      ),
     'dock:pin': togglePin,
     'dock:toggle-hide': () => setPref('dockHide', !prefs.dockHide),
     'dock:toggle-magnify': () => setPref('dockMagnify', !prefs.dockMagnify),

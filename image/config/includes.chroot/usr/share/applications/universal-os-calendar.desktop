@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Calendar
+Comment=Adds events to your calendar
+Icon=x-office-calendar
+Exec=/usr/libexec/universal-os/bridge --open-with calendar %F
+MimeType=text/calendar;
+Categories=Office;Calendar;
+StartupNotify=false
+NoDisplay=true
+X-Universal-OS-App=calendar

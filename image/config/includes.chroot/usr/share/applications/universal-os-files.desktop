@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Files
+Comment=Shows folders
+Icon=system-file-manager
+Exec=/usr/libexec/universal-os/bridge --open-with files %F
+MimeType=inode/directory;
+Categories=System;FileManager;
+StartupNotify=false
+NoDisplay=true
+X-Universal-OS-App=files

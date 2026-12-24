@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use std::{fs, io};
 
 /// The apps, and where each keeps settings and extensions: not where Flatpak has the data of apps.
-/// Our build comes second, because it copies the settings of the first one when it starts first.
-const EDITORS: [(&str, &str); 2] =
-    [("io.github.rokartur.rscode", ".rscode"), ("io.github.mostafa_abd.UniversalCode", ".universal-code")];
+/// Our build has our settings inside.
+const EDITORS: [(&str, &str); 2] = [(RSCODE, ".rscode"), ("io.github.mostafa_abd.UniversalCode", ".universal-code")];
+const RSCODE: &str = "io.github.rokartur.rscode";
 const SETTINGS: &str = include_str!("../../apps/code/settings.json");
 /// Flathub has compilers as parts with this name. An app sees them, but does not look there.
 const TOOLS: &str = "org.freedesktop.Sdk.Extension.";
@@ -108,16 +108,10 @@ fn needs(rights: &str, path: &str) -> bool {
     old != path && old.strip_prefix(OWN_PATH).is_some_and(is_ours)
 }
 
-/// Whether our build will start with the settings of the first editor, so that ours must not be there.
-fn copies_settings(home: &Path, folder: &str) -> bool {
-    let first = EDITORS[0].1;
-    folder != first && !home.join(folder).exists() && home.join(first).join("User").is_dir()
-}
-
 /// Does little when all is there.
 fn prepare_one(app: &str, folder: &str) {
     let (home, flatpaks) = (home(), flatpaks());
-    if !copies_settings(&home, folder) {
+    if app == RSCODE {
         if let Err(error) = place(&home.join(folder).join("User/settings.json"), SETTINGS) {
             eprintln!("The code editor has no first settings: {error}");
         }
@@ -171,18 +165,6 @@ mod tests {
     }
 
     #[test]
-    fn our_build_copies_the_settings_of_the_first_editor_once() {
-        let folder = folder("copies");
-        let [(_, first), (_, own)] = EDITORS;
-        assert!(!copies_settings(&folder, first) && !copies_settings(&folder, own));
-        fs::create_dir_all(folder.join(first).join("User")).unwrap();
-        assert!(copies_settings(&folder, own) && !copies_settings(&folder, first));
-        fs::create_dir_all(folder.join(own)).unwrap();
-        assert!(!copies_settings(&folder, own));
-        fs::remove_dir_all(folder).unwrap();
-    }
-
-    #[test]
     fn our_settings_can_be_read() {
         let settings: serde_json::Value = serde_json::from_str(SETTINGS).unwrap();
         // Without this one the window has other buttons than all others.
@@ -192,23 +174,22 @@ mod tests {
 
     #[test]
     fn comes_last_in_open_with() {
-        let app = EDITORS[0].0;
-        let entry = format!("{app}.desktop;");
-        let new = with_kinds("", app).unwrap();
+        let entry = format!("{RSCODE}.desktop;");
+        let new = with_kinds("", RSCODE).unwrap();
         assert!(new.starts_with(&format!("[Added Associations]\ntext/plain={entry}\n")));
         assert_eq!(new.lines().count(), KINDS.len() + 1);
-        assert_eq!(with_kinds(&new, app), None);
+        assert_eq!(with_kinds(&new, RSCODE), None);
         let both = with_kinds(&new, EDITORS[1].0).unwrap();
         assert!(both.contains(&format!("\ntext/css={entry}{}.desktop;\n", EDITORS[1].0)));
 
         let old = "[Default Applications]\ntext/plain=a.desktop\n\n[Added Associations]\ntext/plain=a.desktop;b.desktop;\ntext/css=c.desktop\nimage/png=d.desktop;\n\n[Other]\ntext/html=e.desktop\n";
-        let new = with_kinds(old, app).unwrap();
+        let new = with_kinds(old, RSCODE).unwrap();
         let start = format!("[Default Applications]\ntext/plain=a.desktop\n\n[Added Associations]\ntext/plain=a.desktop;b.desktop;{entry}\ntext/css=c.desktop;{entry}\nimage/png=d.desktop;\ntext/markdown={entry}\n");
         assert!(new.starts_with(&start), "{new}");
         assert!(new.ends_with("\n\n[Other]\ntext/html=e.desktop\n"), "{new}");
 
         let gone = format!("[Removed Associations]\ntext/plain={entry}\n");
-        assert_eq!(with_kinds(&gone, app), None);
+        assert_eq!(with_kinds(&gone, RSCODE), None);
     }
 
     #[test]

@@ -25,8 +25,8 @@ export function headerOf(patch) {
   return { title, text: rest.join('\n').trim() };
 }
 
-/** Our values for the product.json of RSCode. */
-export const productOf = ({ name, id, command, dataFolder, release, basedOn }) => ({
+/** Our values for the product.json of RSCode, with our defaults for its settings. */
+export const productOf = ({ name, id, command, dataFolder, release, basedOn }, settings) => ({
   nameShort: name,
   nameLong: name,
   applicationName: command,
@@ -39,6 +39,7 @@ export const productOf = ({ name, id, command, dataFolder, release, basedOn }) =
   release,
   basedOn,
   settingsFrom: '.rscode',
+  configurationDefaults: settings,
   // New versions come with the Store of the system.
   updateUrl: null,
   downloadUrl: null,
@@ -124,7 +125,8 @@ function main() {
   }
 
   const theirs = join(root, 'port/product.json');
-  const values = { ...JSON.parse(readFileSync(theirs, 'utf8')), ...productOf(product) };
+  const settings = JSON.parse(readFileSync(join(HERE, 'settings.json'), 'utf8'));
+  const values = { ...JSON.parse(readFileSync(theirs, 'utf8')), ...productOf(product, settings) };
   for (const extension of values.portBuiltInExtensions) {
     extension.sha256 = extensions[extension.name];
     if (!extension.sha256) throw new Error(`No hash for ${extension.name}`);

@@ -13,7 +13,7 @@ Built for old computers too: the target is 2 GB of memory and no graphics card.
 
 [Features](#features) · [What works today](#what-works-today) · [Try it](#try-it) · [Coming from another system](#coming-from-another-system) · [Roadmap](docs/roadmap.md) · [Discussions](https://github.com/mostafa-abd/universal-os/discussions)
 
-![The Universal OS desktop with a menu bar, widgets, a dock and the Photos app](docs/images/desktop-light.jpg)
+![The Universal OS desktop with a menu bar, widgets, a dock and all apps](docs/images/desktop-light.jpg)
 
 </div>
 
@@ -48,7 +48,7 @@ The numbers come from [a test that really opens the apps](docs/app-tests.md) eve
 
 ### A desktop you already know
 
-![Mission Control with five open windows](docs/images/mission-control.jpg)
+![Mission Control with windows of the system and of installed apps](docs/images/mission-control.jpg)
 
 - **Windows:** Mission Control, several desktops, Stage Manager, tiling at the edges, full screen, tabs, and an app switcher
 - **Files:** tags, Trash, drag and drop, and several files at once. ZIP, RAR and 7z archives, with a password if you like. USB sticks, external disks and discs appear by themselves, with an eject button. FAT32, exFAT, NTFS, ext4 and encrypted (LUKS) disks were tried in a virtual computer
@@ -86,7 +86,7 @@ Files, Archives, Browser (Brave), Office, Mail, Calendar, Photos, Music, Player,
 
 ![The desktop of a system installed on an encrypted virtual disk](docs/images/installed-system.jpg)
 
-_Universal OS after it was installed on an encrypted virtual disk and started from it. The other pictures show the interface with sample data._
+_Universal OS after it was installed on an encrypted virtual disk and started from it. All pictures on this page are from the running system in a virtual computer._
 
 | State                              | What                                                                                                                                                                                                                                                                                                                                                             |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

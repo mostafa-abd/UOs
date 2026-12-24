@@ -4,6 +4,8 @@ Universal OS has programs of its own for documents, tables, slides and PDF files
 
 This is not all of Microsoft 365, and it does not want to look as if it were. The table says what works, what works in part and what is missing.
 
+![A new document in the running system](images/office.jpg)
+
 ## What it is made of
 
 | Part      | Made from                                           | Opens                                            | Saves                                 |

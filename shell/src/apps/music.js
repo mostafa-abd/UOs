@@ -64,11 +64,14 @@ function step(direction) {
   change({ album: albums.at((index + Number(direction)) % albums.length), playing: true });
 }
 
+/** On Universal OS, a film or another app can be what plays. */
+const isOn = () => state.mine ?? state.playing;
+
 const menus = () => ({
   afterView: {
     Controls:
-      item(state.playing ? 'Pause' : 'Play', 'music:toggle', '', {
-        icon: state.playing ? 'pause' : 'play',
+      item(isOn() ? 'Pause' : 'Play', 'music:toggle', '', {
+        icon: isOn() ? 'pause' : 'play',
       }) +
       item('Next', 'music:step', '1', { keys: '⌘→' }) +
       item('Previous', 'music:step', '-1', { keys: '⌘←' }),
@@ -80,6 +83,8 @@ const samples = {
   'music:play': (id) => change({ album: albums.find((album) => album.id === id), playing: true }),
   'music:toggle': () => change({ album: state.album ?? albums[0], playing: !state.playing }),
   'music:step': step,
+  'playing:toggle': () => samples['music:toggle'](),
+  'playing:step': step,
 };
 
 export const music = {

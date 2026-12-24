@@ -32,6 +32,12 @@ export const systemApps = {
   },
   weather: { name: 'Weather', colors: ['#5ab8f5', '#1c66d2'], size: [940, 620] },
   music: { name: 'Music', colors: ['#ff6379', '#f0203f'], size: [960, 600] },
+  player: {
+    name: 'Player',
+    colors: ['#c58bff', '#5a24dc'],
+    size: [860, 520],
+    words: 'video movie film music media vlc mp4',
+  },
   store: { name: 'Store', colors: ['#3fb8ff', '#0a6cf0'], size: [1000, 640] },
   calculator: { name: 'Calculator', colors: ['#6a6d75', '#2c2e33'], size: [248, 420] },
   terminal: {

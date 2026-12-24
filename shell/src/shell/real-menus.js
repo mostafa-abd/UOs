@@ -6,6 +6,7 @@ import { registerActions } from '../core/actions.js';
 import { call } from '../core/system.js';
 import { appName } from '../data/apps.js';
 import { item, line } from './menu.js';
+import { playerMenus } from './player-menus.js';
 
 const press = (label, name, keys) => item(label, 'real:press', name, { keys });
 
@@ -26,6 +27,7 @@ const zoom = () =>
   press('Actual Size', 'zoom-reset', '⌃0');
 
 const own = {
+  player: playerMenus,
   browser: () => ({
     File:
       press('New Tab', 'new-tab', '⌃T') +

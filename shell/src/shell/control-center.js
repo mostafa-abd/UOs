@@ -18,9 +18,9 @@ const slider = (key, name, icon, { least = 0, disabled = false } = {}) =>
 function player() {
   const { album, playing } = nowPlaying();
   return `<div class="glass tile player"><span class="cover" ${album ? `style="--a:${album.colors[0]};--b:${album.colors[1]}"` : ''}></span><b>${album?.name ?? 'Not Playing'}</b><div>
-    <button ${on('music:step', '-1')} aria-label="Previous">${symbol('prev', 1)}</button>
-    <button ${on('music:toggle')} aria-label="${playing ? 'Pause' : 'Play'}">${symbol(playing ? 'pause' : 'play', playing ? 3.4 : 1)}</button>
-    <button ${on('music:step', '1')} aria-label="Next">${symbol('next', 1)}</button></div></div>`;
+    <button ${on('playing:step', '-1')} aria-label="Previous">${symbol('prev', 1)}</button>
+    <button ${on('playing:toggle')} aria-label="${playing ? 'Pause' : 'Play'}">${symbol(playing ? 'pause' : 'play', playing ? 3.4 : 1)}</button>
+    <button ${on('playing:step', '1')} aria-label="Next">${symbol('next', 1)}</button></div></div>`;
 }
 
 /** The real radios. A tile without its adapter leads to the settings, which say why. */

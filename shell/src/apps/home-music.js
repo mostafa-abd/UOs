@@ -1,101 +1,105 @@
-/** Plays the music in the Music folder of the user. The samples are in music.js. */
+/**
+ * The music in the Music folder of the user. The player of the system plays it, without a window,
+ * so it knows every kind of file and goes on when this window closes. The samples are in music.js.
+ */
 import { $, esc, on } from '../core/dom.js';
+import { call } from '../core/system.js';
 import { symbol } from '../art/icons.js';
-import { fileUrl, findHome } from '../data/home-files.js';
 import { library } from '../data/library.js';
+import {
+  act,
+  actAnywhere,
+  onPlaying,
+  ownPlayer,
+  position,
+  queue,
+  seek,
+  whatPlays,
+} from '../data/player.js';
 import { albumsOf, clockTime, trackOf } from '../data/tracks.js';
 import { notify } from '../shell/notifications.js';
 import { openWindow, renderWindow } from '../shell/windows.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
 
+const GRAY = ['#9aa0ac', '#4a4f5a'];
+const FILM = ['#c58bff', '#5a24dc'];
+
 export function homeMusic({ cover, change, state }) {
-  /** `queue` holds the songs that play one after the other. */
-  const view = { open: null, queue: [], track: null };
+  const view = { open: null };
   let albums = [];
-  // The volume belongs to the whole system, so the player always plays at its full one.
-  const player = new Audio();
+  /** The song that plays, or null. A film in the player is none. */
+  let song = null;
 
   const songs = library('Music', 'audio', () => {
     albums = albumsOf(songs.state.items.map(({ path }) => path));
     if (!albums.some(({ id }) => id === view.open)) view.open = null;
-    renderWindow('music');
+    follow();
   });
 
   const all = () => albums.flatMap(({ tracks }) => tracks);
+  const albumOf = (path) =>
+    albums.find(({ tracks }) => tracks.some((track) => track.path === path));
 
   /* ---------- Playing ---------- */
 
-  async function play(track) {
-    await findHome();
-    view.track = track;
-    player.src = fileUrl(track.path);
+  /** Puts together what is shown here and in Control Center, after each change of the player. */
+  function follow() {
+    const player = ownPlayer();
+    const now = whatPlays();
+    song = player.open && player.kind === 'music' && player.name ? trackOf(player.name) : null;
+    if (song && player.title) Object.assign(song, { name: player.title, artist: player.artist });
+    const colors = song
+      ? (albumOf(song.path)?.colors ?? GRAY)
+      : now?.kind === 'video'
+        ? FILM
+        : GRAY;
     // Control Center puts these words into its markup as they are.
-    const { colors } = albums.find(({ id }) => id === track.folder) ?? {
-      colors: ['#9aa0ac', '#4a4f5a'],
-    };
-    change({ album: { name: esc(track.name), colors } });
-    // A failure is told by the 'error' event below. Being replaced by the next song is none.
-    player.play().catch(() => {});
+    change({
+      album: now && { name: esc(now.title), colors },
+      playing: Boolean(now?.playing),
+      mine: Boolean(song && now?.playing),
+    });
   }
 
-  function stop() {
-    player.removeAttribute('src');
-    player.load();
-    view.track = null;
-    change({ album: null, playing: false });
-  }
+  const failed = (error) => notify('music', 'Music', error.message);
 
-  function start(queue, track = queue[0]) {
+  function start(tracks, track = tracks[0]) {
     if (!track) return;
-    view.queue = queue;
-    play(track);
-  }
-
-  function step(direction, byItself = false) {
-    const { queue, track } = view;
-    if (!track) return start(all());
-    // Like every player: back goes to the beginning of the song first.
-    if (direction < 0 && player.currentTime > 3) return void (player.currentTime = 0);
-    const index = queue.findIndex(({ path }) => path === track.path) + direction;
-    if (byItself && index >= queue.length) return stop();
-    play(queue.at(index % queue.length));
+    const paths = tracks.map(({ path }) => path);
+    queue(paths, paths.indexOf(track.path)).catch(failed);
   }
 
   async function toggle() {
-    if (!view.track) {
-      await songs.need();
-      return start(albums.find(({ id }) => id === view.open)?.tracks ?? all());
-    }
-    if (player.paused) player.play().catch(() => {});
-    else player.pause();
+    if (song) return act('play-pause').catch(failed);
+    await songs.need();
+    start(albums.find(({ id }) => id === view.open)?.tracks ?? all());
   }
 
-  /** Moves only the bar, because a new drawing four times a second would be waste. */
+  const step = (direction) => song && act(direction < 0 ? 'previous' : 'next').catch(failed);
+
+  let clock = null;
+  /** Moves only the bar, because a new drawing every second would be waste. */
   function drawTime() {
     const bar = $('[data-music-seek]');
-    if (!bar) return;
-    const { currentTime, duration } = player;
-    const done = duration ? (currentTime / duration) * 1000 : 0;
-    if (!bar.matches(':active')) bar.value = done;
+    if (!bar || !song) return clearInterval(clock);
+    const { duration } = ownPlayer();
+    if (!bar.matches(':active')) bar.value = duration ? (position() / duration) * 1000 : 0;
     bar.style.setProperty('--value', `${bar.value / 10}%`);
-    $('[data-music-time]').textContent = `${clockTime(currentTime)} / ${clockTime(duration)}`;
+    $('[data-music-time]').textContent = `${clockTime(position())} / ${clockTime(duration)}`;
   }
 
-  player.addEventListener('play', () => change({ playing: true }));
-  player.addEventListener('pause', () => view.track && change({ playing: false }));
-  player.addEventListener('timeupdate', drawTime);
-  player.addEventListener('durationchange', drawTime);
-  player.addEventListener('ended', () => step(1, true));
-  player.addEventListener('error', () => {
-    if (!view.track) return;
-    notify('music', view.track.name, 'This song cannot be played here.');
-    stop();
-  });
+  /** The bar only moves while somebody can see it. */
+  function keepTime() {
+    clearInterval(clock);
+    if (state.mine && !document.hidden) clock = setInterval(drawTime, 500);
+  }
 
   /* ---------- Drawing ---------- */
 
-  const song = (track, action = 'music:song') =>
-    `<button class="song ${track.path === view.track?.path ? 'playing' : ''}" ${on(action, track.path)}>${symbol(track.path === view.track?.path && state.playing ? 'volume' : 'note')}<span>${esc(track.name)}</span><small>${esc(track.artist)}</small></button>`;
+  function row(track, action = 'music:song') {
+    const isNow = track.path === song?.path;
+    return `<button class="song ${isNow ? 'playing' : ''}" ${on(action, track.path)}>${symbol(isNow && state.mine ? 'volume' : 'note')}<span>${esc(track.name)}</span><small>${esc(track.artist)}</small></button>`;
+  }
 
   function body() {
     if (songs.state.error) return `<p class="empty">${esc(songs.state.error)}</p>`;
@@ -104,9 +108,9 @@ export function homeMusic({ cover, change, state }) {
       return `<div class="empty-library">${symbol('note', 1.4)}<h2>No Music Yet</h2><p>Put songs into the Music folder and they show up here. A folder of songs becomes an album.</p><button class="text-button" ${on('files:go', 'music')}>Open the Music Folder</button></div>`;
     const album = albums.find(({ id }) => id === view.open);
     if (album)
-      return `<header class="album-head">${cover(album)}<div><h2>${esc(album.name)}</h2><p>${esc(album.artist)}</p><button class="text-button" ${on('music:play', album.id)}>Play</button></div></header><div class="songs">${album.tracks.map((track) => song(track)).join('')}</div>`;
+      return `<header class="album-head">${cover(album)}<div><h2>${esc(album.name)}</h2><p>${esc(album.artist)}</p><button class="text-button" ${on('music:play', album.id)}>Play</button></div></header><div class="songs">${album.tracks.map((track) => row(track)).join('')}</div>`;
     if (view.open === 'songs/')
-      return `<div class="songs">${albums.flatMap(({ tracks }) => tracks.map((track) => song(track, 'music:any'))).join('')}</div>`;
+      return `<div class="songs">${albums.flatMap(({ tracks }) => tracks.map((track) => row(track, 'music:any'))).join('')}</div>`;
     return `<div class="albums">${albums
       .map(
         (a) =>
@@ -116,22 +120,22 @@ export function homeMusic({ cover, change, state }) {
   }
 
   function footer() {
-    const { album, playing } = state;
-    const { currentTime, duration } = player;
-    const done = duration ? (currentTime / duration) * 1000 : 0;
+    const playing = state.mine;
+    const { duration } = ownPlayer();
+    const done = song && duration ? (position() / duration) * 1000 : 0;
+    const about = song
+      ? `${cover(albumOf(song.path) ?? { colors: GRAY })}<span><b>${esc(song.name)}</b><small data-music-time>${clockTime(position())} / ${clockTime(duration)}</small><input type="range" min="0" max="1000" value="${done}" style="--value:${done / 10}%" data-music-seek aria-label="Position in the song"></span>`
+      : '<span><b>Not Playing</b></span>';
     return `<div class="player-bar glass thick">
       <button ${on('music:step', -1)} aria-label="Previous">${symbol('prev', 1)}</button>
       <button ${on('music:toggle')} aria-label="${playing ? 'Pause' : 'Play'}">${symbol(playing ? 'pause' : 'play', playing ? 3.6 : 1)}</button>
       <button ${on('music:step', 1)} aria-label="Next">${symbol('next', 1)}</button>
-      ${album ? cover(album) : ''}<span><b>${album?.name ?? 'Not Playing'}</b>${
-        album
-          ? `<input type="range" min="0" max="1000" value="${done}" style="--value:${done / 10}%" data-music-seek aria-label="Position in the song"><small data-music-time>${clockTime(currentTime)} / ${clockTime(duration)}</small>`
-          : ''
-      }</span></div>`;
+      ${about}${song ? `<button ${on('music:large')} aria-label="Show lyrics and the equalizer in Player" title="Lyrics and equalizer">${symbol('max', 2)}</button>` : ''}</div>`;
   }
 
   function render() {
     songs.need();
+    keepTime();
     const entry = (value, name, icon) => ({
       action: 'music:album',
       value,
@@ -159,10 +163,14 @@ export function homeMusic({ cover, change, state }) {
   }
 
   songs.follow();
+  onPlaying(follow);
+  document.addEventListener('visibilitychange', keepTime);
   document.addEventListener('input', ({ target }) => {
-    if (!target.matches('[data-music-seek]') || !player.duration) return;
-    player.currentTime = (target.value / 1000) * player.duration;
-    drawTime();
+    if (target.matches('[data-music-seek]')) drawTime();
+  });
+  document.addEventListener('change', ({ target }) => {
+    if (!target.matches('[data-music-seek]') || !song) return;
+    seek((target.value / 1000) * ownPlayer().duration).catch(failed);
   });
 
   return {
@@ -174,29 +182,23 @@ export function homeMusic({ cover, change, state }) {
         renderWindow('music');
       },
       'music:play': (id) => start(albums.find((album) => album.id === id)?.tracks ?? []),
-      'music:song': (path) => {
-        const { tracks } = albums.find((album) => album.tracks.some((t) => t.path === path)) ?? {};
-        if (tracks)
-          start(
-            tracks,
-            tracks.find((track) => track.path === path),
-          );
-      },
-      'music:any': (path) =>
-        start(
-          all(),
-          all().find((track) => track.path === path),
-        ),
+      'music:song': (path) => start(albumOf(path)?.tracks ?? [], trackOf(path)),
+      'music:any': (path) => start(all(), trackOf(path)),
       'music:toggle': toggle,
       'music:step': (direction) => step(Number(direction)),
+      /** The cover, the words of the song and the equalizer are in the window of the player. */
+      'music:large': () => call('player.show').catch(failed),
+      'playing:toggle': () => (state.album ? actAnywhere('play-pause').catch(failed) : toggle()),
+      'playing:step': (direction) =>
+        state.album && actAnywhere(Number(direction) < 0 ? 'previous' : 'next').catch(failed),
       /** The disk with this path is leaving. */
       'music:leave': (path) => {
-        if (view.track?.path.startsWith(`${path}/`)) stop();
+        if (ownPlayer().name?.startsWith(`${path}/`)) act('stop').catch(() => {});
       },
       /** A song from any folder, opened in Files. */
       'music:open': (path) => {
         openWindow('music');
-        start([trackOf(path)]);
+        start(albumOf(path)?.tracks ?? [trackOf(path)], trackOf(path));
       },
     },
   };

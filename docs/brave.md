@@ -1,0 +1,48 @@
+# Brave
+
+Brave is the only browser engine of the system. The desktop is a page in it, the app Brave is it, and each web app is a window of it. Before, Chromium from Debian did all of this.
+
+## Where it comes from
+
+Debian has no Brave, so the package `brave-browser` comes from the server of its makers, `brave-browser-apt-release.s3.brave.com`.
+
+- **Key**: `image/config/archives/universal-os-brave.key.chroot` holds the three keys of "Brave Linux Release" that sign this server. Their fingerprints were compared with the ones on [brave.com/signing-keys](https://brave.com/signing-keys/) on 24 December 2026:
+
+  ```
+  DBF1 A116 C220 B8C7 164F  9823 0686 B784 2003 8257
+  47D3 2A74 E9A9 E013 A4B4  926C 68D5 13D3 6A73 CD96
+  B2A3 DCA3 50E6 7256 740D  F904 DE4E C67B E4B0 DCA0
+  ```
+
+  This file is used only while the image is built. In an installed system the package `brave-keyring` brings the keys, also new ones before the old ones end.
+
+- **Only Brave**: from this server apt takes the packages `brave-browser` and `brave-keyring`, and nothing else (`universal-os-brave.pref.chroot` for the build, `/etc/apt/preferences.d/universal-os.pref` in the system).
+- **Updates**: the keeper asks this server in the same update as Debian and our own, with one snapshot for all. If it does not answer, or sends something that is not signed with these keys, the others go on and System Settings says that Brave could not be updated. `/usr/share/universal-os/brave.sources` has the address. It is not in `/etc/apt`, because only the keeper updates.
+
+An update of Brave is a download of about 160 MB, and there is one almost every week.
+
+## What we set
+
+Brave itself is not changed. All of this is done with the settings that it offers for this purpose.
+
+- `/etc/brave/policies/managed/universal-os.json` turns off what earns money or reports: Rewards, Wallet, VPN, Talk, News, Leo and other AI, the usage statistics, the daily ping and Web Discovery. The user cannot turn these on without changing that file.
+- `/usr/share/universal-os/brave-first-settings.json` is what a new profile starts with: the title bar of the system, no welcome page, no sponsored pictures, no guesses while typing an address, and no offers to save passwords and addresses. The user can change all of it in the settings of Brave.
+- Ads and trackers are blocked as Brave does it from the start, also in web apps. The lists for that arrive in the first minute after the first start, so component updates are allowed. The desktop does not load them.
+
+## How it is started
+
+| What    | By                                   | Profile                                                  |
+| ------- | ------------------------------------ | -------------------------------------------------------- |
+| Desktop | `/usr/libexec/universal-os/shell`    | A data folder of its own, `~/.config/universal-os/shell` |
+| Brave   | `/usr/libexec/universal-os/browser`  | `Default` in `~/.config/BraveSoftware/Brave-Browser`     |
+| Web app | The same, with the name of a profile | `app-` and the id of the web app, in the same folder     |
+
+Links in other apps open through `/usr/local/share/applications/brave-browser.desktop`, which takes the place of the entry of the package. With the entry of the package, a link could open in the profile of the web app that was used last.
+
+`system/src/engine.rs` prepares the folder when the desktop starts. If there is a folder of the Chromium from before and none of Brave, it becomes the folder of Brave, with bookmarks, history and all sign-ins. If both exist, the old one stays where it is.
+
+## The name and the icon
+
+The app is called Brave and has its own icon. The desktop reads the icon from the files of the package (`/opt/brave.com/brave/product_logo_256.png`), so neither the name in the picture nor the picture itself is a part of this repository.
+
+Brave's code is under the Mozilla Public License 2.0, but its name and its logo are trademarks of Brave Software. Their [terms](https://brave.com/terms-of-use/) do not say whether an operating system may bring Brave. A member of Brave's team [answered that question in their forum](https://community.brave.app/t/can-i-use-brave-for-my-operating-system/327127) in 2022: It may be brought along and be the main browser as long as it is not modified, and whoever does not use their server has to bring updates quickly. So the package is taken as it is, from their server, with their updates, and only the settings above are ours. That is an answer in a forum and not a contract. Before the system is given to many people, it would be good to ask Brave in writing.

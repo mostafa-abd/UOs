@@ -58,11 +58,14 @@ local input = require 'input'
 
 app.panel_is, app.panel_group = panel.is, panel.group
 app.is_busy = function() return ui.is_open('menu') or ui.is_open('sheet') end
+--- Subtitles make room for the pane.
+local function lift()
+  local _, top = bar.place()
+  subs.lift(ui.is_open('bar') and not bar.is_small() and state.kind == 'video' and math.floor(100 * (top - 6) / ui.h) or 100)
+end
 app.on_bar = function(open)
   engine.set('cursor-autohide', open and 'no' or 1)
-  local _, top = bar.place()
-  -- Subtitles make room for the pane.
-  subs.lift(open and not bar.is_small() and state.kind == 'video' and math.floor(100 * (top - 6) / ui.h) or 100)
+  lift()
 end
 window.close_panes = function()
   for _, name in ipairs({ 'menu', 'sheet', 'panel' }) do ui.close(name) end
@@ -184,6 +187,10 @@ end
 --- Escape closes what is on top, and leaves full screen at last.
 table.insert(input.takers, 1, function(name)
   if ui.is_open('menu') then
+    if name:find('^Ctrl%+') then
+      menu.close()
+      return false
+    end
     menu.key(name == 'KP_ENTER' and 'ENTER' or name)
     return true
   end
@@ -220,6 +227,7 @@ local function measure()
   local unit = math.max(1, mp.get_property_number('display-hidpi-scale') or 1)
   state.room = { x = size.ml / unit, y = size.mt / unit, w = (size.w - size.ml - size.mr) / unit, h = (size.h - size.mt - size.mb) / unit }
   ui.resize(size.w, size.h, unit)
+  lift()
   ui.dirty()
 end
 mp.observe_property('osd-dimensions', 'native', measure)
@@ -253,6 +261,13 @@ end
 
 engine.follow()
 app.watch({ 'idle', 'loaded', 'minimized', 'shown' }, look)
+app.watch({ 'kind', 'loaded', 'mini' }, lift)
+mp.observe_property('current-vo', 'string', function(_, name)
+  if name ~= 'wlshm' or app.software then return end
+  -- The graphics card did not work, so the processor does everything.
+  app.software = true
+  picture.renew()
+end)
 app.watch({ 'pause', 'mute', 'volume', 'playlist', 'full', 'mini', 'title', 'a', 'b', 'chapters', 'shuffle', 'repeat_one', 'repeat_all' }, function()
   ui.dirty('bar')
   ui.dirty('time')

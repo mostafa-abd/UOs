@@ -61,23 +61,23 @@ end
 function window.close()
   if state.kind == 'music' and not state.idle and not state.pause then
     window.hide()
+    stage.renew()
   else
     mp.command('quit')
   end
 end
 
+--- What plays next has no picture.
 function window.hide()
   state.window = false
   engine.set('fullscreen', false)
-  engine.set('lavfi-complex', '')
-  engine.set('vid', 'no')
   engine.set('force-window', false)
   state.on_top = false
   app.change('mini', false)
   app.renew('shown', false)
 end
 
---- `quiet` only plays. Otherwise the window comes, or comes to the front.
+--- The window comes, or comes to the front.
 function window.show()
   if state.window then
     engine.set('window-minimized', false)

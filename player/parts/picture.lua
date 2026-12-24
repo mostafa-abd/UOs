@@ -216,6 +216,11 @@ end
 
 local OF_FILM = { 'turn', 'wide', 'high', 'aspect', 'crop', 'zoom', 'x', 'y', 'hdr', 'deinterlace' }
 
+function picture.renew()
+  before = nil
+  soon()
+end
+
 function picture.start()
   engine.set('hwdec', prefs.hardware and not app.software and 'auto-safe' or 'no')
   -- Colors stay for all films, turning and cutting belong to one.
@@ -228,10 +233,7 @@ function picture.start()
     if value then soon() end
   end)
   prefs.on_change(function(name)
-    if name == 'hardware' then
-      before = nil
-      soon()
-    end
+    if name == 'hardware' then picture.renew() end
   end)
 end
 

@@ -122,11 +122,12 @@ function menu.key(name)
   end
   if name == 'DOWN' then step(1)
   elseif name == 'UP' then step(-1)
-  elseif name == 'LEFT' or name == 'ESC' then
+  elseif name == 'ESC' then menu.close()
+  elseif name == 'LEFT' then
     if level > 1 then
       table.remove(open)
       ui.dirty('menu')
-    elseif name == 'ESC' then menu.close() end
+    end
   elseif list.chosen then
     local item = list.items[list.chosen]
     if item.items then

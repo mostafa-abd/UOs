@@ -50,7 +50,9 @@ function share.start()
   mp.register_script_message('open', function(text)
     local wish = utils.parse_json(text or '')
     if type(wish) ~= 'table' or type(wish.paths) ~= 'table' then return end
-    if wish.window then window.show() end
+    if wish.window then window.show()
+    -- A song of the Music app does not take the window of a film.
+    elseif state.window then window.hide() end
     local paths = {}
     for _, path in ipairs(wish.paths) do
       if type(path) == 'string' and path ~= '' then paths[#paths + 1] = path end

@@ -61,6 +61,7 @@ p.click(w/2, h/2, 'MBTN_RIGHT'); time.sleep(.3); p.shot('13-menu'); p.key('ESC')
 for at, name in enumerate(['Ctrl+1', 'Ctrl+2', 'Ctrl+3', 'Ctrl+l', 'Ctrl+k', 'Ctrl+i']):
     p.key(name); time.sleep(.6); p.shot(f'2{at}-panel')
 p.key('ESC')
+p.key('v'); time.sleep(.4); p.shot('29-next-subtitles'); p.key('V')
 p.key('m'); time.sleep(.3); p.shot('30-toast'); p.key('m')
 p.do('script-message-to', 'player', 'volume', '180'); time.sleep(.5); print('af', p.get('af'))
 p.key('e'); time.sleep(.5); print('af', p.get('af')); p.key('e')
@@ -74,9 +75,11 @@ p = Player(); p.do('script-message-to', 'player', 'open', json.dumps({'paths': [
 p = Player(V + 'The Long Way.mkv'); time.sleep(2); p.shot('40-going-on'); print('from', p.get('time-pos')); p.end()
 p = Player(M + 'Album/01 Morning.mp3'); time.sleep(6); p.shot('50-song'); p.cost(5, 'song with bars')
 p.key('Ctrl+2'); time.sleep(.6); p.shot('51-song-panel'); p.key('ESC')
-p.key('q'); time.sleep(1.5); p.shot('52-closed'); print('after close', p.get('pause'), p.get('time-pos')); p.cost(5, 'song without window')
+p.key('q'); time.sleep(1.5); p.shot('52-closed'); print('after close', p.get('pause'), p.get('time-pos'), p.get('current-ao'), p.get('audio-params'), p.get('lavfi-complex'), p.get('vo-configured')); p.cost(5, 'song without window')
 p.do('script-message-to', 'player', 'show'); time.sleep(2.5); p.shot('53-again'); print('again', p.get('time-pos')); p.end()
-p = Player(M + 'Plain/Evening.mp3'); time.sleep(3); p.shot('54-plain'); p.end()
+p = Player(M + 'Plain/Evening.mp3'); time.sleep(3); p.shot('54-plain')
+p.do('script-message-to', 'player', 'open', json.dumps({'paths': [V + 'Series/Part 2.mp4'], 'window': True})); time.sleep(2); p.shot('55-film-after-song')
+p.do('script-message-to', 'player', 'open', json.dumps({'paths': [M + 'Album/01 Morning.mp3', M + 'Album/02 Noon.mp3'], 'at': 2, 'window': False})); time.sleep(2); p.shot('56-song-in-back'); print('song after film', p.get('path'), p.get('vo-configured'), p.get('aid'), p.get('current-ao')); p.cost(5, 'song in the back'); p.end()
 p = Player(V + 'hdr.mkv'); time.sleep(3); p.shot('60-hdr'); print('vf', p.get('vf')); p.end()
 
 # As slow as an old computer: the compositor and the player together get only a part of one processor.
@@ -94,7 +97,7 @@ def slow():
     limit(100); into(subprocess.check_output(['pidof', 'labwc']).decode().strip())
     for name in ['perf.mp4']:
         for full in [False, True]:
-            for percent in [100, 80, 60, 45, 35]:
+            for percent in [100, 30, 22, 16]:
                 limit(percent)
                 p = Player(V + name); into(p.p.pid); time.sleep(3)
                 if full: p.key('f'); time.sleep(1.5)

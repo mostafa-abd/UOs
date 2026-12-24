@@ -46,22 +46,32 @@ function stage.plain_command(name, target, scale)
     '-frames:v', '1', '-c:v', 'bmp', target }
 end
 
-local BARS = 50
+local BARS, RATE = 50, 20
 --- The picture with moving bars or a wave, and the sound beside it. `track` is the number of the sound track.
+--- Only the lower part of the picture is mixed, and only its light, so a slow processor manages it too.
 function stage.graph(track, file, visual, scale)
   local w, h = stage.W * scale, stage.H * scale
-  local high = 160 * scale
+  local high = 180 * scale
   local each = w / BARS
-  local moving
+  local still = ('loop=loop=-1:size=1,setpts=N/%d/TB'):format(RATE)
+  local mix = 'blend=c0_mode=%s:c1_mode=normal:c2_mode=normal:shortest=1'
+  local parts = { ('[aid%d]asplit=2[ao][heard]'):format(track) }
+  local function add(text, ...) parts[#parts + 1] = select('#', ...) > 0 and text:format(...) or text end
   if visual == 'wave' then
-    moving = ('aformat=channel_layouts=mono,showwaves=s=%dx%d:mode=cline:rate=25:scale=sqrt:colors=white,format=gbrp'):format(w, high)
+    add('[heard]aformat=channel_layouts=mono,showwaves=s=%dx%d:mode=cline:rate=%d:scale=sqrt:colors=0x404040,format=yuv420p,lutyuv=y=val-16[bars]', w, high, RATE)
   else
-    -- One narrow picture of the sound, drawn wide, with dark lines between the bars.
-    moving = ('aformat=channel_layouts=stereo,showcqt=s=%dx%d:fps=25:bar_h=%d:axis_h=0:sono_h=0:bar_g=2:bar_v=9:count=3:basefreq=40:endfreq=14000:cscheme=1|1|1|1|1|1,format=gbrp,scale=%d:%d:flags=neighbor,drawgrid=w=%d:h=0:t=%d:c=black')
-      :format(BARS, high / 2, high / 2, w, high, each, math.floor(each * 0.4))
+    -- One narrow picture of the sound, drawn wide. A second picture cuts it into bars.
+    add('[heard]aformat=channel_layouts=stereo,showcqt=s=%dx%d:fps=%d:bar_h=%d:axis_h=0:sono_h=0:bar_g=3:bar_v=16:count=1:timeclamp=0.1:basefreq=40:endfreq=14000:cscheme=1|1|1|1|1|1,format=yuv420p,lutyuv=y=(val-16)*1.16,scale=%d:%d:flags=neighbor[tall]',
+      BARS, high / 2, RATE, high / 2, w, high)
+    add("color=black:s=%dx%d:r=%d,format=yuv420p,trim=end_frame=1,geq=lum='if(lt(mod(X\\,%d)\\,%d)\\,66\\,0)':cb=128:cr=128,%s[comb]", w, high, RATE, each, math.floor(each * 0.62), still)
+    add('[tall][comb]' .. mix:format('multiply') .. '[bars]')
   end
-  return ("[aid%d]asplit=2[ao][heard];[heard]%s,lutrgb=r=val*0.26:g=val*0.26:b=val*0.26,pad=%d:%d:0:%d:black[bars];movie=filename='%s',format=gbrp,loop=loop=-1:size=1,setpts=N/25/TB[still];[still][bars]blend=all_mode=addition:shortest=1,format=yuv420p[vo]")
-    :format(track, moving, w, h, h - high, file)
+  add("movie=filename='%s',format=yuv420p,split[whole][part]", file)
+  add('[whole]%s[still]', still)
+  add('[part]crop=%d:%d:0:%d,%s[low]', w, high, h - high, still)
+  add('[low][bars]' .. mix:format('addition') .. '[lit]')
+  add('[still][lit]overlay=0:%d:shortest=1:format=yuv420[vo]', h - high)
+  return table.concat(parts, ';')
 end
 
 --- A cover beside the song, when there is none in it.
@@ -106,6 +116,7 @@ mp.add_hook('on_preloaded', 60, function()
     return
   end
   engine.set('file-local-options/sid', 'no')
+  stage.still = nil
   if not state.window then return engine.set('file-local-options/vid', 'no') end
   local still = draw_still()
   if not still then return engine.set('file-local-options/vid', 'no') end
@@ -117,16 +128,20 @@ mp.add_hook('on_preloaded', 60, function()
   if prefs.visual ~= 'off' and sounds > 0 then
     engine.set('file-local-options/lavfi-complex', stage.graph(state.chosen_audio or 1, still.file, prefs.visual, app.software and 1 or 2))
   else
-    engine.set('file-local-options/external-files', { still.file })
-    engine.set('file-local-options/vid', 'auto')
+    -- It is too late for files beside the song, so the picture follows when the song is open.
+    engine.set('file-local-options/vid', 'no')
+    stage.still = still.file
   end
 end)
 
+mp.register_event('file-loaded', function()
+  if stage.still then mp.commandv('video-add', stage.still, 'select') end
+end)
 mp.register_event('shutdown', function()
   if kept then os.remove(kept.file) end
 end)
 
---- Opens the song again at the same place, after the window came or the choice changed.
+--- Opens the song again at the same place, after the window came or went or the choice changed.
 function stage.renew()
   if state.kind ~= 'music' or state.idle then return end
   engine.look()

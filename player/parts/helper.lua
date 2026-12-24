@@ -67,7 +67,7 @@ function helper.status()
   if busy then return { text = 'Fetching yt-dlp…', button = 'Fetching…', act = helper.fetch, busy = true } end
   if failed then return { text = failed .. '.', button = 'Try Again', act = helper.fetch } end
   if helper.is_there() then return { text = 'yt-dlp ' .. (version or '') .. ' finds the film on a page.', button = 'Update', act = helper.fetch } end
-  return { text = 'Pages such as YouTube need the free program yt-dlp (3 MB).', button = 'Get yt-dlp', act = helper.fetch }
+  return { text = 'YouTube and others need the free yt-dlp (3 MB).', button = 'Get yt-dlp', act = helper.fetch }
 end
 
 return helper

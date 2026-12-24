@@ -3,6 +3,7 @@ name: Look
 on:
   push:
     branches: [work/look]
+    paths: [image/look-steps.txt, image/look-run.txt]
 permissions:
   contents: read
   actions: read

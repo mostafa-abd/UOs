@@ -1,0 +1,30 @@
+# Temporary: installs an image that is already built on a virtual disk and uses it.
+name: Install look
+on:
+  push:
+    branches: [work/look]
+    paths: [image/install-run.py, image/install-run.txt]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$(cat image/install-run.txt)" --name image --dir image/out
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends qemu-system-x86 ovmf python3-pil tesseract-ocr > /dev/null
+          sudo chmod 666 /dev/kvm
+          df -h / /mnt
+          truncate -s 40G disk.raw
+          DISK="$PWD/disk.raw" SIZE=1600x1000 python3 image/install-run.py image/out/universal-os-amd64.hybrid.iso pictures
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pictures
+          path: pictures/

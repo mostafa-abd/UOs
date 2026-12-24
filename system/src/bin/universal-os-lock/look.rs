@@ -63,7 +63,7 @@ fn glass(part: f32) -> Color {
     white(1.0 - (1.0 - light.clamp(0.0, 1.0)) * (1.0 - 0.56))
 }
 
-pub fn draw_clock(canvas: &mut Canvas, fonts: &mut Fonts, scale: f32, screen_width: i32, time: &str, date: &str) {
+pub fn draw_clock(canvas: &mut Canvas, fonts: &mut Fonts, scale: f32, screen_width: i32, [time, date, news]: [&str; 3]) {
     let mut writer = Writer { fonts, scale, width: canvas.width as f32 };
     let size = (screen_width as f32 * 0.084).clamp(76.0, 112.0);
     let top = ABOVE_CLOCK + 28.0;
@@ -75,6 +75,9 @@ pub fn draw_clock(canvas: &mut Canvas, fonts: &mut Fonts, scale: f32, screen_wid
     }
     if let Some(line) = writer.line(time, Style::Digits, size, -0.035) {
         writer.write(&mut numbers, &line, top + size * 0.889);
+    }
+    if let Some(line) = writer.line(news, Style::Regular, 14.0, 0.0).filter(|_| !news.is_empty()) {
+        writer.write(&mut days, &line, top + size * 0.889 + 28.0);
     }
     for mask in [&days, &numbers] {
         shadow.lay(mask, (2.0 * scale) as usize);
@@ -214,7 +217,7 @@ mod tests {
             assert!((0..height).all(|row| canvas.pixels[row * width] == 0 && canvas.pixels[(row + 1) * width - 1] == 0));
             let [width, height] = CLOCK.map(|side| (side as f32 * scale).ceil() as usize);
             let mut pixels = vec![0; width * height];
-            draw_clock(&mut Canvas { width, height, pixels: &mut pixels }, &mut fonts, scale, 1920, "12:44", "Wed Dec 23");
+            draw_clock(&mut Canvas { width, height, pixels: &mut pixels }, &mut fonts, scale, 1920, ["12:44", "Wed Dec 23", "3 new messages"]);
             assert!(pixels.iter().any(|dot| *dot > 0xf000_0000) && pixels[width * height - 1] == 0);
         }
     }

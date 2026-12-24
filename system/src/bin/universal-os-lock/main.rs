@@ -9,7 +9,8 @@
 //! that says that the screen is locked. This program only brings the compositor in line with it.
 //!
 //! For the bridge it writes "locked" as soon as the compositor hides the desktop, and "shown" when all displays
-//! show the lock. It ends with 0 only after unlocking.
+//! show the lock. It ends with 0 only after unlocking. The bridge writes how many messages wait, a
+//! line with a number each time.
 
 mod keymap;
 mod letters;
@@ -77,6 +78,8 @@ struct Lock {
     repeat: Option<(Duration, Duration)>,
     next_repeat: Option<Instant>,
 
+    /// How many messages came meanwhile.
+    messages: u32,
     secret: Secret,
     question: Option<Question>,
     name: String,
@@ -408,7 +411,12 @@ impl Lock {
             let (factor, width) = (screen.factor(), screen.size[0]);
             if screen.clock.stale {
                 let (time, day) = now();
-                let paint = |canvas: &mut paint::Canvas| look::draw_clock(canvas, &mut self.fonts, factor, width, &time, &day);
+                let news = match self.messages {
+                    0 => String::new(),
+                    1 => "1 new message".to_owned(),
+                    count => format!("{count} new messages"),
+                };
+                let paint = |canvas: &mut paint::Canvas| look::draw_clock(canvas, &mut self.fonts, factor, width, [&time, &day, &news]);
                 screen.clock.draw(&self.wayland, self.offers.shm, factor, paint);
             }
             if screen.form.stale {
@@ -423,6 +431,14 @@ impl Lock {
         let next = [self.next_repeat, self.question.as_ref().map(|question| question.until)].into_iter().flatten().min();
         next.map_or(-1, |next| next.saturating_duration_since(Instant::now()).as_millis() as i32 + 1)
     }
+}
+
+/// The last number that the bridge has written. Nothing when it is gone.
+fn read_count() -> Option<u32> {
+    let mut bytes = [0u8; 256];
+    let size = unsafe { libc::read(0, bytes.as_mut_ptr().cast(), bytes.len()) };
+    let bytes = usize::try_from(size).ok().filter(|size| *size > 0).map(|size| &bytes[..size])?;
+    std::str::from_utf8(bytes).ok()?.lines().last()?.trim().parse().ok()
 }
 
 /// The answer of the keeper is one line, as in socket.rs.
@@ -520,14 +536,16 @@ fn main() {
     let mut lock = Lock {
         wayland, sync, offers: Offers::default(), outputs: Vec::new(), screens: Vec::new(), picture: None, fonts: Fonts::new(),
         lock: 0, is_locked: false, is_shown: false, is_open: false, keyboard: 0, pointer: 0, keymap: Keymap::default(), mods: 0,
-        layout: 0, repeat: None, next_repeat: None, secret: Secret::new(), question: None, name: String::new(),
+        layout: 0, messages: 0, repeat: None, next_repeat: None, secret: Secret::new(), question: None, name: String::new(),
         initials: String::new(), message: String::new(),
     };
     let mut inbox = Inbox::new(socket);
     lock.ask(false);
+    // Below zero it is not listened to.
+    let mut bridge = 0;
     loop {
         let keeper = lock.question.as_ref().map_or(-1, |question| question.stream.as_raw_fd());
-        let [compositor, clock, _] = wait([inbox.socket.as_raw_fd(), minutes.number(), keeper], lock.pause());
+        let [compositor, clock, _, news] = wait([inbox.socket.as_raw_fd(), minutes.number(), keeper, bridge], lock.pause());
         if compositor {
             if !inbox.fill() {
                 fail("the compositor is gone");
@@ -537,6 +555,15 @@ fn main() {
         if clock {
             minutes.wind();
             lock.screens.iter_mut().for_each(|screen| screen.clock.stale = true);
+        }
+        if news {
+            match read_count() {
+                Some(count) => {
+                    lock.messages = count;
+                    lock.screens.iter_mut().for_each(|screen| screen.clock.stale = true);
+                }
+                None => bridge = -1,
+            }
         }
         lock.hear();
         if lock.next_repeat.is_some_and(|next| next <= Instant::now()) {

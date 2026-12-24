@@ -127,13 +127,18 @@ impl System {
                 sharing::stop()
             }
 
-            "cards.show" => show_card(args.first().unwrap_or(&Value::Null)),
+            "cards.show" => show_card(args.first().unwrap_or(&Value::Null), &self.display_names()),
             "cards.hide" => {
                 overlay::send_if_running(&json!({ "do": "close", "id": number(0) }));
                 Ok(Value::Null)
             }
             "notices.act" => notices::act(number(0), text(1)),
             "notices.forget" => notices::forget(number(0), flag(1)),
+            "notices.icon" => notices::icon(text(0)),
+            "notices.count" => {
+                lock::count_messages(number(0));
+                Ok(Value::Null)
+            }
             "capture.choose" => {
                 let mode = Some(text(0)).filter(|mode| ["quick", "area", "window", "screen"].contains(mode)).ok_or("Unknown request")?;
                 overlay::send(&json!({ "do": "stage", "mode": mode, "area": args.get(1) }), &[]).map(|()| Value::Null)
@@ -345,7 +350,7 @@ impl idle::Room for Room {
 }
 
 /// Shows what the page has drawn above all windows. The picture comes as text in "data".
-fn show_card(card: &Value) -> Answer<Value> {
+fn show_card(card: &Value, displays: &[String]) -> Answer<Value> {
     let mut card = card.clone();
     let picture = card["data"].take().as_str().and_then(capture::decode).ok_or("This is not a picture")?;
     let parts = card.as_object_mut().ok_or("This is not a picture")?;
@@ -353,6 +358,10 @@ fn show_card(card: &Value) -> Answer<Value> {
     // Only the bridge says which file a card stands for.
     parts.remove("file");
     parts.insert("do".into(), "card".into());
+    // On the display with the menu bar.
+    if let Some(main) = displays.first() {
+        parts.entry("display").or_insert(main.as_str().into());
+    }
     overlay::send(&card, &picture).map(|()| Value::Null)
 }
 

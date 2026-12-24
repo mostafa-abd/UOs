@@ -278,7 +278,7 @@ mod tests {
 
     #[test]
     fn a_window_is_lifted_off_with_its_shadow() {
-        let (width, height) = (200, 160);
+        let (width, height) = (200, 180);
         let screen = |behind: f32| {
             let pixels = (0..width * height).map(|at| {
                 let (x, y) = (at % width, at / width);

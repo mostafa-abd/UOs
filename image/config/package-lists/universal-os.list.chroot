@@ -29,9 +29,11 @@ fonts-noto-core
 fonts-noto-color-emoji
 plymouth
 xwayland
-# Pictures of the screen, and messages of apps
+# Pictures and recordings of the screen, and the clipboard they can go to
 grim
-mako-notifier
+wf-recorder
+wl-clipboard
+# Lets commands show messages
 libnotify-bin
 # Presses keys for the menus of apps in the menu bar
 wtype

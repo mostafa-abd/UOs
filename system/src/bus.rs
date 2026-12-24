@@ -439,6 +439,7 @@ mod tests {
         body.0[start - 4..start].copy_from_slice(&length.to_le_bytes());
         // Two hints: a byte, and a picture of one dot.
         body.number(0);
+        let room = body.0.len();
         body.align(8);
         let start = body.0.len();
         body.text("urgency");
@@ -451,7 +452,7 @@ mod tests {
         [1, 1, 4, 1, 8, 4, 4].iter().for_each(|number| body.number(*number));
         body.0.extend([9, 8, 7, 6]);
         let length = (body.0.len() - start) as u32;
-        body.0[start - 8..start - 4].copy_from_slice(&length.to_le_bytes());
+        body.0[room - 4..room].copy_from_slice(&length.to_le_bytes());
         body.number(5000);
         let mut head = Writer(vec![b'l', 1, 0, 1]);
         head.number(body.0.len() as u32);

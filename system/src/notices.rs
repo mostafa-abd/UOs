@@ -239,6 +239,16 @@ fn find_picture(name: &str) -> Option<String> {
     Some(format!("data:{kind};base64,{}", base64(&bytes)))
 }
 
+/// The icon of an app, for a drawing of the page. It can only be in the folders where those are.
+pub fn icon(path: &str) -> Answer<Value> {
+    let path = std::fs::canonicalize(path).map_err(|_| "This picture is not there")?;
+    let folders = [home(), "/usr/share".into(), "/usr/local/share".into(), "/var/lib/flatpak".into(), "/usr/lib/universal-os".into()];
+    if !folders.iter().any(|folder| path.starts_with(folder)) {
+        return Err("This picture is not there".into());
+    }
+    Ok(path.to_str().and_then(find_picture).into())
+}
+
 fn kind_of(bytes: &[u8]) -> Option<&'static str> {
     let start = &bytes[..bytes.len().min(300)];
     Some(match start {
@@ -326,5 +336,6 @@ mod tests {
         assert_eq!(kind_of(b"root:x:0:0"), None);
         assert_eq!(kind_of(b"<svg xmlns=\"\">"), Some("image/svg+xml"));
         assert!(find_picture("/etc/passwd").is_none());
+        assert!(icon("/etc/hostname").is_err() && icon("hostname").is_err());
     }
 }

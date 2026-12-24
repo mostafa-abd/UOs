@@ -50,7 +50,7 @@ function share.start()
   mp.register_script_message('open', function(text)
     local wish = utils.parse_json(text or '')
     if type(wish) ~= 'table' or type(wish.paths) ~= 'table' then return end
-    if wish.window then window.show()
+    if wish.window then window.show(true)
     -- A song of the Music app does not take the window of a film.
     elseif state.window then window.hide() end
     local paths = {}
@@ -59,7 +59,7 @@ function share.start()
     end
     engine.open(paths, { at = tonumber(wish.at), only = wish.at ~= nil, add = wish.add == true })
   end)
-  mp.register_script_message('show', window.show)
+  mp.register_script_message('show', function() window.show() end)
   publish()
 end
 

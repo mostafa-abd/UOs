@@ -153,13 +153,39 @@ function sound.devices()
   return list
 end
 
+--- The picture waits for the sound. When a sound card hangs, everything would stand still, so after some
+--- seconds it goes on without sound.
+local stood, last, hangs = 0, nil, false
+local function listen()
+  local output = mp.get_property('current-ao')
+  local waits = state.idle or state.pause or not output or output == 'null' or mp.get_property_bool('core-idle') or mp.get_property_bool('seeking')
+  local place = not waits and mp.get_property_number('time-pos') or nil
+  stood = place and place == last and stood + 1 or 0
+  last = place
+  if stood < 3 then return end
+  stood, hangs = 0, true
+  engine.set('ao', 'null')
+  mp.commandv('ao-reload')
+  app.say('The sound card does not answer. This plays without sound.', { symbol = 'info', seconds = 6 })
+end
+
+--- Tries the sound again.
+local function again()
+  if hangs then engine.set('ao', '') end
+  hangs = false
+end
+
 function sound.start()
+  mp.add_periodic_timer(1, listen)
   engine.set('volume', math.min(prefs.volume, 100))
   if prefs.device ~= 'auto' then engine.set('audio-device', prefs.device) end
   apply()
   prefs.on_change(function(name)
     if name == 'bands' or name == 'equalizer' or name == 'level' or name == 'channels' then soon() end
-    if name == 'device' then engine.set('audio-device', prefs.device) end
+    if name == 'device' then
+      again()
+      engine.set('audio-device', prefs.device)
+    end
   end)
 end
 

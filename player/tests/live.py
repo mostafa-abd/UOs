@@ -103,8 +103,20 @@ tell('run', 'next')
 until('the next song plays', lambda: state()['title'] == 'Song 10')
 play([songs[0]], window=True)
 until('one file brings the others of its folder', lambda: len(state()['list']) >= 3 and state()['title'] == 'Song 1')
-ask('quit')
-mpv.wait(10)
+
+# The dock and Super Q close the window like this. Music goes on without it, a film ends.
+if state()['paused']:
+    tell('run', 'play-pause')
+ask('keypress', 'CLOSE_WIN')
+until('music goes on without a window', lambda: state()['window'] is False and state()['paused'] is False)
+play([film], window=True)
+until('the film is back', lambda: state()['kind'] == 'video' and state()['window'] is True)
+line.sendall(b'{"command": ["keypress", "CLOSE_WIN"]}\n')
+try:
+    mpv.wait(10)
+except subprocess.TimeoutExpired:
+    failed.append('the player ends with its film')
+    mpv.kill()
 
 log.seek(0)
 text = log.read()

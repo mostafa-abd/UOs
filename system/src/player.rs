@@ -117,7 +117,8 @@ fn wake(window: bool) -> Answer<()> {
 
 fn open(paths: &[String], at: Option<u64>, window: bool) -> Answer<()> {
     if !is_open() {
-        wake(window)?;
+        // With a film the window comes when its size is known.
+        wake(window && paths.is_empty())?;
     }
     if paths.is_empty() {
         return ask(&["show"]);

@@ -77,17 +77,25 @@ function window.hide()
   app.renew('shown', false)
 end
 
---- The window comes, or comes to the front.
-function window.show()
+--- The window comes, or comes to the front. With `soon` it waits a moment for the film, whose size it gets,
+--- so that labwc puts it into the middle.
+local coming
+local function force()
+  if coming then coming:kill() end
+  coming = nil
+  if state.window then engine.set('force-window', true) end
+end
+function window.show(soon)
   if state.window then
     engine.set('window-minimized', false)
     return
   end
   state.window = true
-  engine.set('force-window', true)
+  if soon == true then coming = mp.add_timeout(1.5, force) else force() end
   app.renew('shown', true)
   stage.renew()
 end
+mp.register_event('file-loaded', function() if coming then force() end end)
 
 --- Filled by main.lua: closes panes, menus and sheets.
 function window.close_panes() end

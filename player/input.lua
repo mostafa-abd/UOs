@@ -85,6 +85,10 @@ function input.bind()
       end
     end
   end
+  -- The dock, the menu bar and Super Q end the window with this one.
+  bind('CLOSE_WIN', 'close-window', function(event)
+    if event.event ~= 'up' then app.run('close') end
+  end)
   -- The rest of the keys, for fields and menus. mpv asks ANY_UNICODE before the key of a letter, so letters
   -- find their action here.
   for _, key in ipairs({ 'ESC', 'TAB', 'ENTER', 'KP_ENTER', 'BS', 'DEL', 'LEFT', 'RIGHT', 'UP', 'DOWN', 'HOME', 'END', 'PGUP', 'PGDWN', 'Ctrl+v', 'Ctrl+a', 'Ctrl+BS', 'UNMAPPED', 'ANY_UNICODE' }) do

@@ -1,0 +1,113 @@
+"""Starts the player in mpv without a screen, plays made up files and runs every action once.
+
+python3 player/tests/live.py, with mpv and ffmpeg installed.
+"""
+import json, os, re, socket, subprocess, sys, tempfile, time
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+room = tempfile.mkdtemp()
+env = {**os.environ, 'HOME': room, 'XDG_RUNTIME_DIR': room, 'UNIVERSAL_OS_GRAPHICS': 'software'}
+for name in ('XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'XDG_DATA_HOME'):
+    env.pop(name, None)
+
+
+def make(name, *args):
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', *args, f'{room}/{name}'], check=True)
+    return f'{room}/{name}'
+
+
+TONE = ['-f', 'lavfi', '-i', 'sine=d=20']
+film = make('Film.mkv', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=25:d=20', *TONE, '-pix_fmt', 'yuv420p')
+songs = [make(f'{n} Song.mp3', *TONE, '-metadata', f'title=Song {n}') for n in (1, 2, 10)]
+with open(f'{room}/Film.ar.srt', 'wb') as file:
+    file.write('1\n00:00:00,000 --> 00:00:19,000\nمرحباً بك، هل تعمل الترجمة؟\n'.encode('cp1256'))
+
+log = open(f'{room}/log.txt', 'w+')
+path = f'{room}/socket'
+mpv = subprocess.Popen(
+    ['mpv', '--no-config', f'--include={HERE}/player.conf', f'--script={HERE}', '--vo=null', '--ao=null', f'--input-ipc-server={path}'],
+    env=env, stdout=log, stderr=log)
+line = socket.socket(socket.AF_UNIX)
+for _ in range(100):
+    try:
+        line.connect(path)
+        break
+    except OSError:
+        time.sleep(0.1)
+answers = line.makefile()
+failed = []
+
+
+def ask(*command):
+    line.sendall((json.dumps({'command': command, 'request_id': 7}) + '\n').encode())
+    for text in answers:
+        answer = json.loads(text)
+        if answer.get('request_id') == 7:
+            return answer.get('data')
+    raise SystemExit('mpv has ended')
+
+
+def tell(*words):
+    ask('script-message-to', 'player', *words)
+
+
+def play(paths, **more):
+    tell('open', json.dumps({'paths': paths, **more}))
+
+
+def until(about, check, seconds=8):
+    end = time.time() + seconds
+    while time.time() < end:
+        try:
+            if check():
+                return print('ok      ' + about)
+        except (KeyError, TypeError):
+            pass
+        time.sleep(0.1)
+    failed.append(about)
+    print('FAILED  ' + about, json.dumps(ask('get_property', 'user-data/player'))[:600])
+
+
+def state():
+    return ask('get_property', 'user-data/player')
+
+
+until('it starts empty', lambda: state()['open'] is False)
+play([film], window=True)
+until('a film plays', lambda: state()['kind'] == 'video' and state()['duration'] > 19)
+until('Arabic subtitles in an old encoding are read', lambda: 'مرحباً' in ask('get_property', 'sub-text'))
+tell('volume', '200')
+until('200 percent go through the limiter', lambda: 'level_in=4.00' in json.dumps(ask('get_property', 'af')))
+tell('volume', '100')
+tell('seek', '9')
+until('it jumps', lambda: 8.5 < state()['position'] < 12)
+
+names = re.findall(r"^add\('([a-z0-9-]+)'", open(f'{HERE}/actions.lua').read() + open(f'{HERE}/main.lua').read(), re.M)
+# These end the player, or open other programs.
+for name in names:
+    if name not in ('close', 'stop', 'find-subtitles', 'record'):
+        tell('run', name)
+        time.sleep(0.05)
+tell('run', 'speed-normal')
+until(f'it goes on after {len(names)} actions', lambda: state()['open'])
+
+play(songs, at=2, window=False)
+until('a list of songs plays without a window', lambda: state()['kind'] == 'music' and state()['at'] == 2 and state()['window'] is False)
+until('the name of the song is known', lambda: state()['title'] == 'Song 2')
+if state()['paused']:
+    tell('run', 'play-pause')
+tell('run', 'next')
+until('the next song plays', lambda: state()['title'] == 'Song 10')
+play([songs[0]], window=True)
+until('one file brings the others of its folder', lambda: len(state()['list']) >= 3 and state()['title'] == 'Song 1')
+ask('quit')
+mpv.wait(10)
+
+log.seek(0)
+text = log.read()
+for bad in re.findall(r'.*(?:Lua error|stack traceback|attempt to|has incompatible type|invalid color).*', text):
+    failed.append(bad)
+    print('FAILED  ' + bad)
+if failed:
+    print(text[-6000:])
+sys.exit(1 if failed else 0)

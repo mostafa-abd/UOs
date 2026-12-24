@@ -76,6 +76,7 @@ main() {
   done
   install -D "$page" "$root/usr/share/universal-os/index.html"
   cp -r "$repo/player" "$root/usr/share/universal-os/player"
+  rm -r "$root/usr/share/universal-os/player/tests"
   install -D "$here/measure.sh" "$root/usr/bin/universal-os-measure"
   install -D "$repo/LICENSE" "$root/usr/share/doc/universal-os/copyright"
   echo "$version" > "$root/usr/share/universal-os/version"

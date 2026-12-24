@@ -82,7 +82,10 @@ function places.read(path, wanted)
   return folders_here
 end
 
-function places.parent(path) return path:gsub('/+$', ''):match('^(.*)/[^/]+$') or '/' end
+function places.parent(path)
+  local parent = path:gsub('/+$', ''):match('^(.*)/[^/]+$')
+  return parent and parent ~= '' and parent or '/'
+end
 
 --- A free name for a new file: "Name", then "Name 2".
 function places.free(folder, name, last)

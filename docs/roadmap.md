@@ -36,7 +36,7 @@ Order matters more than dates here. [Goals](goals.md) says what each part has to
 - [ ] Phones and other computers: files, messages, calls and hotspot, written and waiting for a test with a real phone
 - [x] A store for each system: our own, Linux apps, Google Play, Microsoft Store, App Store and web apps
 - [x] Tests that really open the apps every week, instead of samples
-- [ ] Choose and include an office suite
+- [x] Choose an office suite: four programs of our own for documents, tables, slides and PDF, see [Office](office.md)
 
 ## 5. Moving in
 

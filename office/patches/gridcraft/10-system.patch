@@ -1,0 +1,112 @@
+diff --git a/apps/gridcraft/src/main.rs b/apps/gridcraft/src/main.rs
+index 5fb735d..9386286 100644
+--- a/apps/gridcraft/src/main.rs
++++ b/apps/gridcraft/src/main.rs
+@@ -725,7 +725,8 @@ fn main() -> eframe::Result<()> {
+     }
+     // Linux/BSD: Excel's layout — no window-manager title bar above ours; our title bar carries the
+     // window controls. `GRIDCRAFT_SYSTEM_TITLEBAR=1` keeps the system frame.
+-    app.window_controls = cfg!(not(any(target_os = "macos", target_os = "windows"))) && std::env::var_os("GRIDCRAFT_SYSTEM_TITLEBAR").is_none();
++    // Universal OS draws the same frame and buttons around every window.
++    app.window_controls = false;
+     // The window carries its channel's name and OS app id: a nightly window is never mistaken for
+     // the stable one by a dock, a window manager rule or the taskbar (Windows AUMID above). A
+     // Flatpak package carries its own id instead, which is what its .desktop file and portal name.
+diff --git a/crates/ui-egui/src/app/prefs.rs b/crates/ui-egui/src/app/prefs.rs
+index 47dfe1b..b58b1b3 100644
+--- a/crates/ui-egui/src/app/prefs.rs
++++ b/crates/ui-egui/src/app/prefs.rs
+@@ -31,10 +31,7 @@ impl SheetApp {
+     /// web). A found release opens the update prompt; nothing is shown when GridCraft is current.
+     /// A nightly channel has no update feed of its own: the Launcher installs and replaces it.
+     pub fn start_update_check(&mut self) {
+-        #[cfg(not(target_arch = "wasm32"))]
+-        if crate::channel::stable_services_allowed() {
+-            updates_ui::start(self, false);
+-        }
++        // Universal OS brings new versions with its own updates.
+     }
+ 
+     /// Help ▸ Check for Updates…: look now, and say so when GridCraft is up to date or the check fails.
+@@ -46,7 +43,9 @@ impl SheetApp {
+             return;
+         }
+         #[cfg(not(target_arch = "wasm32"))]
+-        updates_ui::start(self, true);
++        {
++            self.message = Some((crate::channel::name().into(), "New versions of this app come with the updates of Universal OS.".into()));
++        }
+         #[cfg(target_arch = "wasm32")]
+         {
+             self.message = Some(("GridCraft".into(), "The web version is always the latest release.".into()));
+diff --git a/crates/ui-egui/src/channel.rs b/crates/ui-egui/src/channel.rs
+index 4a19d72..adbbe86 100644
+--- a/crates/ui-egui/src/channel.rs
++++ b/crates/ui-egui/src/channel.rs
+@@ -10,7 +10,7 @@ use std::sync::OnceLock;
+ use std::sync::atomic::{AtomicU8, Ordering};
+ 
+ /// The stable window/Wayland app id, matching the `.desktop` file and the hicolor icon name.
+-pub const APP_ID: &str = "ai.storyteller.gridcraft";
++pub const APP_ID: &str = "universal-os-tables";
+ /// The nightly window id and Windows AUMID.
+ pub const NIGHTLY_APP_ID: &str = "ai.storyteller.gridcraft.nightly-v1";
+ /// The nightly Flatpak package (and macOS bundle) identity, `packaging/linux/flatpak-bundle.sh`.
+@@ -55,7 +55,7 @@ pub fn app_id() -> &'static str {
+ 
+ pub const fn name_for(channel: Channel) -> &'static str {
+     match channel {
+-        Channel::Stable => "GridCraft",
++        Channel::Stable => "Tables",
+         Channel::NightlyV1 => "GridCraft Nightly",
+     }
+ }
+diff --git a/crates/ui-egui/src/dialogs/about.rs b/crates/ui-egui/src/dialogs/about.rs
+index c48c624..c0f9805 100644
+--- a/crates/ui-egui/src/dialogs/about.rs
++++ b/crates/ui-egui/src/dialogs/about.rs
+@@ -21,9 +21,10 @@ pub(super) fn about(ui: &mut egui::Ui, d: &mut Dialog) {
+                 ui.label(egui::RichText::new(format!("Built from {commit}")).small());
+             }
+             ui.add_space(4.0);
+-            ui.label("A clean-room, open-source, Rust-native spreadsheet. Part of ArtCraft.");
++            ui.label("A clean-room, open-source, Rust-native spreadsheet. Based on GridCraft by the ArtCraft team.");
+             ui.hyperlink_to("getartcraft.com/apps/gridcraft", "https://getartcraft.com/apps/gridcraft");
+-            ui.hyperlink_to("Join the ArtCraft Discord", "https://discord.gg/artcraft");
++            ui.label("Changed for Universal OS, which the ArtCraft team does not make or support.");
++            ui.hyperlink_to("Report a problem", "https://github.com/mostafa-abd/universal-os/issues");
+         }
+     }
+ }
+diff --git a/crates/ui-egui/src/grid/keyboard.rs b/crates/ui-egui/src/grid/keyboard.rs
+index 393ae68..3f73496 100644
+--- a/crates/ui-egui/src/grid/keyboard.rs
++++ b/crates/ui-egui/src/grid/keyboard.rs
+@@ -51,7 +51,8 @@ pub(super) fn keyboard(app: &mut SheetApp, ctx: &egui::Context, resp: &egui::Res
+     // Alt shortcuts type their character too on Windows and Linux (Alt+= sends Text("=")): once
+     // a shortcut ran, that text must not start an edit over what it just did.
+     let mut shortcut_ran = false;
+-    for ev in events {
++    let mut events = events.into_iter();
++    while let Some(ev) = events.next() {
+         // IME events are handled outside the match to keep this loop's complexity down. Any
+         // non-commit IME event (preedit, delete-surrounding) falls through to `_ => {}` below.
+         if handle_ime_commit(app, &ev, shortcut_pressed, shortcut_ran) {
+@@ -77,7 +78,16 @@ pub(super) fn keyboard(app: &mut SheetApp, ctx: &egui::Context, resp: &egui::Res
+             // toggled *and* opened an editor holding a space, which Enter then committed over the
+             // checkbox (#1951).
+             egui::Event::Text(text) if text == " " && is_checkbox(sh, app) => {}
+-            egui::Event::Text(text) if text.chars().all(|c| !c.is_control()) && !text.is_empty() => {
++            egui::Event::Text(mut text) if text.chars().all(|c| !c.is_control()) && !text.is_empty() => {
++                // A slow computer brings several letters in one frame. The editor hears the
++                // keyboard from the next frame on, so it starts with all of them.
++                for later in events {
++                    if let egui::Event::Text(more) = later
++                        && more.chars().all(|c| !c.is_control())
++                    {
++                        text.push_str(&more);
++                    }
++                }
+                 seed_editor(app, text);
+                 return;
+             }

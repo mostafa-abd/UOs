@@ -17,7 +17,11 @@ const google = 'https://www.gstatic.com/images/branding/product';
 const own = {
   'web-google-docs': `${google}/2x/docs_2020q4_96dp.png`,
   'web-google-sheets': `${google}/2x/sheets_2020q4_96dp.png`,
+  'web-google-slides': `${google}/2x/slides_2020q4_96dp.png`,
+  'web-google-forms': `${google}/2x/forms_2020q4_96dp.png`,
   'web-google-drive': `${google}/2x/drive_2020q4_96dp.png`,
+  'web-microsoft-forms':
+    'https://res.cdn.office.net/files/fabric-cdn-prod_20230815.002/assets/brand-icons/product/svg/forms_48x1.svg',
   'web-google-calendar': `${google}/2x/calendar_2020q4_96dp.png`,
   'web-google-meet': `${google}/2x/meet_2020q4_96dp.png`,
   'web-google-translate': `${google}/2x/translate_96dp.png`,

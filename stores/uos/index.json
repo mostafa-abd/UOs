@@ -1146,6 +1146,22 @@
       "words": ["memo"]
     },
     {
+      "id": "uos-office",
+      "name": "Office",
+      "summary": "Documents, tables, slides and PDF",
+      "description": [
+        "Four programs that open and save the files of Word, Excel and PowerPoint, and read, sign and change PDF files. They need no account and no internet.",
+        "They are young. Before they save over a file with parts that they cannot keep, they tell you and offer to save a copy.",
+        "Office also shows your newest documents, and the web apps of Microsoft and Google for everything that is made together online."
+      ],
+      "developer": "Universal OS, from the programs of the ArtCraft team",
+      "license": "MIT OR Apache-2.0",
+      "website": "https://github.com/mostafa-abd/universal-os",
+      "category": "office",
+      "from": { "type": "builtin", "app": "office" },
+      "words": ["word", "excel", "powerpoint", "docx", "xlsx", "pptx", "pdf", "writer", "slides"]
+    },
+    {
       "id": "uos-photos",
       "name": "Photos",
       "summary": "Your pictures, sorted by day",

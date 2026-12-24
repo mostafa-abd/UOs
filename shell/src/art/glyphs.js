@@ -1,4 +1,5 @@
 import { appArt } from './app-art.js';
+import { officeGlyphs } from './office-glyphs.js';
 
 /**
  * White signs on a grid of 64 by 64, for apps and settings without art of their own. Original
@@ -6,6 +7,7 @@ import { appArt } from './app-art.js';
  */
 export const glyphs = {
   ...appArt,
+  ...officeGlyphs,
   play: '<path d="M25 19v26a2 2 0 0 0 3 1.700l21-13a2 2 0 0 0 0-3.400L28 17.300A2 2 0 0 0 25 19z" fill="#fff"/>',
   doc: '<path d="M21 12h16l9 9v28a3 3 0 0 1-3 3H21a3 3 0 0 1-3-3V15a3 3 0 0 1 3-3z" fill="#fff"/><path d="M25 29h14M25 36h14M25 43h9" stroke="#2787d9" stroke-width="3" stroke-linecap="round"/>',
   brush:

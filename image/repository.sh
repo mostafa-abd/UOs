@@ -2,8 +2,8 @@
 # Makes the signed place from which installed systems take new versions of Universal OS: a folder
 # for a web server, see ../docs/releasing.md. The key that signs is the one in the keyring of gpg,
 # with its password in the variable KEY_PASSWORD.
-#   ./repository.sh make <package.deb> <folder>    with a new version
-#   ./repository.sh renew <folder>                 with what is online now, and a new date
+#   ./repository.sh make <package.deb>... <folder>    with a new version
+#   ./repository.sh renew <folder>                    with what is online now, and a new date
 # Needs apt-utils, gpg, gpgv and, for "renew", curl.
 set -euo pipefail
 umask 022
@@ -22,12 +22,15 @@ check_signature() {
 }
 
 make_repository() {
-  local package="$1" site="$2"
+  local package packages=("${@:1:$#-1}") site="${!#}"
   local lists="$site/dists/$suite/main/binary-amd64"
-  [ "$(dpkg-deb --field "$package" Package)" = universal-os ] || { echo "$package is not ours." >&2; exit 1; }
+  for package in "${packages[@]}"; do
+    # The computers take nothing with another name from here.
+    [[ "$(dpkg-deb --field "$package" Package)" =~ ^universal-os(-[a-z]+)?$ ]] || { echo "$package is not ours." >&2; exit 1; }
+  done
   rm -rf "$site/pool" "$site/dists"
   mkdir -p "$site/pool" "$lists/by-hash/SHA256"
-  cp "$package" "$site/pool/"
+  cp "${packages[@]}" "$site/pool/"
 
   (cd "$site" && apt-ftparchive -o APT::FTPArchive::MD5=false -o APT::FTPArchive::SHA1=false packages pool) > "$lists/Packages"
   # A web server may still send an older file of the same name. Under its hash there is only one.
@@ -42,7 +45,7 @@ make_repository() {
 
   check_signature "$site/dists/$suite/InRelease" > "$temp/Release" ||
     { echo "The systems would refuse this: the key that signed is not in $keys." >&2; exit 1; }
-  echo "Ready: $site with $(dpkg-deb --field "$package" Version)"
+  echo "Ready: $site with $(cd "$site/pool" && echo *.deb)"
   grep '^Valid-Until: ' "$temp/Release"
 }
 
@@ -53,18 +56,19 @@ fetch() {
 }
 
 renew() {
-  local base url hash file
+  local base url hash file files=()
   base="${BASE:-$(sed -n 's/^URIs: //p' "$here/package/update.sources")}"
   curl --fail --silent --show-error --location --output "$temp/InRelease" "$base/dists/$suite/InRelease"
   # Only what we have signed before is signed again.
   check_signature "$temp/InRelease" > "$temp/Release"
   hash="$(awk '$1 == "SHA256:" { on = 1; next } /^[^ ]/ { on = 0 } on && $3 == "main/binary-amd64/Packages" { print $1 }' "$temp/Release")"
   fetch "$base/dists/$suite/main/binary-amd64/by-hash/SHA256/$hash" "$hash" "$temp/Packages"
-  url="$(sed -n 's/^Filename: //p' "$temp/Packages")"
-  hash="$(sed -n 's/^SHA256: //p' "$temp/Packages")"
-  file="$temp/$(basename "$url")"
-  fetch "$base/${url//+/%2B}" "$hash" "$file"
-  make_repository "$file" "$1"
+  while read -r url hash; do
+    file="$temp/$(basename "$url")"
+    fetch "$base/${url//+/%2B}" "$hash" "$file"
+    files+=("$file")
+  done < <(awk '$1 == "Filename:" { file = $2 } $1 == "SHA256:" { print file, $2 }' "$temp/Packages")
+  make_repository "${files[@]}" "$1"
 }
 
 main() {
@@ -72,8 +76,8 @@ main() {
   trap 'rm -rf "$temp"' EXIT
   [ -f "$keys" ] || { echo "The public keys are missing: $keys" >&2; exit 1; }
   case "${1:-} $#" in
-    'make 3') make_repository "$2" "$3" ;;
     'renew 2') renew "$2" ;;
+    'make '[3-9]) make_repository "${@:2}" ;;
     *) sed -n '2,7s/^# //p' "${BASH_SOURCE[0]}"; exit 2 ;;
   esac
 }

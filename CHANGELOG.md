@@ -56,6 +56,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Programs from winget and the Microsoft Store install without questions, after their checksum is compared. Google Play is set up in three guided steps. Not tried with a real Google account yet.
 - The Store looks at the free space before it loads an app, and explains errors in plain words. Apps are opened in a test every week, and the Store shows the result.
 - **Keys and mouse.** Every shortcut can be changed or turned off, and keys of your own open an app, a file, a folder or a website. All keyboard layouts of Linux, with the current one in the menu bar. Single keys and the extra buttons of a mouse can do something else. New keys go back after 15 seconds unless you keep them.
+- **Office**: documents, tables, slides and PDF, four programs of our own that open and save the files of Word, Excel and PowerPoint, with Arabic. They ask before saving would lose a part of a file. LibreOffice, ONLYOFFICE and the web apps of Microsoft and Google are one click away.
 - **Pictures and recordings of the screen**, of a window or of an area, with a timer, tools to draw on them, and sound.
 - **Messages** of all apps appear at the top centre, with their buttons. Place, size, background, time and sound can be changed, also for one app.
 - **Desktop.** Icons stay where you put them, in the size you like. Aliases and app launchers can be anywhere, and any app, file or folder can stay in the dock.

@@ -37,6 +37,29 @@ wait:10
 shot:player
 key:meta_l-spc
 wait:2
+type:office
+wait:2
+key:ret
+wait:6
+shot:office
+key:meta_l-spc
+wait:2
+type:word processor
+wait:2
+key:ret
+wait:12
+type:Hello from Universal OS
+wait:4
+shot:writer
+key:meta_l-spc
+wait:2
+type:tables
+wait:2
+key:ret
+wait:12
+shot:tables
+key:meta_l-spc
+wait:2
 type:phone
 wait:2
 key:ret

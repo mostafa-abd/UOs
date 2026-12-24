@@ -1,0 +1,110 @@
+# Builds uos Office from the commits in office/sources.txt. See office/README.md.
+name: Office
+
+on:
+  push:
+    branches: [main, 'work/**']
+    paths: [office/**, .github/workflows/office.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        program: [wordcraft, gridcraft, deckcraft, pdfcraft]
+    name: ${{ matrix.program }}
+    runs-on: ubuntu-latest
+    container: debian:13
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: 0
+    steps:
+      - name: Tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config clang \
+            libasound2-dev libwayland-dev libxkbcommon-dev libssl-dev python3 zstd xz-utils file xxd librsvg2-bin
+      - uses: actions/checkout@v7
+      - name: Rust
+        run: |
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.101.0
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Test what finds lost content
+        run: |
+          rustc --edition 2024 --test -o /tmp/kept office/kept/kept.rs
+          /tmp/kept
+      - run: office/fetch.sh ${{ matrix.program }} /build
+      # What the program is made of changes seldom. Our patches only touch the program itself.
+      - uses: actions/cache/restore@v5
+        id: cache
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            /build/target
+          key: office-${{ matrix.program }}-${{ hashFiles('office/sources.txt', 'office/profile.toml') }}
+      - name: Build
+        run: |
+          time office/build.sh ${{ matrix.program }} /build /out
+          for f in /out/*craft*; do xz -T0 -6 -k -c "$f" | wc -c; done; ls -la /out; ldd /out/${{ matrix.program }}
+          du -sh /build/target ~/.cargo
+      - name: Only what is not ours stays in the cache
+        if: ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' }}
+        run: |
+          cd /build
+          cargo clean --config "$GITHUB_WORKSPACE/office/profile.toml" --release --locked $(cargo metadata --no-deps --format-version 1 | python3 -c 'import json, sys; print(*("-p " + p["name"] for p in json.load(sys.stdin)["packages"]))')
+          rm -rf target/release/{examples,incremental} && du -sh target
+      - uses: actions/cache/save@v5
+        if: ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' }}
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            /build/target
+          key: office-${{ matrix.program }}-${{ hashFiles('office/sources.txt', 'office/profile.toml') }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: office-${{ matrix.program }}
+          path: /out
+          retention-days: 5
+
+  # One package for all four. Nothing here is signed or published: see docs/releasing.md.
+  package:
+    needs: build
+    runs-on: ubuntu-latest
+    container: debian:13
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends ca-certificates git dpkg-dev binutils file desktop-file-utils libasound2t64
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: office-*
+          path: programs
+      - name: Pack
+        run: |
+          for name in programs/office-*; do mv "$name" "programs/${name##*/office-}"; done
+          office/package.sh programs out
+          ls -la out && dpkg-deb --info out/*.deb && dpkg-deb --contents out/*.deb
+          desktop-file-validate office/package/applications/*.desktop
+      - name: Install it and ask each program for its version
+        run: |
+          apt-get install -y --no-install-recommends ./out/*.deb
+          du -shc /usr/bin/universal-os-* | tail -1
+          for name in writer tables slides pdf; do "universal-os-$name" --version; done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: out
+          retention-days: 14

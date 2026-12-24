@@ -56,6 +56,7 @@ mod lock;
 mod mail;
 mod monitor;
 mod notices;
+mod office;
 mod overlay;
 mod owner;
 mod phone;
@@ -282,6 +283,10 @@ impl System {
             "defaults.every" => defaults::every(),
             "defaults.search" => defaults::search(text(0)),
             "defaults.set" => defaults::set(text(0), text(1)),
+
+            "office.status" => office::status(),
+            "office.open" => office::launch(text(0), args.get(1).and_then(Value::as_str)),
+            "office.recent" => office::recent(),
 
             "text.open" => text::open(text(0)),
             "text.save" => text::save(text(0), text(1), text(2)),

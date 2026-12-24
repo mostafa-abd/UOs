@@ -6,6 +6,7 @@ use crate::engine;
 use crate::files::home;
 use crate::frames;
 use crate::icons;
+use crate::office;
 use crate::run::{run, start, Answer};
 use crate::traces;
 use serde_json::{json, Value};
@@ -349,6 +350,7 @@ pub fn launch(id: &str) -> Answer<Value> {
         "terminal" if defaults::open_terminal().unwrap_or(false) => {}
         "terminal" => start("foot", &[])?,
         "player" => return crate::player::show(),
+        _ if office::program(id).is_some() => return office::launch(id, None),
         _ => start("flatpak", &["run", "--user", good_id(id)?])?,
     }
     Ok(Value::Null)
@@ -360,13 +362,13 @@ pub fn is_of(id: &str, program: &Path, line: &str) -> bool {
         "browser" => engine::is_it(program, line),
         "terminal" => program == Path::new("/usr/bin/foot"),
         "player" => program == Path::new("/usr/bin/mpv"),
-        _ => false,
+        _ => office::app_of(program) == Some(id),
     }
 }
 
 /// Ends an app at once, for one that hangs. What was not saved is lost.
 pub fn end(id: &str) -> Answer<Value> {
-    if !["browser", "terminal", "player"].contains(&id) {
+    if !["browser", "terminal", "player"].contains(&id) && office::program(id).is_none() {
         return flatpak(&["kill", good_id(id)?], 20).map(|_| Value::Null);
     }
     let mut ended = false;

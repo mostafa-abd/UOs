@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=PDF
+GenericName=PDF Editor
+Comment=Read, fill in, sign and change PDF files
+Exec=universal-os-pdf %F
+Icon=universal-os-pdf
+Terminal=false
+StartupNotify=true
+StartupWMClass=universal-os-pdf
+Categories=Office;Viewer;
+Keywords=acrobat;pdf;read;sign;form;
+MimeType=application/pdf;

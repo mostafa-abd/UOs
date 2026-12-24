@@ -48,7 +48,7 @@ export const catalog = [
     memory: 2,
   },
   {
-    id: 'office',
+    id: 'libreoffice',
     name: 'LibreOffice',
     about: 'Documents, sheets and slides',
     source: 'linux',

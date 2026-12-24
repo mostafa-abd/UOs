@@ -1,0 +1,8 @@
+# How the programs are built, for cargo. The makers build for speed at any size. Here all four are
+# a part of the system, so their own code, by far the most of it, is built to be small. The libraries
+# below it, which draw letters and pictures and unpack files, stay fast.
+[profile.release]
+opt-level = "s"
+
+[profile.release.package."*"]
+opt-level = 2

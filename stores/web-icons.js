@@ -217,6 +217,18 @@ export const webPictures = {
     'https://res.public.onecdn.static.microsoft/assets/mail/pwa/v4/pngs/apple-touch-icon.png',
     'full',
   ],
+  'web-microsoft-forms': [
+    'https://res.cdn.office.net/files/fabric-cdn-prod_20230815.002/assets/brand-icons/product/svg/forms_48x1.svg',
+    'loose',
+  ],
+  'web-google-slides': [
+    'https://www.gstatic.com/images/branding/product/2x/slides_2020q4_96dp.png',
+    'loose',
+  ],
+  'web-google-forms': [
+    'https://www.gstatic.com/images/branding/product/2x/forms_2020q4_96dp.png',
+    'loose',
+  ],
   'web-onedrive': [
     'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/21/df/a2/21dfa21d-b76d-2f90-f606-47f44f4da1a7/AppIcon-0-0-1x_U007epad-0-1-85-220.png/512x512bb.jpg',
     'full',

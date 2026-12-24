@@ -1,0 +1,7 @@
+# What uos Office is built from: name, address, commit, and what we call it. fetch.sh gets exactly these.
+# The four programs are by the people of https://github.com/storytold, MIT or Apache-2.0.
+# Their translations come from craft-i18n, at the commit that each program names in craft-i18n.rev.
+wordcraft https://github.com/storytold/wordcraft c89ffc3523a89cf410b9061cb0804eb886665556 writer
+gridcraft https://github.com/storytold/gridcraft 75bd528a468fd42a1ad2855fd82a1d691c35bcec tables
+deckcraft https://github.com/storytold/deckcraft d188f9f875820488b7f6bf67b1f32e23b11fd184 slides
+pdfcraft https://github.com/storytold/pdfcraft bc286df3bfd438c985f0bfb18140ba2458b2eb59 pdf

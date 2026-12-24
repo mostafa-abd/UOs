@@ -1,0 +1,178 @@
+diff --git a/crates/engine/Cargo.toml b/crates/engine/Cargo.toml
+index 615509e..4304173 100644
+--- a/crates/engine/Cargo.toml
++++ b/crates/engine/Cargo.toml
+@@ -32,6 +32,7 @@ gridcraft-math = { workspace = true }
+ image = { workspace = true }
+ unicode-segmentation = "=1.13.3"
+ url = "2.5"
++zip = { workspace = true }
+ 
+ [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ cap-std = "4.0.3"
+@@ -40,7 +41,6 @@ getrandom = "0.4"
+ [dev-dependencies]
+ gridcraft-xlsx = { workspace = true, features = ["test-support"] }
+ gridcraft-model = { workspace = true, features = ["test-support"] }
+-zip = { workspace = true }
+ 
+ [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+ tempfile = "3.27"
+diff --git a/crates/engine/src/cmd/file/losses.rs b/crates/engine/src/cmd/file/losses.rs
+index e854086..e539aad 100644
+--- a/crates/engine/src/cmd/file/losses.rs
++++ b/crates/engine/src/cmd/file/losses.rs
+@@ -20,12 +20,15 @@ pub struct SaveLosses {
+     /// Omitted chart sheets whose opaque graphs contain unsupported external relationships.
+     unsupported_external_charts: Vec<(u64, String)>,
+     native_alternative: bool,
++    /// What the workbook's own file has and this program does not know, in words.
++    dropped: Vec<&'static str>,
+ }
+ 
+ impl PartialEq for SaveLosses {
+     fn eq(&self, other: &SaveLosses) -> bool {
+         let worksheets = |entries: &[(u64, String)]| entries.iter().map(|(uid, _)| *uid).collect::<std::collections::BTreeSet<_>>();
+-        worksheets(&self.excluded) == worksheets(&other.excluded)
++        self.dropped == other.dropped
++            && worksheets(&self.excluded) == worksheets(&other.excluded)
+             && self.omitted_charts.iter().collect::<std::collections::BTreeSet<_>>()
+                 == other.omitted_charts.iter().collect::<std::collections::BTreeSet<_>>()
+             && self.unsupported_external_charts.iter().collect::<std::collections::BTreeSet<_>>()
+@@ -35,7 +38,7 @@ impl PartialEq for SaveLosses {
+ 
+ impl SaveLosses {
+     pub fn is_empty(&self) -> bool {
+-        self.excluded.is_empty() && self.omitted_charts.is_empty() && self.unsupported_external_charts.is_empty()
++        self.dropped.is_empty() && self.excluded.is_empty() && self.omitted_charts.is_empty() && self.unsupported_external_charts.is_empty()
+     }
+ 
+     /// Whether a native copy avoids this XLSX loss without omitting chart sheets.
+@@ -43,9 +46,17 @@ impl SaveLosses {
+         self.native_alternative
+     }
+ 
++    /// Whether a copy beside the file keeps what this save would drop.
++    pub fn offers_copy(&self) -> bool {
++        !self.dropped.is_empty()
++    }
++
+     /// What to tell the user, one message for each kind of loss.
+     pub fn messages(&self) -> Vec<String> {
+         let mut messages = Vec::new();
++        if !self.dropped.is_empty() {
++            messages.push(crate::kept::message(&self.dropped, "Tables"));
++        }
+         if !self.excluded.is_empty() {
+             let list = sheet_list(&self.excluded);
+             let alternative = if self.native_alternative {
+@@ -96,7 +107,11 @@ pub fn save_losses(s: &Session, id: &str, p: &Json) -> SaveLosses {
+     {
+         return format_losses(&rebased, kind);
+     }
+-    format_losses(&d.wb, kind)
++    let mut losses = format_losses(&d.wb, kind);
++    if own == Some(path) {
++        losses.dropped = crate::drops::on_save(path);
++    }
++    losses
+ }
+ 
+ /// What encoding the active workbook as .xlsx (a download) would lose.
+diff --git a/crates/engine/src/drops.rs b/crates/engine/src/drops.rs
+new file mode 100644
+index 0000000..5e1c1b1
+--- /dev/null
++++ b/crates/engine/src/drops.rs
+@@ -0,0 +1,26 @@
++//! What saving over an Excel file would drop ([`crate::kept`]).
++
++use std::io::Read;
++use std::path::Path;
++
++use crate::kept::{self, Parts};
++
++/// In words, for the question before the save. Empty when everything stays.
++pub fn on_save(path: &str) -> Vec<&'static str> {
++    kept::on_disk(Path::new(path), parts, |bytes| {
++        let (book, _) = crate::io::open_bytes(path, bytes).ok()?;
++        crate::io::save_bytes(&book, path).ok()
++    })
++}
++
++fn parts(bytes: &[u8]) -> Option<Parts> {
++    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).ok()?;
++    let mut parts = Parts::new();
++    for i in 0..zip.len() {
++        let mut file = zip.by_index(i).ok()?;
++        let mut content = Vec::new();
++        file.by_ref().take(1 << 28).read_to_end(&mut content).ok()?;
++        parts.insert(String::from_utf8_lossy(file.name_raw()).into_owned(), content);
++    }
++    Some(parts)
++}
+diff --git a/crates/engine/src/lib.rs b/crates/engine/src/lib.rs
+index 6a79ec8..3b9278a 100644
+--- a/crates/engine/src/lib.rs
++++ b/crates/engine/src/lib.rs
+@@ -13,9 +13,11 @@ mod chart_svg;
+ mod clip_html;
+ pub mod cmd;
+ pub mod display;
++pub mod drops;
+ pub mod file_access;
+ pub mod fill;
+ pub mod io;
++pub mod kept;
+ pub mod links;
+ pub mod macros;
+ pub mod outline;
+diff --git a/crates/ui-egui/src/app/quit.rs b/crates/ui-egui/src/app/quit.rs
+index bd5f117..3253afc 100644
+--- a/crates/ui-egui/src/app/quit.rs
++++ b/crates/ui-egui/src/app/quit.rs
+@@ -171,6 +171,15 @@ impl SheetApp {
+                 self.accepted_losses.insert(pending.doc, pending.losses);
+                 self.save_then(pending.request, pending.after, ctx);
+             }
++            SaveLossAnswer::Copy => {
++                let own = pending.destination.unwrap_or_default();
++                let own = std::path::Path::new(&own);
++                let (stem, end) = (own.file_stem().unwrap_or_default().to_string_lossy(), own.extension().unwrap_or_default().to_string_lossy());
++                let Some(pick) = &self.services.pick_save else { return false };
++                let Some(path) = pick(&format!("{stem} copy.{end}")) else { return false };
++                let path = if std::path::Path::new(&path).extension().is_none() { format!("{path}.{end}") } else { path };
++                self.save_then(SaveRequest::Command { id: "file.save".into(), params: json!({"path": path}) }, pending.after, ctx);
++            }
+             SaveLossAnswer::Json => {
+                 let title = self.session.active().map(|d| d.display_title()).unwrap_or_else(|| "Book1".into());
+                 let name = std::path::Path::new(&title).with_extension("json").to_string_lossy().into_owned();
+diff --git a/crates/ui-egui/src/dialogs/show.rs b/crates/ui-egui/src/dialogs/show.rs
+index 422aa40..4d5759e 100644
+--- a/crates/ui-egui/src/dialogs/show.rs
++++ b/crates/ui-egui/src/dialogs/show.rs
+@@ -422,7 +422,11 @@ pub fn show(app: &mut SheetApp, ctx: &egui::Context) {
+                             ("Cancel", crate::SaveLossAnswer::Cancel),
+                             ("Save Anyway", crate::SaveLossAnswer::Anyway),
+                             ("Save as GridCraft Workbook…", crate::SaveLossAnswer::Json),
++                            ("Save a Copy…", crate::SaveLossAnswer::Copy),
+                         ] {
++                            if answer == crate::SaveLossAnswer::Copy && pending.as_ref().is_none_or(|p| !p.losses.offers_copy()) {
++                                continue;
++                            }
+                             if answer == crate::SaveLossAnswer::Json && pending.as_ref().is_some_and(|p| !p.losses.offers_native_alternative()) {
+                                 continue;
+                             }
+diff --git a/crates/ui-egui/src/state.rs b/crates/ui-egui/src/state.rs
+index ac5ffe5..8ce83f9 100644
+--- a/crates/ui-egui/src/state.rs
++++ b/crates/ui-egui/src/state.rs
+@@ -59,6 +59,8 @@ pub enum SaveLossAnswer {
+     Anyway,
+     /// Save as a GridCraft workbook (.json), which keeps it.
+     Json,
++    /// Save beside the file, which stays as it is.
++    Copy,
+     Cancel,
+ }
+ 

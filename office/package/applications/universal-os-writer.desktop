@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Word Processor
+GenericName=Word Processor
+Comment=Write letters, reports and other documents
+Exec=universal-os-writer %F
+Icon=universal-os-writer
+Terminal=false
+StartupNotify=true
+StartupWMClass=universal-os-writer
+Categories=Office;WordProcessor;
+Keywords=word;docx;document;letter;text;write;
+MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.openxmlformats-officedocument.wordprocessingml.template;application/vnd.ms-word.document.macroEnabled.12;application/vnd.ms-word.template.macroEnabled.12;application/vnd.oasis.opendocument.text;application/msword;application/rtf;text/rtf;

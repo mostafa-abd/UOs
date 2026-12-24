@@ -20,6 +20,7 @@ import { messages } from './messages.js';
 import { music } from './music.js';
 import { notes } from './notes.js';
 import { phone } from './phone.js';
+import { officeHome, officeProgram } from './office.js';
 import { photos } from './photos.js';
 import { player } from './player.js';
 import { initQuickLook } from './quick-look.js';
@@ -50,15 +51,20 @@ const apps = {
   music,
   notes,
   phone,
+  office: officeHome,
+  pdf: officeProgram('pdf'),
   photos,
   player,
   reminders,
   screenshot,
   settings,
   setup,
+  slides: officeProgram('slides'),
   store,
+  tables: officeProgram('tables'),
   terminal,
   weather,
+  writer: officeProgram('writer'),
 };
 
 export function renderApp(id) {

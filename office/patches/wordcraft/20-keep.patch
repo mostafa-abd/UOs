@@ -1,0 +1,199 @@
+diff --git a/crates/engine/Cargo.toml b/crates/engine/Cargo.toml
+index c3f5294..7c3f1e9 100644
+--- a/crates/engine/Cargo.toml
++++ b/crates/engine/Cargo.toml
+@@ -18,6 +18,7 @@ test-support = []
+ craft-mime.workspace = true
+ craft-keymap.workspace = true
+ craft-codepage.workspace = true
++craft-zip = { workspace = true }
+ wordcraft-geom = { workspace = true, features = ["image"] }
+ wordcraft-doc = { workspace = true }
+ wordcraft-fonts = { workspace = true }
+@@ -76,5 +77,4 @@ winapi-util = "0.1.11"
+ wordcraft-doc = { workspace = true, features = ["test-support"] }
+ wordcraft-formats = { workspace = true, features = ["test-support"] }
+ encoding_rs = { workspace = true }
+-craft-zip = { workspace = true }
+ cfb = { workspace = true }
+diff --git a/crates/engine/src/drops.rs b/crates/engine/src/drops.rs
+new file mode 100644
+index 0000000..01262a6
+--- /dev/null
++++ b/crates/engine/src/drops.rs
+@@ -0,0 +1,24 @@
++//! What saving over a Word file would drop ([`crate::kept`]).
++
++use std::path::Path;
++
++use crate::kept::{self, Parts};
++
++/// In words, for the question before the save. Empty when everything stays.
++pub fn on_save(path: &Path) -> Vec<&'static str> {
++    let name = path.to_string_lossy();
++    kept::on_disk(path, parts, |bytes| {
++        let doc = crate::io::open_bytes(&name, bytes).ok()?;
++        crate::io::save_bytes(&name, &doc).ok()
++    })
++}
++
++fn parts(bytes: &[u8]) -> Option<Parts> {
++    let mut zip = craft_zip::Archive::open(bytes, craft_zip::Limits { max_entries: 20_000, max_total_bytes: 1 << 30 }).ok()?;
++    let mut parts = Parts::new();
++    for i in 0..zip.len() {
++        let Some(name) = zip.entry_name(i).ok()? else { continue };
++        parts.insert(name, zip.read_index(i, 1 << 28).ok()?.unwrap_or_default());
++    }
++    Some(parts)
++}
+diff --git a/crates/engine/src/lib.rs b/crates/engine/src/lib.rs
+index 288aa66..f4026f5 100644
+--- a/crates/engine/src/lib.rs
++++ b/crates/engine/src/lib.rs
+@@ -9,11 +9,13 @@
+ pub mod catalog;
+ pub mod cmd;
+ pub mod custom_dict;
++pub mod drops;
+ pub(crate) mod doc_state;
+ pub mod file_access;
+ pub(crate) mod ime;
+ pub mod io;
+ mod io_ext;
++pub mod kept;
+ pub mod keymap;
+ pub(crate) mod locale;
+ pub mod malloc_tuning;
+diff --git a/crates/ui-egui/src/app/commands.rs b/crates/ui-egui/src/app/commands.rs
+index f9c5ba3..b6bcd41 100644
+--- a/crates/ui-egui/src/app/commands.rs
++++ b/crates/ui-egui/src/app/commands.rs
+@@ -555,6 +555,9 @@ impl WordApp {
+                 file_dialogs::Asked::Busy => Ok(json!({"saved": false})),
+             };
+         }
++        if id == "file.save" && params.get("path").is_none() && params.get("anyway").is_none() && self.hold_save_that_drops() {
++            return Ok(json!({"saved": false, "pending": "saveDrops"}));
++        }
+         // Opening a file, or a new document from a template, reads a file that may be protected.
+         let retry = matches!(id, "file.open" | "file.newFromTemplate").then(|| params.clone());
+         let retry_path = retry.clone();
+diff --git a/crates/ui-egui/src/app/files.rs b/crates/ui-egui/src/app/files.rs
+index 3b5c1cb..90d8142 100644
+--- a/crates/ui-egui/src/app/files.rs
++++ b/crates/ui-egui/src/app/files.rs
+@@ -348,6 +348,20 @@ impl WordApp {
+         }
+     }
+ 
++    /// What a save over the document's own file would take out of it.
++    fn save_drops(&self) -> Vec<&'static str> {
++        self.session.path.as_deref().filter(|_| !self.browser_saves()).map(wordcraft_engine::drops::on_save).unwrap_or_default()
++    }
++
++    /// Asks before such a save. Returns whether it is held back.
++    pub(crate) fn hold_save_that_drops(&mut self) -> bool {
++        let drops = self.save_drops();
++        if !drops.is_empty() {
++            crate::dialogs::prompts::open_save_drops(self, wordcraft_engine::kept::message(&drops, "Word Processor"));
++        }
++        !drops.is_empty()
++    }
++
+     /// Save before New/Open/Close (and the mailings that replace the document): true once the
+     /// document is safely written. A save in a format that doesn't keep everything (a page
+     /// image, plain text) writes a copy and leaves the document unsaved, so it doesn't count:
+@@ -357,6 +371,9 @@ impl WordApp {
+     /// tells the user).
+     /// In the browser the save picker may write the file later ([`PromptSave::Later`], #1315).
+     fn save_for_prompt(&mut self) -> Result<PromptSave, String> {
++        if self.hold_save_that_drops() {
++            return Ok(PromptSave::NotSaved);
++        }
+         let v = self.execute("file.save", json!({}))?;
+         let saved = v.get("saved").and_then(Value::as_bool) == Some(true) || v.get("downloaded").is_some();
+         if !self.safely_saved(saved) {
+@@ -847,11 +864,17 @@ impl WordApp {
+     pub(crate) fn autosave_tick(&mut self, now: f64) {
+         if self.autosaves() && self.session.dirty && now - self.last_autosave > 2500.0 && self.canvas.glide.since_restart_ms(now) > 1500.0 {
+             self.last_autosave = now;
+-            if let Err(e) = self.session.run("file.save", &json!({"ifUnchanged": true})) {
++            let drops = self.save_drops();
++            let saved = if drops.is_empty() {
++                self.session.run("file.save", &json!({"ifUnchanged": true})).map_err(|e| e.to_string())
++            } else {
++                Err(wordcraft_engine::kept::message(&drops, "Word Processor"))
++            };
++            if let Err(e) = saved {
+                 log::warn!("AutoSave failed: {e}");
+                 self.autosave_path = None;
+                 self.autosave_choice = None;
+-                self.status(i18n::fmt(tl!("AutoSave failed: {error}. Save the document to turn AutoSave back on."), &[("error", &e.to_string())]));
++                self.status(i18n::fmt(tl!("AutoSave failed: {error}. Save the document to turn AutoSave back on."), &[("error", &e)]));
+             }
+         }
+     }
+diff --git a/crates/ui-egui/src/dialogs/prompts.rs b/crates/ui-egui/src/dialogs/prompts.rs
+index aa3875a..373044d 100644
+--- a/crates/ui-egui/src/dialogs/prompts.rs
++++ b/crates/ui-egui/src/dialogs/prompts.rs
+@@ -189,6 +189,34 @@ fn settle_radio_export(app: &mut WordApp, _ctx: &egui::Context, id: DialogId) ->
+     Settle::Done
+ }
+ 
++/// Before a save that would take something out of the file: a copy, the save after all, or neither.
++pub(crate) fn open_save_drops(app: &mut WordApp, message: String) -> DialogId {
++    let prompt = StandardPrompt::custom(message)
++        .title(tl!("Save"))
++        .button(PromptChoice::Proceed, tl!("Save a Copy…"))
++        .button(PromptChoice::Alternate, tl!("Save Anyway"))
++        .button(PromptChoice::Cancel, tl!("Cancel"));
++    open_with(app, None, Keyed::new("saveDrops", prompt), DialogHooks { prepare: None, settle: settle_save_drops })
++}
++
++fn settle_save_drops(app: &mut WordApp, _ctx: &egui::Context, id: DialogId) -> Settle {
++    let Some(result) = app.dialog_host.take_by_id::<Keyed<StandardPrompt>>(id) else {
++        return Settle::Keep;
++    };
++    if let DialogResult::Ok(answer) = result {
++        match answer.choice {
++            PromptChoice::Proceed => app.save_copy_dialog(),
++            PromptChoice::Alternate => {
++                if let Err(e) = app.run("file.save", json!({"anyway": true})) {
++                    app.status(e);
++                }
++            }
++            _ => {}
++        }
++    }
++    Settle::Done
++}
++
+ /// The open discard-recovery prompt, for `ui.recoveryDiscard {answer}` to answer through the host.
+ pub(crate) fn pending_discard_recovery(app: &WordApp) -> Option<DialogId> {
+     // PLAN: assumed `OpenDialog { id: DialogId, key: Option<String> }` (`open_dialogs()`).
+diff --git a/crates/ui-egui/src/file_dialogs.rs b/crates/ui-egui/src/file_dialogs.rs
+index dd9096d..82f7cde 100644
+--- a/crates/ui-egui/src/file_dialogs.rs
++++ b/crates/ui-egui/src/file_dialogs.rs
+@@ -686,7 +686,20 @@ impl WordApp {
+ 
+     /// Ask where to save, save there, then do `after`.
+     pub(crate) fn save_as(&mut self, after: AfterSave) -> Asked {
++        self.save_as_named(self.default_save_name(), after)
++    }
++
++    /// Save As with another name than the original's, which stays as it is.
++    pub(crate) fn save_copy_dialog(&mut self) {
+         let name = self.default_save_name();
++        let name = match name.rsplit_once('.') {
++            Some((stem, end)) => format!("{stem} copy.{end}"),
++            None => format!("{name} copy"),
++        };
++        let _ = self.save_as_named(name, AfterSave::Nothing);
++    }
++
++    fn save_as_named(&mut self, name: String, after: AfterSave) -> Asked {
+         let mut req = PickRequest::save("document").file_name(name.clone()).save_as(true);
+         req.filters = crate::save_types::save_filters(&name);
+         let req = self.in_document_folder(req);

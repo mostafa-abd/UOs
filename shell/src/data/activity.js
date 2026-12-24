@@ -4,6 +4,7 @@
  */
 import { appName } from './apps.js';
 import { ANDROID_WINDOW } from './live-apps.js';
+import { isOfficeApp } from './office.js';
 import { shellId } from './store-ids.js';
 
 /** Groups that are no app. Only the processes in "other" can be ended one by one. */
@@ -22,7 +23,7 @@ export function appOf(group) {
   if (kind === 'flatpak') return shellId(`linux-${name}`);
   if (kind === 'wine') return name === 'wine' ? 'wine' : `win-${name}`;
   if (kind === 'android') return ANDROID_WINDOW;
-  return ['browser', 'terminal', 'player'].includes(kind) ? kind : null;
+  return ['browser', 'terminal', 'player'].includes(kind) || isOfficeApp(kind) ? kind : null;
 }
 
 export function groupName(group) {

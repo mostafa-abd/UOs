@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Tables
+GenericName=Spreadsheet
+Comment=Calculate, sort and draw charts
+Exec=universal-os-tables %F
+Icon=universal-os-tables
+Terminal=false
+StartupNotify=true
+StartupWMClass=universal-os-tables
+Categories=Office;Spreadsheet;
+Keywords=excel;xlsx;spreadsheet;calculate;formula;csv;
+MimeType=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.openxmlformats-officedocument.spreadsheetml.template;application/vnd.ms-excel.sheet.macroEnabled.12;application/vnd.ms-excel.template.macroEnabled.12;application/vnd.ms-excel;application/vnd.oasis.opendocument.spreadsheet;text/csv;text/tab-separated-values;

@@ -5,7 +5,7 @@
  */
 const storeIds = {
   vlc: 'linux-org.videolan.VLC',
-  office: 'linux-org.libreoffice.LibreOffice',
+  libreoffice: 'linux-org.libreoffice.LibreOffice',
   gimp: 'linux-org.gimp.GIMP',
   code: 'linux-com.visualstudio.code',
   krita: 'linux-org.kde.krita',

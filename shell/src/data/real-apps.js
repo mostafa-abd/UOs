@@ -11,6 +11,7 @@ import {
   WINDOWS_WINDOW,
 } from './live-apps.js';
 import { sampleWeight } from './cleaner.js';
+import { isOfficeApp, officeApps } from './office.js';
 import {
   androidId,
   flathubId,
@@ -23,7 +24,7 @@ import { uosBundle } from './uos-store.js';
 import { keepWebIcons } from './web-app-icons.js';
 
 /** Built-in apps that are programs of their own and not a part of the page. */
-const programs = ['browser', 'terminal', 'player'];
+const programs = ['browser', 'terminal', 'player', ...Object.keys(officeApps)];
 
 /** Wine at Flathub. It is only there after the first Windows program was opened. */
 const WINE = 'org.winehq.Wine';
@@ -97,7 +98,7 @@ export const endsMore = (id) =>
 /** Ends an app that hangs, without asking it. */
 export async function endApp(id) {
   if (id === 'browser' || isWebApp(id)) return call('apps.end', 'browser');
-  if (id === 'terminal' || id === 'player') return call('apps.end', id);
+  if (id === 'terminal' || id === 'player' || isOfficeApp(id)) return call('apps.end', id);
   if (id === ANDROID_WINDOW || androidId(id)) return stopAndroid();
   if (isWindowsProgram(id)) return stopProgram(id);
   // An installer of a Windows program has no name of its own here. Its card has a button.

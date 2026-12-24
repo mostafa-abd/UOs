@@ -1,0 +1,19 @@
+uos Office: a word processor, tables, slides and a program for PDF files.
+
+These are changed versions of WordCraft, GridCraft, DeckCraft and PdfCraft.
+Copyright (c) 2026 ArtCraft Team and the contributors of each program. They can be used under the MIT
+License or the Apache License 2.0, as you like.
+
+The changes are a part of Universal OS, Copyright (c) 2026 Mostafa Abd, and under its licence:
+https://github.com/mostafa-abd/universal-os/blob/main/LICENSE
+What was changed: https://github.com/mostafa-abd/universal-os/tree/main/office
+
+In the folder of each program here:
+  LICENSE-MIT, LICENSE-APACHE   the two licences
+  NOTICE, ATTRIBUTION.md        what others made: pictures, words, texts and tables of letters
+  libraries.txt                 the licences of all libraries in the program
+  craft-i18n                    the translations and the lists of words
+
+The ArtCraft team does not make or support this version, and its names and marks are its own. None of
+these programs has anything to do with Microsoft or Adobe.
+

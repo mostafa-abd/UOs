@@ -1,0 +1,14 @@
+Package: universal-os-office
+Version: @VERSION@
+Architecture: amd64
+Section: editors
+Priority: optional
+Installed-Size: @SIZE@
+Maintainer: Mostafa Abd <mostafa-abd@users.noreply.github.com>
+Homepage: https://github.com/mostafa-abd/universal-os
+Depends: @DEPENDS@, fontconfig, fonts-crosextra-caladea, fonts-crosextra-carlito, fonts-liberation, fonts-noto-core, libegl1, libgl1, libwayland-client0, libwayland-cursor0, libwayland-egl1, libxkbcommon0, xdg-utils
+Recommends: fonts-noto-color-emoji, xdg-desktop-portal
+Description: word processor, tables, slides and PDF for Universal OS
+ Four programs for documents, made from WordCraft, GridCraft, DeckCraft and PdfCraft by the
+ ArtCraft team, and changed for Universal OS. They open and save the files of Microsoft Office.
+ The ArtCraft team does not make or support this version.

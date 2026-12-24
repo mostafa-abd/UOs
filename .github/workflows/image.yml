@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: image-${{ github.ref }}
@@ -24,6 +25,13 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci && npm run build
+      # Until the office programs are published, the newest ones that were built here are tried.
+      - if: hashFiles('office/package/released') == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run="$(gh run list --workflow office.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+          [ -z "$run" ] || gh run download "$run" --name package --dir office/out
       - name: Build the image in Debian 13
         run: |
           mkdir "$RUNNER_TEMP/work"

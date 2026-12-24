@@ -1,0 +1,218 @@
+diff --git a/crates/engine/Cargo.toml b/crates/engine/Cargo.toml
+index 7add791..cd8f2c1 100644
+--- a/crates/engine/Cargo.toml
++++ b/crates/engine/Cargo.toml
+@@ -31,11 +31,11 @@ log = { workspace = true }
+ image = { workspace = true }
+ chrono = { workspace = true }
+ unicode-properties = { workspace = true }
++zip = { workspace = true }
+ 
+ [dev-dependencies]
+ deckcraft-anim = { workspace = true }
+ memory-stats = "1.2.0"
+-zip = { workspace = true }
+ craft-metafile = { workspace = true, features = ["write"] }
+ 
+ # The browser clock for comment timestamps (wasm has no std::time::SystemTime).
+diff --git a/crates/engine/src/drops.rs b/crates/engine/src/drops.rs
+new file mode 100644
+index 0000000..406a020
+--- /dev/null
++++ b/crates/engine/src/drops.rs
+@@ -0,0 +1,27 @@
++//! What saving over a PowerPoint file would drop ([`crate::kept`]).
++
++use std::io::Read;
++use std::path::Path;
++
++use crate::cmd::file;
++use crate::kept::{self, Parts};
++
++/// In words, for the question before the save. Empty when everything stays.
++pub fn on_save(path: &str) -> Vec<&'static str> {
++    kept::on_disk(Path::new(path), parts, |bytes| {
++        let (deck, _) = file::open_checked(path, bytes).ok()?;
++        file::save_bytes(&deck, file::format_for_path(path)).ok()
++    })
++}
++
++fn parts(bytes: &[u8]) -> Option<Parts> {
++    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).ok()?;
++    let mut parts = Parts::new();
++    for i in 0..zip.len() {
++        let mut file = zip.by_index(i).ok()?;
++        let mut content = Vec::new();
++        file.by_ref().take(1 << 28).read_to_end(&mut content).ok()?;
++        parts.insert(String::from_utf8_lossy(file.name_raw()).into_owned(), content);
++    }
++    Some(parts)
++}
+diff --git a/crates/engine/src/lib.rs b/crates/engine/src/lib.rs
+index 5205e25..897ce87 100644
+--- a/crates/engine/src/lib.rs
++++ b/crates/engine/src/lib.rs
+@@ -11,6 +11,7 @@ pub mod cmd;
+ pub mod compare;
+ pub mod connect;
+ pub mod drawtable;
++pub mod drops;
+ pub mod file_access;
+ pub mod fonts;
+ pub mod gif_export;
+@@ -18,6 +19,7 @@ pub mod guard;
+ pub mod icons;
+ pub mod inkshape;
+ pub mod io;
++pub mod kept;
+ pub mod keys;
+ pub mod links;
+ pub mod media_refs;
+diff --git a/crates/ui-egui/src/app/commands.rs b/crates/ui-egui/src/app/commands.rs
+index e8d67a4..110b068 100644
+--- a/crates/ui-egui/src/app/commands.rs
++++ b/crates/ui-egui/src/app/commands.rs
+@@ -204,7 +204,7 @@ impl SlideApp {
+             }
+             "view.collapseRibbon" => self.ui.ribbon_collapsed = !self.ui.ribbon_collapsed,
+             "view.dark" => {
+-                let on = self.flag(p, self.ui.brightness == crate::Brightness::Dark);
++                let on = self.flag(p, self.ui.brightness.is_dark());
+                 self.ui.brightness = if on { crate::Brightness::Dark } else { crate::Brightness::Light };
+             }
+             "view.grayscale" => self.ui.grayscale = self.flag(p, self.ui.grayscale),
+diff --git a/crates/ui-egui/src/app/files.rs b/crates/ui-egui/src/app/files.rs
+index e6a5494..72a96ec 100644
+--- a/crates/ui-egui/src/app/files.rs
++++ b/crates/ui-egui/src/app/files.rs
+@@ -901,6 +901,20 @@ impl SlideApp {
+             self.set_status(format!("DeckCraft can't save {original} in its file type; choose a name to save a copy as .{ext}"));
+             own = None;
+         }
++        // What this program does not know is never taken out of the file without a word.
++        if !self.host.files().browser_saves()
++            && !self.dialogs.saves_anyway.remove(&uid)
++            && let Some(path) = own.as_deref()
++        {
++            let drops = deckcraft_engine::drops::on_save(path);
++            if !drops.is_empty() {
++                let reason = deckcraft_engine::kept::message(&drops, "Slides");
++                super::super::dialogs::save_failure::record(self, uid, reason.clone());
++                let outcome = SaveOutcome::Failed(reason);
++                self.save_settled(uid, outcome.clone());
++                return outcome;
++            }
++        }
+         let bytes = match save_bytes(&snapshot, format) {
+             Ok(bytes) => bytes,
+             Err(e) => {
+diff --git a/crates/ui-egui/src/dialogs.rs b/crates/ui-egui/src/dialogs.rs
+index fef3f0a..9577cb2 100644
+--- a/crates/ui-egui/src/dialogs.rs
++++ b/crates/ui-egui/src/dialogs.rs
+@@ -96,6 +96,8 @@ pub(crate) struct DialogState {
+     pub closing: Option<closing::Closing>,
+     /// A native save failure awaiting an explicit retry or dismissal.
+     pub save_failures: std::collections::BTreeMap<u64, String>,
++    /// Presentations whose next save may drop what this program does not know.
++    pub saves_anyway: std::collections::BTreeSet<u64>,
+     /// Settings restored when Preferences closes with Cancel.
+     pub preferences_opening: Option<preferences::PrefDraft>,
+     /// The agent settings restored when Preferences closes with Cancel.
+diff --git a/crates/ui-egui/src/dialogs/save_failure.rs b/crates/ui-egui/src/dialogs/save_failure.rs
+index 6e2023e..95599ce 100644
+--- a/crates/ui-egui/src/dialogs/save_failure.rs
++++ b/crates/ui-egui/src/dialogs/save_failure.rs
+@@ -8,6 +8,7 @@ use crate::app::files::SaveOutcome;
+ #[derive(Clone, Copy)]
+ enum Action {
+     SaveAs(u64),
++    Anyway(u64),
+     Close(u64),
+ }
+ 
+@@ -28,11 +29,15 @@ impl StackDialog for SaveFailureDialog {
+     }
+ 
+     fn show(&mut self, ui: &mut Ui, _: &DialogStack) -> Option<DialogResult<Action>> {
+-        let picked = Prompt::new(tl!("The file was not saved"), self.reason.clone())
+-            .answers([FooterButton::new(tl!("Save As…"), DialogRole::Accept), FooterButton::new(tl!("Close"), DialogRole::Cancel)])
+-            .show(ui)
+-            .picked?;
++        let drops = deckcraft_engine::kept::is_message(&self.reason);
++        let copy = if drops { tl!("Save a Copy…") } else { tl!("Save As…") };
++        let mut answers = vec![FooterButton::new(copy, DialogRole::Accept), FooterButton::new(tl!("Close"), DialogRole::Cancel)];
++        if drops {
++            answers.push(FooterButton::new(tl!("Save Anyway"), DialogRole::Alternative));
++        }
++        let picked = Prompt::new(tl!("The file was not saved"), self.reason.clone()).answers(answers).show(ui).picked?;
+         let action = match picked {
++            2 => Action::Anyway(self.uid),
+             0 => Action::SaveAs(self.uid),
+             1 => Action::Close(self.uid),
+             _ => return None,
+@@ -62,6 +67,12 @@ pub(crate) fn pump(app: &mut SlideApp, ctx: &Context, host: &mut DialogHost) {
+                     clear(app, uid);
+                     return;
+                 };
++                // A copy gets another name than the original, which stays as it is.
++                let copy = app.dialogs.save_failures.get(&uid).is_some_and(|reason| deckcraft_engine::kept::is_message(reason));
++                let name = match name.rsplit_once('.') {
++                    Some((stem, end)) if copy => format!("{stem} copy.{end}"),
++                    _ => name,
++                };
+                 let outcome = app.save_as_outcome_for(uid, format, &name, None);
+                 match outcome {
+                     SaveOutcome::Saved | SaveOutcome::Downloaded => {
+@@ -74,6 +85,11 @@ pub(crate) fn pump(app: &mut SlideApp, ctx: &Context, host: &mut DialogHost) {
+                     SaveOutcome::Pending => {}
+                 }
+             }
++            Some(Action::Anyway(uid)) => {
++                clear(app, uid);
++                app.dialogs.saves_anyway.insert(uid);
++                let _ = app.save_document(uid);
++            }
+             Some(Action::Close(uid)) => clear(app, uid),
+             None => {}
+         }
+diff --git a/crates/ui-egui/src/state.rs b/crates/ui-egui/src/state.rs
+index 42e4f81..d61ae3c 100644
+--- a/crates/ui-egui/src/state.rs
++++ b/crates/ui-egui/src/state.rs
+@@ -93,7 +93,7 @@ pub struct UiState {
+ impl Default for UiState {
+     fn default() -> Self {
+         UiState {
+-            brightness: Brightness::Light,
++            brightness: Brightness::System,
+             tab: "Home".into(),
+             ribbon_collapsed: false,
+             view: ViewMode::Normal,
+@@ -182,9 +182,25 @@ pub const RECENT_MAX: usize = 12;
+ #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+ #[serde(rename_all = "camelCase")]
+ pub enum Brightness {
+-    /// Light window surfaces.
++    /// The same as the system.
+     #[default]
++    System,
++    /// Light window surfaces.
+     Light,
+     /// Dark window surfaces.
+     Dark,
+ }
++
++/// Whether the system is dark now, kept by the frame's input for [`Brightness::is_dark`].
++pub(crate) static SYSTEM_DARK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++
++impl Brightness {
++    /// Whether the windows are dark now.
++    pub fn is_dark(self) -> bool {
++        match self {
++            Self::System => SYSTEM_DARK.load(std::sync::atomic::Ordering::Relaxed),
++            Self::Light => false,
++            Self::Dark => true,
++        }
++    }
++}

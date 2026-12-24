@@ -36,6 +36,7 @@ check_system() {
 check_tools() {
   has debootstrap || need 'debootstrap. Install it with: sudo apt install debootstrap'
   has cargo && has cc || need 'cargo and gcc. Install them with: sudo apt install cargo gcc libc6-dev'
+  has curl || need 'curl. Install it with: sudo apt install curl'
   has rsync || need 'rsync. Install it with: sudo apt install rsync'
   has gpgv || has sqv || has sopv || need 'gpgv. Install it with: sudo apt install gpgv'
   if ! compgen -G '/usr/share/keyrings/debian-archive-keyring.*' > /dev/null; then
@@ -97,6 +98,15 @@ use_package() {
   CARGO_TARGET_DIR="$work/cargo" "$here/package.sh" "$work/package"
   mkdir -p config/packages.chroot
   cp "$work"/package/universal-os_*.deb config/packages.chroot/
+  # The word processor, the tables, the slides and the PDF program: ../office/README.md
+  if compgen -G "$repo/office/out/universal-os-office_*.deb" > /dev/null; then
+    # One that is tried before it is published.
+    cp "$repo"/office/out/universal-os-office_*.deb config/packages.chroot/
+  elif [ -f "$repo/office/package/released" ]; then
+    "$repo/office/get.sh" config/packages.chroot
+  else
+    echo 'NOTE: office/package/released is missing, so this image has no office programs.' >&2
+  fi
   rm config/package-lists/universal-os.list.chroot
   rm config/hooks/normal/{2025-android,2030-apparmor}.hook.chroot
   # Only the files that the package does not have are left.

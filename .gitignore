@@ -1,5 +1,6 @@
 node_modules/
 dist/
+office/out/
 desktop/shell.html
 desktop/stores/
 *.log

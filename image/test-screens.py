@@ -3,7 +3,7 @@
 
 Usage: ./test-screens.py image.iso folder-for-pictures [steps...]
 Steps: shot:NAME  click:X,Y  right:X,Y  double:X,Y  drag:X,Y,X,Y  type:TEXT  key:ctrl-alt-t  wait:SECONDS
-Without steps it takes a picture of the start and of the desktop. Needs qemu-system-x86, ovmf and python3-pil.
+Without steps it takes a picture of the start and of the desktop. SIZE=1600x1000 is another screen. Needs qemu-system-x86, ovmf and python3-pil.
 """
 import json
 import os
@@ -14,7 +14,7 @@ import sys
 import tempfile
 import time
 
-WIDTH, HEIGHT = 1280, 800
+WIDTH, HEIGHT = (int(part) for part in os.environ.get('SIZE', '1280x800').split('x'))
 KEYS = {' ': 'spc', '.': 'dot', ',': 'comma', '-': 'minus', '/': 'slash', '\n': 'ret', "'": 'apostrophe', ';': 'semicolon', '=': 'equal'}
 SHIFTED = {':': 'semicolon', '_': 'minus', '?': 'slash', '"': 'apostrophe', '+': 'equal', '~': 'grave_accent', '|': 'backslash', '>': 'dot', '<': 'comma', '&': '7', '$': '4', '(': '9', ')': '0', '*': '8', '!': '1', '@': '2'}
 
@@ -25,7 +25,7 @@ class Computer:
         self.work = tempfile.mkdtemp()
         self.options = [
             'qemu-system-x86_64', '-machine', 'q35,smm=on', '-global', 'driver=cfi.pflash01,property=secure,value=on',
-            '-m', '2048', '-smp', '4', '-vga', 'std', '-display', 'none', '-nic', 'user,model=virtio-net-pci',
+            '-m', '2048', '-smp', '4', '-vga', 'none', '-device', f'VGA,edid=on,xres={WIDTH},yres={HEIGHT}', '-display', 'none', '-nic', 'user,model=virtio-net-pci',
             '-device', 'qemu-xhci', '-device', 'usb-tablet', '-device', 'intel-hda', '-device', 'hda-duplex',
             '-qmp', f'unix:{self.work}/qmp,server,nowait', '-serial', f'file:{folder}/serial.txt',
             '-drive', f'file={iso},media=cdrom,readonly=on,if=none,id=c', '-device', 'ide-cd,drive=c,bootindex=1',

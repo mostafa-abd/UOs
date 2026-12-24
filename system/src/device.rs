@@ -1,5 +1,6 @@
 //! The computer itself: power, battery, brightness, networks, Bluetooth and time.
 
+use crate::ddc;
 use crate::files::home;
 use crate::run::{run, Answer};
 use crate::sound;
@@ -82,7 +83,8 @@ fn backlight() -> Option<(String, u64, u64)> {
 }
 
 pub fn set_brightness(percent: u64) -> Answer<Value> {
-    let (name, _, most) = backlight().ok_or("The brightness of this display cannot be changed from here")?;
+    // A monitor on a cable has its own lamp.
+    let Some((name, _, most)) = backlight() else { return ddc::set(None, percent) };
     // Never fully dark, or nobody finds the slider again.
     let value = (most * percent.clamp(5, 100) / 100).max(1).to_string();
     let args = [
@@ -297,7 +299,7 @@ pub fn set_zone(zone: &str) -> Answer<Value> {
 
 /// Everything the menu bar and Control Center show.
 pub fn status() -> Value {
-    let brightness = backlight().map(|(_, now, most)| (now * 100 + most / 2) / most.max(1));
+    let brightness = backlight().map(|(_, now, most)| (now * 100 + most / 2) / most.max(1)).or_else(ddc::brightness);
     let (network, sound, bluetooth) = std::thread::scope(|scope| {
         let (network, sound, bluetooth) = (scope.spawn(network), scope.spawn(sound::state), scope.spawn(bluetooth));
         (network.join().unwrap_or_default(), sound.join().unwrap_or_default(), bluetooth.join().unwrap_or_default())

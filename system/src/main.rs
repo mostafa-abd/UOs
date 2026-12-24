@@ -18,6 +18,7 @@ mod browser;
 mod buttons;
 mod carry;
 mod cleaner;
+mod ddc;
 mod device;
 mod disks;
 mod displays;
@@ -27,6 +28,7 @@ mod driver_tables;
 mod drivers;
 mod exe;
 mod files;
+mod font_look;
 mod hardware;
 mod idle;
 mod lock;
@@ -42,6 +44,7 @@ mod shortcut;
 mod socket;
 mod sound;
 mod text;
+mod tone;
 mod traces;
 mod wayland;
 mod web;
@@ -121,7 +124,14 @@ impl System {
             }
 
             "display.brightness" => device::set_brightness(number(0)),
-            "display.warm" => self.displays()?.warm(number(0)),
+            "display.tone" => self.displays()?.set_tone(args.first().unwrap_or(&Value::Null)),
+            "display.profile" => self.displays()?.set_profile(text(0)),
+            "display.text" => font_look::set(text(0), text(1)),
+            "display.monitors" => {
+                ddc::look();
+                Ok(ddc::list())
+            }
+            "display.monitor" => ddc::set(Some(text(0)), number(1)),
             "displays.list" => Ok(self.displays()?.view()),
             "displays.try" => self.displays()?.try_out(args.first().unwrap_or(&Value::Null)),
             "displays.keep" => self.displays()?.keep(),
@@ -413,6 +423,14 @@ fn main() {
     if let Some(displays) = &system.displays {
         let system = Arc::clone(&system);
         displays.listen(move |view| system.browser.event("displays", &view));
+    }
+    {
+        // Monitors answer slowly, and nothing waits for them.
+        let system = Arc::clone(&system);
+        std::thread::spawn(move || {
+            ddc::look();
+            system.tell_status();
+        });
     }
     match Idle::connect(Room(Arc::clone(&system))) {
         Ok(idle) => drop(system.idle.set(idle)),

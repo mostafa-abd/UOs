@@ -35,6 +35,8 @@ pub struct Head {
     /// In parts of 256, as the protocol counts.
     pub scale: u32,
     pub turned: bool,
+    /// Whether the display waits for each picture. None if the compositor does not say.
+    pub vrr: Option<bool>,
 }
 
 impl Head {
@@ -101,6 +103,8 @@ pub struct Look {
     pub mode: Mode,
     /// In percent.
     pub scale: u32,
+    /// Variable refresh rate.
+    pub vrr: bool,
 }
 
 /// What the user chose for the displays that are connected.
@@ -116,15 +120,15 @@ impl Choice {
         let number = |look: &Value, key: &str| look[key].as_u64().and_then(|number| u32::try_from(number).ok());
         let looks = value["looks"].as_object()?.iter().map(|(name, look)| {
             let mode = Mode { width: number(look, "width")?, height: number(look, "height")?, refresh: number(look, "refresh")? };
-            Some((name.clone(), Look { mode, scale: number(look, "scale").filter(|scale| SCALES.contains(scale))? }))
+            Some((name.clone(), Look { mode, scale: number(look, "scale").filter(|scale| SCALES.contains(scale))?, vrr: look["vrr"] == true }))
         });
         let arrangement = ARRANGEMENTS.iter().find(|(name, _)| value["arrangement"] == *name)?.1;
         Some(Choice { arrangement, main: value["main"].as_str()?.to_owned(), looks: looks.collect::<Option<_>>()? })
     }
 
     pub fn write(&self) -> Value {
-        let looks: Map<String, Value> = self.looks.iter().map(|(name, Look { mode, scale })| {
-            (name.clone(), json!({ "width": mode.width, "height": mode.height, "refresh": mode.refresh, "scale": scale }))
+        let looks: Map<String, Value> = self.looks.iter().map(|(name, Look { mode, scale, vrr })| {
+            (name.clone(), json!({ "width": mode.width, "height": mode.height, "refresh": mode.refresh, "scale": scale, "vrr": vrr }))
         }).collect();
         let arrangement = ARRANGEMENTS.iter().find(|(_, arrangement)| *arrangement == self.arrangement).map(|(name, _)| *name);
         json!({ "arrangement": arrangement, "main": self.main, "looks": looks })
@@ -133,7 +137,7 @@ impl Choice {
     /// Before the user chose anything: all displays side by side, each as it asks to be.
     pub fn first(heads: &[Head]) -> Option<Self> {
         let main = heads.iter().find(|head| head.built_in()).or(heads.first())?.name.clone();
-        let look = |head: &Head| Look { mode: head.best_mode(), scale: head.first_scale() };
+        let look = |head: &Head| Look { mode: head.best_mode(), scale: head.first_scale(), vrr: false };
         let looks = heads.iter().map(|head| (head.name.clone(), look(head))).collect();
         Some(Choice { arrangement: Arrangement::Right, main, looks })
     }
@@ -151,6 +155,7 @@ pub struct Place {
     pub mode: Option<Mode>,
     pub x: u32,
     pub scale: u32,
+    pub vrr: bool,
 }
 
 pub fn plan(heads: &[Head], choice: &Choice) -> Result<Vec<Place>, String> {
@@ -164,13 +169,13 @@ pub fn plan(heads: &[Head], choice: &Choice) -> Result<Vec<Place>, String> {
 
     let mut others = Vec::new();
     for head in heads.iter().filter(|head| head.name != main.name) {
-        let Look { mode, scale } = look(head)?;
+        let Look { mode, scale, vrr } = look(head)?;
         let (mode, scale) = match choice.arrangement {
             Arrangement::Mirror => mirrored(head, mode, main_look.mode, main_room),
             _ => (mode, scale * 256 / 100),
         };
         let mode = Some(mode).filter(|_| choice.arrangement != Arrangement::One);
-        others.push((Place { name: head.name.clone(), mode, x: 0, scale }, head.room(mode.unwrap_or(head.mode), scale).0));
+        others.push((Place { name: head.name.clone(), mode, x: 0, scale, vrr }, head.room(mode.unwrap_or(head.mode), scale).0));
     }
 
     let mut x = 0;
@@ -190,7 +195,7 @@ pub fn plan(heads: &[Head], choice: &Choice) -> Result<Vec<Place>, String> {
         }
         Arrangement::Mirror | Arrangement::One => 0,
     };
-    let mut places = vec![Place { name: main.name.clone(), mode: Some(main_look.mode), x: main_x, scale: main_look.scale * 256 / 100 }];
+    let mut places = vec![Place { name: main.name.clone(), mode: Some(main_look.mode), x: main_x, scale: main_look.scale * 256 / 100, vrr: main_look.vrr }];
     places.extend(others.into_iter().map(|(place, _)| place));
     Ok(places)
 }
@@ -211,7 +216,11 @@ pub fn is_in_place(heads: &[Head], places: &[Place]) -> bool {
         let head = heads.iter().find(|head| head.name == place.name);
         head.is_some_and(|head| match place.mode {
             None => !head.on,
-            Some(mode) => head.on && (head.mode, head.x, head.y, head.scale) == (mode, place.x, 0, place.scale),
+            Some(mode) => {
+                head.on
+                    && (head.mode, head.x, head.y, head.scale) == (mode, place.x, 0, place.scale)
+                    && head.vrr.is_none_or(|now| now == place.vrr)
+            }
         })
     })
 }
@@ -227,7 +236,8 @@ pub fn view(heads: &[Head], choice: &Choice) -> Value {
                 None => sizes.push((*width, *height, vec![*refresh])),
             }
         }
-        json!({ "name": head.name, "title": head.title(), "sizes": sizes })
+        let best = head.best_mode();
+        json!({ "name": head.name, "title": head.title(), "sizes": sizes, "best": [best.width, best.height], "vrr": head.vrr })
     }).collect();
     json!({ "displays": displays, "choice": choice.write() })
 }
@@ -323,5 +333,7 @@ mod tests {
         let mut moved = heads.clone();
         moved[1].x = 1920;
         assert!(is_in_place(&moved, &places));
+        moved[0].vrr = Some(true);
+        assert!(!is_in_place(&moved, &places), "it was not asked to wait for pictures");
     }
 }

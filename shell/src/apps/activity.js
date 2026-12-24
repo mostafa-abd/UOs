@@ -26,7 +26,7 @@ import { openApps } from '../shell/real-windows.js';
 import {
   closeWindow,
   getActive,
-  isOut,
+  isSeen,
   onWindowsChange,
   renderWindow,
   windows,
@@ -50,17 +50,7 @@ let looking = false;
 
 /* ---------- Looking ---------- */
 
-function canBeSeen() {
-  const win = windows.get(APP);
-  return (
-    win &&
-    !isOut(win) &&
-    !win.element.hidden &&
-    !document.hidden &&
-    !document.body.classList.contains('locked') &&
-    $('#power').hidden
-  );
-}
+const canBeSeen = () => isSeen(APP);
 
 async function look() {
   looking = true;
@@ -224,15 +214,19 @@ function totals() {
 
 const hasWindow = (row) => isGroup(row) && openApps().includes(appOf(row.group));
 
-function askEnd(key = state.chosen) {
-  const row = find(key);
+/** The row that the question on the screen is about. */
+let asked = null;
+
+/** Asks before an app or a process ends. The row can come from another window too. */
+export function askQuit(row) {
   if (!canEnd(row)) return;
+  asked = row;
   const name = esc(row.name);
   const more = isGroup(row) ? endsMore(appOf(row.group)) : '';
   // An app without a window cannot ask what to do with unsaved changes.
   const asks = !isGroup(row) || hasWindow(row) || !system;
   const button = (how, label, look = '') =>
-    `<button ${look} ${on('activity:end', `${how}=${key}`)}>${label}</button>`;
+    `<button ${look} ${on('activity:end', how)}>${label}</button>`;
   openLayer(
     `<div class="dialog activity-dialog glass thick" role="alertdialog" aria-label="Quit ${name}?">${appOf(row.group) ? iconFor(appOf(row.group)) : iconFor(APP)}<h2 dir="auto">Quit “${name}”?</h2><p>${asks ? 'Force Quit ends it at once.' : 'It has no window, so it can only be ended at once.'} Changes that were not saved are lost then. ${more}</p><div><button ${on('layer:close')}>Cancel</button>${asks ? button('force', 'Force Quit') + button('quit', 'Quit', 'class="primary"') : button('force', 'Force Quit', 'class="primary"')}</div></div>`,
     { dim: true },
@@ -240,11 +234,12 @@ function askEnd(key = state.chosen) {
   $('#layer .primary').focus();
 }
 
-async function end(value) {
-  const [how, key] = [value.slice(0, value.indexOf('=')), value.slice(value.indexOf('=') + 1)];
-  const row = find(key);
+async function end(how) {
+  const row = asked;
   closeLayer();
-  if (!row) return notify(APP, 'Nothing was ended', 'It is not running any more.');
+  if (!row) return;
+  if (seen && !find(row.key))
+    return notify(APP, 'Nothing was ended', 'It is not running any more.');
   if (!system)
     return notify(APP, `“${row.name}” is a sample`, 'On Universal OS it would quit now.');
   try {
@@ -324,7 +319,7 @@ function onKey(event) {
     if (!keys[next]) return;
     choose(keys[next]);
     reveal(next);
-  } else if (event.key === 'Delete' && !inSearch) askEnd();
+  } else if (event.key === 'Delete' && !inSearch) askQuit(find(state.chosen));
 }
 
 export const activity = {
@@ -343,7 +338,7 @@ export const activity = {
         renderWindow(APP);
       },
       'activity:choose': choose,
-      'activity:ask': () => askEnd(),
+      'activity:ask': () => askQuit(find(state.chosen)),
       'activity:end': end,
       'activity:find': () => $('#activity-search')?.focus(),
     });

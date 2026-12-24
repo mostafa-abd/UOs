@@ -54,6 +54,7 @@ Your apps are spread over different systems, and new versions of those systems l
 - **Files:** tags, Trash, drag and drop, and several files at once. USB sticks, external disks and discs appear by themselves, with an eject button. FAT32, exFAT, NTFS, ext4 and encrypted (LUKS) disks were tried in a virtual computer
 - **Finding things:** search for apps, the Store and quick sums from anywhere, an Apps view, Quick Look with the space bar
 - **Clean removal:** an app leaves with its data, its settings and the parts that only it needed. You see the sizes first, and choose what stays
+- **Cleaner:** one button for temporary files, with real numbers, and a list of the apps that use the most memory
 - **Dock and menu bar:** a dock you can rearrange, full menus for the built-in apps, Control Center, notifications and widgets
 - **Your look:** light and dark, any theme color, glass from clear to tinted, icon styles, and your own picture as the wallpaper
 - **Familiar keys:** [shortcuts](docs/shortcuts.md) like on a Mac, on a normal PC keyboard
@@ -64,7 +65,7 @@ Mission Control, Stage Manager, tiling and tabs work with the built-in apps toda
 
 ### Apps that come with it
 
-Files, Browser, Mail, Calendar, Photos, Music, Notes, Text Editor, Reminders, Weather, Calculator, Terminal, Activity, Store and System Settings.
+Files, Browser, Mail, Calendar, Photos, Music, Notes, Text Editor, Reminders, Weather, Calculator, Terminal, Activity, Cleaner, Store and System Settings.
 
 ### Security and privacy
 

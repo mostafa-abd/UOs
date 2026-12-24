@@ -43,6 +43,19 @@ let real = { isReal: () => false };
 export const setRealApps = (apps) => (real = apps);
 /** Not on any desktop: in the dock, or hidden. */
 export const isOut = (win) => Boolean(win.minimized || win.away);
+
+/** Whether someone can look at a window now. Apps that watch the computer rest otherwise. */
+export function isSeen(id) {
+  const win = windows.get(id);
+  return (
+    win &&
+    !isOut(win) &&
+    !win.element.hidden &&
+    !document.hidden &&
+    !document.body.classList.contains('locked') &&
+    $('#power').hidden
+  );
+}
 const announce = () => focusListeners.forEach((listener) => listener(activeId));
 
 /**

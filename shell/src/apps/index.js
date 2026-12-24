@@ -7,6 +7,7 @@ import { initAndroidApps } from './android-apps.js';
 import { browser } from './browser.js';
 import { calculator } from './calculator.js';
 import { calendar } from './calendar.js';
+import { cleaner } from './cleaner.js';
 import { editor } from './editor.js';
 import { files } from './files.js';
 import { info } from './info.js';
@@ -34,6 +35,7 @@ const apps = {
   browser,
   calculator,
   calendar,
+  cleaner,
   editor,
   files,
   info,

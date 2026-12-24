@@ -74,6 +74,18 @@ In the image, the page is shown by Chromium, and `system/` is the program around
 
 `system/src/text.rs` opens and saves text for Text Editor, with the same checks for paths as Files. A file is never written in place: the new text goes to a file beside it, which gets the owner, rights and attributes of the old one and then takes its name. The page gets a mark of the content with each file and sends it back when it saves. If the file has another mark by then, nothing is written and the app asks. Unsaved text is kept in `~/.local/share/universal-os/text-editor` until it is saved or thrown away.
 
+### Removing apps
+
+`apps.weigh`, `wine.weigh` and `web.weigh` count what belongs to an app before the question is shown. A file with several names counts once, and links are not followed.
+
+- **Linux:** the app is ended first, because an open one would write its data anew. After the app and its data, `traces.rs` deletes its extra rights, its entries among the default apps and the start entries, and Flatpak drops the parts that no other app needs.
+- **Windows:** the whole space of the program goes. When the documents in it are kept, they move to a new folder in Documents first, and if one of them cannot be moved, nothing is deleted. Wine can leave with the last program.
+- **Web:** each web app has a profile of its own in the Browser (`web_apps.rs`), named `app-` and its id. A profile cannot be deleted while the Browser is open, so a note is left, and the profile goes as soon as the Browser is closed. A link to another site opens in the profile of the web app it was in.
+
+### Cleaner
+
+`clean.look` only counts. `clean.start` deletes what the page names, and works out the files itself: caches of apps that are closed, temporary files in spaces where nothing runs, data without an app, and the Trash. Prepared fonts and shaders stay, because apps would start slower without them. What was freed is the difference in free room on the disk before and after.
+
 ### Activity
 
 `system/src/processes.rs` reads `/proc` when the page asks, which is every three seconds while the window of Activity can be seen. It returns counters that only grow, and the page works out the use between two looks. The memory of a process is what belongs to it alone, in memory or in swap, so shared memory is not counted several times. A process is ended only if it belongs to the user, is not a part of the desktop, and still has the start time that the list showed.

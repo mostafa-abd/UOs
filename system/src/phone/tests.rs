@@ -343,3 +343,91 @@ fn it_works_with_kde_connect() {
     std::thread::sleep(Duration::from_secs(1));
     assert!(!kde(&["-a", "--id-only"]).contains(&me));
 }
+
+/// Against tests/phone/pretend_phone.py, which answers in place of BlueZ, obexd and PipeWire.
+#[test]
+#[ignore = "needs the pretend phone"]
+fn it_works_with_a_phone_over_bluetooth() {
+    use super::bus::Bus;
+    let one = Computer::new("Blue test");
+    let session = Bus::of_session().unwrap();
+    let hand = |what: &str| session.call("test.Phone", "/test", "test.Phone", "Do", &[what.into()], 10).unwrap()[0].to_string();
+    one.hub.start_bluetooth(Bus::of_system().unwrap(), Some(Arc::clone(&session)));
+
+    // Found, asked with the same code, and linked.
+    one.until("a radio", |view| view["radio"]["on"] == true);
+    one.hub.look_for_phones().unwrap();
+    let view = one.until("found", |view| view["radio"]["found"][0]["name"] == "Test Phone");
+    let address = view["radio"]["found"][0]["address"].as_str().unwrap().to_owned();
+    let pairs = std::thread::spawn({
+        let (hub, address) = (Arc::clone(&one.hub), address.clone());
+        move || hub.link_phone(&address)
+    });
+    let view = one.until("asked", |view| view["asks"][0]["kind"] == "blue");
+    assert_eq!(view["asks"][0]["code"], "004711");
+    one.hub.answer("blue", true).unwrap();
+    pairs.join().unwrap().unwrap();
+    let view = one.until("linked", |view| view["devices"][0]["near"] == true);
+    let id = view["devices"][0]["id"].as_str().unwrap().to_owned();
+    assert_eq!((view["devices"][0]["battery"].as_u64(), view["devices"].as_array().unwrap().len()), (Some(64), 1));
+
+    // Its contacts, its last calls and its messages.
+    one.until("contacts", |view| view["devices"][0]["talk"]["people"] == 1);
+    let calls = one.hub.call_history(&id).unwrap();
+    assert_eq!((&calls[0]["name"], &calls[0]["way"]), (&json!("Ada Brook"), &json!("missed")), "{calls}");
+    let end = Instant::now() + Duration::from_secs(20);
+    while !one.hub.has_texts(&id) && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let threads = one.hub.threads(&id).unwrap();
+    assert_eq!((&threads[0]["people"][0]["name"], &threads[0]["text"]), (&json!("Ada Brook"), &json!("Hi Ada")), "{threads}");
+    assert_eq!(threads.as_array().unwrap().len(), 1, "what came and what was sent is one conversation");
+    hand("write");
+    let notice = one.told("Are you home?");
+    assert_eq!(notice.title, "Ada Brook");
+    one.hub.text(&id, &json!(["+491715550101"]), "Yes,\ncome in").unwrap();
+    assert!(hand("").contains("text outbox +491715550101: Yes,\\r\\ncome in"), "{}", hand(""));
+
+    // Files in both directions. What comes needs a yes.
+    one.hub.send_files(&id, vec![one.file("Plan.txt", b"plan")]).unwrap();
+    one.until("sent", |view| view["moves"][0]["state"] == "done");
+    assert!(hand("").contains("file Plan.txt 4"), "{}", hand(""));
+    hand("send");
+    let view = one.until("asked for a file", |view| view["asks"][0]["kind"] == "files");
+    assert_eq!(view["asks"][0]["files"], json!(["Beach.jpg"]));
+    one.hub.answer("push", true).unwrap();
+    assert_eq!(one.arrived(), ("Beach.jpg".into(), b"0123456789".to_vec()));
+    hand("send");
+    one.until("asked again", |view| view["asks"][0]["kind"] == "files");
+    one.hub.answer("push", false).unwrap();
+    let end = Instant::now() + Duration::from_secs(5);
+    while !hand("").contains("refused") && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(hand("").contains("refused org.bluez.obex.Error.Rejected"), "{}", hand(""));
+
+    // A call that is taken and ended, and one that goes out.
+    hand("ring");
+    let notice = one.told("is calling");
+    assert_eq!(notice.title, "Ada Brook is calling");
+    assert_eq!(notice.actions.iter().map(|(action, _)| action.as_str()).collect::<Vec<_>>(), ["answer", "decline"]);
+    one.hub.pressed("hands:call", "answer");
+    let view = one.until("talking", |view| view["hands"]["calls"][0]["state"] == "active");
+    one.hub.tone(&id, "5").unwrap();
+    one.hub.do_call(view["hands"]["calls"][0]["id"].as_str().unwrap(), "end").unwrap();
+    one.until("over", |view| view["hands"]["calls"] == json!([]));
+    one.hub.dial(&id, "+49 (171) 555-0102").unwrap();
+    let view = one.until("dialling", |view| view["hands"]["calls"][0]["state"] == "dialing");
+    one.hub.do_call(view["hands"]["calls"][0]["id"].as_str().unwrap(), "end").unwrap();
+    let done = hand("");
+    for part in ["answered", "tones 5", "hung up", "dialled +491715550102"] {
+        assert!(done.contains(part), "{part} is missing in {done}");
+    }
+
+    // Turned off, nothing of it is left to use.
+    one.hub.allow(&id, "calls", false).unwrap();
+    assert!(one.hub.dial(&id, "110").is_err());
+    one.hub.unlink(&id).unwrap();
+    one.until("unlinked", |view| view["devices"] == json!([]));
+    assert!(hand("").contains("removed"));
+}

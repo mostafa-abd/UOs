@@ -1,9 +1,20 @@
 name: Phone
+# Links with the real KDE Connect in a network of its own, and with a pretend phone over Bluetooth.
 on:
   push:
-    branches: [work/phone]
+    branches: [main, 'work/**']
+    paths: &paths
+      - 'system/src/phone/**'
+      - 'system/src/bin/universal-os-doors/**'
+      - 'tests/phone/**'
+      - 'image/config/includes.chroot/etc/universal-os/firewall.nft'
+      - '.github/workflows/phone.yml'
+  pull_request:
+    paths: *paths
+permissions:
+  contents: read
 jobs:
-  kde:
+  phone:
     runs-on: ubuntu-latest
     container:
       image: debian:13
@@ -13,7 +24,7 @@ jobs:
       - name: Programs
         run: |
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends rustup gcc libc6-dev iproute2 dbus dbus-daemon libglib2.0-bin python3-dbusmock procps nftables ca-certificates curl >/dev/null
+          apt-get install -y -qq --no-install-recommends rustup gcc libc6-dev iproute2 dbus dbus-daemon libglib2.0-bin python3-dbusmock python3-gi procps nftables ca-certificates curl >/dev/null
           apt-get install -y -qq --no-install-recommends kdeconnect >/dev/null
           rustup toolchain install stable --profile minimal >/dev/null
       - name: Build
@@ -47,6 +58,17 @@ jobs:
           KDE_DOWNLOADS: /tmp/kde/home/Downloads
           LANG: C.UTF-8
         run: timeout 300 cargo test --locked --manifest-path system/Cargo.toml it_works_with_kde -- --ignored --nocapture
+      - name: A phone over Bluetooth
+        env:
+          LANG: C.UTF-8
+          DBUS_SYSTEM_BUS_ADDRESS: unix:path=/tmp/blue/system
+          DBUS_SESSION_BUS_ADDRESS: unix:path=/tmp/blue/session
+        run: |
+          mkdir -p /tmp/blue
+          for bus in system session; do dbus-daemon --session --address=unix:path=/tmp/blue/$bus --fork; done
+          (python3 tests/phone/pretend_phone.py >/tmp/blue/phone.log 2>&1 &)
+          for _ in $(seq 50); do grep -q ready /tmp/blue/phone.log && break; sleep 0.2; done
+          timeout 300 cargo test --locked --manifest-path system/Cargo.toml it_works_with_a_phone_over_bluetooth -- --ignored --nocapture || { cat /tmp/blue/phone.log; exit 1; }
       - name: Firewall
         if: always()
         run: |
@@ -74,20 +96,32 @@ jobs:
           seen="$seen, $(try 1716)"
           echo "$seen"
           [ "$seen" = "1716 closed 53318 closed, 1716 open 53318 closed 8000 closed, 1716 closed" ]
-      - name: Sizes of packages
+      - name: Temporary, sizes and memory
         if: always()
         run: |
-          size() { echo "== $*"; apt-get -s install --no-install-recommends "$@" | grep -c ^Inst || true; apt-get install --no-install-recommends --assume-no "$@" 2>/dev/null | grep -i "download\|space\|need to\|after this" || true; }
-          size bluez-obexd
-          size dnsmasq-base
-          size jmtpfs
-          size ifuse
-          size usbmuxd
-          size sshfs
-          size mobile-broadband-provider-info modemmanager
-          size kdeconnect
-          apt-get -s install --no-install-recommends lxc | grep ^Inst
-          apt-cache depends jmtpfs ifuse usbmuxd sshfs bluez-obexd | grep Depends
+          list=image/config/package-lists/universal-os.list.chroot
+          names() { sed 's/#.*//' $1 | tr -s ' \n' ' '; }
+          git config --global --add safe.directory '*'
+          all="$(names $list | sed 's/waydroid//;s/firmware-[a-z0-9-]*//g')"
+          mine="bluez-obexd jmtpfs ifuse usbmuxd sshfs dnsmasq-base wl-clipboard"
+          others="$all"; for one in $mine; do others="$(echo " $others " | sed "s/ $one / /")"; done
+          docker_less() { apt-get -s -o Dir::State::status=/tmp/empty -o APT::Architecture=amd64 install --no-install-recommends $1 2>/dev/null | grep ^Inst | awk '{print $2}' | sort -u; }
+          : > /tmp/empty
+          docker_less "$others lxc" > /tmp/before; docker_less "$all lxc" > /tmp/after
+          wc -l /tmp/before /tmp/after
+          comm -13 /tmp/before /tmp/after > /tmp/new
+          for one in $(cat /tmp/new); do apt-cache show --no-all-versions $one | awk -v n=$one '/^Size:/{s=$2} /^Installed-Size:/{i=$2} END{printf "%-28s %7.0f kB download %7d kB installed\n", n, s/1000, i}'; done
+          for one in $(cat /tmp/new); do apt-cache show --no-all-versions $one | awk '/^Size:/{s=$2} /^Installed-Size:/{i=$2} END{print s/1000, i}'; done | awk '{s+=$1; i+=$2} END{print "together", s, "kB download", i, "kB installed"}'
+          cargo build -q --release --locked --manifest-path system/Cargo.toml --bin universal-os-bridge
+          export HOME=/tmp/idle XDG_RUNTIME_DIR=/tmp/idle DBUS_SYSTEM_BUS_ADDRESS=unix:path=/tmp/blue/system DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/blue/session
+          mkdir -p $HOME
+          (sleep 60 | target=1 system/target/release/universal-os-bridge --phone > /tmp/idle/out.log 2>&1 &)
+          sleep 5; pid=$(pgrep -f -- '--phone' | head -1); grep -E 'Pss|Private_Dirty|^Rss' /proc/$pid/smaps_rollup; grep Seccomp /proc/$pid/status; ls -la /tmp/idle/.config/universal-os/phone
+          printf '{"id":1,"ask":"phone.state","about":null}\n{"id":2,"ask":"phone.nearby","about":{"on":true}}\n' > /tmp/idle/ask
+          (cat /tmp/idle/ask; sleep 30) | (timeout 40 system/target/release/universal-os-bridge --phone > /tmp/idle/out2.log 2>&1 &) 
+          sleep 8; tail -c 3000 /tmp/idle/out2.log
+          for pid in $(pgrep -f -- '--phone'); do echo $pid; grep -E '^Pss:|^Rss' /proc/$pid/smaps_rollup; cat /proc/$pid/stat | cut -d' ' -f14,15; done
+          sleep 20; echo "After 20 more seconds:"; for pid in $(pgrep -f -- '--phone'); do cat /proc/$pid/stat | cut -d' ' -f1,14,15; done
       - name: What KDE said
-        if: always()
+        if: failure()
         run: tail -n 150 /tmp/kde/kdeconnectd.log; tail -n 30 /tmp/kde/notes.log

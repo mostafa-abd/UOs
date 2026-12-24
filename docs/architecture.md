@@ -82,7 +82,7 @@ The places of icons on the desktop are kept for each size of the screen (`shell/
 
 ### Default apps
 
-`system/src/defaults.rs` decides which app opens a file or a link, by the same rules as GLib and `xdg-open`: first `mimeapps.list` of the user, then the one of the system, then any app whose entry names the type. Choices are written to `~/.config/mimeapps.list`, so all other programs follow them too. The terminal is kept in `~/.config/xdg-terminals.list`.
+`system/src/defaults.rs` decides which app opens a file or a link, by the same rules as GLib and `xdg-open`: first `mimeapps.list` of the user, then the one of the system, then any app whose entry names the type. Choices are written to `~/.config/mimeapps.list`, so all other programs follow them too. `xdg-open` is a small script of ours in `/usr/local/bin` that hands over to `gio open`, because the one of Debian finds no type without more packages and then opens files in the browser. The terminal is kept in `~/.config/xdg-terminals.list`.
 
 The apps of the shell have entries as well, `universal-os-*.desktop`. They start `bridge --open <file or link>`, which passes it to the running bridge through a socket that only the user can reach (`handover.rs`). There it is checked: only files that Files can show, only a few kinds of links, and only names that an app can have. While the screen is locked it waits.
 

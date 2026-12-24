@@ -1,0 +1,7 @@
+#!/bin/sh
+# Opens a file or a link with the app that was chosen in Settings > Default Apps. The program of
+# the same name in xdg-utils cannot tell what a file is here, and gives every file to the browser.
+case "${1:-}" in
+  '' | -*) exec /usr/bin/xdg-open "$@" ;;
+esac
+exec gio open "$1"

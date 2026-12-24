@@ -1,8 +1,8 @@
 # Temporary: installs an image that is already built on a virtual disk and uses it.
-name: Install look
+name: Code look
 on:
   push:
-    branches: [work/look]
+    branches: [work/look-code]
     paths: [image/install-run.py, image/install-run.txt]
 permissions:
   contents: read
@@ -15,21 +15,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { stage: play, memory: 4096, firmware: uefi }
-          - { stage: play, memory: 2048, firmware: uefi }
-          - { stage: menu, memory: 2048, firmware: uefi }
-          - { stage: menu, memory: 2048, firmware: bios }
+          - { stage: code, memory: 2048, firmware: uefi }
     steps:
       - uses: actions/checkout@v7
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download "$(cat image/install-run.txt)" --name image --dir image/out
+        run: gh run download "$(cat image/install-run.txt)" --name image --dir image/out && gh run download 51670972385 --name universal-code --dir code && mv code/*.flatpak code/uc.flatpak
       - run: |
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends qemu-system-x86 ovmf python3-pil tesseract-ocr cryptsetup-bin > /dev/null
           sudo chmod 666 /dev/kvm
           df -h / /mnt
           truncate -s 40G disk.raw
+          cp image/a.js code/
+          python3 -m http.server 8000 --directory code > /dev/null 2>&1 &
           export STAGE=${{ matrix.stage }} MEMORY=${{ matrix.memory }} FIRMWARE=${{ matrix.firmware }}
           DISK="$PWD/disk.raw" SIZE=1600x1000 python3 image/install-run.py image/out/universal-os-amd64.hybrid.iso pictures
       - if: always()

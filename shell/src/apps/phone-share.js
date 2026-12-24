@@ -214,7 +214,7 @@ export function linkPage() {
     return `<div class="phone-page">${networkNote()}${emptyPage(
       'web',
       'For devices without any app',
-      'You get a code for the camera of the other device. It opens a small page there, for files in both directions. The page is only in this network, works for one device, and closes after ten minutes.',
+      'You get a code for the camera of the other device. It opens a small page there, for files in both directions. The page is only in this network, works for one device, and closes after ten minutes. It is not encrypted.',
       button('phone:link-files', '', 'Send Files…', { disabled: !isReady || state.busy }) +
         button('phone:link-open', '', 'Receive Files', {
           primary: true,
@@ -224,7 +224,7 @@ export function linkPage() {
   const files = page.files.length
     ? `${heading('On the page')}${group(...page.files.slice(0, 8).map(({ name, size }) => row(esc(name), `<span class="value">${formatBytes(size)}</span>`)))}${page.files.length > 8 ? `<p class="setting-note">And ${page.files.length - 8} more</p>` : ''}`
     : '';
-  return `<div class="phone-page"><div class="phone-code">${qrCode(page.address, 'Code for the camera of the other device')}<h2>${page.visited ? 'A device opened the page' : 'Point the camera of the other device at this code'}</h2><p>Or type this address into its browser:</p><code>${esc(page.address)}</code><p>${page.files.length ? 'It can take the files below, and send you others.' : 'What it sends lands in Downloads.'}</p>${button('phone:unshare', '', 'Close the Page')}</div>${files}${allMoves()}</div>`;
+  return `<div class="phone-page"><div class="phone-code">${qrCode(page.address, 'Code for the camera of the other device')}<h2>${page.visited ? 'A device opened the page' : 'Point the camera of the other device at this code'}</h2><p>Or type this address into its browser:</p><code>${esc(page.address)}</code><p>${page.files.length ? 'It can take the files below, and send you others.' : 'What it sends lands in Downloads.'} The page is not encrypted.</p>${button('phone:unshare', '', 'Close the Page')}</div>${files}${allMoves()}</div>`;
 }
 
 /* ---------- The hotspot ---------- */

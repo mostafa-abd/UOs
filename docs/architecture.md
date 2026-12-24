@@ -70,6 +70,10 @@ In the image, the page is shown by Chromium, and `system/` is the program around
 
 `system/src/disks.rs` hears from the kernel about new disks and asks udisks2 to mount them, never while the screen is locked. Only disks that can be pulled out are shown, and never a drive that the system uses. No program starts from such a disk, and links on it lead nowhere. The page names files on them as `/disk:3/folder/file`. The number is never used again, and every path is checked after its links were followed. `carry.rs` copies between disks: nothing is replaced, half a copy is removed, and an original is deleted only after its copy was written.
 
+### Phones and other computers
+
+`system/src/phone/` finds and links other devices, and carries files, messages and calls. All of it runs in a second process, which starts when a device is linked or the app Phone is open, and which can reach only its own folder. Doors in the firewall are opened by a helper, two minutes at a time. [phone.md](phone.md) has the details.
+
 ### Text files
 
 `system/src/text.rs` opens and saves text for Text Editor, with the same checks for paths as Files. A file is never written in place: the new text goes to a file beside it, which gets the owner, rights and attributes of the old one and then takes its name. The page gets a mark of the content with each file and sends it back when it saves. If the file has another mark by then, nothing is written and the app asks. Unsaved text is kept in `~/.local/share/universal-os/text-editor` until it is saved or thrown away.
@@ -92,13 +96,14 @@ In the image, the page is shown by Chromium, and `system/` is the program around
 
 ### Helpers with more rights
 
-The desktop, the bridge and all apps run as the user, without any way to become root. Three small programs do what needs root. systemd starts each one when the bridge opens its socket, which only the user of the desktop may open.
+The desktop, the bridge and all apps run as the user, without any way to become root. Four small programs do what needs root. systemd starts each one when the bridge opens its socket, which only the user of the desktop may open.
 
 | Program                  | Where                | What it does                                                                               |
 | ------------------------ | -------------------- | ------------------------------------------------------------------------------------------ |
 | `universal-os-installer` | Only the live system | Lists the disks and installs                                                               |
 | `universal-os-keeper`    | Only installed       | Checks and changes the password and the recovery key, locks the screen, updates, goes back |
 | `universal-os-android`   | Both                 | Sets up Android, starts, stops and removes it, and installs its apps                       |
+| `universal-os-doors`     | Both                 | Opens named doors of the firewall for two minutes, for linked devices                      |
 
 A request is one line of JSON, and news and the answer come back as lines. The bridge only passes them on, and the helper checks everything again. A password goes only through these sockets and through the input of other programs. It is never in a command, a file on a disk or a log.
 

@@ -21,7 +21,9 @@ jobs:
       - name: Programs and documents
         run: |
           mkdir -p deb out docs
-          gh run download "$(cat office/try/run)" -n package -D deb && ls -la deb && cp deb/*.sha256 out/
+          for n in wordcraft gridcraft deckcraft pdfcraft; do gh run download "$(cat office/try/run)" -n "office-$n" -D "programs/$n"; done
+          docker run --rm -v "$PWD:/w" -w /w debian:13 bash -c 'apt-get update -q && apt-get install -yq --no-install-recommends ca-certificates git dpkg-dev binutils file libasound2t64 > /dev/null && time office/package.sh programs deb && dpkg-deb --info deb/*.deb && dpkg-deb --contents deb/*.deb' 2>&1 | tee out/package.txt
+          ls -la deb
           while read -r from path; do
             case $from in
               poi) url=https://raw.githubusercontent.com/apache/poi/trunk/test-data/$path ;;
@@ -41,8 +43,8 @@ jobs:
           COPY image/config/includes.chroot/usr/share/themes /usr/share/themes
           D
           docker build -t own -f own . 2>&1 | tee out/install.txt | tail -5
-          gh run download "$(cat office/try/run)" -n office-wordcraft -D cli && chmod +x cli/wordcraft-cli
-          docker run --rm -v "$PWD:/w" own /w/cli/wordcraft-cli convert /w/docs/arabic.docx /w/docs/arabic.pdf
+          chmod +x programs/wordcraft/wordcraft-cli
+          docker run --rm -v "$PWD:/w" own /w/programs/wordcraft/wordcraft-cli convert /w/docs/arabic.docx /w/docs/arabic.pdf
       - name: Two packages in one place for updates
         run: |
           sudo apt-get update -q && sudo apt-get install -yq apt-utils > /dev/null

@@ -29,9 +29,11 @@
   "memory": 4,
   "permissions": ["network", "all-files", "commands", "x11"],
   "limits": [
-    "Lines that begin with Arabic look wrong: signs change their side, and long lines break inside words. VSCodium shows them well.",
-    "The project is only a month old, so expect mistakes.",
-    "Extensions that Microsoft allows only in VS Code are missing, such as its C/C++ and Remote ones."
+    "Lines that begin with Arabic look wrong: signs change their side, and long lines break in the wrong order. VSCodium shows them well.",
+    "Without a graphics card, scrolling needs far more of the processor than in VS Code.",
+    "Projects that ask for their own version of TypeScript need as much memory as in VS Code.",
+    "Extensions that Microsoft allows only in VS Code are missing, such as its C/C++ and Remote ones.",
+    "The project is only a month old, so expect mistakes."
   ],
   "words": ["vs code", "vscode", "code", "editor", "ide", "programming", "rust"],
   "insteadOf": { "apps": ["VS Code", "Visual Studio Code"], "why": "Uses less memory than VS Code" }

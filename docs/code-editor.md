@@ -8,7 +8,7 @@ The app is the **unchanged release** of its makers: one `.flatpak` file, checked
 
 Around it, the bridge ([`code_editor.rs`](../system/src/code_editor.rs)) does three things:
 
-- **First settings.** [`apps/code/settings.json`](../apps/code/settings.json) goes to `~/.rscode/User/settings.json` when there is no such file. After that the file belongs to the user. It gives the window our frame with the red, yellow and green buttons, lets light and dark follow the system, uses the fonts of the system and leaves out the small map of the file, which costs time to draw.
+- **First settings.** [`apps/code/settings.json`](../apps/code/settings.json) goes to `~/.rscode/User/settings.json` when there is no such file. After that the file belongs to the user. It gives the window our frame with the red, yellow and green buttons, lets light and dark follow the system and uses the fonts of the system. The search row under the menu is off: together with our frame, this version pushes its status bar out of the window. The small map of the file is off and the cursor does not blink, because both cost time to draw on computers without a graphics card.
 - **Open With.** The app itself only says that it opens folders. It is added for text and source code, behind the other apps, and never as the default.
 - **Tools.** The app finds compilers that are installed as parts of Flatpak.
 
@@ -28,13 +28,13 @@ flatpak install --user flathub org.freedesktop.Sdk.Extension.node24//25.08
 | Rust               | `rust-stable`            | 599 MB   |
 | Java               | `openjdk21`              | 593 MB   |
 
-They are found when the app is started again from the dock or the launcher. A terminal on the computer itself, outside the sandbox, is in the list next to the plus sign as "This computer".
+They are found when the app is started again from the dock or the launcher. For a shell on the computer itself, outside the sandbox, run `flatpak-spawn --host bash` in the terminal of the editor.
 
 The sandbox protects little here: like VS Code, the app may read all files of the user and start programs.
 
 ## Compared with VS Code
 
-Flatpaks on one computer with 2 processor cores, 2 GB of memory and **no graphics card**, Debian 13, labwc 0.8.3, the middle of three runs, December 2026. Memory is the proportional set size of all processes of the app.
+Flatpaks, each row on one virtual machine of GitHub, limited to 2 processor cores and 2 GB of memory, **without a graphics card**, Debian 13, labwc 0.8.3, the middle of three runs, December 2026. Memory is the proportional set size of all processes of the app.
 
 |                                      | RSCode 1.151.0.5 | VS Code 1.151.1 | VSCodium 1.143 |
 | ------------------------------------ | ---------------- | --------------- | -------------- |
@@ -43,10 +43,12 @@ Flatpaks on one computer with 2 processor cores, 2 GB of memory and **no graphic
 | Memory, Vue 3.5 (own TypeScript)     | 952 MB           | 965 MB          | 765 MB         |
 | Text of the file visible after       | 1.6 s            | 2.9 s           | 2.6 s          |
 | Extensions ready after               | 1.9 s            | 6.1 s           | 5.7 s          |
-| Processor, waiting, blinking cursor  | 6 %              | 0.5 %           | 0.5 %          |
+| Processor, waiting                   | 0.5 %            | 0.5 %           | 0.5 %          |
 | Processor, holding the key Down      | 133 %            | 10 %            | 9 %            |
 | Download of the app                  | 115 MB           | 271 MB          | 221 MB         |
 | Download of its runtime, when needed | 0.9 GB           | 0.7 GB          | 0.7 GB         |
+
+With a cursor that blinks, RSCode needs 6 % of the processor while it waits.
 
 So it saves memory and starts faster, but not in every project: when a project asks for its own TypeScript, RSCode uses the slower service of VS Code. Without a graphics card it needs much more of the processor, because it draws everything with Vulkan. With a graphics card this has not been measured.
 

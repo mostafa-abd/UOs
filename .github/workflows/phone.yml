@@ -105,23 +105,27 @@ jobs:
           all="$(names $list | sed 's/waydroid//;s/firmware-[a-z0-9-]*//g')"
           mine="bluez-obexd jmtpfs ifuse usbmuxd sshfs dnsmasq-base wl-clipboard"
           others="$all"; for one in $mine; do others="$(echo " $others " | sed "s/ $one / /")"; done
-          docker_less() { apt-get -s -o Dir::State::status=/tmp/empty -o APT::Architecture=amd64 install --no-install-recommends $1 2>/dev/null | grep ^Inst | awk '{print $2}' | sort -u; }
+          docker_less() { apt-get -s -o Dir::State::status=/tmp/empty -o APT::Architecture=amd64 install --no-install-recommends $1 2>/tmp/apt-said | grep ^Inst | awk '{print $2}' | sort -u; }
           : > /tmp/empty
           docker_less "$others lxc" > /tmp/before; docker_less "$all lxc" > /tmp/after
-          wc -l /tmp/before /tmp/after
+          wc -l /tmp/before /tmp/after; tail -20 /tmp/apt-said; echo "$all"
           comm -13 /tmp/before /tmp/after > /tmp/new
           for one in $(cat /tmp/new); do apt-cache show --no-all-versions $one | awk -v n=$one '/^Size:/{s=$2} /^Installed-Size:/{i=$2} END{printf "%-28s %7.0f kB download %7d kB installed\n", n, s/1000, i}'; done
           for one in $(cat /tmp/new); do apt-cache show --no-all-versions $one | awk '/^Size:/{s=$2} /^Installed-Size:/{i=$2} END{print s/1000, i}'; done | awk '{s+=$1; i+=$2} END{print "together", s, "kB download", i, "kB installed"}'
           cargo build -q --release --locked --manifest-path system/Cargo.toml --bin universal-os-bridge
           export HOME=/tmp/idle XDG_RUNTIME_DIR=/tmp/idle DBUS_SYSTEM_BUS_ADDRESS=unix:path=/tmp/blue/system DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/blue/session
           mkdir -p $HOME
-          (sleep 60 | target=1 system/target/release/universal-os-bridge --phone > /tmp/idle/out.log 2>&1 &)
-          sleep 5; pid=$(pgrep -f -- '--phone' | head -1); grep -E 'Pss|Private_Dirty|^Rss' /proc/$pid/smaps_rollup; grep Seccomp /proc/$pid/status; ls -la /tmp/idle/.config/universal-os/phone
-          printf '{"id":1,"ask":"phone.state","about":null}\n{"id":2,"ask":"phone.nearby","about":{"on":true}}\n' > /tmp/idle/ask
-          (cat /tmp/idle/ask; sleep 30) | (timeout 40 system/target/release/universal-os-bridge --phone > /tmp/idle/out2.log 2>&1 &) 
-          sleep 8; tail -c 3000 /tmp/idle/out2.log
-          for pid in $(pgrep -f -- '--phone'); do echo $pid; grep -E '^Pss:|^Rss' /proc/$pid/smaps_rollup; cat /proc/$pid/stat | cut -d' ' -f14,15; done
-          sleep 20; echo "After 20 more seconds:"; for pid in $(pgrep -f -- '--phone'); do cat /proc/$pid/stat | cut -d' ' -f1,14,15; done
+          mkfifo /tmp/idle/in
+          system/target/release/universal-os-bridge --phone < /tmp/idle/in > /tmp/idle/out.log 2>&1 &
+          pid=$!
+          exec 3> /tmp/idle/in
+          printf '{"id":1,"ask":"phone.state","about":null}\n{"id":2,"ask":"phone.nearby","about":{"on":true}}\n' >&3
+          sleep 30
+          cut -c1-400 /tmp/idle/out.log
+          grep -E '^Pss:|^Rss' /proc/$pid/smaps_rollup; echo "ticks $(cut -d' ' -f14,15 /proc/$pid/stat)"
+          sleep 30; echo "ticks $(cut -d' ' -f14,15 /proc/$pid/stat)"
+          printf '{"id":3,"ask":"phone.nearby","about":{"on":false}}\n' >&3
+          sleep 45; test -d /proc/$pid && echo "still there" || echo "gone by itself"
       - name: What KDE said
         if: failure()
         run: tail -n 150 /tmp/kde/kdeconnectd.log; tail -n 30 /tmp/kde/notes.log

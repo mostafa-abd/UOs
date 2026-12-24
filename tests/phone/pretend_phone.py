@@ -195,7 +195,7 @@ class Obex(dbus.service.Object):
 
 
 class Text(Thing):
-    words = ""
+    words = "Are you home?"
 
     @dbus.service.method(OBEX + ".Message1", in_signature="sb", out_signature="oa{sv}")
     def Get(self, place, _):  # noqa: F811, the other one belongs to the properties
@@ -298,7 +298,7 @@ class Hand(dbus.service.Object):
         elif what == "write":
             text(3, "Are you home?")
             path = f"{SESSION}/message3"
-            obex_top.InterfacesAdded(path, {OBEX + ".Message1": variants({"Folder": "inbox"})})
+            obex_top.add(path, Text(session, path, {OBEX + ".Message1": {"Folder": "inbox"}}))
         elif what == "send":
             path, _, end = transfer(Name="Beach.jpg", Size=dbus.UInt64(10))
 

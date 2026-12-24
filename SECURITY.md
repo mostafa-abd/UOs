@@ -27,6 +27,18 @@ Known limits of Android apps. Until the user sets up Android, nothing of it runs
 - Android gets newer versions only when the user asks for them in the Store.
 - Waydroid comes from trixie-backports, which the security team of Debian does not look after.
 
+## Archives
+
+An archive can come from anybody, and the programs that read archives had many mistakes over the years. So:
+
+- They run in a closed room (bubblewrap) without network and without rights. They see the files that they work on, the folder for the result and the programs in `/usr`, and nothing else of your files.
+- Nothing in an archive is started, also not when you open a file to look at it. What you look at is a copy that can only be read.
+- Files never land outside of the folder that you chose. Links that lead out of it are left out, and the desktop says so.
+- A very small archive that would become very large asks first. Every extraction stops before the disk is full.
+- The program that makes RAR files is not open source. It comes from Debian only when you ask for it, and works in the same closed room.
+
+A password for a ZIP file uses AES-256, but the names of the files stay readable. 7z and RAR can hide the names too.
+
 ## Mail
 
 A letter is written by a stranger and shown inside the page that controls the computer. So:

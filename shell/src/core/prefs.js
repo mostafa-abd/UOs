@@ -36,6 +36,12 @@ export const defaults = {
   widgets: ['calendar', 'weather', 'reminders'],
   menuBattery: true,
   menuWifi: true,
+  /** The monitor in the menu bar. The names are the ones in data/monitor.js. */
+  monitor: false,
+  monitorShows: ['processor', 'memory', 'network'],
+  monitorOrder: [],
+  monitorStyle: 'number',
+  monitorEvery: 2,
   captureKeys: true,
   reduceGlass: isWeak(),
   reduceMotion: false,

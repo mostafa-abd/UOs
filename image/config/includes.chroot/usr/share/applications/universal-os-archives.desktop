@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Archives
+Comment=Opens ZIP, RAR, 7z and other archives
+Icon=package-x-generic
+Exec=/usr/libexec/universal-os/bridge --open-with archives %F
+MimeType=application/zip;application/vnd.rar;application/x-rar;application/x-7z-compressed;application/x-tar;application/x-compressed-tar;application/x-bzip2-compressed-tar;application/x-bzip-compressed-tar;application/x-xz-compressed-tar;application/x-zstd-compressed-tar;application/x-lzma-compressed-tar;application/gzip;application/bzip2;application/x-bzip2;application/x-xz;application/zstd;application/x-compress;application/vnd.ms-cab-compressed;application/x-lha;application/x-cd-image;application/vnd.efi.iso;application/x-iso9660-image;application/vnd.debian.binary-package;application/x-deb;application/x-rpm;application/java-archive;application/x-cpio;application/x-xar;
+Categories=Utility;Archiving;
+StartupNotify=false
+NoDisplay=true
+X-Universal-OS-App=archives

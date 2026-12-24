@@ -50,6 +50,13 @@
         An app records your screen · Stop
       </button>
       <button
+        id="menu-monitor"
+        class="wide-only"
+        data-action="monitor"
+        aria-label="Monitor"
+        hidden
+      ></button>
+      <button
         id="menu-focus"
         data-action="settings:open"
         data-value="focus"
@@ -157,6 +164,13 @@
     <div id="context-menu" class="popover menu glass thick" role="menu" hidden></div>
     <div id="submenu" class="popover menu glass thick" role="menu" hidden></div>
     <div id="stack" class="popover" role="menu" hidden></div>
+    <section
+      id="monitor"
+      class="popover glass thick"
+      data-exit="translateY(-8px) scale(.97)"
+      aria-label="Monitor"
+      hidden
+    ></section>
     <section
       id="control-center"
       class="popover"

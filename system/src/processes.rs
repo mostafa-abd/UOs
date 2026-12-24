@@ -49,7 +49,7 @@ fn read_stat(text: &str) -> Option<Process> {
 }
 
 /// "VmSwap:     120 kB" is 120.
-fn value(text: &str, key: &str) -> u64 {
+pub fn value(text: &str, key: &str) -> u64 {
     let line = text.lines().find_map(|line| line.strip_prefix(key)?.strip_prefix(':'));
     line.and_then(|line| line.split_whitespace().next()?.parse().ok()).unwrap_or(0)
 }
@@ -207,7 +207,7 @@ fn is_service(place: &str) -> bool {
 /* ---------- The whole computer ---------- */
 
 /// Processor time since the start: used, and all there was. Waiting for a disk is not work.
-fn processor(stat: &str) -> (u64, u64) {
+pub fn processor(stat: &str) -> (u64, u64) {
     let line = stat.lines().next().unwrap_or_default();
     // user nice system idle iowait irq softirq steal. The rest is in "user" already.
     let times: Vec<u64> = line.split_whitespace().skip(1).take(8).filter_map(|time| time.parse().ok()).collect();
@@ -216,7 +216,7 @@ fn processor(stat: &str) -> (u64, u64) {
 }
 
 /// Bytes that were read and written since the start, of the disks that `is_real` knows.
-fn disk_bytes(stats: &str, is_real: impl Fn(&str) -> bool) -> (u64, u64) {
+pub fn disk_bytes(stats: &str, is_real: impl Fn(&str) -> bool) -> (u64, u64) {
     let lines = stats.lines().map(|line| line.split_whitespace().collect::<Vec<_>>());
     lines.filter(|line| line.len() > 9 && is_real(line[2])).fold((0, 0), |(read, written), line| {
         let bytes = |at: usize| line[at].parse::<u64>().unwrap_or(0) * 512;
@@ -225,7 +225,7 @@ fn disk_bytes(stats: &str, is_real: impl Fn(&str) -> bool) -> (u64, u64) {
 }
 
 /// Bytes that came in and went out since the start.
-fn network_bytes(stats: &str, is_real: impl Fn(&str) -> bool) -> (u64, u64) {
+pub fn network_bytes(stats: &str, is_real: impl Fn(&str) -> bool) -> (u64, u64) {
     let lines = stats.lines().filter_map(|line| line.split_once(':'));
     lines.filter(|(name, _)| is_real(name.trim())).fold((0, 0), |(come, gone), (_, line)| {
         let line: Vec<u64> = line.split_whitespace().filter_map(|number| number.parse().ok()).collect();

@@ -1,0 +1,196 @@
+/* The monitor in the menu bar */
+#menu-bar #menu-monitor {
+  flex: 0 100 auto;
+  gap: 11px;
+  min-width: 0;
+  overflow: hidden;
+}
+#menu-monitor > span {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+#menu-monitor .symbol {
+  width: 14px;
+  height: 14px;
+}
+/* The width stays, whatever the number is. Everything after it would move otherwise. */
+#menu-monitor b {
+  display: grid;
+  min-width: 31px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+#menu-monitor .of-temperature b {
+  min-width: 24px;
+}
+#menu-monitor .of-battery b {
+  min-width: 42px;
+}
+#menu-monitor b.two {
+  min-width: 58px;
+  font-size: 9px;
+  line-height: 10px;
+}
+.monitor-bar {
+  position: relative;
+  width: 6px;
+  height: 14px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in srgb, currentColor, transparent 68%);
+}
+.monitor-bar i {
+  position: absolute;
+  inset: auto 0 0;
+  background: currentColor;
+}
+.monitor-bar.high i {
+  background: #ff9f0a;
+}
+.monitor-graph {
+  width: 30px;
+  height: 14px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor, transparent 45%);
+  fill: currentColor;
+}
+
+/* The panel below it */
+#monitor {
+  top: 34px;
+  width: 308px;
+  max-height: calc(100vh - 48px);
+  padding: 14px 16px;
+  overflow: auto;
+  border-radius: 22px;
+  scrollbar-width: none;
+  transform-origin: 50% 0;
+  animation: pop-in var(--time-panel) var(--spring-panel);
+}
+#monitor section + section {
+  margin-top: 11px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}
+#monitor h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-soft);
+  font-weight: 500;
+  font-size: 12px;
+}
+#monitor h3 .symbol {
+  width: 14px;
+  height: 14px;
+}
+#monitor h3 b {
+  margin-left: auto;
+  color: var(--text);
+  font-weight: 600;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+#monitor p {
+  margin-bottom: 4px;
+  color: var(--text-soft);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+#monitor p:empty {
+  display: none;
+}
+#monitor small {
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+#monitor section > svg {
+  display: block;
+  margin-top: 4px;
+  width: 100%;
+  height: 34px;
+  border-bottom: 1px solid var(--line);
+}
+#monitor .area {
+  fill: color-mix(in srgb, var(--accent), transparent 78%);
+}
+#monitor .line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+#monitor .second {
+  stroke: var(--text-soft);
+  stroke-width: 1;
+}
+#monitor ul {
+  display: grid;
+  gap: 5px;
+  margin: 7px 0 0;
+  padding: 0;
+  list-style: none;
+}
+#monitor li {
+  display: grid;
+  grid-template-columns: 18px 1fr 46px 54px;
+  align-items: center;
+  gap: 8px;
+}
+#monitor li[data-key='wait'] {
+  display: block;
+  color: var(--text-soft);
+}
+#monitor li .icon,
+#monitor li .symbol {
+  width: 18px;
+  height: 18px;
+}
+#monitor li span {
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#monitor li small {
+  text-align: right;
+}
+#monitor footer {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 13px;
+}
+
+/* System Settings */
+.monitor-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.monitor-tools .switch {
+  margin-left: 8px;
+}
+.monitor-move {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+.monitor-move:not(:disabled):hover {
+  background: var(--control);
+}
+.monitor-move:disabled {
+  opacity: 0.3;
+}
+.monitor-move .symbol {
+  width: 14px;
+  rotate: 90deg;
+}
+.monitor-move.up .symbol {
+  rotate: -90deg;
+}

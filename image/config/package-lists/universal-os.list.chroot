@@ -61,6 +61,14 @@ udisks2
 # Opens the drawer of a disc drive
 eject
 
+# Opens and makes archives. The part for RAR files is in "non-free": it may be given on, but not be
+# used to make a program that packs RAR files.
+7zip
+7zip-rar
+libarchive-tools
+# The closed room that these programs work in
+bubblewrap
+
 # Networks, Bluetooth and sound
 network-manager
 wpasupplicant

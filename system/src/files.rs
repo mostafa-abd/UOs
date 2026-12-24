@@ -98,12 +98,12 @@ fn inside(path: &str) -> Answer<PathBuf> {
 }
 
 /// The same for something that is read or listed, where the last part may be a link too.
-fn existing(path: &str) -> Answer<PathBuf> {
+pub fn existing(path: &str) -> Answer<PathBuf> {
     root_of(path)?.0.check(inside(path)?.canonicalize().map_err(why)?)
 }
 
 /// The same for something that is moved or deleted. A disk itself is not an item.
-fn item(path: &str) -> Answer<PathBuf> {
+pub fn item(path: &str) -> Answer<PathBuf> {
     let full = inside(path)?;
     if full == root_of(path)?.0.path { Err("This item cannot be moved".into()) } else { Ok(full) }
 }
@@ -117,7 +117,7 @@ fn open(path: &str) -> Answer<fs::File> {
     fs::File::open(full).map_err(why)
 }
 
-fn good_name(name: &str) -> Answer<&str> {
+pub fn good_name(name: &str) -> Answer<&str> {
     let name = name.trim();
     if name.is_empty() || name.starts_with('.') || name.len() > 250 || name.contains(['/', '\0']) {
         return Err("This name cannot be used".into());
@@ -139,7 +139,7 @@ fn free(folder: &Path, name: &str) -> PathBuf {
     names(name).map(|name| folder.join(name)).find(|path| path.symlink_metadata().is_err()).unwrap()
 }
 
-fn kind_of(path: &Path, is_folder: bool) -> &'static str {
+pub fn kind_of(path: &Path, is_folder: bool) -> &'static str {
     if is_folder {
         return "folder";
     }

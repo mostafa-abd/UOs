@@ -30,6 +30,12 @@ export const systemApps = {
     size: [760, 560],
     words: 'notepad',
   },
+  archives: {
+    name: 'Archives',
+    colors: ['#ffc65c', '#f08c12'],
+    size: [780, 500],
+    words: 'zip rar 7z winrar compress extract unpack',
+  },
   weather: { name: 'Weather', colors: ['#5ab8f5', '#1c66d2'], size: [940, 620] },
   music: { name: 'Music', colors: ['#ff6379', '#f0203f'], size: [960, 600] },
   store: { name: 'Store', colors: ['#3fb8ff', '#0a6cf0'], size: [1000, 640] },

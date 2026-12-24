@@ -631,6 +631,7 @@ name = "universal-os-bridge"
 version = "0.1.0"
 dependencies = [
  "ab_glyph_rasterizer",
+ "encoding_rs",
  "libc",
  "mail-builder",
  "mail-parser",

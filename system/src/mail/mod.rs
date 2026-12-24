@@ -4,9 +4,9 @@
 
 mod accounts;
 mod find;
-mod imap;
-mod letter;
-mod net;
+pub mod imap;
+pub mod letter;
+pub mod net;
 pub mod service;
 mod smtp;
 #[cfg(test)]

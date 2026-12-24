@@ -1,0 +1,16 @@
+# It may change the firewall and nothing else. Its requests name one of a few doors, never a rule.
+[Unit]
+Description=Universal OS doors for own devices
+After=nftables.service
+
+[Service]
+ExecStart=/usr/libexec/universal-os/doors
+CapabilityBoundingSet=CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+IPAddressDeny=any
+LimitCORE=0

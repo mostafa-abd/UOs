@@ -2,6 +2,7 @@
 export const settingsPanes = [
   { id: 'wifi', name: 'Wi-Fi', glyph: 'wifi', color: '#0a84ff', group: 1 },
   { id: 'bluetooth', name: 'Bluetooth', glyph: 'bt', color: '#0a84ff', group: 1 },
+  { id: 'phone', name: 'Phone & Devices', glyph: 'phone', color: '#30b158', group: 1 },
   { id: 'network', name: 'Network', glyph: 'net', color: '#0a84ff', group: 1 },
   { id: 'battery', name: 'Battery', glyph: 'bat', color: '#34c759', group: 1 },
   { id: 'power', name: 'Power & Lock', glyph: 'power', color: '#ff9f0a', group: 1 },

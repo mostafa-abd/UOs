@@ -509,8 +509,8 @@ fn readable() -> Vec<PathBuf> {
     [Some("/etc".into()), Some("/run/systemd/resolve".into()), names.filter(|folder| folder != Path::new("/"))].into_iter().flatten().collect()
 }
 
-/// Takes away what this process does not need, before it hears from anybody.
-fn confine() -> Answer<()> {
+/// Takes away what a process does not need, before it hears from anybody. It keeps its own folder.
+pub fn confine(own: &Path, readable: Vec<PathBuf>) -> Answer<()> {
     #[repr(C, packed)]
     struct Below {
         allowed: u64,
@@ -535,7 +535,7 @@ fn confine() -> Answer<()> {
         if rules < 0 {
             return Err("this kernel has no Landlock".into());
         }
-        for (path, allowed) in readable().into_iter().map(|path| (path, READ)).chain([(folder(), ALL & !1)]) {
+        for (path, allowed) in readable.into_iter().map(|path| (path, READ)).chain([(own.to_owned(), ALL & !1)]) {
             if let Ok(folder) = std::fs::File::open(path) {
                 let below = Below { allowed, folder: std::os::fd::AsRawFd::as_raw_fd(&folder) };
                 libc::syscall(libc::SYS_landlock_add_rule, rules, PATH_BENEATH, &below, 0);
@@ -551,7 +551,7 @@ fn confine() -> Answer<()> {
 pub fn main() {
     let _ = accounts::prepare_folder();
     let accounts = accounts::load();
-    if let Err(reason) = confine() {
+    if let Err(reason) = confine(&folder(), readable()) {
         eprintln!("Mail runs without its limits for files: {reason}");
     }
     let door = Mutex::new(std::io::stdout());

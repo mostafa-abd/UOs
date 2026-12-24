@@ -24,6 +24,12 @@ export const systemApps = {
     words: 'browser internet web brave',
   },
   messages: { name: 'Messages', colors: ['#6bea78', '#1cc13f'], size: [860, 560] },
+  phone: {
+    name: 'Phone',
+    colors: ['#5fe08a', '#12a84a'],
+    size: [980, 640],
+    words: 'android iphone calls sms bluetooth nearby share airdrop quick hotspot link continuity',
+  },
   mail: { name: 'Mail', colors: ['#3fb2ff', '#0a6ff5'], size: [1040, 600] },
   photos: { name: 'Photos', colors: ['#8ad4ff', '#4f78f2'], size: [960, 600] },
   calendar: { name: 'Calendar', colors: ['#ffffff', '#f3f3f5'], size: [1040, 620] },

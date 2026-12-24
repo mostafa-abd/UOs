@@ -30,7 +30,7 @@ fonts-noto-core
 fonts-noto-color-emoji
 plymouth
 xwayland
-# Pictures and recordings of the screen, and the clipboard they can go to
+# Pictures and recordings of the screen, and the clipboard, also for linked phones
 grim
 wf-recorder
 wl-clipboard
@@ -71,7 +71,14 @@ eject
 libarchive-tools
 # The closed room that these programs work in
 bubblewrap
-
+# Phones: files and messages over Bluetooth, files over a cable (Android, iPhone) and over Wi-Fi
+bluez-obexd
+jmtpfs
+ifuse
+usbmuxd
+sshfs
+# Addresses and names for devices that join the hotspot of this computer
+dnsmasq-base
 # Networks, Bluetooth and sound
 network-manager
 wpasupplicant

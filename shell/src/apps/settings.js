@@ -19,6 +19,7 @@ import { devicePanes, initDevicePanes, layoutRows, openDevicePane } from './devi
 import { menuBarPane } from './menu-bar-pane.js';
 import { driversPane } from './drivers-pane.js';
 import { drawSample, initNotificationsPane, notificationsPane } from './notifications-pane.js';
+import { initPhonePane, phonePane } from './phone-pane.js';
 import { pointerPane } from './pointer-pane.js';
 import { powerPane } from './power-pane.js';
 import {
@@ -366,6 +367,7 @@ const panes = {
   defaults: defaultsPane,
   users: usersPane,
   drivers: driversPane,
+  phone: phonePane,
   pointer: pointerPane,
   power: powerPane,
   privacy: () =>
@@ -453,6 +455,7 @@ export const settings = {
     if (installed) loadAccount().then(() => windows.has('settings') && renderWindow('settings'));
     initDevice();
     initNotificationsPane();
+    initPhonePane();
     if (system) initDevicePanes(() => (windows.has('settings') ? state.pane : null));
     registerActions({
       'settings:open': (id) => {

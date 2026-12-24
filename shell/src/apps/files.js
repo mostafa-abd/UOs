@@ -51,6 +51,7 @@ import { dragBox } from './file-box.js';
 import { diskMenu, diskRows, initDisks } from './file-disks.js';
 import { initFileDrag } from './file-drag.js';
 import { openFile, openWithMenu } from './open-with.js';
+import { sendMenu } from './phone-share.js';
 import { kindOf, largePreview, markOf, smallPicture, tagDot } from './previews.js';
 import {
   closeQuickLook,
@@ -626,6 +627,7 @@ function fileMenu(ref) {
     (one && item.path && item.kind === 'picture'
       ? menuItem('Set as Wallpaper', 'photos:wallpaper', item.path)
       : '') +
+    sendMenu(refs.map((each) => findItem(each)?.path).filter(Boolean)) +
     line +
     menuItem('Move to Trash', 'files:trash', ref, {
       keys: '⌘⌫',

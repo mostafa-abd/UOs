@@ -13,16 +13,14 @@ round() {
   sleep 15; waydroid app list | grep packageName | head -20
   waydroid app launch com.android.settings; sleep 25; grim $out/android-$1-one.png
   waydroid app launch com.android.calculator2; sleep 15; grim $out/android-$1.png
-  wlrctl pointer move -5000 -5000; wlrctl pointer move ${X:-20} ${Y:-20}; sleep 1; grim $out/android-$1-hover.png
+  wlrctl pointer move -5000 -5000; wlrctl pointer move ${X:-426} ${Y:-24}; sleep 1; grim $out/android-$1-hover.png
   sudo waydroid shell -- cmd uimode night yes; sleep 6; grim $out/android-$1-dark.png; sudo waydroid shell -- cmd uimode night no
   wlrctl toplevel list; sudo waydroid shell -- wm density; sudo waydroid shell -- getprop ro.sf.lcd_density
-  sudo waydroid shell -- cmd overlay list | head -40; sudo waydroid shell -- idmap2 dump --idmap-path /data/resource-cache/product@overlay@UniversalOSFrames.apk@idmap 2>&1 | head -30
-  sudo waydroid shell -- logcat -d > $out/logcat-$1.txt; sudo waydroid shell getprop > $out/props-$1.txt
+  sudo waydroid shell -- cmd overlay list | head -40; sudo waydroid shell -- idmap2 dump --idmap-path /data/resource-cache/system@product@overlay@UniversalOSFrames.apk@idmap 2>&1 | head -60
+  sudo waydroid shell -- ls /data/resource-cache; sudo waydroid shell -- logcat -d > $out/logcat-$1.txt; sudo waydroid shell getprop > $out/props-$1.txt
   waydroid session stop; sleep 5
 }
-round plain
 sudo mkdir -p /mnt/sys; sudo mount -o ro,loop /var/lib/waydroid/images/system.img /mnt/sys; find /mnt/sys -name framework-res.apk; fw=$(find /mnt/sys -name framework-res.apk | head -1); cp $fw /tmp/framework-res.apk
-aapt dump resources /tmp/framework-res.apk 2>/dev/null | grep -E "layout/decor_caption|drawable/decor_" | sort -u | head -40
 bash $repo/image/android-frames/build.sh $out/frames.apk; ls -la $out/*.apk; unzip -l $out/frames.apk | tail -40
 sudo umount /mnt/sys
 sudo mkdir -p /var/lib/waydroid/overlay/system/product/overlay && sudo cp $out/frames.apk /var/lib/waydroid/overlay/system/product/overlay/UniversalOSFrames.apk

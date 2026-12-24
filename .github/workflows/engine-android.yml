@@ -4,7 +4,7 @@ on:
   push:
     branches: [work/engine]
     paths:
-      ['tmp-try/android*.sh', '.github/workflows/engine-android.yml', 'image/android-frames/**']
+      ['tmp-try/android*.sh', '.github/workflows/engine-android.yml']
 permissions:
   contents: read
 jobs:

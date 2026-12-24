@@ -3,10 +3,10 @@ A key draws what it changed, not the whole window
 What: the menu bar of a native frame is a part of its own, which keeps its last frame like the other parts. What an
 extension or a language service answers to a key (who wrote the line, the problems, the symbols, the colours, the
 suggestions, the occurrences, the hints) draws the editor and the status bar only, and nothing at all when it says what
-is shown already. The menu bar asks for the titles of its menus without building the menus, and menus are sorted
-without a copy of each title.
+is shown already. While keys come in, these answers are drawn with the next key, or after 100 ms. The menu bar asks for
+the titles of its menus without building the menus, and menus are sorted without a copy of each title.
 Why: for each press of Down the whole window was laid out three times: once for the cursor, once for Git's name of the
-writer, once for an empty list of hints.
+writer, once for an empty list of hints. A letter brought up to six such draws.
 From: own.
 
 diff --git a/native/crates/app/src/command_palette.rs b/native/crates/app/src/command_palette.rs
@@ -132,7 +132,7 @@ index 15d9b64876dd81deafba47ab43fa881329e1bd21..70238df378134c930bca29adab348d8a
  
      /// `onDidChange`: the resources' entries are dropped and asked for again at once (so folders keep their
 diff --git a/native/crates/app/src/main_thread_status_bar.rs b/native/crates/app/src/main_thread_status_bar.rs
-index 7590ecba07f9de3da9beb776bc3d89baae459139..558109a4dbd4ae6d672faf6d165737b8854c89e0 100644
+index 7590ecba07f9de3da9beb776bc3d89baae459139..437dfb63ef6ba2c196d782c4b19815af32b870ed 100644
 --- a/native/crates/app/src/main_thread_status_bar.rs
 +++ b/native/crates/app/src/main_thread_status_bar.rs
 @@ -30,8 +30,9 @@ pub struct StatusEntry {
@@ -174,7 +174,7 @@ index 7590ecba07f9de3da9beb776bc3d89baae459139..558109a4dbd4ae6d672faf6d165737b8
 -        cx.notify();
 +        // Git tells who wrote the line with each move of the cursor.
 +        if set_or_update_entry(&mut self.status_entries, entry_from_args(args)) {
-+            self.notify_status_bar(cx);
++            self.notify_answer(crate::workbench::late_draws::Answer::StatusBar, cx);
 +        }
          Outcome::done()
      }
@@ -244,10 +244,26 @@ index e4ce2acbe5ccc4edaf5a20015ad1d6f1efa62a2c..fcf4ae0ed9ebedea819ff7c156307b28
  #[test]
  fn enablement_toggled_title_and_alt_precondition() {
 diff --git a/native/crates/app/src/workbench.rs b/native/crates/app/src/workbench.rs
-index 503d124a3919d8904690357f1786e894faedbaf1..63c581e772d46617594c466fc98f782e7697e886 100644
+index 503d124a3919d8904690357f1786e894faedbaf1..7cb9d154fdbf7e1f44710cba92efb07a6ea2fc18 100644
 --- a/native/crates/app/src/workbench.rs
 +++ b/native/crates/app/src/workbench.rs
-@@ -781,7 +781,7 @@ impl Render for Workbench {
+@@ -135,6 +135,7 @@ mod markdown_document;
+ mod markdown_view;
+ mod text_selection;
+ mod empty_view;
++pub(crate) mod late_draws;
+ mod layout;
+ mod list_scroll;
+ mod edge_scrollbar;
+@@ -651,6 +652,7 @@ pub struct Workbench {
+     /// What `Workbench::render` reads first, notified to draw the Workbench again without its part views
+     /// (`part_view::redraw_root`).
+     root_ping: gpui::Entity<()>,
++    late_draws: late_draws::LateDraws,
+     /// The part views drawn since the Workbench last drew, and, while it draws, those drawn before it: a part view
+     /// not among them keeps its last frame, and what it drew then still shows (`part_view::part_drew`).
+     parts_rendered: std::collections::HashSet<part_view::CachedPart>,
+@@ -781,7 +783,7 @@ impl Render for Workbench {
          // The window title follows the main part's active editor (windowTitle.ts is scoped to the window's part).
          let main_group = self.part_active_group(editor_groups::MAIN_PART).expect("the main part has a group");
          let status_bar = self.is_status_bar_visible().then(|| self.part_view(part_view::CachedPart::StatusBar, cx));
@@ -256,8 +272,42 @@ index 503d124a3919d8904690357f1786e894faedbaf1..63c581e772d46617594c466fc98f782e
          let title_bar = self.shows_custom_title_bar(window).then(|| self.part_view(part_view::CachedPart::TitleBar, cx));
          // A native frame leaves the menu bar in a row of its own, over the title bar if that has something to show.
          let menu_bar_height = native_menu_bar.as_ref().map_or(0., |_| menubar::NATIVE_MENU_BAR_HEIGHT);
+@@ -1086,6 +1088,7 @@ impl Workbench {
+             part_views: HashMap::new(),
+             parts_drawn: HashMap::new(),
+             root_ping: cx.new(|_| ()),
++            late_draws: Default::default(),
+             parts_rendered: Default::default(),
+             parts_rendered_before: Default::default(),
+             zen_mode: Default::default(),
+diff --git a/native/crates/app/src/workbench/code_lens.rs b/native/crates/app/src/workbench/code_lens.rs
+index 31f19fdda149c4b8d26a00ad643b8dc8f02a8216..0e72cf1e0534181ce0edba4d7bb90610b13874d9 100644
+--- a/native/crates/app/src/workbench/code_lens.rs
++++ b/native/crates/app/src/workbench/code_lens.rs
+@@ -298,7 +298,7 @@ impl Workbench {
+                 workbench.release_code_lens_lists(old);
+                 workbench.resolve_code_lenses_soon(cx);
+                 match workbench.code_lenses.model_id {
+-                    Some(id) => workbench.notify_editor_parts(Some(id), cx),
++                    Some(id) => workbench.notify_answer(super::late_draws::Answer::Model(id), cx),
+                     None => cx.notify(),
+                 }
+             });
+diff --git a/native/crates/app/src/workbench/color_detector.rs b/native/crates/app/src/workbench/color_detector.rs
+index 642d30255ff587f184add2206134f8648c89f622..63b419aadd92ae2ebbb41cfbef0ca560f5565ae5 100644
+--- a/native/crates/app/src/workbench/color_detector.rs
++++ b/native/crates/app/src/workbench/color_detector.rs
+@@ -161,7 +161,7 @@ impl Workbench {
+                 detector.computes = detector.computes.split_off(&(serial + 1));
+                 workbench.update_color_decorators(model_id, colors);
+                 workbench.refresh_language_status(cx);
+-                workbench.notify_editor_parts(Some(model_id), cx);
++                workbench.notify_answer(super::late_draws::Answer::Model(model_id), cx);
+             });
+         });
+         // `beginCompute` lets an earlier computation end: a provider slower than the typing still shows its colors.
 diff --git a/native/crates/app/src/workbench/diagnostics.rs b/native/crates/app/src/workbench/diagnostics.rs
-index 8de04e6bb9cd6eb61a75567452505a7eee5bac0a..30a2157c8f2319107f839a2a2ae0d339e792e8d5 100644
+index 8de04e6bb9cd6eb61a75567452505a7eee5bac0a..ef60e5cd5d43577bd777ae258a5547ecaa7ce2c5 100644
 --- a/native/crates/app/src/workbench/diagnostics.rs
 +++ b/native/crates/app/src/workbench/diagnostics.rs
 @@ -84,12 +84,14 @@ impl Workbench {
@@ -283,13 +333,13 @@ index 8de04e6bb9cd6eb61a75567452505a7eee5bac0a..30a2157c8f2319107f839a2a2ae0d339
 -        cx.notify();
 +        match elsewhere {
 +            true => cx.notify(),
-+            false => self.notify_active_editor_parts(cx),
++            false => self.notify_active_answer(cx),
 +        }
      }
  
      /// `_updateDecorations` of every model, or of the models of `resources`.
 diff --git a/native/crates/app/src/workbench/document_highlights.rs b/native/crates/app/src/workbench/document_highlights.rs
-index e84a65466d658c409b2660ea8fdd937426b23513..50b5292fe8576daa1c27108fc88bb7720baba174 100644
+index e84a65466d658c409b2660ea8fdd937426b23513..63ee4433ea91e6369271b97cb9ce06386438c662 100644
 --- a/native/crates/app/src/workbench/document_highlights.rs
 +++ b/native/crates/app/src/workbench/document_highlights.rs
 @@ -204,7 +204,7 @@ impl Workbench {
@@ -308,7 +358,7 @@ index e84a65466d658c409b2660ea8fdd937426b23513..50b5292fe8576daa1c27108fc88bb772
 -        cx.notify();
 +        // While the providers were asked, nothing was highlighted.
 +        if !self.document_highlights.ranges.is_empty() {
-+            self.notify_active_editor_parts(cx);
++            self.notify_active_answer(cx);
 +        }
      }
  
@@ -340,7 +390,7 @@ index 433282a024cbee0c64a1c280fdd7babd64d125b4..0facf3f70221f8b42e701c63b5898714
  
      /// `getDecoration(uri, includeChildren)` for a file label; a folder includes its bubbling descendants.
 diff --git a/native/crates/app/src/workbench/inlay_hints.rs b/native/crates/app/src/workbench/inlay_hints.rs
-index d11def507226af6cd482a56029b2655920e5a420..deff9da2f0e80c5be950225760d6efb61ee4152a 100644
+index d11def507226af6cd482a56029b2655920e5a420..50a6eeda8cfb8ec422644d45c2fe1e992995f832 100644
 --- a/native/crates/app/src/workbench/inlay_hints.rs
 +++ b/native/crates/app/src/workbench/inlay_hints.rs
 @@ -244,11 +244,14 @@ impl Workbench {
@@ -354,11 +404,112 @@ index d11def507226af6cd482a56029b2655920e5a420..deff9da2f0e80c5be950225760d6efb6
                  workbench.cache_inlay_hints();
 -                workbench.notify_editor_view(cx);
 +                if !nothing {
-+                    workbench.notify_editor_view(cx);
++                    workbench.notify_answer(super::late_draws::Answer::EditorView, cx);
 +                }
              });
          }));
      }
+diff --git a/native/crates/app/src/workbench/keyboard.rs b/native/crates/app/src/workbench/keyboard.rs
+index 18af4d05d8ab217070663bb6ded68dbe91f977c0..8750fb087814d3c2f339d6ea32b24331d011a670 100644
+--- a/native/crates/app/src/workbench/keyboard.rs
++++ b/native/crates/app/src/workbench/keyboard.rs
+@@ -283,6 +283,7 @@ impl Workbench {
+ 
+     /// `_doDispatch`: runs the command bound to the key and keeps the key from the focused element.
+     pub(super) fn dispatch_key(&mut self, keystroke: &Keystroke, can_repeat: bool, window: &mut Window, cx: &mut Context<Self>) {
++        self.key_came_in(cx);
+         if !can_repeat {
+             self.cancel_keybinding_repeat();
+         }
+diff --git a/native/crates/app/src/workbench/late_draws.rs b/native/crates/app/src/workbench/late_draws.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..04426a8bf3d78a6ed69834b0e7f28e887e82bb7c
+--- /dev/null
++++ b/native/crates/app/src/workbench/late_draws.rs
+@@ -0,0 +1,83 @@
++//! What extensions and language services answer while keys come in is drawn together with the next key. Each answer drew
++//! the editor once more otherwise: one letter brings the suggestions, the problems, the symbols and the colors, one
++//! after the other, and one press of Down the name of who wrote the line.
++
++use std::time::{Duration, Instant};
++
++use gpui::{Context, Task};
++
++use super::Workbench;
++
++/// Longer than from one key of a held key to the next, shorter than what an eye notices.
++const WAIT: Duration = Duration::from_millis(100);
++/// For so long after a key another one may follow.
++const TYPING: Duration = Duration::from_millis(300);
++
++/// What an answer changed.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub(crate) enum Answer {
++    /// The text, the marks or the symbols of a model: the editor part and the status bar.
++    Model(u32),
++    /// Something the editor part alone shows.
++    EditorView,
++    StatusBar,
++}
++
++#[derive(Default)]
++pub(super) struct LateDraws {
++    key: Option<Instant>,
++    waiting: Vec<Answer>,
++    timer: Option<Task<()>>,
++}
++
++impl Workbench {
++    pub(super) fn key_came_in(&mut self, cx: &Context<Self>) {
++        self.late_draws.key = Some(cx.background_executor().now());
++    }
++
++    /// Draws what an answer changed: at once, or, while keys come in, with the next key or a little later.
++    pub(crate) fn notify_answer(&mut self, answer: Answer, cx: &mut Context<Self>) {
++        let now = cx.background_executor().now();
++        if self.late_draws.key.is_none_or(|key| now.duration_since(key) > TYPING) {
++            return self.draw_answer(answer, cx);
++        }
++        if !self.late_draws.waiting.contains(&answer) {
++            self.late_draws.waiting.push(answer);
++        }
++        if self.late_draws.timer.is_none() {
++            self.late_draws.timer = Some(cx.spawn(async move |workbench, cx| {
++                cx.background_executor().timer(WAIT).await;
++                let _ = workbench.update(cx, |workbench, cx| {
++                    workbench.late_draws.timer = None;
++                    for answer in std::mem::take(&mut workbench.late_draws.waiting) {
++                        workbench.draw_answer(answer, cx);
++                    }
++                });
++            }));
++        }
++    }
++
++    /// `notify_answer` for the model of the active editor.
++    pub(super) fn notify_active_answer(&mut self, cx: &mut Context<Self>) {
++        match self.editors.active().map(|editor| editor.model_id) {
++            Some(model_id) => self.notify_answer(Answer::Model(model_id), cx),
++            None => cx.notify(),
++        }
++    }
++
++    fn draw_answer(&mut self, answer: Answer, cx: &mut Context<Self>) {
++        match answer {
++            Answer::Model(model_id) => self.notify_editor_parts(Some(model_id), cx),
++            Answer::EditorView => self.notify_editor_view(cx),
++            Answer::StatusBar => self.notify_status_bar(cx),
++        }
++    }
++
++    /// The editor part and the status bar draw now, with all that waits for `model_id`.
++    pub(super) fn answers_drawn_with(&mut self, model_id: Option<u32>) {
++        self.late_draws.waiting.retain(|answer| matches!(answer, Answer::Model(other) if Some(*other) != model_id));
++        if self.late_draws.waiting.is_empty() {
++            self.late_draws.timer = None;
++        }
++    }
++}
 diff --git a/native/crates/app/src/workbench/menubar.rs b/native/crates/app/src/workbench/menubar.rs
 index f5f975f12fdc9e0c87482113d1593b1bda4dafd7..7986b94fbc11b0f38a31c74b12481a59d7561fb3 100644
 --- a/native/crates/app/src/workbench/menubar.rs
@@ -431,7 +582,7 @@ index f5f975f12fdc9e0c87482113d1593b1bda4dafd7..7986b94fbc11b0f38a31c74b12481a59
          // Reserve space for both forms of a localized title so showing its mnemonic cannot shift the overflow.
          let mut overflow_start = None;
 diff --git a/native/crates/app/src/workbench/outline_pane.rs b/native/crates/app/src/workbench/outline_pane.rs
-index 5d995795d279392a8ad393326b64e0dc2b8d8dda..2f527f47ffbc01623b7b1fd07d7f2219ffcb65cd 100644
+index 5d995795d279392a8ad393326b64e0dc2b8d8dda..2b9a2f9edef6bcfa104b5da5e9ab7cc532de8fff 100644
 --- a/native/crates/app/src/workbench/outline_pane.rs
 +++ b/native/crates/app/src/workbench/outline_pane.rs
 @@ -144,7 +144,11 @@ impl Workbench {
@@ -442,13 +593,13 @@ index 5d995795d279392a8ad393326b64e0dc2b8d8dda..2f527f47ffbc01623b7b1fd07d7f2219
 +                // Without the Outline view it is the editor part that shows the symbols: the breadcrumbs, the sticky lines.
 +                match workbench.is_view_visible(super::view_panes::OUTLINE_VIEW) {
 +                    true => cx.notify(),
-+                    false => workbench.notify_editor_parts(Some(model_id), cx),
++                    false => workbench.notify_answer(super::late_draws::Answer::Model(model_id), cx),
 +                }
              });
          }));
      }
 diff --git a/native/crates/app/src/workbench/part_view.rs b/native/crates/app/src/workbench/part_view.rs
-index a25dc8bfc199f6fef398f00d86c956126de464a8..079facca342fafab928ce23bbd5b11b64979449e 100644
+index a25dc8bfc199f6fef398f00d86c956126de464a8..77734ce8ac741785bb846ad82ae93f99dc8d6a22 100644
 --- a/native/crates/app/src/workbench/part_view.rs
 +++ b/native/crates/app/src/workbench/part_view.rs
 @@ -12,10 +12,12 @@ use super::layout::Part;
@@ -496,7 +647,15 @@ index a25dc8bfc199f6fef398f00d86c956126de464a8..079facca342fafab928ce23bbd5b11b6
      /// `Workbench::render` runs again while its part views keep their frame. A notified view draws again inside the
      /// views around it, which gpui-fast draws again from last frame (fast/splice.rs) unless something they read
      /// changed: the Workbench reads `root_ping` first, so notifying it draws the Workbench, and a cached part view
-@@ -202,6 +214,7 @@ impl Workbench {
+@@ -161,6 +173,7 @@ impl Workbench {
+         if self.parts_drawn.iter().any(|(part, drawn)| !editor_parts.contains(part) && *drawn != chrome) {
+             return cx.notify();
+         }
++        self.answers_drawn_with(model_id.or_else(|| self.editors.active().map(|editor| editor.model_id)));
+         self.notify_parts(&editor_parts, cx);
+     }
+ 
+@@ -202,6 +215,7 @@ impl Workbench {
              CachedPart::Grid(Part::Panel) => self.panel_part(window, cx),
              CachedPart::Grid(Part::ActivityBar) => self.activity_bar(window, cx),
              CachedPart::Grid(Part::AuxiliaryBar) => self.auxiliary_bar_part(window, cx),
@@ -505,10 +664,18 @@ index a25dc8bfc199f6fef398f00d86c956126de464a8..079facca342fafab928ce23bbd5b11b6
              // editorStatus.ts are scoped to the window's part).
              CachedPart::TitleBar => {
 diff --git a/native/crates/app/src/workbench/part_view/tests.rs b/native/crates/app/src/workbench/part_view/tests.rs
-index 8b1a5edfadbe596d7ffdbbea4adddd1ffe03d24c..f2266799ea022eda41742e3fbb2ae0088011780c 100644
+index 8b1a5edfadbe596d7ffdbbea4adddd1ffe03d24c..884cd9f42c3f9794c07af644db13321cdafc5f72 100644
 --- a/native/crates/app/src/workbench/part_view/tests.rs
 +++ b/native/crates/app/src/workbench/part_view/tests.rs
-@@ -482,7 +482,8 @@ fn type_text(workbench: &gpui::Entity<Workbench>, text: &str, cx: &mut VisualTes
+@@ -13,6 +13,7 @@ use crate::host_sync::HostSync;
+ use crate::languages::Languages;
+ use crate::theme::load_theme;
+ use crate::workbench::Workbench;
++use crate::workbench::late_draws::Answer;
+ use crate::workbench::layout::Part;
+ use crate::workbench::list_scroll::ListId;
+ use crate::workbench::part_view::CachedPart;
+@@ -482,7 +483,8 @@ fn type_text(workbench: &gpui::Entity<Workbench>, text: &str, cx: &mut VisualTes
      command(workbench, "type", vec![serde_json::json!({ "text": text })], cx);
  }
  
@@ -518,7 +685,7 @@ index 8b1a5edfadbe596d7ffdbbea4adddd1ffe03d24c..f2266799ea022eda41742e3fbb2ae008
      CachedPart::TitleBar,
      CachedPart::Grid(Part::ActivityBar),
      CachedPart::Grid(Part::SideBar),
-@@ -548,6 +549,83 @@ fn a_caret_move_draws_the_editor_part_and_the_status_bar_alone(cx: &mut TestAppC
+@@ -548,6 +550,121 @@ fn a_caret_move_draws_the_editor_part_and_the_status_bar_alone(cx: &mut TestAppC
      let _ = std::fs::remove_dir_all(dir);
  }
  
@@ -541,6 +708,44 @@ index 8b1a5edfadbe596d7ffdbbea4adddd1ffe03d24c..f2266799ea022eda41742e3fbb2ae008
 +    assert_eq!(drawn, vec![], "the same entry again");
 +    let drawn = parts_drawn_by(&workbench, cx, |cx| set("Two", cx));
 +    assert_eq!(drawn, vec![CachedPart::StatusBar]);
++    let _ = std::fs::remove_dir_all(dir);
++}
++
++/// One letter brings several answers, one after the other: they are drawn with the next one, or when none follows.
++#[gpui::test]
++fn answers_that_come_while_keys_come_in_are_drawn_together(cx: &mut TestAppContext) {
++    if under_the_retention_check() {
++        return;
++    }
++    let (dir, workbench, cx) = editing("answers", 20, cx);
++    let answers = |cx: &mut VisualTestContext| {
++        for answer in [Answer::EditorView, Answer::StatusBar] {
++            workbench.update(cx, |workbench, cx| workbench.notify_answer(answer, cx));
++            cx.run_until_parked();
++        }
++        workbench.update(cx, |workbench, cx| workbench.notify_active_answer(cx));
++        cx.run_until_parked();
++    };
++    let wait = |cx: &mut VisualTestContext| {
++        cx.executor().advance_clock(std::time::Duration::from_millis(100));
++        cx.run_until_parked();
++    };
++    let editor_and_status = vec![CachedPart::Grid(Part::Editor), CachedPart::StatusBar];
++    let key = |cx: &mut VisualTestContext| {
++        workbench.update(cx, |workbench, cx| workbench.key_came_in(cx));
++        command(&workbench, "cursorDown", Vec::new(), cx);
++        cx.run_until_parked();
++    };
++
++    assert_eq!(parts_drawn_by(&workbench, cx, answers), editor_and_status, "without a key at once");
++    key(cx);
++    assert_eq!(parts_drawn_by(&workbench, cx, answers), vec![], "after a key later");
++    assert_eq!(parts_drawn_by(&workbench, cx, key), editor_and_status, "with the next key");
++    assert_eq!(parts_drawn_by(&workbench, cx, wait), vec![], "and not again");
++    assert_eq!(parts_drawn_by(&workbench, cx, answers), vec![]);
++    assert_eq!(parts_drawn_by(&workbench, cx, wait), editor_and_status, "when no key follows");
++    cx.executor().advance_clock(std::time::Duration::from_secs(1));
++    assert_eq!(parts_drawn_by(&workbench, cx, answers), editor_and_status, "long after a key at once");
 +    let _ = std::fs::remove_dir_all(dir);
 +}
 +
@@ -603,7 +808,7 @@ index 8b1a5edfadbe596d7ffdbbea4adddd1ffe03d24c..f2266799ea022eda41742e3fbb2ae008
  /// the file's row in Open Editors, so every part draws again.
  #[gpui::test]
 diff --git a/native/crates/app/src/workbench/semantic_tokens.rs b/native/crates/app/src/workbench/semantic_tokens.rs
-index ee3a5b6d90977ea4e78dfc88733620937ca1de2d..553023abfc9ba95c659309159657102e2509fafd 100644
+index ee3a5b6d90977ea4e78dfc88733620937ca1de2d..237ea37f2aba41f3f54ff19c8ed14e63ec65d910 100644
 --- a/native/crates/app/src/workbench/semantic_tokens.rs
 +++ b/native/crates/app/src/workbench/semantic_tokens.rs
 @@ -391,6 +391,7 @@ impl Workbench {
@@ -623,7 +828,7 @@ index ee3a5b6d90977ea4e78dfc88733620937ca1de2d..553023abfc9ba95c659309159657102e
 +        if model.borrow().semantic_tokens.tokens != before {
 +            let model_id = self.editors.all_editors().find(|editor| Rc::ptr_eq(&editor.model, &model)).map(|editor| editor.model_id);
 +            match model_id {
-+                Some(id) => self.notify_editor_parts(Some(id), cx),
++                Some(id) => self.notify_answer(super::late_draws::Answer::Model(id), cx),
 +                None => cx.notify(),
 +            }
 +        }
@@ -644,7 +849,7 @@ index 90dca3006cdebc0ce2826c055612073b9159e3f3..768b4be60c12e077af2cec15ddeddc41
      }
  
 diff --git a/native/crates/app/src/workbench/suggest_widget.rs b/native/crates/app/src/workbench/suggest_widget.rs
-index 59c2f74288835f63f62d465392bb4aab9f6f5a42..b8d6fd012a797930c4cea857e2e27d78edea7af4 100644
+index 59c2f74288835f63f62d465392bb4aab9f6f5a42..1fdb78acb3f14abec3fbe7af47d7ace2e0e31467 100644
 --- a/native/crates/app/src/workbench/suggest_widget.rs
 +++ b/native/crates/app/src/workbench/suggest_widget.rs
 @@ -156,12 +156,12 @@ impl Workbench {
@@ -676,7 +881,7 @@ index 59c2f74288835f63f62d465392bb4aab9f6f5a42..b8d6fd012a797930c4cea857e2e27d78
                  let focused = focused.clone();
                  workbench.suggest_item_focused(Some(&focused), cx);
 -                cx.notify();
-+                workbench.notify_active_editor_parts(cx);
++                workbench.notify_active_answer(cx);
              });
          }));
      }

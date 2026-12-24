@@ -2182,10 +2182,10 @@ index 0000000000000000000000000000000000000000..449c8788656505193b0d4247167f17ca
 +}
 diff --git a/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/shapes.rs b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/shapes.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..c6b05507754b8cd4cb544a1eb59484751cd23724
+index 0000000000000000000000000000000000000000..ca399f19cc4fb4594d45cfc3b6f142b7982b3133
 --- /dev/null
 +++ b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/shapes.rs
-@@ -0,0 +1,897 @@
+@@ -0,0 +1,936 @@
 +//! What the fragment shaders of `shaders.wgsl` compute for quads, shadows, underlines and paths,
 +//! computed here. The names are those of the shaders, so that the two can be compared.
 +
@@ -2875,6 +2875,25 @@ index 0000000000000000000000000000000000000000..c6b05507754b8cd4cb544a1eb5948475
 +        let d = outside + p0.0.max(p0.1).min(0.) - corner.r1;
 +        corner.scale * (erf7(self.s_inv * (self.min_edge + d)) - erf7(self.s_inv * d))
 +    }
++
++    /// How far from the center, on both sides, a row has the same value as in the middle.
++    fn even(&self, y: f32) -> f32 {
++        // `erf7` of more than this is 1 for a color of 8 bits.
++        const FULL: f32 = 2.6;
++        let below = 2 * usize::from(y >= 0.);
++        let [left, right] = [self.corners[below], self.corners[below + 1]];
++        if left.r1 != right.r1 || left.scale != right.scale {
++            return 0.;
++        }
++        let edge = y.abs() - self.half.1;
++        let margin = FULL / self.s_inv;
++        let straight = self.half.0 - left.r1 + (edge + left.r1).min(0.);
++        if edge <= -margin && self.min_edge >= 2. * margin {
++            straight.max(self.half.0 - margin)
++        } else {
++            straight
++        }
++    }
 +}
 +
 +/// `fs_shadow`
@@ -2899,7 +2918,27 @@ index 0000000000000000000000000000000000000000..c6b05507754b8cd4cb544a1eb5948475
 +    for y in area.top..area.bottom {
 +        let row = canvas.row(y, area.left, area.right);
 +        let y = y as f32 + 0.5;
++        let even = match &blur {
++            Some(blur) if !shadow.inset.as_bool() => {
++                let far = blur.even(y - center.1).max(0.);
++                let first = (center.0 - far).ceil() as i32;
++                let end = (center.0 + far).floor() as i32;
++                let even = first.clamp(area.left, area.right)..end.clamp(area.left, area.right);
++                if even.len() > 1 {
++                    let alpha = blur.at(0., y - center.1);
++                    let start = (even.start - area.left) as usize;
++                    fill_row(&mut row[start..start + even.len()], color.faded(alpha).pixel());
++                    even
++                } else {
++                    area.left..area.left
++                }
++            }
++            _ => area.left..area.left,
++        };
 +        for (x, below) in (area.left..area.right).zip(row) {
++            if even.contains(&x) {
++                continue;
++            }
 +            let x = x as f32 + 0.5;
 +            let mut alpha = match &blur {
 +                Some(blur) => blur.at(x - center.0, y - center.1),
@@ -3520,10 +3559,10 @@ index 0000000000000000000000000000000000000000..6bc47043d8feba17e4c7e375e7cbe5e3
 +}
 diff --git a/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/tests.rs b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/tests.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..339cfd54553d6a8c58f3a6a24a721b2d600b8cae
+index 0000000000000000000000000000000000000000..47817d310107cd58d38cd98b9f39c758c1c1bd75
 --- /dev/null
 +++ b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/tests.rs
-@@ -0,0 +1,673 @@
+@@ -0,0 +1,682 @@
 +use std::borrow::Cow;
 +
 +use gpui::{
@@ -3822,6 +3861,15 @@ index 0000000000000000000000000000000000000000..339cfd54553d6a8c58f3a6a24a721b2d
 +                scene.insert_primitive(shadow(95., 20., 0., 8., false));
 +                scene.insert_primitive(shadow(20., 100., 4., 0., false));
 +                scene.insert_primitive(shadow(95., 100., 5., 8., true));
++            }),
++            // So big that its middle has one color.
++            scene(|scene| {
++                scene.insert_primitive(quad(0., 0., 160., 160., color(0xffffffff)));
++                scene.insert_primitive(Shadow {
++                    bounds: bounds(15., 17., 130., 126.),
++                    shape_bounds: bounds(30., 32., 100., 96.),
++                    ..shadow(30., 32., 5., 6., false)
++                });
 +            }),
 +            scene(|scene| {
 +                for (index, thickness) in [1., 2., 3.].into_iter().enumerate() {

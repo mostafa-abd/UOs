@@ -90,6 +90,22 @@ In the image, the page is shown by Chromium, and `system/` is the program around
 
 `system/src/processes.rs` reads `/proc` when the page asks, which is every three seconds while the window of Activity can be seen. It returns counters that only grow, and the page works out the use between two looks. The memory of a process is what belongs to it alone, in memory or in swap, so shared memory is not counted several times. A process is ended only if it belongs to the user, is not a part of the desktop, and still has the start time that the list showed.
 
+### Monitor
+
+`system/src/monitor.rs` reads the values for the monitor in the menu bar. One thread keeps a few files of `/proc` and `/sys` open, reads them again every 1, 2 or 5 seconds and sends one event, `monitor`, with everything that was asked for. There is no thread while the monitor is off, and it sleeps while the displays are off or the screen is locked. `monitor.sources` says what the computer can tell. The use of the graphics comes from its driver, and where the driver does not tell it, System Settings shows the reason instead of a switch. The page (`shell/src/shell/monitor.js`) remembers the last five minutes for the graphs. It asks for the list of programs only while the panel is open.
+
+### Archives
+
+`system/src/archives/` opens, extracts and makes archives. It has no code of its own for the formats: 7-Zip and bsdtar from Debian do the work, `look.rs` finds the kind by the first bytes of the file, and each of the two gets the formats that it is better at.
+
+- **The room.** `room.rs` runs every tool with bubblewrap: no network, no rights, no other files than the archive (which can only be read) and the folder for the result. The tools never get a password as an argument, because every program can read those.
+- **Taking out.** `out.rs` lets the tool write into a hidden folder next to the target. Links that lead out of it, devices and rights that nobody should get are removed there. Only then do the items move to their place, under a free name. A stopped job leaves nothing.
+- **Names.** Old ZIP files do not say how their names are written. `names.rs` guesses from the letters and the languages of the user, and the window has a menu to choose another way.
+- **Making.** `make.rs` writes next to the target under a hidden name, and the archive gets its name when it is complete. 7-Zip may use a quarter of the memory.
+- **RAR.** Everybody may open RAR files, but only the program of their makers can make them, and its licence does not let us put it into the image. `rar.rs` gets it from Debian when the user asks for it, for this user alone. apt checks the signature. It is a trial of 40 days, and then it needs a key that the user buys.
+
+Long work sends the event `archive` with a percentage, and `archives.stop` ends it. Archives are opened by `archives:open` with a path, also from other apps, through `universal-os-archives.desktop`.
+
 ### Helpers with more rights
 
 The desktop, the bridge and all apps run as the user, without any way to become root. Three small programs do what needs root. systemd starts each one when the bridge opens its socket, which only the user of the desktop may open.

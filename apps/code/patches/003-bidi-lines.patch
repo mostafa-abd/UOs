@@ -1356,16 +1356,90 @@ index 14538357bdcf873fa19998b31f316003beeaaf11..791b5ff1a8bfc97d85a3f145e994e5fe
          }
 diff --git a/native/crates/app/src/workbench/editor_view/tests/right_to_left.rs b/native/crates/app/src/workbench/editor_view/tests/right_to_left.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..37d8fe4ecb69f32f94adf0276cadca45d1498298
+index 0000000000000000000000000000000000000000..d7199f4d8eaaa0261a0b146493a35c6fc116e719
 --- /dev/null
 +++ b/native/crates/app/src/workbench/editor_view/tests/right_to_left.rs
-@@ -0,0 +1,126 @@
+@@ -0,0 +1,215 @@
 +//! Lines with Arabic and Hebrew in the editor: drawn from the left like VS Code, with the caret, the clicks, the
 +//! selection and the find matches on the letters that are drawn.
++
++use std::borrow::Cow;
++use std::sync::Arc;
++
++use gpui::{DevicePixels, Font, FontId, FontMetrics, FontRun, GlyphId, NoopTextSystem, Pixels, PlatformTextSystem, RenderGlyphParams, ShapedGlyph, ShapedGlyphs, TextRenderingMode, point};
++use unicode_bidi::{BidiInfo, Level};
 +
 +use super::*;
 +use crate::editor::injected_text::LineLayout;
 +use crate::editor::{Position, Selection};
++
++/// The fixed-width text system of the other tests, with the order that a real one gives the glyphs of right-to-left text,
++/// and marks and joiners without a width.
++struct FixedWidth(NoopTextSystem);
++
++impl PlatformTextSystem for FixedWidth {
++    fn layout_line(&self, text: &str, font_size: Pixels, runs: &[FontRun]) -> gpui::LineLayout {
++        let mut layout = self.0.layout_line(text, font_size, runs);
++        let info = BidiInfo::new(text, Some(Level::ltr()));
++        let (Some(paragraph), Some(run)) = (info.paragraphs.first(), layout.runs.first_mut()) else { return layout };
++        let em = layout.width / text.chars().map(|c| c.len_utf16()).sum::<usize>() as f32;
++        let (levels, visual) = info.visual_runs(paragraph, 0..text.len());
++        let mut glyphs = Vec::new();
++        let mut x = gpui::px(0.);
++        for range in visual {
++            let mut chars: Vec<(usize, char)> = text[range.clone()].char_indices().map(|(byte, c)| (range.start + byte, c)).collect();
++            if levels[range.start].is_rtl() {
++                chars.reverse();
++            }
++            for (index, c) in chars {
++                let id = self.0.glyph_for_char(run.font_id, c).unwrap();
++                glyphs.push(ShapedGlyph { id, position: point(x, gpui::px(0.)), index, is_emoji: false });
++                if !matches!(c, '\u{591}'..='\u{5C7}' | '\u{64B}'..='\u{652}' | '\u{200B}'..='\u{200F}') {
++                    x += em * c.len_utf16() as f32;
++                }
++            }
++        }
++        run.glyphs = ShapedGlyphs::from_vec(glyphs);
++        layout.width = x;
++        layout
++    }
++
++    fn add_fonts(&self, fonts: Vec<Cow<'static, [u8]>>) -> anyhow::Result<()> {
++        self.0.add_fonts(fonts)
++    }
++    fn all_font_names(&self) -> Vec<String> {
++        self.0.all_font_names()
++    }
++    fn font_id(&self, descriptor: &Font) -> anyhow::Result<FontId> {
++        self.0.font_id(descriptor)
++    }
++    fn font_metrics(&self, font: FontId) -> FontMetrics {
++        self.0.font_metrics(font)
++    }
++    fn typographic_bounds(&self, font: FontId, glyph: GlyphId) -> anyhow::Result<gpui::Bounds<f32>> {
++        self.0.typographic_bounds(font, glyph)
++    }
++    fn advance(&self, font: FontId, glyph: GlyphId) -> anyhow::Result<gpui::Size<f32>> {
++        self.0.advance(font, glyph)
++    }
++    fn glyph_for_char(&self, font: FontId, c: char) -> Option<GlyphId> {
++        self.0.glyph_for_char(font, c)
++    }
++    fn glyph_raster_bounds(&self, params: &RenderGlyphParams) -> anyhow::Result<gpui::Bounds<DevicePixels>> {
++        self.0.glyph_raster_bounds(params)
++    }
++    fn rasterize_glyph(&self, params: &RenderGlyphParams, bounds: gpui::Bounds<DevicePixels>) -> anyhow::Result<(gpui::Size<DevicePixels>, Vec<u8>)> {
++        self.0.rasterize_glyph(params, bounds)
++    }
++    fn recommended_rendering_mode(&self, font: FontId, size: Pixels) -> TextRenderingMode {
++        self.0.recommended_rendering_mode(font, size)
++    }
++}
++
++/// The context of the test, with fonts that order right-to-left text.
++fn with_fonts(cx: &TestAppContext) -> TestAppContext {
++    TestAppContext::build_with_text_system(cx.dispatcher.clone(), None, Arc::new(FixedWidth(NoopTextSystem::new())))
++}
 +
 +fn opened<'a>(name: &str, settings: &str, text: &str, cx: &'a mut TestAppContext) -> (PathBuf, gpui::Entity<Workbench>, &'a mut VisualTestContext) {
 +    let (dir, workbench, cx) = workbench_in(name, settings, cx);
@@ -1392,6 +1466,8 @@ index 0000000000000000000000000000000000000000..37d8fe4ecb69f32f94adf0276cadca45
 +
 +#[gpui::test]
 +fn a_line_that_begins_with_a_right_to_left_word_reads_from_the_left(cx: &mut TestAppContext) {
++    let own = with_fonts(cx);
++    let cx = &mut own.clone();
 +    let lines = ["שלום: x = 1;", "// שלום (abc) 12", "abc שלום."];
 +    let (dir, workbench, cx) = opened("rtl-order", "{}", &lines.join("\n"), cx);
 +    for (line, expected) in ["םולש: x = 1;", "// םולש (abc) 12", "abc םולש."].into_iter().enumerate() {
@@ -1405,10 +1481,13 @@ index 0000000000000000000000000000000000000000..37d8fe4ecb69f32f94adf0276cadca45
 +        assert!(spans[0].0.abs() < 0.01 && (spans[0].1 - layout.width()).abs() < 0.01);
 +    }
 +    let _ = std::fs::remove_dir_all(dir);
++    own.quit();
 +}
 +
 +#[gpui::test]
 +fn a_click_and_the_caret_are_on_the_letter_that_is_drawn(cx: &mut TestAppContext) {
++    let own = with_fonts(cx);
++    let cx = &mut own.clone();
 +    let text = "// שלום abc";
 +    let (dir, workbench, cx) = opened("rtl-click", "{}", text, cx);
 +    let layout = layout(&workbench, cx, 0);
@@ -1428,10 +1507,13 @@ index 0000000000000000000000000000000000000000..37d8fe4ecb69f32f94adf0276cadca45
 +    workbench.update(cx, |workbench, cx| workbench.click_text(0, layout.width() + 5., gpui::Modifiers::none(), false, 1, cx));
 +    assert_eq!(head(&workbench, cx), Position::new(0, text.chars().count()));
 +    let _ = std::fs::remove_dir_all(dir);
++    own.quit();
 +}
 +
 +#[gpui::test]
 +fn a_selection_covers_the_letters_that_are_drawn(cx: &mut TestAppContext) {
++    let own = with_fonts(cx);
++    let cx = &mut own.clone();
 +    let text = "ab שלום";
 +    let (dir, workbench, cx) = opened("rtl-selection", "{}", text, cx);
 +    let layout = layout(&workbench, cx, 0);
@@ -1442,10 +1524,13 @@ index 0000000000000000000000000000000000000000..37d8fe4ecb69f32f94adf0276cadca45
 +    assert!((spans[1].1 - layout.width()).abs() < 0.01);
 +    assert_eq!(layout.range(1, 4), (spans[0].0, spans[1].1));
 +    let _ = std::fs::remove_dir_all(dir);
++    own.quit();
 +}
 +
 +#[gpui::test]
 +fn wrapped_rows_are_read_from_the_first_word_on(cx: &mut TestAppContext) {
++    let own = with_fonts(cx);
++    let cx = &mut own.clone();
 +    let text = "שלום עולם זהו משפט ארוך";
 +    let settings = json!({ "editor.wordWrap": "wordWrapColumn", "editor.wordWrapColumn": 12, "editor.wrappingIndent": "none" }).to_string();
 +    let (dir, workbench, cx) = opened("rtl-wrap", &settings, text, cx);
@@ -1471,10 +1556,13 @@ index 0000000000000000000000000000000000000000..37d8fe4ecb69f32f94adf0276cadca45
 +        assert!(x >= rows[0].start_x(&layout) - 0.01 && x <= rows[0].end_x(&layout) + 0.01);
 +    });
 +    let _ = std::fs::remove_dir_all(dir);
++    own.quit();
 +}
 +
 +#[gpui::test]
 +fn marks_and_joiners_have_no_room_of_their_own(cx: &mut TestAppContext) {
++    let own = with_fonts(cx);
++    let cx = &mut own.clone();
 +    // Shin with two marks, a zero width non-joiner after the lamed.
 +    let text = "ש\u{5C1}\u{5B8}ל\u{200C}ום";
 +    let (dir, workbench, cx) = opened("rtl-marks", "{}", text, cx);
@@ -1485,6 +1573,7 @@ index 0000000000000000000000000000000000000000..37d8fe4ecb69f32f94adf0276cadca45
 +    assert!((layout.x(4) - layout.x(5)).abs() < 0.01, "a joiner has no width");
 +    assert!(layout.x(7).abs() < 0.01);
 +    let _ = std::fs::remove_dir_all(dir);
++    own.quit();
 +}
 diff --git a/native/crates/app/src/workbench/find_widget.rs b/native/crates/app/src/workbench/find_widget.rs
 index ea54d2946f527d37faad5d3a00ba46bce4a39e20..2d42ba7b0546b55278f37fdb0f0fac35c972a673 100644

@@ -182,6 +182,19 @@ index 7deed52edcb566f965c42089cb0cf3aa75649edf..5843d84de1b4f938e99e44de0364c397
              ]
          );
      }
+diff --git a/native/crates/app/src/workbench/window_title.rs b/native/crates/app/src/workbench/window_title.rs
+index 48d201e75a0b8cd805fe2f58db23c7fb992a1057..f7318534d040c6ec653a8eda8882175c4c98043d 100644
+--- a/native/crates/app/src/workbench/window_title.rs
++++ b/native/crates/app/src/workbench/window_title.rs
+@@ -155,7 +155,7 @@ impl Workbench {
+ /// What `window.title`'s default makes of `title`: off macOS the product's name ends it.
+ #[cfg(test)]
+ pub(super) fn default_title(title: &str) -> String {
+-    if cfg!(target_os = "macos") { title.to_owned() } else { format!("{title} - RSCode") }
++    if cfg!(target_os = "macos") { title.to_owned() } else { format!("{title} - {}", crate::product::name_long()) }
+ }
+ 
+ #[cfg(test)]
 diff --git a/port/tools/linux/package-linux b/port/tools/linux/package-linux
 index 4fe27307ad8f0aba5f36f995421da4731829a695..6a77b5668dbbfb6e6c27c12cd406a97658f3a5d7 100755
 --- a/port/tools/linux/package-linux

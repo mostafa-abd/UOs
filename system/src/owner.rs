@@ -133,7 +133,8 @@ pub fn gate(name: &str) -> Gate {
         "about" | "status" | "account.state" | "windows.list" | "windows.front"
         | "display.brightness" | "sound.volume" => Gate::Open,
         _ if name.starts_with("power.") => Gate::Open,
-        "session.lock" | "session.margins" | "session.dark" | "session.layouts" | "session.wallpaper" => Gate::Open,
+        "session.lock" | "session.margins" | "session.dark" | "session.wallpaper" => Gate::Open,
+        _ if name.starts_with("keyboard.") => Gate::Open,
         "sharing.stop" | "pointer.set" | "idle.set" | "buttons.set" | "display.warm" => Gate::Open,
         "paste" | "screen.save" | "screen.picture" => Gate::Never,
         _ if name.starts_with("windows.") => Gate::Never,

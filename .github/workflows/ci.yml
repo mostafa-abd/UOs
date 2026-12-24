@@ -31,6 +31,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal
-      # For the tests of the disk encryption.
-      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends cryptsetup-bin
+      # For the tests of the disk encryption and of the keyboard layouts.
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends cryptsetup-bin libxkbcommon0 xkb-data
       - run: cargo test --locked --manifest-path system/Cargo.toml

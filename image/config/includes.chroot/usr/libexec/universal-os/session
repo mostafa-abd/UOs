@@ -35,12 +35,14 @@ export XDG_CURRENT_DESKTOP=labwc:wlroots
 # The keyboards that were chosen while installing. The shell changes them later.
 if [ -f /etc/universal-os/installed.json ]; then
   . /etc/default/keyboard
-  export XKB_DEFAULT_LAYOUT="$XKBLAYOUT" XKB_DEFAULT_OPTIONS="$XKBOPTIONS"
+  export XKB_DEFAULT_LAYOUT="$XKBLAYOUT" XKB_DEFAULT_VARIANT="${XKBVARIANT:-}" XKB_DEFAULT_OPTIONS="$XKBOPTIONS"
 fi
 
-# The bridge writes the space that the menu bar and the dock take into this copy.
+# The bridge writes the space that the menu bar and the dock take into this copy. Shortcuts and
+# keys that were chosen in Settings are in it from the start, also for the locked screen.
 folder="$XDG_RUNTIME_DIR/universal-os"
 mkdir -p "$folder"
-cp /etc/xdg/labwc/rc.xml "$folder/rc.xml"
+rm -f "$folder/environment"
+/usr/libexec/universal-os/bridge --prepare || cp /etc/xdg/labwc/rc.xml "$folder/rc.xml"
 
 exec labwc -C "$folder" -S /usr/libexec/universal-os/shell

@@ -39,9 +39,11 @@ fn crypttab(ids: &Ids) -> String {
 
 fn keyboard(layouts: &[String]) -> String {
     let options = if layouts.len() > 1 { "grp:alt_shift_toggle" } else { "" };
+    // "us(dvorak)" is the layout "us" in the variant "dvorak".
+    let (names, variants): (Vec<&str>, Vec<&str>) = layouts.iter().map(|id| id.trim_end_matches(')').split_once('(').unwrap_or((id, ""))).unzip();
     format!(
-        "XKBMODEL=\"pc105\"\nXKBLAYOUT=\"{}\"\nXKBVARIANT=\"\"\nXKBOPTIONS=\"{options}\"\nBACKSPACE=\"guess\"\n",
-        layouts.join(",")
+        "XKBMODEL=\"pc105\"\nXKBLAYOUT=\"{}\"\nXKBVARIANT=\"{}\"\nXKBOPTIONS=\"{options}\"\nBACKSPACE=\"guess\"\n",
+        names.join(","), variants.join(","),
     )
 }
 
@@ -235,8 +237,9 @@ mod tests {
     #[test]
     fn the_keyboard_of_the_password_comes_first() {
         let keys = text(&request(&[]), "etc/default/keyboard").unwrap();
-        assert!(keys.contains("XKBLAYOUT=\"us,ara\"\n") && keys.contains("grp:alt_shift_toggle"));
+        assert!(keys.contains("XKBLAYOUT=\"us,ara\"\nXKBVARIANT=\",\"\n") && keys.contains("grp:alt_shift_toggle"));
         let keys = text(&request(&[("layouts", serde_json::json!(["de"]))]), "etc/default/keyboard").unwrap();
         assert!(keys.contains("XKBLAYOUT=\"de\"\n") && keys.contains("XKBOPTIONS=\"\"\n"));
+        assert!(keyboard(&["us".into(), "ara(mac)".into()]).contains("XKBLAYOUT=\"us,ara\"\nXKBVARIANT=\",mac\"\n"));
     }
 }

@@ -191,7 +191,8 @@ impl Lock {
                 let has_others = self.keymap.names.len() > 1;
                 self.message = "The password has only English letters".into();
                 if has_others {
-                    self.message += ". Press Alt and Shift";
+                    let keys = std::env::var("UNIVERSAL_OS_SWITCH").unwrap_or_default();
+                    self.message += &if keys.is_empty() { String::new() } else { format!(". Press {keys}") };
                 }
             }
             Sign::Enter => {

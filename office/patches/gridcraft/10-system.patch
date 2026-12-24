@@ -78,3 +78,35 @@ index c48c624..c0f9805 100644
          }
      }
  }
+diff --git a/crates/ui-egui/src/grid/keyboard.rs b/crates/ui-egui/src/grid/keyboard.rs
+index 393ae68..3f73496 100644
+--- a/crates/ui-egui/src/grid/keyboard.rs
++++ b/crates/ui-egui/src/grid/keyboard.rs
+@@ -51,7 +51,8 @@ pub(super) fn keyboard(app: &mut SheetApp, ctx: &egui::Context, resp: &egui::Res
+     // Alt shortcuts type their character too on Windows and Linux (Alt+= sends Text("=")): once
+     // a shortcut ran, that text must not start an edit over what it just did.
+     let mut shortcut_ran = false;
+-    for ev in events {
++    let mut events = events.into_iter();
++    while let Some(ev) = events.next() {
+         // IME events are handled outside the match to keep this loop's complexity down. Any
+         // non-commit IME event (preedit, delete-surrounding) falls through to `_ => {}` below.
+         if handle_ime_commit(app, &ev, shortcut_pressed, shortcut_ran) {
+@@ -77,7 +78,16 @@ pub(super) fn keyboard(app: &mut SheetApp, ctx: &egui::Context, resp: &egui::Res
+             // toggled *and* opened an editor holding a space, which Enter then committed over the
+             // checkbox (#1951).
+             egui::Event::Text(text) if text == " " && is_checkbox(sh, app) => {}
+-            egui::Event::Text(text) if text.chars().all(|c| !c.is_control()) && !text.is_empty() => {
++            egui::Event::Text(mut text) if text.chars().all(|c| !c.is_control()) && !text.is_empty() => {
++                // A slow computer brings several letters in one frame. The editor hears the
++                // keyboard from the next frame on, so it starts with all of them.
++                for later in events {
++                    if let egui::Event::Text(more) = later
++                        && more.chars().all(|c| !c.is_control())
++                    {
++                        text.push_str(&more);
++                    }
++                }
+                 seed_editor(app, text);
+                 return;
+             }

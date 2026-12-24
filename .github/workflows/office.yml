@@ -1,4 +1,4 @@
-# Builds the office suite from the commits in office/sources.txt.
+# Builds uos Office from the commits in office/sources.txt. See office/README.md.
 name: Office
 
 on:
@@ -12,6 +12,11 @@ permissions:
 
 jobs:
   build:
+    strategy:
+      fail-fast: false
+      matrix:
+        program: [wordcraft, gridcraft, deckcraft, pdfcraft]
+    name: ${{ matrix.program }}
     runs-on: ubuntu-latest
     container: debian:13
     timeout-minutes: 180
@@ -25,35 +30,44 @@ jobs:
       - name: Tools
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config clang mold \
+          apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config clang \
             libasound2-dev libwayland-dev libxkbcommon-dev libssl-dev python3 zstd xz-utils file
       - uses: actions/checkout@v7
       - name: Rust
         run: |
-          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.101.0
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - name: Sources
-        run: |
-          rustc --version
-          office/fetch.sh /build
-          du -sh /build /build/vendor/*
-      - uses: actions/cache@v5
+      - run: office/fetch.sh ${{ matrix.program }} /build
+      # What the program is made of changes seldom. Our patches only touch the program itself.
+      - uses: actions/cache/restore@v5
+        id: cache
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             /build/target
-          key: office-${{ hashFiles('office/sources.txt', 'office/patches/**') }}
-          restore-keys: office-
+          key: office-${{ matrix.program }}-${{ hashFiles('office/sources.txt') }}
       - name: Build
         run: |
+          time office/build.sh ${{ matrix.program }} /build /out
+          for f in /out/*; do xz -T0 -6 -k -c "$f" | wc -c; done; ls -la /out; ldd /out/${{ matrix.program }}
+          du -sh /build/target ~/.cargo
+      - name: Only what is not ours stays in the cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
           cd /build
-          time CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo build --release -p officecraft 2>&1 | grep -v '^ *Compiling\|^ *Download'
-          ls -la target/release/officecraft; strip -o /tmp/officecraft target/release/officecraft; ls -la /tmp/officecraft; zstd -19 -k /tmp/officecraft -o /tmp/officecraft.zst; ls -la /tmp/officecraft.zst
-          mkdir -p /tmp/out && mv /tmp/officecraft /tmp/out && cp Cargo.lock /tmp/out
-      - uses: actions/upload-artifact@v7
-        if: always()
+          cargo clean --release --locked $(cargo metadata --no-deps --format-version 1 | python3 -c 'import json, sys; print(*("-p " + p["name"] for p in json.load(sys.stdin)["packages"]))')
+          rm -rf target/release/{examples,incremental} && du -sh target
+      - uses: actions/cache/save@v5
+        if: steps.cache.outputs.cache-hit != 'true'
         with:
-          name: office-program
-          path: /tmp/out
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            /build/target
+          key: office-${{ matrix.program }}-${{ hashFiles('office/sources.txt') }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: office-${{ matrix.program }}
+          path: /out
           retention-days: 5

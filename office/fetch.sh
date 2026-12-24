@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# Gets the sources that sources.txt names and applies our patches: fetch.sh FOLDER
+# Gets one program at the commit in sources.txt, with our patches: fetch.sh PROGRAM FOLDER
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-[ $# = 1 ] || { sed -n '2s/^# //p' "${BASH_SOURCE[0]}"; exit 2; }
-mkdir -p "$1" && cd "$1"
+[ $# = 2 ] || { sed -n '2s/^# //p' "${BASH_SOURCE[0]}"; exit 2; }
 
 # One commit and nothing of its history. Git refuses content that does not fit the commit.
 get() { # address, commit, folder
@@ -15,15 +14,16 @@ get() { # address, commit, folder
   [ "$(git -C "$3" rev-parse HEAD)" = "$2" ] || { echo "$3 is not at $2" >&2; exit 1; }
 }
 
-while read -r name address commit; do
-  case $name in ''|'#'*) continue ;; esac
-  if [ "$name" = officecraft ]; then folder=.; else folder="vendor/$name"; rm -rf "$folder"; fi
-  echo "$name $commit"
-  get "$address" "$commit" "$folder"
-  for patch in "$here/patches/$name"/*.patch; do
-    [ -e "$patch" ] || continue
-    echo "  ${patch##*/}"
-    # Folders in folders: git apply works only from the top of a repository.
-    git -C "$folder" apply --whitespace=nowarn "$patch"
-  done
-done < "$here/sources.txt"
+read -r address commit < <(awk -v name="$1" '$1 == name { print $2, $3 }' "$here/sources.txt")
+[ -n "${commit:-}" ] || { echo "$1 is not in sources.txt" >&2; exit 1; }
+echo "$1 $commit"
+get "$address" "$commit" "$2"
+if [ -f "$2/craft-i18n.rev" ]; then
+  get https://github.com/storytold/craft-i18n "$(tr -d '[:space:]' < "$2/craft-i18n.rev")" "$2/craft-i18n"
+fi
+for patch in "$here/patches/$1"/*.patch; do
+  [ -e "$patch" ] || continue
+  echo "  ${patch##*/}"
+  # In a folder below another repository, git apply would change nothing and say nothing.
+  git -C "$2" apply --whitespace=nowarn "$patch"
+done

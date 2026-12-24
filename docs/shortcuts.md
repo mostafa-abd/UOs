@@ -14,6 +14,9 @@ Shortcuts work like on a Mac. On a PC keyboard, `Alt` and the Windows key are bo
 | `⌃` `↑` or `F3`, `⌃` `↓`   | Mission Control, windows of one app |
 | `F11`                      | Show the desktop                    |
 | `⌥⌘` `Esc`, `⌃⇧` `Esc`     | Force quit                          |
+| `⇧⌘` `3` or `Print`        | Picture of the whole screen         |
+| `⇧⌘` `4`                   | Picture of an area or a window      |
+| `⇧⌘` `5`                   | Tools for pictures and recordings   |
 | `Space`, `Enter` on a file | Quick Look, rename                  |
 | `⌘` `A`, `⇧` and an arrow  | Files: choose all, choose more      |
 | `⌘` `S`, `⇧⌘` `S`          | Text Editor: save, save as          |

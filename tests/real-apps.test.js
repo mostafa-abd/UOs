@@ -20,6 +20,7 @@ answers['apps.list'] = [];
 const { prefs } = await import('../shell/src/core/prefs.js');
 const { computerKnown, computerMemory } = await import('../shell/src/data/computer.js');
 const { catalog, findApp, rate } = await import('../shell/src/data/catalog.js');
+const { setTests, testOf } = await import('../shell/src/data/tested.js');
 const { otherVersions, searchStore } = await import('../shell/src/data/live-apps.js');
 const { fetchThroughSystem, webCatalog, webPage } =
   await import('../shell/src/data/real-stores.js');
@@ -52,6 +53,7 @@ const editor = {
   icon: '/home/live/win-npp.png',
   window: 'notepad++.exe',
   with: ['Plugin <b>'],
+  from: 'Notepad++.Notepad++',
 };
 
 beforeEach(async () => {
@@ -139,14 +141,27 @@ test('the shell knows which apps have windows of their own', async () => {
   assert.deepEqual(calls.at(-1), ['apps.launch', 'terminal']);
 });
 
-test('nothing is called tested, and other systems are not ready', async () => {
+test('only what was tested is said to work, and other systems are not promised', async () => {
   await computerKnown;
   assert.equal(computerMemory(), 8);
-  for (const app of catalog) assert.notEqual(rate(app).level, 'ok', app.id);
-  assert.equal(rate(findApp('vlc')).label, 'Not tested yet');
-  assert.match(rate(findApp('blender')).reason, /slow/);
-  assert.equal(rate(findApp('npp')).label, 'Needs its installer');
-  assert.equal(rate(findApp('ps')).label, 'Not ready yet');
+  for (const app of catalog)
+    assert.equal(rate(app).level === 'ok', Boolean(testOf(app.id)?.works), app.id);
+  assert.match(rate(findApp('vlc')).label, /^Works/);
+  setTests({ version: 1, apps: {} });
+  assert.equal(rate(findApp('vlc')).level, '');
+  assert.match(rate(findApp('npp')).label, /Wine/);
+  assert.equal(rate(findApp('blender'), 1).label, 'May be slow on this computer');
+  setTests({
+    version: 1,
+    apps: { 'winget-Notepad++.Notepad++': { result: 'fails', why: 'window', date: '2026-12-24' } },
+  });
+  assert.deepEqual(rate(findApp('npp')), {
+    level: 'limited',
+    label: 'Has problems',
+    reason: 'it did not open a window',
+  });
+  setTests({ version: 1, apps: {} });
+  assert.equal(rate(findApp('ps')).label, 'Not for this computer');
   assert.equal(rate(findApp('val')).label, 'Not supported');
 });
 
@@ -177,7 +192,8 @@ test('Windows programs are apps like all others', async () => {
   assert.deepEqual(prefs.installed, ['vlc', 'win-npp']);
   const app = findApp('win-npp');
   assert.deepEqual([app.name, app.source, app.with], ['Notepad++ i', 'windows', ['Plugin b']]);
-  assert.equal(rate(app).label, 'Not tested yet');
+  assert.match(rate(app).label, /Wine/);
+  assert.equal(app.from, 'winget-Notepad++.Notepad++');
   assert.ok(isReal('win-npp'));
   await openApp('win-npp');
   assert.deepEqual(calls.at(-1), ['wine.launch', 'win-npp']);

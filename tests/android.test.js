@@ -86,10 +86,13 @@ test('windows belong to their Android app, and others have a name too', async ()
 
 test('nothing is promised about Android apps', async () => {
   await computerKnown;
-  assert.equal(rate(findApp('tg')).label, 'Not tested yet');
-  assert.match(rate(findApp('tg')).reason, /slow/);
+  assert.deepEqual(rate(findApp('tg')), {
+    level: '',
+    label: 'Runs in the Android space',
+    reason: 'first launch is slower · may be slow on this computer',
+  });
   assert.equal(rate(findApp('bank')).label, 'Not supported');
-  assert.equal(rate(findApp('phoneapps')).label, 'Not ready yet');
+  assert.equal(rate(findApp('phoneapps')).label, 'Not for this computer');
 });
 
 test('an .apk is installed by its path, and stores inside Android are noticed', async () => {

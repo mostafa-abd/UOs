@@ -11,7 +11,15 @@ import {
   WINDOWS_WINDOW,
 } from './live-apps.js';
 import { sampleWeight } from './cleaner.js';
-import { androidId, flathubId, isWebApp, isWindowsProgram, storeId } from './store-ids.js';
+import {
+  androidId,
+  flathubId,
+  isWebApp,
+  isWindowsProgram,
+  storeId,
+  windowsId,
+} from './store-ids.js';
+import { uosBundle } from './uos-store.js';
 
 /** Built-in apps that are programs of their own and not a part of the page. */
 const programs = ['browser', 'terminal'];
@@ -116,11 +124,16 @@ export async function installApp(id, onProgress) {
     prefs.liveApps = { ...prefs.liveApps, [id]: findApp(id) };
     return setPref('installed', [...new Set([...prefs.installed, id])]);
   }
+  if (windowsId(id)) return getWindowsProgram(windowsId(id), '', onProgress);
   const name = flathubId(id);
   if (!name) throw new Error('Apps of this system cannot be installed in this version yet');
-  await follow(name, onProgress, () => call('apps.install', name));
+  await follow(name, onProgress, () => getLinuxApp(id, name));
   await syncApps();
 }
+
+/** Most apps come from Flathub, and some of the uos Store are a file of a release. */
+const getLinuxApp = (id, name) =>
+  uosBundle(id) ? call('store.bundle', uosBundle(id)) : call('apps.install', name);
 
 /* ---------- Removing ---------- */
 
@@ -158,8 +171,8 @@ export async function removeApp(id, { keep = false, support = false } = {}) {
 
 async function removeReally(id, keep, support) {
   if (androidId(id)) {
-    if (support) await call('android.delete');
-    else await call('android.remove', androidId(id));
+    if (support) return void (await deleteAndroid());
+    await call('android.remove', androidId(id));
     return void (await syncApps());
   }
   if (!isWebApp(id)) {
@@ -184,6 +197,26 @@ export async function updateApps(onProgress) {
   await syncApps();
 }
 
+/** Brings the newest version of one app. */
+export async function updateApp(id, onProgress) {
+  if (isWindowsProgram(id))
+    return getWindowsProgram(windowsId(prefs.liveApps[id]?.from ?? ''), id, onProgress);
+  const name = flathubId(id);
+  if (uosBundle(id)) await follow(name, onProgress, () => call('store.bundle', uosBundle(id)));
+  else await follow('update', onProgress, () => call('apps.update', name));
+  await syncApps();
+}
+
+/* ---------- What the Store asks ---------- */
+
+/** What an app of Flathub needs, with the parts that are not here yet: { download, disk, room, … }. */
+export const planApp = (name) => call('store.plan', name);
+/** The room for apps, in bytes, and whether the system runs from memory: { room, live }. */
+export const freeRoom = () => call('store.free');
+/** Version and size of each app on this computer, by the kind of app. */
+export const sizesOfApps = () =>
+  call('store.details', prefs.installed.filter(isWebApp).map(storeId));
+
 /* ---------- Windows programs ---------- */
 
 /** Whether Wine is there, its version, and in bytes what it downloads and takes. */
@@ -204,6 +237,15 @@ export async function runInstaller(path, whole = false) {
     await syncApps();
   }
 }
+/** Everything about a program in the list of winget or of the Microsoft Store. */
+export const showWindowsProgram = (name) => call('wine.show', name);
+/** Installs a program from these lists without questions, or a new version over the old one. */
+async function getWindowsProgram(name, into, onProgress) {
+  let answer;
+  await follow(name, onProgress, async () => (answer = await call('wine.get', name, into)));
+  await syncApps();
+  return answer;
+}
 /** Ends all that runs in the space of a program, or of an installer. */
 export const stopProgram = (id) => call('wine.stop', id);
 /** Hears about each step of an installer: { step, id }. */
@@ -222,6 +264,8 @@ export const getAndroid = (google, onProgress) =>
 /** Deletes Android with every app in it. */
 export async function deleteAndroid() {
   await call('android.delete');
+  // Another Android is another computer for Google.
+  setPref('playRegistered', false);
   await syncApps();
 }
 export const stopAndroid = () => call('android.stop');

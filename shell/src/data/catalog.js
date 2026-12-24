@@ -1,7 +1,9 @@
+import { glyphs } from '../art/glyphs.js';
 import { system } from '../core/system.js';
 import { computerMemory } from './computer.js';
 import { findLiveApp } from './live-apps.js';
-import { isWindowsProgram } from './store-ids.js';
+import { isWindowsProgram, windowsId } from './store-ids.js';
+import { testOf } from './tested.js';
 
 /**
  * Sample Store catalog. Ratings are placeholders until each app has been tested
@@ -234,16 +236,33 @@ export const sources = {
 };
 
 /**
- * One store for each system. `real` is the store of the maker itself, which runs in its own way.
- * `search` is the name of its catalog for a live search.
+ * One store for each system. `real` is what has its icon: the store of the maker itself, or a mark
+ * for the stores that have no program of their own. `search` is the name of its catalog for a live
+ * search.
  */
 export const storeOf = {
-  android: { name: 'Google Play', real: 'play' },
+  uos: { name: 'uos Store', real: 'store-uos' },
+  linux: { name: 'Linux apps', real: 'store-linux', search: 'linux' },
+  android: { name: 'Google Play', real: 'play', search: 'android' },
   windows: { name: 'Microsoft Store', real: 'msstore', search: 'microsoft' },
   apple: { name: 'App Store', real: 'appstore', search: 'apple' },
-  linux: { name: 'Linux apps', search: 'linux' },
-  web: { name: 'Web apps' },
+  web: { name: 'Web apps', real: 'store-web' },
 };
+
+const mark = (id, name, about, source, color) => ({
+  id: `store-${id}`,
+  name,
+  about,
+  source,
+  glyph: glyphs[`store-${id}`] ? `store-${id}` : 'store',
+  color,
+  memory: 2,
+});
+const marks = [
+  mark('uos', 'uos Store', 'Chosen apps, and our own', 'linux', '#5b57e6'),
+  mark('linux', 'Linux apps', 'All of Flathub', 'linux', '#e98a1c'),
+  mark('web', 'Web apps', 'Websites in a window of their own', 'web', '#9446e0'),
+];
 
 /**
  * How an app runs. Ways with `setup` need something of the user's first:
@@ -251,14 +270,20 @@ export const storeOf = {
  */
 export const ways = {
   direct: { about: 'It runs directly on this system.', short: 'runs directly' },
-  wine: { about: 'It runs through Wine, without an emulator.', short: 'runs through Wine' },
+  wine: {
+    about: 'It runs through Wine, without an emulator.',
+    short: 'runs through Wine',
+    hint: 'Runs through Wine, which cannot run every program',
+  },
   container: {
     about: 'It runs in the Android space, without an emulator.',
     short: 'runs in the Android space',
+    hint: 'Runs in the Android space',
   },
   web: {
     about: 'It opens the official web version in its own window.',
     short: 'opens in its own window',
+    hint: 'Opens in its own window',
   },
   phone: {
     about: 'It runs on your Android phone and opens here in its own window.',
@@ -344,22 +369,20 @@ export const modes = {
   },
 };
 
-const findSample = (id) => catalog.find((app) => app.id === id);
+const findSample = (id) => [...catalog, ...marks].find((app) => app.id === id);
 
-/** On Universal OS the real app comes first, with its own name and icon. Web apps have none. */
+/** The real app comes first, with its own name and icon. Web apps have none. */
 export function findApp(id) {
   const sample = findSample(id);
-  if (!system || sample?.source === 'web') return sample ?? findLiveApp(id);
-  return findLiveApp(id) ?? sample;
+  return sample?.source === 'web' ? sample : (findLiveApp(id) ?? sample);
 }
 
 /** Ways that work on Universal OS today. Elsewhere all of them are shown as they are planned. */
 export const canStart = (app) =>
-  !system || isWindowsProgram(app.id) || ['direct', 'web', 'container'].includes(wayOf(app));
-
-/** Windows apps that the user can only bring with the installer of their maker. */
-export const needsInstaller = (app) =>
-  Boolean(system) && wayOf(app) === 'wine' && !app.unsupported && !isWindowsProgram(app.id);
+  !system ||
+  isWindowsProgram(app.id) ||
+  Boolean(windowsId(app.id)) ||
+  ['direct', 'web', 'container'].includes(wayOf(app));
 
 /** What to call a version of an app. The two systems of Apple need different devices. */
 export const versionName = (way) =>
@@ -373,24 +396,39 @@ export const versionName = (way) =>
     mac: 'On your Mac',
   })[way];
 
-/** Nothing was tested on Universal OS yet, so nothing gets a better word than that. */
+const thousands = (count) => Math.round(count).toLocaleString('en-US');
+
+/** What is known about an app that was not tested. All of it is true, and none of it is a promise. */
+export function knownAbout(app) {
+  const way = wayOf(app);
+  if (way !== 'direct') return ways[way].hint ?? ways[way].short;
+  const maker = app.verified ? 'From its developer' : 'Packaged by volunteers';
+  if (app.installs >= 100) return `${maker} · ${thousands(app.installs)} installs a month`;
+  return app.verified === undefined ? '' : maker;
+}
+
+/** What the tests saw comes first. What they did not see is not called good or bad. */
 function rateReal(app, memory) {
-  if (needsInstaller(app)) {
-    const reason = 'get it from the maker, then open it in Files';
-    return { level: 'limited', label: 'Needs its installer', reason };
-  }
   if (!canStart(app)) {
     const reason =
       wayOf(app) === 'windowsSpace'
         ? 'it needs a real copy of Windows'
         : wayOf(app) === 'phone'
           ? 'a phone cannot be connected in this version'
-          : `${sources[app.source]} apps cannot start in this version`;
-    return { level: 'no', label: 'Not ready yet', reason };
+          : `${sources[app.source]} apps cannot start here`;
+    return { level: 'no', label: 'Not for this computer', reason };
   }
-  const about = wayOf(app) === 'container' ? ways.container.short : '';
-  const reason = memory < app.memory ? 'may be slow on this computer' : (app.limits ?? about);
-  return { level: 'limited', label: 'Not tested yet', reason };
+  const test = testOf(app.from ?? app.id);
+  const heavy = memory < app.memory ? 'may be slow on this computer' : '';
+  if (test?.works)
+    return { level: 'ok', label: test.label, reason: test.reason || heavy || (app.limits ?? '') };
+  if (test) return { level: 'limited', label: test.label, reason: test.reason };
+  const [label = '', ...more] = [knownAbout(app), app.limits, heavy].filter(Boolean);
+  return {
+    level: '',
+    label: label.replace(/^\w/, (letter) => letter.toUpperCase()),
+    reason: more.join(' · '),
+  };
 }
 
 /** Tells the user how an app will behave on this computer before they install it. */
@@ -400,9 +438,8 @@ export function rate(app, memory = computerMemory()) {
   if (memory < app.memory) {
     return { level: 'no', label: 'Not for this computer', reason: `needs ${app.memory} GB` };
   }
-  const { reason, short } = ways[wayOf(app)];
-  if (app.live)
-    return { level: 'limited', label: 'Not tested yet', reason: app.limits ?? reason ?? short };
+  if (app.live || testOf(app.id)) return rateReal(app, memory);
+  const { reason } = ways[wayOf(app)];
   if (reason) return { level: 'limited', label: 'Works with limits', reason };
   if (app.limits) return { level: 'limited', label: 'Works with limits', reason: app.limits };
   return { level: 'ok', label: 'Works great', reason: '' };

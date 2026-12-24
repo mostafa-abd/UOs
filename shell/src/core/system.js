@@ -15,9 +15,19 @@ export const installed = Boolean(system) && address.get('installed') === 'yes';
 let locked = installed && address.get('locked') === 'yes';
 export const screenIsLocked = () => locked;
 
-/** Asks the computer, for example `call('files.list', 'Documents')`. Failures have a reason to show. */
+/**
+ * Asks the computer, for example `call('files.list', 'Documents')`. Failures have a reason to show,
+ * and some have `details` too: the words of the program that failed, which start on a new line.
+ */
 export const call = (name, ...args) =>
-  system ? system.call(name, ...args) : Promise.reject(new Error('Not on Universal OS'));
+  system
+    ? system.call(name, ...args).catch((error) => {
+        const [reason, ...details] = String(error.message).split('\n');
+        throw details.length
+          ? Object.assign(new Error(reason), { details: details.join('\n') })
+          : error;
+      })
+    : Promise.reject(new Error('Not on Universal OS'));
 
 /** Listens to 'status', 'windows', 'disks', 'wine', 'android', 'mail', 'link', 'install', 'progress', 'locked' or 'key'. */
 export const onSystem = (event, listener) => system?.on(event, listener);

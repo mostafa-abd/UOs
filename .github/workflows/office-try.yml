@@ -29,6 +29,7 @@ jobs:
             esac
             (cd docs && curl -sfLO "$url") || echo "missing $path"
           done < office/try/files.txt
+          for f in docs/*.*x docs/*.*m; do echo "$f: $(unzip -p "$f" docProps/app.xml | grep -oE '<Application>[^<]*|<AppVersion>[^<]*' | sed 's/.*>//' | tr '\n' ' ')"; done > out/made-by.txt
           docker build -t try office/try
           docker run --rm -v "$PWD:/w" try sh -c 'python3 -I /w/office/try/arabic.py /w/docs && python3 /w/office/try/slides.py /w/docs/arabic.pptx'
           cat > own <<'D'
@@ -42,6 +43,19 @@ jobs:
           docker build -t own -f own . 2>&1 | tee out/install.txt | tail -5
           gh run download "$(cat office/try/run)" -n office-wordcraft -D cli && chmod +x cli/wordcraft-cli
           docker run --rm -v "$PWD:/w" own /w/cli/wordcraft-cli convert /w/docs/arabic.docx /w/docs/arabic.pdf
+      - name: Two packages in one place for updates
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq apt-utils > /dev/null
+          export GNUPGHOME="$RUNNER_TEMP/gnupg" KEYS="$RUNNER_TEMP/keys.asc"; mkdir -m 700 "$GNUPGHOME"
+          gpg --batch --quiet --passphrase '' --quick-gen-key 'Only a test' ed25519 sign never && gpg --armor --export > "$KEYS"
+          for name in universal-os universal-os-office other; do
+            mkdir -p "dummy/$name/DEBIAN"; printf 'Package: %s\nVersion: 1+a\nArchitecture: amd64\nMaintainer: x\nDescription: x\n' "$name" > "dummy/$name/DEBIAN/control"
+            dpkg-deb --build "dummy/$name" "dummy/${name}_1+a_amd64.deb"
+          done
+          ./image/repository.sh make dummy/universal-os*.deb site/apt && find site -type f
+          ! ./image/repository.sh make dummy/*.deb other/apt
+          (cd site/apt && python3 -m http.server 8123 > /dev/null 2>&1 &) ; sleep 2
+          BASE=http://localhost:8123 ./image/repository.sh renew again/apt && diff -r site/apt/pool again/apt/pool && echo 'both packages were signed again'
       - name: Look
         run: |
           gui() { # name scheme language keys keys2 program file
@@ -58,6 +72,7 @@ jobs:
           gui tables-guard dark C.UTF-8 'wtype "x"; wtype -k Return; sleep 1; wtype -M ctrl s -m ctrl' '' $p-tables /docs/ConditionalFormattingSamples.xlsx
           gui slides light C.UTF-8 '' '' $p-slides /docs/arabic.pptx
           gui slides-guard dark C.UTF-8 'wtype -M ctrl m -m ctrl; sleep 2; wtype -M ctrl s -m ctrl' '' $p-slides /docs/table_test.pptx
+          gui slides-pptm light C.UTF-8 '' '' $p-slides /docs/testPPT.pptm
           gui pdf light C.UTF-8 '' '' $p-pdf /docs/arabic.pdf
           cat out/numbers.txt
       - uses: actions/upload-artifact@v7

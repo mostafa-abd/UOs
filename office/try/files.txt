@@ -33,6 +33,7 @@ poi spreadsheet/comments.xlsx
 poi spreadsheet/NumberFormatTests.xlsx
 poi spreadsheet/bug62181.xlsx
 poi slideshow/SampleShow.pptx
+poi slideshow/testPPT.pptm
 poi slideshow/KEY02.pptx
 poi slideshow/smartart-simple.pptx
 poi slideshow/pie-chart.pptx

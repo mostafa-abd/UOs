@@ -420,7 +420,7 @@ fn main() {
     frames::prepare();
     owner::prepare();
     share_display();
-    std::thread::spawn(code_editor::prepare);
+    std::thread::spawn(code_editor::prepare_all);
     // Before the browser, so the desktop opens with the right size on the right display.
     let displays = match Displays::connect() {
         Ok(displays) => {

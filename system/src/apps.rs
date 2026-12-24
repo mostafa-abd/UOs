@@ -295,9 +295,7 @@ fn good_page(url: &str) -> Answer<&str> {
 }
 
 pub fn launch(id: &str) -> Answer<Value> {
-    if id == code_editor::APP {
-        code_editor::prepare();
-    }
+    code_editor::prepare(id);
     match id {
         "browser" => start(engine::START, &[])?,
         "terminal" => start("foot", &[])?,

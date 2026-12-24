@@ -47,6 +47,47 @@ jobs:
           KDE_DOWNLOADS: /tmp/kde/home/Downloads
           LANG: C.UTF-8
         run: timeout 300 cargo test --locked --manifest-path system/Cargo.toml it_works_with_kde -- --ignored --nocapture
+      - name: Firewall
+        if: always()
+        run: |
+          ip netns add wall
+          ip netns add guest
+          ip link add in0 netns wall type veth peer name out0 netns guest
+          ip netns exec wall ip addr add 192.168.77.1/24 dev in0
+          ip netns exec guest ip addr add 192.168.77.2/24 dev out0
+          ip netns exec wall ip link set in0 up
+          ip netns exec guest ip link set out0 up
+          ip netns exec wall nft -f image/config/includes.chroot/etc/universal-os/firewall.nft
+          doors="cargo run -q --locked --manifest-path system/Cargo.toml --bin universal-os-doors -- --show in0"
+          (ip netns exec wall python3 -m http.server 1716 >/dev/null 2>&1 &)
+          (ip netns exec wall python3 -m http.server 53318 >/dev/null 2>&1 &)
+          (ip netns exec wall python3 -m http.server 8000 >/dev/null 2>&1 &)
+          sleep 1
+          try() { ip netns exec guest curl -s -o /dev/null -m 2 http://192.168.77.1:$1/ && echo "$1 open" || echo "$1 closed"; }
+          seen="$(try 1716) $(try 53318)"
+          $doors link | tee /dev/stderr | ip netns exec wall nft -f -
+          seen="$seen, $(try 1716) $(try 53318) $(try 8000)"
+          $doors link | ip netns exec wall nft -f -
+          $doors hotspot | ip netns exec wall nft -f -
+          ip netns exec wall nft list ruleset
+          $doors link | head -2 | ip netns exec wall nft -f -
+          seen="$seen, $(try 1716)"
+          echo "$seen"
+          [ "$seen" = "1716 closed 53318 closed, 1716 open 53318 closed 8000 closed, 1716 closed" ]
+      - name: Sizes of packages
+        if: always()
+        run: |
+          size() { echo "== $*"; apt-get -s install --no-install-recommends "$@" | grep -c ^Inst || true; apt-get install --no-install-recommends --assume-no "$@" 2>/dev/null | grep -i "download\|space\|need to\|after this" || true; }
+          size bluez-obexd
+          size dnsmasq-base
+          size jmtpfs
+          size ifuse
+          size usbmuxd
+          size sshfs
+          size mobile-broadband-provider-info modemmanager
+          size kdeconnect
+          apt-get -s install --no-install-recommends lxc | grep ^Inst
+          apt-cache depends jmtpfs ifuse usbmuxd sshfs bluez-obexd | grep Depends
       - name: What KDE said
         if: always()
         run: tail -n 150 /tmp/kde/kdeconnectd.log; tail -n 30 /tmp/kde/notes.log

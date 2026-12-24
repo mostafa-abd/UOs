@@ -128,7 +128,7 @@ impl Talk {
 
     /// Takes over a notification. Returns whether the user has to hear about it.
     fn add_notice(&mut self, body: &Value) -> Option<Value> {
-        let id = text(&body["id"], 400);
+        let id = name_of_notice(&body["id"]);
         let old = self.notices.iter().position(|notice| notice["id"] == id.as_str()).map(|at| self.notices.remove(at));
         if id.is_empty() || flag(&body["isCancel"]) {
             return None;
@@ -174,6 +174,11 @@ impl Talk {
         }
         Vec::new()
     }
+}
+
+/// Phones use a text, and computers a number.
+fn name_of_notice(id: &Value) -> String {
+    id.as_u64().map_or_else(|| text(id, 400), |id| id.to_string())
 }
 
 /// The key of a message of the system about a notification of a phone.
@@ -294,7 +299,7 @@ impl Hub {
 
     fn hear_notice(self: &Arc<Self>, device: &Linked, link: &Arc<Link>, packet: &Value) {
         let (id, body) = (device.id.as_str(), &packet["body"]);
-        let name = text(&body["id"], 400);
+        let name = name_of_notice(&body["id"]);
         let news = self.with_talk(id, |talk| talk.add_notice(body));
         self.desk.event(json!({ "notices": { "device": id } }));
         if !packet["payloadTransferInfo"].is_null() {

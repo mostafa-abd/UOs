@@ -1,9 +1,22 @@
 #!/usr/sbin/nft -f
-# Nothing may connect to this computer from outside.
+# Nothing may connect to this computer from outside, except the devices that the user linked.
 
 flush ruleset
 
 table inet filter {
+	# Open for two minutes at a time, by universal-os-doors: only in networks that the user called
+	# their own, and only while a device is linked or something is shared. See docs/phone.md.
+	set doors {
+		type ifname . inet_proto . inet_service
+		flags timeout
+	}
+
+	# This computer as a hotspot for other devices.
+	set hotspots {
+		type ifname
+		flags timeout
+	}
+
 	chain input {
 		type filter hook input priority filter; policy drop;
 
@@ -18,6 +31,10 @@ table inet filter {
 		# Android asks this computer for its address and for names, and for nothing else.
 		iifname "waydroid0" udp dport { 53, 67 } accept
 		iifname "waydroid0" tcp dport 53 accept
+
+		# A device that joins the hotspot has no address yet.
+		iifname @hotspots udp sport 68 udp dport 67 accept
+		ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 } iifname . meta l4proto . th dport @doors accept
 	}
 
 	chain forward {
@@ -26,6 +43,10 @@ table inet filter {
 		# Android apps reach the network through this computer. Nothing outside can reach them.
 		iifname "waydroid0" accept
 		oifname "waydroid0" ct state established,related accept
+
+		# The same for devices in the hotspot. They do not reach Android.
+		iifname @hotspots oifname != "waydroid0" accept
+		oifname @hotspots ct state established,related accept
 	}
 }
 

@@ -87,7 +87,7 @@ main() {
   find "$root" -type d -exec chmod 755 {} +
   find "$root" -type f -exec chmod 644 {} +
   grep -rlIZ '^#!' "$root" | xargs -0 chmod 755
-  for program in bridge keeper android lock; do
+  for program in bridge keeper android lock doors; do
     install -m 755 "$CARGO_TARGET_DIR/$target/release/universal-os-$program" "$root/usr/libexec/universal-os/$program"
   done
 

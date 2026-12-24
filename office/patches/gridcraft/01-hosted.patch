@@ -1,0 +1,46 @@
+diff --git a/crates/ui-egui/src/theme.rs b/crates/ui-egui/src/theme.rs
+index 9ebf1994403..2d5ecfe6714 100644
+--- a/crates/ui-egui/src/theme.rs
++++ b/crates/ui-egui/src/theme.rs
+@@ -216,20 +216,20 @@ impl Tokens {
+     fn palette(dark: bool) -> Tokens {
+         Tokens {
+             dark,
+-            window: pick(dark, Color32::from_rgb(0xF3, 0xF3, 0xF3), Color32::from_rgb(0x29, 0x29, 0x29)),
+-            ribbon: pick(dark, Color32::from_rgb(0xFF, 0xFF, 0xFF), Color32::from_rgb(0x33, 0x33, 0x33)),
+-            ribbon_border: pick(dark, Color32::from_rgb(0xE3, 0xE3, 0xE3), Color32::from_rgb(0x40, 0x40, 0x40)),
+-            text: pick(dark, Color32::from_rgb(0x24, 0x24, 0x24), Color32::from_rgb(0xEE, 0xEE, 0xEE)),
+-            text_dim: pick(dark, Color32::from_rgb(0x61, 0x61, 0x61), Color32::from_rgb(0xB0, 0xB0, 0xB0)),
++            window: pick(dark, Color32::from_rgb(0xF6, 0xF6, 0xF8), Color32::from_rgb(0x26, 0x26, 0x2A)),
++            ribbon: pick(dark, Color32::from_rgb(0xFF, 0xFF, 0xFF), Color32::from_rgb(0x2E, 0x2E, 0x33)),
++            ribbon_border: pick(dark, Color32::from_rgb(0xDC, 0xDC, 0xE1), Color32::from_rgb(0x3C, 0x3C, 0x43)),
++            text: pick(dark, Color32::from_rgb(0x1A, 0x1A, 0x1F), Color32::from_rgb(0xED, 0xED, 0xF0)),
++            text_dim: pick(dark, Color32::from_rgb(0x5E, 0x5E, 0x6A), Color32::from_rgb(0xB4, 0xB4, 0xBE)),
+             text_disabled: pick(dark, Color32::from_rgb(0xB0, 0xB0, 0xB0), Color32::from_rgb(0x70, 0x70, 0x70)),
+             accent: pick(dark, Color32::from_rgb(0x10, 0x7C, 0x41), Color32::from_rgb(0x5C, 0xC5, 0x87)),
+             accent_dark: pick(dark, Color32::from_rgb(0x0B, 0x5E, 0x31), Color32::from_rgb(0x3F, 0xA8, 0x6C)),
+             accent_soft: pick(dark, Color32::from_rgb(0xDF, 0xF1, 0xE6), Color32::from_rgb(0x23, 0x45, 0x31)),
+-            hover: pick(dark, Color32::from_rgb(0xEB, 0xEB, 0xEB), Color32::from_rgb(0x42, 0x42, 0x42)),
+-            pressed: pick(dark, Color32::from_rgb(0xDD, 0xDD, 0xDD), Color32::from_rgb(0x4D, 0x4D, 0x4D)),
+-            separator: pick(dark, Color32::from_rgb(0xE0, 0xE0, 0xE0), Color32::from_rgb(0x48, 0x48, 0x48)),
++            hover: pick(dark, Color32::from_rgb(0xEA, 0xEA, 0xEF), Color32::from_rgb(0x3D, 0x3D, 0x44)),
++            pressed: pick(dark, Color32::from_rgb(0xDD, 0xDD, 0xE3), Color32::from_rgb(0x4A, 0x4A, 0x52)),
++            separator: pick(dark, Color32::from_rgb(0xDC, 0xDC, 0xE1), Color32::from_rgb(0x3C, 0x3C, 0x43)),
+             grid_bg: Color32::WHITE,
+-            desk: pick(dark, Color32::from_rgb(0xDE, 0xDE, 0xDE), Color32::from_rgb(0x3A, 0x3A, 0x3A)),
++            desk: pick(dark, Color32::from_rgb(0xE0, 0xE0, 0xE5), Color32::from_rgb(0x3A, 0x3A, 0x40)),
+             gridline: Color32::from_rgb(0xE1, 0xE1, 0xE1),
+             header_bg: pick(dark, Color32::from_rgb(0xF8, 0xF8, 0xF8), Color32::from_rgb(0x30, 0x30, 0x30)),
+             header_text: pick(dark, Color32::from_rgb(0x42, 0x42, 0x42), Color32::from_rgb(0xCC, 0xCC, 0xCC)),
+@@ -242,9 +242,9 @@ impl Tokens {
+             sel_border: Color32::from_rgb(0x10, 0x7C, 0x41),
+             input_bg: pick(dark, Color32::WHITE, Color32::from_rgb(0x1F, 0x1F, 0x1F)),
+             input_border: pick(dark, Color32::from_rgb(0xD1, 0xD1, 0xD1), Color32::from_rgb(0x50, 0x50, 0x50)),
+-            tab_bar: pick(dark, Color32::from_rgb(0xF3, 0xF3, 0xF3), Color32::from_rgb(0x29, 0x29, 0x29)),
++            tab_bar: pick(dark, Color32::from_rgb(0xF6, 0xF6, 0xF8), Color32::from_rgb(0x26, 0x26, 0x2A)),
+             tab_active: pick(dark, Color32::WHITE, Color32::from_rgb(0x3A, 0x3A, 0x3A)),
+-            status_bar: pick(dark, Color32::from_rgb(0xF3, 0xF3, 0xF3), Color32::from_rgb(0x29, 0x29, 0x29)),
++            status_bar: pick(dark, Color32::from_rgb(0xF6, 0xF6, 0xF8), Color32::from_rgb(0x26, 0x26, 0x2A)),
+             cell_text: Color32::BLACK,
+             menu_bg: pick(dark, Color32::WHITE, Color32::from_rgb(0x30, 0x30, 0x30)),
+             shadow: pick(dark, Color32::from_black_alpha(40), Color32::from_black_alpha(90)),

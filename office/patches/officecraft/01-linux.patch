@@ -1,0 +1,13 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 0903621..aae1127 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -29,7 +29,7 @@ pdfcraft-automation = { path = "vendor/pdfcraft/crates/automation" }
+ # Third-party crates already in the Craft apps' graph (same versions).
+ egui = "0.37"
+ egui-wgpu = "0.37"
+-eframe = { version = "0.37", default-features = false, features = ["default_fonts", "wgpu", "accesskit", "persistence"] }
++eframe = { version = "0.37", default-features = false, features = ["default_fonts", "wgpu", "accesskit", "persistence", "wayland", "clipboard", "links"] }
+ wgpu = "30"
+ rfd = "0.17"
+ image = { version = "0.25", default-features = false, features = ["png"] }

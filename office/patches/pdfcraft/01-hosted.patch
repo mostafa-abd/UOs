@@ -1,0 +1,343 @@
+diff --git a/crates/automation/src/lib.rs b/crates/automation/src/lib.rs
+index 5c49b25b23d..636f8c43c20 100644
+--- a/crates/automation/src/lib.rs
++++ b/crates/automation/src/lib.rs
+@@ -168,6 +168,14 @@ impl Automation {
+         &self.session
+     }
+ 
++    /// Exchanges the tools' session with `other`. A host that shows documents in its own
++    /// window lends its session for a call and takes it back after, so the tools act on the
++    /// documents the user sees and their edits join that session's undo history. Caches are
++    /// keyed by each document's bytes, so they stay right across the exchange.
++    pub fn swap_session(&mut self, other: &mut Session) {
++        std::mem::swap(&mut self.session, other);
++    }
++
+     /// Save `bytes` that a caller writes on the session's behalf, such as `pdfcraft-cli run`
+     /// saving a rendered page. With a root, it is confined like a tool's own output (a relative
+     /// path resolves inside it). Written atomically either way (#2166), except to something
+diff --git a/crates/automation/src/mcp.rs b/crates/automation/src/mcp.rs
+index b033871867d..cf03974f408 100644
+--- a/crates/automation/src/mcp.rs
++++ b/crates/automation/src/mcp.rs
+@@ -86,6 +86,11 @@ impl McpServer {
+         &self.automation
+     }
+ 
++    /// The automation, to lend it a host's session ([`Automation::swap_session`]).
++    pub fn automation_mut(&mut self) -> &mut Automation {
++        &mut self.automation
++    }
++
+     /// Serve until `input` reaches end of file.
+     pub fn serve(&mut self, mut input: impl BufRead, mut output: impl Write) -> std::io::Result<()> {
+         let mut buf = Vec::new();
+diff --git a/crates/automation/src/tests.rs b/crates/automation/src/tests.rs
+index 1f3a13cbf01..ffd8300750d 100644
+--- a/crates/automation/src/tests.rs
++++ b/crates/automation/src/tests.rs
+@@ -754,3 +754,32 @@ fn replace_all_reports_a_page_whose_text_cannot_be_read() {
+     assert_eq!((r["replaced"].clone(), r["changed"].clone(), r["skipped_by"]["refused"].clone()), (json!(0), json!(false), json!(1)), "{r}");
+     assert!(r["refusals"][0].as_str().unwrap().starts_with("page 2:"), "{r}");
+ }
++
++/// A host lends its session (H7): the tools act on its documents, and it gets them back with
++/// the edits in them, undoable.
++#[test]
++fn a_lent_session_is_worked_on_and_given_back() {
++    let mut host = Session::new();
++    let id = host.open("lent.pdf", None, Arc::new(numbered_pages(2)), None).unwrap();
++    let rotation = |s: &mut Session| {
++        let mut probe = Automation::new();
++        probe.swap_session(s);
++        let info = probe.call("doc_info", &json!({"doc": id.0})).unwrap();
++        probe.swap_session(s);
++        info.iter().find_map(|c| match c {
++            Content::Json(v) => v["pages"][0]["rotation"].as_i64(),
++            _ => None,
++        })
++    };
++    let mut a = Automation::new();
++    a.swap_session(&mut host);
++    assert!(host.docs().is_empty(), "the tools hold the host's documents for the call");
++    a.call("page_rotate", &json!({"doc": id.0, "pages": [1], "degrees": 90})).unwrap();
++    a.swap_session(&mut host);
++    assert_eq!(host.docs().len(), 1, "the host has its document back");
++    assert_eq!(rotation(&mut host), Some(90), "with the tools' edit in it");
++    a.swap_session(&mut host);
++    a.call("edit_undo", &json!({"doc": id.0})).unwrap();
++    a.swap_session(&mut host);
++    assert_eq!(rotation(&mut host), Some(0), "and the edit undoes like any other");
++}
+diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
+index 6e4a52ccea5..4cc954c1d2b 100644
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -187,6 +187,7 @@ impl PdfCraftApp {
+             script_messages_dropped: 0,
+             toast_dropped: 0,
+             integrated_titlebar: false,
++            hosted: false,
+             window_controls: None,
+             system_title_bar: false,
+             app_frame_shown: None,
+@@ -531,11 +532,13 @@ impl PdfCraftApp {
+     }
+ }
+ 
+-impl eframe::App for PdfCraftApp {
++/// The frame's parts, for a host that runs PdfCraft in its own window without eframe (an egui
++/// pass of its own, and its own storage). [`eframe::App`] calls the same ones.
++impl PdfCraftApp {
+     /// While files are dragged over the window the system sends no pointer moves, so egui
+     /// would keep the place the pointer entered at: tell it where the pointer really is, so the
+-    /// page grid can show (and use) the gap under it.
+-    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
++    /// page grid can show (and use) the gap under it. Call on the input before each pass.
++    pub fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+         // The button's release a window move or resize kept from egui.
+         window_controls::release_after_desktop_grab(ctx, raw);
+         // The wheel after Alt+Tab back, before the mouse has moved (#1518).
+@@ -552,6 +555,38 @@ impl eframe::App for PdfCraftApp {
+         ctx.request_repaint();
+     }
+ 
++    /// Each frame's work before drawing: opens, operating-system and control-channel requests,
++    /// the quit guard, shortcuts, and the background jobs' results. Call inside the pass,
++    /// before [`PdfCraftApp::ui`], or alone (`Context::run_logic`) while nothing is shown.
++    ///
++    /// Last-resort guard (AGENTS.md §4, #3914): a panic in a frame is reported and the app, with
++    /// every open tab, keeps running; see `frame_guard`.
++    pub fn logic(&mut self, ctx: &egui::Context) {
++        self.begin_logic();
++        self.guarded_frame(|app| app.logic_unguarded(ctx));
++        if self.frame_panicked {
++            self.close_after_panic(ctx);
++        }
++    }
++
++    /// Draws the window's interface into `ui`.
++    pub fn ui(&mut self, ui: &mut egui::Ui) {
++        self.begin_ui();
++        self.guarded_frame(|app| app.ui_unguarded(ui));
++        self.end_ui();
++    }
++
++    /// The process is about to end: starts an update that waits for the exit.
++    pub fn exiting(&mut self) {
++        self.updates.exiting();
++    }
++}
++
++impl eframe::App for PdfCraftApp {
++    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
++        PdfCraftApp::raw_input_hook(self, ctx, raw);
++    }
++
+     fn save(&mut self, storage: &mut dyn eframe::Storage) {
+         // eframe has just stored the window as it is now: not while it is minimized.
+         #[cfg(not(target_arch = "wasm32"))]
+@@ -564,26 +599,15 @@ impl eframe::App for PdfCraftApp {
+ 
+     /// Starts an update that waits for the exit. On macOS the process ends before the app is dropped.
+     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+-        self.updates.exiting();
++        self.exiting();
+     }
+ 
+-    /// Each frame's work before drawing: opens, operating-system and control-channel requests,
+-    /// the quit guard, shortcuts, and the background jobs' results.
+-    ///
+-    /// Last-resort guard (AGENTS.md §4, #3914): a panic in a frame is reported and the app, with
+-    /// every open tab, keeps running; see `frame_guard`.
+     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+-        self.begin_logic();
+-        self.guarded_frame(|app| app.logic_unguarded(ctx));
+-        if self.frame_panicked {
+-            self.close_after_panic(ctx);
+-        }
++        PdfCraftApp::logic(self, ctx);
+     }
+ 
+     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+-        self.begin_ui();
+-        self.guarded_frame(|app| app.ui_unguarded(ui));
+-        self.end_ui();
++        PdfCraftApp::ui(self, ui);
+     }
+ }
+ 
+@@ -871,7 +895,9 @@ impl PdfCraftApp {
+         if self.draws_window_frame() {
+             window_controls::resize_edges(&ctx);
+         }
+-        chrome::tab_strip(self, ui);
++        if !self.hosted {
++            chrome::tab_strip(self, ui);
++        }
+         // A document can hide the toolbars, the menu and the panels around it in its tab (ISO
+         // 32000-2 Table 147); the tab strip stays, and F8 brings the rest back (`viewer_prefs`).
+         let hidden = self.hidden_interface();
+diff --git a/crates/ui-egui/src/editing.rs b/crates/ui-egui/src/editing.rs
+index f6144ec143a..7ae9376563f 100644
+--- a/crates/ui-egui/src/editing.rs
++++ b/crates/ui-egui/src/editing.rs
+@@ -1090,7 +1090,7 @@ impl PdfCraftApp {
+     }
+ 
+     /// Whether tab `index` has work that isn't saved: edits, or form typing not committed yet.
+-    pub(crate) fn has_unsaved_work(&self, index: usize) -> bool {
++    pub fn has_unsaved_work(&self, index: usize) -> bool {
+         self.views.get(index).and_then(|v| self.session.get(v.id)).is_some_and(|doc| doc.dirty) || self.has_unsaved_typing(index)
+     }
+ 
+diff --git a/crates/ui-egui/src/hosting_tests.rs b/crates/ui-egui/src/hosting_tests.rs
+new file mode 100644
+index 00000000000..a397ac284b3
+--- /dev/null
++++ b/crates/ui-egui/src/hosting_tests.rs
+@@ -0,0 +1,69 @@
++//! A host that runs PdfCraft without eframe: its own egui pass ([`PdfCraftApp::logic`] and
++//! [`PdfCraftApp::ui`]) and its own tabs ([`PdfCraftApp::hosted`]).
++
++use crate::PdfCraftApp;
++use pdfcraft_engine::{Edit, Session};
++
++fn pdf(text: &str) -> Vec<u8> {
++    Session::new().create_from_text("t", text).unwrap().to_vec()
++}
++
++/// Two tabs, `a.pdf` then `b.pdf` (the active one).
++fn app(hosted: bool) -> PdfCraftApp {
++    let mut app = PdfCraftApp::new();
++    app.set_option("language", "en").unwrap();
++    app.hosted = hosted;
++    app.open_bytes("a.pdf", None, pdf("First")).unwrap();
++    app.open_bytes("b.pdf", None, pdf("Second")).unwrap();
++    app
++}
++
++/// `n` frames the way a host runs them: input hook, then one pass with `logic` and `ui`.
++fn frames(ctx: &egui::Context, app: &mut PdfCraftApp, n: usize) {
++    for _ in 0..n {
++        let mut input =
++            egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0))), ..Default::default() };
++        app.raw_input_hook(ctx, &mut input);
++        let mut output = ctx.run_ui(input, |ui| {
++            app.logic(ui.ctx());
++            app.ui(ui);
++        });
++        // Nothing is painted here; a host's renderer applies these.
++        output.textures_delta.clear();
++    }
++}
++
++#[test]
++fn a_hosted_app_draws_no_tab_strip_and_shows_the_tab_the_host_picks() {
++    let ctx = egui::Context::default();
++    let mut a = app(true);
++    frames(&ctx, &mut a, 4);
++    assert_eq!(a.views.len(), 2);
++    assert_eq!(a.active, Some(1));
++    assert!(a.panes.main_strip.is_none(), "the host's tabs replace the window's tab strip");
++    a.active = Some(0);
++    frames(&ctx, &mut a, 2);
++    assert_eq!(a.active, Some(0), "the tab the host picked stays shown");
++    assert_eq!(a.views.len(), 2);
++}
++
++#[test]
++fn a_window_of_its_own_keeps_its_tab_strip() {
++    let ctx = egui::Context::default();
++    let mut a = app(false);
++    frames(&ctx, &mut a, 4);
++    assert!(a.panes.main_strip.is_some(), "the tab strip is drawn");
++}
++
++#[test]
++fn a_host_sees_which_tab_has_unsaved_work() {
++    let ctx = egui::Context::default();
++    let mut a = app(true);
++    frames(&ctx, &mut a, 2);
++    assert!(!a.has_unsaved_work(0) && !a.has_unsaved_work(1));
++    assert!(a.apply_edit(Edit::RotatePages { pages: vec![0], degrees: 90 }));
++    frames(&ctx, &mut a, 1);
++    assert!(a.has_unsaved_work(1), "the active tab's edit");
++    assert!(!a.has_unsaved_work(0));
++    assert!(!a.has_unsaved_work(7), "a tab that doesn't exist has nothing unsaved");
++}
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+index d77c7b1eb78..a85a7de68c8 100644
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -90,6 +90,8 @@ pub use workflows::ocr_verify::{OcrVerify, Phase};
+ mod app;
+ mod frame_guard;
+ mod hooks;
++#[cfg(test)]
++mod hosting_tests;
+ mod persist;
+ mod platform;
+ #[cfg(not(target_arch = "wasm32"))]
+@@ -539,6 +541,10 @@ pub struct PdfCraftApp {
+     pub toast_dropped: u64,
+     /// Whether the macOS title bar is drawn by us (traffic lights over our tab strip).
+     pub integrated_titlebar: bool,
++    /// Embedded in a host's window that has tabs of its own: the window's tab strip (with its
++    /// window buttons) is not drawn, and the host chooses the shown tab by setting
++    /// [`PdfCraftApp::active`]. See [`PdfCraftApp::logic`].
++    pub hosted: bool,
+     /// Set when the desktop leaves the window frame to the app (GNOME on Wayland): the tab strip
+     /// carries these window buttons and the window's edges resize it.
+     pub window_controls: Option<window_controls::Layout>,
+diff --git a/crates/ui-egui/src/theme.rs b/crates/ui-egui/src/theme.rs
+index c3ce3e0e596..315de4ffe4f 100644
+--- a/crates/ui-egui/src/theme.rs
++++ b/crates/ui-egui/src/theme.rs
+@@ -73,19 +73,19 @@ impl Tokens {
+         match kind {
+             ThemeKind::Light => Self {
+                 kind,
+-                titlebar: Color32::from_rgb(0xE9, 0xE9, 0xEB),
+-                chrome: Color32::from_rgb(0xFF, 0xFF, 0xFF),
++                titlebar: Color32::from_rgb(0xE2, 0xE3, 0xE9),
++                chrome: Color32::from_rgb(0xF6, 0xF6, 0xF8),
+                 panel: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+-                pasteboard: Color32::from_rgb(0xF1, 0xF1, 0xF3),
++                pasteboard: Color32::from_rgb(0xE9, 0xE9, 0xED),
+                 card: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+-                border: Color32::from_rgb(0xDA, 0xDA, 0xDE),
++                border: Color32::from_rgb(0xDC, 0xDC, 0xE1),
+                 divider: Color32::from_rgb(0xE8, 0xE8, 0xEB),
+-                text: Color32::from_rgb(0x22, 0x22, 0x26),
+-                text_muted: Color32::from_rgb(0x5E, 0x5E, 0x66),
++                text: Color32::from_rgb(0x1A, 0x1A, 0x1F),
++                text_muted: Color32::from_rgb(0x5E, 0x5E, 0x6A),
+                 text_faint: Color32::from_rgb(0x6B, 0x6B, 0x73),
+                 icon: Color32::from_rgb(0x44, 0x44, 0x4B),
+-                hover: Color32::from_rgb(0xF0, 0xF0, 0xF3),
+-                pressed: Color32::from_rgb(0xE4, 0xE4, 0xE9),
++                hover: Color32::from_rgb(0xEA, 0xEA, 0xEF),
++                pressed: Color32::from_rgb(0xDD, 0xDD, 0xE3),
+                 selected: Color32::from_rgb(0xE6, 0xEE, 0xFD),
+                 accent: Color32::from_rgb(0x1B, 0x63, 0xE0),
+                 accent_text: Color32::from_rgb(0x17, 0x55, 0xC4),
+@@ -97,14 +97,14 @@ impl Tokens {
+             },
+             ThemeKind::Dark => Self {
+                 kind,
+-                titlebar: Color32::from_rgb(0x1B, 0x1B, 0x1E),
++                titlebar: Color32::from_rgb(0x14, 0x14, 0x16),
+                 chrome: Color32::from_rgb(0x26, 0x26, 0x2A),
+                 panel: Color32::from_rgb(0x26, 0x26, 0x2A),
+-                pasteboard: Color32::from_rgb(0x19, 0x19, 0x1C),
++                pasteboard: Color32::from_rgb(0x16, 0x16, 0x18),
+                 card: Color32::from_rgb(0x2E, 0x2E, 0x33),
+                 border: Color32::from_rgb(0x3C, 0x3C, 0x43),
+                 divider: Color32::from_rgb(0x33, 0x33, 0x39),
+-                text: Color32::from_rgb(0xEC, 0xEC, 0xEF),
++                text: Color32::from_rgb(0xED, 0xED, 0xF0),
+                 text_muted: Color32::from_rgb(0xAE, 0xAE, 0xB6),
+                 text_faint: Color32::from_rgb(0x97, 0x97, 0x9E),
+                 icon: Color32::from_rgb(0xD4, 0xD4, 0xDA),

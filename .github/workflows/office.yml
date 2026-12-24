@@ -1,0 +1,59 @@
+# Builds the office suite from the commits in office/sources.txt.
+name: Office
+
+on:
+  push:
+    branches: [main, 'work/**']
+    paths: [office/**, '!office/try/**', .github/workflows/office.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: debian:13
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: 0
+    steps:
+      - name: Tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config clang mold \
+            libasound2-dev libwayland-dev libxkbcommon-dev libssl-dev python3 zstd xz-utils file
+      - uses: actions/checkout@v7
+      - name: Rust
+        run: |
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Sources
+        run: |
+          rustc --version
+          office/fetch.sh /build
+          du -sh /build /build/vendor/*
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            /build/target
+          key: office-${{ hashFiles('office/sources.txt', 'office/patches/**') }}
+          restore-keys: office-
+      - name: Build
+        run: |
+          cd /build
+          time CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo build --release -p officecraft 2>&1 | grep -v '^ *Compiling\|^ *Download'
+          ls -la target/release/officecraft; strip -o /tmp/officecraft target/release/officecraft; ls -la /tmp/officecraft; zstd -19 -k /tmp/officecraft -o /tmp/officecraft.zst; ls -la /tmp/officecraft.zst
+          mkdir -p /tmp/out && mv /tmp/officecraft /tmp/out && cp Cargo.lock /tmp/out
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: office-program
+          path: /tmp/out
+          retention-days: 5

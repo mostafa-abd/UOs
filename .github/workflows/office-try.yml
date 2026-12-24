@@ -1,0 +1,75 @@
+# Only while the office suite is judged. Goes away before the end.
+name: Office try
+
+on:
+  push:
+    branches: [work/office]
+    paths: [office/try/**, .github/workflows/office-try.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t try office/try
+      - name: Programs
+        run: |
+          mkdir -p apps out && cd apps
+          get() { gh release download "$2" -R "storytold/$1" -p "$3" && ls -la && tar xf ./*.tar.gz && rm ./*.tar.gz; }
+          get wordcraft v0.22.0-nightly.20261224.51531957044.1.gc89ffc3523a8 '*linux-x86_64-nightly.tar.gz'
+          get gridcraft v0.20.0-nightly.20261224.51501147048.1.g75bd528a468f '*linux-x86_64-nightly.tar.gz'
+          get deckcraft v0.20.0-nightly.20261224.51478714591.1.gd188f9f87582 '*linux-x86_64-nightly.tar.gz'
+          get pdfcraft v0.23.2-nightly.20261224.51542198874.1.gbc286df3bfd4 '*linux-x86_64-nightly.tar.gz'
+          find . -type f -size +1M | xargs ls -la | tee ../out/sizes.txt; find . -type f | head -150 >> ../out/sizes.txt; du -sh ./* | tee -a ../out/sizes.txt
+      - name: Documents
+        run: |
+          mkdir -p docs
+          while read -r from path; do
+            case $from in
+              poi) url=https://raw.githubusercontent.com/apache/poi/trunk/test-data/$path ;;
+              lo) url=https://raw.githubusercontent.com/LibreOffice/core/master/$path ;;
+            esac
+            (cd docs && curl -sfLO "$url") || echo "missing $path"
+          done < office/try/files.txt
+          docker run --rm -v "$PWD:/w" try sh -c 'python3 -I /w/office/try/arabic.py /w/docs && python3 /w/office/try/slides.py /w/docs/arabic.pptx'
+          ls -la docs
+      - name: Help of the programs
+        run: |
+          for a in wordcraft gridcraft deckcraft pdfcraft; do
+            c=$(find apps -type f -name "$a-cli*" -perm -u+x | grep bin | head -1); echo "$a $c"
+            docker run --rm -v "$PWD/apps:/w/apps" -w /w try "$c" --help > "out/$a-help.txt" 2>&1 || true
+            docker run --rm -v "$PWD/apps:/w/apps" -w /w try ldd "$(find apps -type f -name "$a*" -perm -u+x | grep bin | grep -v cli | head -1)" > "out/$a-ldd.txt" 2>&1 || true
+          done
+      - name: With windows
+        run: |
+          chmod +x office/try/*.sh
+          gui() { # name env keys program args
+            n=$1 e=$2 k=$3; shift 3
+            timeout 150 docker run --rm -m 2g --memory-swap 2g --cpus 2 -e "KEYS=$k" -v "$PWD/apps:/apps" -v "$PWD/docs:/docs" -v "$PWD/out:/out" -v "$PWD/office/try:/try" try /try/gui.sh "$n" "$e" "$@" || echo "$n failed $?"
+          }
+          bin() { find apps -type f -name "$1*" -perm -u+x | grep bin | grep -v cli | head -1 | sed 's|^|/|'; }
+          gui word-vulkan 'WGPU_BACKEND=vulkan' 'wtype -M ctrl -k End -m ctrl; sleep 1; wtype -k Return; wtype "مرحبا بالعالم Hello 123 "' "$(bin wordcraft)" /docs/arabic.docx
+          gui word-gl 'WGPU_BACKEND=gl' '' "$(bin wordcraft)" /docs/heading123.docx
+          gui word-arabic-ui 'LANG=ar_EG.UTF-8,LC_ALL=ar_EG.UTF-8' '' "$(bin wordcraft)" /docs/arabic.docx
+          gui grid 'WGPU_BACKEND=vulkan' '' "$(bin gridcraft)" /docs/arabic.xlsx
+          gui grid-pivot 'WGPU_BACKEND=gl' '' "$(bin gridcraft)" /docs/WithChart.xlsx
+          gui deck 'WGPU_BACKEND=vulkan' '' "$(bin deckcraft)" /docs/arabic.pptx
+          gui pdf 'WGPU_BACKEND=vulkan' '' "$(bin pdfcraft)"
+      - name: Without windows
+        run: |
+          printf 'FROM try\nRUN apt-get install -y --no-install-recommends libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation\n' | docker build -t try2 -
+          bin() { find apps -type f -name "$1-cli*" -perm -u+x | grep bin | head -1 | sed 's|^|/|'; }
+          timeout 2400 docker run --rm -e "WORD=$(bin wordcraft)" -e "GRID=$(bin gridcraft)" -e "DECK=$(bin deckcraft)" -v "$PWD/apps:/apps" -v "$PWD/docs:/docs" -v "$PWD/out:/out" -v "$PWD/office/try:/try" try2 /try/engines.sh || true
+          docker run --rm -v "$PWD/apps:/apps" -v "$PWD/docs:/docs" try2 "$(bin gridcraft)" check /docs > out/grid-check.txt 2>&1 || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: office-try
+          path: out
+          retention-days: 5

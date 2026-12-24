@@ -12,6 +12,30 @@ index 2a6eeca..5a60607 100644
  }
  
  #[cfg(test)]
+diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
+index 89bdba1..b983450 100644
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -85,6 +85,8 @@ pub(crate) fn ui_fonts() -> craft::ui::fonts::UiFonts<'static> {
+     craft::ui::fonts::UiFonts::new(&craft::ui::fonts::I18nScripts)
+         .craft_faces(&faces)
+         .emoji(emoji)
++        // No font is built in here: letters that the ones above lack come from the fonts of the system.
++        .on_demand(std::sync::Arc::new(craft::ui::fonts::SystemCandidates))
+         .egui_face("Hack", &[craft::ui::fonts::FontRef::proportional()])
+ }
+ 
+@@ -391,7 +393,10 @@ impl SlideApp {
+                 .paste_reads_clipboard(true);
+             // PLAN: plan error: InterfaceScale::apply is absent; runtime::frame::set_input applies this root Scale.
+             let mut root = self.root.clone().scale(Scale::new(self.ui.ui_scale));
++            let system = craft::ui::runtime::env::system_appearance(ctx).appearance.mode;
++            crate::state::SYSTEM_DARK.store(system == Some(craft::theme::Mode::Dark), std::sync::atomic::Ordering::Relaxed);
+             root.mode = match self.ui.brightness {
++                crate::Brightness::System => craft::theme::ModeChoice::System,
+                 crate::Brightness::Light => craft::theme::ModeChoice::Light,
+                 crate::Brightness::Dark => craft::theme::ModeChoice::Dark,
+             };
 diff --git a/crates/ui-egui/src/backstage/files.rs b/crates/ui-egui/src/backstage/files.rs
 index f7b89aa..2f1a55e 100644
 --- a/crates/ui-egui/src/backstage/files.rs
@@ -25,10 +49,10 @@ index f7b89aa..2f1a55e 100644
  
  /// A blank presentation, every matching theme and the starter templates.
 diff --git a/crates/ui-egui/src/backstage/info.rs b/crates/ui-egui/src/backstage/info.rs
-index 95f8d1c..6472a83 100644
+index 95f8d1c..104ab6b 100644
 --- a/crates/ui-egui/src/backstage/info.rs
 +++ b/crates/ui-egui/src/backstage/info.rs
-@@ -231,9 +231,8 @@ pub(super) fn about(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>) {
+@@ -231,14 +231,25 @@ pub(super) fn about(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>) {
              if task_row(ui, Icon::Help, "Credits", "Credits", "The people and models who built DeckCraft.", true) {
                  let _ = app.run("app.about", json!({}));
              }
@@ -40,6 +64,24 @@ index 95f8d1c..6472a83 100644
              Link::new(tl!("Source on GitHub")).url(deckcraft_engine::links::GITHUB).show(ui);
          });
          Stack::new().sizing(Sizing::Content).show(ui, |ui, _| {
+             Text::new(tl!("Appearance")).role(TypeRole::Heading).show(ui);
+-            let dark = app.ui.brightness == crate::state::Brightness::Dark;
++            let same = app.ui.brightness == crate::state::Brightness::System;
++            let mut follow = same;
++            if Checkbox::new(Bind::bound(&mut follow)).label("Same as the system").show(ui).value().is_some() {
++                let dark = app.ui.brightness.is_dark();
++                app.ui.brightness = if follow {
++                    crate::state::Brightness::System
++                } else if dark {
++                    crate::state::Brightness::Dark
++                } else {
++                    crate::state::Brightness::Light
++                };
++            }
++            let dark = app.ui.brightness.is_dark();
+             let entries = [Entry::new(false, "Light"), Entry::new(true, "Dark")];
+             if let Some(on) = Select::new(tl!("Appearance"), Bind::given(dark), &entries).show(ui).value() {
+                 let _ = app.run("view.dark", json!({"on": on}));
 diff --git a/crates/ui-egui/src/dialogs/about.rs b/crates/ui-egui/src/dialogs/about.rs
 index 57054bd..428ac32 100644
 --- a/crates/ui-egui/src/dialogs/about.rs
@@ -63,6 +105,36 @@ index 57054bd..428ac32 100644
      info.links([AboutLink::new("getartcraft.com/apps/deckcraft", links::APP_PAGE), AboutLink::new(tl!("Source on GitHub"), links::GITHUB)])
          .built_with(tl!("MIT OR Apache-2.0 · © 2026 ArtCraft Team and the DeckCraft contributors"))
  }
+diff --git a/crates/ui-egui/src/dialogs/preferences.rs b/crates/ui-egui/src/dialogs/preferences.rs
+index 59f84a3..71644e9 100644
+--- a/crates/ui-egui/src/dialogs/preferences.rs
++++ b/crates/ui-egui/src/dialogs/preferences.rs
+@@ -21,7 +21,6 @@ use serde::{Deserialize, Serialize};
+ use serde_json::{Value, json};
+ 
+ use crate::SlideApp;
+-use crate::state::Brightness;
+ 
+ /// The settings restored together when Preferences is cancelled.
+ #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+@@ -81,7 +80,7 @@ autocorrect_flags! {
+ pub(crate) fn of(app: &SlideApp) -> PrefDraft {
+     let prefs = &app.session.prefs;
+     PrefDraft {
+-        dark: app.ui.brightness == Brightness::Dark,
++        dark: app.ui.brightness.is_dark(),
+         ui_scale: f64::from(app.ui.ui_scale),
+         units: prefs.units,
+         smart_guides: prefs.smart_guides,
+@@ -102,7 +101,7 @@ pub(crate) fn of(app: &SlideApp) -> PrefDraft {
+ 
+ /// Applies the shared preferences value; persistence belongs to the shell's settings store.
+ pub(crate) fn write(app: &mut SlideApp, draft: &PrefDraft) {
+-    if draft.dark != (app.ui.brightness == Brightness::Dark)
++    if draft.dark != app.ui.brightness.is_dark()
+         && let Err(error) = app.run("view.dark", json!({ "on": draft.dark }))
+     {
+         app.set_status(error);
 diff --git a/crates/ui-egui/src/dialogs/updates_ui.rs b/crates/ui-egui/src/dialogs/updates_ui.rs
 index 0696413..6cc0cf7 100644
 --- a/crates/ui-egui/src/dialogs/updates_ui.rs
@@ -108,3 +180,60 @@ index 04c067d..c342812 100644
          LaunchIdentity::NightlyV1 => "DeckCraft Nightly",
      }
  }
+diff --git a/crates/ui-egui/src/ribbon/states.rs b/crates/ui-egui/src/ribbon/states.rs
+index c63c275..773ccbb 100644
+--- a/crates/ui-egui/src/ribbon/states.rs
++++ b/crates/ui-egui/src/ribbon/states.rs
+@@ -5,7 +5,6 @@ use deckcraft_engine::ToolKind;
+ use deckcraft_engine::cmd::design::{MasterView, master_view_shown};
+ use serde_json::{Value, json};
+ 
+-use crate::state::Brightness;
+ use crate::{SlideApp, ViewMode};
+ 
+ /// Publishes the ribbon's checked states and document-dependent app actions.
+@@ -60,7 +59,7 @@ pub(crate) fn publish(app: &mut SlideApp, states: &mut CommandStates) {
+         ("view.guides", app.ui.guides),
+         ("view.notes", app.ui.notes),
+         ("view.grayscale", app.ui.grayscale),
+-        ("view.dark", app.ui.brightness == Brightness::Dark),
++        ("view.dark", app.ui.brightness.is_dark()),
+         ("view.newWindow", app.doc_window.is_some()),
+     ] {
+         checked(states, id.into(), on);
+diff --git a/crates/ui-egui/src/ribbon/title_bar.rs b/crates/ui-egui/src/ribbon/title_bar.rs
+index 4767803..24fbf43 100644
+--- a/crates/ui-egui/src/ribbon/title_bar.rs
++++ b/crates/ui-egui/src/ribbon/title_bar.rs
+@@ -13,10 +13,10 @@ use crate::icons::Icon;
+ 
+ /// Shows the document title and command bars using the host's window frame.
+ pub fn title_bar(app: &mut SlideApp, ui: &mut egui::Ui, _cx: &mut BodyCx<'_>) {
+-    let text = app.session.active().map(|doc| doc.title().to_string()).unwrap_or_else(|| "DeckCraft".into());
++    let text = app.session.active().map(|doc| doc.title().to_string()).unwrap_or_else(|| "Slides".into());
+     let dirty = app.session.active().is_some_and(|doc| doc.is_dirty());
+     let title = if dirty { Title::unsaved(text).mark(UnsavedMark::Edited) } else { Title::new(text) };
+-    let dark = app.ui.brightness == crate::state::Brightness::Dark;
++    let dark = app.ui.brightness.is_dark();
+     let mut switch_appearance = false;
+     // The bar under the OS frame still carries the document's title, centred.
+     TitleBar::new().title_when_native().show_titled(
+diff --git a/crates/ui-egui/src/ribbon/view.rs b/crates/ui-egui/src/ribbon/view.rs
+index faf252c..a7be42e 100644
+--- a/crates/ui-egui/src/ribbon/view.rs
++++ b/crates/ui-egui/src/ribbon/view.rs
+@@ -1,5 +1,4 @@
+ use super::{Icon, SlideApp};
+-use crate::state;
+ use craft::keymap::CommandRef;
+ use craft::menu::ribbon::{RibbonGroup, RibbonRow};
+ use craft::ui::buttons::{Arrangement, Button, SplitButton, SplitMenu, ToggleButton};
+@@ -86,7 +85,7 @@ pub(crate) fn view(app: &mut SlideApp, row: &mut RibbonRow<'_>) {
+     });
+     row.group(RibbonGroup::new("appearance", "Appearance", Icon::Palette.id().into()), |ui| {
+         ToggleButton::command("view.grayscale").icon(Icon::Grayscale.id()).arrangement(Arrangement::Stacked).show(ui);
+-        let dark = app.ui.brightness == state::Brightness::Dark;
++        let dark = app.ui.brightness.is_dark();
+         ToggleButton::new(crate::i18n::t_flat("Dark Mode"), Bind::given(dark))
+             .command("view.dark")
+             .icon(Icon::Palette.id())

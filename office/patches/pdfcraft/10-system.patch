@@ -48,6 +48,29 @@ index 6d1291b..4d10d16 100644
      }
  }
  
+diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
+index 670d4fb..060795b 100644
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -148,7 +148,7 @@ impl PdfCraftApp {
+         let mark = if dirty { " •" } else { "" };
+         let titled = |name: Option<String>| {
+             name.or_else(|| self.combine_showing().then(|| tl!("Combine files").to_owned()))
+-                .map_or_else(|| "PdfCraft".to_owned(), |name| format!("{name}{mark} — PdfCraft"))
++                .map_or_else(|| "PDF".to_owned(), |name| format!("{name}{mark} — PDF"))
+         };
+         let title = titled(front.and_then(|i| crate::canvas::tab_label(self, i)));
+         // The web page's title is what an embedding host reads to tell which file opened, so it
+@@ -351,7 +351,8 @@ impl PdfCraftApp {
+             full_screen_fill: true,
+             language: i18n::AUTO.to_string(),
+             ui_scale: None,
+-            title_bar_choice: Default::default(),
++            // Universal OS draws the same frame and buttons around every window.
++            title_bar_choice: craft::window::policy::TitleBarPref::System,
+             requires_native_frame: false,
+             applied_title_bar: None,
+             flatten_fill_sign_on_save: false,
 diff --git a/crates/ui-egui/src/brand.rs b/crates/ui-egui/src/brand.rs
 index ff05745..8d9b689 100644
 --- a/crates/ui-egui/src/brand.rs

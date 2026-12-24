@@ -68,6 +68,19 @@ index 5205e25..897ce87 100644
  pub mod keys;
  pub mod links;
  pub mod media_refs;
+diff --git a/crates/ui-egui/src/app/commands.rs b/crates/ui-egui/src/app/commands.rs
+index e8d67a4..110b068 100644
+--- a/crates/ui-egui/src/app/commands.rs
++++ b/crates/ui-egui/src/app/commands.rs
+@@ -204,7 +204,7 @@ impl SlideApp {
+             }
+             "view.collapseRibbon" => self.ui.ribbon_collapsed = !self.ui.ribbon_collapsed,
+             "view.dark" => {
+-                let on = self.flag(p, self.ui.brightness == crate::Brightness::Dark);
++                let on = self.flag(p, self.ui.brightness.is_dark());
+                 self.ui.brightness = if on { crate::Brightness::Dark } else { crate::Brightness::Light };
+             }
+             "view.grayscale" => self.ui.grayscale = self.flag(p, self.ui.grayscale),
 diff --git a/crates/ui-egui/src/app/files.rs b/crates/ui-egui/src/app/files.rs
 index e6a5494..72a96ec 100644
 --- a/crates/ui-egui/src/app/files.rs
@@ -150,3 +163,43 @@ index 6e2023e..8355329 100644
              Some(Action::Close(uid)) => clear(app, uid),
              None => {}
          }
+diff --git a/crates/ui-egui/src/state.rs b/crates/ui-egui/src/state.rs
+index 42e4f81..d61ae3c 100644
+--- a/crates/ui-egui/src/state.rs
++++ b/crates/ui-egui/src/state.rs
+@@ -93,7 +93,7 @@ pub struct UiState {
+ impl Default for UiState {
+     fn default() -> Self {
+         UiState {
+-            brightness: Brightness::Light,
++            brightness: Brightness::System,
+             tab: "Home".into(),
+             ribbon_collapsed: false,
+             view: ViewMode::Normal,
+@@ -182,9 +182,25 @@ pub const RECENT_MAX: usize = 12;
+ #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+ #[serde(rename_all = "camelCase")]
+ pub enum Brightness {
+-    /// Light window surfaces.
++    /// The same as the system.
+     #[default]
++    System,
++    /// Light window surfaces.
+     Light,
+     /// Dark window surfaces.
+     Dark,
+ }
++
++/// Whether the system is dark now, kept by the frame's input for [`Brightness::is_dark`].
++pub(crate) static SYSTEM_DARK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++
++impl Brightness {
++    /// Whether the windows are dark now.
++    pub fn is_dark(self) -> bool {
++        match self {
++            Self::System => SYSTEM_DARK.load(std::sync::atomic::Ordering::Relaxed),
++            Self::Light => false,
++            Self::Dark => true,
++        }
++    }
++}

@@ -18,17 +18,19 @@ import {
   warningFor,
   work,
 } from '../data/setup.js';
+import { commonLayouts } from '../data/layouts.js';
 import { problemWithLastGroup, sampleKey } from '../data/recovery-key.js';
 import { allZones, currentZone } from '../data/zones.js';
 import { symbol } from '../art/icons.js';
-import { chosenLayouts, layouts, toggleLayout } from '../shell/device.js';
+import { chosenLayouts, layoutName, toggleLayout } from '../shell/input.js';
 import { notify } from '../shell/notifications.js';
 import { renderWindow, windows } from '../shell/windows.js';
 import { keyView } from './recovery-key.js';
 import { group, heading, row, switchRow, value } from './settings-rows.js';
 import { demoNote } from './ui.js';
 
-const NO_LATIN = ['ara', 'ru'];
+/** Keyboards that can type every password. The installer has the same list. */
+const FOR_PASSWORDS = ['us', 'gb', 'fr', 'de', 'es', 'tr', 'it', 'pt'];
 
 const fresh = () => ({
   disk: null,
@@ -57,10 +59,10 @@ const chosenDisk = () => state.disks?.find(({ id }) => id === answers.disk);
 function keyboards() {
   const chosen = chosenLayouts();
   const ordered = [
-    ...chosen.filter((id) => !NO_LATIN.includes(id)),
-    ...chosen.filter((id) => NO_LATIN.includes(id)),
+    ...chosen.filter((id) => FOR_PASSWORDS.includes(id)),
+    ...chosen.filter((id) => !FOR_PASSWORDS.includes(id)),
   ];
-  return NO_LATIN.includes(ordered[0]) ? ['us', ...ordered].slice(0, 4) : ordered;
+  return FOR_PASSWORDS.includes(ordered[0]) ? ordered : ['us', ...ordered].slice(0, 4);
 }
 
 /* ---------- The questions ---------- */
@@ -73,11 +75,11 @@ const pages = {
       group(value('Language', 'English')) +
       heading('Keyboards') +
       group(
-        ...Object.entries(layouts).map(([id, name]) =>
-          switchRow(name, chosenLayouts().includes(id), on('setup:layout', id)),
+        ...[...new Set([...Object.keys(commonLayouts), ...chosenLayouts()])].map((id) =>
+          switchRow(esc(layoutName(id)), chosenLayouts().includes(id), on('setup:layout', id)),
         ),
       ) +
-      `<p class="setting-note">The password at the start of the computer is typed with the keyboard for ${layouts[keyboards()[0]]}. Press Alt and Shift together to change between keyboards.</p>`,
+      `<p class="setting-note">The password at the start of the computer is typed with the keyboard for ${esc(layoutName(keyboards()[0]))}. Press Alt and Shift together to change between keyboards.</p>`,
     next: 'Continue',
   }),
 
@@ -144,12 +146,7 @@ const pages = {
         group(
           value('Account', `${esc(answers.name.trim())} (${esc(answers.user)})`),
           value('Disk encryption', answers.encrypt ? 'On, with a recovery key' : 'Off'),
-          value(
-            'Keyboards',
-            keyboards()
-              .map((id) => layouts[id])
-              .join(', '),
-          ),
+          value('Keyboards', esc(keyboards().map(layoutName).join(', '))),
           value('Time zone', esc(answers.zone.replaceAll('_', ' '))),
         ),
       next: warning.button,

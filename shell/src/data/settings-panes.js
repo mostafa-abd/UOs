@@ -1,4 +1,7 @@
-/** Sidebar entries of System Settings. A new `group` starts a gap. */
+/**
+ * Sidebar entries of System Settings. A new `group` starts a gap. A pane with a `parent` opens from
+ * there, and the sidebar only shows it in a search.
+ */
 export const settingsPanes = [
   { id: 'wifi', name: 'Wi-Fi', glyph: 'wifi', color: '#0a84ff', group: 1 },
   { id: 'bluetooth', name: 'Bluetooth', glyph: 'bt', color: '#0a84ff', group: 1 },
@@ -17,6 +20,23 @@ export const settingsPanes = [
   { id: 'sound', name: 'Sound', glyph: 'snd', color: '#ff2d55', group: 3 },
   { id: 'focus', name: 'Focus', glyph: 'moon', color: '#5e5ce6', group: 3 },
   { id: 'keyboard', name: 'Keyboard', glyph: 'keys', color: '#8e8e93', group: 4 },
+  {
+    id: 'shortcuts',
+    name: 'Shortcuts',
+    glyph: 'keys',
+    color: '#8e8e93',
+    group: 4,
+    parent: 'keyboard',
+  },
+  {
+    id: 'input-sources',
+    name: 'Input Sources',
+    glyph: 'keys',
+    color: '#8e8e93',
+    group: 4,
+    parent: 'keyboard',
+  },
+  { id: 'keys', name: 'Keys', glyph: 'keys', color: '#8e8e93', group: 4, parent: 'keyboard' },
   { id: 'pointer', name: 'Mouse & Touchpad', glyph: 'mouse', color: '#8e8e93', group: 4 },
   { id: 'mode', name: 'Usage Mode', glyph: 'game', color: '#5e5ce6', group: 4 },
   { id: 'users', name: 'Users & Password', glyph: 'person', color: '#5ac8fa', group: 4 },

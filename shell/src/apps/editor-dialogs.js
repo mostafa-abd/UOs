@@ -55,7 +55,7 @@ const row = ({ name, path, kind, bytes }) => {
   const isFolder = kind === 'folder';
   const action = isFolder ? 'editor:folder' : 'editor:pick';
   // To save, every file counts, because its name is taken. To open, only text does.
-  const disabled = kind === 'other' && !panel.saves;
+  const disabled = kind === 'other' && !panel.saves && !panel.takesAll;
   return `<button type="button" ${on(action, path)} ${disabled ? 'disabled' : ''}>${isFolder ? folderIcon() : symbol('documents')}<span dir="auto">${esc(name)}</span><small>${isFolder || bytes == null ? '' : formatBytes(bytes)}</small></button>`;
 };
 
@@ -106,6 +106,14 @@ const cancel = `<button type="button" ${on('layer:close')}>Cancel</button>`;
 /** Answers with the path of a file, or null. */
 export const chooseFile = (folder) => openPanel(folder, false, 'Open', '', cancel);
 
+/** Answers with the path of any file or folder, or null. The home folder is ''. */
+export function chooseAnything(folder) {
+  const buttons = `${cancel}<button type="button" class="primary" ${on('editor:this-folder')}>Choose This Folder</button>`;
+  const answered = openPanel(folder, false, 'Choose a file or folder', '', buttons);
+  panel.takesAll = true;
+  return answered;
+}
+
 /** Answers with { folder, name, replaces }, or null. `replaces` says that the file is there. */
 export function chooseTarget(folder, name) {
   const answered = openPanel(
@@ -144,6 +152,7 @@ export function initEditorDialogs(focusText) {
   registerActions({
     'editor:answer': (value) => answer(value),
     'editor:folder': openFolder,
+    'editor:this-folder': () => answer(panel.folder),
     'editor:pick': (path) => {
       if (!panel.saves) return answer(path);
       const field = $('.file-panel [name="name"]');

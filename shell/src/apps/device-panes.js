@@ -7,14 +7,11 @@ import { nameOfSystem } from '../data/updates.js';
 import { allZones, currentZone } from '../data/zones.js';
 import {
   attempt,
-  chosenLayouts,
   knownFacts,
-  layouts,
   loadFacts,
   memoryOf,
   switchBluetooth,
   switchWifi,
-  toggleLayout,
 } from '../shell/device.js';
 import { knownAccount } from '../shell/account.js';
 import { notify } from '../shell/notifications.js';
@@ -361,21 +358,7 @@ function generalPane() {
   );
 }
 
-/* ---------- Keyboard, privacy ---------- */
-
-export const layoutRows = () => {
-  const chosen = chosenLayouts();
-  const notes = chosen.length > 1 ? 'Press Alt and Shift together to change the language.' : '';
-  return (
-    heading('Languages') +
-    group(
-      ...Object.entries(layouts).map(([id, name]) =>
-        switchRow(name, chosen.includes(id), on('keyboard:layout', id)),
-      ),
-    ) +
-    (notes ? `<p class="setting-note">${notes}</p>` : '')
-  );
-};
+/* ---------- Privacy ---------- */
 
 const state = (name, text, detail) => row(name, `<span class="value">${text}</span>`, detail);
 
@@ -453,7 +436,6 @@ export function initDevicePanes(openPane) {
   registerActions({
     ...wifiActions,
     ...bluetoothActions,
-    'keyboard:layout': toggleLayout,
   });
   let before = '';
   onStatus(({ network }) => {

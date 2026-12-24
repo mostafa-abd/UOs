@@ -1,0 +1,201 @@
+/* Settings › Keyboard, the buttons of the mouse, and the input source in the menu bar. */
+.setting.way .symbol {
+  width: 14px;
+  color: var(--text-soft);
+}
+.setting-field {
+  width: min(200px, 55%);
+  height: 26px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 13px;
+  background: var(--control);
+}
+.setting-field:focus {
+  outline: 3px solid color-mix(in srgb, var(--accent), transparent 50%);
+}
+.search-field.pane-search {
+  margin: 0 0 14px;
+}
+.shortcut-keys {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.keys-button {
+  min-height: 27px;
+  padding: 3px 8px;
+  border-radius: 9px;
+  color: var(--text-soft);
+}
+.keys-button:hover {
+  background: var(--control);
+}
+.keys-button[aria-pressed='true'] {
+  outline: 2px solid var(--accent);
+  color: var(--text);
+}
+.keys-button > .symbol {
+  width: 13px;
+}
+.round-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: var(--text-soft);
+}
+.round-button:hover:enabled {
+  background: var(--control);
+  color: var(--text);
+}
+.round-button:disabled {
+  opacity: 0.3;
+}
+.round-button .symbol {
+  width: 13px;
+}
+.own-shortcut {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+.own-shortcut > :is(.icon, .symbol) {
+  flex: none;
+  width: 24px;
+}
+.input-label {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 30px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--control);
+  font-size: 12px;
+  font-weight: 600;
+}
+.input-label[data-on] {
+  background: var(--accent);
+  color: #fff;
+}
+.own-dialog > .select {
+  justify-content: center;
+}
+.own-dialog > input,
+.keys-try input {
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--control);
+}
+.dialog > .keycaps {
+  justify-content: center;
+  zoom: 1.3;
+}
+.mouse-button + .mouse-button .setting::before,
+.mouse-button + .setting::before {
+  position: absolute;
+  inset: 0 13px auto;
+  height: 1px;
+  background: var(--line);
+  content: '';
+}
+.mouse-button[data-found] {
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent), transparent 80%);
+}
+
+/* The drawn keyboard. A key as wide as a letter is 1. */
+.keyboard {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 14px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--surface-group);
+  container-type: inline-size;
+}
+.keyboard > div {
+  display: flex;
+  gap: 4px;
+}
+.keyboard > div > * {
+  flex: var(--width) 1 0;
+  min-width: 0;
+}
+.keyboard button {
+  overflow: hidden;
+  height: clamp(24px, 5cqw, 34px);
+  padding: 0;
+  text-align: center;
+  border-radius: 6px;
+  background: var(--raised);
+  box-shadow:
+    0 0 0 0.5px #0002,
+    0 1px 1px #0003;
+  font-size: clamp(8px, 1.5cqw, 12px);
+  white-space: nowrap;
+}
+.keyboard button:hover {
+  background: var(--control-strong);
+}
+.keyboard button[data-changed] {
+  background: color-mix(in srgb, var(--accent), var(--raised) 70%);
+}
+.keyboard button[aria-pressed='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.key-styles button {
+  flex: 1;
+  align-content: start;
+  padding: 10px;
+  border-radius: 11px;
+}
+.key-styles [aria-pressed='true'] {
+  outline: 2px solid var(--accent);
+}
+.key-styles small {
+  display: block;
+  color: var(--text-soft);
+  font-weight: 400;
+}
+.key-art {
+  display: flex;
+  gap: 4px;
+}
+.key-art kbd {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  height: 28px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--raised);
+  box-shadow:
+    0 0 0 0.5px #0002,
+    0 1px 1px #0003;
+  font: 11px var(--font);
+}
+.key-art .wide {
+  min-width: 54px;
+}
+.key-art .hot {
+  background: var(--accent);
+  color: #fff;
+}
+
+/* One more pair of keys is offered where the pointer is. */
+.setting:not(:hover, :focus-within) .keys-button:has(> .symbol) {
+  opacity: 0;
+}

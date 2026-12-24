@@ -1,11 +1,12 @@
 /** Keeps the shell and the real computer in step: sound, display, networks, time and look. */
 import { $ } from '../core/dom.js';
-import { isDark, onPrefChange, prefs, setPref } from '../core/prefs.js';
+import { isDark, onPrefChange, prefs } from '../core/prefs.js';
 import { limited } from '../core/limited.js';
 import { call, onStatus, refreshStatus, status, system } from '../core/system.js';
 import { memoryOptions } from '../data/catalog.js';
 import { applyLiveSettings } from './appearance.js';
 import { renderControlCenter } from './control-center.js';
+import { startInput } from './input.js';
 import { renderMenuBar } from './menu-bar.js';
 import { notify } from './notifications.js';
 import { renderDesktopWidgets } from './widgets.js';
@@ -37,7 +38,7 @@ export async function loadFacts() {
 /** The size a computer is sold with: a part of the memory never shows up. */
 export const memoryOf = ({ memoryKb }) => Math.max(1, Math.round(memoryKb / 1024 ** 2));
 
-/* ---------- Look, keyboard ---------- */
+/* ---------- Look ---------- */
 
 /** On the system, "Auto" follows the time of the day, as there is nothing else to follow. */
 export const isNight = (hour) => hour < 6 || hour >= 19;
@@ -58,32 +59,6 @@ function followTime() {
   sendLook();
 }
 
-/** Names of keyboard layouts as the system knows them. */
-export const layouts = {
-  us: 'English',
-  ara: 'Arabic',
-  fr: 'French',
-  de: 'German',
-  es: 'Spanish',
-  tr: 'Turkish',
-  ru: 'Russian',
-  it: 'Italian',
-  pt: 'Portuguese',
-};
-const MOST_LAYOUTS = 4;
-export const chosenLayouts = () => prefs.layouts ?? ['us'];
-const sendLayouts = () =>
-  attempt('The keyboard was not changed', 'session.layouts', chosenLayouts());
-
-export function toggleLayout(id) {
-  const now = chosenLayouts();
-  const next = now.includes(id) ? now.filter((other) => other !== id) : [...now, id];
-  if (!next.length) return notify('settings', 'Keyboard', 'One layout has to stay.');
-  if (next.length > MOST_LAYOUTS)
-    return notify('settings', 'Keyboard', `Up to ${MOST_LAYOUTS} layouts work at the same time.`);
-  setPref('layouts', next);
-}
-
 /* ---------- Sliders ---------- */
 
 const OWN_CHANGE = 1500;
@@ -93,7 +68,6 @@ const sendBrightness = limited((percent) => call('display.brightness', percent))
 
 function onPref(key, value) {
   if (key === 'theme') sendLook();
-  if (key === 'layouts') sendLayouts();
   if (key !== 'volume' && key !== 'brightness') return;
   touched = performance.now();
   const { sound, brightness } = status() ?? {};
@@ -122,11 +96,10 @@ export function initDevice() {
   onPrefChange(onPref);
   followTime();
   setInterval(followTime, 60_000);
-  if (prefs.layouts) sendLayouts();
   loadFacts().then((about) => {
-    if (!about) return;
     // The keyboards that were chosen while installing.
-    if (about.installed && about.layouts) prefs.layouts ??= about.layouts.split(',');
+    startInput(about?.installed && about.layouts ? about.layouts.split(',') : null);
+    if (!about) return;
     // The Store rates its apps for this much memory.
     const memory = memoryOf(about);
     prefs.memory = memoryOptions.findLast((size) => size <= memory) ?? memoryOptions[0];

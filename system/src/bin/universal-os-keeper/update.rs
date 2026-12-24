@@ -26,11 +26,11 @@ const HOUR: u64 = 3600;
 const WAIT: u64 = 7 * 24 * HOUR;
 const GB: u64 = 1 << 30;
 
-fn boot_id() -> String {
+pub fn boot_id() -> String {
     fs::read_to_string("/proc/sys/kernel/random/boot_id").unwrap_or_default().trim().to_owned()
 }
 
-fn now() -> u64 {
+pub fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |time| time.as_secs())
 }
 
@@ -40,7 +40,7 @@ fn read_state() -> Value {
     read_state_in(Path::new(STATE))
 }
 
-fn read_state_in(file: &Path) -> Value {
+pub fn read_state_in(file: &Path) -> Value {
     let state = fs::read_to_string(file).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok());
     state.filter(Value::is_object).unwrap_or_else(|| json!({}))
 }
@@ -50,13 +50,17 @@ fn waits(state: &Value, now: u64) -> Option<u64> {
     state["wait"].as_u64().filter(|&until| until > now && until - now <= WAIT)
 }
 
+pub fn is_waiting() -> bool {
+    waits(&read_state(), now()).is_some()
+}
+
 fn note(changes: Value) {
     if let Err(error) = note_in(Path::new(STATE), changes) {
         eprintln!("The state of the updates was not saved: {error}");
     }
 }
 
-fn note_in(file: &Path, changes: Value) -> std::io::Result<()> {
+pub fn note_in(file: &Path, changes: Value) -> std::io::Result<()> {
     let mut state = read_state_in(file);
     for (key, value) in changes.as_object().into_iter().flatten() {
         state[key] = value.clone();
@@ -67,9 +71,21 @@ fn note_in(file: &Path, changes: Value) -> std::io::Result<()> {
     fs::rename(&draft, file)
 }
 
-pub fn is_running() -> bool {
-    let state = run("systemctl", &["show", "--property=ActiveState", "--value", UNIT], 10).unwrap_or_default();
+pub fn is_unit_running(unit: &str) -> bool {
+    let state = run("systemctl", &["show", "--property=ActiveState", "--value", unit], 10).unwrap_or_default();
     ["activating", "active", "deactivating"].contains(&state.trim())
+}
+
+pub fn is_running() -> bool {
+    is_unit_running(UNIT)
+}
+
+/// The updates and the drivers change the same system, so one waits for the other. This ends when
+/// the file is dropped.
+pub fn alone() -> Option<fs::File> {
+    let file = fs::File::create("/run/universal-os-changes.lock").ok()?;
+    unsafe { libc::flock(std::os::fd::AsRawFd::as_raw_fd(&file), libc::LOCK_EX) };
+    Some(file)
 }
 
 pub fn state() -> Value {
@@ -183,7 +199,7 @@ fn mount_fact(place: &str, column: &str) -> Answer<String> {
 }
 
 /// True when the start menu was used to start a version from before an update.
-fn on_old_version() -> bool {
+pub fn on_old_version() -> bool {
     mount_fact("/", "FSROOT").is_ok_and(|root| root != "/@")
 }
 
@@ -271,7 +287,7 @@ fn name_of_now() -> Answer<String> {
 /// Which servers an update uses. If one of the two does not answer, or sends something that apt does
 /// not trust, the updates of the other one still arrive.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Servers {
+pub enum Servers {
     Both,
     Debian,
     Ours,
@@ -288,7 +304,7 @@ impl Servers {
     }
 
     /// Options that make apt see only these servers.
-    fn options(self) -> Answer<Vec<String>> {
+    pub fn options(self) -> Answer<Vec<String>> {
         let folder = work_folder()?.join(format!("{self:?}"));
         let link = |from: &Path, name: &OsStr| symlink(from, folder.join(name)).map_err(|error| error.to_string());
         let _ = fs::remove_dir_all(&folder);
@@ -320,7 +336,7 @@ fn attempts(debian: bool, ours: bool) -> &'static [Servers] {
 }
 
 /// Asks the servers which versions there are. Lists of the other servers stay as they are.
-fn look(from: Servers) -> bool {
+pub fn look(from: Servers) -> bool {
     let args = ["-o", "APT::Get::List-Cleanup=0", "--error-on=any", "update"];
     let result = from.options().and_then(|options| apt(&options, &args, 900));
     if let Err(reason) = &result {
@@ -330,11 +346,11 @@ fn look(from: Servers) -> bool {
 }
 
 /// Lines like "Inst chromium [1] (2 Debian-Security:13/stable-security [amd64])".
-fn count(simulation: &str) -> usize {
+pub fn count(simulation: &str) -> usize {
     simulation.lines().filter(|line| line.starts_with("Inst ")).count()
 }
 
-fn apt(options: &[String], args: &[&str], seconds: u64) -> Answer<String> {
+pub fn apt(options: &[String], args: &[&str], seconds: u64) -> Answer<String> {
     // Nobody is there to answer questions: settings that were changed here stay as they are.
     let start = [
         "DEBIAN_FRONTEND=noninteractive", "apt-get", "--yes", "-o", "Dpkg::Options::=--force-confdef",
@@ -351,12 +367,14 @@ fn download(options: &[String]) -> Answer<usize> {
     if waiting == 0 {
         return Ok(0);
     }
-    if free("/") < 3 * GB || free("/boot") < GB / 4 {
-        return Err("There is not enough free space for the update".into());
-    }
+    has_space().map_err(|()| "There is not enough free space for the update")?;
     note(json!({ "step": "download" }));
     apt(options, &["--with-new-pkgs", "--download-only", "upgrade"], 6 * HOUR).map_err(why)?;
     Ok(waiting)
+}
+
+pub fn has_space() -> Result<(), ()> {
+    if free("/") < 3 * GB || free("/boot") < GB / 4 { Err(()) } else { Ok(()) }
 }
 
 fn free(place: &str) -> u64 {
@@ -391,6 +409,21 @@ fn refresh_start_programs(facts: &Facts) -> Answer<()> {
         run("grub-install", &["--target=i386-pc", disk.trim()], 300)?;
     }
     Ok(())
+}
+
+/// Puts the version of now aside, for the start menu and for "back". Returns its name.
+pub fn keep_now() -> Answer<String> {
+    let keep = || -> Answer<String> {
+        let top = Top::open()?;
+        let version = Version { name: name_of_now()?, kernel: newest_kernel(Path::new("/"))? };
+        version.keep_start(Path::new(BOOT)).map_err(|error| error.to_string())?;
+        top.copy("@", &format!("@snapshots/{}", version.name))?;
+        let mut all = versions();
+        all.push(version.clone());
+        top.thin_out(all)?;
+        Ok(version.name)
+    };
+    keep().map_err(|reason| format!("The version of now could not be kept ({reason})"))
 }
 
 /// How many packages were updated, and which servers they came from.
@@ -435,14 +468,7 @@ fn update(facts: &Facts) -> Answer<(usize, Servers)> {
     if let Err(reason) = apt(&[], &["autoremove"], HOUR) {
         eprintln!("Old packages were not removed: {reason}");
     }
-    let top = Top::open().map_err(|reason| format!("The version of now could not be kept ({reason})"))?;
-    let version = Version { name: name_of_now()?, kernel: newest_kernel(Path::new("/"))? };
-    version.keep_start(Path::new(BOOT)).map_err(|reason| format!("The version of now could not be kept ({reason})"))?;
-    top.copy("@", &format!("@snapshots/{}", version.name))
-        .map_err(|reason| format!("The version of now could not be kept ({reason})"))?;
-    let mut all = versions();
-    all.push(version);
-    top.thin_out(all)?;
+    keep_now()?;
 
     // The desktop runs with old programs from the first changed file on.
     note(json!({ "boot": boot_id() }));
@@ -458,10 +484,11 @@ fn update(facts: &Facts) -> Answer<(usize, Servers)> {
 
 /// The whole work of the update service.
 pub fn run_update(facts: &Facts) -> bool {
-    if waits(&read_state(), now()).is_some() {
+    if is_waiting() {
         println!("Updates wait, because an older version was chosen");
         return true;
     }
+    let _one = alone();
     let result = update(facts);
     note(json!({ "step": null }));
     match result {
@@ -557,6 +584,14 @@ fn update_menu_in(top: &Top) -> Answer<()> {
 /// Makes a version from before an update the normal one again. The one of now is kept too, so
 /// this can be taken back in the same way. It counts from the next start on.
 pub fn back(name: &str) -> Answer<()> {
+    if is_unit_running(crate::repair::UNIT) {
+        return Err("Drivers are being installed. Wait until it is done".into());
+    }
+    back_to(name, true)
+}
+
+/// With `wait`, the updates after this version do not come by themselves for some days.
+pub fn back_to(name: &str, wait: bool) -> Answer<()> {
     if is_running() {
         return Err("An update is running. Wait until it is done".into());
     }
@@ -576,7 +611,8 @@ pub fn back(name: &str) -> Answer<()> {
         }
     }
     let state = top.folder.join("@next").join(STATE.trim_start_matches('/'));
-    note_in(&state, json!({ "wait": now() + WAIT, "error": null, "missed": null })).map_err(|error| error.to_string())?;
+    let until = wait.then(|| now() + WAIT);
+    note_in(&state, json!({ "wait": until, "error": null, "missed": null })).map_err(|error| error.to_string())?;
     let now = Version { name: name_of_now()?, kernel: newest_kernel(&top.folder.join("@"))? };
     now.keep_start(boot).map_err(|reason| format!("The version of now could not be kept ({reason})"))?;
     top.exchange("@next", "@")?;

@@ -11,6 +11,7 @@ import { onPrefChange, prefs, setPref } from '../core/prefs.js';
 import { isReal, openApp } from '../data/real-apps.js';
 import { idOfWindow } from '../data/window-owner.js';
 import { notify } from './notifications.js';
+import { stepBrightness } from './picture.js';
 import { desktopArea, onWindowsChange, setRealApps, windows } from './windows.js';
 
 /** From the back to the front: { id, app, title, active, minimized }, and `key`, the app's id. */
@@ -197,8 +198,8 @@ const keys = {
   louder: () => changeVolume(6),
   quieter: () => changeVolume(-6),
   mute: () => changeVolume(-100),
-  brighter: () => change('brightness', status()?.brightness ?? prefs.brightness, 10),
-  darker: () => change('brightness', status()?.brightness ?? prefs.brightness, -10),
+  brighter: () => stepBrightness(10),
+  darker: () => stepBrightness(-10),
 };
 
 const change = (key, now, step) => setPref(key, Math.max(0, Math.min(100, now + step)));

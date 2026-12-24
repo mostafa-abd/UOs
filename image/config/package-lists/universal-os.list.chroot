@@ -93,6 +93,15 @@ firmware-brcm80211
 firmware-mediatek
 firmware-misc-nonfree
 firmware-sof-signed
+# Small ones that many laptops and Wi-Fi sticks need: Marvell, Atheros over USB, ZyDAS, and the
+# amplifiers of speakers. What else is missing is brought later, by Settings › Drivers
+firmware-libertas
+firmware-ath9k-htc
+firmware-carl9170
+firmware-zd1211
+firmware-linux-free
+firmware-cirrus
+firmware-intel-sound
 
 # Installing on a disk, and starting from it: encryption, file systems, the start menu
 cryptsetup

@@ -1,13 +1,14 @@
 //! The displays: which are on, where they stand, their resolution and size of text, turning
-//! them off when nobody is there, and warmer colours. The compositor offers a protocol for each.
+//! them off when nobody is there, and a brighter or warmer picture. The compositor offers a protocol for each.
 //! It tells by itself when a display is connected, so nothing here looks again and again.
 
 use crate::displays_plan::{is_in_place, key, plan, view, Arrangement, Choice, Head, Mode, Place};
 use crate::files::home;
 use crate::run::{run, Answer};
 use crate::session;
+use crate::tone::{Profile, Tone};
 use crate::wayland::Arg::{New, Number};
-use crate::wayland::{number, read_text, Wayland, REGISTRY};
+use crate::wayland::{number, read_text, text, Wayland, REGISTRY};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
@@ -35,6 +36,9 @@ struct Light {
     output: u32,
     control: u32,
     steps: u32,
+    /// Whether the graphics card was asked for its table, and said no.
+    tried: bool,
+    refused: bool,
 }
 
 #[derive(Default)]
@@ -54,13 +58,22 @@ struct State {
     /// The choice to go back to, and when.
     before: Option<(Choice, Instant)>,
     asleep: bool,
-    warmth: u32,
-    cannot_warm: bool,
+    tone: Tone,
+    profile: Option<Profile>,
 }
 
 impl State {
     fn heads(&self) -> Vec<Head> {
         self.heads.values().cloned().collect()
+    }
+
+    /// Without tables the picture is as the display makes it, and no program can change that.
+    fn cannot_warm(&self) -> bool {
+        self.gamma == 0 || (!self.lights.is_empty() && self.lights.values().all(|light| light.refused))
+    }
+
+    fn is_plain(&self) -> bool {
+        self.tone == Tone::default() && self.profile.is_none()
     }
 }
 
@@ -75,6 +88,34 @@ pub struct Displays {
 
 fn file() -> PathBuf {
     home().join(".config/universal-os/displays.json")
+}
+
+/// A copy of the colour profile that was chosen.
+fn profile_file() -> PathBuf {
+    home().join(".config/universal-os/display.icc")
+}
+
+const MOST_PROFILE: u64 = 8 << 20;
+
+/// The colour profiles in the folders where people keep them. Only those are named that would
+/// change something: `[{ name, path }]`.
+pub fn profiles() -> Value {
+    let folders = ["Downloads", "Documents", "Desktop", "Pictures"];
+    let files = folders.iter().flat_map(|folder| {
+        let entries = fs::read_dir(home().join(folder)).into_iter().flatten().flatten();
+        entries.filter_map(move |entry| Some((folder, entry.file_name().into_string().ok()?, entry.path())))
+    });
+    let mut found: Vec<(String, String)> = files
+        .filter_map(|(folder, name, path)| {
+            let (title, ending) = name.rsplit_once('.')?;
+            let is_profile = ["icc", "icm"].contains(&ending.to_lowercase().as_str())
+                && fs::metadata(&path).is_ok_and(|about| about.is_file() && about.len() <= MOST_PROFILE)
+                && Profile::read(&fs::read(&path).ok()?).is_ok();
+            is_profile.then(|| (title.to_owned(), format!("{folder}/{name}")))
+        })
+        .collect();
+    found.sort();
+    found.into_iter().map(|(name, path)| json!({ "name": name, "path": path })).collect()
 }
 
 fn saved() -> Value {
@@ -95,7 +136,7 @@ impl Displays {
     pub fn connect() -> std::io::Result<Arc<Self>> {
         let displays = Arc::new(Displays {
             wayland: Wayland::connect()?,
-            state: Mutex::default(),
+            state: Mutex::new(State { profile: fs::read(profile_file()).ok().and_then(|file| Profile::read(&file).ok()), ..State::default() }),
             news: Condvar::new(),
             changing: Mutex::new(()),
             tell: OnceLock::new(),
@@ -123,7 +164,7 @@ impl Displays {
         let Some(choice) = &state.choice else { return Value::Null };
         let mut view = view(&state.heads(), choice);
         view["left"] = state.before.as_ref().map(|(_, end)| end.saturating_duration_since(Instant::now()).as_secs()).into();
-        view["cannotWarm"] = state.cannot_warm.into();
+        view["cannotWarm"] = state.cannot_warm().into();
         view
     }
 
@@ -155,12 +196,13 @@ impl Displays {
         } else if let Some(light) = state.lights.values_mut().find(|light| light.control == object) {
             if opcode == 0 {
                 light.steps = number(args, 0);
-                self.color(light, state.warmth);
             } else {
                 self.wayland.send(light.control, 1, &[]);
-                light.control = 0;
-                state.cannot_warm = true;
+                (light.control, light.steps, light.refused) = (0, 0, true);
+                let displays = Arc::clone(self);
+                std::thread::spawn(move || displays.announce());
             }
+            self.paint(state);
         } else {
             mode_event(&mut state.heads, object, opcode, args);
         }
@@ -173,14 +215,19 @@ impl Displays {
             return;
         }
         let interface = read_text(args, 4);
+        let version = number(args, 4 + text(&interface).len());
         match interface.as_str() {
-            "zwlr_output_manager_v1" => state.manager = self.wayland.bind(name, &interface, 2),
+            // Version 4 can also let the display wait for each picture (variable refresh rate).
+            "zwlr_output_manager_v1" => state.manager = self.wayland.bind(name, &interface, version.min(4)),
             "zwlr_output_power_manager_v1" => state.power = self.wayland.bind(name, &interface, 1),
-            "zwlr_gamma_control_manager_v1" => state.gamma = self.wayland.bind(name, &interface, 1),
+            "zwlr_gamma_control_manager_v1" => {
+                state.gamma = self.wayland.bind(name, &interface, 1);
+                self.paint(state);
+            }
             "wl_output" => {
                 let output = self.wayland.bind(name, &interface, 1);
                 state.lights.insert(name, Light { output, ..Light::default() });
-                self.warm_all(state);
+                self.paint(state);
             }
             _ => {}
         }
@@ -194,6 +241,7 @@ impl Displays {
             // A display that was just connected often comes and goes once.
             std::thread::sleep(Duration::from_millis(400));
             displays.settle();
+            crate::ddc::look();
             displays.announce();
         });
     }
@@ -228,6 +276,13 @@ impl Displays {
             let moved = !is_in_place(&heads, &places);
             if moved {
                 match self.request(state, &places)? {
+                    Outcome::Done if places.iter().any(|place| place.vrr) => {
+                        // The compositor says yes, and tells a moment later whether the display did it.
+                        std::thread::sleep(Duration::from_millis(400));
+                        if !is_in_place(&self.state.lock().unwrap().heads(), &places) {
+                            return Err("This display cannot change its refresh rate by itself".into());
+                        }
+                    }
                     Outcome::Done => {}
                     Outcome::Refused => return Err("This display does not work with these settings".into()),
                     Outcome::TooLate => {
@@ -271,6 +326,9 @@ impl Displays {
             };
             send(part, 2, &[Number(place.x), Number(0)]);
             send(part, 4, &[Number(place.scale)]);
+            if head.vrr.is_some() {
+                send(part, 5, &[Number(u32::from(place.vrr))]);
+            }
         }
         send(request, 2, &[]);
         let wait = Duration::from_secs(8);
@@ -354,71 +412,84 @@ impl Displays {
         if !asleep {
             // Some displays look disconnected while they are off.
             self.settle();
-            self.warm_all(&mut self.state.lock().unwrap());
+            let mut state = self.state.lock().unwrap();
+            state.lights.values_mut().for_each(|light| light.refused = false);
+            self.paint(&mut state);
         }
     }
 
-    /* ---------- Warmer colours ---------- */
+    /* ---------- Brighter, warmer, clearer ---------- */
 
-    /// 0 shows the colours as they are, 100 takes most of the blue away.
-    pub fn warm(&self, percent: u64) -> Answer<Value> {
+    pub fn set_tone(&self, tone: &Value) -> Answer<Value> {
+        let tone = Tone::read(tone).ok_or("Unknown request")?;
         let mut state = self.state.lock().unwrap();
-        state.warmth = percent.min(100) as u32;
-        state.cannot_warm = false;
-        self.warm_all(&mut state);
+        state.tone = tone;
+        self.paint(&mut state);
+        if state.cannot_warm() && !state.is_plain() { Err("This display does not allow it".into()) } else { Ok(Value::Null) }
+    }
+
+    /// Uses the calibration in a colour profile. Without a file it goes away again.
+    pub fn set_profile(&self, path: &str) -> Answer<Value> {
+        let profile = if path.is_empty() {
+            let _ = fs::remove_file(profile_file());
+            None
+        } else {
+            let path = PathBuf::from(crate::files::full_path(path)?);
+            if fs::metadata(&path).map_or(true, |about| !about.is_file() || about.len() > MOST_PROFILE) {
+                return Err("This file is not a color profile".into());
+            }
+            let file = fs::read(&path).map_err(|error| error.to_string())?;
+            let profile = Profile::read(&file)?;
+            fs::write(profile_file(), &file).map_err(|error| format!("The profile was not saved: {error}"))?;
+            Some(profile)
+        };
+        let mut state = self.state.lock().unwrap();
+        state.profile = profile;
+        self.paint(&mut state);
         Ok(Value::Null)
     }
 
-    fn warm_all(&self, state: &mut State) {
+    /// Gives every display its table. Each one is asked once if it takes one at all, so that
+    /// System Settings knows it before somebody moves a slider.
+    fn paint(&self, state: &mut State) {
         if state.gamma == 0 {
-            state.cannot_warm = state.warmth > 0;
             return;
         }
-        for light in state.lights.values_mut() {
-            match (state.warmth, light.control) {
-                (0, 0) => {}
-                (0, control) => {
+        let is_plain = state.is_plain();
+        for light in state.lights.values_mut().filter(|light| !light.refused) {
+            match light.control {
+                0 if is_plain && light.tried => {}
+                0 => {
+                    light.control = self.wayland.send(state.gamma, 0, &[New, Number(light.output)]);
+                    light.tried = true;
+                }
+                // It has no steps until the compositor has answered.
+                _ if light.steps == 0 => {}
+                control if is_plain => {
                     self.wayland.send(control, 1, &[]);
                     (light.control, light.steps) = (0, 0);
                 }
-                (_, 0) => light.control = self.wayland.send(state.gamma, 0, &[New, Number(light.output)]),
-                (warmth, _) => self.color(light, warmth),
+                control => self.send_table(control, &state.tone.table(light.steps, state.profile.as_ref())),
             }
         }
     }
 
-    fn color(&self, light: &Light, warmth: u32) {
-        // It has no steps until the compositor has answered.
-        if light.steps == 0 {
-            return;
-        }
-        let table = || -> std::io::Result<File> {
+    fn send_table(&self, control: u32, table: &[u8]) {
+        let file = || -> std::io::Result<File> {
             let id = unsafe { libc::memfd_create(c"light".as_ptr(), libc::MFD_CLOEXEC) };
             if id < 0 {
                 return Err(std::io::Error::last_os_error());
             }
             let mut file = unsafe { File::from_raw_fd(id) };
-            file.write_all(&ramp(light.steps, warmth))?;
+            file.write_all(table)?;
             std::io::Seek::rewind(&mut file)?;
             Ok(file)
         };
-        match table() {
-            Ok(file) => drop(self.wayland.send_file(light.control, 0, &[], &file)),
+        match file() {
+            Ok(file) => drop(self.wayland.send_file(control, 0, &[], &file)),
             Err(error) => eprintln!("The colours were not changed: {error}"),
         }
     }
-}
-
-/// How bright each step of red, green and blue is.
-fn ramp(steps: u32, warmth: u32) -> Vec<u8> {
-    // At most the light of a bulb with 2700 kelvin.
-    let least = [100, 66, 34];
-    let steps = u64::from(steps);
-    let channel = |least: u64| {
-        let most = 65535 * (10_000 - (100 - least) * u64::from(warmth)) / 10_000;
-        (0..steps).flat_map(move |step| ((most * step / (steps - 1).max(1)) as u16).to_ne_bytes())
-    };
-    least.into_iter().flat_map(channel).collect()
 }
 
 fn head_event(heads: &mut BTreeMap<u32, Head>, id: u32, opcode: u16, args: &[u8]) {
@@ -440,6 +511,7 @@ fn head_event(heads: &mut BTreeMap<u32, Head>, id: u32, opcode: u16, args: &[u8]
         10 => head.make = read_text(args, 0),
         11 => head.model = read_text(args, 0),
         12 => head.serial = read_text(args, 0),
+        13 => head.vrr = Some(value == 1),
         _ => {}
     }
 }
@@ -467,7 +539,6 @@ fn move_shell() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::wayland::text;
 
     #[test]
     fn a_display_is_read_from_its_events() {
@@ -480,22 +551,11 @@ mod tests {
         mode_event(&mut heads, 6, 2, &[]);
         head_event(&mut heads, 5, 4, &numbers(&[1]));
         head_event(&mut heads, 5, 5, &numbers(&[6]));
+        head_event(&mut heads, 5, 13, &numbers(&[0]));
         let head = &heads[&5];
         assert_eq!(head.mode, Mode { width: 1366, height: 768, refresh: 60012 });
-        assert!(head.on && head.name == "eDP-1" && head.preferred == Some(6));
+        assert!(head.on && head.name == "eDP-1" && head.preferred == Some(6) && head.vrr == Some(false));
         head_event(&mut heads, 5, 9, &[]);
         assert!(heads.is_empty());
-    }
-
-    #[test]
-    fn warm_colours_have_less_blue() {
-        let last = |ramp: &[u8], channel: usize| {
-            let at = (channel + 1) * 512 - 2;
-            u16::from_ne_bytes([ramp[at], ramp[at + 1]])
-        };
-        let normal = ramp(256, 0);
-        assert_eq!((normal.len(), last(&normal, 0), last(&normal, 2)), (1536, 65535, 65535));
-        let warm = ramp(256, 100);
-        assert!(last(&warm, 0) == 65535 && last(&warm, 1) > last(&warm, 2) && last(&warm, 2) > 20000);
     }
 }

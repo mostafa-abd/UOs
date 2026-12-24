@@ -1,4 +1,6 @@
 /** User preferences, saved in localStorage and observable by the shell. */
+import { pictureDefaults } from '../data/picture.js';
+
 const KEY = 'universal-os';
 
 /** The image says when the processor draws everything. With two cores the glass is too much then. */
@@ -54,6 +56,11 @@ export const defaults = {
   /** "evening" is from 7 PM to 6 AM. */
   nightLight: 'off',
   nightWarmth: 50,
+  ...pictureDefaults,
+  /** "best", "balanced" or "save", as it was chosen last in Displays. */
+  quality: null,
+  /** What Drivers has said already. See newsOf in data/drivers.js. */
+  driversTold: [],
   /** In minutes. The lock follows the display, or is "never". */
   screenOff: 10,
   lockAfter: 5,

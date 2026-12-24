@@ -1,0 +1,4 @@
+# The user of the desktop may change the brightness of monitors on a cable. Only the wires of
+# displays are opened, not those of the parts inside the computer. See system/src/ddc.rs.
+SUBSYSTEM=="i2c-dev", KERNEL=="i2c-[0-9]*", ATTRS{class}=="0x030000", TAG+="uaccess"
+SUBSYSTEM=="i2c-dev", KERNEL=="i2c-[0-9]*", ATTRS{class}=="0x038000", TAG+="uaccess"

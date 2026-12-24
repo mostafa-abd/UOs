@@ -1,0 +1,482 @@
+[
+  {
+    "computer": "A laptop of 2017 with everything working (Dell Latitude 5480)",
+    "packages": [
+      "firmware-iwlwifi",
+      "firmware-realtek",
+      "firmware-atheros",
+      "firmware-brcm80211",
+      "firmware-mediatek",
+      "firmware-misc-nonfree",
+      "firmware-sof-signed",
+      "firmware-intel-graphics",
+      "firmware-amd-graphics"
+    ],
+    "devices": [
+      {
+        "id": "pci:0000:00:00.0",
+        "names": ["pci:v00008086d00005904sv00001028sd000007A0bc06sc00i00"],
+        "name": "Intel Host Bridge",
+        "driver": null,
+        "roles": []
+      },
+      {
+        "id": "pci:0000:00:02.0",
+        "names": ["pci:v00008086d00005916sv00001028sd000007A0bc03sc00i00"],
+        "name": "Intel HD Graphics 620",
+        "driver": "i915",
+        "roles": ["graphics"]
+      },
+      {
+        "id": "pci:0000:00:1f.3",
+        "names": ["pci:v00008086d00009D71sv00001028sd000007A0bc04sc03i80"],
+        "name": "Intel Sunrise Point-LP HD Audio",
+        "driver": "snd_hda_intel",
+        "roles": ["sound"]
+      },
+      {
+        "id": "pci:0000:00:1f.6",
+        "names": ["pci:v00008086d000015D7sv00001028sd000007A0bc02sc00i00"],
+        "name": "Intel Ethernet Connection (4) I219-LM",
+        "driver": "e1000e",
+        "roles": ["wired"]
+      },
+      {
+        "id": "pci:0000:02:00.0",
+        "names": ["pci:v00008086d000024FDsv00001028sd000007A0bc02sc80i00"],
+        "name": "Intel Wireless 8265 / 8275",
+        "driver": "iwlwifi",
+        "roles": ["wifi"]
+      },
+      {
+        "id": "pci:0000:00:17.0",
+        "names": ["pci:v00008086d00009D03sv00001028sd000007A0bc01sc06i00"],
+        "name": "Intel SATA Controller",
+        "driver": "ahci",
+        "roles": []
+      },
+      {
+        "id": "usb:1-5",
+        "names": [
+          "usb:v0BDAp5520d0100dcEFdsc00dp00ic0Eisc01ip00in00",
+          "usb:v0BDAp5520d0100dcEFdsc00dp00ic0Eisc02ip00in01"
+        ],
+        "name": "Integrated Webcam",
+        "driver": "uvcvideo",
+        "roles": ["camera"]
+      },
+      {
+        "id": "usb:1-7",
+        "names": ["usb:v8087p0A2Bd0100dcE0dsc00dp00icE0isc01ip01in00"],
+        "name": "Intel Bluetooth",
+        "driver": "btusb",
+        "roles": ["bluetooth"]
+      },
+      {
+        "id": "input:DELL07A0:00 044E:120B Touchpad",
+        "names": [],
+        "name": "DELL07A0:00 044E:120B Touchpad",
+        "driver": "hid-multitouch",
+        "roles": ["touchpad"]
+      },
+      {
+        "id": "input:AT Translated Set 2 keyboard",
+        "names": [],
+        "name": "AT Translated Set 2 keyboard",
+        "driver": "atkbd",
+        "roles": ["keyboard"]
+      }
+    ],
+    "log": [
+      "iwlwifi 0000:02:00.0: Direct firmware load for iwl-debug-yoyo.bin failed with error -2"
+    ],
+    "expect": [
+      "graphics: works",
+      "wifi: works",
+      "wired: works",
+      "bluetooth: works",
+      "sound: works",
+      "camera: works",
+      "touchpad: works",
+      "keyboard: works"
+    ],
+    "kernel": "6.12.117+deb13-amd64"
+  },
+  {
+    "computer": "A MacBook Pro of 2013 with Broadcom Wi-Fi",
+    "packages": [
+      "firmware-iwlwifi",
+      "firmware-realtek",
+      "firmware-atheros",
+      "firmware-brcm80211",
+      "firmware-mediatek",
+      "firmware-misc-nonfree",
+      "firmware-sof-signed",
+      "firmware-intel-graphics",
+      "firmware-amd-graphics"
+    ],
+    "devices": [
+      {
+        "id": "pci:0000:00:02.0",
+        "names": ["pci:v00008086d00000A2Esv00001028sd000007A0bc03sc00i00"],
+        "name": "Intel Iris Graphics 5100",
+        "driver": "i915",
+        "roles": ["graphics"]
+      },
+      {
+        "id": "pci:0000:00:1b.0",
+        "names": ["pci:v00008086d00009C20sv00001028sd000007A0bc04sc03i00"],
+        "name": "Intel 8 Series HD Audio",
+        "driver": "snd_hda_intel",
+        "roles": ["sound"]
+      },
+      {
+        "id": "pci:0000:03:00.0",
+        "names": ["pci:v000014E4d000043A0sv0000106Bsd00000112bc02sc80i00"],
+        "name": "Broadcom BCM4360 802.11ac",
+        "driver": null,
+        "roles": []
+      },
+      {
+        "id": "usb:1-3",
+        "names": ["usb:v05ACp8289d0100dcE0dsc00dp00icE0isc01ip01in00"],
+        "name": "Apple Bluetooth USB Host Controller",
+        "driver": "btusb",
+        "roles": ["bluetooth"]
+      },
+      {
+        "id": "input:bcm5974",
+        "names": [],
+        "name": "bcm5974",
+        "driver": "bcm5974",
+        "roles": ["touchpad"]
+      }
+    ],
+    "log": [],
+    "expect": [
+      "graphics: works",
+      "wifi: needs broadcom -> broadcom",
+      "bluetooth: works",
+      "sound: works",
+      "touchpad: works"
+    ],
+    "kernel": "6.12.117+deb13-amd64"
+  },
+  {
+    "computer": "A laptop of 2008 with a Broadcom part that b43 knows (HP Compaq 6510b)",
+    "packages": [
+      "firmware-iwlwifi",
+      "firmware-realtek",
+      "firmware-atheros",
+      "firmware-brcm80211",
+      "firmware-mediatek",
+      "firmware-misc-nonfree",
+      "firmware-sof-signed",
+      "firmware-intel-graphics",
+      "firmware-amd-graphics"
+    ],
+    "devices": [
+      {
+        "id": "pci:0000:00:02.0",
+        "names": ["pci:v00008086d00002A02sv00001028sd000007A0bc03sc00i00"],
+        "name": "Intel Mobile GM965",
+        "driver": "i915",
+        "roles": ["graphics"]
+      },
+      {
+        "id": "pci:0000:10:00.0",
+        "names": ["pci:v000014E4d00004311sv0000103Csd00001375bc02sc80i00"],
+        "name": "Broadcom BCM4311 802.11b/g WLAN",
+        "driver": "b43-pci-bridge",
+        "roles": []
+      }
+    ],
+    "log": [
+      "b43-phy0 ERROR: Firmware file \"b43/ucode5.fw\" not found",
+      "b43-phy0 ERROR: Firmware file \"b43-open/ucode5.fw\" not found"
+    ],
+    "expect": ["graphics: works", "wifi: needs b43 -> b43"],
+    "kernel": "6.12.117+deb13-amd64"
+  },
+  {
+    "computer": "A small computer with a USB Wi-Fi stick (Atheros AR9271)",
+    "packages": [
+      "firmware-iwlwifi",
+      "firmware-realtek",
+      "firmware-atheros",
+      "firmware-brcm80211",
+      "firmware-mediatek",
+      "firmware-misc-nonfree",
+      "firmware-sof-signed",
+      "firmware-intel-graphics",
+      "firmware-amd-graphics"
+    ],
+    "devices": [
+      {
+        "id": "usb:1-4",
+        "names": ["usb:v0CF3p9271d0100dcFFdsc00dp00icFFisc00ip00in00"],
+        "name": "ATHEROS USB2.0 WLAN",
+        "driver": "ath9k_htc",
+        "roles": []
+      }
+    ],
+    "log": ["usb 1-4: Direct firmware load for ath9k_htc/htc_9271-1.4.0.fw failed with error -2"],
+    "expect": ["wifi: needs firmware -> firmware:firmware-ath9k-htc"],
+    "kernel": "6.12.117+deb13-amd64"
+  },
+  {
+    "computer": "A netbook with Marvell Wi-Fi and the radio switched off",
+    "packages": [
+      "firmware-iwlwifi",
+      "firmware-realtek",
+      "firmware-atheros",
+      "firmware-brcm80211",
+      "firmware-mediatek",
+      "firmware-misc-nonfree",
+      "firmware-sof-signed",
+      "firmware-intel-graphics",
+      "firmware-amd-graphics",
+      "firmware-libertas"
+    ],
+    "blocked": ["wifi"],
+    "devices": [
+      {
+        "id": "pci:0000:01:00.0",
+        "names": ["pci:v000011ABd00002B36sv00001028sd000007A0bc02sc80i00"],
+        "name": "Marvell 88W8764 Wireless",
+        "driver": "mwifiex_pcie",
+        "roles": ["wifi"]
+      }
+    ],
+    "log": [],
+    "expect": ["wifi: needs off -> wifi-on"],
+    "kernel": "6.12.117+deb13-amd64"
+  },
+  {
+    "computer": "A gaming computer with an NVIDIA card of 2016",
+    "packages": [
+      "firmware-iwlwifi",
+      "firmware-realtek",
+      "firmware-atheros",
+      "firmware-brcm80211",
+      "firmware-mediatek",
+      "firmware-misc-nonfree",
+      "firmware-sof-signed",
+      "firmware-intel-graphics",
+      "firmware-amd-graphics"
+    ],
+    "devices": [
+      {
+        "id": "pci:0000:01:00.0",
+        "names": ["pci:v000010DEd00001C03sv00001028sd000007A0bc03sc00i00"],
+        "name": "NVIDIA GP106 [GeForce GTX 1060 6GB]",
+        "driver": "nouveau",
+        "roles": ["graphics"]
+      },
+      {
+        "id": "pci:0000:01:00.1",
+        "names": ["pci:v000010DEd000010F1sv00001028sd000007A0bc04sc03i00"],
+        "name": "NVIDIA GP106 High Definition Audio Controller",
+        "driver": "snd_hda_intel",
+        "roles": ["sound"]
+      },
+      {
+        "id": "pci:0000:03:00.0",
+        "names": ["pci:v000010ECd00008168sv00001028sd000007A0bc02sc00i00"],
+        "name": "Realtek RTL8111/8168",
+        "driver": "r8169",
+        "roles": ["wired"]
+      },
+      {
+        "id": "input:Logitech G502",
+        "names": [],
+        "name": "Logitech G502",
+        "driver": "hid-generic",
+        "roles": ["mouse"]
+      }
+    ],
+    "log": [
+      "r8169 0000:03:00.0: Direct firmware load for rtl_nic/rtl8168h-2.fw failed with error -2"
+    ],
+    "expect": ["graphics: better nvidia -> nvidia", "wired: works", "sound: works", "mouse: works"],
+    "kernel": "6.12.117+deb13-amd64"
+  },
+  {
+    "computer": "A desktop with an NVIDIA card of 2013",
+    "packages": [
+      "firmware-iwlwifi",
+      "firmware-realtek",
+      "firmware-atheros",
+      "firmware-brcm80211",
+      "firmware-mediatek",
+      "firmware-misc-nonfree",
+      "firmware-sof-signed",
+      "firmware-intel-graphics",
+      "firmware-amd-graphics"
+    ],
+    "devices": [
+      {
+        "id": "pci:0000:01:00.0",
+        "names": ["pci:v000010DEd0000128Bsv00001028sd000007A0bc03sc00i00"],
+        "name": "NVIDIA GK208B [GeForce GT 710]",
+        "driver": "nouveau",
+        "roles": ["graphics"]
+      }
+    ],
+    "log": [],
+    "expect": ["graphics: works nvidia-old"],
+    "kernel": "6.12.117+deb13-amd64"
+  },
+  {
+    "computer": "A laptop whose speakers have amplifiers of their own (Cirrus)",
+    "packages": [
+      "firmware-iwlwifi",
+      "firmware-realtek",
+      "firmware-atheros",
+      "firmware-brcm80211",
+      "firmware-mediatek",
+      "firmware-misc-nonfree",
+      "firmware-sof-signed",
+      "firmware-intel-graphics",
+      "firmware-amd-graphics"
+    ],
+    "devices": [
+      {
+        "id": "pci:0000:00:1f.3",
+        "names": ["pci:v00008086d000051C8sv00001028sd000007A0bc04sc01i00"],
+        "name": "Intel Alder Lake PCH-P High Definition Audio",
+        "driver": "sof-audio-pci-intel-tgl",
+        "roles": ["sound"]
+      }
+    ],
+    "log": [
+      "cs35l41-hda spi0-CSC3551:00-cs35l41-hda.0: Direct firmware load for cirrus/cs35l41-dsp1-spk-prot.wmfw failed with error -2"
+    ],
+    "expect": ["sound: better firmware -> firmware:firmware-cirrus"],
+    "kernel": "6.12.117+deb13-amd64"
+  },
+  {
+    "computer": "A laptop of 2022 with a camera that needs a program (ThinkPad X1 Carbon Gen 10)",
+    "packages": [
+      "firmware-iwlwifi",
+      "firmware-realtek",
+      "firmware-atheros",
+      "firmware-brcm80211",
+      "firmware-mediatek",
+      "firmware-misc-nonfree",
+      "firmware-sof-signed",
+      "firmware-intel-graphics",
+      "firmware-amd-graphics"
+    ],
+    "devices": [
+      {
+        "id": "pci:0000:00:05.0",
+        "names": ["pci:v00008086d0000465Dsv00001028sd000007A0bc04sc80i00"],
+        "name": "Intel Imaging Signal Processor",
+        "driver": "intel-ipu6",
+        "roles": ["camera"]
+      },
+      {
+        "id": "usb:3-6",
+        "names": ["usb:v06CBp00FCd0100dcFFdsc00dp00icFFisc00ip00in00"],
+        "name": "Synaptics Prometheus fingerprint reader",
+        "driver": null,
+        "roles": []
+      }
+    ],
+    "log": [],
+    "expect": ["camera: needs camera -> camera", "fingerprint: works fingerprint"],
+    "kernel": "6.12.117+deb13-amd64"
+  },
+  {
+    "computer": "A printer on a USB cable",
+    "packages": [
+      "firmware-iwlwifi",
+      "firmware-realtek",
+      "firmware-atheros",
+      "firmware-brcm80211",
+      "firmware-mediatek",
+      "firmware-misc-nonfree",
+      "firmware-sof-signed",
+      "firmware-intel-graphics",
+      "firmware-amd-graphics"
+    ],
+    "devices": [
+      {
+        "id": "usb:1-2",
+        "names": [
+          "usb:v04F9p0420d0100dc00dsc00dp00ic07isc01ip02in00",
+          "usb:v04F9p0420d0100dc00dsc00dp00ic07isc01ip04in01"
+        ],
+        "name": "Brother HL-L2350DW",
+        "driver": "usblp",
+        "roles": []
+      }
+    ],
+    "log": [],
+    "expect": ["printer: needs printing -> printing"],
+    "kernel": "6.12.117+deb13-amd64"
+  },
+  {
+    "computer": "A part that nothing knows",
+    "packages": [
+      "firmware-iwlwifi",
+      "firmware-realtek",
+      "firmware-atheros",
+      "firmware-brcm80211",
+      "firmware-mediatek",
+      "firmware-misc-nonfree",
+      "firmware-sof-signed",
+      "firmware-intel-graphics",
+      "firmware-amd-graphics"
+    ],
+    "devices": [
+      {
+        "id": "pci:0000:05:00.0",
+        "names": ["pci:v00001AF4d0000FFFFsv00001028sd000007A0bc02sc80i00"],
+        "name": "Unknown wireless",
+        "driver": null,
+        "roles": []
+      },
+      {
+        "id": "pci:0000:06:00.0",
+        "names": ["pci:v00008086d000024FDsv00001028sd000007A0bc02sc80i00"],
+        "name": "Intel Wireless 8265",
+        "driver": null,
+        "roles": []
+      }
+    ],
+    "aliases": ["alias pci:v00008086d000024FDsv*sd*bc*sc*i* iwlwifi"],
+    "log": [],
+    "expect": ["wifi: none unknown", "wifi: none stuck"],
+    "kernel": "6.12.117+deb13-amd64"
+  },
+  {
+    "computer": "A laptop that is newer than Debian 13",
+    "kernel": "6.12.117+deb13-amd64",
+    "packages": ["firmware-mediatek"],
+    "devices": [
+      {
+        "id": "pci:0000:02:00.0",
+        "names": ["pci:v000014C3d00000738sv000017AAsd0000E0D0bc02sc80i00"],
+        "name": "MEDIATEK Wi-Fi 7"
+      }
+    ],
+    "log": [],
+    "expect": ["wifi: needs kernel -> kernel"]
+  },
+  {
+    "computer": "The same laptop with the newer kernel, which asks for newer firmware",
+    "kernel": "7.3.8+deb13-amd64",
+    "packages": ["firmware-mediatek"],
+    "devices": [
+      {
+        "id": "pci:0000:02:00.0",
+        "names": ["pci:v000014C3d00000738sv000017AAsd0000E0D0bc02sc80i00"],
+        "name": "MEDIATEK Wi-Fi 7"
+      }
+    ],
+    "log": [],
+    "expect": ["wifi: none unknown"]
+  }
+]

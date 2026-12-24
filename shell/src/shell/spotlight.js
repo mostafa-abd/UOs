@@ -125,6 +125,7 @@ function findResults(query) {
       icon: 'settings',
       title: pane.name,
       detail: 'System Settings',
+      words: `${pane.name} ${pane.words ?? ''}`.toLowerCase(),
     });
   }
   const rank = (title) => (title.toLowerCase().startsWith(query) ? 0 : 1);

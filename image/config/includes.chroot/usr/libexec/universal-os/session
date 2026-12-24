@@ -14,13 +14,13 @@ until ls /sys/class/drm/card[0-9]* > /dev/null 2>&1; do
   sleep 0.1
 done
 
-# Only these drivers draw in hardware with what the image brings. All else is drawn by the
-# processor, which works everywhere.
+# Only these drivers draw in hardware with what the image brings, or with the driver of NVIDIA that
+# System Settings installs. All else is drawn by the processor, which works everywhere.
 graphics=software
 for card in /sys/class/drm/card[0-9]*; do
   driver="$(readlink -f "$card/device/driver" || true)"
   case "${driver##*/}" in
-    i915 | xe | amdgpu | radeon) graphics=hardware ;;
+    i915 | xe | amdgpu | radeon | nvidia) graphics=hardware ;;
   esac
 done
 case " $(cat /proc/cmdline) " in

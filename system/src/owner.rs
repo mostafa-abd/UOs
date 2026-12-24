@@ -13,7 +13,7 @@ use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
 const INSTALLER: &str = "/run/universal-os-installer.sock";
-const KEEPER: &str = "/run/universal-os-keeper.sock";
+pub const KEEPER: &str = "/run/universal-os-keeper.sock";
 
 pub fn is_installed() -> bool {
     fs::exists("/etc/universal-os/installed.json").unwrap_or(false)
@@ -134,7 +134,7 @@ pub fn gate(name: &str) -> Gate {
         | "display.brightness" | "sound.volume" => Gate::Open,
         _ if name.starts_with("power.") => Gate::Open,
         "session.lock" | "session.margins" | "session.dark" | "session.layouts" | "session.wallpaper" => Gate::Open,
-        "sharing.stop" | "pointer.set" | "idle.set" | "buttons.set" | "display.warm" => Gate::Open,
+        "sharing.stop" | "pointer.set" | "idle.set" | "buttons.set" | "display.tone" => Gate::Open,
         "paste" | "screen.save" | "screen.picture" => Gate::Never,
         _ if name.starts_with("windows.") => Gate::Never,
         _ => Gate::Later,

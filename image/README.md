@@ -76,6 +76,8 @@ Tried in the system built from these files, without real Wi-Fi, Bluetooth, sound
 - Brave and Terminal, their windows, menus, minimizing, and menus and search above them.
 - Files, Quick Look, copy and paste, Trash, Photos, Music, pictures of the screen, and Weather.
 - Windows programs through Wine: an installer (`.exe`), an `.msi` file and a program without an installer, from opening the file to removing the program. Only with small test programs so far.
+- The Store, Player, Phone, Archives, pictures of the screen and the shortcuts that open them, all with their windows open at the same time. The phone page was opened, no phone was linked.
+- Mission Control with windows of real apps, as cards.
 - Several displays without a real screen: which one is the main one, beside or the same picture, size of text, going back after 15 seconds, and the choice after a new start. The display that turns off and wakes up again.
 - Installing on a whole virtual disk with encryption, in virtual computers with a BIOS and with UEFI and Secure Boot. The new system asks for the password, starts from its own disk, keeps files after a restart, and locks its screen. A changed password opens the disk and the screen, and the old one is refused.
 - Installing without encryption, with UEFI and Secure Boot. The password is asked before the desktop appears.

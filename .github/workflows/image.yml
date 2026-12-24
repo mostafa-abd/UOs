@@ -38,7 +38,7 @@ jobs:
           docker run --rm --privileged -v "$PWD:/repo" -v "$RUNNER_TEMP/work:/work" -w /repo/image debian:13 bash -euc '
             apt-get update -q
             apt-get install -qy --no-install-recommends live-build debootstrap debian-archive-keyring gpgv rsync \
-              rustup gcc libc6-dev git ca-certificates cpio dosfstools mtools xorriso squashfs-tools > /dev/null
+              rustup gcc libc6-dev git ca-certificates curl cpio dosfstools mtools xorriso squashfs-tools > /dev/null
             rustup toolchain install stable --profile minimal
             WORK=/work/build ./build.sh'
           sudo chown -R "$USER" image/out

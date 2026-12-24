@@ -12,6 +12,7 @@ import {
 } from './live-apps.js';
 import { sampleWeight } from './cleaner.js';
 import { androidId, flathubId, isWebApp, isWindowsProgram, storeId } from './store-ids.js';
+import { keepWebIcons } from './web-app-icons.js';
 
 /** Built-in apps that are programs of their own and not a part of the page. */
 const programs = ['browser', 'terminal'];
@@ -67,10 +68,12 @@ export async function syncApps() {
     if (app) liveApps[id] = app;
   }
   const now = JSON.stringify([installed, liveApps]);
-  if (now === JSON.stringify([prefs.installed, prefs.liveApps])) return;
-  // Both change at once, because the shell draws again after each change.
-  prefs.liveApps = liveApps;
-  setPref('installed', installed);
+  if (now !== JSON.stringify([prefs.installed, prefs.liveApps])) {
+    // Both change at once, because the shell draws again after each change.
+    prefs.liveApps = liveApps;
+    setPref('installed', installed);
+  }
+  keepWebIcons();
 }
 
 /** Web apps are windows of the browser, and Android apps live in one Android. */
@@ -114,7 +117,9 @@ export async function installApp(id, onProgress) {
   if (isWebApp(id)) {
     if (!(await realStores).webPage(id)) throw new Error('The address of this app is not known');
     prefs.liveApps = { ...prefs.liveApps, [id]: findApp(id) };
-    return setPref('installed', [...new Set([...prefs.installed, id])]);
+    setPref('installed', [...new Set([...prefs.installed, id])]);
+    // The app is there already. Its icon follows.
+    return void keepWebIcons();
   }
   const name = flathubId(id);
   if (!name) throw new Error('Apps of this system cannot be installed in this version yet');

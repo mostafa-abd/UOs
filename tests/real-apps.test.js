@@ -105,6 +105,7 @@ test('an app is installed for real, and the progress never runs back', async () 
 });
 
 test('web apps open only addresses of our own list', async () => {
+  answers['icons.keep'] = '/home/a/icons/web-whatsapp.png';
   await installApp('wa', () => {});
   await openApp('wa');
   assert.deepEqual(calls.at(-1), [

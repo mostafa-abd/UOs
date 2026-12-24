@@ -1,6 +1,7 @@
 import { prefs } from '../core/prefs.js';
+import { call } from '../core/system.js';
 import { appArt, tiles, word } from './app-art.js';
-import { baked } from './bake.js';
+import { baked, bakedPicture } from './bake.js';
 import { glyphs } from './glyphs.js';
 import { edge, ground, lightness, mix, picture, restart, SQUIRCLE } from './light.js';
 import { symbols } from './symbols.js';
@@ -96,7 +97,8 @@ const raised = (glyph) => (c) =>
   `<g transform="translate(0 1.200)">${glyph.replaceAll('#fff', c.side)}</g>` +
   glyph.replaceAll('#fff', 'url(#@w)');
 
-const image = (address) => `<img class="icon" src="${baked(address)}" alt="" draggable="false">`;
+const show = (address) => `<img class="icon" src="${address}" alt="" draggable="false">`;
+const image = (drawing) => show(baked(drawing));
 
 /** Drawn once and then kept, because the same icons come again with every change on the screen. */
 const drawn = new Map();
@@ -177,6 +179,13 @@ const safe = (url) => url.replace(/[&"'<>]/g, (letter) => `&#${letter.charCodeAt
  */
 export function imageIcon(url, full = false, id = '') {
   const { below, above } = plate();
+  const style = prefs.iconStyle;
+  const color = style === 'tinted' ? accent() : '';
+  const points = bakedPicture([url, full, style, color].join(), {
+    ...{ url, full, below, above, outline: SQUIRCLE, gray: style === 'clear', color },
+    read: (file) => call('icons.read', decodeURIComponent(new URL(file).pathname)),
+  });
+  if (points) return show(points);
   const layer = (address, at, more = '') =>
     `<image href="${address}" x="${at}" y="${at}" width="${64 - 2 * at}" height="${64 - 2 * at}"${more}/>`;
   const art = full

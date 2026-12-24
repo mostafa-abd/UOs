@@ -68,7 +68,7 @@ export const otherVersions = async (id) =>
     : await globalThis.host.otherVersions(id)
   ).flatMap(accept);
 
-const fileUrl = (path) => `file://${path.split('/').map(encodeURIComponent).join('/')}`;
+export const fileUrl = (path) => `file://${path.split('/').map(encodeURIComponent).join('/')}`;
 
 /** An app that is installed on this computer, with the name and icon it brought along. */
 export const fromComputer = ({ id, name, about, icon, window }) => ({

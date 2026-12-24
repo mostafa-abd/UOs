@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 const icons = await import('../shell/src/art/icons.js');
+const { measure } = await import('../shell/src/art/bake.js');
 const { appArt, tiles } = await import('../shell/src/art/app-art.js');
 const { glyphs } = await import('../shell/src/art/glyphs.js');
 const { iconFor } = await import('../shell/src/data/apps.js');
@@ -70,4 +71,30 @@ test('a picture from outside cannot leave its place', () => {
 
 test('only samples in a browser are drawn, and nobody is asked for pictures', () => {
   for (const { id } of catalog) assert.match(iconFor(id), /^<img class="icon" src="data:/, id);
+});
+
+test('the place of a picture is found, whatever room there is around it', () => {
+  const side = 64;
+  const draw = (inside) => {
+    const points = new Uint8Array(side * side * 4);
+    for (let i = 0; i < side * side; i++)
+      if (inside(i % side, Math.floor(i / side))) points[i * 4 + 3] = 255;
+    return measure(points, side);
+  };
+  assert.equal(
+    draw(() => false),
+    null,
+  );
+  assert.deepEqual(
+    draw(() => true),
+    { x: 0, y: 0, width: 1, height: 1, full: true },
+  );
+  const small = draw((x, y) => x >= 16 && x < 48 && y >= 24 && y < 40);
+  assert.deepEqual(small, { x: 0.25, y: 0.375, width: 0.5, height: 0.25, full: false });
+  // A round picture stands on the tile, and a square with round corners is a tile already.
+  assert.equal(draw((x, y) => Math.hypot(x - 31.5, y - 31.5) < 30).full, false);
+  const corner = (at) => Math.max(0, 14 - at, at - 49);
+  assert.equal(draw((x, y) => Math.hypot(corner(x), corner(y)) < 14).full, true);
+  // Too small to be more than a sign.
+  assert.equal(draw((x, y) => x > 24 && x < 40 && y > 24 && y < 40).full, false);
 });

@@ -5,6 +5,7 @@
  * A search sends the words and a country code to the store that is asked, and nothing else.
  * Looking for the Android version of an app asks the site of its maker and Google Play.
  */
+import { addPictures } from './microsoft-pictures.js';
 import { similarApps, webApps, webId } from './web-apps.js';
 
 const LIMIT = 12;
@@ -95,7 +96,7 @@ async function microsoft(words) {
   const found = await ask(`${MICROSOFT}/manifestSearch`, {
     Query: { KeyWord: words, MatchType: 'Substring' },
   });
-  return (found.Data ?? [])
+  const apps = (found.Data ?? [])
     .filter(({ PackageIdentifier }) => /^[A-Z0-9]{12,14}$/.test(PackageIdentifier))
     .slice(0, LIMIT)
     .map(({ PackageIdentifier: id, PackageName, Publisher }) => ({
@@ -109,6 +110,7 @@ async function microsoft(words) {
       image: null,
       page: `https://apps.microsoft.com/detail/${id}`,
     }));
+  return addPictures(apps, ask);
 }
 
 /** The maker's own installer and its checksum, for apps that have one. */

@@ -4,7 +4,7 @@ use crate::run::{run_with, Answer};
 use serde_json::{json, Value};
 
 /// A public name such as "flathub.org". No numbers, no ports and nothing in the local network.
-fn is_public(url: &str) -> bool {
+pub fn is_public(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://") else { return false };
     let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
     let local = ["localhost", "local", "internal", "lan", "home", "arpa", "test"];

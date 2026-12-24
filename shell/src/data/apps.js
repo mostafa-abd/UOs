@@ -1,16 +1,41 @@
-import { appIcon, imageIcon } from '../art/icons.js';
-import { findApp } from './catalog.js';
+import { appIcon, imageIcon, letterIcon, ownIcon } from '../art/icons.js';
+import { colorOf, pictureFailed, pictureOf } from './app-pictures.js';
+import { catalog, findApp } from './catalog.js';
+import { ANDROID, ANDROID_WINDOW, WINDOWS_WINDOW, WINE } from './live-apps.js';
 import { systemApps } from './system-apps.js';
 
 /** One lookup for built-in and installed apps, so the shell treats them the same. */
 export const appName = (id) => systemApps[id]?.name ?? findApp(id)?.name ?? 'App';
 
-/** For a window of a program that nobody knows. */
-const unknown = { glyph: 'apps', color: '#5b6472' };
+/** What has no picture because it is no app of its own, and a window that nobody knows. */
+const signs = {
+  [WINE]: 'store-windows',
+  [WINDOWS_WINDOW]: 'store-windows',
+  [ANDROID]: 'store-android',
+  [ANDROID_WINDOW]: 'store-android',
+};
+const unknown = ['#8b93a1', '#5b6472'];
 
+/** Its own picture first, then a drawing, and at last its first letter. Never the sign of a kind. */
 export function iconFor(id) {
-  if (systemApps[id]) return appIcon(id === 'about' ? 'settings' : id, systemApps[id].colors);
-  const app = findApp(id) ?? unknown;
-  if (app.image) return imageIcon(app.image, app.store === 'linux');
-  return appIcon(app.glyph, [`color-mix(in srgb, ${app.color}, white 26%)`, app.color]);
+  if (systemApps[id]) return ownIcon(id, systemApps[id].colors);
+  if (signs[id]) return appIcon(signs[id]);
+  const app = findApp(id);
+  if (!app) return appIcon('apps', unknown);
+  const picture = pictureOf(app);
+  if (picture) return imageIcon(picture.url, picture.full, id);
+  const sample = catalog.find((one) => one.id === id);
+  return sample ? appIcon(sample.glyph, sample.color) : letterIcon(app.name, colorOf(app.name));
 }
+
+/** An address can be gone, or there is no network. Then the icon is drawn without the picture. */
+globalThis.document?.addEventListener?.(
+  'error',
+  ({ target }) => {
+    const icon = target.closest?.('svg[data-app]');
+    if (!icon || !target.matches('.app-picture')) return;
+    pictureFailed(target.getAttribute('href'));
+    icon.outerHTML = iconFor(icon.dataset.app);
+  },
+  true,
+);

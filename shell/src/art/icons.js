@@ -1,9 +1,11 @@
 import { prefs } from '../core/prefs.js';
-import { glyphs, SQUIRCLE } from './glyphs.js';
+import { call } from '../core/system.js';
+import { appArt, tiles, word } from './app-art.js';
+import { baked, bakedPicture } from './bake.js';
+import { glyphs } from './glyphs.js';
+import { edge, ground, lightness, mix, picture, restart, SQUIRCLE } from './light.js';
 import { symbols } from './symbols.js';
-
-let counter = 0;
-const nextId = () => `art${counter++}`;
+import * as things from './things.js';
 
 export const folderColors = {
   auto: '#46b4f0',
@@ -19,73 +21,197 @@ const folderColor = () => folderColors[prefs.folderColor] ?? folderColors.auto;
 export const symbol = (name, weight = 1.8) =>
   `<svg class="symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${weight}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${symbols[name]}"/></svg>`;
 
-const styles = {
-  dark: ['#47484e', '#17181b'],
-  clear: ['#d6d8dda6', '#94979fa6'],
-  tinted: ['color-mix(in srgb, var(--accent), white 30%)', 'var(--accent)'],
+/* ---------- Styles ---------- */
+
+const DARK = ['#4b4d55', '#17181c'];
+
+/** The theme color, as appearance.js puts it on the page. */
+const accent = () => {
+  const { style } = globalThis.document?.documentElement ?? {};
+  return mix(style?.getPropertyValue('--accent') || '#0a7aff', '#000000', 0);
 };
 
-function calendarGlyph() {
-  const now = new Date();
-  const day = now.toLocaleString('en', { weekday: 'short' });
-  const plain = prefs.iconStyle === 'default';
-  return `<text x="32" y="22" text-anchor="middle" font-size="12" font-weight="600" fill="${plain ? '#f0382e' : '#ff8a80'}">${day}</text><text x="32" y="50" text-anchor="middle" font-size="31" fill="${plain ? '#1d1d1f' : '#fff'}">${now.getDate()}</text>`;
+/** The colors of the things on a tile, see app-art.js. */
+function palette([top, bottom], isDark) {
+  const isLight = lightness(bottom) > 0.78;
+  if (isDark)
+    return {
+      isDark,
+      face: isLight ? ['#ffffff', '#cfd4de'] : [mix(top, '#ffffff', 0.12), bottom],
+      side: isLight ? '#747a88' : mix(bottom, '#000000', 0.42),
+      shade: '#000000',
+      ink: '#ffffff',
+      paper: ['#ffffff', '#d5dae4'],
+      line: '#74777f',
+      gloss: 0,
+    };
+  return {
+    isDark,
+    face: ['#ffffff', isLight ? '#e6eaf2' : mix('#ffffff', bottom, 0.14)],
+    side: isLight ? '#a9b0be' : mix(bottom, '#ffffff', 0.45),
+    shade: isLight ? '#1b2440' : mix(bottom, '#000618', 0.62),
+    ink: isLight ? '#1d1d1f' : bottom,
+    paper: ['#ffffff', '#eaeff8'],
+    line: '#c3c7d0',
+    gloss: 0.8,
+  };
 }
 
-/** Draws an app icon. `fixed` keeps its own colors whatever icon style is chosen. */
-export function appIcon(glyph, colors, fixed = false) {
-  const id = nextId();
-  const [top, bottom] = (!fixed && styles[prefs.iconStyle]) || colors;
-  const art = glyph === 'calendar' ? calendarGlyph() : glyphs[glyph];
-  const stop = (color, opacity, offset = 0) =>
-    `<stop offset="${offset}" stop-color="${color}" stop-opacity="${opacity}"/>`;
-  const down = (name, stops) =>
-    `<linearGradient id="${id}${name}" x2="0" y2="1">${stops}</linearGradient>`;
-  const defs =
-    down('', `<stop style="stop-color:${top}"/><stop offset="1" style="stop-color:${bottom}"/>`) +
-    down('w', stop('#fff', 1) + stop('#fff', 0.8, 1)) +
-    down('s', stop('#001', 0.04) + stop('#001', 0.2, 1)) +
-    // Light falls on the top left edge and leaves at the bottom right.
-    `<linearGradient id="${id}e" x2="1" y2="1">${stop('#fff', 0.85)}${stop('#fff', 0.12, 0.35)}${stop('#fff', 0.06, 0.65)}${stop('#fff', 0.55, 1)}</linearGradient>` +
-    `<clipPath id="${id}c"><path d="${SQUIRCLE}"/></clipPath>`;
-  return `<svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><defs>${defs}</defs><path d="${SQUIRCLE}" fill="url(#${id})"/>${art.replaceAll('@', id)}<path d="${SQUIRCLE}" fill="none" stroke="#000" stroke-opacity=".1" stroke-width=".6"/><path d="${SQUIRCLE}" fill="none" stroke="url(#${id}e)" stroke-width="1" transform="translate(.55 .55) scale(.983)"/></svg>`;
+/** Turns every color of a drawing into another one: `lights` for light ones, `darks` for the rest. */
+const recolor = (drawing, lights, darks) =>
+  drawing.replace(/#(?:[0-9a-f]{6}|[0-9a-f]{3})(?=[0-9a-f]{0,2}["';)])/gi, (color) => {
+    const light = lightness(color);
+    return light < 0.3 ? darks(light / 0.3) : lights((light - 0.3) / 0.7);
+  });
+
+/** Icons can also be dark, clear as glass, or all in the theme color. */
+const styles = {
+  default: (colors, art) => ground(...colors) + art(palette(colors, false)),
+  dark: (colors, art) => ground(...DARK, { lit: 0.16, cast: 0.45 }) + art(palette(colors, true)),
+  clear: (colors, art) =>
+    ground('#eef1f7a8', '#9aa0aca8', { lit: 0.5, cast: 0 }) +
+    recolor(
+      art(palette(colors, false)),
+      (light) => mix('#9aa3b4', '#ffffff', Math.min(1, light * 1.35)),
+      (light) => mix('#262931', '#4d525f', light),
+    ),
+  tinted: (colors, art) => {
+    const tint = accent();
+    return (
+      ground(mix(tint, '#ffffff', 0.32), mix(tint, '#000000', 0.1)) +
+      recolor(
+        art(palette(colors, false)),
+        (light) => mix(mix(tint, '#ffffff', 0.25), '#ffffff', Math.min(1, light * 1.35)),
+        (light) => mix(mix(tint, '#000000', 0.8), mix(tint, '#000000', 0.55), light),
+      )
+    );
+  },
+};
+
+/* ---------- Tiles ---------- */
+
+/** Gives a flat white sign the look of the other things: a face with light, a side and a shadow. */
+const raised = (glyph) => (c) =>
+  `<defs><linearGradient id="@w" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="12" y2="52"><stop stop-color="${c.face[0]}"/><stop offset="1" stop-color="${c.face[1]}"/></linearGradient></defs>` +
+  `<g transform="translate(0 2.800)">${glyph.replaceAll('#fff', `${c.shade}38`)}</g>` +
+  `<g transform="translate(0 1.200)">${glyph.replaceAll('#fff', c.side)}</g>` +
+  glyph.replaceAll('#fff', 'url(#@w)');
+
+const show = (address) => `<img class="icon" src="${address}" alt="" draggable="false">`;
+const image = (drawing) => show(baked(drawing));
+
+/** Drawn once and then kept, because the same icons come again with every change on the screen. */
+const drawn = new Map();
+function keep(key, draw) {
+  if (!drawn.has(key)) {
+    if (drawn.size > 600) drawn.clear();
+    restart();
+    drawn.set(key, draw());
+  }
+  return drawn.get(key);
 }
 
-/** An icon from another store. Loose icons get a white tile, so all of them have the same shape. */
-export function imageIcon(url, loose) {
-  const id = nextId();
-  const [at, size] = loose ? [9, 46] : [0, 64];
-  return `<svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><clipPath id="${id}"><path d="${SQUIRCLE}"/></clipPath><path d="${SQUIRCLE}" fill="#fff"/><g clip-path="url(#${id})"><image href="${url}" x="${at}" y="${at}" width="${size}" height="${size}" preserveAspectRatio="xMidYMid slice"/></g><path d="${SQUIRCLE}" fill="none" stroke="#000" stroke-opacity=".1" stroke-width=".6"/></svg>`;
+function tile(key, colors, art, fixed) {
+  const style = (!fixed && styles[prefs.iconStyle] && prefs.iconStyle) || 'default';
+  const day = key === 'calendar' ? new Date().toDateString() : '';
+  const tint = style === 'tinted' ? accent() : '';
+  return image(
+    keep([style, tint, key, colors, day].join(), () =>
+      picture(styles[style](colors, art) + edge()),
+    ),
+  );
 }
 
-export function folderIcon(mark) {
-  const id = nextId();
-  const color = folderColor();
-  const emboss = mark
-    ? `<g transform="translate(20.500 27) scale(.96)" fill="none" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"><path d="${symbols[mark]}" stroke="#fff" stroke-opacity=".35" transform="translate(0 .9)"/><path d="${symbols[mark]}" style="stroke:color-mix(in srgb,${color},#003a66 38%)"/></g>`
-    : '';
-  return `<svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><linearGradient id="${id}" x2="0" y2="1"><stop style="stop-color:color-mix(in srgb,${color},white 24%)"/><stop offset="1" style="stop-color:${color}"/></linearGradient><path d="M3 15a5 5 0 0 1 5-5h13c2 0 3 .5 4.200 1.700l2 2c.9.900 2 1.300 3.300 1.300H56a5 5 0 0 1 5 5v14H3z" style="fill:color-mix(in srgb,${color},#004a80 22%)"/><path d="M6 19h52v8H6z" fill="#fff"/><rect x="3" y="21.500" width="58" height="35" rx="4.500" fill="url(#${id})"/><path d="M7 22h50" stroke="#fff" stroke-opacity=".45" stroke-width=".8"/>${emboss}</svg>`;
+/** A tile of one color gets lighter towards the light. */
+const lit = (color) => [mix(color, '#ffffff', 0.34), mix(color, '#000000', 0.04)];
+
+/**
+ * Draws an app icon. `colors` are those of the top and the bottom, or a single one. `fixed` keeps
+ * them whatever icon style is chosen.
+ */
+export function appIcon(glyph, colors = tiles[glyph] ?? tiles.settings, fixed = false) {
+  const both = typeof colors === 'string' ? lit(colors) : colors;
+  return tile(glyph, both, appArt[glyph] ?? raised(glyphs[glyph] ?? glyphs.play), fixed);
 }
 
+/** The icon of a built-in app. Its tile belongs to the drawing. */
+export const ownIcon = (id, colors) => appIcon(id, tiles[id] ?? colors);
+
+/** For an app without any picture: the first letter of its name on a tile in its color. */
+export function letterIcon(name, color) {
+  const [letter = '?'] =
+    String(name)
+      .normalize('NFD')
+      .toUpperCase()
+      .match(/[\p{L}\p{N}]/u) ?? [];
+  const shape = word(letter, 32, 44, 24);
+  // Other scripts than Latin come from the fonts of the computer.
+  const sign =
+    shape ||
+    `<text x="32" y="43" text-anchor="middle" font-family="Inter, Noto Sans, sans-serif" font-size="30" font-weight="700">${letter}</text>`;
+  return tile(`letter-${letter}`, lit(color), raised(`<g fill="#fff">${sign}</g>`));
+}
+
+/** The empty tile below a picture, and the light above it. */
+const plate = () => {
+  const style = prefs.iconStyle;
+  const colors = {
+    dark: ['#5a5c65', '#26272c'],
+    clear: ['#ffffffb0', '#c9ced8a0'],
+    tinted: [mix(accent(), '#ffffff', 0.86), mix(accent(), '#ffffff', 0.66)],
+  }[style] ?? ['#ffffff', '#e9ecf2'];
+  return keep(`plate-${style}-${colors}`, () => ({
+    below: picture(ground(...colors, { lit: style === 'dark' ? 0.16 : 0.42 })),
+    above: picture(
+      `<defs><path id="@t" d="${SQUIRCLE}"/><clipPath id="@c"><use href="#@t"/></clipPath></defs>${edge()}`,
+    ),
+  }));
+};
+
+/** The outline of the tile, seen from the corner of the picture on it. */
+const INNER = `M17 0H39C46.500 0 50 1.400 52.300 3.700S56 9.500 56 17V39C56 46.500 54.600 50 52.300 52.300S46.500 56 39 56H17C9.500 56 6 54.600 3.700 52.300S0 46.500 0 39V17C0 9.500 1.400 6 3.700 3.700S9.500 0 17 0Z`;
+
+const safe = (url) => url.replace(/[&"'<>]/g, (letter) => `&#${letter.charCodeAt(0)};`);
+
+/**
+ * The icon of an app from outside. It keeps its picture and gets the same tile, edge and light as
+ * the others. A `full` picture covers the tile, any other one stands on it. `id` is the app.
+ */
+export function imageIcon(url, full = false, id = '') {
+  const { below, above } = plate();
+  const style = prefs.iconStyle;
+  const color = style === 'tinted' ? accent() : '';
+  const gray = style === 'clear';
+  const points = bakedPicture([url, full, style, color].join(), {
+    ...{ url, full, below, above, outline: SQUIRCLE, gray, color },
+    read: (file) => call('icons.read', decodeURIComponent(new URL(file).pathname)),
+  });
+  if (points) return show(points);
+  const look = gray || color ? 'filter:grayscale(1);' : '';
+  const layer = (address, at, more = '') =>
+    `<image href="${address}" x="${at}" y="${at}" width="${64 - 2 * at}" height="${64 - 2 * at}"${more}/>`;
+  const art = full
+    ? layer(
+        safe(url),
+        4,
+        ` preserveAspectRatio="xMidYMid slice" class="app-picture" style="${look}clip-path:path('${INNER}')"`,
+      )
+    : layer(safe(url), 10.5, ` class="app-picture" style="${look}"`);
+  return `<svg class="icon" viewBox="0 0 64 64" data-app="${safe(id)}" aria-hidden="true">${layer(baked(below), 0)}${art}${layer(baked(above), 0)}</svg>`;
+}
+
+/* ---------- Folders, files, disks, the trash ---------- */
+
+const thing = (key, draw) => image(keep(key, () => picture(draw())));
+
+export const folderIcon = (mark) =>
+  thing(`folder-${folderColor()}-${mark}`, () => things.folder(folderColor(), symbols[mark]));
 export const fileIcon = (label, color) =>
-  `<svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><path d="M17 4h22l13 13v38a5 5 0 0 1-5 5H17a5 5 0 0 1-5-5V9a5 5 0 0 1 5-5z" fill="#fff" stroke="#d2d4da"/><path d="M39 4l13 13H43a4 4 0 0 1-4-4z" fill="#e6e8ec"/><text x="32" y="47" text-anchor="middle" font-size="12" font-weight="700" fill="${color}">${label}</text></svg>`;
-
+  thing(`file-${label}-${color}`, () => things.file(String(label), color));
 /** The disk of the system is grey. One that is plugged in is orange, and a disc is round. */
-export function diskIcon(kind = 'inside') {
-  if (kind === 'disc')
-    return '<svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26" fill="#dfe3ea"/><path d="M32 6a26 26 0 0 1 24 16L38 29a8 8 0 0 0-6-5zM32 58A26 26 0 0 1 8 42l18-7a8 8 0 0 0 6 5z" fill="#fff" fill-opacity=".75"/><circle cx="32" cy="32" r="9" fill="#b4bbc7"/><circle cx="32" cy="32" r="4" fill="#6b707a"/></svg>';
-  const [top, front] = kind === 'outside' ? ['#ffc46b', '#f09a2a'] : ['#e9ecf1', '#b4bbc7'];
-  return `<svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 13a4 4 0 0 1 4-3h28a4 4 0 0 1 4 3l8 27H6z" fill="${top}"/><rect x="6" y="38" width="52" height="16" rx="5" fill="${front}"/><circle cx="50" cy="46" r="2.300" fill="#35c759"/></svg>`;
-}
-
+export const diskIcon = (kind = 'inside') => thing(`disk-${kind}`, () => things.disk(kind));
 /** A frosted bin without a lid. */
-export function trashIcon(full = false) {
-  const id = nextId();
-  const paper = full
-    ? '<path d="m15.500 13 3.500-7 7 3 6.500-6 7 5.500 6-1 3 6.500z" fill="#fbfbfd"/><path d="m20 6.500 4 7M32.500 3.500 30 13M41 8.500 38 13.500" stroke="#c3c8d2" fill="none"/>'
-    : '';
-  return `<svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><linearGradient id="${id}" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".66"/><stop offset="1" stop-color="#d4d8df" stop-opacity=".5"/></linearGradient>${paper}<path d="M10.500 11h43l-4.300 43.200a6 6 0 0 1-6 5.300H20.800a6 6 0 0 1-6-5.300z" fill="url(#${id})" stroke="#fff" stroke-opacity=".7" stroke-width=".9"/><path d="M12 24h40M13.300 37h37.400M14.500 49h35M22 15l3 41M32 15v41M42 15l-3 41" stroke="#6b707a" stroke-opacity=".2" stroke-width="1.300"/><rect x="8.500" y="8.500" width="47" height="5" rx="2.500" fill="#fff" fill-opacity=".82" stroke="#6b707a" stroke-opacity=".3" stroke-width=".7"/></svg>`;
-}
+export const trashIcon = (full = false) => thing(`trash-${full}`, () => things.trash(full));
 
 export const avatar = (initials, hue = 210) =>
   `<span class="avatar" style="--hue:${hue}" aria-hidden="true">${initials}</span>`;

@@ -229,6 +229,12 @@ Waydroid has a service that runs as root and a part that runs as the user. The b
 
 `desktop/` shows the built page in a full screen window without a browser around it, so every shortcut reaches the shell. It uses [Electron](https://www.electronjs.org) and exists only to try the prototype on a normal computer. It is not part of the operating system: the native shell replaces it. The page can ask the app to close, to paste, and to search the catalogs of the stores.
 
+### Pictures of apps
+
+`data/app-pictures.js` knows where the picture of an app is. Linux, Windows and Android apps bring theirs along, and a web app has the one of its site. `scripts/web-icons.mjs` looks for those of every site in `stores/web-apps.js` and writes `stores/web-icons.js`; with `--check` it tells which addresses are gone. A site often has only a small sign, and then the picture of the same app by the same maker in the App Store is used. No picture is part of this project.
+
+When a web app is installed, the bridge (`system/src/icons.rs`) fetches its picture, looks at what is in the file and not at its name, and keeps it in `~/.local/share/universal-os/icons`, so it is there without a network too. If the known address is gone, the site itself is asked. The picture leaves with the app. A page cannot read the points of a file, so the bridge also hands over pictures, but only from the folders of apps and only when they are one.
+
 ### Wallpapers
 
 Wallpapers are computed in code and drawn once on a canvas. After that they cost the same as any picture.

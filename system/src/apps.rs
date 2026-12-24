@@ -1,6 +1,7 @@
 //! Real apps: what is installed, installing from Flathub, starting and removing.
 
 use crate::files::{full_path, home};
+use crate::icons;
 use crate::run::{run, start, Answer};
 use crate::traces;
 use serde_json::{json, Value};
@@ -38,14 +39,6 @@ fn exports() -> PathBuf {
     home().join(".local/share/flatpak/exports/share")
 }
 
-fn icon(name: &str) -> Option<String> {
-    let folder = exports().join("icons/hicolor");
-    ["128x128", "256x256", "512x512", "scalable", "64x64", "48x48"].iter().find_map(|size| {
-        let file = |end| folder.join(size).join("apps").join(format!("{name}.{end}"));
-        [file("png"), file("svg")].into_iter().find(|file| file.exists())?.to_str().map(str::to_owned)
-    })
-}
-
 /// Reads the entry that every Linux app brings along.
 fn entry(file: &Path) -> Option<Value> {
     let text = fs::read_to_string(file).ok()?;
@@ -57,7 +50,7 @@ fn entry(file: &Path) -> Option<Value> {
     let id = value("X-Flatpak").or_else(|| file.file_stem()?.to_str())?;
     Some(json!({
         "id": good_id(id).ok()?, "name": value("Name")?, "about": value("Comment").unwrap_or_default(),
-        "icon": value("Icon").and_then(icon), "window": value("StartupWMClass"),
+        "icon": value("Icon").and_then(|name| icons::of_linux_app(&exports(), name)).or_else(|| icons::of_flathub(id)), "window": value("StartupWMClass"),
         "types": value("MimeType").unwrap_or_default(),
     }))
 }

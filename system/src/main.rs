@@ -31,6 +31,7 @@ mod exe;
 mod files;
 mod font_look;
 mod hardware;
+mod icons;
 mod idle;
 mod lock;
 mod mail;
@@ -223,7 +224,9 @@ impl System {
             "web.open" => apps::open_page(text(0)),
             "web.launch" => web_apps::open(text(0), text(1), text(2)),
             "web.weigh" => web_apps::weigh(text(0)),
-            "web.remove" => web_apps::remove(text(0)),
+            "web.remove" => icons::forget(text(0)).and_then(|()| web_apps::remove(text(0))),
+            "icons.keep" => icons::keep(text(0), args.get(1).unwrap_or(&Value::Null)),
+            "icons.read" => icons::read(text(0)),
 
             "mail.accounts" | "mail.find" | "mail.add" | "mail.remove" | "mail.boxes" | "mail.list" | "mail.read" | "mail.picture"
             | "mail.save" | "mail.mark" | "mail.move" | "mail.erase" | "mail.draft" | "mail.send" => {

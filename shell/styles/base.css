@@ -199,7 +199,7 @@ input[type='range']::-moz-range-thumb {
 .reduce-glass :is(.glass, .sidebar) {
   background: light-dark(#f1f1f3, #2b2b2e) !important;
 }
-.reduce-glass :is(.smoke, .search-capsule, .calculator .pane) {
+.reduce-glass .calculator .pane {
   background: #2b2b2e !important;
 }
 .reduce-glass #control-center button.tile:not(.wide)[aria-pressed='true'] {

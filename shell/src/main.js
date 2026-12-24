@@ -1,6 +1,6 @@
 import { listenForActions } from './core/actions.js';
 import { publishTimings } from './core/motion.js';
-import { onPrefChange, setPref } from './core/prefs.js';
+import { onPrefChange, prefs, setPref } from './core/prefs.js';
 import { resetSnapshots } from './core/snapshot.js';
 import { $ } from './core/dom.js';
 import { initApps, renderApp } from './apps/index.js';
@@ -103,6 +103,8 @@ function listenForSettings() {
     const { pref } = target.dataset;
     if (pref && target.tagName === 'SELECT')
       setPref(pref, pref === 'memory' ? Number(target.value) : target.value);
+    // While the slider moves only the page has the new color. Tinted icons follow at its end.
+    if (pref?.startsWith('accent') && prefs.iconStyle === 'tinted') refresh();
   });
 }
 

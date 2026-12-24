@@ -15,6 +15,7 @@ parts=(
   editor:: workbench::editor_view workbench::find_widget workbench::input_box_view
   workbench::diagnostics workbench::word_wrap workbench::content_hover workbench::debug_hover
   workbench::search_editor_view workbench::dialogs workbench::extension_editor
+  workbench::title_bar_style workbench::part_grid workbench::menubar
   workbench::trusted_publishers product:: settings_import the_settings_of_the_program
 )
 xvfb-run -a -s '-screen 0 1280x800x24' cargo test -p app --locked -- "${parts[@]}" || failed=1

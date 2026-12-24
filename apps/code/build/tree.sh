@@ -20,7 +20,7 @@ if [[ $(cat upstream/.commit 2> /dev/null) != "$commit" ]]; then
     npx -y pnpm@12.26.0 run compile
     # Nothing that the build or the tests read, and about half of all.
     rm -rf .git out build/node_modules \
-      node_modules/.pnpm/{electron@,@openai+codex,@github+copilot,@anthropic-ai+claude-agent-sdk,@microsoft+copilot-sdk,foundry-local-sdk}*
+      node_modules/.pnpm/{electron@,@openai+codex,@github+copilot,@*agent-sdk,@microsoft+copilot-sdk,foundry-local-sdk}*
   )
   echo "$commit" > upstream/.commit
 fi

@@ -79,7 +79,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - System Settings does not open by itself any more when the desktop starts.
 - Cleaner counts and removes what a stopped download leaves behind.
-- Apps are told whether the desktop is light or dark, and can ask to share the screen or to choose a file. The system refused these questions from every app that does not come from Flathub.
+- Programs that do not come from Flathub, such as Tables, are told whether the desktop is light or dark. The portal, which answers such questions, refused them.
 
 ## [0.1.0] - 2026-12-22
 

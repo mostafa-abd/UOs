@@ -2,7 +2,7 @@
 
 The image of Universal OS that starts on a computer. It is a small Debian 13 for 64-bit PCs, made with live-build. The result is one ISO file for a USB stick, a disc or a virtual computer, with a BIOS or with UEFI.
 
-The first image was built on 22 December 2026, before the desktop was connected to the computer. It was started in a virtual computer with 1.5 GB of memory, with a BIOS and with UEFI. It has not been started on a real computer yet. That file had 570 MB, and the system used about 410 MB of memory with the desktop open. The image of 23 December has 835 MB. Installed on a virtual disk it takes 1.3 GB, and uses about 490 MB of memory with System Settings and Terminal open.
+The first image was built on 22 December 2026, before the desktop was connected to the computer. It was started in a virtual computer with 1.5 GB of memory, with a BIOS and with UEFI. It has not been started on a real computer yet. That file had 570 MB, and the system used about 410 MB of memory with the desktop open. The image of 23 December has 835 MB. Installed on a virtual disk it takes 1.3 GB, and uses about 490 MB of memory with System Settings and Terminal open. The image of 24 December, with the programs of Office, has 1.27 GB. It uses about 820 MB of memory with nine windows open, among them the Store, Player, a document and a table.
 
 ## What is inside
 
@@ -10,7 +10,7 @@ The first image was built on 22 December 2026, before the desktop was connected 
 | -------- | --------------------------------------------------------------------------------------------------------------------------- |
 | Start    | A picture of the letter U that becomes "Universal OS" (Plymouth), then straight to the desktop                              |
 | Desktop  | labwc, a small Wayland compositor. It draws with the processor when there is no usable graphics                             |
-| Shell    | The web prototype, one local page shown by Brave. A native shell takes its place later                                      |
+| Shell    | One local page shown by Brave. A native shell takes its place later                                                         |
 | Memory   | Swap is compressed and stays in memory (zram)                                                                               |
 | Bridge   | A small program in Rust, the only way from the page to the computer. See [architecture](../docs/architecture.md#the-bridge) |
 | Apps     | Flatpak with Flathub, each app in its own sandbox                                                                           |
@@ -78,6 +78,7 @@ Tried in the system built from these files, without real Wi-Fi, Bluetooth, sound
 - Windows programs through Wine: an installer (`.exe`), an `.msi` file and a program without an installer, from opening the file to removing the program. Only with small test programs so far.
 - The Store, Player, Phone, Archives, pictures of the screen and the shortcuts that open them, all with their windows open at the same time. The phone page was opened, no phone was linked.
 - Mission Control with windows of real apps, as cards.
+- Office: a new document with some text and an empty table, in windows that follow light and dark. Slides and PDF were opened.
 - Several displays without a real screen: which one is the main one, beside or the same picture, size of text, going back after 15 seconds, and the choice after a new start. The display that turns off and wakes up again.
 - Installing on a whole virtual disk with encryption, in virtual computers with a BIOS and with UEFI and Secure Boot. The new system asks for the password, starts from its own disk, keeps files after a restart, and locks its screen. A changed password opens the disk and the screen, and the old one is refused.
 - Installing without encryption, with UEFI and Secure Boot. The password is asked before the desktop appears.

@@ -1,6 +1,6 @@
 import { appIcon, imageIcon, letterIcon, ownIcon } from '../art/icons.js';
 import { colorOf, pictureFailed, pictureOf } from './app-pictures.js';
-import { findApp } from './catalog.js';
+import { catalog, findApp } from './catalog.js';
 import { ANDROID, ANDROID_WINDOW, WINDOWS_WINDOW, WINE } from './live-apps.js';
 import { systemApps } from './system-apps.js';
 
@@ -24,8 +24,8 @@ export function iconFor(id) {
   if (!app) return appIcon('apps', unknown);
   const picture = pictureOf(app);
   if (picture) return imageIcon(picture.url, picture.full, id);
-  if (app.live) return letterIcon(app.name, colorOf(app.name));
-  return appIcon(app.glyph, app.color);
+  const sample = catalog.find((one) => one.id === id);
+  return sample ? appIcon(sample.glyph, sample.color) : letterIcon(app.name, colorOf(app.name));
 }
 
 /** An address can be gone, or there is no network. Then the icon is drawn without the picture. */
@@ -33,7 +33,7 @@ globalThis.document?.addEventListener?.(
   'error',
   ({ target }) => {
     const icon = target.closest?.('svg[data-app]');
-    if (!icon || !target.matches('.art')) return;
+    if (!icon || !target.matches('.app-picture')) return;
     pictureFailed(target.getAttribute('href'));
     icon.outerHTML = iconFor(icon.dataset.app);
   },

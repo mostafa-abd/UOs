@@ -1,30 +1,32 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { evaluate, formatNumber } from '../core/arithmetic.js';
-import { $, esc, isSmallScreen, on } from '../core/dom.js';
+import { $, $$, esc, isSmallScreen, on } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
 import { iconFor, appName } from '../data/apps.js';
-import { catalog, findApp, sources, storeOf } from '../data/catalog.js';
+import { catalog, findApp } from '../data/catalog.js';
+import { allApps, builtIn, kindsOf, search, step, storesFor, wordsOf } from '../data/launcher.js';
 import { settingsPanes } from '../data/settings-panes.js';
 import { systemApps } from '../data/system-apps.js';
-import { symbol } from '../art/icons.js';
+import { appIcon, symbol } from '../art/icons.js';
 import { addContextMenu } from './context-menu.js';
 import { appMenu } from './dock.js';
 import { closeLayer, closePopovers, layerIsOpen, openLayer } from './overlays.js';
 
-const builtIn = Object.keys(systemApps).filter((id) => id !== 'apps' && !systemApps[id].hidden);
 let mode = null;
+/** The chosen result or app. -1 is none, and the keyboard is still in the search field. */
 let selected = 0;
 let category = 'all';
 
-const field = (icon, placeholder, label) =>
-  `<label class="search-capsule">${symbol(icon, 2)}<input id="spotlight-input" placeholder="${placeholder}" aria-label="${label}" autocomplete="off" spellcheck="false"></label>`;
+/** One panel of glass. Its first row is the search field, and what it finds is below. */
+const panel = (kind, title, hint, icon, list) =>
+  `<div class="spotlight ${kind}" role="dialog" aria-label="${title}" data-backdrop="true"><div class="finder glass thick"><label class="finder-field">${symbol(icon, 2)}<input id="spotlight-input" placeholder="${hint}" aria-label="${hint}" role="combobox" aria-expanded="true" aria-controls="${list}" autocomplete="off" spellcheck="false"></label>`;
 
 function openSearch() {
   closePopovers();
   mode = 'search';
   selected = 0;
   openLayer(
-    `<div class="spotlight" role="dialog" aria-label="Search" data-backdrop="true">${field('search', 'Search', 'Search')}<div class="smoke glass thick" id="results" hidden></div></div>`,
+    `${panel('search', 'Search', 'Search', 'search', 'results')}<div id="results" hidden></div></div></div>`,
   );
   $('#spotlight-input').focus();
 }
@@ -34,54 +36,84 @@ export function openLauncher() {
   if (mode === 'apps' && layerIsOpen()) return closeLayer();
   mode = 'apps';
   category = 'all';
+  selected = -1;
   openLayer(
-    `<div class="spotlight launcher" role="dialog" aria-label="Apps" data-backdrop="true">${field('grid', 'Applications', 'Search apps')}<div class="smoke glass thick"><div class="chips" id="chips"></div><div id="app-grid"></div></div></div>`,
+    `${panel('launcher', 'Apps', 'Search apps', 'search', 'app-grid')}<div class="chips" id="chips"></div><div id="app-grid"></div></div></div>`,
   );
   renderLauncher();
+  // Searching and other kinds show fewer apps, and the panel should not jump then.
+  const finder = $('.launcher .finder');
+  finder.style.height = `${finder.offsetHeight}px`;
   if (!isSmallScreen()) $('#spotlight-input').focus();
 }
 
-/** The name of an app, with the words that people from other systems know it by. */
-const wordsOf = (id) => `${appName(id)} ${systemApps[id]?.words ?? ''}`.toLowerCase();
+/* ---------- Apps ---------- */
 
-const tile = (id) =>
-  `<button ${on('launch', id)}>${iconFor(id)}<span>${appName(id)}</span></button>`;
+const tile = (action, id, icon, name) =>
+  `<button ${on(action, id)} title="${esc(name)}">${icon}<span>${esc(name)}</span></button>`;
+const get = (icon) => `<i class="to-get">${icon}${symbol('download', 2.6)}</i>`;
 
 function renderLauncher() {
   const query = $('#spotlight-input').value.trim().toLowerCase();
-  const kinds = { all: 'All', system: 'System', ...sources };
-  $('#chips').innerHTML = Object.entries(kinds)
+  const apps = allApps();
+  const kinds = kindsOf(apps);
+  if (!kinds.some(([id]) => id === category)) category = 'all';
+  $('#chips').hidden = !kinds.length;
+  $('#chips').innerHTML = kinds
     .map(
       ([id, name]) =>
         `<button ${on('launcher:category', id)} aria-pressed="${id === category}">${name}</button>`,
     )
     .join('');
-  const kindOf = (id) => (systemApps[id] ? 'system' : findApp(id).source);
-  const matches = [...builtIn, ...prefs.installed]
-    .filter((id) => (category === 'all' || kindOf(id) === category) && wordsOf(id).includes(query))
-    .sort((a, b) => appName(a).localeCompare(appName(b)));
-  // The store of each system has its own icon, also before it is set up.
-  const stores = Object.entries(storeOf)
-    .filter(
-      ([id, { name, real }]) =>
-        real &&
-        !prefs.installed.includes(real) &&
-        (category === 'all' || category === id) &&
-        name.toLowerCase().includes(query),
-    )
-    .map(
-      ([id, { name, real }]) =>
-        `<button ${on('store:open', id)}>${iconFor(real)}<span>${name}</span></button>`,
-    );
-  const suggestions =
-    category === 'all' && !query
-      ? `<div class="apps suggested">${['settings', 'files', 'browser', 'notes', 'store', 'photos', 'calendar'].map(tile).join('')}</div><hr>`
-      : '';
+  const found = search(apps, category, query);
+  const stores = storesFor(category, query);
   $('#app-grid').innerHTML =
-    matches.length || stores.length
-      ? `${suggestions}<div class="apps">${[...matches.map(tile), ...stores].join('')}</div>`
-      : '<p class="empty">No apps here yet. Get some from the Store.</p>';
+    (found.length
+      ? `<div class="apps">${found.map((id) => tile('launch', id, iconFor(id), appName(id))).join('')}</div>`
+      : `<p class="empty">No app with this name is installed.</p>`) +
+    (stores.length
+      ? `<h3>Get more apps</h3><div class="apps stores">${stores
+          .map(({ id, name, glyph }) => tile('store:open', id, get(appIcon(glyph)), name))
+          .join('')}</div>`
+      : '');
+  // Return opens the first app that was found.
+  choose(query && found.length ? 0 : -1);
 }
+
+const tiles = () => $$('#app-grid button');
+
+function choose(index) {
+  selected = index;
+  tiles().forEach((button, i) => {
+    button.id = `app-tile-${i}`;
+    button.classList.toggle('selected', i === index);
+  });
+  const field = $('#spotlight-input');
+  if (index < 0) return field.removeAttribute('aria-activedescendant');
+  field.setAttribute('aria-activedescendant', `app-tile-${index}`);
+}
+
+const ARROWS = ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'];
+
+function moveInGrid(event) {
+  const buttons = tiles();
+  const focused = buttons.indexOf(event.target.closest('button'));
+  const from = focused < 0 ? selected : focused;
+  // In the field the arrows belong to the text until one of the apps is chosen.
+  if (from < 0 && event.key !== 'ArrowDown') return;
+  event.preventDefault();
+  const places = buttons.map((button) => {
+    const box = button.getBoundingClientRect();
+    return { x: box.x + box.width / 2, y: box.y };
+  });
+  const next = step(places, from, event.key);
+  choose(next);
+  if (focused >= 0) (buttons[next] ?? $('#spotlight-input')).focus();
+  buttons[next]?.scrollIntoView({ block: 'nearest' });
+  if (next < 0) $('#app-grid').scrollTop = 0;
+}
+
+/* ---------- Search ---------- */
 
 function findResults(query) {
   const answer = evaluate(query);
@@ -92,16 +124,16 @@ function findResults(query) {
           {
             action: 'launch',
             value: 'calculator',
-            icon: 'calculator',
+            icon: iconFor('calculator'),
             title: formatNumber(answer),
             detail: `${query} =`,
           },
         ];
-  for (const id of builtIn)
+  for (const id of builtIn())
     results.push({
       action: 'launch',
       value: id,
-      icon: id,
+      icon: iconFor(id),
       title: appName(id),
       detail: 'App',
       words: wordsOf(id),
@@ -111,18 +143,24 @@ function findResults(query) {
     results.push({
       action: installed ? 'launch' : 'store:find',
       value: app.id,
-      icon: app.id,
+      icon: installed ? iconFor(app.id) : get(iconFor(app.id)),
       title: app.name,
       detail: installed ? 'App' : `${app.about} · Store`,
     });
   }
   for (const id of prefs.installed.filter((id) => !catalog.some((app) => app.id === id)))
-    results.push({ action: 'launch', value: id, icon: id, title: appName(id), detail: 'App' });
+    results.push({
+      action: 'launch',
+      value: id,
+      icon: iconFor(id),
+      title: appName(id),
+      detail: 'App',
+    });
   for (const pane of settingsPanes) {
     results.push({
       action: 'settings:open',
       value: pane.id,
-      icon: 'settings',
+      icon: appIcon(pane.glyph, pane.color, true),
       title: pane.name,
       detail: 'System Settings',
     });
@@ -140,16 +178,16 @@ function findResults(query) {
 
 function renderResults() {
   const query = $('#spotlight-input').value.trim().toLowerCase();
-  const panel = $('#results');
-  panel.hidden = !query;
+  const list = $('#results');
+  list.hidden = !query;
   if (!query) return;
   const results = findResults(query);
   selected = Math.max(0, Math.min(selected, results.length - 1));
-  panel.innerHTML = results.length
+  list.innerHTML = results.length
     ? results
         .map(
           (r, i) =>
-            `<button ${on(r.action, r.value)} class="${i === selected ? 'selected' : ''}">${iconFor(r.icon)}<span>${esc(r.title)}<small>${esc(r.detail)}</small></span></button>`,
+            `<button ${on(r.action, r.value)} class="${i === selected ? 'selected' : ''}">${r.icon}<span>${esc(r.title)}<small>${esc(r.detail)}</small></span></button>`,
         )
         .join('')
     : '<p class="empty">No results</p>';
@@ -172,15 +210,19 @@ export function initSpotlight() {
     else renderResults();
   });
   document.addEventListener('keydown', (event) => {
+    if (!event.target.closest?.('.spotlight') || event.ctrlKey || event.altKey || event.metaKey)
+      return;
+    if (mode === 'apps' && ARROWS.includes(event.key)) return moveInGrid(event);
     if (event.target.id !== 'spotlight-input') return;
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    if (step && mode === 'search') {
+    const way = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (way && mode === 'search') {
       event.preventDefault();
-      selected += step;
+      selected += way;
       renderResults();
       $('#results .selected')?.scrollIntoView({ block: 'nearest' });
     }
-    if (event.key === 'Enter')
-      $(mode === 'apps' ? '#app-grid .apps:last-child button' : '#results .selected')?.click();
+    if (event.key === 'Enter') $('.spotlight .selected')?.click();
   });
+  // The icons are ready before the list opens for the first time.
+  (globalThis.requestIdleCallback ?? setTimeout)(() => allApps().forEach(iconFor));
 }

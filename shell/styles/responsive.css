@@ -114,9 +114,6 @@
   .activity-totals section:nth-child(3) {
     border-left: 0;
   }
-  .apps {
-    grid-template-columns: repeat(4, 1fr);
-  }
   #dock-zone {
     padding: 0 6px;
   }

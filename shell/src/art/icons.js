@@ -183,9 +183,9 @@ export function imageIcon(url, full = false, id = '') {
     ? layer(
         safe(url),
         4,
-        ` preserveAspectRatio="xMidYMid slice" class="art" style="clip-path:path('${INNER}')"`,
+        ` preserveAspectRatio="xMidYMid slice" class="app-picture" style="clip-path:path('${INNER}')"`,
       )
-    : layer(safe(url), 10.5, ' class="art"');
+    : layer(safe(url), 10.5, ' class="app-picture"');
   return `<svg class="icon" viewBox="0 0 64 64" data-app="${safe(id)}" aria-hidden="true">${layer(baked(below), 0)}${art}${layer(baked(above), 0)}</svg>`;
 }
 

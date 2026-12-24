@@ -136,7 +136,8 @@ try {
   await nine('select', CORNER, MARK);
   // Lines without a mark take the same room, so nothing moves when the mark does.
   await nine('line', CORNER, 'none');
-  await nine('terminal', 8, '#1c1c1e');
+  // The text console shows for a moment after the choice, so it has no frame that anybody can see.
+  await nine('terminal', 8, '#000');
 
   for (const [name, color] of Object.entries({ track: MARK, fill: '#fff' }))
     for (const [part, from] of Object.entries({ w: 0, c: -2, e: -3 }))

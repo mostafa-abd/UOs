@@ -70,7 +70,7 @@ export function defaultsPane() {
   );
   const search = system
     ? heading('Any other kind of file') +
-      `<label class="search-field defaults-search">${symbol('search', 2)}<input id="defaults-search" placeholder="End of the name, such as psd" aria-label="Search for a kind of file" value="${esc(state.query)}" autocomplete="off" spellcheck="false" maxlength="60"></label><div id="defaults-found">${results()}</div>`
+      `<label class="search-field defaults-search">${symbol('search', 2)}<input id="defaults-search" placeholder="End of the name, such as psd" aria-label="Search for a kind of file" value="${esc(state.query)}" autocomplete="off" spellcheck="false" maxlength="60"></label><div id="defaults-found">${results()}</div><p class="setting-note">A Windows program gets a copy of the file, and what it saves goes back into the file. Android apps can open links, but they cannot reach your files.</p>`
     : '<p class="setting-note">These are the apps that come with Universal OS. On a computer, every installed app can be chosen here.</p>';
   return head + lists.join('') + search;
 }

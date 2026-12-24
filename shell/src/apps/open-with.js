@@ -2,7 +2,7 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { $, $$, esc, on } from '../core/dom.js';
 import { call, system } from '../core/system.js';
-import { imageIcon } from '../art/icons.js';
+import { imageIcon, symbol } from '../art/icons.js';
 import { iconFor } from '../data/apps.js';
 import { namesOf } from '../data/default-apps.js';
 import { findItem, pathOf } from '../data/folders.js';
@@ -154,10 +154,11 @@ export function infoPart(ref, draw) {
     (one, i) =>
       `<option value="${esc(one.id)}" ${one.id === (shown.chosen ?? app?.id) ? 'selected' : ''}>${esc(names[i])}</option>`,
   );
+  const chosen = apps.find(({ id }) => id === (shown.chosen ?? app?.id));
   const isNew = shown.chosen && shown.chosen !== app?.id;
   return `<details open><summary>Open with</summary><div class="info-apps">${
     options.length
-      ? `<label class="select"><select data-info-app aria-label="App">${options.join('')}</select></label><p>Use this app for every file of this kind (${esc(about)}).</p><button class="text-button" ${isNew ? on('info:change-all') : 'disabled'}>Change All…</button>`
+      ? `<span class="default-app">${chosen ? pictureOf(chosen) : ''}<label class="select"><select data-info-app aria-label="App">${options.join('')}</select>${symbol('select', 2.2)}</label></span><p>Use this app for every file of this kind (${esc(about)}).</p><button class="text-button" ${isNew ? on('info:change-all') : 'disabled'}>Change All…</button>`
       : '<p>No app here can open it.</p>'
   }</div></details>`;
 }

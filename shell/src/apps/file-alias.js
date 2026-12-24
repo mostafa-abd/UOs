@@ -3,7 +3,7 @@ import { registerActions, runAction } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
 import { appName, plainName } from '../data/apps.js';
-import { findByPath, findItem, makeAlias, makeLauncher, placeOf } from '../data/folders.js';
+import { findByPath, findItem, makeAlias, makeLauncher, pathOf, placeOf } from '../data/folders.js';
 import { systemApps } from '../data/system-apps.js';
 import { announceFiles, followFile, isFileInDock, pinItem } from '../shell/dock.js';
 import { item as menuItem, line } from '../shell/menu.js';
@@ -53,7 +53,7 @@ export function aliasItems(ref, refs, { isFixed }) {
     : isApp || item.kind === 'launcher'
       ? pinItem(item.target)
       : menuItem(
-          isFileInDock(item.path ?? '') ? 'Remove from Dock' : 'Keep in Dock',
+          isFileInDock(pathOf(ref)) ? 'Remove from Dock' : 'Keep in Dock',
           'dock:keep-file',
           ref,
         );

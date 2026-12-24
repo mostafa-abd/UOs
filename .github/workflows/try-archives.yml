@@ -14,11 +14,23 @@ jobs:
       - run: |
           cargo test --locked --no-run --manifest-path system/Cargo.toml --message-format json > out.json
           mkdir -p try && cp "$(grep -o '"executable":"[^"]*universal_os_bridge[^"]*"' out.json | tail -1 | cut -d'"' -f4)" try/tests
+          printf 'import binascii,sys\nout=open(sys.argv[2],"wb")\nfor l in open(sys.argv[1],"rb").read().split(b"\\n")[1:]:\n  if l.strip()==b"end": break\n  try: out.write(binascii.a2b_uu(l))\n  except binascii.Error: out.write(binascii.a2b_uu(l[:(((l[0]-32)&63)*4+5)//3]))\n' > try/uu.py
           cat > try/run.sh <<'S'
           sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources
           apt-get update -q >/dev/null
           apt-get install -qy --no-install-recommends 7zip 7zip-rar libarchive-tools bubblewrap ca-certificates zstd xz-utils tzdata >/dev/null 2>&1
-          useradd -m tester; rm -rf /var/lib/apt/lists/*
-          su tester -c 'cd /tmp && CI=1 /try/tests archives --include-ignored --nocapture --test-threads 1'
+          apt-get install -qy --no-install-recommends curl python3 genisoimage rpm lcab zip >/dev/null 2>&1; apt-get install -qy --no-install-recommends lcab >/dev/null 2>&1
+          mkdir /tmp/samples /tmp/w; cd /tmp/samples
+          for f in rar_unicode.rar rar.rar rar_multivolume.part0001.rar rar_multivolume.part0002.rar rar_multivolume.part0003.rar rar_multivolume.part0004.rar rar_encryption_data.rar rar_encryption_header.rar lha_header2.lzh cab_1.cab iso_joliet.iso.Z rar5_blake2.rar 7zip_lzma2.7z zip_winzip_aes256.zip; do
+            curl -fsS https://raw.githubusercontent.com/libarchive/libarchive/v3.7.4/libarchive/test/test_read_format_$f.uu -o /tmp/w/x.uu && python3 /try/uu.py /tmp/w/x.uu $f
+          done
+          mkdir -p "/tmp/w/t/كتاب"; echo hi > "/tmp/w/t/كتاب/a file.txt"; ln -s "كتاب" /tmp/w/t/link
+          genisoimage -quiet -J -R -o disc.iso /tmp/w/t; genisoimage -quiet -udf -R -o udf.iso /tmp/w/t
+          chown -R _apt . ; apt-get download -q hello >/dev/null 2>&1; ls
+          curl -fsSLO https://archives.fedoraproject.org/pub/archive/fedora/linux/releases/40/Everything/x86_64/os/Packages/h/hello-2.12.1-3.fc40.x86_64.rpm
+          echo single > /tmp/w/one.txt; for z in gzip bzip2 xz zstd; do $z -k /tmp/w/one.txt; done; mv /tmp/w/one.txt.* .
+          cp disc.iso noext; (cd /tmp/w && zip -qr /tmp/samples/x.jar t)
+          useradd -m tester; chmod -R a+rX /tmp/samples; rm -rf /var/lib/apt/lists/*
+          su tester -c 'cd /tmp && CI=1 /try/tests samples --include-ignored --nocapture --test-threads 1'
           S
           docker run --rm --privileged -v "$PWD/try:/try:ro" debian:13 bash /try/run.sh

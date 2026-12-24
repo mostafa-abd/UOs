@@ -474,3 +474,24 @@ fn rar_files_are_made() {
     fs::write(place.0.join(".local/share/universal-os/rar/since"), "0").unwrap();
     assert!(make_it(json!({ "format": "rar" }), &[&album], &place.0, "Album").unwrap_err().contains("trial"));
 }
+
+/// Only for a moment.
+#[test]
+#[ignore = "needs samples"]
+fn samples() {
+    let place = Place::new("samples");
+    let mut names: Vec<_> = fs::read_dir("/tmp/samples").unwrap().flatten().map(|entry| entry.path()).collect();
+    names.sort();
+    for path in names {
+        let password = path.to_string_lossy().contains("encr").then_some("12345678");
+        let about = open_with(&path, password);
+        println!("--- {}\n{}", path.display(), about.as_ref().map(|about| json!([about["id"], about["files"], about["folders"], about["size"], about["damaged"], about["names"]["now"], about["parts"]]).to_string()).unwrap_or_else(|error| error.clone()));
+        let Ok(about) = about else { continue };
+        if about["id"].is_null() { println!("{about}"); continue }
+        println!("{:?}", names_in(&list(about["id"].as_u64().unwrap(), "").unwrap()));
+        fs::create_dir(place.0.join("o")).unwrap();
+        println!("{:?}", take(&about["id"], &[], &place.0.join("o"), true).map(|taken| (taken.names, taken.unsafe_items, taken.missed)));
+        println!("{:?}", place.tree("o").iter().take(8).map(|name| name.chars().take(70).collect::<String>()).collect::<Vec<_>>());
+        remove(&place.0.join("o"));
+    }
+}

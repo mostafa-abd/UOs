@@ -135,7 +135,7 @@ async function cover() {
 }
 
 const PANELS =
-  '#menu, #tile-menu, #dock-menu, #context-menu, #submenu, #stack, #control-center, #notification-center, #layer, #switcher, #power, #widget-gallery';
+  '#menu, #tile-menu, #dock-menu, #context-menu, #submenu, #stack, #control-center, #notification-center, #layer, #switcher, #power, #widget-gallery, #dock-ghost, #file-ghost';
 const MODES = ['overview', 'locked', 'desktop-shown'];
 const needsShell = () =>
   $$(PANELS).some((panel) => !panel.hidden && !panel.dataset.leaving) ||

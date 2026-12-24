@@ -5,8 +5,11 @@ import { resetSnapshots } from './core/snapshot.js';
 import { $ } from './core/dom.js';
 import { initApps, renderApp } from './apps/index.js';
 import { announceEvents } from './apps/calendar.js';
-import { onFilesChange } from './apps/files.js';
+import { dropKind } from './apps/file-drag.js';
+import { addApp, onFilesChange } from './apps/files.js';
 import { onMusicChange } from './apps/music.js';
+import { initOpeners } from './apps/openers.js';
+import { folderAt, initAppDrag } from './shell/app-drag.js';
 import { initAppSwitcher } from './shell/app-switcher.js';
 import {
   applyAppearance,
@@ -18,7 +21,7 @@ import { prepareThumbnails } from './art/wallpapers.js';
 import { initContextMenus } from './shell/context-menu.js';
 import { initControlCenter, renderControlCenter } from './shell/control-center.js';
 import { initDesktop, renderDesktop, renderDesktopIcons } from './shell/desktop.js';
-import { initDock, renderDock, setLauncher } from './shell/dock.js';
+import { initDock, renderDock, setLauncher, setOutside } from './shell/dock.js';
 import { initForceQuit } from './shell/force-quit.js';
 import { initHotCorners } from './shell/hot-corners.js';
 import { initKeyCapture } from './shell/key-capture.js';
@@ -66,7 +69,16 @@ const liveSettings = new Set([
   'dockSize',
 ]);
 /** Settings that belong to one app, which redraws itself. */
-const silentSettings = new Set(['notes', 'editorWrap', 'editorSize']);
+const silentSettings = new Set([
+  'notes',
+  'editorWrap',
+  'editorSize',
+  'desktopPlaces',
+  'desktopSort',
+  'desktopSnap',
+  'desktopIconSize',
+  'desktopDisks',
+]);
 
 function refresh() {
   resetSnapshots();
@@ -102,9 +114,17 @@ function listenForSettings() {
   });
 }
 
+/** An icon of the dock goes into a folder. On the desktop itself that needs a key as for a copy. */
+function dockTarget(event) {
+  const found = folderAt(event);
+  const isPlain = found?.place === 'desktop' && !found.node && dropKind(event) === 'move';
+  return isPlain ? null : found;
+}
+
 publishTimings(document.documentElement.style);
 setAppRenderer(renderApp);
 setLauncher(openLauncher);
+setOutside({ folderAt: dockTarget, addApp: (...args) => addApp(...args) });
 initWindows();
 initOverlays();
 initDock();
@@ -127,6 +147,8 @@ initApps();
 initContextMenus();
 initShortcuts();
 initKeyCapture();
+initAppDrag({ addApp: (...args) => addApp(...args) });
+initOpeners();
 initRealWindows();
 initRealMenus();
 initScreenSharing();

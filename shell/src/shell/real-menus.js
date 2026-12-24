@@ -5,6 +5,7 @@
 import { registerActions } from '../core/actions.js';
 import { call } from '../core/system.js';
 import { appName } from '../data/apps.js';
+import { pinItem } from './dock.js';
 import { item, line } from './menu.js';
 
 const press = (label, name, keys) => item(label, 'real:press', name, { keys });
@@ -61,6 +62,7 @@ const own = {
 export const realMenus = (id) => ({
   app:
     item(`Hide ${appName(id)}`, 'window:hide', id) +
+    pinItem(id) +
     line +
     item(`Quit ${appName(id)}`, 'window:close', id, { keys: '⌘Q' }),
   ...(own[id]?.() ?? { Edit: edit() }),

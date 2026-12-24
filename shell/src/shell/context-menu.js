@@ -2,6 +2,7 @@ import { $ } from '../core/dom.js';
 import { closePopovers, togglePopover } from './overlays.js';
 
 const providers = [];
+const depthOf = (element) => (element ? 1 + depthOf(element.parentElement) : 0);
 
 /** Adds a menu for elements that match `selector`. `items` returns markup, or null for none. */
 export const addContextMenu = (selector, items) => providers.push({ selector, items });
@@ -25,9 +26,12 @@ export function initContextMenus() {
     )
       return;
     event.preventDefault();
-    for (const { selector, items } of providers) {
-      const element = event.target.closest(selector);
-      if (!element) continue;
+    // The innermost element counts: a file on the desktop comes before the desktop.
+    const found = providers
+      .map(({ selector, items }) => ({ element: event.target.closest(selector), items }))
+      .filter(({ element }) => element)
+      .sort((a, b) => depthOf(b.element) - depthOf(a.element));
+    for (const { element, items } of found) {
       const html = items(element);
       if (html) return showContextMenu(event.clientX, event.clientY, html);
     }

@@ -28,7 +28,7 @@ import { setBadge } from '../shell/dock.js';
 import { item, line, submenu } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, closePopovers, openLayer } from '../shell/overlays.js';
-import { focusWindow, renderWindow, windows } from '../shell/windows.js';
+import { openWindow, focusWindow, renderWindow, windows } from '../shell/windows.js';
 import { initMailAccounts } from './mail-accounts.js';
 import {
   compose,
@@ -278,6 +278,13 @@ function answer(all) {
   if (!letter) return;
   const { box, uid } = here();
   compose(place.account, answerTo(letter, place.account, all), { box, uid });
+}
+
+/** A link of another program. Without an account, the window asks for one first. */
+export async function composeTo(link) {
+  openWindow('mail');
+  if (!state.accounts) await (starting ??= loadAccounts());
+  write(draftFromLink(link));
 }
 
 function write(draft = newDraft()) {

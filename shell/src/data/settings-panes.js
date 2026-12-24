@@ -9,6 +9,7 @@ export const settingsPanes = [
   { id: 'accessibility', name: 'Accessibility', glyph: 'acc', color: '#0a84ff', group: 2 },
   { id: 'appearance', name: 'Appearance', glyph: 'half', color: '#1c1c1e', group: 2 },
   { id: 'dock', name: 'Desktop & Dock', glyph: 'screen', color: '#1c1c1e', group: 2 },
+  { id: 'defaults', name: 'Default Apps', glyph: 'apps', color: '#0a84ff', group: 2 },
   { id: 'displays', name: 'Displays', glyph: 'sun', color: '#0a84ff', group: 2 },
   { id: 'menu-bar', name: 'Menu Bar', glyph: 'bars', color: '#8e8e93', group: 2 },
   { id: 'search', name: 'Search', glyph: 'look', color: '#8e8e93', group: 2 },

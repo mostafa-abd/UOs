@@ -2,7 +2,6 @@ import { registerActions, runAction } from '../core/actions.js';
 import { $, $$, esc, on } from '../core/dom.js';
 import { keysOf } from '../core/keys.js';
 import { prefs, setPref } from '../core/prefs.js';
-import { call } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { appName } from '../data/apps.js';
 import {
@@ -13,15 +12,20 @@ import {
   emptyTrash,
   eraseItem,
   findItem,
+  findByPath,
   finishBatch,
   folders,
   isLoaded,
   isProtected,
+  LAUNCHER,
   listApplications,
+  makeAlias,
   moveItem,
   newBatch,
   onFoldersChange,
   parentOf,
+  pathOf,
+  placeAt,
   placeOf,
   putBack,
   refOf,
@@ -29,6 +33,7 @@ import {
   renameItem,
   setTag,
   tags,
+  titleOf,
   trashItem,
 } from '../data/folders.js';
 import { formatBytes } from '../data/home-files.js';
@@ -40,9 +45,11 @@ import { newTab, useTabs } from '../shell/tabs.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, layerIsOpen, openLayer } from '../shell/overlays.js';
 import { getActive, openWindow, renderWindow, windows } from '../shell/windows.js';
+import { aliasItems, announceFiles, followFile, initAliases, openStandIn } from './file-alias.js';
 import { dragBox } from './file-box.js';
 import { diskMenu, diskRows, initDisks } from './file-disks.js';
 import { initFileDrag } from './file-drag.js';
+import { openFile, openWithMenu } from './open-with.js';
 import { kindOf, largePreview, markOf, smallPicture, tagDot } from './previews.js';
 import {
   closeQuickLook,
@@ -84,6 +91,11 @@ const nameOf = (refs) =>
 
 /** The desktop shows the same files and redraws when they change. */
 export const onFilesChange = (listener) => (onChange = listener);
+/** Puts icons on the desktop where they were dropped. */
+let placeOnDesktop = () => {};
+export const setPlacing = (place) => (placeOnDesktop = place);
+/** Puts an app into a folder. */
+export let addApp = () => {};
 
 /** These places are made by the system, so nothing can be added to them. */
 const closedPlaces = ['trash', 'applications'];
@@ -99,8 +111,8 @@ export function fileButton(place, item, extra = '') {
   const ref = refOf(place, item);
   const name =
     state.renaming === ref
-      ? `<input class="rename" value="${esc(item.name)}" aria-label="New name" autocomplete="off" spellcheck="false">`
-      : `<span>${tagDot(item)}${esc(item.name)}</span>`;
+      ? `<input class="rename" value="${esc(titleOf(item))}" aria-label="New name" autocomplete="off" spellcheck="false">`
+      : `<span>${tagDot(item)}${esc(titleOf(item))}</span>`;
   // A field inside a button cannot take a space, so a file that is being renamed is a plain box.
   const tag = state.renaming === ref ? 'div' : 'button';
   return `<${tag} class="file ${state.chosen.refs.includes(ref) ? 'selected' : ''}" data-ref="${ref}" ${on('files:pick', ref)}>${smallPicture(item)}${name}${extra}</${tag}>`;
@@ -141,7 +153,7 @@ const views = {
     const preview = many
       ? `<div class="column preview"><b>${state.chosen.refs.length} items</b></div>`
       : picked && picked.kind !== 'folder'
-        ? `<div class="column preview">${largePreview(picked)}<b>${esc(picked.name)}</b><small>${kindOf(picked)} · ${picked.size}</small></div>`
+        ? `<div class="column preview">${largePreview(picked)}<b>${esc(titleOf(picked))}</b><small>${kindOf(picked)} · ${picked.size}</small></div>`
         : '';
     return `<div class="file-columns">${path.map(column).join('')}${preview}</div>`;
   },
@@ -149,7 +161,7 @@ const views = {
   gallery(place) {
     const { items } = folders[place];
     const picked = selectedHere() ?? items[0];
-    return `<div class="file-gallery"><div class="stage-view">${largePreview(picked)}</div><b>${esc(picked.name)}</b><div class="film">${items.map((item) => fileButton(place, item)).join('')}</div></div>`;
+    return `<div class="file-gallery"><div class="stage-view">${largePreview(picked)}</div><b>${esc(titleOf(picked))}</b><div class="film">${items.map((item) => fileButton(place, item)).join('')}</div></div>`;
   },
 };
 
@@ -297,13 +309,35 @@ function openItem(ref) {
   const item = findItem(ref);
   if (!item) return;
   if (placeOf(ref) === 'trash') return notify('files', item.name, 'Put this item back to open it.');
+  if (openStandIn(ref)) return;
   if (item.kind === 'folder') return goTo(item.target);
   if (item.kind === 'app') return runAction('dock:open', item.target);
-  if (item.path) return openReal(ref, item);
+  if (item.path) return openFile(ref);
   if (item.kind === 'installer') return runAction('installer:open', item.target);
   if (item.kind === 'picture') return runAction('photos:show', item.target);
   if (item.label === 'TXT') return runAction('editor:open', `${placeOf(ref)}/${item.name}`);
   openQuickLook(ref);
+}
+
+/** Opens a file or folder that is known by its path, also when its folder was never opened. */
+async function openPath(path) {
+  const ref = await findByPath(path);
+  if (ref) return openItem(ref);
+  if (placeAt(path)) return goTo(placeAt(path));
+  notify('files', path.slice(path.lastIndexOf('/') + 1), 'It is not there any more.');
+}
+
+/** Shows an item in its folder. */
+function reveal(ref) {
+  goTo(placeOf(ref));
+  select([ref]);
+  $(`[data-window="files"] [data-ref="${ref}"]`)?.scrollIntoView({ block: 'nearest' });
+}
+
+async function showPath(path) {
+  const ref = await findByPath(path);
+  if (ref) reveal(ref);
+  else notify('files', path.slice(path.lastIndexOf('/') + 1), 'It is not there any more.');
 }
 
 /** Opens everything that is chosen. Folders come in tabs, so that all of them are there. */
@@ -318,28 +352,6 @@ function open(ref) {
     else openItem(one);
   }
 }
-
-/** Photos and Music open their own kinds. Every other file goes to the app that knows it. */
-async function openReal(ref, { name, kind, path }) {
-  if (kind === 'picture') return runAction('photos:open', path);
-  if (kind === 'audio') return runAction('music:open', path);
-  if (kind === 'text') return runAction('editor:open', path);
-  if (kind === 'installer')
-    return runAction(/\.apk$/i.test(path) ? 'android:open' : 'windows:open', path);
-  try {
-    await call('files.open', path);
-  } catch (error) {
-    // Without an app for it, the shell can still show a film.
-    if (kind === 'video' && findItem(ref)) openQuickLook(ref);
-    else notify('files', name, error.message);
-  }
-}
-
-/** Opens a file with the app that is set for its kind, also when Photos or Music know it. */
-const openWithApp = (ref) => {
-  const { name, path } = findItem(ref) ?? {};
-  if (path) call('files.open', path).catch((error) => notify('files', name, error.message));
-};
 
 /* ---------- Selection ---------- */
 
@@ -478,22 +490,31 @@ async function changeAll(refs, work, name = '') {
   const more = problems.length > 1 ? ` (and ${problems.length - 1} more)` : '';
   if (problems.length) notify('files', title, problems[0] + more);
   changed(made.length ? { refs: made, lead: made.at(-1), anchor: made[0] } : nothing);
+  return made;
 }
 
-/** Moves or copies items into a folder. */
-const put = (refs, place, copy) =>
-  changeAll(
-    refs,
-    (ref, batch) => (copy ? copyItem : moveItem)(ref, place, batch),
-    copy ? 'Copying' : 'Moving',
-  );
+const ways = {
+  move: [moveItem, 'Moving'],
+  copy: [copyItem, 'Copying'],
+  alias: [makeAlias, ''],
+};
+/** Moves or copies items into a folder, or makes aliases of them there. */
+const put = (refs, place, kind) =>
+  changeAll(refs, (ref, batch) => ways[kind][0](ref, place, batch), ways[kind][1]);
+
+/** What was dragged to a folder. On the desktop it lies where it was dropped. */
+async function drop(refs, place, kind, point) {
+  if (place === 'trash') return throwAway(refs);
+  const made = await put(refs, place, kind);
+  if (point && place === 'desktop' && made.length) placeOnDesktop(made, point);
+}
 
 function paste(target) {
   const place = target || state.current;
   if (!canPaste(place)) return;
   const { refs, cut } = clipboard;
   if (cut) clipboard = null;
-  return put(refs, place, !cut);
+  return put(refs, place, cut ? 'move' : 'copy');
 }
 
 async function throwAway(refs) {
@@ -533,18 +554,27 @@ function startRename(ref) {
   const input = $('.rename');
   if (!input) return void (state.renaming = null);
   input.focus();
-  const dot = item.kind === 'folder' ? -1 : item.name.lastIndexOf('.');
-  input.setSelectionRange(0, dot > 0 ? dot : item.name.length);
+  const title = titleOf(item);
+  const dot = item.kind === 'folder' ? -1 : title.lastIndexOf('.');
+  input.setSelectionRange(0, dot > 0 && item.kind !== 'launcher' ? dot : title.length);
 }
 
 function endRename(save) {
   const ref = state.renaming;
   if (!ref) return;
   const value = $('.rename')?.value ?? '';
-  const { name } = findItem(ref) ?? {};
+  const item = findItem(ref);
   state.renaming = null;
   changed(only(ref));
-  if (save && name) change(async () => (await renameItem(ref, value), ref), name);
+  if (!save || !item || !value.trim() || value.trim() === titleOf(item)) return;
+  const path = pathOf(ref);
+  // The end of the name says what a launcher is, and nobody sees it.
+  const name = titleOf(item) === item.name ? value : `${value.trim()}${LAUNCHER}`;
+  change(async () => {
+    await renameItem(ref, name);
+    followFile(path, ref);
+    return ref;
+  }, item.name);
 }
 
 const askEmpty = () =>
@@ -591,9 +621,7 @@ function fileMenu(ref) {
     (one && item.kind === 'folder'
       ? menuItem('Open in New Tab', 'files:open-tab', item.target)
       : '') +
-    (one && item.path && ['picture', 'audio', 'text'].includes(item.kind)
-      ? menuItem('Open with Another App', 'files:open-with', ref)
-      : '') +
+    (one ? openWithMenu(ref) : '') +
     (one && item.path && item.kind === 'picture'
       ? menuItem('Set as Wallpaper', 'photos:wallpaper', item.path)
       : '') +
@@ -611,6 +639,7 @@ function fileMenu(ref) {
       disabled: fixed,
     }) +
     menuItem('Quick Look', 'files:look', ref, { keys: 'Space', icon: 'eye' }) +
+    aliasItems(ref, refs, { isFixed: isClosed(placeOf(ref)) }) +
     line +
     menuItem('Cut', 'files:cut', ref, { keys: '⌘X', disabled: fixed }) +
     menuItem('Copy', 'files:copy', ref, { keys: '⌘C', disabled: item.kind === 'app' }) +
@@ -709,6 +738,11 @@ function menus() {
         keys: '⌘Y',
         icon: 'eye',
         disabled: none,
+      }) +
+      menuItem('Make Alias', 'files:alias', ref ?? '', { keys: '⌃⌘A', disabled: fixed }) +
+      menuItem('Show Original', 'files:original', ref ?? '', {
+        keys: '⌘R',
+        disabled: none || many || !(item.original || item.kind === 'launcher'),
       }) +
       line +
       menuItem('Move to Trash', 'files:trash', ref ?? '', {
@@ -809,7 +843,9 @@ export const files = {
       'files:up': goUp,
       'files:pick': pick,
       'files:open': open,
-      'files:open-with': openWithApp,
+      'files:open-one': openItem,
+      'files:open-path': openPath,
+      'files:show-path': showPath,
       'files:cut': (ref) => (clipboard = { refs: targets(ref), cut: true }),
       'files:copy': (ref) => (clipboard = { refs: targets(ref), cut: false }),
       'files:paste': paste,
@@ -861,14 +897,25 @@ export const files = {
     initFileDrag({
       current: () => state.current,
       together: targets,
-      drop: (refs, place, copy) => (place === 'trash' ? throwAway(refs) : put(refs, place, copy)),
+      drop,
+      keep: announceFiles,
     });
+    ({ addApp } = initAliases({
+      targets,
+      change,
+      changeAll,
+      reveal,
+      place: (refs, point) => placeOnDesktop(refs, point),
+    }));
     addContextMenu('[data-ref]', (element) => fileMenu(element.dataset.ref));
     addContextMenu('[data-window="files"] .sidebar [data-action="files:go"]', (element) =>
       sidebarMenu(element.dataset.value),
     );
     addContextMenu('[data-window="files"] .sidebar [data-action="disks:open"]', ({ dataset }) =>
       diskMenu(dataset.value),
+    );
+    addContextMenu('#desktop-icons > [data-action="files:go"]', ({ dataset }) =>
+      sidebarMenu(dataset.value),
     );
     addContextMenu('#desktop-icons [data-disk]', ({ dataset }) => diskMenu(dataset.disk));
     addContextMenu('[data-window="files"] .body', placeMenu);

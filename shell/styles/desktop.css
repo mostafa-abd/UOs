@@ -251,15 +251,18 @@
   background: #5a493d;
 }
 
+/* Every icon has a place of its own. Between them the clicks go to the desktop. */
 #desktop-icons {
   position: fixed;
-  top: 42px;
-  right: 8px;
-  display: grid;
-  gap: 10px;
+  inset: 0;
+  pointer-events: none;
 }
 #desktop-icons > * {
-  width: 100px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--cell, 100px);
+  pointer-events: auto;
   color: #fff;
   font-size: 12px;
   font-weight: 500;
@@ -268,16 +271,34 @@
 }
 #desktop-icons > * > :is(.icon, img) {
   box-sizing: content-box;
-  width: 62px;
-  height: 62px;
+  width: var(--icon, 62px);
+  height: var(--icon, 62px);
   padding: 4px;
   border-radius: 9px;
 }
+#desktop-icons > * > img {
+  object-fit: contain;
+}
 #desktop-icons span {
-  max-width: 100px;
+  display: -webkit-box;
+  overflow: hidden;
+  max-width: var(--cell, 100px);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   padding: 1px 6px;
   border-radius: 5px;
   overflow-wrap: anywhere;
+}
+#desktop-icons .selected > span {
+  -webkit-line-clamp: 6;
+}
+#desktop-icons.gliding > * {
+  transition: translate 0.32s var(--ease-out);
+}
+/* The icon itself waits half seen while its picture is dragged. */
+#desktop-icons > .carried {
+  opacity: 0.35;
+  pointer-events: none;
 }
 #desktop-icons .selected > .icon {
   background: #00000038;
@@ -365,6 +386,15 @@
   width: 0;
   padding: 0;
 }
+#dock .gap {
+  visibility: hidden;
+}
+#dock .art > img {
+  width: 100%;
+  height: calc(var(--large) * 0.86);
+  border-radius: 8px;
+  object-fit: contain;
+}
 #dock .paper {
   display: grid;
   width: 88%;
@@ -397,8 +427,28 @@
   filter: drop-shadow(0 6px 10px #0005);
   pointer-events: none;
 }
+#dock-ghost > * {
+  width: 100%;
+}
 #dock-ghost.removing {
   opacity: 0.75;
+}
+#dock-ghost.adding::after {
+  position: absolute;
+  top: -4px;
+  right: -8px;
+  width: 20px;
+  border-radius: 50%;
+  background: #28a745;
+  color: #fff;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+  content: '+';
+}
+/* The windows of real apps step aside, so the desktop can be reached. */
+.carrying-app #apps-picture {
+  display: none;
 }
 #dock-ghost.removing::after {
   position: absolute;

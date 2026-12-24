@@ -400,9 +400,14 @@ fn packages_and_single_files_open_too() {
 
     let text = place.write("notes.txt", &b"many words ".repeat(500));
     assert!(Command::new("gzip").arg("--keep").arg(&text).status().unwrap().success());
-    let about = open_with(&place.0.join("notes.txt.gz"), None).unwrap();
-    assert_eq!(names_in(&list(about["id"].as_u64().unwrap(), "").unwrap()), ["notes.txt"]);
-    assert_eq!(take(&about["id"], &[], &place.0, true).unwrap().names, ["notes 2.txt"]);
+    let notes = File::open(&text).unwrap();
+    let packed = File::create(place.0.join("notes.txt.xz")).unwrap();
+    assert!(Command::new("xz").arg("--stdout").stdin(notes).stdout(packed).status().unwrap().success());
+    for (name, new) in [("notes.txt.gz", "notes 2.txt"), ("notes.txt.xz", "notes 3.txt")] {
+        let about = open_with(&place.0.join(name), None).unwrap();
+        assert_eq!(names_in(&list(about["id"].as_u64().unwrap(), "").unwrap()), ["notes.txt"], "{name}");
+        assert_eq!(take(&about["id"], &["notes.txt"], &place.0, false).unwrap().names, [new]);
+    }
 }
 
 /// Prints what the closed room costs, for whoever wants to know.

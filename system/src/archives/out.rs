@@ -120,6 +120,7 @@ fn judge(tool: Tool, done: &Done) -> Answer<(Vec<String>, usize)> {
 /// Puts what was chosen, or everything, into the target. `own_folder` makes a folder for it, unless
 /// the archive has only one item at its top.
 pub fn take(archive: &Opened, wanted: &[Vec<String>], target: &Path, own_folder: bool, job: &Arc<Job>, tell: &dyn Fn(f64)) -> Answer<Taken> {
+    let wanted = if archive.tool.is_single() { &[] } else { wanted };
     let names = chosen(&archive.items, archive.page, wanted);
     if !wanted.is_empty() && names.is_empty() {
         return Err("This item is not in the archive".into());

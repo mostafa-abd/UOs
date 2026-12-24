@@ -206,7 +206,11 @@ impl Opened {
         // Where the format was not clear, the tool says which one it is.
         let found = text[..head_of(&text)].lines().filter_map(|line| line.strip_prefix("Type = ")).last();
         let format = found.filter(|_| format.is_empty()).unwrap_or(format);
-        self.items = Arc::new(look::read_seven(&text, format));
+        let mut items = look::read_seven(&text, format);
+        if self.tool.is_single() && items.is_empty() && !self.is_damaged {
+            items.push(Item { tool: look::base_name(&self.path).into(), ..Item::default() });
+        }
+        self.items = Arc::new(items);
         Ok(Lock::None)
     }
 

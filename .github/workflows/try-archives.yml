@@ -19,7 +19,7 @@ jobs:
           sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources
           apt-get update -q >/dev/null
           apt-get install -qy --no-install-recommends 7zip 7zip-rar libarchive-tools bubblewrap ca-certificates zstd xz-utils tzdata >/dev/null 2>&1
-          apt-get install -qy --no-install-recommends curl python3 genisoimage rpm lcab zip >/dev/null 2>&1; apt-get install -qy --no-install-recommends lcab >/dev/null 2>&1
+          apt-get install -qy --no-install-recommends curl python3 genisoimage bzip2 zip | tail -1
           mkdir /tmp/samples /tmp/w; cd /tmp/samples
           for f in rar_unicode.rar rar.rar rar_multivolume.part0001.rar rar_multivolume.part0002.rar rar_multivolume.part0003.rar rar_multivolume.part0004.rar rar_encryption_data.rar rar_encryption_header.rar lha_header2.lzh cab_1.cab iso_joliet.iso.Z rar5_blake2.rar 7zip_lzma2.7z zip_winzip_aes256.zip; do
             curl -fsS https://raw.githubusercontent.com/libarchive/libarchive/v3.7.4/libarchive/test/test_read_format_$f.uu -o /tmp/w/x.uu && python3 /try/uu.py /tmp/w/x.uu $f

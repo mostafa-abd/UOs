@@ -19,6 +19,13 @@ pub enum Tool {
     Deb,
 }
 
+impl Tool {
+    /// Whether it is one packed file, which often has no name of its own.
+    pub fn is_single(self) -> bool {
+        matches!(self, Tool::Seven("gzip" | "bzip2" | "xz" | "zstd" | "lzma" | "Z"))
+    }
+}
+
 /// Decides by the first bytes. The name only tells a packed tar archive from a single packed file.
 pub fn tool_for(file: &std::fs::File, name: &str) -> Option<Tool> {
     let mut head = Vec::new();

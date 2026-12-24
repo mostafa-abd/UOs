@@ -212,14 +212,29 @@ function refresh(added) {
 
 /* ---------- Pointer ---------- */
 
+/** How far a window goes in the overview, and how small it gets. */
+const poseOf = (id) =>
+  layout
+    .get(id)
+    .match(/translate\((.+)px, (.+)px\) scale\((.+)\)/)
+    .slice(1)
+    .map(Number);
+
 function showLabel(event) {
   if (!open) return;
   const element = event.target.closest('#windows > .window');
   const labels = $('#overview-labels');
-  if (!element) return void (labels.firstElementChild?.matches('span') && (labels.innerHTML = ''));
-  const box = element.getBoundingClientRect();
+  if (!layout.has(element?.dataset.window)) {
+    if (labels.firstElementChild?.matches('span')) labels.innerHTML = '';
+    return;
+  }
+  // The window may still be on its way, so this is where it arrives.
+  const [x, y, scale] = poseOf(element.dataset.window);
+  const left = element.offsetLeft + element.offsetWidth / 2 + x;
+  const bottom =
+    element.offsetTop + element.offsetHeight / 2 + y + (element.offsetHeight * scale) / 2;
   const name = esc(appName(element.dataset.window));
-  labels.innerHTML = `<span style="left:${box.left + box.width / 2}px;top:${box.bottom + 10}px">${name}</span>`;
+  labels.innerHTML = `<span style="left:${left}px;top:${bottom + 10}px">${name}</span>`;
 }
 
 /** A window can be dragged up to another desktop. A plain click opens it. */
@@ -232,8 +247,7 @@ function startDrag(event) {
   const element = event.target.closest('#windows > .window');
   if (!element) return closeOverview();
   const id = element.dataset.window;
-  const from = layout.get(id);
-  const [, x, y, scale] = from.match(/translate\((.+)px, (.+)px\) scale\((.+)\)/).map(Number);
+  const [x, y, scale] = poseOf(id);
   const barHeight = $('#spaces-bar').offsetHeight;
   let moved = false;
   let target = null;

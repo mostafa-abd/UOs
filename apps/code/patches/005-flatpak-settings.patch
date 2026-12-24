@@ -1,10 +1,24 @@
 Settings import finds VS Code and VSCodium from Flathub
 
 What: the import also looks in the folders the Flathub packages keep their settings and extensions in, and the Flatpak
-may read them.
+may read them. A color theme that settings of an earlier VS Code name in the old way ("Default Dark Modern") is found.
 Why: it only knew ~/.config, where these packages write nothing, and "host" does not show an app the folders of others.
-From: own.
+VS Code renamed its own themes and translates the old names; without that a dark window became a light one.
+From: own; the names from VS Code 1.151 (workbenchThemeService.ts, MIT).
 
+diff --git a/native/crates/app/src/main.rs b/native/crates/app/src/main.rs
+index 54423db0a843662ebda57e70e4e9d830b6d4a32b..57dc18d1a9d73d758a6d3a929275880303f979bc 100644
+--- a/native/crates/app/src/main.rs
++++ b/native/crates/app/src/main.rs
+@@ -1134,7 +1134,7 @@ fn save_screenshot(_window: &Window, _path: &std::path::Path) -> anyhow::Result<
+ fn settings_theme(extensions: &[ScannedExtension], settings: &Settings, cx: &App) -> anyhow::Result<theme::Theme> {
+     let key = workbench::themes::color_theme_setting_id(settings, workbench::themes::host_color_scheme(cx));
+     let id = settings.get_value(Some(key), &Overrides::default());
+-    if let Some(theme) = id.as_ref().and_then(|id| id.as_str()).and_then(|id| load_theme(extensions, id).ok()) {
++    if let Some(theme) = id.as_ref().and_then(|id| id.as_str()).and_then(|id| load_theme(extensions, workbench::themes::current_theme_id(id)).ok()) {
+         return Ok(theme);
+     }
+     let default = &settings.registry.property(key).expect("the color theme settings are registered").default;
 diff --git a/native/crates/app/src/settings_import.rs b/native/crates/app/src/settings_import.rs
 index 13069e0c15b968797e600c4aed510ca760a2636c..c04db14425eee4e729ecd8e6c2117fc37d8d1a0d 100644
 --- a/native/crates/app/src/settings_import.rs
@@ -56,6 +70,68 @@ index cbde175aaa89d48ddd7039fe203d9f1ac651ade5..eb49760d66b86c1b60547c8aca12b600
  #[test]
  fn reads_vs_code_without_the_removed_features() {
      let import = read(&source("VS Code"));
+diff --git a/native/crates/app/src/workbench/themes.rs b/native/crates/app/src/workbench/themes.rs
+index ab02eadb2221ce362ead117701f52d352c9da738..80579f973bff1722daea563be668373b83970fcc 100644
+--- a/native/crates/app/src/workbench/themes.rs
++++ b/native/crates/app/src/workbench/themes.rs
+@@ -74,6 +74,19 @@ pub fn color_theme_setting_id(settings: &Settings, host: HostColorScheme) -> &'s
+     COLOR_THEME_SETTING
+ }
+ 
++/// workbenchThemeService.ts `migrateThemeSettingsId`: the name of today for one that settings of an earlier VS Code hold.
++pub fn current_theme_id(settings_id: &str) -> &str {
++    match settings_id {
++        "Default Dark Modern" => "Dark Modern",
++        "Default Light Modern" => "Light Modern",
++        "Default Dark+" => "Dark+",
++        "Default Light+" => "Light+",
++        "Experimental Dark" | "VS Code Dark" => DEFAULT_DARK,
++        "Experimental Light" | "VS Code Light" => DEFAULT_LIGHT,
++        _ => settings_id,
++    }
++}
++
+ /// `ThemeSettingTarget`: `Preview` shows the theme without writing `workbench.colorTheme`.
+ #[derive(Clone, Copy, PartialEq, Debug)]
+ pub enum SettingTarget {
+@@ -353,7 +366,7 @@ impl Workbench {
+         let configured = settings.get_value(Some(color_theme_setting_id(&settings, self.host_colors)), &Default::default());
+         drop(settings);
+         if let Some(id) = configured.as_ref().and_then(|id| id.as_str()) {
+-            self.set_color_theme(id, SettingTarget::Preview, cx);
++            self.set_color_theme(current_theme_id(id), SettingTarget::Preview, cx);
+         }
+     }
+ 
+diff --git a/native/crates/app/src/workbench/themes/tests.rs b/native/crates/app/src/workbench/themes/tests.rs
+index 707d3747ad96d644cdee7cc7434617a8c2ba062c..ee92b9101cc8f46c83ccfdaff49517353c8eb3f1 100644
+--- a/native/crates/app/src/workbench/themes/tests.rs
++++ b/native/crates/app/src/workbench/themes/tests.rs
+@@ -216,7 +216,7 @@ fn the_product_icon_theme_picker_writes_the_accepted_theme(cx: &mut TestAppConte
+ // themeConfiguration.ts `getColorThemeSettingId` and workbenchThemeService.ts `onDidChangeColorScheme`.
+ #[gpui::test]
+ fn the_host_color_scheme_picks_the_preferred_theme_setting(cx: &mut TestAppContext) {
+-    use super::{HostColorScheme, SettingTarget, color_theme_setting_id};
++    use super::{HostColorScheme, SettingTarget, color_theme_setting_id, current_theme_id};
+     let app_root = Path::new(env!("VSCODE_SRC")).to_path_buf();
+     let mut extensions = Vec::new();
+     for name in ["theme-defaults", "theme-solarized-dark", "theme-solarized-light"] {
+@@ -256,6 +256,15 @@ fn the_host_color_scheme_picks_the_preferred_theme_setting(cx: &mut TestAppConte
+     let written: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("User/settings.json")).unwrap()).unwrap();
+     assert_eq!(written["workbench.preferredDarkColorTheme"], "Dark Modern");
+     assert_eq!(written.get("workbench.colorTheme"), None);
++
++    // Settings of an earlier VS Code hold the names its themes had then.
++    settings.lock().unwrap().update_value_derived("workbench.preferredDarkColorTheme", Some(&json!("Default Dark Modern"))).unwrap();
++    workbench.update(cx, |workbench, cx| {
++        workbench.set_color_theme("Solarized Dark", SettingTarget::Preview, cx);
++        workbench.restore_color_theme(cx);
++        assert_eq!(workbench.theme.settings_id, "Dark Modern");
++    });
++    assert_eq!(["Default Light+", "VS Code Dark", "Solarized Dark"].map(current_theme_id), ["Light+", "Dark 2026", "Solarized Dark"]);
+ }
+ 
+ /// Where the last frame drew: the bounds of every debug selector, then of every hitbox and icon sprite.
 diff --git a/port/tools/linux/store-packages b/port/tools/linux/store-packages
 index 49820c7c78aa69da07cccc7e48bffb6ef00aaab1..1b2bfdc901d6ddf2f2e46254b0685177a5ff627f 100755
 --- a/port/tools/linux/store-packages

@@ -1,0 +1,86 @@
+Nothing ticks before the first webview
+
+What: the loop that runs GTK's events sleeps until GTK starts, which is with the first webview.
+Why: without GTK it had no doorbell and looked every 8 ms, so two threads woke 125 and 250 times a second in a window in
+which nothing happened: 1 % of a processor, and no rest for a battery.
+From: own.
+
+diff --git a/native/crates/app/src/webview/linux.rs b/native/crates/app/src/webview/linux.rs
+index a39951534d32de59748d1f91d5df9a260acb6e83..8cfccc79705182d8000fccf42a8bb91a38cf0768 100644
+--- a/native/crates/app/src/webview/linux.rs
++++ b/native/crates/app/src/webview/linux.rs
+@@ -86,6 +86,7 @@ fn init_gtk() -> bool {
+         load_popup_style(&created, css);
+         *provider = Some(created);
+     });
++    pump::gtk_runs();
+     true
+ }
+ 
+@@ -253,6 +254,13 @@ pub fn pump_gtk(cx: &mut App) {
+     // GTK's events run as soon as one of GLib's poll fds is ready, a GLib timeout is due, or GPUI hands
+     // GTK something (`pump::nudge_pump`); at least every 50 ms, and every 8 ms while there is no doorbell.
+     cx.spawn(async move |cx| {
++        // GTK starts with the first webview. Until then there is nothing to run and no doorbell: the pump sleeps
++        // instead of looking every 8 ms.
++        while SUPPORTED.with(|supported| supported.get() != Some(&true)) {
++            if pump::until_gtk_runs().await.is_err() {
++                return;
++            }
++        }
+         let mut pump = pump::Pump::new(Duration::from_millis(8));
+         loop {
+             if SUPPORTED.with(|supported| supported.get() == Some(&true)) {
+diff --git a/native/crates/app/src/webview/linux/pump.rs b/native/crates/app/src/webview/linux/pump.rs
+index b6c97418652a90838aac177612ac3fb08d6bcf19..29105cdede578f62281299e95208f7d5962232b2 100644
+--- a/native/crates/app/src/webview/linux/pump.rs
++++ b/native/crates/app/src/webview/linux/pump.rs
+@@ -3,7 +3,7 @@
+ //! (`nudge_pump`); at least every `pump_interval`. Before, the pump ran GTK every 8 ms whatever happened: 125 wakeups a
+ //! second on the main thread and the timer thread with every webview idle.
+ 
+-use std::cell::OnceCell;
++use std::cell::{OnceCell, RefCell};
+ use std::time::Duration;
+ 
+ use gpui::BackgroundExecutor;
+@@ -13,6 +13,22 @@ use gtk::glib::translate::ToGlibPtr;
+ thread_local! {
+     /// Wakes the pump (`nudge_pump`), once its doorbell exists.
+     static PUMP_NUDGE: OnceCell<futures::channel::mpsc::UnboundedSender<()>> = const { OnceCell::new() };
++    /// Ends the pump's sleep before GTK runs (`gtk_runs`).
++    static GTK_RUNS: RefCell<Option<futures::channel::oneshot::Sender<()>>> = const { RefCell::new(None) };
++}
++
++/// What the pump waits for before GTK runs: `gtk_runs`, called on this thread.
++pub(super) fn until_gtk_runs() -> futures::channel::oneshot::Receiver<()> {
++    let (sender, receiver) = futures::channel::oneshot::channel();
++    GTK_RUNS.set(Some(sender));
++    receiver
++}
++
++/// Starts the pump: GTK runs from here on.
++pub(super) fn gtk_runs() {
++    if let Some(sender) = GTK_RUNS.take() {
++        let _ = sender.send(());
++    }
+ }
+ 
+ /// The pump's state between two runs of GTK's events: its doorbell, once made, and how long it waits next.
+@@ -295,6 +311,16 @@ mod tests {
+         false
+     }
+ 
++    #[test]
++    fn the_pump_sleeps_until_gtk_runs() {
++        let mut started = super::until_gtk_runs();
++        assert_eq!(started.try_recv(), Ok(None));
++        super::gtk_runs();
++        assert_eq!(started.try_recv(), Ok(Some(())));
++        // Without a sleeping pump there is nothing to wake.
++        super::gtk_runs();
++    }
++
+     #[test]
+     fn the_pump_with_a_doorbell_waits_the_long_interval_even_while_gtk_is_busy() {
+         let interval = std::time::Duration::from_millis(8);

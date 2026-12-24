@@ -6,6 +6,7 @@ import { folders, refOf, refreshFolders } from '../data/folders.js';
 import { formatBytes } from '../data/home-files.js';
 import { chosenLayouts } from '../shell/input.js';
 import { notify } from '../shell/notifications.js';
+import { letWindowInFront } from '../shell/overlays.js';
 import { ask, askForKey, askForRar, askPassword, chooseKey } from './archive-dialogs.js';
 import { runJob, STOPPED } from './archive-jobs.js';
 
@@ -114,7 +115,10 @@ export async function compress(paths, options, title) {
 
 export function initArchiveWork() {
   registerActions({
-    'archives:rar-page': () =>
-      system ? call('web.open', RAR_PAGE).catch((error) => tell('RAR', error)) : open(RAR_PAGE),
+    'archives:rar-page': () => {
+      if (!system) return open(RAR_PAGE);
+      letWindowInFront();
+      call('web.open', RAR_PAGE).catch((error) => tell('RAR', error));
+    },
   });
 }

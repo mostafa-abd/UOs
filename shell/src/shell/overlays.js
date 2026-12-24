@@ -52,6 +52,7 @@ export function openLayer(html, { dim = false } = {}) {
   const layer = $('#layer');
   layer.innerHTML = html;
   layer.classList.toggle('dim', dim);
+  layer.removeAttribute('data-behind');
   layer.hidden = false;
   // The keyboard works in what opened, not in what lies behind it.
   const dialog = layer.querySelector('.dialog');
@@ -78,6 +79,12 @@ export function closeLayer() {
   layer.hidden = true;
   layer.innerHTML = '';
 }
+
+/**
+ * For a dialog that opens a window and stays open for what comes after it. Other new windows wait
+ * behind a dialog, but this one comes in front of it. See real-windows.js.
+ */
+export const letWindowInFront = () => $('#layer').setAttribute('data-behind', '');
 
 export const layerIsOpen = () => !$('#layer').hidden;
 

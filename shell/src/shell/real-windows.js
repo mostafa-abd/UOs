@@ -119,6 +119,7 @@ function leaveShell() {
 
 function toFront() {
   above = covered = false;
+  $('#layer').removeAttribute('data-behind');
   hidePicture();
   call('windows.front').catch(() => {});
   announce();
@@ -172,7 +173,7 @@ const PANELS =
   '#menu, #tile-menu, #dock-menu, #context-menu, #submenu, #stack, #control-center, #notification-center, #layer, #switcher, #power, #widget-gallery, #dock-ghost, #file-ghost';
 const MODES = ['overview', 'locked', 'desktop-shown'];
 const needsShell = () =>
-  $$(PANELS).some((panel) => !panel.hidden && !panel.dataset.leaving) ||
+  $$(PANELS).some((panel) => !panel.matches('[hidden], [data-leaving], [data-behind]')) ||
   MODES.some((mode) => document.body.classList.contains(mode));
 
 function follow() {
@@ -272,15 +273,18 @@ export function initRealWindows() {
     'pointerdown',
     ({ target }) => {
       if (!above) return;
-      // The visible part of a window that lies under the apps.
-      if (target.closest('#windows > .window')) toFront();
+      // The visible part of a window or a dialog that lies under the apps.
+      if (target.closest('#windows > .window, #layer')) toFront();
       else prepare();
     },
     true,
   );
   const watcher = new MutationObserver(follow);
   for (const panel of $$(PANELS))
-    watcher.observe(panel, { attributes: true, attributeFilter: ['hidden', 'data-leaving'] });
+    watcher.observe(panel, {
+      attributes: true,
+      attributeFilter: ['hidden', 'data-leaving', 'data-behind'],
+    });
   watcher.observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
   onPrefChange((key) => {

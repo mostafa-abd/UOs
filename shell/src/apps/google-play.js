@@ -14,7 +14,7 @@ import { formatBytes } from '../data/home-files.js';
 import { ANDROID } from '../data/live-apps.js';
 import { googleNumber, showInPlay, stopAndroid } from '../data/real-apps.js';
 import { notify } from '../shell/notifications.js';
-import { closeLayer, openLayer } from '../shell/overlays.js';
+import { closeLayer, letWindowInFront, openLayer } from '../shell/overlays.js';
 import { getAndroidWith, lookAtAndroid } from './android-apps.js';
 import { fail, progress, startApp } from './installer.js';
 import { hasRoom } from './store-room.js';
@@ -25,7 +25,7 @@ const REGISTER = 'https://www.google.com/android/uncertified';
 
 /** What the guide knows: { support, number, problem, busy, copied, wanted }. */
 let guide = null;
-const isShown = () => Boolean($('.play-guide'));
+const isShown = () => Boolean($('#layer .play-guide'));
 
 /** "about 12 minutes", at the speed of a usual connection at home. */
 export function timeFor(bytes, megabits = 50) {
@@ -79,7 +79,7 @@ function draw() {
     ),
   ];
   const html = `${iconFor(PLAY)}<h2>Google Play</h2><ol>${steps.join('')}</ol><p>Banks and some games refuse any Android that is not a certified phone.${support.installed || busy ? '' : ` <button class="link" ${on('play:free')}>Use Android without Google</button>`}</p><div><button ${on('layer:close')}>${busy ? 'Hide' : 'Close'}</button></div>`;
-  const dialog = $('.play-guide');
+  const dialog = $('#layer .play-guide');
   if (dialog) dialog.innerHTML = html;
   else
     openLayer(
@@ -146,6 +146,7 @@ async function copy() {
  */
 async function openPage() {
   await copy();
+  letWindowInFront();
   await call('web.open', REGISTER, false).catch((error) =>
     fail(ANDROID, 'The page did not open', error),
   );

@@ -237,6 +237,7 @@ impl Hub {
                 messages.push(entry);
             }
         }
+        eprintln!("DEBUG list {tell} {messages:?}");
         self.take_texts(device, &messages, tell);
         !messages.is_empty()
     }
@@ -262,12 +263,14 @@ impl Hub {
 
     /// The phone got a message and says where it is.
     pub fn hear_text(self: &Arc<Self>, path: &str) {
+        eprintln!("DEBUG heard {path} {:?}", self.radio.sessions.lock().unwrap());
         let Some(session) = path.rsplit_once("/message").map(|(session, _)| session.to_owned()) else { return };
         let address = self.radio.sessions.lock().unwrap().iter().find(|(_, open)| **open == session).map(|(address, _)| address.clone());
         let Some(device) = address.and_then(|address| self.linked(&super::bluetooth::id_of(&address))).filter(|device| device.may("messages")) else { return };
         let (hub, path) = (Arc::clone(self), path.to_owned());
         std::thread::spawn(move || {
             // What is found in a list appears in the same way, and has more than its place then.
+            eprintln!("DEBUG about {:?}", hub.session_bus().and_then(|bus| bus.all(OBEX, &path, MESSAGE)));
             let Ok(about) = hub.session_bus().and_then(|bus| bus.all(OBEX, &path, MESSAGE)) else { return };
             if about["Timestamp"].as_str().is_some_and(|time| !time.is_empty()) {
                 return;

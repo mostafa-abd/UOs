@@ -102,7 +102,7 @@ jobs:
           list=image/config/package-lists/universal-os.list.chroot
           names() { sed 's/#.*//' $1 | tr -s ' \n' ' '; }
           set +e
-          all="$(names $list | sed 's/waydroid//;s/firmware-[a-z0-9-]*//g')"
+          all="$(names $list | sed 's/waydroid//;s/firmware-[a-z0-9-]*//g;s/[a-z]*-microcode//g')"
           mine="bluez-obexd jmtpfs ifuse usbmuxd sshfs dnsmasq-base wl-clipboard"
           others="$all"; for one in $mine; do others="$(echo " $others " | sed "s/ $one / /")"; done
           docker_less() { apt-get -s -o Dir::State::status=/tmp/empty -o APT::Architecture=amd64 install --no-install-recommends $1 2>/tmp/apt-said | grep ^Inst | awk '{print $2}' | sort -u; }

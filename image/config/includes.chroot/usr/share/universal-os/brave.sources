@@ -1,0 +1,9 @@
+# Where new versions of Brave come from. Only the keeper reads this file, together with the updates
+# of the system. The package brave-keyring brings the key, also a new one before the old one ends.
+Types: deb
+URIs: https://brave-browser-apt-release.s3.brave.com
+Suites: stable
+Components: main
+Architectures: amd64
+Languages: none
+Signed-By: /usr/share/keyrings/brave-browser-archive-keyring.gpg

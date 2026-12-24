@@ -5,7 +5,7 @@
 use crate::drivers::{parts, remedies, Part, Remedy, State};
 use crate::hardware::{has_secure_boot, Computer, Notes, NOTES};
 use crate::run::{run, run_with, words_of, Answer};
-use crate::update::{self, Servers};
+use crate::update::{self, Server};
 use serde_json::{json, Value};
 use std::fs;
 use std::io::Read;
@@ -245,7 +245,7 @@ fn wake(part: &Part) {
 
 /// Returns the name of the version from before, or None if there was nothing to install.
 fn install(names: &[String]) -> Answer<Option<String>> {
-    let options = Servers::Debian.options()?;
+    let options = update::options(&[Server::Debian])?;
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let args = |more: &[&'static str]| [&["--no-install-recommends"], more, &["install", "--"], &names[..]].concat();
     let why = |reason| format!("The drivers could not be downloaded ({reason})");
@@ -343,7 +343,7 @@ fn bring(chosen: &[Remedy], computer: &Computer, all: &[Part]) -> Answer<()> {
     used.extend(chosen.iter().filter(|remedy| !used.contains(remedy)).cloned().collect::<Vec<_>>());
     let (old_sources, old_pins) = (fs::read_to_string(SOURCES).unwrap_or_default(), fs::read_to_string(PINS).unwrap_or_default());
     let result = write_or_remove(SOURCES, &sources(&used)).and_then(|()| write_or_remove(PINS, &pins(&used))).and_then(|()| {
-        if !update::look(Servers::Debian) {
+        if !update::look(Server::Debian) {
             return Err("The servers with the drivers could not be reached".into());
         }
         let mut names: Vec<String> = Vec::new();
@@ -481,7 +481,7 @@ pub fn new_code() -> Answer<()> {
 fn look_for_firmware() -> Answer<()> {
     let has_program = Path::new("/usr/bin/fwupdmgr").exists();
     if !has_program {
-        if !update::look(Servers::Debian) {
+        if !update::look(Server::Debian) {
             return Err("The servers could not be reached".into());
         }
         // It would look by itself every day. Here it works only when somebody asks.

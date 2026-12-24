@@ -28,7 +28,7 @@ test('after a removal it says what is left', () => {
   );
   // A Windows program without documents had nothing to keep.
   assert.equal(whatWasFreed({ freed: 1e6, kept: null }, true), '1.0 MB are free again.');
-  assert.match(whatWasFreed({ freed: 0, later: true }, false), /Browser is closed/);
+  assert.match(whatWasFreed({ freed: 0, later: true }, false), /Brave is closed/);
   assert.equal(whatWasFreed({ freed: 5, problem: 'Wine stayed' }, false), 'Wine stayed');
 });
 

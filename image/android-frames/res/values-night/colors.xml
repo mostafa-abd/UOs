@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="frame">#2c2c2e</color>
+    <color name="frame_inactive">#242426</color>
+    <color name="light_inactive">#56565a</color>
+    <color name="sign">#a1a1a6</color>
+</resources>

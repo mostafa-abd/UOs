@@ -10,16 +10,16 @@ The first image was built on 22 December 2026, before the desktop was connected 
 | -------- | --------------------------------------------------------------------------------------------------------------------------- |
 | Start    | A picture of the letter U that becomes "Universal OS" (Plymouth), then straight to the desktop                              |
 | Desktop  | labwc, a small Wayland compositor. It draws with the processor when there is no usable graphics                             |
-| Shell    | The web prototype, one local page shown by Chromium. A native shell takes its place later                                   |
+| Shell    | The web prototype, one local page shown by Brave. A native shell takes its place later                                      |
 | Memory   | Swap is compressed and stays in memory (zram)                                                                               |
 | Bridge   | A small program in Rust, the only way from the page to the computer. See [architecture](../docs/architecture.md#the-bridge) |
 | Apps     | Flatpak with Flathub, each app in its own sandbox                                                                           |
 | Devices  | NetworkManager, BlueZ and PipeWire                                                                                          |
 | Security | AppArmor on, firewall closed for incoming connections, no SSH server, root locked, nothing reported                         |
 | Install  | An installer for the whole disk or for free space next to Windows, with encryption. Not in use before you open it           |
-| Updates  | An installed system takes the updates of Debian by itself and keeps the versions from before                                |
+| Updates  | An installed system takes the updates of Debian and Brave by itself and keeps the versions from before                      |
 
-Chromium is used because it gets security updates in Debian 13 and supports all the CSS of the shell. It runs with its sandbox on and reports nothing. The Browser app is a second Chromium with a profile of its own.
+Brave shows the desktop, the web and the web apps, so there is only one browser engine. It supports all the CSS of the shell and runs with its sandbox on. The desktop has a profile of its own. Brave comes from the server of its makers, see [Brave](../docs/brave.md).
 
 ## Build
 
@@ -73,7 +73,7 @@ Times from a virtual computer count only when it can use `/dev/kvm`. Without it 
 Tried in the system built from these files, without real Wi-Fi, Bluetooth, sound or battery:
 
 - Installing an app from the Store, and opening it from search. The first app also brings shared libraries, for VLC about 2.5 GB in all.
-- Browser and Terminal, their windows, menus, minimizing, and menus and search above them.
+- Brave and Terminal, their windows, menus, minimizing, and menus and search above them.
 - Files, Quick Look, copy and paste, Trash, Photos, Music, pictures of the screen, and Weather.
 - Windows programs through Wine: an installer (`.exe`), an `.msi` file and a program without an installer, from opening the file to removing the program. Only with small test programs so far.
 - Several displays without a real screen: which one is the main one, beside or the same picture, size of text, going back after 15 seconds, and the choice after a new start. The display that turns off and wakes up again.

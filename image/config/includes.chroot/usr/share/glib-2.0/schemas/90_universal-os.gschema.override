@@ -1,0 +1,3 @@
+# The window buttons are on the left in apps that draw their own title bar.
+[org.gnome.desktop.wm.preferences]
+button-layout='close,minimize,maximize:'

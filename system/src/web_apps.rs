@@ -1,7 +1,8 @@
-//! Web apps. Each one has a profile of its own in the Browser, so its sign-in and everything it
-//! saves belong to it alone, and leave with it. It is still one Browser that runs, not many.
+//! Web apps. Each one has a profile of its own in Brave, so its sign-in and everything it saves
+//! belong to it alone, and leave with it. It is still one Brave that runs, not many.
 
-use crate::apps::{self, is_of};
+use crate::apps;
+use crate::engine::{self, cache, data};
 use crate::files::home;
 use crate::run::Answer;
 use crate::traces::{erase, replace, size};
@@ -11,12 +12,10 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 
-const FIRST_SETTINGS: &str = "/etc/chromium/master_preferences";
-
-/// Held while profiles are deleted, and while the Browser starts.
+/// Held while profiles are deleted, and while Brave starts.
 static ONE: Mutex<()> = Mutex::new(());
 
-/// "web-whatsapp" lives in the folder "app-web-whatsapp" of the Browser.
+/// "web-whatsapp" lives in the folder "app-web-whatsapp" of Brave.
 fn profile(id: &str) -> Answer<String> {
     let good = |letter: u8| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == b'-';
     if !id.starts_with("web-") || id.len() > 80 || !id.bytes().all(good) {
@@ -25,28 +24,16 @@ fn profile(id: &str) -> Answer<String> {
     Ok(format!("app-{id}"))
 }
 
-fn browser() -> PathBuf {
-    home().join(".config/chromium")
-}
-
 fn folders(profile: &str) -> [PathBuf; 2] {
-    [browser().join(profile), home().join(".cache/chromium").join(profile)]
+    [data().join(profile), cache().join(profile)]
 }
 
-/// Notes about profiles that leave as soon as the Browser is closed, because it writes in them.
+/// Notes about profiles that leave as soon as Brave is closed, because it writes in them.
 fn leaving() -> PathBuf {
     home().join(".config/universal-os/leaving")
 }
 
-pub fn browser_runs() -> bool {
-    let entries = fs::read_dir("/proc").into_iter().flatten().flatten();
-    entries.map(|entry| entry.path()).any(|place| {
-        let (Ok(program), Ok(line)) = (fs::read_link(place.join("exe")), fs::read(place.join("cmdline"))) else { return false };
-        is_of("browser", &program, &String::from_utf8_lossy(&line))
-    })
-}
-
-/// The Browser keeps a list of its profiles, and would make a missing one again.
+/// Brave keeps a list of its profiles, and would make a missing one again.
 fn without(list: &str, profile: &str) -> Option<String> {
     let mut all: Value = serde_json::from_str(list).ok()?;
     // Some lists beside the main one name each profile too.
@@ -72,18 +59,18 @@ fn delete(profile: &str) -> Answer<()> {
     for folder in folders(profile) {
         erase(&folder)?;
     }
-    let list = browser().join("Local State");
+    let list = data().join("Local State");
     if let Some(left) = fs::read_to_string(&list).ok().and_then(|text| without(&text, profile)) {
         replace(&list, &left).map_err(|error| error.to_string())?;
     }
     Ok(())
 }
 
-/// Deletes the profiles of removed web apps, unless the Browser is open.
+/// Deletes the profiles of removed web apps, unless Brave is open.
 pub fn clear() -> Answer<()> {
     let _one = ONE.lock().unwrap();
     for note in fs::read_dir(leaving()).into_iter().flatten().flatten() {
-        if browser_runs() {
+        if engine::runs() {
             return Ok(());
         }
         let name = note.file_name();
@@ -101,7 +88,7 @@ pub fn weigh(id: &str) -> Answer<Value> {
     Ok(json!({ "app": 0, "data": folders(&profile).iter().map(|folder| size(folder)).sum::<u64>(), "parts": 0 }))
 }
 
-/// `later` says that the Browser is open, and that the data goes when it closes.
+/// `later` says that Brave is open, and that the data goes when it closes.
 pub fn remove(id: &str) -> Answer<Value> {
     let profile = profile(id)?;
     let before = apps::room();
@@ -123,32 +110,15 @@ pub fn remove(id: &str) -> Answer<Value> {
     Ok(json!({ "freed": 0, "later": true }))
 }
 
-/// The first settings of a profile: those that the Browser of this system starts with, and a name.
-fn first_settings(browser: &str, name: &str) -> String {
-    let mut all: Value = serde_json::from_str(browser).ok().filter(Value::is_object).unwrap_or_else(|| json!({}));
-    all.as_object_mut().map(|all| all.remove("distribution"));
-    if !all["profile"].is_object() {
-        all["profile"] = json!({});
-    }
-    all["profile"]["name"] = name.into();
-    all["profile"]["using_default_name"] = false.into();
-    all.to_string()
-}
-
 /// Opens a web app with its own profile, which is made the first time.
 pub fn open(url: &str, id: &str, name: &str) -> Answer<Value> {
     let profile = profile(id)?;
     let _ = clear();
     if leaving().join(&profile).exists() {
-        return Err("Quit the Browser first. It still holds the old data of this app".into());
+        return Err("Quit Brave first. It still holds the old data of this app".into());
     }
     let _one = ONE.lock().unwrap();
-    let settings = browser().join(&profile).join("Preferences");
-    if !settings.exists() {
-        let first = first_settings(&fs::read_to_string(FIRST_SETTINGS).unwrap_or_default(), name);
-        let made = fs::create_dir_all(browser().join(&profile)).and_then(|()| fs::write(&settings, first));
-        made.map_err(|error| error.to_string())?;
-    }
+    engine::begin_app(&profile, name).map_err(|error| error.to_string())?;
     apps::open_alone(url, &profile)
 }
 
@@ -165,17 +135,7 @@ mod tests {
     }
 
     #[test]
-    fn a_new_profile_starts_like_the_browser() {
-        let first = |text: &str| -> Value { serde_json::from_str(&first_settings(text, "Chat \"1\"")).unwrap() };
-        let name = json!({ "name": "Chat \"1\"", "using_default_name": false });
-        assert_eq!(first(r#"{"distribution":{"a":1},"search":{"suggest_enabled":false}}"#), json!({ "search": { "suggest_enabled": false }, "profile": name }));
-        assert_eq!(first(r#"{"profile":{"x":2}}"#)["profile"]["x"], 2);
-        assert_eq!(first(""), json!({ "profile": name }));
-        assert_eq!(first("[1]"), json!({ "profile": name }));
-    }
-
-    #[test]
-    fn the_browser_forgets_a_profile_and_keeps_the_rest() {
+    fn brave_forgets_a_profile_and_keeps_the_rest() {
         let list = json!({ "browser": { "x": 1 }, "groups": { "app-web-x": [], "Default": [] }, "profile": {
             "info_cache": { "Default": { "name": "a" }, "app-web-x": {} },
             "profiles_order": ["Default", "app-web-x"], "last_active_profiles": ["app-web-x"], "last_used": "app-web-x",

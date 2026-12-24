@@ -1,4 +1,4 @@
-//! Shows the page of the shell in Chromium and talks to it through two pipes that only this
+//! Shows the page of the shell in Brave and talks to it through two pipes that only this
 //! program holds. There is no port, so no other program and no web page can reach it.
 
 use serde_json::{json, Value};
@@ -42,7 +42,7 @@ impl Browser {
         let (read, write) = (commands_out.as_raw_fd(), answers_in.as_raw_fd());
         let mut command = Command::new(program);
         command.args(args).arg("--remote-debugging-pipe").arg(format!("--app={FIRST_PAGE}"));
-        // Chromium expects its commands on 3 and writes its answers to 4.
+        // Brave expects its commands on 3 and writes its answers to 4.
         unsafe {
             command.pre_exec(move || {
                 let read = libc::fcntl(read, libc::F_DUPFD, 10);
@@ -152,7 +152,7 @@ impl Browser {
                         return;
                     }
                 }
-                // The page itself opens only now. Chromium does not keep the order: on a slow
+                // The page itself opens only now. Brave does not keep the order: on a slow
                 // computer the page would be there before its host, and show samples.
                 None if message["id"].as_u64() == Some(self.prepared.load(Ordering::Relaxed)) => {
                     if !message["error"].is_null() {
@@ -161,7 +161,7 @@ impl Browser {
                     }
                     self.send("Page.navigate", json!({ "url": self.page }));
                 }
-                None if !message["error"].is_null() => eprintln!("Chromium: {}", message["error"]),
+                None if !message["error"].is_null() => eprintln!("Brave: {}", message["error"]),
                 _ => {}
             }
         }

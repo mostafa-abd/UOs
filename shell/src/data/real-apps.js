@@ -79,7 +79,7 @@ export async function syncApps() {
 /** Web apps are windows of the browser, and Android apps live in one Android. */
 export const endsMore = (id) =>
   id === 'browser' || isWebApp(id)
-    ? 'The browser and all web apps quit together.'
+    ? 'Brave and all web apps quit together.'
     : id === ANDROID_WINDOW || androidId(id)
       ? 'All Android apps quit together.'
       : '';

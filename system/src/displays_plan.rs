@@ -4,7 +4,7 @@
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// In percent. In these steps the compositor and Chromium draw text sharply.
+/// In percent. In these steps the compositor and Brave draw text sharply.
 const SCALES: [u32; 5] = [100, 125, 150, 175, 200];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

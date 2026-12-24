@@ -1,0 +1,14 @@
+# Takes the place of the entry that Brave brings, so links from other apps open in the profile of
+# the user, and not in the one of a web app.
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Brave
+GenericName=Web Browser
+Comment=Browse the web
+Exec=/usr/libexec/universal-os/browser %U
+Icon=brave-browser
+StartupWMClass=brave-browser
+StartupNotify=true
+Categories=Network;WebBrowser;
+MimeType=application/pdf;application/xhtml+xml;text/html;x-scheme-handler/http;x-scheme-handler/https;

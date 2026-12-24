@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What of Android is replaced by what. The ids are here so that Android finds its buttons in our
+     layout: it puts its own numbers in their place. -->
+<overlay>
+    <item target="layout/decor_caption" value="@layout/decor_caption" />
+    <item target="drawable/decor_caption_title" value="@drawable/decor_caption_title" />
+    <item target="drawable/decor_close_button_dark" value="@drawable/decor_close_button_dark" />
+    <item target="drawable/decor_close_button_light" value="@drawable/decor_close_button_light" />
+    <item target="drawable/decor_minimize_button_dark" value="@drawable/decor_minimize_button_dark" />
+    <item target="drawable/decor_minimize_button_light" value="@drawable/decor_minimize_button_light" />
+    <item target="drawable/decor_maximize_button_dark" value="@drawable/decor_maximize_button_dark" />
+    <item target="drawable/decor_maximize_button_light" value="@drawable/decor_maximize_button_light" />
+    <item target="drawable/decor_pip_button_dark" value="@drawable/decor_pip_button_dark" />
+    <item target="drawable/decor_pip_button_light" value="@drawable/decor_pip_button_light" />
+    <item target="drawable/decor_back_button_dark" value="@drawable/decor_back_button_dark" />
+    <item target="drawable/decor_back_button_light" value="@drawable/decor_back_button_light" />
+    <item target="id/caption" value="@id/caption" />
+    <item target="id/close_window" value="@id/close_window" />
+    <item target="id/minimize_window" value="@id/minimize_window" />
+    <item target="id/maximize_window" value="@id/maximize_window" />
+    <item target="id/pip_window" value="@id/pip_window" />
+    <item target="id/back_window" value="@id/back_window" />
+</overlay>

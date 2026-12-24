@@ -1,0 +1,18 @@
+#!/bin/sh
+# Opens Brave for the user: from the dock, from links in other apps, and for web apps.
+set -eu
+
+# What the start script of Brave tells it about itself. That script also stays in memory.
+export CHROME_WRAPPER="$0" CHROME_DESKTOP=brave-browser.desktop
+
+# --profile-directory: each web app has a profile of its own. Everything else opens in the profile
+#   of the user, not in the one that was used last. The bridge names the profile of a web app after
+#   this one, and the last name counts.
+# --disable-breakpad: nobody would get the reports about crashes, so none are written.
+exec /opt/brave.com/brave/brave \
+  --profile-directory=Default \
+  --no-first-run \
+  --no-default-browser-check \
+  --disable-breakpad \
+  --password-store=basic \
+  "$@"

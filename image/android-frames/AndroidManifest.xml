@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lays round window buttons over those of Android, which draws the title bars of its windows itself.
+     Android trusts it because of its place in the system. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="io.github.mostafa_abd.universalos.frames"
+    android:versionCode="1"
+    android:versionName="1">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="28" />
+    <application android:hasCode="false" />
+    <!-- Only for Android 13. In another version a button could have another name, and then no app
+         would open. -->
+    <overlay
+        android:targetPackage="android"
+        android:isStatic="true"
+        android:priority="900"
+        android:resourcesMap="@xml/overlays"
+        android:requiredSystemPropertyName="ro.build.version.sdk"
+        android:requiredSystemPropertyValue="33" />
+</manifest>

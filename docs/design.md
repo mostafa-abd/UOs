@@ -35,7 +35,25 @@ The list of apps is one panel: the search field, the kinds, the apps, and below 
 
 Glass is a tint over a blurred background, with a thin bright edge. The **Liquid glass** slider changes the tint. **Reduce glass** replaces every translucent surface with a solid one and removes all blur, which is the right choice without a graphics card. Sidebars use a small blurred copy of the wallpaper instead of a live blur: it looks the same and is never drawn again while something moves.
 
-The dock and the Control Center tiles also bend what is behind their rim, like a thick lens. `art/refraction.js` draws the map for it. Only Chromium can do this to a backdrop, so other browsers show the plain blur.
+The dock and the Control Center tiles also bend what is behind their rim, like a thick lens. `art/refraction.js` draws the map for it. Only browsers made from Chromium, such as Brave, can do this to a backdrop. The others show the plain blur.
+
+## Window buttons
+
+Red, yellow and green, round, on the left, in every window. Each kind of app gets them in another way, because the bar of a window is drawn by whoever makes the window:
+
+| Apps                                                   | Who draws the bar | Where our look is                                        |
+| ------------------------------------------------------ | ----------------- | -------------------------------------------------------- |
+| Our own                                                | The shell         | `shell/styles/windows.css`                               |
+| Brave, web apps, Qt, SDL, Java, most of Electron, Wine | labwc             | `usr/share/themes/Universal-OS*/labwc` in the image      |
+| GTK 3 and 4, also from Flathub                         | The app           | `usr/share/universal-os/gtk`, copied by `frames.rs`      |
+| Android                                                | Android           | `image/android-frames`, an overlay over its own drawings |
+
+All of them have circles of 14 points with 23 points from one to the next, the same three colors, and gray circles in a window that is not in front. `windows.css` is the original: after a change there, change the others too.
+
+- labwc shows the sign only on the button under the pointer. In our own windows and in GTK 4 all three appear together.
+- The style for GTK goes to `~/.config/gtk-3.0/gtk.css` and `gtk-4.0`. A file of the user in its place is never touched. Apps from Flathub are allowed to read these two folders for it.
+- The overlay for Android is a small app without code, `frames.apk`. After a change in `image/android-frames`, run `build.sh` there and commit both. It counts only for Android 13, the version that Waydroid brings. With another one, Android keeps its own buttons until the overlay was tried there and has the new number in `AndroidManifest.xml`.
+- Some apps paint a whole bar of their own. VS Code and Obsidian have a setting for the bar of the system, and `frames.rs` turns it on when they are installed. Telegram and Firefox have one too, but keep it where only they can change it: "Use system window frame" and "Title Bar". Discord has none.
 
 ## Color
 

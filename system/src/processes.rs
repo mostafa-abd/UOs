@@ -315,7 +315,7 @@ mod tests {
     use std::process::{Command, Stdio};
 
     const SESSION: &str = "0::/user.slice/user-1000.slice/session-1.scope\n";
-    const CHROMIUM: &str = "/usr/lib/chromium/chromium";
+    const BRAVE: &str = "/opt/brave.com/brave/brave";
 
     struct Fake(Place);
 
@@ -366,11 +366,11 @@ mod tests {
         fake.add(1, 0, "systemd", 0, &[]).add(2, 0, "kthreadd", 0, &[]).add(3, 2, "kworker/0:1", 0, &[]).add(5, 1, "sshd) S 9 (x", 0, &[])
             .add(10, 1, "labwc", 1000, &[("exe", "/usr/bin/labwc")]).add(11, 10, "Xwayland", 1000, &[]).add(12, 10, "sh", 1000, &[])
             .add(20, 12, "universal-os-br", 1000, &[]).add(21, 20, "nmcli", 1000, &[])
-            .add(30, 20, "chromium", 1000, &[("exe", CHROMIUM), ("cmdline", "chromium\0--user-data-dir=/home/a/x\0--kiosk\0")])
-            .add(31, 30, "chromium", 1000, &[("exe", CHROMIUM), ("cmdline", "chromium --type=renderer --user-data-dir=/home/a/x\0\0")])
-            .add(40, 20, "chromium", 1000, &[("exe", CHROMIUM), ("cmdline", "chromium\0--app=https://x.y/\0")])
-            .add(41, 40, "chromium", 1000, &[("exe", CHROMIUM), ("cmdline", "chromium\0--type=zygote\0")])
-            .add(42, 41, "chromium", 1000, &[("exe", CHROMIUM), ("cmdline", "chromium\0--type=renderer\0")])
+            .add(30, 20, "brave", 1000, &[("exe", BRAVE), ("cmdline", "brave\0--user-data-dir=/home/a/x\0--kiosk\0")])
+            .add(31, 30, "brave", 1000, &[("exe", BRAVE), ("cmdline", "brave --type=renderer --user-data-dir=/home/a/x\0\0")])
+            .add(40, 20, "brave", 1000, &[("exe", BRAVE), ("cmdline", "brave\0--app=https://x.y/\0")])
+            .add(41, 40, "brave", 1000, &[("exe", BRAVE), ("cmdline", "brave\0--type=zygote\0")])
+            .add(42, 41, "brave", 1000, &[("exe", BRAVE), ("cmdline", "brave\0--type=renderer\0")])
             .add(50, 20, "foot", 1000, &[("exe", "/usr/bin/foot")]).add(51, 50, "bash", 1000, &[]).add(52, 51, "python3", 1000, &[])
             .add(55, 20, "bwrap", 1000, &[("cgroup", &gimp)]).add(56, 20, "b", 1000, &[("cgroup", &odd)])
             .add(57, 20, "c", 1000, &[("root/.flatpak-info", "[Application]\nname=org.d.E\n")])

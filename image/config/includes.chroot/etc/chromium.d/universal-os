@@ -1,4 +1,0 @@
-# Each web app has a profile of its own. Everything else opens in the profile of the user, and not
-# in the one that was used last. The bridge names the profile of a web app after this one, and the
-# last name counts.
-export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --profile-directory=Default"

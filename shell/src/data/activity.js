@@ -98,11 +98,11 @@ export function arrange(rows, { by, up, wanted }) {
 /** [group, name, memory in MB, processor time for each second] */
 const running = [
   ['desktop', 'labwc', 48, 1.1],
-  ['desktop', 'chromium', 212, 2.6],
+  ['desktop', 'brave', 212, 2.6],
   ['desktop', 'universal-os-br', 9, 0.1],
   ['desktop', 'pipewire', 11, 0.3],
-  ['browser', 'chromium', 131, 1.2],
-  ['browser', 'chromium', 184, 5.4],
+  ['browser', 'brave', 131, 1.2],
+  ['browser', 'brave', 184, 5.4],
   ['terminal', 'foot', 14, 0.1],
   ['terminal', 'bash', 4, 0],
   ['flatpak:org.gimp.GIMP', 'gimp-3.0', 236, 2.2],

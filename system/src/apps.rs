@@ -1,7 +1,9 @@
 //! Real apps: what is installed, installing from Flathub, starting and removing.
 
+use crate::engine;
 use crate::files::{full_path, home};
 use crate::icons;
+use crate::frames;
 use crate::run::{run, start, Answer};
 use crate::traces;
 use serde_json::{json, Value};
@@ -14,7 +16,6 @@ use std::sync::{Mutex, RwLock};
 
 /// Address and key of Flathub. It is part of the image, so the key does not come from the network.
 const FLATHUB: &str = "/usr/share/universal-os/flathub.flatpakrepo";
-const BROWSER: &str = "/usr/bin/chromium";
 
 static BUSY: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 /// An install first brings the parts that its app needs. Until the app itself is there, they look
@@ -205,6 +206,7 @@ pub fn add(id: &str, reference: &str, mut tell: impl FnMut(Value)) -> Answer<Val
     follow(&["install", "--user", "--assumeyes", "flathub", reference], |step, all, percent| {
         tell(json!({ "id": id, "percent": ((step - 1) * 100 + percent) / all.max(1), "step": step, "steps": all }));
     })?;
+    frames::begin_app(id);
     Ok(Value::Null)
 }
 
@@ -290,22 +292,17 @@ fn good_page(url: &str) -> Answer<&str> {
 
 pub fn launch(id: &str) -> Answer<Value> {
     match id {
-        "browser" => start(BROWSER, &[])?,
+        "browser" => start(engine::START, &[])?,
         "terminal" => start("foot", &[])?,
         _ => start("flatpak", &["run", "--user", good_id(id)?])?,
     }
     Ok(Value::Null)
 }
 
-/// The programs behind our own apps, by the line that a process was started with. The shell is a
-/// Chromium too, with a folder of its own, and the helpers of one end together with it. The helpers
-/// write their line anew, with spaces instead of zeros between the arguments.
+/// The programs behind our own apps, by the line that a process was started with.
 pub fn is_of(id: &str, program: &Path, line: &str) -> bool {
     match id {
-        "browser" => {
-            program == Path::new("/usr/lib/chromium/chromium")
-                && !line.split(['\0', ' ']).any(|arg| arg.starts_with("--type=") || arg.starts_with("--user-data-dir="))
-        }
+        "browser" => engine::is_it(program, line),
         "terminal" => program == Path::new("/usr/bin/foot"),
         _ => false,
     }
@@ -332,14 +329,14 @@ pub fn end(id: &str) -> Answer<Value> {
 
 /// Opens a page in the browser.
 pub fn open_page(url: &str) -> Answer<Value> {
-    start(BROWSER, &[good_page(url)?])?;
+    start(engine::START, &[good_page(url)?])?;
     Ok(Value::Null)
 }
 
 /// Opens a page in a window of its own, with a profile of its own (see web_apps.rs).
 pub fn open_alone(url: &str, profile: &str) -> Answer<Value> {
     let url = good_page(url)?;
-    start(BROWSER, &[&format!("--profile-directory={profile}"), &format!("--app={url}")])?;
+    start(engine::START, &[&format!("--profile-directory={profile}"), &format!("--app={url}")])?;
     Ok(Value::Null)
 }
 
@@ -348,7 +345,7 @@ pub fn open_file(path: &str) -> Answer<Value> {
     let full = full_path(path)?;
     let end = full.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
     if ["pdf", "html", "htm", "xhtml"].contains(&end.as_str()) {
-        start(BROWSER, &[&full])?;
+        start(engine::START, &[&full])?;
         return Ok(Value::Null);
     }
     let kind = run("xdg-mime", &["query", "filetype", &full], 10)?;
@@ -375,11 +372,9 @@ mod tests {
 
     #[test]
     fn the_shell_is_never_ended_with_the_browser() {
-        let chromium = Path::new("/usr/lib/chromium/chromium");
-        assert!(is_of("browser", chromium, "/usr/lib/chromium/chromium\0--app=https://x.y/\0"));
-        assert!(!is_of("browser", chromium, "chromium\0--user-data-dir=/home/a/.config/universal-os/shell\0--kiosk\0"));
-        assert!(!is_of("browser", chromium, "chromium\0--type=gpu-process\0"));
-        assert!(!is_of("browser", chromium, "chromium --type=renderer --user-data-dir=/home/a/x\0\0\0"));
+        let brave = Path::new("/opt/brave.com/brave/brave");
+        assert!(is_of("browser", brave, "brave\0"));
+        assert!(!is_of("browser", brave, "brave\0--user-data-dir=/home/a/.config/universal-os/shell\0--kiosk\0"));
         assert!(!is_of("browser", Path::new("/usr/bin/foot"), "foot\0"));
         assert!(is_of("terminal", Path::new("/usr/bin/foot"), "foot\0"));
         assert!(end("--all").is_err() && end("").is_err());

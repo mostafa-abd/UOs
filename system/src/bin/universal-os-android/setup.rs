@@ -1,7 +1,7 @@
 //! Android on the disk: downloading it through Waydroid, its settings, and removing it.
 
 use crate::android_facts::{installed, sizes, with_settings, Computer, Folder, CONFIG, ICONS, UNFINISHED, WORK};
-use crate::icons;
+use crate::{frames, icons};
 use crate::run::{run, Answer};
 use crate::session::{self, STORE};
 use serde_json::{json, Value};
@@ -202,7 +202,10 @@ pub fn prepare() -> Answer<()> {
     let computer = Computer::look();
     match computer.problem() {
         Some(reason) => Err(reason),
-        None => apply_settings(computer.hardware),
+        None => {
+            frames::copy();
+            apply_settings(computer.hardware)
+        }
     }
 }
 

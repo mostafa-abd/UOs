@@ -1,0 +1,8 @@
+Explanation: The server of Brave may bring Brave, and nothing that Debian brings.
+Package: brave-browser brave-keyring
+Pin: origin "brave-browser-apt-release.s3.brave.com"
+Pin-Priority: 500
+
+Package: *
+Pin: origin "brave-browser-apt-release.s3.brave.com"
+Pin-Priority: -1

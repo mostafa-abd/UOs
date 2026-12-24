@@ -111,8 +111,8 @@ fn read_below(roots: &[PathBuf], file: &str) -> Answer<Value> {
 }
 
 pub fn read(file: &str) -> Answer<Value> {
-    // Kept icons and those of Windows programs, of Linux apps, and of Android apps.
-    read_below(&[home().join(".local/share/universal-os"), flatpaks(), crate::android_facts::ICONS.into()], file)
+    // Kept icons and those of Windows programs, of Linux apps, of Android apps, and of Brave.
+    read_below(&[home().join(".local/share/universal-os"), flatpaks(), crate::android_facts::ICONS.into(), "/opt/brave.com/brave".into()], file)
 }
 
 /// How well a folder such as "128x128" or "scalable" fits an icon of 128 points.

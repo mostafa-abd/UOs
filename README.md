@@ -130,7 +130,7 @@ flowchart TD
   Devices --> Debian
 ```
 
-The shell is a web page in Chromium for now. A native one in Rust and GTK 4 is [planned](docs/roadmap.md). [Architecture](docs/architecture.md) has the details.
+The shell is a web page in Brave for now. A native one in Rust and GTK 4 is [planned](docs/roadmap.md). [Architecture](docs/architecture.md) has the details.
 
 <details>
 <summary><b>Folders</b></summary>

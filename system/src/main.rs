@@ -27,9 +27,11 @@ mod displays_plan;
 mod driver_calls;
 mod driver_tables;
 mod drivers;
+mod engine;
 mod exe;
 mod files;
 mod font_look;
+mod frames;
 mod hardware;
 mod icons;
 mod idle;
@@ -413,6 +415,8 @@ fn main() {
     };
     files::prepare();
     archives::prepare();
+    engine::prepare();
+    frames::prepare();
     owner::prepare();
     share_display();
     // Before the browser, so the desktop opens with the right size on the right display.

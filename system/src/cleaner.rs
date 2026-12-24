@@ -4,7 +4,7 @@
 use crate::android_facts::WAITING;
 use crate::files::{self, home};
 use crate::run::Answer;
-use crate::{apps, traces, web_apps, wine};
+use crate::{apps, engine, traces, web_apps, wine};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs;
@@ -26,7 +26,7 @@ fn is_worth_keeping(path: &Path) -> bool {
 fn caches(home: &Path, open: &HashSet<String>, browser_runs: bool) -> Vec<PathBuf> {
     let own = home.join(WAITING);
     let mut all = children(&home.join(".cache"));
-    all.retain(|path| *path != own && !(browser_runs && path.ends_with("chromium")));
+    all.retain(|path| *path != own && !(browser_runs && path.ends_with("BraveSoftware")));
     for app in children(&home.join(".var/app")) {
         if app.file_name().is_some_and(|name| !open.contains(&*name.to_string_lossy())) {
             all.extend(children(&app.join("cache")));
@@ -39,7 +39,7 @@ fn caches(home: &Path, open: &HashSet<String>, browser_runs: bool) -> Vec<PathBu
 }
 
 fn caches_now() -> Vec<PathBuf> {
-    caches(&home(), &apps::open_now(), web_apps::browser_runs())
+    caches(&home(), &apps::open_now(), engine::runs())
 }
 
 fn disk() -> u64 {
@@ -103,7 +103,7 @@ mod tests {
         let home = std::env::temp_dir().join(format!("uos-cleaner-{}", std::process::id()));
         let _ = fs::remove_dir_all(&home);
         for path in [
-            ".cache/thumbnails/a", ".cache/fontconfig/a", ".cache/mesa_shader_cache_db/a", ".cache/chromium/a", ".cache/universal-os/a.apk",
+            ".cache/thumbnails/a", ".cache/fontconfig/a", ".cache/mesa_shader_cache_db/a", ".cache/BraveSoftware/a", ".cache/universal-os/a.apk",
             ".var/app/org.a.Open/cache/a", ".var/app/org.a.Closed/cache/a", ".var/app/org.a.Closed/data/a", "Documents/a", ".config/a",
         ] {
             fs::create_dir_all(home.join(path).parent().unwrap()).unwrap();
@@ -115,7 +115,7 @@ mod tests {
             caches(&home, &open, browser).iter().map(|path| path.strip_prefix(&home).unwrap().to_str().unwrap().to_owned()).collect()
         };
         assert_eq!(names(true), [".cache/thumbnails", ".var/app/org.a.Closed/cache/a"]);
-        assert_eq!(names(false), [".cache/chromium", ".cache/thumbnails", ".var/app/org.a.Closed/cache/a"]);
+        assert_eq!(names(false), [".cache/BraveSoftware", ".cache/thumbnails", ".var/app/org.a.Closed/cache/a"]);
         fs::remove_dir_all(home).unwrap();
     }
 }

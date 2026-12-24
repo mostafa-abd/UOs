@@ -18,12 +18,13 @@ const unknown = ['#8b93a1', '#5b6472'];
 
 /** Its own picture first, then a drawing, and at last its first letter. Never the sign of a kind. */
 export function iconFor(id) {
-  if (systemApps[id]) return ownIcon(id, systemApps[id].colors);
-  if (signs[id]) return appIcon(signs[id]);
-  const app = findApp(id);
-  if (!app) return appIcon('apps', unknown);
-  const picture = pictureOf(app);
+  const own = systemApps[id];
+  const app = own ?? findApp(id);
+  const picture = app && pictureOf({ id, ...app });
   if (picture) return imageIcon(picture.url, picture.full, id);
+  if (own) return ownIcon(id, own.colors);
+  if (signs[id]) return appIcon(signs[id]);
+  if (!app) return appIcon('apps', unknown);
   const sample = catalog.find((one) => one.id === id);
   return sample ? appIcon(sample.glyph, sample.color) : letterIcon(app.name, colorOf(app.name));
 }

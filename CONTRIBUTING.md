@@ -38,7 +38,7 @@ Then check your change in the browser, in light and dark appearance, with **Redu
 ## Add a built-in app
 
 1. Add its name, colors and window size to `shell/src/data/system-apps.js`.
-2. Draw its icon in `shell/src/art/glyphs.js`.
+2. Draw its icon in `shell/src/art/app-art.js`, with the parts of `light.js`, and give it a tile in the same file.
 3. Create `shell/src/apps/<name>.js` that exports `render()` and, if needed, `init()`.
 4. Register it in `shell/src/apps/index.js`.
 

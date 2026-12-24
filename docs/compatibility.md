@@ -138,7 +138,7 @@ A search sends the words and a country code to the store that is asked, and noth
 ### Before a public release
 
 - **Google Play** cannot come preinstalled without a [license from Google](https://www.android.com/gms/), which makers of certified devices can apply for. Until then the user adds it, through [Waydroid's own steps](https://docs.waydro.id/faq/google-play-certification), and registers the device once.
-- **App Store**: Apple allows its [search service](https://performance-partners.apple.com/search-api) and the app icons for promoting its store. Whether our use fits has to be cleared with Apple.
+- **App Store**: Apple allows its [search service](https://performance-partners.apple.com/search-api) and the app icons for promoting its store. Whether our use fits has to be cleared with Apple. That includes the icons of web apps whose own site has none that fills a tile.
 - **Microsoft Store**: its catalog service is public but made for winget, so our use needs Microsoft's consent. The [winget list](https://github.com/microsoft/winget-pkgs) has an MIT license and is the way without that question.
 - The names and logos belong to their owners. We use the names only to say which catalog is shown, and draw our own icons.
 

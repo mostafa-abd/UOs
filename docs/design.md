@@ -23,7 +23,13 @@ Tabs sit in a sunken track under the toolbar. The light capsule slides to the ta
 
 ## Icons
 
-Each icon is a rounded square with two or three layers of white glass, a soft shade under every raised part, and light on the top left edge. They follow the same style as other systems, but never their drawings.
+Each icon is a lit tile with a thing standing on it. Light comes from above: every thing has a bright rim, a face that gets darker downwards, a side below it, and a soft shadow on the tile. The parts for this are in `art/light.js`, the drawings in `art/app-art.js`, and folders, files, disks and the trash in `art/things.js`. They follow the same style as other systems, but never their drawings.
+
+A drawing has shadows and many shapes, which is too much work for a computer without a graphics card. So `art/bake.js` turns each one into points once, when there is time. Until then the drawing itself is shown.
+
+The picture of an app from outside gets the same tile and the same light. Empty room around it is cut away, so all of them have the same size, and a picture that is a tile already covers ours. An app without a picture shows the first letter of its name, never the sign of its kind.
+
+The list of apps is one panel: the search field, the kinds, the apps, and below a line the stores to get more. Every app is in it once, and only kinds that have apps are offered.
 
 ## Glass
 

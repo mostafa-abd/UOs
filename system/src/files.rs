@@ -789,7 +789,8 @@ mod tests {
         empty_trash().unwrap();
         assert!(list_trash().unwrap().as_array().unwrap().is_empty());
         assert!(Path::new("/etc/passwd").exists());
-        fs::remove_dir_all(home).unwrap();
+        // Other tests run at the same time and may write into this home folder just now.
+        let _ = fs::remove_dir_all(home);
     }
 
     #[test]

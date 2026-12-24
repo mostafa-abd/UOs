@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 8 dp are 9 points of the screen here, because Waydroid counts 180 points as an inch. -->
+<com.android.internal.widget.DecorCaptionView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:descendantFocusability="beforeDescendants">
+    <LinearLayout
+        android:id="@+id/caption"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="start"
+        android:paddingLeft="7.11dp"
+        android:background="@drawable/decor_caption_title"
+        android:focusable="false"
+        android:descendantFocusability="blocksDescendants">
+        <Button
+            android:id="@+id/close_window"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="20.44dp"
+            android:layout_height="28.44dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:contentDescription="Close"
+            android:background="@drawable/decor_close_button_dark" />
+        <Button
+            android:id="@+id/minimize_window"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="20.44dp"
+            android:layout_height="28.44dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:contentDescription="Minimize"
+            android:background="@drawable/decor_minimize_button_dark" />
+        <Button
+            android:id="@+id/maximize_window"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="20.44dp"
+            android:layout_height="28.44dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:contentDescription="Maximize"
+            android:background="@drawable/decor_maximize_button_dark" />
+        <Space
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+        <Button
+            android:id="@+id/pip_window"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="28.44dp"
+            android:layout_height="28.44dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:contentDescription="Small window"
+            android:background="@drawable/decor_pip_button_dark" />
+        <Button
+            android:id="@+id/back_window"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="28.44dp"
+            android:layout_height="28.44dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:contentDescription="Back"
+            android:background="@drawable/decor_back_button_dark" />
+    </LinearLayout>
+</com.android.internal.widget.DecorCaptionView>

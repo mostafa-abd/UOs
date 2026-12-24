@@ -1,0 +1,20 @@
+# Temporary: Waydroid with our window buttons. Removed before the branch is done.
+name: Engine Android
+on:
+  push:
+    branches: [work/engine]
+    paths: ['tmp-try/android.sh', '.github/workflows/engine-android.yml', 'image/android-frames/**']
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash tmp-try/android.sh
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: out

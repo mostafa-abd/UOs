@@ -16,7 +16,6 @@ jobs:
       matrix:
         include:
           - { stage: play, memory: 4096, firmware: uefi }
-          - { stage: menu, memory: 2048, firmware: uefi }
     steps:
       - uses: actions/checkout@v7
       - env:

@@ -4,9 +4,9 @@ title-text: ""
 terminal-box: "terminal_*.png"
 
 + boot_menu {
-  left = 50%-194
+  left = 50%-264
   top = 50%-200
-  width = 388
+  width = 528
   height = 400
   item_font = "Unifont Regular 16"
   item_color = "#c8c8cc"

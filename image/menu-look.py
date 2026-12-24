@@ -8,6 +8,18 @@ computer = Computer('/dev/null', folder)
 at = next(i for i, part in enumerate(computer.options) if 'media=cdrom' in part)
 del computer.options[at - 1 : at + 3]
 with computer:
+    if sys.argv[1:] == ['hidden']:
+        for _ in range(45):
+            computer.keys('esc')
+            time.sleep(0.2)
+        computer.shot('1-menu')
+        computer.keys('down'); computer.keys('down'); time.sleep(0.6); computer.keys('ret'); time.sleep(1); computer.shot('2-page')
+        for _ in range(4):
+            computer.keys('esc')
+            time.sleep(0.3)
+        computer.shot('3-back')
+        computer.keys('ret'); time.sleep(1); computer.shot('4-start')
+        sys.exit()
     for number in range(16):
         time.sleep(0.5)
         computer.shot(f'0-{number:02}')

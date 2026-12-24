@@ -37,6 +37,14 @@ export uos_look theme
 END
 fi
 
+# With Secure Boot, a small file on the EFI partition leads to this menu with "configfile". A second
+# Esc would then leave the menu for a text console. With "source" there is nothing to go back to.
+for file in /boot/efi/EFI/*/grub.cfg; do
+  if [ -n "$GRUB_DEVICE_BOOT_UUID" ] && grep -qsF "$GRUB_DEVICE_BOOT_UUID" "$file"; then
+    sed -i 's/^configfile /source /' "$file" || echo "$file was not changed" >&2
+  fi
+done
+
 # After going back to an older version, /boot can hold a kernel that this version does not know.
 # The first start with new drivers is a trial. The keeper ends it when the desktop is there. If
 # that never happened, the next start takes the version from before. See repair.rs.
@@ -79,7 +87,7 @@ class=rest
 echo "submenu 'More Options' --class more --id more {"
 echo 'if [ -n "$uos_look" ]; then set theme=$uos_look/more.txt; fi'
 entry 'Universal OS with safe graphics' universal-os-safe "vmlinuz-$newest" "initrd.img-$newest" @ \
-  universal-os.safe
+  'quiet loglevel=3 universal-os.safe'
 
 # The versions from before each update. The keeper writes this list: a name and a kernel per line.
 # It also keeps the start files of each version, because an update can replace them.

@@ -12,9 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        trial: ['', yes]
-        size: [1600x1000, 1024x768]
-        exclude: [{ trial: yes, size: 1024x768 }]
+        trial: [hidden, '']
+        size: [1600x1000]
     steps:
       - uses: actions/checkout@v7
       - run: |

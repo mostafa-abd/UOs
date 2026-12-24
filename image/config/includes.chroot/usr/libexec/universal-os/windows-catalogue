@@ -1,0 +1,443 @@
+#!/usr/bin/python3 -I
+"""Programs for Windows, as winget knows them: the public list of winget, and the programs in the
+Microsoft Store that are normal installers (their ids begin with XP).
+
+  windows-catalogue search <words>     programs with this name, as JSON
+  windows-catalogue show <id>          one program, and its installer that fits Wine best
+  windows-catalogue versions <id> …    the newest version of each, for the updates
+  windows-catalogue get <id> <folder>  loads that installer, and answers only when its checksum is right
+
+The bridge calls it as the user (windows_store.rs). It runs nothing of what it loads.
+"""
+import hashlib
+import json
+import os
+import pathlib
+import re
+import shutil
+import sqlite3
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+
+LIST = 'https://cdn.winget.microsoft.com/cache/source2.msix'
+MANIFESTS = 'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests'
+STORE = 'https://storeedgefd.dsx.mp.microsoft.com/v9.0/packageManifests'
+CACHE = pathlib.Path(os.environ.get('XDG_CACHE_HOME') or pathlib.Path.home() / '.cache') / 'universal-os'
+DAY = 24 * 3600
+# What Wine makes for each program, about.
+SPACE = 400_000_000
+
+# How each kind of installer is told to ask nothing.
+SILENT = {
+    'nullsoft': '/S',
+    'inno': '/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART',
+    'burn': '/quiet /norestart',
+    'msi': '/qn /norestart',
+    'wix': '/qn /norestart',
+    'portable': '',
+}
+
+
+class Problem(Exception):
+    """Something that people should read."""
+
+
+# ---------- The network ----------
+
+
+def is_public(address):
+    parts = urllib.parse.urlsplit(address)
+    host = parts.hostname or ''
+    end = host.rsplit('.', 1)[-1]
+    local = ('localhost', 'local', 'internal', 'lan', 'home', 'arpa', 'test')
+    good = parts.scheme == 'https' and '.' in host and end not in local and re.fullmatch(r'[a-z][a-z0-9-]+', end)
+    return bool(good) and parts.port in (None, 443) and '@' not in parts.netloc
+
+
+class OnlyPublic(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, file, code, words, headers, address):
+        if not is_public(address):
+            raise Problem('The address of this program leads to a place that is not safe')
+        return super().redirect_request(request, file, code, words, headers, address)
+
+
+def ask(address, seconds=20, **headers):
+    if not is_public(address):
+        raise Problem('The address of this program is not safe')
+    # Some servers send a page instead of the file to everything that looks like a browser.
+    request = urllib.request.Request(address, headers={'User-Agent': 'UniversalOS/0.1 (Linux)', **headers})
+    try:
+        return urllib.request.build_opener(OnlyPublic).open(request, timeout=seconds)
+    except urllib.error.HTTPError as error:
+        if error.code == 304:
+            return None
+        if error.code == 404:
+            raise Problem('It is not there any more') from error
+        raise Problem(f'The server answered with the error {error.code}') from error
+    except (urllib.error.URLError, OSError) as error:
+        raise Problem('There is no internet connection, or the server does not answer') from error
+
+
+def read(address, most=4_000_000):
+    with ask(address) as answer:
+        text = answer.read(most + 1)
+    if len(text) > most:
+        raise Problem('The answer of the server is too long')
+    return text.decode('utf-8-sig', 'replace')
+
+
+# ---------- The list of winget ----------
+
+
+def newest_list():
+    """The list as a database. It is loaded once a day, about 4 MB."""
+    place = CACHE / 'winget.db'
+    age = time.time() - place.stat().st_mtime if place.exists() else None
+    if age is not None and age < DAY:
+        return place
+    CACHE.mkdir(parents=True, exist_ok=True)
+    package = CACHE / f'winget-{os.getpid()}.msix'
+    new = CACHE / f'winget-{os.getpid()}.db'
+    try:
+        with ask(LIST, 60) as answer, open(package, 'wb') as file:
+            shutil.copyfileobj(answer, file)
+        with zipfile.ZipFile(package) as all_files, all_files.open('Public/index.db') as source:
+            if all_files.getinfo('Public/index.db').file_size > 100_000_000:
+                raise Problem('The list of programs is too big')
+            with open(new, 'wb') as file:
+                shutil.copyfileobj(source, file)
+        new.replace(place)
+    except (Problem, OSError, KeyError, zipfile.BadZipFile) as error:
+        # An older list is better than none.
+        if age is None:
+            raise error if isinstance(error, Problem) else Problem('The list of programs did not arrive') from error
+    finally:
+        for file in (package, new):
+            file.unlink(missing_ok=True)
+    return place
+
+
+def small(text):
+    return re.sub(r'[\W_]+', ' ', (text or '').lower()).strip()
+
+
+def order(words, name, short, name_id):
+    """How well a program fits what was typed. Less is better, and None does not fit."""
+    names = [small(name), small(short), small(name_id.split('.', 1)[-1])]
+    if words in names:
+        return 0
+    if names[0].startswith(words) or names[1].startswith(words):
+        return 1
+    if any(f' {one}'.find(f' {words}') >= 0 for one in names):
+        return 2
+    everything = f'{names[0]} {names[1]} {small(name_id)}'
+    if all(word in everything for word in words.split()):
+        return 3
+    return None
+
+
+def search(words, most=30):
+    words = small(words)[:60]
+    if len(words) < 2:
+        return []
+    with sqlite3.connect(f'file:{newest_list()}?mode=ro', uri=True) as database:
+        found = []
+        for name_id, name, short, version in database.execute('SELECT id, name, moniker, latest_version FROM packages'):
+            place = order(words, name, short, name_id)
+            if place is not None:
+                # Well-known programs have a short name there.
+                found.append((place, not short, len(name), name_id, name, version))
+        tagged = database.execute(
+            'SELECT p.id, p.name, p.moniker, p.latest_version FROM packages p JOIN tags2_map m ON m.package = p.rowid '
+            'JOIN tags2 t ON t.rowid = m.tag WHERE t.tag = ? AND p.moniker IS NOT NULL LIMIT 40',
+            (words,),
+        )
+        known = {one[3] for one in found}
+        found += [(4, False, len(name), name_id, name, version) for name_id, name, _, version in tagged if name_id not in known]
+    found.sort()
+    return [{'id': one[3], 'name': one[4], 'version': one[5]} for one in found[:most]]
+
+
+# ---------- Manifests ----------
+
+
+def scalar(text):
+    text = text.strip()
+    if text[:1] == "'":
+        return text[1 : text.rfind("'")].replace("''", "'")
+    if text[:1] == '"':
+        try:
+            return json.loads(text[: text.rfind('"') + 1])
+        except ValueError:
+            return text[1 : text.rfind('"')]
+    text = re.split(r'\s#', text)[0].strip()
+    return [] if text == '[]' else {} if text == '{}' else text
+
+
+def read_yaml(text):
+    """The part of YAML that the manifests of winget use. Every value stays a text."""
+    lines = [line.rstrip() for line in text.replace('\t', '  ').splitlines()]
+    at = 0
+
+    def depth(line):
+        return len(line) - len(line.lstrip(' '))
+
+    def skip():
+        nonlocal at
+        while at < len(lines) and (not lines[at].strip() or lines[at].lstrip()[0] == '#' or lines[at] in ('---', '...')):
+            at += 1
+
+    def block(least, folded):
+        nonlocal at
+        parts = []
+        while at < len(lines) and (not lines[at].strip() or depth(lines[at]) >= least):
+            parts.append(lines[at].strip())
+            at += 1
+        return (' ' if folded else '\n').join(parts).strip()
+
+    def value(text, own):
+        nonlocal at
+        text = text.strip()
+        if re.fullmatch(r'[|>][+-]?\d?', text):
+            return block(own + 1, text[0] == '>')
+        if text and text[0] != '#':
+            # A long text can go on in the next lines.
+            while at < len(lines) and lines[at].strip() and depth(lines[at]) > own and text[0] not in '[{':
+                text += ' ' + lines[at].strip()
+                at += 1
+            return scalar(text)
+        skip()
+        if at >= len(lines):
+            return ''
+        deep = depth(lines[at])
+        if lines[at].lstrip().startswith('- ') and deep >= own:
+            return items(deep)
+        return mapping(deep) if deep > own else ''
+
+    def items(own):
+        nonlocal at
+        found = []
+        while True:
+            skip()
+            if at >= len(lines) or depth(lines[at]) != own or not lines[at].lstrip().startswith('- '):
+                return found
+            rest = lines[at].lstrip()[2:]
+            if re.match(r'''[\w.-]+:(\s|$)''', rest):
+                lines[at] = ' ' * (own + 2) + rest.lstrip()
+                found.append(mapping(own + 2))
+            else:
+                at += 1
+                found.append(value(rest, own))
+
+    def mapping(own):
+        nonlocal at
+        found = {}
+        while True:
+            skip()
+            line = lines[at] if at < len(lines) else ''
+            match = re.match(r'\s*([\w.-]+):(\s.*|$)', line)
+            if not match or depth(line) != own:
+                return found
+            at += 1
+            found[match[1]] = value(match[2], own)
+
+    skip()
+    return mapping(depth(lines[at])) if at < len(lines) else {}
+
+
+def from_winget(name_id):
+    if not re.fullmatch(r'[A-Za-z0-9][\w+-]*(\.[\w+-]+){1,8}', name_id):
+        raise Problem('This is not the name of a program')
+    with sqlite3.connect(f'file:{newest_list()}?mode=ro', uri=True) as database:
+        row = database.execute('SELECT id, name, latest_version FROM packages WHERE id = ? COLLATE NOCASE', (name_id,)).fetchone()
+    if not row:
+        raise Problem('This program is not in the list any more')
+    name_id, name, version = row
+    parts = [name_id[0].lower(), *name_id.split('.'), version, name_id]
+    base = f'{MANIFESTS}/{"/".join(urllib.parse.quote(part) for part in parts)}'
+    main = read_yaml(read(f'{base}.yaml'))
+    language = main.get('DefaultLocale') or main.get('PackageLocale') or 'en-US'
+    single = main.get('ManifestType') == 'singleton'
+    installer = main if single else read_yaml(read(f'{base}.installer.yaml'))
+    about = main if single else read_yaml(read(f'{base}.locale.{urllib.parse.quote(language)}.yaml'))
+    return name_id, about.get('PackageName') or name, version, about, installer
+
+
+def from_store(name_id):
+    try:
+        data = json.loads(read(f'{STORE}/{name_id}'))['Data']
+        newest = data['Versions'][0]
+    except (ValueError, KeyError, IndexError, TypeError) as error:
+        raise Problem('The Microsoft Store has no installer for this app') from error
+    about = newest.get('DefaultLocale') or {}
+    return name_id, about.get('PackageName') or name_id, str(newest.get('PackageVersion') or ''), about, newest
+
+
+def is_store(name_id):
+    return re.fullmatch(r'XP[A-Z0-9]{10,14}', name_id) is not None
+
+
+def choose(manifest):
+    """The installer that fits Wine best, or None: 64 bit first, in English, and one that can be quiet."""
+    found = []
+    for one in manifest.get('Installers') or []:
+        if not isinstance(one, dict):
+            continue
+        # What is not said for one installer is said for all of them.
+        kind = one.get('InstallerType') or manifest.get('InstallerType') or ''
+        inner = one.get('NestedInstallerType') or manifest.get('NestedInstallerType') or ''
+        switches = {**(manifest.get('InstallerSwitches') or {}), **(one.get('InstallerSwitches') or {})}
+        machine = str(one.get('Architecture') or '').lower()
+        real = str(inner if kind == 'zip' else kind).lower()
+        silent = str(switches.get('Silent') or switches.get('SilentWithProgress') or SILENT.get(real) or '')
+        if real not in SILENT and not (real == 'exe' and silent):
+            continue
+        if real in ('msi', 'wix'):
+            silent = SILENT[real]
+        files = one.get('NestedInstallerFiles') or manifest.get('NestedInstallerFiles') or []
+        inside = files[0].get('RelativeFilePath') if files and isinstance(files[0], dict) else None
+        address, checksum = str(one.get('InstallerUrl') or ''), str(one.get('InstallerSha256') or '').lower()
+        if machine not in ('x64', 'x86', 'neutral') or not re.fullmatch('[0-9a-f]{64}', checksum) or not is_public(address):
+            continue
+        if kind == 'zip' and not inside:
+            continue
+        language = str(one.get('InstallerLocale') or 'en').lower()
+        rank = (not language.startswith('en'), {'x64': 0, 'neutral': 1, 'x86': 2}[machine], str(one.get('Scope') or '') == 'user')
+        found.append((rank, len(found), {
+            'url': address,
+            'sha256': checksum,
+            'type': real,
+            'inside': inside if kind == 'zip' else None,
+            'args': f'{silent} {switches.get("Custom") or ""}'.strip() if real != 'portable' else '',
+        }))
+    return min(found)[2] if found else None
+
+
+def find(name_id):
+    store = is_store(name_id)
+    name_id, name, version, about, manifest = from_store(name_id) if store else from_winget(name_id)
+    return {
+        'id': name_id,
+        'name': name,
+        'version': version,
+        'maker': about.get('Publisher') or '',
+        'about': about.get('ShortDescription') or '',
+        'text': about.get('Description') or about.get('ShortDescription') or '',
+        'license': (about.get('License') or '').strip().split('\n')[0].strip()[:80],
+        'page': about.get('PackageUrl') or about.get('PublisherUrl') or '',
+        'installer': choose(manifest),
+    }
+
+
+def versions(ids):
+    with sqlite3.connect(f'file:{newest_list()}?mode=ro', uri=True) as database:
+        rows = (database.execute('SELECT id, latest_version FROM packages WHERE id = ?', (one,)).fetchone() for one in ids if not is_store(one))
+        found = dict(row for row in rows if row)
+    for one in filter(is_store, ids):
+        try:
+            found[one] = from_store(one)[2]
+        except Problem:
+            pass
+    return found
+
+
+def size_of(address):
+    try:
+        with ask(address, 8) as answer:
+            return int(answer.headers.get('Content-Length') or 0)
+    except (Problem, ValueError):
+        return 0
+
+
+# ---------- Loading ----------
+
+
+def tell(value):
+    print(json.dumps(value), flush=True)
+
+
+def file_name(address, answer, kind):
+    said = answer.headers.get_filename() or urllib.parse.unquote(urllib.parse.urlsplit(answer.geturl()).path.rsplit('/', 1)[-1])
+    name = re.sub(r'[^\w.()+ -]', '_', said, flags=re.ASCII).strip(' .-')[-80:] or 'setup'
+    end = '.msi' if kind in ('msi', 'wix') else '.exe'
+    return name if name.lower().endswith(end) else name.rsplit('.', 1)[0] + end
+
+
+def unpack(package, folder, inside):
+    """Takes everything out of a zip, and says where the program in it is."""
+    wanted = inside.replace('\\', '/').lstrip('/')
+    with zipfile.ZipFile(package) as all_files:
+        if sum(one.file_size for one in all_files.infolist()) > shutil.disk_usage(folder).free - SPACE:
+            raise Problem('There is not enough free space')
+        # extractall() leaves out every "..", so nothing lands outside of the folder.
+        all_files.extractall(folder)
+    same = {str(path.relative_to(folder)).replace(os.sep, '/').lower(): path for path in folder.rglob('*') if path.is_file() and not path.is_symlink()}
+    if wanted.lower() not in same:
+        raise Problem('The program is not in the file that was loaded')
+    return same[wanted.lower()]
+
+
+def get(name_id, folder):
+    folder = pathlib.Path(folder)
+    program = find(name_id)
+    installer = program['installer']
+    if not installer:
+        raise Problem('This program has no installer that works here without questions')
+    checksum = hashlib.sha256()
+    package = folder / 'package'
+    with ask(installer['url'], 60) as answer, open(package, 'wb') as file:
+        size = int(answer.headers.get('Content-Length') or 0)
+        if size * 2 + SPACE > shutil.disk_usage(folder).free:
+            raise Problem('There is not enough free space')
+        name = file_name(installer['url'], answer, installer['type'])
+        done, last = 0, -1
+        try:
+            while part := answer.read(1 << 18):
+                file.write(part)
+                checksum.update(part)
+                done += len(part)
+                percent = min(100, done * 100 // size) if size else 50
+                if percent != last:
+                    tell({'percent': percent})
+                    last = percent
+        except OSError as error:
+            raise Problem('The connection broke while it was loading') from error
+    if checksum.hexdigest() != installer['sha256']:
+        raise Problem('The file is not the one that its maker listed, so it was not opened')
+    if installer['inside']:
+        place = folder / 'files'
+        place.mkdir()
+        file = unpack(package, place, installer['inside'])
+        package.unlink()
+    else:
+        file = folder / name
+        package.rename(file)
+    tell({**{key: program[key] for key in ('id', 'name', 'version', 'maker')}, 'type': installer['type'], 'args': installer['args'], 'file': str(file), 'whole': bool(installer['inside'])})
+
+
+def main(args):
+    if len(args) == 2 and args[0] == 'search':
+        tell(search(args[1]))
+    elif len(args) == 2 and args[0] == 'show':
+        program = find(args[1])
+        if program['installer']:
+            program['installer']['size'] = size_of(program['installer']['url'])
+        tell(program)
+    elif len(args) >= 2 and args[0] == 'versions':
+        tell(versions(args[1:]))
+    elif len(args) == 3 and args[0] == 'get':
+        get(args[1], args[2])
+    else:
+        raise Problem('Use: windows-catalogue search <words> | show <id> | versions <id> … | get <id> <folder>')
+
+
+if __name__ == '__main__':
+    try:
+        main(sys.argv[1:])
+    except Problem as problem:
+        print(problem, file=sys.stderr)
+        sys.exit(1)

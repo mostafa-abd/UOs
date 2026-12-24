@@ -37,12 +37,14 @@ mod shortcut;
 #[allow(dead_code)]
 mod socket;
 mod sound;
+mod store;
 mod text;
 mod traces;
 mod wayland;
 mod web;
 mod web_apps;
 mod windows;
+mod windows_store;
 mod wine;
 
 use browser::Browser;
@@ -211,7 +213,14 @@ impl System {
             "apps.install" => apps::install(text(0), progress),
             "apps.weigh" => apps::weigh(text(0)),
             "apps.remove" => apps::remove(text(0), flag(1)),
-            "apps.update" => apps::update(progress),
+            "apps.update" => apps::update(text(0), progress),
+            "store.plan" => store::plan(text(0)),
+            "store.free" => store::free(),
+            "store.details" => store::details(args.first().unwrap_or(&Value::Null)),
+            "store.news" => store::news(),
+            "store.catalogue" => store::catalogue(flag(0)),
+            "store.bundle" => store::install_bundle(text(0), progress),
+            "store.bundles" => store::bundles(),
             "apps.automatic" => app_updates::set(flag(0)),
             "apps.updated" => Ok(app_updates::state()),
             "apps.end" => apps::end(text(0)),
@@ -227,6 +236,10 @@ impl System {
             "wine.look" => wine::look(text(0)),
             "wine.run" => wine::run_file(text(0), flag(1)),
             "wine.list" => wine::list(),
+            "wine.search" => windows_store::search(text(0)),
+            "wine.show" => windows_store::show(text(0)),
+            "wine.versions" => windows_store::versions(args.first().unwrap_or(&Value::Null)),
+            "wine.get" => windows_store::get(text(0), text(1), progress),
             "wine.launch" => wine::launch(text(0)),
             "wine.stop" => wine::stop(text(0)),
             "wine.weigh" => wine::weigh(text(0)),

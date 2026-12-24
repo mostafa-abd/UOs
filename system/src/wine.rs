@@ -586,6 +586,20 @@ pub fn list() -> Answer<Value> {
     Ok(all.into())
 }
 
+/// Size, version and place in the catalogue for the first program of each space. The others in it
+/// share all of that.
+pub fn details() -> Value {
+    let mut all = serde_json::Map::new();
+    for space in used_spaces() {
+        let from: Value = serde_json::from_slice(&fs::read(space.folder().join("from.json")).unwrap_or_default()).unwrap_or_default();
+        let size = traces::size(&space.folder());
+        for program in read_programs(&space) {
+            all.insert(program.id, json!({ "size": size, "version": from["version"], "from": from["id"] }));
+        }
+    }
+    all.into()
+}
+
 /* ---------- Starting ---------- */
 
 /// Looks for a program that ends at once. Everything else is left alone.
@@ -913,7 +927,7 @@ pub fn run_file(path: &str, whole: bool) -> Answer<Value> {
         return Err("There is not enough free space. Every Windows program needs about 400 MB for its own space".into());
     }
     let space = Space::free(&name);
-    let done = install(&space, &full, &name, more.is_some());
+    let done = install(&space, &full, &name, more.is_some(), None);
     if done.is_err() {
         let _ = space.delete();
         tell(json!({ "changed": true }));
@@ -921,11 +935,69 @@ pub fn run_file(path: &str, whole: bool) -> Answer<Value> {
     done
 }
 
-fn install(space: &Space, full: &Path, name: &str, whole: bool) -> Answer<Value> {
+/// A program from a catalogue, already loaded and checked, that installs without questions.
+pub struct Loaded {
+    pub file: PathBuf,
+    pub name: String,
+    /// Such as "/S", as its maker says it.
+    pub args: String,
+    /// The file is the program itself.
+    pub is_portable: bool,
+    /// It needs the other files in its folder.
+    pub whole: bool,
+    /// Its id and version in the catalogue, to find newer ones later.
+    pub from: Value,
+}
+
+/// How long an installer may take that asks nothing. One that shows a question anyway hangs.
+const QUIET: Duration = Duration::from_secs(20 * 60);
+
+/// Installs a program without questions, in a new space or over the older one in the space of `id`.
+pub fn install_loaded(program: &Loaded, id: &str) -> Answer<Value> {
+    if !is_installed() {
+        return Err("Windows support is not installed yet".into());
+    }
+    let _one = Work::begin("wine-run").map_err(|_| "Another Windows program is being installed. Finish that one first")?;
+    forget_unfinished();
+    let is_new = id.is_empty();
+    let space = if is_new { Space::free(&format!("{}.exe", program.name)) } else { Space::of(id)? };
+    let _space = Work::begin(&format!("win-{}", space.name))?;
+    if !is_new && !space.wait_until_quiet(3) {
+        return Err("This program is open. Quit it first".into());
+    }
+    let name = program.file.file_name().and_then(|name| name.to_str()).unwrap_or("setup.exe");
+    let done = install(&space, &program.file, name, program.whole, Some(program));
+    if done.is_err() && is_new {
+        let _ = space.delete();
+        tell(json!({ "changed": true }));
+    }
+    if done.is_ok() {
+        let _ = traces::replace(&space.folder().join("from.json"), &program.from.to_string());
+    }
+    done
+}
+
+/// Waits for an installer, but not for ever.
+fn wait_quietly(space: &Space, child: &mut Child) -> Answer<()> {
+    let end = Instant::now() + QUIET;
+    while matches!(child.try_wait(), Ok(None)) {
+        if Instant::now() > end {
+            space.stop();
+            let _ = child.wait();
+            return Err("Its installer did not come to an end. Wine cannot run every Windows program".into());
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    Ok(())
+}
+
+fn install(space: &Space, full: &Path, name: &str, whole: bool, quiet: Option<&Loaded>) -> Answer<Value> {
     // With the id, the page can stop what goes on in this space.
     let step = |step: &str| tell(json!({ "step": step, "id": format!("win-{}", space.name) }));
-    step("prepare");
-    space.prepare()?;
+    if !space.wine().join("drive_c/windows").is_dir() {
+        step("prepare");
+        space.prepare()?;
+    }
     let own = Path::new(APP).join(plain_name(name));
     let folder = space.wine().join("drive_c").join(APP);
     let copy = space.wine().join("drive_c").join(&own);
@@ -935,14 +1007,17 @@ fn install(space: &Space, full: &Path, name: &str, whole: bool) -> Answer<Value>
         .map_err(|error| error.to_string())?;
     let drive = space.drive().ok_or("Wine could not make a space for this program")?;
     let open = || File::open(&copy).map_err(|error| error.to_string());
-    let installer = is_installer(name, open()?);
+    let installer = quiet.map_or(is_installer(name, open()?), |program| !program.is_portable);
     let file = windows_path(&own);
 
     if !installer {
-        let title = Exe::new(open()?).name();
+        let title = quiet.map(|program| program.name.clone()).or(Exe::new(open()?).name());
         let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
         let programs = save(space, vec![Program::new(title.as_deref().unwrap_or(stem), &own)])?;
         tell(json!({ "changed": true }));
+        if quiet.is_some() {
+            return Ok(json!({ "installer": false, "programs": describe(space, &programs) }));
+        }
         step("open");
         let mut child = space.start(Some(Path::new(APP)), &[file])?;
         if failed_at_once(&mut child) {
@@ -953,15 +1028,24 @@ fn install(space: &Space, full: &Path, name: &str, whole: bool) -> Answer<Value>
     }
 
     let before = drive.installed();
-    let command = if own.extension().is_some_and(|end| end == "msi") {
+    let mut command = if own.extension().is_some_and(|end| end == "msi") {
         vec!["msiexec".into(), "/i".into(), file]
     } else {
         vec![file]
     };
+    command.extend(quiet.map(|program| split_arguments(&program.args)).unwrap_or_default());
     step("install");
     let mut child = space.start(Some(Path::new(APP)), &command)?;
-    let _ = child.wait();
-    let found = wait_for_programs(space, &drive, &before);
+    if quiet.is_some() {
+        wait_quietly(space, &mut child)?;
+    } else {
+        let _ = child.wait();
+    }
+    let mut found = wait_for_programs(space, &drive, &before);
+    if found.is_empty() {
+        // A newer version often leaves the places of its programs as they are.
+        found = read_programs(space).into_iter().filter(|program| drive.find(&program.exe).is_some()).collect();
+    }
     if found.is_empty() {
         return Err("Nothing was installed. The installer was closed, or Wine cannot run it".into());
     }

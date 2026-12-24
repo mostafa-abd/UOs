@@ -18,10 +18,10 @@ const BROWSER: &str = "/usr/bin/chromium";
 static BUSY: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 /// An install first brings the parts that its app needs. Until the app itself is there, they look
 /// like parts that nobody needs, so nobody may remove such parts meanwhile.
-static PARTS: RwLock<()> = RwLock::new(());
+pub static PARTS: RwLock<()> = RwLock::new(());
 
 /// "org.videolan.VLC". It can never look like an option.
-fn good_id(id: &str) -> Answer<&str> {
+pub fn good_id(id: &str) -> Answer<&str> {
     let parts: Vec<&str> = id.split('.').collect();
     let good = |part: &&str| {
         !part.is_empty()
@@ -72,25 +72,57 @@ pub fn list() -> Answer<Value> {
     Ok(apps.into())
 }
 
-fn flatpak(args: &[&str], seconds: u64) -> Answer<String> {
+pub fn flatpak(args: &[&str], seconds: u64) -> Answer<String> {
     run("flatpak", args, seconds).map_err(|reason| plain_reason(&reason))
 }
 
-/// Flatpak explains a missing network in many words, and people only need these.
+/// What Flatpak says is for people who know it. This finds the words that everybody understands.
+/// The page shows the first line, and the second one, with what Flatpak said, only when asked.
 pub fn plain_reason(reason: &str) -> String {
-    let small = reason.to_lowercase();
-    let signs = ["resolve host", "network is unreachable", "couldn't connect", "failed to connect"];
-    if signs.iter().any(|sign| small.contains(sign)) {
-        return "There is no internet connection".into();
-    }
-    if small.contains("no space left") || small.contains("not enough disk space") {
-        return "There is not enough free space".into();
-    }
-    reason.trim().trim_start_matches("error: ").trim_start_matches("Error: ").to_owned()
+    let raw = reason.trim().trim_start_matches("error: ").trim_start_matches("Error: ").replace('\n', " ");
+    let small = raw.to_lowercase();
+    let has = |signs: &[&str]| signs.iter().any(|sign| small.contains(sign));
+    let plain = if has(&["resolve host", "network is unreachable", "couldn't connect", "failed to connect", "could not connect to server"]) {
+        "There is no internet connection".into()
+    } else if let Some((needs, has)) = space_in(&raw) {
+        format!("There is not enough free space: a part of it needs {needs}, and {has} are left")
+    } else if has(&["no space left", "not enough disk space", "min-free-space"]) {
+        "There is not enough free space".into()
+    } else if has(&["can't find ref", "nothing matches", "no remote refs found", "not found in remote", "no such ref"]) {
+        "Flathub does not have this app any more".into()
+    } else if has(&["is already installed"]) {
+        "This app is already installed".into()
+    } else if has(&["no installed refs", "is not installed", "not installed"]) && !small.contains("runtime") {
+        "This app is not installed any more".into()
+    } else if has(&["requires the runtime"]) {
+        "A part that this app needs is missing at Flathub".into()
+    } else if has(&["later flatpak version", "needs a later"]) {
+        "This app needs a newer version of Universal OS".into()
+    } else if has(&["gpg", "signature"]) {
+        "What arrived is not signed by Flathub, so it was not installed".into()
+    } else if has(&["extra data"]) {
+        "The server of its maker did not deliver a part of this app. Try again later".into()
+    } else if has(&["timeout", "timed out", "took too long", "http2", "connection reset", "server returned", "ssl", "stream error"]) {
+        "The connection broke. Try again".into()
+    } else if has(&["corrupt", "checksum", "wrong size"]) {
+        "The download arrived damaged. Try again".into()
+    } else if has(&["read-only file system", "input/output error"]) {
+        "The disk does not accept changes any more".into()
+    } else {
+        return raw;
+    };
+    format!("{plain}\n{raw}")
+}
+
+/// "Delta requires 904.7 MB free space, but only 773.7 MB available".
+fn space_in(reason: &str) -> Option<(&str, &str)> {
+    let (_, rest) = reason.split_once("requires ")?;
+    let (needs, rest) = rest.split_once(" free space, but only ")?;
+    Some((needs, rest.split_once(" available")?.0))
 }
 
 /// Runs flatpak with a terminal of its own, because only then it tells how far it is.
-fn follow(args: &[&str], mut on_progress: impl FnMut(u32, u32, u32)) -> Answer<()> {
+pub fn follow(args: &[&str], mut on_progress: impl FnMut(u32, u32, u32)) -> Answer<()> {
     // Every argument was checked before and holds no characters that a shell would notice.
     let line = format!("flatpak {}", args.join(" "));
     let mut child = Command::new("script")
@@ -201,14 +233,21 @@ pub fn install(id: &str, tell: impl FnMut(Value)) -> Answer<Value> {
     add(id, id, tell)
 }
 
+/// Flathub, as this system knows it from the start.
+pub fn add_flathub() -> Answer<()> {
+    if room() < 100_000_000 {
+        return Err("There is not enough free space".into());
+    }
+    flatpak(&["remote-add", "--user", "--if-not-exists", "flathub", FLATHUB], 60)?;
+    crate::store::prepare();
+    Ok(())
+}
+
 /// Installs an app. The reference names its branch too, for an app that has more than one.
 pub fn add(id: &str, reference: &str, mut tell: impl FnMut(Value)) -> Answer<Value> {
     let _work = Work::begin(id)?;
-    if room() < 400_000_000 {
-        return Err("There is not enough free space".into());
-    }
     let _parts = PARTS.read();
-    flatpak(&["remote-add", "--user", "--if-not-exists", "flathub", FLATHUB], 60)?;
+    add_flathub()?;
     follow(&["install", "--user", "--assumeyes", "flathub", reference], |step, all, percent| {
         tell(json!({ "id": id, "percent": ((step - 1) * 100 + percent) / all.max(1), "step": step, "steps": all }));
     })?;
@@ -274,14 +313,20 @@ pub fn open_now() -> HashSet<String> {
     list.lines().map(|line| line.trim().to_owned()).filter(|id| good_id(id).is_ok()).collect()
 }
 
-pub fn update(tell: impl FnMut(Value)) -> Answer<Value> {
+/// Brings the newest version of all apps, or of one.
+pub fn update(id: &str, mut tell: impl FnMut(Value)) -> Answer<Value> {
     let _work = Work::begin("update").map_err(|_| "Your apps are already being updated")?;
     let _parts = PARTS.read();
-    let mut tell = tell;
-    follow(&["update", "--user", "--assumeyes"], |step, all, percent| {
+    let mut args = vec!["update", "--user", "--assumeyes"];
+    if !id.is_empty() {
+        args.push(good_id(id)?);
+    }
+    follow(&args, |step, all, percent| {
         tell(json!({ "id": "update", "percent": ((step - 1) * 100 + percent) / all.max(1) }));
     })?;
-    crate::app_updates::remember();
+    if id.is_empty() {
+        crate::app_updates::remember();
+    }
     Ok(Value::Null)
 }
 
@@ -396,7 +441,8 @@ mod tests {
     fn the_reason_stands_right_behind_the_progress() {
         let text = "\rInstalling… ████ 100%\u{1b}[6n\u{1b}[?25h\u{1b}[31m\u{1b}[1merror: \u{1b}[22m\u{1b}[0mFailed to install \u{1b}[1morg.a.B\u{1b}[22m: No such file\r\n";
         assert_eq!(reason_in(text).unwrap(), "Failed to install org.a.B: No such file");
-        assert_eq!(reason_in("Looking for matches…\r\nerror: Could not resolve hostname\r\n").unwrap(), "There is no internet connection");
+        let offline = reason_in("Looking for matches…\r\nerror: Could not resolve hostname\r\n").unwrap();
+        assert_eq!(offline, "There is no internet connection\nCould not resolve hostname");
         assert_eq!(reason_in("Installing… 7%"), None);
     }
 
@@ -410,9 +456,20 @@ mod tests {
 
     #[test]
     fn reasons_are_short_and_plain() {
+        let first = |reason: &str| plain_reason(reason).lines().next().unwrap().to_owned();
         let offline = "error: Unable to load summary from remote flathub: [6] Could not resolve hostname";
-        assert_eq!(plain_reason(offline), "There is no internet connection");
-        assert_eq!(plain_reason("error: org.a.B/x86_64/stable is already installed"), "org.a.B/x86_64/stable is already installed");
+        assert_eq!(first(offline), "There is no internet connection");
+        assert_eq!(plain_reason(offline).lines().nth(1), Some(&offline[7..]));
+        let full = "Failed to install org.kde.Platform: While pulling runtime/org.kde.Platform/x86_64/5.15-25.08 from remote flathub: \
+            Delta requires 904.7\u{a0}MB free space, but only 546.0\u{a0}MB available";
+        assert_eq!(first(full), "There is not enough free space: a part of it needs 904.7\u{a0}MB, and 546.0\u{a0}MB are left");
+        assert_eq!(first("error: Error searching remote flathub: Can't find ref org.x.NotThere"), "Flathub does not have this app any more");
+        assert_eq!(first("error: org.a.B/x86_64/stable is already installed"), "This app is already installed");
+        let runtime = "The application org.a.B/x86_64/stable requires the runtime org.c.D/x86_64/1 which is not installed";
+        assert_eq!(first(runtime), "A part that this app needs is missing at Flathub");
+        assert_eq!(first("No installed refs found for ‘org.gnome.Mines’"), "This app is not installed any more");
+        // What nobody thought of is still better than nothing.
+        assert_eq!(plain_reason("error: Something odd"), "Something odd");
     }
 
     #[test]

@@ -6,11 +6,14 @@ import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../shell', import.meta.url));
+/** The lists of the Store are next to the shell, because other programs read them too. */
+const stores = fileURLToPath(new URL('../stores', import.meta.url));
 const port = Number(process.env.PORT ?? 8765);
 const types = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json',
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
 };
@@ -18,10 +21,10 @@ const types = {
 createServer(async (request, response) => {
   try {
     const { pathname } = new URL(request.url, 'http://localhost');
-    const file = normalize(
-      join(root, decodeURIComponent(pathname === '/' ? '/index.html' : pathname)),
-    );
-    if (!file.startsWith(root + sep) || !(await stat(file)).isFile()) throw new Error('Not found');
+    const path = decodeURIComponent(pathname === '/' ? '/index.html' : pathname);
+    const [base, rest] = path.startsWith('/stores/') ? [stores, path.slice(7)] : [root, path];
+    const file = normalize(join(base, rest));
+    if (!file.startsWith(base + sep) || !(await stat(file)).isFile()) throw new Error('Not found');
     response.writeHead(200, {
       'Content-Type': types[extname(file)] ?? 'application/octet-stream',
       'Cache-Control': 'no-store',

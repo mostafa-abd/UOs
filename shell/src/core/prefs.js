@@ -117,6 +117,10 @@ export const defaults = {
   installed: [],
   /** Installed apps that came from a search in a real store. */
   liveApps: {},
+  /** Apps with a heart in the Store, by their id. */
+  favourites: {},
+  /** Whether the user said that this Android is registered with Google. */
+  playRegistered: false,
   /** Devices and spaces that are set up, by the names in `ways`. */
   connected: [],
   filesView: 'icons',
@@ -174,7 +178,16 @@ export function setPref(key, value) {
 export const onPrefChange = (listener) => listeners.push(listener);
 
 /** What the user made or installed. It is saved with the settings, but it is none. */
-const CONTENT = ['notes', 'reminders', 'events', 'installed', 'liveApps', 'connected'];
+const CONTENT = [
+  'notes',
+  'reminders',
+  'events',
+  'installed',
+  'liveApps',
+  'connected',
+  'favourites',
+  'playRegistered',
+];
 
 /** Puts back the settings and nothing else. */
 export function resetPrefs() {

@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "scratch",
+  "name": "Scratch",
+  "summary": "Learn to program with blocks",
+  "description": ["Children build games and stories out of blocks that fit together."],
+  "developer": "Lifelong Kindergarten Group at the MIT Media Lab",
+  "license": "AGPL-3.0-only",
+  "website": "https://scratch.mit.edu",
+  "category": "education",
+  "from": {
+    "type": "flathub",
+    "app": "edu.mit.Scratch"
+  },
+  "memory": 2,
+  "words": ["kids", "coding"]
+}

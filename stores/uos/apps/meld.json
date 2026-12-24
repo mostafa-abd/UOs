@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "meld",
+  "name": "Meld",
+  "summary": "Shows what differs between files and folders",
+  "description": ["Two or three side by side. Take over changes with one click."],
+  "developer": "Kai Willadsen",
+  "license": "GPL-2.0-or-later",
+  "website": "https://meld.app/",
+  "category": "development",
+  "from": {
+    "type": "flathub",
+    "app": "org.gnome.meld"
+  },
+  "memory": 1,
+  "words": ["diff", "merge"]
+}

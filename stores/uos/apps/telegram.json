@@ -1,0 +1,18 @@
+{
+  "$schema": "../schema.json",
+  "id": "telegram",
+  "name": "Telegram",
+  "summary": "Telegram on the desktop",
+  "description": ["Chats, groups, channels, calls and files up to 2 GB, in step with your phone."],
+  "developer": "Telegram FZ-LLC",
+  "license": "GPL-3.0",
+  "website": "https://desktop.telegram.org/",
+  "category": "social",
+  "from": {
+    "type": "flathub",
+    "app": "org.telegram.desktop"
+  },
+  "memory": 2,
+  "words": ["chat", "messenger"],
+  "featured": true
+}

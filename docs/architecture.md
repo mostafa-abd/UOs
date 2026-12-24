@@ -233,6 +233,14 @@ The kernel of Debian holds almost all drivers. What is missing in practice is fi
 
 `image/test-drivers.sh` installs all of this into a small Debian system with written-down computers. It needs root, btrfs and about 10 GB, and downloads about 1.5 GB.
 
+### The Store
+
+The page of the Store has no network. Lists and pages come through `web.fetch` and are read by `stores/`, and everything about this computer comes from the bridge:
+
+- `store.rs` asks Flatpak what an app and its missing parts need, how much room there is, what each app takes and which have a new version. It also keeps the newest [catalogue of the uos Store](uos-store.md) and the [results of the tests](app-tests.md), and installs files of releases.
+- `windows_store.rs` runs a small Python program (`windows-catalogue`), which reads the lists of winget and of the Microsoft Store and loads an installer. It is run only with the checksum of the list.
+- Flatpak keeps 500 MB of a disk free, and 200 MB when the system runs from memory. Translations come only for the languages of the user.
+
 ### Windows of real apps
 
 Real apps have their own windows, which labwc draws above the page. `shell/real-windows.js` puts them into the dock, the app switcher and the menu bar. The page cannot draw over them, so it comes to the front when a menu, a search or Control Center opens, and shows a picture of the screen behind it. When the menu closes, the apps come back in the same order.

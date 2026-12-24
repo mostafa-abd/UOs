@@ -1,0 +1,23 @@
+{
+  "$schema": "../schema.json",
+  "id": "inkscape",
+  "name": "Inkscape",
+  "summary": "Draws logos and signs that stay sharp at every size",
+  "description": [
+    "Vector drawing with paths, text and gradients. It works with SVG and PDF, and opens many files of Illustrator."
+  ],
+  "developer": "The Inkscape Community",
+  "license": "GPL-2.0-or-later",
+  "website": "https://inkscape.org",
+  "category": "graphics",
+  "from": {
+    "type": "flathub",
+    "app": "org.inkscape.Inkscape"
+  },
+  "memory": 2,
+  "words": ["vector", "svg", "logo"],
+  "insteadOf": {
+    "apps": ["Illustrator"],
+    "why": "Free, for vector drawing"
+  }
+}

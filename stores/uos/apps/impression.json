@@ -1,0 +1,21 @@
+{
+  "$schema": "../schema.json",
+  "id": "impression",
+  "name": "Impression",
+  "summary": "Writes a system image to a USB stick",
+  "description": ["Choose the image, choose the stick, and write."],
+  "developer": "Khaleel Al-Adhami",
+  "license": "GPL-3.0",
+  "website": "https://apps.gnome.org/Impression/",
+  "category": "utilities",
+  "from": {
+    "type": "flathub",
+    "app": "io.gitlab.adhami3310.Impression"
+  },
+  "memory": 1,
+  "words": ["usb", "iso", "etcher"],
+  "insteadOf": {
+    "apps": ["Rufus", "balenaEtcher"],
+    "why": "Does the same with fewer steps"
+  }
+}

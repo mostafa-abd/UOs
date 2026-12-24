@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "chess",
+  "name": "Chess",
+  "summary": "Chess against the computer or a friend",
+  "description": ["Several levels, and games that you can save and look at again."],
+  "developer": "The GNOME Project",
+  "license": "GPL-3.0-or-later",
+  "website": "https://gitlab.gnome.org/GNOME/gnome-chess/",
+  "category": "games",
+  "from": {
+    "type": "flathub",
+    "app": "org.gnome.Chess"
+  },
+  "memory": 1,
+  "words": ["board", "game"]
+}

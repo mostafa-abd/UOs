@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "zeroad",
+  "name": "0 A.D.",
+  "summary": "Builds and defends an ancient city",
+  "description": ["A large strategy game with old peoples, alone or over the network."],
+  "developer": "Wildfire Games",
+  "license": "GPL-2.0-or-later AND CC-BY-SA",
+  "website": "https://play0ad.com/",
+  "category": "games",
+  "from": {
+    "type": "flathub",
+    "app": "com.play0ad.zeroad"
+  },
+  "memory": 4,
+  "words": ["strategy", "age", "of", "empires"]
+}

@@ -1,0 +1,59 @@
+{
+  "linux-com.mattjakeman.ExtensionManager": {
+    "result": "fails",
+    "problem": "It is only for the GNOME desktop."
+  },
+  "linux-com.microsoft.Edge": {
+    "result": "unsure"
+  },
+  "linux-com.protonvpn.www": {
+    "result": "unsure"
+  },
+  "linux-com.github.Matoking.protontricks": {
+    "result": "fails",
+    "problem": "It needs Steam first."
+  },
+  "linux-edu.mit.Scratch": {
+    "version": "3.32.0",
+    "result": "fails",
+    "problem": "It did not start without a graphics card."
+  },
+  "linux-im.riot.Riot": {
+    "problem": "It asks at the start whether it may use weaker encryption, because there is no keyring here."
+  },
+  "linux-io.github.shiftey.Desktop": {
+    "result": "fails",
+    "problem": "It did not start without a graphics card."
+  },
+  "linux-org.fcitx.Fcitx5": {
+    "result": "unsure"
+  },
+  "linux-com.valvesoftware.Steam": {
+    "result": "unsure"
+  },
+  "linux-org.signal.Signal": {
+    "problem": "It asks at the start whether it may keep its key without a password."
+  },
+  "web-anghami": {
+    "result": "unsure"
+  },
+  "web-noon-shopping-food-grocery": {
+    "result": "unsure"
+  },
+  "web-reddit": {
+    "result": "unsure"
+  },
+  "web-temu": {
+    "result": "unsure"
+  },
+  "winget-TeXstudio.TeXstudio": {
+    "result": "fails",
+    "problem": "It stops with an error of its own in Wine."
+  },
+  "winget-PuTTY.PuTTY": {
+    "result": "unsure"
+  },
+  "winget-TrackerSoftware.PDF-XChangeEditor": {
+    "result": "unsure"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "$schema": "../schema.json",
+  "id": "libreoffice",
+  "name": "LibreOffice",
+  "summary": "Texts, tables and slides, complete and free",
+  "description": [
+    "Writer, Calc, Impress, Draw and Base: a whole office that works without the internet and without an account.",
+    "It opens and saves files of Microsoft Office. Very complex layouts can look a little different."
+  ],
+  "developer": "The Document Foundation",
+  "license": "MPL-2.0",
+  "website": "https://www.libreoffice.org/discover/libreoffice/",
+  "category": "office",
+  "from": {
+    "type": "flathub",
+    "app": "org.libreoffice.LibreOffice"
+  },
+  "memory": 2,
+  "words": ["word", "excel", "powerpoint", "office"],
+  "insteadOf": {
+    "apps": ["Microsoft Office", "Microsoft 365"],
+    "why": "Free, and works without an account"
+  },
+  "featured": true
+}

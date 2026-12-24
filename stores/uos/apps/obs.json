@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "obs",
+  "name": "OBS Studio",
+  "summary": "Records the screen and streams live",
+  "description": ["Scenes from the screen, windows, cameras and pictures, recorded or sent live."],
+  "developer": "OBS Project",
+  "license": "GPL-2.0-or-later",
+  "website": "https://obsproject.com",
+  "category": "media",
+  "from": {
+    "type": "flathub",
+    "app": "com.obsproject.Studio"
+  },
+  "memory": 4,
+  "words": ["stream", "record", "twitch"]
+}

@@ -1,0 +1,24 @@
+{
+  "$schema": "../schema.json",
+  "id": "gimp",
+  "name": "GIMP",
+  "summary": "Edits photos and pictures, with layers",
+  "description": [
+    "Retouch, cut out, correct colors, and draw with layers and masks. It opens most files of Photoshop."
+  ],
+  "developer": "The GIMP team",
+  "license": "GPL-3.0-or-later AND LGPL-3.0-or-later",
+  "website": "https://www.gimp.org/",
+  "category": "graphics",
+  "from": {
+    "type": "flathub",
+    "app": "org.gimp.GIMP"
+  },
+  "memory": 2,
+  "words": ["photo", "editor", "image"],
+  "insteadOf": {
+    "apps": ["Photoshop"],
+    "why": "Free, and opens most of its files"
+  },
+  "featured": true
+}

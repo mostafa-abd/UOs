@@ -1,0 +1,19 @@
+{
+  "$schema": "../schema.json",
+  "id": "anki",
+  "name": "Anki",
+  "summary": "Cards that make you remember",
+  "description": [
+    "Shows each card just before you forget it. Good for languages, medicine and everything with many facts."
+  ],
+  "developer": "Damien Elmes",
+  "license": "AGPL-3.0-or-later",
+  "website": "https://apps.ankiweb.net/",
+  "category": "education",
+  "from": {
+    "type": "flathub",
+    "app": "net.ankiweb.Anki"
+  },
+  "memory": 2,
+  "words": ["flashcards", "languages"]
+}

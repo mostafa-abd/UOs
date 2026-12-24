@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "zoom",
+  "name": "Zoom",
+  "summary": "Video meetings with Zoom",
+  "description": ["Join and hold meetings with camera, sound and a shared screen."],
+  "developer": "zoom.us",
+  "license": "Proprietary",
+  "website": "https://zoom.us",
+  "category": "social",
+  "from": {
+    "type": "flathub",
+    "app": "us.zoom.Zoom"
+  },
+  "memory": 4,
+  "words": ["meeting", "video", "call"]
+}

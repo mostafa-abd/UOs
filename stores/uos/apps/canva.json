@@ -1,0 +1,18 @@
+{
+  "$schema": "../schema.json",
+  "id": "canva",
+  "name": "Canva",
+  "summary": "Posters, posts and slides from templates",
+  "description": [
+    "Choose a template, change text and pictures, and save. Much is free, some costs money."
+  ],
+  "developer": "Canva",
+  "license": "Proprietary",
+  "website": "https://www.canva.com/",
+  "category": "graphics",
+  "from": {
+    "type": "web",
+    "url": "https://www.canva.com/"
+  },
+  "words": ["design", "poster"]
+}

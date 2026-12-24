@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "remmina",
+  "name": "Remmina",
+  "summary": "Uses another computer from here",
+  "description": ["Connects to computers with Windows (RDP), VNC and SSH."],
+  "developer": "Hiroyuki_Tanaka",
+  "license": "GPL-2.0-or-later",
+  "website": "https://www.remmina.org/",
+  "category": "internet",
+  "from": {
+    "type": "flathub",
+    "app": "org.remmina.Remmina"
+  },
+  "memory": 2,
+  "words": ["remote", "desktop", "rdp", "vnc"]
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "../schema.json",
+  "id": "google-docs",
+  "name": "Google Docs",
+  "summary": "Texts, tables and slides together with others",
+  "description": [
+    "Several people write in the same document at the same time. You need a Google account and the internet."
+  ],
+  "developer": "Google",
+  "license": "Proprietary",
+  "website": "https://docs.google.com/",
+  "category": "office",
+  "from": {
+    "type": "web",
+    "url": "https://docs.google.com/"
+  },
+  "words": ["documents", "sheets"]
+}

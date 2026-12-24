@@ -3,9 +3,18 @@
  * the program next to the browser asks the stores. Only loaded there, see live-apps.js.
  */
 import { call } from '../core/system.js';
-import { findSeen, makerSite, otherVersions, search, setFetch } from '../../../stores/index.js';
+import {
+  findSeen,
+  otherVersions,
+  search,
+  setFetch,
+  shortName,
+  webVersion,
+} from '../../../stores/index.js';
+import { details, shelf, shelves } from '../../../stores/shelves.js';
 import { webApps, webId } from '../../../stores/web-apps.js';
 import { storeId } from './store-ids.js';
+import { uosPage } from './uos-store.js';
 
 const OFFLINE = 'There is no internet connection';
 let offline = false;
@@ -33,33 +42,74 @@ const country = () => {
   }
 };
 
-export const searchStore = (store, words) => search(store, words, { country: country() });
+const wingetApp = ({ id, name }) => {
+  const [maker] = id.split('.');
+  const about = `By ${maker}`;
+  return { id: `winget-${id}`, store: 'winget', way: 'wine', name, maker, about };
+};
+
+/** The Microsoft Store has only a part of all programs, so the list of winget is asked too. */
+async function searchWindows(words) {
+  const [store, winget] = await Promise.allSettled([
+    search('microsoft', words, { country: country() }),
+    call('wine.search', words),
+  ]);
+  if (store.status === 'rejected' && winget.status === 'rejected') throw store.reason;
+  const known = store.value ?? [];
+  const names = new Set(known.filter(({ way }) => way === 'wine').map(({ name }) => name));
+  const more = (winget.value ?? []).filter(({ name }) => !names.has(name)).map(wingetApp);
+  // What can run here comes before the packages that need Windows itself.
+  return [
+    ...known.filter(({ way }) => way === 'wine'),
+    ...more,
+    ...known.filter(({ way }) => way !== 'wine'),
+  ];
+}
+
+export const searchStore = (store, words) =>
+  store === 'microsoft' ? searchWindows(words) : search(store, words, { country: country() });
+
+export { shelves };
+export const storeShelf = (store, name, part) => shelf(store, name, { part, country: country() });
+export const storeDetails = (id) => details(storeId(id), { country: country() });
 
 /** Samples of the catalog that Flathub has under the same name, but for another system here. */
 const linuxVersions = { tg: ['Telegram', 'linux-org.telegram.desktop'] };
 
-export async function versionsOf(id) {
+/** The ordinary installer of a program, whose page in a store has only a package for Windows. */
+async function wingetVersion({ name, maker }) {
+  const found = await call('wine.search', shortName(name)).catch(() => null);
+  const word = String(maker)
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)[0];
+  const same = (found ?? []).filter(
+    (other) =>
+      shortName(other.name) === shortName(name) &&
+      word.length > 2 &&
+      other.id.toLowerCase().startsWith(word),
+  );
+  return same.slice(0, 1).map(wingetApp);
+}
+
+/** `known` is what the shell has kept of an app that no list has shown since the start. */
+export async function versionsOf(id, known) {
   offline = false;
-  const seen = findSeen(storeId(id));
+  const seen = findSeen(storeId(id)) ?? (known?.store ? { ...known, id: storeId(id) } : null);
   const [name, linux] = linuxVersions[id] ?? [];
   const found = seen
     ? await otherVersions(seen)
     : name
       ? (await search('linux', name)).filter((app) => app.id === linux)
       : [];
+  if (['windowsSpace', 'mac'].includes(seen?.way) && !found.some(({ way }) => way === 'wine'))
+    found.push(...(await wingetVersion(seen)));
   // Stores that do not answer are left out, but without a network "none" would be wrong.
   if (!found.length && offline) throw new Error(OFFLINE);
   return found;
 }
 
-/** Where the makers of the samples offer their installers. */
-const makers = {
-  npp: 'https://notepad-plus-plus.org/downloads/',
-  '7z': 'https://www.7-zip.org/download.html',
-};
-
-/** The website of a maker, or null when the store does not know it. */
-export const makerPage = async (id) => makers[id] ?? makerSite(id);
+/** A version that needs hardly any room on the disk: the official website. */
+export const smallVersionOf = (app) => webVersion(app)[0] ?? null;
 
 /** Every official web app. When two names lead to the same site, the first one is enough. */
 export const webCatalog = webApps
@@ -76,4 +126,4 @@ export const webCatalog = webApps
 const pages = new Map(webApps.map(([name, , page]) => [webId(name), page]));
 
 /** The address of a web app. Only addresses from our own list are ever opened. */
-export const webPage = (id) => pages.get(storeId(id)) ?? null;
+export const webPage = (id) => pages.get(storeId(id)) ?? uosPage(id);

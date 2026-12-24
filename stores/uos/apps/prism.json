@@ -1,0 +1,19 @@
+{
+  "$schema": "../schema.json",
+  "id": "prism",
+  "name": "Prism Launcher",
+  "summary": "Minecraft with mods, well sorted",
+  "description": [
+    "Several installations side by side, each with its own version and mods. You need an account with Minecraft."
+  ],
+  "developer": "Prism Launcher Contributors",
+  "license": "GPL-3.0-only",
+  "website": "https://prismlauncher.org/",
+  "category": "games",
+  "from": {
+    "type": "flathub",
+    "app": "org.prismlauncher.PrismLauncher"
+  },
+  "memory": 4,
+  "words": ["minecraft"]
+}

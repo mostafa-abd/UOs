@@ -1,0 +1,23 @@
+{
+  "$schema": "../schema.json",
+  "id": "rustdesk",
+  "name": "RustDesk",
+  "summary": "Helps on another computer over the internet",
+  "description": [
+    "See and use the screen of another computer with a number and a password, without opening the router."
+  ],
+  "developer": "RustDesk",
+  "license": "AGPL-3.0-only",
+  "website": "https://rustdesk.com",
+  "category": "internet",
+  "from": {
+    "type": "flathub",
+    "app": "com.rustdesk.RustDesk"
+  },
+  "memory": 2,
+  "words": ["remote", "teamviewer"],
+  "insteadOf": {
+    "apps": ["TeamViewer"],
+    "why": "Open source, with your own server if you want"
+  }
+}

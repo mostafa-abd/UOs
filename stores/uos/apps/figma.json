@@ -1,0 +1,18 @@
+{
+  "$schema": "../schema.json",
+  "id": "figma",
+  "name": "Figma",
+  "summary": "Designs apps and websites together",
+  "description": [
+    "The well-known design tool, which works in the browser anyway. The free plan is enough to begin."
+  ],
+  "developer": "Figma",
+  "license": "Proprietary",
+  "website": "https://www.figma.com/",
+  "category": "graphics",
+  "from": {
+    "type": "web",
+    "url": "https://www.figma.com/"
+  },
+  "words": ["ui", "design"]
+}

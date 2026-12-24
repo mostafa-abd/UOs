@@ -1,0 +1,20 @@
+{
+  "$schema": "../schema.json",
+  "id": "signal",
+  "name": "Signal",
+  "summary": "Private chats and calls",
+  "description": [
+    "Everything is encrypted from one end to the other. You need Signal on your phone.",
+    "This package is made by volunteers, not by Signal itself."
+  ],
+  "developer": "Signal Foundation",
+  "license": "AGPL-3.0-only",
+  "website": "https://signal.org/",
+  "category": "social",
+  "from": {
+    "type": "flathub",
+    "app": "org.signal.Signal"
+  },
+  "memory": 4,
+  "words": ["chat", "messenger"]
+}

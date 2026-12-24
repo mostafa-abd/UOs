@@ -1,0 +1,19 @@
+{
+  "$schema": "../schema.json",
+  "id": "retroarch",
+  "name": "RetroArch",
+  "summary": "Plays the games of old consoles",
+  "description": [
+    "Many consoles in one app, with one menu and one way to set up the gamepad. You bring the games."
+  ],
+  "developer": "libretro",
+  "license": "GPL-3.0-or-later",
+  "website": "https://www.retroarch.com",
+  "category": "games",
+  "from": {
+    "type": "flathub",
+    "app": "org.libretro.RetroArch"
+  },
+  "memory": 2,
+  "words": ["emulator"]
+}

@@ -1,0 +1,19 @@
+{
+  "$schema": "../schema.json",
+  "id": "krita",
+  "name": "Krita",
+  "summary": "Digital painting with real brushes",
+  "description": [
+    "Made with artists for drawing, comics and animation. It works with pressure pens."
+  ],
+  "developer": "Krita Foundation",
+  "license": "GPL-3.0-only",
+  "website": "https://www.krita.org/",
+  "category": "graphics",
+  "from": {
+    "type": "flathub",
+    "app": "org.kde.krita"
+  },
+  "memory": 4,
+  "words": ["drawing", "art", "tablet"]
+}

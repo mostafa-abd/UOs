@@ -1,0 +1,16 @@
+{
+  "$schema": "../schema.json",
+  "id": "uos-reminders",
+  "name": "Reminders",
+  "summary": "Lists of what is to be done",
+  "description": ["Write it down, and tick it off when it is done."],
+  "developer": "Universal OS",
+  "license": "Universal OS Source-Available License 1.0",
+  "website": "https://github.com/mostafa-abd/universal-os",
+  "category": "office",
+  "from": {
+    "type": "builtin",
+    "app": "reminders"
+  },
+  "words": ["todo", "tasks"]
+}

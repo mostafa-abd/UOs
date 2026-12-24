@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 
-const { forget, installer, makerSite, otherVersions, sameApp, search } =
-  await import('../stores/index.js');
+const { forget, installer, otherVersions, sameApp, search } = await import('../stores/index.js');
 const { similarApps, webApps } = await import('../stores/web-apps.js');
 
 const realFetch = globalThis.fetch;
@@ -87,24 +86,6 @@ test('ordinary installers run through Wine and Store packages need Windows', asy
   });
   const ways = (await search('microsoft', 'chat')).map(({ way }) => way);
   assert.deepEqual(ways, ['wine', 'windowsSpace']);
-});
-
-test('the website of a maker is public and safe', async () => {
-  const from = (PublisherUrl) => ({
-    packageManifests: { Data: { Versions: [{ DefaultLocale: { PublisherUrl } }] } },
-  });
-  answer(from('https://chat.example/get'));
-  assert.equal(await makerSite('microsoft-XPDM1ZW6815MQM'), 'https://chat.example/get');
-  for (const url of [
-    'http://chat.example/',
-    'https://router.local/',
-    'javascript:alert(1)',
-    null,
-  ]) {
-    answer(from(url));
-    assert.equal(await makerSite('microsoft-XPDM1ZW6815MQM'), null, url);
-  }
-  assert.equal(await makerSite('npp/../x'), null);
 });
 
 test('an installer needs a safe address and a checksum', async () => {

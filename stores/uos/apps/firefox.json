@@ -1,0 +1,19 @@
+{
+  "$schema": "../schema.json",
+  "id": "firefox",
+  "name": "Firefox",
+  "summary": "A free browser that protects your data",
+  "description": [
+    "Made by a non-profit. It blocks trackers, and has add-ons for nearly everything."
+  ],
+  "developer": "Mozilla",
+  "license": "MPL-2.0",
+  "website": "https://www.mozilla.org/firefox/",
+  "category": "internet",
+  "from": {
+    "type": "flathub",
+    "app": "org.mozilla.firefox"
+  },
+  "memory": 4,
+  "words": ["web", "browser"]
+}

@@ -1,0 +1,19 @@
+{
+  "$schema": "../schema.json",
+  "id": "musescore",
+  "name": "MuseScore",
+  "summary": "Writes and plays sheet music",
+  "description": [
+    "Put in notes with the mouse, the keyboard or a piano, listen to them, and print a clean page."
+  ],
+  "developer": "MuseScore Limited",
+  "license": "GPL-3.0-only",
+  "website": "https://musescore.org",
+  "category": "media",
+  "from": {
+    "type": "flathub",
+    "app": "org.musescore.MuseScore"
+  },
+  "memory": 4,
+  "words": ["notes", "score"]
+}

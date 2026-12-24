@@ -1,7 +1,7 @@
 /**
  * The samples of the catalog have short names. This is what they are called in the real stores:
- * "linux-" and the name at Flathub, "web-" and the name in stores/web-apps.js, or "android-" and
- * the name of the package.
+ * "linux-" and the name at Flathub, "web-" and the name in stores/web-apps.js, "android-" and the
+ * name of the package, or "winget-" and the name in the list of winget.
  */
 const storeIds = {
   vlc: 'linux-org.videolan.VLC',
@@ -14,6 +14,8 @@ const storeIds = {
   blender: 'linux-org.blender.Blender',
   wa: 'web-whatsapp',
   photopea: 'web-photopea',
+  npp: 'winget-Notepad++.Notepad++',
+  '7z': 'winget-7zip.7zip',
   play: 'android-com.android.vending',
   tg: 'android-org.telegram.messenger',
 };
@@ -29,6 +31,10 @@ export const flathubId = (id) => /^linux-(.+)$/.exec(storeId(id))?.[1] ?? null;
 
 /** The package of an Android app, or null for every other app. */
 export const androidId = (id) => /^android-(.+)$/.exec(storeId(id))?.[1] ?? null;
+
+/** The place of a Windows program in the list of winget or of the Microsoft Store, or null. */
+export const windowsId = (id) =>
+  /^(?:winget-(.+)|microsoft-(XP[A-Z0-9]+))$/.exec(storeId(id))?.slice(1).find(Boolean) ?? null;
 
 /** A Windows program on this computer. It came from an installer and not from a store. */
 export const isWindowsProgram = (id) => String(id).startsWith('win-');

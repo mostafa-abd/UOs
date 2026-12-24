@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "gcompris",
+  "name": "GCompris",
+  "summary": "More than a hundred games to learn, from 2 to 10",
+  "description": ["Letters, numbers, reading, puzzles, science and the computer itself."],
+  "developer": "KDE",
+  "license": "AGPL-3.0",
+  "website": "https://gcompris.net/",
+  "category": "education",
+  "from": {
+    "type": "flathub",
+    "app": "org.kde.gcompris"
+  },
+  "memory": 2,
+  "words": ["children", "kids", "school"]
+}

@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "flatseal",
+  "name": "Flatseal",
+  "summary": "Decides what each app may use",
+  "description": ["Give or take away files, camera, network and more, for every app of Flathub."],
+  "developer": "Martin Abente Lahaye",
+  "license": "GPL-3.0-or-later",
+  "website": "https://github.com/tchx84/flatseal",
+  "category": "utilities",
+  "from": {
+    "type": "flathub",
+    "app": "com.github.tchx84.Flatseal"
+  },
+  "memory": 1,
+  "words": ["permissions"]
+}

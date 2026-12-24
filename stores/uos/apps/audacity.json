@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "audacity",
+  "name": "Audacity",
+  "summary": "Records and edits sound",
+  "description": ["Record a voice, cut, remove noise and mix several tracks."],
+  "developer": "Muse Group",
+  "license": "GPL-3.0-only",
+  "website": "https://www.audacityteam.org/",
+  "category": "media",
+  "from": {
+    "type": "flathub",
+    "app": "org.audacityteam.Audacity"
+  },
+  "memory": 2,
+  "words": ["audio", "recorder", "podcast"]
+}

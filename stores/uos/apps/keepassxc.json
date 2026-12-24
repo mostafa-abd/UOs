@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "keepassxc",
+  "name": "KeePassXC",
+  "summary": "Your passwords in one encrypted file",
+  "description": ["The file stays with you. It fills in passwords and makes new strong ones."],
+  "developer": "KeePassXC Team",
+  "license": "GPL-3.0-or-later",
+  "website": "https://keepassxc.org",
+  "category": "utilities",
+  "from": {
+    "type": "flathub",
+    "app": "org.keepassxc.KeePassXC"
+  },
+  "memory": 1,
+  "words": ["password", "manager"]
+}

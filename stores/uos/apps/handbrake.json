@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "handbrake",
+  "name": "HandBrake",
+  "summary": "Makes videos smaller, or into another format",
+  "description": ["Choose a device or a size, and it does the rest, also for many files."],
+  "developer": "HandBrake Team",
+  "license": "GPL-2.0-only",
+  "website": "https://handbrake.fr/",
+  "category": "media",
+  "from": {
+    "type": "flathub",
+    "app": "fr.handbrake.ghb"
+  },
+  "memory": 4,
+  "words": ["convert", "video", "mp4"]
+}

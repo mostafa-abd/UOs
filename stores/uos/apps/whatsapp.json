@@ -1,0 +1,19 @@
+{
+  "$schema": "../schema.json",
+  "id": "whatsapp",
+  "name": "WhatsApp Web",
+  "summary": "WhatsApp, connected to your phone",
+  "description": [
+    "Your chats on the big screen. Scan the code once with the phone.",
+    "Calls do not work in the web version for everybody yet."
+  ],
+  "developer": "WhatsApp",
+  "license": "Proprietary",
+  "website": "https://web.whatsapp.com/",
+  "category": "social",
+  "from": {
+    "type": "web",
+    "url": "https://web.whatsapp.com/"
+  },
+  "words": ["chat", "messenger"]
+}

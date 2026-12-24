@@ -1,0 +1,22 @@
+{
+  "$schema": "../schema.json",
+  "id": "microsoft-365",
+  "name": "Microsoft 365",
+  "summary": "Word, Excel and PowerPoint in the browser",
+  "description": [
+    "Microsoft's own office with your Microsoft account. The web version is free, and needs the internet."
+  ],
+  "developer": "Microsoft",
+  "license": "Proprietary",
+  "website": "https://www.office.com/",
+  "category": "office",
+  "from": {
+    "type": "web",
+    "url": "https://www.office.com/"
+  },
+  "words": ["word", "excel", "powerpoint", "office"],
+  "insteadOf": {
+    "apps": ["Microsoft Office"],
+    "why": "The real one, in its free web version"
+  }
+}

@@ -69,6 +69,29 @@ export const webApps = [
   ['Pages', 'apple', 'https://www.icloud.com/pages'],
   ['Numbers', 'apple', 'https://www.icloud.com/numbers'],
   ['Keynote', 'apple', 'https://www.icloud.com/keynote'],
+  ['Apple Music', 'apple', 'https://music.apple.com/'],
+  ['Apple TV', 'apple', 'https://tv.apple.com/'],
+  ['Apple Podcasts', 'apple', 'https://podcasts.apple.com/'],
+  ['iCloud', 'apple', 'https://www.icloud.com/'],
+  ['iCloud Photos', 'apple', 'https://www.icloud.com/photos'],
+  ['iCloud Mail', 'apple', 'https://www.icloud.com/mail'],
+  ['iCloud Notes', 'apple', 'https://www.icloud.com/notes'],
+  ['Find My', 'apple', 'https://www.icloud.com/find'],
+];
+
+/** Services of Apple with a website of their own, where people sign in with their Apple account. */
+export const appleServices = [
+  'web-apple-music',
+  'web-apple-tv',
+  'web-icloud',
+  'web-icloud-photos',
+  'web-icloud-mail',
+  'web-icloud-notes',
+  'web-find-my',
+  'web-apple-podcasts',
+  'web-pages',
+  'web-numbers',
+  'web-keynote',
 ];
 
 /** The number of a web app in the shell, made from its name. */

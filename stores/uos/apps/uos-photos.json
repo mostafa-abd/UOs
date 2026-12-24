@@ -1,0 +1,18 @@
+{
+  "$schema": "../schema.json",
+  "id": "uos-photos",
+  "name": "Photos",
+  "summary": "Your pictures, sorted by day",
+  "description": [
+    "Shows everything in the Pictures folder, with favorites. One click makes a picture the wallpaper."
+  ],
+  "developer": "Universal OS",
+  "license": "Universal OS Source-Available License 1.0",
+  "website": "https://github.com/mostafa-abd/universal-os",
+  "category": "graphics",
+  "from": {
+    "type": "builtin",
+    "app": "photos"
+  },
+  "words": ["gallery"]
+}

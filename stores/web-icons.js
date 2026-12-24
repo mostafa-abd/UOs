@@ -237,4 +237,33 @@ export const webPictures = {
     'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/75/91/ec/7591ecb5-66fd-4a04-c8b1-dd3ca577ba4b/AppIcon-0-0-1x_U007epad-0-0-0-1-0-0-sRGB-0-0-85-220-0.png/512x512bb.jpg',
     'full',
   ],
+  'web-apple-music': [
+    'https://music.apple.com/assets/app-icons/pwa-manifest/music-icon_512.png',
+    'full',
+  ],
+  'web-apple-tv': ['https://tv.apple.com/assets/app-icons/pwa-manifest/tv-icon_512.png', 'full'],
+  'web-apple-podcasts': [
+    'https://podcasts.apple.com/assets/app-icons/pwa-manifest/podcasts-icon_512.png',
+    'full',
+  ],
+  'web-icloud': [
+    'https://www.icloud.com/system/icloud.com/2646Build26/favicons/default-favicon-light-180x180.png',
+    'loose',
+  ],
+  'web-icloud-photos': [
+    'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/72/6e/79/726e7943-4a7d-091d-3c55-1d46477cdf08/photosCalistoga-0-0-1x_U007epad-0-1-0-85-220.png/512x512bb.jpg',
+    'full',
+  ],
+  'web-icloud-mail': [
+    'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/6e/20/b2/6e20b217-8f80-9b20-136f-50ee09e2937c/mailCalistoga-0-0-1x_U007epad-0-1-0-85-220.png/512x512bb.jpg',
+    'full',
+  ],
+  'web-icloud-notes': [
+    'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/e8/53/65/e853659a-0888-7264-743e-0e3875d1505f/notesCalistoga-0-0-1x_U007epad-0-1-85-220.png/512x512bb.jpg',
+    'full',
+  ],
+  'web-find-my': [
+    'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/4d/ac/0e/4dac0e4f-cf5b-0f7a-e1be-0e5ec3f19469/findmyCalistoga-0-0-1x_U007epad-0-1-85-220.png/512x512bb.jpg',
+    'full',
+  ],
 };

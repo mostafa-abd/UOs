@@ -35,6 +35,6 @@
     "Extensions that Microsoft allows only in VS Code are missing, such as its C/C++ and Remote ones.",
     "The project is only a month old, so expect mistakes."
   ],
-  "words": ["vs code", "vscode", "code", "editor", "ide", "programming", "rust"],
+  "words": ["code", "editor", "ide", "programming", "rust"],
   "insteadOf": { "apps": ["VS Code", "Visual Studio Code"], "why": "Uses less memory than VS Code" }
 }

@@ -1,0 +1,16 @@
+{
+  "$schema": "../schema.json",
+  "id": "uos-notes",
+  "name": "Notes",
+  "summary": "Quick notes that stay on this computer",
+  "description": ["Write something down and find it again. No account needed."],
+  "developer": "Universal OS",
+  "license": "Universal OS Source-Available License 1.0",
+  "website": "https://github.com/mostafa-abd/universal-os",
+  "category": "office",
+  "from": {
+    "type": "builtin",
+    "app": "notes"
+  },
+  "words": ["memo"]
+}

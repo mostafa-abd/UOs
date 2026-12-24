@@ -1,0 +1,21 @@
+{
+  "$schema": "../schema.json",
+  "id": "peazip",
+  "name": "PeaZip",
+  "summary": "Opens and makes archives of many kinds",
+  "description": ["7Z, RAR, ZIP, TAR and many more, also with a password."],
+  "developer": "Giorgio Tani",
+  "license": "LGPL-3.0-only",
+  "website": "https://peazip.github.io/",
+  "category": "utilities",
+  "from": {
+    "type": "flathub",
+    "app": "io.github.peazip.PeaZip"
+  },
+  "memory": 2,
+  "words": ["zip", "rar", "7z"],
+  "insteadOf": {
+    "apps": ["WinRAR", "7-Zip"],
+    "why": "Opens the same archives"
+  }
+}

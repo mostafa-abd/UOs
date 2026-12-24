@@ -13,7 +13,7 @@ let known = null;
 const dayOf = (time) => new Date(time).setHours(0, 0, 0, 0);
 
 export function describeAppUpdates({ last, problem } = {}, now = Date.now()) {
-  if (problem) return `The last try did not work: ${problem}`;
+  if (problem) return `The last try did not work: ${problem.split('\n')[0]}`;
   if (!last) return 'Once a day, while the computer is on';
   const time = last * 1000;
   const days = Math.round((dayOf(now) - dayOf(time)) / DAY);

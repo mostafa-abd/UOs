@@ -1,0 +1,1331 @@
+{
+  "$schema": "./schema.json",
+  "version": 1,
+  "apps": [
+    {
+      "id": "anki",
+      "name": "Anki",
+      "summary": "Cards that make you remember",
+      "description": [
+        "Shows each card just before you forget it. Good for languages, medicine and everything with many facts."
+      ],
+      "developer": "Damien Elmes",
+      "license": "AGPL-3.0-or-later",
+      "website": "https://apps.ankiweb.net/",
+      "category": "education",
+      "from": { "type": "flathub", "app": "net.ankiweb.Anki" },
+      "memory": 2,
+      "words": ["flashcards", "languages"]
+    },
+    {
+      "id": "arduino",
+      "name": "Arduino IDE",
+      "summary": "Writes programs for Arduino boards",
+      "description": [
+        "Write, check and load a program, with a library manager and a serial monitor."
+      ],
+      "developer": "Arduino SA",
+      "license": "AGPL-3.0",
+      "website": "https://www.arduino.cc/",
+      "category": "development",
+      "from": { "type": "flathub", "app": "cc.arduino.IDE2" },
+      "memory": 4,
+      "words": ["electronics"]
+    },
+    {
+      "id": "audacity",
+      "name": "Audacity",
+      "summary": "Records and edits sound",
+      "description": ["Record a voice, cut, remove noise and mix several tracks."],
+      "developer": "Muse Group",
+      "license": "GPL-3.0-only",
+      "website": "https://www.audacityteam.org/",
+      "category": "media",
+      "from": { "type": "flathub", "app": "org.audacityteam.Audacity" },
+      "memory": 2,
+      "words": ["audio", "recorder", "podcast"]
+    },
+    {
+      "id": "bitwarden",
+      "name": "Bitwarden",
+      "summary": "Your passwords on all your devices",
+      "description": ["Keeps passwords encrypted at Bitwarden or on your own server."],
+      "developer": "Bitwarden Inc.",
+      "license": "Proprietary",
+      "website": "https://www.bitwarden.com/",
+      "category": "utilities",
+      "from": { "type": "flathub", "app": "com.bitwarden.desktop" },
+      "memory": 4,
+      "words": ["password", "manager"]
+    },
+    {
+      "id": "blender",
+      "name": "Blender",
+      "summary": "3D models, animation and film",
+      "description": ["From modelling to the finished film, as used in real productions."],
+      "developer": "Blender Foundation",
+      "license": "GPL-3.0",
+      "website": "https://www.blender.org",
+      "category": "graphics",
+      "from": { "type": "flathub", "app": "org.blender.Blender" },
+      "memory": 8,
+      "words": ["3d", "render", "animation"]
+    },
+    {
+      "id": "bottles",
+      "name": "Bottles",
+      "summary": "More control over Windows programs",
+      "description": [
+        "For programs that do not run by themselves: several spaces with their own Wine versions and settings."
+      ],
+      "developer": "The Bottles Contributors",
+      "license": "GPL-3.0-only",
+      "website": "https://usebottles.com",
+      "category": "utilities",
+      "from": { "type": "flathub", "app": "com.usebottles.bottles" },
+      "memory": 4,
+      "words": ["wine", "windows"]
+    },
+    {
+      "id": "boxes",
+      "name": "Boxes",
+      "summary": "Another system in a window",
+      "description": [
+        "Runs Windows or another Linux as a virtual computer. It needs a strong computer and an image of that system."
+      ],
+      "developer": "The GNOME Project",
+      "license": "LGPL-2.1-or-later",
+      "website": "https://useboxes.org",
+      "category": "utilities",
+      "from": { "type": "flathub", "app": "org.gnome.Boxes" },
+      "memory": 8,
+      "words": ["virtual", "machine"],
+      "insteadOf": { "apps": ["VirtualBox"], "why": "Simpler, for a whole system in a window" }
+    },
+    {
+      "id": "calibre",
+      "name": "calibre",
+      "summary": "A library for your books",
+      "description": [
+        "Sorts electronic books, turns one format into another, and sends them to a reader."
+      ],
+      "developer": "Kovid Goyal",
+      "license": "GPL-3.0",
+      "website": "https://calibre-ebook.com/",
+      "category": "education",
+      "from": { "type": "flathub", "app": "com.calibre_ebook.calibre" },
+      "memory": 2,
+      "words": ["ebook", "epub", "kindle"]
+    },
+    {
+      "id": "canva",
+      "name": "Canva",
+      "summary": "Posters, posts and slides from templates",
+      "description": [
+        "Choose a template, change text and pictures, and save. Much is free, some costs money."
+      ],
+      "developer": "Canva",
+      "license": "Proprietary",
+      "website": "https://www.canva.com/",
+      "category": "graphics",
+      "from": { "type": "web", "url": "https://www.canva.com/" },
+      "words": ["design", "poster"]
+    },
+    {
+      "id": "chess",
+      "name": "Chess",
+      "summary": "Chess against the computer or a friend",
+      "description": ["Several levels, and games that you can save and look at again."],
+      "developer": "The GNOME Project",
+      "license": "GPL-3.0-or-later",
+      "website": "https://gitlab.gnome.org/GNOME/gnome-chess/",
+      "category": "games",
+      "from": { "type": "flathub", "app": "org.gnome.Chess" },
+      "memory": 1,
+      "words": ["board", "game"]
+    },
+    {
+      "id": "darktable",
+      "name": "darktable",
+      "summary": "Develops the raw photos of a camera",
+      "description": ["A light table and a darkroom. The original file is never changed."],
+      "developer": "darktable developers",
+      "license": "GPL-3.0-or-later",
+      "website": "https://www.darktable.org/",
+      "category": "graphics",
+      "from": { "type": "flathub", "app": "org.darktable.Darktable" },
+      "memory": 4,
+      "words": ["raw", "photo", "camera"],
+      "insteadOf": { "apps": ["Lightroom"], "why": "Free, for raw photos" }
+    },
+    {
+      "id": "dbeaver",
+      "name": "DBeaver",
+      "summary": "Looks into nearly every database",
+      "description": ["Tables, queries and diagrams for MySQL, PostgreSQL, SQLite and many more."],
+      "developer": "DBeaver Corporation",
+      "license": "Apache-2.0",
+      "website": "https://dbeaver.io",
+      "category": "development",
+      "from": { "type": "flathub", "app": "io.dbeaver.DBeaverCommunity" },
+      "memory": 4,
+      "words": ["sql", "database"]
+    },
+    {
+      "id": "digikam",
+      "name": "digiKam",
+      "summary": "Sorts very large photo collections",
+      "description": ["Albums, tags, stars and faces, search by place and date, and an editor."],
+      "developer": "digiKam Team",
+      "license": "GPL-2.0-or-later",
+      "website": "https://www.digikam.org/",
+      "category": "graphics",
+      "from": { "type": "flathub", "app": "org.kde.digikam" },
+      "memory": 4,
+      "words": ["photos", "albums"]
+    },
+    {
+      "id": "discord",
+      "name": "Discord",
+      "summary": "Voice, video and text for groups",
+      "description": ["Servers for friends, games and communities."],
+      "developer": "Discord Inc.",
+      "license": "Proprietary",
+      "website": "https://discord.com",
+      "category": "social",
+      "from": { "type": "flathub", "app": "com.discordapp.Discord" },
+      "memory": 4,
+      "words": ["chat", "voice", "gaming"]
+    },
+    {
+      "id": "drawing",
+      "name": "Drawing",
+      "summary": "Draw, crop and write on pictures",
+      "description": [
+        "The small one for quick things: a pencil, shapes, text, cutting and turning."
+      ],
+      "developer": "Romain F. T.",
+      "license": "GPL-3.0-or-later",
+      "website": "https://maoschanz.github.io/drawing",
+      "category": "graphics",
+      "from": { "type": "flathub", "app": "com.github.maoschanz.drawing" },
+      "memory": 1,
+      "words": ["paint"],
+      "insteadOf": { "apps": ["Microsoft Paint"], "why": "Small and quick, for the same things" }
+    },
+    {
+      "id": "element",
+      "name": "Element",
+      "summary": "Chats and calls on a server of your choice",
+      "description": [
+        "Uses Matrix, an open network: whoever wants can have a server of their own."
+      ],
+      "developer": "Element Creations Ltd",
+      "license": "AGPL-3.0-only OR GPL-3.0-only",
+      "website": "https://element.io/",
+      "category": "social",
+      "from": { "type": "flathub", "app": "im.riot.Riot" },
+      "memory": 4,
+      "words": ["matrix", "chat"]
+    },
+    {
+      "id": "excalidraw",
+      "name": "Excalidraw",
+      "summary": "A whiteboard for quick sketches",
+      "description": [
+        "Boxes, arrows and handwriting that look drawn by hand. Others can draw on the same board."
+      ],
+      "developer": "Excalidraw",
+      "license": "MIT",
+      "website": "https://excalidraw.com/",
+      "category": "graphics",
+      "from": { "type": "web", "url": "https://excalidraw.com/" },
+      "words": ["whiteboard", "diagram"]
+    },
+    {
+      "id": "figma",
+      "name": "Figma",
+      "summary": "Designs apps and websites together",
+      "description": [
+        "The well-known design tool, which works in the browser anyway. The free plan is enough to begin."
+      ],
+      "developer": "Figma",
+      "license": "Proprietary",
+      "website": "https://www.figma.com/",
+      "category": "graphics",
+      "from": { "type": "web", "url": "https://www.figma.com/" },
+      "words": ["ui", "design"]
+    },
+    {
+      "id": "filezilla",
+      "name": "FileZilla",
+      "summary": "Moves files to and from a server",
+      "description": [
+        "FTP and SFTP with two panes: this computer on the left, the server on the right."
+      ],
+      "developer": "Tim Kosse",
+      "license": "GPL-2.0-or-later",
+      "website": "https://filezilla-project.org/",
+      "category": "internet",
+      "from": { "type": "flathub", "app": "org.filezillaproject.Filezilla" },
+      "memory": 1,
+      "words": ["ftp", "sftp", "server"]
+    },
+    {
+      "id": "firefox",
+      "name": "Firefox",
+      "summary": "A free browser that protects your data",
+      "description": [
+        "Made by a non-profit. It blocks trackers, and has add-ons for nearly everything."
+      ],
+      "developer": "Mozilla",
+      "license": "MPL-2.0",
+      "website": "https://www.mozilla.org/firefox/",
+      "category": "internet",
+      "from": { "type": "flathub", "app": "org.mozilla.firefox" },
+      "memory": 4,
+      "words": ["web", "browser"]
+    },
+    {
+      "id": "flatseal",
+      "name": "Flatseal",
+      "summary": "Decides what each app may use",
+      "description": [
+        "Give or take away files, camera, network and more, for every app of Flathub."
+      ],
+      "developer": "Martin Abente Lahaye",
+      "license": "GPL-3.0-or-later",
+      "website": "https://github.com/tchx84/flatseal",
+      "category": "utilities",
+      "from": { "type": "flathub", "app": "com.github.tchx84.Flatseal" },
+      "memory": 1,
+      "words": ["permissions"]
+    },
+    {
+      "id": "freecad",
+      "name": "FreeCAD",
+      "summary": "Designs parts and machines with exact measures",
+      "description": [
+        "Models that you can change later by their numbers, with drawings on paper and export for 3D printers."
+      ],
+      "developer": "The FreeCAD Team",
+      "license": "LGPL-2.1",
+      "website": "https://www.freecad.org/",
+      "category": "graphics",
+      "from": { "type": "flathub", "app": "org.freecad.FreeCAD" },
+      "memory": 4,
+      "words": ["cad", "3d", "print"],
+      "insteadOf": { "apps": ["AutoCAD"], "why": "Free, for exact 3D parts" }
+    },
+    {
+      "id": "gcompris",
+      "name": "GCompris",
+      "summary": "More than a hundred games to learn, from 2 to 10",
+      "description": ["Letters, numbers, reading, puzzles, science and the computer itself."],
+      "developer": "KDE",
+      "license": "AGPL-3.0",
+      "website": "https://gcompris.net/",
+      "category": "education",
+      "from": { "type": "flathub", "app": "org.kde.gcompris" },
+      "memory": 2,
+      "words": ["children", "kids", "school"]
+    },
+    {
+      "id": "geany",
+      "name": "Geany",
+      "summary": "A small and quick code editor",
+      "description": [
+        "Colors, projects, a list of functions and a key to compile and run. It is happy with a very weak computer."
+      ],
+      "developer": "Geany Team",
+      "license": "GPL-2.0-or-later",
+      "website": "https://geany.org/",
+      "category": "development",
+      "from": { "type": "flathub", "app": "org.geany.Geany" },
+      "memory": 1,
+      "words": ["code", "editor", "ide"],
+      "insteadOf": { "apps": ["Notepad++", "VS Code"], "why": "Very small, for weak computers" }
+    },
+    {
+      "id": "geogebra",
+      "name": "GeoGebra",
+      "summary": "Geometry and functions that move",
+      "description": ["Draw figures and graphs, change them with the mouse, and see what happens."],
+      "developer": "GeoGebra Institute",
+      "license": "Proprietary",
+      "website": "https://www.geogebra.org",
+      "category": "education",
+      "from": { "type": "flathub", "app": "org.geogebra.GeoGebra" },
+      "memory": 2,
+      "words": ["math", "graph"]
+    },
+    {
+      "id": "gimp",
+      "name": "GIMP",
+      "summary": "Edits photos and pictures, with layers",
+      "description": [
+        "Retouch, cut out, correct colors, and draw with layers and masks. It opens most files of Photoshop."
+      ],
+      "developer": "The GIMP team",
+      "license": "GPL-3.0-or-later AND LGPL-3.0-or-later",
+      "website": "https://www.gimp.org/",
+      "category": "graphics",
+      "from": { "type": "flathub", "app": "org.gimp.GIMP" },
+      "memory": 2,
+      "words": ["photo", "editor", "image"],
+      "insteadOf": { "apps": ["Photoshop"], "why": "Free, and opens most of its files" },
+      "featured": true
+    },
+    {
+      "id": "githubdesktop",
+      "name": "GitHub Desktop",
+      "summary": "Git and GitHub without commands",
+      "description": [
+        "See what changed, commit, change branches and send it to GitHub. This version for Linux is made by volunteers."
+      ],
+      "developer": "shiftkey",
+      "license": "MIT",
+      "website": "https://github.com/shiftkey/desktop",
+      "category": "development",
+      "from": { "type": "flathub", "app": "io.github.shiftey.Desktop" },
+      "memory": 4,
+      "words": ["git"]
+    },
+    {
+      "id": "godot",
+      "name": "Godot Engine",
+      "summary": "Makes 2D and 3D games",
+      "description": ["A whole workshop for games in one small app, with its own easy language."],
+      "developer": "The Godot Engine Community",
+      "license": "MIT",
+      "website": "https://godotengine.org/",
+      "category": "development",
+      "from": { "type": "flathub", "app": "org.godotengine.Godot" },
+      "memory": 4,
+      "words": ["game", "engine"],
+      "insteadOf": { "apps": ["Unity"], "why": "Free, without fees for your game" }
+    },
+    {
+      "id": "google-docs",
+      "name": "Google Docs",
+      "summary": "Texts, tables and slides together with others",
+      "description": [
+        "Several people write in the same document at the same time. You need a Google account and the internet."
+      ],
+      "developer": "Google",
+      "license": "Proprietary",
+      "website": "https://docs.google.com/",
+      "category": "office",
+      "from": { "type": "web", "url": "https://docs.google.com/" },
+      "words": ["documents", "sheets"]
+    },
+    {
+      "id": "handbrake",
+      "name": "HandBrake",
+      "summary": "Makes videos smaller, or into another format",
+      "description": ["Choose a device or a size, and it does the rest, also for many files."],
+      "developer": "HandBrake Team",
+      "license": "GPL-2.0-only",
+      "website": "https://handbrake.fr/",
+      "category": "media",
+      "from": { "type": "flathub", "app": "fr.handbrake.ghb" },
+      "memory": 4,
+      "words": ["convert", "video", "mp4"]
+    },
+    {
+      "id": "heroic",
+      "name": "Heroic",
+      "summary": "Games from Epic, GOG and Amazon",
+      "description": ["Signs in to your accounts there, and installs and starts what you own."],
+      "developer": "Heroic Games Launcher",
+      "license": "GPL-3.0",
+      "website": "https://heroicgameslauncher.com",
+      "category": "games",
+      "from": { "type": "flathub", "app": "com.heroicgameslauncher.hgl" },
+      "memory": 4,
+      "words": ["epic", "gog"],
+      "insteadOf": { "apps": ["Epic Games Launcher"], "why": "Your games of Epic, on Linux" }
+    },
+    {
+      "id": "impression",
+      "name": "Impression",
+      "summary": "Writes a system image to a USB stick",
+      "description": ["Choose the image, choose the stick, and write."],
+      "developer": "Khaleel Al-Adhami",
+      "license": "GPL-3.0",
+      "website": "https://apps.gnome.org/Impression/",
+      "category": "utilities",
+      "from": { "type": "flathub", "app": "io.gitlab.adhami3310.Impression" },
+      "memory": 1,
+      "words": ["usb", "iso", "etcher"],
+      "insteadOf": { "apps": ["Rufus", "balenaEtcher"], "why": "Does the same with fewer steps" }
+    },
+    {
+      "id": "inkscape",
+      "name": "Inkscape",
+      "summary": "Draws logos and signs that stay sharp at every size",
+      "description": [
+        "Vector drawing with paths, text and gradients. It works with SVG and PDF, and opens many files of Illustrator."
+      ],
+      "developer": "The Inkscape Community",
+      "license": "GPL-2.0-or-later",
+      "website": "https://inkscape.org",
+      "category": "graphics",
+      "from": { "type": "flathub", "app": "org.inkscape.Inkscape" },
+      "memory": 2,
+      "words": ["vector", "svg", "logo"],
+      "insteadOf": { "apps": ["Illustrator"], "why": "Free, for vector drawing" }
+    },
+    {
+      "id": "joplin",
+      "name": "Joplin",
+      "summary": "Notes and lists, in step on all your devices",
+      "description": [
+        "Notebooks with search and pictures. They can stay in step with your phone through Nextcloud, Dropbox or OneDrive, encrypted if you want."
+      ],
+      "developer": "laurent22",
+      "license": "AGPL-3.0-or-later",
+      "website": "https://joplinapp.org/",
+      "category": "office",
+      "from": { "type": "flathub", "app": "net.cozic.joplin_desktop" },
+      "memory": 4,
+      "words": ["evernote", "onenote", "markdown"],
+      "insteadOf": { "apps": ["Evernote"], "why": "Free and open, with your own storage" }
+    },
+    {
+      "id": "kdenlive",
+      "name": "Kdenlive",
+      "summary": "Cuts videos on many tracks",
+      "description": ["Cut, titles, effects, transitions and sound on as many tracks as you need."],
+      "developer": "KDE",
+      "license": "GPL-3.0-only",
+      "website": "https://kdenlive.org/?mtm_campaign=appstream_data&mtm_kwd=homepage",
+      "category": "media",
+      "from": { "type": "flathub", "app": "org.kde.kdenlive" },
+      "memory": 4,
+      "words": ["video", "editor"],
+      "insteadOf": { "apps": ["Premiere Pro"], "why": "Free, with many tracks and effects" }
+    },
+    {
+      "id": "keepassxc",
+      "name": "KeePassXC",
+      "summary": "Your passwords in one encrypted file",
+      "description": ["The file stays with you. It fills in passwords and makes new strong ones."],
+      "developer": "KeePassXC Team",
+      "license": "GPL-3.0-or-later",
+      "website": "https://keepassxc.org",
+      "category": "utilities",
+      "from": { "type": "flathub", "app": "org.keepassxc.KeePassXC" },
+      "memory": 1,
+      "words": ["password", "manager"]
+    },
+    {
+      "id": "kiwix",
+      "name": "Kiwix",
+      "summary": "Wikipedia without the internet",
+      "description": ["Load whole libraries once, and read them everywhere."],
+      "developer": "The Kiwix Foundation",
+      "license": "GPL-3.0-or-later",
+      "website": "https://www.kiwix.org/",
+      "category": "education",
+      "from": { "type": "flathub", "app": "org.kiwix.desktop" },
+      "memory": 2,
+      "words": ["encyclopedia", "offline"]
+    },
+    {
+      "id": "krita",
+      "name": "Krita",
+      "summary": "Digital painting with real brushes",
+      "description": [
+        "Made with artists for drawing, comics and animation. It works with pressure pens."
+      ],
+      "developer": "Krita Foundation",
+      "license": "GPL-3.0-only",
+      "website": "https://www.krita.org/",
+      "category": "graphics",
+      "from": { "type": "flathub", "app": "org.kde.krita" },
+      "memory": 4,
+      "words": ["drawing", "art", "tablet"]
+    },
+    {
+      "id": "libreoffice",
+      "name": "LibreOffice",
+      "summary": "Texts, tables and slides, complete and free",
+      "description": [
+        "Writer, Calc, Impress, Draw and Base: a whole office that works without the internet and without an account.",
+        "It opens and saves files of Microsoft Office. Very complex layouts can look a little different."
+      ],
+      "developer": "The Document Foundation",
+      "license": "MPL-2.0",
+      "website": "https://www.libreoffice.org/discover/libreoffice/",
+      "category": "office",
+      "from": { "type": "flathub", "app": "org.libreoffice.LibreOffice" },
+      "memory": 2,
+      "words": ["word", "excel", "powerpoint", "office"],
+      "insteadOf": {
+        "apps": ["Microsoft Office", "Microsoft 365"],
+        "why": "Free, and works without an account"
+      },
+      "featured": true
+    },
+    {
+      "id": "localsend",
+      "name": "LocalSend",
+      "summary": "Sends files to phones and computers nearby",
+      "description": [
+        "Works in your own network with Android, iPhone, Windows and Mac, without the internet and without an account."
+      ],
+      "developer": "Tien Do Nam",
+      "license": "Apache-2.0",
+      "website": "https://localsend.org/",
+      "category": "internet",
+      "from": { "type": "flathub", "app": "org.localsend.localsend_app" },
+      "memory": 2,
+      "words": ["airdrop", "share"],
+      "featured": true
+    },
+    {
+      "id": "losslesscut",
+      "name": "LosslessCut",
+      "summary": "Cuts videos without making them worse",
+      "description": [
+        "Takes a part out of a long video in seconds, because it does not compute the picture again."
+      ],
+      "developer": "Mikael Finstad",
+      "license": "GPL-2.0",
+      "website": "https://losslesscut.app/",
+      "category": "media",
+      "from": { "type": "flathub", "app": "no.mifi.losslesscut" },
+      "memory": 2,
+      "words": ["trim", "video"]
+    },
+    {
+      "id": "luanti",
+      "name": "Luanti",
+      "summary": "Worlds made of blocks, with thousands of mods",
+      "description": ["Build alone or with others. Games and mods are loaded inside the app."],
+      "developer": "Luanti Team",
+      "license": "LGPL-2.1-or-later AND CC-BY-SA-3.0 AND MIT AND Apache-2.0",
+      "website": "https://www.luanti.org",
+      "category": "games",
+      "from": { "type": "flathub", "app": "org.luanti.luanti" },
+      "memory": 2,
+      "words": ["voxel", "minecraft"]
+    },
+    {
+      "id": "meld",
+      "name": "Meld",
+      "summary": "Shows what differs between files and folders",
+      "description": ["Two or three side by side. Take over changes with one click."],
+      "developer": "Kai Willadsen",
+      "license": "GPL-2.0-or-later",
+      "website": "https://meld.app/",
+      "category": "development",
+      "from": { "type": "flathub", "app": "org.gnome.meld" },
+      "memory": 1,
+      "words": ["diff", "merge"]
+    },
+    {
+      "id": "microsoft-365",
+      "name": "Microsoft 365",
+      "summary": "Word, Excel and PowerPoint in the browser",
+      "description": [
+        "Microsoft's own office with your Microsoft account. The web version is free, and needs the internet."
+      ],
+      "developer": "Microsoft",
+      "license": "Proprietary",
+      "website": "https://www.office.com/",
+      "category": "office",
+      "from": { "type": "web", "url": "https://www.office.com/" },
+      "words": ["word", "excel", "powerpoint", "office"],
+      "insteadOf": { "apps": ["Microsoft Office"], "why": "The real one, in its free web version" }
+    },
+    {
+      "id": "musescore",
+      "name": "MuseScore",
+      "summary": "Writes and plays sheet music",
+      "description": [
+        "Put in notes with the mouse, the keyboard or a piano, listen to them, and print a clean page."
+      ],
+      "developer": "MuseScore Limited",
+      "license": "GPL-3.0-only",
+      "website": "https://musescore.org",
+      "category": "media",
+      "from": { "type": "flathub", "app": "org.musescore.MuseScore" },
+      "memory": 4,
+      "words": ["notes", "score"]
+    },
+    {
+      "id": "obs",
+      "name": "OBS Studio",
+      "summary": "Records the screen and streams live",
+      "description": [
+        "Scenes from the screen, windows, cameras and pictures, recorded or sent live."
+      ],
+      "developer": "OBS Project",
+      "license": "GPL-2.0-or-later",
+      "website": "https://obsproject.com",
+      "category": "media",
+      "from": { "type": "flathub", "app": "com.obsproject.Studio" },
+      "memory": 4,
+      "words": ["stream", "record", "twitch"]
+    },
+    {
+      "id": "obsidian",
+      "name": "Obsidian",
+      "summary": "Notes that link to each other",
+      "description": [
+        "Every note is a plain text file on your disk. Links between notes grow into a map of what you know.",
+        "Free for everybody, but its source is not open."
+      ],
+      "developer": "Obsidian",
+      "license": "Proprietary",
+      "website": "https://obsidian.md/",
+      "category": "office",
+      "from": { "type": "flathub", "app": "md.obsidian.Obsidian" },
+      "memory": 4,
+      "words": ["markdown", "notion"]
+    },
+    {
+      "id": "okular",
+      "name": "Okular",
+      "summary": "Reads PDF files and books, and writes in them",
+      "description": [
+        "Highlights, notes, forms and signatures in PDF files. It opens books and comics too."
+      ],
+      "developer": "KDE",
+      "license": "GPL-2.0-or-later AND GFDL-1.3",
+      "website": "https://okular.kde.org/",
+      "category": "office",
+      "from": { "type": "flathub", "app": "org.kde.okular" },
+      "memory": 2,
+      "words": ["pdf", "reader", "epub"],
+      "insteadOf": {
+        "apps": ["Adobe Acrobat Reader"],
+        "why": "Smaller, and signs and marks for free"
+      }
+    },
+    {
+      "id": "onlyoffice",
+      "name": "ONLYOFFICE Desktop Editors",
+      "summary": "An office that looks like Microsoft's",
+      "description": [
+        "Texts, tables, slides and PDF forms in one window with tabs. Its own format is the one of Word, Excel and PowerPoint, so files look the same on both sides."
+      ],
+      "developer": "ONLYOFFICE",
+      "license": "AGPL-3.0-only",
+      "website": "https://onlyoffice.com",
+      "category": "office",
+      "from": { "type": "flathub", "app": "org.onlyoffice.desktopeditors" },
+      "memory": 4,
+      "words": ["word", "excel", "powerpoint", "docx", "xlsx"],
+      "insteadOf": {
+        "apps": ["Microsoft Office", "Microsoft 365"],
+        "why": "Looks and saves like Microsoft Office"
+      }
+    },
+    {
+      "id": "patience",
+      "name": "KPatience",
+      "summary": "Fourteen card games for one",
+      "description": ["Klondike, Spider, FreeCell and more, with hints."],
+      "developer": "KDE",
+      "license": "GPL-2.0-or-later",
+      "website": "https://apps.kde.org/kpat",
+      "category": "games",
+      "from": { "type": "flathub", "app": "org.kde.kpat" },
+      "memory": 1,
+      "words": ["solitaire", "cards"]
+    },
+    {
+      "id": "peazip",
+      "name": "PeaZip",
+      "summary": "Opens and makes archives of many kinds",
+      "description": ["7Z, RAR, ZIP, TAR and many more, also with a password."],
+      "developer": "Giorgio Tani",
+      "license": "LGPL-3.0-only",
+      "website": "https://peazip.github.io/",
+      "category": "utilities",
+      "from": { "type": "flathub", "app": "io.github.peazip.PeaZip" },
+      "memory": 2,
+      "words": ["zip", "rar", "7z"],
+      "insteadOf": { "apps": ["WinRAR", "7-Zip"], "why": "Opens the same archives" }
+    },
+    {
+      "id": "photopea",
+      "name": "Photopea",
+      "summary": "Edits files of Photoshop, in the browser",
+      "description": [
+        "Opens PSD files with their layers, without anything to install. Your files stay on this computer. It shows ads."
+      ],
+      "developer": "Photopea",
+      "license": "Proprietary",
+      "website": "https://www.photopea.com/",
+      "category": "graphics",
+      "from": { "type": "web", "url": "https://www.photopea.com/" },
+      "words": ["psd", "photo"],
+      "insteadOf": { "apps": ["Photoshop"], "why": "Works at once, with nothing to install" }
+    },
+    {
+      "id": "pinta",
+      "name": "Pinta",
+      "summary": "A simple picture editor with layers",
+      "description": ["Crop, draw, write and use effects, without a long time of learning."],
+      "developer": "Jonathan Pobst",
+      "license": "MIT",
+      "website": "https://www.pinta-project.com",
+      "category": "graphics",
+      "from": { "type": "flathub", "app": "com.github.PintaProject.Pinta" },
+      "memory": 2,
+      "words": ["paint"],
+      "insteadOf": { "apps": ["Paint.NET"], "why": "Works in the same simple way" }
+    },
+    {
+      "id": "prism",
+      "name": "Prism Launcher",
+      "summary": "Minecraft with mods, well sorted",
+      "description": [
+        "Several installations side by side, each with its own version and mods. You need an account with Minecraft."
+      ],
+      "developer": "Prism Launcher Contributors",
+      "license": "GPL-3.0-only",
+      "website": "https://prismlauncher.org/",
+      "category": "games",
+      "from": { "type": "flathub", "app": "org.prismlauncher.PrismLauncher" },
+      "memory": 4,
+      "words": ["minecraft"]
+    },
+    {
+      "id": "qbittorrent",
+      "name": "qBittorrent",
+      "summary": "Loads and shares torrents, without ads",
+      "description": ["Search, order, limits for the speed, and control from another device."],
+      "developer": "The qBittorrent Project",
+      "license": "GPL-3.0-or-later AND OpenSSL",
+      "website": "https://www.qbittorrent.org/",
+      "category": "internet",
+      "from": { "type": "flathub", "app": "org.qbittorrent.qBittorrent" },
+      "memory": 1,
+      "words": ["torrent"],
+      "insteadOf": { "apps": ["uTorrent"], "why": "Free, and without ads" }
+    },
+    {
+      "id": "remmina",
+      "name": "Remmina",
+      "summary": "Uses another computer from here",
+      "description": ["Connects to computers with Windows (RDP), VNC and SSH."],
+      "developer": "Hiroyuki_Tanaka",
+      "license": "GPL-2.0-or-later",
+      "website": "https://www.remmina.org/",
+      "category": "internet",
+      "from": { "type": "flathub", "app": "org.remmina.Remmina" },
+      "memory": 2,
+      "words": ["remote", "desktop", "rdp", "vnc"]
+    },
+    {
+      "id": "retroarch",
+      "name": "RetroArch",
+      "summary": "Plays the games of old consoles",
+      "description": [
+        "Many consoles in one app, with one menu and one way to set up the gamepad. You bring the games."
+      ],
+      "developer": "libretro",
+      "license": "GPL-3.0-or-later",
+      "website": "https://www.retroarch.com",
+      "category": "games",
+      "from": { "type": "flathub", "app": "org.libretro.RetroArch" },
+      "memory": 2,
+      "words": ["emulator"]
+    },
+    {
+      "id": "rscode",
+      "name": "RSCode",
+      "summary": "A lighter code editor that works like VS Code",
+      "description": [
+        "It looks and works like VS Code, but is written anew in Rust instead of running in a browser. Git, a terminal, search, debugging and extensions are all there.",
+        "Git, C, C++ and Python are ready to use in its terminal. Extensions come from Open VSX, not from Microsoft.",
+        "This is the unchanged release of its makers, who are not connected with Microsoft or with Universal OS. It sends no usage data."
+      ],
+      "developer": "Artur Rok and contributors",
+      "license": "Apache-2.0",
+      "website": "https://github.com/rokartur/rscode",
+      "category": "development",
+      "from": {
+        "type": "bundle",
+        "app": "io.github.rokartur.rscode",
+        "version": "1.151.0.5",
+        "url": "https://github.com/rokartur/rscode/releases/download/v1.151.0.5/RSCode-1.151.0.5-linux-x64.flatpak",
+        "sha256": "5df671c08a9c57d0b0a258c6e8b0dc47fd0e72a49d1f2ec164b4a89501fbfa77",
+        "size": 114897960,
+        "installed": 445900000,
+        "runtime": "org.gnome.Sdk/x86_64/50"
+      },
+      "icon": "https://raw.githubusercontent.com/rokartur/rscode/v1.151.0.5/port/assets/icon.png",
+      "screenshots": [
+        "https://raw.githubusercontent.com/rokartur/rscode/v1.151.0.5/port/assets/screenshot-light.png"
+      ],
+      "memory": 4,
+      "permissions": ["network", "all-files", "commands", "x11"],
+      "limits": [
+        "Lines that begin with Arabic look wrong: signs change their side, and long lines break in the wrong order. VSCodium shows them well.",
+        "Without a graphics card, scrolling needs far more of the processor than in VS Code.",
+        "Projects that ask for their own version of TypeScript need as much memory as in VS Code.",
+        "Extensions that Microsoft allows only in VS Code are missing, such as its C/C++ and Remote ones.",
+        "The project is only a month old, so expect mistakes."
+      ],
+      "words": ["code", "editor", "ide", "programming", "rust"],
+      "insteadOf": {
+        "apps": ["VS Code", "Visual Studio Code"],
+        "why": "Uses less memory than VS Code"
+      }
+    },
+    {
+      "id": "rustdesk",
+      "name": "RustDesk",
+      "summary": "Helps on another computer over the internet",
+      "description": [
+        "See and use the screen of another computer with a number and a password, without opening the router."
+      ],
+      "developer": "RustDesk",
+      "license": "AGPL-3.0-only",
+      "website": "https://rustdesk.com",
+      "category": "internet",
+      "from": { "type": "flathub", "app": "com.rustdesk.RustDesk" },
+      "memory": 2,
+      "words": ["remote", "teamviewer"],
+      "insteadOf": {
+        "apps": ["TeamViewer"],
+        "why": "Open source, with your own server if you want"
+      }
+    },
+    {
+      "id": "scratch",
+      "name": "Scratch",
+      "summary": "Learn to program with blocks",
+      "description": ["Children build games and stories out of blocks that fit together."],
+      "developer": "Lifelong Kindergarten Group at the MIT Media Lab",
+      "license": "AGPL-3.0-only",
+      "website": "https://scratch.mit.edu",
+      "category": "education",
+      "from": { "type": "flathub", "app": "edu.mit.Scratch" },
+      "memory": 2,
+      "words": ["kids", "coding"]
+    },
+    {
+      "id": "scribus",
+      "name": "Scribus",
+      "summary": "Lays out magazines, posters and books",
+      "description": ["Pages with frames, columns and colors for the printing house."],
+      "developer": "Scribus developers",
+      "license": "GPL-2.0-or-later",
+      "website": "https://www.scribus.net/",
+      "category": "graphics",
+      "from": { "type": "flathub", "app": "net.scribus.Scribus" },
+      "memory": 2,
+      "words": ["layout", "print"],
+      "insteadOf": { "apps": ["InDesign"], "why": "Free, for pages to print" }
+    },
+    {
+      "id": "shotcut",
+      "name": "Shotcut",
+      "summary": "A video editor that is quick to learn",
+      "description": [
+        "Drop clips on the timeline, cut, add filters and text, and save for every place."
+      ],
+      "developer": "Meltytech, LLC",
+      "license": "GPL-3.0-only",
+      "website": "https://www.shotcut.org/",
+      "category": "media",
+      "from": { "type": "flathub", "app": "org.shotcut.Shotcut" },
+      "memory": 4,
+      "words": ["video", "editor"]
+    },
+    {
+      "id": "signal",
+      "name": "Signal",
+      "summary": "Private chats and calls",
+      "description": [
+        "Everything is encrypted from one end to the other. You need Signal on your phone.",
+        "This package is made by volunteers, not by Signal itself."
+      ],
+      "developer": "Signal Foundation",
+      "license": "AGPL-3.0-only",
+      "website": "https://signal.org/",
+      "category": "social",
+      "from": { "type": "flathub", "app": "org.signal.Signal" },
+      "memory": 4,
+      "words": ["chat", "messenger"]
+    },
+    {
+      "id": "spotify",
+      "name": "Spotify",
+      "summary": "Music and podcasts from Spotify",
+      "description": ["The app of Spotify for Linux. You need an account there."],
+      "developer": "Spotify",
+      "license": "Proprietary",
+      "website": "https://www.spotify.com",
+      "category": "media",
+      "from": { "type": "flathub", "app": "com.spotify.Client" },
+      "memory": 4,
+      "words": ["music", "streaming"]
+    },
+    {
+      "id": "steam",
+      "name": "Steam",
+      "summary": "The largest shop for PC games",
+      "description": [
+        "Buys, installs and starts games. With Proton, many games for Windows run too."
+      ],
+      "developer": "Valve Corporation",
+      "license": "Proprietary",
+      "website": "https://store.steampowered.com/",
+      "category": "games",
+      "from": { "type": "flathub", "app": "com.valvesoftware.Steam" },
+      "memory": 4,
+      "words": ["games", "proton"]
+    },
+    {
+      "id": "stellarium",
+      "name": "Stellarium",
+      "summary": "The night sky, from any place and time",
+      "description": ["Shows stars, planets and constellations the way you would see them."],
+      "developer": "Stellarium team",
+      "license": "GPL-2.0-or-later",
+      "website": "https://www.stellarium.org/",
+      "category": "education",
+      "from": { "type": "flathub", "app": "org.stellarium.Stellarium" },
+      "memory": 4,
+      "words": ["astronomy", "stars"]
+    },
+    {
+      "id": "strawberry",
+      "name": "Strawberry",
+      "summary": "Plays and sorts a large music collection",
+      "description": [
+        "For people with their own music files: albums, playlists, tags and good sound."
+      ],
+      "developer": "Jonas Kvinge",
+      "license": "GPL-3.0-or-later",
+      "website": "https://www.strawberrymusicplayer.org/",
+      "category": "media",
+      "from": { "type": "flathub", "app": "org.strawberrymusicplayer.strawberry" },
+      "memory": 1,
+      "words": ["music", "player"]
+    },
+    {
+      "id": "supertuxkart",
+      "name": "SuperTuxKart",
+      "summary": "A colorful kart race for everybody",
+      "description": ["Alone, on one screen with friends, or over the network."],
+      "developer": "SuperTuxKart Team",
+      "license": "GPL-3.0-or-later",
+      "website": "https://supertuxkart.net",
+      "category": "games",
+      "from": { "type": "flathub", "app": "net.supertuxkart.SuperTuxKart" },
+      "memory": 2,
+      "words": ["racing", "kart"],
+      "featured": true
+    },
+    {
+      "id": "telegram",
+      "name": "Telegram",
+      "summary": "Telegram on the desktop",
+      "description": [
+        "Chats, groups, channels, calls and files up to 2 GB, in step with your phone."
+      ],
+      "developer": "Telegram FZ-LLC",
+      "license": "GPL-3.0",
+      "website": "https://desktop.telegram.org/",
+      "category": "social",
+      "from": { "type": "flathub", "app": "org.telegram.desktop" },
+      "memory": 2,
+      "words": ["chat", "messenger"],
+      "featured": true
+    },
+    {
+      "id": "thunderbird",
+      "name": "Thunderbird",
+      "summary": "Mail, calendar and contacts for all accounts",
+      "description": [
+        "Reads the mail of every provider in one place, with folders, filters, a calendar and encryption."
+      ],
+      "developer": "MZLA Technologies, part of the Mozilla Foundation",
+      "license": "MPL-2.0",
+      "website": "https://www.thunderbird.net/",
+      "category": "office",
+      "from": { "type": "flathub", "app": "org.mozilla.thunderbird" },
+      "memory": 4,
+      "words": ["email", "outlook", "gmail"],
+      "insteadOf": { "apps": ["Outlook"], "why": "Free, for the mail of every provider" }
+    },
+    {
+      "id": "tuxpaint",
+      "name": "Tux Paint",
+      "summary": "Drawing for children",
+      "description": ["Large buttons, funny sounds, stamps and magic brushes."],
+      "developer": "Bill Kendrick, et al.",
+      "license": "GPL-2.0-or-later",
+      "website": "https://tuxpaint.org/",
+      "category": "education",
+      "from": { "type": "flathub", "app": "org.tuxpaint.Tuxpaint" },
+      "memory": 1,
+      "words": ["kids", "paint"]
+    },
+    {
+      "id": "uos-calendar",
+      "name": "Calendar",
+      "summary": "Days, weeks and months",
+      "description": ["Your events, on this computer."],
+      "developer": "Universal OS",
+      "license": "Universal OS Source-Available License 1.0",
+      "website": "https://github.com/mostafa-abd/universal-os",
+      "category": "office",
+      "from": { "type": "builtin", "app": "calendar" },
+      "words": ["events"]
+    },
+    {
+      "id": "uos-cleaner",
+      "name": "Cleaner",
+      "summary": "Finds what takes up space",
+      "description": ["Shows what can go without harm, and removes only what you choose."],
+      "developer": "Universal OS",
+      "license": "Universal OS Source-Available License 1.0",
+      "website": "https://github.com/mostafa-abd/universal-os",
+      "category": "utilities",
+      "from": { "type": "builtin", "app": "cleaner" },
+      "words": ["disk", "space"]
+    },
+    {
+      "id": "uos-files",
+      "name": "Files",
+      "summary": "Your folders, disks and the Trash",
+      "description": [
+        "Tabs, tags, previews and search, with the folders of Windows and Android apps in the same place."
+      ],
+      "developer": "Universal OS",
+      "license": "Universal OS Source-Available License 1.0",
+      "website": "https://github.com/mostafa-abd/universal-os",
+      "category": "utilities",
+      "from": { "type": "builtin", "app": "files" },
+      "words": ["finder", "explorer"]
+    },
+    {
+      "id": "uos-mail",
+      "name": "Mail",
+      "summary": "Reads and writes mail",
+      "description": ["For the mail of your provider, with the server and password you know."],
+      "developer": "Universal OS",
+      "license": "Universal OS Source-Available License 1.0",
+      "website": "https://github.com/mostafa-abd/universal-os",
+      "category": "office",
+      "from": { "type": "builtin", "app": "mail" },
+      "words": ["email"]
+    },
+    {
+      "id": "uos-music",
+      "name": "Music",
+      "summary": "Plays the music of this computer",
+      "description": ["Shows and plays what is in the Music folder."],
+      "developer": "Universal OS",
+      "license": "Universal OS Source-Available License 1.0",
+      "website": "https://github.com/mostafa-abd/universal-os",
+      "category": "media",
+      "from": { "type": "builtin", "app": "music" },
+      "words": ["player", "songs"]
+    },
+    {
+      "id": "uos-notes",
+      "name": "Notes",
+      "summary": "Quick notes that stay on this computer",
+      "description": ["Write something down and find it again. No account needed."],
+      "developer": "Universal OS",
+      "license": "Universal OS Source-Available License 1.0",
+      "website": "https://github.com/mostafa-abd/universal-os",
+      "category": "office",
+      "from": { "type": "builtin", "app": "notes" },
+      "words": ["memo"]
+    },
+    {
+      "id": "uos-photos",
+      "name": "Photos",
+      "summary": "Your pictures, sorted by day",
+      "description": [
+        "Shows everything in the Pictures folder, with favorites. One click makes a picture the wallpaper."
+      ],
+      "developer": "Universal OS",
+      "license": "Universal OS Source-Available License 1.0",
+      "website": "https://github.com/mostafa-abd/universal-os",
+      "category": "graphics",
+      "from": { "type": "builtin", "app": "photos" },
+      "words": ["gallery"]
+    },
+    {
+      "id": "uos-player",
+      "name": "Player",
+      "summary": "Films and music, with everything a player needs",
+      "description": ["Subtitles, speed, sound and pictures, for nearly every kind of file."],
+      "developer": "Universal OS",
+      "license": "Universal OS Source-Available License 1.0",
+      "website": "https://github.com/mostafa-abd/universal-os",
+      "category": "media",
+      "from": { "type": "builtin", "app": "player" },
+      "words": ["video"]
+    },
+    {
+      "id": "uos-reminders",
+      "name": "Reminders",
+      "summary": "Lists of what is to be done",
+      "description": ["Write it down, and tick it off when it is done."],
+      "developer": "Universal OS",
+      "license": "Universal OS Source-Available License 1.0",
+      "website": "https://github.com/mostafa-abd/universal-os",
+      "category": "office",
+      "from": { "type": "builtin", "app": "reminders" },
+      "words": ["todo", "tasks"]
+    },
+    {
+      "id": "uos-weather",
+      "name": "Weather",
+      "summary": "The weather of the next days",
+      "description": ["For the city that you choose. It never looks for your place by itself."],
+      "developer": "Universal OS",
+      "license": "Universal OS Source-Available License 1.0",
+      "website": "https://github.com/mostafa-abd/universal-os",
+      "category": "utilities",
+      "from": { "type": "builtin", "app": "weather" },
+      "words": ["forecast"]
+    },
+    {
+      "id": "vlc",
+      "name": "VLC",
+      "summary": "Plays nearly every video and music file",
+      "description": [
+        "Films, music, discs, network streams and playlists of nearly every kind, without anything else to install.",
+        "It loads subtitles by itself, changes the speed, and turns files into other formats."
+      ],
+      "developer": "VideoLAN et al.",
+      "license": "GPL-2.0-or-later",
+      "website": "https://www.videolan.org/vlc/",
+      "category": "media",
+      "from": { "type": "flathub", "app": "org.videolan.VLC" },
+      "memory": 2,
+      "words": ["player", "video", "music"],
+      "featured": true
+    },
+    {
+      "id": "vscode",
+      "name": "Visual Studio Code",
+      "summary": "The code editor of Microsoft",
+      "description": [
+        "Extensions for nearly every language, with a debugger, Git and a terminal.",
+        "Free, but its license is not open, and it sends usage data to Microsoft."
+      ],
+      "developer": "Microsoft Corporation",
+      "license": "Proprietary",
+      "website": "https://code.visualstudio.com",
+      "category": "development",
+      "from": { "type": "flathub", "app": "com.visualstudio.code" },
+      "memory": 4,
+      "words": ["vs code", "vscode", "code", "editor", "ide"]
+    },
+    {
+      "id": "vscodium",
+      "name": "VSCodium",
+      "summary": "The same editor as VS Code, without tracking",
+      "description": [
+        "Made from the open source of VS Code, without what sends data to Microsoft. Extensions come from Open VSX."
+      ],
+      "developer": "The VSCodium team",
+      "license": "MIT",
+      "website": "https://vscodium.com/",
+      "category": "development",
+      "from": { "type": "flathub", "app": "com.vscodium.codium" },
+      "memory": 4,
+      "words": ["code", "editor", "ide"],
+      "insteadOf": { "apps": ["VS Code"], "why": "The same editor, without usage data" }
+    },
+    {
+      "id": "whatsapp",
+      "name": "WhatsApp Web",
+      "summary": "WhatsApp, connected to your phone",
+      "description": [
+        "Your chats on the big screen. Scan the code once with the phone.",
+        "Calls do not work in the web version for everybody yet."
+      ],
+      "developer": "WhatsApp",
+      "license": "Proprietary",
+      "website": "https://web.whatsapp.com/",
+      "category": "social",
+      "from": { "type": "web", "url": "https://web.whatsapp.com/" },
+      "words": ["chat", "messenger"]
+    },
+    {
+      "id": "xournalpp",
+      "name": "Xournal++",
+      "summary": "Handwriting on pages and on PDF files",
+      "description": [
+        "For a pen, a tablet or a mouse: write by hand, solve exercises on a PDF, and record sound with your notes."
+      ],
+      "developer": "Xournalpp Developers",
+      "license": "GPL-2.0",
+      "website": "https://xournalpp.github.io/",
+      "category": "office",
+      "from": { "type": "flathub", "app": "com.github.xournalpp.xournalpp" },
+      "memory": 2,
+      "words": ["handwriting", "notes", "pen", "onenote"]
+    },
+    {
+      "id": "youtube",
+      "name": "YouTube",
+      "summary": "YouTube in a window of its own",
+      "description": ["With its own sign-in, apart from the browser."],
+      "developer": "Google",
+      "license": "Proprietary",
+      "website": "https://www.youtube.com/",
+      "category": "media",
+      "from": { "type": "web", "url": "https://www.youtube.com/" },
+      "words": ["video"]
+    },
+    {
+      "id": "zeroad",
+      "name": "0 A.D.",
+      "summary": "Builds and defends an ancient city",
+      "description": ["A large strategy game with old peoples, alone or over the network."],
+      "developer": "Wildfire Games",
+      "license": "GPL-2.0-or-later AND CC-BY-SA",
+      "website": "https://play0ad.com/",
+      "category": "games",
+      "from": { "type": "flathub", "app": "com.play0ad.zeroad" },
+      "memory": 4,
+      "words": ["strategy", "age", "of", "empires"]
+    },
+    {
+      "id": "zoom",
+      "name": "Zoom",
+      "summary": "Video meetings with Zoom",
+      "description": ["Join and hold meetings with camera, sound and a shared screen."],
+      "developer": "zoom.us",
+      "license": "Proprietary",
+      "website": "https://zoom.us",
+      "category": "social",
+      "from": { "type": "flathub", "app": "us.zoom.Zoom" },
+      "memory": 4,
+      "words": ["meeting", "video", "call"]
+    },
+    {
+      "id": "zotero",
+      "name": "Zotero",
+      "summary": "Collects sources, and writes the list of them",
+      "description": [
+        "Keeps books, papers and websites with their details, and puts them into your text in the right style."
+      ],
+      "developer": "Corporation for Digital Scholarship",
+      "license": "AGPL-3.0",
+      "website": "https://www.zotero.org/",
+      "category": "education",
+      "from": { "type": "flathub", "app": "org.zotero.Zotero" },
+      "memory": 4,
+      "words": ["citation", "research", "bibliography"]
+    }
+  ]
+}

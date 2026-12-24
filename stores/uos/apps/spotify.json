@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "spotify",
+  "name": "Spotify",
+  "summary": "Music and podcasts from Spotify",
+  "description": ["The app of Spotify for Linux. You need an account there."],
+  "developer": "Spotify",
+  "license": "Proprietary",
+  "website": "https://www.spotify.com",
+  "category": "media",
+  "from": {
+    "type": "flathub",
+    "app": "com.spotify.Client"
+  },
+  "memory": 4,
+  "words": ["music", "streaming"]
+}

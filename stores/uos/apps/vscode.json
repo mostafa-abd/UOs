@@ -1,0 +1,20 @@
+{
+  "$schema": "../schema.json",
+  "id": "vscode",
+  "name": "Visual Studio Code",
+  "summary": "The code editor of Microsoft",
+  "description": [
+    "Extensions for nearly every language, with a debugger, Git and a terminal.",
+    "Free, but its license is not open, and it sends usage data to Microsoft."
+  ],
+  "developer": "Microsoft Corporation",
+  "license": "Proprietary",
+  "website": "https://code.visualstudio.com",
+  "category": "development",
+  "from": {
+    "type": "flathub",
+    "app": "com.visualstudio.code"
+  },
+  "memory": 4,
+  "words": ["vs code", "vscode", "code", "editor", "ide"]
+}

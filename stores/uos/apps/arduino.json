@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "arduino",
+  "name": "Arduino IDE",
+  "summary": "Writes programs for Arduino boards",
+  "description": ["Write, check and load a program, with a library manager and a serial monitor."],
+  "developer": "Arduino SA",
+  "license": "AGPL-3.0",
+  "website": "https://www.arduino.cc/",
+  "category": "development",
+  "from": {
+    "type": "flathub",
+    "app": "cc.arduino.IDE2"
+  },
+  "memory": 4,
+  "words": ["electronics"]
+}

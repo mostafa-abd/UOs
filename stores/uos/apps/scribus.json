@@ -1,0 +1,21 @@
+{
+  "$schema": "../schema.json",
+  "id": "scribus",
+  "name": "Scribus",
+  "summary": "Lays out magazines, posters and books",
+  "description": ["Pages with frames, columns and colors for the printing house."],
+  "developer": "Scribus developers",
+  "license": "GPL-2.0-or-later",
+  "website": "https://www.scribus.net/",
+  "category": "graphics",
+  "from": {
+    "type": "flathub",
+    "app": "net.scribus.Scribus"
+  },
+  "memory": 2,
+  "words": ["layout", "print"],
+  "insteadOf": {
+    "apps": ["InDesign"],
+    "why": "Free, for pages to print"
+  }
+}

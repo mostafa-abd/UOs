@@ -1,0 +1,20 @@
+{
+  "$schema": "../schema.json",
+  "id": "localsend",
+  "name": "LocalSend",
+  "summary": "Sends files to phones and computers nearby",
+  "description": [
+    "Works in your own network with Android, iPhone, Windows and Mac, without the internet and without an account."
+  ],
+  "developer": "Tien Do Nam",
+  "license": "Apache-2.0",
+  "website": "https://localsend.org/",
+  "category": "internet",
+  "from": {
+    "type": "flathub",
+    "app": "org.localsend.localsend_app"
+  },
+  "memory": 2,
+  "words": ["airdrop", "share"],
+  "featured": true
+}

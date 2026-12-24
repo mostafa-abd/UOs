@@ -1,0 +1,17 @@
+{
+  "$schema": "../schema.json",
+  "id": "stellarium",
+  "name": "Stellarium",
+  "summary": "The night sky, from any place and time",
+  "description": ["Shows stars, planets and constellations the way you would see them."],
+  "developer": "Stellarium team",
+  "license": "GPL-2.0-or-later",
+  "website": "https://www.stellarium.org/",
+  "category": "education",
+  "from": {
+    "type": "flathub",
+    "app": "org.stellarium.Stellarium"
+  },
+  "memory": 4,
+  "words": ["astronomy", "stars"]
+}

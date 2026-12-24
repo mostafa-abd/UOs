@@ -1,8 +1,10 @@
 The name, the data folder and the store id come from product.json
 
 What: no name is written in the code any more. The first start copies the settings, keys and snippets of the program
-named in "settingsFrom" once; About shows "basedOn". The packaging can write the Flatpak alone.
-Why: the Apache License gives no right to the name RSCode, so a changed build needs another one, in one place.
+named in "settingsFrom" once; "configurationDefaults" changes the defaults of settings; About shows "basedOn". The
+packaging can write the Flatpak alone.
+Why: the Apache License gives no right to the name RSCode, so a changed build needs another one, in one place. With its
+own defaults a system need not write a settings file, which would hide the offer to import settings.
 From: own.
 
 diff --git a/native/crates/app/src/app_icon/tests.rs b/native/crates/app/src/app_icon/tests.rs
@@ -19,7 +21,7 @@ index d6d38b297b896e21b5369ab2a1c1050e2450fe18..a5a3b4a011485ca8afc4a63e9b66966d
      assert_eq!(app_id(Some(name.clone()), false), Some(name));
      // Names WSLg keys whole stay whole.
 diff --git a/native/crates/app/src/diagnostics/tests.rs b/native/crates/app/src/diagnostics/tests.rs
-index 29b7be29d54c8df6224c62c463f5c8dcef99c2dc..02adc31a31f69a96cb53e6af27de9f20ea2c52c9 100644
+index 29b7be29d54c8df6224c62c463f5c8dcef99c2dc..f94bf16a1eebd2b9b809ec4ad5ee3cf7c029613f 100644
 --- a/native/crates/app/src/diagnostics/tests.rs
 +++ b/native/crates/app/src/diagnostics/tests.rs
 @@ -111,7 +111,7 @@ fn the_report_names_the_app_the_windows_and_the_hosts() {
@@ -31,11 +33,28 @@ index 29b7be29d54c8df6224c62c463f5c8dcef99c2dc..02adc31a31f69a96cb53e6af27de9f20
      assert_eq!(&lines[2..10], [
          "OS Version:       Darwin arm64 25.0.0",
          "CPUs:             Apple M2 (8 x 0)",
+@@ -122,7 +122,7 @@ fn the_report_names_the_app_the_windows_and_the_hosts() {
+         "Process Argv:     /tmp/w",
+         "GPU Status:       ",
+     ]);
+-    assert_eq!(&lines[11..15], ["CPU %\tMem MB\t   PID\tProcess", "    3\t   300\t    10\trscode", "    1\t    50\t    20\textension-host [1]", "    0\t     0\t    21\t   /bin/zsh -l"]);
++    assert_eq!(&lines[11..15], ["CPU %\tMem MB\t   PID\tProcess", &format!("    3\t   300\t    10\t{}", crate::product::get("applicationName").as_str().unwrap()), "    1\t    50\t    20\textension-host [1]", "    0\t     0\t    21\t   /bin/zsh -l"]);
+     let expected = [
+         "Workspace Stats: ",
+         "|  Window (a.ts \u{2014} w)",
 diff --git a/native/crates/app/src/main.rs b/native/crates/app/src/main.rs
-index 41cf20c5b0607c06ece81ed8197b57b5c99b8a9a..3870ea20fa9f783e08deda3b1b0fa24bd4d85242 100644
+index 41cf20c5b0607c06ece81ed8197b57b5c99b8a9a..54423db0a843662ebda57e70e4e9d830b6d4a32b 100644
 --- a/native/crates/app/src/main.rs
 +++ b/native/crates/app/src/main.rs
-@@ -1451,9 +1451,10 @@ fn prepare_user_data(override_dir: Option<&str>) -> anyhow::Result<PathBuf> {
+@@ -227,6 +227,7 @@ fn main() -> anyhow::Result<()> {
+     if product::is_stable() {
+         config::registry::use_stable_quality();
+     }
++    config::registry::use_product_defaults(product::get("configurationDefaults"));
+     encoding_guess::set_app_root(&app_root);
+     languages::set_app_root(&app_root);
+     if cli_start {
+@@ -1451,9 +1452,10 @@ fn prepare_user_data(override_dir: Option<&str>) -> anyhow::Result<PathBuf> {
          (None, Some(portable)) => portable.join("user-data"),
          (None, None) => {
              let home = home_dir().context("HOME or USERPROFILE is not set")?;
@@ -49,7 +68,7 @@ index 41cf20c5b0607c06ece81ed8197b57b5c99b8a9a..3870ea20fa9f783e08deda3b1b0fa24b
              dir
          }
      };
-@@ -1461,25 +1462,39 @@ fn prepare_user_data(override_dir: Option<&str>) -> anyhow::Result<PathBuf> {
+@@ -1461,25 +1463,39 @@ fn prepare_user_data(override_dir: Option<&str>) -> anyhow::Result<PathBuf> {
      Ok(dir)
  }
  
@@ -262,6 +281,69 @@ index 9a43b658b97a855ae52ce576e6b9f8a4d1625417..63664d5696838f3bceea2d90cea26689
      std::fs::remove_file(&file).unwrap();
  }
  
+diff --git a/native/crates/config/src/registry.rs b/native/crates/config/src/registry.rs
+index fbafaf2c9eed58830f12805d3321009a38eca1bc..e8e5fe832e3241dc9c72fdd7e94f28b3f286323e 100644
+--- a/native/crates/config/src/registry.rs
++++ b/native/crates/config/src/registry.rs
+@@ -4,7 +4,7 @@
+ 
+ use std::collections::HashMap;
+ use std::sync::atomic::{AtomicBool, Ordering};
+-use std::sync::{Arc, LazyLock};
++use std::sync::{Arc, LazyLock, OnceLock};
+ 
+ use serde_json::{Map, Value, json};
+ 
+@@ -131,6 +131,24 @@ pub fn use_stable_quality() {
+     STABLE_QUALITY.store(true, Ordering::Relaxed);
+ }
+ 
++static PRODUCT_DEFAULTS: OnceLock<Map<String, Value>> = OnceLock::new();
++
++/// The defaults of product.json `configurationDefaults`, of settings with any scope: every `Registry::core` after this
++/// registers them.
++pub fn use_product_defaults(defaults: &Value) {
++    if let Some(defaults) = defaults.as_object() {
++        let _ = PRODUCT_DEFAULTS.set(defaults.clone());
++    }
++}
++
++fn set_defaults(settings: &mut Map<String, Value>, defaults: &Map<String, Value>) {
++    for (key, default) in defaults {
++        if let Some(Value::Object(schema)) = settings.get_mut(key) {
++            schema.insert("default".into(), default.clone());
++        }
++    }
++}
++
+ impl Registry {
+     /// The core settings and the language defaults of editor/common/languages/modesRegistry.ts.
+     pub fn core() -> Registry {
+@@ -190,6 +208,9 @@ impl Registry {
+                 schema.insert("default".into(), Value::String(default));
+             }
+         }
++        if let Some(defaults) = PRODUCT_DEFAULTS.get() {
++            set_defaults(&mut settings, defaults);
++        }
+         for (key, schema) in settings {
+             if schema["included"] == false {
+                 registry.excluded.insert(key, Arc::new(schema));
+@@ -923,6 +944,14 @@ mod tests {
+         registry
+     }
+ 
++    #[test]
++    fn a_product_changes_the_defaults_of_settings_that_exist() {
++        let object = |value: Value| value.as_object().cloned().unwrap();
++        let mut settings = object(json!({ "a": { "type": "string", "default": "x", "scope": 1 }, "b": { "type": "boolean" } }));
++        set_defaults(&mut settings, &object(json!({ "a": "y", "b": true, "c": 1 })));
++        assert_eq!(settings, object(json!({ "a": { "type": "string", "default": "y", "scope": 1 }, "b": { "type": "boolean", "default": true } })));
++    }
++
+     #[test]
+     fn configuration_override() {
+         let registry = registry(json!({ "config": { "type": "object" } }), &[json!({ "config": { "a": 1, "b": 2 } }), json!({ "[lang]": { "a": 2, "c": 3 } })]);
 diff --git a/port/tools/linux/package-linux b/port/tools/linux/package-linux
 index 4fe27307ad8f0aba5f36f995421da4731829a695..6a77b5668dbbfb6e6c27c12cd406a97658f3a5d7 100755
 --- a/port/tools/linux/package-linux

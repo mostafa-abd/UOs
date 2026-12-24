@@ -62,10 +62,10 @@ index ac81edf960b632c2f911c369ea39971747072ee9..b066b64a4b50b7c29770d7183f07c893
  /// The format characters a font draws without an advance: the zero width space, non-joiner and joiner, and the word
 diff --git a/native/crates/app/src/editor/bidi.rs b/native/crates/app/src/editor/bidi.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..0c5efc270bf260235269fa59be63b7c79292191d
+index 0000000000000000000000000000000000000000..990b44df8d2eb1570dda77c12ce7c8ca7643e0c7
 --- /dev/null
 +++ b/native/crates/app/src/editor/bidi.rs
-@@ -0,0 +1,339 @@
+@@ -0,0 +1,349 @@
 +//! A line with right-to-left text (Arabic, Hebrew). viewLineRenderer.ts keeps the line itself left to right and gives
 +//! every part (token) with right-to-left text a span with `unicode-bidi: isolate`, so signs, spaces and tokens stay
 +//! in the order of the code and only the letters inside a part are reordered. The parts are drawn one after the
@@ -108,9 +108,16 @@ index 0000000000000000000000000000000000000000..0c5efc270bf260235269fa59be63b7c7
 +        &self.pieces
 +    }
 +
-+    /// Where a caret before char `column` is drawn; after the last char, at the end of that one.
++    /// Where a caret before char `column` is drawn; after the last char, at the end of that one. Where two directions
++    /// meet inside a piece there are two such places. As in VS Code (rangeUtil.ts takes the first rectangle) the one
++    /// counts that belongs to the text further left, so a press at the left end of an Arabic word shows the caret there.
 +    pub fn caret(&self, column: usize) -> f32 {
-+        self.cells.get(column).map_or_else(|| self.caret_after(column), |cell| cell.0)
++        let left = |cell: &(f32, f32)| cell.0.min(cell.1);
++        match (column.checked_sub(1).and_then(|before| self.cells.get(before)), self.cells.get(column)) {
++            (Some(before), Some(cell)) if left(before) < left(cell) && self.pieces.binary_search(&column).is_err() => before.1,
++            (_, Some(cell)) => cell.0,
++            (_, None) => self.caret_after(column),
++        }
 +    }
 +
 +    /// Where a caret is drawn that belongs to the char before it, as at the end of a wrapped row.
@@ -332,8 +339,11 @@ index 0000000000000000000000000000000000000000..0c5efc270bf260235269fa59be63b7c7
 +    fn the_caret_is_at_the_right_of_an_arabic_letter() {
 +        let text = "a سلام b";
 +        let line = line(text, &[0], &[]);
-+        // Drawn: a, space, م, ا, ل, س, space, b.
-+        assert_eq!((0..=8).map(|column| line.caret(column)).collect::<Vec<_>>(), [0., 1., 6., 5., 4., 3., 6., 7., 8.]);
++        // Drawn: a, space, م, ا, ل, س, space, b. Before س the caret stays at the space, after م at م.
++        assert_eq!((0..=8).map(|column| line.caret(column)).collect::<Vec<_>>(), [0., 1., 2., 5., 4., 3., 2., 7., 8.]);
++        // A word that is a part of its own begins at its right side.
++        let parts = self::line(text, &[0, 2, 6], &[]);
++        assert_eq!((0..=8).map(|column| parts.caret(column)).collect::<Vec<_>>(), [0., 1., 6., 5., 4., 3., 6., 7., 8.]);
 +        // At the end of a row the caret stays with the last letter.
 +        assert_eq!(line.caret_after(6), 2.);
 +        assert_eq!(line.caret_after(8), 8.);
@@ -1356,10 +1366,10 @@ index 14538357bdcf873fa19998b31f316003beeaaf11..791b5ff1a8bfc97d85a3f145e994e5fe
          }
 diff --git a/native/crates/app/src/workbench/editor_view/tests/right_to_left.rs b/native/crates/app/src/workbench/editor_view/tests/right_to_left.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..d7199f4d8eaaa0261a0b146493a35c6fc116e719
+index 0000000000000000000000000000000000000000..c874cbe3529317e03b860e774ccb0813abb082cd
 --- /dev/null
 +++ b/native/crates/app/src/workbench/editor_view/tests/right_to_left.rs
-@@ -0,0 +1,215 @@
+@@ -0,0 +1,221 @@
 +//! Lines with Arabic and Hebrew in the editor: drawn from the left like VS Code, with the caret, the clicks, the
 +//! selection and the find matches on the letters that are drawn.
 +
@@ -1500,7 +1510,13 @@ index 0000000000000000000000000000000000000000..d7199f4d8eaaa0261a0b146493a35c6f
 +            // The left half of a right-to-left letter is its end.
 +            assert_eq!(head(&workbench, cx), Position::new(0, if on_the_left == rtl { column + 1 } else { column }), "char {column} at {part}");
 +        }
-+        let start = if rtl { right } else { left };
++        // Where the directions meet, the caret stays with the text further left, as in VS Code.
++        let start = match column {
++            3 => layout.range(2, 3).1,
++            7 => layout.range(6, 7).0,
++            _ if rtl => right,
++            _ => left,
++        };
 +        assert!((layout.x(column) - start).abs() < 0.01, "the caret before char {column}");
 +    }
 +    // A press after the text goes to the line's end.

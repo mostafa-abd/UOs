@@ -75,6 +75,7 @@ main() {
     install -D "$here/config/hooks/normal/$step.hook.chroot" "$root/usr/lib/universal-os/setup.d/$step"
   done
   install -D "$page" "$root/usr/share/universal-os/index.html"
+  cp -r "$repo/player" "$root/usr/share/universal-os/player"
   install -D "$here/measure.sh" "$root/usr/bin/universal-os-measure"
   install -D "$repo/LICENSE" "$root/usr/share/doc/universal-os/copyright"
   echo "$version" > "$root/usr/share/universal-os/version"

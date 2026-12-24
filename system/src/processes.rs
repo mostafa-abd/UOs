@@ -125,6 +125,7 @@ impl Place {
         let program = fs::read_link(self.proc.join(one.number.to_string()).join("exe")).unwrap_or_default();
         match program.to_str().unwrap_or_default() {
             "/usr/bin/foot" => return Some("terminal".into()),
+            "/usr/bin/mpv" => return Some("player".into()),
             "/usr/bin/labwc" => return Some(DESKTOP.into()),
             _ if apps::is_of("browser", &program, &self.read(one.number, "cmdline")) => return Some("browser".into()),
             _ => {}

@@ -299,6 +299,7 @@ pub fn launch(id: &str) -> Answer<Value> {
     match id {
         "browser" => start(BROWSER, &[])?,
         "terminal" => start("foot", &[])?,
+        "player" => return crate::player::show(),
         _ => start("flatpak", &["run", "--user", good_id(id)?])?,
     }
     Ok(Value::Null)
@@ -314,13 +315,14 @@ pub fn is_of(id: &str, program: &Path, line: &str) -> bool {
                 && !line.split(['\0', ' ']).any(|arg| arg.starts_with("--type=") || arg.starts_with("--user-data-dir="))
         }
         "terminal" => program == Path::new("/usr/bin/foot"),
+        "player" => program == Path::new("/usr/bin/mpv"),
         _ => false,
     }
 }
 
 /// Ends an app at once, for one that hangs. What was not saved is lost.
 pub fn end(id: &str) -> Answer<Value> {
-    if !["browser", "terminal"].contains(&id) {
+    if !["browser", "terminal", "player"].contains(&id) {
         return flatpak(&["kill", good_id(id)?], 20).map(|_| Value::Null);
     }
     let mut ended = false;

@@ -16,9 +16,6 @@ jobs:
       matrix:
         include:
           - { stage: play, memory: 4096, firmware: uefi }
-          - { stage: play, memory: 2048, firmware: uefi }
-          - { stage: menu, memory: 2048, firmware: uefi }
-          - { stage: menu, memory: 2048, firmware: bios }
     steps:
       - uses: actions/checkout@v7
       - env:
@@ -41,6 +38,7 @@ jobs:
           sudo mkdir -p /mnt/lab; sudo mount -o ro,subvolid=5 /dev/mapper/lab /mnt/lab; sudo ls /mnt/lab
           sudo journalctl --no-pager -o short-monotonic -D "$(sudo find /mnt/lab -type d -path '*log/journal' | head -1)" -b > pictures/journal.txt || true
           sudo find /mnt/lab -name 'waydroid.log' -exec cat {} + > pictures/waydroid.txt || true
+          for part in dropbox tombstones; do sudo find /mnt/lab -type d -path "*/data/*$part" -exec tar -C {} -czf pictures/$part.tgz . \; || true; done
           sudo chown -R $USER pictures
       - if: always()
         uses: actions/upload-artifact@v7

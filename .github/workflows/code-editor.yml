@@ -15,8 +15,9 @@ concurrency:
   group: code-editor-${{ github.ref }}
   cancel-in-progress: true
 
+# For trying things there are branches that do less, by the end of their name: "-quick" only builds, without
+# the slow last step of the compiler, "-check" only tests, "-plain" leaves out our changes, to compare.
 env:
-  # A branch whose name ends in "-quick" leaves out the slow last step of the compiler, for trying things.
   QUICK: ${{ endsWith(github.ref_name, '-quick') && '1' || '' }}
   PACKAGES: >-
     pkg-config clang libasound2-dev libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev
@@ -25,6 +26,7 @@ env:
 
 jobs:
   build:
+    if: ${{ !endsWith(github.ref_name, '-check') }}
     # The program needs the glibc it was built with, and Debian 13 has a newer one than Ubuntu 24.04.
     runs-on: ubuntu-24.04
     timeout-minutes: 240
@@ -48,7 +50,6 @@ jobs:
       - &source
         name: Source and patches
         run: |
-          # For a comparison: only another name.
           case $GITHUB_REF_NAME in *-plain) plain='--only product-name' ;; esac
           node apps/code/build/prepare.mjs editor ${plain-}
       - &zig
@@ -98,6 +99,7 @@ jobs:
           if-no-files-found: error
 
   test:
+    if: ${{ !endsWith(github.ref_name, '-quick') && !endsWith(github.ref_name, '-plain') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:

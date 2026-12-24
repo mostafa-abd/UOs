@@ -195,17 +195,18 @@ def look_inside(computer, name):
 
 
 def open_guide(computer):
-    computer.do(*app('google play', 6), 'shot:20-play')
+    computer.do(*app('google play', 8), 'shot:20-play', 'click:1236,213', 'wait:6', 'shot:21-guide')
     say(words(computer)[:300])
-    if 'Register this' not in words(computer):
-        computer.do('key:esc', *app('store', 12), 'click:851,390', 'wait:6', 'shot:20-play-page')
-        press_blue(computer, 'the button on the page of Google Play')
-        computer.do('wait:4', 'shot:21-guide')
 
 
 def android_free(computer):
     open_guide(computer)
-    computer.do('click:755,600', 'wait:4', 'shot:22-free')
+    # The link stands higher or lower, because the text above it is longer on small computers.
+    for y in range(570, 660, 8):
+        computer.do(f'click:755,{y}', 'wait:0.5')
+        if 'Register this' not in words(computer):
+            break
+    computer.shot('22-free')
     text = wait_for(computer, '23-setup', ['Android is ready', 'not set up', 'Android was'], 1200)
     if 'ready' not in text:
         return look_inside(computer, '24-inside')

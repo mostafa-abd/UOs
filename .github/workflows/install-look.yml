@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v7
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download "$(cat image/install-run.txt)" --name image --dir image/out && gh run download 51670972385 --name universal-code --dir code && mv code/*.flatpak code/uc.flatpak
+        run: gh run download "$(cat image/install-run.txt)" --name image --dir image/out && gh run download 51683678285 --name universal-code --dir code && mv code/*.flatpak code/uc.flatpak
       - run: |
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends qemu-system-x86 ovmf python3-pil tesseract-ocr cryptsetup-bin > /dev/null

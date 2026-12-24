@@ -1,16 +1,50 @@
-# The code editor: RSCode
+# The code editor: RSCode and Universal Code
 
-[RSCode](https://github.com/rokartur/rscode) is VS Code written anew in Rust, by people who are not connected with Microsoft. The uos Store offers it as the lighter choice for whoever looks for VS Code. VS Code and VSCodium stay in the Store too.
+[RSCode](https://github.com/rokartur/rscode) is VS Code written anew in Rust, by people who are not connected with Microsoft. **Universal Code** is our changed build of it. It puts right what kept RSCode from taking the place of VS Code here: lines that begin with Arabic, the work without a graphics card, and what was missing for JavaScript and TypeScript.
 
-## What we change, and what not
+Until Universal Code has a release, the uos Store offers the unchanged RSCode of its makers as the lighter choice for whoever looks for VS Code ([`store-entry.json`](../apps/code/store-entry.json)). VS Code and VSCodium stay in the Store too.
 
-The app is the **unchanged release** of its makers: one `.flatpak` file, checked by size and SHA-256 before it is installed. Nothing is built here. Its makers left out usage data, sign-in and assistants, and the Flatpak has no updater of its own, so nothing had to be taken out. New versions come with the catalogue of the Store.
+## What we change
 
-Around it, the bridge ([`code_editor.rs`](../system/src/code_editor.rs)) does three things:
+Each change is one file in [`apps/code/patches`](../apps/code/patches), for one exact commit of RSCode. Its first lines say what it does, why, and where it comes from. The files bring their own tests.
 
-- **First settings.** [`apps/code/settings.json`](../apps/code/settings.json) goes to `~/.rscode/User/settings.json` when there is no such file. After that the file belongs to the user. It gives the window our frame with the red, yellow and green buttons, lets light and dark follow the system and uses the fonts of the system. The search row under the menu is off: together with our frame, this version pushes its status bar out of the window. The small map of the file is off and the cursor does not blink, because both cost time to draw on computers without a graphics card.
-- **Open With.** The app itself only says that it opens folders. It is added for text and source code, behind the other apps, and never as the default.
-- **Tools.** The app finds compilers that are installed as parts of Flatpak.
+| Patch                  | What it does                                                                                           |
+| ---------------------- | ------------------------------------------------------------------------------------------------------ |
+| `vendored-renderer`    | Takes the part that draws into the source, unchanged, so that it can be changed                        |
+| `left-to-right-base`   | Lines of code and labels keep their direction when they begin with Arabic                              |
+| `bidi-lines`           | Order, wrapping, cursor, clicks, selection and search hits in lines with Arabic, as in VS Code         |
+| `product-name`         | Name, data folder and first settings come from one file                                                |
+| `flatpak-settings`     | Takes over settings, keys, snippets and extensions of VS Code and VSCodium from Flathub                |
+| `processor-renderer`   | Without a graphics card the processor draws, and only the parts of the window that have changed        |
+| `rows-above-the-parts` | The status bar stays in the window when it has our frame and the search row                            |
+| `light-typescript`     | More projects stay on the light service, and Rename finds the uses in other files of CommonJS projects |
+| `less-to-draw`         | A key draws the editor, not the whole window                                                           |
+
+With a graphics card, drawing goes the same way as in RSCode.
+
+## How it is built
+
+```sh
+node apps/code/build/prepare.mjs <empty folder>          # RSCode at our commit, the patches, the name, the notices
+apps/code/build/tree.sh <folder>                         # the parts of VS Code around the program
+cargo build --release -p app --locked                    # in <folder>/native
+apps/code/build/flatpak.sh <folder> <folder for the result>
+```
+
+The workflow [Code editor](../.github/workflows/code-editor.yml) does this on GitHub and keeps the Flatpak as a file of the run. It also runs the tests of RSCode with ours among them. The Flatpak is packed by the scripts of RSCode. The commits of the sources and the hashes of the extensions that come with it are in [`product.json`](../apps/code/product.json).
+
+**Name and icon** are in one place: `product.json` (name, id, command, data folder) and `icon.svg` in [`apps/code`](../apps/code). `node apps/code/build/icon.mjs` draws the icon anew. When the id changes, `EDITORS` in the bridge has to follow; a test says so.
+
+To change a patch: `node apps/code/build/patches.mjs <folder>` writes the commits of the folder back as patches, each commit that ends in `Patch: <name>`.
+
+## Settings
+
+Our first settings are in [`apps/code/settings.json`](../apps/code/settings.json): the frame of the system with the red, yellow and green buttons, light and dark with the system, the fonts of the system, no usage data, no search for updates. In Universal Code they are the defaults, so there is no settings file until the user changes something. On its first start it copies the settings of an installed RSCode once, or offers to import those of VS Code.
+
+For RSCode the bridge ([`code_editor.rs`](../system/src/code_editor.rs)) writes them to `~/.rscode/User/settings.json` when there is no such file. For both editors it also does two things:
+
+- **Open With.** The apps only say that they open folders. They are added for text and source code, behind the other apps, and never as the default.
+- **Tools.** They find compilers that are installed as parts of Flatpak.
 
 ## Compilers and other tools
 
@@ -60,15 +94,15 @@ Letters are joined and shaped well. Typing works, and the shortcuts work with th
 
 ## License and name
 
-- RSCode is under Apache-2.0, © 2026 Artur Rok. The parts from VS Code are under MIT, © Microsoft Corporation. `LICENSE.txt`, `NOTICE.txt` and `ThirdPartyNotices.txt` are inside the app.
-- We pass on the unchanged file, so it keeps its name and its icon. Apache-2.0 gives no right to a name: a version that we change would have to say so, keep the notices, and have another name and icon.
+- RSCode is under Apache-2.0, © 2026 Artur Rok. The parts from VS Code are under MIT, © Microsoft Corporation. The part that draws is from gpui-fast by Longbridge, under Apache-2.0. `LICENSE.txt`, `NOTICE.txt` and `ThirdPartyNotices.txt` are inside the app.
+- Our changes are under Apache-2.0 too. As section 4 of the license asks, each changed file says in its first line that it was changed, and `NOTICE.txt` lists the changes.
+- The license gives no right to the name RSCode. So the changed build has its own name, icon, id and data folder, and only says that it is based on RSCode.
 - "Visual Studio Code" is a trademark of Microsoft. We only name it to compare.
 - Extensions come from Open VSX. The marketplace of Microsoft, and some of its extensions such as C/C++, may only be used with its own products.
 
 ## A new version
 
-```sh
-node apps/code/new-version.mjs
-```
+- **Universal Code:** write the new commit of RSCode into `product.json`, make the folder anew and repair the patches that no longer fit. Push to a branch `work/code-…`: the workflow builds and tests. Try the Flatpak, raise `release`, put it into a release, and write address, SHA-256 and size into [`store-entry.next.json`](../apps/code/store-entry.next.json), which then becomes `store-entry.json`.
+- **RSCode:** `node apps/code/new-version.mjs` writes version, address, size and SHA-256 of its newest release into `store-entry.json`. Install it, open a project, look at the window buttons and the terminal, and correct "installed" and the limits.
 
-It writes version, address, size and SHA-256 of the newest release into [`store-entry.json`](../apps/code/store-entry.json). Then install it, open a project, look at the window buttons, the terminal and Arabic text, correct "installed" and the limits, and make the catalogue anew.
+Then make the catalogue anew.

@@ -3,7 +3,9 @@
 
 use super::keys::Keys;
 use super::link::{Introduction, Link, Met};
+use super::nearby::Around;
 use super::packet::{self, introduce, is_near, line_of, number, packet, Identity, LAST_PORT, PORT};
+use super::page::Page;
 use super::secure::{code, Trust};
 use super::store::{Linked, Store, Trusted, ABILITIES};
 use super::talk::Talk;
@@ -11,7 +13,7 @@ use super::transfer::Move;
 use crate::run::Answer;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
@@ -129,6 +131,8 @@ pub struct Hub {
     questions: Mutex<Vec<Question>>,
     pub talks: Mutex<HashMap<String, Talk>>,
     pub moves: Mutex<Vec<Arc<Move>>>,
+    pub around: Around,
+    pub page: Mutex<Option<Page>>,
     /// What other parts, such as Bluetooth, have to show.
     parts: Mutex<serde_json::Map<String, Value>>,
     pub desk: Arc<dyn Desk>,
@@ -148,7 +152,7 @@ impl Hub {
             keys: Keys::load(&folder)?, store: Mutex::new(Store::load(&folder)), folder, fallback, laptop, desk, near: Mutex::default(),
             networks: Mutex::default(), questions: Mutex::default(), talks: Mutex::default(), moves: Mutex::default(), parts: Mutex::default(),
             socket: Mutex::default(), looks: Mutex::default(), last: Mutex::default(), news: Default::default(), count: AtomicU64::new(1),
-            greetings: AtomicUsize::new(0),
+            greetings: AtomicUsize::new(0), around: Around::default(), page: Mutex::default(),
         });
         let teller = Arc::clone(&hub);
         std::thread::spawn(move || teller.tell_news());
@@ -251,7 +255,7 @@ impl Hub {
         let known: Vec<Value> = store.networks.iter().map(|network| json!({ "id": network.id, "name": network.name })).collect();
         let mut state = json!({
             "name": Some(&store.name).filter(|name| !name.is_empty()).unwrap_or(&self.fallback), "devices": devices, "networks": networks,
-            "known": known, "nearby": store.nearby, "asks": self.questions.lock().unwrap().iter().map(|question| question.about.clone()).collect::<Vec<_>>(),
+            "known": known, "nearby": store.nearby, "around": self.view_nearby(), "asks": self.questions.lock().unwrap().iter().map(|question| question.about.clone()).collect::<Vec<_>>(),
             "moves": self.moves.lock().unwrap().iter().map(|moved| moved.view()).collect::<Vec<_>>(),
         });
         for (part, value) in self.parts.lock().unwrap().iter() {
@@ -331,6 +335,12 @@ impl Hub {
         self.own_networks().iter().any(|network| network.holds(address))
     }
 
+    /// Whether a connection came in through a network of the user.
+    pub fn may_come(&self, stream: &TcpStream) -> bool {
+        let (Ok(from), Ok(to)) = (stream.peer_addr(), stream.local_addr()) else { return false };
+        self.own_networks().iter().any(|network| network.holds(from.ip()) && IpAddr::V4(network.address) == to.ip())
+    }
+
     pub fn trust_network(&self, id: &str, trust: bool) -> Answer<Value> {
         let name = self.networks.lock().unwrap().iter().find(|network| network.id == id).map(|network| network.name.clone());
         self.with_store(|store| {
@@ -369,10 +379,7 @@ impl Hub {
                     std::thread::sleep(Duration::from_millis(200));
                     continue;
                 };
-                // The same address on this side means that it came in through a network of the user.
-                let near = stream.peer_addr().is_ok_and(|from| hub.is_in_own_network(from.ip()));
-                let here = stream.local_addr().is_ok_and(|to| hub.own_networks().iter().any(|network| IpAddr::V4(network.address) == to.ip()));
-                if near && here && hub.is_time(&stream.peer_addr().map(|from| from.ip().to_string()).unwrap_or_default()) {
+                if hub.may_come(&stream) && hub.is_time(&stream.peer_addr().map(|from| from.ip().to_string()).unwrap_or_default()) {
                     hub.greet(move |introduction| introduction.welcome(stream));
                 }
             }
@@ -388,7 +395,7 @@ impl Hub {
     }
 
     /// Half a second between two visits of the same device.
-    fn is_time(&self, who: &str) -> bool {
+    pub fn is_time(&self, who: &str) -> bool {
         let mut last = self.last.lock().unwrap();
         last.retain(|_, time| time.elapsed() < Duration::from_millis(500));
         last.insert(who.to_owned(), Instant::now()).is_none()

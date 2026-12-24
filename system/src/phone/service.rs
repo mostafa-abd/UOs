@@ -54,11 +54,17 @@ pub fn answer(hub: &Arc<Hub>, ask: &str, about: &Value) -> Answer<Value> {
             let words = Some(text("text")).filter(|words| !words.is_empty() && words.len() < 1 << 20).ok_or("There is no text to send")?;
             hub.send(device, "clipboard", "clipboard", json!({ "content": words }))
         }
-        "phone.page" => {
+        "phone.address" => {
             let address = Some(text("address")).filter(|address| address.starts_with("https://") || address.starts_with("http://"));
             hub.send(device, "files", "share.request", json!({ "url": address.ok_or("This is not a page of the web")? }))
         }
         "phone.send" => hub.send_files(device, transfer::outgoing(about)?),
+        "phone.near" => hub.send_nearby(device, about),
+        "phone.share" => hub.open_page(about),
+        "phone.unshare" => {
+            hub.close_page();
+            Ok(Value::Null)
+        }
         "phone.stop" => hub.stop_move(about["move"].as_u64().unwrap_or(0)),
         "phone.clear" => hub.clear_moves(),
         "phone.taken" => {
@@ -99,6 +105,9 @@ pub fn main() {
         Err(reason) => return eprintln!("Phone did not start: {reason}"),
     };
     post.follow(&hub);
+    if let Err(reason) = hub.start_nearby() {
+        hub.show("noNearby", reason.into());
+    }
     if let Err(reason) = hub.start() {
         hub.show("problem", reason.into());
     }

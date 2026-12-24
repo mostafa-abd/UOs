@@ -6,9 +6,11 @@ mod bus;
 mod calls;
 mod desk;
 mod doors;
+mod http;
 mod hub;
 mod keys;
 mod link;
+mod nearby;
 mod networks;
 mod packet;
 mod page;
@@ -214,7 +216,7 @@ fn give_back(lent: &[Value]) {
 /// Does what the page asked. The request is one object, for example { device, text }.
 pub fn call(name: &str, about: &Value) -> Answer<Value> {
     match name {
-        "phone.send" => {
+        "phone.send" | "phone.near" | "phone.share" if !about["files"].is_null() => {
             let mut about = about.clone();
             let lent = lend(&about["files"])?;
             about["files"] = lent.clone().into();

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>NAME</title>
+<style>
+  :root { --back: #f2f2f7; --card: #fff; --text: #1c1c1e; --quiet: #6b6b70; --line: #0001; --blue: #0a6cff }
+  @media (prefers-color-scheme: dark) { :root { --back: #101014; --card: #1f1f24; --text: #f4f4f6; --quiet: #9a9aa2; --line: #fff2; --blue: #3b8cff } }
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 32px 18px; background: var(--back); color: var(--text); font: 16px/1.45 system-ui, sans-serif }
+  main { max-width: 460px; margin: auto }
+  h1 { font-size: 26px; margin: 0 0 4px }
+  p { color: var(--quiet); margin: 0 0 22px }
+  h2 { font-size: 14px; font-weight: 600; color: var(--quiet); margin: 26px 6px 8px }
+  .card { background: var(--card); border-radius: 16px; overflow: hidden; box-shadow: 0 1px 3px #0001 }
+  .row { display: flex; align-items: center; gap: 12px; padding: 13px 16px; color: inherit; text-decoration: none; border-top: 1px solid var(--line) }
+  .row:first-child { border-top: 0 }
+  .row b { flex: 1; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .row small { color: var(--quiet); white-space: nowrap }
+  .row i { color: var(--blue); font-style: normal }
+  label { display: block; padding: 17px; text-align: center; font-weight: 600; color: #fff; background: var(--blue); border-radius: 16px; cursor: pointer }
+  input { position: absolute; opacity: 0; width: 1px }
+  input:focus-visible + label { outline: 3px solid var(--text); outline-offset: 2px }
+  footer { margin-top: 28px; font-size: 13px; color: var(--quiet) }
+</style>
+<main>
+  <h1>NAME</h1>
+  <p>Files go straight between this device and that computer, through your own network.</p>
+  <input type="file" id="files" multiple><label for="files">Send files to NAME</label>
+  <h2 id="sent-title" hidden>Sent from here</h2>
+  <div class="card" id="sent"></div>
+  LIST
+  <footer>This page closes by itself. It works without encryption, so use it only in a network that you trust.</footer>
+</main>
+<script>
+  const sent = document.querySelector('#sent')
+  const size = (bytes) => bytes < 1e6 ? Math.ceil(bytes / 1e3) + ' KB' : bytes < 1e9 ? (bytes / 1e6).toFixed(1) + ' MB' : (bytes / 1e9).toFixed(2) + ' GB'
+  let line = Promise.resolve()
+  const send = (file, state) => new Promise((done) => {
+    const request = new XMLHttpRequest()
+    const end = (text) => { state.textContent = text; done() }
+    request.upload.onprogress = (event) => { state.textContent = Math.floor(event.loaded * 100 / event.total) + ' %' }
+    request.onload = () => end(request.status === 200 ? 'Done' : request.status === 404 ? 'The page is closed' : 'Not sent')
+    request.onerror = () => end('Not sent')
+    request.open('POST', 'up?name=' + encodeURIComponent(file.name))
+    request.send(file)
+  })
+  document.querySelector('#files').onchange = (event) => {
+    document.querySelector('#sent-title').hidden = false
+    for (const file of event.target.files) {
+      const row = document.createElement('div'), name = document.createElement('b'), about = document.createElement('small'), state = document.createElement('i')
+      row.className = 'row'
+      name.textContent = file.name
+      about.textContent = size(file.size)
+      state.textContent = 'Waiting'
+      row.append(name, about, state)
+      sent.append(row)
+      line = line.then(() => send(file, state))
+    }
+    event.target.value = ''
+  }
+</script>
+</html>

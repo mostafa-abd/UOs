@@ -139,6 +139,104 @@ fn nothing_is_done_with_unknown_devices() {
     assert!(!one.hub.is_needed());
 }
 
+fn home(name: &str) -> Computer {
+    let one = Computer::new(name);
+    one.hub.set_networks(vec![network([127, 0, 0, 1], 8)]);
+    one.hub.trust_network("home", true).unwrap();
+    one
+}
+
+fn answer_when_asked(one: &Computer, yes: bool) -> std::thread::JoinHandle<Value> {
+    let hub = Arc::clone(&one.hub);
+    std::thread::spawn(move || loop {
+        let about = hub.view()["asks"][0].take();
+        if let Some(key) = about["key"].as_str() {
+            hub.answer(key, yes).unwrap();
+            return about;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    })
+}
+
+#[test]
+fn a_browser_gets_and_sends_files() {
+    use super::http::Http;
+    use std::io::{Read, Write};
+    let one = home("page");
+    let visit = |method: &str, target: &str, body: &[u8]| {
+        let mut http = Http::new(std::net::TcpStream::connect(("127.0.0.1", super::page::PORT)).unwrap());
+        http.ask(method, target, "x", "text/plain", body.len() as u64).unwrap();
+        http.socket.write_all(body).unwrap();
+        let head = http.head().unwrap();
+        let mut bytes = Vec::new();
+        http.body(&head, true).read_to_end(&mut bytes).unwrap();
+        (head.status(), bytes)
+    };
+    let file = one.file("Über <uns>.txt", b"words");
+    let lent = one.folder.join(&file.file);
+    let page = one.hub.open_page(&json!({ "files": [{ "file": file.file, "name": file.name, "size": file.size }] })).unwrap();
+    let address = page["address"].as_str().unwrap();
+    let path = &address["http://127.0.0.1:53318".len()..];
+    assert_eq!(visit("GET", "/", b"").0, 404);
+    assert_eq!(visit("GET", &format!("{}x/", path.trim_end_matches('/')), b"").0, 404);
+    let (status, html) = visit("GET", path, b"");
+    let html = String::from_utf8(html).unwrap();
+    assert!(status == 200 && html.contains("Über &lt;uns&gt;.txt") && html.contains("Send files to page") && !html.contains("LIST"));
+    assert_eq!(visit("GET", &format!("{path}get/0"), b""), (200, b"words".to_vec()));
+    assert_eq!(visit("GET", &format!("{path}key"), b"").0, 404);
+    assert_eq!(visit("POST", &format!("{path}up?name=..%2F..%2FB%C3%BCro.txt"), b"from a phone").0, 200);
+    let (name, bytes) = one.arrived();
+    assert!(!name.contains('/') && name.ends_with("Büro.txt") && bytes == b"from a phone", "{name}");
+    one.hub.close_page();
+    assert!(!lent.exists() && !one.hub.has_page());
+    assert!(std::net::TcpStream::connect(("127.0.0.1", super::page::PORT)).is_err());
+}
+
+#[test]
+fn files_from_nearby_need_a_yes() {
+    use super::http::exchange;
+    use super::secure::{client, Pipe, Trust};
+    let one = home("nearby");
+    one.hub.start_nearby().unwrap();
+    let other = super::keys::Keys::new().unwrap();
+    let here = std::net::IpAddr::from([127, 0, 0, 1]);
+    let open = || {
+        let socket = std::net::TcpStream::connect((here, super::nearby::PORT)).unwrap();
+        Pipe::open(client(&other, Trust::Anybody, here)?, socket).map(|(pipe, _)| pipe)
+    };
+    assert!(open().is_err(), "it is closed while nobody looks");
+    one.hub.look();
+    let post = |target: &str, note: Value| exchange(open().unwrap(), "POST", &format!("/api/localsend/v2/{target}"), "x", &note).unwrap();
+    let card = json!({ "alias": "Nice Orange", "version": "2.0", "deviceType": "mobile", "fingerprint": "0123456789abcdef", "port": 53317, "protocol": "https" });
+    let (status, answer) = post("register", card.clone());
+    assert_eq!((status, &answer["alias"], &one.hub.view()["around"][0]["name"]), (200, &json!("nearby"), &json!("Nice Orange")));
+
+    let files = json!({ "info": card, "files": { "a": { "id": "a", "fileName": "../One.txt", "size": 14, "fileType": "text/plain" } } });
+    let asked = answer_when_asked(&one, false);
+    assert_eq!(post("prepare-upload", files.clone()).0, 403);
+    let asked = asked.join().unwrap();
+    assert_eq!((&asked["name"], &asked["count"], &asked["size"]), (&json!("Nice Orange"), &json!(1), &json!(14)));
+
+    let asked = answer_when_asked(&one, true);
+    let (status, session) = post("prepare-upload", files.clone());
+    asked.join().unwrap();
+    let (id, token) = (session["sessionId"].as_str().unwrap(), session["files"]["a"].as_str().unwrap());
+    assert_eq!(status, 200);
+    assert_eq!(post(&format!("upload?sessionId={id}&fileId=a&token=wrong"), json!({ "a": "words" })).0, 403);
+    // The length has to be what was promised.
+    assert_eq!(post(&format!("upload?sessionId={id}&fileId=a&token={token}"), json!({ "ab": "words" })).0, 200);
+    let (name, bytes) = one.arrived();
+    assert!(name.ends_with("One.txt") && !name.contains('/') && bytes == br#"{"ab":"words"}"#, "{name}");
+    assert_eq!(post(&format!("upload?sessionId={id}&fileId=a&token={token}"), json!({ "ab": "words" })).0, 403, "only once");
+
+    let mut note = files;
+    note["files"]["a"]["preview"] = "Words to copy".into();
+    let asked = answer_when_asked(&one, true);
+    assert_eq!(post("prepare-upload", note).0, 204);
+    asked.join().unwrap();
+    assert_eq!(one.news("clip")["text"], "Words to copy");
+}
+
 /// Against the real program of KDE, see the workflow. It runs in a second network of the same
 /// computer, with the address 10.9.0.2.
 #[test]

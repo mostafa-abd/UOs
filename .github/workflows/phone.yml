@@ -13,7 +13,7 @@ jobs:
       - name: Programs
         run: |
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends rustc cargo iproute2 dbus dbus-daemon libnotify-bin python3-dbusmock procps nftables >/dev/null
+          apt-get install -y -qq --no-install-recommends rustc cargo iproute2 dbus dbus-daemon libnotify-bin python3-dbusmock procps nftables ca-certificates curl >/dev/null
           apt-get install -y -qq --no-install-recommends kdeconnect >/dev/null
       - name: Build
         run: cargo test --locked --manifest-path system/Cargo.toml --no-run

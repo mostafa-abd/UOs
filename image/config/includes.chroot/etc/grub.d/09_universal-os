@@ -99,7 +99,7 @@ fi
 
 for kernel in $kernels; do
   if [ "$kernel" != "$newest" ]; then
-    entry "Universal OS with Linux ${kernel%%-*}" "universal-os-linux-$kernel" "vmlinuz-$kernel" \
+    entry "Universal OS with Linux ${kernel%%[+-]*}" "universal-os-linux-$kernel" "vmlinuz-$kernel" \
       "initrd.img-$kernel" @ "$GRUB_CMDLINE_LINUX_DEFAULT"
   fi
 done

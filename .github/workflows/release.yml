@@ -41,10 +41,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y debootstrap debian-archive-keyring btrfs-progs apt-utils
       - run: sudo ./image/test-updates.sh out/universal-os_*.deb
+      # The office programs change seldom, so their package is made and tried on its own.
+      - if: hashFiles('office/package/released') != ''
+        run: ./office/get.sh out
       - uses: actions/upload-artifact@v7
         with:
           name: package
-          path: out/universal-os_*.deb
+          path: out/*.deb
           if-no-files-found: error
 
   # Only this job sees the key, after the owner has allowed it. It runs no code but repository.sh.
@@ -70,7 +73,6 @@ jobs:
           mkdir -m 700 "$GNUPGHOME"
           printf '%s\n' "$KEY" | gpg --batch --quiet --import
           if [ "$GITHUB_REF_TYPE" = tag ]; then
-            if [ -f office/package/released ]; then ./office/get.sh out; fi
             ./image/repository.sh make out/*.deb site/apt
           else
             ./image/repository.sh renew site/apt

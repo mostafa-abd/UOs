@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$1"
 failed=0
-TSRS_TEST=1 bun test port/tools/tsrs || failed=1
+TSRS_TEST=1 bun test port/tools/tsrs port/tools/package/markdown-lists.test.ts || failed=1
 cd native
 export CARGO_PROFILE_DEV_DEBUG=false CARGO_PROFILE_TEST_DEBUG=false
 

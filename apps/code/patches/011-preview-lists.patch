@@ -1,0 +1,66 @@
+Arabic items of a list stand beside their bullets in the Markdown preview
+
+What: two rules in the style of the preview. The text of an item starts on the side of its own direction, and an item
+whose first paragraph is Arabic has the bullet on the right.
+Why: WebKit, which shows the preview here, puts the text of every item on the side of its list. The bullet of an Arabic
+item was at the right end of the window and its text at the left one. Chromium goes by the item.
+From: own.
+
+diff --git a/port/patches/extensions-markdown-language-features.patch b/port/patches/extensions-markdown-language-features.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..1a391a19a197dd43c8f0a86c05f6d8f958afe022
+--- /dev/null
++++ b/port/patches/extensions-markdown-language-features.patch
+@@ -0,0 +1,21 @@
++diff --git a/extensions/markdown-language-features/media/markdown.css b/extensions/markdown-language-features/media/markdown.css
++index 7e85317..8720423 100644
++--- a/extensions/markdown-language-features/media/markdown.css
+++++ b/extensions/markdown-language-features/media/markdown.css
++@@ -337,6 +337,16 @@ ol {
++ 	margin-bottom: 0.7em;
++ }
++ 
+++/* WebKit starts every item on the side of its list; Chromium goes by the text of the item. */
+++li[dir="auto"] {
+++	text-align: start;
+++}
+++
+++/* An item takes no direction from a paragraph in it. Its bullet would lie under the text. */
+++li[dir="auto"]:has(> p:first-child:dir(rtl)) {
+++	direction: rtl;
+++}
+++
++ hr {
++ 	border: 0;
++ 	height: 1px;
+diff --git a/port/tools/package/markdown-lists.test.ts b/port/tools/package/markdown-lists.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0a1e95af54f3e8e741c1e6a692adfdb358b9eeba
+--- /dev/null
++++ b/port/tools/package/markdown-lists.test.ts
+@@ -0,0 +1,25 @@
++import { expect, test } from 'bun:test';
++import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { dirname, join } from 'node:path';
++import { vscodeSrc } from '../lib/vscode-src.ts';
++
++const extension = 'extensions/markdown-language-features';
++
++// Without the tree of VS Code there is nothing to patch.
++test.skipIf(!existsSync(join(vscodeSrc, extension)))("an Arabic item of the preview's lists stands beside its bullet", async () => {
++	const tmp = mkdtempSync(join(tmpdir(), 'markdown-'));
++	try {
++		const css = join(tmp, extension, 'media/markdown.css');
++		mkdirSync(dirname(css), { recursive: true });
++		cpSync(join(vscodeSrc, extension, 'media/markdown.css'), css);
++		await Bun.$`patch -s -p1 -d ${tmp} -i ${join(import.meta.dir, '../../patches/extensions-markdown-language-features.patch')}`;
++		const rules = readFileSync(css, 'utf8').replace(/\s+/g, ' ');
++		expect(rules).toContain('li[dir="auto"] { text-align: start; }');
++		expect(rules).toContain('li[dir="auto"]:has(> p:first-child:dir(rtl)) { direction: rtl; }');
++		// The rules go by what the preview writes.
++		expect(readFileSync(join(vscodeSrc, extension, 'src/markdownEngine.ts'), 'utf8')).toContain("attrJoin('dir', 'auto')");
++	} finally {
++		rmSync(tmp, { recursive: true, force: true });
++	}
++});

@@ -31,6 +31,23 @@ Glass is a tint over a blurred background, with a thin bright edge. The **Liquid
 
 The dock and the Control Center tiles also bend what is behind their rim, like a thick lens. `art/refraction.js` draws the map for it. Only browsers made from Chromium, such as Brave, can do this to a backdrop. The others show the plain blur.
 
+## Window buttons
+
+Red, yellow and green, round, on the left, in every window. Each kind of app gets them in another way, because the bar of a window is drawn by whoever makes the window:
+
+| Apps                                                   | Who draws the bar | Where our look is                                        |
+| ------------------------------------------------------ | ----------------- | -------------------------------------------------------- |
+| Our own                                                | The shell         | `shell/styles/windows.css`                               |
+| Brave, web apps, Qt, SDL, Java, most of Electron, Wine | labwc             | `usr/share/themes/Universal-OS*/labwc` in the image      |
+| GTK 3 and 4, also from Flathub                         | The app           | `usr/share/universal-os/gtk`, copied by `frames.rs`      |
+| Android                                                | Android           | `image/android-frames`, an overlay over its own drawings |
+
+All of them have circles of 14 points with 23 points from one to the next, the same three colors, and gray circles in a window that is not in front. `windows.css` is the original: after a change there, change the others too.
+
+- labwc shows the sign only on the button under the pointer. In our own windows and in GTK 4 all three appear together.
+- The style for GTK goes to `~/.config/gtk-3.0/gtk.css` and `gtk-4.0`. A file of the user in its place is never touched. Apps from Flathub are allowed to read these two folders for it.
+- An app that paints a whole bar of its own, with buttons that are pictures or a part of its page, keeps it. No setting of the system reaches that.
+
 ## Color
 
 The theme color is one of eight, or any color made from two sliders, hue and shade. Shades stop before white text on them becomes hard to read. **Color in windows** mixes up to 16% of the theme color into every surface, and **Sidebar transparency** lets more of the wallpaper through. **Original look** puts all of it back.

@@ -13,12 +13,5 @@ export CARGO_PROFILE_DEV_DEBUG=false CARGO_PROFILE_TEST_DEBUG=false
 cp Cargo.lock vendor/gpui-fast/Cargo.lock
 (cd vendor/gpui-fast && CARGO_TARGET_DIR=../../target/renderer cargo test -p gpui_renderer_wgpu --lib -- cosmic_text_system base_direction software) || failed=1
 
-parts=(
-  editor:: workbench::editor_view workbench::find_widget workbench::input_box_view
-  workbench::diagnostics workbench::word_wrap workbench::content_hover workbench::debug_hover
-  workbench::search_editor_view workbench::dialogs workbench::extension_editor
-  workbench::title_bar_style workbench::part_grid workbench::menubar
-  workbench::trusted_publishers product:: settings_import the_settings_of_the_program
-)
-xvfb-run -a -s '-screen 0 1280x800x24' cargo test -p app --locked -- "${parts[@]}" || failed=1
+xvfb-run -a -s '-screen 0 1280x800x24' cargo test -p app --locked --no-fail-fast || failed=1
 exit $failed

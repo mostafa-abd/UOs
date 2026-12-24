@@ -24,6 +24,17 @@ test('the system knows both editors by the names of the Store and of the build',
   assert.ok(bridge.includes(`("${id}", "${dataFolder}")`));
 });
 
+test('the entry of our build only waits for its file', async () => {
+  const { from, icon, name } = await read('store-entry.next.json');
+  const product = await read('product.json');
+  assert.deepEqual([name, from.app], [product.name, product.id]);
+  assert.ok(from.version.endsWith(`.${product.release}`));
+  const official = (await read('store-entry.json')).from;
+  const missing = Object.keys(official).filter((key) => !(key in from));
+  assert.deepEqual(missing, ['url', 'sha256', 'size']);
+  assert.ok(icon.endsWith('/universal-os/main/apps/code/icon.svg'));
+});
+
 test('every patch says what it does, why, and where it comes from', async () => {
   const folder = new URL('../apps/code/patches/', import.meta.url);
   const files = await readdir(folder);

@@ -37,6 +37,7 @@ mod displays;
 mod displays_plan;
 mod driver_calls;
 mod driver_tables;
+#[allow(dead_code)]
 mod drivers;
 mod engine;
 mod entries;
@@ -45,6 +46,7 @@ mod files;
 mod font_look;
 mod frames;
 mod handover;
+#[allow(dead_code)]
 mod hardware;
 mod icons;
 mod idle;

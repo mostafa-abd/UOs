@@ -9,7 +9,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A start-up screen that begins with a U and becomes "Universal OS".
 - Any theme color with its own shade, color in windows, sidebar transparency, and a button that puts the original look back.
 - A read-only scanner for Windows that shows what can move to Universal OS, and how: programs, their settings, Steam games, and which programs are worth trying as they are.
-- A store for each system. In the desktop app they search the real catalogs of the App Store, the Microsoft Store and Flathub. Installing is still simulated.
 - For iPhone and Mac apps, the App Store finds the Linux, web, Windows or Android version of the same maker, or a similar app.
 - A tool that copies programs from Windows together with their data, and one that puts them in place.
 - The Store says how each app runs, and can use your own phone, Mac or copy of Windows for apps that have no other way. Simulated for now.
@@ -22,7 +21,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A real browser and a real Terminal.
   - Wi-Fi, Bluetooth, sound, brightness, battery, time zone, keyboard layouts, sleep, restart and shut down.
   - Weather for a city the user chooses, from MET Norway.
-  - Pictures of the screen, and messages above open apps.
 - Windows programs: `.exe` and `.msi` files open from Files through Wine, each in a space that sees nothing of the user's files.
 - Android apps through Waydroid, with Google Play or without it: from the Store, from F-Droid and from `.apk` files. Android is downloaded only when the first app is wanted, and stops with the last one. Not tried on a computer yet.
 - A recovery key for encrypted disks. The installer shows it once. It opens the disk when the password is forgotten and sets a new one, and System Settings can replace it.
@@ -54,6 +52,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - New versions of Universal OS itself can reach installed systems as a signed package, in the same update as Debian. If one of the two servers fails, the other part still arrives, and System Settings says what is missing. The first signed release is not out yet, and systems installed from earlier images have to be installed again.
 - Settings and About show the version that is installed.
 - Less glass from the start on computers with two processor cores and no usable graphics card.
+- **Stores.** One Store with a place for each system: the uos Store, Linux apps, Google Play, the Microsoft Store, the App Store and web apps. Search in one or in all, see size, rights and pictures of an app, and find what is installed, what has an update and your favourites.
+- Programs from winget and the Microsoft Store install without questions, after their checksum is compared. Google Play is set up in three guided steps. Not tried with a real Google account yet.
+- The Store looks at the free space before it loads an app, and explains errors in plain words. Apps are opened in a test every week, and the Store shows the result.
+- **Keys and mouse.** Every shortcut can be changed or turned off, and keys of your own open an app, a file, a folder or a website. All keyboard layouts of Linux, with the current one in the menu bar. Single keys and the extra buttons of a mouse can do something else. New keys go back after 15 seconds unless you keep them.
+- **Pictures and recordings of the screen**, of a window or of an area, with a timer, tools to draw on them, and sound.
+- **Messages** of all apps appear at the top centre, with their buttons. Place, size, background, time and sound can be changed, also for one app.
+- **Desktop.** Icons stay where you put them, in the size you like. Aliases and app launchers can be anywhere, and any app, file or folder can stay in the dock.
+- Default Apps: choose which app opens each kind of file and link. Files that other programs open reach the built-in apps too.
+- **Archives.** Files compresses to ZIP, RAR, 7z and tar.gz, with a password and in parts, and the app Archives shows what is inside and takes out single files. RAR files are made with the program of its makers, which is free for 40 days and needs their licence after that.
+- **Player** for films and music, with an equalizer, subtitles, playlists, speed, and a small window on top. Control Center shows what plays in any app.
+- **Phone** links phones and computers for files, messages, calls, notifications and the clipboard. Files also go over LocalSend, Bluetooth, or a page that any browser opens. This computer can be a hotspot. Not tried with a real phone yet.
+- **Drivers** in System Settings shows every part of the computer and its state, finds problems and fixes them. Free firmware comes by itself, and other drivers after a yes. When the first start with a new driver fails, the old one comes back.
+- Displays: brightness up to 200%, where everything above 100% is done in the picture, brightness of external monitors, contrast, gamma, warmth, color profiles, and sharpness of text.
+- A monitor in the menu bar for processor, memory, graphics, network, disk, temperature and power.
+
+### Changed
+
+- Brave is the browser, and the engine of the desktop and of web apps. It blocks ads and trackers. Data of the browser before it moves along.
+- Apps from Linux, Windows and Android have the same round window buttons, except those that draw their own bar.
+- Apps shows every app once, in one panel, and marks what can still be installed. All icons share one style, and web apps show their real one.
+
+### Fixed
+
+- System Settings does not open by itself any more when the desktop starts.
+- Cleaner counts and removes what a stopped download leaves behind.
 
 ## [0.1.0] - 2026-12-22
 

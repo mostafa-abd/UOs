@@ -140,11 +140,6 @@ pub fn show() -> Answer<Value> {
     open(&[], None, true).map(|()| Value::Null)
 }
 
-/// Whether it can be used here.
-pub fn is_there() -> bool {
-    Path::new(FOLDER).join("main.lua").exists() && Path::new("/usr/bin/mpv").exists()
-}
-
 /// Plays files of the user. `at` is the first one to play, beginning with 0.
 pub fn queue(list: &Value, at: u64, window: bool) -> Answer<Value> {
     let names: Vec<&str> = list.as_array().into_iter().flatten().filter_map(Value::as_str).take(2000).collect();

@@ -11,15 +11,18 @@ jobs:
       matrix:
         include:
           - {
-              name: check,
-              get: 'rscode org.freedesktop.Sdk.Extension.llvm21//25.08 org.freedesktop.Sdk.Extension.node24//25.08 org.freedesktop.Sdk.Extension.rust-stable//25.08',
-              run: 'runuser -u user -- /lab/check.sh /out rscode flatpak run io.github.rokartur.rscode',
-            }
-          - {
-              name: hands,
+              name: window,
               get: rscode,
               screen: 1,
-              run: 'runuser -u user -- /lab/hands.sh /out rscode /home/user/.rscode/User flatpak run io.github.rokartur.rscode',
+              plain: 1,
+              run: 'runuser -u user -- /lab/window.sh /out',
+            }
+          - {
+              name: measure-solid,
+              get: rscode,
+              run: '/lab/run.sh /out 3 rscode',
+              project: /home/user/query,
+              file: /home/user/query/packages/query-core/src/query.ts,
             }
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
@@ -34,7 +37,8 @@ jobs:
           cp -r ../image/config/includes.chroot/usr/share/themes/. theme/
           cp ../image/config/includes.chroot/etc/xdg/xdg-desktop-portal/labwc-portals.conf portals.conf
           # Every window as big as the screen, so that all editors draw the same number of pixels.
-          sed 's|<windowRule identifier="\*" matchOnce="yes">|<windowRule identifier="*"><action name="Maximize" /></windowRule>\n&|' \
+          cp ../image/config/includes.chroot/etc/xdg/labwc/rc.xml rc.xml
+          [ -n "${{ matrix.plain }}" ] || sed 's|<windowRule identifier="\*" matchOnce="yes">|<windowRule identifier="*"><action name="Maximize" /></windowRule>\n&|' \
             ../image/config/includes.chroot/etc/xdg/labwc/rc.xml > rc.xml
       - run: docker build --quiet --tag lab lab
       # The sandbox of Flatpak needs user namespaces, which Ubuntu closes for programs that it does not know.

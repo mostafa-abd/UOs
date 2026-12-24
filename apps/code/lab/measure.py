@@ -28,6 +28,7 @@ SETTINGS = {
     "telemetry.telemetryLevel": "off",
     "update.mode": "none",
     "editor.minimap.enabled": False,
+    "editor.cursorBlinking": "solid",
     "extensions.autoUpdate": False,
     "extensions.autoCheckUpdates": False,
     "extensions.ignoreRecommendations": True,

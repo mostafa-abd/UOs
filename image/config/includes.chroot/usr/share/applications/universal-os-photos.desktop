@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Photos
+Comment=Shows pictures
+Icon=image-x-generic
+Exec=/usr/libexec/universal-os/bridge --open-with photos %F
+MimeType=image/jpeg;image/png;image/gif;image/webp;image/avif;image/svg+xml;image/bmp;
+Categories=Graphics;Viewer;
+StartupNotify=false
+NoDisplay=true
+X-Universal-OS-App=photos

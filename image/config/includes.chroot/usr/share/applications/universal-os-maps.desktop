@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=OpenStreetMap
+Comment=Shows places on the map of openstreetmap.org, in the browser
+Icon=applications-internet
+Exec=/usr/libexec/universal-os/bridge --open-with maps %U
+MimeType=x-scheme-handler/geo;
+Categories=Network;Maps;
+StartupNotify=false
+NoDisplay=true
+X-Universal-OS-App=maps

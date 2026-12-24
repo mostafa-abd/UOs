@@ -1,6 +1,7 @@
 //! Real apps: what is installed, installing from Flathub, starting and removing.
 
-use crate::files::{full_path, home};
+use crate::defaults;
+use crate::files::home;
 use crate::run::{run, start, Answer};
 use crate::traces;
 use serde_json::{json, Value};
@@ -298,6 +299,7 @@ fn good_page(url: &str) -> Answer<&str> {
 pub fn launch(id: &str) -> Answer<Value> {
     match id {
         "browser" => start(BROWSER, &[])?,
+        "terminal" if defaults::open_terminal().unwrap_or(false) => {}
         "terminal" => start("foot", &[])?,
         _ => start("flatpak", &["run", "--user", good_id(id)?])?,
     }
@@ -337,9 +339,12 @@ pub fn end(id: &str) -> Answer<Value> {
     if ended { Ok(Value::Null) } else { Err("This app is not running any more".into()) }
 }
 
-/// Opens a page in the browser.
+/// Opens a page in the browser that Settings names, or else in the one of the system.
 pub fn open_page(url: &str) -> Answer<Value> {
-    start(BROWSER, &[good_page(url)?])?;
+    let url = good_page(url)?;
+    if !defaults::open_page(url).unwrap_or(false) {
+        start(BROWSER, &[url])?;
+    }
     Ok(Value::Null)
 }
 
@@ -347,23 +352,6 @@ pub fn open_page(url: &str) -> Answer<Value> {
 pub fn open_alone(url: &str, profile: &str) -> Answer<Value> {
     let url = good_page(url)?;
     start(BROWSER, &[&format!("--profile-directory={profile}"), &format!("--app={url}")])?;
-    Ok(Value::Null)
-}
-
-/// Opens a file with the app that knows its kind.
-pub fn open_file(path: &str) -> Answer<Value> {
-    let full = full_path(path)?;
-    let end = full.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
-    if ["pdf", "html", "htm", "xhtml"].contains(&end.as_str()) {
-        start(BROWSER, &[&full])?;
-        return Ok(Value::Null);
-    }
-    let kind = run("xdg-mime", &["query", "filetype", &full], 10)?;
-    let handler = run("xdg-mime", &["query", "default", kind.trim()], 10)?;
-    if handler.trim().is_empty() {
-        return Err("No app here can open this file yet. The Store has apps for it.".into());
-    }
-    start("xdg-open", &[&full])?;
     Ok(Value::Null)
 }
 

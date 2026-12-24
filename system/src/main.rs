@@ -3,11 +3,14 @@
 //! universal-os-bridge <page> <browser> [options of the browser]
 //! universal-os-bridge --key <name>: tells the running one about a key
 //! universal-os-bridge --share-screen: asks whether an app may film the screen
+//! universal-os-bridge --open <files or links>: opens them in the app of the shell that knows them
+//! universal-os-bridge --open-with <app> <files or links>, --open-app <app>
 //! universal-os-bridge --mail: the process for Mail, which the running one starts
 //!
 //! It starts the browser that shows the page and answers what the page asks: files, apps,
 //! networks, sound, power. It runs as the user and has no more rights than the user.
 
+mod alias;
 mod android;
 mod android_apk;
 #[allow(dead_code)]
@@ -18,12 +21,15 @@ mod browser;
 mod buttons;
 mod carry;
 mod cleaner;
+mod defaults;
 mod device;
 mod disks;
 mod displays;
 mod displays_plan;
+mod entries;
 mod exe;
 mod files;
+mod handover;
 mod idle;
 mod lock;
 mod mail;
@@ -181,7 +187,15 @@ impl System {
             "files.putBack" => files::put_back(text(0), args.get(1).and_then(Value::as_u64)),
             "files.erase" => files::erase(text(0)),
             "files.emptyTrash" => files::empty_trash(),
-            "files.open" => apps::open_file(text(0)),
+            "files.open" => defaults::open(text(0), text(1)),
+            "files.alias" => alias::make(text(0), text(1)),
+            "files.launcher" => alias::make_launcher(text(0), text(1), text(2)),
+
+            "defaults.list" => defaults::list(),
+            "defaults.apps" => defaults::apps(text(0)),
+            "defaults.every" => defaults::every(),
+            "defaults.search" => defaults::search(text(0)),
+            "defaults.set" => defaults::set(text(0), text(1)),
 
             "text.open" => text::open(text(0)),
             "text.save" => text::save(text(0), text(1), text(2)),
@@ -369,6 +383,9 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("--share-screen") {
         exit(sharing::ask().is_err().into());
     }
+    if std::env::args().nth(1).is_some_and(|arg| arg.starts_with("--open")) {
+        exit(handover::send(&std::env::args().skip(1).collect::<Vec<_>>()).is_err().into());
+    }
     if std::env::args().nth(1).as_deref() == Some("--mail") {
         return mail::service::main();
     }
@@ -461,6 +478,13 @@ fn main() {
         };
         if let Err(error) = session::listen_for_keys(tell) {
             eprintln!("Keys for all apps do not work: {error}");
+        }
+    });
+
+    let guest = Arc::clone(&system);
+    std::thread::spawn(move || {
+        if let Err(error) = handover::listen(|value| guest.browser.event("open", &value)) {
+            eprintln!("Other programs cannot open files here: {error}");
         }
     });
 

@@ -1,6 +1,7 @@
 //! The files of the user. Every path has to be inside the home folder, or on a disk that is
 //! plugged in: "/disk:3/Pictures" is a folder on the disk with the number 3, see disks.rs.
 
+use crate::alias;
 use crate::carry::{self, move_new};
 use crate::disks;
 use crate::run::{run, Answer};
@@ -85,7 +86,7 @@ impl Root {
 
 /// Turns "Documents/plan.txt" into a full path. Links that lead out of the home folder, or out
 /// of the disk, are refused.
-fn inside(path: &str) -> Answer<PathBuf> {
+pub fn inside(path: &str) -> Answer<PathBuf> {
     let (root, relative) = root_of(path)?;
     if relative.components().any(|part| !matches!(part, Component::Normal(_))) {
         return Err("This place cannot be opened".into());
@@ -98,8 +99,31 @@ fn inside(path: &str) -> Answer<PathBuf> {
 }
 
 /// The same for something that is read or listed, where the last part may be a link too.
-fn existing(path: &str) -> Answer<PathBuf> {
+pub fn existing(path: &str) -> Answer<PathBuf> {
     root_of(path)?.0.check(inside(path)?.canonicalize().map_err(why)?)
+}
+
+/// A folder on the disk of the system. Aliases are only made there, because on other disks they
+/// are not followed.
+pub fn folder_at_home(path: &str) -> Answer<PathBuf> {
+    if path.starts_with(DISK) {
+        return Err("This is only possible on the disk of the system".into());
+    }
+    existing(path).and_then(|folder| if folder.is_dir() { Ok(folder) } else { Err("This is not a folder".into()) })
+}
+
+/// How the page calls a full path, or nothing when it is no place that the page can use.
+pub fn page_path(full: &Path) -> Option<String> {
+    let full = full.canonicalize().ok()?;
+    let home = home().canonicalize().ok()?;
+    if let Ok(rest) = full.strip_prefix(&home) {
+        refuse_private(&home, &full).ok()?;
+        return rest.to_str().map(str::to_owned);
+    }
+    disks::roots().into_iter().find_map(|(id, top)| {
+        let rest = full.strip_prefix(top.canonicalize().ok()?).ok()?.to_str()?;
+        Some(format!("{DISK}{id}/{rest}").trim_end_matches('/').to_owned())
+    })
 }
 
 /// The same for something that is moved or deleted. A disk itself is not an item.
@@ -117,7 +141,7 @@ fn open(path: &str) -> Answer<fs::File> {
     fs::File::open(full).map_err(why)
 }
 
-fn good_name(name: &str) -> Answer<&str> {
+pub fn good_name(name: &str) -> Answer<&str> {
     let name = name.trim();
     if name.is_empty() || name.starts_with('.') || name.len() > 250 || name.contains(['/', '\0']) {
         return Err("This name cannot be used".into());
@@ -135,7 +159,7 @@ pub fn names(name: &str) -> impl Iterator<Item = String> + '_ {
 }
 
 /// "Plan.txt" becomes "Plan 2.txt" when there is one already.
-fn free(folder: &Path, name: &str) -> PathBuf {
+pub fn free(folder: &Path, name: &str) -> PathBuf {
     names(name).map(|name| folder.join(name)).find(|path| path.symlink_metadata().is_err()).unwrap()
 }
 
@@ -191,15 +215,20 @@ pub fn set_tag(path: &str, tag: &str) -> Answer<Value> {
 
 fn describe(path: &Path) -> Option<Value> {
     let name = path.file_name()?.to_str()?;
-    let about = path.metadata().ok()?;
+    let own = path.symlink_metadata().ok()?;
+    // What an alias stands for can be gone. The alias is still there and can be deleted.
+    let about = path.metadata().or_else(|_| path.symlink_metadata()).ok()?;
+    let original = if own.is_symlink() { path.canonicalize().unwrap_or_else(|_| path.into()) } else { path.into() };
     let time = |time: std::io::Result<std::time::SystemTime>| {
         time.ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok()).map(|time| time.as_millis() as u64)
     };
-    Some(json!({
-        "name": name, "kind": kind_of(path, about.is_dir()), "bytes": about.len(),
+    let mut item = json!({
+        "name": name, "kind": kind_of(&original, about.is_dir()), "bytes": about.len(),
         "modified": time(about.modified()), "created": time(about.created()).or(time(about.modified())),
         "tag": tag_of(path),
-    }))
+    });
+    alias::describe(path, &own, &mut item);
+    Some(item)
 }
 
 /// A link on a disk. It is shown, so that it can be deleted, but nothing behind it is looked at.
@@ -264,7 +293,7 @@ pub fn make_folder(path: &str, name: &str) -> Answer<Value> {
     Ok(name_of(&full))
 }
 
-fn name_of(path: &Path) -> Value {
+pub fn name_of(path: &Path) -> Value {
     path.file_name().map(|name| name.to_string_lossy().into_owned()).into()
 }
 
@@ -307,8 +336,16 @@ pub fn rename(path: &str, name: &str) -> Answer<Value> {
     Ok(name_of(&new))
 }
 
+/// What a copy is made of. The copy of an alias is another alias. On a disk links are not
+/// followed, so what goes there is the file itself.
+fn source(path: &str, with_disk: bool) -> Answer<PathBuf> {
+    let full = item(path)?;
+    let is_link = full.symlink_metadata().is_ok_and(|about| about.is_symlink());
+    if is_link && !with_disk { Ok(full) } else { existing(path) }
+}
+
 pub fn duplicate(path: &str) -> Answer<Value> {
-    let full = existing(path)?;
+    let full = source(path, path.starts_with(DISK))?;
     let name = full.file_name().and_then(|name| name.to_str()).ok_or("This name cannot be used")?;
     let (base, end) = match name.rfind('.') {
         Some(at) if at > 0 => name.split_at(at),
@@ -340,11 +377,11 @@ fn copy_to(from: &Path, to: &Path, with_disk: bool) -> Answer<()> {
 
 /// Puts a copy of an item into another folder and returns its name there.
 pub fn copy(path: &str, folder_name: &str) -> Answer<Value> {
-    item(path)?;
-    let full = existing(path)?;
+    let with_disk = [path, folder_name].iter().any(|path| path.starts_with(DISK));
+    let full = source(path, with_disk)?;
     let name = full.file_name().and_then(|name| name.to_str()).ok_or("This name cannot be used")?;
     let new = free(&existing(folder_name)?, name);
-    copy_to(&full, &new, [path, folder_name].iter().any(|path| path.starts_with(DISK)))?;
+    copy_to(&full, &new, with_disk)?;
     Ok(name_of(&new))
 }
 
@@ -709,6 +746,37 @@ mod tests {
         assert_eq!(move_into("Documents/-in.txt", "Documents/New").unwrap(), "-in 2.txt");
         assert_eq!(move_into("Documents/New copy", "").unwrap(), "New copy");
         assert_eq!(read_text("New copy/-in.txt").unwrap(), "in");
+
+        // An alias is a thing of its own: it is copied, moved and thrown away without its original.
+        assert_eq!(alias::make("Documents/b.txt", "New copy").unwrap(), "b.txt");
+        assert_eq!(alias::make("New copy/b.txt", "New copy").unwrap(), "b alias.txt");
+        let look = |folder: &str, name: &str| {
+            let items = list(folder).unwrap();
+            items.as_array().unwrap().iter().find(|item| item["name"] == name).cloned().unwrap()
+        };
+        assert_eq!(look("New copy", "b alias.txt")["original"], "Documents/b.txt");
+        assert_eq!(alias::make("Documents/New", "").unwrap(), "New");
+        assert_eq!((&look("", "New")["kind"], &look("", "New")["original"]), (&"folder".into(), &"Documents/New".into()));
+        std::os::unix::fs::symlink("/etc", home.join("out")).unwrap();
+        assert_eq!((&look("", "out")["original"], &look("", "out")["gone"]), (&Value::Null, &false.into()));
+        assert_eq!(duplicate("New copy/b.txt").unwrap(), "b copy.txt");
+        assert_eq!(copy("New copy/b.txt", "").unwrap(), "b.txt");
+        assert!(home.join("b.txt").is_symlink() && home.join("New copy/b copy.txt").is_symlink());
+        fs::write(home.join("only.txt"), "x").unwrap();
+        alias::make("only.txt", "Documents/New").unwrap();
+        fs::remove_file(home.join("only.txt")).unwrap();
+        assert_eq!(look("Documents/New", "only.txt")["gone"], true);
+        assert_eq!(rename("Documents/New/only.txt", "lost.txt").unwrap(), "lost.txt");
+        throw_away("Documents/New/lost.txt").unwrap();
+        assert!(alias::make("out", "").is_err() && alias::make("Documents/b.txt", "out").is_err());
+        assert!(alias::make(".config/universal-os/mail", "").is_err() && alias::make("Documents/b.txt", "Documents/b.txt").is_err());
+        assert_eq!(alias::make_launcher("linux-org.x.Y", "A/B", "Documents/New").unwrap(), "A:B.desktop");
+        assert_eq!(look("Documents/New", "A:B.desktop")["app"], "linux-org.x.Y");
+        assert_eq!(page_path(&home.join("New/-in.txt")).unwrap(), "Documents/New/-in.txt");
+        assert!(page_path(Path::new("/etc/passwd")).is_none() && page_path(&private).is_none());
+        for name in ["b.txt", "New", "out"] {
+            fs::remove_file(home.join(name)).unwrap();
+        }
 
         throw_away("Documents/b.txt").unwrap();
         assert_eq!(list("Documents").unwrap().as_array().unwrap().len(), 3);

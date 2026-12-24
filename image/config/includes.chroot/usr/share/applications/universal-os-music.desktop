@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Music
+Comment=Plays music
+Icon=audio-x-generic
+Exec=/usr/libexec/universal-os/bridge --open-with music %F
+MimeType=audio/mpeg;audio/mp4;audio/aac;audio/flac;audio/ogg;audio/x-vorbis+ogg;audio/x-opus+ogg;audio/x-flac+ogg;audio/x-wav;audio/vnd.wave;
+Categories=AudioVideo;Audio;Player;
+StartupNotify=false
+NoDisplay=true
+X-Universal-OS-App=music

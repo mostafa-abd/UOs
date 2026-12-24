@@ -27,6 +27,7 @@ mod files;
 mod idle;
 mod lock;
 mod mail;
+mod monitor;
 mod owner;
 mod pointer;
 mod processes;
@@ -221,6 +222,8 @@ impl System {
 
             "processes.list" => processes::list(),
             "processes.end" => processes::end(number(0), number(1), flag(2)),
+            "monitor.sources" => monitor::sources(),
+            "monitor.set" => monitor::set(args.first().unwrap_or(&Value::Null)),
 
             "wine.status" => wine::status(),
             "wine.setup" => wine::setup(progress),
@@ -298,6 +301,7 @@ impl idle::Room for Room {
         if let Some(displays) = &self.0.displays {
             displays.sleep(!on);
         }
+        monitor::pause(!on);
     }
 
     fn lock(&self) {
@@ -427,6 +431,8 @@ fn main() {
     std::thread::spawn(move || disks::listen(move |value| news.browser.event("disks", &value)));
     let news = Arc::clone(&system);
     std::thread::spawn(move || wine::listen(|value| news.browser.event("wine", &value)));
+    let news = Arc::clone(&system);
+    monitor::listen(move |value| news.browser.event("monitor", &value));
     // Data of web apps that were removed while the Browser was open.
     std::thread::spawn(web_apps::clear);
     let news = Arc::clone(&system);

@@ -82,7 +82,8 @@ impl Computer {
     /// A file as the bridge lends it.
     pub fn file(&self, name: &str, bytes: &[u8]) -> Outgoing {
         let file = format!("out-{}", self.hub.number() + 1000);
-        std::fs::write(self.folder.join(&file), bytes).unwrap();
+        std::fs::create_dir(self.folder.join(&file)).unwrap();
+        std::fs::write(self.folder.join(&file).join(name), bytes).unwrap();
         Outgoing { file, name: name.to_owned(), size: bytes.len() as u64, modified: Some(1_700_000_000_000) }
     }
 

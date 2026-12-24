@@ -1,1 +1,38 @@
-{}
+{
+  "linux-com.mattjakeman.ExtensionManager": {
+    "result": "fails",
+    "problem": "It is only for the GNOME desktop."
+  },
+  "linux-com.microsoft.Edge": { "version": "159.0.4402.72-1", "result": "unsure" },
+  "linux-com.protonvpn.www": { "version": "4.21.0", "result": "unsure" },
+  "linux-com.github.Matoking.protontricks": {
+    "version": "1.15.2",
+    "result": "fails",
+    "problem": "It needs Steam first."
+  },
+  "linux-edu.mit.Scratch": {
+    "version": "3.32.0",
+    "result": "fails",
+    "problem": "It did not start without a graphics card."
+  },
+  "linux-im.riot.Riot": {
+    "problem": "It asks at the start whether it may use weaker encryption, because there is no keyring here."
+  },
+  "linux-io.github.shiftey.Desktop": {
+    "result": "fails",
+    "problem": "It did not start without a graphics card."
+  },
+  "linux-org.fcitx.Fcitx5": { "result": "unsure" },
+  "linux-org.libretro.RetroArch": {
+    "result": "fails",
+    "problem": "It did not start without a graphics card."
+  },
+  "linux-com.valvesoftware.Steam": { "version": "1.0.0.87", "result": "unsure" },
+  "linux-org.signal.Signal": {
+    "problem": "It asks at the start whether it may keep its key without a password."
+  },
+  "web-anghami": { "result": "unsure" },
+  "web-noon-shopping-food-grocery": { "result": "unsure" },
+  "web-reddit": { "result": "unsure" },
+  "web-temu": { "result": "unsure" }
+}

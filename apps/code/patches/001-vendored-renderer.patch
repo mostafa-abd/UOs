@@ -66,3 +66,17 @@ index e812b1d9e006d3bbadfa149ba4dd026cb5158396..e31300548523022c795ce0671960d4c3
  [workspace.lints.rust]
  unexpected_cfgs = { level = "allow" }
  
+diff --git a/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/Cargo.toml b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/Cargo.toml
+index 22e8e36f088eb9511d3034782c7ca3b778d6b8dd..07e1733c16f2a446b47869968e8a882ba4101ebd 100644
+--- a/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/Cargo.toml
++++ b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/Cargo.toml
+@@ -60,7 +60,8 @@ wgpu = { workspace = true, features = ["webgl"] }
+ 
+ [dev-dependencies]
+ criterion.workspace = true
+-gpui = { workspace = true, features = ["bench-support"] }
++# "bench-support" is for the benchmark, and the copy of gpui here does not build with the profiler that it needs.
++gpui = { workspace = true, features = ["test-support"] }
+ image.workspace = true
+ # Validate shaders with the same Naga version that wgpu uses at runtime.
+ naga = { version = "31.0.1", features = ["wgsl-in"] }

@@ -17,7 +17,7 @@ let isWorking = false;
 const idle = () =>
   new Promise((done) =>
     globalThis.requestIdleCallback
-      ? requestIdleCallback(done, { timeout: 500 })
+      ? requestIdleCallback(done, { timeout: 200 })
       : setTimeout(done, 30),
   );
 
@@ -46,8 +46,10 @@ async function finish(canvas) {
 async function work() {
   if (isWorking) return;
   isWorking = true;
-  for (const [key, { make, show }] of waiting) {
+  while (waiting.size) {
     await idle();
+    // The newest ones first, because they are on the screen now.
+    const [key, { make, show }] = [...waiting].at(-1);
     // What cannot be turned into points stays as it is, and is not tried again.
     const points = await make().catch(() => null);
     waiting.delete(key);
@@ -167,14 +169,17 @@ export function bakedPicture(key, { url, full, below, above, outline, gray, colo
 
     const [layer, art] = canvasOf(side());
     const unit = layer.width / 64;
+    const put = () => place(art, picture, layer.width, full ? { ...box, full } : box);
     if (gray || color) art.filter = 'grayscale(1)';
-    place(art, picture, layer.width, full ? { ...box, full } : box);
-    art.filter = 'none';
+    put();
     if (color) {
-      art.globalCompositeOperation = 'source-atop';
-      art.globalAlpha = 0.45;
+      // Another hue, but white stays white and black stays black. It also fills what was empty.
+      art.filter = 'none';
+      art.globalCompositeOperation = 'color';
       art.fillStyle = color;
       art.fillRect(0, 0, layer.width, layer.height);
+      art.globalCompositeOperation = 'destination-in';
+      put();
     }
 
     const [canvas, pen] = canvasOf(layer.width);

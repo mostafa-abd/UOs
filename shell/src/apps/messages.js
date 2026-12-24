@@ -7,6 +7,8 @@ import { on } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
 import { system } from '../core/system.js';
 import { appIcon } from '../art/icons.js';
+import { iconFor } from '../data/apps.js';
+import { findApp } from '../data/catalog.js';
 import { messengers } from '../data/messengers.js';
 import { accept, realStores } from '../data/live-apps.js';
 import { installApp } from '../data/real-apps.js';
@@ -21,7 +23,9 @@ const isUsed = ({ id }) => Boolean(system) && prefs.installed.includes(id);
 /** The test app keeps every page out, so only a browser and the system itself can open one. */
 const canOpen = Boolean(system) || !globalThis.host;
 
-const icon = ({ color }) => appIcon('messages', color);
+/** The Store knows all of them too, so each has its own icon there, in the dock and here. */
+realStores?.then(({ webCatalog }) => webCatalog.forEach(accept));
+const icon = ({ id, color }) => (system && findApp(id) ? iconFor(id) : appIcon('messages', color));
 
 const row = (service) =>
   `<button class="messenger" ${on('messages:choose', service.id)} ${service.id === selected ? 'aria-current="page"' : ''}>${icon(service)}<span><b>${service.name}</b><small>${service.about}</small></span></button>`;
@@ -53,8 +57,7 @@ async function start(id) {
   if (!system) return void open(service.page, '_blank', 'noopener');
   try {
     if (!isUsed(service)) {
-      // The Store knows it too, so it is there in the dock and in Apps like any other app.
-      (await realStores).webCatalog.forEach(accept);
+      await realStores;
       await installApp(id);
     }
     runAction('app:open', id);

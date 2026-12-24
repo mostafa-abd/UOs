@@ -81,6 +81,8 @@ export async function snapshot(element, background = '') {
   const ratio = Math.min(devicePixelRatio, 2);
   const css = await loadSheet();
   const copy = copyOf(element);
+  // Nothing is fetched for a picture, so an icon that still needs that is an empty tile there.
+  copy.querySelectorAll('.app-picture').forEach((part) => part.remove());
   copy.style.cssText = 'left:0;top:0;width:100%;height:100%;margin:0;box-shadow:none';
   const body = document.createElement('body');
   body.className = document.body.className;

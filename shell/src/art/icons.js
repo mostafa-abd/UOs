@@ -181,20 +181,22 @@ export function imageIcon(url, full = false, id = '') {
   const { below, above } = plate();
   const style = prefs.iconStyle;
   const color = style === 'tinted' ? accent() : '';
+  const gray = style === 'clear';
   const points = bakedPicture([url, full, style, color].join(), {
-    ...{ url, full, below, above, outline: SQUIRCLE, gray: style === 'clear', color },
+    ...{ url, full, below, above, outline: SQUIRCLE, gray, color },
     read: (file) => call('icons.read', decodeURIComponent(new URL(file).pathname)),
   });
   if (points) return show(points);
+  const look = gray || color ? 'filter:grayscale(1);' : '';
   const layer = (address, at, more = '') =>
     `<image href="${address}" x="${at}" y="${at}" width="${64 - 2 * at}" height="${64 - 2 * at}"${more}/>`;
   const art = full
     ? layer(
         safe(url),
         4,
-        ` preserveAspectRatio="xMidYMid slice" class="app-picture" style="clip-path:path('${INNER}')"`,
+        ` preserveAspectRatio="xMidYMid slice" class="app-picture" style="${look}clip-path:path('${INNER}')"`,
       )
-    : layer(safe(url), 10.5, ' class="app-picture"');
+    : layer(safe(url), 10.5, ` class="app-picture" style="${look}"`);
   return `<svg class="icon" viewBox="0 0 64 64" data-app="${safe(id)}" aria-hidden="true">${layer(baked(below), 0)}${art}${layer(baked(above), 0)}</svg>`;
 }
 

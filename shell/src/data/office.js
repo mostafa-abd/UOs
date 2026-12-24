@@ -5,7 +5,7 @@ import { call, system } from '../core/system.js';
 export const officeApps = {
   writer: { docs: 'Documents', make: 'Document', opens: 'docx, doc, odt, rtf', color: '#2f7bf0' },
   tables: { docs: 'Tables', make: 'Table', opens: 'xlsx, xls, ods, csv', color: '#1fa35a' },
-  slides: { docs: 'Slides', make: 'Presentation', opens: 'pptx, ppt, odp', color: '#f07a1c' },
+  slides: { docs: 'Slides', make: 'Presentation', opens: 'pptx, ppt', color: '#f07a1c' },
   pdf: { docs: 'PDF', make: '', opens: 'Read, sign, fill in, change', color: '#e0352f' },
 };
 export const isOfficeApp = (id) => Object.hasOwn(officeApps, id);

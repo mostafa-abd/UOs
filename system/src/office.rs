@@ -12,7 +12,7 @@ use std::time::UNIX_EPOCH;
 const PROGRAMS: [(&str, &str, &[&str]); 4] = [
     ("writer", "/usr/bin/universal-os-writer", &["docx", "docm", "dotx", "dotm", "doc", "odt", "rtf"]),
     ("tables", "/usr/bin/universal-os-tables", &["xlsx", "xlsm", "xltx", "xltm", "xls", "xlsb", "ods", "csv", "tsv"]),
-    ("slides", "/usr/bin/universal-os-slides", &["pptx", "pptm", "potx", "ppsx", "ppt", "odp"]),
+    ("slides", "/usr/bin/universal-os-slides", &["pptx", "pptm", "potx", "ppsx", "ppt"]),
     ("pdf", "/usr/bin/universal-os-pdf", &["pdf"]),
 ];
 const VERSION: &str = "/usr/share/universal-os-office/version";

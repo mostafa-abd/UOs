@@ -128,6 +128,7 @@ After installing:
 | `config/archives/`        | Where Waydroid comes from, and nothing else                                                                           |
 | `config/hooks/normal/`    | Steps that run inside the new system during the build. `2025-android` and `2030-apparmor` run again after each update |
 | `package.sh`, `package/`  | Make the package `universal-os` from our own parts, see [releasing](../docs/releasing.md)                             |
+| `make-keys.sh`            | Makes the two keys for updates, once, by the owner                                                                    |
 | `repository.sh`           | Makes the signed place for updates                                                                                    |
 | `test-updates.sh`         | Tries an update in a small system                                                                                     |
 | `test-drivers.sh`         | Tries to install drivers in a small system, with the parts of written-down computers                                  |

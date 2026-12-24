@@ -26,42 +26,32 @@ There is one channel, `stable`. A second one, `testing`, would be another folder
 
 ## Once: make the keys
 
-Do this on a computer that you trust, best without a network, with GnuPG 2.4. Nobody else can do it for you, and the secret part must never be in the repository, in a chat or in a mail.
-
-You make two keys. The first one signs. The second one stays in a drawer: all computers already trust it, so you can change to it if the first one is lost or stolen.
+Do this on a computer that you trust. Nobody else can do it for you, and the secret part must never be in the repository, in a chat or in a mail. You need GnuPG 2.4 and the GitHub program `gh`, signed in as the owner. On Windows, Git Bash has the first one.
 
 ```sh
-export GNUPGHOME=/media/usb-1/keys-1 && mkdir -m 700 "$GNUPGHOME"
-gpg --quick-gen-key 'Universal OS updates 1' ed25519 cert never
-gpg --quick-add-key "$(gpg --list-keys --with-colons | awk -F: '/^fpr/ { print $10; exit }')" ed25519 sign 2y
-gpg --armor --export > /media/usb-1/public-1.asc
-gpg --armor --export-secret-subkeys > /media/usb-1/signing-1.asc
-
-export GNUPGHOME=/media/usb-2/keys-2 && mkdir -m 700 "$GNUPGHOME"
-gpg --quick-gen-key 'Universal OS updates 2' ed25519 cert never
-gpg --quick-add-key "$(gpg --list-keys --with-colons | awk -F: '/^fpr/ { print $10; exit }')" ed25519 sign 10y
-gpg --armor --export > /media/usb-2/public-2.asc
+./image/make-keys.sh
 ```
 
-Give each a strong password of its own when gpg asks. Keep the two USB sticks in two places, and a copy of each. `signing-1.asc` holds only the part that signs. The part that can make new ones never leaves the stick.
+It asks for a password for each of two keys, makes them in `universal-os-keys` in your own folder (or in the folder that you name), signs something as a try, and gives GitHub what it needs. The first key signs. The second one stays in a drawer: all computers already trust it, so you can change to it if the first one is lost or stolen.
 
-Put the public parts of both into one file, and commit it:
+| File                | What it is                                                                                    |
+| ------------------- | --------------------------------------------------------------------------------------------- |
+| `key-1/signing.asc` | Only the part that signs. GitHub gets it with its password, as secrets of `updates`           |
+| `key-1/secret.asc`  | The whole key 1, which can make new signing parts. It never goes anywhere but your USB sticks |
+| `key-2/`            | The key for the drawer. Move it to a USB stick and delete it from the computer                |
+| `key-…/public.asc`  | The public parts. Both together are `image/package/update-keys.asc`                           |
 
-```sh
-export GNUPGHOME="$(mktemp -d)"
-gpg --import /media/usb-1/public-1.asc /media/usb-2/public-2.asc
-gpg --armor --export > image/package/update-keys.asc
-```
+Write the passwords on paper. Keep the two keys in two places, and a copy of each. Then commit `image/package/update-keys.asc`.
 
-Images that were built before this file existed get no updates of Universal OS. Such a system has to be installed again.
+Images that were built before this file existed get no updates of Universal OS. Such a system needs one package by hand, which has the keys in it: `sudo apt install ./universal-os_<version>_amd64.deb`.
 
 ## Once: set up GitHub
 
 1. **Settings → Pages**: choose "GitHub Actions" as the source.
-2. **Settings → Environments → New environment**, with the name `updates`:
-   - Required reviewers: you. Then no key is used before you have pressed Approve.
+2. **Settings → Environments → `updates`**, which `make-keys.sh` has made:
+   - Required reviewers: you. Then no key is used before you have pressed Approve. The script sets this.
    - Deployment branches and tags: "Selected", with the branch `main` and the tags `v*`.
-   - Add the secret `UPDATE_SIGNING_KEY` with the text of `signing-1.asc`, and `UPDATE_SIGNING_PASSWORD` with the password of key 1.
+   - The secrets `UPDATE_SIGNING_KEY` and `UPDATE_SIGNING_PASSWORD`. If they are lost, `./image/make-keys.sh --github` sets them again.
 3. The same page, environment `github-pages`: under deployment branches and tags, allow the tags `v*` next to `main`.
 4. **Settings → Rules**: only you may make tags with `v*`, and nobody can move or delete them.
 5. After the first release: **Settings → Secrets and variables → Actions → Variables**, a variable `UPDATES` with the value `on`. Until then the monthly run does nothing.
@@ -89,9 +79,9 @@ Approve the run that signs again. If you miss two in a row, the 90 days end: the
 
 The signing part of key 1 ends after two years. After one year, make it longer or make a new one, so that all computers hear about it in time:
 
-1. With the first USB stick: `gpg --quick-set-expire <fingerprint of key 1> 2y '*'`
+1. In an empty `GNUPGHOME`, import `key-1/secret.asc` from the USB stick, then: `gpg --quick-set-expire <fingerprint of key 1> 2y '*'`
 2. Export the public part again, make `update-keys.asc` again with both keys, and release a version. The new date must be in the computers before the old one is over.
-3. Put the signing part into the secret again, as above.
+3. Export its signing part again with `gpg --armor --export-secret-subkeys`, and put it into the secret.
 
 A computer that was off for all that time refuses the new signatures. It has to be installed again, or get the package by hand.
 
@@ -100,7 +90,7 @@ A computer that was off for all that time refuses the new signatures. It has to 
 **The signing part was stolen**, or somebody else was in the GitHub account. Whoever has it can send programs to computers if they also control the page or the network. Be quick:
 
 1. Delete the secret in GitHub, sign out all devices, and change the password of the account.
-2. Get key 2 from the drawer. Export its signing part as above, and put it with its password into the two secrets.
+2. Get key 2 from the drawer. Put its `signing.asc` and its password into the two secrets.
 3. Make a key 3 as the new one for the drawer.
 4. Commit `update-keys.asc` with key 2 and key 3, **without key 1**, and release a version with a higher number than anything the thief has sent. The computers accept it, because they know key 2, and from then on they refuse key 1.
 5. Tell the users what happened and from which day on.

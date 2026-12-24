@@ -14,6 +14,7 @@ import { initDevice } from '../shell/device.js';
 import { initialsOf, knownAccount, loadAccount } from '../shell/account.js';
 import { usersPane } from './account-pane.js';
 import { devicePanes, initDevicePanes, layoutRows, openDevicePane } from './device-panes.js';
+import { menuBarPane } from './menu-bar-pane.js';
 import { pointerPane } from './pointer-pane.js';
 import { powerPane } from './power-pane.js';
 import {
@@ -288,9 +289,7 @@ const panes = {
       slider('brightness', 'Brightness', 'Dim', 'Bright', 20, 100),
       value('Resolution', `${innerWidth} × ${innerHeight}`),
     ),
-  'menu-bar': () =>
-    intro('menu-bar', 'Choose what appears at the top of the screen.') +
-    group(toggle('menuWifi', 'Wi-Fi'), toggle('menuBattery', 'Battery')),
+  'menu-bar': menuBarPane,
   search: () =>
     intro('search', 'Find apps and settings, and do quick sums.') +
     group(value('Open Search', 'Ctrl K or Ctrl Space')),

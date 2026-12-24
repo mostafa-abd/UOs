@@ -52,6 +52,12 @@ export const systemApps = {
     size: [540, 660],
     words: 'performance speed disk space storage memory',
   },
+  screenshot: {
+    name: 'Screenshot',
+    colors: ['#8e97a8', '#4a5262'],
+    size: [860, 600],
+    words: 'screen picture capture record recorder snipping tool print',
+  },
   settings: {
     name: 'System Settings',
     colors: ['#b4b8c0', '#6f737b'],

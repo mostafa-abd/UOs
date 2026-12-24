@@ -1,0 +1,306 @@
+/**
+ * Pictures and recordings of the screen. The tools lie above the windows of apps, see cards.js.
+ * What the user chooses with the mouse comes from the program that shows them, and the bridge
+ * takes the picture (system/src/capture.rs).
+ */
+import { registerActions, runAction } from '../core/actions.js';
+import { $ } from '../core/dom.js';
+import { isDark, onPrefChange, prefs, reducedMotion, setPref } from '../core/prefs.js';
+import { call, onSystem, system } from '../core/system.js';
+import { expectCard, hideCard, newCard, onCardNews, showCard } from './cards.js';
+import { drawOptions, drawTools, modes } from './capture-paper.js';
+import { chime, click, tick } from './chimes.js';
+import { drawCount } from './notice-paper.js';
+import { notify } from './notifications.js';
+import { onKeyFromSystem } from './real-windows.js';
+
+/** The room for the tools in the middle of the bottom, with the dock below them. */
+const ROOM = [760, 560];
+const ABOVE_DOCK = 96;
+const SMALL_SECONDS = 6;
+
+/** The tools while they are open: their cards, and where the menu belongs. */
+let tools = null;
+/** The seconds that are left before a picture: { card, timer }. */
+let waiting = null;
+/** Since when the screen is being recorded. */
+let since = null;
+let timer;
+
+const tell = (title, text) => notify('screenshot', title, text);
+const fail = ({ message }) => tell('This did not work', message);
+const mode = () => (modes[prefs.captureMode] ? prefs.captureMode : 'screen');
+const place = (drawing, x, y) => ({ at: [Math.round(x), Math.round(y)], room: ROOM, ...drawing });
+
+/* ---------- The tools ---------- */
+
+async function drawBar() {
+  const drawing = await drawTools(mode(), Boolean(tools?.menuIsOpen));
+  if (!tools) return;
+  const [x, y] = [(ROOM[0] - drawing.width) / 2, ROOM[1] - drawing.height - ABOVE_DOCK];
+  const options = drawing.hot.find(([, , , , , name]) => name === 'options');
+  Object.assign(tools, { x: x + options[0], y });
+  await showCard(tools.bar, 'bottom', drawing, { ...place({}, x, y), hear: onTool });
+}
+
+async function drawMenu() {
+  if (!tools?.menuIsOpen) return;
+  const drawing = await drawOptions(modes[mode()].film);
+  if (!tools?.menuIsOpen) return;
+  const x = Math.min(tools.x, ROOM[0] - drawing.width - 8);
+  const { menu, y } = tools;
+  await showCard(menu, 'bottom', drawing, {
+    ...place({}, x, y - drawing.height - 10),
+    hear: onOption,
+  });
+}
+
+/** What the mouse chooses now. The films of a whole screen are chosen like pictures of it. */
+const choose = () =>
+  call('capture.choose', mode().replace('record-', ''), prefs.captureArea).catch(() => {});
+
+async function open() {
+  if (waiting) return giveUp();
+  if (since) return stop();
+  if (tools && !tools.areGone) return close();
+  tools = { bar: newCard(), menu: newCard(), menuIsOpen: false };
+  // The tools have to come after what they lie on.
+  if (system) await choose();
+  await drawBar();
+}
+
+function hideTools() {
+  if (!tools) return;
+  const { bar, menu } = tools;
+  tools = null;
+  hideCard(menu);
+  hideCard(bar);
+}
+
+/** The tools go away, and the mouse chooses nothing any more. */
+async function close() {
+  hideTools();
+  if (system) await call('capture.end').catch(() => {});
+}
+
+function toggleMenu(isOpen = !tools.menuIsOpen) {
+  tools.menuIsOpen = isOpen;
+  if (!isOpen) hideCard(tools.menu);
+  drawBar();
+  drawMenu();
+}
+
+function onTool({ event, name }) {
+  if (!tools) return;
+  if (event === 'gone') {
+    // Something was chosen, which is told in a moment, or the screen was locked.
+    const mine = tools;
+    mine.areGone = true;
+    return void setTimeout(() => tools === mine && hideTools(), 1500);
+  }
+  if (name === 'close') return close();
+  if (name === 'options') return toggleMenu();
+  if (name === 'go') return start({});
+  if (!name.startsWith('mode:')) return;
+  setPref('captureMode', name.slice(5));
+  if (tools.menuIsOpen) toggleMenu(false);
+  else drawBar();
+  if (system) choose();
+}
+
+function onOption({ event, name }) {
+  if (event !== 'click' || !tools || name === 'default') return;
+  const [key, value] = name.split(':');
+  if (value == null) setPref(key, !prefs[key]);
+  else setPref(key, key === 'captureTimer' ? Number(value) : value);
+}
+
+/* ---------- Taking a picture ---------- */
+
+/** Goes on with what was chosen: { display, area }, or a window { id, at, shell, origin }. */
+async function start(chosen) {
+  const isFilm = modes[mode()].film;
+  const what = mode().replace('record-', '');
+  const seconds = Number(prefs.captureTimer);
+  hideTools();
+  if (!system)
+    return tell('Only on Universal OS itself', 'A browser cannot take pictures of the screen.');
+  const wish = { what, area: prefs.captureArea, ...chosen };
+  if (what === 'area' && !wish.area) return;
+  if (seconds && !(await count(seconds))) return;
+  return isFilm ? record(wish) : take(wish);
+}
+
+/** Counts down above everything. False when the user gives up. */
+async function count(seconds) {
+  await close();
+  const card = newCard();
+  waiting = { card };
+  const mine = waiting;
+  for (let left = seconds; left > 0 && waiting === mine; left--) {
+    const drawing = await drawCount(left);
+    if (waiting !== mine) break;
+    const at = [(ROOM[0] - drawing.width) / 2, ROOM[1] - drawing.height - ABOVE_DOCK];
+    showCard(card, 'bottom', drawing, {
+      ...place({}, ...at),
+      hear: ({ name }) => name && giveUp(),
+    });
+    tick();
+    await new Promise((done) => setTimeout(done, 1000));
+  }
+  hideCard(card);
+  if (waiting !== mine) return false;
+  waiting = null;
+  return true;
+}
+
+function giveUp() {
+  if (waiting) hideCard(waiting.card);
+  waiting = null;
+}
+
+/** The small picture afterwards. The system draws it, because it has the picture already. */
+function smallCard(open) {
+  if (!prefs.captureSmall) return null;
+  const id = newCard();
+  expectCard(id, 'corner', ({ event }) => {
+    if (event !== 'click') return;
+    hideCard(id);
+    open();
+  });
+  return { id, seconds: SMALL_SECONDS, close: true, dark: isDark(), calm: reducedMotion() };
+}
+
+async function take(wish) {
+  let taken = null;
+  const wanted = wish.shell ? await windowHere(wish) : { ...wish, window: wish.id };
+  const card = smallCard(() => taken && runAction('screenshot:open', taken));
+  if (prefs.captureClick) click();
+  try {
+    const answer = await call('capture.take', {
+      ...wanted,
+      to: prefs.captureTo,
+      pointer: prefs.capturePointer && wanted.what !== 'window',
+      card,
+    });
+    taken = answer.path;
+  } catch (error) {
+    if (card) hideCard(card.id);
+    fail(error);
+  }
+}
+
+/** A window of the shell is a part of this page, so it is taken as an area. */
+async function windowHere({ at, origin, display }) {
+  const point = [at[0] - origin[0], at[1] - origin[1]];
+  const found = document.elementFromPoint(...point)?.closest('#windows > .window');
+  if (!found) return { what: 'screen', display };
+  runAction('window:open', found.dataset.window);
+  // Until it is in front and nothing moves.
+  await new Promise((done) => setTimeout(done, 380));
+  const { x, y, width, height } = found.getBoundingClientRect();
+  const isFull = found.classList.contains('full');
+  const radius = isFull ? 0 : Number.parseFloat(getComputedStyle(found).borderTopLeftRadius);
+  return {
+    what: 'area',
+    area: [x + origin[0], y + origin[1], width, height].map(Math.round),
+    round: radius || 0,
+  };
+}
+
+/* ---------- Recordings ---------- */
+
+/** Where the last recording is. */
+let film = null;
+
+async function record(wish) {
+  film = null;
+  const card = smallCard(() => film && call('files.open', film).catch(fail));
+  try {
+    await call('capture.record', {
+      ...wish,
+      to: prefs.captureTo === 'clipboard' ? 'pictures' : prefs.captureTo,
+      microphone: prefs.captureMicrophone,
+      computer: prefs.captureSound,
+      card,
+    });
+    if (prefs.captureClick) chime();
+    showTime(Date.now());
+  } catch (error) {
+    if (card) hideCard(card.id);
+    fail(error);
+  }
+}
+
+const stop = () => call('capture.stop').catch(fail);
+
+/** The button in the menu bar says that and how long the screen is being recorded. */
+function showTime(start) {
+  since = start;
+  clearInterval(timer);
+  const button = $('#menu-recording');
+  button.hidden = !since;
+  if (!since) return;
+  const draw = () => {
+    const seconds = Math.max(0, Math.round((Date.now() - since) / 1000));
+    const two = String(seconds % 60).padStart(2, '0');
+    $('span', button).textContent = `${Math.floor(seconds / 60)}:${two}`;
+  };
+  draw();
+  timer = setInterval(draw, 1000);
+}
+
+function onRecorded({ path, error }) {
+  showTime(null);
+  film = path;
+  if (error) tell('Screen recording', error);
+}
+
+/* ---------- Keys ---------- */
+
+const picture = () => (system ? take({ what: 'screen' }) : start({}));
+const area = async () => {
+  await close();
+  if (!system) return start({});
+  call('capture.choose', 'quick', null).catch(fail);
+};
+/** Starts with what was recorded last, and ends a recording that runs. */
+function toggleRecording() {
+  if (since) return stop();
+  if (!modes[mode()].film) setPref('captureMode', 'record-screen');
+  start({});
+}
+
+export function initCapture() {
+  registerActions({
+    'capture:picture': picture,
+    'capture:area': area,
+    'capture:tools': open,
+    'capture:record': toggleRecording,
+    'capture:stop': stop,
+  });
+  onKeyFromSystem('picture', picture);
+  onKeyFromSystem('picture-area', area);
+  onKeyFromSystem('picture-tools', open);
+  onKeyFromSystem('record', toggleRecording);
+  onPrefChange((key) => {
+    if (!tools || !key.startsWith('capture') || key === 'captureMode') return;
+    drawMenu();
+  });
+  onSystem('recorded', onRecorded);
+  onSystem('locked', (locked) => locked && giveUp());
+  onCardNews('area', ({ area: next }) => next && setPref('captureArea', next));
+  onCardNews('key', ({ name }) => name === 'enter' && tools && mode() !== 'window' && start({}));
+  onCardNews('given-up', hideTools);
+  onCardNews('chosen', (chosen) => {
+    // Without the tools it was the quick way: a picture of an area or a window.
+    if (tools) start({ ...chosen, what: chosen.mode });
+    else take({ ...chosen, what: chosen.mode });
+  });
+  // The page can start again while a recording goes on.
+  if (system)
+    call('capture.state').then(
+      (seconds) => seconds != null && showTime(Date.now() - seconds * 1000),
+      () => {},
+    );
+}

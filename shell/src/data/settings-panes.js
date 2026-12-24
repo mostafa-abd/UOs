@@ -14,6 +14,7 @@ export const settingsPanes = [
   { id: 'search', name: 'Search', glyph: 'look', color: '#8e8e93', group: 2 },
   { id: 'wallpaper', name: 'Wallpaper', glyph: 'photos', color: '#22b8dc', group: 2 },
   { id: 'notifications', name: 'Notifications', glyph: 'bell', color: '#ff3b30', group: 3 },
+  { id: 'capture', name: 'Screenshots', glyph: 'shot', color: '#5b6472', group: 3 },
   { id: 'sound', name: 'Sound', glyph: 'snd', color: '#ff2d55', group: 3 },
   { id: 'focus', name: 'Focus', glyph: 'moon', color: '#5e5ce6', group: 3 },
   { id: 'keyboard', name: 'Keyboard', glyph: 'keys', color: '#8e8e93', group: 4 },

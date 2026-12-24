@@ -4,12 +4,13 @@
  * the front for that time. Behind a menu it shows a picture of the screen, so the apps seem to
  * stay where they are.
  */
-import { registerActions, runAction } from '../core/actions.js';
+import { runAction } from '../core/actions.js';
 import { $, $$ } from '../core/dom.js';
 import { call, onSystem, screenIsLocked, status, system } from '../core/system.js';
 import { onPrefChange, prefs, setPref } from '../core/prefs.js';
 import { isReal, openApp } from '../data/real-apps.js';
 import { idOfWindow } from '../data/window-owner.js';
+import { behindCards } from './cards.js';
 import { notify } from './notifications.js';
 import { desktopArea, onWindowsChange, setRealApps, windows } from './windows.js';
 
@@ -70,12 +71,32 @@ let prepared = null;
 function prepare() {
   // On a locked screen there is only the lock to take a picture of.
   if (!above || !visible().length || screenIsLocked()) return;
-  prepared = { time: performance.now(), path: call('screen.picture').catch(() => null) };
+  prepared = { time: performance.now(), ...takePicture() };
+}
+
+/** With what is behind the cards that are above everything, or they would stay on the picture. */
+const takePicture = () => ({
+  path: call('screen.picture').catch(() => null),
+  behind: behindCards(),
+});
+
+/** Puts those parts over the picture, as long as it is shown. */
+function patchPicture(list = []) {
+  const holder = $('#apps-behind');
+  holder.replaceChildren(
+    ...list.map(({ path, area: [x, y, width, height] }) => {
+      const image = new Image(width, height);
+      image.src = `file://${path}?${performance.now()}`;
+      image.style.translate = `${x}px ${y}px`;
+      return image;
+    }),
+  );
 }
 
 function hidePicture() {
   picture().hidden = true;
   picture().removeAttribute('src');
+  patchPicture();
 }
 
 function leaveShell() {
@@ -115,7 +136,8 @@ async function cover() {
   covered = true;
   above = settled = false;
   const isFresh = prepared && performance.now() - prepared.time < 1200;
-  if (!isFresh) prepared = { path: call('screen.picture').catch(() => null) };
+  if (!isFresh) prepared = takePicture();
+  const { behind } = prepared;
   const path = await prepared.path;
   prepared = null;
   if (!covered) return;
@@ -125,7 +147,9 @@ async function cover() {
     await image.decode().catch(() => {});
     if (!covered) return;
     const { y, height } = desktopArea();
-    image.style.clipPath = `inset(${y}px 0 ${innerHeight - y - height}px)`;
+    const clipPath = `inset(${y}px 0 ${innerHeight - y - height}px)`;
+    image.style.clipPath = $('#apps-behind').style.clipPath = clipPath;
+    patchPicture(behind);
     image.hidden = document.body.classList.contains('overview');
     await drawn();
     if (!covered) return;
@@ -193,7 +217,6 @@ const keys = {
       frontApp() ?? $('#windows > .window:not(.inactive, [hidden])')?.dataset.window ?? '',
     ),
   lock: () => runAction('lock'),
-  picture: () => saveScreen(),
   louder: () => changeVolume(6),
   quieter: () => changeVolume(-6),
   mute: () => changeVolume(-100),
@@ -203,12 +226,6 @@ const keys = {
 
 const change = (key, now, step) => setPref(key, Math.max(0, Math.min(100, now + step)));
 const changeVolume = (step) => change('volume', status()?.sound?.volume ?? prefs.volume, step);
-
-const saveScreen = () =>
-  call('screen.save').then(
-    (name) => notify('photos', 'Picture of the screen', `${name} is in Pictures › Screenshots.`),
-    fail('photos'),
-  );
 
 const sendMargins = () => {
   const { y, height } = desktopArea();
@@ -235,7 +252,6 @@ export function initRealWindows() {
     prepare();
     keys[name]();
   });
-  registerActions({ 'screen:save': saveScreen });
 
   onWindowsChange((id) => {
     if (id) {

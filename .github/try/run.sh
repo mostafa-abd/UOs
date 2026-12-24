@@ -5,7 +5,7 @@ mkdir -p out; out="$PWD/out"; repo="$PWD"
 export DEBIAN_FRONTEND=noninteractive
 echo 'APT::Install-Recommends "false";' > /etc/apt/apt.conf.d/99
 apt-get update -qq
-apt-get install -y -qq mpv ffmpeg mpv-mpris labwc grim wtype wlr-randr dbus dbus-bin procps lua5.2 fonts-noto-core fonts-dejavu-core fontconfig quickjs adwaita-icon-theme jq curl ca-certificates python3 pipewire pipewire-pulse wireplumber > /dev/null
+apt-get install -y -qq mpv ffmpeg mpv-mpris labwc grim wtype wlr-randr dbus dbus-bin procps lua5.2 fonts-noto-core fonts-dejavu-core fontconfig quickjs adwaita-icon-theme jq curl ca-certificates python3 pipewire pipewire-pulse wireplumber sysvinit-utils > /dev/null
 export HOME=/tmp/home XDG_RUNTIME_DIR=/tmp/run USER=me
 mkdir -p $HOME/Videos/Series $HOME/Music/Album $HOME/Downloads $HOME/Desktop $HOME/Pictures; mkdir -m 700 -p $XDG_RUNTIME_DIR/universal-os
 bash "$repo/.github/try/media.sh" > "$out/media.txt" 2>&1

@@ -50,7 +50,7 @@ local BARS = 50
 --- The picture with moving bars or a wave, and the sound beside it. `track` is the number of the sound track.
 function stage.graph(track, file, visual, scale)
   local w, h = stage.W * scale, stage.H * scale
-  local high = 150 * scale
+  local high = 160 * scale
   local each = w / BARS
   local moving
   if visual == 'wave' then

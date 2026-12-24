@@ -84,13 +84,13 @@ local function buttons(c, x, y, w)
   local tools = {
     { 'full', state.full and 'small' or 'large', 'fullscreen', state.full and 'Leave full screen' or 'Full screen' },
     { 'mini', 'mini', 'mini', 'Small window on top' },
-    { 'adjust', 'adjust', 'panel-picture', 'Picture, sound and subtitles', 'adjust' },
-    { 'list', 'list', 'panel-list', 'Playlist and chapters', 'list' },
+    { 'adjust', 'adjust', nil, 'Picture, sound and subtitles', 'adjust' },
+    { 'list', 'list', nil, 'Playlist and chapters', 'list' },
   }
   for at, tool in ipairs(tools) do
     if wide or at ~= 2 then
       local column = wide and at or at > 2 and at - 1 or at
-      c:button(tool[1], tool[2], x + w - 25 - (column - 1) * 31, row, run(tool[3]), {
+      c:button(tool[1], tool[2], x + w - 25 - (column - 1) * 31, row, tool[3] and run(tool[3]) or function() app.panel_group(tool[5]) end, {
         size = 17, box = 28, tip = tool[4], on = tool[5] ~= nil and app.panel_is(tool[5]) })
     end
   end

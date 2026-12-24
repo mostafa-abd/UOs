@@ -25,10 +25,7 @@ local overlays = {}
 ui.host.show = function(layer, text)
   local overlay = overlays[layer.name]
   if not text or text == '' then
-    if overlay then
-      overlay:remove()
-      overlay.shown = false
-    end
+    if overlay then overlay:remove() end
     return
   end
   if not overlay then
@@ -59,7 +56,7 @@ local now = require 'now'
 require 'home'
 local input = require 'input'
 
-app.panel_is = panel.is
+app.panel_is, app.panel_group = panel.is, panel.group
 app.is_busy = function() return ui.is_open('menu') or ui.is_open('sheet') end
 app.on_bar = function(open)
   engine.set('cursor-autohide', open and 'no' or 1)

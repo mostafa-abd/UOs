@@ -25,13 +25,21 @@ local GROUP = { picture = 'adjust', sound = 'adjust', subtitles = 'adjust', list
 function panel.is(group) return ui.is_open('panel') and GROUP[panel.pane] == group end
 
 function panel.toggle(pane)
-  if ui.is_open('panel') and (panel.pane == pane or GROUP[panel.pane] == GROUP[pane]) then return ui.close('panel') end
+  if ui.is_open('panel') and panel.pane == pane then return ui.close('panel') end
   panel.show(pane)
+end
+
+--- For the two buttons: opens the pane of this group that was open last.
+local last = { adjust = 'picture', list = 'list' }
+function panel.group(group)
+  if panel.is(group) then return ui.close('panel') end
+  panel.show(last[group])
 end
 
 function panel.show(pane)
   if panel.pane ~= pane then scroll.y = 0 end
   panel.pane = pane
+  last[GROUP[pane]] = pane
   ui.open('panel')
   ui.dirty('bar')
 end
@@ -385,7 +393,7 @@ ui.layer('panel', { z = 30, fade = 0.16, on_close = function() ui.dirty('bar') e
   c:glass(x, y, w, h, 18, { opacity = 0.9 })
   c:hit('pane', x, y, w, h, {})
   c:segments('tab', x + PAD, y + 14, w - 2 * PAD, TABS[GROUP[panel.pane]], panel.pane, function(pane)
-    panel.pane, scroll.y = pane, 0
+    panel.pane, scroll.y, last[GROUP[pane]] = pane, 0, pane
     ui.dirty('panel')
   end)
   local top = y + 54

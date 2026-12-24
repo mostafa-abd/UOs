@@ -1,0 +1,38 @@
+{
+  "$schema": "../../stores/uos/schema.json",
+  "id": "rscode",
+  "name": "RSCode",
+  "summary": "A lighter code editor that works like VS Code",
+  "description": [
+    "It looks and works like VS Code, but is written anew in Rust instead of running in a browser. Git, a terminal, search, debugging and extensions are all there.",
+    "Git, C, C++ and Python are ready to use in its terminal. Extensions come from Open VSX, not from Microsoft.",
+    "This is the unchanged release of its makers, who are not connected with Microsoft or with Universal OS. It sends no usage data."
+  ],
+  "developer": "Artur Rok and contributors",
+  "license": "Apache-2.0",
+  "website": "https://github.com/rokartur/rscode",
+  "category": "development",
+  "from": {
+    "type": "bundle",
+    "app": "io.github.rokartur.rscode",
+    "version": "1.151.0.5",
+    "url": "https://github.com/rokartur/rscode/releases/download/v1.151.0.5/RSCode-1.151.0.5-linux-x64.flatpak",
+    "sha256": "5df671c08a9c57d0b0a258c6e8b0dc47fd0e72a49d1f2ec164b4a89501fbfa77",
+    "size": 114897960,
+    "installed": 445900000,
+    "runtime": "org.gnome.Sdk/x86_64/50"
+  },
+  "icon": "https://raw.githubusercontent.com/rokartur/rscode/v1.151.0.5/port/assets/icon.png",
+  "screenshots": [
+    "https://raw.githubusercontent.com/rokartur/rscode/v1.151.0.5/port/assets/screenshot-light.png"
+  ],
+  "memory": 4,
+  "permissions": ["network", "all-files", "commands", "x11"],
+  "limits": [
+    "Lines that begin with Arabic look wrong: signs change their side, and long lines break inside words. VSCodium shows them well.",
+    "The project is only a month old, so expect mistakes.",
+    "Extensions that Microsoft allows only in VS Code are missing, such as its C/C++ and Remote ones."
+  ],
+  "words": ["vs code", "vscode", "code", "editor", "ide", "programming", "rust"],
+  "insteadOf": { "apps": ["VS Code", "Visual Studio Code"], "why": "Uses less memory than VS Code" }
+}

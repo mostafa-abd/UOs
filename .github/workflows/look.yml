@@ -1,0 +1,28 @@
+# Temporary: looks again at an image that is already built.
+name: Look
+on:
+  push:
+    branches: [work/look]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$(cat image/look-run.txt)" --name image --dir image/out
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends qemu-system-x86 ovmf python3-pil > /dev/null
+          sudo chmod 666 /dev/kvm
+          mapfile -t steps < image/look-steps.txt
+          SIZE=1600x1000 python3 image/test-screens.py image/out/universal-os-amd64.hybrid.iso pictures "${steps[@]}"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pictures
+          path: pictures/

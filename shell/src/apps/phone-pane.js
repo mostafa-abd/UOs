@@ -1,7 +1,6 @@
 /** System Settings: who may find this computer, and what each linked device may do. */
 import { registerActions, runAction } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
-import { symbol } from '../art/icons.js';
 import { ask } from '../data/phone-ask.js';
 import { abilities, isApple } from '../data/phone.js';
 import { renderWindow } from '../shell/windows.js';
@@ -95,7 +94,7 @@ export function phonePane() {
       on('phone:nearby', data.nearby ? 'off' : 'on'),
       'Others can offer you files with LocalSend. You are asked each time.',
     ),
-  )}${heading('Devices')}${devices.map(deviceRows).join('')}<div class="setting-end">${button('phone:open-add', '', 'Add Device…')}</div>${heading('Your own networks')}${group(...(networks.length ? networks : [row('No network', '')]))}<p class="setting-note">${symbol('lock')} Devices are only found, and let in, in networks that you trust. Everywhere else this computer stays silent. Everything between linked devices is encrypted and goes directly from one to the other, never over the internet.</p>`;
+  )}${heading('Devices')}${devices.map(deviceRows).join('')}<div class="setting-end">${button('phone:open-add', '', 'Add Device…')}</div>${heading('Your own networks')}${group(...(networks.length ? networks : [row('No network', '')]))}<p class="setting-note">Devices are only found, and let in, in networks that you trust. Everywhere else this computer stays silent. Everything between linked devices is encrypted and goes directly from one to the other, never over the internet.</p>`;
 }
 
 const change = async (title, name, about) => {

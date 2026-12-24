@@ -49,6 +49,8 @@ function foundRow({ id, name, kind, link }) {
 
 function found() {
   const devices = app.data.devices.filter(({ linked }) => !linked);
+  // Nothing is looked for in a network of strangers. The note above asks about it.
+  if (!devices.length && !app.data.networks.some(({ trusted }) => trusted)) return '';
   return `${heading('Found in your network')}${group(
     ...(devices.length
       ? devices.map(foundRow)

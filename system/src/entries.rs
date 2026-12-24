@@ -124,6 +124,12 @@ pub fn all() -> Vec<Entry> {
 }
 
 impl Entry {
+    /// The app of the shell that opens what this entry is given. Other apps of the system have a
+    /// name in the shell too, but are programs of their own, such as the player.
+    pub fn by_shell(&self) -> Option<&str> {
+        self.own.as_deref().filter(|_| self.by_bridge)
+    }
+
     /// What the shell calls this app, if it knows it at all.
     pub fn app(&self) -> Option<String> {
         self.own.clone().or_else(|| self.flatpak.as_ref().map(|id| format!("linux-{id}")))
@@ -162,6 +168,13 @@ mod tests {
         assert!(read("[Desktop Entry]\nType=Application\nName=x\nHidden=true\n").is_none());
         assert!(read("Type=Application\nName=x\n").is_none());
         assert!(!read("[Desktop Entry]\nType=Application\nName=x\nExec=foot\n").unwrap().takes);
+    }
+
+    #[test]
+    fn only_what_is_handed_over_is_opened_by_the_shell() {
+        let entry = |way: &str| read(&format!("[Desktop Entry]\nType=Application\nName=x\nExec=/usr/libexec/universal-os/bridge {way} %U\n{APP}=player\n")).unwrap();
+        assert_eq!(entry("--open-with player").by_shell(), Some("player"));
+        assert_eq!((entry("--play").by_shell(), entry("--play").app().as_deref()), (None, Some("player")));
     }
 
     #[test]

@@ -468,8 +468,8 @@ fn with_values(text: &str, part: &str, types: &[&str], value: impl Fn(&str) -> S
 /* ---------- Opening ---------- */
 
 fn start_with(entry: &Entry, target: &str) -> Answer<Value> {
-    // Our own apps are windows of the shell, which opens them itself.
-    if let Some(own) = &entry.own {
+    // The shell opens its own windows itself.
+    if let Some(own) = entry.by_shell() {
         return Ok(json!({ "own": own }));
     }
     // It fills in the line of the entry, also for apps that are started through D-Bus.
@@ -509,7 +509,7 @@ pub fn open_terminal() -> Answer<bool> {
 pub fn own_app(full: &Path) -> Option<String> {
     let book = Book::open();
     let kind = type_of(&book.types, full);
-    book.apps(&kind).into_iter().find_map(|entry| entry.own.clone())
+    book.apps(&kind).into_iter().find_map(|entry| entry.by_shell().map(str::to_owned))
 }
 
 #[cfg(test)]

@@ -19,6 +19,10 @@ one() { # file cli-kind
   n() { pdfinfo "$1" 2>/dev/null | awk '/^Pages/{print $2}'; }
   lost=$(comm -23 <(unzip -Z1 "$f" 2>/dev/null | sort) <(unzip -Z1 $t/saved.$k 2>/dev/null | sort) | tr '\n' ' ' | cut -c1-600)
   say "$b | print $r1 save $r2 | ${ms} ms | pages ref $(n $t/ref.pdf) craft $(n $t/craft.pdf) after saving $(n $t/after.pdf) | parts gone: $lost"
+  if [ -f $t/saved.$k ]; then
+    unzip -qo "$f" -d $t/x; unzip -qo $t/saved.$k -d $t/y; chmod -R u+rX $t/x $t/y
+    say "   guard: $(/tmp/compare $t/x $t/y)"; say "   tags: $(python3 -I /try/tags.py $t/x $t/y)"
+  fi
   tail -3 $t/log | cut -c1-300 >> /out/engines.txt
   pages $t/ref.pdf $t/a; pages $t/craft.pdf $t/b; pages $t/after.pdf $t/c
   for x in a b c; do montage $t/$x-*.png -tile 4x1 -geometry +4+4 -background gray $t/$x.png 2>/dev/null || convert -size 400x100 xc:pink $t/$x.png; done

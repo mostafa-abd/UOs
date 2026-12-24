@@ -9,6 +9,9 @@ def rtl(frame):
     for p in frame.paragraphs:
         p.alignment = PP_ALIGN.RIGHT
         p._p.get_or_add_pPr().set('rtl', '1')
+        # PowerPoint decides by the language of the text on which side a full stop goes.
+        for r in p.runs:
+            r._r.get_or_add_rPr().set('lang', 'ar-EG')
 
 deck = Presentation()
 s = deck.slides.add_slide(deck.slide_layouts[1])

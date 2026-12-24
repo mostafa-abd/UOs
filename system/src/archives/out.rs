@@ -64,7 +64,7 @@ fn unpack(archive: &Opened, names: &[OsString], nest: &Path, job: &Arc<Job>, tel
         Tool::Seven(_) => {
             // Links are written as they are, because here they lead nowhere, and are judged later.
             let mut args: Vec<OsString> = ["x", "-o/out", "-spd", "-snld20", "-bso0", "-bsp1", "-y"].map(Into::into).to_vec();
-            args.extend(archive.type_option());
+            args.extend(archive.type_options());
             args.extend(["--".into(), archive.inside()]);
             args.extend(names.iter().cloned());
             run(Input::Text(archive.password_line()), vec![archive.show_in(room).command(SEVEN, args)], Output::Text, job, tell)

@@ -148,10 +148,12 @@ impl Opened {
         inside(&self.parts[0])
     }
 
-    fn type_option(&self) -> Option<OsString> {
+    /// The format, and that old names come as American ones, see names.rs.
+    fn type_options(&self) -> Vec<OsString> {
         match self.tool {
-            Tool::Seven(format) if !format.is_empty() => Some(format!("-t{format}").into()),
-            _ => None,
+            Tool::Seven("zip") => vec!["-tzip".into(), "-mcp=437".into()],
+            Tool::Seven(format) if !format.is_empty() => vec![format!("-t{format}").into()],
+            _ => Vec::new(),
         }
     }
 
@@ -184,7 +186,7 @@ impl Opened {
             return Ok(Lock::None);
         };
         let mut args: Vec<OsString> = ["l", "-slt", "-spd", "-bsp0"].map(Into::into).to_vec();
-        args.extend(self.type_option());
+        args.extend(self.type_options());
         args.extend(["--".into(), self.inside()]);
         let command = self.show_in(Room::new()).command(SEVEN, args);
         let done = run(Input::Text(self.password_line()), vec![command], Output::Text, &watch.job(0, None), &|_| ())?;
@@ -213,7 +215,7 @@ impl Opened {
         let locked = self.items.iter().filter(|item| item.locked && !item.folder).take(20);
         let Some(item) = locked.min_by_key(|item| item.size) else { return Ok(true) };
         let mut args: Vec<OsString> = ["t", "-spd", "-bso0", "-bsp0"].map(Into::into).to_vec();
-        args.extend(self.type_option());
+        args.extend(self.type_options());
         args.extend(["--".into(), self.inside(), item.tool.clone()]);
         let command = self.show_in(Room::new()).command(SEVEN, args);
         let done = run(Input::Text(self.password_line()), vec![command], Output::Text, &watch.job(0, None), &|_| ())?;

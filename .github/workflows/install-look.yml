@@ -1,8 +1,8 @@
 # Temporary: installs an image that is already built on a virtual disk and uses it.
-name: Install look
+name: Beside look
 on:
   push:
-    branches: [work/look]
+    branches: [work/look-beside]
     paths: [image/install-run.py, image/install-run.txt]
 permissions:
   contents: read
@@ -14,8 +14,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stage: [free, play]
-        memory: [2048, 4096]
+        stage: [beside]
+        memory: [2048]
     steps:
       - uses: actions/checkout@v7
       - env:
@@ -23,10 +23,23 @@ jobs:
         run: gh run download "$(cat image/install-run.txt)" --name image --dir image/out
       - run: |
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends qemu-system-x86 ovmf python3-pil tesseract-ocr cryptsetup-bin > /dev/null
+          sudo apt-get install -qy --no-install-recommends qemu-system-x86 ovmf python3-pil tesseract-ocr cryptsetup-bin gdisk ntfs-3g dosfstools > /dev/null
           sudo chmod 666 /dev/kvm
           df -h / /mnt
-          truncate -s 40G disk.raw
+          truncate -s 60G disk.raw
+          sgdisk -n1:0:+100M -t1:ef00 -c1:"EFI system partition" -n2:0:+16M -t2:0c01 -c2:"Microsoft reserved partition" -n3:0:+20G -t3:0700 -c3:"Basic data partition" disk.raw
+          loop=$(sudo losetup -Pf --show disk.raw)
+          sudo mkfs.vfat -F32 -n SYSTEM ${loop}p1; sudo mkfs.ntfs -q -f -L Windows ${loop}p3
+          sudo mkdir -p /mnt/w; sudo mount ${loop}p1 /mnt/w; sudo mkdir -p /mnt/w/EFI/Microsoft/Boot /mnt/w/EFI/Boot
+          # Stands for the start program of Windows. It only has to be found and left alone.
+          sudo cp /usr/lib/systemd/boot/efi/systemd-bootx64.efi /mnt/w/EFI/Microsoft/Boot/bootmgfw.efi 2>/dev/null || sudo dd if=/dev/urandom of=/mnt/w/EFI/Microsoft/Boot/bootmgfw.efi bs=1M count=2 status=none
+          sudo cp /mnt/w/EFI/Microsoft/Boot/bootmgfw.efi /mnt/w/EFI/Boot/bootx64.efi
+          (cd /mnt/w && sudo find . -type f -exec sha256sum {} +) | sort -k2 > efi-before.txt; df -h /mnt/w; sudo umount /mnt/w
+          sudo mount -t ntfs-3g ${loop}p3 /mnt/w; sudo mkdir -p /mnt/w/Windows/System32 /mnt/w/Users/Mona/Documents
+          sudo dd if=/dev/urandom of=/mnt/w/Windows/System32/ntoskrnl.exe bs=1M count=10 status=none
+          echo "A letter from before" | sudo tee /mnt/w/Users/Mona/Documents/letter.txt > /dev/null; sudo umount /mnt/w
+          sync; sudo sha256sum ${loop}p2 ${loop}p3 > data-before.txt; sudo sgdisk -p $loop | tee table-before.txt
+          sudo losetup -d $loop
           export STAGE=${{ matrix.stage }} MEMORY=${{ matrix.memory }}
           DISK="$PWD/disk.raw" SIZE=1600x1000 python3 image/install-run.py image/out/universal-os-amd64.hybrid.iso pictures
       - if: always()
@@ -37,7 +50,9 @@ jobs:
           printf 'a test password' | sudo cryptsetup open --key-file - $real lab
           sudo mkdir -p /mnt/lab; sudo mount -o ro,subvolid=5 /dev/mapper/lab /mnt/lab; sudo ls /mnt/lab
           sudo journalctl --no-pager -o short-monotonic -D "$(sudo find /mnt/lab -type d -path '*log/journal' | head -1)" -b > pictures/journal.txt || true
-          sudo find /mnt/lab -name 'waydroid.log' -exec cat {} + > pictures/waydroid.txt || true
+          { echo "== before"; cat table-before.txt; echo "== after"; sudo sgdisk -p $loop
+            sudo sha256sum ${loop}p2 ${loop}p3 > data-after.txt; echo "== data"; cat data-before.txt data-after.txt
+            sudo mkdir -p /mnt/w; sudo mount -o ro ${loop}p1 /mnt/w; echo "== start partition"; cat efi-before.txt; echo "-- after"; (cd /mnt/w && sudo find . -type f -exec sha256sum {} +) | sort -k2; df -h /mnt/w; } > pictures/disk.txt 2>&1 || true
           sudo chown -R $USER pictures
       - if: always()
         uses: actions/upload-artifact@v7

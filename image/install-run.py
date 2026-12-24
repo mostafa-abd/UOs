@@ -133,7 +133,7 @@ def install():
             sys.exit(1)
         time.sleep(8)
         computer.do('key:meta_l-spc', 'wait:2', 'type:install', 'wait:2', 'key:ret', 'wait:5', 'shot:01-keyboard', 'click:1016,698', 'wait:5')
-        computer.do('shot:02-disks', 'click:800,389', 'wait:2', 'shot:03-disk', 'click:1016,698', 'wait:3')
+        computer.do('shot:02-disks', 'click:800,389', 'wait:2', 'shot:03-disk', 'click:800,565', 'wait:2', 'shot:03-beside', 'click:1016,698', 'wait:3')
         computer.do('click:913,345', 'type:Mona Adel', 'click:913,434', f'type:{PASSWORD}', 'click:913,476', f'type:{PASSWORD}', 'wait:1', 'shot:04-user', 'click:1016,698', 'wait:4', 'shot:05-key')
         groups = read_group(f'{folder}/05-key.png', (872, 380, 942, 408))
         say(f'read {len(groups)} candidates')
@@ -141,7 +141,12 @@ def install():
             computer.do('click:923,524', 'key:ctrl-a', f'type:{group.lower()}', 'wait:1', 'click:1016,698', 'wait:3')
             if is_red(computer.color(945, 698)):
                 break
-        computer.do('shot:06-summary', 'click:555,429', 'wait:1', 'shot:07-confirmed', 'click:994,698', 'wait:4', 'shot:08-installing')
+        computer.shot('06-summary')
+        for y in range(400, 520, 8):
+            computer.do(f'click:555,{y}', 'wait:0.4')
+            if is_red(computer.color(945, 698)) and computer.color(945, 698)[0] > 200:
+                break
+        computer.do('shot:07-confirmed', 'click:994,698', 'wait:4', 'shot:08-installing')
         begin = time.time()
         if not until('installed', lambda: is_blue(computer.color(985, 698)), 900, 5):
             computer.shot('09-end')
@@ -153,7 +158,10 @@ def install():
 def use():
     with Computer(medium=False) as computer:
         for attempt in range(3):
-            time.sleep(25)
+            for number in range(1, 26):
+                time.sleep(0.8)
+                if attempt == 0:
+                    computer.shot(f'10-start-{number:02}')
             computer.shot(f'10-password-{attempt}')
             computer.do(f'type:{PASSWORD}', 'key:ret')
             if until('desktop from the disk', computer.bright, 90, 1):
@@ -163,7 +171,7 @@ def use():
         time.sleep(10)
         computer.shot('11-first-desktop')
         computer.do(*app('terminal', 6), 'type:df -h /; free -m; systemd-analyze', 'key:ret', 'wait:6', 'shot:13-terminal', *quit_app)
-        {'free': android_free, 'play': android_play}[STAGE](computer)
+        computer.do(*app('files', 5), 'shot:14-files', *quit_app, *app('activity', 5), 'shot:15-activity', *quit_app)
 
 
 def app(name, wait=5):

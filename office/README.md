@@ -20,7 +20,7 @@ They are changed versions of [WordCraft](https://github.com/storytold/wordcraft)
 
 ## Build
 
-The workflow "Office" builds everything on GitHub when something in this folder changes, installs the package and starts each program once. The first build takes about half an hour, later ones less. The result is the artifact `package`. The same sources are meant to give the same package: no dates and no folders of the computer are in it.
+The workflow "Office" builds everything on GitHub when something in this folder changes, installs the package and starts each program once. The first build takes about half an hour, later ones less. The result is the artifact `package`. The same sources give the same package: no dates and no folders of the computer are in it. In December 2026 two builds gave the same file, bit for bit.
 
 On your own computer, with Debian 13, about 16 GB of memory and 30 GB of disk:
 

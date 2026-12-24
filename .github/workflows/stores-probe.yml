@@ -1,0 +1,22 @@
+name: Stores probe
+on:
+  push:
+    branches: [work/stores]
+    paths: [.github/workflows/stores-probe.yml, scripts/probe.sh]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    container:
+      image: debian:13
+      options: --privileged --shm-size=1g
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash scripts/probe.sh 2>&1 | tee out.txt
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: probe
+          path: out.txt

@@ -428,3 +428,49 @@ fn the_room_is_closed() {
     let done = see("/usr/bin/env", &[]);
     assert!(!String::from_utf8_lossy(&done.text).contains("PATH=/home"));
 }
+
+/// Gets the real program from Debian, so it is only tried by hand: cargo test -- --ignored rar
+#[test]
+#[ignore = "downloads the program that makes RAR files"]
+fn rar_files_are_made() {
+    let place = Place::new("rar");
+    std::env::set_var("HOME", &place.0);
+    assert_eq!(rar::state(), json!({ "there": false, "key": false, "days": 40 }));
+    let album = a_folder(&place);
+    assert!(make_it(json!({ "format": "rar" }), &[&album], &place.0, "Album").is_err());
+    println!("{:?}", rar::get(&watch()).unwrap());
+    assert_eq!(rar::state(), json!({ "there": true, "key": false, "days": 40 }));
+    assert_eq!(place.tree(".local/share/universal-os/rar").len(), 3);
+    assert!(!place.0.join(".cache/universal-os/rar").exists());
+
+    for (password, hides) in [(None, false), (Some("سر 1"), false), (Some("p w"), true)] {
+        make_it(json!({ "format": "rar", "password": password, "hideNames": hides }), &[&album], &place.0, "Album").unwrap();
+        let path = place.0.join("Album.rar");
+        if password.is_some() {
+            assert_eq!(open_with(&path, None).unwrap()["id"].is_null(), hides);
+            assert_eq!(open_with(&path, Some("wrong")).unwrap()["wrong"], true);
+        }
+        let about = open_with(&path, password).unwrap();
+        fs::create_dir(place.0.join("out")).unwrap();
+        take(&about["id"], &[], &place.0.join("out"), true).unwrap();
+        assert_eq!(place.tree("out"), place.tree("in"));
+        remove(&place.0.join("out"));
+        fs::remove_file(path).unwrap();
+    }
+    let noise = File::open("/dev/urandom").map(|file| std::io::Read::take(file, 2_500_000)).unwrap();
+    let noise: Vec<u8> = std::io::Read::bytes(std::io::BufReader::new(noise)).map(Result::unwrap).collect();
+    let file = place.write("noise.bin", &noise);
+    let made = make_it(json!({ "format": "rar", "part": 1_000_000 }), &[&file], &place.0, "n").unwrap();
+    assert_eq!(made["names"], json!(["n.part1.rar", "n.part2.rar", "n.part3.rar"]));
+    let about = open_with(&place.0.join("n.part2.rar"), None).unwrap();
+    take(&about["id"], &[], &place.0, true).unwrap();
+    assert!(fs::read(place.0.join("noise 2.bin")).unwrap() == noise);
+    fs::remove_file(place.0.join("n.part2.rar")).unwrap();
+    println!("{:?}", open_with(&place.0.join("n.part1.rar"), None));
+
+    fs::write(place.0.join("rarreg.key"), "RAR registration data\nNobody\nUnlimited Company License\nUID=0\n").unwrap();
+    assert_eq!(rar::use_key("rarreg.key").unwrap_err(), "RAR does not accept this key");
+    assert_eq!(rar::state()["key"], false);
+    fs::write(place.0.join(".local/share/universal-os/rar/since"), "0").unwrap();
+    assert!(make_it(json!({ "format": "rar" }), &[&album], &place.0, "Album").unwrap_err().contains("trial"));
+}

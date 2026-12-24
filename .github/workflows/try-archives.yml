@@ -1,0 +1,22 @@
+name: Try archives
+on:
+  push:
+    branches: [work/archives]
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: debian:13
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources
+          apt-get update -q
+          apt-get install -qy --no-install-recommends 7zip 7zip-rar libarchive-tools bubblewrap cargo rustc gcc libc6-dev pkg-config ca-certificates >/dev/null
+          useradd -m tester && chown -R tester . && rustc --version
+          rm -rf /var/lib/apt/lists/*
+          su tester -c 'cd system && CI=1 cargo test --locked archives -- --include-ignored --nocapture --test-threads 1'

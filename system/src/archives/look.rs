@@ -197,15 +197,15 @@ fn seven_item(fields: &BTreeMap<&str, &str>, format: &str) -> Option<Item> {
     let path = *fields.get("Path")?;
     let rights = field("Attributes");
     let about: Vec<&str> = field("Characteristics").split_whitespace().collect();
-    // Only these formats keep names without saying how they are written.
-    let raw = !path.is_ascii() && match format {
-        "zip" => !about.contains(&"UTF8") && !about.contains(&"up"),
-        "lzh" | "arj" => true,
-        _ => false,
+    // Only these formats keep names without saying how they are written. Where a ZIP file says that
+    // it is UTF-8, some versions of 7-Zip show the bytes nevertheless.
+    let is_raw = |bytes: Vec<u8>| match format {
+        "zip" => !about.contains(&"up") && (!about.contains(&"UTF8") || std::str::from_utf8(&bytes).is_ok()),
+        _ => ["lzh", "arj"].contains(&format),
     };
     Some(Item {
         tool: path.into(),
-        raw: raw && bytes_of(path).is_some(),
+        raw: !path.is_ascii() && bytes_of(path).is_some_and(is_raw),
         folder: field("Folder") == "+" || rights.starts_with('D'),
         link: !field("Symbolic Link").is_empty() || rights.split_whitespace().any(|part| part.len() == 10 && part.starts_with('l')),
         locked: field("Encrypted") == "+",

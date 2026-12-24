@@ -1,21 +1,54 @@
-name: Lab drivers 5
+name: Lab drivers 6
 
 on:
   push:
     branches: [work/drivers]
-    paths: ['.github/workflows/lab-drivers.yml']
+    paths: ['.github/workflows/lab-drivers.yml', 'image/test-drivers.sh']
 
 jobs:
-  tables:
+  install:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - run: rustup toolchain install stable --profile minimal
+      - run: cargo build --release --locked --manifest-path system/Cargo.toml --bin universal-os-keeper
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends debootstrap debian-archive-keyring btrfs-progs bc
+      - run: sudo bash image/test-drivers.sh system/target/release/universal-os-keeper 2>&1 | tee out.txt; exit "${PIPESTATUS[0]}"
+      - if: always()
+        uses: actions/upload-artifact@v5
         with:
-          node-version: 22
-      - run: node scripts/driver-tables.mjs && wc system/data/* && gzip -k system/data/*.txt && ls -l system/data
-      - uses: actions/upload-artifact@v5
-        with:
-          name: tables
-          path: system/data/*.txt
+          name: log
+          path: out.txt
+
+  menu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends grub-pc-bin grub-common qemu-system-x86 e2fsprogs
+      - name: Starts with new drivers that never show a desktop
+        run: |
+          set -eu
+          truncate -s 64M disk
+          printf 'label: dos\n2048,,L,*\n' | sfdisk -q disk
+          loop="$(sudo losetup --show -fP disk)"
+          sudo mkfs.ext4 -q "${loop}p1"
+          sudo mkdir -p /mnt/boot && sudo mount "${loop}p1" /mnt/boot
+          sudo grub-install --target=i386-pc --boot-directory=/mnt/boot "$loop"
+          {
+            echo 'serial --unit=0 --speed=115200; terminal_output serial'
+            echo 'if [ -s $prefix/grubenv ]; then load_env; fi'
+            echo 'set default="universal-os"'
+            echo 'set timeout=0'
+            sed -n "/^cat << 'END'/,/^END/p" image/config/includes.chroot/etc/grub.d/09_universal-os | sed '1d;$d'
+            echo "menuentry New --id universal-os { echo STARTED-NEW; sleep 1; halt; }"
+            echo "menuentry Old --id universal-os-2026-01-01_10-00-00 { echo STARTED-OLD; sleep 1; halt; }"
+          } | sudo tee /mnt/boot/grub/grub.cfg
+          sudo grub-editenv /mnt/boot/grub/grubenv set uos_trial=1 uos_before=2026-01-01_10-00-00
+          sudo umount /mnt/boot; sudo losetup -d "$loop"
+          for at in 1 2 3; do
+            timeout 60 qemu-system-x86_64 -m 256 -display none -serial stdio -drive file=disk,format=raw -no-reboot > "start$at" || true
+            echo "$at: $(grep -ao 'STARTED-[A-Z]*' "start$at" | head -1)"
+          done
+          grep -aq STARTED-NEW start1 && grep -aq STARTED-OLD start2 && grep -aq STARTED-OLD start3

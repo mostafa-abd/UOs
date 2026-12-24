@@ -282,6 +282,9 @@ fn begin_trial(before: &str, deep: &[&Remedy]) -> Answer<()> {
     let words: Vec<String> = deep.iter().map(|remedy| remedy.word()).collect();
     let text = json!({ "before": before, "boot": update::boot_id(), "fix": words }).to_string();
     fs::write(TRIAL, text).map_err(|error| error.to_string())?;
+    if !Path::new(MENU_NOTES).exists() {
+        run("grub-editenv", &[MENU_NOTES, "create"], 20)?;
+    }
     run("grub-editenv", &[MENU_NOTES, "set", "uos_trial=1", &format!("uos_before={before}")], 20)?;
     run("update-grub", &[], 300).map(drop)
 }

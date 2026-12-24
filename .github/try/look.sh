@@ -3,7 +3,9 @@ export DEBIAN_FRONTEND=noninteractive
 mkdir -p /tmp/out
 sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources
 apt-get update -qq
-apt-get install -y --no-install-recommends flatpak curl ca-certificates zstd python3 7zip 7zip-rar libarchive-tools rar xxd genisoimage lcab rpm jlha-utils > /tmp/out/apt 2>&1 || apt-get install -y --no-install-recommends flatpak curl ca-certificates zstd python3 7zip 7zip-rar libarchive-tools rar xxd genisoimage lcab rpm > /tmp/out/apt 2>&1
+apt-get install -y --no-install-recommends flatpak curl ca-certificates zstd python3 7zip 7zip-rar libarchive-tools rar xxd > /tmp/out/apt 2>&1
+for p in genisoimage lcab rpm jlha-utils xorriso; do apt-get install -y --no-install-recommends $p >> /tmp/out/apt 2>&1; done
+command -v genisoimage > /dev/null || { printf '#!/bin/sh\nexec xorriso -as mkisofs "$@"\n' > /usr/bin/genisoimage; chmod +x /usr/bin/genisoimage; }
 tail -3 /tmp/out/apt
 useradd -m user
 cat > /tmp/t.sh <<'T'

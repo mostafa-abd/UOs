@@ -280,6 +280,11 @@ impl App {
             (REGISTRY, 1) => self.link.outputs.retain(|output| output.global != first),
             _ if object == offers.windows && opcode == 0 => self.windows.push(Window { id: first, ..Window::default() }),
             _ if object == offers.shells => self.link.send(object, 3, &[first]),
+            _ if object == offers.seat => {
+                if opcode == 0 {
+                    self.find_hands(first);
+                }
+            }
             _ if object == self.hand.pointer => self.pointed(opcode, args),
             _ if object == self.hand.keyboard => self.pressed(opcode, args),
             _ if object == self.data => {}
@@ -293,6 +298,21 @@ impl App {
                 }
             }
             _ => self.other(object, opcode, args),
+        }
+    }
+
+    /// A computer can start without a mouse or a keyboard. Asking for what never was there would
+    /// end the connection.
+    fn find_hands(&mut self, abilities: u32) {
+        let Offers { seat, shapes, .. } = self.link.offers;
+        if abilities & 1 != 0 && self.hand.pointer == 0 {
+            self.hand.pointer = self.link.make(seat, 0);
+            if shapes != 0 {
+                self.hand.shape = self.link.wayland.send(shapes, 1, &[New, Number(self.hand.pointer)]);
+            }
+        }
+        if abilities & 2 != 0 && self.hand.keyboard == 0 {
+            self.hand.keyboard = self.link.make(seat, 1);
         }
     }
 
@@ -1025,12 +1045,7 @@ fn main() {
         eprintln!("The compositor cannot show anything above the windows");
         std::process::exit(1);
     }
-    let (seat, shapes, data) = (app.link.offers.seat, app.link.offers.shapes, app.link.offers.data);
-    app.hand.pointer = app.link.make(seat, 0);
-    app.hand.keyboard = app.link.make(seat, 1);
-    if shapes != 0 {
-        app.hand.shape = app.link.wayland.send(shapes, 1, &[New, Number(app.hand.pointer)]);
-    }
+    let Offers { seat, data, .. } = app.link.offers;
     if data != 0 {
         app.data = app.link.wayland.send(data, 1, &[New, Number(seat)]);
     }

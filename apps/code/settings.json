@@ -1,0 +1,13 @@
+{
+  "window.titleBarStyle": "native",
+  "window.autoDetectColorScheme": true,
+  "window.commandCenter": false,
+  "workbench.layoutControl.enabled": false,
+  "workbench.startupEditor": "none",
+  "telemetry.telemetryLevel": "off",
+  "update.mode": "none",
+  "editor.fontFamily": "monospace",
+  "editor.cursorBlinking": "solid",
+  "editor.minimap.enabled": false,
+  "editor.unicodeHighlight.nonBasicASCII": false
+}

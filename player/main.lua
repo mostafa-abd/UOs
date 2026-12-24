@@ -61,7 +61,8 @@ app.is_busy = function() return ui.is_open('menu') or ui.is_open('sheet') end
 --- Subtitles make room for the pane.
 local function lift()
   local _, top = bar.place()
-  subs.lift(ui.is_open('bar') and not bar.is_small() and state.kind == 'video' and math.floor(100 * (top - 6) / ui.h) or 100)
+  if bar.is_small() then _, top = bar.line() end
+  subs.lift(ui.is_open('bar') and state.kind == 'video' and math.floor(100 * (top - 6) / ui.h) or 100)
 end
 app.on_bar = function(open)
   engine.set('cursor-autohide', open and 'no' or 1)

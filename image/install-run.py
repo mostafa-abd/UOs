@@ -216,12 +216,15 @@ def open_guide(computer):
 
 def code(computer):
     """The code editor from the file of its build, because it has no release yet."""
-    computer.do(*app('terminal', 6), 'type:curl -sO http://10.0.2.2:8000/uc.flatpak && flatpak install --user -y --bundle uc.flatpak > log; tail -3 log; echo all done', 'key:ret')
-    for number in range(40):
+    computer.do(*app('terminal', 6), 'type:curl -sO http://10.0.2.2:8000/uc.flatpak && flatpak install --user -y --bundle uc.flatpak > log; tail -3 log; expr 41000 + 723', 'key:ret')
+    for number in range(90):
         computer.do('wait:10')
         computer.move(1300 + number % 2 * 40, 850)
-        if 'all done' in words(computer, (300, 100, 1300, 900)).split('echo')[-1]:
+        if '41723' in words(computer, (300, 100, 1300, 900)):
             break
+    else:
+        computer.shot('20-flatpak')
+        sys.exit('The editor was not installed')
     computer.do('shot:20-flatpak', 'type:clear; mkdir -p code && cd code && git init -q . ; curl -sO http://10.0.2.2:8000/a.js; cat a.js; cd', 'key:ret', 'wait:2', 'shot:21-file', *quit_app)
     computer.do('key:meta_l-spc', 'wait:2', 'type:universal code', 'wait:3', 'shot:22-search', 'key:ret', 'wait:8', 'shot:23-open-08', 'wait:12', 'shot:24-open-20', 'wait:20', 'shot:25-open-40')
     computer.do(*app('terminal', 5), 'type:clear; free -m; ps -eo rss,pcpu,comm --sort=-rss | head -12; flatpak override --user --show io.github.mostafa_abd.UniversalCode; tail -3 .config/mimeapps.list', 'key:ret', 'wait:4', 'shot:26-inside', *quit_app)

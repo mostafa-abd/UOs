@@ -43,7 +43,6 @@ import { initWidgets } from './shell/widgets.js';
 import {
   initWindows,
   onWindowsChange,
-  openWindow,
   placeAllWindows,
   renderAllWindows,
   setAppRenderer,
@@ -175,5 +174,4 @@ startOwnWallpaper();
 updateClock();
 (globalThis.requestIdleCallback ?? setTimeout)(prepareThumbnails, { timeout: 4000 });
 document.body.classList.add('ready');
-if (innerWidth > 640) openWindow('settings');
 initPower(lock);

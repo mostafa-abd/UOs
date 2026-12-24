@@ -65,7 +65,7 @@ class OnlyPublic(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(request, file, code, words, headers, address)
 
 
-def ask(address, seconds=20, **headers):
+def ask(address, seconds=20, tries=3, **headers):
     if not is_public(address):
         raise Problem('The address of this program is not safe')
     # Some servers send a page instead of the file to everything that looks like a browser.
@@ -77,6 +77,11 @@ def ask(address, seconds=20, **headers):
             return None
         if error.code == 404:
             raise Problem('It is not there any more') from error
+        if error.code in (429, 502, 503, 504):
+            if tries > 1:
+                time.sleep(3)
+                return ask(address, seconds, tries - 1, **headers)
+            raise Problem('The server is busy. Try again in a few minutes') from error
         raise Problem(f'The server answered with the error {error.code}') from error
     except (urllib.error.URLError, OSError) as error:
         raise Problem('There is no internet connection, or the server does not answer') from error

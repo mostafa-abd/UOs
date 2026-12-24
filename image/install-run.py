@@ -21,6 +21,8 @@ os.makedirs(folder, exist_ok=True)
 PASSWORD = 'a test password'
 VARS = '/tmp/lab/vars.fd'
 started = time.time()
+STAGE = os.environ.get('STAGE', 'vlc')
+MEMORY = os.environ.get('MEMORY', '2048')
 
 
 def say(text):
@@ -34,6 +36,7 @@ class Computer(screens.Computer):
         super().__init__(iso, folder)
         if os.path.exists(VARS):
             shutil.copy(VARS, f'{self.work}/vars.fd')
+        self.options[self.options.index('-m') + 1] = MEMORY
         if not medium:
             at = next(i for i, part in enumerate(self.options) if 'media=cdrom' in part)
             del self.options[at - 1 : at + 3]
@@ -77,6 +80,39 @@ def is_red(pixel):
 
 def is_blue(pixel):
     return pixel[2] > 200 and pixel[0] < 60
+
+
+def words(computer, box=(480, 180, 1120, 820)):
+    """What a person reads in the middle of the screen."""
+    computer.shot('now')
+    part = ImageOps.invert(Image.open(f'{folder}/now.png').convert('L').crop(box))
+    part.resize((part.width * 2, part.height * 2), Image.LANCZOS).save('/tmp/lab/words.png')
+    return ' '.join(subprocess.run(['tesseract', '/tmp/lab/words.png', '-', '--psm', '6'], capture_output=True, text=True).stdout.split())
+
+
+def blue_button(computer, box=(480, 180, 1120, 820)):
+    """The middle of the lowest blue button in the box."""
+    computer.shot('now')
+    picture = Image.open(f'{folder}/now.png').convert('RGB')
+    rows = []
+    for y in range(box[1], box[3], 2):
+        xs = [x for x in range(box[0], box[2], 2) if is_blue(picture.getpixel((x, y)))]
+        if len(xs) > 20:
+            rows.append((y, xs))
+    if not rows:
+        return None
+    last = [row for row in rows if rows[-1][0] - row[0] < 40]
+    y, xs = last[len(last) // 2]
+    return (min(xs) + max(xs)) // 2, y
+
+
+def press_blue(computer, what):
+    at = blue_button(computer)
+    say(f'{what}: {at}')
+    if at:
+        computer.click(*at)
+        time.sleep(2)
+    return bool(at)
 
 
 def read_group(picture, box):
@@ -126,17 +162,70 @@ def use():
             sys.exit(1)
         time.sleep(10)
         computer.shot('11-first-desktop')
-        app = lambda name, wait=5: ['key:meta_l-spc', 'wait:2', f'type:{name}', 'wait:2', 'key:ret', f'wait:{wait}']
-        quit_app = ['key:meta_l-q', 'wait:2']
-        computer.do(*app('weather'), 'click:440,180', 'type:Cairo', 'wait:6', 'key:down', 'key:ret', 'wait:8', *quit_app)
-        computer.do(*app('reminders'), 'click:740,250', 'type:Water the plants', 'key:ret', 'wait:1', 'type:Back up the laptop', 'key:ret', 'wait:2', *quit_app)
-        computer.do(*app('files'), 'shot:12-files', *quit_app)
-        computer.do(*app('terminal', 6), 'type:df -h / /home; free -m; systemctl --failed --no-pager; systemd-analyze', 'key:ret', 'wait:6', 'shot:13-terminal', *quit_app)
-        computer.do(*app('store', 15), 'shot:14-store', 'click:871,668')
-        for number in range(1, 13):
-            computer.do('wait:20', f'shot:15-vlc-{number:02}')
-        computer.do(*quit_app, *app('vlc', 15), 'shot:16-vlc', *quit_app)
-        computer.do(*app('terminal', 6), 'type:clear; flatpak list --app; df -h /; free -m', 'key:ret', 'wait:6', 'shot:17-terminal')
+        computer.do(*app('terminal', 6), 'type:df -h /; free -m; systemd-analyze', 'key:ret', 'wait:6', 'shot:13-terminal', *quit_app)
+        {'free': android_free, 'play': android_play}[STAGE](computer)
+
+
+def app(name, wait=5):
+    return ['key:meta_l-spc', 'wait:2', f'type:{name}', 'wait:2', 'key:ret', f'wait:{wait}']
+
+
+quit_app = ['key:meta_l-q', 'wait:2']
+
+
+def wait_for(computer, name, parts, seconds):
+    """A picture every half minute until one of these words is on the screen."""
+    end, number, text = time.time() + seconds, 0, ''
+    while time.time() < end:
+        text = words(computer)
+        number += 1
+        computer.move(1300 + number % 2 * 40, 850)  # somebody is there, so the screen stays on
+        if number % 6 == 1:
+            computer.shot(f'{name}-{number // 6:02}')
+        if any(part in text for part in parts):
+            break
+        time.sleep(4)
+    computer.shot(f'{name}-end')
+    say(f'{name}: {text[:300]}')
+    return text
+
+
+def look_inside(computer, name):
+    computer.do(*app('terminal', 6), 'type:clear; free -m; df -h /; waydroid status; ps -eo rss,pcpu,comm --sort=-rss | head -12', 'key:ret', 'wait:6', f'shot:{name}', *quit_app)
+
+
+def open_guide(computer):
+    computer.do(*app('google play', 6), 'shot:20-play')
+    say(words(computer)[:300])
+    if 'Register this' not in words(computer):
+        computer.do('key:esc', *app('store', 12), 'click:851,390', 'wait:6', 'shot:20-play-page')
+        press_blue(computer, 'the button on the page of Google Play')
+        computer.do('wait:4', 'shot:21-guide')
+
+
+def android_free(computer):
+    open_guide(computer)
+    computer.do('click:755,600', 'wait:4', 'shot:22-free')
+    text = wait_for(computer, '23-setup', ['Android is ready', 'not set up', 'Android was'], 1200)
+    if 'ready' not in text:
+        return look_inside(computer, '24-inside')
+    look_inside(computer, '24-inside') if not press_blue(computer, 'Get F-Droid') else None
+    computer.shot('25-fdroid')
+    for number in range(1, 13):
+        computer.do('wait:15', f'shot:26-fdroid-{number:02}')
+    computer.do(*app('f-droid', 20), 'shot:27-open-20', 'wait:20', 'shot:27-open-40', 'wait:40', 'shot:27-open-80')
+    look_inside(computer, '28-inside')
+    computer.do('wait:3', 'shot:29-back', *quit_app, 'wait:60', 'shot:30-after')
+    look_inside(computer, '31-inside')
+
+
+def android_play(computer):
+    open_guide(computer)
+    if not press_blue(computer, 'Download'):
+        return
+    text = wait_for(computer, '23-setup', ['Open Page', 'Try Again', 'not set up'], 1500)
+    computer.do('key:esc', 'wait:2')
+    look_inside(computer, '24-inside')
 
 
 install()

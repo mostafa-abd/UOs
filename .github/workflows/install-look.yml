@@ -10,7 +10,12 @@ permissions:
 jobs:
   install:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        stage: [free, play]
+        memory: [2048, 4096]
     steps:
       - uses: actions/checkout@v7
       - env:
@@ -18,13 +23,24 @@ jobs:
         run: gh run download "$(cat image/install-run.txt)" --name image --dir image/out
       - run: |
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends qemu-system-x86 ovmf python3-pil tesseract-ocr > /dev/null
+          sudo apt-get install -qy --no-install-recommends qemu-system-x86 ovmf python3-pil tesseract-ocr cryptsetup-bin > /dev/null
           sudo chmod 666 /dev/kvm
           df -h / /mnt
           truncate -s 40G disk.raw
+          export STAGE=${{ matrix.stage }} MEMORY=${{ matrix.memory }}
           DISK="$PWD/disk.raw" SIZE=1600x1000 python3 image/install-run.py image/out/universal-os-amd64.hybrid.iso pictures
+      - if: always()
+        run: |
+          sudo modprobe btrfs || true
+          loop=$(sudo losetup -Pf --show disk.raw); lsblk $loop
+          for part in ${loop}p*; do sudo cryptsetup isLuks $part && real=$part; done
+          printf 'a test password' | sudo cryptsetup open --key-file - $real lab
+          sudo mkdir -p /mnt/lab; sudo mount -o ro,subvolid=5 /dev/mapper/lab /mnt/lab; sudo ls /mnt/lab
+          sudo journalctl --no-pager -o short-monotonic -D "$(sudo find /mnt/lab -type d -path '*log/journal' | head -1)" -b > pictures/journal.txt || true
+          sudo find /mnt/lab -name 'waydroid.log' -exec cat {} + > pictures/waydroid.txt || true
+          sudo chown -R $USER pictures
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: pictures
+          name: pictures-${{ matrix.stage }}-${{ matrix.memory }}
           path: pictures/

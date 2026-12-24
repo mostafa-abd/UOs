@@ -7,7 +7,7 @@ with an Arabic word was turned around as a whole: signs, spaces and the words af
 From: own. RSCode decided the same for Windows in its pull request 1435; pull request 883 proposes a mark as well.
 
 diff --git a/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/cosmic_text_system.rs b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/cosmic_text_system.rs
-index de1faec5e107de542e116ca4b5130a61f714faec..688da23aebf36c8c5cbe5bdecbce71e5e30e773c 100644
+index de1faec5e107de542e116ca4b5130a61f714faec..09cc8898126b21e477b32f46f7e744a757787c3f 100644
 --- a/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/cosmic_text_system.rs
 +++ b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/cosmic_text_system.rs
 @@ -1035,6 +1035,7 @@ impl CosmicTextSystemState {
@@ -83,7 +83,7 @@ index de1faec5e107de542e116ca4b5130a61f714faec..688da23aebf36c8c5cbe5bdecbce71e5
 +                len: text.len(),
 +                font_id,
 +            }];
-+            let layout = text_system.layout_line(text, px(16.), &runs);
++            let layout = text_system.layout_line(text, gpui::px(16.), &runs);
 +            assert_eq!(layout.len, text.len());
 +            let glyphs = layout.runs.iter().flat_map(|run| &run.glyphs);
 +            let glyphs: Vec<_> = glyphs.map(|glyph| (glyph.position.x, glyph.index)).collect();

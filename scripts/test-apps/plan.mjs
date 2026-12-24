@@ -3,10 +3,11 @@
  *
  *   node scripts/test-apps/plan.mjs "<ids, or nothing>" <popular apps of Flathub> <runners>
  *
- * Prints { linux: ["org.a.B org.c.D", …], web: ["web-x=https://…", …] }.
+ * Prints { linux: ["org.a.B org.c.D", …], web: ["web-x=https://…", …], windows: ["a.B", …] }.
  */
 import { readFile } from 'node:fs/promises';
 import { webApps, webId } from '../../stores/web-apps.js';
+import { windowsApps } from '../../stores/windows-apps.js';
 
 const [wanted = '', popular = '0', runners = '8'] = process.argv.slice(2);
 const read = async (name) =>
@@ -22,10 +23,12 @@ const pages = new Map([
 
 let linux = of('flathub').map(({ from }) => from.app);
 let web = [...pages.keys()];
+let windows = windowsApps.map(([id]) => id);
 if (wanted.trim()) {
   const names = wanted.trim().split(/[\s,]+/);
-  linux = names.filter((name) => isFlatpak(name));
-  web = names.filter((name) => pages.has(name));
+  windows = windows.filter((id) => names.includes(id) || names.includes('windows'));
+  linux = names.filter((name) => isFlatpak(name) && !windows.includes(name));
+  web = names.includes('web') ? web : names.filter((name) => pages.has(name));
 } else if (Number(popular)) {
   const answer = await fetch(
     `https://flathub.org/api/v2/collection/popular?page=1&per_page=${Number(popular)}`,
@@ -46,5 +49,6 @@ console.log(
       web.map((id) => `${id}=${pages.get(id)}`),
       2,
     ),
+    windows: share(windows, 4),
   }),
 );

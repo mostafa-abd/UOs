@@ -4,7 +4,8 @@
  *   node scripts/test-apps/merge.mjs <folder with results-*.json>
  *
  * stores/test-notes.json holds what a person saw on the pictures, and wins: a window that only
- * shows an error is no app that works. A note counts for the version it was written for.
+ * shows an error is no app that works. A note counts for the version it was written for. The
+ * result "unsure" takes an app out of the list, when a picture tells nothing.
  */
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -48,6 +49,10 @@ export function combine(old, results, notes) {
   for (const [id, note] of Object.entries(notes)) {
     const app = apps[id];
     if (!app || (note.version && note.version !== app.version)) continue;
+    if (note.result === 'unsure') {
+      delete apps[id];
+      continue;
+    }
     if (note.result) app.result = note.result;
     if (note.result === 'works') delete app.why;
     delete app.problem;

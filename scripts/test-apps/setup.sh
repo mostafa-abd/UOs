@@ -8,9 +8,17 @@ apt-get install -qy --no-install-recommends labwc grim wlrctl wlr-randr flatpak 
   chromium-sandbox dbus dbus-user-session dbus-x11 xdg-desktop-portal xdg-desktop-portal-gtk xwayland \
   libgl1-mesa-dri adwaita-icon-theme fontconfig fonts-dejavu-core fonts-noto-core \
   fonts-noto-color-emoji pipewire pipewire-pulse wireplumber imagemagick curl ca-certificates \
-  python3 procps > /dev/null
+  wtype python3 procps > /dev/null
 useradd --create-home --uid 1000 tester
 install -d -o tester -g tester -m 700 /run/user/1000
+# An app that opens a page would leave a window behind that asks which program should do it.
+printf '[Desktop Entry]\nType=Application\nName=Nothing\nExec=/bin/true %%u\nMimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;\n' \
+  > /usr/share/applications/nothing.desktop
+printf '[Default Applications]\nx-scheme-handler/http=nothing.desktop\nx-scheme-handler/https=nothing.desktop\ntext/html=nothing.desktop\n' \
+  > /etc/xdg/mimeapps.list
+# The list of Windows programs is read by the same helper as on Universal OS.
+install -D image/config/includes.chroot/usr/libexec/universal-os/windows-catalogue \
+  /usr/libexec/universal-os/windows-catalogue
 # Flatpak asks the bus of the system before it installs an app.
 mkdir -p /run/dbus
 dbus-daemon --system --fork

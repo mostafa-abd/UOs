@@ -112,6 +112,27 @@ pub fn get(id: &str, into: &str, mut tell: impl FnMut(Value)) -> Answer<Value> {
 mod tests {
     use super::*;
 
+    /// The next two are for scripts/test-apps, which runs them on a test computer with a network,
+    /// Flatpak and a display. UOS_PROGRAM is "wine", the id in a list, or the installed program.
+    fn program() -> String {
+        std::env::var("UOS_PROGRAM").expect("UOS_PROGRAM names the program")
+    }
+
+    #[test]
+    #[ignore = "installs a program"]
+    fn really_gets() {
+        let id = program();
+        let answer = if id == "wine" { wine::setup(|_| {}) } else { get(&id, "", |_| {}) };
+        let answer = answer.map_or_else(|error| json!({ "error": error }), |answer| json!({ "answer": answer }));
+        println!("\nANSWER {answer}");
+    }
+
+    #[test]
+    #[ignore = "starts a program"]
+    fn really_starts() {
+        println!("\nANSWER {:?}", wine::launch(&program()));
+    }
+
     #[test]
     fn ids_are_checked() {
         for id in ["Notepad++.Notepad++", "7zip.7zip", "XPDM1ZW6815MQM", "Microsoft.VCRedist.2015+.x64"] {

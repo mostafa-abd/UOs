@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       apps:
-        description: 'Only these: Flathub names or web-… names. Empty means all of the uos Store.'
+        description: 'Only these: Flathub names, web-… names, winget names, or "web" or "windows" for all of them. Empty means everything.'
         default: ''
       popular:
         description: 'How many of the most popular apps of Flathub too'
@@ -32,7 +32,8 @@ jobs:
       - uses: actions/checkout@v7
       - id: plan
         env:
-          APPS: ${{ inputs.apps }}
+          # Until this is on main, a push tests the Windows programs only.
+          APPS: ${{ github.event_name == 'push' && 'windows org.signal.Signal com.valvesoftware.Steam org.videolan.VLC org.kde.kdenlive edu.mit.Scratch' || inputs.apps }}
           POPULAR: ${{ inputs.popular || '60' }}
         run: echo "plan=$(node scripts/test-apps/plan.mjs "$APPS" "$POPULAR" 9)" >> "$GITHUB_OUTPUT"
 
@@ -92,9 +93,58 @@ jobs:
           name: apps-web-${{ strategy.job-index }}
           path: out
 
+  # Windows programs are installed and started by the bridge itself, as on Universal OS.
+  bridge:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.plan).windows[0] }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - run: |
+          cargo test --locked --no-run --message-format=json --manifest-path system/Cargo.toml \
+            | jq -r 'select(.executable) | .executable' | tail -1 | xargs -I {} cp {} bridge-tests
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bridge-tests
+          path: bridge-tests
+
+  windows:
+    needs: [plan, bridge]
+    strategy:
+      fail-fast: false
+      matrix:
+        apps: ${{ fromJSON(needs.plan.outputs.plan).windows }}
+    name: windows ${{ strategy.job-index }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    container:
+      image: debian:13
+      options: --privileged --shm-size=1g
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: bridge-tests
+          path: /usr/local/bin
+      - run: chmod +x /usr/local/bin/bridge-tests && scripts/test-apps/setup.sh
+      - env:
+          APPS: ${{ matrix.apps }}
+        run: scripts/test-apps/run.py windows out $APPS
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: apps-windows-${{ strategy.job-index }}
+          path: out
+
   # Writes the results into the branch that was tested.
   save:
-    needs: [linux, web]
+    needs: [linux, web, windows]
     if: ${{ !cancelled() && github.event_name != 'push' }}
     runs-on: ubuntu-latest
     permissions:

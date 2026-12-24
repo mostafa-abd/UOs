@@ -3,9 +3,10 @@
 
   run.py linux out org.videolan.VLC org.gimp.GIMP …      apps of Flathub
   run.py web out web-youtube=https://www.youtube.com/ …  web apps, in the Browser
+  run.py windows out Notepad++.Notepad++ …               Windows programs from the list of winget
 
-Runs as root in the container that setup.sh made. Writes out/<what>-<n>.json and out/pictures.
-A window can also show an error, so somebody has to look at the pictures: see look.md.
+Runs as root in the container that setup.sh made. Writes out/results-….json and out/pictures.
+A window can also show an error, so somebody has to look at the pictures: docs/app-tests.md.
 """
 import datetime
 import json
@@ -33,6 +34,10 @@ ENV = {
     'XDG_DATA_DIRS': '/home/tester/.local/share/flatpak/exports/share:/usr/local/share:/usr/share',
     'DBUS_SESSION_BUS_ADDRESS': 'unix:path=/run/user/1000/bus',
 }
+# These only ask something first, and the app itself comes after Return.
+ASKS_FIRST = {'org.signal.Signal': 20, 'com.valvesoftware.Steam': 90}
+# The tests of the bridge, which can install and start a Windows program. See windows_store.rs.
+BRIDGE = '/usr/local/bin/bridge-tests'
 USER = ['setpriv', '--reuid=1000', '--regid=1000', '--init-groups']
 
 
@@ -87,10 +92,11 @@ def numbers(name):
 
 
 def used():
-    """Memory that the app really holds: files that are only kept to read them again do not count."""
+    """Memory that the app needs: its own, and the files it has open as memory, such as its code.
+    Files that are only kept to read them again do not count."""
     kinds = numbers('memory.stat')
     swap = int((GROUP / 'memory.swap.current').read_text()) if (GROUP / 'memory.swap.current').exists() else 0
-    return sum(kinds.get(kind, 0) for kind in ('anon', 'shmem', 'kernel')) + swap
+    return sum(kinds.get(kind, 0) for kind in ('anon', 'file_mapped', 'kernel')) + swap
 
 
 def new_group():
@@ -128,15 +134,15 @@ def picture(place):
     return int(colors.strip() or 0) > 12
 
 
-def watch(command, place, log):
-    """Starts something and answers what came of it."""
+def watch(command, place, log, asks=0):
+    """Starts something and answers what came of it. `asks` is how long to wait after a question."""
     new_group()
     before = set(windows())
     began = time.monotonic()
     with open(log, 'w') as words:
         child = start(command, words, own_group=True)
         shown = None
-        while time.monotonic() - began < 120:
+        while time.monotonic() - began < 150:
             time.sleep(0.5)
             child.poll()
             if set(windows()) - before:
@@ -148,6 +154,9 @@ def watch(command, place, log):
         if shown is not None:
             result['seconds'] = round(shown, 1)
             time.sleep(25)
+            if asks:
+                ask('wtype', '-k', 'Return')
+                time.sleep(asks)
         # Many apps show a small window first, and then the real one.
         now = sorted(set(windows()) - before)
         sees = picture(place)
@@ -198,7 +207,7 @@ def linux(name, out):
     place = (ask('flatpak', 'info', '--user', '--show-location', name) or '').strip()
     answer = {'version': version[1].strip()[:40] if version else '', 'disk': round(folder_size(place) / 1e6)}
     try:
-        answer |= watch(['flatpak', 'run', '--user', name], out / 'pictures' / f'{name}.jpg', out / 'logs' / f'{name}.run.txt')
+        answer |= watch(['flatpak', 'run', '--user', name], out / 'pictures' / f'{name}.jpg', out / 'logs' / f'{name}.run.txt', ASKS_FIRST.get(name, 0))
     finally:
         ask('flatpak', 'kill', name)
         ask('flatpak', 'uninstall', '--user', '-y', '--delete-data', name, seconds=300)
@@ -236,6 +245,34 @@ def web(word, out):
     return name, answer
 
 
+def bridge(test, program, log, seconds):
+    """Asks the bridge to do something, and reads the line in which it answers."""
+    command = ['env', f'UOS_PROGRAM={program}', BRIDGE, f'windows_store::tests::{test}', '--ignored', '--exact', '--nocapture']
+    text = ask(*command, seconds=seconds) or ''
+    log.write_text(text)
+    found = re.search(r'^ANSWER (.+)$', text, re.M)
+    return json.loads(found[1]) if found else {'error': 'It took too long'}
+
+
+def windows_program(name, out):
+    logs = out / 'logs'
+    done = bridge('really_gets', name, logs / f'{name}.txt', 1500)
+    if 'error' in done:
+        return f'winget-{name}', {'result': 'fails', 'why': 'install', 'said': done['error'][:200]}
+    programs = done['answer']['programs']
+    if not programs:
+        return f'winget-{name}', {'result': 'fails', 'why': 'install', 'said': 'No program was found'}
+    first = programs[0]['id']
+    folder = pathlib.Path('/home/tester/.local/share/universal-os/windows') / first[4:].split('.')[0]
+    source = folder / 'from.json'
+    version = json.loads(source.read_text())['version'] if source.exists() else ''
+    answer = {'version': version, 'disk': round(folder_size(folder) / 1e6), 'programs': [one['name'] for one in programs][:8]}
+    command = ['env', f'UOS_PROGRAM={first}', BRIDGE, 'windows_store::tests::really_starts', '--ignored', '--exact', '--nocapture']
+    answer |= watch(command, out / 'pictures' / f'{name}.jpg', logs / f'{name}.run.txt')
+    shutil.rmtree(folder, ignore_errors=True)
+    return f'winget-{name}', answer
+
+
 def main():
     what, out, *names = sys.argv[1:]
     out = pathlib.Path(out)
@@ -244,25 +281,24 @@ def main():
     desktop(out)
     if what == 'linux':
         ask('flatpak', 'remote-add', '--user', '--if-not-exists', 'flathub', 'https://dl.flathub.org/repo/flathub.flatpakrepo')
+    if what == 'windows':
+        print('Wine:', bridge('really_gets', 'wine', out / 'logs' / 'wine.txt', 2400), flush=True)
     results = {}
     today = datetime.date.today().isoformat()
     for name in names:
         began = time.monotonic()
         try:
-            answer = linux(name, out) if what == 'linux' else web(name, out)
+            answer = {'linux': linux, 'web': web, 'windows': windows_program}[what](name, out)
         except Exception as error:
             print(name, 'was not tested:', repr(error), flush=True)
             end_group()
             continue
         if not answer:
             continue
-        if what == 'linux':
-            key = f'linux-{name}'
-        else:
-            key, answer = answer
+        key, answer = (f'linux-{name}', answer) if what == 'linux' else answer
         results[key] = {'date': today, **answer}
         print(key, json.dumps(results[key]), f'{time.monotonic() - began:.0f} s', flush=True)
-        (out / f'results-{what}-{names[0].split("=")[0]}.json').write_text(json.dumps(results, indent=1))
+        (out / f'results-{what}-{names[0].split("=")[0].replace("+", "p")}.json').write_text(json.dumps(results, indent=1))
 
 
 main()

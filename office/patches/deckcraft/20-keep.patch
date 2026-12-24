@@ -17,7 +17,7 @@ index 7add791..cd8f2c1 100644
  # The browser clock for comment timestamps (wasm has no std::time::SystemTime).
 diff --git a/crates/engine/src/drops.rs b/crates/engine/src/drops.rs
 new file mode 100644
-index 0000000..42a0625
+index 0000000..406a020
 --- /dev/null
 +++ b/crates/engine/src/drops.rs
 @@ -0,0 +1,27 @@
@@ -44,7 +44,7 @@ index 0000000..42a0625
 +        let mut file = zip.by_index(i).ok()?;
 +        let mut content = Vec::new();
 +        file.by_ref().take(1 << 28).read_to_end(&mut content).ok()?;
-+        parts.insert(file.name().to_string(), content);
++        parts.insert(String::from_utf8_lossy(file.name_raw()).into_owned(), content);
 +    }
 +    Some(parts)
 +}

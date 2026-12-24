@@ -73,6 +73,12 @@ const TAGS: &[(&str, bool, &str)] = &[
     ("p:graphicFrame", true, "tables and charts"),
     ("p:transition", false, "slide transitions"),
     ("p:timing", false, "animations"),
+    ("xdr:pic", true, "pictures"),
+    ("xdr:sp", true, "shapes"),
+    ("xdr:cxnSp", true, "shapes"),
+    ("xdr:graphicFrame", true, "charts"),
+    ("xdr:style", false, "the look of drawn shapes"),
+    ("a:hlinkClick", false, "links"),
 ];
 
 /// What `before` has and `after` has not, in words, each word once.
@@ -107,6 +113,9 @@ pub fn dropped(before: &Parts, after: &Parts) -> Vec<&'static str> {
         if lost {
             say(*word);
         }
+    }
+    if !text(before).is_subset(&text(after)) {
+        say("some of the text");
     }
     words
 }
@@ -160,6 +169,51 @@ fn media(parts: &Parts) -> impl Iterator<Item = (&String, &Vec<u8>)> {
     parts.iter().filter(|(name, _)| name.to_ascii_lowercase().contains("/media/"))
 }
 
+/// Every word that somebody can read. Signs between words do not count: they have more than one
+/// spelling in such files. A number or date that a slide fills in by itself does not count either.
+fn text(parts: &Parts) -> BTreeSet<String> {
+    let mut words = BTreeSet::new();
+    for (name, bytes) in parts {
+        let name = name.to_ascii_lowercase();
+        let ours = ["word/document", "word/header", "word/footer", "word/footnotes", "word/endnotes", "word/comments", "xl/sharedstrings",
+            "xl/worksheets/", "xl/comments", "xl/drawings/", "ppt/slides/", "ppt/notesslides/"];
+        if !name.ends_with(".xml") || !ours.iter().any(|start| name.starts_with(start)) {
+            continue;
+        }
+        let xml = String::from_utf8_lossy(bytes);
+        let (mut line, mut skip) = (String::new(), 0usize);
+        for piece in xml.split('<').skip(1) {
+            let (tag, after) = piece.split_once('>').unwrap_or((piece, ""));
+            let (tag, closed) = (tag.split([' ', '\n', '\r', '\t']).next().unwrap_or(""), tag.ends_with('/'));
+            match tag.trim_end_matches('/') {
+                "mc:Fallback" | "a:fld" | "rPh" if !closed => skip += 1,
+                "/mc:Fallback" | "/a:fld" | "/rPh" => skip = skip.saturating_sub(1),
+                "w:t" | "w:delText" | "a:t" | "m:t" | "t" if !closed && skip == 0 => line.push_str(after),
+                "/w:p" | "/a:p" | "/si" | "/is" | "w:tab" | "w:br" | "w:cr" | "w:sym" | "w:noBreakHyphen" | "w:softHyphen" | "a:br" => {
+                    line.push(' ')
+                }
+                _ => {}
+            }
+        }
+        words.extend(plain(&line).split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_owned));
+    }
+    words
+}
+
+/// The text with its signs instead of their XML names.
+fn plain(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once('&') {
+        out.push_str(before);
+        let (name, next) = after.split_once(';').unwrap_or((after, ""));
+        let number = name.strip_prefix("#x").map(|n| u32::from_str_radix(n, 16)).or(name.strip_prefix('#').map(str::parse));
+        out.push(number.and_then(|n| n.ok()).and_then(char::from_u32).unwrap_or(' '));
+        rest = next;
+    }
+    out + rest
+}
+
 /// How often each of `TAGS` is in the text, the sheets and the slides.
 fn tags(parts: &Parts) -> Vec<usize> {
     let mut out = vec![0; TAGS.len()];
@@ -170,7 +224,8 @@ fn tags(parts: &Parts) -> Vec<usize> {
         });
         let sheet = name.starts_with("xl/worksheets/") && name.ends_with(".xml");
         let slide = name.starts_with("ppt/slides/") && name.ends_with(".xml");
-        if text || sheet || slide {
+        let drawing = name.starts_with("xl/drawings/") && name.ends_with(".xml");
+        if text || sheet || slide || drawing {
             count(bytes, &mut out);
         }
     }
@@ -260,6 +315,23 @@ mod tests {
         )]);
         assert!(dropped(&before, &parts(&[("word/document.xml", "<w:drawing/><w:drawing/>")])).is_empty());
         assert_eq!(dropped(&before, &parts(&[("word/document.xml", "<w:drawing/>")])), ["pictures and shapes"]);
+    }
+
+    #[test]
+    fn text_may_be_cut_in_other_pieces_but_not_missing() {
+        let doc = |xml: &str| parts(&[("word/document.xml", xml)]);
+        let before = doc("<w:p><w:t>Say &quot;he</w:t><w:t xml:space='preserve'>llo&quot; </w:t><w:tab/><w:t>\u{645}\u{631}\u{62d}\u{628}\u{627}</w:t></w:p>");
+        assert!(dropped(&before, &doc("<w:p><w:t>\u{645}\u{631}\u{62d}\u{628}\u{627}</w:t></w:p><w:p><w:t>Say \"hello\"</w:t></w:p>")).is_empty());
+        assert_eq!(dropped(&before, &doc("<w:p><w:t>Say hello</w:t></w:p>")), ["some of the text"]);
+        let numbered = parts(&[("ppt/slides/slide1.xml", "<a:p><a:fld id='1'><a:t>7</a:t></a:fld></a:p>")]);
+        assert!(dropped(&numbered, &parts(&[("ppt/slides/slide1.xml", "")])).is_empty());
+        assert_eq!(plain("a&amp;b&#x41;&#66;&lt;"), "a bAB ");
+    }
+
+    #[test]
+    fn the_look_of_shapes_in_a_sheet_counts() {
+        let before = parts(&[("xl/drawings/drawing1.xml", "<xdr:sp><xdr:style/></xdr:sp>")]);
+        assert_eq!(dropped(&before, &parts(&[("xl/drawings/drawing1.xml", "<xdr:sp/>")])), ["the look of drawn shapes"]);
     }
 
     #[test]

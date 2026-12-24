@@ -71,7 +71,7 @@ main() {
   cp -r "$here/config/includes.chroot/." "$root"
   (cd "$root" && grep '^[^#]' "$here/package/only-in-image" | xargs rm -r)
   move_defaults
-  for step in 2025-android 2030-apparmor; do
+  for step in 2025-android 2030-apparmor 2035-start-menu; do
     install -D "$here/config/hooks/normal/$step.hook.chroot" "$root/usr/lib/universal-os/setup.d/$step"
   done
   install -D "$page" "$root/usr/share/universal-os/index.html"

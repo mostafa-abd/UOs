@@ -1,0 +1,34 @@
+# Made by scripts/start-menu.mjs. Change that file instead.
+desktop-color: "#000000"
+title-text: ""
+terminal-box: "terminal_*.png"
+
++ boot_menu {
+  left = 50%-264
+  top = 50%-200
+  width = 528
+  height = 400
+  item_font = "Unifont Regular 16"
+  item_color = "#c8c8cc"
+  selected_item_color = "#ffffff"
+  item_height = 16
+  item_padding = 0
+  item_spacing = 34
+  icon_width = 0
+  icon_height = 0
+  item_icon_space = 16
+  item_pixmap_style = "line_*.png"
+  selected_item_pixmap_style = "select_*.png"
+  scrollbar = false
+}
+
++ label {
+  left = 0
+  top = 100%-70
+  width = 100%
+  height = 20
+  align = "center"
+  font = "Unifont Regular 16"
+  color = "#8e8e93"
+  text = "Esc: back"
+}

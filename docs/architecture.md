@@ -172,6 +172,8 @@ A request is one line of JSON, and news and the answer come back as lines. The b
 
 `/boot` is open, so GRUB never needs the password, and it can be asked with the picture of the start. One guess of the password needs 256 MB of memory. That is little enough for a computer with 1 GB.
 
+The menu of the start is made by `/etc/grub.d/09_universal-os` alone, and the scripts of Debian beside it are turned off (`setup.d/2035-start-menu`). With Secure Boot GRUB takes only programs and fonts that Debian signed, but any picture. So `scripts/start-menu.mjs` draws the names of the first page as pictures, and the second page uses the font of GRUB.
+
 ### Password and lock
 
 - The password of the user is also the one of the disk. A change adds the new one to the disk, sets it for the user, and only then removes the old one.

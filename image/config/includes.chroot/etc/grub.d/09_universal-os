@@ -1,5 +1,6 @@
 #!/bin/sh
-# The first entries of the start menu of an installed system. 10_linux adds its own after them.
+# The start menu of an installed system: the system, Windows if it is there, and all the rest on a
+# second page. The entries of 10_linux are left out: /usr/lib/universal-os/setup.d/2035-start-menu
 set -e
 
 [ -f /etc/universal-os/installed.json ] || exit 0
@@ -9,7 +10,7 @@ boot="$(make_system_path_relative_to_its_root /boot | sed 's|/$||')"
 
 # $1 name, $2 id, $3 kernel, $4 start image, $5 subvolume, $6 options
 entry() {
-  echo "menuentry '$(echo "$1" | grub_quote)' --class universal-os --id '$2' {"
+  echo "menuentry '$(echo "$1" | grub_quote)' --class $class --id '$2' {"
   echo '  load_video'
   echo '  set gfxpayload=keep'
   prepare_grub_to_access_device "$GRUB_DEVICE_BOOT" | sed 's/^/  /'
@@ -17,6 +18,24 @@ entry() {
   echo "  initrd $boot/$4"
   echo '}'
 }
+
+# The look. GRUB reads it before the disk is open, so it lies beside the kernels. Without it the menu
+# is plain text on black.
+cat << 'END'
+set menu_color_normal=light-gray/black
+set menu_color_highlight=white/dark-gray
+END
+look=/boot/grub/themes/universal-os
+if mkdir -p "${look%/*}" && rm -rf "$look" && cp -r /usr/share/universal-os/start-menu "$look"; then
+  prepare_grub_to_access_device "$GRUB_DEVICE_BOOT"
+  cat << END
+insmod gfxmenu
+insmod png
+set uos_look=(\$root)$boot/grub/themes/universal-os
+set theme=\$uos_look/theme.txt
+export uos_look theme
+END
+fi
 
 # After going back to an older version, /boot can hold a kernel that this version does not know.
 # The first start with new drivers is a trial. The keeper ends it when the desktop is there. If
@@ -26,24 +45,41 @@ if [ "${uos_trial}" = 1 ]; then
   set uos_trial=2
   save_env uos_trial
 elif [ "${uos_trial}" = 2 ]; then
-  set default="universal-os-${uos_before}"
+  set default="more>universal-os-${uos_before}"
 fi
 END
 
-newest="$(
+kernels="$(
   for file in /boot/vmlinuz-*; do
     kernel="${file#/boot/vmlinuz-}"
     if [ -d "/usr/lib/modules/$kernel" ] && [ -f "/boot/initrd.img-$kernel" ]; then
       echo "$kernel"
     fi
-  done | sort -V | tail -n 1
+  done | sort -Vr
 )"
-
-if [ -n "$newest" ]; then
-  set -- "vmlinuz-$newest" "initrd.img-$newest"
-  entry 'Universal OS' universal-os "$1" "$2" @ "$GRUB_CMDLINE_LINUX_DEFAULT"
-  entry 'Universal OS (safe graphics)' universal-os-safe "$1" "$2" @ universal-os.safe
+newest="$(echo "$kernels" | head -n 1)"
+if [ -z "$newest" ]; then
+  # The menu from before stays, and that is better than one without this system.
+  echo 'There is no kernel to start' >&2
+  exit 1
 fi
+
+class=universal-os
+entry 'Universal OS' universal-os "vmlinuz-$newest" "initrd.img-$newest" @ "$GRUB_CMDLINE_LINUX_DEFAULT"
+
+if [ -f /boot/efi/EFI/Microsoft/Boot/bootmgfw.efi ]; then
+  echo "menuentry 'Windows' --class windows --id windows {"
+  echo '  insmod chain'
+  prepare_grub_to_access_device "$(${grub_probe:-grub-probe} --target=device /boot/efi)" | sed 's/^/  /'
+  echo '  chainloader /EFI/Microsoft/Boot/bootmgfw.efi'
+  echo '}'
+fi
+
+class=rest
+echo "submenu 'More Options' --class more --id more {"
+echo 'if [ -n "$uos_look" ]; then set theme=$uos_look/more.txt; fi'
+entry 'Universal OS with safe graphics' universal-os-safe "vmlinuz-$newest" "initrd.img-$newest" @ \
+  universal-os.safe
 
 # The versions from before each update. The keeper writes this list: a name and a kernel per line.
 # It also keeps the start files of each version, because an update can replace them.
@@ -61,10 +97,19 @@ if [ -f /boot/universal-os/versions ]; then
   done < /boot/universal-os/versions
 fi
 
-if [ -f /boot/efi/EFI/Microsoft/Boot/bootmgfw.efi ]; then
-  echo "menuentry 'Windows' --class windows --id windows {"
-  echo '  insmod chain'
-  prepare_grub_to_access_device "$(${grub_probe:-grub-probe} --target=device /boot/efi)" | sed 's/^/  /'
-  echo '  chainloader /EFI/Microsoft/Boot/bootmgfw.efi'
-  echo '}'
+for kernel in $kernels; do
+  if [ "$kernel" != "$newest" ]; then
+    entry "Universal OS with Linux ${kernel%%[+-]*}" "universal-os-linux-$kernel" "vmlinuz-$kernel" \
+      "initrd.img-$kernel" @ "$GRUB_CMDLINE_LINUX_DEFAULT"
+  fi
+done
+
+cat << 'END'
+if [ "$grub_platform" = efi ]; then
+  fwsetup --is-supported
+  if [ "$?" = 0 ]; then
+    menuentry 'Settings of this computer (UEFI)' --class rest --id uefi { fwsetup; }
+  fi
 fi
+}
+END

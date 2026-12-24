@@ -9,7 +9,7 @@ permissions:
 jobs:
   look:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     container:
       image: debian:13
       options: --privileged --shm-size=2g

@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # Bigger changes are tried on a branch of their own before they come to main.
+    branches: [main, 'work/**']
   pull_request:
   workflow_call:
 

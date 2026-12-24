@@ -84,6 +84,7 @@ In the image, the page is shown by Chromium, and `system/` is the program around
 - `playing.rs` hears over D-Bus (MPRIS) what plays in the browser and other apps. Control Center and the keys for music go to our player first, then to the app that played last.
 - Where the graphics card cannot help, mpv hands its pictures to the compositor without OpenGL (`wlshm`), and colors, sharpness and HDR become filters of FFmpeg.
 - On top and in the corner are matters of labwc. The player presses keys that no keyboard has, and `rc.xml` answers them for its window only.
+- The picture follows the sound, so a sound card that hangs would stop every film. After three seconds without progress the player goes on without sound and says so.
 - `yt-dlp` is not in the image. The player fetches it from its makers when the user asks for it, and checks it against their list of checksums. That list comes from the same place, so it finds broken downloads and not a break-in there.
 
 `lua5.2 player/tests/all.lua` tries the parts without mpv, and `python3 player/tests/live.py` runs every action in mpv without a screen.

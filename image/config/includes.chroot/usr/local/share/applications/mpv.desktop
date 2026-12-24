@@ -3,4 +3,4 @@
 Type=Application
 Name=mpv
 Exec=mpv --player-operation-mode=pseudo-gui -- %U
-NoDisplay=true
+Hidden=true

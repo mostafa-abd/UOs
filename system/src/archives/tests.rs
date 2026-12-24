@@ -370,15 +370,18 @@ fn what_cannot_be_read_is_told() {
         return;
     }
     let place = Place::new("unread");
-    place.write("f/yes.txt", b"yes");
+    // What comes before and after it is still packed.
+    let names = ["a.txt", "b.txt", "x.txt", "yes.txt", "z.txt"];
+    for name in names {
+        place.write(&format!("f/{name}"), b"yes");
+    }
     let no = place.write("f/no.txt", b"no");
     fs::set_permissions(&no, Permissions::from_mode(0)).unwrap();
     for format in ["zip", "7z", "tar.gz"] {
         let made = make_it(json!({ "format": format }), &[&place.0.join("f")], &place.0, "f").unwrap();
-        // bsdtar tells only the name.
-        assert_eq!(made["missed"], json!([if format == "tar.gz" { "no.txt" } else { "f/no.txt" }]), "{format}");
+        assert_eq!(made["missed"], json!(["f/no.txt"]), "{format}");
         let about = open_with(&place.0.join(format!("f.{format}")), None).unwrap();
-        assert_eq!(names_in(&list(about["id"].as_u64().unwrap(), "f").unwrap()), ["yes.txt"], "{format}");
+        assert_eq!(names_in(&list(about["id"].as_u64().unwrap(), "f").unwrap()), names, "{format}");
     }
 }
 

@@ -7,8 +7,9 @@ use super::{names_like, plain_reason, rar, Nest, Watch, BSDTAR, SEVEN};
 use crate::files::{existing, good_name, item, why};
 use crate::run::Answer;
 use serde_json::{json, Value};
-use std::ffi::OsString;
+use std::ffi::{CString, OsString};
 use std::fs::{self, File};
+use std::os::unix::{ffi::OsStrExt, fs::FileTypeExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -171,13 +172,40 @@ pub fn make(wish: &Value, watch: &Watch) -> Answer<Value> {
 /// Each item comes with its name in the archive.
 pub fn make_at(order: &Order, items: &[(PathBuf, OsString)], all: u64, target: &Path, name: &str, watch: &Watch) -> Answer<Value> {
     let nest = Nest::new(target)?;
-    let done = pack(order, items, all, &nest.path, name, watch)?;
-    let missed = judge(order.format, &done)?;
+    let mut missed = Vec::new();
+    let done = pack(order, items, all, &nest.path, name, watch, &mut missed)?;
+    missed.extend(judge(order.format, &done)?);
     let made = hand_over(&nest.path, target, name, &order.end)?;
     Ok(json!({ "names": made, "missed": missed }))
 }
 
-fn pack(order: &Order, items: &[(PathBuf, OsString)], all: u64, nest: &Path, name: &str, watch: &Watch) -> Answer<Done> {
+/// Lists an item and all that is in it, by the names in the archive. bsdtar leaves the rest of a
+/// folder out after the first file that it cannot read, so it gets every name by itself.
+fn walk(real: &Path, name: &Path, found: &mut Vec<u8>, missed: &mut Vec<String>) {
+    let kind = real.symlink_metadata().map(|about| about.file_type());
+    let can = |rights| CString::new(real.as_os_str().as_bytes()).is_ok_and(|path| unsafe { libc::access(path.as_ptr(), rights) } == 0);
+    let is_folder = kind.as_ref().is_ok_and(|kind| kind.is_dir());
+    let is_good = match kind {
+        Ok(kind) if kind.is_dir() => can(libc::R_OK | libc::X_OK),
+        Ok(kind) if kind.is_file() => can(libc::R_OK),
+        Ok(kind) => !kind.is_socket(),
+        Err(_) => false,
+    };
+    if !is_good {
+        return missed.push(name.to_string_lossy().into_owned());
+    }
+    found.extend_from_slice(name.as_os_str().as_bytes());
+    found.push(0);
+    if is_folder {
+        let mut inside: Vec<OsString> = fs::read_dir(real).into_iter().flatten().flatten().map(|entry| entry.file_name()).collect();
+        inside.sort();
+        for entry in inside {
+            walk(&real.join(&entry), &name.join(&entry), found, missed);
+        }
+    }
+}
+
+fn pack(order: &Order, items: &[(PathBuf, OsString)], all: u64, nest: &Path, name: &str, watch: &Watch, missed: &mut Vec<String>) -> Answer<Done> {
     let room = || items.iter().fold(Room::new(), |room, (real, name)| room.show(real, Path::new("/in").join(name)));
     let file = format!("{name}.{}", order.end);
     let tell = |percent| watch.progress(percent);
@@ -200,8 +228,14 @@ fn pack(order: &Order, items: &[(PathBuf, OsString)], all: u64, nest: &Path, nam
                 "zst" => ("/usr/bin/zstd", vec!["-q".into(), "-c".into(), "-T0".into(), level(["-3", "-10", "-17"])]),
                 _ => (SEVEN, ["a", "-txz", "-an", "-si", "-so", "-bso0", "-bsp0"].map(String::from).into_iter().chain([level(["-mx=1", "-mx=5", "-mx=9"]), "-md=32m".into()]).collect()),
             };
-            let list = room().command(BSDTAR, ["--null", "-T", "-", "-cf", "-"]);
-            let names = items.iter().flat_map(|(_, name)| [name.as_encoded_bytes(), b"\0"]).collect::<Vec<_>>().concat();
+            let list = room().command(BSDTAR, ["--null", "-n", "-T", "-", "-cf", "-"]);
+            let mut names = Vec::new();
+            for (real, name) in items {
+                walk(real, Path::new(name), &mut names, missed);
+            }
+            if names.is_empty() {
+                return Err("You are not allowed to read this".into());
+            }
             let file = File::create_new(nest.join(&file)).map_err(why)?;
             run(Input::Text(names), vec![list, Room::new().command(program, args)], Output::File(file), &watch.job(all, Some(nest)), &tell)
         }

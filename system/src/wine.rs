@@ -7,9 +7,10 @@
 
 use crate::apps::{self, Work};
 use crate::exe::Exe;
-use crate::files::{full_path, home};
+use crate::files::{full_path, home, names};
 use crate::run::{run, Answer};
 use crate::shortcut::{split_arguments, Shortcut};
+use crate::traces;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs::{self, File};
@@ -53,17 +54,13 @@ fn tell(value: Value) {
 
 /* ---------- Wine itself ---------- */
 
-fn flatpaks() -> PathBuf {
-    home().join(".local/share/flatpak")
-}
-
 fn is_installed() -> bool {
-    flatpaks().join("app").join(WINE).join("x86_64").join(BRANCH).join("active").exists()
+    traces::flatpaks().join("app").join(WINE).join("x86_64").join(BRANCH).join("active").exists()
 }
 
 /// Bytes to download, and bytes on the disk after that. Other apps may have brought a part.
 fn sizes() -> (u64, u64) {
-    let has_runtime = flatpaks().join(RUNTIME).join("active").exists();
+    let has_runtime = traces::flatpaks().join(RUNTIME).join("active").exists();
     if has_runtime { (350_000_000, 1_000_000_000) } else { (1_000_000_000, 2_700_000_000) }
 }
 
@@ -654,11 +651,149 @@ pub fn stop(id: &str) -> Answer<Value> {
     if Space::of(id)?.stop() { Ok(Value::Null) } else { Err("This program could not be stopped".into()) }
 }
 
-pub fn remove(id: &str) -> Answer<Value> {
+/* ---------- Removing ---------- */
+
+/// Folders of a Windows user that hold what people save, and not what programs need.
+const SAVED: [&str; 7] = ["Desktop", "Documents", "Downloads", "Music", "Pictures", "Saved Games", "Videos"];
+/// Temporary files, in the folder of a user and in the one of Windows.
+const TEMP: [&str; 2] = ["AppData/Local/Temp", "windows/temp"];
+
+impl Drive {
+    /// Every file below a folder, with its size. Fails when a part cannot be read, because then a
+    /// document could be missing in the answer.
+    fn files(&self, folder: &Path) -> std::io::Result<Vec<(PathBuf, u64)>> {
+        let mut found = Vec::new();
+        let mut folders = vec![folder.to_owned()];
+        while let Some(folder) = folders.pop() {
+            let open = self.at(&folder).ok_or(std::io::ErrorKind::PermissionDenied)?;
+            for entry in fs::read_dir(format!("/proc/self/fd/{}", open.as_raw_fd()))? {
+                let entry = entry?;
+                let (path, kind) = (folder.join(entry.file_name()), entry.file_type()?);
+                if kind.is_dir() {
+                    folders.push(path);
+                } else if kind.is_file() {
+                    found.push((path, entry.metadata()?.len()));
+                }
+            }
+        }
+        Ok(found)
+    }
+
+    /// What the user saved with the programs of this space. Shortcuts and the notes of Windows
+    /// about its folders are left out.
+    fn documents(&self) -> std::io::Result<Vec<(PathBuf, u64)>> {
+        let mut all = Vec::new();
+        for user in self.users() {
+            for (name, _) in self.list(&user).into_iter().filter(|(name, is_folder)| *is_folder && SAVED.contains(&&**name)) {
+                all.extend(self.files(&user.join(name))?);
+            }
+        }
+        all.retain(|(path, _)| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+            !name.ends_with(".lnk") && name != "desktop.ini"
+        });
+        all.sort();
+        Ok(all)
+    }
+
+    /// Moves a file out of the space, or copies it where that is not possible.
+    fn move_out(&self, path: &Path, to: &Path) -> std::io::Result<()> {
+        let mut file = self.file(path).ok_or(std::io::ErrorKind::NotFound)?;
+        let folder = path.parent().and_then(|folder| self.at(folder)).ok_or(std::io::ErrorKind::NotFound)?;
+        let name = std::ffi::CString::new(path.file_name().unwrap_or_default().as_bytes())?;
+        let target = std::ffi::CString::new(to.as_os_str().as_bytes())?;
+        if unsafe { libc::renameat(folder.as_raw_fd(), name.as_ptr(), libc::AT_FDCWD, target.as_ptr()) } == 0 {
+            return Ok(());
+        }
+        std::io::copy(&mut file, &mut File::create_new(to)?).map(|_| ())
+    }
+}
+
+/// Puts the documents of a space into a folder. "users/a/Documents/x.txt" becomes
+/// "Documents/x.txt" there, and a second file with the same name gets a number.
+fn keep_documents(drive: &Drive, documents: &[(PathBuf, u64)], folder: &Path) -> std::io::Result<()> {
+    for (path, _) in documents {
+        let place = folder.join(path.iter().skip(2).collect::<PathBuf>());
+        let parent = place.parent().unwrap_or(folder);
+        fs::create_dir_all(parent)?;
+        let name = place.file_name().unwrap_or_default().to_string_lossy();
+        let free = names(&name).map(|name| parent.join(name)).find(|path| path.symlink_metadata().is_err());
+        drive.move_out(path, &free.unwrap_or(place.clone()))?;
+    }
+    Ok(())
+}
+
+/// Spaces that hold programs, and not only what is left of one.
+fn used_spaces() -> Vec<Space> {
+    let names = fs::read_dir(spaces()).into_iter().flatten().flatten().filter_map(|entry| entry.file_name().into_string().ok());
+    names.filter_map(|name| Space::new(&name).ok()).filter(|space| !read_programs(space).is_empty()).collect()
+}
+
+/// What leaves with a program, in bytes: its space, and in it the documents of the user. For the
+/// last program of all, `support` is what Wine takes, because nothing needs it then.
+pub fn weigh(id: &str) -> Answer<Value> {
+    let space = Space::of(id)?;
+    let documents = space.drive().and_then(|drive| drive.documents().ok()).unwrap_or_default();
+    let data: u64 = documents.iter().map(|(_, size)| size).sum();
+    let is_last = used_spaces().iter().all(|other| other.name == space.name);
+    let support = if is_last && is_installed() { apps::weigh(WINE)? } else { Value::Null };
+    let support = support["app"].as_u64().unwrap_or(0) + support["parts"].as_u64().unwrap_or(0);
+    let all = traces::size(&space.folder());
+    Ok(json!({ "app": all.saturating_sub(data), "data": data, "files": documents.len(), "parts": 0, "support": support }))
+}
+
+/// Removes a program with its whole space. With `keep`, the documents in it move to a folder in
+/// Documents first, and when that fails nothing is removed. With `support`, Wine leaves too when
+/// no other program needs it.
+pub fn remove(id: &str, keep: bool, support: bool) -> Answer<Value> {
     let space = Space::of(id)?;
     let _work = Work::begin(&format!("win-{}", space.name))?;
+    let before = apps::room();
+    let mut kept = Value::Null;
+    if keep {
+        // Nothing may change in the space while its documents leave.
+        if !space.stop() {
+            return Err("This program could not be stopped".into());
+        }
+        let drive = space.drive().ok_or("The space of this program is damaged, so its documents cannot be moved")?;
+        let documents = drive.documents().map_err(|error| format!("Its documents could not be read: {error}"))?;
+        if !documents.is_empty() {
+            let programs = read_programs(&space);
+            let name = programs.iter().find(|program| program.id == id).map_or(&*space.name, |program| &*program.name);
+            let name = name.replace('/', " ");
+            let name = name.trim_start_matches(['.', ' ']);
+            let parent = home().join("Documents");
+            let free = names(if name.is_empty() { &space.name } else { name }).find(|name| parent.join(name).symlink_metadata().is_err());
+            let folder = parent.join(free.unwrap_or_default());
+            keep_documents(&drive, &documents, &folder).map_err(|error| format!("Its documents could not be moved: {error}"))?;
+            kept = folder.strip_prefix(home()).unwrap_or(&folder).to_string_lossy().into();
+        }
+    }
     space.delete()?;
-    Ok(Value::Null)
+    let mut problem = Value::Null;
+    if support && is_installed() && used_spaces().is_empty() {
+        if let Err(reason) = apps::remove(WINE, false) {
+            problem = format!("The program is gone, but Windows support stayed. {reason}").into();
+        }
+    }
+    Ok(json!({ "freed": apps::room().saturating_sub(before), "kept": kept, "problem": problem }))
+}
+
+/// Bytes of temporary files in spaces where nothing runs. With `delete` they are gone after it.
+pub fn temporary(delete: bool) -> u64 {
+    let mut all = 0;
+    for space in used_spaces() {
+        let Ok(_work) = Work::begin(&format!("win-{}", space.name)) else { continue };
+        let Some(drive) = space.drive().filter(|_| !space.is_running()) else { continue };
+        let places = drive.users().into_iter().map(|user| user.join(TEMP[0])).chain([PathBuf::from(TEMP[1])]);
+        for (path, size) in places.filter_map(|place| drive.files(&place).ok()).flatten() {
+            all += size;
+            if delete {
+                drive.delete(&path);
+            }
+        }
+    }
+    all
 }
 
 /* ---------- Installing ---------- */
@@ -1042,6 +1177,40 @@ mod tests {
         assert!(outside.join("plan.txt").exists());
         fs::remove_dir_all(wine).unwrap();
         fs::remove_dir_all(outside).unwrap();
+    }
+
+    #[test]
+    fn documents_of_the_user_can_be_kept() {
+        let wine = place("keep");
+        let secret = place("keep-secret");
+        put(&secret, "secret.txt", b"secret");
+        for (path, text) in [
+            ("users/live/Documents/plan.txt", "plan"), ("users/live/Documents/a/b/deep.txt", "deep"),
+            ("users/Public/Documents/plan.txt", "other plan"), ("users/live/Desktop/note.txt", "note"),
+            ("users/live/Desktop/Editor.lnk", "L"), ("users/live/Documents/desktop.ini", "x"),
+            ("users/live/AppData/Local/Temp/t.tmp", "temporary"), ("Program Files/Editor/readme.txt", "x"),
+        ] {
+            put(&wine, path, text.as_bytes());
+        }
+        std::os::unix::fs::symlink(secret.join("drive_c"), wine.join("drive_c/users/live/Documents/link")).unwrap();
+        std::os::unix::fs::symlink(secret.join("drive_c/secret.txt"), wine.join("drive_c/users/live/Documents/link.txt")).unwrap();
+        let drive = Drive::open(&wine).unwrap();
+        let documents = drive.documents().unwrap();
+        assert_eq!(documents.len(), 4, "{documents:?}");
+        assert_eq!(documents.iter().map(|(_, size)| size).sum::<u64>(), 22);
+
+        let to = wine.join("kept");
+        keep_documents(&drive, &documents, &to).unwrap();
+        let read = |path: &str| fs::read_to_string(to.join(path)).unwrap_or_default();
+        let mut plans = [read("Documents/plan.txt"), read("Documents/plan 2.txt")];
+        plans.sort();
+        assert_eq!(plans, ["other plan", "plan"]);
+        assert_eq!((&*read("Documents/a/b/deep.txt"), &*read("Desktop/note.txt")), ("deep", "note"));
+        assert!(!to.join("Documents/link").exists() && !to.join("Documents/link.txt").exists());
+        assert!(drive.documents().unwrap().is_empty());
+        assert!(secret.join("drive_c/secret.txt").exists());
+        fs::remove_dir_all(wine).unwrap();
+        fs::remove_dir_all(secret).unwrap();
     }
 
     #[test]

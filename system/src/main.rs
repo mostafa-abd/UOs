@@ -17,6 +17,7 @@ mod apps;
 mod browser;
 mod buttons;
 mod carry;
+mod cleaner;
 mod device;
 mod disks;
 mod displays;
@@ -37,8 +38,10 @@ mod shortcut;
 mod socket;
 mod sound;
 mod text;
+mod traces;
 mod wayland;
 mod web;
+mod web_apps;
 mod windows;
 mod wine;
 
@@ -193,7 +196,10 @@ impl System {
             "disks.eject" => disks::eject(number(0)),
 
             "web.fetch" => web::fetch(text(0), args.get(1).unwrap_or(&Value::Null)),
-            "web.open" => apps::open_page(text(0), flag(1)),
+            "web.open" => apps::open_page(text(0)),
+            "web.launch" => web_apps::open(text(0), text(1), text(2)),
+            "web.weigh" => web_apps::weigh(text(0)),
+            "web.remove" => web_apps::remove(text(0)),
 
             "mail.accounts" | "mail.find" | "mail.add" | "mail.remove" | "mail.boxes" | "mail.list" | "mail.read" | "mail.picture"
             | "mail.save" | "mail.mark" | "mail.move" | "mail.erase" | "mail.draft" | "mail.send" => {
@@ -203,11 +209,15 @@ impl System {
             "apps.list" => apps::list(),
             "apps.launch" => apps::launch(text(0)),
             "apps.install" => apps::install(text(0), progress),
-            "apps.remove" => apps::remove(text(0)),
+            "apps.weigh" => apps::weigh(text(0)),
+            "apps.remove" => apps::remove(text(0), flag(1)),
             "apps.update" => apps::update(progress),
             "apps.automatic" => app_updates::set(flag(0)),
             "apps.updated" => Ok(app_updates::state()),
             "apps.end" => apps::end(text(0)),
+
+            "clean.look" => cleaner::look(),
+            "clean.start" => cleaner::clean(args.first().unwrap_or(&Value::Null)),
 
             "processes.list" => processes::list(),
             "processes.end" => processes::end(number(0), number(1), flag(2)),
@@ -219,7 +229,8 @@ impl System {
             "wine.list" => wine::list(),
             "wine.launch" => wine::launch(text(0)),
             "wine.stop" => wine::stop(text(0)),
-            "wine.remove" => wine::remove(text(0)),
+            "wine.weigh" => wine::weigh(text(0)),
+            "wine.remove" => wine::remove(text(0), flag(1), flag(2)),
 
             "android.status" => android::status(),
             "android.setup" => android::setup(flag(0), progress),
@@ -416,6 +427,8 @@ fn main() {
     std::thread::spawn(move || disks::listen(move |value| news.browser.event("disks", &value)));
     let news = Arc::clone(&system);
     std::thread::spawn(move || wine::listen(|value| news.browser.event("wine", &value)));
+    // Data of web apps that were removed while the Browser was open.
+    std::thread::spawn(web_apps::clear);
     let news = Arc::clone(&system);
     std::thread::spawn(move || app_updates::keep_new(|value| news.browser.event("updated", &value)));
     let letters = Arc::clone(&system);

@@ -15,17 +15,15 @@ import {
   ways,
 } from '../data/catalog.js';
 import { canSearch, keepLiveApp, otherVersions } from '../data/live-apps.js';
-import { androidId, isWebApp, isWindowsProgram } from '../data/store-ids.js';
-import { installApp, openApp, removeApp } from '../data/real-apps.js';
+import { androidId } from '../data/store-ids.js';
+import { installApp, openApp } from '../data/real-apps.js';
 import { showActivity } from '../shell/menu-bar.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
-import { closeWindow, renderWindow } from '../shell/windows.js';
+import { renderWindow } from '../shell/windows.js';
 
 /** How far each installation is, in percent. */
 export const progress = new Map();
-/** Apps that are being removed at the moment. */
-export const leaving = new Set();
 
 export const needsSetup = (app) => ways[wayOf(app)].setup && !prefs.connected.includes(wayOf(app));
 
@@ -102,33 +100,6 @@ function install(id) {
     setPref('installed', [...prefs.installed, id]);
     notify(id, app.name, 'Installed. Find it in the dock and in Apps.');
   }, 70);
-}
-
-async function removeReally(id) {
-  if (leaving.has(id)) return;
-  const app = findApp(id);
-  leaving.add(id);
-  renderWindow('store');
-  try {
-    await removeApp(id);
-  } catch ({ message }) {
-    fail(id, `${app.name} was not removed`, message);
-  } finally {
-    leaving.delete(id);
-    renderWindow('store');
-  }
-}
-
-function remove(id) {
-  closeLayer();
-  if (system) return removeReally(id);
-  closeWindow(id);
-  setPref(
-    'installed',
-    prefs.installed.filter((other) => other !== id),
-  );
-  const kept = Object.entries(prefs.liveApps).filter(([other]) => other !== id);
-  setPref('liveApps', Object.fromEntries(kept));
 }
 
 export const dialog = (id, title, text, buttons) =>
@@ -266,25 +237,6 @@ const article = (app) => (app.source === 'apple' || app.source === 'android' ? '
 /** Apps of a connected device never touch the files of this computer. */
 const runsElsewhere = (app) => ['phone', 'iphone', 'mac'].includes(wayOf(app));
 
-function whatLeaves(id) {
-  if (system && isWebApp(id)) return 'What you saved on its website stays there.';
-  if (!isWindowsProgram(id))
-    return `The app and ${system ? 'all its data' : 'its private space'} will be deleted.`;
-  const { with: others = [] } = findApp(id);
-  const more = others.length
-    ? ` ${esc(others.join(', '))} came with it and will be removed too.`
-    : '';
-  return `Its whole space will be deleted, with every document that was saved in it.${more}`;
-}
-
-const confirmRemove = (id) =>
-  dialog(
-    id,
-    `Remove ${findApp(id).name}?`,
-    whatLeaves(id),
-    `<button ${on('layer:close')}>Cancel</button><button class="primary" ${on('uninstall', id)}>Remove</button>`,
-  );
-
 export const initInstaller = () =>
   registerActions({
     install,
@@ -293,7 +245,5 @@ export const initInstaller = () =>
     setup: setUp,
     'setup:ask': (way) => askSetup(way),
     'setup:remove': disconnect,
-    uninstall: remove,
-    'uninstall:ask': confirmRemove,
     'installer:open': openInstaller,
   });

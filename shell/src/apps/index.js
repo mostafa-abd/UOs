@@ -19,6 +19,7 @@ import { notes } from './notes.js';
 import { photos } from './photos.js';
 import { initQuickLook } from './quick-look.js';
 import { reminders } from './reminders.js';
+import { initRemoval } from './removal.js';
 import { settings } from './settings.js';
 import { setup } from './setup.js';
 import { store } from './store.js';
@@ -65,6 +66,7 @@ const forms = {
 export function initApps() {
   setAppMenus((id) => apps[id]?.menus?.() ?? {});
   initInstaller();
+  initRemoval();
   initWindowsPrograms();
   initAndroidApps();
   initQuickLook();

@@ -19,8 +19,9 @@ import {
 import { accept, canSearch, realStores, searchStore } from '../data/live-apps.js';
 import { updateApps } from '../data/real-apps.js';
 import { openWindow, renderWindow } from '../shell/windows.js';
-import { leaving, needsSetup, progress } from './installer.js';
+import { needsSetup, progress } from './installer.js';
 import { androidRows, readAndroid } from './android-apps.js';
+import { leaving } from './removal.js';
 import { readSupport, supportRow } from './windows-programs.js';
 import { navGroup, sidebarNav } from './ui.js';
 

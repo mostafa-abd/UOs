@@ -32,6 +32,7 @@ const {
   removeApp,
   runInstaller,
   syncApps,
+  weighApp,
 } = await import('../shell/src/data/real-apps.js');
 const { appName, iconFor } = await import('../shell/src/data/apps.js');
 const { idOfWindow } = await import('../shell/src/data/window-owner.js');
@@ -106,10 +107,20 @@ test('an app is installed for real, and the progress never runs back', async () 
 test('web apps open only addresses of our own list', async () => {
   await installApp('wa', () => {});
   await openApp('wa');
-  assert.deepEqual(calls.at(-1), ['web.open', 'https://web.whatsapp.com/', true]);
+  assert.deepEqual(calls.at(-1), [
+    'web.launch',
+    'https://web.whatsapp.com/',
+    'web-whatsapp',
+    'WhatsApp Web',
+  ]);
   assert.equal(findApp('wa').page, 'https://web.whatsapp.com/');
-  await removeApp('wa');
+  prefs.dock = ['files', 'wa', 'notes'];
+  answers['web.remove'] = { freed: 0, later: true };
+  assert.deepEqual(await removeApp('wa'), { freed: 0, later: true });
+  assert.deepEqual(calls.at(-1), ['web.remove', 'web-whatsapp']);
   assert.deepEqual(prefs.installed, []);
+  assert.deepEqual(prefs.dock, ['files', 'notes']);
+  prefs.dock = null;
   await assert.rejects(openApp('web-evil'), /not known/);
   await assert.rejects(
     installApp('web-evil', () => {}),
@@ -216,4 +227,44 @@ test('an installer is run by its path, and its programs appear when it is done',
   answers['wine.setup'] = async () => listeners.progress({ id: 'org.winehq.Wine', percent: 30 });
   await getWindowsSupport((percent) => seen.push(percent));
   assert.deepEqual(seen, [30]);
+});
+
+test('an app leaves with what the user chose, and an entry stays when it did not work', async () => {
+  answers['apps.list'] = [vlc];
+  answers['wine.list'] = [editor];
+  await syncApps();
+  answers['apps.weigh'] = { app: 5, data: 3, parts: 2 };
+  assert.deepEqual(await weighApp('vlc'), { app: 5, data: 3, parts: 2 });
+  assert.deepEqual(calls.at(-1), ['apps.weigh', 'org.videolan.VLC']);
+  answers['apps.remove'] = () => Promise.reject(new Error('The disk is full'));
+  await assert.rejects(removeApp('vlc'), /disk is full/);
+  assert.ok(prefs.installed.includes('vlc'));
+
+  answers['apps.remove'] = () => ((answers['apps.list'] = []), { freed: 8 });
+  assert.deepEqual(await removeApp('vlc', { keep: true }), { freed: 8 });
+  assert.ok(calls.some((one) => one.join() === 'apps.remove,org.videolan.VLC,true'));
+  assert.deepEqual(prefs.installed, ['win-npp']);
+
+  answers['wine.remove'] = () => ((answers['wine.list'] = []), { freed: 9, kept: 'Documents/N' });
+  const answer = await removeApp('win-npp', { keep: true, support: true });
+  assert.equal(answer.kept, 'Documents/N');
+  assert.ok(calls.some((one) => one.join() === 'wine.remove,win-npp,true,true'));
+  assert.deepEqual(prefs.installed, []);
+});
+
+test('Android itself is only offered with the last app of the user', async () => {
+  const android = (name) => ({ package: name, name, icon: null });
+  answers['android.status'] = { google: true, free: { disk: 1 }, play: { disk: 2 } };
+  answers['android.list'] = ['com.android.vending', 'org.a.One', 'org.a.Two'].map(android);
+  await syncApps();
+  assert.equal((await weighApp('android-org.a.One')).support, undefined);
+  answers['android.list'] = ['com.android.vending', 'org.a.One'].map(android);
+  await syncApps();
+  assert.equal((await weighApp('android-org.a.One')).support, 2);
+  await removeApp('android-org.a.One');
+  assert.ok(calls.some((one) => one.join() === 'android.remove,org.a.One'));
+  await removeApp('android-org.a.One', { support: true });
+  assert.ok(calls.some(([name]) => name === 'android.delete'));
+  answers['android.list'] = [];
+  await syncApps();
 });

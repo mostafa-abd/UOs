@@ -1,0 +1,104 @@
+/* Cleaner, and the question before an app is removed */
+.cleaner-top {
+  display: grid;
+  justify-items: center;
+  padding: 14px 0 20px;
+  text-align: center;
+}
+.cleaner-top h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 700 22px/1.3 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+.cleaner-top h2 .symbol {
+  width: 22px;
+  color: var(--accent);
+}
+.cleaner-top p {
+  color: var(--text-soft);
+}
+.cleaner-disk {
+  width: min(320px, 100%);
+  height: 8px;
+  margin: 12px 0 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--control-strong);
+}
+.cleaner-disk i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--accent);
+  transition: width 0.5s;
+}
+.cleaner-disk.low i {
+  background: var(--warn);
+}
+.cleaner-go {
+  height: 36px;
+  margin-top: 16px;
+  padding: 0 30px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--accent), black 8%);
+  color: #fff;
+  font-weight: 600;
+}
+.cleaner-go:disabled {
+  background: var(--control-strong);
+  color: var(--text-soft);
+}
+.cleaner-app {
+  justify-content: flex-start;
+  gap: 10px;
+}
+.cleaner-app .icon {
+  flex: none;
+  width: 26px;
+}
+.cleaner-app b {
+  font-weight: 500;
+}
+.cleaner-app .setting-buttons {
+  margin-left: auto;
+}
+.check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--control-strong);
+  color: transparent;
+}
+.check .symbol {
+  width: 13px;
+}
+.check[aria-checked='true'] {
+  background: var(--accent);
+  color: #fff;
+}
+.dialog.removal {
+  width: min(360px, calc(100vw - 32px));
+}
+.removal .group {
+  margin: 12px 0 0;
+}
+.removal .group p {
+  margin: 0;
+  padding: 13px;
+}
+.removal .group + p {
+  margin: 12px 0 16px;
+}
+.removal .switch {
+  flex: none;
+  height: 22px;
+  border-radius: 11px;
+}
+.removal .primary:disabled {
+  opacity: 0.5;
+}

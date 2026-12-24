@@ -4,6 +4,7 @@
   "SyncDisabled": true,
   "ComponentUpdatesEnabled": false,
   "BackgroundModeEnabled": false,
+  "ProfilePickerOnStartupAvailability": 1,
   "DefaultBrowserSettingEnabled": false,
   "PromotionsEnabled": false,
   "BlockThirdPartyCookies": true,

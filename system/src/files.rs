@@ -4,6 +4,7 @@
 use crate::carry::{self, move_new};
 use crate::disks;
 use crate::run::{run, Answer};
+use crate::traces;
 use serde_json::{json, Value};
 use std::ffi::CString;
 use std::fs;
@@ -125,7 +126,7 @@ fn good_name(name: &str) -> Answer<&str> {
 }
 
 /// "Plan.txt", then "Plan 2.txt" and so on.
-fn names(name: &str) -> impl Iterator<Item = String> + '_ {
+pub fn names(name: &str) -> impl Iterator<Item = String> + '_ {
     let (base, end) = match name.rfind('.') {
         Some(at) if at > 0 => name.split_at(at),
         _ => (name, ""),
@@ -580,6 +581,11 @@ fn good_trash_name(name: &str) -> Answer<&str> {
         return Err("This item is not in the Trash".into());
     }
     Ok(name)
+}
+
+/// The room that everything in the Trash takes.
+pub fn trash_size() -> u64 {
+    Bin::all().iter().map(|bin| traces::size(&bin.files())).sum()
 }
 
 /// Empties every Trash. One that cannot be emptied does not keep the others full.

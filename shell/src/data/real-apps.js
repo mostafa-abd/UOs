@@ -10,7 +10,8 @@ import {
   realStores,
   WINDOWS_WINDOW,
 } from './live-apps.js';
-import { androidId, flathubId, isWebApp, isWindowsProgram } from './store-ids.js';
+import { sampleWeight } from './cleaner.js';
+import { androidId, flathubId, isWebApp, isWindowsProgram, storeId } from './store-ids.js';
 
 /** Built-in apps that are programs of their own and not a part of the page. */
 const programs = ['browser', 'terminal'];
@@ -30,7 +31,7 @@ export async function openApp(id) {
   if (isWebApp(id)) {
     const page = (await realStores).webPage(id);
     if (!page) throw new Error('The address of this app is not known');
-    return call('web.open', page, true);
+    return call('web.launch', page, storeId(id), findApp(id)?.name ?? '');
   }
   if (isWindowsProgram(id)) {
     const answer = await call('wine.launch', id);
@@ -121,25 +122,61 @@ export async function installApp(id, onProgress) {
   await syncApps();
 }
 
-export async function removeApp(id) {
-  if (isWindowsProgram(id)) {
-    await call('wine.remove', id);
-    return syncApps();
-  }
+/* ---------- Removing ---------- */
+
+/**
+ * What an app takes, in bytes: { app, data, parts }. `parts` are pieces that only this app needs.
+ * A Windows program also has `files`, the number of documents in its space, and `support`: Wine,
+ * when nothing else needs it. For the last Android app, `support` is Android itself.
+ */
+export async function weighApp(id) {
+  if (!system) return sampleWeight;
+  if (isWindowsProgram(id)) return call('wine.weigh', id);
+  if (isWebApp(id)) return call('web.weigh', storeId(id));
+  if (!androidId(id)) return call('apps.weigh', flathubId(id));
+  // Android does not tell what one app takes.
+  if (prefs.installed.some((other) => androidId(other) && ![id, 'play'].includes(other)))
+    return { app: null, data: null, parts: 0 };
+  const status = await androidSupport();
+  const { disk } = status.google ? status.play : status.free;
+  return { app: null, data: null, parts: 0, support: disk };
+}
+
+/**
+ * Removes an app with everything that belongs to it. `keep` saves what the user made with it, and
+ * `support` also removes what only served this app. Answers with { freed, kept, later, problem }.
+ */
+export async function removeApp(id, { keep = false, support = false } = {}) {
+  const answer = await removeReally(id, keep, support);
+  if (prefs.dock?.includes(id))
+    setPref(
+      'dock',
+      prefs.dock.filter((other) => other !== id),
+    );
+  return answer ?? {};
+}
+
+async function removeReally(id, keep, support) {
   if (androidId(id)) {
-    await call('android.remove', androidId(id));
-    return syncApps();
+    if (support) await call('android.delete');
+    else await call('android.remove', androidId(id));
+    return void (await syncApps());
   }
   if (!isWebApp(id)) {
-    await call('apps.remove', flathubId(id));
-    return syncApps();
+    const answer = isWindowsProgram(id)
+      ? await call('wine.remove', id, keep, support)
+      : await call('apps.remove', flathubId(id), keep);
+    await syncApps();
+    return answer;
   }
+  const answer = await call('web.remove', storeId(id));
+  const rest = Object.entries(prefs.liveApps).filter(([other]) => other !== id);
+  prefs.liveApps = Object.fromEntries(rest);
   setPref(
     'installed',
     prefs.installed.filter((other) => other !== id),
   );
-  const rest = Object.entries(prefs.liveApps).filter(([other]) => other !== id);
-  setPref('liveApps', Object.fromEntries(rest));
+  return answer;
 }
 
 export async function updateApps(onProgress) {

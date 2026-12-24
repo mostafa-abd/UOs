@@ -2,6 +2,7 @@
 
 use crate::files::{full_path, home};
 use crate::run::{run, start, Answer};
+use crate::traces;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs;
@@ -206,13 +207,57 @@ pub fn add(id: &str, reference: &str, mut tell: impl FnMut(Value)) -> Answer<Val
     Ok(Value::Null)
 }
 
-pub fn remove(id: &str) -> Answer<Value> {
+/// The names of all menu entries that an app brought along.
+fn entries_of(id: &str) -> Vec<String> {
+    let files = fs::read_dir(exports().join("applications")).into_iter().flatten().flatten();
+    let own = files.filter(|file| {
+        let text = fs::read_to_string(file.path()).unwrap_or_default();
+        text.lines().any(|line| line.strip_prefix("X-Flatpak=").map(str::trim) == Some(id))
+    });
+    own.filter_map(|file| file.file_name().into_string().ok()).chain([format!("{id}.desktop")]).collect()
+}
+
+/// What an app takes, in bytes: itself, what it saved, and the parts that only it needs.
+pub fn weigh(id: &str) -> Answer<Value> {
+    let id = good_id(id)?;
+    let app = traces::size(&traces::flatpaks().join("app").join(id));
+    Ok(json!({ "app": app, "data": traces::size(&traces::data(id)), "parts": traces::parts(id) }))
+}
+
+/// Removes parts that no app needs any more.
+pub fn drop_unused() {
+    let _ = flatpak(&["uninstall", "--user", "--assumeyes", "--unused"], 300);
+}
+
+/// Removes an app with all that belongs to it. With `keep`, what it saved stays and is there
+/// again when the app comes back.
+pub fn remove(id: &str, keep: bool) -> Answer<Value> {
     let id = good_id(id)?;
     let _work = Work::begin(id)?;
-    flatpak(&["uninstall", "--user", "--assumeyes", "--delete-data", id], 300)?;
-    // Parts that other apps shared with it. It is no problem when they stay.
-    let _ = flatpak(&["uninstall", "--user", "--assumeyes", "--unused"], 300);
-    Ok(Value::Null)
+    let before = room();
+    let entries = entries_of(id);
+    // An app that is still open would write its data anew.
+    if flatpak(&["kill", id], 20).is_ok() {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    let mut args = vec!["uninstall", "--user", "--assumeyes"];
+    if !keep {
+        args.push("--delete-data");
+    }
+    args.push(id);
+    flatpak(&args, 300)?;
+    if !keep {
+        traces::forget(id, &entries);
+        traces::erase(&traces::data(id)).map_err(|reason| format!("The app is gone, but not all of its data. {reason}"))?;
+    }
+    drop_unused();
+    Ok(json!({ "freed": room().saturating_sub(before) }))
+}
+
+/// Names of the Linux apps that are open.
+pub fn open_now() -> HashSet<String> {
+    let list = flatpak(&["ps", "--columns=application"], 20).unwrap_or_default();
+    list.lines().map(|line| line.trim().to_owned()).filter(|id| good_id(id).is_ok()).collect()
 }
 
 pub fn update(tell: impl FnMut(Value)) -> Answer<Value> {
@@ -277,11 +322,16 @@ pub fn end(id: &str) -> Answer<Value> {
     if ended { Ok(Value::Null) } else { Err("This app is not running any more".into()) }
 }
 
-/// Opens a page: in the browser, or in a window of its own as an app.
-pub fn open_page(url: &str, alone: bool) -> Answer<Value> {
+/// Opens a page in the browser.
+pub fn open_page(url: &str) -> Answer<Value> {
+    start(BROWSER, &[good_page(url)?])?;
+    Ok(Value::Null)
+}
+
+/// Opens a page in a window of its own, with a profile of its own (see web_apps.rs).
+pub fn open_alone(url: &str, profile: &str) -> Answer<Value> {
     let url = good_page(url)?;
-    let page = if alone { format!("--app={url}") } else { url.to_owned() };
-    start(BROWSER, &[&page])?;
+    start(BROWSER, &[&format!("--profile-directory={profile}"), &format!("--app={url}")])?;
     Ok(Value::Null)
 }
 

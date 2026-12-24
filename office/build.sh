@@ -21,7 +21,7 @@ date="$(date -u -d "@$SOURCE_DATE_EPOCH" +%F)"
 export "${name^^}_BUILD_DATE=$date" "${name^^}_BUILD_SHA=$(git rev-parse HEAD)"
 export RUSTFLAGS="--remap-path-prefix=$PWD=/office --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
 
-cargo build --release --locked -p "$name" -p "$name-cli"
+cargo build --config "$here/profile.toml" --release --locked -p "$name" -p "$name-cli"
 mkdir -p "$out"
 strip -o "$out/$name" "target/release/$name"
 strip -o "$out/$name-cli" "target/release/$name-cli"

@@ -285,3 +285,11 @@ test('Android itself is only offered with the last app of the user', async () =>
   answers['android.list'] = [];
   await syncApps();
 });
+
+test('an app that a terminal installed is there without a restart', async () => {
+  answers['apps.list'] = [vlc];
+  assert.deepEqual(prefs.installed, []);
+  listeners.apps({ changed: true });
+  await new Promise((done) => setTimeout(done, 20));
+  assert.deepEqual(prefs.installed, ['vlc']);
+});

@@ -295,7 +295,7 @@ export const onAndroid = (listener) => onSystem('android', listener);
 
 /* ---------- News ---------- */
 
-for (const source of ['wine', 'android'])
+for (const source of ['apps', 'wine', 'android'])
   onSystem(source, ({ changed }) => changed && syncApps().catch(() => {}));
 
 if (system) syncApps().catch((error) => console.error('The apps are not known:', error));

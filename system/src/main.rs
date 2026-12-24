@@ -610,6 +610,8 @@ fn main() {
     }
     watch(&system);
     let news = Arc::clone(&system);
+    apps::listen(move || news.browser.event("apps", &json!({ "changed": true })));
+    let news = Arc::clone(&system);
     owner::listen(move |locked| {
         if locked {
             overlay::clear();

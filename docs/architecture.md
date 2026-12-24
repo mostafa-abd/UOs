@@ -278,6 +278,7 @@ The page of the Store has no network. Lists and pages come through `web.fetch` a
 
 - `store.rs` asks Flatpak what an app and its missing parts need, how much room there is, what each app takes and which have a new version. It also keeps the newest [catalogue of the uos Store](uos-store.md) and the [results of the tests](app-tests.md), and installs files of releases.
 - `windows_store.rs` runs a small Python program (`windows-catalogue`), which reads the lists of winget and of the Microsoft Store and loads an installer. It is run only with the checksum of the list.
+- `apps.rs` watches the folder where Flatpak puts the entries of apps, so an app that is installed or removed in a terminal shows up without a restart.
 - Flatpak keeps 500 MB of a disk free, and 200 MB when the system runs from memory. Translations come only for the languages of the user.
 
 ### Windows of real apps

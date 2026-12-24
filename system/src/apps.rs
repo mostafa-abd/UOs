@@ -11,11 +11,15 @@ use crate::run::{run, start, Answer};
 use crate::traces;
 use serde_json::{json, Value};
 use std::collections::HashSet;
-use std::fs;
-use std::io::Read;
+use std::ffi::CString;
+use std::fs::{self, File};
+use std::io::{self, Read};
+use std::os::fd::{AsRawFd, FromRawFd};
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, RwLock};
+use std::time::Duration;
 
 /// Address and key of Flathub. It is part of the image, so the key does not come from the network.
 const FLATHUB: &str = "/usr/share/universal-os/flathub.flatpakrepo";
@@ -67,6 +71,36 @@ pub fn list() -> Answer<Value> {
     // Some programs bring more than one entry. The first one starts them.
     apps.retain(|app| seen.insert(app["id"].to_string()));
     Ok(apps.into())
+}
+
+/// Calls `changed` when apps come or go, also when that happened in a terminal and not in the Store.
+pub fn listen(changed: impl Fn() + Send + 'static) {
+    std::thread::spawn(move || {
+        if let Err(error) = listen_in(&exports().join("applications"), changed) {
+            eprintln!("Apps from a terminal are only seen after the next start: {error}");
+        }
+    });
+}
+
+fn listen_in(folder: &Path, changed: impl Fn()) -> io::Result<()> {
+    fs::create_dir_all(folder)?;
+    let path = CString::new(folder.as_os_str().as_bytes())?;
+    let signs = libc::IN_CREATE | libc::IN_DELETE | libc::IN_MOVED_TO | libc::IN_MOVED_FROM;
+    let number = unsafe { libc::inotify_init1(libc::IN_CLOEXEC) };
+    if number < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let mut news = unsafe { File::from_raw_fd(number) };
+    if unsafe { libc::inotify_add_watch(news.as_raw_fd(), path.as_ptr(), signs) } < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let mut room = [0; 4096];
+    while news.read(&mut room)? > 0 {
+        // One app writes several files. What comes in this time is one more round, after the last.
+        std::thread::sleep(Duration::from_secs(1));
+        changed();
+    }
+    Ok(())
 }
 
 pub fn flatpak(args: &[&str], seconds: u64) -> Answer<String> {
@@ -410,6 +444,22 @@ mod tests {
         for id in ["", "vlc", "--help", "org.-x", "org.a;reboot", "org.a b", "org..a", "org.$(id)", "../x.y"] {
             assert!(good_id(id).is_err(), "{id}");
         }
+    }
+
+    #[test]
+    fn an_app_from_a_terminal_is_noticed() {
+        let folder = std::env::temp_dir().join(format!("uos-apps-{}", std::process::id()));
+        let (tell, news) = std::sync::mpsc::channel();
+        let watched = folder.clone();
+        std::thread::spawn(move || listen_in(&watched, || drop(tell.send(()))));
+        // The folder is made by the watcher, right before it listens.
+        let file = folder.join("org.a.B.desktop");
+        let seen = (0..50).any(|_| {
+            let _ = fs::write(&file, "").and_then(|()| fs::remove_file(&file));
+            news.recv_timeout(Duration::from_millis(200)).is_ok()
+        });
+        assert!(seen);
+        fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

@@ -803,9 +803,9 @@ mod tests {
         let keys = input.keybinds();
         assert!(keys.contains(r#"key="C-space""#) && keys.contains(r#"key="W-Tab""#));
         // The two signs belong to the keys in the same order.
-        for (code, name) in [("F9", "play"), ("F10", "press-F10")] {
+        for (code, name, more) in [("F9", "play", r#" allowWhenLocked="yes""#), ("F10", "press-F10", "")] {
             let Gives::Sign(sign) = &gives(keys::place(code).unwrap().name)[0] else { panic!("{code}") };
-            assert!(keys.contains(&format!(r#"key="{sign}"><action name="Execute" command="/usr/libexec/universal-os/bridge --key {name}""#)), "{keys}");
+            assert!(keys.contains(&format!(r#"key="{sign}"{more}><action name="Execute" command="/usr/libexec/universal-os/bridge --key {name}""#)), "{keys}");
         }
     }
 

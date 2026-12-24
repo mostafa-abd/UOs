@@ -364,7 +364,8 @@ export const modes = {
   },
 };
 
-const findSample = (id) => [...catalog, ...marks].find((app) => app.id === id);
+/** What this project drew an icon for: known apps, and the stores without a program of their own. */
+export const findSample = (id) => [...catalog, ...marks].find((app) => app.id === id);
 
 /** The real app comes first, with its own name and icon. Web apps have none. */
 export function findApp(id) {

@@ -1,6 +1,6 @@
 import { appIcon, imageIcon, letterIcon, ownIcon } from '../art/icons.js';
 import { colorOf, pictureFailed, pictureOf } from './app-pictures.js';
-import { catalog, findApp } from './catalog.js';
+import { findApp, findSample } from './catalog.js';
 import { ANDROID, ANDROID_WINDOW, WINDOWS_WINDOW, WINE } from './live-apps.js';
 import { systemApps } from './system-apps.js';
 
@@ -28,7 +28,7 @@ export function iconFor(id) {
   if (own) return ownIcon(id, own.colors);
   if (signs[id]) return appIcon(signs[id]);
   if (!app) return appIcon('apps', unknown);
-  const sample = catalog.find((one) => one.id === id);
+  const sample = findSample(id);
   return sample ? appIcon(sample.glyph, sample.color) : letterIcon(app.name, colorOf(app.name));
 }
 

@@ -8,7 +8,7 @@ const { appArt, tiles } = await import('../shell/src/art/app-art.js');
 const { glyphs } = await import('../shell/src/art/glyphs.js');
 const { iconFor } = await import('../shell/src/data/apps.js');
 const { colorOf } = await import('../shell/src/data/app-pictures.js');
-const { catalog } = await import('../shell/src/data/catalog.js');
+const { catalog, storeOf } = await import('../shell/src/data/catalog.js');
 const { prefs } = await import('../shell/src/core/prefs.js');
 const { systemApps } = await import('../shell/src/data/system-apps.js');
 
@@ -53,6 +53,8 @@ test('stores and new apps have a drawing and a tile', () => {
   const names = ['android', 'windows', 'apple', 'linux', 'web', 'uos'].map((id) => `store-${id}`);
   for (const key of [...names, 'player', 'phone', 'office', 'screenshot', 'drivers'])
     assert.ok(appArt[key] && tiles[key], key);
+  for (const { name, real } of Object.values(storeOf))
+    assert.notEqual(iconFor(real), icons.letterIcon(name, colorOf(name)), name);
 });
 
 test('an app without a picture shows its first letter, in any script', () => {

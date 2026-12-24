@@ -118,7 +118,7 @@ impl Hub {
                 if !calls.iter().any(|call| call.path == old.path) {
                     let is_missed = !std::mem::take(&mut *self.declined.lock().unwrap());
                     if is_missed {
-                        self.desk.tell(Notice::new("hands:missed", format!("Missed call from {}", name(old)), "").with("open", "Show"));
+                        self.desk.tell(Notice::new(format!("missed:{}", super::bluetooth::id_of(&old.address)), format!("Missed call from {}", name(old)), "").with("open", "Show"));
                     }
                 }
             }

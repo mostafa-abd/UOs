@@ -19,7 +19,7 @@ export const screenIsLocked = () => locked;
 export const call = (name, ...args) =>
   system ? system.call(name, ...args) : Promise.reject(new Error('Not on Universal OS'));
 
-/** Listens to 'status', 'windows', 'disks', 'wine', 'android', 'mail', 'link', 'install', 'progress', 'locked' or 'key'. */
+/** Listens to 'status', 'windows', 'disks', 'wine', 'android', 'mail', 'phone', 'link', 'install', 'progress', 'locked' or 'key'. */
 export const onSystem = (event, listener) => system?.on(event, listener);
 
 /**

@@ -14,6 +14,7 @@ import { initDevice } from '../shell/device.js';
 import { initialsOf, knownAccount, loadAccount } from '../shell/account.js';
 import { usersPane } from './account-pane.js';
 import { devicePanes, initDevicePanes, layoutRows, openDevicePane } from './device-panes.js';
+import { initPhonePane, phonePane } from './phone-pane.js';
 import { pointerPane } from './pointer-pane.js';
 import { powerPane } from './power-pane.js';
 import {
@@ -354,6 +355,7 @@ const panes = {
         `<div class="group">${modes[prefs.mode].apps.map((id) => row(findApp(id).name, `<button class="text-button" ${on('store:find', id)}>View in Store</button>`, rate(findApp(id)).label)).join('')}</div>`
       : ''),
   users: usersPane,
+  phone: phonePane,
   pointer: pointerPane,
   power: powerPane,
   privacy: () =>
@@ -437,6 +439,7 @@ export const settings = {
     // The window can be drawn before the computer has said who uses it.
     if (installed) loadAccount().then(() => windows.has('settings') && renderWindow('settings'));
     initDevice();
+    initPhonePane();
     if (system) initDevicePanes(() => (windows.has('settings') ? state.pane : null));
     registerActions({
       'settings:open': (id) => {

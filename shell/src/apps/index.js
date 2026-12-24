@@ -17,6 +17,7 @@ import { mail } from './mail.js';
 import { messages } from './messages.js';
 import { music } from './music.js';
 import { notes } from './notes.js';
+import { phone } from './phone.js';
 import { photos } from './photos.js';
 import { initQuickLook } from './quick-look.js';
 import { reminders } from './reminders.js';
@@ -43,6 +44,7 @@ const apps = {
   messages,
   music,
   notes,
+  phone,
   photos,
   reminders,
   settings,

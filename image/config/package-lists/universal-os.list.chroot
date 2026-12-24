@@ -35,6 +35,8 @@ mako-notifier
 libnotify-bin
 # Presses keys for the menus of apps in the menu bar
 wtype
+# Text goes between the clipboard and a linked phone
+wl-clipboard
 # Light or dark for apps, and opening files with the right one
 dconf-gsettings-backend
 gsettings-desktop-schemas
@@ -61,6 +63,14 @@ udisks2
 # Opens the drawer of a disc drive
 eject
 
+# Phones: files and messages over Bluetooth, files over a cable (Android, iPhone) and over Wi-Fi
+bluez-obexd
+jmtpfs
+ifuse
+usbmuxd
+sshfs
+# Addresses and names for devices that join the hotspot of this computer
+dnsmasq-base
 # Networks, Bluetooth and sound
 network-manager
 wpasupplicant

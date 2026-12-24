@@ -5,6 +5,7 @@
 mod bluetooth;
 mod bus;
 mod calls;
+mod clipboard;
 mod desk;
 mod doors;
 mod http;
@@ -90,6 +91,11 @@ pub fn listen(mut on_news: impl FnMut(Value)) {
                         let _ = sender.send(json!({ "opened": place }));
                     }
                 });
+            }
+            Some("clip") => {
+                if let Err(reason) = clipboard::put(event["clip"]["text"].as_str().unwrap_or_default()) {
+                    eprintln!("{reason}");
+                }
             }
             Some("left") => places::close_wifi(event["left"].as_str().unwrap_or_default()),
             _ => on_news(event),
@@ -246,6 +252,9 @@ pub fn call(name: &str, about: &Value) -> Answer<Value> {
             // The other process removes them when it is done.
             ask(name, &about).inspect_err(|_| give_back(&lent))
         }
+        // At the start of the desktop. Without any device nothing has to run for it.
+        "phone.known" => if is_needed() { ask("phone.state", about) } else { Ok(Value::Null) },
+        "phone.clip" => ask(name, &json!({ "device": about["device"], "text": clipboard::get()? })),
         "phone.taken" => Err("Unknown request".into()),
         "phone.hotspot" => match about["on"].as_bool() {
             None => Ok(hotspot::state()),

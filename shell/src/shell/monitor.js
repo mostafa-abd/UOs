@@ -28,6 +28,7 @@ import { openWindow, renderWindow, windows } from './windows.js';
 
 /** What this computer can tell, as soon as it was asked. */
 let sources = null;
+let asking = false;
 let past = [];
 let sampling = null;
 
@@ -149,7 +150,7 @@ function part(kind) {
     const area = i ? '' : `<path class="area" d="${pathOf(points, { ...box, isArea: true })}"/>`;
     return `${area}<path class="line ${i ? 'second' : ''}" d="${pathOf(points, box)}"/>`;
   });
-  return `<section data-key="${kind}"><h3>${symbol(sign, 2)}${name}</h3><p><b>${now?.text ?? '–'}</b><small>${now?.about ?? ''}</small></p><svg viewBox="0 0 276 34" preserveAspectRatio="none" aria-hidden="true">${lines.join('')}</svg></section>`;
+  return `<section data-key="${kind}"><h3>${symbol(sign, 2)}${name}<b>${now?.text ?? '–'}</b></h3><p>${now?.about ?? ''}</p><svg viewBox="0 0 276 34" preserveAspectRatio="none" aria-hidden="true">${lines.join('')}</svg></section>`;
 }
 
 function drawPanel() {
@@ -200,8 +201,10 @@ function apply() {
 
 /** Asks once what this computer can tell. The settings and the monitor need it. */
 export async function askSources() {
-  if (sources || !system) return;
+  if (sources || asking || !system) return;
+  asking = true;
   sources = await call('monitor.sources').catch(() => null);
+  asking = false;
   if (!sources) return;
   if (prefs.monitor) apply();
   if (windows.has('settings')) renderWindow('settings');

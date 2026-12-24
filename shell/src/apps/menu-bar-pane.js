@@ -26,7 +26,7 @@ function monitorRows() {
   return (
     group(
       select('monitorStyle', 'Show', styles),
-      select('monitorEvery', 'Look again', [
+      select('monitorEvery', 'Refresh', [
         [1, 'Every second'],
         [2, 'Every 2 seconds'],
         [5, 'Every 5 seconds'],

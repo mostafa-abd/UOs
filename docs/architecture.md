@@ -156,6 +156,14 @@ An installed system looks for updates of Debian ten minutes after the start and 
 
 Apps are updated apart from this, by the bridge and as the user (`app_updates.rs`). Once a day it asks Flathub for new versions with the lowest priority for the processor and the disk. It waits for a connection that does not cost money, enough battery and 1.5 GB of free space, and after a failure for three hours. A live system keeps its files in the memory, so nothing is updated there. Like the button in the Store, an update accepts new permissions that an app asks for.
 
+### The Store
+
+The page of the Store has no network. Lists and pages come through `web.fetch` and are read by `stores/`, and everything about this computer comes from the bridge:
+
+- `store.rs` asks Flatpak what an app and its missing parts need, how much room there is, what each app takes and which have a new version. It also keeps the newest [catalogue of the uos Store](uos-store.md) and the [results of the tests](app-tests.md), and installs files of releases.
+- `windows_store.rs` runs a small Python program (`windows-catalogue`), which reads the lists of winget and of the Microsoft Store and loads an installer. It is run only with the checksum of the list.
+- Flatpak keeps 500 MB of a disk free, and 200 MB when the system runs from memory. Translations come only for the languages of the user.
+
 ### Windows of real apps
 
 Real apps have their own windows, which labwc draws above the page. `shell/real-windows.js` puts them into the dock, the app switcher and the menu bar. The page cannot draw over them, so it comes to the front when a menu, a search or Control Center opens, and shows a picture of the screen behind it. When the menu closes, the apps come back in the same order.

@@ -58,7 +58,7 @@ Sizes are of 23 December 2026, for 64-bit computers. Waydroid checks each downlo
 
 - **Installed apps are apps like all others**, with their name and icon in the dock, Apps, search and the Store. Each opens in a window of its own.
 - **Android runs only while it is needed.** It starts with the first app, which takes a while, and stops a minute after the last window was closed. Messages for an app do not arrive after that. A store inside Android has to stay open until its download is done.
-- **Google Play needs one more step.** Google does not know this Android, so you [register it](https://docs.waydro.id/faq/google-play-certification) once with your own account. The Store shows the number and opens the page. We ship no files of Google.
+- **Google Play needs one more step.** Google does not know this Android, so you [register it](https://docs.waydro.id/faq/google-play-certification) once with your own account. The Store leads through it: it copies the number and opens the page. We ship no files of Google.
 - **F-Droid** is one version whose SHA-256 is written in our source. Anything else is refused. After that it updates itself.
 - **An `.apk` is looked at first.** An app that was made only for the processors of phones (ARM) is refused before anything is downloaded.
 - **Updates**: Update in the Store gets a newer Android, if there is one. It does not come by itself.
@@ -93,14 +93,20 @@ macOS has screen sharing built in, and a Linux computer can connect to it. Apple
 
 ## A store for each system
 
-Every system has its own store here, with its own icon. A search in one of them asks its real catalog, and an app opens from the dock like any other.
+Every system has its own store here, with its own icon and from the start. A search in one of them asks its real catalog, the search in the sidebar asks all of them, and an app opens from the dock like any other.
 
-| Store           | What you see                                      | Where apps come from                                                                                                                                                                                                                                                                                     |
-| --------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Google Play     | The real Google Play, in the Android space        | Google, with your own account                                                                                                                                                                                                                                                                            |
-| Microsoft Store | Its catalog, in our own window                    | Many entries are the maker's own installer, with an address and a checksum. They run through Wine. Today the Store only leads to the website of the maker, and you open the installer yourself. The others are Store packages, and for those the real Microsoft Store opens in the Windows space (way 5) |
-| App Store       | Its catalog for iPhone and Mac, in our own window | A version of the same app that runs here. If there is none, your own iPhone or Mac (way 3)                                                                                                                                                                                                               |
-| Linux apps      | [Flathub](https://flathub.org) and Debian         | Their own servers                                                                                                                                                                                                                                                                                        |
+| Store           | What you see                                                                                      | Where apps come from                                                              |
+| --------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| uos Store       | Chosen apps and our own, from [one file](uos-store.md) in this repository                         | Flathub, or a file of a release with its checksum                                 |
+| Linux apps      | All of [Flathub](https://flathub.org), with its lists and categories                              | Flathub                                                                           |
+| Google Play     | Its public pages in our window, and the real Google Play in the Android space                     | Google, with your own account                                                     |
+| Microsoft Store | Its catalog and the list of [winget](https://github.com/microsoft/winget-pkgs), in our own window | The maker's own installer, checked against the checksum in the list, through Wine |
+| App Store       | Its catalog for iPhone and Mac, in our own window                                                 | A version of the same app that runs here                                          |
+| Web apps        | Official websites                                                                                 | They open in a window of their own                                                |
+
+Before an app is loaded, the Store asks what it needs together with its missing parts, and compares that with the free space. A system that runs from memory has little of it, and says so.
+
+**Microsoft Store.** Microsoft's own store app is a package that only Windows can open, so it does not run in Wine, and a Microsoft account cannot sign in here. Entries with an ordinary installer (their numbers begin with `XP`) and all programs of winget are installed without questions, each in a Wine space of its own. For the others the Store looks for another version of the same app.
 
 ### The same app, in a version that runs here
 
@@ -133,7 +139,7 @@ node stores/cli.mjs apple whatsapp       # search one store
 node stores/cli.mjs versions telegram    # find iPhone and Mac apps in the other stores
 ```
 
-A search sends the words and a country code to the store that is asked, and nothing else. Only when someone presses Get on an app, the site of its maker and Google Play are asked about that app. The desktop app uses the same code, and installing is simulated there. In the image, Linux and web apps are really installed, a Windows app needs the installer of its maker, and an Android app is installed by Google Play itself, which the Store opens at the right page.
+A search sends the words and a country code to the store that is asked, and nothing else. Only when someone presses Get on an app, the site of its maker and Google Play are asked about that app. The desktop app uses the same code, and installing is simulated there. In the image, Linux and web apps and Windows programs are really installed, and an Android app is installed by Google Play itself, which the Store opens at the right page. The page of an app asks its store about that app, and the front of a store asks for its lists.
 
 ### Before a public release
 
@@ -157,4 +163,4 @@ A program moves **together with its data**: chats, projects, profiles, saves and
 - An iPhone app needs an iPhone, and a Mac-only app needs a Mac.
 - Ways 2, 3 and 5 depend on other people's work, and an update can break an app until it is fixed.
 
-So the Store never says that everything works. It says which way it will use, what that needs, and how well it was tested.
+So the Store never says that everything works. It says which way it will use, what that needs, and what [our tests](app-tests.md) saw.

@@ -36,10 +36,12 @@ ui.layer('peek', { z = 25, draw = function(c)
   local thumb = not small and thumbs.works() and thumbs.at(seconds, ui.unit, function() if ui.is_open('peek') then ui.dirty('peek') end end)
   if thumb then
     local tw, th = thumb.w / ui.unit, thumb.h / ui.unit
-    local left, top = widgets.clamp(px - tw / 2, 8, ui.w - tw - 8), below - th - 30
+    local pixel_x = math.floor(widgets.clamp(px - tw / 2, 8, ui.w - tw - 8) * ui.unit + 0.5)
+    local pixel_y = math.floor((below - th - 30) * ui.unit + 0.5)
+    local left, top = pixel_x / ui.unit, pixel_y / ui.unit
     c:box(left - 1, top + 5, tw + 2, th, 8, { fill = '#000000', opacity = 0.45, blur = 10 })
     c:box(left - 1.5, top - 1.5, tw + 3, th + 3, 8.5, { fill = '#ffffff', opacity = 0.9 })
-    local pixel_x, pixel_y = math.floor(left * ui.unit + 0.5), math.floor(top * ui.unit + 0.5)
+    c:box(left, top, tw, th, 6, { fill = '#000000' })
     local key = table.concat({ thumb.file, pixel_x, pixel_y }, ' ')
     if key ~= shown then
       mp.command_native_async({ name = 'overlay-add', id = ID, x = pixel_x, y = pixel_y, file = thumb.file, offset = 0, fmt = 'bgra', w = thumb.w, h = thumb.h, stride = thumb.w * 4 }, function() end)

@@ -34,7 +34,9 @@ function picture.filters(values, soft, table_file)
   local function add(label, graph) list[#list + 1] = { name = 'lavfi', label = label, params = { graph = graph } } end
   if table_file then
     -- Large pictures first get as small as any screen that needs this.
-    add('hdr', ("scale=w='min(iw,1920)':h=-2:flags=bilinear,format=gbrp10,lut3d=file=%s:interp=trilinear,format=yuv420p"):format(table_file))
+    -- The new names of the colors tell mpv that it has nothing left to turn.
+    add('hdr', ("scale=w='min(iw,1920)':h=-2:flags=bilinear,format=gbrp10,lut3d=file=%s:interp=trilinear,"
+      .. 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv'):format(table_file))
   end
   if values.denoise > 0 then
     local strength = values.denoise / 100 * 8

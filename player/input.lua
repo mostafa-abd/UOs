@@ -59,6 +59,8 @@ local function offer(event)
 end
 
 local bound = {}
+--- What each key does, by the name of the key.
+local runs = {}
 local function bind(key, name, run)
   bound[#bound + 1] = name
   mp.add_forced_key_binding(key, name, run, { complex = true, repeatable = true })
@@ -66,8 +68,7 @@ end
 
 function input.bind()
   for _, name in ipairs(bound) do mp.remove_key_binding(name) end
-  bound = {}
-  local used = {}
+  bound, runs = {}, {}
   for _, action in ipairs(app.actions()) do
     for at, key in ipairs(app.keys(action.id)) do
       local function run(event)
@@ -77,18 +78,20 @@ function input.bind()
         action.run()
       end
       for _, name in ipairs({ key, input.twin(key) }) do
-        if not used[name] then
-          used[name] = true
+        if not runs[name] then
+          runs[name] = run
           bind(name, ('%s:%d:%s'):format(action.id, at, name == key and '' or 'twin'), run)
         end
       end
     end
   end
-  -- The rest of the keys, for fields and menus.
+  -- The rest of the keys, for fields and menus. mpv asks ANY_UNICODE before the key of a letter, so letters
+  -- find their action here.
   for _, key in ipairs({ 'ESC', 'TAB', 'ENTER', 'KP_ENTER', 'BS', 'DEL', 'LEFT', 'RIGHT', 'UP', 'DOWN', 'HOME', 'END', 'PGUP', 'PGDWN', 'Ctrl+v', 'Ctrl+a', 'Ctrl+BS', 'UNMAPPED', 'ANY_UNICODE' }) do
-    if not used[key] then
+    if not runs[key] then
       bind(key, 'free:' .. key, function(event)
-        if event.event ~= 'up' then offer(event) end
+        local run = runs[event.key_name]
+        if run then run(event) elseif event.event ~= 'up' then offer(event) end
       end)
     end
   end

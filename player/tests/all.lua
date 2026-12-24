@@ -86,6 +86,12 @@ test('only what was changed becomes a filter', function()
   same(#picture.filters(values, false, nil), 2, 'the graphics card has colors of its own')
 end)
 
+test('small pictures have nothing in the fourth byte', function()
+  local thumbs = require 'thumbs'
+  same(thumbs.flat('abc\255\n\0d\255'), 'abc\0\n\0d\0')
+  same(#thumbs.rounded(('abc\255'):rep(64), 8, 8, 3), 256)
+end)
+
 test('HDR becomes usual colors without breaking off', function()
   local picture = require 'picture'
   local lines = {}
@@ -94,6 +100,8 @@ test('HDR becomes usual colors without breaking off', function()
   same(lines[2], '0.0000 0.0000 0.0000')
   local last = tonumber(lines[#lines]:match('^(%S+)'))
   same(last > 0.98 and last <= 1, true, 'the brightest white')
+  local graph = picture.filters(picture.now, true, 'x.cube')[1].params.graph
+  same(graph:find('color_trc=bt709', 1, true) ~= nil, true, 'mpv turns nothing twice')
 end)
 
 test('200 percent are loud and never break off', function()

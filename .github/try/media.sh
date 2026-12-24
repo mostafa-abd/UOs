@@ -17,12 +17,4 @@ song "02 Noon.mp3" 330 /tmp/cover.jpg "Noon"
 printf '[ti:Morning]\n[00:00.50]The sun is coming up\n[00:03.00]Over the quiet river\n[00:06.00]And all the lights go out\n[00:09.00]One after another\n[00:12.00]\n[00:14.00]صباح الخير يا نهر\n[00:17.00]We are on our way\n[00:20.00]To the other side\n' > "01 Morning.lrc"
 mkdir -p ../Plain; cd ../Plain; song "Evening.mp3" 260 "" "Evening Song Without a Cover"
 ffmpeg -v error -y -i /tmp/film.mp4 -t 8 -vf "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt2020:t=smpte2084:m=bt2020nc:r=tv:npl=203,format=yuv420p10le" -an -c:v libx265 -preset ultrafast -x265-params "log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc" -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc $HOME/Videos/hdr.mkv
-pixel() { ffmpeg -v error -y "${@:2}" -frames:v 1 -an -sn -f rawvideo /tmp/o.bin; echo "THUMB $1 $(od -An -tu1 -j $((100*208*4+160)) -N 8 /tmp/o.bin)"; }
-F="$HOME/Videos/The Long Way.mkv"
-pixel now -skip_frame nokey -noaccurate_seek -ss 78 -i "$F" -vf scale=208:118:flags=fast_bilinear,format=bgra
-pixel allframes -ss 78 -i "$F" -vf scale=208:118:flags=fast_bilinear,format=bgra
-pixel bilinear -skip_frame nokey -noaccurate_seek -ss 78 -i "$F" -vf scale=208:118:flags=bilinear,format=bgra
-pixel two -skip_frame nokey -noaccurate_seek -ss 78 -i "$F" -vf scale=208:118:flags=fast_bilinear,format=yuv420p,scale=208:118:flags=bicubic,format=bgra
-pixel area -skip_frame nokey -noaccurate_seek -ss 78 -i "$F" -vf scale=208:118:flags=area,format=bgra
-pixel accurate -skip_frame nokey -noaccurate_seek -ss 78 -i "$F" -vf scale=208:118:flags=bilinear+accurate_rnd+full_chroma_int,format=bgra
 ls -lR $HOME

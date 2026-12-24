@@ -81,6 +81,9 @@ until('200 percent go through the limiter', lambda: 'level_in=4.00' in json.dump
 tell('volume', '100')
 tell('seek', '9')
 until('it jumps', lambda: 8.5 < state()['position'] < 12)
+for key, name, value in (('SPACE', 'paused', True), ('SPACE', 'paused', False), ('m', 'muted', True), ('ة', 'muted', False), ('Ctrl+l', 'paused', False), ('ESC', 'paused', False), ('m', 'muted', True), ('m', 'muted', False)):
+    ask('keypress', key)
+    until(f'the key {key}: {name} is {value}', lambda: state()[name] is value)
 
 names = re.findall(r"^add\('([a-z0-9-]+)'", open(f'{HERE}/actions.lua').read() + open(f'{HERE}/main.lua').read(), re.M)
 # These end the player, or open other programs.

@@ -11,6 +11,10 @@ local state = app.state
 local SLOW = 1.2
 local made, count, busy, wanted, slow, turn = {}, 0, false, nil, 0, 0
 
+--- mpv 0.40 forgets the fourth byte when the processor draws, and adds the picture to what is below it. There
+--- the picture lies on a black box (see hover.lua), and with nothing in the fourth byte the sum is right.
+function thumbs.flat(bytes) return (bytes:gsub('(...).', '%1\0')) end
+
 --- Makes the corners of a picture in memory round. Four bytes are one point.
 function thumbs.rounded(bytes, w, h, radius)
   if #bytes ~= w * h * 4 then return bytes end
@@ -74,7 +78,8 @@ local function make()
       source:close()
       if #bytes == job.w * job.h * 4 then
         local target = io.open(file, 'wb')
-        target:write(thumbs.rounded(bytes, job.w, job.h, math.floor(7 * job.unit)))
+        bytes = thumbs.rounded(bytes, job.w, job.h, math.floor(7 * job.unit))
+        target:write(app.software and thumbs.flat(bytes) or bytes)
         target:close()
         made[job.at] = { file = file, w = job.w, h = job.h }
         count = count + 1

@@ -1,0 +1,31 @@
+# Temporary: looks at the start menu.
+name: Menu look
+on:
+  push:
+    branches: [work/look-menu]
+permissions:
+  contents: read
+jobs:
+  menu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        trial: ['', yes]
+        size: [1600x1000, 1024x768]
+        exclude: [{ trial: yes, size: 1024x768 }]
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends qemu-system-x86 ovmf python3-pil gdisk dosfstools > /dev/null
+          sudo chmod 666 /dev/kvm; mkdir -p pictures
+          sudo docker run --rm --privileged -e TRIAL=${{ matrix.trial }} -v /dev:/dev -v "$PWD:/w" -w /w debian:13 bash -c 'apt-get update -q > /dev/null; apt-get install -qy gdisk dosfstools e2fsprogs > /dev/null; bash image/menu-run.sh'
+          sudo chown -R $USER pictures menu.raw
+          SIZE=${{ matrix.size }} python3 image/menu-look.py ${{ matrix.trial }}
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: menu-${{ matrix.size }}-${{ matrix.trial }}
+          path: pictures/

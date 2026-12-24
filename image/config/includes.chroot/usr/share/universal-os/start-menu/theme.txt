@@ -1,0 +1,33 @@
+# Made by scripts/start-menu.mjs. Change that file instead.
+desktop-color: "#000000"
+title-text: ""
+terminal-box: "terminal_*.png"
+
++ boot_menu {
+  left = 50%-194
+  top = 50%-93
+  width = 388
+  height = 186
+  item_font = "Unifont Regular 16"
+  item_color = "#000000"
+  selected_item_color = "#000000"
+  item_height = 28
+  item_padding = 0
+  item_spacing = 34
+  icon_width = 360
+  icon_height = 28
+  item_icon_space = 0
+  selected_item_pixmap_style = "select_*.png"
+  scrollbar = false
+}
+
++ progress_bar {
+  id = "__timeout__"
+  left = 50%-100
+  top = 50%+130
+  width = 200
+  height = 4
+  show_text = false
+  bar_style = "track_*.png"
+  highlight_style = "fill_*.png"
+}

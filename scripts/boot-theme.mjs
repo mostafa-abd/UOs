@@ -5,11 +5,10 @@
  *   npm run build
  *   BROWSER="path to Chrome or Chromium" node scripts/boot-theme.mjs
  */
-import { spawn } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { close, run, send, wait } from './browser.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const NAME = 'universal-os';
@@ -17,68 +16,6 @@ const INSTALLED = `/usr/share/plymouth/themes/${NAME}`;
 const target = join(root, 'image/config/includes.chroot', INSTALLED);
 const DRAWING_STEPS = 16;
 const LARGE = 1.7;
-
-const { BROWSER } = process.env;
-if (!BROWSER) throw new Error('Set BROWSER to the path of Chrome or Chromium');
-
-const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
-
-/* ---------- The browser ---------- */
-
-const profile = await mkdtemp(join(tmpdir(), 'boot-theme-'));
-const port = 9400 + Math.floor(Math.random() * 400);
-const browser = spawn(
-  BROWSER,
-  [
-    '--headless=new',
-    `--remote-debugging-port=${port}`,
-    `--user-data-dir=${profile}`,
-    '--window-size=1366,768',
-    'about:blank',
-  ],
-  { stdio: 'ignore' },
-);
-
-async function findPage() {
-  for (let i = 0; i < 100; i++) {
-    try {
-      const pages = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-      const page = pages.find(({ type }) => type === 'page');
-      if (page) return page.webSocketDebuggerUrl;
-    } catch {
-      // The browser is still starting.
-    }
-    await wait(150);
-  }
-  throw new Error('The browser did not start');
-}
-
-const socket = new WebSocket(await findPage());
-await new Promise((resolve) => (socket.onopen = resolve));
-const waiting = new Map();
-socket.onmessage = ({ data }) => {
-  const { id, result, error } = JSON.parse(data);
-  if (!waiting.has(id)) return;
-  const { resolve, reject } = waiting.get(id);
-  waiting.delete(id);
-  if (error) reject(new Error(error.message));
-  else resolve(result);
-};
-let lastId = 0;
-const send = (method, params = {}) =>
-  new Promise((resolve, reject) => {
-    waiting.set(++lastId, { resolve, reject });
-    socket.send(JSON.stringify({ id: lastId, method, params }));
-  });
-async function run(code) {
-  const { result, exceptionDetails } = await send('Runtime.evaluate', {
-    expression: `(async () => { ${code} })()`,
-    awaitPromise: true,
-    returnByValue: true,
-  });
-  if (exceptionDetails) throw new Error(exceptionDetails.exception?.description);
-  return result.value;
-}
 
 /** Takes a picture of whole pixels around a box and says where it was. */
 async function picture(name, box, margin = 1) {
@@ -396,8 +333,5 @@ try {
   await writeFile(join(target, `${NAME}.plymouth`), description);
   console.log(`Theme written with ${layout.letters.length} letters`);
 } finally {
-  socket.close();
-  browser.kill();
-  await wait(500);
-  await rm(profile, { recursive: true, force: true }).catch(() => {});
+  await close();
 }

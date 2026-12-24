@@ -7,6 +7,8 @@ mkdir -p /run/user/1000 "$out"
 chown user: /run/user/1000
 chmod 700 /run/user/1000
 chmod 777 "$out"
+# Flatpak asks there whether this account may install apps.
+mkdir -p /run/dbus && dbus-daemon --system --fork
 runuser -u user -- env HOME=/home/user XDG_RUNTIME_DIR=/run/user/1000 dbus-run-session -- /lab/get.sh $2 2>&1 | tee "$out/installed.txt"
 shift 2
 if [ -n "${SCREEN:-}" ]; then

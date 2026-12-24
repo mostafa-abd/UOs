@@ -1,0 +1,1223 @@
+A key draws what it changed, not the whole window
+
+What: the menu bar of a native frame is a part of its own, which keeps its last frame like the other parts. What an
+extension or a language service answers to a key (who wrote the line, the problems, the symbols, the colours, the
+suggestions, the occurrences, the hints) draws the editor and the status bar only, and nothing at all when it says what
+is shown already. While keys come in, these answers are drawn with the next key, or after 100 ms. The menu bar asks for
+the titles of its menus without building the menus, and menus are sorted without a copy of each title. The title of a group
+and the text below it share the keys their menus depend on. The list of suggestions knows its place before it is
+drawn, so a letter that makes it shorter does not draw twice. The symbols of a text for the outline and the path above
+it are asked for 350 ms after the last letter, as VS Code does, not after each.
+Why: for each press of Down the whole window was laid out three times: once for the cursor, once for Git's name of the
+writer, once for an empty list of hints. A letter brought up to six such draws.
+From: own.
+
+diff --git a/native/crates/app/src/command_palette.rs b/native/crates/app/src/command_palette.rs
+index 24f845ba83bf225325e02bb35336f1ff69b2d42a..55627425cc1bf3efde1a924863602656dc7b2bac 100644
+--- a/native/crates/app/src/command_palette.rs
++++ b/native/crates/app/src/command_palette.rs
+@@ -717,12 +717,71 @@ fn compare(a: &Candidate, b: &Candidate, history: &CommandsHistory, developer: &
+     }
+ }
+ 
++/// ICU root collation order of ASCII punctuation and symbols (node: `.sort((a, b) => a.localeCompare(b))`).
++const ASCII_SYMBOLS: &str = "_-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
++
+ /// `String.prototype.localeCompare` in English: accents and case only break ties, lower case first, and
+ /// whitespace, punctuation and symbols sort before digits and letters.
+ /// A few rules of the ICU root collation, which Rust std lacks.
+ pub fn locale_compare(a: &str, b: &str) -> Ordering {
+-    // ICU root collation order of ASCII punctuation and symbols (node: `.sort((a, b) => a.localeCompare(b))`).
+-    const ASCII_SYMBOLS: &str = "_-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
++    if a.is_ascii() && b.is_ascii() { ascii_compare(a.as_bytes(), b.as_bytes()) } else { unicode_compare(a, b) }
++}
++
++/// `unicode_compare` of ASCII texts, without memory of its own: a menu sorts its items in every frame that shows it.
++fn ascii_compare(a: &[u8], b: &[u8]) -> Ordering {
++    const PLACES: [u8; 128] = ascii_places();
++    let place = |byte: &u8| PLACES[usize::from(*byte)];
++    let case = |byte: &u8| byte.is_ascii_uppercase();
++    a.iter().map(place).cmp(b.iter().map(place)).then_with(|| a.iter().map(case).cmp(b.iter().map(case))).then_with(|| a.cmp(b))
++}
++
++/// The place of each ASCII character in the order of `unicode_compare`.
++const fn ascii_places() -> [u8; 128] {
++    const fn class(byte: u8) -> u8 {
++        match byte {
++            b'\t'..=b'\r' | b' ' => 0,
++            b'0'..=b'9' => 3,
++            b'a'..=b'z' => 4,
++            _ => 2,
++        }
++    }
++    let symbols = ASCII_SYMBOLS.as_bytes();
++    let mut places = [0; 128];
++    let mut next = 0;
++    let mut group = 0;
++    while group < 5 {
++        if group == 1 {
++            let mut at = 0;
++            while at < symbols.len() {
++                places[symbols[at] as usize] = next;
++                next += 1;
++                at += 1;
++            }
++        } else {
++            let mut byte = 0;
++            while byte < 128 {
++                let mut at = 0;
++                while at < symbols.len() && symbols[at] != byte {
++                    at += 1;
++                }
++                if at == symbols.len() && class(byte) == group && !byte.is_ascii_uppercase() {
++                    places[byte as usize] = next;
++                    next += 1;
++                }
++                byte += 1;
++            }
++        }
++        group += 1;
++    }
++    let mut letter = b'A';
++    while letter <= b'Z' {
++        places[letter as usize] = places[letter.to_ascii_lowercase() as usize];
++        letter += 1;
++    }
++    places
++}
++
++fn unicode_compare(a: &str, b: &str) -> Ordering {
+     let primary = |text: &str| -> Vec<(u8, u32)> {
+         try_normalize_to_base(text)
+             .chars()
+diff --git a/native/crates/app/src/command_palette/tests.rs b/native/crates/app/src/command_palette/tests.rs
+index acec23a6bcc9c2fd52e640a5eda503fe5a6c8c6f..af44155730287064ed9de14fdf8d0dd98c49d401 100644
+--- a/native/crates/app/src/command_palette/tests.rs
++++ b/native/crates/app/src/command_palette/tests.rs
+@@ -181,6 +181,18 @@ fn locale_compare_orders_like_english_collation() {
+     assert_eq!(labels, ["a b", "a:", "a1", "b", "B", "e", "é", "f"]);
+ }
+ 
++#[test]
++fn ascii_texts_are_in_the_same_order_as_all_others() {
++    let characters: Vec<String> = (0..128u8).map(|byte| char::from(byte).to_string()).collect();
++    let words = ["", "a", "A", "ab", "aB", "Ab", "a b", "a-b", "a1", "1a", "&&File", "1_new", "navigation", "Navigation", "z_commands"].map(String::from);
++    let texts: Vec<&String> = characters.iter().chain(&words).collect();
++    for a in &texts {
++        for b in &texts {
++            assert_eq!(ascii_compare(a.as_bytes(), b.as_bytes()), unicode_compare(a, b), "{a:?} {b:?}");
++        }
++    }
++}
++
+ #[test]
+ fn strip_icons_like_icon_labels_test() {
+     assert_eq!(strip_icons("Hello World"), "Hello World");
+diff --git a/native/crates/app/src/contextkey.rs b/native/crates/app/src/contextkey.rs
+index de875c5109245ea687546471b090c5728e4b601a..28f1af4bdf488f41d2d596f844850fbaf659011c 100644
+--- a/native/crates/app/src/contextkey.rs
++++ b/native/crates/app/src/contextkey.rs
+@@ -41,7 +41,8 @@ pub struct KeyContext {
+ impl KeyContext {
+     /// The context of `config`'s keys and no other.
+     pub fn new(config: Arc<HashMap<String, Value>>) -> Self {
+-        KeyContext { config, keys: HashMap::new(), removed: Vec::new() }
++        // Room for the workbench's keys, some hundreds, so that the map does not grow step by step each time.
++        KeyContext { config, keys: HashMap::with_capacity(448), removed: Vec::new() }
+     }
+ 
+     pub fn get(&self, key: &str) -> Option<&Value> {
+diff --git a/native/crates/app/src/decorations.rs b/native/crates/app/src/decorations.rs
+index 15d9b64876dd81deafba47ab43fa881329e1bd21..70238df378134c930bca29adab348d8a1df412c0 100644
+--- a/native/crates/app/src/decorations.rs
++++ b/native/crates/app/src/decorations.rs
+@@ -72,9 +72,13 @@ impl Decorations {
+         self.forget(handle, None);
+     }
+ 
+-    /// A synchronous provider's data for a resource (`_fetchData` of a provider that answers at once).
+-    pub fn set(&mut self, handle: u64, path: &str, data: Option<DecorationData>) {
+-        self.cache.entry(key(path)).or_default().insert(handle, Some(data));
++    /// A synchronous provider's data for a resource (`_fetchData` of a provider that answers at once), and whether it
++    /// is other data than before.
++    pub fn set(&mut self, handle: u64, path: &str, data: Option<DecorationData>) -> bool {
++        let entries = self.cache.entry(key(path)).or_default();
++        let changed = entries.get(&handle).is_none_or(|before| before.as_ref() != Some(&data));
++        entries.insert(handle, Some(data));
++        changed
+     }
+ 
+     /// `onDidChange`: the resources' entries are dropped and asked for again at once (so folders keep their
+diff --git a/native/crates/app/src/main_thread_status_bar.rs b/native/crates/app/src/main_thread_status_bar.rs
+index 7590ecba07f9de3da9beb776bc3d89baae459139..437dfb63ef6ba2c196d782c4b19815af32b870ed 100644
+--- a/native/crates/app/src/main_thread_status_bar.rs
++++ b/native/crates/app/src/main_thread_status_bar.rs
+@@ -30,8 +30,9 @@ pub struct StatusEntry {
+     pub show_progress: bool,
+ }
+ 
+-/// `ExtensionStatusBarItemService.setOrUpdateEntry`; alignment and priority stay those of the first call.
+-pub fn set_or_update_entry(entries: &mut Vec<StatusEntry>, mut entry: StatusEntry) {
++/// `ExtensionStatusBarItemService.setOrUpdateEntry`; alignment and priority stay those of the first call. Whether the
++/// bar shows something else now.
++pub fn set_or_update_entry(entries: &mut Vec<StatusEntry>, mut entry: StatusEntry) -> bool {
+     if let Some(background) = entry.background_color.as_ref().and_then(|color| color["id"].as_str()) {
+         let kind = match background {
+             "statusBarItem.errorBackground" => Some("error"),
+@@ -48,8 +49,9 @@ pub fn set_or_update_entry(entries: &mut Vec<StatusEntry>, mut entry: StatusEntr
+         entry.align_left = existing.align_left;
+         entry.priority = existing.priority;
+         entry.secondary = existing.secondary;
++        let changed = *existing != entry;
+         *existing = entry;
+-        return;
++        return changed;
+     }
+     // statusbarModel.ts `sort`: higher priority to the left, then the extension id hash, then insertion order.
+     let index = entries
+@@ -57,6 +59,7 @@ pub fn set_or_update_entry(entries: &mut Vec<StatusEntry>, mut entry: StatusEntr
+         .position(|other| other.align_left == entry.align_left && (other.priority < entry.priority || other.priority == entry.priority && other.secondary < entry.secondary))
+         .unwrap_or(entries.len());
+     entries.insert(index, entry);
++    true
+ }
+ 
+ /// `$setEntry(entryId, id, extensionId, name, text, tooltip, hasTooltipProvider, command, color, backgroundColor,
+@@ -192,14 +195,16 @@ pub fn static_entry_dtos(extensions: &[ScannedExtension]) -> Vec<Value> {
+ impl Workbench {
+     /// `$setEntry`: defines or updates the entry; `$disposeEntry` removes it.
+     pub(crate) fn set_extension_status_entry(&mut self, args: &[Value], cx: &mut Context<Self>) -> Outcome {
+-        set_or_update_entry(&mut self.status_entries, entry_from_args(args));
+-        cx.notify();
++        // Git tells who wrote the line with each move of the cursor.
++        if set_or_update_entry(&mut self.status_entries, entry_from_args(args)) {
++            self.notify_answer(crate::workbench::late_draws::Answer::StatusBar, cx);
++        }
+         Outcome::done()
+     }
+ 
+     pub(crate) fn dispose_extension_status_entry(&mut self, args: &[Value], cx: &mut Context<Self>) -> Outcome {
+         self.status_entries.retain(|entry| Some(entry.entry_id.as_str()) != args.first().and_then(Value::as_str));
+-        cx.notify();
++        self.notify_status_bar(cx);
+         Outcome::done()
+     }
+ }
+diff --git a/native/crates/app/src/menus.rs b/native/crates/app/src/menus.rs
+index 6b61f1dccae8cfe38cf0ac036d66cfd7eb27cc2b..814b6394a83f3a2980679632b12f71e70e403f7d 100644
+--- a/native/crates/app/src/menus.rs
++++ b/native/crates/app/src/menus.rs
+@@ -1663,6 +1663,25 @@ pub fn menu_item_actions(registry: &[MenuItem], menu: MenuId, context: &dyn Cont
+     actions
+ }
+ 
++/// The titles of the submenus in `menu_actions`, without the actions in them: the menu bar draws the titles alone.
++pub fn submenu_titles(registry: &[MenuItem], menu: MenuId, context: &dyn Context) -> Vec<String> {
++    let mut items: Vec<&MenuItem> = shown_items(registry, menu, context).filter(|item| matches!(item.entry, Entry::Submenu { submenu, .. } if has_actions(registry, submenu, context))).collect();
++    items.sort_by(|a, b| compare_menu_items(a, b));
++    items.into_iter().map(|item| item.title.clone()).collect()
++}
++
++/// Whether `menu_actions` of `menu` would have an action.
++fn has_actions(registry: &[MenuItem], menu: MenuId, context: &dyn Context) -> bool {
++    shown_items(registry, menu, context).any(|item| match &item.entry {
++        Entry::Command { .. } => true,
++        Entry::Submenu { submenu, .. } => has_actions(registry, *submenu, context),
++    })
++}
++
++fn shown_items<'a>(registry: &'a [MenuItem], menu: MenuId, context: &'a dyn Context) -> impl Iterator<Item = &'a MenuItem> {
++    registry.iter().filter(move |item| item.menu == menu && item.when.as_ref().is_none_or(|when| when.evaluate(context)))
++}
++
+ /// `MenuInfo.compareMenuItems`: groups by name with `navigation` first and no group last, then order, then title.
+ pub fn compare_menu_items(a: &MenuItem, b: &MenuItem) -> Ordering {
+     if a.group != b.group {
+diff --git a/native/crates/app/src/menus/tests.rs b/native/crates/app/src/menus/tests.rs
+index e4ce2acbe5ccc4edaf5a20015ad1d6f1efa62a2c..fcf4ae0ed9ebedea819ff7c156307b28b9618792 100644
+--- a/native/crates/app/src/menus/tests.rs
++++ b/native/crates/app/src/menus/tests.rs
+@@ -84,6 +84,22 @@ fn a_submenu_of_empty_submenus_is_left_out() {
+     assert_eq!(ids(&menu_actions(&registry, MenuId::Test, &no_context())), ["Submenu"]);
+ }
+ 
++#[test]
++fn the_titles_of_the_menu_bar_are_those_of_its_menus() {
++    let registry = build_workbench_menus(true);
++    let titles = |context: &HashMap<String, Value>| {
++        let actions = menu_actions(&registry, MenuId::MenubarMainMenu, context);
++        let titles: Vec<String> = actions.into_iter().filter_map(|action| if let MenuAction::Submenu { title, .. } = action { Some(title) } else { None }).collect();
++        assert_eq!(submenu_titles(&registry, MenuId::MenubarMainMenu, context), titles);
++        titles
++    };
++    assert_eq!(titles(&no_context()).first().map(String::as_str), Some("&&File"));
++    let sessions = titles(&HashMap::from([("isSessionsWindow".to_string(), json!(true))]));
++    assert!(!sessions.iter().any(|title| title == "&&Run"));
++    let empty = [MenuItem { menu: MenuId::Test, entry: Entry::Submenu { submenu: MenuId::MenubarHelpMenu, toggled: None }, title: "Empty".into(), group: String::new(), order: 0., when: None }];
++    assert!(submenu_titles(&empty, MenuId::Test, &no_context()).is_empty());
++}
++
+ /// menuService.test.ts 'getMenuActions reevaluates enablement, toggled state and alternate actions'.
+ #[test]
+ fn enablement_toggled_title_and_alt_precondition() {
+diff --git a/native/crates/app/src/workbench.rs b/native/crates/app/src/workbench.rs
+index 503d124a3919d8904690357f1786e894faedbaf1..7cb9d154fdbf7e1f44710cba92efb07a6ea2fc18 100644
+--- a/native/crates/app/src/workbench.rs
++++ b/native/crates/app/src/workbench.rs
+@@ -135,6 +135,7 @@ mod markdown_document;
+ mod markdown_view;
+ mod text_selection;
+ mod empty_view;
++pub(crate) mod late_draws;
+ mod layout;
+ mod list_scroll;
+ mod edge_scrollbar;
+@@ -651,6 +652,7 @@ pub struct Workbench {
+     /// What `Workbench::render` reads first, notified to draw the Workbench again without its part views
+     /// (`part_view::redraw_root`).
+     root_ping: gpui::Entity<()>,
++    late_draws: late_draws::LateDraws,
+     /// The part views drawn since the Workbench last drew, and, while it draws, those drawn before it: a part view
+     /// not among them keeps its last frame, and what it drew then still shows (`part_view::part_drew`).
+     parts_rendered: std::collections::HashSet<part_view::CachedPart>,
+@@ -781,7 +783,7 @@ impl Render for Workbench {
+         // The window title follows the main part's active editor (windowTitle.ts is scoped to the window's part).
+         let main_group = self.part_active_group(editor_groups::MAIN_PART).expect("the main part has a group");
+         let status_bar = self.is_status_bar_visible().then(|| self.part_view(part_view::CachedPart::StatusBar, cx));
+-        let native_menu_bar = self.native_menu_bar(window, cx);
++        let native_menu_bar = self.native_menu_bar_view(window, cx);
+         let title_bar = self.shows_custom_title_bar(window).then(|| self.part_view(part_view::CachedPart::TitleBar, cx));
+         // A native frame leaves the menu bar in a row of its own, over the title bar if that has something to show.
+         let menu_bar_height = native_menu_bar.as_ref().map_or(0., |_| menubar::NATIVE_MENU_BAR_HEIGHT);
+@@ -1086,6 +1088,7 @@ impl Workbench {
+             part_views: HashMap::new(),
+             parts_drawn: HashMap::new(),
+             root_ping: cx.new(|_| ()),
++            late_draws: Default::default(),
+             parts_rendered: Default::default(),
+             parts_rendered_before: Default::default(),
+             zen_mode: Default::default(),
+diff --git a/native/crates/app/src/workbench/code_lens.rs b/native/crates/app/src/workbench/code_lens.rs
+index 31f19fdda149c4b8d26a00ad643b8dc8f02a8216..0e72cf1e0534181ce0edba4d7bb90610b13874d9 100644
+--- a/native/crates/app/src/workbench/code_lens.rs
++++ b/native/crates/app/src/workbench/code_lens.rs
+@@ -298,7 +298,7 @@ impl Workbench {
+                 workbench.release_code_lens_lists(old);
+                 workbench.resolve_code_lenses_soon(cx);
+                 match workbench.code_lenses.model_id {
+-                    Some(id) => workbench.notify_editor_parts(Some(id), cx),
++                    Some(id) => workbench.notify_answer(super::late_draws::Answer::Model(id), cx),
+                     None => cx.notify(),
+                 }
+             });
+diff --git a/native/crates/app/src/workbench/color_detector.rs b/native/crates/app/src/workbench/color_detector.rs
+index 642d30255ff587f184add2206134f8648c89f622..63b419aadd92ae2ebbb41cfbef0ca560f5565ae5 100644
+--- a/native/crates/app/src/workbench/color_detector.rs
++++ b/native/crates/app/src/workbench/color_detector.rs
+@@ -161,7 +161,7 @@ impl Workbench {
+                 detector.computes = detector.computes.split_off(&(serial + 1));
+                 workbench.update_color_decorators(model_id, colors);
+                 workbench.refresh_language_status(cx);
+-                workbench.notify_editor_parts(Some(model_id), cx);
++                workbench.notify_answer(super::late_draws::Answer::Model(model_id), cx);
+             });
+         });
+         // `beginCompute` lets an earlier computation end: a provider slower than the typing still shows its colors.
+diff --git a/native/crates/app/src/workbench/diagnostics.rs b/native/crates/app/src/workbench/diagnostics.rs
+index 8de04e6bb9cd6eb61a75567452505a7eee5bac0a..ef60e5cd5d43577bd777ae258a5547ecaa7ce2c5 100644
+--- a/native/crates/app/src/workbench/diagnostics.rs
++++ b/native/crates/app/src/workbench/diagnostics.rs
+@@ -84,12 +84,14 @@ impl Workbench {
+         if resources.is_empty() {
+             return;
+         }
++        // With the same number of problems in a file, its label in the other parts stays as it is.
++        let mut elsewhere = self.is_part_visible(super::layout::Part::Panel) || [super::problems_view::MARKERS_VIEW_ID, super::view_panes::OUTLINE_VIEW].iter().any(|view| self.is_view_visible(view));
+         let mut data = Vec::new();
+         for resource in &resources {
+             let markers = self.diagnostics.service.read(ReadOptions { resource: Some(resource), ..Default::default() });
+             let others: Vec<Value> = markers.iter().filter(|marker| marker.origin.as_deref() != Some(EXT_HOST_ID)).map(|marker| marker.to_data()).collect();
+             if let Some(Ok(("file", path))) = self.diagnostics.uris.get(resource).map(uri_parts) {
+-                self.markers_file_decoration_changed(resource, &path);
++                elsewhere |= self.markers_file_decoration_changed(resource, &path);
+             }
+             let uri = match markers.is_empty() {
+                 true => self.diagnostics.uris.remove(resource),
+@@ -104,7 +106,10 @@ impl Workbench {
+         self.auto_save_markers_changed(&resources, cx);
+         self.code_actions_markers_changed(&resources, cx);
+         self.problems_quick_fix_markers_changed(&resources);
+-        cx.notify();
++        match elsewhere {
++            true => cx.notify(),
++            false => self.notify_active_answer(cx),
++        }
+     }
+ 
+     /// `_updateDecorations` of every model, or of the models of `resources`.
+diff --git a/native/crates/app/src/workbench/document_highlights.rs b/native/crates/app/src/workbench/document_highlights.rs
+index e84a65466d658c409b2660ea8fdd937426b23513..63ee4433ea91e6369271b97cb9ce06386438c662 100644
+--- a/native/crates/app/src/workbench/document_highlights.rs
++++ b/native/crates/app/src/workbench/document_highlights.rs
+@@ -204,7 +204,7 @@ impl Workbench {
+         let Some(editor) = self.editors.active_mut().filter(|editor| Some((editor.model_id, editor.text_model().version_id, editor.selection().head)) == key) else { return };
+         let Some(highlights) = highlights else {
+             editor.highlights = textual;
+-            return cx.notify();
++            return self.notify_active_editor_parts(cx);
+         };
+         let document = editor.document();
+         let lines = &document.lines;
+@@ -223,7 +223,10 @@ impl Workbench {
+         drop(document);
+         editor.highlights = ranges.iter().map(|(line, columns, _)| (*line, columns.clone())).collect();
+         self.document_highlights.ranges = ranges;
+-        cx.notify();
++        // While the providers were asked, nothing was highlighted.
++        if !self.document_highlights.ranges.is_empty() {
++            self.notify_active_answer(cx);
++        }
+     }
+ 
+     /// The overview ruler lines of the word highlights by kind: Text, Read (and no kind), Write, with their colors.
+diff --git a/native/crates/app/src/workbench/editor_menus/tests.rs b/native/crates/app/src/workbench/editor_menus/tests.rs
+index 63706d4a9db444dc3ca447312a59176021916b56..c08ba820644d58195487e73756365ef092f5ce95 100644
+--- a/native/crates/app/src/workbench/editor_menus/tests.rs
++++ b/native/crates/app/src/workbench/editor_menus/tests.rs
+@@ -395,7 +395,7 @@ fn the_floating_menu_shows_contributed_editor_content_items(cx: &mut TestAppCont
+     };
+     workbench.update(cx, |workbench, _| workbench.menus.extend(crate::menus::extension_menus(&[extension])));
+     let commands = workbench.update_in(cx, |workbench, window, _| {
+-        workbench.floating_menu_actions(workbench.editors.active().unwrap(), window).into_iter().map(|action| action.command).collect::<Vec<_>>()
++        workbench.floating_menu_actions(workbench.editors.active().unwrap(), &Default::default(), window).into_iter().map(|action| action.command).collect::<Vec<_>>()
+     });
+     assert_eq!(commands, ["content.txt"]);
+     std::fs::remove_dir_all(dir).unwrap();
+diff --git a/native/crates/app/src/workbench/editor_view.rs b/native/crates/app/src/workbench/editor_view.rs
+index 6d49ef617716fc1d7df1ccdc5cffd6a093b079a9..44b56d243f808cc450654ab567bc50b4382150a4 100644
+--- a/native/crates/app/src/workbench/editor_view.rs
++++ b/native/crates/app/src/workbench/editor_view.rs
+@@ -182,7 +182,7 @@ impl Workbench {
+             (None, Some(secondary)) => part.child(self.side_by_side_body(secondary, editor, window, cx)),
+             // The comment editor in it has the focus: it drew before the part, unfocused.
+             (None, None) if self.editors.active().is_some_and(|active| !std::ptr::eq(active, editor)) => part.children(self.unicode_banner(editor, cx)).children(self.code_editor_area(editor, window, cx)),
+-            (None, None) => part.children(self.unicode_banner(editor, cx)).child(self.text_area(editor, window, cx).opacity(self.unfocused_editor_opacity(window))),
++            (None, None) => part.children(self.unicode_banner(editor, cx)).child(self.text_area_in(&context, editor, window, cx).opacity(self.unfocused_editor_opacity(window))),
+         }
+     }
+ 
+@@ -1484,6 +1484,11 @@ impl Workbench {
+     }
+ 
+     pub(super) fn text_area(&self, editor: &OpenEditor, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
++        self.text_area_in(&OnceCell::new(), editor, window, cx)
++    }
++
++    /// `text_area` with the key context its caller shares among its parts.
++    fn text_area_in(&self, context: &OnceCell<KeyContext>, editor: &OpenEditor, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
+         let metrics = self.editor_metrics(editor, window);
+         let area_left = self.text_area_left.clone();
+         let area_bounds = self.text_area_bounds.clone();
+@@ -1793,7 +1798,7 @@ impl Workbench {
+                     .children(self.rename_widget(editor, metrics.content_left(), metrics.char_width, window, cx))
+                     .children(self.suggest_widget(editor, metrics.content_left(), metrics.char_width, window, cx))
+                     .children(self.find_options_widget(minimap_width, cx))
+-                    .children(self.floating_menu(editor, viewport.height, minimap_width, window, cx))
++                    .children(self.floating_menu(editor, viewport.height, minimap_width, context, window, cx))
+                     .children(self.whitespace_hint_widget(minimap_width, cx))
+                     .children(self.define_keybinding_overlay(editor, self.editors.viewport.width + metrics.content_left() + minimap_width, viewport.height, window, cx))
+                     .children(self.breakpoint_widget_element(editor, metrics.content_left(), window, cx))
+diff --git a/native/crates/app/src/workbench/editor_view/merge_editor_view/tests.rs b/native/crates/app/src/workbench/editor_view/merge_editor_view/tests.rs
+index 7450b92b7b7bc5f928456d8d8a438cc98aa17faa..f3cd477989741956f8601606ba2c4fe6d802b9ea 100644
+--- a/native/crates/app/src/workbench/editor_view/merge_editor_view/tests.rs
++++ b/native/crates/app/src/workbench/editor_view/merge_editor_view/tests.rs
+@@ -393,7 +393,7 @@ fn complete_merge_is_gits_floating_button_over_a_conflicted_result(cx: &mut Test
+     };
+     workbench.update(cx, |workbench, _| workbench.menus.extend(crate::menus::extension_menus(&[git])));
+     let actions = |cx: &mut VisualTestContext| {
+-        workbench.update_in(cx, |workbench, window, _| workbench.floating_menu_actions(workbench.merge_result().unwrap(), window).into_iter().map(|action| action.command).collect::<Vec<_>>())
++        workbench.update_in(cx, |workbench, window, _| workbench.floating_menu_actions(workbench.merge_result().unwrap(), &Default::default(), window).into_iter().map(|action| action.command).collect::<Vec<_>>())
+     };
+     assert!(actions(cx).is_empty(), "no Complete Merge outside a git merge");
+     assert!(cx.debug_bounds("merge-complete").is_none(), "the result title has no Complete Merge of its own");
+diff --git a/native/crates/app/src/workbench/file_decorations.rs b/native/crates/app/src/workbench/file_decorations.rs
+index 433282a024cbee0c64a1c280fdd7babd64d125b4..0facf3f70221f8b42e701c63b5898714b9350959 100644
+--- a/native/crates/app/src/workbench/file_decorations.rs
++++ b/native/crates/app/src/workbench/file_decorations.rs
+@@ -77,10 +77,10 @@ impl Workbench {
+ 
+     /// `MarkersDecorationsProvider.provideDecorations` after `onMarkerChanged`: the most severe error or warning
+     /// colors the file, the count is its letter.
+-    pub(super) fn markers_file_decoration_changed(&self, resource: &str, path: &Path) {
++    pub(super) fn markers_file_decoration_changed(&self, resource: &str, path: &Path) -> bool {
+         let mut decorations = self.decorations.borrow_mut();
+         if !decorations.is_registered(MARKERS_PROVIDER) {
+-            return;
++            return false;
+         }
+         let markers = self.diagnostics.service.read(ReadOptions { resource: Some(resource), severities: Some(ERROR | WARNING), ..Default::default() });
+         let data = markers.iter().map(|marker| marker.severity).max().map(|severity| DecorationData {
+@@ -93,7 +93,7 @@ impl Workbench {
+             letter: Some(if markers.len() < 10 { markers.len().to_string() } else { "9+".to_owned() }),
+             color: Some(if severity == ERROR { "list.errorForeground" } else { "list.warningForeground" }.to_owned()),
+         });
+-        decorations.set(MARKERS_PROVIDER, &path.to_string_lossy(), data);
++        decorations.set(MARKERS_PROVIDER, &path.to_string_lossy(), data)
+     }
+ 
+     /// `getDecoration(uri, includeChildren)` for a file label; a folder includes its bubbling descendants.
+diff --git a/native/crates/app/src/workbench/floating_menu.rs b/native/crates/app/src/workbench/floating_menu.rs
+index 11656069cfe9c115d75341daf07602f22d81c83b..55b69f5dbd4ed4461a6306f898aa0f6b312f2439 100644
+--- a/native/crates/app/src/workbench/floating_menu.rs
++++ b/native/crates/app/src/workbench/floating_menu.rs
+@@ -3,12 +3,14 @@
+ //! the model's or the input's URI. One action draws as `.single-button`, more as a toolbar whose first action is the
+ //! primary one.
+ 
++use std::cell::OnceCell;
+ 
+ use gpui::{AnyElement, BoxShadow, ClickEvent, Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder, px, rgba};
+ 
+ use super::Workbench;
+ use super::define_keybinding::DEFINE_KEYBINDING_COMMAND;
+ use super::hover::{HoverContent, HoverOptions};
++use crate::contextkey::KeyContext;
+ use crate::editor::OpenEditor;
+ use crate::keybindings;
+ use crate::menus::{CommandIcon, MenuAction, MenuId, menu_actions};
+@@ -27,8 +29,8 @@ pub(super) struct FloatingAction {
+ impl Workbench {
+     /// overlayWidgets.ts `BOTTOM_RIGHT_CORNER`: right of both scrollbars and the minimap, above twice the
+     /// horizontal scrollbar; the widget is 28px high with one action, 26px with more.
+-    pub(super) fn floating_menu(&self, editor: &OpenEditor, height: f32, minimap_width: f32, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+-        let actions = self.floating_menu_actions(editor, window);
++    pub(super) fn floating_menu(&self, editor: &OpenEditor, height: f32, minimap_width: f32, context: &OnceCell<KeyContext>, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
++        let actions = self.floating_menu_actions(editor, context, window);
+         let widget_height = if actions.len() == 1 { 28. } else { 26. };
+         let widget = self.floating_toolbar("floating-menu", actions, editor.document().uri(), window, cx)?;
+         let viewport = self.editors.viewport;
+@@ -81,7 +83,7 @@ impl Workbench {
+ 
+     /// Define Keybinding over the user keybindings.json (its `when` is the profile's keybindings resource), then the
+     /// menu's commands; submenus and separators are left out of the primary group.
+-    pub(super) fn floating_menu_actions(&self, editor: &OpenEditor, window: &Window) -> Vec<FloatingAction> {
++    pub(super) fn floating_menu_actions(&self, editor: &OpenEditor, context: &OnceCell<KeyContext>, window: &Window) -> Vec<FloatingAction> {
+         let mut actions = Vec::new();
+         if self.is_user_keybindings(editor) {
+             actions.push(FloatingAction { command: DEFINE_KEYBINDING_COMMAND.into(), title: "Define Keybinding".into(), enabled: true });
+@@ -90,7 +92,7 @@ impl Workbench {
+         if !self.menus.iter().any(|item| item.menu == MenuId::EditorContent) {
+             return actions;
+         }
+-        actions.extend(self.content_menu_actions(MenuId::EditorContent, &self.key_context(window)));
++        actions.extend(self.content_menu_actions(MenuId::EditorContent, context.get_or_init(|| self.key_context(window))));
+         actions
+     }
+ 
+diff --git a/native/crates/app/src/workbench/inlay_hints.rs b/native/crates/app/src/workbench/inlay_hints.rs
+index d11def507226af6cd482a56029b2655920e5a420..50a6eeda8cfb8ec422644d45c2fe1e992995f832 100644
+--- a/native/crates/app/src/workbench/inlay_hints.rs
++++ b/native/crates/app/src/workbench/inlay_hints.rs
+@@ -244,11 +244,14 @@ impl Workbench {
+                 let watched: Vec<u64> = workbench.inlay_hints_event_handles();
+                 workbench.inlay_hints.watched = watched;
+                 items.sort_by_key(|item| item.position);
++                let nothing = items.is_empty() && workbench.inlay_hints.items.is_empty();
+                 let old = std::mem::replace(&mut workbench.inlay_hints.lists, caches);
+                 workbench.render_inlay_hints(items);
+                 workbench.release_inlay_hint_lists(old);
+                 workbench.cache_inlay_hints();
+-                workbench.notify_editor_view(cx);
++                if !nothing {
++                    workbench.notify_answer(super::late_draws::Answer::EditorView, cx);
++                }
+             });
+         }));
+     }
+diff --git a/native/crates/app/src/workbench/keyboard.rs b/native/crates/app/src/workbench/keyboard.rs
+index 18af4d05d8ab217070663bb6ded68dbe91f977c0..8750fb087814d3c2f339d6ea32b24331d011a670 100644
+--- a/native/crates/app/src/workbench/keyboard.rs
++++ b/native/crates/app/src/workbench/keyboard.rs
+@@ -283,6 +283,7 @@ impl Workbench {
+ 
+     /// `_doDispatch`: runs the command bound to the key and keeps the key from the focused element.
+     pub(super) fn dispatch_key(&mut self, keystroke: &Keystroke, can_repeat: bool, window: &mut Window, cx: &mut Context<Self>) {
++        self.key_came_in(cx);
+         if !can_repeat {
+             self.cancel_keybinding_repeat();
+         }
+diff --git a/native/crates/app/src/workbench/late_draws.rs b/native/crates/app/src/workbench/late_draws.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e0ee2bbfcc3b15e3f6ac2d01a57cfadc474eac41
+--- /dev/null
++++ b/native/crates/app/src/workbench/late_draws.rs
+@@ -0,0 +1,87 @@
++//! What extensions and language services answer while keys come in is drawn together with the next key. Each answer drew
++//! the editor once more otherwise: one letter brings the suggestions, the problems, the symbols and the colors, one
++//! after the other, and one press of Down the name of who wrote the line.
++
++use std::time::{Duration, Instant};
++
++use gpui::{Context, Task};
++
++use super::Workbench;
++
++/// Longer than from one key of a held key to the next, shorter than what an eye notices.
++const WAIT: Duration = Duration::from_millis(100);
++/// For so long after a key another one may follow.
++const TYPING: Duration = Duration::from_millis(300);
++
++/// What an answer changed.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub(crate) enum Answer {
++    /// The text, the marks or the symbols of a model: the editor part and the status bar.
++    Model(u32),
++    /// Something the editor part alone shows.
++    EditorView,
++    StatusBar,
++}
++
++#[derive(Default)]
++pub(super) struct LateDraws {
++    key: Option<Instant>,
++    waiting: Vec<Answer>,
++    timer: Option<Task<()>>,
++}
++
++impl Workbench {
++    pub(super) fn key_came_in(&mut self, cx: &Context<Self>) {
++        self.late_draws.key = Some(cx.background_executor().now());
++    }
++
++    /// Whether the last key is so short ago that another one may follow.
++    pub(super) fn keys_come_in(&self, cx: &Context<Self>) -> bool {
++        self.late_draws.key.is_some_and(|key| cx.background_executor().now().duration_since(key) <= TYPING)
++    }
++
++    /// Draws what an answer changed: at once, or, while keys come in, with the next key or a little later.
++    pub(crate) fn notify_answer(&mut self, answer: Answer, cx: &mut Context<Self>) {
++        if !self.keys_come_in(cx) {
++            return self.draw_answer(answer, cx);
++        }
++        if !self.late_draws.waiting.contains(&answer) {
++            self.late_draws.waiting.push(answer);
++        }
++        if self.late_draws.timer.is_none() {
++            self.late_draws.timer = Some(cx.spawn(async move |workbench, cx| {
++                cx.background_executor().timer(WAIT).await;
++                let _ = workbench.update(cx, |workbench, cx| {
++                    workbench.late_draws.timer = None;
++                    for answer in std::mem::take(&mut workbench.late_draws.waiting) {
++                        workbench.draw_answer(answer, cx);
++                    }
++                });
++            }));
++        }
++    }
++
++    /// `notify_answer` for the model of the active editor.
++    pub(super) fn notify_active_answer(&mut self, cx: &mut Context<Self>) {
++        match self.editors.active().map(|editor| editor.model_id) {
++            Some(model_id) => self.notify_answer(Answer::Model(model_id), cx),
++            None => cx.notify(),
++        }
++    }
++
++    fn draw_answer(&mut self, answer: Answer, cx: &mut Context<Self>) {
++        match answer {
++            Answer::Model(model_id) => self.notify_editor_parts(Some(model_id), cx),
++            Answer::EditorView => self.notify_editor_view(cx),
++            Answer::StatusBar => self.notify_status_bar(cx),
++        }
++    }
++
++    /// The editor part and the status bar draw now, with all that waits for `model_id`.
++    pub(super) fn answers_drawn_with(&mut self, model_id: Option<u32>) {
++        self.late_draws.waiting.retain(|answer| matches!(answer, Answer::Model(other) if Some(*other) != model_id));
++        if self.late_draws.waiting.is_empty() {
++            self.late_draws.timer = None;
++        }
++    }
++}
+diff --git a/native/crates/app/src/workbench/menubar.rs b/native/crates/app/src/workbench/menubar.rs
+index f5f975f12fdc9e0c87482113d1593b1bda4dafd7..7986b94fbc11b0f38a31c74b12481a59d7561fb3 100644
+--- a/native/crates/app/src/workbench/menubar.rs
++++ b/native/crates/app/src/workbench/menubar.rs
+@@ -418,25 +418,42 @@ impl Workbench {
+ 
+     /// The menu bar Electron puts under the desktop's title bar on Linux (window.ts `hasNativeMenu`, GTK's menu bar):
+     /// the port's menu bar in a row of its own, as gpui_platform_linux draws no menu bar.
+-    pub(super) fn native_menu_bar(&self, window: &Window, cx: &mut Context<Self>) -> Option<Div> {
+-        if !self.has_native_menu() || crate::full_screen::is_full_screen(window) {
+-            return None;
+-        }
++    pub(super) fn native_menu_bar(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+         let foreground = self.color("menu.foreground");
+-        let menubar = self.custom_menubar(foreground, None, None, window, cx)?;
+-        Some(div().debug_selector(|| "native-menubar".into()).w_full().h(px(NATIVE_MENU_BAR_HEIGHT)).flex_none().bg(self.color("menu.background")).child(menubar.h_full()))
++        let menubar = self.custom_menubar(foreground, None, None, window, cx);
++        div().debug_selector(|| "native-menubar".into()).w_full().h(px(NATIVE_MENU_BAR_HEIGHT)).flex_none().bg(self.color("menu.background")).children(menubar.map(|menubar| menubar.h_full()))
++    }
++
++    /// The view of `native_menu_bar`: a moved cursor draws the Workbench again, but not its menus.
++    pub(super) fn native_menu_bar_view(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
++        if self.shows_native_menu_bar(window) {
++            return Some(self.part_view(super::part_view::CachedPart::MenuBar, cx));
++        }
++        if self.has_native_menu() {
++            self.set_menubar_overflow(None, window, cx);
++        }
++        None
++    }
++
++    /// Whether the native frame has its row of menus: `custom_menubar` is `None` in every other case.
++    pub(super) fn shows_native_menu_bar(&self, window: &Window) -> bool {
++        self.has_native_menu() && !crate::full_screen::is_full_screen(window) && self.menubar_shown() && !self.compact_menu_in_activity_bar(window)
++    }
++
++    /// menubar.ts `HIDDEN`: `toggle` shows the bar only while Alt has focused it or a menu is open.
++    fn menubar_shown(&self) -> bool {
++        match self.menubar_effective_visibility() {
++            "hidden" => false,
++            "toggle" => self.menubar_focus.state >= MenubarState::Focused,
++            _ => true,
++        }
+     }
+ 
+     /// menubarControl.ts `CustomMenubarControl`, the menu bar titlebarPart.ts puts after the app icon on Windows:
+     /// a title per top-level menu, or one `menu` button under `compact`.
+     pub(super) fn custom_menubar(&self, foreground: Rgba, context: Option<&crate::contextkey::KeyContext>, width: Option<Pixels>, window: &Window, cx: &mut Context<Self>) -> Option<Div> {
+         let visibility = self.menubar_effective_visibility();
+-        // menubar.ts `HIDDEN`: `toggle` shows the bar only while Alt has focused it or a menu is open.
+-        let shown = match visibility {
+-            "hidden" => false,
+-            "toggle" => self.menubar_focus.state >= MenubarState::Focused,
+-            _ => true,
+-        };
++        let shown = self.menubar_shown();
+         // titlebarPart.ts `updateMenubarInstallation`: the title bar leaves a compact menu to the activity bar.
+         if self.compact_menu_in_activity_bar(window) {
+             self.set_menubar_overflow(None, window, cx);
+@@ -484,10 +501,7 @@ impl Workbench {
+                 &own_context
+             }
+         };
+-        let mut titles: Vec<_> = menu_actions(&self.menus, MenuId::MenubarMainMenu, context).into_iter().filter_map(|action| match action {
+-            MenuAction::Submenu { title, .. } => Some(title),
+-            _ => None,
+-        }).collect();
++        let mut titles = crate::menus::submenu_titles(&self.menus, MenuId::MenubarMainMenu, context);
+         // menubar.ts `updateOverflowAction`: save room for the overflow button only after the full row fails to fit.
+         // Reserve space for both forms of a localized title so showing its mnemonic cannot shift the overflow.
+         let mut overflow_start = None;
+diff --git a/native/crates/app/src/workbench/outline_pane.rs b/native/crates/app/src/workbench/outline_pane.rs
+index 5d995795d279392a8ad393326b64e0dc2b8d8dda..b4cf8563193b4185e18bc3564446dd1613c5bbd4 100644
+--- a/native/crates/app/src/workbench/outline_pane.rs
++++ b/native/crates/app/src/workbench/outline_pane.rs
+@@ -18,6 +18,9 @@ use crate::outline_model::{OutlineChildren, OutlineElement, OutlineMarker, Outli
+ 
+ /// documentSymbolsTree.ts `DocumentSymbolVirtualDelegate.getHeight`.
+ const ROW_HEIGHT: f32 = 22.;
++/// documentSymbolsOutline.ts `getDebounceValue`, from `{ min: 350 }`: a changed text waits this long before its symbols
++/// are asked for.
++const CHANGE_DELAY: Duration = Duration::from_millis(350);
+ /// MarkerSeverity.Error.
+ const ERROR: u32 = 8;
+ /// SymbolTag.Deprecated.
+@@ -100,8 +103,11 @@ impl Workbench {
+         if self.outline_pane.key == key {
+             return;
+         }
++        // `onDidChangeModelContent`: the shown editor has a new text, not another editor or provider.
++        let model = key.map(|(model_id, _)| model_id);
++        let changed = self.outline_pane.key.map(|(model_id, _)| model_id) == model && matches!(&self.outline_pane.status, Status::Ready { model_id, .. } if Some(*model_id) == model);
+         // `_handleEditorChanged`: another editor gets a new tree, without the find widget and its history.
+-        if self.outline_pane.key.map(|(model_id, _)| model_id) != key.map(|(model_id, _)| model_id) {
++        if self.outline_pane.key.map(|(model_id, _)| model_id) != model {
+             self.outline_pane.find = super::outline_find::OutlineFind::new(cx);
+         }
+         self.outline_pane.key = key;
+@@ -137,14 +143,27 @@ impl Workbench {
+                 });
+             }));
+         }
+-        let outline = self.outline_model(model_id, cx);
++        let asked = (!changed).then(|| self.outline_model(model_id, cx));
++        // The next change drops this request.
+         self.outline_pane._request = Some(cx.spawn(async move |workbench, cx| {
++            let outline = match asked {
++                Some(outline) => outline,
++                None => {
++                    cx.background_executor().timer(CHANGE_DELAY).await;
++                    let Ok(outline) = workbench.update(cx, |workbench, cx| workbench.outline_model(model_id, cx)) else { return };
++                    outline
++                }
++            };
+             let Some(outline) = outline.await else { return };
+             let _ = workbench.update(cx, |workbench, cx| {
+                 workbench.outline_pane._loading = None;
+                 workbench.outline_pane.status = Status::Ready { model_id, name, outline };
+                 workbench.reveal_outline_active_element(true, cx);
+-                cx.notify();
++                // Without the Outline view it is the editor part that shows the symbols: the breadcrumbs, the sticky lines.
++                match workbench.is_view_visible(super::view_panes::OUTLINE_VIEW) {
++                    true => cx.notify(),
++                    false => workbench.notify_answer(super::late_draws::Answer::Model(model_id), cx),
++                }
+             });
+         }));
+     }
+diff --git a/native/crates/app/src/workbench/outline_pane/tests.rs b/native/crates/app/src/workbench/outline_pane/tests.rs
+index 4494b3cd20a77e6d1d35eace8cde417b3477d9ac..9bd758aad46dbfd0ff5447de0c066db6293f2c93 100644
+--- a/native/crates/app/src/workbench/outline_pane/tests.rs
++++ b/native/crates/app/src/workbench/outline_pane/tests.rs
+@@ -376,3 +376,46 @@ fn a_custom_text_editor_s_navigation_drives_the_outline(cx: &mut TestAppContext)
+     assert_eq!(reveal.args, [handle, range((1, 1), (3, 20)), ltr((1, 7), (1, 7)), json!(true)], "the symbol's range, its name's start selected");
+     assert_eq!(head(cx), before, "the text editor under the panel keeps its cursor");
+ }
++
++/// documentSymbolsOutline.ts `updateSoon`: the symbols of a text that changes are asked for once the letters stop, and
++/// those of the last answer stay until then.
++#[gpui::test]
++fn the_symbols_wait_until_the_letters_stop(cx: &mut TestAppContext) {
++    let (workbench, cx, receiver, _) = open(cx, "outline-typing", "const b = 1;\n");
++    let asked = |cx: &mut gpui::VisualTestContext| {
++        cx.run_until_parked();
++        let requests: Vec<_> = receiver.try_iter().filter(|message| message.method == "$provideDocumentSymbols").collect();
++        let count = requests.len();
++        let range = json!({ "startLineNumber": 1, "startColumn": 1, "endLineNumber": 1, "endColumn": 13 });
++        for request in requests {
++            let _ = request.reply.expect("a call").send(Ok(json!([{ "name": "b", "detail": "", "kind": 13, "range": range, "selectionRange": range, "children": [] }])));
++        }
++        cx.run_until_parked();
++        count
++    };
++    let shown = |cx: &mut gpui::VisualTestContext| workbench.read_with(cx, |workbench, _| matches!(&workbench.outline_pane.status, Status::Ready { outline, .. } if !outline.groups.is_empty()));
++    let letter = |cx: &mut gpui::VisualTestContext| {
++        workbench.update(cx, |workbench, cx| {
++            workbench.editors.active_mut().unwrap().type_text("x");
++            workbench.refresh_outline_pane(cx);
++        });
++    };
++    asked(cx);
++    workbench.update(cx, |workbench, cx| {
++        workbench.language_features.register(crate::workbench::document_symbols::REGISTER, vec![json!(11), json!("*"), json!("Test")]);
++        workbench.language_providers_changed(crate::workbench::document_symbols::REGISTER, cx);
++    });
++    assert_eq!(asked(cx), 1, "a new provider is asked at once");
++    assert!(shown(cx));
++    cx.executor().advance_clock(CHANGE_DELAY * 2);
++    asked(cx);
++    for _ in 0..5 {
++        letter(cx);
++        cx.executor().advance_clock(CHANGE_DELAY / 3);
++        assert_eq!(asked(cx), 0, "the letters still come");
++        assert!(shown(cx));
++    }
++    cx.executor().advance_clock(CHANGE_DELAY);
++    assert_eq!(asked(cx), 1, "once for all of them");
++    assert!(shown(cx));
++}
+diff --git a/native/crates/app/src/workbench/part_view.rs b/native/crates/app/src/workbench/part_view.rs
+index a25dc8bfc199f6fef398f00d86c956126de464a8..77734ce8ac741785bb846ad82ae93f99dc8d6a22 100644
+--- a/native/crates/app/src/workbench/part_view.rs
++++ b/native/crates/app/src/workbench/part_view.rs
+@@ -12,10 +12,12 @@ use super::layout::Part;
+ #[cfg(test)]
+ mod tests;
+ 
+-/// The parts drawn as their own view: the grid's, the title bar above it and the status bar under it.
++/// The parts drawn as their own view: the grid's, the native frame's menu bar and the title bar above it and the
++/// status bar under it.
+ #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+ pub(super) enum CachedPart {
+     Grid(Part),
++    MenuBar,
+     TitleBar,
+     StatusBar,
+ }
+@@ -61,6 +63,7 @@ impl Workbench {
+     pub(super) fn part_view(&mut self, part: CachedPart, cx: &mut Context<Self>) -> AnyElement {
+         let style = match part {
+             CachedPart::Grid(_) => StyleRefinement::default().flex_1().min_w_0(),
++            CachedPart::MenuBar => StyleRefinement::default().w_full().h(px(super::menubar::NATIVE_MENU_BAR_HEIGHT)).flex_none(),
+             CachedPart::TitleBar => StyleRefinement::default().w_full().h(px(self.title_bar_height(false))).flex_none(),
+             CachedPart::StatusBar => StyleRefinement::default().w_full().h(px(self.status_bar_height())).flex_none(),
+         };
+@@ -74,6 +77,7 @@ impl Workbench {
+     fn part_shown(&self, part: CachedPart, window: &Window) -> bool {
+         match part {
+             CachedPart::Grid(part) => self.is_part_visible(part),
++            CachedPart::MenuBar => self.shows_native_menu_bar(window),
+             CachedPart::TitleBar => self.shows_custom_title_bar(window),
+             CachedPart::StatusBar => self.is_status_bar_visible(),
+         }
+@@ -113,6 +117,14 @@ impl Workbench {
+         }
+     }
+ 
++    /// A change that the status bar alone draws; an editor window has a status bar too, which the Workbench draws.
++    pub(crate) fn notify_status_bar(&self, cx: &mut Context<Self>) {
++        match self.part_views.get(&CachedPart::StatusBar).filter(|_| self.auxiliary_windows.part_ids().next().is_none()) {
++            Some(view) => App::notify(cx, view.entity_id()),
++            None => cx.notify(),
++        }
++    }
++
+     /// `Workbench::render` runs again while its part views keep their frame. A notified view draws again inside the
+     /// views around it, which gpui-fast draws again from last frame (fast/splice.rs) unless something they read
+     /// changed: the Workbench reads `root_ping` first, so notifying it draws the Workbench, and a cached part view
+@@ -161,6 +173,7 @@ impl Workbench {
+         if self.parts_drawn.iter().any(|(part, drawn)| !editor_parts.contains(part) && *drawn != chrome) {
+             return cx.notify();
+         }
++        self.answers_drawn_with(model_id.or_else(|| self.editors.active().map(|editor| editor.model_id)));
+         self.notify_parts(&editor_parts, cx);
+     }
+ 
+@@ -202,6 +215,7 @@ impl Workbench {
+             CachedPart::Grid(Part::Panel) => self.panel_part(window, cx),
+             CachedPart::Grid(Part::ActivityBar) => self.activity_bar(window, cx),
+             CachedPart::Grid(Part::AuxiliaryBar) => self.auxiliary_bar_part(window, cx),
++            CachedPart::MenuBar => self.native_menu_bar(window, cx),
+             // The title and the status bar's editor items follow the main part's active editor (windowTitle.ts and
+             // editorStatus.ts are scoped to the window's part).
+             CachedPart::TitleBar => {
+diff --git a/native/crates/app/src/workbench/part_view/tests.rs b/native/crates/app/src/workbench/part_view/tests.rs
+index 8b1a5edfadbe596d7ffdbbea4adddd1ffe03d24c..65e2270e5ede645449a9d57116628e1180f51488 100644
+--- a/native/crates/app/src/workbench/part_view/tests.rs
++++ b/native/crates/app/src/workbench/part_view/tests.rs
+@@ -13,6 +13,7 @@ use crate::host_sync::HostSync;
+ use crate::languages::Languages;
+ use crate::theme::load_theme;
+ use crate::workbench::Workbench;
++use crate::workbench::late_draws::Answer;
+ use crate::workbench::layout::Part;
+ use crate::workbench::list_scroll::ListId;
+ use crate::workbench::part_view::CachedPart;
+@@ -482,7 +483,8 @@ fn type_text(workbench: &gpui::Entity<Workbench>, text: &str, cx: &mut VisualTes
+     command(workbench, "type", vec![serde_json::json!({ "text": text })], cx);
+ }
+ 
+-const PARTS: [CachedPart; 7] = [
++const PARTS: [CachedPart; 8] = [
++    CachedPart::MenuBar,
+     CachedPart::TitleBar,
+     CachedPart::Grid(Part::ActivityBar),
+     CachedPart::Grid(Part::SideBar),
+@@ -548,6 +550,124 @@ fn a_caret_move_draws_the_editor_part_and_the_status_bar_alone(cx: &mut TestAppC
+     let _ = std::fs::remove_dir_all(dir);
+ }
+ 
++/// statusbarPart.ts updates the one entry: Git names the writer of a line with each move of the cursor.
++#[gpui::test]
++fn a_status_bar_entry_of_an_extension_draws_the_status_bar_alone(cx: &mut TestAppContext) {
++    if under_the_retention_check() {
++        return;
++    }
++    let (dir, workbench, cx) = editing("entry", 20, cx);
++    let set = |text: &str, cx: &mut VisualTestContext| {
++        let args = serde_json::json!(["git.blame", "git.blame", "vscode.git", "Blame", text, null, false, null, null, null, false, 1]);
++        workbench.update(cx, |workbench, cx| drop(workbench.set_extension_status_entry(args.as_array().unwrap(), cx)));
++        cx.run_until_parked();
++    };
++    let drawn = parts_drawn_by(&workbench, cx, |cx| set("One", cx));
++    assert_eq!(drawn, vec![CachedPart::StatusBar]);
++    assert_retained("entry", cx);
++    let drawn = parts_drawn_by(&workbench, cx, |cx| set("One", cx));
++    assert_eq!(drawn, vec![], "the same entry again");
++    let drawn = parts_drawn_by(&workbench, cx, |cx| set("Two", cx));
++    assert_eq!(drawn, vec![CachedPart::StatusBar]);
++    let _ = std::fs::remove_dir_all(dir);
++}
++
++/// One letter brings several answers, one after the other: they are drawn with the next one, or when none follows.
++#[gpui::test]
++fn answers_that_come_while_keys_come_in_are_drawn_together(cx: &mut TestAppContext) {
++    if under_the_retention_check() {
++        return;
++    }
++    let (dir, workbench, cx) = editing("answers", 20, cx);
++    let answers = |cx: &mut VisualTestContext| {
++        for answer in [Answer::EditorView, Answer::StatusBar] {
++            workbench.update(cx, |workbench, cx| workbench.notify_answer(answer, cx));
++            cx.run_until_parked();
++        }
++        workbench.update(cx, |workbench, cx| workbench.notify_active_answer(cx));
++        cx.run_until_parked();
++    };
++    let wait = |cx: &mut VisualTestContext| {
++        cx.executor().advance_clock(std::time::Duration::from_millis(100));
++        cx.run_until_parked();
++    };
++    let editor_and_status = vec![CachedPart::Grid(Part::Editor), CachedPart::StatusBar];
++    let key = |cx: &mut VisualTestContext| {
++        workbench.update(cx, |workbench, cx| workbench.key_came_in(cx));
++        command(&workbench, "cursorDown", Vec::new(), cx);
++        cx.run_until_parked();
++    };
++
++    // What still comes from opening the file.
++    cx.executor().advance_clock(std::time::Duration::from_secs(1));
++    cx.run_until_parked();
++    assert_eq!(parts_drawn_by(&workbench, cx, answers), editor_and_status, "without a key at once");
++    key(cx);
++    assert_eq!(parts_drawn_by(&workbench, cx, answers), vec![], "after a key later");
++    assert_eq!(parts_drawn_by(&workbench, cx, key), editor_and_status, "with the next key");
++    assert_eq!(parts_drawn_by(&workbench, cx, wait), vec![], "and not again");
++    assert_eq!(parts_drawn_by(&workbench, cx, answers), vec![]);
++    assert_eq!(parts_drawn_by(&workbench, cx, wait), editor_and_status, "when no key follows");
++    cx.executor().advance_clock(std::time::Duration::from_secs(1));
++    assert_eq!(parts_drawn_by(&workbench, cx, answers), editor_and_status, "long after a key at once");
++    let _ = std::fs::remove_dir_all(dir);
++}
++
++/// A language service answers each key with the problems of the file: while their number stays, the labels of the file
++/// in the other parts stay too.
++#[gpui::test]
++fn problems_that_only_move_draw_the_editor_part_and_the_status_bar_alone(cx: &mut TestAppContext) {
++    if under_the_retention_check() {
++        return;
++    }
++    let (dir, workbench, cx) = editing("problems", 20, cx);
++    workbench.update(cx, |workbench, cx| {
++        workbench.set_part_hidden(Part::Panel, true, cx);
++        let mut decorations = workbench.decorations.borrow_mut();
++        if !decorations.is_registered(crate::decorations::MARKERS_PROVIDER) {
++            decorations.register(crate::decorations::MARKERS_PROVIDER);
++        }
++    });
++    cx.run_until_parked();
++    let report = |columns: &[u32], cx: &mut VisualTestContext| {
++        let markers: Vec<_> = columns.iter().map(|column| serde_json::json!({ "severity": 8, "message": "bad", "startLineNumber": 1, "startColumn": column, "endLineNumber": 1, "endColumn": column + 1 })).collect();
++        workbench.update(cx, |workbench, cx| {
++            let uri = workbench.editors.active().unwrap().document().uri();
++            workbench.change_many_markers("test", &serde_json::json!([[uri, markers]]), cx);
++        });
++        cx.run_until_parked();
++    };
++    let drawn = parts_drawn_by(&workbench, cx, |cx| report(&[1], cx));
++    assert!(drawn.contains(&CachedPart::Grid(Part::SideBar)), "the Explorer shows the problem: {drawn:?}");
++    let drawn = parts_drawn_by(&workbench, cx, |cx| report(&[2], cx));
++    assert_eq!(drawn, vec![CachedPart::Grid(Part::Editor), CachedPart::StatusBar]);
++    assert_retained("a problem that moved", cx);
++    let drawn = parts_drawn_by(&workbench, cx, |cx| report(&[2, 3], cx));
++    assert!(drawn.contains(&CachedPart::Grid(Part::SideBar)), "the Explorer shows two problems: {drawn:?}");
++    let _ = std::fs::remove_dir_all(dir);
++}
++
++/// The menus of a native frame are a part of their own, which a caret move leaves as it drew.
++#[gpui::test]
++fn a_caret_move_leaves_the_menus_of_a_native_frame(cx: &mut TestAppContext) {
++    if under_the_retention_check() {
++        return;
++    }
++    let (dir, workbench, cx) = editing("menus", 20, cx);
++    workbench.update(cx, |workbench, cx| {
++        workbench.native_title_bar = true;
++        cx.notify();
++    });
++    cx.run_until_parked();
++    assert!(cx.debug_bounds("native-menubar").is_some_and(|bounds| bounds.size.height == px(24.)));
++    let drawn = parts_drawn_by(&workbench, cx, |cx| command(&workbench, "cursorRight", vec![], cx));
++    assert_eq!(drawn, vec![CachedPart::Grid(Part::Editor), CachedPart::StatusBar]);
++    let drawn = parts_drawn_by(&workbench, cx, |cx| workbench.update(cx, |_, cx| cx.notify()));
++    assert!(drawn.contains(&CachedPart::MenuBar), "a workbench change draws the menus: {drawn:?}");
++    assert_retained("menus", cx);
++    let _ = std::fs::remove_dir_all(dir);
++}
++
+ /// dirtyFilesIndicator.ts: the key that makes a file dirty changes the Explorer's badge in the activity bar and
+ /// the file's row in Open Editors, so every part draws again.
+ #[gpui::test]
+diff --git a/native/crates/app/src/workbench/semantic_tokens.rs b/native/crates/app/src/workbench/semantic_tokens.rs
+index ee3a5b6d90977ea4e78dfc88733620937ca1de2d..237ea37f2aba41f3f54ff19c8ed14e63ec65d910 100644
+--- a/native/crates/app/src/workbench/semantic_tokens.rs
++++ b/native/crates/app/src/workbench/semantic_tokens.rs
+@@ -391,6 +391,7 @@ impl Workbench {
+         let watcher = self.semantic_tokens.watchers.get_mut(uri).expect("a disposed watcher drops its request");
+         watcher.request = None;
+         let Some(model) = watcher.model.upgrade() else { return };
++        let before = model.borrow().semantic_tokens.tokens.clone();
+         let pending_changes = model.borrow_mut().semantic_tokens.pending_changes.take().unwrap_or_default();
+         match result {
+             Ok(Some((handle, tokens))) => self.set_document_semantic_tokens(uri, Some(handle), tokens, line_count, &pending_changes, cx),
+@@ -398,7 +399,14 @@ impl Workbench {
+             // Upstream reads an error as tokens not available yet.
+             Err(_) => self.reschedule_document_tokens_if_needed(uri, &pending_changes, cx),
+         }
+-        cx.notify();
++        // The edits moved the tokens already: most answers are what the editors show.
++        if model.borrow().semantic_tokens.tokens != before {
++            let model_id = self.editors.all_editors().find(|editor| Rc::ptr_eq(&editor.model, &model)).map(|editor| editor.model_id);
++            match model_id {
++                Some(id) => self.notify_answer(super::late_draws::Answer::Model(id), cx),
++                None => cx.notify(),
++            }
++        }
+     }
+ 
+     /// `_setDocumentSemanticTokens`: a delta applies to the last result's data; the changes made while the request
+diff --git a/native/crates/app/src/workbench/suggest_controller.rs b/native/crates/app/src/workbench/suggest_controller.rs
+index 90dca3006cdebc0ce2826c055612073b9159e3f3..768b4be60c12e077af2cec15ddeddc41b8328a73 100644
+--- a/native/crates/app/src/workbench/suggest_controller.rs
++++ b/native/crates/app/src/workbench/suggest_controller.rs
+@@ -174,7 +174,7 @@ impl Workbench {
+             if !retrigger {
+                 self.hide_suggest_widget(cx);
+             }
+-            cx.notify();
++            self.notify_active_editor_parts(cx);
+         }
+     }
+ 
+diff --git a/native/crates/app/src/workbench/suggest_controller/tests.rs b/native/crates/app/src/workbench/suggest_controller/tests.rs
+index f7b8b20a40accbad77c8cd83158656de741dd039..77dd067e3313282105ff7420430362c45607dffc 100644
+--- a/native/crates/app/src/workbench/suggest_controller/tests.rs
++++ b/native/crates/app/src/workbench/suggest_controller/tests.rs
+@@ -354,6 +354,33 @@ fn recently_used_focuses_the_last_accepted_item(cx: &mut TestAppContext) {
+     assert_eq!(serde_json::from_str::<Value>(&stored.unwrap()).unwrap()[0][0], "plaintext/foo");
+ }
+ 
++/// The widget knows where its list goes, so a letter that changes its length draws the editor once and not twice.
++#[gpui::test]
++fn the_list_is_drawn_once_in_its_place(cx: &mut TestAppContext) {
++    use crate::workbench::layout::Part;
++    use crate::workbench::part_view::CachedPart;
++    // Draws every frame again (see part_view/tests.rs).
++    if std::env::var("GPUI_RETENTION_CHECK").is_ok_and(|value| value == "1") {
++        return;
++    }
++    let (workbench, cx) = open(cx, "foo fob bar\n");
++    let place = |cx: &mut VisualTestContext| workbench.read_with(cx, |workbench, _| workbench.suggest.widget.list_bounds.get());
++    let renders = |cx: &mut VisualTestContext| workbench.read_with(cx, |workbench, cx| workbench.part_view_entity(CachedPart::Grid(Part::Editor)).unwrap().read(cx).renders);
++    type_text(&workbench, cx, "f");
++    cx.executor().advance_clock(Duration::from_secs(1));
++    cx.run_until_parked();
++    let measured = place(cx);
++    assert!(measured.size.height > gpui::px(0.), "the list is drawn");
++    // What the frame before measured does not matter.
++    let before = renders(cx);
++    workbench.update(cx, |workbench, cx| {
++        workbench.suggest.widget.list_bounds.set(gpui::Bounds::default());
++        workbench.notify_editor_parts(None, cx);
++    });
++    cx.run_until_parked();
++    assert_eq!((renders(cx), place(cx)), (before + 1, measured));
++}
++
+ /// Shows the details of the first item with `detail` and `documentation`, and returns the list and the details.
+ fn show_details(workbench: &gpui::Entity<Workbench>, cx: &mut VisualTestContext, detail: &str, documentation: &str) -> (gpui::Bounds<gpui::Pixels>, gpui::Bounds<gpui::Pixels>) {
+     workbench.update(cx, |workbench, _| {
+diff --git a/native/crates/app/src/workbench/suggest_widget.rs b/native/crates/app/src/workbench/suggest_widget.rs
+index 59c2f74288835f63f62d465392bb4aab9f6f5a42..2bfd78121da67b723787a2f56a50a008d4c09323 100644
+--- a/native/crates/app/src/workbench/suggest_widget.rs
++++ b/native/crates/app/src/workbench/suggest_widget.rs
+@@ -62,7 +62,7 @@ pub(super) struct WidgetState {
+     pub focused: Option<usize>,
+     /// The first item in view.
+     top: usize,
+-    list_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
++    pub(super) list_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
+     is_auto: bool,
+     /// `_loadingTimeout`.
+     loading: Option<Task<()>>,
+@@ -110,6 +110,12 @@ struct Resize {
+     limits: SizeLimits,
+ }
+ 
++/// Whether two bounds are the same to the pixel: the layout rounds, the widget's own numbers do not.
++fn same_place(a: gpui::Bounds<gpui::Pixels>, b: gpui::Bounds<gpui::Pixels>) -> bool {
++    let near = |a: gpui::Pixels, b: gpui::Pixels| f32::from(a - b).abs() < 1.;
++    near(a.origin.x, b.origin.x) && near(a.origin.y, b.origin.y) && near(a.size.width, b.size.width) && near(a.size.height, b.size.height)
++}
++
+ /// `_layout`'s `maxSize` and `minSize` heights and `defaultSize`, without the borders.
+ #[derive(Clone, Copy)]
+ struct SizeLimits {
+@@ -156,12 +162,12 @@ impl Workbench {
+         widget.resolving = None;
+         if frozen && widget.state != State::Empty && widget.state != State::Hidden {
+             self.set_suggest_widget_state(State::Frozen, cx);
+-            cx.notify();
++            self.notify_active_editor_parts(cx);
+             return;
+         }
+         if count == 0 {
+             self.set_suggest_widget_state(if auto { State::Hidden } else { State::Empty }, cx);
+-            cx.notify();
++            self.notify_active_editor_parts(cx);
+             return;
+         }
+         self.set_suggest_widget_state(if frozen { State::Frozen } else { State::Open }, cx);
+@@ -169,7 +175,7 @@ impl Workbench {
+         self.focus_suggestion(if no_focus { None } else { Some(index) }, cx);
+         // `onDidShow`, also for a refilter that keeps the focused index but moves its item's range.
+         self.inline_completions_suggest_changed(cx);
+-        cx.notify();
++        self.notify_active_editor_parts(cx);
+     }
+ 
+     pub(super) fn hide_suggest_widget(&mut self, cx: &mut Context<Self>) {
+@@ -259,7 +265,7 @@ impl Workbench {
+                 }
+                 let focused = focused.clone();
+                 workbench.suggest_item_focused(Some(&focused), cx);
+-                cx.notify();
++                workbench.notify_active_answer(cx);
+             });
+         }));
+     }
+@@ -457,6 +463,12 @@ impl Workbench {
+         if let Some(text) = text {
+             widget = widget.flex_row().items_center().child(div().pl(px(22.)).child(text));
+         } else {
++            // Where the list goes, for its scroll layer: from the frame before, each letter that makes the list longer
++            // or shorter drew the editor twice.
++            let border = if high_contrast { 2. } else { 1. };
++            let origin = point(editor_bounds.origin.x + left + border, editor_bounds.origin.y + top + border);
++            let list_size = gpui::size(width - 2. * border, height - 2. * border - status_bar_height);
++            self.suggest.widget.list_bounds.set(gpui::Bounds { origin, size: list_size }.map(px));
+             widget = widget.child(self.suggest_rows(font, height - 2. - status_bar_height, status_bar_height > 0., cx));
+             if status_bar_height > 0. {
+                 widget = widget.child(self.suggest_status_bar(font.size, item_height, window, cx));
+@@ -818,10 +830,10 @@ impl Workbench {
+         let frozen = self.suggest_widget_frozen();
+         let items: Vec<CompletionItem> = self.suggest_items().iter().skip(top).take(visible).cloned().collect();
+         let list_bounds = self.suggest.widget.list_bounds.clone();
+-        // The list's scroll layer is laid out from these bounds: new ones draw again.
++        // The list's scroll layer is laid out from these bounds: others than those it was built with draw again.
+         let measure = canvas(
+             move |bounds, window, cx| {
+-                if list_bounds.replace(bounds) != bounds {
++                if !same_place(list_bounds.replace(bounds), bounds) {
+                     super::part_view::redraw_after_frame(window, cx);
+                 }
+             },
+diff --git a/native/crates/app/src/workbench/welcome_page.rs b/native/crates/app/src/workbench/welcome_page.rs
+index c4be1e98fa3aecfc06b8ac20a9075a6716d64a27..3b73aed4dbde36b04a3f79017ad7ab9e6d44a1f0 100644
+--- a/native/crates/app/src/workbench/welcome_page.rs
++++ b/native/crates/app/src/workbench/welcome_page.rs
+@@ -212,13 +212,16 @@ impl Workbench {
+                 self.welcome.settings[index].1 = value;
+             }
+         }
+-        let context = if self.welcome.contexts.is_empty() { Default::default() } else { self.key_context(window) };
+-        for (expression, held) in &mut self.welcome.contexts {
+-            let holds = walkthroughs::when_holds(Some(expression), &context);
+-            if holds && !*held {
+-                events.push(format!("onContext:{expression}"));
++        // While keys come in, a frame each has other things to do: the first one after them looks.
++        if !self.welcome.contexts.is_empty() && !self.keys_come_in(cx) {
++            let context = self.key_context(window);
++            for (expression, held) in &mut self.welcome.contexts {
++                let holds = walkthroughs::when_holds(Some(expression), &context);
++                if holds && !*held {
++                    events.push(format!("onContext:{expression}"));
++                }
++                *held = holds;
+             }
+-            *held = holds;
+         }
+         let views = self.shown_view_ids();
+         for view in &views {

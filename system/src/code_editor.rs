@@ -1,5 +1,5 @@
-//! RSCode from the uos Store: its first settings, the files it opens, and the way to the tools for
-//! programmers. The app itself stays exactly as its makers publish it. See docs/code-editor.md.
+//! The code editors of the uos Store, RSCode and our changed build of it: their first settings, the
+//! files they open, and the way to the tools for programmers. See docs/code-editor.md.
 
 use crate::files::home;
 use crate::run::run;
@@ -7,12 +7,15 @@ use crate::traces::{flatpaks, replace};
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
-pub const APP: &str = "io.github.rokartur.rscode";
+/// The apps, and where each keeps settings and extensions: not where Flatpak has the data of apps.
+/// Our build has our settings inside.
+const EDITORS: [(&str, &str); 2] = [(RSCODE, ".rscode"), ("io.github.mostafa_abd.UniversalCode", ".universal-code")];
+const RSCODE: &str = "io.github.rokartur.rscode";
 const SETTINGS: &str = include_str!("../../apps/code/settings.json");
 /// Flathub has compilers as parts with this name. An app sees them, but does not look there.
 const TOOLS: &str = "org.freedesktop.Sdk.Extension.";
 const OWN_PATH: &str = "/app/bin:/usr/bin";
-/// It only says itself that it opens folders.
+/// They only say themselves that they open folders.
 const KINDS: [&str; 23] = [
     "text/plain", "text/markdown", "text/html", "text/css", "text/javascript", "text/x-python", "text/x-python3",
     "text/x-csrc", "text/x-chdr", "text/x-c++src", "text/x-c++hdr", "text/rust", "text/x-go", "text/x-java",
@@ -20,9 +23,8 @@ const KINDS: [&str; 23] = [
     "application/x-shellscript", "application/x-php", "application/x-ruby", "application/typescript",
 ];
 
-/// It keeps settings and extensions here, not where Flatpak has the data of apps.
 pub fn own_data(id: &str) -> Option<PathBuf> {
-    (id == APP).then(|| home().join(".rscode"))
+    EDITORS.iter().find(|(app, _)| *app == id).map(|(_, folder)| home().join(folder))
 }
 
 /// Writes a file of ours when there is none. Later it belongs to the user.
@@ -38,8 +40,8 @@ fn place(file: &Path, text: &str) -> io::Result<()> {
 
 /// Adds the editor to "Open With", behind all other apps. Nothing changes when the list knows it
 /// already, also when the user took it out.
-fn with_kinds(list: &str) -> Option<String> {
-    let entry = format!("{APP}.desktop");
+fn with_kinds(list: &str, app: &str) -> Option<String> {
+    let entry = format!("{app}.desktop");
     if list.contains(&entry) {
         return None;
     }
@@ -73,12 +75,12 @@ fn with_kinds(list: &str) -> Option<String> {
     Some(lines.join("\n") + "\n")
 }
 
-fn open_with(file: &Path) -> io::Result<()> {
+fn open_with(file: &Path, app: &str) -> io::Result<()> {
     let old = fs::read_to_string(file).or_else(|error| match error.kind() {
         io::ErrorKind::NotFound => Ok(String::new()),
         _ => Err(error),
     })?;
-    match with_kinds(&old) {
+    match with_kinds(&old, app) {
         Some(new) => {
             file.parent().map_or(Ok(()), fs::create_dir_all)?;
             replace(file, &new)
@@ -106,25 +108,37 @@ fn needs(rights: &str, path: &str) -> bool {
     old != path && old.strip_prefix(OWN_PATH).is_some_and(is_ours)
 }
 
-/// Does nothing while the app is not installed, and little when all is there.
-pub fn prepare() {
-    let flatpaks = flatpaks();
-    if !flatpaks.join("app").join(APP).exists() {
-        return;
+/// Does little when all is there.
+fn prepare_one(app: &str, folder: &str) {
+    let (home, flatpaks) = (home(), flatpaks());
+    if app == RSCODE {
+        if let Err(error) = place(&home.join(folder).join("User/settings.json"), SETTINGS) {
+            eprintln!("The code editor has no first settings: {error}");
+        }
     }
-    if let Err(error) = place(&home().join(".rscode/User/settings.json"), SETTINGS) {
-        eprintln!("The code editor has no first settings: {error}");
-    }
-    if let Err(error) = open_with(&home().join(".config/mimeapps.list")) {
+    if let Err(error) = open_with(&home.join(".config/mimeapps.list"), app) {
         eprintln!("The code editor is not in \"Open With\": {error}");
     }
     let path = path_with(&flatpaks.join("runtime"));
-    let rights = fs::read_to_string(flatpaks.join("overrides").join(APP)).unwrap_or_default();
+    let rights = fs::read_to_string(flatpaks.join("overrides").join(app)).unwrap_or_default();
     if needs(&rights, &path) {
-        if let Err(reason) = run("flatpak", &["override", "--user", &format!("--env=PATH={path}"), APP], 30) {
+        if let Err(reason) = run("flatpak", &["override", "--user", &format!("--env=PATH={path}"), app], 30) {
             eprintln!("The code editor does not see all tools: {reason}");
         }
     }
+}
+
+/// Does nothing for apps that are not installed or not code editors.
+pub fn prepare(id: &str) {
+    if let Some((app, folder)) = EDITORS.iter().find(|(app, _)| *app == id) {
+        if flatpaks().join("app").join(app).exists() {
+            prepare_one(app, folder);
+        }
+    }
+}
+
+pub fn prepare_all() {
+    EDITORS.iter().for_each(|(app, _)| prepare(app));
 }
 
 #[cfg(test)]
@@ -160,20 +174,22 @@ mod tests {
 
     #[test]
     fn comes_last_in_open_with() {
-        let entry = format!("{APP}.desktop;");
-        let new = with_kinds("").unwrap();
+        let entry = format!("{RSCODE}.desktop;");
+        let new = with_kinds("", RSCODE).unwrap();
         assert!(new.starts_with(&format!("[Added Associations]\ntext/plain={entry}\n")));
         assert_eq!(new.lines().count(), KINDS.len() + 1);
-        assert_eq!(with_kinds(&new), None);
+        assert_eq!(with_kinds(&new, RSCODE), None);
+        let both = with_kinds(&new, EDITORS[1].0).unwrap();
+        assert!(both.contains(&format!("\ntext/css={entry}{}.desktop;\n", EDITORS[1].0)));
 
         let old = "[Default Applications]\ntext/plain=a.desktop\n\n[Added Associations]\ntext/plain=a.desktop;b.desktop;\ntext/css=c.desktop\nimage/png=d.desktop;\n\n[Other]\ntext/html=e.desktop\n";
-        let new = with_kinds(old).unwrap();
+        let new = with_kinds(old, RSCODE).unwrap();
         let start = format!("[Default Applications]\ntext/plain=a.desktop\n\n[Added Associations]\ntext/plain=a.desktop;b.desktop;{entry}\ntext/css=c.desktop;{entry}\nimage/png=d.desktop;\ntext/markdown={entry}\n");
         assert!(new.starts_with(&start), "{new}");
         assert!(new.ends_with("\n\n[Other]\ntext/html=e.desktop\n"), "{new}");
 
         let gone = format!("[Removed Associations]\ntext/plain={entry}\n");
-        assert_eq!(with_kinds(&gone), None);
+        assert_eq!(with_kinds(&gone, RSCODE), None);
     }
 
     #[test]

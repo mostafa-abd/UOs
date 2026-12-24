@@ -1,0 +1,397 @@
+The name, the data folder and the store id come from product.json
+
+What: no name is written in the code any more. The first start copies the settings, keys and snippets of the program
+named in "settingsFrom" once; "configurationDefaults" changes the defaults of settings; About shows "basedOn". The
+packaging can write the Flatpak alone.
+Why: the Apache License gives no right to the name RSCode, so a changed build needs another one, in one place. With its
+own defaults a system need not write a settings file, which would hide the offer to import settings.
+From: own.
+
+diff --git a/native/crates/app/src/app_icon/tests.rs b/native/crates/app/src/app_icon/tests.rs
+index d6d38b297b896e21b5369ab2a1c1050e2450fe18..a5a3b4a011485ca8afc4a63e9b66966df0ee4668 100644
+--- a/native/crates/app/src/app_icon/tests.rs
++++ b/native/crates/app/src/app_icon/tests.rs
+@@ -38,7 +38,7 @@ fn linux_windows_carry_the_icon_and_share_one_decode() {
+ #[test]
+ fn on_wslg_wayland_the_app_id_is_the_key_wslg_gives_the_desktop_file() {
+     let name = crate::product::linux_desktop_name().expect("port/product.json names the desktop file");
+-    assert_eq!(app_id(Some(name.clone()), true).as_deref(), Some("rscode"));
++    assert_eq!(app_id(Some(name.clone()), true).as_deref(), name.rsplit('.').next());
+     // Elsewhere (X11's WM_CLASS, other compositors) the app id stays the desktop file's name, its StartupWMClass.
+     assert_eq!(app_id(Some(name.clone()), false), Some(name));
+     // Names WSLg keys whole stay whole.
+diff --git a/native/crates/app/src/diagnostics/tests.rs b/native/crates/app/src/diagnostics/tests.rs
+index 29b7be29d54c8df6224c62c463f5c8dcef99c2dc..f94bf16a1eebd2b9b809ec4ad5ee3cf7c029613f 100644
+--- a/native/crates/app/src/diagnostics/tests.rs
++++ b/native/crates/app/src/diagnostics/tests.rs
+@@ -111,7 +111,7 @@ fn the_report_names_the_app_the_windows_and_the_hosts() {
+     let report = format_diagnostics(&info, &machine, Some(&root), &stats);
+     assert_eq!(counted.into_inner(), [PathBuf::from("/tmp/w")], "only the file folder is read");
+     let lines: Vec<&str> = report.lines().collect();
+-    assert!(lines[1].starts_with("Version:          RSCode 1.151"), "{}", lines[1]);
++    assert!(lines[1].starts_with(&format!("Version:          {} 1.151", crate::product::name_short())), "{}", lines[1]);
+     assert_eq!(&lines[2..10], [
+         "OS Version:       Darwin arm64 25.0.0",
+         "CPUs:             Apple M2 (8 x 0)",
+@@ -122,7 +122,7 @@ fn the_report_names_the_app_the_windows_and_the_hosts() {
+         "Process Argv:     /tmp/w",
+         "GPU Status:       ",
+     ]);
+-    assert_eq!(&lines[11..15], ["CPU %\tMem MB\t   PID\tProcess", "    3\t   300\t    10\trscode", "    1\t    50\t    20\textension-host [1]", "    0\t     0\t    21\t   /bin/zsh -l"]);
++    assert_eq!(&lines[11..15], ["CPU %\tMem MB\t   PID\tProcess", &format!("    3\t   300\t    10\t{}", crate::product::get("applicationName").as_str().unwrap()), "    1\t    50\t    20\textension-host [1]", "    0\t     0\t    21\t   /bin/zsh -l"]);
+     let expected = [
+         "Workspace Stats: ",
+         "|  Window (a.ts \u{2014} w)",
+diff --git a/native/crates/app/src/main.rs b/native/crates/app/src/main.rs
+index 41cf20c5b0607c06ece81ed8197b57b5c99b8a9a..54423db0a843662ebda57e70e4e9d830b6d4a32b 100644
+--- a/native/crates/app/src/main.rs
++++ b/native/crates/app/src/main.rs
+@@ -227,6 +227,7 @@ fn main() -> anyhow::Result<()> {
+     if product::is_stable() {
+         config::registry::use_stable_quality();
+     }
++    config::registry::use_product_defaults(product::get("configurationDefaults"));
+     encoding_guess::set_app_root(&app_root);
+     languages::set_app_root(&app_root);
+     if cli_start {
+@@ -1451,9 +1452,10 @@ fn prepare_user_data(override_dir: Option<&str>) -> anyhow::Result<PathBuf> {
+         (None, Some(portable)) => portable.join("user-data"),
+         (None, None) => {
+             let home = home_dir().context("HOME or USERPROFILE is not set")?;
+-            // Artur: all user data lives in ~/.rscode, product.json `dataFolderName`.
+-            let dir = home.join(".rscode");
+-            move_legacy_user_data(&home.join(".vsrustium"), &dir)?;
++            let dir = home.join(product::data_folder());
++            if let Some(from) = product::get("settingsFrom").as_str() {
++                take_over_settings(&home.join(from), &dir)?;
++            }
+             dir
+         }
+     };
+@@ -1461,25 +1463,39 @@ fn prepare_user_data(override_dir: Option<&str>) -> anyhow::Result<PathBuf> {
+     Ok(dir)
+ }
+ 
+-/// The data folder of VSRustium, the port's name before RSCode, becomes RSCode's on its first start.
+-fn move_legacy_user_data(legacy: &Path, dir: &Path) -> anyhow::Result<()> {
+-    if dir.exists() || !legacy.is_dir() {
++/// The first start takes a copy of the settings, keys and snippets of the program this one is made from (product.json
++/// `settingsFrom`). Its folder stays as it is, and later starts do not look at it again.
++fn take_over_settings(from: &Path, dir: &Path) -> anyhow::Result<()> {
++    if dir.exists() || !from.join("User").is_dir() {
+         return Ok(());
+     }
+-    std::fs::rename(legacy, dir).with_context(|| format!("moving {} to {}", legacy.display(), dir.display()))
++    let user = dir.join("User");
++    std::fs::create_dir_all(user.join("snippets")).with_context(|| format!("creating {}", user.display()))?;
++    let snippets = std::fs::read_dir(from.join("User/snippets")).into_iter().flatten().flatten().map(|entry| Path::new("snippets").join(entry.file_name()));
++    for file in ["settings.json", "keybindings.json", "tasks.json"].map(PathBuf::from).into_iter().chain(snippets) {
++        let source = from.join("User").join(&file);
++        if source.is_file() {
++            std::fs::copy(&source, user.join(&file)).with_context(|| format!("copying {}", source.display()))?;
++        }
++    }
++    Ok(())
+ }
+ 
+ #[test]
+-fn the_vsrustium_data_folder_moves_once_and_never_over_rscode_data() {
+-    let home = std::env::temp_dir().join(format!("rscode-legacy-data-{}", std::process::id()));
++fn the_settings_of_the_program_this_one_is_made_from_are_copied_once() {
++    let home = std::env::temp_dir().join(format!("rscode-taken-settings-{}", std::process::id()));
+     let _ = std::fs::remove_dir_all(&home);
+-    let (legacy, dir) = (home.join(".vsrustium"), home.join(".rscode"));
+-    std::fs::create_dir_all(legacy.join("User")).unwrap();
+-    std::fs::write(legacy.join("User/settings.json"), "{}").unwrap();
+-    move_legacy_user_data(&legacy, &dir).unwrap();
+-    assert!(dir.join("User/settings.json").is_file() && !legacy.exists());
+-    std::fs::create_dir_all(&legacy).unwrap();
+-    move_legacy_user_data(&legacy, &dir).unwrap();
+-    assert!(legacy.is_dir() && dir.join("User/settings.json").is_file());
++    let (from, dir) = (home.join("from"), home.join("own"));
++    take_over_settings(&from, &dir).unwrap();
++    assert!(!dir.exists(), "nothing to copy");
++    std::fs::create_dir_all(from.join("User/snippets")).unwrap();
++    std::fs::write(from.join("User/settings.json"), "{ \"editor.fontSize\": 15 }").unwrap();
++    std::fs::write(from.join("User/snippets/rust.json"), "{}").unwrap();
++    take_over_settings(&from, &dir).unwrap();
++    assert_eq!(std::fs::read_to_string(dir.join("User/settings.json")).unwrap(), "{ \"editor.fontSize\": 15 }");
++    assert!(dir.join("User/snippets/rust.json").is_file() && from.join("User/settings.json").is_file());
++    std::fs::write(from.join("User/settings.json"), "{}").unwrap();
++    take_over_settings(&from, &dir).unwrap();
++    assert_ne!(std::fs::read_to_string(dir.join("User/settings.json")).unwrap(), "{}", "only the first start copies");
+     std::fs::remove_dir_all(&home).unwrap();
+ }
+diff --git a/native/crates/app/src/output/log_levels.rs b/native/crates/app/src/output/log_levels.rs
+index e1c4063c48e682be423561ecdee78e8d72b4b194..60ad9da36544c53a032c2043e209851dc0447434 100644
+--- a/native/crates/app/src/output/log_levels.rs
++++ b/native/crates/app/src/output/log_levels.rs
+@@ -30,7 +30,7 @@ impl DefaultLogLevels {
+ pub fn argv_file(home: &Path) -> PathBuf {
+     match crate::portable::data() {
+         Some(portable) => portable.join("argv.json"),
+-        None => home.join(".rscode/argv.json"),
++        None => home.join(crate::product::data_folder()).join("argv.json"),
+     }
+ }
+ 
+diff --git a/native/crates/app/src/product.rs b/native/crates/app/src/product.rs
+index 9a8ab77a9a750069db163167e1d16028aa1a4976..1fb143485a067c6f179ed48eb978dec61a7e42ac 100644
+--- a/native/crates/app/src/product.rs
++++ b/native/crates/app/src/product.rs
+@@ -114,15 +114,19 @@ pub fn name_short() -> &'static str {
+     get("nameShort").as_str().expect("port/product.json has nameShort")
+ }
+ 
++/// The folder in the home folder with all user data.
++pub fn data_folder() -> &'static str {
++    get("dataFolderName").as_str().expect("port/product.json has dataFolderName")
++}
++
+ #[cfg(test)]
+ mod tests {
+     #[test]
+     fn reads_the_checkout_product() {
+         super::load(std::path::Path::new(env!("VSCODE_SRC")), false);
+-        assert_eq!(super::name_long(), "RSCode");
+-        assert_eq!(super::name_short(), "RSCode");
+-        assert_eq!(super::get("urlProtocol"), "rscode");
+-        assert_eq!(super::get("darwinBundleIdentifier"), "com.rokartur.rscode");
++        assert_eq!(super::name_long(), super::name_short());
++        assert_ne!(super::get("urlProtocol"), "vscode");
++        assert!(super::data_folder().starts_with('.'));
+         assert!(super::get("version").as_str().is_some_and(|version| version.starts_with("1.151")));
+     }
+ 
+diff --git a/native/crates/app/src/update/tests.rs b/native/crates/app/src/update/tests.rs
+index 0cc3e1eb8bef7e9872a79b4fb7d00cfa9bd0521e..c0923bb4c1c78128a3a1f3e4ed5d58313ac7634a 100644
+--- a/native/crates/app/src/update/tests.rs
++++ b/native/crates/app/src/update/tests.rs
+@@ -326,7 +326,9 @@ fn an_update_found_on_linux_waits_and_download_opens_the_download_page(cx: &mut
+     assert_eq!(service.read_with(cx, |service, _| service.state().type_name()), "available for download");
+     service.update(cx, |service, cx| service.download_update(true, cx));
+     // port/product.json `downloadUrl`: the feed's archive would not upgrade a .deb, .rpm or AppImage install.
+-    assert_eq!(cx.opened_url().as_deref(), Some("https://github.com/rokartur/rscode/releases/latest"));
++    if let Some(page) = crate::product::get("downloadUrl").as_str() {
++        assert_eq!(cx.opened_url().as_deref(), Some(page));
++    }
+     assert_eq!(service.read_with(cx, |service, _| service.state().type_name()), "idle");
+ }
+ 
+diff --git a/native/crates/app/src/workbench/dialogs.rs b/native/crates/app/src/workbench/dialogs.rs
+index edc68696f9fbe6efbca403931f74d30957c01587..468b1ba6d29f579a3dd5c519004832b72931a3b7 100644
+--- a/native/crates/app/src/workbench/dialogs.rs
++++ b/native/crates/app/src/workbench/dialogs.rs
+@@ -47,7 +47,10 @@ impl Workbench {
+ 
+     /// `dialogService.about`: the product name and its details with Copy and OK; Copy puts the details on the clipboard.
+     fn show_about_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+-        let details = about_details(&os_properties());
++        let mut details = about_details(&os_properties());
++        if let Some(based_on) = crate::product::get("basedOn").as_str() {
++            details = format!("{details}\n\n{based_on}");
++        }
+         let answer = dialog::show_message_box(
+             window,
+             crate::dialog::InTests::Refuse,
+diff --git a/native/crates/app/src/workbench/extension_editor.rs b/native/crates/app/src/workbench/extension_editor.rs
+index 10baca282cef048e36d597c4cf547f7287c3342f..18c0b3c3e7bf9eee560f43921da547d1058c7503 100644
+--- a/native/crates/app/src/workbench/extension_editor.rs
++++ b/native/crates/app/src/workbench/extension_editor.rs
+@@ -919,7 +919,7 @@ fn not_available(extension: &Extension) -> Option<String> {
+         (None, Some(local)) => exthost::zed_manifest::left_out_parts(&exthost::zed_manifest::provides(&local.description[exthost::zed_manifest::MANIFEST_KEY])),
+         (None, None) => Vec::new(),
+     };
+-    (!parts.is_empty()).then(|| format!("Not available in RSCode: {}", parts.join(", ")))
++    (!parts.is_empty()).then(|| format!("Not available in {}: {}", crate::product::name_short(), parts.join(", ")))
+ }
+ 
+ #[cfg(test)]
+@@ -1343,7 +1343,7 @@ mod tests {
+         let gallery = GalleryExtension { authors: vec!["Jane Doe <jane@example.com>".into(), "Max".into()], provides: vec!["grammars".into(), "slash-commands".into(), "context-servers".into()], ..GalleryExtension::default() };
+         let row = Extension { local: None, gallery: Some(gallery), state: crate::extensions_model::ExtensionState::Uninstalled, enablement: crate::extension_enablement::EnablementState::EnabledGlobally, running: false, restart_required: false };
+         assert_eq!(authors(&row).as_deref(), Some("Jane Doe, Max"));
+-        assert_eq!(not_available(&row).as_deref(), Some("Not available in RSCode: Context Servers, Slash Commands"));
++        assert_eq!(not_available(&row), Some(format!("Not available in {}: Context Servers, Slash Commands", crate::product::name_short())));
+         let manifest = json!({ "authors": ["Jane Doe <jane@example.com>"], "grammars": { "toml": {} } });
+         let description = json!({ "name": "toml", "publisher": "zed", "version": "1.0.0", "zedManifest": manifest });
+         let local = exthost::scan::ScannedExtension { id: "zed.toml".into(), location: PathBuf::new(), description: description.into() };
+diff --git a/native/crates/app/src/workbench/settings_editor_view.rs b/native/crates/app/src/workbench/settings_editor_view.rs
+index d7b2fd46c328f8e5543f8e7b30865c7ef278433e..f8cefdd96cc4b454e812d0040dc24bf2b20b65e7 100644
+--- a/native/crates/app/src/workbench/settings_editor_view.rs
++++ b/native/crates/app/src/workbench/settings_editor_view.rs
+@@ -359,7 +359,7 @@ impl Workbench {
+         });
+         commands.register("settings.copySettingAsURL", |workbench, args, _, cx| {
+             let Some(index) = setting_arg(workbench, &args) else { return Outcome::done() };
+-            cx.write_to_clipboard(ClipboardItem::new_string(format!("rscode://settings/{}", workbench.settings_editor.model.settings[index].key)));
++            cx.write_to_clipboard(ClipboardItem::new_string(format!("{}://settings/{}", crate::product::get("urlProtocol").as_str().unwrap_or_default(), workbench.settings_editor.model.settings[index].key)));
+             Outcome::done()
+         });
+         // listCommands.ts on the settings tree and TOC; other lists keep the handler registered before.
+diff --git a/native/crates/app/src/workbench/text_files/tests.rs b/native/crates/app/src/workbench/text_files/tests.rs
+index c25be6ebcd750e82161c4f7d8407c7cc76a0b058..4908a038a62c8d8f003de8cba177e9bfc378f067 100644
+--- a/native/crates/app/src/workbench/text_files/tests.rs
++++ b/native/crates/app/src/workbench/text_files/tests.rs
+@@ -288,7 +288,7 @@ fn compare_opens_the_save_conflict_editor(cx: &mut TestAppContext) {
+     assert_eq!(messages(cx), [help.clone()], "the help replaces the save error of the same model");
+     workbench.update_in(cx, |workbench, window, cx| {
+         let diff = workbench.editors.active_diff().expect("the conflict editor");
+-        assert_eq!(diff.label.as_deref(), Some("a.txt (in file) \u{2194} a.txt (in RSCode) - Resolve save conflict"));
++        assert_eq!(diff.label, Some(format!("a.txt (in file) \u{2194} a.txt (in {}) - Resolve save conflict", crate::product::name_short())));
+         assert_eq!((diff.original.scheme.as_str(), diff.modified.scheme.as_str()), ("conflictResolution", "file"));
+         let original = workbench.editors.model("conflictResolution", &file).unwrap();
+         assert_eq!(original.document().lines.join("\n"), "changed elsewhere");
+diff --git a/native/crates/app/src/workbench/trusted_publishers.rs b/native/crates/app/src/workbench/trusted_publishers.rs
+index 7deed52edcb566f965c42089cb0cf3aa75649edf..5843d84de1b4f938e99e44de0364c3973acb8fd8 100644
+--- a/native/crates/app/src/workbench/trusted_publishers.rs
++++ b/native/crates/app/src/workbench/trusted_publishers.rs
+@@ -395,7 +395,7 @@ mod tests {
+             [
+                 "The extension [Deutsch Language Pack](https://open-vsx.org/extension/MS-CEINTL/pack) is published by MS\\-CEINTL. This is the first extension you're installing from this publisher.",
+                 "$(unverified)&nbsp;MS\\-CEINTL is [**not** verified](https://aka.ms/vscode-verify-publisher).",
+-                "RSCode has no control over the behavior of third-party extensions, including how they manage your personal data. Proceed only if you trust the publisher.",
++                &format!("{} has no control over the behavior of third-party extensions, including how they manage your personal data. Proceed only if you trust the publisher.", crate::product::name_long()),
+             ]
+         );
+     }
+diff --git a/native/crates/app/src/workbench/window_title.rs b/native/crates/app/src/workbench/window_title.rs
+index 48d201e75a0b8cd805fe2f58db23c7fb992a1057..f7318534d040c6ec653a8eda8882175c4c98043d 100644
+--- a/native/crates/app/src/workbench/window_title.rs
++++ b/native/crates/app/src/workbench/window_title.rs
+@@ -155,7 +155,7 @@ impl Workbench {
+ /// What `window.title`'s default makes of `title`: off macOS the product's name ends it.
+ #[cfg(test)]
+ pub(super) fn default_title(title: &str) -> String {
+-    if cfg!(target_os = "macos") { title.to_owned() } else { format!("{title} - RSCode") }
++    if cfg!(target_os = "macos") { title.to_owned() } else { format!("{title} - {}", crate::product::name_long()) }
+ }
+ 
+ #[cfg(test)]
+diff --git a/native/crates/app/src/workbench/window_title/tests.rs b/native/crates/app/src/workbench/window_title/tests.rs
+index 9a43b658b97a855ae52ce576e6b9f8a4d1625417..63664d5696838f3bceea2d90cea266895e373f14 100644
+--- a/native/crates/app/src/workbench/window_title/tests.rs
++++ b/native/crates/app/src/workbench/window_title/tests.rs
+@@ -94,7 +94,7 @@ fn the_window_title_follows_window_title_and_its_separator(cx: &mut TestAppConte
+ 
+     set(&workbench, cx, "window.title", json!("${dirty}${activeEditorShort}${separator}${appName}"));
+     set(&workbench, cx, "window.titleSeparator", json!(" | "));
+-    assert_eq!(title(cx), format!("{name} | RSCode"));
++    assert_eq!(title(cx), format!("{name} | {}", crate::product::name_long()));
+     std::fs::remove_file(&file).unwrap();
+ }
+ 
+diff --git a/native/crates/config/src/registry.rs b/native/crates/config/src/registry.rs
+index fbafaf2c9eed58830f12805d3321009a38eca1bc..e8e5fe832e3241dc9c72fdd7e94f28b3f286323e 100644
+--- a/native/crates/config/src/registry.rs
++++ b/native/crates/config/src/registry.rs
+@@ -4,7 +4,7 @@
+ 
+ use std::collections::HashMap;
+ use std::sync::atomic::{AtomicBool, Ordering};
+-use std::sync::{Arc, LazyLock};
++use std::sync::{Arc, LazyLock, OnceLock};
+ 
+ use serde_json::{Map, Value, json};
+ 
+@@ -131,6 +131,24 @@ pub fn use_stable_quality() {
+     STABLE_QUALITY.store(true, Ordering::Relaxed);
+ }
+ 
++static PRODUCT_DEFAULTS: OnceLock<Map<String, Value>> = OnceLock::new();
++
++/// The defaults of product.json `configurationDefaults`, of settings with any scope: every `Registry::core` after this
++/// registers them.
++pub fn use_product_defaults(defaults: &Value) {
++    if let Some(defaults) = defaults.as_object() {
++        let _ = PRODUCT_DEFAULTS.set(defaults.clone());
++    }
++}
++
++fn set_defaults(settings: &mut Map<String, Value>, defaults: &Map<String, Value>) {
++    for (key, default) in defaults {
++        if let Some(Value::Object(schema)) = settings.get_mut(key) {
++            schema.insert("default".into(), default.clone());
++        }
++    }
++}
++
+ impl Registry {
+     /// The core settings and the language defaults of editor/common/languages/modesRegistry.ts.
+     pub fn core() -> Registry {
+@@ -190,6 +208,9 @@ impl Registry {
+                 schema.insert("default".into(), Value::String(default));
+             }
+         }
++        if let Some(defaults) = PRODUCT_DEFAULTS.get() {
++            set_defaults(&mut settings, defaults);
++        }
+         for (key, schema) in settings {
+             if schema["included"] == false {
+                 registry.excluded.insert(key, Arc::new(schema));
+@@ -923,6 +944,14 @@ mod tests {
+         registry
+     }
+ 
++    #[test]
++    fn a_product_changes_the_defaults_of_settings_that_exist() {
++        let object = |value: Value| value.as_object().cloned().unwrap();
++        let mut settings = object(json!({ "a": { "type": "string", "default": "x", "scope": 1 }, "b": { "type": "boolean" } }));
++        set_defaults(&mut settings, &object(json!({ "a": "y", "b": true, "c": 1 })));
++        assert_eq!(settings, object(json!({ "a": { "type": "string", "default": "y", "scope": 1 }, "b": { "type": "boolean", "default": true } })));
++    }
++
+     #[test]
+     fn configuration_override() {
+         let registry = registry(json!({ "config": { "type": "object" } }), &[json!({ "config": { "a": 1, "b": 2 } }), json!({ "[lang]": { "a": 2, "c": 3 } })]);
+diff --git a/port/tools/linux/package-linux b/port/tools/linux/package-linux
+index 4fe27307ad8f0aba5f36f995421da4731829a695..6a77b5668dbbfb6e6c27c12cd406a97658f3a5d7 100755
+--- a/port/tools/linux/package-linux
++++ b/port/tools/linux/package-linux
+@@ -79,11 +79,13 @@ if (wrong.length) {
+ // CI uses a separate Ubuntu 22.04 build for AppImage. Local package-linux still builds every format.
+ const format = process.env.LINUX_FORMAT;
+ const appImage = join(dirname(out), `RSCode-${displayVersion(product)}-${platform}-${arch}.AppImage`);
+-if (format !== 'linux') {
++if (format !== 'linux' && format !== 'folder') {
+ 	await Bun.$`port/tools/linux/appimage ${out} ${name} ${appImage} ${displayVersion(product)}`
+ 		.env({ ...process.env, BUNDLE_APPIMAGE: format === 'appimage' ? '1' : '0' });
+ 	if (format === 'appimage') process.exit(0);
+ }
++// LINUX_FORMAT=folder: only the folder, for store-packages.
++if (format === 'folder') process.exit(0);
+ const archive = join(dirname(out), `RSCode-${displayVersion(product)}-${platform}-${arch}.tar.gz`);
+ rmSync(archive, { force: true });
+ await Bun.$`tar -czf ${archive} -C ${dirname(out)} ${basename(out)}`;
+diff --git a/port/tools/linux/store-packages b/port/tools/linux/store-packages
+index 3755d964c1ed6a5f1dca155d12819db750987396..49820c7c78aa69da07cccc7e48bffb6ef00aaab1 100755
+--- a/port/tools/linux/store-packages
++++ b/port/tools/linux/store-packages
+@@ -14,9 +14,9 @@ const productFile = 'resources/app/product.json';
+ const product = JSON.parse(readFileSync(join(folder, productFile), 'utf8'));
+ const name = product.applicationName;
+ const version = displayVersion(product);
+-const output = join(dirname(folder), `RSCode-${version}-linux-${process.arch}`);
++const output = join(dirname(folder), `${product.nameShort.replaceAll(' ', '-')}-${version}-linux-${process.arch}`);
+ const insider = product.quality === 'insider';
+-const id = 'io.github.rokartur.rscode';
++const id = product.flatpakId;
+ const arch = ({ x64: 'amd64', arm64: 'arm64' } as Record<string, string>)[process.arch];
+ if (!arch) throw new Error(`Unsupported architecture: ${process.arch}`);
+ 
+@@ -32,6 +32,7 @@ try {
+ 		readFileSync(join(vscodeSrc, 'resources/linux', file), 'utf8'), name);
+ 	const icon = join(app, `${product.linuxIconName}.png`);
+ 
++	if (process.env.STORE_FORMAT !== 'flatpak') {
+ 	// resources/linux/snap/snapcraft.yaml: classic for the host shell and toolchains.
+ 	const gui = join(snap, 'meta/gui');
+ 	mkdirSync(gui, { recursive: true });
+@@ -51,6 +52,7 @@ apps:
+     command: app/bin/${name}
+ `);
+ 	await Bun.$`snap pack --compression=lzo --filename=${output}.snap ${snap}`;
++	}
+ 
+ 	// build-finish and build-export only need the staged files and metadata. No SDK download on the builder.
+ 	const build = join(work, 'flatpak');

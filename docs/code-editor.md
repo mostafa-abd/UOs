@@ -1,16 +1,52 @@
-# The code editor: RSCode
+# The code editor: RSCode and Universal Code
 
-[RSCode](https://github.com/rokartur/rscode) is VS Code written anew in Rust, by people who are not connected with Microsoft. The uos Store offers it as the lighter choice for whoever looks for VS Code. VS Code and VSCodium stay in the Store too.
+[RSCode](https://github.com/rokartur/rscode) is VS Code written anew in Rust, by people who are not connected with Microsoft. **Universal Code** is our changed build of it. It puts right what kept RSCode from taking the place of VS Code here: lines that begin with Arabic, the work without a graphics card, and what was missing for JavaScript and TypeScript.
 
-## What we change, and what not
+Until Universal Code has a release, the uos Store offers the unchanged RSCode of its makers as the lighter choice for whoever looks for VS Code ([`store-entry.json`](../apps/code/store-entry.json)). VS Code and VSCodium stay in the Store too.
 
-The app is the **unchanged release** of its makers: one `.flatpak` file, checked by size and SHA-256 before it is installed. Nothing is built here. Its makers left out usage data, sign-in and assistants, and the Flatpak has no updater of its own, so nothing had to be taken out. New versions come with the catalogue of the Store.
+## What we change
 
-Around it, the bridge ([`code_editor.rs`](../system/src/code_editor.rs)) does three things:
+Each change is one file in [`apps/code/patches`](../apps/code/patches), for one exact commit of RSCode. Its first lines say what it does, why, and where it comes from. The files bring their own tests.
 
-- **First settings.** [`apps/code/settings.json`](../apps/code/settings.json) goes to `~/.rscode/User/settings.json` when there is no such file. After that the file belongs to the user. It gives the window our frame with the red, yellow and green buttons, lets light and dark follow the system and uses the fonts of the system. The search row under the menu is off: together with our frame, this version pushes its status bar out of the window. The small map of the file is off and the cursor does not blink, because both cost time to draw on computers without a graphics card.
-- **Open With.** The app itself only says that it opens folders. It is added for text and source code, behind the other apps, and never as the default.
-- **Tools.** The app finds compilers that are installed as parts of Flatpak.
+| Patch                   | What it does                                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------------------------ |
+| `vendored-renderer`     | Takes the part that draws into the source, unchanged, so that it can be changed                        |
+| `left-to-right-base`    | Lines of code and labels keep their direction when they begin with Arabic                              |
+| `bidi-lines`            | Order, wrapping, cursor, clicks, selection and search hits in lines with Arabic, as in VS Code         |
+| `product-name`          | Name, data folder and first settings come from one file                                                |
+| `flatpak-settings`      | Takes over settings, keys, snippets and extensions of VS Code and VSCodium from Flathub                |
+| `processor-renderer`    | Without a graphics card the processor draws, and only the parts of the window that have changed        |
+| `rows-above-the-parts`  | The status bar stays in the window when it has our frame and the search row                            |
+| `light-typescript`      | More projects stay on the light service, and Rename finds the uses in other files of CommonJS projects |
+| `less-to-draw`          | A key draws the editor, not the whole window, and the outline waits until the letters stop             |
+| `quiet-before-webviews` | Nothing runs while the editor waits                                                                    |
+| `preview-lists`         | Arabic items of a list stand beside their bullets in the preview of Markdown                           |
+
+With a graphics card, drawing goes the same way as in RSCode.
+
+## How it is built
+
+```sh
+node apps/code/build/prepare.mjs <empty folder>          # RSCode at our commit, the patches, the name, the notices
+apps/code/build/tree.sh <folder>                         # the parts of VS Code around the program
+cargo build --release -p app --locked                    # in <folder>/native
+apps/code/build/flatpak.sh <folder> <folder for the result>
+```
+
+The workflow [Code editor](../.github/workflows/code-editor.yml) does this on GitHub and keeps the Flatpak as a file of the run. It also runs the tests of RSCode with ours among them. The Flatpak is packed by the scripts of RSCode. The commits of the sources and the hashes of the extensions that come with it are in [`product.json`](../apps/code/product.json).
+
+**Name and icon** are in one place: `product.json` (name, id, command, data folder) and `icon.svg` in [`apps/code`](../apps/code). `node apps/code/build/icon.mjs` draws the icon anew. When the id changes, `EDITORS` in the bridge has to follow; a test says so.
+
+To change a patch: `node apps/code/build/patches.mjs <folder>` writes the commits of the folder back as patches, each commit that ends in `Patch: <name>`.
+
+## Settings
+
+Our first settings are in [`apps/code/settings.json`](../apps/code/settings.json): the frame of the system with the red, yellow and green buttons, light and dark with the system, the fonts of the system, no usage data, no search for updates. In Universal Code they are the defaults, so there is no settings file until the user changes something; `settings` in `product.json` holds what differs there. On its first start it copies the settings of an installed RSCode once, or offers to import those of VS Code.
+
+For RSCode the bridge ([`code_editor.rs`](../system/src/code_editor.rs)) writes them to `~/.rscode/User/settings.json` when there is no such file. For both editors it also does two things:
+
+- **Open With.** The apps only say that they open folders. They are added for text and source code, behind the other apps, and never as the default.
+- **Tools.** They find compilers that are installed as parts of Flatpak.
 
 ## Compilers and other tools
 
@@ -34,41 +70,47 @@ The sandbox protects little here: like VS Code, the app may read all files of th
 
 ## Compared with VS Code
 
-Flatpaks, each row on one virtual machine of GitHub, limited to 2 processor cores and 2 GB of memory, **without a graphics card**, Debian 13, labwc 0.8.3, the middle of three runs, December 2026. Memory is the proportional set size of all processes of the app.
+Flatpaks, each row on one virtual machine of GitHub, limited to 2 processor cores and 2 GB of memory, **without a graphics card**, Debian 13, labwc 0.8.3, the middle of three runs, December 2026. Different rows may come from different machines, so compare inside a row. Memory is the proportional set size of all processes of the app. For the processor, 100 % is one core.
 
-|                                      | RSCode 1.151.0.5 | VS Code 1.151.1 | VSCodium 1.143 |
-| ------------------------------------ | ---------------- | --------------- | -------------- |
-| Memory, no project                   | 370 MB           | 612 MB          | 412 MB         |
-| Memory, TanStack Query 5.90          | 578 MB           | 886 MB          | 684 MB         |
-| Memory, Vue 3.5 (own TypeScript)     | 952 MB           | 965 MB          | 765 MB         |
-| Text of the file visible after       | 1.6 s            | 2.9 s           | 2.6 s          |
-| Extensions ready after               | 1.9 s            | 6.1 s           | 5.7 s          |
-| Processor, waiting                   | 0.5 %            | 0.5 %           | 0.5 %          |
-| Processor, holding the key Down      | 133 %            | 10 %            | 9 %            |
-| Download of the app                  | 115 MB           | 271 MB          | 221 MB         |
-| Download of its runtime, when needed | 0.9 GB           | 0.7 GB          | 0.7 GB         |
+|                                           | RSCode 1.151.0.5 | Universal Code 1.151.0.1 | VS Code 1.151.1 | VSCodium 1.143 |
+| ----------------------------------------- | ---------------- | ------------------------ | --------------- | -------------- |
+| Memory, no project                        | 377 MB           | 258 MB                   | 813 MB          | 593 MB         |
+| Memory, TanStack Query 5.90               | 585 MB           | 422 MB                   | 1,183 MB        | 953 MB         |
+| Memory, Vue 3.5 (own TypeScript)          | 999 MB           | 467 MB                   | 1,275 MB        | 1,048 MB       |
+| Text of the file visible after            | 3.2 s            | 1.9 s                    | 4.8 s           | 6.4 s          |
+| Extensions ready after                    | 3.7 s            | 2.4 s                    | 8.6 s           | 9.4 s          |
+| Processor, waiting                        | 0.9 %            | 0.1 %                    | 0.3 %           | 0.5 %          |
+| Processor, waiting with a blinking cursor | 6.2 %            | 1.0 %                    | 1.1 %           | 1.2 %          |
+| Processor, holding the key Down           | 150 %            | 16 %                     | 37 %            | 35 %           |
+| Processor, typing ten letters a second    | 170 %            | 18 %                     | 33 %            | 33 %           |
+| Download of the app                       | 115 MB           | 117 MB                   | 271 MB          | 221 MB         |
+| Download of its runtime, when needed      | 0.9 GB           | 0.9 GB                   | 0.7 GB          | 0.7 GB         |
 
-With a cursor that blinks, RSCode needs 6 % of the processor while it waits.
+Universal Code draws without a graphics card by itself, and only what has changed. RSCode draws the whole window with Vulkan, which is slow on a processor. A project that names a TypeScript of its own stays on the light service, until you choose "Use Workspace Version". It is counted here without that choice, as in VS Code. Drawing with a graphics card has not been measured.
 
-So it saves memory and starts faster, but not in every project: when a project asks for its own TypeScript, RSCode uses the slower service of VS Code. Without a graphics card it needs much more of the processor, because it draws everything with Vulkan. With a graphics card this has not been measured.
-
-Tried in the Flatpak with extensions from Open VSX: definitions, completions, hints and mistakes in JavaScript, TypeScript, Python, C++ and Rust, debugging in JavaScript, Python and C++, Git, tasks, the terminal, formatting with Prettier.
+Tried in the Flatpak with extensions from Open VSX: definitions, completions, hints and mistakes in JavaScript, TypeScript, Python, C++ and Rust, debugging in JavaScript, Python and C++, Git, tasks, the terminal, formatting with Prettier. "Rename Symbol" changed the same lines as in VS Code in a TypeScript project, a CommonJS project and TanStack Query.
 
 ## Arabic
 
-Letters are joined and shaped well. Typing works, and the shortcuts work with the Arabic layout too. But a line whose first letter is Arabic is turned around as a whole: `//`, `#` and the space in front move to the other end, and when it is too long for the window its beginning lands in the second row. This is [known to its makers](https://github.com/rokartur/rscode/issues/910). The preview of Markdown reads well. For Arabic texts VSCodium is the better choice.
+In Universal Code, a line of code keeps its direction when it begins with Arabic: `//`, `#`, quotes and the space in front stay in their place, and a long line goes on in the next row in the right order. Cursor, selection, clicks and search hits are on the letters that you see, with diacritics, the zero-width non-joiner, Persian and Hebrew too. In the preview of Markdown, Arabic items stand beside their bullets. The shortcuts work with the Arabic layout.
+
+This was compared with VSCodium by picture, with the same texts: in all 285 places that the cursor took on eight mixed lines, it stood where VSCodium has it.
+
+What differs still: long Arabic paragraphs inside a hover box may wrap in the wrong order, and lines of more than 10,000 characters are placed as in RSCode.
+
+RSCode itself turns such a line around as a whole, which is [known to its makers](https://github.com/rokartur/rscode/issues/910).
 
 ## License and name
 
-- RSCode is under Apache-2.0, © 2026 Artur Rok. The parts from VS Code are under MIT, © Microsoft Corporation. `LICENSE.txt`, `NOTICE.txt` and `ThirdPartyNotices.txt` are inside the app.
-- We pass on the unchanged file, so it keeps its name and its icon. Apache-2.0 gives no right to a name: a version that we change would have to say so, keep the notices, and have another name and icon.
+- RSCode is under Apache-2.0, © 2026 Artur Rok. The parts from VS Code are under MIT, © Microsoft Corporation. The part that draws is from gpui-fast by Longbridge, under Apache-2.0. `LICENSE.txt`, `NOTICE.txt` and `ThirdPartyNotices.txt` are inside the app.
+- Our changes are under Apache-2.0 too. As section 4 of the license asks, each changed source file says at its top that it was changed, and `NOTICE.txt` lists the changes.
+- The license gives no right to the name RSCode. So the changed build has its own name, icon, id and data folder, and only says that it is based on RSCode.
 - "Visual Studio Code" is a trademark of Microsoft. We only name it to compare.
 - Extensions come from Open VSX. The marketplace of Microsoft, and some of its extensions such as C/C++, may only be used with its own products.
 
 ## A new version
 
-```sh
-node apps/code/new-version.mjs
-```
+- **Universal Code:** write the new commit of RSCode into `product.json`, make the folder anew and repair the patches that no longer fit. Push to a branch `work/code-…`: the workflow builds and tests. Try the Flatpak, raise `release`, put it into a release, and write address, SHA-256 and size into [`store-entry.next.json`](../apps/code/store-entry.next.json), which then becomes `store-entry.json`.
+- **RSCode:** `node apps/code/new-version.mjs` writes version, address, size and SHA-256 of its newest release into `store-entry.json`. Install it, open a project, look at the window buttons and the terminal, and correct "installed" and the limits.
 
-It writes version, address, size and SHA-256 of the newest release into [`store-entry.json`](../apps/code/store-entry.json). Then install it, open a project, look at the window buttons, the terminal and Arabic text, correct "installed" and the limits, and make the catalogue anew.
+Then make the catalogue anew.

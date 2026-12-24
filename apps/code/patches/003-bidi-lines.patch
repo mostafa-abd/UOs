@@ -1,0 +1,1713 @@
+Lines with right-to-left text are laid out like VS Code's
+
+What: a line with Arabic or Hebrew is drawn in pieces from the left. Each token with right-to-left text and each wrapped
+row is a piece with an order of its own, as VS Code does with "unicode-bidi: isolate". Each letter has a cell; caret,
+clicks, selection, find matches, squiggles, diff ranges, hovers and the text boxes use the cells.
+Why: caret, selection and clicks were on other letters than the ones drawn, two strings on a line changed places, and a
+wrapped Arabic line showed its last words first.
+From: own. The idea of a cell with a start and an end for each letter is from RSCode's pull request 1265.
+
+diff --git a/native/Cargo.lock b/native/Cargo.lock
+index 491880c6279df790e73942080e052ad191a643d9..992dabc3429ba2ccabdcd6f90f26ad8e998b0d0a 100644
+--- a/native/Cargo.lock
++++ b/native/Cargo.lock
+@@ -312,6 +312,7 @@ dependencies = [
+  "textmate",
+  "treesitter",
+  "ttf-parser",
++ "unicode-bidi",
+  "url",
+  "webkit2gtk",
+  "webview2-com",
+diff --git a/native/crates/app/Cargo.toml b/native/crates/app/Cargo.toml
+index 3b24b4abd8381549594da39f6d723f666a7abeae..837fd98074f077fb246638833cf9124b8a3707ea 100644
+--- a/native/crates/app/Cargo.toml
++++ b/native/crates/app/Cargo.toml
+@@ -30,6 +30,7 @@ icu_locale_core = "2"
+ icu_provider = { version = "2.4", default-features = false, features = ["sync"] }
+ icu_properties = "2"
+ icu_segmenter = "2"
++unicode-bidi = "0.3.18"
+ ttf-parser = "0.25"
+ wuff = "0.2"
+ raw-window-handle = "0.6"
+diff --git a/native/crates/app/src/editor.rs b/native/crates/app/src/editor.rs
+index ac81edf960b632c2f911c369ea39971747072ee9..b066b64a4b50b7c29770d7183f07c89399c876be 100644
+--- a/native/crates/app/src/editor.rs
++++ b/native/crates/app/src/editor.rs
+@@ -24,6 +24,7 @@ use crate::syntax::Tokenization;
+ mod anchor_select;
+ pub mod auto_closing;
+ pub mod auto_indent;
++pub mod bidi;
+ mod bracket_matching;
+ mod caret_operations;
+ pub mod clipboard;
+@@ -681,9 +682,14 @@ pub fn is_rtl_char(c: char) -> bool {
+     matches!(c as u32, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF)
+ }
+ 
+-/// Whether `line` uses shaped cluster layout: non-ASCII LTR scripts only (RTL lines stay on logical columns until BiDi layout is supported).
++/// Whether `line` uses shaped cluster layout: any line that is not basic ASCII.
+ pub fn needs_shaping_text(line: &str) -> bool {
+-    !is_basic_ascii_line(line) && !line.chars().any(is_rtl_char)
++    !is_basic_ascii_line(line)
++}
++
++/// Whether `line` has right-to-left text, which is drawn in pieces (`bidi`).
++pub fn has_rtl_text(line: &str) -> bool {
++    !line.is_ascii() && line.chars().any(is_rtl_char)
+ }
+ 
+ /// The format characters a font draws without an advance: the zero width space, non-joiner and joiner, and the word
+diff --git a/native/crates/app/src/editor/bidi.rs b/native/crates/app/src/editor/bidi.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..990b44df8d2eb1570dda77c12ce7c8ca7643e0c7
+--- /dev/null
++++ b/native/crates/app/src/editor/bidi.rs
+@@ -0,0 +1,349 @@
++//! A line with right-to-left text (Arabic, Hebrew). viewLineRenderer.ts keeps the line itself left to right and gives
++//! every part (token) with right-to-left text a span with `unicode-bidi: isolate`, so signs, spaces and tokens stay
++//! in the order of the code and only the letters inside a part are reordered. The parts are drawn one after the
++//! other here too; inside one, each char has a cell, and a right-to-left char's cell starts at its right side.
++
++use std::ops::Range;
++use std::rc::Rc;
++
++use unicode_bidi::{BidiInfo, Level};
++
++use super::{graphemes, is_rtl_char};
++
++/// Two x closer than this (in columns) are the same place.
++const SAME: f32 = 0.01;
++
++/// Where the chars of one line are drawn, in editor columns from the line's start, without the injected texts.
++#[derive(Clone, Debug, Default, PartialEq)]
++pub struct BidiLine {
++    /// For each char the x where its cell starts and the x where it ends, in reading order.
++    cells: Rc<[(f32, f32)]>,
++    /// The char each piece starts at; the pieces are drawn one after the other from the left.
++    pieces: Rc<[usize]>,
++    /// The char each row starts at and its left side. Without word wrap there is one.
++    rows: Rc<[(usize, f32)]>,
++    width: f32,
++    /// What the line was shaped from, besides its text: its pieces, rows and fonts.
++    pub key: u64,
++}
++
++impl BidiLine {
++    /// `row_starts` are the chars the rows after the first one start at.
++    pub fn new(cells: Vec<(f32, f32)>, pieces: Vec<usize>, row_starts: &[usize]) -> Self {
++        let right = |cells: &[(f32, f32)]| cells.iter().fold(0_f32, |right, cell| right.max(cell.0).max(cell.1));
++        let rows = [0].iter().chain(row_starts).map(|&start| (start, right(&cells[..start.min(cells.len())]))).collect();
++        let width = right(&cells);
++        BidiLine { cells: cells.into(), pieces: pieces.into(), rows, width, key: 0 }
++    }
++
++    pub fn pieces(&self) -> &[usize] {
++        &self.pieces
++    }
++
++    /// Where a caret before char `column` is drawn; after the last char, at the end of that one. Where two directions
++    /// meet inside a piece there are two such places. As in VS Code (rangeUtil.ts takes the first rectangle) the one
++    /// counts that belongs to the text further left, so a press at the left end of an Arabic word shows the caret there.
++    pub fn caret(&self, column: usize) -> f32 {
++        let left = |cell: &(f32, f32)| cell.0.min(cell.1);
++        match (column.checked_sub(1).and_then(|before| self.cells.get(before)), self.cells.get(column)) {
++            (Some(before), Some(cell)) if left(before) < left(cell) && self.pieces.binary_search(&column).is_err() => before.1,
++            (_, Some(cell)) => cell.0,
++            (_, None) => self.caret_after(column),
++        }
++    }
++
++    /// Where a caret is drawn that belongs to the char before it, as at the end of a wrapped row.
++    pub fn caret_after(&self, column: usize) -> f32 {
++        column.min(self.cells.len()).checked_sub(1).map_or(0., |before| self.cells[before].1)
++    }
++
++    /// The places the chars of `columns` cover, from the left; chars that touch share one.
++    pub fn spans(&self, columns: Range<usize>) -> Vec<(f32, f32)> {
++        let end = columns.end.min(self.cells.len());
++        let mut cells: Vec<_> = self.cells[columns.start.min(end)..end].iter().map(|&(start, end)| (start.min(end), start.max(end))).filter(|(left, right)| right > left).collect();
++        cells.sort_by(|a, b| a.0.total_cmp(&b.0));
++        let mut spans: Vec<(f32, f32)> = Vec::new();
++        for (left, right) in cells {
++            match spans.last_mut() {
++                Some(last) if left <= last.1 + SAME => last.1 = last.1.max(right),
++                _ => spans.push((left, right)),
++            }
++        }
++        spans
++    }
++
++    /// The char whose cell is at `x`, and whether `x` is past the middle of the cell, on the side of the char after
++    /// it. At the right end of a row and past it, that is the end of its last char (mouseTarget.ts: a press on the
++    /// empty room after the text takes the last column).
++    pub fn hit(&self, x: f32) -> Option<(usize, bool)> {
++        let row = self.rows.partition_point(|(_, left)| *left <= x).saturating_sub(1);
++        let start = self.rows.get(row)?.0;
++        let (end, right) = self.rows.get(row + 1).copied().unwrap_or((self.cells.len(), self.width));
++        if x >= right - SAME {
++            return end.checked_sub(1).map(|last| (last, true));
++        }
++        let distance = |&(start, end): &(f32, f32)| (start.min(end) - x).max(x - start.max(end)).max(0.);
++        let wide = self.cells[start..end].iter().enumerate().filter(|(_, cell)| cell.0 != cell.1);
++        let (column, &(from, to)) = wide.min_by(|(_, a), (_, b)| distance(a).total_cmp(&distance(b)))?;
++        Some((start + column, (x - from).abs() > (x - to).abs()))
++    }
++}
++
++/// The chars at which a drawn line is cut: at each of `cuts`, and around each of `parts` (the chars the tokens start
++/// at) with right-to-left text. Parts without any stay together.
++pub fn piece_starts(text: &str, parts: &[usize], cuts: &[usize]) -> Vec<usize> {
++    let rtl: Vec<bool> = text.chars().map(is_rtl_char).collect();
++    let mut starts = vec![0];
++    let mut previous_rtl = false;
++    for (index, &start) in parts.iter().enumerate() {
++        let end = parts.get(index + 1).copied().unwrap_or(rtl.len()).min(rtl.len());
++        if start >= end {
++            continue;
++        }
++        let has_rtl = rtl[start..end].contains(&true);
++        if has_rtl || previous_rtl {
++            starts.push(start);
++        }
++        previous_rtl = has_rtl;
++    }
++    starts.extend(cuts.iter().copied().filter(|cut| *cut < rtl.len()));
++    starts.sort_unstable();
++    starts.dedup();
++    starts
++}
++
++/// The cell of each char of one drawn piece of `text`, from its glyphs: the byte each belongs to and its x, in the
++/// order they are drawn. A letter's marks are glyphs of its cluster without a width; a ligature is one glyph of
++/// several letters, which share its room evenly, as browsers place the caret in it.
++pub fn cells(text: &str, glyphs: impl IntoIterator<Item = (usize, f32)>, width: f32) -> Vec<(f32, f32)> {
++    let chars: Vec<char> = text.chars().collect();
++    if chars.is_empty() {
++        return Vec::new();
++    }
++    let bytes: Vec<usize> = text.char_indices().map(|(byte, _)| byte).collect();
++    let mut clusters = Vec::new();
++    let mut offset = 0;
++    while offset < chars.len() {
++        let end = (offset + graphemes::next_layout_cluster_len(&chars, offset).max(1)).min(chars.len());
++        clusters.push(offset..end);
++        offset = end;
++    }
++    let levels = BidiInfo::new(text, Some(Level::ltr())).levels;
++    let is_rtl = |cluster: usize| levels[bytes[clusters[cluster].start]].is_rtl();
++    // The zero width characters, which have no part in a ligature's room.
++    let is_joiner = |cluster: usize| matches!(chars[clusters[cluster].start], '\u{200B}'..='\u{200D}' | '\u{2060}');
++
++    // The clusters that have glyphs, from the left, with the x of their letter: the marks of a right-to-left letter
++    // are drawn before it, the others after it.
++    let mut drawn: Vec<(usize, f32)> = Vec::new();
++    for (byte, x) in glyphs {
++        let char = bytes.partition_point(|start| *start <= byte).saturating_sub(1);
++        let cluster = clusters.partition_point(|cluster| cluster.start <= char).saturating_sub(1);
++        match drawn.last_mut() {
++            Some(last) if last.0 == cluster => {
++                if is_rtl(cluster) {
++                    last.1 = x;
++                }
++            }
++            _ => drawn.push((cluster, x)),
++        }
++    }
++    let mut left = vec![None; clusters.len()];
++    let mut edge = width.max(0.);
++    for &(cluster, x) in drawn.iter().rev() {
++        let start = x.clamp(0., edge);
++        // A cluster drawn in two places keeps the room of both.
++        let right = left[cluster].map_or(edge, |(_, right): (f32, f32)| right.max(edge));
++        left[cluster] = Some((start, right));
++        edge = start;
++    }
++    if let Some(&(cluster, _)) = drawn.first()
++        && let Some(cell) = &mut left[cluster]
++    {
++        cell.0 = 0.;
++    }
++
++    let mut cells = vec![(0., 0.); chars.len()];
++    let mut end = 0.;
++    let mut cluster = 0;
++    while cluster < clusters.len() {
++        // The letters after this one without a glyph are the rest of its ligature.
++        let count = (cluster + 1..clusters.len()).take_while(|next| left[*next].is_none() && !is_joiner(*next)).count() + 1;
++        let (from, to) = match left[cluster] {
++            Some((left, right)) if is_rtl(cluster) => (right, left),
++            Some((left, right)) => (left, right),
++            None => (end, end),
++        };
++        for index in 0..count {
++            let at = |part: usize| from + (to - from) * part as f32 / count as f32;
++            let chars = clusters[cluster + index].clone();
++            cells[chars.start] = (at(index), at(index + 1));
++            cells[chars.start + 1..chars.end].fill((at(index + 1), at(index + 1)));
++        }
++        end = to;
++        cluster += count;
++    }
++    cells
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    /// One column for each char, drawn in the order the bidi algorithm gives, as a fixed-width font does.
++    fn drawn(text: &str) -> Vec<(f32, f32)> {
++        let info = BidiInfo::new(text, Some(Level::ltr()));
++        let order: Vec<usize> = match info.paragraphs.first() {
++            None => Vec::new(),
++            Some(paragraph) => {
++                let (levels, runs) = info.visual_runs(paragraph, 0..text.len());
++                let mut order = Vec::new();
++                for run in runs {
++                    let mut bytes: Vec<usize> = text[run.clone()].char_indices().map(|(byte, _)| run.start + byte).collect();
++                    if levels[run.start].is_rtl() {
++                        bytes.reverse();
++                    }
++                    order.extend(bytes);
++                }
++                order
++            }
++        };
++        let width = order.len() as f32;
++        cells(text, order.into_iter().enumerate().map(|(x, byte)| (byte, x as f32)), width)
++    }
++
++    fn line(text: &str, parts: &[usize], cuts: &[usize]) -> BidiLine {
++        let pieces = piece_starts(text, parts, cuts);
++        let chars: Vec<char> = text.chars().collect();
++        let mut all = Vec::new();
++        for (index, &start) in pieces.iter().enumerate() {
++            let end = pieces.get(index + 1).copied().unwrap_or(chars.len());
++            let piece: String = chars[start..end].iter().collect();
++            all.extend(drawn(&piece).into_iter().map(|(from, to)| (from + start as f32, to + start as f32)));
++        }
++        BidiLine::new(all, pieces, cuts)
++    }
++
++    /// The chars from the left, as they are read on the screen.
++    fn shown(text: &str, line: &BidiLine) -> String {
++        let mut chars: Vec<(f32, char)> = text.chars().enumerate().map(|(column, c)| (line.spans(column..column + 1)[0].0, c)).collect();
++        chars.sort_by(|a, b| a.0.total_cmp(&b.0));
++        chars.into_iter().map(|(_, c)| c).collect()
++    }
++
++    #[test]
++    fn a_line_that_begins_with_arabic_stays_left_to_right() {
++        let text = "    // سلام x";
++        assert_eq!(shown(text, &line(text, &[0], &[])), "    // مالس x");
++        let text = "- سلام: 12";
++        // A number after a right-to-left word belongs to it (UAX #9 W2, N1), as in the browser.
++        assert_eq!(shown(text, &line(text, &[0], &[])), "- 12 :مالس");
++    }
++
++    #[test]
++    fn tokens_keep_their_order() {
++        // ["اب", "تث"]: without the pieces the comma between the strings turns them around.
++        let text = "[\"اب\", \"تث\"]";
++        assert_eq!(shown(text, &line(text, &[0, 1, 5, 7, 11], &[])), "[\"با\", \"ثت\"]");
++        assert_eq!(shown(text, &line(text, &[0], &[])), "[\"ثت\" ,\"با\"]");
++    }
++
++    #[test]
++    fn parts_without_arabic_stay_in_one_piece() {
++        let text = "let a = \"سلام\";";
++        assert_eq!(piece_starts(text, &[0, 4, 6, 8, 14], &[]), [0, 8, 14]);
++        assert_eq!(piece_starts("abc def", &[0, 4], &[5]), [0, 5]);
++        assert_eq!(piece_starts("", &[0], &[0]), [0]);
++    }
++
++    #[test]
++    fn a_wrapped_row_is_ordered_on_its_own() {
++        // Two rows: "اب " and "تث": the first row shows the words read first.
++        let text = "اب تث";
++        assert_eq!(shown(text, &line(text, &[0], &[])), "ثت با");
++        let rows = line(text, &[0], &[3]);
++        assert_eq!(shown(text, &rows), "با ثت");
++        assert_eq!(rows.spans(0..3), [(0., 3.)]);
++        assert_eq!(rows.spans(3..5), [(3., 5.)]);
++    }
++
++    #[test]
++    fn the_caret_is_at_the_right_of_an_arabic_letter() {
++        let text = "a سلام b";
++        let line = line(text, &[0], &[]);
++        // Drawn: a, space, م, ا, ل, س, space, b. Before س the caret stays at the space, after م at م.
++        assert_eq!((0..=8).map(|column| line.caret(column)).collect::<Vec<_>>(), [0., 1., 2., 5., 4., 3., 2., 7., 8.]);
++        // A word that is a part of its own begins at its right side.
++        let parts = self::line(text, &[0, 2, 6], &[]);
++        assert_eq!((0..=8).map(|column| parts.caret(column)).collect::<Vec<_>>(), [0., 1., 6., 5., 4., 3., 6., 7., 8.]);
++        // At the end of a row the caret stays with the last letter.
++        assert_eq!(line.caret_after(6), 2.);
++        assert_eq!(line.caret_after(8), 8.);
++        assert_eq!(line.caret_after(0), 0.);
++    }
++
++    #[test]
++    fn a_click_finds_the_letter_it_is_on() {
++        let text = "a سلام b";
++        let line = line(text, &[0], &[]);
++        assert_eq!(line.hit(5.8), Some((2, false)));
++        assert_eq!(line.hit(5.2), Some((2, true)));
++        assert_eq!(line.hit(2.2), Some((5, true)));
++        assert_eq!(line.hit(6.2), Some((6, false)));
++        assert_eq!(line.hit(-4.), Some((0, false)));
++        assert_eq!(line.hit(40.), Some((7, true)));
++        // Every letter is found again at its own middle.
++        for column in 0..8 {
++            let (left, right) = line.spans(column..column + 1)[0];
++            assert_eq!(line.hit((left + right) / 2.), Some((column, false)));
++        }
++        assert_eq!(BidiLine::default().hit(1.), None);
++        // A press after the text goes to the end of the line, which is left of the word.
++        let line = self::line("سلام", &[0], &[]);
++        assert_eq!(line.hit(9.), Some((3, true)));
++        assert_eq!(line.caret(4), 0.);
++        assert_eq!(line.hit(3.9), Some((0, false)));
++        assert_eq!(line.hit(-1.), Some((3, true)));
++    }
++
++    #[test]
++    fn a_press_at_the_end_of_a_row_stays_in_it() {
++        let line = line("اب تث", &[0], &[3]);
++        // The rows have the places 0 to 3 and 3 to 5.
++        assert_eq!(line.hit(2.995), Some((2, true)));
++        assert_eq!(line.hit(1.9), Some((0, false)));
++        assert_eq!(line.hit(3.), Some((4, true)));
++        assert_eq!(line.hit(4.9), Some((3, false)));
++        assert_eq!(line.hit(5.), Some((4, true)));
++    }
++
++    #[test]
++    fn a_selection_over_two_directions_has_two_places() {
++        let text = "ab سلام";
++        let line = line(text, &[0], &[]);
++        assert_eq!(line.spans(1..5), [(1., 3.), (5., 7.)]);
++        assert_eq!(line.spans(3..7), [(3., 7.)]);
++        assert!(line.spans(2..2).is_empty());
++    }
++
++    #[test]
++    fn marks_and_joiners_belong_to_their_letter() {
++        // Beh with fatha, then noon: the mark's glyph is drawn before its letter's and is moved over it.
++        let text = "بَن";
++        let glyphs = [(4, 0.), (2, 12.), (0, 10.)];
++        assert_eq!(cells(text, glyphs, 20.), [(20., 10.), (10., 10.), (10., 0.)]);
++        // A zero width non-joiner has no room of its own.
++        let text = "می\u{200c}خ";
++        let glyphs = [(7, 0.), (4, 8.), (2, 8.), (0, 16.)];
++        assert_eq!(cells(text, glyphs, 24.), [(24., 16.), (16., 8.), (8., 8.), (8., 0.)]);
++        assert_eq!(cells(text, [(7, 0.), (2, 8.), (0, 16.)], 24.), [(24., 16.), (16., 8.), (8., 8.), (8., 0.)]);
++    }
++
++    #[test]
++    fn a_ligature_shares_its_room() {
++        // Lam and alef are one glyph.
++        assert_eq!(cells("لا", [(0, 0.)], 10.), [(10., 5.), (5., 0.)]);
++        assert_eq!(cells("fi", [(0, 0.)], 10.), [(0., 5.), (5., 10.)]);
++        assert!(cells("", [], 0.).is_empty());
++    }
++}
+diff --git a/native/crates/app/src/editor/injected_text.rs b/native/crates/app/src/editor/injected_text.rs
+index ea744bcc7e3448542828ec510e0f728f32521f80..59574d150ff8213c95edafadb958edd8bfee836d 100644
+--- a/native/crates/app/src/editor/injected_text.rs
++++ b/native/crates/app/src/editor/injected_text.rs
+@@ -9,9 +9,10 @@ use std::hash::{Hash, Hasher};
+ use std::ops::Range;
+ use std::rc::Rc;
+ 
++use super::bidi::BidiLine;
+ use super::cursor::Position;
+ use super::folding::tracked;
+-use super::{OpenEditor, char_advance, char_columns, edit::end_of, graphemes, is_basic_ascii_line};
++use super::{OpenEditor, char_advance, char_columns, edit::end_of, graphemes, has_rtl_text, is_basic_ascii_line, line_overflow};
+ 
+ /// Who injected the text; each owner draws its own.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+@@ -143,6 +144,7 @@ struct ShapedLineEntry {
+     tab_size: usize,
+     injection_signature: u64,
+     text_x: Rc<[f32]>,
++    bidi: Option<BidiLine>,
+ }
+ 
+ /// Cached shaped `text_x` (in editor columns) for visible non-ASCII lines, keeping `editor/` free of GPUI.
+@@ -166,7 +168,7 @@ impl ShapedLineCache {
+         !self.entries.is_empty() && self.entries.contains_key(&line)
+     }
+ 
+-    pub fn get(&self, line: usize, model_version: u32, text_len: usize, tab_size: usize, injection_signature: u64) -> Option<Rc<[f32]>> {
++    pub fn get(&self, line: usize, model_version: u32, text_len: usize, tab_size: usize, injection_signature: u64) -> Option<(Rc<[f32]>, Option<BidiLine>)> {
+         if self.entries.is_empty() {
+             return None;
+         }
+@@ -175,14 +177,15 @@ impl ShapedLineCache {
+             && entry.text_len == text_len
+             && entry.tab_size == tab_size
+             && entry.injection_signature == injection_signature)
+-            .then(|| entry.text_x.clone())
++            .then(|| (entry.text_x.clone(), entry.bidi.clone()))
+     }
+ 
+-    pub fn insert(&mut self, line: usize, model_version: u32, text_len: usize, tab_size: usize, injection_signature: u64, text_x: Rc<[f32]>) {
++    #[allow(clippy::too_many_arguments, reason = "the key of an entry and what it holds")]
++    pub fn insert(&mut self, line: usize, model_version: u32, text_len: usize, tab_size: usize, injection_signature: u64, text_x: Rc<[f32]>, bidi: Option<BidiLine>) {
+         if self.entries.len() >= MAX_SHAPED_LINES && !self.entries.contains_key(&line) {
+             self.entries.clear();
+         }
+-        self.entries.insert(line, ShapedLineEntry { model_version, text_len, tab_size, injection_signature, text_x });
++        self.entries.insert(line, ShapedLineEntry { model_version, text_len, tab_size, injection_signature, text_x, bidi });
+     }
+ 
+     pub fn clear(&mut self) {
+@@ -257,6 +260,9 @@ pub struct LineLayout {
+     injections: Vec<(usize, f32, f32)>,
+     /// Valid cursor char stops at grapheme cluster boundaries (`0..=len`), empty when every char is 1 cluster.
+     grapheme_stops: Vec<usize>,
++    /// Where the chars of a line with right-to-left text are drawn. `text_x` then holds the widths of the chars in
++    /// reading order: right for a row, a piece and the whole line, not for a char inside a piece.
++    bidi: Option<BidiLine>,
+ }
+ 
+ impl LineLayout {
+@@ -290,7 +296,17 @@ impl LineLayout {
+         }
+         let text_x = shaped.unwrap_or_else(|| Rc::from(unshaped));
+         let grapheme_stops = grapheme_stops(text);
+-        LineLayout { text_x, visible: visible_at, injections: injections.into_iter().map(|(column, width, content)| (column, width, width / content.chars().count().max(1) as f32)).collect(), grapheme_stops }
++        LineLayout { text_x, visible: visible_at, injections: injections.into_iter().map(|(column, width, content)| (column, width, width / content.chars().count().max(1) as f32)).collect(), grapheme_stops, bidi: None }
++    }
++
++    /// The layout with the drawn places of its chars, for a line with right-to-left text.
++    pub fn with_bidi(mut self, bidi: Option<BidiLine>) -> Self {
++        self.bidi = bidi;
++        self
++    }
++
++    pub fn bidi(&self) -> Option<&BidiLine> {
++        self.bidi.as_ref()
+     }
+ 
+     /// The visible column char `column` starts at, the injected chars before it counted.
+@@ -329,6 +345,24 @@ impl LineLayout {
+ 
+     /// `PositionAffinity.None`: a position at an injection is before it, as the cursor draws.
+     pub fn x(&self, column: usize) -> f32 {
++        let column = column.min(self.len());
++        let x = match &self.bidi {
++            Some(bidi) if !self.injections.iter().any(|(at, ..)| *at == column) => bidi.caret(column),
++            _ => self.text_x[column],
++        };
++        x + self.injected_before(column, false)
++    }
++
++    /// `x` of a position at the end of a row, which belongs to the char before it.
++    pub fn row_end_x(&self, column: usize) -> f32 {
++        match &self.bidi {
++            Some(bidi) => bidi.caret_after(column) + self.injected_before(column, false),
++            None => self.x(column),
++        }
++    }
++
++    /// The left side of the row or the piece that starts at `column`, the right side of the text at its length.
++    pub fn left_x(&self, column: usize) -> f32 {
+         let column = column.min(self.len());
+         self.text_x[column] + self.injected_before(column, false)
+     }
+@@ -337,27 +371,96 @@ impl LineLayout {
+     pub fn cursor_x(&self, column: usize, past: usize) -> f32 {
+         let column = column.min(self.len());
+         let at_column = self.injections.iter().filter(|(at, ..)| *at == column).take(past).map(|(_, width, _)| width).sum::<f32>();
++        if self.bidi.is_some() && past > 0 && column < self.len() && past >= self.injections.iter().filter(|(at, ..)| *at == column).count() {
++            return self.char_x(column);
++        }
+         self.x(column) + at_column
+     }
+ 
+     /// `PositionAffinity.Right`: where the char at `column` starts, after the injections at it.
+     pub fn char_x(&self, column: usize) -> f32 {
++        let column = column.min(self.len());
++        let x = match &self.bidi {
++            Some(bidi) if column < self.len() => bidi.caret(column),
++            _ => self.text_x[column],
++        };
++        x + self.injected_before(column, true)
++    }
++
++    /// `char_x` of the piece of text drawn from `column` on: its left side.
++    pub fn piece_x(&self, column: usize) -> f32 {
+         let column = column.min(self.len());
+         self.text_x[column] + self.injected_before(column, true)
+     }
+ 
+     /// `convertModelRangeToViewRange`: an empty range sits before the injections at it; a range starts after
+     /// the injections at its start and ends before the ones at its end.
++    ///
++    /// In a line with right-to-left text it is the room all of the range is in; `spans` has its places.
+     pub fn range(&self, start: usize, end: usize) -> (f32, f32) {
++        if start == end {
++            return (self.x(start), self.x(start));
++        }
++        if self.bidi.is_some() {
++            let spans = self.spans(start, end);
++            if let (Some(first), Some(last)) = (spans.first(), spans.last()) {
++                return (first.0, last.1);
++            }
++        }
++        (self.char_x(start), self.x(end))
++    }
++
++    /// The places `range` covers, from the left: more than one where the text changes its direction.
++    pub fn spans(&self, start: usize, end: usize) -> Vec<(f32, f32)> {
++        let Some(bidi) = self.bidi.as_ref().filter(|_| start < end) else { return vec![self.range_without_bidi(start, end)] };
++        let mut spans: Vec<(f32, f32)> = Vec::new();
++        let mut push = |left: f32, right: f32| match spans.last_mut() {
++            Some(last) if (left - last.1).abs() < 0.01 => last.1 = right,
++            _ => spans.push((left, right)),
++        };
++        let mut from = start;
++        let mut inner: Vec<usize> = self.injections.iter().map(|(at, ..)| *at).filter(|at| start < *at && *at < end).collect();
++        inner.dedup();
++        for to in inner.into_iter().chain([end]) {
++            let before = self.injected_before(from, true);
++            for (left, right) in bidi.spans(from..to) {
++                push(left + before, right + before);
++            }
++            if to < end {
++                push(self.left_x(to), self.piece_x(to));
++            }
++            from = to;
++        }
++        spans
++    }
++
++    fn range_without_bidi(&self, start: usize, end: usize) -> (f32, f32) {
+         match start == end {
+             true => (self.x(start), self.x(start)),
+             false => (self.char_x(start), self.x(end)),
+         }
+     }
+ 
++    /// `range` of the model text alone, without injections.
++    pub fn text_range(&self, start: usize, end: usize) -> (f32, f32) {
++        let (start, end) = (start.min(self.len()), end.min(self.len()));
++        let Some(bidi) = &self.bidi else { return (self.text_x[start], self.text_x[end]) };
++        let spans = bidi.spans(start..end);
++        match (spans.first(), spans.last()) {
++            (Some(first), Some(last)) => (first.0, last.1),
++            _ => (bidi.caret(start), bidi.caret(start)),
++        }
++    }
++
++    /// The cluster of the model text at `x` (without injections), if this line has right-to-left text.
++    pub fn bidi_cluster_at(&self, x: f32) -> Option<Range<usize>> {
++        let (column, _) = self.bidi.as_ref()?.hit(x)?;
++        Some(self.cluster_bounds(column))
++    }
++
+     /// The line's width with the injections after its last char.
+     pub fn width(&self) -> f32 {
+-        self.char_x(self.len())
++        self.piece_x(self.len())
+     }
+ 
+     /// The model column nearest to `x` for a click: a char takes the clicks up to its middle, a click on an
+@@ -370,6 +473,26 @@ impl LineLayout {
+     /// it is past): an injection takes the clicks up to the middle of its last char, the char after it the clicks up
+     /// to its own middle, both after the injection.
+     pub fn position_at(&self, x: f32) -> (usize, usize) {
++        if let Some(bidi) = &self.bidi {
++            let mut injected = 0.;
++            let mut past = 0;
++            for (index, &(at, width, last_char)) in self.injections.iter().enumerate() {
++                past = if index > 0 && self.injections[index - 1].0 == at { past + 1 } else { 0 };
++                let left = self.text_x[at.min(self.len())] + injected;
++                if left <= x && x < left + width {
++                    return (at, if x > left + width - last_char / 2. { past + 1 } else { past });
++                }
++                if x >= left + width {
++                    injected += width;
++                }
++            }
++            let Some((column, after)) = bidi.hit(x - injected) else { return (0, 0) };
++            let cluster = self.cluster_bounds(column);
++            return match after {
++                true => (cluster.end, 0),
++                false => (cluster.start, self.injections.iter().filter(|(at, ..)| *at == cluster.start).count()),
++            };
++        }
+         let mut injections = self.injections.iter().peekable();
+         let mut stop_index = 0;
+         loop {
+@@ -436,13 +559,21 @@ impl LineLayout {
+     }
+ 
+     /// `column_at` as the x of the model text alone, which the click handlers take.
++    ///
++    /// With right-to-left text two columns can be at one x, so it stays the pointer's own.
+     pub fn model_visible(&self, x: f32) -> f32 {
++        if self.bidi.is_some() {
++            return self.model_x(x);
++        }
+         self.text_x[self.column_at(x)]
+     }
+ 
+     /// mouseTarget.ts `_getMouseColumn` (mouseColumn): on the text, the model visible column nearest `x`;
+     /// at or past the last char's midpoint, `x` itself, keeping the pointer's column past the line's end.
+     pub fn mouse_visible(&self, x: f32) -> f32 {
++        if self.bidi.is_some() {
++            return self.model_x(x);
++        }
+         let column = self.column_at(x);
+         if column < self.len() { self.text_x[column] } else { x }
+     }
+@@ -527,6 +658,9 @@ impl OpenEditor {
+     pub fn selection_x(&self, index: usize, layout: &LineLayout, line: usize, start: usize, end: usize) -> (f32, f32) {
+         let selection = self.selections[index];
+         let (mut left, mut right) = layout.range(start, end);
++        if layout.bidi().is_some() {
++            return (left, right);
++        }
+         if selection.head == Position::new(line, end) && selection.head > selection.anchor {
+             right = layout.cursor_x(end, self.head_past_injections(index));
+         }
+@@ -542,6 +676,15 @@ impl OpenEditor {
+ 
+     /// The cached shaped `text_x` for model line `line`, if valid for its current version, tab size and injections.
+     pub(crate) fn cached_text_x(&self, line: usize) -> Option<Rc<[f32]>> {
++        self.cached_line(line).map(|(text_x, _)| text_x)
++    }
++
++    /// The drawn places of the chars of model line `line`, if it has right-to-left text and was shaped.
++    pub fn cached_bidi(&self, line: usize) -> Option<BidiLine> {
++        self.cached_line(line)?.1
++    }
++
++    fn cached_line(&self, line: usize) -> Option<(Rc<[f32]>, Option<BidiLine>)> {
+         if !self.shaped_lines.borrow().has_line(line) {
+             return None;
+         }
+@@ -556,51 +699,65 @@ impl OpenEditor {
+         self.shaped_lines.borrow_mut().set_context(font_key, stop_after);
+     }
+ 
++    /// A line with right-to-left text is looked at again each time: its pieces follow its tokens and its rows.
+     pub fn needs_shaping(&self, line: usize) -> bool {
+-        if self.cached_text_x(line).is_some() {
++        if self.cached_line(line).is_some_and(|(_, bidi)| bidi.is_none()) {
+             return false;
+         }
+-        self.document().lines.get(line).is_some_and(|text| super::needs_shaping_text(text))
++        let stop_after = self.shaped_lines.borrow().active_stop_after;
++        self.document().lines.get(line).is_some_and(|text| super::needs_shaping_text(text) && (!has_rtl_text(text) || line_overflow(text, stop_after).is_none()))
+     }
+ 
+     pub fn store_shaped_line(&self, line: usize, text_x: Rc<[f32]>) {
++        self.store_shaped_bidi_line(line, text_x, None);
++    }
++
++    pub fn store_shaped_bidi_line(&self, line: usize, text_x: Rc<[f32]>, bidi: Option<BidiLine>) {
+         let model = self.model.borrow();
+         let Some(text) = model.document.lines.get(line) else { return };
+         let tab_size = model.document.indentation.tab_size;
+         let signature = injection_signature(self.injected_text_on(line), self.hint_splits(line));
+-        self.shaped_lines.borrow_mut().insert(line, model.version_id, text.len(), tab_size, signature, text_x);
++        self.shaped_lines.borrow_mut().insert(line, model.version_id, text.len(), tab_size, signature, text_x, bidi);
+     }
+ 
+     /// The x of column `column` of model line `line` in editor columns, using shaped glyph coordinates when cached.
+     pub fn column_x_of(&self, line: usize, column: usize) -> f32 {
+-        if let Some(text_x) = self.cached_text_x(line) {
+-            return text_x[column.min(text_x.len() - 1)];
++        if let Some((text_x, bidi)) = self.cached_line(line) {
++            return bidi.map_or_else(|| text_x[column.min(text_x.len() - 1)], |bidi| bidi.caret(column));
+         }
+         let document = self.document();
+         let Some(text) = document.lines.get(line) else { return 0. };
+         super::column_x(text, column, document.indentation.tab_size)
+     }
+ 
++    /// The right side of the text of model line `line` up to `column`, the end of a row, in editor columns.
++    pub fn text_right_of(&self, line: usize, column: usize) -> f32 {
++        match self.cached_text_x(line) {
++            Some(text_x) => text_x[column.min(text_x.len() - 1)],
++            None => self.column_x_of(line, column),
++        }
++    }
++
+     /// The char index nearest to x `target` (in columns) of model line `line`, snapped to grapheme boundaries.
+     pub fn column_at_x(&self, line: usize, target: f32) -> usize {
+-        let cached = self.cached_text_x(line);
++        let (cached, bidi) = self.cached_line(line).unzip();
+         let document = self.document();
+         let Some(text) = document.lines.get(line) else { return 0 };
+         let tab_size = document.indentation.tab_size;
+         if cached.is_none() && is_basic_ascii_line(text) {
+             return super::column_at_visible(text, target, tab_size);
+         }
+-        LineLayout::with_text_x(text, tab_size, cached, []).column_at(target)
++        LineLayout::with_text_x(text, tab_size, cached, []).with_bidi(bidi.flatten()).column_at(target)
+     }
+ 
+     /// Model boundary layout without injected text, sharing the cached `Rc<[f32]>` when present.
+     pub fn model_text_layout(&self, line: usize) -> LineLayout {
+-        let cached = self.cached_text_x(line);
++        let (cached, bidi) = self.cached_line(line).unzip();
+         let document = self.document();
+         let Some(text) = document.lines.get(line) else {
+             return LineLayout::new("", document.indentation.tab_size, []);
+         };
+-        LineLayout::with_text_x(text, document.indentation.tab_size, cached, [])
++        LineLayout::with_text_x(text, document.indentation.tab_size, cached, []).with_bidi(bidi.flatten())
+     }
+ 
+     pub(crate) fn unshaped_line_layout(&self, line: usize) -> LineLayout {
+@@ -609,8 +766,8 @@ impl OpenEditor {
+ 
+     /// The x of every column of model line `line`.
+     pub fn line_layout(&self, line: usize) -> LineLayout {
+-        let shaped = self.cached_text_x(line);
+-        self.line_layout_with_shaped(line, shaped)
++        let (shaped, bidi) = self.cached_line(line).unzip();
++        self.line_layout_with_shaped(line, shaped).with_bidi(bidi.flatten())
+     }
+ 
+     fn line_layout_with_shaped(&self, line: usize, shaped: Option<Rc<[f32]>>) -> LineLayout {
+diff --git a/native/crates/app/src/editor/view.rs b/native/crates/app/src/editor/view.rs
+index 11b623f0977debdc9fea5ded85e364442709b2dc..eafdbd385be5ed29107f1bd5566a0d98c9da3341 100644
+--- a/native/crates/app/src/editor/view.rs
++++ b/native/crates/app/src/editor/view.rs
+@@ -284,8 +284,9 @@ impl OpenEditor {
+             };
+             x.round()
+         };
+-        let box_start = ranges.iter().map(|range| x(range.0)).fold(f32::MAX, f32::min);
+-        let box_end = ranges.iter().map(|range| x(range.1)).fold(0., f32::max);
++        // With right-to-left text the end of a range can be left of its start.
++        let box_start = ranges.iter().map(|range| x(range.0).min(x(range.1))).fold(f32::MAX, f32::min);
++        let box_end = ranges.iter().map(|range| x(range.0).max(x(range.1))).fold(0., f32::max);
+         let box_start = (box_start - HORIZONTAL_EXTRA_PX).max(0.);
+         let box_end = box_end + REVEAL_HORIZONTAL_RIGHT_PADDING;
+         if selections && box_end - box_start > viewport.width {
+diff --git a/native/crates/app/src/editor/word_wrap.rs b/native/crates/app/src/editor/word_wrap.rs
+index ab702ad6ad52003628383edde5689dad0eb8a301..20915dcd251416919fafebdcae34f9a36ce3cffd 100644
+--- a/native/crates/app/src/editor/word_wrap.rs
++++ b/native/crates/app/src/editor/word_wrap.rs
+@@ -548,12 +548,19 @@ pub struct Segment {
+ impl Segment {
+     /// The x in `layout`, the model line's, where the view line starts.
+     pub fn start_x(&self, layout: &LineLayout) -> f32 {
+-        layout.x(self.start) + self.start_injected
++        layout.left_x(self.start) + self.start_injected
++    }
++
++    /// The x in `layout` a press on the view line takes: from its start to its end, or on after the last one's.
++    pub fn press_range(&self, layout: &LineLayout) -> (f32, f32) {
++        // With right-to-left text the end of a row and the start of the next one are not at the same char.
++        let end = self.end_x(layout) - if layout.bidi().is_some() { 0.005 } else { 0. };
++        (self.start_x(layout), if self.last { f32::MAX } else { end })
+     }
+ 
+     /// The x in `layout` where the view line ends.
+     pub fn end_x(&self, layout: &LineLayout) -> f32 {
+-        layout.x(self.end) + self.end_injected
++        layout.left_x(self.end) + self.end_injected
+     }
+ }
+ 
+@@ -730,6 +737,14 @@ impl OpenEditor {
+         self.word_wrap.breaks[line].as_ref().map_or(&[], |breaks| &breaks.hint_splits)
+     }
+ 
++    /// The chars the rows of model line `line` after its first one start at.
++    pub fn row_starts(&self, line: usize) -> &[usize] {
++        if !self.wraps() {
++            return &[];
++        }
++        self.word_wrap.breaks.get(line).and_then(Option::as_ref).map_or(&[], |breaks| &breaks.offsets[..breaks.offsets.len() - 1])
++    }
++
+     /// The model line and chars that view line `view_line` shows.
+     pub fn segment(&self, view_line: usize) -> Segment {
+         let line = self.model_line(view_line);
+@@ -816,7 +831,8 @@ impl OpenEditor {
+     /// the injected text at the segment's start is on it.
+     pub fn segment_visible_column(&self, segment: Segment, column: usize) -> f32 {
+         let layout = self.line_layout(segment.line);
+-        segment.indent as f32 + layout.x(column) - segment.start_x(&layout)
++        let x = if column == segment.end && !segment.last { layout.row_end_x(column) } else { layout.x(column) };
++        segment.indent as f32 + x - segment.start_x(&layout)
+     }
+ 
+     /// viewLine.ts `_readPixelOffset`: a content widget's anchor sits at `Math.round(spaceWidth * visible column)` on a
+@@ -835,7 +851,8 @@ impl OpenEditor {
+         let segment = self.segment(view_line);
+         let layout = self.line_layout(segment.line);
+         let model_x = (visible - segment.indent as f32).max(0.) + segment.start_x(&layout);
+-        let column = layout.column_at(model_x).clamp(segment.start, segment.end);
++        let (left, right) = segment.press_range(&layout);
++        let column = layout.column_at(model_x.min(right).max(left)).clamp(segment.start, segment.end);
+         (Position::new(segment.line, column), !segment.last && column == segment.end)
+     }
+ 
+diff --git a/native/crates/app/src/workbench/comment_thread_floating.rs b/native/crates/app/src/workbench/comment_thread_floating.rs
+index 1c2c64ec8dd7c085fba389b235c8de23a91df048..3f9f3ca035fb98b0581a5e00a6f965e6d688db0c 100644
+--- a/native/crates/app/src/workbench/comment_thread_floating.rs
++++ b/native/crates/app/src/workbench/comment_thread_floating.rs
+@@ -463,7 +463,7 @@ impl CodeGeometry<'_> {
+     fn estimated_columns(&self, line: usize) -> f32 {
+         let count = self.editor.document().lines[line].chars().count();
+         let injected: f32 = self.editor.injected_text_on(line).iter().map(|injection| if injection.owner == InjectionOwner::Color { 1. } else { injection.columns }).sum();
+-        self.editor.column_x_of(line, count) + injected
++        self.editor.text_right_of(line, count) + injected
+     }
+ }
+ 
+diff --git a/native/crates/app/src/workbench/content_hover.rs b/native/crates/app/src/workbench/content_hover.rs
+index 5be67c4ebdd345e9936ca92308f0dda970fe5f1e..9e6bbabba1a8f0b858a21444921efecd14f74bdc 100644
+--- a/native/crates/app/src/workbench/content_hover.rs
++++ b/native/crates/app/src/workbench/content_hover.rs
+@@ -1146,6 +1146,9 @@ pub(super) fn anchor_at(editor: &OpenEditor, line: usize, visible: f32) -> Optio
+     if visible >= width {
+         return (visible - width < 0.5).then(|| empty(count));
+     }
++    if let Some(cluster) = layout.bidi_cluster_at(visible) {
++        return Some(Anchor { model_id: editor.model_id, line, start: cluster.start, end: cluster.end });
++    }
+     let mut offset = 0;
+     while offset < count {
+         let end = offset + crate::editor::graphemes::next_layout_cluster_len(&chars, offset);
+diff --git a/native/crates/app/src/workbench/control_characters.rs b/native/crates/app/src/workbench/control_characters.rs
+index 736f8d387cff20f684588d73710c8f39bee37ce1..a790a40f56b1fd21184ad40cec12a148516b2a32 100644
+--- a/native/crates/app/src/workbench/control_characters.rs
++++ b/native/crates/app/src/workbench/control_characters.rs
+@@ -20,7 +20,7 @@ impl Workbench {
+                 None if is_bidi_format_character(c) => format!("[U+{:04X}]", c as u32),
+                 None => continue,
+             };
+-            let left = layout.char_x(column) * char_width;
++            let left = layout.range(column, column + 1).0 * char_width;
+             let width = char_columns(c, 0, tab_size) as f32 * char_width;
+             boxes.push(div().absolute().top_0().h_full().left(px(left)).w(px(width)).bg(rgb(0x960000)).text_color(rgb(0xffffff)).whitespace_nowrap().child(label));
+         }
+diff --git a/native/crates/app/src/workbench/debug_hover.rs b/native/crates/app/src/workbench/debug_hover.rs
+index c2b4ad764309a7f6f90e44c8cfc3d570593aad9d..e2defafd5115f86ca7e8d4f62c0efc5d89b2d5f1 100644
+--- a/native/crates/app/src/workbench/debug_hover.rs
++++ b/native/crates/app/src/workbench/debug_hover.rs
+@@ -1126,8 +1126,12 @@ pub(super) fn exact_expression_start_and_end(line: &str, loose_start: usize, loo
+ fn hover_position(editor: &OpenEditor, line: usize, visible: f32) -> Option<Anchor> {
+     let under = anchor_at(editor, line, visible)?;
+     let layout = editor.model_text_layout(line);
+-    let (left, right) = (layout.text_x_at(under.start), layout.text_x_at(under.end));
+-    let column = if visible - left < (right - left) / 2. { under.start } else { under.end };
++    let column = if layout.bidi().is_some() {
++        layout.column_at(visible)
++    } else {
++        let (left, right) = (layout.text_x_at(under.start), layout.text_x_at(under.end));
++        if visible - left < (right - left) / 2. { under.start } else { under.end }
++    };
+     Some(Anchor { start: column, end: column, ..under })
+ }
+ 
+diff --git a/native/crates/app/src/workbench/diagnostics.rs b/native/crates/app/src/workbench/diagnostics.rs
+index 9004fca28ca9d3d1e8a18b183048da7dc95e6159..8de04e6bb9cd6eb61a75567452505a7eee5bac0a 100644
+--- a/native/crates/app/src/workbench/diagnostics.rs
++++ b/native/crates/app/src/workbench/diagnostics.rs
+@@ -130,8 +130,8 @@ impl Workbench {
+     }
+ 
+     /// The marker decorations' `className`s on model line `line`, lowest z-index first: the squiggles of
+-    /// codeEditorWidget.ts and editor.css; `x` maps a char column to its left edge.
+-    pub(super) fn marker_line_decorations(&self, editor: &OpenEditor, line: usize, char_width: f32, x: impl Fn(usize) -> f32) -> Vec<AnyElement> {
++    /// codeEditorWidget.ts and editor.css; `x` maps a range of char columns to its left and right side.
++    pub(super) fn marker_line_decorations(&self, editor: &OpenEditor, line: usize, char_width: f32, x: impl Fn(usize, usize) -> (f32, f32)) -> Vec<AnyElement> {
+         let model = editor.text_model();
+         let mut decorations: Vec<&MarkerDecoration> = model.markers.iter().filter(|decoration| decoration.start.line <= line && line <= decoration.end.line).collect();
+         decorations.sort_by_key(|decoration| decoration.marker.severity);
+@@ -141,9 +141,9 @@ impl Workbench {
+         for decoration in decorations {
+             let from = if line == decoration.start.line { decoration.start.column } else { 0 };
+             let to = if line == decoration.end.line { decoration.end.column } else { line_length };
+-            let left = x(from);
++            let (left, right) = x(from, to);
+             // `showIfCollapsed`: an empty range is 1ch wide.
+-            let width = if decoration.start == decoration.end { char_width } else { x(to) - left };
++            let width = if decoration.start == decoration.end { char_width } else { right - left };
+             let squiggle = |key: &str| (self.theme.color(&format!("{key}.foreground")), self.theme.color(&format!("{key}.background")), self.theme.color(&format!("{key}.border")));
+             let marker = &decoration.marker;
+             let element = match marker.severity {
+diff --git a/native/crates/app/src/workbench/drag_scrolling.rs b/native/crates/app/src/workbench/drag_scrolling.rs
+index f75730dc453196b90f122e24ebe07cbe5706c595..1a2d45e6f40b9ae1c6c6988924deb03a3b8f24e3 100644
+--- a/native/crates/app/src/workbench/drag_scrolling.rs
++++ b/native/crates/app/src/workbench/drag_scrolling.rs
+@@ -123,14 +123,14 @@ impl Workbench {
+             return (position, visible);
+         }
+         let layout = editor.line_layout(segment.line);
+-        let (start, end) = (segment.start_x(&layout), if segment.last { f32::MAX } else { segment.end_x(&layout) });
++        let (start, end) = segment.press_range(&layout);
+         let model_visible = layout.model_visible((visible + start - segment.indent as f32).clamp(start, end));
+         (self.text_position(segment.line, model_visible), visible)
+     }
+ 
+     fn line_end_visible(&self, position: Position) -> f32 {
+         let editor = self.editors.active().expect("a drag scrolling runs on an open editor");
+-        editor.column_x_of(position.line, position.column)
++        editor.text_right_of(position.line, position.column)
+     }
+ }
+ 
+diff --git a/native/crates/app/src/workbench/editor_view.rs b/native/crates/app/src/workbench/editor_view.rs
+index d58facbaf0f618095f0337caae465cdf830e63f4..6d49ef617716fc1d7df1ccdc5cffd6a093b079a9 100644
+--- a/native/crates/app/src/workbench/editor_view.rs
++++ b/native/crates/app/src/workbench/editor_view.rs
+@@ -2471,6 +2471,18 @@ impl Workbench {
+                 for (index, selection) in selections.iter().enumerate() {
+                     let in_line_x = |(left, right): (f32, f32)| (left + shift, right + shift);
+                     let Some((left, right)) = selection_range(index, *selection, view_line).map(in_line_x) else { continue };
++                    // Two directions in one line: a selection has a place in each, drawn without the corners of one block.
++                    if layout.bidi().is_some()
++                        && let Some((start, end, line_break)) = selected_columns(*selection, segment.line, text)
++                    {
++                        let mut places = layout.spans(start.max(segment.start), end.min(segment.end));
++                        if line_break && segment.last {
++                            let end = segment.end_x(&layout);
++                            places.push((end, end + 1.));
++                        }
++                        pieces.extend(places.into_iter().filter(|(left, right)| right > left).map(|(left, right)| div().absolute().top_0().bottom_0().left(px(left * char_width)).w(px((right - left) * char_width)).bg(colors.selection)));
++                        continue;
++                    }
+                     let above = view_line.checked_sub(1).and_then(|above| selection_range(index, *selection, above)).map(in_line_x);
+                     let below = if view_line + 1 < view_line_count { selection_range(index, *selection, view_line + 1).map(in_line_x) } else { None };
+                     // `hasMultipleSelections` insets the first line by 1px at the top, the last (not also first) at the bottom.
+@@ -2634,7 +2646,10 @@ impl Workbench {
+                 }
+                 content = content.children(self.unicode_highlight_boxes(editor, index, unicode.as_ref(), char_width));
+                 content = content.children(self.keybinding_mark_boxes(editor, index, |column| layout.x(column) * char_width));
+-                content = content.children(self.marker_line_decorations(editor, index, char_width, |column| layout.x(column) * char_width));
++                content = content.children(self.marker_line_decorations(editor, index, char_width, |start, end| {
++                    let (left, right) = layout.range(start, end);
++                    (left * char_width, right * char_width)
++                }));
+                 content = content.children(find_matches);
+                 content = content.children(self.linked_editing_empty_boxes(editor, index, |column| layout.x(column) * char_width));
+                 content = content.children(self.comment_range_highlights(editor, index, char_width, window));
+@@ -2657,7 +2672,7 @@ impl Workbench {
+                 let rendered_len = line_overflow(text, self.stop_rendering_line_after).map_or(text.chars().count(), |(limit, _, _)| limit);
+                 let marks = whitespace_marks(text, render_whitespace, &selected, rendered_len);
+                 if !marks.is_empty() {
+-                    let marks: Vec<_> = marks.into_iter().map(|mark| (layout.char_x(mark) * char_width, text.chars().nth(mark) == Some('\t'))).collect();
++                    let marks: Vec<_> = marks.into_iter().map(|mark| (layout.range(mark, mark + 1).0 * char_width, text.chars().nth(mark) == Some('\t'))).collect();
+                     content = content.child(whitespace_canvas(marks, char_width, line_height, whitespace_color));
+                 }
+                 let mut highlights = editor.document().tokens.highlights(&self.theme, &self.languages, &editor.document().lines, index, tab_size, colorization);
+@@ -2726,10 +2741,15 @@ impl Workbench {
+                     if self.stop_rendering_line_after.is_some_and(|limit| selection.head.column > limit) {
+                         continue;
+                     }
+-                    let x = layout.cursor_x(selection.head.column, editor.drawn_past_injections(cursor_index)) * char_width;
++                    let cluster = layout.cluster_bounds(selection.head.column);
++                    let x = match layout.bidi() {
++                        // The caret at the end of a row belongs to the char before it, a wide one covers its char.
++                        Some(_) if !segment.last && selection.head.column == segment.end => layout.row_end_x(selection.head.column),
++                        Some(_) if !matches!(cursor_style, "line" | "line-thin") && !cluster.is_empty() => layout.range(cluster.start, cluster.end).0,
++                        _ => layout.cursor_x(selection.head.column, editor.drawn_past_injections(cursor_index)),
++                    } * char_width;
+                     let shape = cursor_shape(cursor_style, x, metrics.line_height, || {
+                         // viewCursor.ts: the other styles are one char wide (a tab too).
+-                        let cluster = layout.cluster_bounds(selection.head.column);
+                         if cluster.is_empty() {
+                             return (String::new(), char_width);
+                         }
+@@ -2756,7 +2776,7 @@ impl Workbench {
+                 if let Some(target) = self.text_drag.as_ref().and_then(|drag| drag.target).or(self.drop_target()).filter(|target| target.line == index) {
+                     content = content.child(self.drop_target_marker(layout.x(target.column) * char_width));
+                 }
+-                let segment_columns = (segment.start_x(&layout), if segment.last { f32::MAX } else { segment.end_x(&layout) });
++                let segment_columns = segment.press_range(&layout);
+                 // The click handlers take the model text's visible column or the pointer's mouse column; the
+                 // injected text's x is mapped back to its model column.
+                 let layout_x_at = move |workbench: &Workbench, x: gpui::Pixels| ((f32::from(x) - workbench.text_area_left.get() - metrics.content_left() + scroll_left + shift) / char_width).clamp(segment_columns.0, segment_columns.1);
+@@ -3083,7 +3103,7 @@ impl Workbench {
+         let segment = editor.segment(view_line.min(last_line));
+         self.shape_editor_model_line(editor, segment.line, metrics, window);
+         let layout = editor.line_layout(segment.line);
+-        let (start, end) = (segment.start_x(&layout), if segment.last { f32::MAX } else { segment.end_x(&layout) });
++        let (start, end) = segment.press_range(&layout);
+         let column = ((x + editor.scroll.left) / metrics.char_width + start - segment.indent as f32).clamp(start, end);
+         (segment.line, layout.model_visible(column), x >= 0. && view_line <= last_line)
+     }
+@@ -4223,6 +4243,8 @@ mod tests {
+     use crate::workbench::Workbench;
+     use Corner::{Extern, Flat, Intern};
+ 
++    mod right_to_left;
++
+     #[test]
+     fn line_numbers_render_as_line_numbers_ts() {
+         let labels = |render, cursor_line| (0..12).map(|line| line_number_label(render, line, cursor_line, 12).unwrap_or_default()).collect::<Vec<_>>().join(" ");
+@@ -4293,8 +4315,10 @@ mod tests {
+         let (model_id, offset) = workbench.update_in(cx, |workbench, window, _| {
+             let editor = workbench.editors.active().expect("the file is open");
+             let metrics = workbench.editor_metrics(editor, window);
+-            // The second letter spans columns 1 to 2.
+-            (editor.model_id, gpui::point(gpui::px(metrics.content_left() + 1.6 * metrics.char_width), gpui::px(metrics.line_height / 2.)))
++            // The left half of the second letter, which is read from right to left.
++            let (left, right) = editor.line_layout(0).range(1, 2);
++            let x = left + (right - left) * 0.3;
++            (editor.model_id, gpui::point(gpui::px(metrics.content_left() + x * metrics.char_width), gpui::px(metrics.line_height / 2.)))
+         });
+         let area = cx.debug_bounds(format!("text-area-{model_id}").leak()).expect("the text area is drawn");
+         cx.simulate_click(area.origin + offset, gpui::Modifiers::none());
+diff --git a/native/crates/app/src/workbench/editor_view/diff_editor_view.rs b/native/crates/app/src/workbench/editor_view/diff_editor_view.rs
+index 6dcd74275a7ab41e7c4617a794cc300867d01c49..66db1de2831087ad90eae55101bffcb729bfdf62 100644
+--- a/native/crates/app/src/workbench/editor_view/diff_editor_view.rs
++++ b/native/crates/app/src/workbench/editor_view/diff_editor_view.rs
+@@ -920,7 +920,7 @@ impl Workbench {
+             if !change.modified.is_empty() {
+                 let layout = original.model_text_layout(line_number - 1);
+                 scrolled = scrolled.children(
+-                    char_ranges_with(change, ZoneSide::Original, line_number, text_len, char_width, false, |column| layout.text_x_at(column))
++                    char_ranges_with(change, ZoneSide::Original, line_number, text_len, char_width, false, |start, end| layout.text_range(start, end))
+                         .into_iter()
+                         .map(|(left, width)| self.char_background(ZoneSide::Original, left, width)),
+                 );
+@@ -958,7 +958,7 @@ impl Workbench {
+         let other_side = if side == ZoneSide::Modified { &change.original } else { &change.modified };
+         if !other_side.is_empty() {
+             let layout = editor.model_text_layout(index);
+-            for (left, width) in char_ranges_with(change, side, index + 1, line_len, char_width, true, |column| layout.text_x_at(column)) {
++            for (left, width) in char_ranges_with(change, side, index + 1, line_len, char_width, true, |start, end| layout.text_range(start, end)) {
+                 decorations.push(self.char_background(side, left, width));
+             }
+         }
+@@ -1220,14 +1220,13 @@ fn twice_as_opaque(color: Rgba) -> Rgba {
+ #[cfg(test)]
+ pub(super) fn char_ranges(change: &diff::LineRangeMapping, side: ZoneSide, line_number: usize, text: &str, tab_size: usize, char_width: f32, fill_line_break: bool) -> Vec<(f32, f32)> {
+     let layout = crate::editor::injected_text::LineLayout::new(text, tab_size, []);
+-    char_ranges_with(change, side, line_number, text.chars().count(), char_width, fill_line_break, |column| layout.text_x_at(column))
++    char_ranges_with(change, side, line_number, text.chars().count(), char_width, fill_line_break, |start, end| layout.text_range(start, end))
+ }
+ 
+-pub(super) fn char_ranges_with(change: &diff::LineRangeMapping, side: ZoneSide, line_number: usize, line_length: usize, char_width: f32, fill_line_break: bool, x_at: impl Fn(usize) -> f32) -> Vec<(f32, f32)> {
++pub(super) fn char_ranges_with(change: &diff::LineRangeMapping, side: ZoneSide, line_number: usize, line_length: usize, char_width: f32, fill_line_break: bool, range_at: impl Fn(usize, usize) -> (f32, f32)) -> Vec<(f32, f32)> {
+     if !fill_line_break && line_length == 0 {
+         return Vec::new();
+     }
+-    let x = |column: usize| x_at(column.min(line_length)) * char_width;
+     let mut ranges = Vec::new();
+     for inner in change.inner_changes.iter().flatten() {
+         let range = if side == ZoneSide::Modified { inner.modified } else { inner.original };
+@@ -1237,8 +1236,9 @@ pub(super) fn char_ranges_with(change: &diff::LineRangeMapping, side: ZoneSide,
+         let start = if range.start.line == line_number { range.start.column - 1 } else { 0 };
+         let continues = range.end.line != line_number;
+         let end = if continues { line_length } else { range.end.column - 1 };
+-        let left = x(start);
+-        let width = if continues && fill_line_break { f32::INFINITY } else { x(end) - left };
++        let (left, right) = range_at(start.min(line_length), end.min(line_length));
++        let (left, right) = (left * char_width, right * char_width);
++        let width = if continues && fill_line_break { f32::INFINITY } else { right - left };
+         if range.is_empty() {
+             ranges.push((left, 3.));
+         } else if width > 0. {
+diff --git a/native/crates/app/src/workbench/editor_view/drag_and_drop.rs b/native/crates/app/src/workbench/editor_view/drag_and_drop.rs
+index e43b1741f6462c47b107ccabe95a0f87f83c0d98..2c617d9cdbe4d559f0fda58faacf70b229811fa5 100644
+--- a/native/crates/app/src/workbench/editor_view/drag_and_drop.rs
++++ b/native/crates/app/src/workbench/editor_view/drag_and_drop.rs
+@@ -26,7 +26,7 @@ impl Workbench {
+     pub(in crate::workbench) fn start_text_drag(&mut self, line: usize, visible: f32, modifiers: Modifiers, click_count: usize) -> bool {
+         let editor = self.editors.active().expect("text is clickable only with an editor open");
+         let count = editor.document().lines[line].chars().count();
+-        let on_text = visible < editor.column_x_of(line, count);
++        let on_text = visible < editor.text_right_of(line, count);
+         let position = Position::new(line, editor.column_at_x(line, visible));
+         let primary = editor.selection();
+         let enabled = self.editor_option(editor, &DRAG_AND_DROP) && !self.editor_option(editor, &COLUMN_SELECTION) && self.active_editor_readonly().is_none();
+diff --git a/native/crates/app/src/workbench/editor_view/injected_text_view.rs b/native/crates/app/src/workbench/editor_view/injected_text_view.rs
+index 71f28756bdaff00836f86f125f9281c4d18950fb..e47234e6310b3134ddbfbf1e50de4c19a312f43f 100644
+--- a/native/crates/app/src/workbench/editor_view/injected_text_view.rs
++++ b/native/crates/app/src/workbench/editor_view/injected_text_view.rs
+@@ -10,7 +10,8 @@ use gpui::{AnyElement, Context, Div, Font, FontFeatures, HighlightStyle, StyledT
+ 
+ use super::{EditorMetrics, Workbench};
+ use crate::editor::injected_text::{InjectionOwner, LineLayout};
+-use crate::editor::{OpenEditor, expand_tabs, graphemes, is_rtl_char, line_overflow, push_drawn_char};
++use crate::editor::bidi::{self, BidiLine};
++use crate::editor::{OpenEditor, expand_tabs, graphemes, has_rtl_text, line_overflow, push_drawn_char};
+ 
+ /// The font the cached glyph positions were measured with, `editor.fontLigatures` included: ligatures change advances.
+ pub(super) fn editor_font_key(metrics: &EditorMetrics, features: &FontFeatures) -> u64 {
+@@ -78,12 +79,10 @@ pub(in crate::workbench) fn cluster_x_positions(layout: &gpui::LineLayout, text:
+             left_x = right_x;
+         }
+     }
+-    if !text.chars().any(is_rtl_char) {
+-        let mut prev = 0.0f32;
+-        for x in &mut resolved {
+-            *x = (*x).max(prev).min(total_width);
+-            prev = *x;
+-        }
++    let mut prev = 0.0f32;
++    for x in &mut resolved {
++        *x = (*x).max(prev).min(total_width);
++        prev = *x;
+     }
+ 
+     let mut positions = vec![0.0f32; char_count + 1];
+@@ -97,11 +96,29 @@ pub(in crate::workbench) fn cluster_x_positions(layout: &gpui::LineLayout, text:
+     positions
+ }
+ 
++/// Where the chars of a shaped `text` with right-to-left letters are drawn, in pixels.
++fn shaped_bidi(layout: &gpui::LineLayout, text: &str) -> BidiLine {
++    let glyphs = layout.runs.iter().flat_map(|run| &run.glyphs).map(|glyph| (glyph.index, f32::from(glyph.position.x)));
++    BidiLine::new(bidi::cells(text, glyphs, f32::from(layout.width)), vec![0], &[])
++}
++
++/// The places the bytes of `range` cover in shaped `layout`, from the left: more than one where the direction changes.
++pub(in crate::workbench) fn shaped_spans_for_bytes(layout: &gpui::LineLayout, text: &str, range: Range<usize>) -> Vec<(f32, f32)> {
++    if has_rtl_text(text) {
++        let column = |byte: usize| text[..byte.min(text.len())].chars().count();
++        return shaped_bidi(layout, text).spans(column(range.start)..column(range.end));
++    }
++    vec![(shaped_x_for_byte(layout, text, range.start), shaped_x_for_byte(layout, text, range.end))]
++}
++
+ /// Visual pixel X of UTF-8 `byte` in shaped `layout`, using grapheme-cluster alignment for non-ASCII text.
+ pub(in crate::workbench) fn shaped_x_for_byte(layout: &gpui::LineLayout, text: &str, byte: usize) -> f32 {
+     if text.is_ascii() {
+         return f32::from(layout.x_for_index(byte));
+     }
++    if has_rtl_text(text) {
++        return shaped_bidi(layout, text).caret(text[..byte.min(text.len())].chars().count());
++    }
+     let positions = cluster_x_positions(layout, text);
+     let column = text[..byte.min(text.len())].chars().count();
+     positions[column.min(positions.len() - 1)]
+@@ -112,6 +129,12 @@ pub(in crate::workbench) fn shaped_closest_byte_for_x(layout: &gpui::LineLayout,
+     if text.is_ascii() {
+         return layout.closest_index_for_x(px(x));
+     }
++    if has_rtl_text(text) {
++        let Some((column, after)) = shaped_bidi(layout, text).hit(x) else { return 0 };
++        let chars: Vec<char> = text.chars().collect();
++        let column = if after { column + graphemes::next_layout_cluster_len(&chars, column) } else { column };
++        return text.char_indices().nth(column).map_or(text.len(), |(byte, _)| byte);
++    }
+     let positions = cluster_x_positions(layout, text);
+     let chars: Vec<char> = text.chars().collect();
+     let char_bytes: Vec<usize> = text.char_indices().map(|(byte, _)| byte).chain([text.len()]).collect();
+@@ -233,8 +256,7 @@ pub(super) fn measure_line_text_x(
+     }
+ 
+     let (rendered, bytes, moved_runs) = drawn_line(runs.to_vec(), text, layout, tab_size);
+-    let mut cuts: Vec<usize> = layout.injection_x().map(|(index, _)| layout.injection_column(index)).filter(|column| *column > 0).collect();
+-    cuts.dedup();
++    let cuts = injection_cuts(layout);
+     let byte = |column: usize| bytes[column.min(bytes.len() - 1)];
+     let mut start_column = 0;
+     let mut running_px = 0.0f32;
+@@ -258,6 +280,85 @@ pub(super) fn measure_line_text_x(
+     Rc::from(text_x)
+ }
+ 
++/// The columns at which a line is cut in drawn pieces for the injected texts in it.
++fn injection_cuts(layout: &LineLayout) -> Vec<usize> {
++    let mut cuts: Vec<usize> = layout.injection_x().map(|(index, _)| layout.injection_column(index)).filter(|column| *column > 0).collect();
++    cuts.dedup();
++    cuts
++}
++
++/// The columns the parts (`LinePart` of viewLineRenderer.ts) of a line start at: where a run starts or ends. `bytes`
++/// has the drawn byte of each column.
++fn part_starts(runs: &[(Range<usize>, HighlightStyle)], bytes: &[usize]) -> Vec<usize> {
++    let mut starts = vec![0];
++    for edge in runs.iter().flat_map(|(range, _)| [range.start, range.end]) {
++        starts.push(bytes.partition_point(|byte| *byte < edge));
++    }
++    starts.sort_unstable();
++    starts.dedup();
++    starts
++}
++
++/// Shapes line `text`, which has right-to-left text, piece by piece: the widths of its chars added up in reading
++/// order, and where each is drawn, in editor columns. `None` if `cached` was shaped from the same.
++#[allow(clippy::too_many_arguments, reason = "what a line is shaped from")]
++fn measure_bidi_line(
++    text: &str,
++    layout: &LineLayout,
++    row_starts: &[usize],
++    cached: Option<&BidiLine>,
++    tab_size: usize,
++    metrics: &EditorMetrics,
++    features: &FontFeatures,
++    default_color: gpui::Hsla,
++    runs: &[(Range<usize>, HighlightStyle)],
++    window: &mut Window,
++) -> Option<(Rc<[f32]>, BidiLine)> {
++    let base_font = Font { weight: metrics.font_weight, features: features.clone(), fallbacks: metrics.font_fallbacks.cloned(), ..font(metrics.font_family) };
++    let (rendered, bytes, moved_runs) = drawn_line(runs.to_vec(), text, layout, tab_size);
++    let cuts: Vec<usize> = injection_cuts(layout).into_iter().chain(row_starts.iter().copied()).collect();
++    let pieces = bidi::piece_starts(text, &part_starts(&moved_runs, &bytes), &cuts);
++    let font_runs: Vec<Vec<TextRun>> = pieces
++        .iter()
++        .enumerate()
++        .map(|(index, &start)| {
++            let end = pieces.get(index + 1).map_or(rendered.len(), |end| bytes[*end]);
++            measure_runs_for_slice(&rendered[bytes[start]..end], bytes[start], &base_font, default_color, &moved_runs)
++        })
++        .collect();
++    let mut hasher = DefaultHasher::new();
++    (&pieces, row_starts).hash(&mut hasher);
++    for run in font_runs.iter().flatten() {
++        (run.len, run.font.weight.0.to_bits(), run.font.style).hash(&mut hasher);
++    }
++    let key = hasher.finish();
++    if cached.is_some_and(|cached| cached.key == key) {
++        return None;
++    }
++    let mut text_x = vec![0.0f32];
++    let mut line_cells = Vec::with_capacity(bytes.len());
++    for (index, &start) in pieces.iter().enumerate() {
++        let end = pieces.get(index + 1).copied().unwrap_or(bytes.len() - 1);
++        let slice = &rendered[bytes[start]..bytes[end]];
++        let shaped = window.text_system().layout_line(slice.to_string(), px(metrics.font_size), &font_runs[index], None);
++        let glyphs = shaped.runs.iter().flat_map(|run| &run.glyphs).map(|glyph| (glyph.index, f32::from(glyph.position.x)));
++        let cells = bidi::cells(slice, glyphs, f32::from(shaped.width));
++        let left = text_x[start];
++        let mut first = 0;
++        for column in start..end {
++            // A tab and a control character are drawn as several chars.
++            let next = first + rendered[bytes[column]..bytes[column + 1]].chars().count();
++            let (from, to) = (cells[first].0 / metrics.char_width, cells[next - 1].1 / metrics.char_width);
++            line_cells.push((left + from, left + to));
++            text_x.push(text_x[column] + (to - from).abs());
++            first = next;
++        }
++    }
++    let mut bidi = BidiLine::new(line_cells, pieces, row_starts);
++    bidi.key = key;
++    Some((Rc::from(text_x), bidi))
++}
++
+ /// Shapes non-ASCII line `line` (after `needs_shaping` passed) and caches its glyph positions on `editor`.
+ pub(super) fn shape_line(
+     editor: &OpenEditor,
+@@ -275,15 +376,25 @@ pub(super) fn shape_line(
+         (text.clone(), document.indentation.tab_size)
+     };
+     let layout = editor.unshaped_line_layout(line);
++    if has_rtl_text(&text) && metrics.char_width > 0. && line_overflow(&text, stop_rendering_line_after).is_none() {
++        let cached = editor.cached_bidi(line);
++        if let Some((text_x, bidi)) = measure_bidi_line(&text, &layout, editor.row_starts(line), cached.as_ref(), tab_size, metrics, features, default_color, runs, window) {
++            editor.store_shaped_bidi_line(line, text_x, Some(bidi));
++        }
++        return;
++    }
+     let text_x = measure_line_text_x(&text, &layout, tab_size, metrics, features, default_color, runs, stop_rendering_line_after, window);
+     editor.store_shaped_line(line, text_x);
+ }
+ 
+-/// The drawn line of `text` cut at the injected texts' columns; `runs` are by bytes of `expand_tabs(text)`.
++/// The drawn line of `text` cut at the injected texts' columns, or in the pieces of a line with right-to-left text;
++/// `runs` are by bytes of `expand_tabs(text)`.
+ pub(super) fn line_text_pieces(runs: Vec<(Range<usize>, HighlightStyle)>, text: &str, layout: &LineLayout, tab_size: usize, char_width: f32) -> Vec<Div> {
+     let (rendered, bytes, runs) = drawn_line(runs, text, layout, tab_size);
+-    let mut cuts: Vec<usize> = layout.injection_x().map(|(index, _)| layout.injection_column(index)).filter(|column| *column > 0).collect();
+-    cuts.dedup();
++    let cuts = match layout.bidi() {
++        Some(bidi) => bidi.pieces()[1..].to_vec(),
++        None => injection_cuts(layout),
++    };
+     let byte = |column: usize| bytes[column.min(bytes.len() - 1)];
+     let mut pieces = Vec::new();
+     let mut start_column = 0;
+@@ -291,7 +402,7 @@ pub(super) fn line_text_pieces(runs: Vec<(Range<usize>, HighlightStyle)>, text:
+         let (start, end) = (byte(start_column), if end_column == usize::MAX { rendered.len() } else { byte(end_column) });
+         if start < end || start_column == 0 {
+             let piece_runs: Vec<_> = runs.iter().filter(|(range, _)| range.end > start && range.start < end).map(|(range, style)| (range.start.max(start) - start..range.end.min(end) - start, *style)).collect();
+-            let left = layout.char_x(start_column) * char_width;
++            let left = layout.piece_x(start_column) * char_width;
+             pieces.push(div().absolute().top_0().left(px(left)).whitespace_nowrap().child(StyledText::new(rendered[start..end].to_string()).with_highlights(piece_runs)));
+         }
+         start_column = end_column;
+diff --git a/native/crates/app/src/workbench/editor_view/merge_editor_view.rs b/native/crates/app/src/workbench/editor_view/merge_editor_view.rs
+index 18963720dc5fe1404cf847aecfc6b934724a1dfb..133e957ce69f5a1258ae7e7e86ed3ef77b835f7b 100644
+--- a/native/crates/app/src/workbench/editor_view/merge_editor_view.rs
++++ b/native/crates/app/src/workbench/editor_view/merge_editor_view.rs
+@@ -1068,7 +1068,7 @@ impl Workbench {
+         let word = self.color("mergeEditor.change.word.background");
+         let line_length = editor.document().lines[index].chars().count();
+         let layout = editor.model_text_layout(index);
+-        for (left, width) in char_ranges_with(change, side, line_number, line_length, char_width, false, |column| layout.text_x_at(column)) {
++        for (left, width) in char_ranges_with(change, side, line_number, line_length, char_width, false, |start, end| layout.text_range(start, end)) {
+             decorations.push(div().absolute().top_0().h_full().left(px(left)).w(px(width)).bg(word));
+         }
+         decorations
+diff --git a/native/crates/app/src/workbench/editor_view/multi_diff_editor_view.rs b/native/crates/app/src/workbench/editor_view/multi_diff_editor_view.rs
+index 14538357bdcf873fa19998b31f316003beeaaf11..791b5ff1a8bfc97d85a3f145e994e5feac017920 100644
+--- a/native/crates/app/src/workbench/editor_view/multi_diff_editor_view.rs
++++ b/native/crates/app/src/workbench/editor_view/multi_diff_editor_view.rs
+@@ -1807,7 +1807,7 @@ impl Workbench {
+             content = content.children(self.line_background(side));
+             if let (Some(model), Some(text), false) = (model, text, change.modified.is_empty()) {
+                 let layout = model.model_text_layout(index);
+-                let ranges = char_ranges_with(change, side, line_number, text.chars().count(), metrics.char_width, true, |column| layout.text_x_at(column));
++                let ranges = char_ranges_with(change, side, line_number, text.chars().count(), metrics.char_width, true, |start, end| layout.text_range(start, end));
+                 scrolled = scrolled.children(ranges.into_iter().map(|(left, width)| self.char_background(side, left, width)));
+             }
+         }
+diff --git a/native/crates/app/src/workbench/editor_view/tests/right_to_left.rs b/native/crates/app/src/workbench/editor_view/tests/right_to_left.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..c874cbe3529317e03b860e774ccb0813abb082cd
+--- /dev/null
++++ b/native/crates/app/src/workbench/editor_view/tests/right_to_left.rs
+@@ -0,0 +1,221 @@
++//! Lines with Arabic and Hebrew in the editor: drawn from the left like VS Code, with the caret, the clicks, the
++//! selection and the find matches on the letters that are drawn.
++
++use std::borrow::Cow;
++use std::sync::Arc;
++
++use gpui::{DevicePixels, Font, FontId, FontMetrics, FontRun, GlyphId, NoopTextSystem, Pixels, PlatformTextSystem, RenderGlyphParams, ShapedGlyph, ShapedGlyphs, TextRenderingMode, point};
++use unicode_bidi::{BidiInfo, Level};
++
++use super::*;
++use crate::editor::injected_text::LineLayout;
++use crate::editor::{Position, Selection};
++
++/// The fixed-width text system of the other tests, with the order that a real one gives the glyphs of right-to-left text,
++/// and marks and joiners without a width.
++struct FixedWidth(NoopTextSystem);
++
++impl PlatformTextSystem for FixedWidth {
++    fn layout_line(&self, text: &str, font_size: Pixels, runs: &[FontRun]) -> gpui::LineLayout {
++        let mut layout = self.0.layout_line(text, font_size, runs);
++        let info = BidiInfo::new(text, Some(Level::ltr()));
++        let (Some(paragraph), Some(run)) = (info.paragraphs.first(), layout.runs.first_mut()) else { return layout };
++        let em = layout.width / text.chars().map(|c| c.len_utf16()).sum::<usize>() as f32;
++        let (levels, visual) = info.visual_runs(paragraph, 0..text.len());
++        let mut glyphs = Vec::new();
++        let mut x = gpui::px(0.);
++        for range in visual {
++            let mut chars: Vec<(usize, char)> = text[range.clone()].char_indices().map(|(byte, c)| (range.start + byte, c)).collect();
++            if levels[range.start].is_rtl() {
++                chars.reverse();
++            }
++            for (index, c) in chars {
++                let id = self.0.glyph_for_char(run.font_id, c).unwrap();
++                glyphs.push(ShapedGlyph { id, position: point(x, gpui::px(0.)), index, is_emoji: false });
++                if !matches!(c, '\u{591}'..='\u{5C7}' | '\u{64B}'..='\u{652}' | '\u{200B}'..='\u{200F}') {
++                    x += em * c.len_utf16() as f32;
++                }
++            }
++        }
++        run.glyphs = ShapedGlyphs::from_vec(glyphs);
++        layout.width = x;
++        layout
++    }
++
++    fn add_fonts(&self, fonts: Vec<Cow<'static, [u8]>>) -> anyhow::Result<()> {
++        self.0.add_fonts(fonts)
++    }
++    fn all_font_names(&self) -> Vec<String> {
++        self.0.all_font_names()
++    }
++    fn font_id(&self, descriptor: &Font) -> anyhow::Result<FontId> {
++        self.0.font_id(descriptor)
++    }
++    fn font_metrics(&self, font: FontId) -> FontMetrics {
++        self.0.font_metrics(font)
++    }
++    fn typographic_bounds(&self, font: FontId, glyph: GlyphId) -> anyhow::Result<gpui::Bounds<f32>> {
++        self.0.typographic_bounds(font, glyph)
++    }
++    fn advance(&self, font: FontId, glyph: GlyphId) -> anyhow::Result<gpui::Size<f32>> {
++        self.0.advance(font, glyph)
++    }
++    fn glyph_for_char(&self, font: FontId, c: char) -> Option<GlyphId> {
++        self.0.glyph_for_char(font, c)
++    }
++    fn glyph_raster_bounds(&self, params: &RenderGlyphParams) -> anyhow::Result<gpui::Bounds<DevicePixels>> {
++        self.0.glyph_raster_bounds(params)
++    }
++    fn rasterize_glyph(&self, params: &RenderGlyphParams, bounds: gpui::Bounds<DevicePixels>) -> anyhow::Result<(gpui::Size<DevicePixels>, Vec<u8>)> {
++        self.0.rasterize_glyph(params, bounds)
++    }
++    fn recommended_rendering_mode(&self, font: FontId, size: Pixels) -> TextRenderingMode {
++        self.0.recommended_rendering_mode(font, size)
++    }
++}
++
++/// The context of the test, with fonts that order right-to-left text.
++fn with_fonts(cx: &TestAppContext) -> TestAppContext {
++    TestAppContext::build_with_text_system(cx.dispatcher.clone(), None, Arc::new(FixedWidth(NoopTextSystem::new())))
++}
++
++fn opened<'a>(name: &str, settings: &str, text: &str, cx: &'a mut TestAppContext) -> (PathBuf, gpui::Entity<Workbench>, &'a mut VisualTestContext) {
++    let (dir, workbench, cx) = workbench_in(name, settings, cx);
++    cx.simulate_resize(gpui::size(gpui::px(1024.), gpui::px(768.)));
++    let file = dir.join("a.txt");
++    std::fs::write(&file, text).unwrap();
++    workbench.update_in(cx, |workbench, window, cx| workbench.open_file(file.clone(), true, window, cx));
++    cx.run_until_parked();
++    cx.update(|window, _| window.refresh());
++    cx.run_until_parked();
++    (dir, workbench, cx)
++}
++
++fn layout(workbench: &gpui::Entity<Workbench>, cx: &mut VisualTestContext, line: usize) -> LineLayout {
++    workbench.read_with(cx, |workbench, _| workbench.editors.active().expect("the file is open").line_layout(line))
++}
++
++/// The chars of `text` from the left, as the line shows them.
++fn shown(text: &str, layout: &LineLayout) -> String {
++    let mut chars: Vec<(f32, char)> = text.chars().enumerate().map(|(column, c)| (layout.range(column, column + 1).0, c)).collect();
++    chars.sort_by(|a, b| a.0.total_cmp(&b.0));
++    chars.into_iter().map(|(_, c)| c).collect()
++}
++
++#[gpui::test]
++fn a_line_that_begins_with_a_right_to_left_word_reads_from_the_left(cx: &mut TestAppContext) {
++    let own = with_fonts(cx);
++    let cx = &mut own.clone();
++    let lines = ["שלום: x = 1;", "// שלום (abc) 12", "abc שלום."];
++    let (dir, workbench, cx) = opened("rtl-order", "{}", &lines.join("\n"), cx);
++    for (line, expected) in ["םולש: x = 1;", "// םולש (abc) 12", "abc םולש."].into_iter().enumerate() {
++        let layout = layout(&workbench, cx, line);
++        assert!(layout.bidi().is_some());
++        assert_eq!(shown(lines[line], &layout), expected);
++        // The places of the chars fill the line, without a gap.
++        let count = lines[line].chars().count();
++        let spans = layout.spans(0, count);
++        assert_eq!(spans.len(), 1);
++        assert!(spans[0].0.abs() < 0.01 && (spans[0].1 - layout.width()).abs() < 0.01);
++    }
++    let _ = std::fs::remove_dir_all(dir);
++    own.quit();
++}
++
++#[gpui::test]
++fn a_click_and_the_caret_are_on_the_letter_that_is_drawn(cx: &mut TestAppContext) {
++    let own = with_fonts(cx);
++    let cx = &mut own.clone();
++    let text = "// שלום abc";
++    let (dir, workbench, cx) = opened("rtl-click", "{}", text, cx);
++    let layout = layout(&workbench, cx, 0);
++    let head = |workbench: &gpui::Entity<Workbench>, cx: &mut VisualTestContext| workbench.read_with(cx, |workbench, _| workbench.editors.active().unwrap().selection().head);
++    for column in 0..text.chars().count() {
++        let (left, right) = layout.range(column, column + 1);
++        let rtl = (3..7).contains(&column);
++        for (part, on_the_left) in [(0.25, true), (0.75, false)] {
++            workbench.update(cx, |workbench, cx| workbench.click_text(0, left + (right - left) * part, gpui::Modifiers::none(), false, 1, cx));
++            // The left half of a right-to-left letter is its end.
++            assert_eq!(head(&workbench, cx), Position::new(0, if on_the_left == rtl { column + 1 } else { column }), "char {column} at {part}");
++        }
++        // Where the directions meet, the caret stays with the text further left, as in VS Code.
++        let start = match column {
++            3 => layout.range(2, 3).1,
++            7 => layout.range(6, 7).0,
++            _ if rtl => right,
++            _ => left,
++        };
++        assert!((layout.x(column) - start).abs() < 0.01, "the caret before char {column}");
++    }
++    // A press after the text goes to the line's end.
++    workbench.update(cx, |workbench, cx| workbench.click_text(0, layout.width() + 5., gpui::Modifiers::none(), false, 1, cx));
++    assert_eq!(head(&workbench, cx), Position::new(0, text.chars().count()));
++    let _ = std::fs::remove_dir_all(dir);
++    own.quit();
++}
++
++#[gpui::test]
++fn a_selection_covers_the_letters_that_are_drawn(cx: &mut TestAppContext) {
++    let own = with_fonts(cx);
++    let cx = &mut own.clone();
++    let text = "ab שלום";
++    let (dir, workbench, cx) = opened("rtl-selection", "{}", text, cx);
++    let layout = layout(&workbench, cx, 0);
++    // "b ש" is two places: "b " and the first letter at the far right.
++    let spans = layout.spans(1, 4);
++    assert_eq!(spans.len(), 2);
++    assert!((spans[0].0 - layout.x(1)).abs() < 0.01);
++    assert!((spans[1].1 - layout.width()).abs() < 0.01);
++    assert_eq!(layout.range(1, 4), (spans[0].0, spans[1].1));
++    let _ = std::fs::remove_dir_all(dir);
++    own.quit();
++}
++
++#[gpui::test]
++fn wrapped_rows_are_read_from_the_first_word_on(cx: &mut TestAppContext) {
++    let own = with_fonts(cx);
++    let cx = &mut own.clone();
++    let text = "שלום עולם זהו משפט ארוך";
++    let settings = json!({ "editor.wordWrap": "wordWrapColumn", "editor.wordWrapColumn": 12, "editor.wrappingIndent": "none" }).to_string();
++    let (dir, workbench, cx) = opened("rtl-wrap", &settings, text, cx);
++    workbench.update(cx, |workbench, _| {
++        let editor = workbench.editors.active_mut().unwrap();
++        let layout = editor.line_layout(0);
++        let rows: Vec<_> = (0..editor.view_line_count()).map(|row| editor.segment(row)).filter(|segment| segment.line == 0).collect();
++        assert!(rows.len() >= 2, "the line wraps");
++        assert_eq!((rows[0].start, rows.last().unwrap().end), (0, text.chars().count()));
++        for row in &rows {
++            // All the chars of a row, and only they, are between its two sides.
++            let (left, right) = layout.range(row.start, row.end);
++            assert!((left - row.start_x(&layout)).abs() < 0.01 && (right - row.end_x(&layout)).abs() < 0.01, "{row:?}");
++            assert!(right - left <= 12.5, "{row:?} is as wide as the wrap column allows");
++            // The first letter read is at the right of the row, but for the space the row ends with.
++            assert!((row.start + 1..row.end).all(|column| layout.x(column) < layout.x(row.start) + 0.01), "{row:?}");
++            assert!(right - layout.x(row.start) < 1.5, "{row:?}");
++        }
++        // End puts the caret in the row it was in, after its last char.
++        editor.set_selections(vec![Selection::caret(Position::new(0, rows[0].end))]);
++        editor.set_row_ends(vec![Position::new(0, rows[0].end)]);
++        let x = layout.row_end_x(rows[0].end);
++        assert!(x >= rows[0].start_x(&layout) - 0.01 && x <= rows[0].end_x(&layout) + 0.01);
++    });
++    let _ = std::fs::remove_dir_all(dir);
++    own.quit();
++}
++
++#[gpui::test]
++fn marks_and_joiners_have_no_room_of_their_own(cx: &mut TestAppContext) {
++    let own = with_fonts(cx);
++    let cx = &mut own.clone();
++    // Shin with two marks, a zero width non-joiner after the lamed.
++    let text = "ש\u{5C1}\u{5B8}ל\u{200C}ום";
++    let (dir, workbench, cx) = opened("rtl-marks", "{}", text, cx);
++    let layout = layout(&workbench, cx, 0);
++    assert_eq!(layout.cluster_bounds(1), 0..3);
++    assert!((layout.x(0) - layout.width()).abs() < 0.01);
++    assert!((layout.x(3) - layout.x(1)).abs() < 0.01, "the marks end with their letter");
++    assert!((layout.x(4) - layout.x(5)).abs() < 0.01, "a joiner has no width");
++    assert!(layout.x(7).abs() < 0.01);
++    let _ = std::fs::remove_dir_all(dir);
++    own.quit();
++}
+diff --git a/native/crates/app/src/workbench/find_widget.rs b/native/crates/app/src/workbench/find_widget.rs
+index ea54d2946f527d37faad5d3a00ba46bce4a39e20..2d42ba7b0546b55278f37fdb0f0fac35c972a673 100644
+--- a/native/crates/app/src/workbench/find_widget.rs
++++ b/native/crates/app/src/workbench/find_widget.rs
+@@ -777,24 +777,26 @@ impl Workbench {
+         let layout = editor.line_layout(index);
+         let byte = |column: usize| expand_tabs(&text.chars().take(column).collect::<String>(), tab_size).len();
+         let first = matches.partition_point(|range| range.end.line < index);
+-        let mut current = None;
++        let mut current = Vec::new();
+         for (match_index, range) in matches.iter().enumerate().skip(first).take_while(|(_, range)| range.start.line <= index) {
+             let Some((start, end, line_break)) = selected_columns(Selection { anchor: range.start, head: range.end }, index, text) else { continue };
+             let is_current = highlighted == Some(match_index);
+             // `linesVisibleRangesForRange` includes the line break for `findMatch` only.
+-            let (left, right) = layout.range(start, end);
+-            let (left, right) = (left * char_width, right * char_width + if line_break && !is_current { char_width } else { 0. });
+-            let decoration = div().absolute().top_0().h_full().left(px(left)).w(px(right - left));
+-            let (decoration, foreground) = match is_current {
+-                true => (bordered(decoration, self.theme.color("editor.findMatchBackground"), self.theme.color("editor.findMatchBorder"), 2.), "editor.findMatchForeground"),
+-                false => (bordered(decoration, self.theme.color("editor.findMatchHighlightBackground"), self.theme.color("editor.findMatchHighlightBorder"), 1.), "editor.findMatchHighlightForeground"),
+-            };
++            // A match over right-to-left text and its neighbours has a box for each of its places.
++            let mut places = layout.spans(start, end);
++            if line_break && !is_current && let Some(last) = places.last_mut() {
++                last.1 += 1.;
++            }
++            let foreground = if is_current { "editor.findMatchForeground" } else { "editor.findMatchHighlightForeground" };
+             if let Some(color) = self.theme.color(foreground) {
+                 text_colors.push((byte(start)..byte(end), HighlightStyle::from(color)));
+             }
+-            match is_current {
+-                true => current = Some(decoration),
+-                false => boxes.push(decoration),
++            for (left, right) in places {
++                let decoration = div().absolute().top_0().h_full().left(px(left * char_width)).w(px((right - left) * char_width));
++                match is_current {
++                    true => current.push(bordered(decoration, self.theme.color("editor.findMatchBackground"), self.theme.color("editor.findMatchBorder"), 2.)),
++                    false => boxes.push(bordered(decoration, self.theme.color("editor.findMatchHighlightBackground"), self.theme.color("editor.findMatchHighlightBorder"), 1.)),
++                }
+             }
+         }
+         boxes.extend(current);
+diff --git a/native/crates/app/src/workbench/goto_definition_link.rs b/native/crates/app/src/workbench/goto_definition_link.rs
+index 9abd241caa2eaa72c5e59a6bb12dc0c2bc116c2c..cd6a964432121b70c79554a11058f4de2a3e83ae 100644
+--- a/native/crates/app/src/workbench/goto_definition_link.rs
++++ b/native/crates/app/src/workbench/goto_definition_link.rs
+@@ -160,7 +160,7 @@ impl Workbench {
+     fn link_target(&self, line: usize, visible: f32) -> Option<Position> {
+         let editor = self.editors.active()?;
+         let count = editor.document().lines.get(line)?.chars().count();
+-        if visible >= editor.column_x_of(line, count) {
++        if visible >= editor.text_right_of(line, count) {
+             return None;
+         }
+         let uri = editor.document().uri();
+diff --git a/native/crates/app/src/workbench/input_box_view.rs b/native/crates/app/src/workbench/input_box_view.rs
+index d43666f9b7d2d9f24dd74e20de57e88adbdb90e3..65b6020a9d5bfaf3418044b14f57fddd29fed4df 100644
+--- a/native/crates/app/src/workbench/input_box_view.rs
++++ b/native/crates/app/src/workbench/input_box_view.rs
+@@ -13,7 +13,7 @@ use gpui::{
+ };
+ 
+ use super::Workbench;
+-use super::editor_view::injected_text_view::{shaped_closest_byte_for_x, shaped_x_for_byte};
++use super::editor_view::injected_text_view::{shaped_closest_byte_for_x, shaped_spans_for_bytes, shaped_x_for_byte};
+ use super::search_editor_widget::SEARCH_EDITOR_FIELDS;
+ use super::search_view::{SEARCH_FIELDS, SearchField};
+ use crate::commands::Outcome;
+@@ -1277,9 +1277,9 @@ impl Workbench {
+                                 window.paint_quad(gpui::quad(bounds, px(0.), background.map_or(transparent, Into::into), px(if border.is_some() { 1. } else { 0. }), border.map_or(transparent, Into::into), gpui::BorderStyle::Solid));
+                             }
+                             if !selection.is_empty() && selection.start <= end && selection.end > start {
+-                                let from = shaped_x_for_byte(line, &line.text, selection.start.max(start) - start);
+-                                let to = shaped_x_for_byte(line, &line.text, selection.end.min(end) - start);
+-                                window.paint_quad(fill(gpui::Bounds::new(point(px(left + from), row_top), size(px(to - from), line_height)), selection_color));
++                                for (from, to) in shaped_spans_for_bytes(line, &line.text, selection.start.max(start) - start..selection.end.min(end) - start) {
++                                    window.paint_quad(fill(gpui::Bounds::new(point(px(left + from), row_top), size(px(to - from), line_height)), selection_color));
++                                }
+                             }
+                             let _ = line.paint(point(px(left), row_top), line_height, gpui::TextAlign::Left, None, window, cx);
+                         }
+diff --git a/native/crates/app/src/workbench/search_editor_view.rs b/native/crates/app/src/workbench/search_editor_view.rs
+index be82797ba1c2d7d71ed0ec468584ed1e7d679fed..dc514ae71a691f4011cdc9acc812a05fcc833be6 100644
+--- a/native/crates/app/src/workbench/search_editor_view.rs
++++ b/native/crates/app/src/workbench/search_editor_view.rs
+@@ -485,13 +485,14 @@ impl Workbench {
+         let Some(search_editor) = self.search_editors.get(&editor.document().path).filter(|_| editor.document().scheme == SEARCH_EDITOR_SCHEME) else { return Vec::new() };
+         let layout = editor.model_text_layout(index);
+         let text = &editor.document().lines[index];
+-        let x = |utf16: usize| layout.text_x_at(char_column(text, utf16 - 1)) * char_width;
+         let background = self.theme.color("searchEditor.findMatchBackground");
+         let border = self.theme.color("searchEditor.findMatchBorder");
+         let mut boxes = Vec::new();
+         for range in search_editor.match_ranges.iter().filter(|range| range.start_line <= index + 1 && index + 1 <= range.end_line) {
+-            let start = if range.start_line == index + 1 { x(range.start_column) } else { 0. };
+-            let end = if range.end_line == index + 1 { x(range.end_column) } else { x(utf16_len(text) + 1) };
++            let start = if range.start_line == index + 1 { char_column(text, range.start_column - 1) } else { 0 };
++            let end = char_column(text, if range.end_line == index + 1 { range.end_column - 1 } else { utf16_len(text) });
++            let (start, end) = layout.text_range(start, end);
++            let (start, end) = (start * char_width, end * char_width);
+             let mut decoration = div().absolute().top_0().h_full().left(px(start)).w(px(end - start));
+             if let Some(background) = background {
+                 decoration = decoration.bg(background);
+diff --git a/native/crates/app/src/workbench/word_wrap.rs b/native/crates/app/src/workbench/word_wrap.rs
+index a8ac20ed01a36f3926bb606def3a6f3eb9d0a8c6..5e633db560299765e26de0de425c13d7fd27e3a2 100644
+--- a/native/crates/app/src/workbench/word_wrap.rs
++++ b/native/crates/app/src/workbench/word_wrap.rs
+@@ -78,8 +78,10 @@ impl Workbench {
+         let Some(editor) = self.editors.active_mut().filter(|editor| editor.wraps()) else { return };
+         let segment = editor.segment(view_line);
+         let head = editor.selections.last().expect("an editor has a cursor").head;
+-        let end_visible = editor.column_x_of(segment.line, segment.end);
+-        if !segment.last && head == crate::editor::Position::new(segment.line, segment.end) && visible >= end_visible - 0.5 {
++        let end_visible = editor.text_right_of(segment.line, segment.end);
++        // The end of a row with right-to-left text can be anywhere in it.
++        let at_end = visible >= end_visible - 0.5 || editor.cached_bidi(segment.line).is_some();
++        if !segment.last && head == crate::editor::Position::new(segment.line, segment.end) && at_end {
+             editor.set_row_ends(vec![head]);
+         }
+     }

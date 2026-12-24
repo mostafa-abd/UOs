@@ -1,0 +1,150 @@
+Settings import finds VS Code and VSCodium from Flathub
+
+What: the import also looks in the folders the Flathub packages keep their settings and extensions in, and the Flatpak
+may read them. A color theme that settings of an earlier VS Code name in the old way ("Default Dark Modern") is found.
+Why: it only knew ~/.config, where these packages write nothing, and "host" does not show an app the folders of others.
+VS Code renamed its own themes and translates the old names; without that a dark window became a light one.
+From: own; the names from VS Code 1.151 (workbenchThemeService.ts, MIT).
+
+diff --git a/native/crates/app/src/main.rs b/native/crates/app/src/main.rs
+index 54423db0a843662ebda57e70e4e9d830b6d4a32b..57dc18d1a9d73d758a6d3a929275880303f979bc 100644
+--- a/native/crates/app/src/main.rs
++++ b/native/crates/app/src/main.rs
+@@ -1134,7 +1134,7 @@ fn save_screenshot(_window: &Window, _path: &std::path::Path) -> anyhow::Result<
+ fn settings_theme(extensions: &[ScannedExtension], settings: &Settings, cx: &App) -> anyhow::Result<theme::Theme> {
+     let key = workbench::themes::color_theme_setting_id(settings, workbench::themes::host_color_scheme(cx));
+     let id = settings.get_value(Some(key), &Overrides::default());
+-    if let Some(theme) = id.as_ref().and_then(|id| id.as_str()).and_then(|id| load_theme(extensions, id).ok()) {
++    if let Some(theme) = id.as_ref().and_then(|id| id.as_str()).and_then(|id| load_theme(extensions, workbench::themes::current_theme_id(id)).ok()) {
+         return Ok(theme);
+     }
+     let default = &settings.registry.property(key).expect("the color theme settings are registered").default;
+diff --git a/native/crates/app/src/settings_import.rs b/native/crates/app/src/settings_import.rs
+index 13069e0c15b968797e600c4aed510ca760a2636c..c04db14425eee4e729ecd8e6c2117fc37d8d1a0d 100644
+--- a/native/crates/app/src/settings_import.rs
++++ b/native/crates/app/src/settings_import.rs
+@@ -38,12 +38,19 @@ pub fn sources(home: &Path) -> Vec<Source> {
+ /// `sources` with the user data folders under `support`.
+ fn sources_in(home: &Path, support: &Path) -> Vec<Source> {
+     let source = |name, folder: &str, extensions: &str, shared: &str| Source { name, user_dir: support.join(folder).join("User"), extensions_dir: home.join(extensions).join("extensions"), shared_dir: home.join(shared) };
++    // Their Flathub packages keep the user data in the app's own folder and start with `--extensions-dir` in it.
++    let flatpak = |name, id: &str, folder: &str, extensions: &str, shared: &str| {
++        let own = home.join(".var/app").join(id);
++        Source { name, user_dir: own.join("config").join(folder).join("User"), extensions_dir: own.join("data").join(extensions).join("extensions"), shared_dir: home.join(shared) }
++    };
+     // VSCodium keeps Code - OSS's sharedDataFolderName.
+     let all = [
+         source("VS Code", "Code", ".vscode", ".vscode-shared"),
+         source("VS Code Insiders", "Code - Insiders", ".vscode-insiders", ".vscode-insiders-shared"),
+         source("Cursor", "Cursor", ".cursor", ".cursor-shared"),
+         source("VSCodium", "VSCodium", ".vscode-oss", ".vscode-oss-shared"),
++        flatpak("VS Code (Flatpak)", "com.visualstudio.code", "Code", "vscode", ".vscode-shared"),
++        flatpak("VSCodium (Flatpak)", "com.vscodium.codium", "VSCodium", "codium", ".vscode-oss-shared"),
+     ];
+     all.into_iter().filter(|source| source.user_dir.is_dir() || source.extensions_dir.is_dir()).collect()
+ }
+diff --git a/native/crates/app/src/settings_import/tests.rs b/native/crates/app/src/settings_import/tests.rs
+index cbde175aaa89d48ddd7039fe203d9f1ac651ade5..eb49760d66b86c1b60547c8aca12b600f3769b21 100644
+--- a/native/crates/app/src/settings_import/tests.rs
++++ b/native/crates/app/src/settings_import/tests.rs
+@@ -45,6 +45,22 @@ fn finds_insiders_alone_and_reads_it_separately_from_stable() {
+     assert_eq!(font_sizes, [json!(13), json!(17)]);
+ }
+ 
++#[test]
++fn finds_the_flathub_packages_in_their_own_folders() {
++    let home = std::env::temp_dir().join(format!("app-settings-import-flatpak-{}", std::process::id()));
++    let _ = std::fs::remove_dir_all(&home);
++    let user = home.join(".var/app/com.visualstudio.code/config/Code/User");
++    std::fs::create_dir_all(&user).unwrap();
++    std::fs::write(user.join("settings.json"), r#"{ "editor.fontSize": 18 }"#).unwrap();
++    std::fs::create_dir_all(home.join(".var/app/com.vscodium.codium/data/codium/extensions")).unwrap();
++    let found = sources_in(&home, &home.join(".config"));
++    let font_size = read(&found[0]).settings["editor.fontSize"].clone();
++    std::fs::remove_dir_all(&home).unwrap();
++    assert_eq!(found.iter().map(|source| source.name).collect::<Vec<_>>(), ["VS Code (Flatpak)", "VSCodium (Flatpak)"]);
++    assert_eq!(found[0].extensions_dir, home.join(".var/app/com.visualstudio.code/data/vscode/extensions"));
++    assert_eq!(font_size, json!(18));
++}
++
+ #[test]
+ fn reads_vs_code_without_the_removed_features() {
+     let import = read(&source("VS Code"));
+diff --git a/native/crates/app/src/workbench/themes.rs b/native/crates/app/src/workbench/themes.rs
+index ab02eadb2221ce362ead117701f52d352c9da738..80579f973bff1722daea563be668373b83970fcc 100644
+--- a/native/crates/app/src/workbench/themes.rs
++++ b/native/crates/app/src/workbench/themes.rs
+@@ -74,6 +74,19 @@ pub fn color_theme_setting_id(settings: &Settings, host: HostColorScheme) -> &'s
+     COLOR_THEME_SETTING
+ }
+ 
++/// workbenchThemeService.ts `migrateThemeSettingsId`: the name of today for one that settings of an earlier VS Code hold.
++pub fn current_theme_id(settings_id: &str) -> &str {
++    match settings_id {
++        "Default Dark Modern" => "Dark Modern",
++        "Default Light Modern" => "Light Modern",
++        "Default Dark+" => "Dark+",
++        "Default Light+" => "Light+",
++        "Experimental Dark" | "VS Code Dark" => DEFAULT_DARK,
++        "Experimental Light" | "VS Code Light" => DEFAULT_LIGHT,
++        _ => settings_id,
++    }
++}
++
+ /// `ThemeSettingTarget`: `Preview` shows the theme without writing `workbench.colorTheme`.
+ #[derive(Clone, Copy, PartialEq, Debug)]
+ pub enum SettingTarget {
+@@ -353,7 +366,7 @@ impl Workbench {
+         let configured = settings.get_value(Some(color_theme_setting_id(&settings, self.host_colors)), &Default::default());
+         drop(settings);
+         if let Some(id) = configured.as_ref().and_then(|id| id.as_str()) {
+-            self.set_color_theme(id, SettingTarget::Preview, cx);
++            self.set_color_theme(current_theme_id(id), SettingTarget::Preview, cx);
+         }
+     }
+ 
+diff --git a/native/crates/app/src/workbench/themes/tests.rs b/native/crates/app/src/workbench/themes/tests.rs
+index 707d3747ad96d644cdee7cc7434617a8c2ba062c..ee92b9101cc8f46c83ccfdaff49517353c8eb3f1 100644
+--- a/native/crates/app/src/workbench/themes/tests.rs
++++ b/native/crates/app/src/workbench/themes/tests.rs
+@@ -216,7 +216,7 @@ fn the_product_icon_theme_picker_writes_the_accepted_theme(cx: &mut TestAppConte
+ // themeConfiguration.ts `getColorThemeSettingId` and workbenchThemeService.ts `onDidChangeColorScheme`.
+ #[gpui::test]
+ fn the_host_color_scheme_picks_the_preferred_theme_setting(cx: &mut TestAppContext) {
+-    use super::{HostColorScheme, SettingTarget, color_theme_setting_id};
++    use super::{HostColorScheme, SettingTarget, color_theme_setting_id, current_theme_id};
+     let app_root = Path::new(env!("VSCODE_SRC")).to_path_buf();
+     let mut extensions = Vec::new();
+     for name in ["theme-defaults", "theme-solarized-dark", "theme-solarized-light"] {
+@@ -256,6 +256,15 @@ fn the_host_color_scheme_picks_the_preferred_theme_setting(cx: &mut TestAppConte
+     let written: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("User/settings.json")).unwrap()).unwrap();
+     assert_eq!(written["workbench.preferredDarkColorTheme"], "Dark Modern");
+     assert_eq!(written.get("workbench.colorTheme"), None);
++
++    // Settings of an earlier VS Code hold the names its themes had then.
++    settings.lock().unwrap().update_value_derived("workbench.preferredDarkColorTheme", Some(&json!("Default Dark Modern"))).unwrap();
++    workbench.update(cx, |workbench, cx| {
++        workbench.set_color_theme("Solarized Dark", SettingTarget::Preview, cx);
++        workbench.restore_color_theme(cx);
++        assert_eq!(workbench.theme.settings_id, "Dark Modern");
++    });
++    assert_eq!(["Default Light+", "VS Code Dark", "Solarized Dark"].map(current_theme_id), ["Light+", "Dark 2026", "Solarized Dark"]);
+ }
+ 
+ /// Where the last frame drew: the bounds of every debug selector, then of every hitbox and icon sprite.
+diff --git a/port/tools/linux/store-packages b/port/tools/linux/store-packages
+index 49820c7c78aa69da07cccc7e48bffb6ef00aaab1..1b2bfdc901d6ddf2f2e46254b0685177a5ff627f 100755
+--- a/port/tools/linux/store-packages
++++ b/port/tools/linux/store-packages
+@@ -73,7 +73,10 @@ name=${id}
+ runtime=org.gnome.Sdk/${machine}/50
+ sdk=org.gnome.Sdk/${machine}/50
+ `);
+-	await Bun.$`flatpak build-finish --command=${name} --share=ipc --share=network --socket=wayland --socket=fallback-x11 --socket=ssh-auth --device=dri --allow=devel --filesystem=host --talk-name=org.freedesktop.secrets --talk-name=org.freedesktop.Flatpak ${build}`;
++	// "host" leaves out the folders of other apps. The settings import reads those of VS Code and VSCodium.
++	const readable = ['com.visualstudio.code/config/Code/User', 'com.visualstudio.code/data/vscode/extensions', 'com.vscodium.codium/config/VSCodium/User', 'com.vscodium.codium/data/codium/extensions']
++		.map((folder) => `--filesystem=~/.var/app/${folder}:ro`);
++	await Bun.$`flatpak build-finish --command=${name} --share=ipc --share=network --socket=wayland --socket=fallback-x11 --socket=ssh-auth --device=dri --allow=devel --filesystem=host ${readable} --talk-name=org.freedesktop.secrets --talk-name=org.freedesktop.Flatpak ${build}`;
+ 	const repo = join(work, 'repo');
+ 	const branch = insider ? 'beta' : 'stable';
+ 	// The only icon is our own AppIcon.png. Container builds cannot create a namespace for the icon validator.

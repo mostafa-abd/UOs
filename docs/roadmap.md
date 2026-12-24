@@ -37,6 +37,7 @@ Order matters more than dates here. [Goals](goals.md) says what each part has to
 - [x] A store for each system: our own, Linux apps, Google Play, Microsoft Store, App Store and web apps
 - [x] Tests that really open the apps every week, instead of samples
 - [x] Choose an office suite: four programs of our own for documents, tables, slides and PDF, see [Office](office.md)
+- [x] A code editor that is lighter than VS Code, see [Universal Code](code-editor.md)
 
 ## 5. Moving in
 

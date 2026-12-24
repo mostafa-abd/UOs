@@ -1,0 +1,28 @@
+{
+  "name": "Universal Code",
+  "id": "io.github.mostafa_abd.UniversalCode",
+  "command": "universal-code",
+  "dataFolder": ".universal-code",
+  "release": 1,
+  "basedOn": "Based on RSCode by Artur Rok, changed for Universal OS. RSCode is based on Visual Studio Code by Microsoft.",
+  "settings": { "editor.cursorBlinking": "blink" },
+  "source": {
+    "rscode": {
+      "repository": "https://github.com/rokartur/rscode",
+      "commit": "90806142251afed990552cac97853115bbbc736c"
+    },
+    "gpui": {
+      "repository": "https://github.com/longbridge/gpui-fast",
+      "commit": "c606fa619ddeed9fb6b2635a9a3ecba31b70f99e",
+      "crates": ["gpui_renderer_wgpu"]
+    },
+    "vscode": {
+      "repository": "https://github.com/microsoft/vscode",
+      "commit": "b0a88f1ae0e77a6c2f8c67a67ff4f514ab307a97"
+    },
+    "extensions": {
+      "tombi-toml.tombi": "3a0ed7eac19274ae32a1f65270a55a4aee5938cc4b8e2cad79945368bacd4324",
+      "christian-kohler.path-intellisense": "a856e4436f4d9b4b03d581ec10f826fe79eeb6cb34f5eb9d5b013fd817aeb940"
+    }
+  }
+}

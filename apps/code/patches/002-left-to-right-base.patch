@@ -1,0 +1,157 @@
+Lines keep a left-to-right base direction
+
+What: text that begins with an Arabic or Hebrew word is shaped with a left-to-right mark in front, which has no glyph
+and is taken out of the result again.
+Why: the bidi algorithm takes the direction of a line from its first letter, so a line of code or a label that began
+with an Arabic word was turned around as a whole: signs, spaces and the words after it changed places.
+From: own. RSCode decided the same for Windows in its pull request 1435; pull request 883 proposes a mark as well.
+
+diff --git a/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/cosmic_text_system.rs b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/cosmic_text_system.rs
+index de1faec5e107de542e116ca4b5130a61f714faec..09cc8898126b21e477b32f46f7e744a757787c3f 100644
+--- a/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/cosmic_text_system.rs
++++ b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/cosmic_text_system.rs
+@@ -1035,6 +1035,7 @@ impl CosmicTextSystemState {
+         font_runs: &[FontRun],
+     ) -> LineLayout {
+         let mut attrs_list = AttrsList::new(&Attrs::new());
++        let (shaped_text, mark_len) = crate::fast::base_direction::left_to_right(text);
+         let mut offs = 0;
+         let mut max_ascent = 0.0f32;
+         let mut max_descent = 0.0f32;
+@@ -1093,14 +1094,20 @@ impl CosmicTextSystemState {
+                     None => &primary_attrs,
+                     Some(ix) => &fallback_attrs[ix],
+                 };
+-                attrs_list.add_span(span.start..span.end, attrs);
++                // The mark in front of the line takes the font of the line's first char.
++                let start = if span.start == 0 {
++                    0
++                } else {
++                    span.start + mark_len
++                };
++                attrs_list.add_span(start..span.end + mark_len, attrs);
+             }
+             offs = run_end;
+         }
+ 
+         let line = ShapeLine::new(
+             &mut self.font_system,
+-            text,
++            &shaped_text,
+             &attrs_list,
+             cosmic_text::Shaping::Advanced,
+             4,
+@@ -1136,13 +1143,16 @@ impl CosmicTextSystemState {
+                 layout
+                     .glyphs
+                     .iter()
+-                    .filter(|glyph| glyph.glyph_id == 0)
+-                    .map(|glyph| glyph.start),
++                    .filter(|glyph| glyph.glyph_id == 0 && glyph.start >= mark_len)
++                    .map(|glyph| glyph.start - mark_len),
+             )
+         });
+ 
+         let mut runs: Vec<ShapedRun> = Vec::new();
+         for glyph in &layout.glyphs {
++            if glyph.start < mark_len {
++                continue;
++            }
+             let mut font_id = FontId(glyph.metadata);
+             let mut loaded_font = self.loaded_font(font_id);
+             if loaded_font.font.id() != glyph.font_id
+@@ -1169,7 +1179,7 @@ impl CosmicTextSystemState {
+                     (glyph.x + glyph.x_offset * f32::from(font_size)).into(),
+                     (glyph.y - glyph.y_offset * f32::from(font_size)).into(),
+                 ),
+-                index: glyph.start,
++                index: glyph.start - mark_len,
+                 is_emoji: loaded_font
+                     .face_info
+                     .is_color_glyph(GlyphId(glyph.glyph_id.into())),
+@@ -1649,6 +1659,34 @@ mod tests {
+         Ok(text_system)
+     }
+ 
++    #[test]
++    fn a_line_that_begins_with_a_right_to_left_word_stays_left_to_right() -> Result<()> {
++        // IBM Plex Sans has no Hebrew, so its letters are the missing glyph here; the order is what counts.
++        let text_system = text_system()?;
++        let font_id = text_system.font_id(&gpui::font("IBM Plex Sans"))?;
++        let order = |text: &str| {
++            let runs = [FontRun {
++                len: text.len(),
++                font_id,
++            }];
++            let layout = text_system.layout_line(text, gpui::px(16.), &runs);
++            assert_eq!(layout.len, text.len());
++            let glyphs = layout.runs.iter().flat_map(|run| &run.glyphs);
++            let glyphs: Vec<_> = glyphs.map(|glyph| (glyph.position.x, glyph.index)).collect();
++            assert!(glyphs.windows(2).all(|pair| pair[0].0 <= pair[1].0));
++            let shown: String = glyphs
++                .iter()
++                .map(|(_, index)| text[*index..].chars().next().expect("a glyph's char"))
++                .collect();
++            // The mark in front takes no room.
++            assert_eq!(glyphs[0].0, Pixels::ZERO);
++            shown
++        };
++        assert_eq!(order("שלום: abc (12)"), "םולש: abc (12)");
++        assert_eq!(order("abc שלום."), "abc םולש.");
++        Ok(())
++    }
++
+     #[test]
+     fn cached_font_resolution_does_not_wait_for_cold_lookups() -> Result<()> {
+         for family in ["IBM Plex Sans", "Missing Font"] {
+diff --git a/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/fast/base_direction.rs b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/fast/base_direction.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..53e6ee97ee9e1ef85eec8b8d8cb9acd815ae9095
+--- /dev/null
++++ b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/fast/base_direction.rs
+@@ -0,0 +1,33 @@
++//! The base direction of a line. The bidi algorithm takes it from the first letter if nothing else is known, so a
++//! line of code or a label that begins with an Arabic word turned around as a whole. An editor's lines and a
++//! program's labels are left to right, as in a browser without `dir`: only the right-to-left words in them turn.
++
++use std::borrow::Cow;
++
++/// LEFT-TO-RIGHT MARK: a letter for the bidi algorithm, without a glyph.
++const MARK: char = '\u{200e}';
++
++/// `text` with a left-to-right mark in front if its first letter is a right-to-left one, and the mark's length.
++pub(crate) fn left_to_right(text: &str) -> (Cow<'_, str>, usize) {
++    if text.is_ascii() || unicode_bidi::get_base_direction(text) != unicode_bidi::Direction::Rtl {
++        return (Cow::Borrowed(text), 0);
++    }
++    let mut marked = String::with_capacity(MARK.len_utf8() + text.len());
++    marked.push(MARK);
++    marked.push_str(text);
++    (Cow::Owned(marked), MARK.len_utf8())
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn only_a_line_that_begins_with_a_right_to_left_letter_gets_the_mark() {
++        assert_eq!(left_to_right("let a = 1;"), (Cow::Borrowed("let a = 1;"), 0));
++        assert_eq!(left_to_right("é سلام"), (Cow::Borrowed("é سلام"), 0));
++        assert_eq!(left_to_right("-- 12 …"), (Cow::Borrowed("-- 12 …"), 0));
++        assert_eq!(left_to_right("// سلام x").0, "\u{200e}// سلام x");
++        assert_eq!(left_to_right("שלום").1, 3);
++    }
++}
+diff --git a/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/fast/mod.rs b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/fast/mod.rs
+index 24c069b3f3f5dcad0adf00fb4bd1adbb01a14803..f6627776e5e92e6e0657ce2690dc505a17041a50 100644
+--- a/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/fast/mod.rs
++++ b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/fast/mod.rs
+@@ -8,6 +8,7 @@
+ //! tests — is written here, one file per topic.
+ 
+ pub(crate) mod atlas;
++pub(crate) mod base_direction;
+ pub(crate) mod bind_groups;
+ pub(crate) mod colr_v1;
+ #[cfg(not(target_family = "wasm"))]

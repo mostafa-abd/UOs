@@ -1,0 +1,114 @@
+The status bar stays in the window with a native frame
+
+What: the parts get the height that is left under the rows drawn over them: the menu bar of a native frame, the title
+bar with its real height, and the banner.
+Why: one title bar of 35 pixels was assumed. With "window.titleBarStyle": "native" and the command centre there are two
+rows, which pushed the status bar out of the window; without both there was a gap.
+From: own.
+
+diff --git a/native/crates/app/src/workbench.rs b/native/crates/app/src/workbench.rs
+index 827dc22055a2b664f8450b219495d942fac740df..503d124a3919d8904690357f1786e894faedbaf1 100644
+--- a/native/crates/app/src/workbench.rs
++++ b/native/crates/app/src/workbench.rs
+@@ -783,6 +783,9 @@ impl Render for Workbench {
+         let status_bar = self.is_status_bar_visible().then(|| self.part_view(part_view::CachedPart::StatusBar, cx));
+         let native_menu_bar = self.native_menu_bar(window, cx);
+         let title_bar = self.shows_custom_title_bar(window).then(|| self.part_view(part_view::CachedPart::TitleBar, cx));
++        // A native frame leaves the menu bar in a row of its own, over the title bar if that has something to show.
++        let menu_bar_height = native_menu_bar.as_ref().map_or(0., |_| menubar::NATIVE_MENU_BAR_HEIGHT);
++        let above = menu_bar_height + title_bar.as_ref().map_or(0., |_| self.title_bar_height(false)) + self.banner_height();
+         let grid = div()
+             .absolute()
+             .left(px(inset))
+@@ -794,7 +797,7 @@ impl Render for Workbench {
+             .children(native_menu_bar)
+             .children(title_bar)
+             .children(self.banner_part(window, cx))
+-            .child(self.middle_section(viewport, window, cx))
++            .child(self.middle_section(viewport, above, window, cx))
+             .children(status_bar);
+         self.cancel_hidden_panel_selection();
+         let modal_editor = self.modal_group_widget(window, cx);
+@@ -2516,6 +2519,7 @@ impl Workbench {
+         right.extend(self.notifications_status_item(false, foreground, cx).and_then(|item| self.status_bar_entry("status.notifications", &crate::nls::localize_key(Some("vs/workbench/browser/parts/notifications/notificationsStatus#status.notifications"), "Notifications"), None, false, item, cx)));
+         let height = self.status_bar_height();
+         div()
++            .debug_selector(|| "status-bar".into())
+             .relative()
+             .h(px(height))
+             .flex_none()
+diff --git a/native/crates/app/src/workbench/menubar.rs b/native/crates/app/src/workbench/menubar.rs
+index b2a2906768386b68a7fdcc6ebdcb66d14d5f72f4..f5f975f12fdc9e0c87482113d1593b1bda4dafd7 100644
+--- a/native/crates/app/src/workbench/menubar.rs
++++ b/native/crates/app/src/workbench/menubar.rs
+@@ -33,7 +33,7 @@ use crate::recently_opened;
+ use crate::update::State;
+ 
+ /// GTK 3 Adwaita's `menubar > menuitem`: a 16px minimum height and 4px of padding above and below.
+-const NATIVE_MENU_BAR_HEIGHT: f32 = 24.;
++pub(super) const NATIVE_MENU_BAR_HEIGHT: f32 = 24.;
+ const APP_ICON_WIDTH: f32 = 35.;
+ const MENU_TITLE_FONT_SIZE: f32 = 13.;
+ const MENU_TITLE_PADDING: f32 = 8.;
+diff --git a/native/crates/app/src/workbench/part_grid.rs b/native/crates/app/src/workbench/part_grid.rs
+index 3a29bea354ccd675da5b4d9e02b0121c38f5b940..47a6bdd8b2996409d4167eefa470200d415a1b35 100644
+--- a/native/crates/app/src/workbench/part_grid.rs
++++ b/native/crates/app/src/workbench/part_grid.rs
+@@ -18,8 +18,6 @@ use super::transition::{Transition, ease_out, next_frame, toggle};
+ use crate::commands::Outcome;
+ use crate::split_view::SashState;
+ 
+-/// The title bar height above the grid's middle row.
+-const TITLE_BAR_HEIGHT: f32 = 35.;
+ /// `workbench.sash.hoverDelay` and `workbench.sash.size` defaults.
+ const SASH_HOVER_DELAY: f64 = 300.;
+ const SASH_SIZE: f32 = 4.;
+@@ -531,11 +529,10 @@ impl Workbench {
+         }
+     }
+ 
+-    /// The grid's middle row for a window of `viewport`: every part where the grid puts it, inside its card margins,
+-    /// and the sashes. A changed `workbench.sideBar.location` moves the parts (`onDidChangeConfiguration`).
+-    pub(super) fn middle_section(&mut self, viewport: Size<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> Div {
++    /// The grid's middle row for a window of `viewport`, under rows with the height `above`: every part where the grid
++    /// puts it, inside its card margins, and the sashes. A changed `workbench.sideBar.location` moves the parts (`onDidChangeConfiguration`).
++    pub(super) fn middle_section(&mut self, viewport: Size<Pixels>, above: f32, window: &mut Window, cx: &mut Context<Self>) -> Div {
+         let status_bar_height = if self.is_status_bar_visible() { self.status_bar_height() } else { 0. };
+-        let above = TITLE_BAR_HEIGHT + self.banner_height();
+         let (width, height) = (f32::from(viewport.width), f32::from(viewport.height) - above - status_bar_height);
+         let activity_bar_visible = self.is_part_visible(Part::ActivityBar);
+         let stored = self.stored_arrangement();
+diff --git a/native/crates/app/src/workbench/title_bar_style/tests.rs b/native/crates/app/src/workbench/title_bar_style/tests.rs
+index 2dc1bb6fa2407534c751273b70609c643459a8c4..7d38c536d0a0f91bab59b87718b21aeefdeb4146 100644
+--- a/native/crates/app/src/workbench/title_bar_style/tests.rs
++++ b/native/crates/app/src/workbench/title_bar_style/tests.rs
+@@ -98,3 +98,29 @@ fn a_controls_style_change_applies_after_the_restart(cx: &mut TestAppContext) {
+     assert_eq!(workbench.read_with(cx, |workbench, _| workbench.dialogs.len()), 1, "the change asks to restart");
+     assert!(cx.debug_bounds("window-close").is_none(), "the controls stay hidden until the restart");
+ }
++
++/// The rows over the parts are the menu bar of a native frame, the title bar, both or neither; the status bar ends at the
++/// window's bottom edge with each of them.
++#[gpui::test]
++fn the_status_bar_ends_at_the_bottom_of_the_window(cx: &mut TestAppContext) {
++    let empty = r#""window.commandCenter": false, "workbench.layoutControl.enabled": false"#;
++    for (native, settings, rows) in [
++        (true, "{}".to_owned(), 24. + 35.),
++        (true, format!("{{ {empty} }}"), 24.),
++        (true, r#"{ "window.menuBarVisibility": "hidden" }"#.to_owned(), 35.),
++        (false, "{}".to_owned(), 35.),
++        (false, format!("{{ {empty} }}"), 30.),
++    ] {
++        let (workbench, cx) = workbench(&settings, cx);
++        workbench.update(cx, |workbench, cx| {
++            workbench.native_title_bar = native;
++            cx.notify();
++        });
++        decorate(if native { Decorations::Server } else { Decorations::Client { tiling: Tiling::default() } }, cx);
++        let window = cx.update(|window, _| f32::from(window.viewport_size().height));
++        let bar = cx.debug_bounds("status-bar").expect("the status bar is drawn");
++        assert_eq!(f32::from(bar.bottom()), window, "native frame {native}, {settings}");
++        let grid = workbench.read_with(cx, |workbench, _| workbench.part_grid.grid.as_ref().expect("drawn").bounds().iter().map(|(_, [_, y, _, h])| y + h).fold(0., f32::max));
++        assert_eq!(grid, window - rows - f32::from(bar.size.height), "native frame {native}, {settings}");
++    }
++}

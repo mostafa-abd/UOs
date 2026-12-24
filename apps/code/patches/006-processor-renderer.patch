@@ -1,0 +1,4409 @@
+Without a graphics card the processor draws the windows itself
+
+What: a second renderer for Wayland windows. It computes what the shaders compute, in shared memory, and only in the
+parts of the window that have changed since the last frame. The compositor is told which parts these are. A system
+without a graphics card loads no Vulkan driver at all; one whose only "card" is a program is found out and gets the new
+renderer too. With a graphics card nothing changes. GPUI_RENDERER=processor or =card decides it by hand.
+Why: Mesa's llvmpipe ran the shaders on the processor for the whole window in every frame, for a blinking cursor too.
+From: own. The formulas are those of shaders.wgsl; the tests compare both renderers.
+
+diff --git a/native/vendor/gpui-fast/crates/gpui/src/fast/layers/mod.rs b/native/vendor/gpui-fast/crates/gpui/src/fast/layers/mod.rs
+index c31517031bde5304b41e69ad884847b0ac8c9938..2b306d9f4b706ed8eda37560c98c2c2ea73dbc5a 100644
+--- a/native/vendor/gpui-fast/crates/gpui/src/fast/layers/mod.rs
++++ b/native/vendor/gpui-fast/crates/gpui/src/fast/layers/mod.rs
+@@ -86,6 +86,15 @@ impl Default for WindowLayers {
+     }
+ }
+ 
++impl WindowLayers {
++    /// For a window whose renderer keeps layers, or draws without them.
++    pub(crate) fn for_window(has_scroll_layers: bool) -> Self {
++        let mut layers = Self::default();
++        layers.enabled &= has_scroll_layers;
++        layers
++    }
++}
++
+ /// The cached content of one scroll container and what it takes to
+ /// composite it and route input into it.
+ #[allow(
+diff --git a/native/vendor/gpui-fast/crates/gpui/src/platform.rs b/native/vendor/gpui-fast/crates/gpui/src/platform.rs
+index f68095f8d12ea4c471b7800361ebc518cc839c81..b6ae763379f9ac2086f48e74bbe081eb5c9ece31 100644
+--- a/native/vendor/gpui-fast/crates/gpui/src/platform.rs
++++ b/native/vendor/gpui-fast/crates/gpui/src/platform.rs
+@@ -1361,6 +1361,10 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+     fn schedule_frame(&self) {}
+     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas>;
+     fn is_subpixel_rendering_supported(&self) -> bool;
++    /// Whether the content of a scroll container can be kept in textures of its own.
++    fn has_scroll_layers(&self) -> bool {
++        true
++    }
+ 
+     // macOS specific methods
+     fn get_title(&self) -> String {
+diff --git a/native/vendor/gpui-fast/crates/gpui/src/window.rs b/native/vendor/gpui-fast/crates/gpui/src/window.rs
+index a969a4e7a026fe26a4bbe9be97ec9daa2fea9eaa..fec94b0816f27b05d0472ea9a5782082740eaf83 100644
+--- a/native/vendor/gpui-fast/crates/gpui/src/window.rs
++++ b/native/vendor/gpui-fast/crates/gpui/src/window.rs
+@@ -2087,6 +2087,7 @@ impl Window {
+ 
+         let display_id = platform_window.display().map(|display| display.id());
+         let sprite_atlas = platform_window.sprite_atlas();
++        let has_scroll_layers = platform_window.has_scroll_layers();
+         let mouse_position = platform_window.mouse_position();
+         let modifiers = platform_window.modifiers();
+         let capslock = platform_window.capslock();
+@@ -2824,7 +2825,7 @@ impl Window {
+             text_style_stack: crate::fast::text_style::TextStyleStack::default(),
+             fast_glyph_bounds: crate::fast::glyphs::GlyphBoundsCache::default(),
+             fast_glyph_transformation: crate::fast::glyph_transform::GlyphTransformation::default(),
+-            fast_layers: crate::fast::layers::WindowLayers::default(),
++            fast_layers: crate::fast::layers::WindowLayers::for_window(has_scroll_layers),
+             fast_composition: crate::fast::composition::WindowCompositionHandle::default(),
+             fast_popups: Default::default(),
+             rendered_entity_stack: Vec::new(),
+diff --git a/native/vendor/gpui-fast/crates/gpui_platform_linux/src/fast/composition/wayland.rs b/native/vendor/gpui-fast/crates/gpui_platform_linux/src/fast/composition/wayland.rs
+index e4cf571d43f4f078268c00cdd01daf9c4d7f4ad2..2a223b5121365276997f82f7f46d91c5ea9fdb91 100644
+--- a/native/vendor/gpui-fast/crates/gpui_platform_linux/src/fast/composition/wayland.rs
++++ b/native/vendor/gpui-fast/crates/gpui_platform_linux/src/fast/composition/wayland.rs
+@@ -34,7 +34,8 @@ use gpui::{
+     PlatformCompositionSurfaceContent, PlatformSurfaceAttachment, PlatformWindow, Point, Scene,
+     Size,
+ };
+-use gpui_renderer_wgpu::{WgpuRenderer, WgpuSurfaceConfig, wgpu};
++use crate::fast::window_renderer::WindowRenderer;
++use gpui_renderer_wgpu::{WgpuSurfaceConfig, wgpu};
+ 
+ use super::whole_scene_layer;
+ 
+@@ -293,7 +294,7 @@ pub(crate) fn raw_window(surface: &wl_surface::WlSurface) -> anyhow::Result<RawW
+ 
+ struct WaylandGpuiSurface {
+     subsurface: WaylandSubsurface,
+-    renderer: WgpuRenderer,
++    renderer: WindowRenderer,
+     input_regions: Vec<gpui::Bounds<gpui::Pixels>>,
+ }
+ 
+@@ -698,7 +699,11 @@ pub(crate) fn draw_composed(window: &WaylandWindow, scene: ComposedScene<'_>) {
+                     .renderer
+                     .as_ref()
+                     .expect("the window has a renderer")
+-                    .new_sharing_atlas(&raw_window, WaylandGpuiSurface::surface_config(size))
++                    .new_sharing_atlas(
++                        &raw_window,
++                        WaylandGpuiSurface::surface_config(size),
++                        &surface.subsurface.surface,
++                    )
+             });
+             match renderer {
+                 Ok(renderer) => surface.renderer = renderer,
+@@ -863,6 +868,7 @@ pub(crate) fn set_composition_order(
+                 .new_sharing_atlas(
+                     &raw_window,
+                     WaylandGpuiSurface::surface_config(composition.size),
++                    &subsurface.surface,
+                 )
+         });
+         let renderer = match renderer {
+diff --git a/native/vendor/gpui-fast/crates/gpui_platform_linux/src/fast/mod.rs b/native/vendor/gpui-fast/crates/gpui_platform_linux/src/fast/mod.rs
+index 9438838ba309567c5c04e9b2da3ecc183d1ab148..25a3dc1550f26d5abf145757be8081987b4f7e0e 100644
+--- a/native/vendor/gpui-fast/crates/gpui_platform_linux/src/fast/mod.rs
++++ b/native/vendor/gpui-fast/crates/gpui_platform_linux/src/fast/mod.rs
+@@ -14,6 +14,8 @@ pub(crate) mod popup_host;
+ pub(crate) mod wayland_connection;
+ #[cfg(feature = "wayland")]
+ pub(crate) mod wayland_viewport;
++#[cfg(feature = "wayland")]
++pub(crate) mod window_renderer;
+ #[cfg(feature = "x11")]
+ pub(crate) mod x11_compositor;
+ #[cfg(feature = "x11")]
+diff --git a/native/vendor/gpui-fast/crates/gpui_platform_linux/src/fast/popup_host/wayland.rs b/native/vendor/gpui-fast/crates/gpui_platform_linux/src/fast/popup_host/wayland.rs
+index c068404471af8a951742ae1ea70933281d0805db..e56143ad4a5fa250183de150f6fc969bcb0e82a8 100644
+--- a/native/vendor/gpui-fast/crates/gpui_platform_linux/src/fast/popup_host/wayland.rs
++++ b/native/vendor/gpui-fast/crates/gpui_platform_linux/src/fast/popup_host/wayland.rs
+@@ -23,7 +23,8 @@ use gpui::{
+     Anchor, AnchoredPlacement, Bounds, DevicePixels, Pixels, PlatformPopupHost,
+     PlatformWindow as _, PopupFrame, Scene, point, px, size,
+ };
+-use gpui_renderer_wgpu::{WgpuRenderer, WgpuSurfaceConfig, wgpu};
++use crate::fast::window_renderer::WindowRenderer;
++use gpui_renderer_wgpu::{WgpuSurfaceConfig, wgpu};
+ use gpui_util::ResultExt as _;
+ use gpui_util::collections::FxHashMap;
+ use wayland_backend::client::ObjectId;
+@@ -55,7 +56,7 @@ struct Host {
+     shown: FxHashMap<u64, Popup>,
+     /// Where the compositor placed popups, until GPUI asks.
+     placements: FxHashMap<u64, (Bounds<Pixels>, Bounds<Pixels>)>,
+-    spare: Vec<WgpuRenderer>,
++    spare: Vec<WindowRenderer>,
+ }
+ 
+ struct Popup {
+@@ -63,7 +64,7 @@ struct Popup {
+     viewport: Option<wp_viewport::WpViewport>,
+     xdg_surface: xdg_surface::XdgSurface,
+     xdg_popup: xdg_popup::XdgPopup,
+-    renderer: Option<WgpuRenderer>,
++    renderer: Option<WindowRenderer>,
+     parent: Option<u64>,
+     /// The frame last presented, in window coordinates.
+     presented: PopupFrame,
+@@ -428,7 +429,7 @@ fn redraw(
+     if popup
+         .renderer
+         .as_ref()
+-        .is_some_and(WgpuRenderer::device_lost)
++        .is_some_and(WindowRenderer::device_lost)
+         && let Some(mut lost) = popup.renderer.take()
+     {
+         lost.destroy();
+@@ -444,7 +445,7 @@ fn redraw(
+             let spare = HOSTS.with_borrow_mut(|hosts| hosts.get_mut(&key)?.spare.pop());
+             match spare.filter(|spare| !spare.device_lost()) {
+                 Some(mut spare) => {
+-                    spare.replace_surface_sharing_context(&raw, config)?;
++                    spare.replace_surface_sharing_context(&raw, config, &popup.surface)?;
+                     spare
+                 }
+                 None => {
+@@ -453,7 +454,7 @@ fn redraw(
+                         .renderer
+                         .as_ref()
+                         .ok_or_else(|| anyhow::anyhow!("the window has no renderer"))?;
+-                    renderer.new_sharing_atlas(&raw, config)?
++                    renderer.new_sharing_atlas(&raw, config, &popup.surface)?
+                 }
+             }
+         }
+diff --git a/native/vendor/gpui-fast/crates/gpui_platform_linux/src/fast/window_renderer.rs b/native/vendor/gpui-fast/crates/gpui_platform_linux/src/fast/window_renderer.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..51c2161ec1eed9e3b488dde2b8129f5877ecab16
+--- /dev/null
++++ b/native/vendor/gpui-fast/crates/gpui_platform_linux/src/fast/window_renderer.rs
+@@ -0,0 +1,447 @@
++//! What draws a Wayland window: a graphics card or, in a computer without one, the processor.
++//!
++//! The processor draws into memory shared with the compositor (`wl_shm`), and only the parts of the
++//! window that have changed: see `gpui_renderer_wgpu::software`. Which of the two it is, is found out
++//! once, for the first window. `GPUI_RENDERER=processor` or `GPUI_RENDERER=card` decides it by hand.
++
++use std::fs::File;
++use std::os::fd::{AsFd as _, FromRawFd as _};
++use std::path::Path;
++use std::sync::Arc;
++use std::sync::atomic::{AtomicBool, Ordering};
++
++use anyhow::Context as _;
++use gpui::{DevicePixels, GpuSpecs, PlatformAtlas, Scene, Size};
++use gpui_renderer_wgpu::software::{self, Contents, SoftwareRenderer};
++use gpui_renderer_wgpu::{CompositorGpuHint, GpuContext, WgpuRenderer, WgpuSurfaceConfig};
++use memmap2::MmapMut;
++use wayland_client::protocol::{wl_buffer, wl_shm, wl_surface};
++use wayland_client::{Connection, Dispatch, Proxy as _, QueueHandle};
++
++use crate::linux::wayland::window::RawWindow;
++use crate::linux::{Globals, WaylandClientStatePtr};
++
++/// How many buffers a window has at most. One is shown while the next is drawn; some compositors
++/// keep one more for a moment.
++const MOST_BUFFERS: usize = 4;
++
++static NO_CARD: AtomicBool = AtomicBool::new(false);
++
++/// From now on the processor draws all windows.
++fn give_up_the_card() {
++    NO_CARD.store(true, Ordering::Relaxed);
++    software::offer_dynamic_textures();
++}
++
++pub(crate) enum WindowRenderer {
++    Card(WgpuRenderer),
++    Processor(ProcessorSurface),
++}
++
++pub(crate) struct ProcessorSurface {
++    renderer: SoftwareRenderer,
++    globals: Globals,
++    /// `None` while the renderer waits for another surface.
++    surface: Option<wl_surface::WlSurface>,
++    size: Size<DevicePixels>,
++    transparent: bool,
++    buffers: Vec<Buffer>,
++    /// What the compositor has.
++    shown: Contents,
++}
++
++struct Buffer {
++    buffer: wl_buffer::WlBuffer,
++    memory: MmapMut,
++    size: Size<DevicePixels>,
++    transparent: bool,
++    contents: Contents,
++    in_use: Arc<AtomicBool>,
++}
++
++/// Whether the compositor still reads a buffer.
++pub(crate) struct BufferUse(Arc<AtomicBool>);
++
++impl Dispatch<wl_buffer::WlBuffer, BufferUse> for WaylandClientStatePtr {
++    fn event(
++        _: &mut Self,
++        _: &wl_buffer::WlBuffer,
++        event: wl_buffer::Event,
++        in_use: &BufferUse,
++        _: &Connection,
++        _: &QueueHandle<Self>,
++    ) {
++        if let wl_buffer::Event::Release = event {
++            in_use.0.store(false, Ordering::Relaxed);
++        }
++    }
++}
++
++impl Buffer {
++    fn new(globals: &Globals, size: Size<DevicePixels>, transparent: bool) -> anyhow::Result<Self> {
++        let (width, height) = (size.width.0, size.height.0);
++        let stride = width.checked_mul(4).context("the window is too wide")?;
++        let length = stride.checked_mul(height).context("the window is too big")?;
++        // SAFETY: the name ends with a zero, and the new file belongs to nobody else.
++        let file = unsafe {
++            let file = libc::memfd_create(c"window".as_ptr(), libc::MFD_CLOEXEC);
++            if file < 0 {
++                return Err(std::io::Error::last_os_error()).context("no memory to share");
++            }
++            File::from_raw_fd(file)
++        };
++        file.set_len(length as u64)
++            .context("no memory for the window")?;
++        // SAFETY: the compositor only reads this memory, and it is not written while it does.
++        let memory = unsafe { MmapMut::map_mut(&file) }.context("no memory for the window")?;
++        let in_use = Arc::new(AtomicBool::new(false));
++        let pool = globals
++            .shm
++            .create_pool(file.as_fd(), length, &globals.qh, ());
++        let buffer = pool.create_buffer(
++            0,
++            width,
++            height,
++            stride,
++            if transparent {
++                wl_shm::Format::Argb8888
++            } else {
++                wl_shm::Format::Xrgb8888
++            },
++            &globals.qh,
++            BufferUse(in_use.clone()),
++        );
++        pool.destroy();
++        Ok(Self {
++            buffer,
++            memory,
++            size,
++            transparent,
++            contents: Contents::default(),
++            in_use,
++        })
++    }
++
++    fn in_use(&self) -> bool {
++        self.in_use.load(Ordering::Relaxed)
++    }
++}
++
++impl Drop for Buffer {
++    fn drop(&mut self) {
++        self.buffer.destroy();
++    }
++}
++
++impl ProcessorSurface {
++    fn new(
++        renderer: SoftwareRenderer,
++        globals: &Globals,
++        surface: &wl_surface::WlSurface,
++        config: &WgpuSurfaceConfig,
++    ) -> Self {
++        Self {
++            renderer,
++            globals: globals.clone(),
++            surface: Some(surface.clone()),
++            size: config.size,
++            transparent: config.transparent,
++            buffers: Vec::new(),
++            shown: Contents::default(),
++        }
++    }
++
++    /// Everything is drawn anew, for a surface or a buffer of another kind.
++    fn forget(&mut self) {
++        self.shown = Contents::default();
++        self.buffers.retain(Buffer::in_use);
++    }
++
++    /// A buffer that nobody reads, with the right size.
++    fn free_buffer(&mut self) -> Option<usize> {
++        let (size, transparent) = (self.size, self.transparent);
++        let fits = |buffer: &Buffer| buffer.size == size && buffer.transparent == transparent;
++        // One that the compositor still reads goes when it is given back.
++        self.buffers
++            .retain(|buffer| fits(buffer) || buffer.in_use());
++        if let Some(index) = self
++            .buffers
++            .iter()
++            .position(|buffer| fits(buffer) && !buffer.in_use())
++        {
++            return Some(index);
++        }
++        if self.buffers.iter().filter(|buffer| fits(buffer)).count() >= MOST_BUFFERS {
++            return None;
++        }
++        match Buffer::new(&self.globals, size, transparent) {
++            Ok(buffer) => self.buffers.push(buffer),
++            Err(error) => {
++                log::error!("a window cannot be drawn: {error:#}");
++                return None;
++            }
++        }
++        Some(self.buffers.len() - 1)
++    }
++
++    fn draw(&mut self, scene: &Scene) -> bool {
++        let Some(surface) = self.surface.clone() else {
++            return false;
++        };
++        if self.size.width.0 <= 0 || self.size.height.0 <= 0 {
++            return false;
++        }
++        let Some(index) = self.free_buffer() else {
++            return false;
++        };
++        let frame = self.renderer.frame(scene, self.size);
++        let changed = frame.changed(&self.shown);
++        if !changed.is_empty() {
++            let buffer = &mut self.buffers[index];
++            frame.draw(
++                bytemuck::cast_slice_mut(&mut buffer.memory[..]),
++                &mut buffer.contents,
++            );
++            buffer.in_use.store(true, Ordering::Relaxed);
++            surface.attach(Some(&buffer.buffer), 0, 0);
++            if surface.version() >= wl_surface::REQ_DAMAGE_BUFFER_SINCE {
++                for rect in changed {
++                    surface.damage_buffer(
++                        rect.left,
++                        rect.top,
++                        rect.right - rect.left,
++                        rect.bottom - rect.top,
++                    );
++                }
++            } else {
++                surface.damage(0, 0, i32::MAX, i32::MAX);
++            }
++            self.shown.clone_from(frame.contents());
++        }
++        // Without a change too: the next frame is asked for with this commit.
++        surface.commit();
++        true
++    }
++}
++
++/// `GPUI_RENDERER`, if it is set to something that makes sense: whether the processor shall draw.
++fn asked() -> Option<bool> {
++    match std::env::var("GPUI_RENDERER").ok()?.as_str() {
++        "processor" => Some(true),
++        "card" => Some(false),
++        other => {
++            log::warn!("GPUI_RENDERER is \"{other}\", and can be \"processor\" or \"card\"");
++            None
++        }
++    }
++}
++
++/// Whether the system has something that can draw with Vulkan or OpenGL. Where it has not, the
++/// drivers for the processor are not even loaded, which saves their memory.
++fn may_have_a_card() -> bool {
++    let has_render_node = std::fs::read_dir("/dev/dri").is_ok_and(|entries| {
++        entries
++            .flatten()
++            .any(|entry| entry.file_name().to_string_lossy().starts_with("renderD"))
++    });
++    has_render_node
++        || ["/dev/nvidiactl", "/dev/dxg", "/dev/kgsl-3d0", "/dev/mali0"]
++            .into_iter()
++            .any(|path| Path::new(path).exists())
++}
++
++impl WindowRenderer {
++    pub(crate) fn new(
++        gpu_context: GpuContext,
++        window: &RawWindow,
++        config: WgpuSurfaceConfig,
++        compositor_gpu: Option<CompositorGpuHint>,
++        surface: &wl_surface::WlSurface,
++        globals: &Globals,
++    ) -> anyhow::Result<Self> {
++        let processor = |config: &WgpuSurfaceConfig| {
++            let renderer = SoftwareRenderer::default();
++            Self::Processor(ProcessorSurface::new(renderer, globals, surface, config))
++        };
++        if NO_CARD.load(Ordering::Relaxed) {
++            return Ok(processor(&config));
++        }
++        let is_first = gpu_context.borrow().is_none();
++        if is_first {
++            match asked() {
++                Some(true) => {
++                    give_up_the_card();
++                    return Ok(processor(&config));
++                }
++                Some(false) => {
++                    return WgpuRenderer::new(gpu_context, window, config, compositor_gpu)
++                        .map(Self::Card);
++                }
++                None => {}
++            }
++            if !may_have_a_card() {
++                log::info!("no graphics card: the processor draws the windows");
++                give_up_the_card();
++                return Ok(processor(&config));
++            }
++        }
++        let size = config.size;
++        let transparent = config.transparent;
++        match WgpuRenderer::new_with_a_card(gpu_context, window, config, compositor_gpu) {
++            Ok(renderer) => Ok(Self::Card(renderer)),
++            Err(error) if is_first => {
++                log::info!("no usable graphics card, the processor draws the windows: {error:#}");
++                give_up_the_card();
++                Ok(processor(&WgpuSurfaceConfig {
++                    size,
++                    transparent,
++                    preferred_present_mode: None,
++                }))
++            }
++            Err(error) => Err(error),
++        }
++    }
++
++    /// See `WgpuRenderer::new_sharing_atlas`.
++    pub(crate) fn new_sharing_atlas(
++        &self,
++        window: &RawWindow,
++        config: WgpuSurfaceConfig,
++        surface: &wl_surface::WlSurface,
++    ) -> anyhow::Result<Self> {
++        Ok(match self {
++            Self::Card(renderer) => Self::Card(renderer.new_sharing_atlas(window, config)?),
++            Self::Processor(processor) => Self::Processor(ProcessorSurface::new(
++                processor.renderer.clone(),
++                &processor.globals,
++                surface,
++                &config,
++            )),
++        })
++    }
++
++    /// See `WgpuRenderer::replace_surface_sharing_context`.
++    pub(crate) fn replace_surface_sharing_context(
++        &mut self,
++        window: &RawWindow,
++        config: WgpuSurfaceConfig,
++        surface: &wl_surface::WlSurface,
++    ) -> anyhow::Result<()> {
++        match self {
++            Self::Card(renderer) => renderer.replace_surface_sharing_context(window, config),
++            Self::Processor(processor) => {
++                *processor = ProcessorSurface::new(
++                    processor.renderer.clone(),
++                    &processor.globals,
++                    surface,
++                    &config,
++                );
++                Ok(())
++            }
++        }
++    }
++
++    pub(crate) fn draw(&mut self, scene: &Scene) -> bool {
++        match self {
++            Self::Card(renderer) => renderer.draw(scene),
++            Self::Processor(processor) => processor.draw(scene),
++        }
++    }
++
++    pub(crate) fn update_drawable_size(&mut self, size: Size<DevicePixels>) {
++        match self {
++            Self::Card(renderer) => renderer.update_drawable_size(size),
++            Self::Processor(processor) => {
++                if processor.size != size {
++                    processor.size = size;
++                    processor.forget();
++                }
++            }
++        }
++    }
++
++    pub(crate) fn update_transparency(&mut self, transparent: bool) {
++        match self {
++            Self::Card(renderer) => renderer.update_transparency(transparent),
++            Self::Processor(processor) => {
++                if processor.transparent != transparent {
++                    processor.transparent = transparent;
++                    processor.forget();
++                }
++            }
++        }
++    }
++
++    pub(crate) fn set_subpixel_layout(&mut self, is_bgr: bool) {
++        match self {
++            Self::Card(renderer) => renderer.set_subpixel_layout(is_bgr),
++            Self::Processor(processor) => processor.renderer.set_subpixel_layout(is_bgr),
++        }
++    }
++
++    pub(crate) fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
++        match self {
++            Self::Card(renderer) => renderer.sprite_atlas().clone(),
++            Self::Processor(processor) => processor.renderer.atlas().clone(),
++        }
++    }
++
++    /// Layers are textures of a graphics card. The processor compares and draws small parts of the
++    /// window instead.
++    pub(crate) fn has_layers(&self) -> bool {
++        matches!(self, Self::Card(_))
++    }
++
++    pub(crate) fn max_texture_size(&self) -> u32 {
++        match self {
++            Self::Card(renderer) => renderer.max_texture_size(),
++            Self::Processor(_) => software::MAX_SIZE,
++        }
++    }
++
++    pub(crate) fn gpu_specs(&self) -> Option<GpuSpecs> {
++        match self {
++            Self::Card(renderer) => renderer.gpu_specs(),
++            Self::Processor(_) => Some(SoftwareRenderer::specs()),
++        }
++    }
++
++    pub(crate) fn device_lost(&self) -> bool {
++        match self {
++            Self::Card(renderer) => renderer.device_lost(),
++            Self::Processor(_) => false,
++        }
++    }
++
++    pub(crate) fn recover(&mut self, window: &RawWindow) -> anyhow::Result<()> {
++        match self {
++            Self::Card(renderer) => renderer.recover(window),
++            Self::Processor(_) => Ok(()),
++        }
++    }
++
++    pub(crate) fn needs_redraw(&mut self) -> bool {
++        match self {
++            Self::Card(renderer) => renderer.needs_redraw(),
++            Self::Processor(_) => false,
++        }
++    }
++
++    pub(crate) fn unconfigure_surface(&mut self) {
++        match self {
++            Self::Card(renderer) => renderer.unconfigure_surface(),
++            Self::Processor(processor) => {
++                processor.surface = None;
++                processor.buffers.clear();
++                processor.shown = Contents::default();
++            }
++        }
++    }
++
++    pub(crate) fn destroy(&mut self) {
++        match self {
++            Self::Card(renderer) => renderer.destroy(),
++            Self::Processor(_) => self.unconfigure_surface(),
++        }
++    }
++}
+diff --git a/native/vendor/gpui-fast/crates/gpui_platform_linux/src/linux/wayland/window.rs b/native/vendor/gpui-fast/crates/gpui_platform_linux/src/linux/wayland/window.rs
+index 161b4202e34da58f001af89e4b9b711332536907..aab7fd433ed9364a2daf6beae9f5c7d396c2a571 100644
+--- a/native/vendor/gpui-fast/crates/gpui_platform_linux/src/linux/wayland/window.rs
++++ b/native/vendor/gpui-fast/crates/gpui_platform_linux/src/linux/wayland/window.rs
+@@ -46,7 +46,8 @@ use gpui::{
+     popup::PopupOptions,
+     px, size,
+ };
+-use gpui_renderer_wgpu::{CompositorGpuHint, WgpuRenderer, WgpuSurfaceConfig, wgpu};
++use crate::fast::window_renderer::WindowRenderer;
++use gpui_renderer_wgpu::{CompositorGpuHint, WgpuSurfaceConfig, wgpu};
+ 
+ #[derive(Default)]
+ pub(crate) struct Callbacks {
+@@ -118,7 +119,7 @@ pub(crate) struct WaylandWindowState {
+     pub(crate) globals: Globals,
+     /// Taken when the window is dropped. Its GPU objects use the Wayland connection, so they
+     /// mustn't outlive the window, which a display mode switch relies on.
+-    pub(crate) renderer: Option<WgpuRenderer>,
++    pub(crate) renderer: Option<WindowRenderer>,
+     pub(crate) fast_composition: crate::fast::composition::wayland::Composition,
+     bounds: Bounds<Pixels>,
+     scale: f32,
+@@ -631,7 +632,14 @@ impl WaylandWindowState {
+                 // Prefer Mailbox to avoid blocking. Falls back to FIFO if Mailbox is unsupported.
+                 preferred_present_mode: Some(wgpu::PresentMode::Mailbox),
+             };
+-            WgpuRenderer::new(gpu_context, &raw_window, config, compositor_gpu)?
++            WindowRenderer::new(
++                gpu_context,
++                &raw_window,
++                config,
++                compositor_gpu,
++                &surface,
++                &globals,
++            )?
+         };
+ 
+         if let WaylandSurfaceState::Xdg(ref xdg_state) = surface_state {
+@@ -2009,7 +2017,18 @@ impl PlatformWindow for WaylandWindow {
+         self.borrow().background_appearance
+     }
+ 
++    fn has_scroll_layers(&self) -> bool {
++        self.borrow()
++            .renderer
++            .as_ref()
++            .is_none_or(WindowRenderer::has_layers)
++    }
++
+     fn is_subpixel_rendering_supported(&self) -> bool {
++        if !self.has_scroll_layers() {
++            // The processor draws the window: it can do it, and there is no `gpu_context` to ask.
++            return true;
++        }
+         let client = self.borrow().client.get_client();
+         let state = client.borrow();
+         state
+@@ -2187,7 +2206,6 @@ impl PlatformWindow for WaylandWindow {
+             .as_ref()
+             .expect("the renderer is only taken when the window is dropped")
+             .sprite_atlas()
+-            .clone()
+     }
+ 
+     fn show_window_menu(&self, position: Point<Pixels>) {
+diff --git a/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/gpui_renderer_wgpu.rs b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/gpui_renderer_wgpu.rs
+index d522705d890000e58703e1fe76657f1713a93342..60a6c6bf5649aaa4eaa4e4433157d3f152f16fa1 100644
+--- a/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/gpui_renderer_wgpu.rs
++++ b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/gpui_renderer_wgpu.rs
+@@ -1,5 +1,7 @@
+ mod cosmic_text_system;
+ mod fast;
++#[cfg(not(target_family = "wasm"))]
++pub mod software;
+ mod wgpu_atlas;
+ mod wgpu_context;
+ mod wgpu_renderer;
+diff --git a/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/atlas.rs b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/atlas.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..3f8d66fba2ad22e76dd0572bbe0ff1280ab428f4
+--- /dev/null
++++ b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/atlas.rs
+@@ -0,0 +1,211 @@
++//! Glyphs, icons and pictures, kept in memory as they are drawn.
++
++use std::borrow::Cow;
++
++use anyhow::Result;
++use gpui::{
++    AtlasBackend, AtlasInvalidationFlag, AtlasKey, AtlasState, AtlasTextureId, AtlasTextureKind,
++    AtlasTile, Bounds, DevicePixels, PlatformAtlas, Point, Size, TileId,
++};
++use parking_lot::{Mutex, MutexGuard};
++
++use super::canvas::scaled;
++
++pub(crate) enum TilePixels {
++    /// How much of each pixel is covered.
++    Coverage(Box<[u8]>),
++    /// `0xAARRGGBB`: colors multiplied by their alpha, or the coverage of each part of a pixel.
++    Parts(Box<[u32]>),
++}
++
++pub(crate) struct Tile {
++    id: u32,
++    pub(crate) width: usize,
++    pub(crate) height: usize,
++    pub(crate) pixels: TilePixels,
++}
++
++/// Every tile has memory of its own. An [`AtlasTile`] has no place in a texture here: `origin.x` is
++/// the slot in this list, and `tile_id` is never given twice, so that what is drawn from a tile can
++/// be compared by its description alone.
++#[derive(Default)]
++pub(crate) struct Tiles {
++    slots: Vec<Option<Tile>>,
++    free: Vec<usize>,
++    last_id: u32,
++}
++
++/// The texture of all tiles that are not pictures, so that they are drawn as one batch.
++const SHARED_TEXTURE: u32 = 0;
++
++impl Tiles {
++    pub(crate) fn get(&self, tile: &AtlasTile) -> Option<&Tile> {
++        let slot = usize::try_from(tile.bounds.origin.x.0).ok()?;
++        self.slots
++            .get(slot)?
++            .as_ref()
++            .filter(|found| found.id == tile.tile_id.0)
++    }
++}
++
++/// The bytes of the textures are in the order blue, green, red, alpha.
++pub(crate) fn pixels_of(bytes: &[u8], premultiply: bool) -> impl Iterator<Item = u32> + '_ {
++    bytes.chunks_exact(4).map(move |bytes| {
++        let pixel = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
++        if premultiply {
++            premultiplied(pixel)
++        } else {
++            pixel
++        }
++    })
++}
++
++pub(crate) fn premultiplied(pixel: u32) -> u32 {
++    let alpha = pixel >> 24;
++    match alpha {
++        255 => pixel,
++        0 => 0,
++        _ => scaled(pixel & 0x00ff_ffff, alpha) | alpha << 24,
++    }
++}
++
++impl AtlasBackend for Tiles {
++    fn insert(
++        &mut self,
++        kind: AtlasTextureKind,
++        is_image: bool,
++        size: Size<DevicePixels>,
++        bytes: &[u8],
++    ) -> Result<AtlasTile> {
++        let width = usize::try_from(size.width.0)?;
++        let height = usize::try_from(size.height.0)?;
++        let bytes_per_pixel = match kind {
++            AtlasTextureKind::Monochrome => 1,
++            AtlasTextureKind::Polychrome | AtlasTextureKind::Subpixel => 4,
++        };
++        let length = width * height * bytes_per_pixel;
++        anyhow::ensure!(
++            bytes.len() >= length,
++            "a tile of {width} by {height} has only {} bytes",
++            bytes.len()
++        );
++        let bytes = &bytes[..length];
++        let pixels = match kind {
++            AtlasTextureKind::Monochrome => TilePixels::Coverage(bytes.into()),
++            AtlasTextureKind::Subpixel => TilePixels::Parts(pixels_of(bytes, false).collect()),
++            AtlasTextureKind::Polychrome => TilePixels::Parts(pixels_of(bytes, true).collect()),
++        };
++        self.last_id = self.last_id.wrapping_add(1);
++        let tile = Some(Tile {
++            id: self.last_id,
++            width,
++            height,
++            pixels,
++        });
++        let slot = match self.free.pop() {
++            Some(slot) => {
++                self.slots[slot] = tile;
++                slot
++            }
++            None => {
++                self.slots.push(tile);
++                self.slots.len() - 1
++            }
++        };
++        Ok(AtlasTile {
++            texture_id: AtlasTextureId {
++                index: if is_image {
++                    SHARED_TEXTURE + 1 + slot as u32
++                } else {
++                    SHARED_TEXTURE
++                },
++                kind,
++            },
++            tile_id: TileId(self.last_id),
++            padding: 0,
++            bounds: Bounds {
++                origin: Point {
++                    x: DevicePixels(slot as i32),
++                    y: DevicePixels(0),
++                },
++                size,
++            },
++        })
++    }
++
++    fn remove(&mut self, tile: AtlasTile) {
++        if self.get(&tile).is_some() {
++            let slot = tile.bounds.origin.x.0 as usize;
++            self.slots[slot] = None;
++            self.free.push(slot);
++        }
++    }
++
++    fn texture_bytes(&self, texture_id: AtlasTextureId) -> usize {
++        let bytes = |tile: &Tile| match &tile.pixels {
++            TilePixels::Coverage(pixels) => pixels.len(),
++            TilePixels::Parts(pixels) => pixels.len() * 4,
++        };
++        if texture_id.index == SHARED_TEXTURE {
++            return self.slots.iter().flatten().map(bytes).sum();
++        }
++        let slot = (texture_id.index - SHARED_TEXTURE - 1) as usize;
++        self.slots
++            .get(slot)
++            .and_then(Option::as_ref)
++            .map_or(0, bytes)
++    }
++}
++
++pub struct SoftwareAtlas {
++    state: Mutex<AtlasState<Tiles>>,
++    glyphs_invalidated: AtlasInvalidationFlag,
++}
++
++impl Default for SoftwareAtlas {
++    fn default() -> Self {
++        let state = AtlasState::default();
++        let glyphs_invalidated = state.glyphs_invalidated_flag();
++        Self {
++            state: Mutex::new(state),
++            glyphs_invalidated,
++        }
++    }
++}
++
++impl SoftwareAtlas {
++    pub(crate) fn lock(&self) -> MutexGuard<'_, AtlasState<Tiles>> {
++        self.state.lock()
++    }
++}
++
++impl PlatformAtlas for SoftwareAtlas {
++    fn get_or_insert_with<'a>(
++        &self,
++        key: AtlasKey,
++        build: &mut dyn FnMut() -> Result<Option<(Size<DevicePixels>, Cow<'a, [u8]>)>>,
++    ) -> Result<Option<AtlasTile>> {
++        self.state.lock().get_or_insert_with(key, build)
++    }
++
++    fn remove(&self, key: &AtlasKey) {
++        self.state.lock().remove(key);
++    }
++
++    fn remove_where(&self, predicate: &mut dyn FnMut(&AtlasKey) -> bool) {
++        self.state.lock().remove_where(predicate);
++    }
++
++    fn texture_bytes(&self, texture_id: AtlasTextureId) -> usize {
++        self.state.lock().texture_bytes(texture_id)
++    }
++
++    fn take_glyphs_invalidated(&self) -> bool {
++        self.glyphs_invalidated.take()
++    }
++
++    #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
++    fn contains(&self, key: &AtlasKey) -> bool {
++        self.state.lock().contains(key)
++    }
++}
+diff --git a/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/canvas.rs b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/canvas.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..27c1ac76066192391002eddc3091e579ee7f8115
+--- /dev/null
++++ b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/canvas.rs
+@@ -0,0 +1,146 @@
++//! The pixels, and what puts colors on them.
++
++use gpui::{Bounds, ScaledPixels};
++
++/// Whole pixels, from `left` and `top` up to but without `right` and `bottom`.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++pub struct PixelRect {
++    pub left: i32,
++    pub top: i32,
++    pub right: i32,
++    pub bottom: i32,
++}
++
++impl PixelRect {
++    /// The pixels whose centers lie in `bounds`: those a graphics card fills.
++    pub(crate) fn covered(bounds: &Bounds<ScaledPixels>) -> Self {
++        let edge = |at: f32| (at - 0.5).ceil() as i32;
++        Self {
++            left: edge(bounds.origin.x.0),
++            top: edge(bounds.origin.y.0),
++            right: edge(bounds.origin.x.0 + bounds.size.width.0),
++            bottom: edge(bounds.origin.y.0 + bounds.size.height.0),
++        }
++    }
++
++    pub(crate) fn intersect(self, other: Self) -> Self {
++        Self {
++            left: self.left.max(other.left),
++            top: self.top.max(other.top),
++            right: self.right.min(other.right),
++            bottom: self.bottom.min(other.bottom),
++        }
++    }
++
++    pub(crate) fn union(self, other: Self) -> Self {
++        Self {
++            left: self.left.min(other.left),
++            top: self.top.min(other.top),
++            right: self.right.max(other.right),
++            bottom: self.bottom.max(other.bottom),
++        }
++    }
++
++    pub fn is_empty(self) -> bool {
++        self.left >= self.right || self.top >= self.bottom
++    }
++
++    pub(crate) fn contains(self, other: Self) -> bool {
++        self.left <= other.left
++            && self.top <= other.top
++            && self.right >= other.right
++            && self.bottom >= other.bottom
++    }
++
++    pub(crate) fn area(self) -> i64 {
++        i64::from((self.right - self.left).max(0)) * i64::from((self.bottom - self.top).max(0))
++    }
++}
++
++/// A color as the shaders have it: not multiplied by its alpha, each part from 0 to 1.
++#[derive(Clone, Copy, Debug, Default, PartialEq)]
++pub(crate) struct Color {
++    pub(crate) r: f32,
++    pub(crate) g: f32,
++    pub(crate) b: f32,
++    pub(crate) a: f32,
++}
++
++impl Color {
++    pub(crate) fn faded(self, alpha: f32) -> Self {
++        Self {
++            a: self.a * alpha,
++            ..self
++        }
++    }
++
++    /// The color as a pixel, multiplied by its alpha (`blend_color`).
++    pub(crate) fn pixel(self) -> u32 {
++        let alpha = self.a.clamp(0., 1.);
++        let a = (alpha * 255. + 0.5) as u32;
++        let part = |value: f32| ((value.clamp(0., 1.) * alpha * 255. + 0.5) as u32).min(a);
++        a << 24 | part(self.r) << 16 | part(self.g) << 8 | part(self.b)
++    }
++}
++
++/// `value * by / 255`, rounded, in each of the four parts of a pixel.
++#[inline(always)]
++pub(crate) fn scaled(pixel: u32, by: u32) -> u32 {
++    let low = (pixel & 0x00ff_00ff) * by + 0x0080_0080;
++    let high = ((pixel >> 8) & 0x00ff_00ff) * by + 0x0080_0080;
++    let low = ((low + ((low >> 8) & 0x00ff_00ff)) >> 8) & 0x00ff_00ff;
++    let high = (high + ((high >> 8) & 0x00ff_00ff)) & 0xff00_ff00;
++    low | high
++}
++
++/// `above`, multiplied by its alpha, over `below`.
++#[inline(always)]
++pub(crate) fn over(below: u32, above: u32) -> u32 {
++    above + scaled(below, 255 - (above >> 24))
++}
++
++/// Pixels as `wl_shm` has them: 32 bits, `0xAARRGGBB`, the colors multiplied by the alpha.
++pub(crate) struct Canvas<'a> {
++    pub(crate) width: i32,
++    pub(crate) height: i32,
++    pub(crate) pixels: &'a mut [u32],
++}
++
++impl Canvas<'_> {
++    /// The pixels of row `y` from `left` up to `right`, which lie on the canvas.
++    #[inline(always)]
++    pub(crate) fn row(&mut self, y: i32, left: i32, right: i32) -> &mut [u32] {
++        let start = y as usize * self.width as usize;
++        &mut self.pixels[start + left as usize..start + right as usize]
++    }
++
++    /// Puts `pixel` over every pixel of `rect`, or in its place where it hides what is below.
++    pub(crate) fn fill(&mut self, rect: PixelRect, pixel: u32) {
++        if pixel >> 24 == 0 {
++            return;
++        }
++        for y in rect.top..rect.bottom {
++            fill_row(self.row(y, rect.left, rect.right), pixel);
++        }
++    }
++
++    pub(crate) fn clear(&mut self, rect: PixelRect) {
++        for y in rect.top..rect.bottom {
++            self.row(y, rect.left, rect.right).fill(0);
++        }
++    }
++}
++
++#[inline]
++pub(crate) fn fill_row(row: &mut [u32], pixel: u32) {
++    match pixel >> 24 {
++        0 => {}
++        255 => row.fill(pixel),
++        alpha => {
++            let keep = 255 - alpha;
++            for below in row {
++                *below = pixel + scaled(*below, keep);
++            }
++        }
++    }
++}
+diff --git a/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/cells.rs b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/cells.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..170fe7ccec27aace53cc3c99ffee80c4e3261e20
+--- /dev/null
++++ b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/cells.rs
+@@ -0,0 +1,319 @@
++//! Which parts of a window have changed.
++//!
++//! The window is divided into cells. Everything that is drawn in a cell is summed up in one number, in
++//! the order in which it is drawn, without drawing it. A cell whose number is the same as before looks
++//! the same as before, so it need not be drawn, copied or shown again.
++
++use super::canvas::PixelRect;
++
++pub(crate) const CELL_WIDTH: i32 = 64;
++pub(crate) const CELL_HEIGHT: i32 = 16;
++
++/// What one more rectangle costs, in pixels: joining two of them is better when it adds fewer.
++const RECT_COST: i64 = 6_000;
++
++const SEED: u64 = 0x243f_6a88_85a3_08d3;
++const FACTOR: u64 = 0x9e37_79b9_7f4a_7c15;
++
++#[inline(always)]
++pub(crate) fn mix(sum: u64, word: u64) -> u64 {
++    let product = u128::from(sum ^ word) * u128::from(FACTOR);
++    (product as u64) ^ ((product >> 64) as u64)
++}
++
++/// The number for `words`, never the same for two kinds of things.
++#[inline]
++pub(crate) fn digest(kind: u64, words: &[u32]) -> u64 {
++    let mut sum = SEED ^ kind;
++    let mut pairs = words.chunks_exact(2);
++    for pair in &mut pairs {
++        sum = mix(sum, u64::from(pair[0]) << 32 | u64::from(pair[1]));
++        sum = sum.rotate_left(23) ^ SEED;
++    }
++    if let [last] = pairs.remainder() {
++        sum = mix(sum, u64::from(*last));
++    }
++    sum
++}
++
++/// What the cells of a window or of a buffer show.
++#[derive(Clone, Default, PartialEq, Eq)]
++pub struct Contents {
++    width: i32,
++    height: i32,
++    sums: Vec<u64>,
++}
++
++impl Contents {
++    pub fn size(&self) -> (i32, i32) {
++        (self.width, self.height)
++    }
++}
++
++pub(crate) struct Cells {
++    pub(crate) contents: Contents,
++    columns: i32,
++    rows: i32,
++    /// For each cell the number of the first thing to draw, because it hides what comes before. Zero
++    /// where nothing hides the ground.
++    first: Vec<u32>,
++}
++
++impl Cells {
++    pub(crate) fn new(width: i32, height: i32) -> Self {
++        let columns = (width + CELL_WIDTH - 1) / CELL_WIDTH;
++        let rows = (height + CELL_HEIGHT - 1) / CELL_HEIGHT;
++        let count = (columns * rows) as usize;
++        Self {
++            contents: Contents {
++                width,
++                height,
++                sums: vec![SEED; count],
++            },
++            columns,
++            rows,
++            first: vec![0; count],
++        }
++    }
++
++    fn rect(&self, column: i32, row: i32) -> PixelRect {
++        PixelRect {
++            left: column * CELL_WIDTH,
++            top: row * CELL_HEIGHT,
++            right: ((column + 1) * CELL_WIDTH).min(self.contents.width),
++            bottom: ((row + 1) * CELL_HEIGHT).min(self.contents.height),
++        }
++    }
++
++    /// Notes that something is drawn in `area`, which lies in the window.
++    #[inline]
++    pub(crate) fn add(&mut self, area: PixelRect, digest: u64) {
++        let columns = area.left / CELL_WIDTH..=(area.right - 1) / CELL_WIDTH;
++        for row in area.top / CELL_HEIGHT..=(area.bottom - 1) / CELL_HEIGHT {
++            for column in columns.clone() {
++                let sum = &mut self.contents.sums[(row * self.columns + column) as usize];
++                *sum = mix(*sum, digest);
++            }
++        }
++    }
++
++    /// Notes that thing `number` fills `area` with `pixel` and hides what is below. `may_hide` says
++    /// for which cells that holds.
++    pub(crate) fn cover(
++        &mut self,
++        area: PixelRect,
++        digest: u64,
++        pixel: u32,
++        number: u32,
++        may_hide: impl Fn(PixelRect) -> bool,
++    ) {
++        for row in area.top / CELL_HEIGHT..=(area.bottom - 1) / CELL_HEIGHT {
++            for column in area.left / CELL_WIDTH..=(area.right - 1) / CELL_WIDTH {
++                let rect = self.rect(column, row);
++                let cell = (row * self.columns + column) as usize;
++                if area.contains(rect) && may_hide(rect) {
++                    self.contents.sums[cell] = mix(SEED, u64::from(pixel));
++                    self.first[cell] = number;
++                } else {
++                    let sum = &mut self.contents.sums[cell];
++                    *sum = mix(*sum, digest);
++                }
++            }
++        }
++    }
++
++    /// The parts that look different from `shown`, none of them twice in the same place, and for
++    /// each the number of the first thing to draw.
++    pub(crate) fn changed(&self, shown: &Contents) -> Vec<(PixelRect, u32)> {
++        let new = shown.size() != self.contents.size() || shown.sums.len() != self.contents.sums.len();
++        let mut done: Vec<PixelRect> = Vec::new();
++        let mut open: Vec<PixelRect> = Vec::new();
++        for row in 0..self.rows {
++            let mut runs: Vec<PixelRect> = Vec::new();
++            for column in 0..self.columns {
++                let cell = (row * self.columns + column) as usize;
++                if !new && shown.sums[cell] == self.contents.sums[cell] {
++                    continue;
++                }
++                let rect = self.rect(column, row);
++                match runs.last_mut() {
++                    Some(last) if worth_joining(*last, rect) => *last = last.union(rect),
++                    _ => runs.push(rect),
++                }
++            }
++            // Joins each run with one from the row above. Runs of a row never overlap, but a joined
++            // rectangle may reach over its neighbour: that one is joined as well.
++            let mut next: Vec<PixelRect> = Vec::new();
++            for mut run in runs {
++                open.retain(|above| {
++                    let joins = above.bottom == run.top && worth_joining(*above, run);
++                    if joins {
++                        run = run.union(*above);
++                    }
++                    !joins
++                });
++                next.push(run);
++            }
++            done.append(&mut open);
++            open = next;
++            separate(&mut done, &mut open);
++        }
++        done.append(&mut open);
++        done.into_iter()
++            .map(|rect| (rect, self.first_of(rect)))
++            .collect()
++    }
++
++    fn first_of(&self, rect: PixelRect) -> u32 {
++        let mut first = u32::MAX;
++        for row in rect.top / CELL_HEIGHT..=(rect.bottom - 1) / CELL_HEIGHT {
++            for column in rect.left / CELL_WIDTH..=(rect.right - 1) / CELL_WIDTH {
++                first = first.min(self.first[(row * self.columns + column) as usize]);
++            }
++        }
++        first
++    }
++}
++
++fn worth_joining(one: PixelRect, other: PixelRect) -> bool {
++    one.union(other).area() - one.area() - other.area() <= RECT_COST
++}
++
++/// Joins what overlaps, until nothing does.
++fn separate(done: &mut Vec<PixelRect>, open: &mut Vec<PixelRect>) {
++    let mut at = 0;
++    while at < open.len() {
++        let mut rect = open[at];
++        let before = rect;
++        let mut index = 0;
++        while index < done.len() {
++            if !done[index].intersect(rect).is_empty() {
++                rect = rect.union(done.swap_remove(index));
++                index = 0;
++            } else {
++                index += 1;
++            }
++        }
++        let mut index = 0;
++        while index < open.len() {
++            if index != at && !open[index].intersect(rect).is_empty() {
++                rect = rect.union(open.swap_remove(index));
++                if at == open.len() {
++                    // The last one took the place of the one that went.
++                    at = index;
++                }
++                index = 0;
++            } else {
++                index += 1;
++            }
++        }
++        open[at] = rect;
++        if rect == before {
++            at += 1;
++        } else {
++            at = 0;
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn rect(left: i32, top: i32, right: i32, bottom: i32) -> PixelRect {
++        PixelRect {
++            left,
++            top,
++            right,
++            bottom,
++        }
++    }
++
++    fn changed_rects(cells: &Cells, shown: &Contents) -> Vec<PixelRect> {
++        cells.changed(shown).into_iter().map(|(rect, _)| rect).collect()
++    }
++
++    #[test]
++    fn everything_is_new_at_first_and_nothing_the_second_time() {
++        let cells = Cells::new(1000, 700);
++        assert_eq!(
++            changed_rects(&cells, &Contents::default()),
++            [rect(0, 0, 1000, 700)]
++        );
++        assert_eq!(changed_rects(&cells, &cells.contents), []);
++    }
++
++    #[test]
++    fn a_small_change_touches_only_its_cells() {
++        let mut before = Cells::new(1000, 700);
++        let mut after = Cells::new(1000, 700);
++        for cells in [&mut before, &mut after] {
++            cells.add(rect(0, 0, 1000, 700), 1);
++        }
++        after.add(rect(130, 33, 132, 49), 2);
++        assert_eq!(
++            changed_rects(&after, &before.contents),
++            [rect(128, 32, 192, 64)]
++        );
++    }
++
++    #[test]
++    fn what_is_hidden_does_not_count() {
++        let mut before = Cells::new(640, 160);
++        let mut after = Cells::new(640, 160);
++        after.add(rect(10, 10, 20, 20), 7);
++        for cells in [&mut before, &mut after] {
++            cells.cover(rect(0, 0, 640, 160), 3, 0xff00_0000, 5, |_| true);
++        }
++        assert_eq!(changed_rects(&after, &before.contents), []);
++        assert_eq!(
++            after.changed(&Contents::default()),
++            [(rect(0, 0, 640, 160), 5)]
++        );
++    }
++
++    #[test]
++    fn the_order_counts() {
++        let mut before = Cells::new(64, 16);
++        let mut after = Cells::new(64, 16);
++        before.add(rect(0, 0, 5, 5), 1);
++        before.add(rect(0, 0, 5, 5), 2);
++        after.add(rect(0, 0, 5, 5), 2);
++        after.add(rect(0, 0, 5, 5), 1);
++        assert_eq!(
++            changed_rects(&after, &before.contents),
++            [rect(0, 0, 64, 16)]
++        );
++    }
++
++    #[test]
++    fn changed_parts_never_overlap_and_hold_every_changed_cell() {
++        // A simple row of numbers that looks like chance, the same each time.
++        let mut state = 7u32;
++        let mut next = |below: i32| {
++            state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
++            (state >> 8) as i32 % below
++        };
++        for _ in 0..200 {
++            let before = Cells::new(1280, 800);
++            let mut after = Cells::new(1280, 800);
++            let mut wanted = Vec::new();
++            for _ in 0..1 + next(40) {
++                let (left, top) = (next(1200), next(760));
++                let area = rect(left, top, left + 1 + next(80), top + 1 + next(40));
++                after.add(area, 9);
++                wanted.push(area);
++            }
++            let found = changed_rects(&after, &before.contents);
++            for (index, one) in found.iter().enumerate() {
++                for other in &found[index + 1..] {
++                    assert!(one.intersect(*other).is_empty(), "{one:?} and {other:?}");
++                }
++            }
++            for area in wanted {
++                let held: i64 = found.iter().map(|one| one.intersect(area).area()).sum();
++                assert_eq!(held, area.area());
++            }
++        }
++    }
++}
+diff --git a/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/clip.rs b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/clip.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..d1116a9c0e19f635ec6cff5a2a8c03e9a1a54d4c
+--- /dev/null
++++ b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/clip.rs
+@@ -0,0 +1,188 @@
++//! Rounded clips: a scene inside of a scene, drawn within a rectangle with round corners.
++
++use gpui::{PolychromeSprite, Scene};
++
++use super::canvas::{Canvas, PixelRect, scaled};
++
++/// `Clip` of `fast/rounded_clip.rs`
++#[derive(Clone, Copy)]
++pub(crate) struct RoundedClip {
++    left: f32,
++    top: f32,
++    width: f32,
++    height: f32,
++    /// Across and down, for top left, top right, bottom right and bottom left.
++    radii: [(f32, f32); 4],
++}
++
++/// A pixel that the clip covers in part: what was there before.
++pub(crate) struct Edge {
++    place: usize,
++    before: u32,
++    coverage: u32,
++}
++
++impl RoundedClip {
++    pub(crate) fn new(sprite: &PolychromeSprite, inner: &Scene) -> Option<Self> {
++        let down = inner
++            .layers
++            .frames
++            .iter()
++            .find(|frame| frame.key.0 == u32::MAX)?
++            .background;
++        let across = sprite.corner_radii;
++        let bounds = sprite.bounds;
++        Some(Self {
++            left: bounds.origin.x.0,
++            top: bounds.origin.y.0,
++            width: bounds.size.width.0,
++            height: bounds.size.height.0,
++            radii: [
++                (across.top_left.0, down.r),
++                (across.top_right.0, down.g),
++                (across.bottom_right.0, down.b),
++                (across.bottom_left.0, down.a),
++            ],
++        })
++    }
++
++    pub(crate) fn words(&self) -> [u32; 12] {
++        let [a, b, c, d] = self.radii;
++        [
++            self.left,
++            self.top,
++            self.width,
++            self.height,
++            a.0,
++            a.1,
++            b.0,
++            b.1,
++            c.0,
++            c.1,
++            d.0,
++            d.1,
++        ]
++        .map(f32::to_bits)
++    }
++
++    /// Every pixel that the clip covers, at least in part.
++    pub(crate) fn area(&self) -> PixelRect {
++        if self.width <= 0. || self.height <= 0. {
++            return PixelRect::default();
++        }
++        PixelRect {
++            left: self.left.floor() as i32,
++            top: self.top.floor() as i32,
++            right: (self.left + self.width).ceil() as i32,
++            bottom: (self.top + self.height).ceil() as i32,
++        }
++    }
++
++    /// Whether the clip covers all of `rect` and touches nothing of it.
++    pub(crate) fn has_inside(&self, rect: PixelRect) -> bool {
++        let radius = self
++            .radii
++            .iter()
++            .fold(0f32, |most, radius| most.max(radius.0).max(radius.1))
++            .ceil() as i32
++            + 1;
++        let area = self.area();
++        let between = |inset_x: i32, inset_y: i32| PixelRect {
++            left: area.left + inset_x,
++            top: area.top + inset_y,
++            right: area.right - inset_x,
++            bottom: area.bottom - inset_y,
++        };
++        between(1, radius).contains(rect) || between(radius, 1).contains(rect)
++    }
++
++    /// `fast_clip_shape`
++    fn coverage(&self, x: i32, y: i32) -> f32 {
++        let (x, y) = (x as f32 + 0.5 - self.left, y as f32 + 0.5 - self.top);
++        let mut distance = (-x)
++            .max(-y)
++            .max(x - self.width)
++            .max(y - self.height);
++        for (corner, &(across, down)) in self.radii.iter().enumerate() {
++            if across <= 0. || down <= 0. {
++                continue;
++            }
++            let from_x = if corner == 1 || corner == 2 {
++                self.width - x
++            } else {
++                x
++            };
++            let from_y = if corner >= 2 { self.height - y } else { y };
++            if from_x < across && from_y < down {
++                let (x, y) = ((from_x - across) / across, (from_y - down) / down);
++                let length = (x * x + y * y).sqrt();
++                let slope = ((x / across).powi(2) + (y / down).powi(2)).sqrt() / length.max(1e-6);
++                distance = distance.max((length - 1.) / slope.max(1e-6));
++            }
++        }
++        (0.5 - distance).clamp(0., 1.)
++    }
++
++    /// Keeps the pixels of `rect` that lie on the edge of the clip or outside of it. What lies in
++    /// several clips is hidden by the one that hides the most: `around` are the clips around this one,
++    /// which take their share later.
++    pub(crate) fn begin(
++        &self,
++        around: &[Self],
++        canvas: &Canvas<'_>,
++        rect: PixelRect,
++        edges: &mut Vec<Edge>,
++    ) {
++        let area = self.area().intersect(rect);
++        if area.is_empty() || self.has_inside(area) {
++            return;
++        }
++        for y in area.top..area.bottom {
++            let mut keep = |x: i32| {
++                let coverage = self.coverage(x, y);
++                if coverage >= 1. {
++                    return false;
++                }
++                let share = around
++                    .iter()
++                    .fold(1f32, |least, clip| least.min(clip.coverage(x, y)));
++                let coverage = if share > 0. {
++                    (coverage / share).min(1.)
++                } else {
++                    0.
++                };
++                let place = y as usize * canvas.width as usize + x as usize;
++                edges.push(Edge {
++                    place,
++                    before: canvas.pixels[place],
++                    coverage: (coverage * 255. + 0.5) as u32,
++                });
++                true
++            };
++            // The clip has no holes: from each side up to the first pixel that it covers in full.
++            let middle = self.left + self.width / 2.;
++            let middle = (middle as i32).clamp(area.left, area.right);
++            let mut left = area.left;
++            while left < middle && keep(left) {
++                left += 1;
++            }
++            let mut right = area.right;
++            while right > middle && keep(right - 1) {
++                right -= 1;
++            }
++        }
++    }
++
++    /// Puts back what the clip hides.
++    pub(crate) fn end(canvas: &mut Canvas<'_>, edges: impl Iterator<Item = Edge>) {
++        for Edge {
++            place,
++            before,
++            coverage,
++        } in edges
++        {
++            let drawn = canvas.pixels[place];
++            canvas.pixels[place] = scaled(drawn, coverage) + scaled(before, 255 - coverage);
++        }
++    }
++}
+diff --git a/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/frame.rs b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/frame.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..7a6fe0b93f594ea185282bd2b9d03040711a10df
+--- /dev/null
++++ b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/frame.rs
+@@ -0,0 +1,489 @@
++//! One frame: a list of what to draw, and what changed since another one.
++
++use std::ops::Range;
++
++use gpui::{
++    Bounds, DynamicTextureId, PathCurve, PathPaint, PathTile, PolychromeSprite, PrimitiveBatch,
++    ScaledPixels, Scene, TransformationMatrix,
++};
++
++use super::SoftwareRenderer;
++use super::atlas::TilePixels;
++use super::canvas::{Canvas, PixelRect};
++use super::cells::{Cells, Contents, digest, mix};
++use super::clip::RoundedClip;
++use super::sprites;
++use super::{shapes, textures};
++
++#[derive(Clone, Copy)]
++enum Kind {
++    Shadow,
++    Quad,
++    Path,
++    Underline,
++    Glyph,
++    PartsGlyph,
++    Picture,
++    ClipStart,
++    ClipEnd,
++}
++
++/// One thing to draw: a primitive of a scene, or the start or the end of a clip.
++struct Step<'a> {
++    kind: Kind,
++    index: u32,
++    area: PixelRect,
++    scene: &'a Scene,
++}
++
++struct Path {
++    paint: usize,
++    tiles: Range<usize>,
++}
++
++pub struct SoftwareFrame<'a> {
++    renderer: &'a SoftwareRenderer,
++    steps: Vec<Step<'a>>,
++    /// Each clip with those around it, from the outside in.
++    clips: Vec<Vec<RoundedClip>>,
++    paths: Vec<Path>,
++    paints: Vec<PathPaint>,
++    curves: Vec<PathCurve>,
++    tiles: Vec<PathTile>,
++    cells: Cells,
++    window: PixelRect,
++}
++
++/// The words of a primitive after the first `skip` ones, of which the first is always its order.
++fn words<T>(primitive: &T, skip: usize) -> &[u32] {
++    const { assert!(align_of::<T>() == 4 && size_of::<T>() % 4 == 0) };
++    // SAFETY: the primitives are `repr(C)` and made of numbers of four bytes without any padding, so
++    // that they can be sent to a graphics card.
++    let words = unsafe {
++        std::slice::from_raw_parts(std::ptr::from_ref(primitive).cast::<u32>(), size_of::<T>() / 4)
++    };
++    &words[skip..]
++}
++
++fn covered(bounds: &Bounds<ScaledPixels>, mask: &Bounds<ScaledPixels>) -> PixelRect {
++    PixelRect::covered(&bounds.intersect(mask))
++}
++
++/// Where a glyph is after it has been turned or resized.
++fn transformed(
++    bounds: &Bounds<ScaledPixels>,
++    transformation: &TransformationMatrix,
++    mask: &Bounds<ScaledPixels>,
++) -> PixelRect {
++    if *transformation == TransformationMatrix::unit() {
++        return covered(bounds, mask);
++    }
++    let [[a, b], [c, d]] = transformation.rotation_scale;
++    let [move_x, move_y] = transformation.translation;
++    let (left, top) = (bounds.origin.x.0, bounds.origin.y.0);
++    let (right, bottom) = (left + bounds.size.width.0, top + bounds.size.height.0);
++    let corners = [(left, top), (right, top), (left, bottom), (right, bottom)]
++        .map(|(x, y)| (a * x + b * y + move_x, c * x + d * y + move_y));
++    let least = |of: fn(&(f32, f32)) -> f32| corners.iter().map(of).fold(f32::MAX, f32::min);
++    let most = |of: fn(&(f32, f32)) -> f32| corners.iter().map(of).fold(f32::MIN, f32::max);
++    PixelRect {
++        left: least(|corner| corner.0).floor() as i32,
++        top: least(|corner| corner.1).floor() as i32,
++        right: most(|corner| corner.0).ceil() as i32,
++        bottom: most(|corner| corner.1).ceil() as i32,
++    }
++    .intersect(PixelRect::covered(mask))
++}
++
++/// The clips around what is added at the moment, and one number for all of them.
++#[derive(Clone, Copy)]
++struct Around {
++    area: PixelRect,
++    digest: u64,
++}
++
++impl<'a> SoftwareFrame<'a> {
++    pub(super) fn new(
++        renderer: &'a SoftwareRenderer,
++        scene: &'a Scene,
++        width: i32,
++        height: i32,
++    ) -> Self {
++        let (width, height) = (width.max(0), height.max(0));
++        let window = PixelRect {
++            left: 0,
++            top: 0,
++            right: width,
++            bottom: height,
++        };
++        let mut frame = Self {
++            renderer,
++            steps: Vec::with_capacity(
++                scene.quads.len()
++                    + scene.monochrome_sprites.len()
++                    + scene.subpixel_sprites.len()
++                    + 64,
++            ),
++            clips: Vec::new(),
++            paths: Vec::new(),
++            paints: Vec::new(),
++            curves: Vec::new(),
++            tiles: Vec::new(),
++            cells: Cells::new(width, height),
++            window,
++        };
++        frame.add_scene(
++            scene,
++            Around {
++                area: window,
++                digest: 0,
++            },
++            &mut Vec::new(),
++        );
++        frame
++    }
++
++    /// What the window shows once this frame is drawn.
++    pub fn contents(&self) -> &Contents {
++        &self.cells.contents
++    }
++
++    /// The parts of the window that differ from `shown`.
++    pub fn changed(&self, shown: &Contents) -> Vec<PixelRect> {
++        self.cells
++            .changed(shown)
++            .into_iter()
++            .map(|(rect, _)| rect)
++            .collect()
++    }
++
++    fn add(&mut self, kind: Kind, index: usize, area: PixelRect, scene: &'a Scene, sum: u64) {
++        self.cells.add(area, sum);
++        self.steps.push(Step {
++            kind,
++            index: index as u32,
++            area,
++            scene,
++        });
++    }
++
++    fn add_scene(&mut self, scene: &'a Scene, around: Around, clips: &mut Vec<RoundedClip>) {
++        let sum = |kind: Kind, words: &[u32]| mix(digest(kind as u64 + 1, words), around.digest);
++        for batch in scene.batches() {
++            match batch {
++                PrimitiveBatch::Shadows(range) => {
++                    for index in range {
++                        let shadow = &scene.shadows[index];
++                        let area =
++                            covered(&shadow.bounds, &shadow.content_mask.bounds).intersect(around.area);
++                        if !area.is_empty() {
++                            let sum = sum(Kind::Shadow, words(shadow, 1));
++                            self.add(Kind::Shadow, index, area, scene, sum);
++                        }
++                    }
++                }
++                PrimitiveBatch::Quads(range) => {
++                    for index in range {
++                        let quad = &scene.quads[index];
++                        let area =
++                            covered(&quad.bounds, &quad.content_mask.bounds).intersect(around.area);
++                        if area.is_empty() {
++                            continue;
++                        }
++                        let sum = sum(Kind::Quad, words(quad, 1));
++                        let Some(pixel) = shapes::opaque_pixel(quad) else {
++                            self.add(Kind::Quad, index, area, scene, sum);
++                            continue;
++                        };
++                        let number = self.steps.len() as u32 + 1;
++                        self.cells.cover(area, sum, pixel, number, |cell| {
++                            clips.iter().all(|clip| clip.has_inside(cell))
++                        });
++                        self.steps.push(Step {
++                            kind: Kind::Quad,
++                            index: index as u32,
++                            area,
++                            scene,
++                        });
++                    }
++                }
++                PrimitiveBatch::Paths(range) => {
++                    for path in &scene.paths[range] {
++                        let area = covered(&path.painted_bounds(), &path.content_mask().bounds)
++                            .intersect(around.area);
++                        if area.is_empty() {
++                            continue;
++                        }
++                        let (paint, curves, tiles) =
++                            (self.paints.len(), self.curves.len(), self.tiles.len());
++                        path.append_to(&mut self.paints, &mut self.curves, &mut self.tiles);
++                        let mut total = sum(Kind::Path, words(&self.paints[paint], 0));
++                        for curve in &self.curves[curves..] {
++                            total = mix(total, digest(0, words(curve, 0)));
++                        }
++                        for tile in &self.tiles[tiles..] {
++                            // The first two are places in the lists of this frame.
++                            total = mix(total, digest(0, words(tile, 2)));
++                        }
++                        self.paths.push(Path {
++                            paint,
++                            tiles: tiles..self.tiles.len(),
++                        });
++                        self.add(Kind::Path, self.paths.len() - 1, area, scene, total);
++                    }
++                }
++                PrimitiveBatch::Underlines(range) => {
++                    for index in range {
++                        let underline = &scene.underlines[index];
++                        let area = covered(&underline.bounds, &underline.content_mask.bounds)
++                            .intersect(around.area);
++                        if !area.is_empty() {
++                            let sum = sum(Kind::Underline, words(underline, 1));
++                            self.add(Kind::Underline, index, area, scene, sum);
++                        }
++                    }
++                }
++                PrimitiveBatch::MonochromeSprites { range, .. } => {
++                    for index in range {
++                        let sprite = &scene.monochrome_sprites[index];
++                        let area = transformed(
++                            &sprite.bounds,
++                            &sprite.transformation,
++                            &sprite.content_mask.bounds,
++                        )
++                        .intersect(around.area);
++                        if !area.is_empty() {
++                            // The second word names an animation, which is no part of the picture.
++                            let sum = sum(Kind::Glyph, words(sprite, 2));
++                            self.add(Kind::Glyph, index, area, scene, sum);
++                        }
++                    }
++                }
++                PrimitiveBatch::SubpixelSprites { range, .. } => {
++                    for index in range {
++                        let sprite = &scene.subpixel_sprites[index];
++                        let area = transformed(
++                            &sprite.bounds,
++                            &sprite.transformation,
++                            &sprite.content_mask.bounds,
++                        )
++                        .intersect(around.area);
++                        if !area.is_empty() {
++                            let layout = u64::from(self.renderer.is_bgr);
++                            let sum = mix(sum(Kind::PartsGlyph, words(sprite, 1)), layout);
++                            self.add(Kind::PartsGlyph, index, area, scene, sum);
++                        }
++                    }
++                }
++                PrimitiveBatch::PolychromeSprites { range, .. } => {
++                    for index in range {
++                        self.add_picture(scene, index, around, clips);
++                    }
++                }
++                // As the renderer for graphics cards, which draws neither on Linux.
++                PrimitiveBatch::Surfaces(_) | PrimitiveBatch::NativeViews(_) => {}
++            }
++        }
++    }
++
++    fn add_picture(
++        &mut self,
++        scene: &'a Scene,
++        index: usize,
++        around: Around,
++        clips: &mut Vec<RoundedClip>,
++    ) {
++        let sprite = &scene.polychrome_sprites[index];
++        if let Some(group) = crate::fast::rounded_clip::group(scene, sprite.tile.texture_id) {
++            if let Some(inner) = group.content.scene()
++                && let Some(clip) = RoundedClip::new(sprite, inner)
++            {
++                self.add_clip(scene, inner, clip, around, clips);
++            }
++            return;
++        }
++        let area =
++            covered(&sprite.bounds, &sprite.content_mask.bounds).intersect(around.area);
++        if area.is_empty() {
++            return;
++        }
++        let version = dynamic(sprite).map_or(0, |id| {
++            textures::textures()
++                .lock()
++                .get(&id)
++                .map_or(0, |texture| texture.version)
++        });
++        let sum = mix(
++            mix(
++                digest(Kind::Picture as u64 + 1, words(sprite, 1)),
++                around.digest,
++            ),
++            version,
++        );
++        self.add(Kind::Picture, index, area, scene, sum);
++    }
++
++    fn add_clip(
++        &mut self,
++        scene: &'a Scene,
++        inner: &'a Scene,
++        clip: RoundedClip,
++        around: Around,
++        clips: &mut Vec<RoundedClip>,
++    ) {
++        let area = clip.area().intersect(around.area);
++        if area.is_empty() {
++            return;
++        }
++        let number = self.clips.len() as u32;
++        clips.push(clip);
++        self.clips.push(clips.clone());
++        let step = |kind| Step {
++            kind,
++            index: number,
++            area,
++            scene,
++        };
++        self.steps.push(step(Kind::ClipStart));
++        self.add_scene(
++            inner,
++            Around {
++                area,
++                digest: mix(digest(Kind::ClipStart as u64 + 1, &clip.words()), around.digest),
++            },
++            clips,
++        );
++        self.steps.push(step(Kind::ClipEnd));
++        clips.pop();
++    }
++
++    /// Makes `pixels`, which show `shown`, show this frame. `pixels` has the rows of the window one
++    /// after the other.
++    pub fn draw(&self, pixels: &mut [u32], shown: &mut Contents) {
++        let mut canvas = Canvas {
++            width: self.window.right,
++            height: self.window.bottom,
++            pixels,
++        };
++        assert_eq!(
++            canvas.pixels.len(),
++            canvas.width as usize * canvas.height as usize
++        );
++        let changed = self.cells.changed(shown);
++        if changed.is_empty() {
++            return;
++        }
++        let atlas = self.renderer.atlas.lock();
++        let textures = textures::textures().lock();
++        let mut inks = self.renderer.inks.borrow_mut();
++        let mut edges = Vec::new();
++        let mut starts = Vec::new();
++        for (rect, first) in changed {
++            let first = first as usize;
++            if first == 0 {
++                canvas.clear(rect);
++            }
++            for (number, step) in self.steps.iter().enumerate() {
++                let area = step.area.intersect(rect);
++                if area.is_empty() {
++                    continue;
++                }
++                let index = step.index as usize;
++                match step.kind {
++                    // Both ends are always there, even if what lies between them starts later.
++                    Kind::ClipStart => {
++                        starts.push(edges.len());
++                        if let [around @ .., clip] = self.clips[index].as_slice() {
++                            clip.begin(around, &canvas, rect, &mut edges);
++                        }
++                        continue;
++                    }
++                    Kind::ClipEnd => {
++                        let start = starts.pop().unwrap_or(0);
++                        RoundedClip::end(&mut canvas, edges.drain(start..));
++                        continue;
++                    }
++                    _ if number + 1 < first => continue,
++                    _ => {}
++                }
++                let scene = step.scene;
++                match step.kind {
++                    Kind::Shadow => shapes::draw_shadow(&mut canvas, &scene.shadows[index], area),
++                    Kind::Quad => shapes::draw_quad(&mut canvas, &scene.quads[index], area),
++                    Kind::Path => {
++                        let path = &self.paths[index];
++                        for tile in &self.tiles[path.tiles.clone()] {
++                            shapes::draw_path_tile(
++                                &mut canvas,
++                                tile,
++                                &self.paints[path.paint],
++                                &self.curves,
++                                area,
++                            );
++                        }
++                    }
++                    Kind::Underline => {
++                        shapes::draw_underline(&mut canvas, &scene.underlines[index], area);
++                    }
++                    Kind::Glyph => {
++                        let sprite = &scene.monochrome_sprites[index];
++                        if let Some(tile) = atlas.backend.get(&sprite.tile) {
++                            sprites::draw_glyph(
++                                &mut canvas,
++                                tile,
++                                &sprite.bounds,
++                                &sprite.transformation,
++                                &inks.ink(sprite.color),
++                                area,
++                            );
++                        }
++                    }
++                    Kind::PartsGlyph => {
++                        let sprite = &scene.subpixel_sprites[index];
++                        if let Some(tile) = atlas.backend.get(&sprite.tile) {
++                            sprites::draw_parts_glyph(
++                                &mut canvas,
++                                tile,
++                                &sprite.bounds,
++                                &sprite.transformation,
++                                &inks.parts_ink(sprite.color),
++                                self.renderer.is_bgr,
++                                area,
++                            );
++                        }
++                    }
++                    Kind::Picture => {
++                        let sprite = &scene.polychrome_sprites[index];
++                        if let Some(id) = dynamic(sprite) {
++                            if let Some(texture) = textures.get(&id) {
++                                sprites::draw_picture(
++                                    &mut canvas,
++                                    sprite,
++                                    (texture.width, texture.height),
++                                    &texture.pixels,
++                                    area,
++                                );
++                            }
++                        } else if let Some(tile) = atlas.backend.get(&sprite.tile)
++                            && let TilePixels::Parts(pixels) = &tile.pixels
++                        {
++                            sprites::draw_picture(
++                                &mut canvas,
++                                sprite,
++                                (tile.width, tile.height),
++                                pixels,
++                                area,
++                            );
++                        }
++                    }
++                    Kind::ClipStart | Kind::ClipEnd => {}
++                }
++            }
++        }
++        shown.clone_from(&self.cells.contents);
++    }
++}
++
++fn dynamic(sprite: &PolychromeSprite) -> Option<DynamicTextureId> {
++    DynamicTextureId::from_atlas_texture_id(sprite.tile.texture_id)
++}
+diff --git a/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/mod.rs b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/mod.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..449c8788656505193b0d4247167f17ca01050b54
+--- /dev/null
++++ b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/mod.rs
+@@ -0,0 +1,81 @@
++//! Draws windows with the processor, for computers without a graphics card.
++//!
++//! Without a card the shaders run on the processor too (Mesa's llvmpipe), for every pixel of the
++//! window and for every frame, even when only the cursor blinks. This renderer computes the same
++//! colors, but only where something has changed: see [`cells`]. The formulas are those of
++//! `shaders.wgsl`; the tests compare the two pixel by pixel.
++//!
++//! Layers for scrolling (`fast/layers.rs`) are textures on a graphics card and have no use here: a
++//! window that is drawn by this renderer does not make any.
++
++mod atlas;
++mod canvas;
++mod cells;
++mod clip;
++mod frame;
++mod shapes;
++mod sprites;
++#[cfg(test)]
++mod tests;
++mod textures;
++
++use std::cell::RefCell;
++use std::rc::Rc;
++use std::sync::Arc;
++
++use gpui::{DevicePixels, GpuSpecs, Scene, Size};
++
++pub use atlas::SoftwareAtlas;
++pub use canvas::PixelRect;
++pub use cells::Contents;
++pub use frame::SoftwareFrame;
++pub use textures::offer_dynamic_textures;
++
++use crate::wgpu_renderer::RenderingParameters;
++use sprites::Inks;
++
++/// Wide enough for every screen, and every number of a pixel stays exact.
++pub const MAX_SIZE: u32 = 16_384;
++
++/// Draws scenes. Windows that share glyphs and pictures are drawn by renderers made from each other.
++#[derive(Clone)]
++pub struct SoftwareRenderer {
++    atlas: Arc<SoftwareAtlas>,
++    inks: Rc<RefCell<Inks>>,
++    is_bgr: bool,
++}
++
++impl Default for SoftwareRenderer {
++    fn default() -> Self {
++        Self {
++            atlas: Arc::default(),
++            inks: Rc::new(RefCell::new(Inks::new(RenderingParameters::new()))),
++            is_bgr: false,
++        }
++    }
++}
++
++impl SoftwareRenderer {
++    pub fn atlas(&self) -> &Arc<SoftwareAtlas> {
++        &self.atlas
++    }
++
++    /// Whether the parts of a pixel of the screen are blue, green and red from left to right.
++    pub fn set_subpixel_layout(&mut self, is_bgr: bool) {
++        self.is_bgr = is_bgr;
++    }
++
++    pub fn specs() -> GpuSpecs {
++        GpuSpecs {
++            is_software_emulated: true,
++            device_name: "Processor".to_owned(),
++            driver_name: "none".to_owned(),
++            driver_info: "drawn without a graphics card".to_owned(),
++        }
++    }
++
++    /// Works out what `scene` shows where. Nothing is drawn yet.
++    pub fn frame<'a>(&'a self, scene: &'a Scene, size: Size<DevicePixels>) -> SoftwareFrame<'a> {
++        SoftwareFrame::new(self, scene, size.width.0, size.height.0)
++    }
++}
+diff --git a/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/shapes.rs b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/shapes.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ca399f19cc4fb4594d45cfc3b6f142b7982b3133
+--- /dev/null
++++ b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/shapes.rs
+@@ -0,0 +1,936 @@
++//! What the fragment shaders of `shaders.wgsl` compute for quads, shadows, underlines and paths,
++//! computed here. The names are those of the shaders, so that the two can be compared.
++
++use std::f32::consts::PI;
++
++use gpui::{Background, Bounds, Corners, Edges, Hsla, PathCurve, PathPaint, PathTile, ScaledPixels};
++use gpui::{Quad, Shadow, Underline};
++
++use super::canvas::{Canvas, Color, PixelRect, fill_row, over};
++
++const ANTIALIAS: f32 = 0.5;
++
++fn saturate(value: f32) -> f32 {
++    value.clamp(0., 1.)
++}
++
++fn mix(from: f32, to: f32, at: f32) -> f32 {
++    from + (to - from) * at
++}
++
++fn length(x: f32, y: f32) -> f32 {
++    (x * x + y * y).sqrt()
++}
++
++pub(crate) fn hsla_to_rgba(color: Hsla) -> Color {
++    let h = color.h * 6.;
++    let c = (1. - (2. * color.l - 1.).abs()) * color.s;
++    let x = c * (1. - (h % 2. - 1.).abs());
++    let m = color.l - c / 2.;
++    let (r, g, b) = match h {
++        h if (0. ..1.).contains(&h) => (c, x, 0.),
++        h if (1. ..2.).contains(&h) => (x, c, 0.),
++        h if (2. ..3.).contains(&h) => (0., c, x),
++        h if (3. ..4.).contains(&h) => (0., x, c),
++        h if (4. ..5.).contains(&h) => (x, 0., c),
++        _ => (c, 0., x),
++    };
++    Color {
++        r: r + m,
++        g: g + m,
++        b: b + m,
++        a: color.a,
++    }
++}
++
++fn srgb_to_linear(value: f32) -> f32 {
++    if value < 0.04045 {
++        value / 12.92
++    } else {
++        ((value + 0.055) / 1.055).powf(2.4)
++    }
++}
++
++fn linear_to_srgb(value: f32) -> f32 {
++    if value < 0.0031308 {
++        value * 12.92
++    } else {
++        1.055 * value.powf(1. / 2.4) - 0.055
++    }
++}
++
++fn srgb_to_oklab(color: Color) -> Color {
++    let (r, g, b) = (
++        srgb_to_linear(color.r),
++        srgb_to_linear(color.g),
++        srgb_to_linear(color.b),
++    );
++    let l = (0.412_221_46 * r + 0.536_332_55 * g + 0.051_445_995 * b).cbrt();
++    let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
++    let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).cbrt();
++    Color {
++        r: 0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s,
++        g: 1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s,
++        b: 0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s,
++        a: color.a,
++    }
++}
++
++fn oklab_to_srgb(color: Color) -> Color {
++    let l = (color.r + 0.396_337_78 * color.g + 0.215_803_76 * color.b).powi(3);
++    let m = (color.r - 0.105_561_346 * color.g - 0.063_854_17 * color.b).powi(3);
++    let s = (color.r - 0.089_484_18 * color.g - 1.291_485_5 * color.b).powi(3);
++    Color {
++        r: linear_to_srgb(4.076_741_7 * l - 3.307_711_6 * m + 0.230_969_94 * s),
++        g: linear_to_srgb(-1.268_438 * l + 2.609_757_4 * m - 0.341_319_4 * s),
++        b: linear_to_srgb(-0.004_196_086_3 * l - 0.703_418_6 * m + 1.707_614_7 * s),
++        a: color.a,
++    }
++}
++
++fn over_color(below: Color, above: Color) -> Color {
++    let a = above.a + below.a * (1. - above.a);
++    let divisor = if a == 0. { 1. } else { a };
++    let part =
++        |below_part: f32, above_part: f32| {
++            (above_part * above.a + below_part * below.a * (1. - above.a)) / divisor
++        };
++    Color {
++        r: part(below.r, above.r),
++        g: part(below.g, above.g),
++        b: part(below.b, above.b),
++        a,
++    }
++}
++
++#[repr(C)]
++#[derive(Clone, Copy)]
++struct StopFields {
++    color: Hsla,
++    percentage: f32,
++}
++
++/// The fields of [`Background`], which are private to its crate. The shaders read them this way too.
++#[repr(C)]
++#[derive(Clone, Copy)]
++struct RawBackground {
++    tag: u32,
++    color_space: u32,
++    solid: Hsla,
++    gradient_angle_or_pattern_height: f32,
++    colors: [StopFields; 2],
++    _pad: u32,
++}
++
++const _: () = {
++    assert!(size_of::<Background>() == size_of::<RawBackground>());
++    assert!(align_of::<Background>() == align_of::<RawBackground>());
++};
++
++/// A background, prepared for many points.
++pub(crate) enum Fill {
++    Solid(Color),
++    Gradient {
++        from: Color,
++        to: Color,
++        oklab: bool,
++        across: (f32, f32),
++        offset: f32,
++        center: (f32, f32),
++    },
++    Slash {
++        color: Color,
++        origin: (f32, f32),
++        period: f32,
++        threshold: f32,
++    },
++    Checkerboard {
++        color: Color,
++        origin: (f32, f32),
++        cell: f32,
++    },
++}
++
++impl Fill {
++    pub(crate) fn new(background: &Background, bounds: &Bounds<ScaledPixels>) -> Self {
++        // SAFETY: both are `repr(C)` with the same fields, and every bit pattern of the second is valid.
++        let raw: RawBackground = unsafe { std::mem::transmute(*background) };
++        let origin = (bounds.origin.x.0, bounds.origin.y.0);
++        let size = (bounds.size.width.0, bounds.size.height.0);
++        let encoded = raw.gradient_angle_or_pattern_height;
++        match raw.tag {
++            1 => {
++                let oklab = raw.color_space == 1;
++                let end = |stop: &StopFields| {
++                    let color = hsla_to_rgba(stop.color);
++                    if oklab { srgb_to_oklab(color) } else { color }
++                };
++                let radians = (encoded % 360. - 90.) * PI / 180.;
++                let (mut x, mut y) = (radians.cos(), radians.sin());
++                if size.0 > size.1 {
++                    y *= size.1 / size.0;
++                } else {
++                    x *= size.0 / size.1;
++                }
++                let extent = if x.abs() > y.abs() { size.0 } else { size.1 };
++                let length = length(x, y);
++                let span = raw.colors[1].percentage - raw.colors[0].percentage;
++                let offset = 0.5 - raw.colors[0].percentage;
++                let (across, offset) = if length == 0. || extent == 0. {
++                    ((0., 0.), 0.)
++                } else if span == 0. {
++                    const STEP: f32 = 1e30;
++                    let by = STEP / (length * extent);
++                    ((x * by, y * by), offset * STEP)
++                } else {
++                    let by = 1. / (length * extent * span);
++                    ((x * by, y * by), offset / span)
++                };
++                Self::Gradient {
++                    from: end(&raw.colors[0]),
++                    to: end(&raw.colors[1]),
++                    oklab,
++                    across,
++                    offset,
++                    center: (origin.0 + size.0 * 0.5, origin.1 + size.1 * 0.5),
++                }
++            }
++            2 => {
++                let width = (encoded / 65535.) / 255.;
++                let interval = (encoded % 65535.) / 255.;
++                let height = width + interval;
++                let period = height * (PI / 4.).sin();
++                Self::Slash {
++                    color: hsla_to_rgba(raw.solid),
++                    origin,
++                    period,
++                    threshold: period * (width / height) / 2.,
++                }
++            }
++            3 => Self::Checkerboard {
++                color: hsla_to_rgba(raw.solid),
++                origin,
++                cell: encoded,
++            },
++            _ => Self::Solid(hsla_to_rgba(raw.solid)),
++        }
++    }
++
++    pub(crate) fn solid(&self) -> Option<Color> {
++        match self {
++            Self::Solid(color) => Some(*color),
++            _ => None,
++        }
++    }
++
++    /// The color at the center of a pixel (`background_color`).
++    fn at(&self, x: f32, y: f32) -> Color {
++        match *self {
++            Self::Solid(color) => color,
++            Self::Gradient {
++                from,
++                to,
++                oklab,
++                across,
++                offset,
++                center,
++            } => {
++                let t =
++                    saturate((x - center.0) * across.0 + (y - center.1) * across.1 + offset);
++                let mut color = Color {
++                    r: mix(from.r, to.r, t),
++                    g: mix(from.g, to.g, t),
++                    b: mix(from.b, to.b, t),
++                    a: mix(from.a, to.a, t),
++                };
++                if oklab {
++                    color = oklab_to_srgb(color);
++                }
++                let dither = dither_offset(x, y);
++                let add = dither / 255.;
++                Color {
++                    r: color.r + add,
++                    g: color.g + add,
++                    b: color.b + add,
++                    a: color.a + dither * 1.5 / 255.,
++                }
++            }
++            Self::Slash {
++                color,
++                origin,
++                period,
++                threshold,
++            } => {
++                let stripe = (PI / 4.).cos();
++                let pattern = ((x - origin.0) * stripe + (y - origin.1) * stripe) % period;
++                let distance = pattern.min(period - pattern) - threshold;
++                color.faded(saturate(0.5 - distance))
++            }
++            Self::Checkerboard {
++                color,
++                origin,
++                cell,
++            } => {
++                let square = ((x - origin.0) / cell).floor() + ((y - origin.1) / cell).floor();
++                color.faded(saturate(square % 2.))
++            }
++        }
++    }
++}
++
++fn dither_offset(x: f32, y: f32) -> f32 {
++    let (x, y) = (x as u32 & 3, y as u32 & 3);
++    let z = x ^ y;
++    let threshold = ((z & 1) << 3) | ((y & 1) << 2) | (z & 2) | ((y & 2) >> 1);
++    (threshold as f32 + 0.5) / 8. - 1.
++}
++
++fn pick(x: f32, y: f32, corners: &Corners<ScaledPixels>) -> f32 {
++    match (x < 0., y < 0.) {
++        (true, true) => corners.top_left.0,
++        (true, false) => corners.bottom_left.0,
++        (false, true) => corners.top_right.0,
++        (false, false) => corners.bottom_right.0,
++    }
++}
++
++/// `quad_sdf_impl`: `x` and `y` are measured from the center of the corner's circle.
++fn corner_distance(x: f32, y: f32, radius: f32) -> f32 {
++    if radius == 0. {
++        x.max(y)
++    } else {
++        length(x.max(0.), y.max(0.)) + x.max(y).min(0.) - radius
++    }
++}
++
++/// How far a point is outside of a rounded rectangle; negative inside (`quad_sdf`).
++pub(crate) fn quad_sdf(
++    x: f32,
++    y: f32,
++    bounds: &Bounds<ScaledPixels>,
++    radii: &Corners<ScaledPixels>,
++) -> f32 {
++    let half = (bounds.size.width.0 / 2., bounds.size.height.0 / 2.);
++    let x = x - (bounds.origin.x.0 + half.0);
++    let y = y - (bounds.origin.y.0 + half.1);
++    let radius = pick(x, y, radii);
++    corner_distance(
++        x.abs() - half.0 + radius,
++        y.abs() - half.1 + radius,
++        radius,
++    )
++}
++
++pub(crate) fn is_rounded(radii: &Corners<ScaledPixels>) -> bool {
++    radii.top_left.0 != 0.
++        || radii.top_right.0 != 0.
++        || radii.bottom_right.0 != 0.
++        || radii.bottom_left.0 != 0.
++}
++
++fn has_border(widths: &Edges<ScaledPixels>) -> bool {
++    widths.top.0 != 0. || widths.right.0 != 0. || widths.bottom.0 != 0. || widths.left.0 != 0.
++}
++
++/// The pixel that fills the quad, if it is the same everywhere and hides what is below.
++pub(crate) fn opaque_pixel(quad: &Quad) -> Option<u32> {
++    if is_rounded(&quad.corner_radii) || has_border(&quad.border_widths) {
++        return None;
++    }
++    let color = Fill::new(&quad.background, &quad.bounds).solid()?;
++    let pixel = color.pixel();
++    (pixel >> 24 == 255).then_some(pixel)
++}
++
++struct ShapedQuad<'a> {
++    quad: &'a Quad,
++    fill: Fill,
++    border_color: Color,
++    unrounded: bool,
++}
++
++pub(crate) fn draw_quad(canvas: &mut Canvas<'_>, quad: &Quad, area: PixelRect) {
++    let fill = Fill::new(&quad.background, &quad.bounds);
++    let unrounded = !is_rounded(&quad.corner_radii);
++    let bordered = has_border(&quad.border_widths);
++    if let Some(color) = fill.solid()
++        && unrounded
++        && !bordered
++    {
++        return canvas.fill(area, color.pixel());
++    }
++    let border_color = hsla_to_rgba(quad.border_color);
++    let shaped = ShapedQuad {
++        quad,
++        fill,
++        border_color,
++        unrounded,
++    };
++    let inside = shaped.fill.solid().map(Color::pixel);
++    for y in area.top..area.bottom {
++        let (start, end) = shaped.inside(y);
++        let start = start.clamp(area.left, area.right);
++        let end = end.clamp(start, area.right);
++        let row = canvas.row(y, area.left, area.right);
++        let mut shade = |x: i32| {
++            let below = &mut row[(x - area.left) as usize];
++            *below = over(*below, shaped.at(x as f32 + 0.5, y as f32 + 0.5).pixel());
++        };
++        (area.left..start).for_each(&mut shade);
++        (end..area.right).for_each(&mut shade);
++        let middle = &mut row[(start - area.left) as usize..(end - area.left) as usize];
++        match inside {
++            Some(pixel) => fill_row(middle, pixel),
++            None => {
++                for (x, below) in (start..end).zip(middle) {
++                    let color = shaped.fill.at(x as f32 + 0.5, y as f32 + 0.5);
++                    *below = over(*below, color.pixel());
++                }
++            }
++        }
++    }
++}
++
++impl ShapedQuad<'_> {
++    /// The pixels of a row that are plain background, neither border nor corner. They are most of
++    /// the quad, and `at` gives the same color for them, only slower.
++    fn inside(&self, y: i32) -> (i32, i32) {
++        let quad = self.quad;
++        let half = (
++            quad.bounds.size.width.0 / 2.,
++            quad.bounds.size.height.0 / 2.,
++        );
++        let center = (
++            quad.bounds.origin.x.0 + half.0,
++            quad.bounds.origin.y.0 + half.1,
++        );
++        let y = y as f32 + 0.5 - center.1;
++        let widths = &quad.border_widths;
++        let radii = &quad.corner_radii;
++        let (border, left_radius, right_radius) = if y < 0. {
++            (widths.top.0, radii.top_left.0, radii.top_right.0)
++        } else {
++            (widths.bottom.0, radii.bottom_left.0, radii.bottom_right.0)
++        };
++        let from_edge = half.1 - y.abs();
++        if from_edge <= reduced(border) + ANTIALIAS {
++            return (0, 0);
++        }
++        let inset = |border: f32, radius: f32| {
++            let straight = reduced(border) + ANTIALIAS;
++            if radius >= from_edge {
++                straight.max(radius)
++            } else {
++                straight
++            }
++        };
++        let left = half.0 - inset(widths.left.0, left_radius);
++        let right = half.0 - inset(widths.right.0, right_radius);
++        if left <= 0. || right <= 0. {
++            return (0, 0);
++        }
++        (
++            (center.0 - left - 0.5).floor() as i32 + 1,
++            (center.0 + right - 0.5).ceil() as i32,
++        )
++    }
++
++    /// `fs_quad`
++    fn at(&self, x: f32, y: f32) -> Color {
++        let quad = self.quad;
++        let background = self.fill.at(x, y);
++        let size = (quad.bounds.size.width.0, quad.bounds.size.height.0);
++        let half = (size.0 / 2., size.1 / 2.);
++        let point = (x - quad.bounds.origin.x.0, y - quad.bounds.origin.y.0);
++        let center_to_point = (point.0 - half.0, point.1 - half.1);
++        let widths = &quad.border_widths;
++        let radius = pick(center_to_point.0, center_to_point.1, &quad.corner_radii);
++        let border = (
++            if center_to_point.0 < 0. {
++                widths.left.0
++            } else {
++                widths.right.0
++            },
++            if center_to_point.1 < 0. {
++                widths.top.0
++            } else {
++                widths.bottom.0
++            },
++        );
++        let reduced_border = (reduced(border.0), reduced(border.1));
++        let corner_to_point = (
++            center_to_point.0.abs() - half.0,
++            center_to_point.1.abs() - half.1,
++        );
++        let from_corner = (corner_to_point.0 + radius, corner_to_point.1 + radius);
++        let near_corner = from_corner.0 >= 0. && from_corner.1 >= 0.;
++        let straight = (
++            corner_to_point.0 + reduced_border.0,
++            corner_to_point.1 + reduced_border.1,
++        );
++        if straight.0 < -ANTIALIAS && straight.1 < -ANTIALIAS && !near_corner {
++            return background;
++        }
++        let outer = corner_distance(from_corner.0, from_corner.1, radius);
++        let inner = if from_corner.0 <= 0. || from_corner.1 <= 0. {
++            -straight.0.max(straight.1)
++        } else if straight.0 > 0. || straight.1 > 0. {
++            -1.
++        } else if reduced_border.0 == reduced_border.1 {
++            -(outer + reduced_border.0)
++        } else {
++            quarter_ellipse_sdf(
++                from_corner,
++                (
++                    (radius - reduced_border.0).max(0.),
++                    (radius - reduced_border.1).max(0.),
++                ),
++            )
++        };
++        let mut color = background;
++        if inner.max(outer) < ANTIALIAS {
++            let mut border_color = self.border_color;
++            if quad.border_style == gpui::BorderStyle::Dashed {
++                border_color.a *=
++                    self.dash(point, center_to_point, from_corner, near_corner, radius);
++            }
++            border_color.a *= saturate(ANTIALIAS - inner);
++            color = over_color(background, border_color);
++        }
++        color.faded(saturate(ANTIALIAS - outer))
++    }
++
++    /// How much of a dashed border is there: the part of `fs_quad` for `border_style` 1.
++    fn dash(
++        &self,
++        point: (f32, f32),
++        center_to_point: (f32, f32),
++        from_corner: (f32, f32),
++        near_corner: bool,
++        radius: f32,
++    ) -> f32 {
++        const LENGTH_PER_WIDTH: f32 = 2.;
++        const PERIOD_PER_WIDTH: f32 = 3.;
++        const PER_PERIOD: f32 = 1. / PERIOD_PER_WIDTH;
++        let quad = self.quad;
++        let size = (quad.bounds.size.width.0, quad.bounds.size.height.0);
++        let widths = &quad.border_widths;
++        let horizontal = from_corner.0 < from_corner.1;
++        let velocity;
++        let t;
++        let mut max_t;
++        if self.unrounded {
++            let (width, along, whole) = if horizontal {
++                (widths.bottom.0.max(widths.top.0), point.0, size.0)
++            } else {
++                (widths.right.0.max(widths.left.0), point.1, size.1)
++            };
++            velocity = PER_PERIOD / width;
++            t = along * velocity;
++            max_t = whole * velocity;
++        } else {
++            let radii = &quad.corner_radii;
++            let (tr, br, bl, tl) = (
++                radii.top_right.0,
++                radii.bottom_right.0,
++                radii.bottom_left.0,
++                radii.top_left.0,
++            );
++            let side = |width: f32| if width <= 0. { 0. } else { PER_PERIOD / width };
++            let (top, right, bottom, left) = (
++                side(widths.top.0),
++                side(widths.right.0),
++                side(widths.bottom.0),
++                side(widths.left.0),
++            );
++            let corner_tr = corner_dash_velocity(top, right);
++            let corner_br = corner_dash_velocity(bottom, right);
++            let corner_bl = corner_dash_velocity(bottom, left);
++            let corner_tl = corner_dash_velocity(top, left);
++            let upto_tr = (size.0 - tl - tr) * top;
++            let upto_r = upto_tr + tr * (PI / 2.) * corner_tr;
++            let upto_br = upto_r + (size.1 - tr - br) * right;
++            let upto_b = upto_br + br * (PI / 2.) * corner_br;
++            let upto_bl = upto_b + (size.0 - br - bl) * bottom;
++            let upto_l = upto_bl + bl * (PI / 2.) * corner_bl;
++            let upto_tl = upto_l + (size.1 - bl - tl) * left;
++            max_t = upto_tl + tl * (PI / 2.) * corner_tl;
++            (velocity, t) = if near_corner {
++                let along = from_corner.1.atan2(from_corner.0) * radius;
++                match (center_to_point.0 >= 0., center_to_point.1 < 0.) {
++                    (true, true) => (corner_tr, upto_r - along * corner_tr),
++                    (true, false) => (corner_br, upto_br + along * corner_br),
++                    (false, false) => (corner_bl, upto_l - along * corner_bl),
++                    (false, true) => (corner_tl, upto_tl + along * corner_tl),
++                }
++            } else if horizontal {
++                if center_to_point.1 < 0. {
++                    (top, (point.0 - tl) * top)
++                } else {
++                    (bottom, upto_bl - (point.0 - bl) * bottom)
++                }
++            } else if center_to_point.0 < 0. {
++                (left, upto_tl - (point.1 - tl) * left)
++            } else {
++                (right, upto_r + (point.1 - tr) * right)
++            };
++        }
++        const LENGTH: f32 = LENGTH_PER_WIDTH / PERIOD_PER_WIDTH;
++        if self.unrounded {
++            max_t -= LENGTH;
++        }
++        if max_t >= 1. {
++            dash_alpha(t, max_t / max_t.floor(), LENGTH, velocity)
++        } else if self.unrounded && max_t - LENGTH > 0. {
++            dash_alpha(t, max_t, LENGTH, velocity)
++        } else {
++            1.
++        }
++    }
++}
++
++/// A border of no width is moved out of the quad, so that nothing of it is drawn.
++fn reduced(border: f32) -> f32 {
++    if border == 0. { -ANTIALIAS } else { border }
++}
++
++fn corner_dash_velocity(one: f32, other: f32) -> f32 {
++    if one == 0. {
++        other
++    } else if other == 0. {
++        one
++    } else {
++        one.min(other)
++    }
++}
++
++fn dash_alpha(t: f32, period: f32, length: f32, velocity: f32) -> f32 {
++    let half_period = period / 2.;
++    let half_length = length / 2.;
++    let centered = (t + half_period - half_length) % period - half_period;
++    saturate(ANTIALIAS - (centered.abs() - half_length) / velocity)
++}
++
++fn quarter_ellipse_sdf(point: (f32, f32), radii: (f32, f32)) -> f32 {
++    let circle = length(point.0 / radii.0, point.1 / radii.1) - 1.;
++    circle * (radii.0 + radii.1) * -0.5
++}
++
++/* Shadows */
++
++fn erf7(value: f32) -> f32 {
++    let x = value.clamp(-10., 10.) * std::f32::consts::FRAC_2_SQRT_PI;
++    let xx = x * x;
++    let y = x + (0.24295 + (0.03395 + 0.0104 * xx) * xx) * (x * xx);
++    y / (1. + y * y).sqrt()
++}
++
++/// `PreparedBlurredRoundedRect`. The corners are in the order of `corner_index`.
++struct Blur {
++    half: (f32, f32),
++    s_inv: f32,
++    min_edge: f32,
++    corners: [BlurCorner; 4],
++}
++
++#[derive(Clone, Copy)]
++struct BlurCorner {
++    r1: f32,
++    exponent: f32,
++    scale: f32,
++}
++
++impl Blur {
++    fn new(width: f32, height: f32, radii: &Corners<ScaledPixels>, sigma: f32) -> Self {
++        let s = (sigma * std::f32::consts::SQRT_2).max(1e-6);
++        let s_inv = 1. / s;
++        let min_edge = width.min(height);
++        let r_max = 0.5 * min_edge;
++        let extent = (0.5 * s_inv * width, 0.5 * s_inv * height);
++        let delta = 1.25 * s * ((-extent.0 * extent.0).exp() - (-extent.1 * extent.1).exp());
++        let adjusted = (width + delta.min(0.), height - delta.max(0.));
++        let corner = |radius: f32| {
++            let r0 = length(radius, 1.15 * s).min(r_max);
++            let r1 = length(radius, 2. * s).min(r_max);
++            BlurCorner {
++                r1,
++                exponent: 2. * r1 / r0,
++                scale: 0.5 * erf7(s_inv * 0.5 * (adjusted.0.max(adjusted.1) - 0.5 * radius)),
++            }
++        };
++        Self {
++            half: (0.5 * adjusted.0, 0.5 * adjusted.1),
++            s_inv,
++            min_edge,
++            corners: [
++                corner(radii.top_left.0),
++                corner(radii.top_right.0),
++                corner(radii.bottom_left.0),
++                corner(radii.bottom_right.0),
++            ],
++        }
++    }
++
++    /// `blurred_rounded_rect`
++    fn at(&self, x: f32, y: f32) -> f32 {
++        let corner = self.corners[usize::from(x >= 0.) + 2 * usize::from(y >= 0.)];
++        let p0 = (
++            x.abs() - (self.half.0 - corner.r1),
++            y.abs() - (self.half.1 - corner.r1),
++        );
++        let p1 = (p0.0.max(0.), p0.1.max(0.));
++        let outside = if p1.0 > 0. && p1.1 > 0. {
++            (p1.0.powf(corner.exponent) + p1.1.powf(corner.exponent)).powf(1. / corner.exponent)
++        } else {
++            p1.0 + p1.1
++        };
++        let d = outside + p0.0.max(p0.1).min(0.) - corner.r1;
++        corner.scale * (erf7(self.s_inv * (self.min_edge + d)) - erf7(self.s_inv * d))
++    }
++
++    /// How far from the center, on both sides, a row has the same value as in the middle.
++    fn even(&self, y: f32) -> f32 {
++        // `erf7` of more than this is 1 for a color of 8 bits.
++        const FULL: f32 = 2.6;
++        let below = 2 * usize::from(y >= 0.);
++        let [left, right] = [self.corners[below], self.corners[below + 1]];
++        if left.r1 != right.r1 || left.scale != right.scale {
++            return 0.;
++        }
++        let edge = y.abs() - self.half.1;
++        let margin = FULL / self.s_inv;
++        let straight = self.half.0 - left.r1 + (edge + left.r1).min(0.);
++        if edge <= -margin && self.min_edge >= 2. * margin {
++            straight.max(self.half.0 - margin)
++        } else {
++            straight
++        }
++    }
++}
++
++/// `fs_shadow`
++pub(crate) fn draw_shadow(canvas: &mut Canvas<'_>, shadow: &Shadow, area: PixelRect) {
++    let color = hsla_to_rgba(shadow.color);
++    if color.a <= 0. {
++        return;
++    }
++    let shape = &shadow.shape_bounds;
++    let center = (
++        shape.origin.x.0 + shape.size.width.0 / 2.,
++        shape.origin.y.0 + shape.size.height.0 / 2.,
++    );
++    let blur = (shadow.blur_radius.0 != 0.).then(|| {
++        Blur::new(
++            shape.size.width.0,
++            shape.size.height.0,
++            &shadow.shape_corner_radii,
++            shadow.blur_radius.0,
++        )
++    });
++    for y in area.top..area.bottom {
++        let row = canvas.row(y, area.left, area.right);
++        let y = y as f32 + 0.5;
++        let even = match &blur {
++            Some(blur) if !shadow.inset.as_bool() => {
++                let far = blur.even(y - center.1).max(0.);
++                let first = (center.0 - far).ceil() as i32;
++                let end = (center.0 + far).floor() as i32;
++                let even = first.clamp(area.left, area.right)..end.clamp(area.left, area.right);
++                if even.len() > 1 {
++                    let alpha = blur.at(0., y - center.1);
++                    let start = (even.start - area.left) as usize;
++                    fill_row(&mut row[start..start + even.len()], color.faded(alpha).pixel());
++                    even
++                } else {
++                    area.left..area.left
++                }
++            }
++            _ => area.left..area.left,
++        };
++        for (x, below) in (area.left..area.right).zip(row) {
++            if even.contains(&x) {
++                continue;
++            }
++            let x = x as f32 + 0.5;
++            let mut alpha = match &blur {
++                Some(blur) => blur.at(x - center.0, y - center.1),
++                None => saturate(0.5 - quad_sdf(x, y, shape, &shadow.shape_corner_radii)),
++            };
++            if shadow.inset.as_bool() {
++                let element = quad_sdf(x, y, &shadow.bounds, &shadow.corner_radii);
++                alpha = (1. - alpha) * saturate(0.5 - element);
++            }
++            *below = over(*below, color.faded(alpha).pixel());
++        }
++    }
++}
++
++/// `fs_underline`
++pub(crate) fn draw_underline(canvas: &mut Canvas<'_>, underline: &Underline, area: PixelRect) {
++    const WAVE_FREQUENCY: f32 = 2.;
++    const WAVE_HEIGHT_RATIO: f32 = 0.8;
++    let color = hsla_to_rgba(underline.color);
++    // The shader multiplies with the alpha of the color twice.
++    let color = color.faded(color.a);
++    if !underline.wavy.as_bool() {
++        return canvas.fill(area, color.pixel());
++    }
++    let half = underline.thickness.0 * 0.5;
++    let height = underline.bounds.size.height.0;
++    let frequency = PI * WAVE_FREQUENCY * underline.wave_thickness.0 / height;
++    let amplitude = underline.wave_thickness.0 * WAVE_HEIGHT_RATIO / height;
++    for y in area.top..area.bottom {
++        let row = canvas.row(y, area.left, area.right);
++        let st_y = (y as f32 + 0.5 - underline.bounds.origin.y.0) / height - 0.5;
++        for (x, below) in (area.left..area.right).zip(row) {
++            let st_x = (x as f32 + 0.5 - underline.bounds.origin.x.0) / height;
++            let (sine, cosine) = (st_x * frequency).sin_cos();
++            let slope = cosine * amplitude * frequency;
++            let distance = (st_y - sine * amplitude) / (1. + slope * slope).sqrt() * height;
++            let alpha = saturate(0.5 - (-(distance + half)).max(distance - half));
++            *below = over(*below, color.faded(alpha).pixel());
++        }
++    }
++}
++
++/* Paths */
++
++/// Coverage estimate adapted from <https://github.com/EricLengyel/Slug/blob/be3c13eb7d63f9e8aa5c583e42d92c374cb91d98/SlugPixelShader.hlsl>
++/// Copyright (c) 2017 Eric Lengyel.
++/// Licensed under the MIT license.
++#[derive(Clone, Copy)]
++struct Winding {
++    x: f32,
++    y: f32,
++    weight_x: f32,
++    weight_y: f32,
++}
++
++fn monotone_quadratic_root(a: f32, b: f32, c: f32, direction: f32) -> f32 {
++    let discriminant = (b * b - 4. * a * c).max(0.);
++    let denominator = b + direction * discriminant.sqrt();
++    if denominator == 0. {
++        0.
++    } else {
++        saturate(-2. * c / denominator)
++    }
++}
++
++impl Winding {
++    /// `add_curve_winding`
++    fn add(&mut self, curve: &PathCurve, x: f32, y: f32) {
++        let min_x = curve.p0.x.min(curve.p1.x);
++        let max_x = curve.p0.x.max(curve.p1.x);
++        if curve.p0.y <= y && y < curve.p1.y {
++            if max_x <= x - 0.5 {
++                self.x += curve.sign;
++            } else {
++                let t = monotone_quadratic_root(curve.a.y, curve.b.y, curve.p0.y - y, 1.);
++                let distance = x - ((curve.a.x * t + curve.b.x) * t + curve.p0.x);
++                self.x += curve.sign * saturate(distance + 0.5);
++                self.weight_x = self.weight_x.max(saturate(1. - 2. * distance.abs()));
++            }
++        }
++        if min_x <= x && x < max_x {
++            let direction = if curve.p1.x > curve.p0.x { 1. } else { -1. };
++            if curve.p1.y <= y - 0.5 {
++                self.y -= curve.sign * direction;
++            } else if curve.p0.y < y + 0.5 {
++                let t = monotone_quadratic_root(curve.a.x, curve.b.x, curve.p0.x - x, direction);
++                let distance = y - ((curve.a.y * t + curve.b.y) * t + curve.p0.y);
++                self.y -= curve.sign * direction * saturate(distance + 0.5);
++                self.weight_y = self.weight_y.max(saturate(1. - 2. * distance.abs()));
++            }
++        }
++    }
++
++    /// `correct_for_endpoint`
++    fn correct(&mut self, end: (f32, f32), step: f32, reference: (f32, f32), x: f32, y: f32) {
++        if end.0 <= reference.0 {
++            self.x -= step * (f32::from(end.1 <= y) - f32::from(end.1 <= reference.1));
++        }
++        if end.1 <= reference.1 && end.0 <= x {
++            self.y += step;
++        }
++    }
++}
++
++/// `fs_path_tile`
++pub(crate) fn draw_path_tile(
++    canvas: &mut Canvas<'_>,
++    tile: &PathTile,
++    paint: &PathPaint,
++    curves: &[PathCurve],
++    clip: PixelRect,
++) {
++    let mask = &paint.content_mask.bounds;
++    let mask_end = (
++        mask.origin.x.0 + mask.size.width.0,
++        mask.origin.y.0 + mask.size.height.0,
++    );
++    let edge = |at: f32| (at - 0.5).ceil() as i32;
++    let area = PixelRect {
++        left: edge(tile.top_left.x.max(mask.origin.x.0)),
++        top: edge(tile.top_left.y.max(mask.origin.y.0)),
++        right: edge(tile.bottom_right.x.min(mask_end.0)),
++        bottom: edge(tile.bottom_right.y.min(mask_end.1)),
++    }
++    .intersect(clip);
++    if area.is_empty() {
++        return;
++    }
++    let fill = Fill::new(&paint.color, &paint.bounds);
++    let solid = fill.solid();
++    let start = tile.curve_start as usize;
++    let curves = &curves[start..start + tile.curve_count as usize];
++    let reference = (tile.reference.x, tile.reference.y);
++    for row in area.top..area.bottom {
++        let y = row as f32 + 0.5;
++        let pixels = canvas.row(row, area.left, area.right);
++        for (x, below) in (area.left..area.right).zip(pixels) {
++            let x = x as f32 + 0.5;
++            if let Some(color) = solid
++                && (x < tile.curves_top_left.x
++                    || y < tile.curves_top_left.y
++                    || x > tile.curves_bottom_right.x
++                    || y > tile.curves_bottom_right.y)
++            {
++                *below = over(*below, color.pixel());
++                continue;
++            }
++            let mut winding = Winding {
++                x: tile.backdrop as f32,
++                y: tile.backdrop as f32,
++                weight_x: 0.,
++                weight_y: 0.,
++            };
++            for curve in curves {
++                if curve.p0.x.min(curve.p1.x) >= x + 0.5 {
++                    break;
++                }
++                if curve.p0.y < y + 0.5 {
++                    winding.add(curve, x, y);
++                    winding.correct((curve.p0.x, curve.p0.y), curve.sign, reference, x, y);
++                    winding.correct((curve.p1.x, curve.p1.y), -curve.sign, reference, x, y);
++                }
++            }
++            let Winding {
++                x: across,
++                y: down,
++                weight_x,
++                weight_y,
++            } = winding;
++            let mut coverage = ((across * weight_x + down * weight_y).abs()
++                / (weight_x + weight_y).max(1. / 65536.))
++            .max(across.abs().min(down.abs()));
++            coverage = if paint.even_odd.as_bool() {
++                1. - (1. - (coverage * 0.5).fract() * 2.).abs()
++            } else {
++                saturate(coverage)
++            };
++            if coverage > 0. {
++                *below = over(*below, fill.at(x, y).faded(coverage).pixel());
++            }
++        }
++    }
++}
+diff --git a/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/sprites.rs b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/sprites.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..6bc47043d8feba17e4c7e375e7cbe5e32f671bd3
+--- /dev/null
++++ b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/sprites.rs
+@@ -0,0 +1,429 @@
++//! Glyphs, icons and pictures: what the sprite shaders of `shaders.wgsl` compute, computed here.
++
++use std::rc::Rc;
++
++use gpui::{Bounds, Corners, Hsla, PolychromeSprite, ScaledPixels, TransformationMatrix};
++use gpui_util::collections::FxHashMap;
++
++use super::atlas::{Tile, TilePixels};
++use super::canvas::{Canvas, Color, PixelRect, over, scaled};
++use super::shapes::{hsla_to_rgba, is_rounded, quad_sdf};
++use crate::wgpu_renderer::RenderingParameters;
++
++/// A color of text, prepared for every amount of a pixel that a glyph can cover: contrast, gamma and
++/// alpha are worked out once and not for every pixel.
++pub(crate) struct Ink {
++    /// The pixel to put over what is below.
++    pixels: [u32; 256],
++}
++
++/// The same for glyphs that cover red, green and blue apart.
++pub(crate) struct PartsInk {
++    /// For blue, green and red: what to add, and how much to keep of what is below.
++    parts: [[(u16, u16); 256]; 3],
++}
++
++const MOST_INKS: usize = 64;
++
++pub(crate) struct Inks {
++    rendering: RenderingParameters,
++    inks: FxHashMap<[u32; 4], Rc<Ink>>,
++    parts_inks: FxHashMap<[u32; 4], Rc<PartsInk>>,
++}
++
++fn bits(color: Hsla) -> [u32; 4] {
++    [color.h, color.s, color.l, color.a].map(f32::to_bits)
++}
++
++fn brightness(color: Color) -> f32 {
++    color.r * 0.30 + color.g * 0.59 + color.b * 0.11
++}
++
++/// `light_on_dark_contrast`
++fn contrast_for(contrast: f32, color: Color) -> f32 {
++    contrast * (4. * (0.75 - brightness(color))).clamp(0., 1.)
++}
++
++/// `enhance_contrast` and `apply_alpha_correction`
++fn corrected(coverage: f32, contrast: f32, brightness: f32, gamma: &[f32; 4]) -> f32 {
++    let a = coverage * (contrast + 1.) / (coverage * contrast + 1.);
++    let correction = (gamma[0] * brightness + gamma[1]) * a + (gamma[2] * brightness + gamma[3]);
++    a + a * (1. - a) * correction
++}
++
++impl Inks {
++    pub(crate) fn new(rendering: RenderingParameters) -> Self {
++        Self {
++            rendering,
++            inks: FxHashMap::default(),
++            parts_inks: FxHashMap::default(),
++        }
++    }
++
++    pub(crate) fn ink(&mut self, color: Hsla) -> Rc<Ink> {
++        if self.inks.len() >= MOST_INKS {
++            self.inks.clear();
++        }
++        let rendering = &self.rendering;
++        let ink = self.inks.entry(bits(color)).or_insert_with(|| {
++            let color = hsla_to_rgba(color);
++            let contrast = contrast_for(rendering.grayscale_enhanced_contrast, color);
++            let brightness = brightness(color);
++            Rc::new(Ink {
++                pixels: std::array::from_fn(|coverage| {
++                    let coverage = coverage as f32 / 255.;
++                    let alpha = corrected(coverage, contrast, brightness, &rendering.gamma_ratios);
++                    color.faded(alpha).pixel()
++                }),
++            })
++        });
++        Rc::clone(ink)
++    }
++
++    pub(crate) fn parts_ink(&mut self, color: Hsla) -> Rc<PartsInk> {
++        if self.parts_inks.len() >= MOST_INKS {
++            self.parts_inks.clear();
++        }
++        let rendering = &self.rendering;
++        let ink = self.parts_inks.entry(bits(color)).or_insert_with(|| {
++            let color = hsla_to_rgba(color);
++            let contrast = contrast_for(rendering.subpixel_enhanced_contrast, color);
++            Rc::new(PartsInk {
++                parts: [color.b, color.g, color.r].map(|part| {
++                    std::array::from_fn(|coverage| {
++                        let coverage = coverage as f32 / 255.;
++                        let alpha = corrected(coverage, contrast, part, &rendering.gamma_ratios);
++                        let alpha = ((alpha * color.a).clamp(0., 1.) * 255. + 0.5) as u16;
++                        let full = (part.clamp(0., 1.) * 255. + 0.5) as u16;
++                        (full * alpha, 255 - alpha)
++                    })
++                }),
++            })
++        });
++        Rc::clone(ink)
++    }
++}
++
++impl PartsInk {
++    /// `coverage` holds that of red, green and blue where a pixel holds these colors.
++    #[inline(always)]
++    fn over(&self, below: u32, coverage: u32) -> u32 {
++        let mut pixel = 0xff00_0000;
++        for (part, table) in self.parts.iter().enumerate() {
++            let shift = part * 8;
++            let (add, keep) = table[(coverage >> shift) as usize & 255];
++            let below = (below >> shift) & 255;
++            let sum = u32::from(add) + below * u32::from(keep) + 128;
++            pixel |= ((sum + (sum >> 8)) >> 8) << shift;
++        }
++        pixel
++    }
++}
++
++/// A sprite on the canvas: where each of its pixels comes from in the tile.
++struct Placed {
++    /// From a point on the canvas to a point of the tile, in pixels of the tile.
++    x: [f32; 3],
++    y: [f32; 3],
++    /// The place of the tile when its pixels lie exactly on those of the canvas.
++    whole: Option<(i32, i32)>,
++}
++
++impl Placed {
++    fn new(
++        bounds: &Bounds<ScaledPixels>,
++        transformation: &TransformationMatrix,
++        tile_width: usize,
++        tile_height: usize,
++    ) -> Option<Self> {
++        let [[a, b], [c, d]] = transformation.rotation_scale;
++        let [move_x, move_y] = transformation.translation;
++        let determinant = a * d - b * c;
++        let (width, height) = (bounds.size.width.0, bounds.size.height.0);
++        if determinant == 0. || width <= 0. || height <= 0. {
++            return None;
++        }
++        let scale_x = tile_width as f32 / width;
++        let scale_y = tile_height as f32 / height;
++        let (a_back, b_back) = (d / determinant, -b / determinant);
++        let (c_back, d_back) = (-c / determinant, a / determinant);
++        let x = [
++            a_back * scale_x,
++            b_back * scale_x,
++            (-(a_back * move_x + b_back * move_y) - bounds.origin.x.0) * scale_x,
++        ];
++        let y = [
++            c_back * scale_y,
++            d_back * scale_y,
++            (-(c_back * move_x + d_back * move_y) - bounds.origin.y.0) * scale_y,
++        ];
++        let near = |value: f32, wanted: f32| (value - wanted).abs() < 1e-4;
++        let is_whole = near(x[0], 1.)
++            && near(x[1], 0.)
++            && near(y[0], 0.)
++            && near(y[1], 1.)
++            && (x[2] - x[2].round()).abs() < 1e-3
++            && (y[2] - y[2].round()).abs() < 1e-3;
++        Some(Self {
++            x,
++            y,
++            whole: is_whole.then(|| (-x[2].round() as i32, -y[2].round() as i32)),
++        })
++    }
++
++    fn at(&self, x: i32, y: i32) -> (f32, f32) {
++        let (x, y) = (x as f32 + 0.5, y as f32 + 0.5);
++        (
++            self.x[0] * x + self.x[1] * y + self.x[2],
++            self.y[0] * x + self.y[1] * y + self.y[2],
++        )
++    }
++}
++
++/// The four pixels of a tile around a point, and how near the point is to each: 0 to 256.
++#[derive(Clone, Copy)]
++struct Between {
++    places: [usize; 4],
++    right: u32,
++    below: u32,
++}
++
++impl Between {
++    fn new(x: f32, y: f32, width: usize, height: usize) -> Self {
++        let split = |at: f32, length: usize| {
++            let at = (at - 0.5).clamp(0., (length - 1) as f32);
++            let first = at as usize;
++            let part = ((at - first as f32) * 256. + 0.5) as u32;
++            (first, (first + 1).min(length - 1), part)
++        };
++        let (left, next, right) = split(x, width);
++        let (top, under, below) = split(y, height);
++        Self {
++            places: [
++                top * width + left,
++                top * width + next,
++                under * width + left,
++                under * width + next,
++            ],
++            right,
++            below,
++        }
++    }
++
++    fn coverage(self, pixels: &[u8]) -> u8 {
++        let [a, b, c, d] = self.places.map(|place| u32::from(pixels[place]));
++        let above = a * (256 - self.right) + b * self.right;
++        let under = c * (256 - self.right) + d * self.right;
++        ((above * (256 - self.below) + under * self.below + 0x8000) >> 16) as u8
++    }
++
++    fn parts(self, pixels: &[u32]) -> u32 {
++        let [a, b, c, d] = self.places.map(|place| pixels[place]);
++        mix(mix(a, b, self.right), mix(c, d, self.right), self.below)
++    }
++}
++
++/// `to` out of 256 parts of `second`, and the rest of `first`.
++#[inline(always)]
++fn mix(first: u32, second: u32, to: u32) -> u32 {
++    let from = 256 - to;
++    let low = ((first & 0x00ff_00ff) * from + (second & 0x00ff_00ff) * to + 0x0080_0080) >> 8;
++    let high = ((first >> 8) & 0x00ff_00ff) * from
++        + ((second >> 8) & 0x00ff_00ff) * to
++        + 0x0080_0080;
++    low & 0x00ff_00ff | high & 0xff00_ff00
++}
++
++/// Draws the part of a tile that lies in `area`: `blend` gets the pixel below and the pixel of the
++/// tile, `between` finds the latter where the pixels do not lie on each other.
++#[inline(always)]
++fn draw_tile<T: Copy>(
++    canvas: &mut Canvas<'_>,
++    placed: &Placed,
++    (width, height): (usize, usize),
++    pixels: &[T],
++    area: PixelRect,
++    between: impl Fn(Between, &[T]) -> T,
++    blend: impl Fn(u32, T) -> u32,
++) {
++    if let Some((left, top)) = placed.whole {
++        let area = area.intersect(PixelRect {
++            left,
++            top,
++            right: left + width as i32,
++            bottom: top + height as i32,
++        });
++        if area.is_empty() {
++            return;
++        }
++        for y in area.top..area.bottom {
++            let start = (y - top) as usize * width + (area.left - left) as usize;
++            let length = (area.right - area.left) as usize;
++            let row = canvas.row(y, area.left, area.right);
++            for (below, pixel) in row.iter_mut().zip(&pixels[start..start + length]) {
++                *below = blend(*below, *pixel);
++            }
++        }
++        return;
++    }
++    let (end_x, end_y) = (width as f32, height as f32);
++    for y in area.top..area.bottom {
++        let row = canvas.row(y, area.left, area.right);
++        for (x, below) in (area.left..area.right).zip(row) {
++            let (tile_x, tile_y) = placed.at(x, y);
++            if tile_x >= 0. && tile_y >= 0. && tile_x < end_x && tile_y < end_y {
++                let pixel = between(Between::new(tile_x, tile_y, width, height), pixels);
++                *below = blend(*below, pixel);
++            }
++        }
++    }
++}
++
++/// `fs_mono_sprite`
++pub(crate) fn draw_glyph(
++    canvas: &mut Canvas<'_>,
++    tile: &Tile,
++    bounds: &Bounds<ScaledPixels>,
++    transformation: &TransformationMatrix,
++    ink: &Ink,
++    area: PixelRect,
++) {
++    let (TilePixels::Coverage(pixels), Some(placed)) = (
++        &tile.pixels,
++        Placed::new(bounds, transformation, tile.width, tile.height),
++    ) else {
++        return;
++    };
++    draw_tile(
++        canvas,
++        &placed,
++        (tile.width, tile.height),
++        &pixels[..],
++        area,
++        Between::coverage,
++        |below, coverage| {
++            if coverage == 0 {
++                below
++            } else {
++                over(below, ink.pixels[usize::from(coverage)])
++            }
++        },
++    );
++}
++
++/// `fs_subpixel_sprite`
++pub(crate) fn draw_parts_glyph(
++    canvas: &mut Canvas<'_>,
++    tile: &Tile,
++    bounds: &Bounds<ScaledPixels>,
++    transformation: &TransformationMatrix,
++    ink: &PartsInk,
++    is_bgr: bool,
++    area: PixelRect,
++) {
++    let (TilePixels::Parts(pixels), Some(placed)) = (
++        &tile.pixels,
++        Placed::new(bounds, transformation, tile.width, tile.height),
++    ) else {
++        return;
++    };
++    draw_tile(
++        canvas,
++        &placed,
++        (tile.width, tile.height),
++        &pixels[..],
++        area,
++        Between::parts,
++        |below, coverage| {
++            if coverage & 0x00ff_ffff == 0 {
++                below
++            } else if is_bgr {
++                ink.over(below, coverage.swap_bytes() >> 8)
++            } else {
++                ink.over(below, coverage)
++            }
++        },
++    );
++}
++
++/// `fs_poly_sprite`. The colors of `pixels` are multiplied by their alpha.
++pub(crate) fn draw_picture(
++    canvas: &mut Canvas<'_>,
++    sprite: &PolychromeSprite,
++    (width, height): (usize, usize),
++    pixels: &[u32],
++    area: PixelRect,
++) {
++    let Some(placed) = Placed::new(
++        &sprite.bounds,
++        &TransformationMatrix::unit(),
++        width,
++        height,
++    ) else {
++        return;
++    };
++    let opacity = (sprite.opacity.clamp(0., 1.) * 255. + 0.5) as u32;
++    let grayscale = sprite.grayscale.as_bool();
++    let shade = |pixel: u32| {
++        let pixel = if grayscale { gray(pixel) } else { pixel };
++        if opacity == 255 {
++            pixel
++        } else {
++            scaled(pixel, opacity)
++        }
++    };
++    if is_rounded(&sprite.corner_radii) {
++        return draw_rounded_picture(
++            canvas,
++            &placed,
++            (width, height),
++            pixels,
++            area,
++            &sprite.bounds,
++            &sprite.corner_radii,
++            shade,
++        );
++    }
++    draw_tile(
++        canvas,
++        &placed,
++        (width, height),
++        pixels,
++        area,
++        Between::parts,
++        |below, pixel| over(below, shade(pixel)),
++    );
++}
++
++#[expect(clippy::too_many_arguments)]
++fn draw_rounded_picture(
++    canvas: &mut Canvas<'_>,
++    placed: &Placed,
++    (width, height): (usize, usize),
++    pixels: &[u32],
++    area: PixelRect,
++    bounds: &Bounds<ScaledPixels>,
++    radii: &Corners<ScaledPixels>,
++    shade: impl Fn(u32) -> u32,
++) {
++    for y in area.top..area.bottom {
++        let row = canvas.row(y, area.left, area.right);
++        for (x, below) in (area.left..area.right).zip(row) {
++            let distance = quad_sdf(x as f32 + 0.5, y as f32 + 0.5, bounds, radii);
++            let coverage = ((0.5 - distance).clamp(0., 1.) * 255. + 0.5) as u32;
++            if coverage == 0 {
++                continue;
++            }
++            let (tile_x, tile_y) = placed.at(x, y);
++            let pixel = shade(Between::new(tile_x, tile_y, width, height).parts(pixels));
++            *below = over(*below, scaled(pixel, coverage));
++        }
++    }
++}
++
++fn gray(pixel: u32) -> u32 {
++    let (r, g, b) = (pixel >> 16 & 255, pixel >> 8 & 255, pixel & 255);
++    // 0.2126, 0.7152 and 0.0722 in parts of 65536.
++    let light = (r * 13_933 + g * 46_871 + b * 4_732 + 0x8000) >> 16;
++    pixel & 0xff00_0000 | light << 16 | light << 8 | light
++}
+diff --git a/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/tests.rs b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/tests.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..47817d310107cd58d38cd98b9f39c758c1c1bd75
+--- /dev/null
++++ b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/tests.rs
+@@ -0,0 +1,682 @@
++use std::borrow::Cow;
++
++use gpui::{
++    AtlasKey, AtlasTile, Background, BorderStyle, Bounds, ColorSpace, ContentMask, Corners,
++    DevicePixels, Edges, Hsla, ImageId, MonochromeSprite, PaintedPath, PathBuilder, PlatformAtlas,
++    PlatformHeadlessRenderer as _, PolychromeSprite, Quad, RenderImageParams, RenderSvgParams,
++    ScaledPixels, Scene, Shadow, Size, SpriteAnimationId, SubpixelSprite, TransformationMatrix,
++    Underline, linear_color_stop, linear_gradient, pattern_slash, point, px, size,
++};
++
++use super::{Contents, PixelRect, SoftwareRenderer};
++use crate::WgpuHeadlessRenderer;
++
++/// The regressions of every other renderer, with real elements and round corners.
++#[path = "../../../gpui/src/fast/rounded_clip_fixtures.rs"]
++#[allow(dead_code)]
++mod fixtures;
++
++fn pixel(pixels: &[u8], side: usize, x: usize, y: usize) -> [u8; 4] {
++    let start = (y * side + x) * 4;
++    [
++        pixels[start],
++        pixels[start + 1],
++        pixels[start + 2],
++        pixels[start + 3],
++    ]
++}
++
++fn assert_same_pixels(actual: &[u8], expected: &[u8], width: usize) {
++    assert_near(actual, expected, width, 2, "the same pixels");
++}
++
++/// Compares two pictures: each part of each pixel may differ by `most`.
++fn assert_near(actual: &[u8], expected: &[u8], width: usize, most: u8, what: &str) {
++    assert_eq!(actual.len(), expected.len(), "{what}: the size");
++    let mut different = 0;
++    let mut worst = (0, String::new());
++    for (index, (actual, expected)) in actual
++        .chunks_exact(4)
++        .zip(expected.chunks_exact(4))
++        .enumerate()
++    {
++        let difference = actual
++            .iter()
++            .zip(expected)
++            .map(|(actual, expected)| actual.abs_diff(*expected))
++            .max()
++            .unwrap_or(0);
++        if difference > most {
++            different += 1;
++        }
++        if difference > worst.0 {
++            worst = (
++                difference,
++                format!(
++                    "at {}, {}: {actual:?} and not {expected:?}",
++                    index % width,
++                    index / width
++                ),
++            );
++        }
++    }
++    assert!(
++        different == 0,
++        "{what}: {different} pixels differ by more than {most}, most of all {}",
++        worst.1
++    );
++}
++
++fn bytes(pixels: &[u32]) -> Vec<u8> {
++    pixels
++        .iter()
++        .flat_map(|pixel| {
++            let [b, g, r, a] = pixel.to_le_bytes();
++            [r, g, b, a]
++        })
++        .collect()
++}
++
++fn draw(renderer: &SoftwareRenderer, scene: &Scene, size: Size<DevicePixels>) -> Vec<u32> {
++    let mut pixels = vec![0x1234_5678; (size.width.0 * size.height.0) as usize];
++    renderer
++        .frame(scene, size)
++        .draw(&mut pixels, &mut Contents::default());
++    pixels
++}
++
++fn render_div_fixture(cx: &mut gpui::TestAppContext, build: fn() -> gpui::Div) -> (Vec<u8>, usize) {
++    let renderer = SoftwareRenderer::default();
++    fixtures::render_with(cx, build, |scene, size| bytes(&draw(&renderer, scene, size)))
++}
++
++const SIDE: i32 = 160;
++
++fn extent() -> Size<DevicePixels> {
++    size(DevicePixels(SIDE), DevicePixels(SIDE))
++}
++
++/// Draws what `build` makes with a graphics card, or what Mesa has in its place, and without.
++fn compare(what: &str, most: u8, build: impl Fn(&dyn PlatformAtlas) -> Vec<Scene>) {
++    let mut card = WgpuHeadlessRenderer::new().expect("a Vulkan driver is needed to compare with");
++    let renderer = SoftwareRenderer::default();
++    let expected = build(&*card.sprite_atlas());
++    let actual = build(&**renderer.atlas());
++    for (index, (actual, expected)) in actual.iter().zip(&expected).enumerate() {
++        let expected = card
++            .render_scene_to_image(expected, extent())
++            .expect("the scene is drawn")
++            .into_raw();
++        let actual = bytes(&draw(&renderer, actual, extent()));
++        assert_near(
++            &actual,
++            &expected,
++            SIDE as usize,
++            most,
++            &format!("{what}, scene {index}"),
++        );
++    }
++}
++
++fn color(rgba: u32) -> Hsla {
++    gpui::rgba(rgba).into()
++}
++
++fn bounds(x: f32, y: f32, width: f32, height: f32) -> Bounds<ScaledPixels> {
++    Bounds {
++        origin: point(ScaledPixels(x), ScaledPixels(y)),
++        size: size(ScaledPixels(width), ScaledPixels(height)),
++    }
++}
++
++fn everywhere() -> ContentMask<ScaledPixels> {
++    ContentMask {
++        bounds: bounds(0., 0., 4096., 4096.),
++    }
++}
++
++fn all_corners(radius: f32) -> Corners<ScaledPixels> {
++    Corners::all(ScaledPixels(radius))
++}
++
++fn quad(x: f32, y: f32, width: f32, height: f32, background: impl Into<Background>) -> Quad {
++    Quad {
++        bounds: bounds(x, y, width, height),
++        content_mask: everywhere(),
++        background: background.into(),
++        ..Default::default()
++    }
++}
++
++/// A scene on a ground of one color.
++fn scene(add: impl FnOnce(&mut Scene)) -> Scene {
++    let mut scene = Scene::default();
++    scene.insert_primitive(quad(0., 0., SIDE as f32, SIDE as f32, color(0x1f2430ff)));
++    add(&mut scene);
++    scene.finish();
++    scene
++}
++
++#[test]
++fn quads_look_the_same() {
++    compare("quads", 2, |_| {
++        vec![
++            scene(|scene| {
++                scene.insert_primitive(quad(3., 4., 40., 20., color(0xff8800ff)));
++                scene.insert_primitive(quad(10.3, 12.6, 40.4, 20.5, color(0x2255ff80)));
++                scene.insert_primitive(Quad {
++                    corner_radii: all_corners(9.),
++                    ..quad(60., 5., 50., 30., color(0x00aa66ff))
++                });
++                scene.insert_primitive(Quad {
++                    corner_radii: Corners {
++                        top_left: ScaledPixels(3.),
++                        top_right: ScaledPixels(12.),
++                        bottom_right: ScaledPixels(0.),
++                        bottom_left: ScaledPixels(20.),
++                    },
++                    border_widths: Edges::all(ScaledPixels(2.)),
++                    border_color: color(0xffffffc0),
++                    ..quad(10.5, 50., 60., 41., color(0xaa3300b0))
++                });
++                scene.insert_primitive(Quad {
++                    border_widths: Edges {
++                        top: ScaledPixels(1.),
++                        right: ScaledPixels(4.),
++                        bottom: ScaledPixels(0.),
++                        left: ScaledPixels(7.),
++                    },
++                    border_color: color(0x00ffffff),
++                    corner_radii: all_corners(6.),
++                    ..quad(90., 50., 60., 40., color(0x101010ff))
++                });
++                scene.insert_primitive(Quad {
++                    border_widths: Edges {
++                        bottom: ScaledPixels(1.),
++                        ..Default::default()
++                    },
++                    border_color: color(0xff00ffff),
++                    ..quad(0., 100., 160., 20., gpui::transparent_black())
++                });
++                scene.insert_primitive(Quad {
++                    content_mask: ContentMask {
++                        bounds: bounds(20., 130., 30., 12.),
++                    },
++                    corner_radii: all_corners(10.),
++                    ..quad(10., 125., 60., 30., color(0xddddddff))
++                });
++            }),
++            scene(|scene| {
++                for (index, radius) in [0., 10.].into_iter().enumerate() {
++                    scene.insert_primitive(Quad {
++                        border_style: BorderStyle::Dashed,
++                        border_widths: Edges::all(ScaledPixels(2.)),
++                        border_color: color(0xffcc00ff),
++                        corner_radii: all_corners(radius),
++                        ..quad(
++                            8.,
++                            8. + 74. * index as f32,
++                            140.,
++                            60.,
++                            color(0x00000040),
++                        )
++                    });
++                }
++            }),
++        ]
++    });
++}
++
++#[test]
++fn gradients_and_patterns_look_the_same() {
++    // The dither of the shader adds up to one step to each of the two colors.
++    compare("gradients", 3, |_| {
++        let stops = (
++            linear_color_stop(color(0xff0000ff), 0.1),
++            linear_color_stop(color(0x0044ff80), 0.8),
++        );
++        vec![
++            scene(|scene| {
++                scene.insert_primitive(quad(5., 5., 70., 60., linear_gradient(90., stops.0, stops.1)));
++                scene.insert_primitive(Quad {
++                    corner_radii: all_corners(14.),
++                    ..quad(80., 5., 70., 40., linear_gradient(200., stops.0, stops.1))
++                });
++                scene.insert_primitive(quad(
++                    5.,
++                    80.,
++                    150.,
++                    60.,
++                    linear_gradient(45., stops.0, stops.1).color_space(ColorSpace::Oklab),
++                ));
++            }),
++            scene(|scene| {
++                scene.insert_primitive(quad(
++                    5.,
++                    5.,
++                    70.,
++                    60.,
++                    pattern_slash(color(0xffffffff), 2., 6.),
++                ));
++                scene.insert_primitive(quad(
++                    80.,
++                    5.,
++                    64.,
++                    64.,
++                    gpui::checkerboard(color(0xffffff80), 8.),
++                ));
++            }),
++        ]
++    });
++}
++
++#[test]
++fn shadows_and_underlines_look_the_same() {
++    compare("shadows", 2, |_| {
++        let shadow = |x: f32, y: f32, blur: f32, radius: f32, inset: bool| Shadow {
++            order: 0,
++            blur_radius: ScaledPixels(blur),
++            bounds: if inset {
++                bounds(x, y, 50., 34.)
++            } else {
++                bounds(x - 3. * blur, y - 3. * blur, 50. + 6. * blur, 34. + 6. * blur)
++            },
++            corner_radii: all_corners(radius),
++            content_mask: everywhere(),
++            color: color(0x000000c0),
++            shape_bounds: bounds(x, y, 50., 34.),
++            shape_corner_radii: all_corners(radius),
++            inset: inset.into(),
++            pad: 0,
++        };
++        vec![
++            scene(|scene| {
++                scene.insert_primitive(quad(0., 0., 160., 160., color(0xffffffff)));
++                scene.insert_primitive(shadow(20., 20., 6., 8., false));
++                scene.insert_primitive(shadow(95., 20., 0., 8., false));
++                scene.insert_primitive(shadow(20., 100., 4., 0., false));
++                scene.insert_primitive(shadow(95., 100., 5., 8., true));
++            }),
++            // So big that its middle has one color.
++            scene(|scene| {
++                scene.insert_primitive(quad(0., 0., 160., 160., color(0xffffffff)));
++                scene.insert_primitive(Shadow {
++                    bounds: bounds(15., 17., 130., 126.),
++                    shape_bounds: bounds(30., 32., 100., 96.),
++                    ..shadow(30., 32., 5., 6., false)
++                });
++            }),
++            scene(|scene| {
++                for (index, thickness) in [1., 2., 3.].into_iter().enumerate() {
++                    let underline = |wavy: bool, y: f32| Underline {
++                        order: 0,
++                        wave_thickness: ScaledPixels(thickness),
++                        bounds: bounds(
++                            10.,
++                            y + 20. * index as f32,
++                            120.,
++                            if wavy { thickness * 3. } else { thickness },
++                        ),
++                        content_mask: everywhere(),
++                        color: color(0xff4040c0),
++                        thickness: ScaledPixels(thickness),
++                        wavy: wavy.into(),
++                    };
++                    scene.insert_primitive(underline(false, 10.));
++                    scene.insert_primitive(underline(true, 80.));
++                }
++            }),
++        ]
++    });
++}
++
++#[test]
++fn paths_look_the_same() {
++    compare("paths", 2, |_| {
++        let path = |mut builder: PathBuilder, background: Background| {
++            builder.move_to(point(px(20.), px(20.)));
++            builder.curve_to(point(px(140.), px(60.)), point(px(100.), px(0.)));
++            builder.line_to(point(px(90.), px(150.)));
++            builder.curve_to(point(px(30.), px(80.)), point(px(20.), px(140.)));
++            PaintedPath::new(
++                builder.build().expect("a path"),
++                1.,
++                ContentMask {
++                    bounds: Bounds {
++                        origin: point(px(0.), px(0.)),
++                        size: size(px(130.), px(160.)),
++                    },
++                },
++                background,
++            )
++        };
++        vec![
++            scene(|scene| {
++                scene.insert_primitive(path(PathBuilder::fill(), color(0x44cc88ff).into()));
++                scene.insert_primitive(path(PathBuilder::stroke(px(3.)), color(0xffffff90).into()));
++            }),
++            scene(|scene| {
++                scene.insert_primitive(path(
++                    PathBuilder::fill(),
++                    linear_gradient(
++                        90.,
++                        linear_color_stop(color(0xff0000ff), 0.),
++                        linear_color_stop(color(0x0000ffff), 1.),
++                    ),
++                ));
++            }),
++        ]
++    });
++}
++
++/// A round spot, as a glyph or an icon.
++fn spot(atlas: &dyn PlatformAtlas, name: &'static str, side: i32) -> AtlasTile {
++    let key = AtlasKey::Svg(RenderSvgParams {
++        path: name.into(),
++        size: size(DevicePixels(side), DevicePixels(side)),
++    });
++    let half = side as f32 / 2.;
++    atlas
++        .get_or_insert_with(key, &mut || {
++            let coverage = (0..side * side)
++                .map(|index| {
++                    let (x, y) = ((index % side) as f32 + 0.5, (index / side) as f32 + 0.5);
++                    let distance = ((x - half).powi(2) + (y - half).powi(2)).sqrt();
++                    ((half - distance).clamp(0., 1.) * 255.) as u8
++                })
++                .collect::<Vec<_>>();
++            Ok(Some((
++                size(DevicePixels(side), DevicePixels(side)),
++                Cow::Owned(coverage),
++            )))
++        })
++        .expect("the tile fits")
++        .expect("the tile is built")
++}
++
++fn picture(atlas: &dyn PlatformAtlas, id: usize, width: i32, height: i32, alpha: u8) -> AtlasTile {
++    let key = AtlasKey::Image(RenderImageParams {
++        image_id: ImageId(id),
++        frame_index: 0,
++    });
++    atlas
++        .get_or_insert_with(key, &mut || {
++            let pixels = (0..width * height)
++                .flat_map(|index| {
++                    let (x, y) = (index % width, index / width);
++                    [(x * 9 % 256) as u8, (y * 7 % 256) as u8, ((x + y) * 5 % 256) as u8, alpha]
++                })
++                .collect::<Vec<_>>();
++            Ok(Some((
++                size(DevicePixels(width), DevicePixels(height)),
++                Cow::Owned(pixels),
++            )))
++        })
++        .expect("the tile fits")
++        .expect("the tile is built")
++}
++
++fn glyph(
++    tile: AtlasTile,
++    at: Bounds<ScaledPixels>,
++    rgba: u32,
++    transformation: TransformationMatrix,
++) -> MonochromeSprite {
++    MonochromeSprite {
++        order: 0,
++        animation: SpriteAnimationId::NONE,
++        tile,
++        bounds: at,
++        content_mask: everywhere(),
++        color: color(rgba),
++        transformation,
++    }
++}
++
++#[test]
++fn glyphs_and_icons_look_the_same() {
++    // A graphics card places what lies between two pixels with 8 bits.
++    compare("glyphs", 4, |atlas| {
++        let tile = spot(atlas, "spot", 24);
++        let unit = TransformationMatrix::unit();
++        vec![
++            scene(|scene| {
++                for (index, rgba) in [
++                    0xffffffff, 0x000000ff, 0xff0000ff, 0x80ff40ff, 0x3366ff90, 0x777777ff,
++                ]
++                .into_iter()
++                .enumerate()
++                {
++                    let x = 4. + 26. * index as f32;
++                    scene.insert_primitive(glyph(tile, bounds(x, 4., 24., 24.), rgba, unit));
++                }
++                scene.insert_primitive(MonochromeSprite {
++                    content_mask: ContentMask {
++                        bounds: bounds(10., 45., 9., 9.),
++                    },
++                    ..glyph(tile, bounds(4., 40., 24., 24.), 0xffffffff, unit)
++                });
++            }),
++            scene(|scene| {
++                scene.insert_primitive(glyph(tile, bounds(4.4, 4.7, 24., 24.), 0xffffffff, unit));
++                scene.insert_primitive(glyph(tile, bounds(40., 4., 60., 40.), 0xffcc00ff, unit));
++                scene.insert_primitive(glyph(tile, bounds(110., 4., 13., 11.), 0xffcc00ff, unit));
++            }),
++            scene(|scene| {
++                let turned = unit
++                    .translate(point(ScaledPixels(70.), ScaledPixels(90.)))
++                    .rotate(gpui::radians(0.6))
++                    .translate(point(ScaledPixels(-40.), ScaledPixels(-40.)));
++                scene.insert_primitive(glyph(tile, bounds(10., 20., 60., 40.), 0xffffffff, turned));
++            }),
++        ]
++    });
++}
++
++#[test]
++fn glyphs_of_three_parts_look_the_same() {
++    compare("glyphs of three parts", 2, |atlas| {
++        let key = AtlasKey::Glyph(gpui::RenderGlyphParams {
++            font_id: gpui::FontId(0),
++            glyph_id: gpui::GlyphId(7),
++            font_size: px(14.),
++            subpixel_variant: point(0, 0),
++            scale_factor: 1.,
++            is_emoji: false,
++            subpixel_rendering: true,
++            dilation: 0,
++        });
++        let tile = atlas
++            .get_or_insert_with(key, &mut || {
++                let pixels = (0..20 * 20)
++                    .flat_map(|index: i32| {
++                        let x = index % 20;
++                        [(x * 13) as u8, (index / 20 * 13) as u8, (250 - x * 12) as u8, 255]
++                    })
++                    .collect::<Vec<_>>();
++                Ok(Some((
++                    size(DevicePixels(20), DevicePixels(20)),
++                    Cow::Owned(pixels),
++                )))
++            })
++            .expect("the tile fits")
++            .expect("the tile is built");
++        vec![scene(|scene| {
++            for (index, rgba) in [0xffffffff, 0xff8000ff, 0x102030ff, 0xffffff80]
++                .into_iter()
++                .enumerate()
++            {
++                scene.insert_primitive(SubpixelSprite {
++                    order: 0,
++                    pad: 0,
++                    tile,
++                    bounds: bounds(5. + 30. * index as f32, 5., 20., 20.),
++                    content_mask: everywhere(),
++                    color: color(rgba),
++                    transformation: TransformationMatrix::unit(),
++                });
++            }
++        })]
++    });
++}
++
++#[test]
++fn pictures_look_the_same() {
++    compare("pictures", 3, |atlas| {
++        let solid = picture(atlas, 900_001, 30, 20, 255);
++        let glass = picture(atlas, 900_002, 30, 20, 140);
++        let sprite = |tile, at, radius: f32, opacity, grayscale: bool| PolychromeSprite {
++            order: 0,
++            pad: 0,
++            tile,
++            grayscale: grayscale.into(),
++            opacity,
++            bounds: at,
++            content_mask: everywhere(),
++            corner_radii: all_corners(radius),
++        };
++        vec![scene(|scene| {
++            scene.insert_primitive(sprite(solid, bounds(4., 4., 30., 20.), 0., 1., false));
++            scene.insert_primitive(sprite(glass, bounds(40., 4., 30., 20.), 0., 1., false));
++            scene.insert_primitive(sprite(solid, bounds(76., 4., 30., 20.), 6., 0.5, false));
++            scene.insert_primitive(sprite(solid, bounds(112., 4., 30., 20.), 0., 1., true));
++            scene.insert_primitive(sprite(solid, bounds(4., 40., 75.5, 50.5), 10., 1., false));
++            scene.insert_primitive(sprite(glass, bounds(90., 40., 17., 11.), 0., 0.7, true));
++        })]
++    });
++}
++
++/// The rectangles of `changed`, as numbers that are easy to read.
++fn sides(rects: &[PixelRect]) -> Vec<[i32; 4]> {
++    rects
++        .iter()
++        .map(|rect| [rect.left, rect.top, rect.right, rect.bottom])
++        .collect()
++}
++
++#[test]
++fn only_what_changed_is_drawn_and_the_window_looks_as_if_all_was() {
++    let renderer = SoftwareRenderer::default();
++    let tile = spot(&**renderer.atlas(), "letter", 9);
++    let window = size(DevicePixels(640), DevicePixels(400));
++    let frame = |line: f32, cursor: bool| {
++        let mut scene = Scene::default();
++        scene.insert_primitive(quad(0., 0., 640., 400., color(0x1f2430ff)));
++        for row in 0..20 {
++            for column in 0..40 {
++                let at = bounds(
++                    50. + 10. * column as f32,
++                    18. * row as f32 - line,
++                    9.,
++                    9.,
++                );
++                scene.insert_primitive(glyph(tile, at, 0xffffffff, TransformationMatrix::unit()));
++            }
++        }
++        if cursor {
++            scene.insert_primitive(quad(100., 36., 2., 18., color(0xffcc00ff)));
++        }
++        scene.insert_primitive(Quad {
++            corner_radii: all_corners(8.),
++            ..quad(500., 300., 120., 80., color(0x305070f0))
++        });
++        scene.finish();
++        scene
++    };
++
++    let mut pixels = vec![0; 640 * 400];
++    let mut shown = Contents::default();
++    let first = frame(0., false);
++    let first = renderer.frame(&first, window);
++    assert_eq!(sides(&first.changed(&shown)), [[0, 0, 640, 400]]);
++    first.draw(&mut pixels, &mut shown);
++    assert_eq!(sides(&first.changed(&shown)), Vec::<[i32; 4]>::new());
++
++    // The cursor blinks: two cells of the window, and nothing else.
++    let blink = frame(0., true);
++    let blink = renderer.frame(&blink, window);
++    assert_eq!(sides(&blink.changed(&shown)), [[64, 32, 128, 64]]);
++    blink.draw(&mut pixels, &mut shown);
++
++    for (line, cursor) in [(0., false), (4., false), (22., true), (0., true)] {
++        let next = frame(line, cursor);
++        let next = renderer.frame(&next, window);
++        next.draw(&mut pixels, &mut shown);
++        let mut whole = vec![0; 640 * 400];
++        next.draw(&mut whole, &mut Contents::default());
++        assert!(pixels == whole, "line {line}, cursor {cursor}");
++    }
++}
++
++#[test]
++fn a_tile_that_took_the_place_of_another_is_a_change() {
++    let renderer = SoftwareRenderer::default();
++    let window = size(DevicePixels(64), DevicePixels(16));
++    let show = |tile| {
++        let mut scene = Scene::default();
++        let at = bounds(4., 4., 8., 8.);
++        scene.insert_primitive(glyph(tile, at, 0xffffffff, TransformationMatrix::unit()));
++        scene.finish();
++        scene
++    };
++    let first = spot(&**renderer.atlas(), "first", 8);
++    let scene = show(first);
++    let mut shown = Contents::default();
++    renderer
++        .frame(&scene, window)
++        .draw(&mut vec![0; 64 * 16], &mut shown);
++    renderer.atlas().remove_where(&mut |_| true);
++    let second = spot(&**renderer.atlas(), "second", 8);
++    assert_eq!(first.bounds, second.bounds);
++    let scene = show(second);
++    assert_eq!(renderer.frame(&scene, window).changed(&shown).len(), 1);
++}
++
++/// How long a window full of text takes. Not a check: numbers for whoever changes this renderer.
++///
++///     cargo test --release -p gpui_renderer_wgpu --lib -- software --ignored --nocapture
++#[test]
++#[ignore = "measures time"]
++fn time_of_a_window_full_of_text() {
++    let renderer = SoftwareRenderer::default();
++    let tiles = ["a", "b", "c", "d"].map(|name| spot(&**renderer.atlas(), name, 12));
++    let window = size(DevicePixels(1280), DevicePixels(800));
++    let frame = |line: f32| {
++        let mut scene = Scene::default();
++        scene.insert_primitive(quad(0., 0., 1280., 800., color(0x1f2430ff)));
++        scene.insert_primitive(quad(250., 35., 1030., 740., color(0x202028ff)));
++        for row in 0..42 {
++            for column in 0..70 {
++                let at = bounds(
++                    300. + 9. * column as f32,
++                    19. * row as f32 - line,
++                    12.,
++                    12.,
++                );
++                // Not the letter that was there before.
++                let tile = tiles[(row + column + (line / 19.) as usize) % 4];
++                scene.insert_primitive(glyph(tile, at, 0xd0d0d0ff, TransformationMatrix::unit()));
++            }
++        }
++        scene.finish();
++        scene
++    };
++    let scenes = [frame(0.), frame(19.)];
++    let mut pixels = vec![0; 1280 * 800];
++    let mut shown = Contents::default();
++    let rounds = 200;
++    let begin = std::time::Instant::now();
++    for round in 0..rounds {
++        renderer
++            .frame(&scenes[round % 2], window)
++            .draw(&mut pixels, &mut shown);
++    }
++    println!("scrolling: {:?} a frame", begin.elapsed() / rounds as u32);
++    let begin = std::time::Instant::now();
++    for _ in 0..rounds {
++        renderer
++            .frame(&scenes[1], window)
++            .draw(&mut pixels, &mut shown);
++    }
++    println!("no change: {:?} a frame", begin.elapsed() / rounds as u32);
++}
+diff --git a/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/textures.rs b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/textures.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a1a935f4a9b83276112dba61db01d758feca3096
+--- /dev/null
++++ b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/textures.rs
+@@ -0,0 +1,107 @@
++//! Pictures that change all the time, such as a page of a webview: [`gpui::DynamicTexture`].
++
++use std::sync::{Arc, OnceLock};
++
++use anyhow::{Context as _, Result};
++use gpui::{
++    Bounds, DevicePixels, DynamicTextureId, DynamicTexturePlatform, Size,
++    set_dynamic_texture_platform,
++};
++use gpui_util::collections::FxHashMap;
++use parking_lot::{Mutex, MutexGuard};
++
++use super::atlas::pixels_of;
++
++pub(crate) struct Texture {
++    pub(crate) width: usize,
++    pub(crate) height: usize,
++    /// `0xAARRGGBB`, the colors multiplied by the alpha.
++    pub(crate) pixels: Box<[u32]>,
++    /// Another number for other pixels.
++    pub(crate) version: u64,
++}
++
++#[derive(Default)]
++pub(crate) struct SoftwareTextures(Mutex<FxHashMap<DynamicTextureId, Texture>>);
++
++static TEXTURES: OnceLock<Arc<SoftwareTextures>> = OnceLock::new();
++
++/// The textures of all windows.
++pub(crate) fn textures() -> &'static Arc<SoftwareTextures> {
++    TEXTURES.get_or_init(Arc::default)
++}
++
++/// Lets the program make textures that this renderer can draw. For a program whose windows are all
++/// drawn by it.
++pub fn offer_dynamic_textures() {
++    set_dynamic_texture_platform(textures().clone());
++}
++
++impl SoftwareTextures {
++    pub(crate) fn lock(&self) -> MutexGuard<'_, FxHashMap<DynamicTextureId, Texture>> {
++        self.0.lock()
++    }
++}
++
++impl DynamicTexturePlatform for SoftwareTextures {
++    fn create_texture(
++        &self,
++        id: DynamicTextureId,
++        size: Size<DevicePixels>,
++        bytes: &[u8],
++    ) -> Result<()> {
++        let width = usize::try_from(size.width.0)?;
++        let height = usize::try_from(size.height.0)?;
++        let bytes = bytes
++            .get(..width * height * 4)
++            .context("the texture is bigger than its bytes")?;
++        let texture = Texture {
++            width,
++            height,
++            pixels: pixels_of(bytes, true).collect(),
++            version: 1,
++        };
++        self.0.lock().insert(id, texture);
++        Ok(())
++    }
++
++    fn update_texture(
++        &self,
++        id: DynamicTextureId,
++        bounds: Bounds<DevicePixels>,
++        bytes: &[u8],
++    ) -> Result<()> {
++        let mut textures = self.0.lock();
++        let texture = textures.get_mut(&id).context("no such texture")?;
++        let left = usize::try_from(bounds.origin.x.0)?;
++        let top = usize::try_from(bounds.origin.y.0)?;
++        let width = usize::try_from(bounds.size.width.0)?;
++        let height = usize::try_from(bounds.size.height.0)?;
++        anyhow::ensure!(
++            left + width <= texture.width && top + height <= texture.height,
++            "the change lies outside of the texture"
++        );
++        anyhow::ensure!(
++            bytes.len() >= width * height * 4,
++            "the change is bigger than its bytes"
++        );
++        if width == 0 || height == 0 {
++            return Ok(());
++        }
++        for (y, row) in bytes.chunks_exact(width * 4).take(height).enumerate() {
++            let start = (top + y) * texture.width + left;
++            for (pixel, new) in texture.pixels[start..start + width]
++                .iter_mut()
++                .zip(pixels_of(row, true))
++            {
++                *pixel = new;
++            }
++        }
++        texture.version += 1;
++        Ok(())
++    }
++
++    fn remove_texture(&self, id: DynamicTextureId) {
++        self.0.lock().remove(&id);
++    }
++}
+diff --git a/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/wgpu_renderer.rs b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/wgpu_renderer.rs
+index d58d1a62be459de060ae2d664aced429555efef6..c9100a7cf843320b178d75f651545c933cf148e3 100644
+--- a/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/wgpu_renderer.rs
++++ b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/wgpu_renderer.rs
+@@ -363,6 +363,35 @@ impl WgpuRenderer {
+         config: WgpuSurfaceConfig,
+         compositor_gpu: Option<CompositorGpuHint>,
+     ) -> anyhow::Result<Self>
++    where
++        W: HasWindowHandle + HasDisplayHandle + std::fmt::Debug + Send + Sync + Clone + 'static,
++    {
++        Self::new_with_options(gpu_context, window, config, compositor_gpu, false)
++    }
++
++    /// Like [`Self::new`], but fails where the processor would do the work of a graphics card. The
++    /// `software` module does it better.
++    #[cfg(not(target_family = "wasm"))]
++    pub fn new_with_a_card<W>(
++        gpu_context: GpuContext,
++        window: &W,
++        config: WgpuSurfaceConfig,
++        compositor_gpu: Option<CompositorGpuHint>,
++    ) -> anyhow::Result<Self>
++    where
++        W: HasWindowHandle + HasDisplayHandle + std::fmt::Debug + Send + Sync + Clone + 'static,
++    {
++        Self::new_with_options(gpu_context, window, config, compositor_gpu, true)
++    }
++
++    #[cfg(not(target_family = "wasm"))]
++    fn new_with_options<W>(
++        gpu_context: GpuContext,
++        window: &W,
++        config: WgpuSurfaceConfig,
++        compositor_gpu: Option<CompositorGpuHint>,
++        reject_software: bool,
++    ) -> anyhow::Result<Self>
+     where
+         W: HasWindowHandle + HasDisplayHandle + std::fmt::Debug + Send + Sync + Clone + 'static,
+     {
+@@ -388,7 +417,7 @@ impl WgpuRenderer {
+                     |instance| create_surface(instance, raw_window_handle),
+                     &config,
+                     compositor_gpu,
+-                    false,
++                    reject_software,
+                 )?;
+                 (surface, Some(context))
+             }

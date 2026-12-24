@@ -1,1 +1,1 @@
-exports.activate = () => require('fs').writeFileSync('/tmp/stamp', String(Date.now()));
+exports.activate = () => require('fs').writeFileSync('/home/user/stamp', String(Date.now()));

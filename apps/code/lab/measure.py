@@ -27,6 +27,7 @@ SETTINGS = {
     "security.workspace.trust.enabled": False,
     "telemetry.telemetryLevel": "off",
     "update.mode": "none",
+    "editor.minimap.enabled": False,
     "extensions.autoUpdate": False,
     "extensions.autoCheckUpdates": False,
     "extensions.ignoreRecommendations": True,
@@ -36,13 +37,18 @@ SETTINGS = {
 }
 
 HOMES = Path("/home/user/lab")
-CODE = ["--user-data-dir", f"{HOMES}/{NAME}/data", "--extensions-dir", f"{HOMES}/{NAME}/extensions", PROJECT, FILE]
+OPEN = [PROJECT, FILE] if PROJECT else []
+CODE = ["--user-data-dir", f"{HOMES}/{NAME}/data", "--extensions-dir", f"{HOMES}/{NAME}/extensions", *OPEN]
 APPS = {
-    "rscode": ["/usr/share/rscode/rscode", *CODE],
-    "vscode": ["/usr/share/code/code", *CODE],
-    "codium": ["/usr/share/codium/codium", *CODE],
-    "zed": ["/opt/zed.app/libexec/zed-editor", "--user-data-dir", f"{HOMES}/zed/data", PROJECT, FILE],
-    "lapce": ["/usr/bin/lapce", "--wait", PROJECT],
+    "rscode": ["flatpak", "run", "io.github.rokartur.rscode", *CODE],
+    "vscode": ["flatpak", "run", "com.visualstudio.code", *CODE],
+    "codium": ["flatpak", "run", "com.vscodium.codium", *CODE],
+    "zed": ["flatpak", "run", "dev.zed.Zed", "--user-data-dir", f"{HOMES}/zed/data", *OPEN],
+}
+ZED = {
+    "telemetry": {"diagnostics": False, "metrics": False},
+    "auto_update": False,
+    "session": {"trust_all_worktrees": True},
 }
 EXTRA = {"zed": {"ZED_ALLOW_EMULATED_GPU": "1"}}
 
@@ -59,16 +65,16 @@ def as_user(command, **more):
 def prepare():
     home = HOMES / NAME
     shutil.rmtree(home, ignore_errors=True)
-    if NAME in ("rscode", "vscode", "codium"):
+    if NAME != "zed":
         (home / "data/User").mkdir(parents=True)
         (home / "data/User/settings.json").write_text(json.dumps(SETTINGS))
         stamp = home / "extensions/uos.stamp-1.0.0"
         shutil.copytree("/lab/stamp", stamp)
     if NAME == "zed":
         (home / "data/config").mkdir(parents=True)
-        (home / "data/config/settings.json").write_text(json.dumps({"telemetry": {"diagnostics": False, "metrics": False}, "auto_update": False}))
+        (home / "data/config/settings.json").write_text(json.dumps(ZED))
     subprocess.run(["chown", "-R", "user:", str(HOMES)], check=True)
-    Path("/tmp/stamp").unlink(missing_ok=True)
+    Path("/home/user/stamp").unlink(missing_ok=True)
 
 
 def groups():
@@ -145,11 +151,11 @@ def main():
             if listed:
                 result["window"] = round(time.time() - began, 1)
                 result["title"] = listed
-        elif result["text"] is None and text_is_there():
+        elif PROJECT and result["text"] is None and text_is_there():
             result["text"] = round(time.time() - began, 1)
-        if Path("/tmp/stamp").exists() and result["extensions"] is None:
-            result["extensions"] = round(int(Path("/tmp/stamp").read_text()) / 1000 - began, 1)
-        if result["window"] and result["text"] and (result["extensions"] or NAME in ("zed", "lapce")):
+        if Path("/home/user/stamp").exists() and result["extensions"] is None:
+            result["extensions"] = round(int(Path("/home/user/stamp").read_text()) / 1000 - began, 1)
+        if result["window"] and (result["text"] or not PROJECT) and (result["extensions"] or NAME == "zed"):
             break
         if app.poll() not in (None, 0):
             break

@@ -2,9 +2,8 @@
   "window.titleBarStyle": "native",
   "window.autoDetectColorScheme": true,
   "workbench.startupEditor": "none",
-  "security.workspace.trust.enabled": false,
-  "update.mode": "none",
   "telemetry.telemetryLevel": "off",
-  "chat.disableAIFeatures": true,
-  "extensions.ignoreRecommendations": true
+  "update.mode": "none",
+  "editor.minimap.enabled": false,
+  "editor.fontFamily": "monospace"
 }

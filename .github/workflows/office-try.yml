@@ -21,7 +21,7 @@ jobs:
       - name: Programs and documents
         run: |
           mkdir -p deb out docs
-          for n in wordcraft gridcraft deckcraft pdfcraft; do gh run download "$(cat office/try/run)" -n "office-$n" -D "programs/$n"; done
+          for n in wordcraft gridcraft deckcraft pdfcraft; do gh run download "$(cut -d" " -f1 office/try/run)" -n "office-$n" -D "programs/$n"; done
           docker run --rm -v "$PWD:/w" -w /w debian:13 bash -c 'apt-get update -q && apt-get install -yq --no-install-recommends ca-certificates git dpkg-dev binutils file libasound2t64 > /dev/null && time office/package.sh programs deb && dpkg-deb --info deb/*.deb && dpkg-deb --contents deb/*.deb' 2>&1 | tee out/package.txt
           ls -la deb
           while read -r from path; do
@@ -65,15 +65,16 @@ jobs:
             timeout 150 docker run --rm --cap-add SYS_PTRACE -m 2g --memory-swap 2g --cpus 2 -e "KEYS=$k" -e "KEYS2=$k2" -v "$PWD/docs:/docs" -v "$PWD/out:/out" -v "$PWD/office/try:/try" own bash /try/own.sh "$n" "$s" "$l" "$@" || echo "$n failed $?"
           }
           p=/usr/bin/universal-os
-          save='wtype -M ctrl s -m ctrl'
-          gui writer light C.UTF-8 'wtype -M ctrl -k End -m ctrl; sleep 1; wtype -k Return; wtype "مرحبا بالعالم Hello 123"' "$save" $p-writer /docs/arabic.docx
-          gui writer-new dark C.UTF-8 'wtype "السلام عليكم"; wtype -k Return; wtype "Hello"' 'wtype -M ctrl o -m ctrl' $p-writer
-          gui writer-guard light C.UTF-8 'wtype "x"; sleep 1; wtype -M ctrl s -m ctrl' '' $p-writer /docs/bug59058.docx
+          # A new keyboard needs a moment until the program listens to it.
+          k='wtype -s 1500' ctrl='-s 700 -M ctrl' up='-m ctrl' ret='-s 700 -k Return'
+          gui writer light C.UTF-8 "$k $ctrl -k End $up $ret -s 700 'مرحبا بالعالم Hello 123'" "$k $ctrl s $up" $p-writer /docs/arabic.docx
+          gui writer-new dark C.UTF-8 "$k $ctrl n $up -s 2500 'السلام عليكم' $ret Hello" "$k $ctrl o $up" $p-writer
+          gui writer-guard light C.UTF-8 "$k x $ctrl s $up" "$k -k Escape" $p-writer /docs/bug59058.docx
           gui writer-arabic light ar_EG.UTF-8 '' '' $p-writer /docs/arabic.docx
-          gui tables light C.UTF-8 'wtype "=SUM(B2:B4)"; wtype -k Return' '' $p-tables /docs/arabic.xlsx
-          gui tables-guard dark C.UTF-8 'wtype "x"; wtype -k Return; sleep 1; wtype -M ctrl s -m ctrl' '' $p-tables /docs/ConditionalFormattingSamples.xlsx
+          gui tables light C.UTF-8 "$k -k Down $ctrl -k End $up -k Down '=SUM(B2:B4)' $ret" '' $p-tables /docs/arabic.xlsx
+          gui tables-guard dark C.UTF-8 "$k x $ret $ctrl s $up" "$k -k Escape" $p-tables /docs/ConditionalFormattingSamples.xlsx
           gui slides light C.UTF-8 '' '' $p-slides /docs/arabic.pptx
-          gui slides-guard dark C.UTF-8 'wtype -M ctrl m -m ctrl; sleep 2; wtype -M ctrl s -m ctrl' '' $p-slides /docs/table_test.pptx
+          gui slides-guard dark C.UTF-8 "$k $ctrl m $up -s 2000 $ctrl s $up" "$k -k Escape" $p-slides /docs/table_test.pptx
           gui slides-pptm light C.UTF-8 '' '' $p-slides /docs/testPPT.pptm
           gui pdf light C.UTF-8 '' '' $p-pdf /docs/arabic.pdf
           gui pdf-arabic dark ar_EG.UTF-8 '' '' $p-pdf /docs/arabic.pdf

@@ -91,12 +91,20 @@ def numbers(name):
     return {line.split()[0]: int(line.split()[1]) for line in lines if len(line.split()) == 2}
 
 
-def used():
-    """Memory that the app needs: its own, and the files it has open as memory, such as its code.
-    Files that are only kept to read them again do not count."""
-    kinds = numbers('memory.stat')
-    swap = int((GROUP / 'memory.swap.current').read_text()) if (GROUP / 'memory.swap.current').exists() else 0
-    return sum(kinds.get(kind, 0) for kind in ('anon', 'file_mapped', 'kernel')) + swap
+def used(log):
+    """Memory that the programs of the app hold: their own, and the files that they have open as
+    memory, such as their code. The group itself does not count code that was read before."""
+    total = 0
+    for number in (GROUP / 'cgroup.procs').read_text().split():
+        try:
+            sums = pathlib.Path(f'/proc/{number}/smaps_rollup').read_text()
+            name = pathlib.Path(f'/proc/{number}/comm').read_text().strip()
+        except OSError:
+            continue
+        held = sum(int(size) for size in re.findall(r'^(?:Pss|SwapPss): +(\d+) kB', sums, re.M)) * 1024
+        total += held
+        log.write(f'MEMORY {held / 1e6:.0f} MB {name}\n')
+    return total
 
 
 def new_group():
@@ -155,13 +163,16 @@ def watch(command, place, log, asks=0):
             result['seconds'] = round(shown, 1)
             time.sleep(25)
             if asks:
-                ask('wtype', '-k', 'Return')
+                # The window hears of the new keyboard a moment after it is there.
+                ask('wtype', '-s', '1500', '-k', 'Return', '-s', '500')
                 time.sleep(asks)
         # Many apps show a small window first, and then the real one.
         now = sorted(set(windows()) - before)
         sees = picture(place)
         result['windows'] = now[:5]
-        result['memory'] = round(used() / 1e6)
+        words.flush()
+        result['memory'] = round(used(words) / 1e6)
+        words.flush()
         time.sleep(5)
         ended = not is_running() or not set(windows()) - before
         killed = numbers('memory.events').get('oom_kill', 0)

@@ -32,8 +32,7 @@ jobs:
       - uses: actions/checkout@v7
       - id: plan
         env:
-          # Until this is on main, a push tests the Windows programs only.
-          APPS: ${{ github.event_name == 'push' && 'windows org.signal.Signal com.valvesoftware.Steam org.videolan.VLC org.kde.kdenlive edu.mit.Scratch' || inputs.apps }}
+          APPS: ${{ inputs.apps }}
           POPULAR: ${{ inputs.popular || '60' }}
         run: echo "plan=$(node scripts/test-apps/plan.mjs "$APPS" "$POPULAR" 9)" >> "$GITHUB_OUTPUT"
 

@@ -19,6 +19,8 @@ printf '[Default Applications]\nx-scheme-handler/http=nothing.desktop\nx-scheme-
 # The list of Windows programs is read by the same helper as on Universal OS.
 install -D image/config/includes.chroot/usr/libexec/universal-os/windows-catalogue \
   /usr/libexec/universal-os/windows-catalogue
+install -D -m 644 image/config/includes.chroot/usr/share/universal-os/flathub.flatpakrepo \
+  /usr/share/universal-os/flathub.flatpakrepo
 # Flatpak asks the bus of the system before it installs an app.
 mkdir -p /run/dbus
 dbus-daemon --system --fork

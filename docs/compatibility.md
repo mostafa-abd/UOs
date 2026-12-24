@@ -2,7 +2,7 @@
 
 The aim is one system for apps from Linux, Windows, Android, iPhone and Mac. No single technique can do that, so the Store tries several, one after the other, and picks the first that works for the app and the computer.
 
-> **Status:** this is the plan. In the image, Linux and web apps are installed today, and Windows programs are opened through Wine. Android apps run through Waydroid: F-Droid was installed and opened in a virtual computer, and nobody signed in to Google Play yet. [Tested apps](app-tests.md) has the results for Linux, web and Windows apps. The rest has not been built.
+> **Status:** this is the plan. In the image, Linux and web apps are installed today, and Windows programs are opened through Wine. Android apps run through Waydroid: in a virtual computer, F-Droid was installed and opened, and Google Play opened and asked for an account. Nobody signed in yet. [Tested apps](app-tests.md) has the results for Linux, web and Windows apps. The rest has not been built.
 
 ## The five ways
 
@@ -58,7 +58,7 @@ Sizes are of 23 December 2026, for 64-bit computers. Waydroid checks each downlo
 
 - **Installed apps are apps like all others**, with their name and icon in the dock, Apps, search and the Store. Each opens in a window of its own.
 - **Android runs only while it is needed.** It starts with the first app, which takes a while, and stops a minute after the last window was closed. Messages for an app do not arrive after that. A store inside Android has to stay open until its download is done.
-- **Google Play needs one more step.** Google does not know this Android, so you [register it](https://docs.waydro.id/faq/google-play-certification) once with your own account. The Store leads through it: it copies the number and opens the page. We ship no files of Google.
+- **Google Play needs one more step.** Google does not know this Android, so you [register it](https://docs.waydro.id/faq/google-play-certification) once with your own account. The Store leads through it: it copies the number and opens the page. In its first minutes Google Play updates itself, and its window closes once for that. We ship no files of Google.
 - **F-Droid** is one version whose SHA-256 is written in our source. Anything else is refused. After that it updates itself.
 - **An `.apk` is looked at first.** An app that was made only for the processors of phones (ARM) is refused before anything is downloaded.
 - **Updates**: Update in the Store gets a newer Android, if there is one. It does not come by itself.

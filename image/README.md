@@ -84,7 +84,7 @@ Tried in the system built from these files, without real Wi-Fi, Bluetooth, sound
 - Installing without encryption, with UEFI and Secure Boot. The password is asked before the desktop appears.
 - Installing next to another system, with UEFI and Secure Boot: a disk with the partitions of Windows and 20 GB of files. After it, those partitions were the same, byte for byte, and Windows was in the menu of the start. The disk held no working Windows, so starting it from there was not tried.
 - Android without Google, on an installed system with 2 GB and with 4 GB of memory: it was downloaded and set up from the Store, F-Droid was installed and opened in a window, and the memory was free again after it was closed. There was no graphics card, so nothing is known about speed.
-- Google Play as far as the number that Google wants for the registration. Nobody signed in yet.
+- Google Play as far as its button for signing in. Nobody registered a computer or signed in yet.
 - The recovery key: it opens the disk at the start, and sets a new password in System Settings.
 - An update from System Settings, from a small test server, and going back to the version from before it. The files stay, and the older version takes only the new password.
 - A USB stick that is plugged in while the system runs: it appears in Files and on the desktop, and can be ejected.

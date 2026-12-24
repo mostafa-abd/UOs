@@ -15,6 +15,7 @@ import { ANDROID } from '../data/live-apps.js';
 import { googleNumber, showInPlay, stopAndroid } from '../data/real-apps.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, letWindowInFront, openLayer } from '../shell/overlays.js';
+import { onRealWindows, openApps } from '../shell/real-windows.js';
 import { getAndroidWith, lookAtAndroid } from './android-apps.js';
 import { fail, progress, startApp } from './installer.js';
 import { hasRoom } from './store-room.js';
@@ -25,6 +26,12 @@ const REGISTER = 'https://www.google.com/android/uncertified';
 
 /** What the guide knows: { support, number, problem, busy, copied, wanted }. */
 let guide = null;
+/**
+ * Google Play and the services of Google get a new version as soon as they run for the first time.
+ * Android ends them for that, so the window goes away after a minute or two. `until` is the time
+ * after which that is no reason any more.
+ */
+const firstStart = { until: 0, isOpen: false };
 const isShown = () => Boolean($('#layer .play-guide'));
 
 /** "about 12 minutes", at the speed of a usual connection at home. */
@@ -74,7 +81,7 @@ function draw() {
       3,
       now,
       'Sign in',
-      'Google Play opens and asks for your Google account. Then you install apps as on a phone.',
+      'Google Play opens and asks for your Google account. The first time it updates itself and closes after a minute or two. Then open it again.',
       `<span class="play-buttons"><button ${on('play:again')}>Register Again</button><button class="primary" ${on('play:open')}>Open Google Play</button></span>`,
     ),
   ];
@@ -155,6 +162,7 @@ async function openPage() {
 /** Android has to start again before it believes that Google knows it. */
 async function registered() {
   setPref('playRegistered', true);
+  firstStart.until = Date.now() + 15 * 60_000;
   draw();
   await stopAndroid().catch(() => {});
 }
@@ -187,7 +195,18 @@ export async function openPlay(wanted = '') {
   open();
 }
 
-export const initGooglePlay = () =>
+function followFirstStart() {
+  const wasOpen = firstStart.isOpen;
+  firstStart.isOpen = openApps().includes(PLAY);
+  if (!wasOpen || firstStart.isOpen || Date.now() > firstStart.until) return;
+  notify(PLAY, 'Google Play updates itself', 'It closes for that the first time. Open it again.', {
+    actions: [['open', 'Open']],
+    act: () => startApp(PLAY),
+  });
+}
+
+export function initGooglePlay() {
+  onRealWindows(followFirstStart);
   registerActions({
     'play:guide': () => openGuide(),
     'play:download': download,
@@ -203,3 +222,4 @@ export const initGooglePlay = () =>
       runAction('android:set-up', 'free');
     },
   });
+}

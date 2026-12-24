@@ -22,7 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Wi-Fi, Bluetooth, sound, brightness, battery, time zone, keyboard layouts, sleep, restart and shut down.
   - Weather for a city the user chooses, from MET Norway.
 - Windows programs: `.exe` and `.msi` files open from Files through Wine, each in a space that sees nothing of the user's files.
-- Android apps through Waydroid, with Google Play or without it: from the Store, from F-Droid and from `.apk` files. Android is downloaded only when the first app is wanted, and stops with the last one. Tried in a virtual computer with F-Droid.
+- Android apps through Waydroid, with Google Play or without it: from the Store, from F-Droid and from `.apk` files. Android is downloaded only when the first app is wanted, and stops with the last one. Tried in a virtual computer with F-Droid, and Google Play opened there.
 - A recovery key for encrypted disks. The installer shows it once. It opens the disk when the password is forgotten and sets a new one, and System Settings can replace it.
 - Text Editor, for plain text, Markdown, logs and source code: tabs, find and replace, undo, and lines that run from right to left. It asks before it closes unsaved text, notices when another program changed the file, and brings unsaved text back after a crash. Files over 2 MB or in another encoding than UTF-8 are not opened. Not tried on a computer yet.
 - Files opens USB sticks, external disks and discs, also encrypted ones. It says when a disk can be pulled out, which program still uses it, and when it was pulled out too early. Each disk has its own Trash. Where that is not possible, Files asks before it deletes for good.

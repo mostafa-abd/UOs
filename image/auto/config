@@ -7,6 +7,7 @@ security='http://security.debian.org/debian-security/'
 
 # Secure Boot: "auto" treats the signed start programs as its own tools and removes them at the end.
 # Our package needs them, so the build would stop there.
+# The certificates are there from the first step, because the server of Brave speaks only https.
 lb config noauto \
   --mode debian \
   --distribution trixie \
@@ -20,7 +21,7 @@ lb config noauto \
   --security true \
   --updates true \
   --backports false \
-  --debootstrap-options '--variant=minbase' \
+  --debootstrap-options '--variant=minbase --include=ca-certificates' \
   --apt-recommends false \
   --apt-indices false \
   --apt-source-archives false \

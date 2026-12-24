@@ -581,8 +581,9 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   overflow: hidden;
+  padding: 26px 6px 6px;
   border-radius: 10px;
   background: light-dark(#f6f6f8, #242428);
   box-shadow:
@@ -595,9 +596,11 @@
   outline: 4px solid var(--accent);
   outline-offset: 6px;
 }
+/* With many windows the cards are small, and their icon with them. */
 #overview-apps .icon {
-  width: min(72px, 40%);
-  height: auto;
+  flex: 0 1 72px;
+  width: auto;
+  min-height: 0;
 }
 #overview-apps small {
   color: light-dark(#0009, #fff9);

@@ -128,12 +128,10 @@ async function askNumber() {
   } catch ({ message }) {
     mine.problem = message;
   }
-  if (guide !== mine || !isShown()) return;
-  draw();
-  // The number is on the clipboard before the page asks for it.
-  if (mine.number) copy();
+  if (guide === mine && isShown()) draw();
 }
 
+/** Only after a click: without one the browser asks whether this page may use the clipboard. */
 async function copy() {
   guide.copied = await navigator.clipboard.writeText(guide.number).then(
     () => true,
@@ -142,9 +140,16 @@ async function copy() {
   if (isShown()) draw();
 }
 
-/** The guide stays open behind the Browser, because its last step comes after the page. */
-const openPage = () =>
-  call('web.open', REGISTER, false).catch((error) => fail(ANDROID, 'The page did not open', error));
+/**
+ * The number is on the clipboard before the page asks for it. The guide stays open behind the
+ * Browser, because its last step comes after the page.
+ */
+async function openPage() {
+  await copy();
+  await call('web.open', REGISTER, false).catch((error) =>
+    fail(ANDROID, 'The page did not open', error),
+  );
+}
 
 /** Android has to start again before it believes that Google knows it. */
 async function registered() {

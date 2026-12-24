@@ -21,13 +21,20 @@ const idle = () =>
       : setTimeout(done, 30),
   );
 
-async function load(address) {
-  const image = new Image();
-  // Without this the points of a picture from a site can be shown, but not read.
-  if (address.startsWith('https:')) image.crossOrigin = 'anonymous';
-  image.src = address;
-  await image.decode();
-  return image;
+const PATIENCE = 8000;
+const wait = (time) => new Promise((done) => setTimeout(done, time));
+
+/** One slow site must not hold up the other icons, so this always comes to an end. */
+function load(address) {
+  return new Promise((done, fail) => {
+    const image = new Image();
+    // Without this the points of a picture from a site can be shown, but not read.
+    if (address.startsWith('https:')) image.crossOrigin = 'anonymous';
+    image.onload = () => done(image);
+    image.onerror = () => fail(new Error('This picture cannot be read'));
+    setTimeout(() => fail(new Error('This picture takes too long')), PATIENCE);
+    image.src = address;
+  });
 }
 
 function canvasOf(side) {
@@ -38,8 +45,10 @@ function canvasOf(side) {
 
 async function finish(canvas) {
   const points = canvas.toDataURL();
-  // Known to the browser before it is used, so that no icon is empty for a moment.
-  await load(points);
+  // Known to the browser before it is used, so that no icon is empty for a moment. A page that is
+  // not on the screen may never finish `decode`.
+  const image = await load(points);
+  await Promise.race([image.decode().catch(() => null), wait(200)]);
   return points;
 }
 

@@ -5,6 +5,7 @@
   "dataFolder": ".universal-code",
   "release": 1,
   "basedOn": "Based on RSCode by Artur Rok, changed for Universal OS. RSCode is based on Visual Studio Code by Microsoft.",
+  "settings": { "editor.cursorBlinking": "blink" },
   "source": {
     "rscode": {
       "repository": "https://github.com/rokartur/rscode",

@@ -26,7 +26,10 @@ export function headerOf(patch) {
 }
 
 /** Our values for the product.json of RSCode, with our defaults for its settings. */
-export const productOf = ({ name, id, command, dataFolder, release, basedOn }, settings) => ({
+export const productOf = (
+  { name, id, command, dataFolder, release, basedOn, settings: own },
+  settings,
+) => ({
   nameShort: name,
   nameLong: name,
   applicationName: command,
@@ -39,7 +42,7 @@ export const productOf = ({ name, id, command, dataFolder, release, basedOn }, s
   release,
   basedOn,
   settingsFrom: '.rscode',
-  configurationDefaults: settings,
+  configurationDefaults: { ...settings, ...own },
   // New versions come with the Store of the system.
   updateUrl: null,
   downloadUrl: null,

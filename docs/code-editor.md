@@ -39,7 +39,7 @@ To change a patch: `node apps/code/build/patches.mjs <folder>` writes the commit
 
 ## Settings
 
-Our first settings are in [`apps/code/settings.json`](../apps/code/settings.json): the frame of the system with the red, yellow and green buttons, light and dark with the system, the fonts of the system, no usage data, no search for updates. In Universal Code they are the defaults, so there is no settings file until the user changes something. On its first start it copies the settings of an installed RSCode once, or offers to import those of VS Code.
+Our first settings are in [`apps/code/settings.json`](../apps/code/settings.json): the frame of the system with the red, yellow and green buttons, light and dark with the system, the fonts of the system, no usage data, no search for updates. In Universal Code they are the defaults, so there is no settings file until the user changes something; `settings` in `product.json` holds what differs there. On its first start it copies the settings of an installed RSCode once, or offers to import those of VS Code.
 
 For RSCode the bridge ([`code_editor.rs`](../system/src/code_editor.rs)) writes them to `~/.rscode/User/settings.json` when there is no such file. For both editors it also does two things:
 

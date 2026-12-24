@@ -54,6 +54,8 @@ test('the changed editor has its own name, and starts with our settings', async 
   assert.equal(values.nameLong, product.name);
   assert.equal(values.flatpakId, product.id);
   assert.equal(values.configurationDefaults['telemetry.telemetryLevel'], 'off');
+  // Its own settings come over those that both editors share.
+  assert.equal(values.configurationDefaults['editor.cursorBlinking'], 'blink');
   // The license gives no right to the name of the original, only the notice names it.
   const { basedOn, settingsFrom, ...rest } = values;
   assert.match(basedOn, /RSCode by Artur Rok/);

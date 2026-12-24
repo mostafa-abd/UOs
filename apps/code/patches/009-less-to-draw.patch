@@ -5,7 +5,8 @@ extension or a language service answers to a key (who wrote the line, the proble
 suggestions, the occurrences, the hints) draws the editor and the status bar only, and nothing at all when it says what
 is shown already. While keys come in, these answers are drawn with the next key, or after 100 ms. The menu bar asks for
 the titles of its menus without building the menus, and menus are sorted without a copy of each title. The title of a group
-and the text below it share the keys their menus depend on.
+and the text below it share the keys their menus depend on. The list of suggestions knows its place before it is
+drawn, so a letter that makes it shorter does not draw twice.
 Why: for each press of Down the whole window was laid out three times: once for the cursor, once for Git's name of the
 writer, once for an empty list of hints. A letter brought up to six such draws.
 From: own.
@@ -978,11 +979,71 @@ index 90dca3006cdebc0ce2826c055612073b9159e3f3..768b4be60c12e077af2cec15ddeddc41
          }
      }
  
+diff --git a/native/crates/app/src/workbench/suggest_controller/tests.rs b/native/crates/app/src/workbench/suggest_controller/tests.rs
+index f7b8b20a40accbad77c8cd83158656de741dd039..77dd067e3313282105ff7420430362c45607dffc 100644
+--- a/native/crates/app/src/workbench/suggest_controller/tests.rs
++++ b/native/crates/app/src/workbench/suggest_controller/tests.rs
+@@ -354,6 +354,33 @@ fn recently_used_focuses_the_last_accepted_item(cx: &mut TestAppContext) {
+     assert_eq!(serde_json::from_str::<Value>(&stored.unwrap()).unwrap()[0][0], "plaintext/foo");
+ }
+ 
++/// The widget knows where its list goes, so a letter that changes its length draws the editor once and not twice.
++#[gpui::test]
++fn the_list_is_drawn_once_in_its_place(cx: &mut TestAppContext) {
++    use crate::workbench::layout::Part;
++    use crate::workbench::part_view::CachedPart;
++    // Draws every frame again (see part_view/tests.rs).
++    if std::env::var("GPUI_RETENTION_CHECK").is_ok_and(|value| value == "1") {
++        return;
++    }
++    let (workbench, cx) = open(cx, "foo fob bar\n");
++    let place = |cx: &mut VisualTestContext| workbench.read_with(cx, |workbench, _| workbench.suggest.widget.list_bounds.get());
++    let renders = |cx: &mut VisualTestContext| workbench.read_with(cx, |workbench, cx| workbench.part_view_entity(CachedPart::Grid(Part::Editor)).unwrap().read(cx).renders);
++    type_text(&workbench, cx, "f");
++    cx.executor().advance_clock(Duration::from_secs(1));
++    cx.run_until_parked();
++    let measured = place(cx);
++    assert!(measured.size.height > gpui::px(0.), "the list is drawn");
++    // What the frame before measured does not matter.
++    let before = renders(cx);
++    workbench.update(cx, |workbench, cx| {
++        workbench.suggest.widget.list_bounds.set(gpui::Bounds::default());
++        workbench.notify_editor_parts(None, cx);
++    });
++    cx.run_until_parked();
++    assert_eq!((renders(cx), place(cx)), (before + 1, measured));
++}
++
+ /// Shows the details of the first item with `detail` and `documentation`, and returns the list and the details.
+ fn show_details(workbench: &gpui::Entity<Workbench>, cx: &mut VisualTestContext, detail: &str, documentation: &str) -> (gpui::Bounds<gpui::Pixels>, gpui::Bounds<gpui::Pixels>) {
+     workbench.update(cx, |workbench, _| {
 diff --git a/native/crates/app/src/workbench/suggest_widget.rs b/native/crates/app/src/workbench/suggest_widget.rs
-index 59c2f74288835f63f62d465392bb4aab9f6f5a42..1fdb78acb3f14abec3fbe7af47d7ace2e0e31467 100644
+index 59c2f74288835f63f62d465392bb4aab9f6f5a42..2bfd78121da67b723787a2f56a50a008d4c09323 100644
 --- a/native/crates/app/src/workbench/suggest_widget.rs
 +++ b/native/crates/app/src/workbench/suggest_widget.rs
-@@ -156,12 +156,12 @@ impl Workbench {
+@@ -62,7 +62,7 @@ pub(super) struct WidgetState {
+     pub focused: Option<usize>,
+     /// The first item in view.
+     top: usize,
+-    list_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
++    pub(super) list_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
+     is_auto: bool,
+     /// `_loadingTimeout`.
+     loading: Option<Task<()>>,
+@@ -110,6 +110,12 @@ struct Resize {
+     limits: SizeLimits,
+ }
+ 
++/// Whether two bounds are the same to the pixel: the layout rounds, the widget's own numbers do not.
++fn same_place(a: gpui::Bounds<gpui::Pixels>, b: gpui::Bounds<gpui::Pixels>) -> bool {
++    let near = |a: gpui::Pixels, b: gpui::Pixels| f32::from(a - b).abs() < 1.;
++    near(a.origin.x, b.origin.x) && near(a.origin.y, b.origin.y) && near(a.size.width, b.size.width) && near(a.size.height, b.size.height)
++}
++
+ /// `_layout`'s `maxSize` and `minSize` heights and `defaultSize`, without the borders.
+ #[derive(Clone, Copy)]
+ struct SizeLimits {
+@@ -156,12 +162,12 @@ impl Workbench {
          widget.resolving = None;
          if frozen && widget.state != State::Empty && widget.state != State::Hidden {
              self.set_suggest_widget_state(State::Frozen, cx);
@@ -997,7 +1058,7 @@ index 59c2f74288835f63f62d465392bb4aab9f6f5a42..1fdb78acb3f14abec3fbe7af47d7ace2
              return;
          }
          self.set_suggest_widget_state(if frozen { State::Frozen } else { State::Open }, cx);
-@@ -169,7 +169,7 @@ impl Workbench {
+@@ -169,7 +175,7 @@ impl Workbench {
          self.focus_suggestion(if no_focus { None } else { Some(index) }, cx);
          // `onDidShow`, also for a refilter that keeps the focused index but moves its item's range.
          self.inline_completions_suggest_changed(cx);
@@ -1006,7 +1067,7 @@ index 59c2f74288835f63f62d465392bb4aab9f6f5a42..1fdb78acb3f14abec3fbe7af47d7ace2
      }
  
      pub(super) fn hide_suggest_widget(&mut self, cx: &mut Context<Self>) {
-@@ -259,7 +259,7 @@ impl Workbench {
+@@ -259,7 +265,7 @@ impl Workbench {
                  }
                  let focused = focused.clone();
                  workbench.suggest_item_focused(Some(&focused), cx);
@@ -1015,6 +1076,32 @@ index 59c2f74288835f63f62d465392bb4aab9f6f5a42..1fdb78acb3f14abec3fbe7af47d7ace2
              });
          }));
      }
+@@ -457,6 +463,12 @@ impl Workbench {
+         if let Some(text) = text {
+             widget = widget.flex_row().items_center().child(div().pl(px(22.)).child(text));
+         } else {
++            // Where the list goes, for its scroll layer: from the frame before, each letter that makes the list longer
++            // or shorter drew the editor twice.
++            let border = if high_contrast { 2. } else { 1. };
++            let origin = point(editor_bounds.origin.x + left + border, editor_bounds.origin.y + top + border);
++            let list_size = gpui::size(width - 2. * border, height - 2. * border - status_bar_height);
++            self.suggest.widget.list_bounds.set(gpui::Bounds { origin, size: list_size }.map(px));
+             widget = widget.child(self.suggest_rows(font, height - 2. - status_bar_height, status_bar_height > 0., cx));
+             if status_bar_height > 0. {
+                 widget = widget.child(self.suggest_status_bar(font.size, item_height, window, cx));
+@@ -818,10 +830,10 @@ impl Workbench {
+         let frozen = self.suggest_widget_frozen();
+         let items: Vec<CompletionItem> = self.suggest_items().iter().skip(top).take(visible).cloned().collect();
+         let list_bounds = self.suggest.widget.list_bounds.clone();
+-        // The list's scroll layer is laid out from these bounds: new ones draw again.
++        // The list's scroll layer is laid out from these bounds: others than those it was built with draw again.
+         let measure = canvas(
+             move |bounds, window, cx| {
+-                if list_bounds.replace(bounds) != bounds {
++                if !same_place(list_bounds.replace(bounds), bounds) {
+                     super::part_view::redraw_after_frame(window, cx);
+                 }
+             },
 diff --git a/native/crates/app/src/workbench/welcome_page.rs b/native/crates/app/src/workbench/welcome_page.rs
 index c4be1e98fa3aecfc06b8ac20a9075a6716d64a27..3b73aed4dbde36b04a3f79017ad7ab9e6d44a1f0 100644
 --- a/native/crates/app/src/workbench/welcome_page.rs

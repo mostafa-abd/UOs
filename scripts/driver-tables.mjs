@@ -7,7 +7,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 
@@ -172,7 +172,8 @@ async function kernelNames(suite, folder) {
   const file = `${folder}/${suite}.deb`;
   await writeFile(file, await get(`${DEBIAN}/${pack.file}`));
   execFileSync('dpkg-deb', ['-x', file, `${folder}/${suite}`]);
-  execFileSync('depmod', ['--basedir', `${folder}/${suite}/usr`, release]);
+  // It warns about lists that nothing here needs.
+  execFileSync('depmod', ['--basedir', `${folder}/${suite}/usr`, release], { stdio: 'ignore' });
   const text = await readFile(
     `${folder}/${suite}/usr/lib/modules/${release}/modules.alias`,
     'utf8',
@@ -224,6 +225,7 @@ async function devicesTable() {
 const HEAD =
   '# Made by scripts/driver-tables.mjs from the lists of Debian. Do not change it by hand.';
 const [files, devices] = await Promise.all([firmwareTable(), devicesTable()]);
+await mkdir(path(''), { recursive: true });
 await writeFile(path('firmware.txt'), [HEAD, ...files, ''].join('\n'));
 await writeFile(path('devices.txt'), [HEAD, ...devices, ''].join('\n'));
 console.log(`${files.length} lines about firmware, ${devices.length} about devices`);

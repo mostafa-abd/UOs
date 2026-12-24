@@ -25,6 +25,7 @@ mod displays_plan;
 mod engine;
 mod exe;
 mod files;
+mod frames;
 mod idle;
 mod lock;
 mod mail;
@@ -379,6 +380,7 @@ fn main() {
     };
     files::prepare();
     engine::prepare();
+    frames::prepare();
     owner::prepare();
     share_display();
     // Before the browser, so the desktop opens with the right size on the right display.

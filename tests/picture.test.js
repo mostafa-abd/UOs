@@ -80,11 +80,11 @@ test('a quality uses the real resolution and the rate that fits', () => {
     width: 2560,
     height: 1440,
     refresh: 144000,
-    vrr: true,
+    vrr: false,
   });
   assert.equal(lookFor('balanced', display, look).refresh, 60000);
   assert.equal(lookFor('save', display, look).refresh, 48000);
-  assert.equal(lookFor('best', { ...display, vrr: null }, look).vrr, false);
+  assert.equal(lookFor('best', display, { ...look, vrr: true }).vrr, true);
 });
 
 test('a display is only touched when something changes', () => {

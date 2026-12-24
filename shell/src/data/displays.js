@@ -44,13 +44,14 @@ const rateFor = {
 };
 
 /** The look of a display for "best", "balanced" or "save". All use its real resolution. */
-export function lookFor(quality, { sizes, best, vrr }, look) {
+export function lookFor(quality, { sizes, best }, look) {
   const next = best ? withSize(look, sizes, best.join('x')) : look;
   const rates = ratesFor(sizes, next);
   return {
     ...next,
     refresh: rateFor[quality](rates) ?? next.refresh,
-    vrr: quality === 'best' && vrr != null,
+    // Nobody says before whether a display can vary its rate, so only the user turns that on.
+    vrr: quality === 'best' && Boolean(look.vrr),
   };
 }
 

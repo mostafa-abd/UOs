@@ -5,7 +5,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "0.8.136",
-      "memory": 507,
+      "memory": 617,
       "disk": 34,
       "seconds": 1
     },
@@ -13,7 +13,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "1.28b",
-      "memory": 650,
+      "memory": 907,
       "disk": 444,
       "seconds": 2
     },
@@ -21,15 +21,15 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "2.3.11",
-      "memory": 836,
+      "memory": 1092,
       "disk": 576,
-      "seconds": 1
+      "seconds": 2
     },
     "linux-com.bambulab.BambuStudio": {
       "result": "works",
       "date": "2026-12-24",
       "version": "2.9.2.65PublicRelease",
-      "memory": 971,
+      "memory": 1291,
       "disk": 1004,
       "seconds": 1
     },
@@ -37,7 +37,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "2026.11.2",
-      "memory": 154,
+      "memory": 375,
       "disk": 556,
       "seconds": 1
     },
@@ -45,7 +45,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "1.101.68",
-      "memory": 193,
+      "memory": 468,
       "disk": 537,
       "seconds": 1
     },
@@ -53,7 +53,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "9.20.0",
-      "memory": 82,
+      "memory": 190,
       "disk": 974,
       "seconds": 1
     },
@@ -61,15 +61,15 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "1.0.177",
-      "memory": 530,
+      "memory": 879,
       "disk": 591,
-      "seconds": 3
+      "seconds": 4
     },
     "linux-com.epicgames.launcher": {
       "result": "works",
       "date": "2026-12-24",
       "version": "0.139.0",
-      "memory": 467,
+      "memory": 734,
       "disk": 156,
       "seconds": 3
     },
@@ -85,15 +85,15 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "3.1.2",
-      "memory": 189,
+      "memory": 370,
       "disk": 131,
-      "seconds": 2
+      "seconds": 3
     },
     "linux-com.github.maoschanz.drawing": {
       "result": "works",
       "date": "2026-12-24",
       "version": "1.0.2",
-      "memory": 44,
+      "memory": 96,
       "disk": 25,
       "seconds": 1
     },
@@ -109,7 +109,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "2.4.1",
-      "memory": 157,
+      "memory": 335,
       "disk": 2,
       "seconds": 2
     },
@@ -117,15 +117,15 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "8.3.3",
-      "memory": 174,
+      "memory": 357,
       "disk": 81,
-      "seconds": 1
+      "seconds": 2
     },
     "linux-com.github.xournalpp.xournalpp": {
       "result": "works",
       "date": "2026-12-24",
       "version": "1.3.8",
-      "memory": 48,
+      "memory": 97,
       "disk": 245,
       "seconds": 1
     },
@@ -133,7 +133,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "159.0.8154.112-1",
-      "memory": 90,
+      "memory": 317,
       "disk": 504,
       "seconds": 1
     },
@@ -141,7 +141,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "v2.22.4",
-      "memory": 2512,
+      "memory": 973,
       "disk": 622,
       "seconds": 2
     },
@@ -149,7 +149,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "6.3.0",
-      "memory": 250,
+      "memory": 433,
       "disk": 338,
       "seconds": 1
     },
@@ -157,16 +157,16 @@
       "result": "fails",
       "date": "2026-12-24",
       "version": "0.7.0",
-      "memory": 135,
+      "memory": 257,
       "disk": 3,
-      "seconds": 2,
+      "seconds": 1,
       "problem": "It is only for the GNOME desktop."
     },
     "linux-com.moonlight_stream.Moonlight": {
       "result": "works",
       "date": "2026-12-24",
       "version": "6.2.0",
-      "memory": 160,
+      "memory": 316,
       "disk": 19,
       "seconds": 1
     },
@@ -174,7 +174,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "33.0.3",
-      "memory": 148,
+      "memory": 369,
       "disk": 590,
       "seconds": 2
     },
@@ -182,7 +182,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "0.28.0",
-      "memory": 215,
+      "memory": 360,
       "disk": 3690,
       "seconds": 2
     },
@@ -190,7 +190,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "1.5.5",
-      "memory": 159,
+      "memory": 331,
       "disk": 93,
       "seconds": 1
     },
@@ -198,7 +198,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "1.2.95.453.g0eeebbed",
-      "memory": 316,
+      "memory": 697,
       "disk": 401,
       "seconds": 1
     },
@@ -206,7 +206,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "1.3.1",
-      "memory": 291,
+      "memory": 492,
       "disk": 134,
       "seconds": 2
     },
@@ -214,7 +214,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "67.12",
-      "memory": 253,
+      "memory": 397,
       "disk": 535,
       "seconds": 3
     },
@@ -222,7 +222,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "1.151.1",
-      "memory": 710,
+      "memory": 975,
       "disk": 1018,
       "seconds": 1
     },
@@ -230,15 +230,15 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "1.143.17232",
-      "memory": 466,
+      "memory": 690,
       "disk": 616,
-      "seconds": 1
+      "seconds": 2
     },
     "linux-com.vysp3r.ProtonPlus": {
       "result": "works",
       "date": "2026-12-24",
       "version": "0.6.10",
-      "memory": 282,
+      "memory": 411,
       "disk": 5,
       "seconds": 2
     },
@@ -246,7 +246,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "1.7.3",
-      "memory": 106,
+      "memory": 323,
       "disk": 302,
       "seconds": 1
     },
@@ -255,7 +255,7 @@
       "date": "2026-12-24",
       "version": "3.32.0",
       "why": "window",
-      "memory": 492,
+      "memory": 780,
       "disk": 509,
       "problem": "It did not start without a graphics card."
     },
@@ -263,7 +263,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "1.12.0",
-      "memory": 173,
+      "memory": 306,
       "disk": 133,
       "seconds": 2
     },
@@ -271,24 +271,24 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "1.12.38",
-      "memory": 152,
+      "memory": 376,
       "disk": 512,
-      "seconds": 1,
+      "seconds": 2,
       "problem": "It asks at the start whether it may use weaker encryption, because there is no keyring here."
     },
     "linux-io.dbeaver.DBeaverCommunity": {
       "result": "works",
       "date": "2026-12-24",
       "version": "26.3.0",
-      "memory": 319,
+      "memory": 353,
       "disk": 357,
-      "seconds": 5
+      "seconds": 6
     },
     "linux-io.freetubeapp.FreeTube": {
       "result": "works",
       "date": "2026-12-24",
       "version": "v0.26.1-beta",
-      "memory": 136,
+      "memory": 328,
       "disk": 314,
       "seconds": 1
     },
@@ -296,15 +296,15 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "0.10.2",
-      "memory": 421,
+      "memory": 462,
       "disk": 25,
-      "seconds": 1
+      "seconds": 2
     },
     "linux-io.github.peazip.PeaZip": {
       "result": "works",
       "date": "2026-12-24",
       "version": "11.5.0",
-      "memory": 36,
+      "memory": 86,
       "disk": 38,
       "seconds": 2
     },
@@ -312,16 +312,16 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "3.1.0",
-      "memory": 206,
+      "memory": 327,
       "disk": 56,
-      "seconds": 3
+      "seconds": 4
     },
     "linux-io.github.shiftey.Desktop": {
       "result": "fails",
       "date": "2026-12-24",
       "version": "3.4.13-linux1",
       "why": "window",
-      "memory": 140,
+      "memory": 378,
       "disk": 451,
       "problem": "It did not start without a graphics card."
     },
@@ -329,7 +329,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "3.8.0",
-      "memory": 147,
+      "memory": 278,
       "disk": 14,
       "seconds": 2
     },
@@ -337,7 +337,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "162.0.1-1",
-      "memory": 707,
+      "memory": 855,
       "disk": 507,
       "seconds": 2
     },
@@ -345,7 +345,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "1.2.0",
-      "memory": 251,
+      "memory": 375,
       "disk": 34,
       "seconds": 3
     },
@@ -353,15 +353,15 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "4.6.2",
-      "memory": 127,
+      "memory": 262,
       "disk": 24,
-      "seconds": 1
+      "seconds": 2
     },
     "linux-md.obsidian.Obsidian": {
       "result": "works",
       "date": "2026-12-24",
       "version": "1.16.2",
-      "memory": 156,
+      "memory": 426,
       "disk": 618,
       "seconds": 1
     },
@@ -369,7 +369,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "26.11",
-      "memory": 75,
+      "memory": 181,
       "disk": 403,
       "seconds": 1
     },
@@ -377,15 +377,15 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "3.7.24",
-      "memory": 753,
+      "memory": 907,
       "disk": 680,
-      "seconds": 4
+      "seconds": 5
     },
     "linux-net.davidotek.pupgui2": {
       "result": "works",
       "date": "2026-12-24",
       "version": "2.16.0",
-      "memory": 56,
+      "memory": 156,
       "disk": 276,
       "seconds": 1
     },
@@ -393,7 +393,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "1.1",
-      "memory": 13,
+      "memory": 66,
       "disk": 8,
       "seconds": 1
     },
@@ -401,7 +401,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "0.5.23",
-      "memory": 142,
+      "memory": 174,
       "disk": 1007,
       "seconds": 2
     },
@@ -409,7 +409,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "1.6.5",
-      "memory": 55,
+      "memory": 184,
       "disk": 261,
       "seconds": 1
     },
@@ -417,7 +417,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "1.5",
-      "memory": 548,
+      "memory": 662,
       "disk": 798,
       "seconds": 1
     },
@@ -425,7 +425,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "3.69.0",
-      "memory": 195,
+      "memory": 476,
       "disk": 441,
       "seconds": 2
     },
@@ -433,7 +433,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "2609b",
-      "memory": 57,
+      "memory": 138,
       "disk": 54,
       "seconds": 1
     },
@@ -441,7 +441,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "4.0.2",
-      "memory": 215,
+      "memory": 418,
       "disk": 193,
       "seconds": 1
     },
@@ -449,7 +449,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "5.3",
-      "memory": 479,
+      "memory": 819,
       "disk": 1099,
       "seconds": 1
     },
@@ -457,7 +457,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "159.0.8154.112",
-      "memory": 136,
+      "memory": 357,
       "disk": 412,
       "seconds": 1
     },
@@ -465,7 +465,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "5.6.2",
-      "memory": 89,
+      "memory": 213,
       "disk": 210,
       "seconds": 1
     },
@@ -473,7 +473,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "5.3.2",
-      "memory": 84,
+      "memory": 227,
       "disk": 4,
       "seconds": 1
     },
@@ -481,7 +481,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "3.72.1",
-      "memory": 68,
+      "memory": 119,
       "disk": 37,
       "seconds": 1
     },
@@ -489,7 +489,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "26.3.0",
-      "memory": 177,
+      "memory": 448,
       "disk": 1135,
       "seconds": 1
     },
@@ -497,7 +497,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "2.1.0",
-      "memory": 29,
+      "memory": 64,
       "disk": 202,
       "seconds": 1
     },
@@ -505,7 +505,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "6-0-804-0",
-      "memory": 107,
+      "memory": 253,
       "disk": 311,
       "seconds": 2
     },
@@ -513,7 +513,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "3.2.8",
-      "memory": 102,
+      "memory": 171,
       "disk": 252,
       "seconds": 1
     },
@@ -521,7 +521,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "50.2",
-      "memory": 77,
+      "memory": 265,
       "disk": 339,
       "seconds": 1
     },
@@ -529,7 +529,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "50.1",
-      "memory": 140,
+      "memory": 260,
       "disk": 3,
       "seconds": 2
     },
@@ -537,7 +537,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "3.24.1",
-      "memory": 49,
+      "memory": 90,
       "disk": 13,
       "seconds": 1
     },
@@ -545,7 +545,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "4.8",
-      "memory": 217,
+      "memory": 408,
       "disk": 160,
       "seconds": 1
     },
@@ -553,15 +553,15 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "1.4.4",
-      "memory": 51,
+      "memory": 124,
       "disk": 305,
-      "seconds": 2
+      "seconds": 1
     },
     "linux-org.kde.digikam": {
       "result": "works",
       "date": "2026-12-24",
       "version": "9.2.0",
-      "memory": 30,
+      "memory": 157,
       "disk": 988,
       "seconds": 1
     },
@@ -569,7 +569,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "26.2",
-      "memory": 168,
+      "memory": 367,
       "disk": 95,
       "seconds": 1
     },
@@ -577,7 +577,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "26.12.0",
-      "memory": 120,
+      "memory": 311,
       "disk": 266,
       "seconds": 1
     },
@@ -585,7 +585,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "26.12.0",
-      "memory": 89,
+      "memory": 156,
       "disk": 19,
       "seconds": 1
     },
@@ -593,7 +593,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "5.3.5",
-      "memory": 319,
+      "memory": 574,
       "disk": 600,
       "seconds": 1
     },
@@ -601,7 +601,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "26.12.0",
-      "memory": 25,
+      "memory": 97,
       "disk": 96,
       "seconds": 1
     },
@@ -609,7 +609,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "2.8.0",
-      "memory": 24,
+      "memory": 77,
       "disk": 50,
       "seconds": 1
     },
@@ -617,15 +617,15 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "10.0.9",
-      "memory": 65,
+      "memory": 210,
       "disk": 1016,
-      "seconds": 1
+      "seconds": 2
     },
     "linux-org.kiwix.desktop": {
       "result": "works",
       "date": "2026-12-24",
       "version": "2.4.1",
-      "memory": 124,
+      "memory": 307,
       "disk": 182,
       "seconds": 1
     },
@@ -633,24 +633,23 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "26.8.4.1",
-      "memory": 222,
+      "memory": 339,
       "disk": 807,
       "seconds": 3
     },
     "linux-org.libretro.RetroArch": {
-      "result": "fails",
+      "result": "works",
       "date": "2026-12-24",
       "version": "1.22.2",
-      "why": "window",
-      "memory": 1,
+      "memory": 381,
       "disk": 693,
-      "problem": "It did not start without a graphics card."
+      "seconds": 2
     },
     "linux-org.localsend.localsend_app": {
       "result": "works",
       "date": "2026-12-24",
       "version": "1.19.1",
-      "memory": 161,
+      "memory": 307,
       "disk": 58,
       "seconds": 1
     },
@@ -658,7 +657,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "5.18.1",
-      "memory": 70,
+      "memory": 195,
       "disk": 29,
       "seconds": 1
     },
@@ -666,15 +665,15 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "162.0.2",
-      "memory": 584,
+      "memory": 791,
       "disk": 352,
-      "seconds": 2
+      "seconds": 3
     },
     "linux-org.mozilla.thunderbird": {
       "result": "works",
       "date": "2026-12-24",
       "version": "162.0",
-      "memory": 391,
+      "memory": 649,
       "disk": 360,
       "seconds": 2
     },
@@ -682,7 +681,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "4.7.5",
-      "memory": 223,
+      "memory": 458,
       "disk": 234,
       "seconds": 2
     },
@@ -690,7 +689,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "10.0.0",
-      "memory": 190,
+      "memory": 509,
       "disk": 1104,
       "seconds": 1
     },
@@ -698,7 +697,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "2.0.2",
-      "memory": 103,
+      "memory": 220,
       "disk": 54,
       "seconds": 1
     },
@@ -706,7 +705,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "12.0.0",
-      "memory": 33,
+      "memory": 115,
       "disk": 88,
       "seconds": 1
     },
@@ -714,7 +713,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "5.3.1",
-      "memory": 12,
+      "memory": 62,
       "disk": 26,
       "seconds": 1
     },
@@ -722,7 +721,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "1.4.44",
-      "memory": 41,
+      "memory": 119,
       "disk": 28,
       "seconds": 1
     },
@@ -730,7 +729,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "26.11.15",
-      "memory": 169,
+      "memory": 364,
       "disk": 244,
       "seconds": 2
     },
@@ -738,7 +737,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "8.39.3",
-      "memory": 15,
+      "memory": 43,
       "disk": 374,
       "seconds": 1,
       "problem": "It asks at the start whether it may keep its key without a password."
@@ -747,7 +746,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "26.3",
-      "memory": 1345,
+      "memory": 1363,
       "disk": 717,
       "seconds": 2
     },
@@ -755,7 +754,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "1.2.31",
-      "memory": 58,
+      "memory": 131,
       "disk": 23,
       "seconds": 2
     },
@@ -763,7 +762,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "7.5.4",
-      "memory": 171,
+      "memory": 416,
       "disk": 283,
       "seconds": 2
     },
@@ -771,7 +770,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "0.3.9",
-      "memory": 367,
+      "memory": 532,
       "disk": 262,
       "seconds": 1
     },
@@ -779,7 +778,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "0.9.35",
-      "memory": 184,
+      "memory": 281,
       "disk": 153,
       "seconds": 1
     },
@@ -787,7 +786,7 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "3.0.24",
-      "memory": 16,
+      "memory": 112,
       "disk": 149,
       "seconds": 1
     },
@@ -795,15 +794,15 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "1.8.0",
-      "memory": 174,
+      "memory": 323,
       "disk": 18,
-      "seconds": 2
+      "seconds": 3
     },
     "linux-org.zotero.Zotero": {
       "result": "works",
       "date": "2026-12-24",
       "version": "11.0",
-      "memory": 208,
+      "memory": 392,
       "disk": 287,
       "seconds": 1
     },
@@ -811,104 +810,104 @@
       "result": "works",
       "date": "2026-12-24",
       "version": "7.2.5.6661",
-      "memory": 403,
+      "memory": 833,
       "disk": 1014,
       "seconds": 2
     },
-    "web-adobe-lightroom": { "result": "works", "date": "2026-12-24", "memory": 365, "seconds": 1 },
-    "web-airbnb": { "result": "works", "date": "2026-12-24", "memory": 410, "seconds": 1 },
-    "web-amazon-kindle": { "result": "works", "date": "2026-12-24", "memory": 176, "seconds": 1 },
+    "web-adobe-lightroom": { "result": "works", "date": "2026-12-24", "memory": 686, "seconds": 1 },
+    "web-airbnb": { "result": "works", "date": "2026-12-24", "memory": 768, "seconds": 1 },
+    "web-amazon-kindle": { "result": "works", "date": "2026-12-24", "memory": 504, "seconds": 1 },
     "web-amazon-prime-video": {
       "result": "works",
       "date": "2026-12-24",
-      "memory": 435,
+      "memory": 759,
       "seconds": 1
     },
-    "web-amazon-shopping": { "result": "works", "date": "2026-12-24", "memory": 452, "seconds": 1 },
-    "web-bitwarden": { "result": "works", "date": "2026-12-24", "memory": 253, "seconds": 1 },
-    "web-booking-com": { "result": "works", "date": "2026-12-24", "memory": 484, "seconds": 1 },
-    "web-canva": { "result": "works", "date": "2026-12-24", "memory": 342, "seconds": 1 },
-    "web-capcut": { "result": "works", "date": "2026-12-24", "memory": 335, "seconds": 1 },
-    "web-chatgpt": { "result": "works", "date": "2026-12-24", "memory": 219, "seconds": 1 },
-    "web-discord": { "result": "works", "date": "2026-12-24", "memory": 436, "seconds": 1 },
-    "web-disney-": { "result": "works", "date": "2026-12-24", "memory": 536, "seconds": 1 },
-    "web-duolingo": { "result": "works", "date": "2026-12-24", "memory": 691, "seconds": 1 },
-    "web-excalidraw": { "result": "works", "date": "2026-12-24", "memory": 211, "seconds": 1 },
-    "web-facebook": { "result": "works", "date": "2026-12-24", "memory": 328, "seconds": 1 },
-    "web-figma": { "result": "works", "date": "2026-12-24", "memory": 888, "seconds": 1 },
-    "web-gmail": { "result": "works", "date": "2026-12-24", "memory": 236, "seconds": 1 },
-    "web-google-calendar": { "result": "works", "date": "2026-12-24", "memory": 306, "seconds": 1 },
-    "web-google-docs": { "result": "works", "date": "2026-12-24", "memory": 235, "seconds": 1 },
-    "web-google-drive": { "result": "works", "date": "2026-12-24", "memory": 303, "seconds": 1 },
-    "web-google-gemini": { "result": "works", "date": "2026-12-24", "memory": 380, "seconds": 1 },
-    "web-google-maps": { "result": "works", "date": "2026-12-24", "memory": 361, "seconds": 1 },
-    "web-google-meet": { "result": "works", "date": "2026-12-24", "memory": 304, "seconds": 1 },
-    "web-google-messages": { "result": "works", "date": "2026-12-24", "memory": 233, "seconds": 1 },
-    "web-google-photos": { "result": "works", "date": "2026-12-24", "memory": 604, "seconds": 1 },
-    "web-google-sheets": { "result": "works", "date": "2026-12-24", "memory": 235, "seconds": 1 },
+    "web-amazon-shopping": { "result": "works", "date": "2026-12-24", "memory": 807, "seconds": 1 },
+    "web-bitwarden": { "result": "works", "date": "2026-12-24", "memory": 572, "seconds": 1 },
+    "web-booking-com": { "result": "works", "date": "2026-12-24", "memory": 805, "seconds": 1 },
+    "web-canva": { "result": "works", "date": "2026-12-24", "memory": 699, "seconds": 1 },
+    "web-capcut": { "result": "works", "date": "2026-12-24", "memory": 660, "seconds": 1 },
+    "web-chatgpt": { "result": "works", "date": "2026-12-24", "memory": 539, "seconds": 1 },
+    "web-discord": { "result": "works", "date": "2026-12-24", "memory": 770, "seconds": 1 },
+    "web-disney-": { "result": "works", "date": "2026-12-24", "memory": 808, "seconds": 1 },
+    "web-duolingo": { "result": "works", "date": "2026-12-24", "memory": 1050, "seconds": 1 },
+    "web-excalidraw": { "result": "works", "date": "2026-12-24", "memory": 528, "seconds": 1 },
+    "web-facebook": { "result": "works", "date": "2026-12-24", "memory": 656, "seconds": 1 },
+    "web-figma": { "result": "works", "date": "2026-12-24", "memory": 1213, "seconds": 1 },
+    "web-gmail": { "result": "works", "date": "2026-12-24", "memory": 553, "seconds": 1 },
+    "web-google-calendar": { "result": "works", "date": "2026-12-24", "memory": 623, "seconds": 1 },
+    "web-google-docs": { "result": "works", "date": "2026-12-24", "memory": 564, "seconds": 1 },
+    "web-google-drive": { "result": "works", "date": "2026-12-24", "memory": 622, "seconds": 1 },
+    "web-google-gemini": { "result": "works", "date": "2026-12-24", "memory": 777, "seconds": 1 },
+    "web-google-maps": { "result": "works", "date": "2026-12-24", "memory": 710, "seconds": 1 },
+    "web-google-meet": { "result": "works", "date": "2026-12-24", "memory": 627, "seconds": 1 },
+    "web-google-messages": { "result": "works", "date": "2026-12-24", "memory": 555, "seconds": 1 },
+    "web-google-photos": { "result": "works", "date": "2026-12-24", "memory": 925, "seconds": 1 },
+    "web-google-sheets": { "result": "works", "date": "2026-12-24", "memory": 558, "seconds": 1 },
     "web-google-translate": {
       "result": "works",
       "date": "2026-12-24",
-      "memory": 203,
+      "memory": 521,
       "seconds": 1
     },
-    "web-grammarly": { "result": "works", "date": "2026-12-24", "memory": 322, "seconds": 1 },
-    "web-instagram": { "result": "works", "date": "2026-12-24", "memory": 240, "seconds": 1 },
-    "web-keynote": { "result": "works", "date": "2026-12-24", "memory": 220, "seconds": 1 },
-    "web-linkedin": { "result": "works", "date": "2026-12-24", "memory": 350, "seconds": 1 },
-    "web-mbc-shahid": { "result": "works", "date": "2026-12-24", "memory": 611, "seconds": 1 },
-    "web-messenger": { "result": "works", "date": "2026-12-24", "memory": 328, "seconds": 1 },
-    "web-microsoft-365": { "result": "works", "date": "2026-12-24", "memory": 215, "seconds": 1 },
-    "web-microsoft-excel": { "result": "works", "date": "2026-12-24", "memory": 214, "seconds": 1 },
+    "web-grammarly": { "result": "works", "date": "2026-12-24", "memory": 652, "seconds": 1 },
+    "web-instagram": { "result": "works", "date": "2026-12-24", "memory": 556, "seconds": 1 },
+    "web-keynote": { "result": "works", "date": "2026-12-24", "memory": 555, "seconds": 1 },
+    "web-linkedin": { "result": "works", "date": "2026-12-24", "memory": 690, "seconds": 1 },
+    "web-mbc-shahid": { "result": "works", "date": "2026-12-24", "memory": 916, "seconds": 1 },
+    "web-messenger": { "result": "works", "date": "2026-12-24", "memory": 655, "seconds": 1 },
+    "web-microsoft-365": { "result": "works", "date": "2026-12-24", "memory": 527, "seconds": 1 },
+    "web-microsoft-excel": { "result": "works", "date": "2026-12-24", "memory": 534, "seconds": 1 },
     "web-microsoft-onedrive": {
       "result": "works",
       "date": "2026-12-24",
-      "memory": 402,
+      "memory": 744,
       "seconds": 1
     },
     "web-microsoft-onenote": {
       "result": "works",
       "date": "2026-12-24",
-      "memory": 211,
+      "memory": 534,
       "seconds": 1
     },
     "web-microsoft-outlook": {
       "result": "works",
       "date": "2026-12-24",
-      "memory": 446,
+      "memory": 793,
       "seconds": 1
     },
     "web-microsoft-powerpoint": {
       "result": "works",
       "date": "2026-12-24",
-      "memory": 215,
+      "memory": 538,
       "seconds": 1
     },
-    "web-microsoft-teams": { "result": "works", "date": "2026-12-24", "memory": 239, "seconds": 1 },
-    "web-microsoft-word": { "result": "works", "date": "2026-12-24", "memory": 217, "seconds": 1 },
-    "web-netflix": { "result": "works", "date": "2026-12-24", "memory": 385, "seconds": 1 },
-    "web-notion": { "result": "works", "date": "2026-12-24", "memory": 495, "seconds": 1 },
-    "web-numbers": { "result": "works", "date": "2026-12-24", "memory": 219, "seconds": 1 },
-    "web-onedrive": { "result": "works", "date": "2026-12-24", "memory": 410, "seconds": 1 },
-    "web-pages": { "result": "works", "date": "2026-12-24", "memory": 210, "seconds": 1 },
-    "web-photopea": { "result": "works", "date": "2026-12-24", "memory": 171, "seconds": 1 },
-    "web-pinterest": { "result": "works", "date": "2026-12-24", "memory": 342, "seconds": 1 },
-    "web-shahid": { "result": "works", "date": "2026-12-24", "memory": 587, "seconds": 1 },
-    "web-shein": { "result": "works", "date": "2026-12-24", "memory": 434, "seconds": 1 },
-    "web-slack": { "result": "works", "date": "2026-12-24", "memory": 874, "seconds": 1 },
-    "web-snapchat": { "result": "works", "date": "2026-12-24", "memory": 546, "seconds": 1 },
-    "web-soundcloud": { "result": "works", "date": "2026-12-24", "memory": 461, "seconds": 1 },
-    "web-spotify": { "result": "works", "date": "2026-12-24", "memory": 462, "seconds": 1 },
-    "web-telegram": { "result": "works", "date": "2026-12-24", "memory": 279, "seconds": 1 },
-    "web-terabox": { "result": "works", "date": "2026-12-24", "memory": 295, "seconds": 1 },
-    "web-threads": { "result": "works", "date": "2026-12-24", "memory": 230, "seconds": 1 },
-    "web-tiktok": { "result": "works", "date": "2026-12-24", "memory": 614, "seconds": 1 },
-    "web-trello": { "result": "works", "date": "2026-12-24", "memory": 445, "seconds": 1 },
-    "web-twitch": { "result": "works", "date": "2026-12-24", "memory": 492, "seconds": 1 },
-    "web-whatsapp": { "result": "works", "date": "2026-12-24", "memory": 392, "seconds": 1 },
-    "web-x": { "result": "works", "date": "2026-12-24", "memory": 282, "seconds": 1 },
-    "web-youtube": { "result": "works", "date": "2026-12-24", "memory": 400, "seconds": 1 },
-    "web-youtube-music": { "result": "works", "date": "2026-12-24", "memory": 403, "seconds": 1 },
-    "web-zoom": { "result": "works", "date": "2026-12-24", "memory": 214, "seconds": 1 }
+    "web-microsoft-teams": { "result": "works", "date": "2026-12-24", "memory": 562, "seconds": 1 },
+    "web-microsoft-word": { "result": "works", "date": "2026-12-24", "memory": 532, "seconds": 1 },
+    "web-netflix": { "result": "works", "date": "2026-12-24", "memory": 708, "seconds": 1 },
+    "web-notion": { "result": "works", "date": "2026-12-24", "memory": 813, "seconds": 1 },
+    "web-numbers": { "result": "works", "date": "2026-12-24", "memory": 550, "seconds": 1 },
+    "web-onedrive": { "result": "works", "date": "2026-12-24", "memory": 744, "seconds": 1 },
+    "web-pages": { "result": "works", "date": "2026-12-24", "memory": 548, "seconds": 1 },
+    "web-photopea": { "result": "works", "date": "2026-12-24", "memory": 477, "seconds": 1 },
+    "web-pinterest": { "result": "works", "date": "2026-12-24", "memory": 727, "seconds": 1 },
+    "web-shahid": { "result": "works", "date": "2026-12-24", "memory": 900, "seconds": 1 },
+    "web-shein": { "result": "works", "date": "2026-12-24", "memory": 791, "seconds": 1 },
+    "web-slack": { "result": "works", "date": "2026-12-24", "memory": 1189, "seconds": 1 },
+    "web-snapchat": { "result": "works", "date": "2026-12-24", "memory": 867, "seconds": 1 },
+    "web-soundcloud": { "result": "works", "date": "2026-12-24", "memory": 799, "seconds": 1 },
+    "web-spotify": { "result": "works", "date": "2026-12-24", "memory": 791, "seconds": 1 },
+    "web-telegram": { "result": "works", "date": "2026-12-24", "memory": 604, "seconds": 1 },
+    "web-terabox": { "result": "works", "date": "2026-12-24", "memory": 662, "seconds": 1 },
+    "web-threads": { "result": "works", "date": "2026-12-24", "memory": 552, "seconds": 1 },
+    "web-tiktok": { "result": "works", "date": "2026-12-24", "memory": 990, "seconds": 1 },
+    "web-trello": { "result": "works", "date": "2026-12-24", "memory": 729, "seconds": 1 },
+    "web-twitch": { "result": "works", "date": "2026-12-24", "memory": 823, "seconds": 1 },
+    "web-whatsapp": { "result": "works", "date": "2026-12-24", "memory": 723, "seconds": 1 },
+    "web-x": { "result": "works", "date": "2026-12-24", "memory": 615, "seconds": 1 },
+    "web-youtube": { "result": "works", "date": "2026-12-24", "memory": 712, "seconds": 1 },
+    "web-youtube-music": { "result": "works", "date": "2026-12-24", "memory": 694, "seconds": 1 },
+    "web-zoom": { "result": "works", "date": "2026-12-24", "memory": 535, "seconds": 1 }
   }
 }

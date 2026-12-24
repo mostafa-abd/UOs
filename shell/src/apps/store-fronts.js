@@ -19,7 +19,7 @@ export const PUBLISH = 'https://github.com/mostafa-abd/universal-os/blob/main/do
 
 /** What each store is, in one or two sentences that hide nothing. */
 const about = {
-  uos: 'Chosen by hand, and our own apps. Every app comes from its maker and is checked before it is installed.',
+  uos: 'Good apps chosen by hand, and our own. They come from Flathub, from the web or as a file whose checksum is known.',
   linux: 'All of Flathub, the store for Linux. These apps run directly on this system.',
   android:
     'Google’s own store, in an Android inside Universal OS. You sign in with your Google account.',

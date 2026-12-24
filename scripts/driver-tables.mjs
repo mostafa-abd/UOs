@@ -6,6 +6,7 @@
  *   node scripts/driver-tables.mjs            needs dpkg-deb, depmod and 700 MB in /var/tmp
  */
 import { execFileSync } from 'node:child_process';
+import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
@@ -29,10 +30,20 @@ const FOR_DEVICES = [
 
 const path = (name) => fileURLToPath(new URL(`../system/data/${name}`, import.meta.url));
 
-async function get(url) {
-  const answer = await fetch(url, { headers: { 'User-Agent': 'curl/8' } });
-  if (!answer.ok) throw new Error(`${url}: ${answer.status}`);
-  return Buffer.from(await answer.arrayBuffer());
+// Servers that are far away do not answer within the quarter of a second that Node gives them.
+setDefaultAutoSelectFamilyAttemptTimeout(5000);
+
+async function get(url, tries = 4) {
+  try {
+    const answer = await fetch(url, { headers: { 'User-Agent': 'curl/8' } });
+    if (!answer.ok) throw new Error(`${url}: ${answer.status}`);
+    return Buffer.from(await answer.arrayBuffer());
+  } catch (error) {
+    // A file that is not there does not come with patience.
+    if (tries < 2 || / 404$/.test(error.message)) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 4000));
+    return get(url, tries - 1);
+  }
 }
 const getBytes = async (suite, name) => gunzipSync(await get(`${DEBIAN}/dists/${suite}/${name}`));
 

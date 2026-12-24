@@ -5,8 +5,10 @@ RUN apt-get update && apt-get install --yes --no-install-recommends \
   labwc xwayland grim wtype wlrctl wlr-randr xvfb xdotool dbus dbus-user-session dconf-gsettings-backend \
   gsettings-desktop-schemas libglib2.0-bin xdg-desktop-portal xdg-desktop-portal-gtk xdg-utils \
   fontconfig fonts-dejavu-core fonts-noto-core fonts-noto-color-emoji adwaita-icon-theme \
-  libgl1-mesa-dri libegl1 foot curl ca-certificates procps util-linux python3 python3-numpy python3-pil \
+  libgl1-mesa-dri libegl1 libvulkan1 mesa-vulkan-drivers foot curl ca-certificates procps util-linux python3 python3-numpy python3-pil \
   git gcc g++ gdb make nodejs npm clangd cargo rustc rust-src python3-venv flatpak file
+COPY zed.tar.gz /tmp/
+RUN tar -xf /tmp/zed.tar.gz -C /opt && ls /opt
 COPY debs/ /debs/
 RUN ls -l /debs && apt-get install --yes --no-install-recommends /debs/*.deb
 RUN useradd --create-home --shell /bin/bash user

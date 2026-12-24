@@ -281,15 +281,20 @@ fn hardware() -> Option<String> {
 fn video(device: Option<&str>, cores: usize) -> Vec<String> {
     let (speed, quality, pictures) = if cores > 3 { ("veryfast", "23", "30") } else { ("ultrafast", "27", "20") };
     let list: Vec<&str> = match device {
-        Some(device) => vec!["-c", "h264_vaapi", "-d", device, "-F", "scale_vaapi=w=trunc(iw/2)*2:h=trunc(ih/2)*2:format=nv12", "-r", "30"],
+        Some(device) => vec!["-c", "h264_vaapi", "-d", device, "-F", "scale_vaapi=w=trunc(iw/2)*2:h=trunc(ih/2)*2:format=nv12:out_range=tv:out_color_matrix=bt709", "-r", "30"],
         // An even number of dots in both directions, or many players show nothing.
         None => vec![
-            "-c", "libx264", "-x", "yuv420p", "-F", "crop=trunc(iw/2)*2:trunc(ih/2)*2", "-r", pictures, "-p",
+            "-c", "libx264", "-x", "yuv420p", "-F", "crop=trunc(iw/2)*2:trunc(ih/2)*2,scale=out_range=tv:out_color_matrix=bt709",
+            "-r", pictures,
         ],
     };
     let mut list: Vec<String> = list.into_iter().map(str::to_owned).collect();
+    // The colors of television, which every player knows. The file says so, too, or they look pale.
+    for color in ["color_range=tv", "colorspace=bt709", "color_primaries=bt709", "color_trc=bt709"] {
+        list.extend(["-p".to_owned(), color.to_owned()]);
+    }
     if device.is_none() {
-        list.extend([format!("preset={speed}"), "-p".into(), format!("crf={quality}")]);
+        list.extend(["-p".into(), format!("preset={speed}"), "-p".into(), format!("crf={quality}")]);
     }
     list
 }
@@ -530,6 +535,7 @@ mod tests {
         let weak = video(None, 2);
         assert!(weak.contains(&"preset=ultrafast".to_owned()) && weak.contains(&"20".to_owned()));
         assert!(video(None, 8).contains(&"preset=veryfast".to_owned()));
+        assert!(weak.contains(&"color_range=tv".to_owned()), "players know the colors");
         assert!(video(Some("/dev/dri/renderD128"), 2).contains(&"h264_vaapi".to_owned()));
         assert!(sound(false, None).is_empty());
         assert_eq!(sound(false, Some("mic"))[1], "--audio=mic");

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   describePart,
+  newsOf,
   question,
   remediesOf,
   remedyName,
@@ -111,4 +112,29 @@ test('one question names everything, its size and who made it', () => {
 test('names and steps are never empty', () => {
   assert.equal(remedyName('firmware:firmware-realtek'), 'firmware (firmware-realtek)');
   assert.equal(stepName('something new'), 'Working…');
+});
+
+test('news are said once', () => {
+  const work = { running: false, failed: [], done: [], restart: false, needsKey: false };
+  const parts = [
+    part({
+      kind: 'graphics',
+      name: 'GeForce',
+      state: 'better',
+      why: 'nvidia',
+      remedy: 'nvidia',
+      asks: true,
+    }),
+  ];
+  const [first, ...more] = newsOf({ parts, work }, []);
+  assert.match(first.text, /GeForce/);
+  assert.equal(more.length, 0);
+  assert.deepEqual(newsOf({ parts, work }, [first.key]), []);
+  assert.deepEqual(newsOf({ parts, work: { ...work, running: true } }, []), []);
+  assert.deepEqual(newsOf({ parts, work: null }, []), [], 'nothing in a live system');
+  // What did not work is not offered again.
+  const [failed, ...rest] = newsOf({ parts, work: { ...work, failed: ['nvidia'] } }, []);
+  assert.match(failed.text, /the driver of NVIDIA/);
+  assert.equal(rest.length, 0);
+  assert.match(newsOf({ parts: [], work: { ...work, restart: true } }, [])[0].text, /restart/);
 });

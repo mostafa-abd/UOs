@@ -1,10 +1,12 @@
 /** Drivers: every part of the computer, whether it works, and one button that helps. */
 import { registerActions } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
+import { prefs, setPref } from '../core/prefs.js';
 import { call, installed, system } from '../core/system.js';
 import {
   describePart,
   keySteps,
+  newsOf,
   question,
   remediesOf,
   remedyName,
@@ -190,6 +192,9 @@ export function driversPane() {
     head +
     group(topRow()) +
     problem(error) +
+    (view.drawnBySoftware
+      ? '<p class="setting-note">The processor draws the desktop now, because no driver lets a graphics card do it.</p>'
+      : '') +
     (work ? workPart(work) : '') +
     (installed
       ? ''
@@ -230,8 +235,19 @@ function fix(remedies) {
 
 export const openDriversPane = () => load();
 
+/** Says once what the user would not find out alone. */
+async function tellNews() {
+  const news = newsOf(await call('drivers.list'), prefs.driversTold);
+  if (!news.length) return;
+  setPref('driversTold', [...prefs.driversTold, ...news.map(({ key }) => key)].slice(-30));
+  for (const { title, text } of news) notify('settings', title, text);
+}
+/** Soon after the start, and again when what the system does by itself after it is done. */
+const NEWS_AFTER = [30_000, 12 * 60_000];
+
 export function initDriversPane(isPaneOpen) {
   isOpen = isPaneOpen;
+  if (installed) for (const time of NEWS_AFTER) setTimeout(() => tellNews().catch(() => {}), time);
   registerActions({
     'drivers:find': () => load('drivers.find'),
     'drivers:fix': (remedy) => {

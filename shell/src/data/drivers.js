@@ -185,3 +185,41 @@ export const keySteps = [
   'Type the code below and press Enter. The code stays hidden while you type.',
   'Choose “Reboot”.',
 ];
+
+const WHERE = 'Open System Settings › Drivers.';
+
+/**
+ * What the user should hear without opening the pane: { key, title, text }. Each is said once,
+ * so `told` holds the keys of those that were.
+ */
+export function newsOf({ parts, work }, told) {
+  if (!work || work.running) return [];
+  const news = (work.failed ?? []).map((remedy) => ({
+    key: `failed ${remedy}`,
+    title: 'New drivers were taken back',
+    text: `The desktop did not come with ${remedyName(remedy)}. The system from before is in use again.`,
+  }));
+  if (work.needsKey)
+    news.push({
+      key: 'key',
+      title: 'One step for the new drivers',
+      text: `Secure Boot does not know them yet. ${WHERE}`,
+    });
+  else if (work.restart)
+    news.push({
+      key: `restart ${(work.done ?? []).join(' ')}`,
+      title: 'New drivers are ready',
+      text: 'They are used after a restart.',
+    });
+  // The one question for a driver that is not free. It is not asked again.
+  for (const { remedy, asks, name, kind } of parts)
+    if (asks && !(work.failed ?? []).includes(remedy))
+      news.push({
+        key: `ask ${remedy}`,
+        title: 'A driver is available',
+        text: `For ${name || KINDS[kind]?.[0]}. ${WHERE}`,
+      });
+  return news.filter(
+    ({ key }, at) => !told.includes(key) && news.findIndex((other) => other.key === key) === at,
+  );
+}

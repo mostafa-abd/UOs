@@ -53,6 +53,8 @@ export const defaults = {
   ...pictureDefaults,
   /** "best", "balanced" or "save", as it was chosen last in Displays. */
   quality: null,
+  /** What Drivers has said already. See newsOf in data/drivers.js. */
+  driversTold: [],
   /** In minutes. The lock follows the display, or is "never". */
   screenOff: 10,
   lockAfter: 5,

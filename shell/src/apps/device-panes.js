@@ -23,6 +23,7 @@ import { renderWindow } from '../shell/windows.js';
 import { initAccountPane, openAccountPane, updatesPart } from './account-pane.js';
 import { appUpdatesPart, initAppUpdates, openAppUpdates } from './app-updates.js';
 import { displaysPane, initDisplaysPane, openDisplaysPane } from './displays-pane.js';
+import { driversPane, initDriversPane, openDriversPane } from './drivers-pane.js';
 import { initPointerPane, openPointerPane, pointerPane } from './pointer-pane.js';
 import { initPowerPane, openPowerPane, powerPane } from './power-pane.js';
 import { initSoundPane, openSoundPane, soundPane } from './sound-pane.js';
@@ -423,6 +424,7 @@ export const devicePanes = {
   battery: batteryPane,
   sound: soundPane,
   displays: displaysPane,
+  drivers: driversPane,
   pointer: pointerPane,
   power: powerPane,
   general: generalPane,
@@ -435,6 +437,7 @@ export function openDevicePane(id) {
   if (id === 'bluetooth' && status()?.bluetooth?.on) loadDevices().then(() => loadDevices(true));
   if (id === 'general') loadFacts().then(draw);
   if (id === 'displays') openDisplaysPane();
+  if (id === 'drivers') openDriversPane();
   if (id === 'sound') openSoundPane();
   if (id === 'pointer') openPointerPane();
   if (id === 'power') openPowerPane();
@@ -446,6 +449,7 @@ export function openDevicePane(id) {
 export function initDevicePanes(openPane) {
   initAccountPane();
   initDisplaysPane();
+  initDriversPane(() => openPane() === 'drivers');
   initSoundPane(() => openPane() === 'sound');
   initPointerPane();
   initPowerPane();

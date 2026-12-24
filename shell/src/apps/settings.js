@@ -14,6 +14,7 @@ import { initDevice } from '../shell/device.js';
 import { initialsOf, knownAccount, loadAccount } from '../shell/account.js';
 import { usersPane } from './account-pane.js';
 import { devicePanes, initDevicePanes, layoutRows, openDevicePane } from './device-panes.js';
+import { driversPane } from './drivers-pane.js';
 import { pointerPane } from './pointer-pane.js';
 import { powerPane } from './power-pane.js';
 import {
@@ -354,6 +355,7 @@ const panes = {
         `<div class="group">${modes[prefs.mode].apps.map((id) => row(findApp(id).name, `<button class="text-button" ${on('store:find', id)}>View in Store</button>`, rate(findApp(id)).label)).join('')}</div>`
       : ''),
   users: usersPane,
+  drivers: driversPane,
   pointer: pointerPane,
   power: powerPane,
   privacy: () =>
@@ -374,7 +376,9 @@ if (system) Object.assign(panes, devicePanes);
 
 function sidebarItems() {
   const query = state.query.toLowerCase();
-  const list = settingsPanes.filter((pane) => pane.name.toLowerCase().includes(query));
+  const list = settingsPanes.filter((pane) =>
+    `${pane.name} ${pane.words ?? ''}`.toLowerCase().includes(query),
+  );
   if (!list.length) return '<p class="empty">No results</p>';
   let last = list[0].group;
   return list

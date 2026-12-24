@@ -569,10 +569,11 @@ fn save(space: &Space, found: Vec<Program>) -> Answer<Vec<Program>> {
 
 fn describe(space: &Space, programs: &[Program]) -> Vec<Value> {
     let icon = |id: &str| ["png", "ico"].iter().map(|end| space.folder().join(format!("{id}.{end}"))).find(|file| file.exists());
+    let from: Value = serde_json::from_slice(&fs::read(space.folder().join("from.json")).unwrap_or_default()).unwrap_or_default();
     let about = |program: &Program| {
         let others: Vec<&str> = programs.iter().filter(|other| other.id != program.id).map(|other| &*other.name).collect();
         json!({
-            "id": program.id, "name": program.name, "window": program.exe_name(), "icon": icon(&program.id), "with": others,
+            "id": program.id, "name": program.name, "window": program.exe_name(), "icon": icon(&program.id), "with": others, "from": from["id"],
         })
     };
     programs.iter().map(about).collect()
@@ -973,6 +974,7 @@ pub fn install_loaded(program: &Loaded, id: &str) -> Answer<Value> {
     }
     if done.is_ok() {
         let _ = traces::replace(&space.folder().join("from.json"), &program.from.to_string());
+        tell(json!({ "changed": true }));
     }
     done
 }

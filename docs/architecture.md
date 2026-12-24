@@ -58,7 +58,7 @@ Mission Control, Stage Manager and Show Desktop do not move windows themselves. 
 
 ### The bridge
 
-In the image, the page is shown by Chromium, and `system/` is the program around it. It starts Chromium as its child and talks to it through a pipe, so there is no port that another program could connect to. The page gets an object called `host` with two functions: `call(name, ...values)` asks for something, and `on(event, listener)` hears news. Every request is in one list in `system/src/main.rs`. All else is refused.
+In the image, the page is shown by [Brave](brave.md), and `system/` is the program around it. It starts Brave as its child and talks to it through a pipe, so there is no port that another program could connect to. The page gets an object called `host` with two functions: `call(name, ...values)` asks for something, and `on(event, listener)` hears news. Every request is in one list in `system/src/main.rs`. All else is refused.
 
 - Values are checked in Rust and passed to other programs one by one, never through a command line. Paths outside the home folder are refused.
 - Only the page of the shell gets `host`. When another page is shown in its place, the bridge ends the session.
@@ -80,7 +80,7 @@ In the image, the page is shown by Chromium, and `system/` is the program around
 
 - **Linux:** the app is ended first, because an open one would write its data anew. After the app and its data, `traces.rs` deletes its extra rights, its entries among the default apps and the start entries, and Flatpak drops the parts that no other app needs.
 - **Windows:** the whole space of the program goes. When the documents in it are kept, they move to a new folder in Documents first, and if one of them cannot be moved, nothing is deleted. Wine can leave with the last program.
-- **Web:** each web app has a profile of its own in the Browser (`web_apps.rs`), named `app-` and its id. A profile cannot be deleted while the Browser is open, so a note is left, and the profile goes as soon as the Browser is closed. A link to another site opens in the profile of the web app it was in.
+- **Web:** each web app has a profile of its own in Brave (`web_apps.rs`), named `app-` and its id. A profile cannot be deleted while Brave is open, so a note is left, and the profile goes as soon as Brave is closed. A link to another site opens in the profile of the web app it was in.
 
 ### Cleaner
 

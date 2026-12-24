@@ -14,7 +14,7 @@ Everything that we make ourselves is one Debian package, `universal-os`: the pag
 
 The package comes from `https://mostafa-abd.github.io/universal-os/apt`, a signed place for apt on GitHub Pages. `image/repository.sh` makes it.
 
-- The keeper asks this server in the same update as Debian, with one snapshot for both. If one of the two fails, the other one goes on, and System Settings says what is missing.
+- The keeper asks this server in the same update as Debian and [Brave](brave.md), with one snapshot for all. If one of them fails, the others go on, and System Settings says what is missing.
 - The computers trust only the keys in `image/package/update-keys.asc`, and only for this server. From this server they take only packages with the name `universal-os` or `universal-os-…`.
 - What is online is valid for 90 days. After that the computers refuse it, so nobody can hold back a fix for ever by showing them an old state. A workflow signs it again on the first day of each month.
 

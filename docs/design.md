@@ -29,7 +29,7 @@ Each icon is a rounded square with two or three layers of white glass, a soft sh
 
 Glass is a tint over a blurred background, with a thin bright edge. The **Liquid glass** slider changes the tint. **Reduce glass** replaces every translucent surface with a solid one and removes all blur, which is the right choice without a graphics card. Sidebars use a small blurred copy of the wallpaper instead of a live blur: it looks the same and is never drawn again while something moves.
 
-The dock and the Control Center tiles also bend what is behind their rim, like a thick lens. `art/refraction.js` draws the map for it. Only Chromium can do this to a backdrop, so other browsers show the plain blur.
+The dock and the Control Center tiles also bend what is behind their rim, like a thick lens. `art/refraction.js` draws the map for it. Only browsers made from Chromium, such as Brave, can do this to a backdrop. The others show the plain blur.
 
 ## Color
 

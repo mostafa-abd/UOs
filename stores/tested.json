@@ -908,6 +908,214 @@
     "web-x": { "result": "works", "date": "2026-12-24", "memory": 615, "seconds": 1 },
     "web-youtube": { "result": "works", "date": "2026-12-24", "memory": 712, "seconds": 1 },
     "web-youtube-music": { "result": "works", "date": "2026-12-24", "memory": 694, "seconds": 1 },
-    "web-zoom": { "result": "works", "date": "2026-12-24", "memory": 535, "seconds": 1 }
+    "web-zoom": { "result": "works", "date": "2026-12-24", "memory": 535, "seconds": 1 },
+    "winget-7zip.7zip": {
+      "result": "works",
+      "date": "2026-12-24",
+      "version": "26.06",
+      "memory": 119,
+      "disk": 362,
+      "seconds": 2
+    },
+    "winget-AIMP.AIMP": { "result": "fails", "date": "2026-12-24", "why": "install" },
+    "winget-AutoHotkey.AutoHotkey": { "result": "fails", "date": "2026-12-24", "why": "install" },
+    "winget-Bandisoft.Bandizip": {
+      "result": "works",
+      "date": "2026-12-24",
+      "version": "8.03",
+      "memory": 202,
+      "disk": 401,
+      "seconds": 2
+    },
+    "winget-Bandisoft.Honeyview": {
+      "result": "works",
+      "date": "2026-12-24",
+      "version": "5.53",
+      "memory": 164,
+      "disk": 385,
+      "seconds": 2
+    },
+    "winget-Cyanfish.NAPS2": {
+      "result": "works",
+      "date": "2026-12-24",
+      "version": "8.6.1",
+      "memory": 362,
+      "disk": 518,
+      "seconds": 3
+    },
+    "winget-Daum.PotPlayer": {
+      "result": "fails",
+      "date": "2026-12-24",
+      "version": "26.10.21.0",
+      "why": "window",
+      "memory": 180,
+      "disk": 546
+    },
+    "winget-DominikReichl.KeePass": {
+      "result": "fails",
+      "date": "2026-12-24",
+      "version": "2.62.0",
+      "why": "window",
+      "disk": 365
+    },
+    "winget-FastStone.Viewer": {
+      "result": "works",
+      "date": "2026-12-24",
+      "version": "8.5",
+      "memory": 158,
+      "disk": 389,
+      "seconds": 2
+    },
+    "winget-FlorianHeidenreich.Mp3tag": {
+      "result": "works",
+      "date": "2026-12-24",
+      "version": "3.37.2",
+      "memory": 161,
+      "disk": 384,
+      "seconds": 2
+    },
+    "winget-Foxit.FoxitReader": { "result": "fails", "date": "2026-12-24", "why": "install" },
+    "winget-Ghisler.TotalCommander": {
+      "result": "works",
+      "date": "2026-12-24",
+      "version": "11.58.1",
+      "memory": 146,
+      "disk": 378,
+      "seconds": 2
+    },
+    "winget-Greenshot.Greenshot": {
+      "result": "fails",
+      "date": "2026-12-24",
+      "version": "1.3.328",
+      "why": "window",
+      "disk": 366
+    },
+    "winget-IrfanSkiljan.IrfanView": {
+      "result": "works",
+      "date": "2026-12-24",
+      "version": "4.76",
+      "memory": 115,
+      "disk": 365,
+      "seconds": 2
+    },
+    "winget-MediaArea.MediaInfo.GUI": {
+      "result": "works",
+      "date": "2026-12-24",
+      "version": "26.12",
+      "memory": 147,
+      "disk": 382,
+      "seconds": 2
+    },
+    "winget-Notepad++.Notepad++": {
+      "result": "works",
+      "date": "2026-12-24",
+      "version": "8.9.9.1",
+      "memory": 141,
+      "disk": 377,
+      "seconds": 2
+    },
+    "winget-PeterPawlowski.foobar2000": {
+      "result": "works",
+      "date": "2026-12-24",
+      "version": "2.26.5",
+      "memory": 145,
+      "disk": 381,
+      "seconds": 2
+    },
+    "winget-RARLab.WinRAR": {
+      "result": "works",
+      "date": "2026-12-24",
+      "version": "7.30.0",
+      "memory": 134,
+      "disk": 365,
+      "seconds": 2
+    },
+    "winget-SublimeHQ.SublimeText.4": {
+      "result": "works",
+      "date": "2026-12-24",
+      "version": "4.0.0.421500",
+      "memory": 211,
+      "disk": 425,
+      "seconds": 3
+    },
+    "winget-SumatraPDF.SumatraPDF": {
+      "result": "works",
+      "date": "2026-12-24",
+      "version": "3.6.1",
+      "memory": 141,
+      "disk": 384,
+      "seconds": 2
+    },
+    "winget-TGRMNSoftware.BulkRenameUtility": {
+      "result": "fails",
+      "date": "2026-12-24",
+      "why": "install"
+    },
+    "winget-TeXstudio.TeXstudio": {
+      "result": "fails",
+      "date": "2026-12-24",
+      "version": "4.9.10",
+      "memory": 327,
+      "disk": 933,
+      "seconds": 2,
+      "problem": "It stops with an error of its own in Wine."
+    },
+    "winget-WinDirStat.WinDirStat": {
+      "result": "works",
+      "date": "2026-12-24",
+      "version": "2.9.3",
+      "memory": 128,
+      "disk": 361,
+      "seconds": 2
+    },
+    "winget-WinMerge.WinMerge": {
+      "result": "works",
+      "date": "2026-12-24",
+      "version": "2.16.60.2",
+      "memory": 124,
+      "disk": 428,
+      "seconds": 2
+    },
+    "winget-WinSCP.WinSCP": {
+      "result": "works",
+      "date": "2026-12-24",
+      "version": "6.7.2",
+      "memory": 183,
+      "disk": 455,
+      "seconds": 3
+    },
+    "winget-Winamp.Winamp": {
+      "result": "works",
+      "date": "2026-12-24",
+      "version": "5.92.0.10042",
+      "memory": 158,
+      "disk": 399,
+      "seconds": 2
+    },
+    "winget-XnSoft.XnViewMP": {
+      "result": "works",
+      "date": "2026-12-24",
+      "version": "1.12.4.0",
+      "memory": 257,
+      "disk": 592,
+      "seconds": 2
+    },
+    "winget-clsid2.mpc-hc": {
+      "result": "works",
+      "date": "2026-12-24",
+      "version": "2.8.7",
+      "memory": 260,
+      "disk": 434,
+      "seconds": 2
+    },
+    "winget-dotPDN.PaintDotNet": { "result": "fails", "date": "2026-12-24", "why": "install" },
+    "winget-voidtools.Everything": {
+      "result": "works",
+      "date": "2026-12-24",
+      "version": "1.4.1.1032",
+      "memory": 124,
+      "disk": 361,
+      "seconds": 1
+    }
   }
 }

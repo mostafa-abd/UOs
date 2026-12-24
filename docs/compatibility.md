@@ -106,7 +106,7 @@ Every system has its own store here, with its own icon and from the start. A sea
 
 Before an app is loaded, the Store asks what it needs together with its missing parts, and compares that with the free space. A system that runs from memory has little of it, and says so.
 
-**Microsoft Store.** Microsoft's own store app is a package that only Windows can open, so it does not run in Wine, and a Microsoft account cannot sign in here. Entries with an ordinary installer (their numbers begin with `XP`) and all programs of winget are installed without questions, each in a Wine space of its own. For the others the Store looks for another version of the same app.
+**Microsoft Store.** Microsoft's own store app is a package that only Windows can open, so it does not run in Wine, and a Microsoft account cannot sign in here. Entries with an ordinary installer (their numbers begin with `XP`) and all programs of winget are installed without questions, each in a Wine space of its own. On 24 December 2026, [our tests](app-tests.md) installed and opened 21 of 30 known programs that way. For the others the Store looks for another version of the same app.
 
 ### The same app, in a version that runs here
 

@@ -45,5 +45,15 @@
   },
   "web-temu": {
     "result": "unsure"
+  },
+  "winget-TeXstudio.TeXstudio": {
+    "result": "fails",
+    "problem": "It stops with an error of its own in Wine."
+  },
+  "winget-PuTTY.PuTTY": {
+    "result": "unsure"
+  },
+  "winget-TrackerSoftware.PDF-XChangeEditor": {
+    "result": "unsure"
   }
 }

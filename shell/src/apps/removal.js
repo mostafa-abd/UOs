@@ -115,6 +115,12 @@ async function remove(id) {
   leaving.add(id);
   renderWindow('store');
   try {
+    // The system ends every other app itself. A web app is only one window of the Browser, and
+    // when it was the last one, the Browser needs a moment to end.
+    if (isWebApp(id) && openApps().includes(id)) {
+      closeWindow(id);
+      await new Promise((done) => setTimeout(done, 1500));
+    }
     const answer = await removeApp(id, { keep: !data, support });
     notify('store', `${name} was removed`, whatWasFreed(answer, !data));
   } catch ({ message }) {

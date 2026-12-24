@@ -108,7 +108,7 @@ fn fields(line: &str) -> Vec<String> {
     parts
 }
 
-fn nmcli(args: &[&str], seconds: u64) -> Answer<String> {
+pub fn nmcli(args: &[&str], seconds: u64) -> Answer<String> {
     let all = [&["--terse", "--colors", "no"], args].concat();
     run("nmcli", &all, seconds).map_err(|reason| {
         let reason = reason.trim_start_matches("Error: ");

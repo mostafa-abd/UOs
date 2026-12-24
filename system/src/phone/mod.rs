@@ -8,6 +8,7 @@ mod calls;
 mod desk;
 mod doors;
 mod http;
+mod hotspot;
 mod hub;
 mod keys;
 mod link;
@@ -16,6 +17,7 @@ mod networks;
 mod packet;
 mod page;
 mod people;
+pub mod places;
 mod secure;
 pub mod service;
 mod store;
@@ -66,6 +68,7 @@ pub fn listen(mut on_news: impl FnMut(Value)) {
     let (sender, news) = channel();
     *NEWS.lock().unwrap() = Some(sender);
     tidy();
+    std::thread::spawn(places::listen);
     if is_needed() {
         let _ = with_service(|_| Ok(()));
     }
@@ -75,6 +78,20 @@ pub fn listen(mut on_news: impl FnMut(Value)) {
                 let about = event["take"].take();
                 std::thread::spawn(move || take_in(&about));
             }
+            Some("place") => {
+                let about = event["place"].take();
+                let sender = NEWS.lock().unwrap().clone();
+                std::thread::spawn(move || {
+                    let place = match places::open_wifi(&about) {
+                        Ok(id) => json!({ "disk": id }),
+                        Err(reason) => json!({ "error": reason, "name": about["name"] }),
+                    };
+                    if let Some(sender) = sender {
+                        let _ = sender.send(json!({ "opened": place }));
+                    }
+                });
+            }
+            Some("left") => places::close_wifi(event["left"].as_str().unwrap_or_default()),
             _ => on_news(event),
         }
     }
@@ -230,6 +247,15 @@ pub fn call(name: &str, about: &Value) -> Answer<Value> {
             ask(name, &about).inspect_err(|_| give_back(&lent))
         }
         "phone.taken" => Err("Unknown request".into()),
+        "phone.hotspot" => match about["on"].as_bool() {
+            None => Ok(hotspot::state()),
+            Some(true) => {
+                // The other process opens the firewall for it, and stays for as long as it is on.
+                let state = ask("phone.look", &Value::Null)?;
+                hotspot::start(state["name"].as_str().unwrap_or_default())
+            }
+            Some(false) => hotspot::stop(),
+        },
         _ => ask(name, about),
     }
 }

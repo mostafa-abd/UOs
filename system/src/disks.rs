@@ -5,6 +5,7 @@
 //! looks again and again, and udisks2 does not even start before the first disk is plugged in.
 
 use crate::owner;
+use crate::phone::places;
 use crate::run::{run, run_with, Answer};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
@@ -120,7 +121,7 @@ impl Objects<'_> {
 }
 
 /// A name for people. A disk can hold any name, so nothing in it may move the cursor or break a line.
-fn plain(name: &str) -> String {
+pub fn plain(name: &str) -> String {
     let odd = |letter: char| letter.is_control() || ('\u{202a}'..='\u{202e}').contains(&letter) || ('\u{2066}'..='\u{2069}').contains(&letter);
     name.chars().filter(|letter| !odd(*letter)).take(60).collect::<String>().trim().to_owned()
 }
@@ -348,6 +349,11 @@ impl All {
     }
 
     fn view(&self) -> Value {
+        // Phones that are plugged in or linked look like disks, see phone/places.rs.
+        self.view_disks().into_iter().chain(places::view()).collect()
+    }
+
+    fn view_disks(&self) -> Vec<Value> {
         // While a drive leaves, what is closed on it is as good as gone.
         let leaves = |disk: &Disk| disk.state == State::Closed && self.leaving.contains(&disk.found.drive);
         let shown = self.disks.iter().filter(|disk| !self.gone.contains(&disk.found.visit) && !leaves(disk));
@@ -380,6 +386,11 @@ pub fn list() -> Value {
     with(|all| json!({ "disks": all.view(), "lost": [] }))
 }
 
+/// Something changed that is shown together with the disks.
+pub fn again() {
+    announce();
+}
+
 fn announce() {
     let news = with(|all| {
         let (disks, lost) = (all.view(), std::mem::take(&mut all.lost));
@@ -395,6 +406,9 @@ fn announce() {
 /// Where the files of an open disk are. `id` comes from the page.
 pub fn root(id: &str) -> Answer<PathBuf> {
     let number = id.bytes().all(|digit| digit.is_ascii_digit()).then(|| id.parse::<u64>().ok()).flatten().ok_or(GONE)?;
+    if number >= places::FIRST {
+        return places::root(number);
+    }
     let root = with(|all| all.find(number).map(|disk| disk.root.clone()))?.ok_or("This disk is not open")?;
     // After a disk was pulled out, this path is an empty folder of the system or nothing at all.
     if root.path.metadata().is_ok_and(|about| about.dev() == root.device) { Ok(root.path) } else { Err(GONE.into()) }
@@ -450,6 +464,9 @@ fn open_now(id: u32) -> Answer<()> {
 
 /// Opens a disk that is not open, because the user wants to see it.
 pub fn open(id: u64) -> Answer<Value> {
+    if id >= places::FIRST {
+        return places::open(id);
+    }
     let result = {
         let _one = LOOKING.lock().unwrap();
         let (id, state) = with(|all| all.find(id).map(|disk| (disk.id, disk.state)))?;
@@ -541,6 +558,9 @@ fn on_drive(drive: &str) -> Vec<Disk> {
 
 /// Ejects the whole drive, with everything on it. When this succeeds, it can be pulled out.
 pub fn eject(id: u64) -> Answer<Value> {
+    if id >= places::FIRST {
+        return places::eject(id);
+    }
     let found = with(|all| all.find(id).map(|disk| disk.found.clone()))?;
     let drive = found.drive;
     if !with(|all| all.leaving.insert(drive.clone())) {
@@ -589,7 +609,7 @@ pub fn make_way() {
 /* ---------- News from the kernel ---------- */
 
 /// Hears about devices after udev has looked at them. Every user may listen.
-fn news() -> std::io::Result<OwnedFd> {
+pub fn news() -> std::io::Result<OwnedFd> {
     const FROM_UDEV: u32 = 2;
     let socket = unsafe { libc::socket(libc::AF_NETLINK, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, libc::NETLINK_KOBJECT_UEVENT) };
     if socket < 0 {
@@ -608,6 +628,10 @@ fn news() -> std::io::Result<OwnedFd> {
 
 /// Waits for news about a disk, for ever or for some milliseconds. False when there were none.
 fn hear(socket: &OwnedFd, wait: Option<u64>) -> bool {
+    hear_of(socket, wait, b"SUBSYSTEM=block")
+}
+
+pub fn hear_of(socket: &OwnedFd, wait: Option<u64>, what: &[u8]) -> bool {
     let end = wait.map(|wait| std::time::Instant::now() + Duration::from_millis(wait));
     let mut message = [0u8; 8192];
     loop {
@@ -620,7 +644,7 @@ fn hear(socket: &OwnedFd, wait: Option<u64>) -> bool {
         }
         let size = unsafe { libc::recv(socket.as_raw_fd(), message.as_mut_ptr().cast(), message.len(), 0) };
         // An error means that so much happened that something was left out.
-        if size < 0 || message[..size as usize].split(|byte| *byte == 0).any(|line| line == b"SUBSYSTEM=block") {
+        if size < 0 || message[..size as usize].split(|byte| *byte == 0).any(|line| line == what) {
             return true;
         }
     }

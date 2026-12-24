@@ -227,6 +227,7 @@ impl Hub {
             std::mem::take(&mut talk.notices)
         });
         self.drop_notices(id, &notices);
+        self.desk.event(json!({ "left": id }));
         self.desk.untell(&format!("call:{id}"));
         self.changed();
     }

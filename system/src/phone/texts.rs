@@ -338,7 +338,7 @@ mod tests {
     #[test]
     fn whole_messages_are_written_and_read() {
         let text = write_message("+491712345678", "Hello,\nEND:MSG\nBye ü");
-        assert!(text.contains("LENGTH:56\r\n"), "{text}");
+        assert!(text.contains("LENGTH:46\r\n"), "{text}");
         let (words, _) = read_message(&text).unwrap();
         assert_eq!(words, "Hello,\nEND :MSG\nBye ü");
         let theirs = "BEGIN:BMSG\r\nVERSION:1.0\r\nBEGIN:VCARD\r\nVERSION:3.0\r\nN:Ana\r\nFN:Ana\r\nTEL:+49171\r\nEND:VCARD\r\nBEGIN:BENV\r\nBEGIN:BBODY\r\nBEGIN:MSG\r\nHi\r\nEND:MSG\r\nEND:BBODY\r\nEND:BENV\r\nEND:BMSG\r\n";

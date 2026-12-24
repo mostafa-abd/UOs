@@ -270,17 +270,9 @@
 }
 
 /* Notifications */
-#banners,
 #notification-center {
   right: 10px;
   width: 342px;
-}
-#banners {
-  position: fixed;
-  top: 38px;
-  z-index: 29;
-}
-#notification-center {
   top: var(--menu-bar);
   bottom: 0;
   overflow: auto;
@@ -324,24 +316,58 @@
   border-radius: 22px;
 }
 .notification .icon {
+  flex: none;
   width: 38px;
 }
 .notification > div {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.notification small {
+  float: right;
+  margin-left: 8px;
+  color: var(--text-soft);
+  font-size: 11px;
+}
+.notification b,
+.notification p {
+  display: block;
+  white-space: pre-line;
+}
+/* The whole message can be clicked, below its own buttons. */
+.notification .open {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.notification .actions {
+  position: relative;
+  display: flex;
+  gap: 7px;
+  margin-top: 8px;
+}
+.notification .actions button {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 10px;
+  overflow: hidden;
+  border-radius: 13px;
+  background: var(--control-strong);
+  font-weight: 600;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notification .dismiss {
+  position: relative;
 }
 .notification .dismiss {
   opacity: 0;
 }
 .notification:is(:hover, :focus-within) .dismiss {
   opacity: 1;
-}
-.banner {
-  animation: slide-in var(--time-glide) var(--spring-glide);
-}
-.banner.leaving {
-  opacity: 0;
-  transform: translateX(60px);
-  transition: 0.35s ease-in;
 }
 #notification-center .widgets {
   display: grid;

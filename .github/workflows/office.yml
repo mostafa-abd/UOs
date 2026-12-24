@@ -4,7 +4,7 @@ name: Office
 on:
   push:
     branches: [main, 'work/**']
-    paths: [office/**, '!office/try/**', .github/workflows/office.yml]
+    paths: [office/**, .github/workflows/office.yml]
   workflow_dispatch:
 
 permissions:

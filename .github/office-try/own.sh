@@ -24,8 +24,7 @@ if [ -n "$KEYS2" ]; then bash -c "$KEYS2"; sleep 4; grim /out/$name-3.png; fi
 p=$(pgrep -x "$(basename "$1" | cut -c1-15)" | head -1)
 cpu() { awk '{print $14+$15}' /proc/$p/stat; }; a=$(cpu); sleep 10; b=$(cpu)
 echo "   $(awk '/^(Rss|Pss):/{printf "%s %d MB ", $1, $2/1024}' /proc/$p/smaps_rollup), idle $((b-a)) ticks in 10 s, cgroup $(($(cat /sys/fs/cgroup/memory.current)/1048576)) MB" >> /out/numbers.txt
-ls -la --time-style=+%T $HOME/Documents >> /out/$name.log
-find / -name "*copy*" -newer /tmp/inside.sh -path "*op*" \( -name "*.docx" -o -name "*.xlsx" -o -name "*.pptx" \) -exec ls -la {} + 2>/dev/null >> /out/$name.log
+ls -la --time-style=+%T $HOME/Documents > /out/$name-files.txt
 I
 export name scheme
 timeout 90 dbus-run-session -- bash /tmp/inside.sh "$@"

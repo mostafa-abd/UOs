@@ -105,6 +105,7 @@
 }
 .store-head .search-field {
   max-width: 420px;
+  margin: 0;
 }
 .chips {
   display: flex;

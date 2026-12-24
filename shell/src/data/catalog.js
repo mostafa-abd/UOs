@@ -402,7 +402,7 @@ export function knownAbout(app) {
   const way = wayOf(app);
   if (way !== 'direct') return ways[way].hint ?? ways[way].short;
   const maker = app.verified ? 'From its developer' : 'Packaged by volunteers';
-  if (app.installs >= 100) return `${maker} · ${short(app.installs)} installs a month`;
+  if (app.installs >= 100) return `${maker} · ${short(app.installs)} a month`;
   return app.verified === undefined ? '' : maker;
 }
 

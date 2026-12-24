@@ -6,10 +6,11 @@ import { onPrefChange } from '../core/prefs.js';
 import { call, system } from '../core/system.js';
 import { appName } from '../data/apps.js';
 import { forgetArrivals, listenForArrivals } from '../data/arrivals.js';
-import { catalog, storeOf } from '../data/catalog.js';
+import { catalog, findApp, storeOf } from '../data/catalog.js';
 import { computerKnown } from '../data/computer.js';
 import { toggleFavourite } from '../data/favourites.js';
 import { canSearch, realStores, searchStore } from '../data/live-apps.js';
+import { systemApps } from '../data/system-apps.js';
 import { refreshUos, searchUos } from '../data/uos-store.js';
 import { openWindow, renderWindow } from '../shell/windows.js';
 import { readAndroid } from './android-apps.js';
@@ -283,7 +284,7 @@ export const store = {
         openWindow('store');
         go({ section: 'discover', query: '', app: id });
       },
-      'store:app': (id) => go({ app: id }),
+      'store:app': (id) => (findApp(id) || systemApps[id]) && go({ app: id }),
       'store:list': (list) => go({ list }),
       'store:show-more': () => {
         state = { ...state, parts: state.parts + 1 };

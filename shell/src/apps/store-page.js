@@ -80,7 +80,7 @@ function facts(id, app, { page, program, plan }) {
           : '',
     ),
     test ? fact('Tested', test.works ? 'Works' : 'Has problems', test.when) : '',
-    fact('Needs', `${app.memory} GB`, 'of memory'),
+    canStart(app) ? fact('Needs', `${app.memory} GB`, 'of memory') : '',
     fact(
       'Version',
       about?.version || program?.value?.version || test?.version || '',
@@ -159,7 +159,14 @@ function information(id, app, { page, program }, entry) {
     ],
     [
       'Kind',
-      esc(`${sources[app.source]} app, ${ways[wayOf(app)].short ?? ways[wayOf(app)].reason ?? ''}`),
+      esc(
+        [
+          `${sources[app.source]} app`,
+          ways[wayOf(app)].short ?? (system ? '' : ways[wayOf(app)].reason),
+        ]
+          .filter(Boolean)
+          .join(', '),
+      ),
     ],
     ['Category', esc(uosKinds[entry?.category] ?? '')],
     ['License', esc(entry?.license || about?.license || program?.value?.license || '')],
@@ -179,15 +186,12 @@ function information(id, app, { page, program }, entry) {
 }
 
 /** For apps that cannot run here themselves: the versions that can, or plain words. */
-function versions(id, app, { others }) {
+function versions(id, app, { others, page }) {
   if (!system || (app.source !== 'apple' && canStart(app))) return '';
   if (others?.loading)
     return section('On this computer', '<p class="soft">Looking for a version that runs here…</p>');
-  if (others?.error)
-    return section(
-      'On this computer',
-      `<p class="soft">${esc(others.error.message)}, so versions could not be looked up.</p>`,
-    );
+  // One message is enough when nothing could be loaded.
+  if (others?.error) return page?.error ? '' : problem(others.error, `versions ${id}`);
   const list = (others?.value ?? []).filter((other) => rate(other).level !== 'no');
   const named = (other) =>
     `${versionName(wayOf(other))}${other.similar ? ', a similar app' : ''}${other.limits ? ` · ${other.limits}` : ''}`;
@@ -223,7 +227,8 @@ export function renderPage(id) {
     entry?.insteadOf && !own ? entry.insteadOf.why : '',
   ].filter(Boolean);
   const head = `<header class="app-head">${iconFor(id)}<div><h2>${esc(appName(id))}</h2><p class="maker">${esc(maker ?? '')}${about?.verified ? `<span title="Flathub has checked that it comes from its developer">${symbol('check', 2.4)}</span>` : ''}</p><p>${esc(summary)}</p>${rating(state)}</div><span class="app-buttons">${own ? '' : heart(id)}${getButton(id)}</span></header>`;
-  const strip = own ? '' : `<div class="facts">${facts(id, app, asked)}</div>`;
+  const known = own ? '' : facts(id, app, asked);
+  const strip = known && `<div class="facts">${known}</div>`;
   const failed = page?.error && !entry ? problem(page.error, `page ${id}`) : '';
   return `<div class="app-page">${head}${strip}${versions(id, app, asked)}${failed}${pictures(entry?.screenshots ?? about?.images)}${words(text)}${notes.map((note) => `<p class="app-note">${symbol('info', 1.8)}<span>${esc(`${note}.`.replace(/([.!?])\.$/, '$1'))}</span></p>`).join('')}${own ? '' : rights(app, about, entry)}${own ? '' : information(id, app, asked, entry)}</div>`;
 }

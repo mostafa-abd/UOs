@@ -11,7 +11,7 @@ lb config noauto \
   --mode debian \
   --distribution trixie \
   --architecture amd64 \
-  --archive-areas 'main non-free-firmware' \
+  --archive-areas 'main non-free non-free-firmware' \
   --mirror-bootstrap "$debian" \
   --mirror-chroot "$debian" \
   --mirror-binary "$debian" \

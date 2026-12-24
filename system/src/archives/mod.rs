@@ -35,6 +35,7 @@ const BSDTAR: &str = "/usr/bin/bsdtar";
 const DAMAGED: &str = "This archive is damaged, or a part of it is missing";
 /// Only an archive that is meant to do harm has more.
 const MOST_ITEMS: usize = 1_000_000;
+const MOST_OPEN: usize = 50;
 /// A window shows this many hits of a search.
 const MOST_HITS: usize = 300;
 
@@ -303,7 +304,12 @@ fn open_at(path: &Path, password: Option<&str>, languages: &str, watch: &Watch) 
     }
     let id = LAST.fetch_add(1, Ordering::Relaxed);
     let about = archive.describe(id);
-    OPENED.lock().unwrap().insert(id, archive);
+    let mut opened = OPENED.lock().unwrap();
+    opened.insert(id, archive);
+    // A page that was loaded again cannot close what it had open.
+    if opened.len() > MOST_OPEN {
+        opened.pop_first();
+    }
     Ok(about)
 }
 

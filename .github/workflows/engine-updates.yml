@@ -1,0 +1,30 @@
+# Temporary: the test of the updates, with the server of Brave. Removed before the branch is done.
+name: Engine updates
+on:
+  push:
+    branches: [work/engine]
+    paths:
+      [
+        'image/test-updates.sh',
+        '.github/workflows/engine-updates.yml',
+        'system/src/bin/universal-os-keeper/**',
+      ]
+permissions:
+  contents: read
+jobs:
+  updates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build
+      - run: rustup toolchain install stable --profile minimal
+      - run: ./image/package.sh out
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y debootstrap debian-archive-keyring btrfs-progs apt-utils
+      - run: sudo ./image/test-updates.sh out/universal-os_*.deb

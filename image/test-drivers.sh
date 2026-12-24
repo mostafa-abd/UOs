@@ -162,11 +162,14 @@ check 'nothing else comes from there' test "$(inside apt-cache policy systemd | 
 computer 'A gaming computer with an NVIDIA card'
 device 0000:01:00.0 pci:v000010DEd00001C03sv00001458sd0000371Abc03sc00i00
 fix nvidia
-check 'the driver was built' test -n "$(find "$root/usr/lib/modules" -name 'nvidia-drm.ko*')"
+kernel=$(basename "$(find "$root/usr/lib/modules" -path '*/updates/dkms/nvidia*-drm.ko*' | head -n 1 | sed 's|/updates/.*||')")
+loads=$(inside modprobe --set-version "$kernel" --show-depends nvidia-drm)
+echo "$loads" | sed 's/^/          | /'
+check 'the driver was built' test -n "$kernel"
 check 'nothing is half installed' all_is_well
 check 'nothing of X11 came with it' isnt has xserver-xorg-core
 check 'the free driver steps aside' test -n "$(inside modprobe --showconfig | grep -x 'blacklist nouveau')"
-check 'the kernel sets the picture' grep -q modeset=1 "$root/etc/modprobe.d/universal-os-nvidia.conf"
+check 'the kernel sets the picture' test -n "$(echo "$loads" | grep 'drm.*modeset=1')"
 check 'the parts for the compositor are there' test -n "$(find "$root/usr/lib" -name 'nvidia-drm_gbm.so')"
 
 computer 'A computer without a network'

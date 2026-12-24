@@ -373,6 +373,10 @@ fn it_works_with_a_phone_over_bluetooth() {
 
     // Its contacts, its last calls and its messages.
     one.until("contacts", |view| view["devices"][0]["talk"]["people"] == 1);
+    let end = Instant::now() + Duration::from_secs(20);
+    while one.hub.call_history(&id).unwrap() == json!([]) && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(100));
+    }
     let calls = one.hub.call_history(&id).unwrap();
     assert_eq!((&calls[0]["name"], &calls[0]["way"]), (&json!("Ada Brook"), &json!("missed")), "{calls}");
     let end = Instant::now() + Duration::from_secs(20);

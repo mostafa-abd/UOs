@@ -101,7 +101,7 @@ jobs:
         run: |
           list=image/config/package-lists/universal-os.list.chroot
           names() { sed 's/#.*//' $1 | tr -s ' \n' ' '; }
-          git config --global --add safe.directory '*'
+          set +e
           all="$(names $list | sed 's/waydroid//;s/firmware-[a-z0-9-]*//g')"
           mine="bluez-obexd jmtpfs ifuse usbmuxd sshfs dnsmasq-base wl-clipboard"
           others="$all"; for one in $mine; do others="$(echo " $others " | sed "s/ $one / /")"; done

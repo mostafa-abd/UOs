@@ -388,6 +388,7 @@
   font-size: 12px;
 }
 .person-row small .symbol {
+  display: inline-block;
   width: 11px;
   height: 11px;
   margin-right: 4px;

@@ -106,7 +106,7 @@ class Agents(dbus.service.Object):
 
     @dbus.service.method("org.bluez.AgentManager1", in_signature="os", sender_keyword="sender")
     def RegisterAgent(self, path, _, sender=None):
-        Agents.agent = dbus.Interface(system.get_object(sender, path), "org.bluez.Agent1")
+        Agents.agent = dbus.Interface(system.get_object(sender, path, introspect=False), "org.bluez.Agent1")
 
     @dbus.service.method("org.bluez.AgentManager1", in_signature="o")
     def RequestDefaultAgent(self, _):
@@ -191,7 +191,7 @@ class Obex(dbus.service.Object):
 
     @dbus.service.method(OBEX + ".AgentManager1", in_signature="o", sender_keyword="sender")
     def RegisterAgent(self, path, sender=None):
-        Obex.agent = dbus.Interface(session.get_object(sender, path), OBEX + ".Agent1")
+        Obex.agent = dbus.Interface(session.get_object(sender, path, introspect=False), OBEX + ".Agent1")
 
 
 class Text(Thing):

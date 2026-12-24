@@ -122,7 +122,7 @@ export function phonePanel() {
 
 /* ---------- Lists ---------- */
 
-const ways = { in: 'passOn', out: 'share', missed: 'close' };
+const ways = { in: 'passOn', out: 'up', missed: 'close' };
 const wayNames = { in: 'Incoming', out: 'Outgoing', missed: 'Missed' };
 
 const recentRow = ({ name, number, date, way }) => {

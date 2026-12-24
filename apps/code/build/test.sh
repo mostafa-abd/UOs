@@ -3,12 +3,14 @@
 #
 #   apps/code/build/test.sh <folder made by prepare.mjs>
 set -euo pipefail
-cd "$1/native"
+cd "$1"
+failed=0
+TSRS_TEST=1 bun test port/tools/tsrs || failed=1
+cd native
 export CARGO_PROFILE_DEV_DEBUG=false CARGO_PROFILE_TEST_DEBUG=false
 
 # The renderer has a workspace of its own. It gets the versions of the program.
 cp Cargo.lock vendor/gpui-fast/Cargo.lock
-failed=0
 (cd vendor/gpui-fast && CARGO_TARGET_DIR=../../target/renderer cargo test -p gpui_renderer_wgpu --lib -- cosmic_text_system base_direction software) || failed=1
 
 parts=(

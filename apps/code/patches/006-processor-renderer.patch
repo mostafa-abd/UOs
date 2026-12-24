@@ -3520,10 +3520,10 @@ index 0000000000000000000000000000000000000000..6bc47043d8feba17e4c7e375e7cbe5e3
 +}
 diff --git a/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/tests.rs b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/tests.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..cc9c520136575afa17d3d12ccd810029a6d0f3e4
+index 0000000000000000000000000000000000000000..339cfd54553d6a8c58f3a6a24a721b2d600b8cae
 --- /dev/null
 +++ b/native/vendor/gpui-fast/crates/gpui_renderer_wgpu/src/software/tests.rs
-@@ -0,0 +1,671 @@
+@@ -0,0 +1,673 @@
 +use std::borrow::Cow;
 +
 +use gpui::{
@@ -3952,7 +3952,8 @@ index 0000000000000000000000000000000000000000..cc9c520136575afa17d3d12ccd810029
 +
 +#[test]
 +fn glyphs_and_icons_look_the_same() {
-+    compare("glyphs", 2, |atlas| {
++    // A graphics card places what lies between two pixels with 8 bits.
++    compare("glyphs", 4, |atlas| {
 +        let tile = spot(atlas, "spot", 24);
 +        let unit = TransformationMatrix::unit();
 +        vec![
@@ -4169,7 +4170,8 @@ index 0000000000000000000000000000000000000000..cc9c520136575afa17d3d12ccd810029
 +                    12.,
 +                    12.,
 +                );
-+                let tile = tiles[(row + column + line as usize) % 4];
++                // Not the letter that was there before.
++                let tile = tiles[(row + column + (line / 19.) as usize) % 4];
 +                scene.insert_primitive(glyph(tile, at, 0xd0d0d0ff, TransformationMatrix::unit()));
 +            }
 +        }

@@ -1,0 +1,781 @@
+The light JavaScript and TypeScript service for more projects, and with all uses of an export
+
+What: a project with "baseUrl" stays on tsrs, which is shown a text of the configuration that says the same with
+"paths". A project that only offers its own TypeScript ("typescript.tsdk" in its settings) stays on tsrs too, until the
+person chooses "Use Workspace Version". "Rename Symbol" and "Find All References" find the uses of exports.name = ... in
+other files.
+Why: such projects started VS Code's two TypeScript servers, some 500 MB for Vue's. tsrs knows where a use of an export
+of a CommonJS file leads to, but leaves the uses out of its answers.
+From: own.
+
+diff --git a/port/patches/extensions-typescript-language-features.patch b/port/patches/extensions-typescript-language-features.patch
+index 859997df244ea7cc0e03f7c9747beaeb4bab6120..bb9cce6a41aa909461c66fd1c34a0d8da8d405f6 100644
+--- a/port/patches/extensions-typescript-language-features.patch
++++ b/port/patches/extensions-typescript-language-features.patch
+@@ -24,7 +24,7 @@
+ +            tsrs?.dispose();
+              return disposables.add(clientHost);
+          });
+-+        const tsrs = require('./tsrs').create(pluginManager, lazyClientHost);
+++        const tsrs = require('./tsrs').create(pluginManager, lazyClientHost, context.workspaceState);
+ +        if (tsrs) disposables.add(tsrs);
+          // Register features
+          (0, index_1.registerBaseCommands)(commandManager, lazyClientHost, pluginManager, activeJsTsEditorTracker);
+diff --git a/port/tools/tsrs/package.ts b/port/tools/tsrs/package.ts
+index c84aee4b3a711548594c4b0ab4080c2b423fadc3..4e64fba6c146200e7adba1e424149a481f348018 100644
+--- a/port/tools/tsrs/package.ts
++++ b/port/tools/tsrs/package.ts
+@@ -33,6 +33,6 @@ export async function copyTsrs(extension: string, platform: string, arch: string
+ 	await Bun.$`tar -xzf - --strip-components=1 < ${Bun.file(archive)}`.cwd(sdk);
+ 	rmSync(join(sdk, 'tsgo.exe'), { force: true });
+ 	if (platform !== 'win32') chmodSync(join(sdk, 'tsrs'), 0o755);
+-	cpSync(join(import.meta.dir, 'tsrs.js'), join(extension, 'out', 'tsrs.js'));
++	for (const file of ['tsrs.js', 'tsrs-base-url.js', 'tsrs-exports.js']) cpSync(join(import.meta.dir, file), join(extension, 'out', file));
+ 	return sdk;
+ }
+diff --git a/port/tools/tsrs/tsrs-base-url.js b/port/tools/tsrs/tsrs-base-url.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..2ca9bc55f2d209c4f87810da60290df0145e8ea4
+--- /dev/null
++++ b/port/tools/tsrs/tsrs-base-url.js
+@@ -0,0 +1,105 @@
++// "baseUrl" for tsrs. TypeScript 7 has only "paths", which can say the same. tsrs reads an open document instead of the
++// file on the disk, so it is shown a text of the project's configuration that says it with "paths". The file itself is
++// not touched.
++const path = require('node:path');
++
++const slashes = name => name.replace(/\\/g, '/');
++
++// Package-name `extends` are not followed.
++function basesOf(file, config, read) {
++	const bases = [];
++	for (const base of [config.extends].flat()) {
++		if (typeof base !== 'string') continue;
++		const normalized = slashes(base);
++		if (!/^\.\.?\//.test(normalized) && !path.isAbsolute(normalized)) continue;
++		let target = path.resolve(path.dirname(file), normalized);
++		if (read(target) === undefined && !target.endsWith('.json')) target += '.json';
++		bases.push(target);
++	}
++	return bases;
++}
++exports.basesOf = basesOf;
++
++/** The `baseUrl` that holds for a configuration, as a full path, and its `paths`. */
++function mappings(file, read, root = file, chain = new Set()) {
++	const config = read(file);
++	if (!config || chain.has(file)) return {};
++	const next = new Set(chain).add(file);
++	let found = {};
++	for (const base of basesOf(file, config, read)) found = { ...found, ...mappings(base, read, root, next) };
++	const own = config.compilerOptions ?? {};
++	const full = name => path.resolve(path.dirname(file), name.replace('${configDir}', path.dirname(root)));
++	if (typeof own.baseUrl === 'string') found.baseUrl = full(own.baseUrl);
++	else if (own.baseUrl === null) found.baseUrl = undefined;
++	if (own.paths && typeof own.paths === 'object') found.paths = own.paths;
++	return found;
++}
++
++/** The text of a configuration with `paths` for what its `baseUrl` does, undefined for one without. */
++exports.withoutBaseUrl = function (file, read) {
++	const { baseUrl, paths = {} } = mappings(file, read);
++	if (!baseUrl) return undefined;
++	const at = name => slashes(path.resolve(baseUrl, name.replace('${configDir}', path.dirname(file))));
++	const mapped = {};
++	// What no mapping finds is looked for under "baseUrl" itself.
++	for (const [pattern, targets] of Object.entries({ '*': [], ...paths })) {
++		mapped[pattern] = [...new Set([...(Array.isArray(targets) ? targets : []), pattern].map(at))];
++	}
++	const config = read(file);
++	return JSON.stringify({ ...config, compilerOptions: { ...config.compilerOptions, baseUrl: null, paths: mapped } });
++};
++
++/** The configurations a source file may belong to: the nearest one, and those it refers to. */
++exports.configsOf = function (source, folder, read) {
++	for (let at = path.dirname(source); ; at = path.dirname(at)) {
++		for (const name of ['tsconfig.json', 'jsconfig.json']) {
++			const file = path.join(at, name);
++			const config = read(file);
++			if (!config) continue;
++			const parts = (Array.isArray(config.references) ? config.references : []).map(part => part?.path).filter(part => typeof part === 'string');
++			return [file, ...parts.map(part => path.resolve(at, part.endsWith('.json') ? part : `${part}/tsconfig.json`)).filter(part => read(part))];
++		}
++		if (at === folder || at === path.dirname(at)) return [];
++	}
++};
++
++/** Shows tsrs the changed texts, and again whenever a configuration of the workspace changes. */
++exports.watch = function (vscode, client, languages, read) {
++	const shown = new Map();
++	const known = new Set();
++	const look = file => {
++		const uri = vscode.Uri.file(file).toString();
++		const text = exports.withoutBaseUrl(file, read);
++		const before = shown.get(uri);
++		if (text === before?.text) return;
++		if (text === undefined) {
++			shown.delete(uri);
++			void client.sendNotification('textDocument/didClose', { textDocument: { uri } });
++		} else if (before) {
++			shown.set(uri, { text, version: before.version + 1 });
++			void client.sendNotification('textDocument/didChange', { textDocument: { uri, version: before.version + 1 }, contentChanges: [{ text }] });
++		} else {
++			shown.set(uri, { text, version: 1 });
++			void client.sendNotification('textDocument/didOpen', { textDocument: { uri, languageId: 'json', version: 1, text } });
++		}
++	};
++	const opened = document => {
++		const folder = vscode.workspace.getWorkspaceFolder(document.uri);
++		if (document.uri.scheme !== 'file' || !folder || !languages.includes(document.languageId)) return;
++		for (const file of exports.configsOf(document.uri.fsPath, folder.uri.fsPath, read)) {
++			if (known.has(file)) continue;
++			known.add(file);
++			look(file);
++		}
++	};
++	const watcher = vscode.workspace.createFileSystemWatcher('**/*.json');
++	const changed = uri => {
++		if (/[\\/]node_modules[\\/]/.test(uri.fsPath)) return;
++		const isConfig = /^[jt]sconfig\b/.test(path.basename(uri.fsPath));
++		if (!isConfig && !known.size) return;
++		for (const file of known) look(file);
++		if (isConfig) vscode.workspace.textDocuments.forEach(opened);
++	};
++	vscode.workspace.textDocuments.forEach(opened);
++	return vscode.Disposable.from(watcher, watcher.onDidChange(changed), watcher.onDidCreate(changed), watcher.onDidDelete(changed), vscode.workspace.onDidOpenTextDocument(opened));
++};
+diff --git a/port/tools/tsrs/tsrs-base-url.test.ts b/port/tools/tsrs/tsrs-base-url.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a38253bdd46d110103f72456eaf1ab2f03a6c1fa
+--- /dev/null
++++ b/port/tools/tsrs/tsrs-base-url.test.ts
+@@ -0,0 +1,92 @@
++import { expect, test } from 'bun:test';
++import { resolve } from 'node:path';
++import { configsOf, watch, withoutBaseUrl } from './tsrs-base-url.js';
++
++type Files = Record<string, unknown>;
++const at = (path: string) => resolve(path);
++const slashes = (path: string) => resolve(path).replace(/\\/g, '/');
++const reader = (files: Files) => {
++	const full = new Map(Object.entries(files).map(([path, value]) => [at(path), value]));
++	return (path: string) => full.get(path) as object | undefined;
++};
++const paths = (files: Files, file = '/p/tsconfig.json') => {
++	const text = withoutBaseUrl(at(file), reader(files));
++	return text && JSON.parse(text).compilerOptions;
++};
++
++test('a configuration without baseUrl is left alone', () => {
++	expect(paths({ '/p/tsconfig.json': { compilerOptions: { paths: { '@/*': ['./src/*'] } } } })).toBeUndefined();
++	expect(paths({ '/p/tsconfig.json': { extends: './base', compilerOptions: { baseUrl: null } }, '/p/base.json': { compilerOptions: { baseUrl: 'src' } } })).toBeUndefined();
++	expect(paths({})).toBeUndefined();
++});
++
++test('every name is looked for under baseUrl', () => {
++	expect(paths({ '/p/tsconfig.json': { compilerOptions: { baseUrl: 'src', strict: true } } })).toEqual({
++		strict: true, baseUrl: null, paths: { '*': [`${slashes('/p/src')}/*`] },
++	});
++});
++
++test('mappings start at baseUrl and it stays the last place', () => {
++	const compilerOptions = { baseUrl: './src', paths: { '@app/*': ['app/*', '../lib/*'], '*': ['types/*'], one: ['one/index'] } };
++	const src = slashes('/p/src');
++	expect(paths({ '/p/tsconfig.json': { compilerOptions } }).paths).toEqual({
++		'*': [`${src}/types/*`, `${src}/*`],
++		'@app/*': [`${src}/app/*`, `${slashes('/p/lib')}/*`, `${src}/@app/*`],
++		one: [`${src}/one/index`, `${src}/one`],
++	});
++});
++
++test('baseUrl of an extended file starts at that file, and a later paths replaces an earlier one', () => {
++	const files = {
++		'/p/app/tsconfig.json': { extends: '../config/base', compilerOptions: { paths: { '#/*': ['web/*'] } } },
++		'/p/config/base.json': { compilerOptions: { baseUrl: '../src', paths: { '@/*': ['./*'] } } },
++	};
++	const src = slashes('/p/src');
++	expect(paths(files, '/p/app/tsconfig.json').paths).toEqual({ '*': [`${src}/*`], '#/*': [`${src}/web/*`, `${src}/#/*`] });
++});
++
++test('files that extend each other come to an end', () => {
++	expect(paths({ '/p/tsconfig.json': { extends: './a' }, '/p/a.json': { extends: './tsconfig.json', compilerOptions: { baseUrl: '.' } } }).paths).toEqual({ '*': [`${slashes('/p')}/*`] });
++});
++
++test('a source file belongs to the nearest configuration and those it refers to', () => {
++	const read = reader({
++		'/p/tsconfig.json': { references: [{ path: './tsconfig.app.json' }, { path: 'packages/a' }, { path: 'gone' }, {}] },
++		'/p/tsconfig.app.json': {},
++		'/p/packages/a/tsconfig.json': {},
++	});
++	expect(configsOf(at('/p/src/x/main.ts'), at('/p'), read)).toEqual([at('/p/tsconfig.json'), at('/p/tsconfig.app.json'), at('/p/packages/a/tsconfig.json')]);
++	expect(configsOf(at('/p/packages/a/main.ts'), at('/p'), read)).toEqual([at('/p/packages/a/tsconfig.json')]);
++	expect(configsOf(at('/other/main.ts'), at('/other'), read)).toEqual([]);
++});
++
++test('tsrs is shown the text, its changes, and the file again when baseUrl is gone', () => {
++	const files: Files = { '/p/tsconfig.json': { compilerOptions: { baseUrl: 'src' } } };
++	const sent: [string, any][] = [];
++	const uri = (path: string) => ({ scheme: 'file', fsPath: path, toString: () => `file:${path}` });
++	let changed = (_: unknown) => {};
++	const nothing = { dispose() {} };
++	const vscode = {
++		Uri: { file: uri },
++		Disposable: { from: () => nothing },
++		workspace: {
++			textDocuments: [{ uri: uri(at('/p/src/main.ts')), languageId: 'typescript' }, { uri: uri(at('/p/readme.md')), languageId: 'markdown' }],
++			getWorkspaceFolder: () => ({ uri: uri(at('/p')) }),
++			onDidOpenTextDocument: () => nothing,
++			createFileSystemWatcher: () => ({ onDidChange: (listener: typeof changed) => ((changed = listener), nothing), onDidCreate: () => nothing, onDidDelete: () => nothing }),
++		},
++	};
++	watch(vscode, { sendNotification: async (method: string, params: unknown) => void sent.push([method, params]) }, ['typescript'], (path: string) => reader(files)(path));
++	expect(sent.map(([method]) => method)).toEqual(['textDocument/didOpen']);
++	expect(sent[0][1].textDocument).toMatchObject({ uri: `file:${at('/p/tsconfig.json')}`, languageId: 'json', version: 1 });
++
++	changed(uri(at('/p/package.json')));
++	expect(sent).toHaveLength(1);
++	files['/p/tsconfig.json'] = { compilerOptions: { baseUrl: 'lib' } };
++	changed(uri(at('/p/tsconfig.json')));
++	expect(sent[1]).toEqual(['textDocument/didChange', { textDocument: { uri: `file:${at('/p/tsconfig.json')}`, version: 2 }, contentChanges: [{ text: withoutBaseUrl(at('/p/tsconfig.json'), reader(files)) }] }]);
++	files['/p/tsconfig.json'] = {};
++	changed(uri(at('/p/tsconfig.json')));
++	expect(sent[2]).toEqual(['textDocument/didClose', { textDocument: { uri: `file:${at('/p/tsconfig.json')}` } }]);
++	expect(sent).toHaveLength(3);
++});
+diff --git a/port/tools/tsrs/tsrs-exports.js b/port/tools/tsrs/tsrs-exports.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..8662ddb7b8dc77c99de7ba55ab8367b43920fd03
+--- /dev/null
++++ b/port/tools/tsrs/tsrs-exports.js
+@@ -0,0 +1,156 @@
++// "Rename" and "Find All References" for what a CommonJS file gives with `exports.name = …`. tsrs answers with the
++// place of the assignment only, but it does know where each use leads to. So the uses are looked up one by one.
++
++const sources = '**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}';
++const atOnce = 40;
++// Longer files are bundles.
++const longest = 1 << 20;
++
++const startOf = link => ({ uri: link.targetUri ?? link.uri, ...(link.targetSelectionRange ?? link.range).start });
++const same = (a, b) => a.uri === b.uri && a.line === b.line && a.character === b.character;
++const escaped = text => text.replace(/[$\\]/g, '\\$&');
++
++/** The name that is assigned at a place of a file, when it is one of `exports`. */
++function exportedName(text, { line, character }) {
++	const row = text.split(/\r?\n/)[line] ?? '';
++	const name = /^[\p{ID_Start}$_][\p{ID_Continue}$]*/u.exec(row.slice(character))?.[0];
++	if (!name || !/(^|[^\w$.])(module\s*\.\s*)?exports\s*\.\s*$/.test(row.slice(0, character))) return undefined;
++	return /^\s*=(?![=>])/.test(row.slice(character + name.length)) ? name : undefined;
++}
++exports.exportedName = exportedName;
++
++/** What follows the bracket that closes the one around `at`. */
++function afterTheBrackets(text, at) {
++	let depth = 0;
++	for (; at < text.length; at++) {
++		if (text[at] === '{') depth++;
++		else if (text[at] === '}' && depth-- === 0) {
++			const rest = text.slice(at + 1).trimStart();
++			// A pattern inside another one.
++			if (!/^[,}]/.test(rest)) return rest;
++			depth = 0;
++		}
++	}
++	return '';
++}
++
++/**
++ * The places of `name` in a text: a member (`h.name`), a name taken out of the exports (`{ name } = require()`,
++ * `import { name }`) with what the new name has to be written with, or any other use.
++ */
++function placesOf(text, name) {
++	const places = [];
++	const word = new RegExp(`(?<![\\p{ID_Continue}$])${escaped(name)}(?![\\p{ID_Continue}$])`, 'gu');
++	let line = 0;
++	let begin = 0;
++	for (const { index } of text.matchAll(word)) {
++		for (let next; (next = text.indexOf('\n', begin)) !== -1 && next < index; begin = next + 1) line++;
++		const place = { line, character: index - begin };
++		const before = text.slice(Math.max(0, index - 200), index).trimEnd();
++		const after = text.slice(index + name.length).trimStart();
++		const quoted = /\[\s*(['"`])$/.exec(before)?.[1];
++		if (/(^|[^.])\.$/.test(before) || (quoted && after.startsWith(quoted))) place.kind = 'member';
++		else if (/[{,]$/.test(before)) {
++			const rest = afterTheBrackets(text, index);
++			const imported = /^from\b/.test(rest);
++			if (imported || /^=(?![=>])/.test(rest)) {
++				place.kind = 'taken';
++				if (imported) place.suffix = /^as\b/.test(after) ? '' : ` as ${name}`;
++				else place.suffix = after.startsWith(':') ? '' : `: ${name}`;
++			}
++		}
++		places.push(place);
++	}
++	return places;
++}
++exports.placesOf = placesOf;
++
++/**
++ * The declaration that the name at a place leads to, and all places that lead to it, when it is `exports.name = …`.
++ * `find(uri, position)` asks for the definitions, `files()` lists the source files and `read(uri)` gives their text.
++ */
++async function usesOf({ find, files, read }, uri, position, stopped = () => false) {
++	const targets = (await find(uri, position)).map(startOf);
++	let name;
++	let declaration;
++	for (const target of targets) {
++		name = exportedName(await read(target.uri) ?? '', target);
++		if (name) {
++			declaration = target;
++			break;
++		}
++	}
++	if (!declaration) return undefined;
++	const candidates = [];
++	for (const file of await files()) {
++		if (stopped()) break;
++		const text = await read(file);
++		if (text?.includes(name) && text.length <= longest) for (const place of placesOf(text, name)) candidates.push({ uri: file, ...place });
++	}
++	const uses = [];
++	for (let at = 0; at < candidates.length && !stopped(); at += atOnce) {
++		const some = candidates.slice(at, at + atOnce);
++		const found = await Promise.all(some.map(place => find(place.uri, { line: place.line, character: place.character })));
++		uses.push(...some.filter((place, index) => same(place, declaration) || found[index].some(link => same(startOf(link), declaration))));
++	}
++	return { name, declaration, uses };
++}
++exports.usesOf = usesOf;
++
++/** What the language client asks before and after tsrs. */
++exports.middleware = function (vscode, clientOf) {
++	const search = async (document, position, token) => {
++		const client = clientOf();
++		return usesOf({
++			async find(uri, position) {
++				const found = await client.sendRequest('textDocument/definition', { textDocument: { uri }, position }, token);
++				// tsrs does not write every sign of an address as the editor does.
++				return (found ? [found].flat() : []).map(link => ({ ...link, targetUri: vscode.Uri.parse(link.targetUri ?? link.uri).toString() }));
++			},
++			async files() {
++				const found = await vscode.workspace.findFiles(sources, '**/node_modules/**', undefined, token);
++				return [...new Set([...found, document.uri].map(String))];
++			},
++			async read(uri) {
++				const open = vscode.workspace.textDocuments.find(document => document.uri.toString() === uri);
++				return open ? open.getText() : require('node:fs/promises').readFile(vscode.Uri.parse(uri).fsPath, 'utf8').catch(() => undefined);
++			},
++		}, document.uri.toString(), { line: position.line, character: position.character }, () => token.isCancellationRequested);
++	};
++	const rangeOf = (place, name) => new vscode.Range(place.line, place.character, place.line, place.character + name.length);
++	const has = (range, place) => range.start.line === place.line && range.start.character === place.character;
++	const uriOf = place => vscode.Uri.parse(place.uri);
++	const extended = async (document, position, token, result, add) => {
++		try {
++			const found = result && await search(document, position, token);
++			if (found && !token.isCancellationRequested) add(found);
++		} catch (error) {
++			if (!token.isCancellationRequested) console.error('tsrs: cannot look up the uses of an export', error);
++		}
++		return result;
++	};
++	return {
++		async provideRenameEdits(document, position, newName, token, next) {
++			const edits = await next(document, position, newName, token);
++			return extended(document, position, token, edits, ({ name, declaration, uses }) => {
++				// A name that a file gave to the export for itself is renamed in that file alone.
++				if (!edits.get(uriOf(declaration)).some(edit => has(edit.range, declaration))) return;
++				for (const place of uses) {
++					if (!place.kind || edits.get(uriOf(place)).some(edit => has(edit.range, place))) continue;
++					edits.replace(uriOf(place), rangeOf(place, name), newName + (place.suffix ?? ''));
++				}
++			});
++		},
++		async provideReferences(document, position, options, token, next) {
++			const references = await next(document, position, options, token) ?? [];
++			return extended(document, position, token, references, ({ name, declaration, uses }) => {
++				for (const place of uses) {
++					const uri = uriOf(place);
++					if (!options.includeDeclaration && same(place, declaration)) continue;
++					if (references.some(one => one.uri.toString() === uri.toString() && has(one.range, place))) continue;
++					references.push(new vscode.Location(uri, rangeOf(place, name)));
++				}
++			});
++		},
++	};
++};
+diff --git a/port/tools/tsrs/tsrs-exports.test.ts b/port/tools/tsrs/tsrs-exports.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c4f3b5e4320c8b7c8fb2745c5e71234d7506d175
+--- /dev/null
++++ b/port/tools/tsrs/tsrs-exports.test.ts
+@@ -0,0 +1,59 @@
++import { expect, test } from 'bun:test';
++import { exportedName, placesOf, usesOf } from './tsrs-exports.js';
++
++test('only what is assigned to exports counts', () => {
++	const name = (row: string, word = 'add') => exportedName(`\n${row}`, { line: 1, character: row.indexOf(word) });
++	expect(name('exports.add = (a, b) => a + b;')).toBe('add');
++	expect(name('module.exports.add = function () {};')).toBe('add');
++	expect(name('exports.plus = exports.add = f;')).toBe('add');
++	expect(name('exports.$x = 1', '$x')).toBe('$x');
++	for (const row of ['exports.add(1);', 'exports.add == f', 'exports.add => 1', 'my.exports.add = 1', 'myexports.add = 1', 'const add = 1', 'other.add = 1']) expect(name(row)).toBeUndefined();
++});
++
++const kinds = (text: string) => placesOf(text, 'add').map(({ line, character, kind, suffix }: any) => [line, character, kind, suffix].filter(one => one !== undefined));
++
++test('members and names taken out of an import are told from other uses', () => {
++	expect(kinds("const h = require('./a');\nh.add(1);\nh?.add;\nh['add'];")).toEqual([[1, 2, 'member'], [2, 3, 'member'], [3, 3, 'member']]);
++	expect(kinds("const { add } = require('./a');\nadd(1);")).toEqual([[0, 8, 'taken', ': add'], [1, 0]]);
++	expect(kinds("const { x = {}, add: plus, y } = require('./a');")).toEqual([[0, 16, 'taken', '']]);
++	expect(kinds("const { math: { add } } = require('./a');")).toEqual([[0, 16, 'taken', ': add']]);
++	expect(kinds("import { add } from './a.js';")).toEqual([[0, 9, 'taken', ' as add']]);
++	expect(kinds("import { x, add as plus } from './a.js';")).toEqual([[0, 12, 'taken', '']]);
++	expect(kinds('give({ add });\nlet addition, $add;\n[...add];')).toEqual([[0, 7], [2, 4]]);
++});
++
++// What tsrs says, as far as the test needs it: where each place leads to.
++const world = (files: Record<string, string>, leads: Record<string, [string, number, number]>) => {
++	const asked: string[] = [];
++	return {
++		asked,
++		files: async () => Object.keys(files),
++		read: async (uri: string) => files[uri],
++		find: async (uri: string, { line, character }: { line: number; character: number }) => {
++			asked.push(`${uri}:${line}:${character}`);
++			const lead = leads[`${uri}:${line}:${character}`];
++			return lead ? [{ targetUri: lead[0], targetSelectionRange: { start: { line: lead[1], character: lead[2] } } }] : [];
++		},
++	};
++};
++
++test('the places that lead to the assignment are found in all files', async () => {
++	const here = world({
++		a: 'exports.add = 1;\nexports.add;',
++		b: "const h = require('./a');\nh.add;\nother.add;",
++		c: "const { add } = require('./a');\nadd;",
++		d: 'nothing',
++	}, { 'a:0:8': ['a', 0, 8], 'a:1:8': ['a', 0, 8], 'b:1:2': ['a', 0, 8], 'b:2:6': ['z', 3, 0], 'c:0:8': ['a', 0, 8], 'c:1:0': ['a', 0, 8] });
++	const found = await usesOf(here, 'b', { line: 1, character: 2 });
++	expect(found!.name).toBe('add');
++	expect(found!.declaration).toEqual({ uri: 'a', line: 0, character: 8 });
++	expect(found!.uses.map((place: any) => `${place.uri}:${place.line}:${place.character}`)).toEqual(['a:0:8', 'a:1:8', 'b:1:2', 'c:0:8', 'c:1:0']);
++	expect(here.asked.some(place => place.startsWith('d'))).toBe(false);
++});
++
++test('for any other name nothing is searched', async () => {
++	const here = world({ a: 'export const add = 1;', b: 'add;' }, { 'b:0:0': ['a', 0, 13] });
++	expect(await usesOf(here, 'b', { line: 0, character: 0 })).toBeUndefined();
++	expect(await usesOf(here, 'b', { line: 0, character: 2 })).toBeUndefined();
++	expect(here.asked).toEqual(['b:0:0', 'b:0:2']);
++});
+diff --git a/port/tools/tsrs/tsrs-service.test.ts b/port/tools/tsrs/tsrs-service.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..75c5ff2db8d2810937c3f6ab0231300faf12b804
+--- /dev/null
++++ b/port/tools/tsrs/tsrs-service.test.ts
+@@ -0,0 +1,109 @@
++// With the real service, which is downloaded: TSRS_TEST=1 bun test port/tools/tsrs
++import { afterAll, beforeAll, expect, test } from 'bun:test';
++import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { dirname, join } from 'node:path';
++import { pathToFileURL } from 'node:url';
++import { copyTsrs } from './package.ts';
++import { withoutBaseUrl } from './tsrs-base-url.js';
++import { usesOf } from './tsrs-exports.js';
++
++const real = !!process.env.TSRS_TEST;
++const root = mkdtempSync(join(tmpdir(), 'tsrs-service-'));
++const address = (file: string) => pathToFileURL(join(root, file)).href;
++let service: ReturnType<typeof start>;
++
++function start(program: string) {
++	const child = Bun.spawn([program, '--lsp', '--stdio'], { stdin: 'pipe', stdout: 'pipe', stderr: 'ignore' });
++	const waiting = new Map<number, (answer: any) => void>();
++	let last = 0;
++	const send = (message: object) => {
++		const body = Buffer.from(JSON.stringify({ jsonrpc: '2.0', ...message }));
++		child.stdin.write(`Content-Length: ${body.length}\r\n\r\n`);
++		child.stdin.write(body);
++		child.stdin.flush();
++	};
++	void (async () => {
++		let rest = Buffer.alloc(0);
++		for await (const part of child.stdout) {
++			rest = Buffer.concat([rest, part]);
++			for (let end; (end = rest.indexOf('\r\n\r\n')) !== -1; ) {
++				const length = Number(/Content-Length: (\d+)/i.exec(rest.subarray(0, end).toString())![1]);
++				if (rest.length < end + 4 + length) break;
++				const message = JSON.parse(rest.subarray(end + 4, end + 4 + length).toString());
++				rest = rest.subarray(end + 4 + length);
++				if (message.method && message.id !== undefined) send({ id: message.id, result: message.method === 'workspace/configuration' ? message.params.items.map(() => null) : null });
++				else if (!message.method) waiting.get(message.id)?.(message.result);
++			}
++		}
++	})();
++	return {
++		ask: (method: string, params: object) => new Promise<any>(done => {
++			waiting.set(++last, done);
++			send({ id: last, method, params });
++		}),
++		tell: (method: string, params: object) => send({ method, params }),
++		stop: () => child.kill(),
++	};
++}
++
++const write = (files: Record<string, string>) => {
++	for (const [file, text] of Object.entries(files)) {
++		mkdirSync(dirname(join(root, file)), { recursive: true });
++		writeFileSync(join(root, file), text);
++	}
++};
++const open = (file: string, languageId: string, text = readFileSync(join(root, file), 'utf8')) =>
++	service.tell('textDocument/didOpen', { textDocument: { uri: address(file), languageId, version: 1, text } });
++const mistakes = async (file: string) => ((await service.ask('textDocument/diagnostic', { textDocument: { uri: address(file) } })).items as { message: string }[]).map(one => one.message);
++
++beforeAll(async () => {
++	if (!real) return;
++	mkdirSync(join(root, 'extension/out'), { recursive: true });
++	const sdk = await copyTsrs(join(root, 'extension'), process.platform, process.arch);
++	service = start(join(sdk, process.platform === 'win32' ? 'tsrs.exe' : 'tsrs'));
++	await service.ask('initialize', { processId: process.pid, rootUri: pathToFileURL(root).href, workspaceFolders: [{ uri: pathToFileURL(root).href, name: 'root' }], capabilities: { textDocument: { definition: { linkSupport: true }, diagnostic: {} } } });
++	service.tell('initialized', {});
++}, 120_000);
++
++afterAll(() => {
++	service?.stop();
++	rmSync(root, { recursive: true, force: true });
++});
++
++test.skipIf(!real)('a project with baseUrl has no mistakes when tsrs is shown the changed configuration', async () => {
++	write({
++		'base/tsconfig.json': JSON.stringify({ compilerOptions: { module: 'esnext', moduleResolution: 'bundler', baseUrl: 'src', paths: { '@app/*': ['./*'] } } }),
++		'base/src/lib/x.ts': 'export function add(a: number, b: number) { return a + b }\n',
++		'base/src/main.ts': "import { add } from 'lib/x';\nimport { add as plus } from '@app/lib/x';\nadd(1, plus(2, 3));\n",
++	});
++	open('base/tsconfig.json', 'json', withoutBaseUrl(join(root, 'base/tsconfig.json'), file => {
++		try {
++			return JSON.parse(readFileSync(file, 'utf8'));
++		} catch {
++			return undefined;
++		}
++	}));
++	open('base/src/main.ts', 'typescript');
++	expect(await mistakes('base/src/main.ts')).toEqual([]);
++}, 30_000);
++
++test.skipIf(!real)('the uses of an export of a CommonJS file are found, in closed files too', async () => {
++	write({
++		'common/a.js': 'exports.add = (a, b) => a + b;\nexports.sub = 1;\n',
++		'common/b.js': "const h = require('./a');\nh.add(1, 2);\nh.sub;\n",
++		'common/c.js': "const { add } = require('./a');\nadd(1, 2);\n",
++	});
++	open('common/a.js', 'javascript');
++	const found = await usesOf({
++		find: async (uri: string, position: object) => (await service.ask('textDocument/definition', { textDocument: { uri }, position })) ?? [],
++		files: async () => ['common/a.js', 'common/b.js', 'common/c.js'].map(address),
++		read: async (uri: string) => readFileSync(new URL(uri), 'utf8'),
++	}, address('common/a.js'), { line: 0, character: 8 });
++	expect(found!.uses.map((place: any) => [place.uri, place.line, place.character, place.suffix])).toEqual([
++		[address('common/a.js'), 0, 8, undefined],
++		[address('common/b.js'), 1, 2, undefined],
++		[address('common/c.js'), 0, 8, ': add'],
++		[address('common/c.js'), 1, 0, undefined],
++	]);
++}, 30_000);
+diff --git a/port/tools/tsrs/tsrs.js b/port/tools/tsrs/tsrs.js
+index bffb530dcdf12f8cc11e881ea901d6a1a5280c83..9b796ba640b34007f63a14f29e1044ac4559111c 100644
+--- a/port/tools/tsrs/tsrs.js
++++ b/port/tools/tsrs/tsrs.js
+@@ -1,23 +1,18 @@
+ // Loaded by the packaged typescript-language-features extension in its normal (non-TSGO) registration.
+ const path = require('node:path');
++const baseUrl = require('./tsrs-base-url');
+ const languages = ['typescript', 'typescriptreact', 'javascript', 'javascriptreact'];
+ 
+ const removedResolutions = ['node', 'node10', 'classic'];
+ const classicModules = ['amd', 'umd', 'system', 'none'];
+ 
+-// Package-name `extends` are not followed.
+ function effectiveOptions(file, read, chain, cache) {
+ 	if (cache.has(file)) return cache.get(file);
+ 	const config = read(file);
+ 	if (!config) return {};
+ 	const next = new Set(chain).add(file);
+ 	let options = {};
+-	for (const base of [config.extends].flat()) {
+-		if (typeof base !== 'string') continue;
+-		const normalized = base.replace(/\\/g, '/');
+-		if (!/^\.\.?\//.test(normalized) && !path.isAbsolute(normalized)) continue;
+-		let target = path.resolve(path.dirname(file), normalized);
+-		if (read(target) === undefined && !target.endsWith('.json')) target += '.json';
++	for (const target of baseUrl.basesOf(file, config, read)) {
+ 		if (!next.has(target)) options = { ...options, ...effectiveOptions(target, read, next, cache) };
+ 	}
+ 	const merged = { ...options, ...config.compilerOptions };
+@@ -32,7 +27,6 @@ function removedTs7Option(file, read) {
+ 		return reads.get(path);
+ 	};
+ 	const options = effectiveOptions(file, readOnce, new Set(), new Map());
+-	if (options.baseUrl != null) return 'baseUrl';
+ 	const resolution = typeof options.moduleResolution === 'string' ? options.moduleResolution.toLowerCase() : undefined;
+ 	if (resolution && removedResolutions.includes(resolution)) return `moduleResolution: ${options.moduleResolution}`;
+ 	const module = typeof options.module === 'string' ? options.module.toLowerCase() : undefined;
+@@ -52,9 +46,12 @@ function workspaceRemovedOption(folderPaths, read) {
+ }
+ exports.workspaceRemovedOption = workspaceRemovedOption;
+ 
+-function useTsrs(config, plugins) {
++// The SDK that a project names is an offer: VS Code too uses its own until the person chooses "Use Workspace Version".
++function useTsrs(config, plugins, workspaceVersion = false) {
++	const chosen = key => workspaceVersion ? config.get(key) : config.inspect(key)?.globalValue;
+ 	return config.get('js/ts.experimental.useTsrs', true) && !plugins.length
+-		&& !['js/ts.tsdk.path', 'typescript.tsdk', 'js/ts.tsserver.node.path', 'typescript.tsserver.nodePath'].some(key => config.get(key));
++		&& !['js/ts.tsdk.path', 'typescript.tsdk'].some(chosen)
++		&& !['js/ts.tsserver.node.path', 'typescript.tsserver.nodePath'].some(key => config.get(key));
+ }
+ exports.useTsrs = useTsrs;
+ 
+@@ -80,9 +77,10 @@ exports.readJsonc = readJsonc;
+ 
+ // Feed the same lazy activation hook as tsserver. Base commands and task providers retain the
+ // upstream Lazy and switch the window to tsserver if they actually need its protocol.
+-exports.create = function (pluginManager, lazyClientHost) {
++exports.create = function (pluginManager, lazyClientHost, workspaceState) {
+ 	const vscode = require('vscode');
+-	if (!useTsrs(vscode.workspace.getConfiguration(), pluginManager.plugins)) return undefined;
++	// The key is versionManager.ts's `useWorkspaceTsdkStorageKey`.
++	if (!useTsrs(vscode.workspace.getConfiguration(), pluginManager.plugins, workspaceState.get('typescript.useWorkspaceTsdk', false))) return undefined;
+ 	const keepsTsserver = folderPaths => {
+ 		const found = workspaceRemovedOption(folderPaths, readJsonc);
+ 		if (found) console.log(`tsrs: ${found.name} uses ${found.option}, which TypeScript 7 removed; using tsserver`);
+@@ -92,6 +90,7 @@ exports.create = function (pluginManager, lazyClientHost) {
+ 
+ 	let disposed = false;
+ 	let client;
++	let configurations;
+ 	let started = false;
+ 	async function start() {
+ 		if (disposed || lazyClientHost.hasValue) return;
+@@ -105,8 +104,10 @@ exports.create = function (pluginManager, lazyClientHost) {
+ 			const command = path.join(__dirname, '../tsrs', process.platform === 'win32' ? 'tsrs.exe' : 'tsrs');
+ 			client = new LanguageClient('tsrs', 'TypeScript (tsrs)', { command, args: ['--lsp', '--stdio'] }, {
+ 				documentSelector: languages.map(language => ({ language })),
++				middleware: require('./tsrs-exports').middleware(vscode, () => client),
+ 			});
+ 			await client.start();
++			if (!disposed) configurations = baseUrl.watch(vscode, client, languages, readJsonc);
+ 		} catch (error) {
+ 			if (!disposed) {
+ 				console.error('Cannot start tsrs, falling back to tsserver', error);
+@@ -123,6 +124,7 @@ exports.create = function (pluginManager, lazyClientHost) {
+ 			if (disposed) return;
+ 			disposed = true;
+ 			folders.dispose();
++			configurations?.dispose();
+ 			client?.dispose().catch(error => console.error('Cannot stop tsrs', error));
+ 		},
+ 	};
+diff --git a/port/tools/tsrs/tsrs.test.ts b/port/tools/tsrs/tsrs.test.ts
+index e2fb32e1d7541b785f3f35b90032d44f110148a7..e8ae4f4e60854b92737b94fe19cf92a0f207ba36 100644
+--- a/port/tools/tsrs/tsrs.test.ts
++++ b/port/tools/tsrs/tsrs.test.ts
+@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os';
+ import { join } from 'node:path';
+ import { readJsonc, removedTs7Option, useTsrs, workspaceRemovedOption } from './tsrs.js';
+ 
+-const settings = (values: Record<string, unknown>) => ({ get: (name: string, fallback?: unknown) => values[name] ?? fallback });
++const settings = (values: Record<string, unknown>, workspace: Record<string, unknown> = {}) => ({
++	get: (name: string, fallback?: unknown) => workspace[name] ?? values[name] ?? fallback,
++	inspect: (name: string) => ({ globalValue: values[name], workspaceValue: workspace[name] }),
++});
+ 
+ test('the bundled tsrs is the default unless the window needs tsserver', () => {
+ 	expect(useTsrs(settings({}), [])).toBe(true);
+@@ -15,11 +18,20 @@ test('the bundled tsrs is the default unless the window needs tsserver', () => {
+ 	}
+ });
+ 
++test('the SDK of a project counts when the person has chosen it', () => {
++	for (const key of ['js/ts.tsdk.path', 'typescript.tsdk']) {
++		const project = settings({}, { [key]: 'node_modules/typescript/lib' });
++		expect(useTsrs(project, [])).toBe(true);
++		expect(useTsrs(project, [], true)).toBe(false);
++	}
++	expect(useTsrs(settings({}), [], true)).toBe(true);
++});
++
+ const find = (files: Record<string, unknown>, file = '/p/tsconfig.json') => removedTs7Option(file, path => files[path] as object | undefined);
+ 
+ test('a root config with an option TypeScript 7 removed is found', () => {
+ 	expect(find({})).toBeUndefined();
+-	expect(find({ '/p/tsconfig.json': { compilerOptions: { baseUrl: 'src' } } })).toBe('baseUrl');
++	expect(find({ '/p/tsconfig.json': { compilerOptions: { baseUrl: 'src' } } })).toBeUndefined();
+ 	for (const value of ['Node', 'node10', 'classic']) {
+ 		expect(find({ '/p/tsconfig.json': { compilerOptions: { moduleResolution: value } } })).toBe(`moduleResolution: ${value}`);
+ 	}
+@@ -29,9 +41,9 @@ test('a root config with an option TypeScript 7 removed is found', () => {
+ });
+ 
+ test('relative extends are followed, package extends are not, cycles end', () => {
+-	const removed = { compilerOptions: { baseUrl: '.' } };
+-	expect(find({ '/p/tsconfig.json': { extends: './base' }, '/p/base.json': removed })).toBe('baseUrl');
+-	expect(find({ '/p/tsconfig.json': { extends: ['@x/a', '../shared/tsconfig.json'] }, '/shared/tsconfig.json': removed })).toBe('baseUrl');
++	const removed = { compilerOptions: { moduleResolution: 'node' } };
++	expect(find({ '/p/tsconfig.json': { extends: './base' }, '/p/base.json': removed })).toBe('moduleResolution: node');
++	expect(find({ '/p/tsconfig.json': { extends: ['@x/a', '../shared/tsconfig.json'] }, '/shared/tsconfig.json': removed })).toBe('moduleResolution: node');
+ 	expect(find({ '/p/tsconfig.json': { extends: '@x/base' }, '/p/node_modules/@x/base.json': removed })).toBeUndefined();
+ 	expect(find({ '/p/tsconfig.json': { extends: './a' }, '/p/a.json': { extends: './tsconfig.json' } })).toBeUndefined();
+ });
+@@ -39,15 +51,15 @@ test('relative extends are followed, package extends are not, cycles end', () =>
+ test('extends resolve and merge as TypeScript does', () => {
+ 	const node = { compilerOptions: { moduleResolution: 'node' } };
+ 	const bundler = { compilerOptions: { moduleResolution: 'bundler' } };
+-	expect(find({ '/p/tsconfig.json': { extends: './tsconfig.base' }, '/p/tsconfig.base.json': { compilerOptions: { baseUrl: 'src' } } })).toBe('baseUrl');
++	expect(find({ '/p/tsconfig.json': { extends: './tsconfig.base' }, '/p/tsconfig.base.json': { compilerOptions: { moduleResolution: 'node' } } })).toBe('moduleResolution: node');
+ 	expect(find({ '/p/tsconfig.json': { extends: './shared' }, '/p/shared': node })).toBe('moduleResolution: node');
+ 	expect(find({ '/p/tsconfig.json': { extends: './base', compilerOptions: bundler.compilerOptions }, '/p/base.json': node })).toBeUndefined();
+ 	const both = { '/p/legacy.json': node, '/p/modern.json': bundler };
+ 	expect(find({ '/p/tsconfig.json': { extends: ['./legacy', './modern'] }, ...both })).toBeUndefined();
+ 	expect(find({ '/p/tsconfig.json': { extends: ['./modern', './legacy'] }, ...both })).toBe('moduleResolution: node');
+-	expect(find({ '/p/tsconfig.json': { extends: './base', compilerOptions: { baseUrl: null } }, '/p/base.json': { compilerOptions: { baseUrl: 'src' } } })).toBeUndefined();
+-	const shared = { compilerOptions: { baseUrl: '.' } };
+-	expect(find({ '/p/tsconfig.json': { extends: ['./a', './b'] }, '/p/a.json': { extends: './c' }, '/p/b.json': { extends: './c' }, '/p/c.json': shared })).toBe('baseUrl');
++	expect(find({ '/p/tsconfig.json': { extends: './base', compilerOptions: { moduleResolution: null } }, '/p/base.json': { compilerOptions: { moduleResolution: 'node' } } })).toBeUndefined();
++	const shared = { compilerOptions: { moduleResolution: 'node' } };
++	expect(find({ '/p/tsconfig.json': { extends: ['./a', './b'] }, '/p/a.json': { extends: './c' }, '/p/b.json': { extends: './c' }, '/p/c.json': shared })).toBe('moduleResolution: node');
+ });
+ 
+ test('module amd, umd, system or none with no moduleResolution implies classic', () => {
+@@ -57,25 +69,25 @@ test('module amd, umd, system or none with no moduleResolution implies classic',
+ });
+ 
+ test('the first workspace folder config with a removed option is reported', () => {
+-	const files = { '/b/jsconfig.json': { compilerOptions: { baseUrl: '.' } }, '/a/tsconfig.json': {} };
++	const files = { '/b/jsconfig.json': { compilerOptions: { moduleResolution: 'node' } }, '/a/tsconfig.json': {} };
+ 	const read = (path: string) => files[path as keyof typeof files];
+-	expect(workspaceRemovedOption(['/a', '/b'], read)).toEqual({ name: 'jsconfig.json', option: 'baseUrl' });
++	expect(workspaceRemovedOption(['/a', '/b'], read)).toEqual({ name: 'jsconfig.json', option: 'moduleResolution: node' });
+ 	expect(workspaceRemovedOption(['/a'], read)).toBeUndefined();
+ });
+ 
+ test('an empty exact base is read, not skipped for its .json sibling', () => {
+-	expect(find({ '/p/tsconfig.json': { extends: './shared' }, '/p/shared': {}, '/p/shared.json': { compilerOptions: { baseUrl: '.' } } })).toBeUndefined();
++	expect(find({ '/p/tsconfig.json': { extends: './shared' }, '/p/shared': {}, '/p/shared.json': { compilerOptions: { moduleResolution: 'node' } } })).toBeUndefined();
+ });
+ 
+ test('layered extends read each file once', () => {
+ 	const files: Record<string, unknown> = { '/p/tsconfig.json': { extends: ['./l0a', './l0b'] } };
+ 	for (let layer = 0; layer < 10; layer++) {
+-		const next = layer === 9 ? { compilerOptions: { baseUrl: '.' } } : { extends: [`./l${layer + 1}a`, `./l${layer + 1}b`] };
++		const next = layer === 9 ? { compilerOptions: { moduleResolution: 'node' } } : { extends: [`./l${layer + 1}a`, `./l${layer + 1}b`] };
+ 		files[`/p/l${layer}a.json`] = next;
+ 		files[`/p/l${layer}b.json`] = next;
+ 	}
+ 	let reads = 0;
+-	expect(removedTs7Option('/p/tsconfig.json', path => (reads++, files[path] as object | undefined))).toBe('baseUrl');
++	expect(removedTs7Option('/p/tsconfig.json', path => (reads++, files[path] as object | undefined))).toBe('moduleResolution: node');
+ 	expect(reads).toBeLessThanOrEqual(2 * Object.keys(files).length);
+ });
+ 

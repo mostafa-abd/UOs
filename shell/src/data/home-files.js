@@ -4,6 +4,7 @@
  */
 import { call } from '../core/system.js';
 import { diskAt, diskPath } from './disks.js';
+import { shellId, storeId } from './store-ids.js';
 
 const TRASH = '.local/share/Trash/files';
 
@@ -77,6 +78,21 @@ export function homeFiles() {
   const placeAt = (path, name, parent) =>
     byPath.get(path) ?? addFolder(`folder-${nextId++}`, name, path, parent);
 
+  /** The place of a folder that may not have been opened yet, or null on a disk that is gone. */
+  function reach(path) {
+    if (byPath.has(path)) return byPath.get(path);
+    const at = path.lastIndexOf('/');
+    if (at === 0) return null;
+    const parent = reach(path.slice(0, Math.max(at, 0)));
+    return parent && placeAt(path, path.slice(at + 1), parent);
+  }
+
+  /** What the item is besides a file: an alias of another one, or a launcher of an app. */
+  function standsFor({ alias, original, gone, app }) {
+    if (app) return { app };
+    return alias ? { alias, original, gone } : {};
+  }
+
   /** An item keeps its number as long as it keeps its name, so the selection survives. */
   function accept(place, found) {
     const folder = folders[place];
@@ -85,15 +101,21 @@ export function homeFiles() {
       const { name, kind, bytes, modified, created, tag, disk } = entry;
       const key = keyOf(entry);
       const path = entry.path ?? join(folder.path, name);
-      const mark = [kind, bytes, modified, tag].join();
+      const mark = [kind, bytes, modified, tag, entry.original, entry.gone, entry.app].join();
       const old = before.get(key);
       if (old?.mark === mark) return old;
       if (!folder.ids.has(key)) folder.ids.set(key, nextId++);
       const item = { id: folder.ids.get(key), name, kind, path, mark, tag: tag || null, disk };
       Object.assign(item, { created: new Date(created), modified: new Date(modified) });
+      Object.assign(item, standsFor(entry));
+      if (kind === 'launcher')
+        return Object.assign(item, { target: shellId(entry.app), size: '--' });
       if (kind === 'folder') {
-        // A folder in the Trash is not opened, so it needs no place of its own.
-        item.target = place === 'trash' ? null : placeAt(path, name, place);
+        // A folder in the Trash is not opened, so it needs no place of its own. An alias leads to
+        // the place of the original.
+        const isOpen = place !== 'trash' && (!entry.alias || entry.original != null);
+        if (!isOpen) item.target = null;
+        else item.target = entry.alias ? reach(entry.original) : placeAt(path, name, place);
         return item;
       }
       return Object.assign(item, { bytes, size: formatBytes(bytes), label: endOf(name) });
@@ -177,6 +199,7 @@ export function homeFiles() {
   return {
     folders,
     refresh,
+    reach,
     onChange: (listener) => listeners.push(listener),
 
     /** Takes over which disks are open. Each one is a folder without a parent. */
@@ -202,7 +225,7 @@ export function homeFiles() {
       const { ids, path } = folders[place];
       ids.set(made, item.id);
       ids.delete(item.name);
-      if (item.kind === 'folder') moveFolder(item.path, join(path, made), place);
+      if (item.kind === 'folder' && !item.alias) moveFolder(item.path, join(path, made), place);
       await refresh(place);
     },
 
@@ -224,13 +247,27 @@ export function homeFiles() {
       return madeIn(batch, to, made);
     },
 
+    async makeAlias(item, to, batch) {
+      const made = await call('files.alias', item.path, folders[to].path);
+      await after(batch, to);
+      return madeIn(batch, to, made);
+    },
+
+    /** Puts an app into a folder: a file that names it, so other programs know it too. */
+    async makeLauncher(app, name, to, batch) {
+      const made = await call('files.launcher', storeId(app), name, folders[to].path);
+      await after(batch, to);
+      return madeIn(batch, to, made);
+    },
+
     async moveTo(place, item, to, batch) {
       const made = await call('files.move', item.path, folders[to].path).catch(async (error) => {
         // Between two disks, a copy can be there although the original could not be deleted.
         await after(batch, place, to);
         throw error;
       });
-      if (item.kind === 'folder') moveFolder(item.path, join(folders[to].path, made), to);
+      if (item.kind === 'folder' && !item.alias)
+        moveFolder(item.path, join(folders[to].path, made), to);
       await after(batch, place, to);
       return madeIn(batch, to, made);
     },

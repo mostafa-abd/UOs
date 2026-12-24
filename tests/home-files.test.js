@@ -17,12 +17,20 @@ const parent = (path) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/
 const nameOf = (path) => path.slice(path.lastIndexOf('/') + 1);
 const join = (folder, name) => (folder ? `${folder}/${name}` : name);
 const about = ([path, kind]) => ({
+  ...(links.has(path) && {
+    alias: true,
+    original: disk.has(links.get(path)) ? links.get(path) : null,
+    gone: !disk.has(links.get(path)),
+  }),
+  ...(kind === 'launcher' && { app: links.get(path) }),
   name: nameOf(path),
   kind,
   bytes: 1500,
   modified: 1,
   created: 1,
 });
+/** What aliases lead to, and which apps launchers start. */
+const links = new Map();
 const free = (path) => (disk.has(path) ? free(`${path} 2`) : path);
 const inside = (path) => [...disk].filter(([p]) => p === path || p.startsWith(`${path}/`));
 function put(from, to, keep) {
@@ -30,6 +38,7 @@ function put(from, to, keep) {
   for (const [path, kind] of inside(from)) {
     if (!keep) disk.delete(path);
     disk.set(target + path.slice(from.length), kind);
+    if (links.has(path)) links.set(target + path.slice(from.length), links.get(path));
   }
   return nameOf(target);
 }
@@ -51,6 +60,17 @@ const does = {
   'files.duplicate': (path) => put(path, `${path} copy`, true),
   'files.copy': (path, to) => put(path, join(to, nameOf(path)), true),
   'files.move': (path, to) => put(path, join(to, nameOf(path))),
+  'files.alias': (path, to) => {
+    const made = free(join(to, nameOf(path)));
+    disk.set(made, disk.get(path));
+    links.set(made, path);
+    return nameOf(made);
+  },
+  'files.launcher': (app, name, to) => {
+    disk.set(join(to, `${name}.desktop`), 'launcher');
+    links.set(join(to, `${name}.desktop`), app);
+    return `${name}.desktop`;
+  },
   'files.trash': (path) => {
     if (path.startsWith('/disk:2/')) return { noTrash: true };
     trash.set(nameOf(path), [path, disk.get(path)]);
@@ -130,6 +150,40 @@ test('a folder that is gone says so, and the main folders stay protected', async
   await files.refreshFolders(target);
   assert.equal(folders[target].error, 'This item is not there any more');
   assert.equal(files.trashItem(refTo('home', 'Desktop')), null);
+});
+
+test('aliases lead to their original, and say when it is gone', async () => {
+  disk.set('Documents/Far', 'folder');
+  disk.set('Documents/Far/Away', 'folder');
+  disk.set('Documents/Far/Away/b.txt', 'text');
+  const away = files.placeAt('Documents/Far/Away');
+  assert.equal(files.wayTo(away), 'Home › Documents › Far › Away');
+  assert.equal(files.placeAt('/disk:9/x'), null);
+  await files.refreshFolders('documents', files.placeAt('Documents/Far'));
+  const alias = await files.makeAlias(refTo(files.placeAt('Documents/Far'), 'Away'), 'desktop');
+  assert.equal(findItem(alias).target, away);
+  assert.equal(folders[away].path, 'Documents/Far/Away');
+
+  const text = await files.findByPath('Documents/Far/Away/b.txt');
+  const file = await files.makeAlias(text, 'desktop');
+  assert.equal(findItem(file).gone, false);
+  // Only the alias moves, and the folder that it leads to stays where it is.
+  const moved = await files.moveItem(alias, 'pictures');
+  assert.equal(folders[findItem(moved).target].path, 'Documents/Far/Away');
+  for (const path of ['Documents/Far/Away/b.txt', 'Documents/Far/Away']) disk.delete(path);
+  await files.refreshFolders('desktop', 'pictures');
+  assert.deepEqual([findItem(file).gone, findItem(file).original], [true, null]);
+  assert.equal(findItem(moved).target, null);
+  disk.delete('Pictures/Away');
+  disk.delete('Desktop/b.txt');
+});
+
+test('launchers come from the computer with the name of their app', async () => {
+  const ref = await files.makeLauncher('gimp', 'GIMP', 'desktop');
+  assert.equal(links.get('Desktop/GIMP.desktop'), 'linux-org.gimp.GIMP');
+  assert.equal(findItem(ref).target, 'gimp');
+  assert.equal(files.titleOf(findItem(ref)), 'GIMP');
+  disk.delete('Desktop/GIMP.desktop');
 });
 
 test('names from outside are safe in addresses and markup', async () => {

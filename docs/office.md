@@ -64,8 +64,10 @@ We built and tried the candidates on Debian 13 without a graphics card and with 
 | Pages in LibreOffice before and after saving | The same for 26 of 27 Word files and all 13 presentations. 5 of 14 tables print on a few pages more or less |
 | The one Word file that changed               | A report with tables inside tables. Its layout breaks, its text stays                                       |
 | Results of formulas, compared with Excel     | 9,356 of 9,359                                                                                              |
-| First window                                 | about half a second                                                                                         |
-| Memory of one program with a small file      | 90 to 150 MB                                                                                                |
+| First window                                 | 0.3 to 0.6 seconds, 0.9 for a document of 52 pages                                                          |
+| Memory of one program with a small file      | 110 to 135 MB                                                                                               |
+| Work for the processor while nothing happens | None. Only the blinking cursor of Documents took a fifth of one processor core, without a graphics card     |
+| Connections to the internet                  | None in 11 starts                                                                                           |
 | Size of all four together                    | 136 MB to download, 620 MB on the disk                                                                      |
 
 - **One program for everything** exists too: [OfficeCraft](https://github.com/HarshaChittella/officecraft) puts the same four into tabs. We built it for Linux, and it runs. It has older versions of the four, brings the same fonts several times (450 MB), and its makers build it only for Windows and Mac. Another program with the same name has no license, so nobody may use its code.

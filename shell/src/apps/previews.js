@@ -3,6 +3,7 @@ import { esc } from '../core/dom.js';
 import { fileIcon, folderIcon } from '../art/icons.js';
 import { thumbnail } from '../art/wallpapers.js';
 import { iconFor } from '../data/apps.js';
+import { isArchive } from '../data/archives.js';
 import { findApp } from '../data/catalog.js';
 import { diskOf, folders, isLoaded, tags, textOf } from '../data/folders.js';
 import { endOf, fileUrl } from '../data/home-files.js';
@@ -14,7 +15,8 @@ const kinds = {
   audio: (end) => `${end} audio`,
   video: (end) => `${end} video`,
   text: (end) => (end && end !== 'TXT' ? `${end} text` : 'Plain text'),
-  file: (end) => (end === 'PDF' ? 'PDF document' : 'Document'),
+  file: (end) =>
+    end === 'PDF' ? 'PDF document' : isArchive(`.${end}`) ? `${end} archive` : 'Document',
   app: () => 'Application',
 };
 
@@ -34,6 +36,11 @@ const colors = {
   PPT: '#d9681e',
   PPTX: '#d9681e',
   ZIP: '#a07a1c',
+  RAR: '#a07a1c',
+  '7Z': '#a07a1c',
+  TAR: '#a07a1c',
+  GZ: '#a07a1c',
+  XZ: '#a07a1c',
   audio: '#e0304f',
   video: '#d9541e',
   text: '#6b6f78',

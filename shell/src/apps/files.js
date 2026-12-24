@@ -33,6 +33,7 @@ import {
 } from '../data/folders.js';
 import { formatBytes } from '../data/home-files.js';
 import { click, keepOnly, nothing, only } from '../data/selection.js';
+import { isArchive } from '../data/archives.js';
 import { systemApps } from '../data/system-apps.js';
 import { addContextMenu } from '../shell/context-menu.js';
 import { item as menuItem, line } from '../shell/menu.js';
@@ -40,6 +41,7 @@ import { newTab, useTabs } from '../shell/tabs.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, layerIsOpen, openLayer } from '../shell/overlays.js';
 import { getActive, openWindow, renderWindow, windows } from '../shell/windows.js';
+import { archiveItems, initArchiveMenu } from './archive-menu.js';
 import { dragBox } from './file-box.js';
 import { diskMenu, diskRows, initDisks } from './file-disks.js';
 import { initFileDrag } from './file-drag.js';
@@ -326,6 +328,7 @@ async function openReal(ref, { name, kind, path }) {
   if (kind === 'text') return runAction('editor:open', path);
   if (kind === 'installer')
     return runAction(/\.apk$/i.test(path) ? 'android:open' : 'windows:open', path);
+  if (isArchive(name)) return runAction('archives:open', path);
   try {
     await call('files.open', path);
   } catch (error) {
@@ -610,6 +613,7 @@ function fileMenu(ref) {
       keys: '⌘D',
       disabled: fixed,
     }) +
+    archiveItems(refs) +
     menuItem('Quick Look', 'files:look', ref, { keys: 'Space', icon: 'eye' }) +
     line +
     menuItem('Cut', 'files:cut', ref, { keys: '⌘X', disabled: fixed }) +
@@ -705,6 +709,7 @@ function menus() {
         keys: '⌘D',
         disabled: fixed,
       }) +
+      (none ? '' : archiveItems(targets(ref))) +
       menuItem('Quick Look', 'files:look', ref ?? '', {
         keys: '⌘Y',
         icon: 'eye',
@@ -858,6 +863,7 @@ export const files = {
         runAction('music:leave', path);
       },
     });
+    initArchiveMenu({ targets, select });
     initFileDrag({
       current: () => state.current,
       together: targets,

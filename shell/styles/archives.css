@@ -1,0 +1,250 @@
+/* Archives, its dialogs, and the panel of work that takes a while */
+.archives .bar .search-field {
+  flex: 0 1 150px;
+  min-width: 70px;
+  margin: 0;
+}
+.archives .bar .primary {
+  background: color-mix(in srgb, var(--accent), black 8%);
+  color: #fff;
+}
+.archives .body {
+  container-type: inline-size;
+}
+.archives .list-head {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  grid-template-columns: 1fr 76px 100px 110px;
+  background: var(--surface);
+}
+.archives .file-list .file {
+  grid-template-columns: 20px 1fr 76px 100px 110px;
+}
+.archives .file > span {
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.archives .file > .icon {
+  width: 20px;
+}
+.archives .file em {
+  margin-inline-start: 8px;
+  color: var(--text-soft);
+  font-style: normal;
+}
+.archives .file.selected em {
+  color: inherit;
+}
+@container (width < 560px) {
+  .archives .list-head {
+    grid-template-columns: 1fr 76px;
+  }
+  .archives .file-list .file {
+    grid-template-columns: 20px 1fr 76px;
+  }
+  .archives small + small {
+    display: none;
+  }
+}
+.archive-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 2px 20px 8px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: var(--control);
+}
+.archive-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+.archive-status select {
+  height: 20px;
+  border: 0;
+  margin-inline-start: 4px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--control);
+  color: var(--text);
+}
+.archive-start {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  height: 100%;
+  padding: 20px;
+  text-align: center;
+}
+.archive-start .symbol {
+  width: 64px;
+  color: var(--text-faint);
+}
+.archive-start h2 {
+  margin-top: 8px;
+  font: 700 17px/1.3 var(--font);
+}
+.archive-start p {
+  margin: 6px 0 18px;
+  color: var(--text-soft);
+}
+.archive-start button {
+  height: 32px;
+  padding: 0 22px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--accent), black 8%);
+  color: #fff;
+  font-weight: 500;
+}
+
+/* Dialogs */
+.archive-panel section span {
+  text-align: left;
+}
+.dialog.archive-dialog {
+  width: min(330px, calc(100vw - 32px));
+}
+.dialog.archive-dialog > .many {
+  flex-direction: column-reverse;
+}
+.dialog.archive-dialog > .many button {
+  flex: none;
+}
+.dialog.archive-dialog .link-button {
+  height: auto;
+  background: none;
+  color: var(--accent-text);
+}
+.dialog.archive-dialog p + p {
+  margin-top: -10px;
+}
+.dialog.archive-options {
+  width: min(380px, calc(100vw - 32px));
+}
+.archive-options h2 {
+  margin-bottom: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.archive-options label {
+  display: grid;
+  grid-template-columns: 78px 1fr;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.archive-options label[hidden] {
+  display: none;
+}
+.archive-options label > span {
+  color: var(--text-soft);
+  text-align: end;
+}
+.archive-options label > :is(input:not([type='checkbox']), select, button) {
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--control-strong);
+  color: var(--text);
+  font-weight: 400;
+}
+.archive-options label > button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  text-align: start;
+}
+.archive-options label > button .symbol {
+  width: 16px;
+}
+.archive-options label > input:focus {
+  outline: 3px solid color-mix(in srgb, var(--accent), transparent 50%);
+}
+.archive-options .box {
+  display: flex;
+  gap: 7px;
+  margin-inline-start: 88px;
+}
+.archive-options .problem {
+  margin: 4px 0 0;
+  color: var(--warn);
+}
+.archive-options .problem:empty {
+  display: none;
+}
+.archive-options > div {
+  margin-top: 16px;
+}
+
+/* Work that takes a while */
+#archive-jobs {
+  position: fixed;
+  z-index: 24;
+  right: 14px;
+  bottom: calc(var(--dock-icon) + 40px);
+  display: grid;
+  gap: 8px;
+  width: min(300px, calc(100vw - 28px));
+}
+.archive-job {
+  padding: 12px 14px;
+  border-radius: 20px;
+  animation: pop-in var(--time-panel) var(--spring-panel);
+}
+.archive-job b {
+  display: block;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.job-bar {
+  height: 6px;
+  margin: 9px 0 7px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--control-strong);
+}
+.job-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+  transition: width 0.3s;
+}
+.job-bar.busy i {
+  width: 30%;
+  animation: job-busy 1.4s ease-in-out infinite alternate;
+}
+@keyframes job-busy {
+  to {
+    translate: 234%;
+  }
+}
+.reduce-motion .job-bar.busy i {
+  width: 100%;
+  opacity: 0.5;
+  animation: none;
+}
+.archive-job div:last-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.archive-job small {
+  color: var(--text-soft);
+}
+.archive-job button {
+  height: 24px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: var(--control-strong);
+}

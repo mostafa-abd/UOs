@@ -4,6 +4,8 @@ import { hasTabs, withTabs } from '../shell/tabs.js';
 import { about } from './about.js';
 import { activity } from './activity.js';
 import { initAndroidApps } from './android-apps.js';
+import { archiveForms } from './archive-dialogs.js';
+import { archives } from './archives.js';
 import { browser } from './browser.js';
 import { calculator } from './calculator.js';
 import { calendar } from './calendar.js';
@@ -32,6 +34,7 @@ import { initWindowsPrograms } from './windows-programs.js';
 const apps = {
   about,
   activity,
+  archives,
   browser,
   calculator,
   calendar,
@@ -59,6 +62,7 @@ export function renderApp(id) {
 
 const forms = {
   address: browser,
+  ...archiveForms,
   'editor-panel': editor,
   event: calendar,
   reminder: reminders,

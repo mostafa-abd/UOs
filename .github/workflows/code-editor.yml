@@ -1,0 +1,118 @@
+name: Code editor
+
+# Builds Universal Code from the source of RSCode and our patches: docs/code-editor.md. The Flatpak is
+# only kept as a file of this run. A release is made by hand.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['work/code', 'work/code-*']
+    paths: ['apps/code/**', '.github/workflows/code-editor.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: code-editor-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # A branch whose name ends in "-quick" leaves out the slow last step of the compiler, for trying things.
+  QUICK: ${{ endsWith(github.ref_name, '-quick') && '1' || '' }}
+  PACKAGES: >-
+    pkg-config clang libasound2-dev libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev
+    libxcb1-dev libxkbcommon-x11-dev libssl-dev libzstd-dev libdbus-1-dev libwebkit2gtk-4.1-dev
+    libsecret-1-dev libkrb5-dev libxkbfile-dev librsvg2-bin file jq
+
+jobs:
+  build:
+    # The program needs the glibc it was built with, and Debian 13 has a newer one than Ubuntu 24.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - &checkout
+        uses: actions/checkout@v7
+      - &packages
+        name: System packages
+        run: |
+          # Android, .NET and Haskell are not needed, and the disk is small.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends $PACKAGES flatpak ostree patchelf \
+            xvfb xauth libvulkan1 mesa-vulkan-drivers fonts-noto-core fonts-dejavu-core
+      - &node
+        uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - &bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with: { bun-version: 1.4.5, no-cache: true }
+      - &source
+        name: Source and patches
+        run: |
+          # For a comparison: only another name.
+          case $GITHUB_REF_NAME in *-plain) plain='--only product-name' ;; esac
+          node apps/code/build/prepare.mjs editor ${plain-}
+      - &zig
+        name: Zig, for the terminal
+        run: |
+          cd "$RUNNER_TEMP"
+          name=zig-x86_64-linux-0.17.1
+          curl -fsSL -O "https://ziglang.org/download/0.17.1/$name.tar.xz"
+          echo "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a  $name.tar.xz" | sha256sum -c -
+          tar xJf "$name.tar.xz"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+          "$GITHUB_WORKSPACE/editor/port/tools/build/fetch-ghostty-zig-packages"
+      - &tree
+        uses: actions/cache@v5
+        with:
+          path: editor/upstream
+          key: code-tree-${{ hashFiles('apps/code/product.json', 'apps/code/build/tree.sh') }}
+      - &parts
+        name: VS Code around the program
+        env: { GITHUB_TOKEN: '${{ github.token }}' }
+        run: apps/code/build/tree.sh editor
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: editor/native
+          shared-key: code-editor-build${{ env.QUICK && '-quick' }}
+          cache-on-failure: true
+      - name: Room for the last step of the compiler
+        run: |
+          sudo swapoff -a
+          sudo fallocate -l 16G /mnt/more || sudo dd if=/dev/zero of=/mnt/more bs=1M count=12000
+          sudo chmod 600 /mnt/more && sudo mkswap /mnt/more && sudo swapon /mnt/more
+          df -h / /mnt; free -h
+      - name: Build
+        working-directory: editor/native
+        env: { CARGO_PROFILE_RELEASE_DEBUG: 'false' }
+        run: |
+          if [ -n "$QUICK" ]; then
+            export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+          fi
+          cargo build --release -p app --locked
+      - name: Flatpak
+        run: apps/code/build/flatpak.sh editor out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: universal-code
+          path: out/
+          if-no-files-found: error
+
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - *checkout
+      - *packages
+      - *node
+      - *bun
+      - *source
+      - *zig
+      - *tree
+      - *parts
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: editor/native
+          shared-key: code-editor-test
+          cache-on-failure: true
+      - name: Tests of what the patches touch
+        run: apps/code/build/test.sh editor

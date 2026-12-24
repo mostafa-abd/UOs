@@ -1,0 +1,52 @@
+Use the renderer crate from the vendored folder
+
+What: gpui_renderer_wgpu comes from native/vendor, where the other crates of gpui-fast already are.
+Why: the next patches change it.
+From: own. The crate itself is copied from gpui-fast (Apache-2.0) by build/prepare.mjs, unchanged.
+
+diff --git a/native/Cargo.lock b/native/Cargo.lock
+index 705bb9fdbe4cc6d61554d219164fa00bd6587a39..491880c6279df790e73942080e052ad191a643d9 100644
+--- a/native/Cargo.lock
++++ b/native/Cargo.lock
+@@ -3236,7 +3236,6 @@ dependencies = [
+ [[package]]
+ name = "gpui_renderer_wgpu"
+ version = "0.3.0"
+-source = "git+https://github.com/longbridge/gpui-fast?rev=c606fa619ddeed9fb6b2635a9a3ecba31b70f99e#c606fa619ddeed9fb6b2635a9a3ecba31b70f99e"
+ dependencies = [
+  "anyhow",
+  "bytemuck",
+diff --git a/native/Cargo.toml b/native/Cargo.toml
+index 2110ddd5391fcbffa3bb95d817282040149ef141..b7296784ec600393f0802774f6c0a539d5dc8e98 100644
+--- a/native/Cargo.toml
++++ b/native/Cargo.toml
+@@ -49,6 +49,7 @@ gpui_platform_apple = { path = "vendor/gpui-fast/crates/gpui_platform_apple" }
+ gpui_platform_linux = { path = "vendor/gpui-fast/crates/gpui_platform_linux" }
+ gpui_platform_macos = { path = "vendor/gpui-fast/crates/gpui_platform_macos" }
+ gpui_platform_windows = { path = "vendor/gpui-fast/crates/gpui_platform_windows" }
++gpui_renderer_wgpu = { path = "vendor/gpui-fast/crates/gpui_renderer_wgpu" }
+ 
+ # onig 6.5.3 with a search or match error read as no match, where the crate panics (vendor/README.md).
+ # khronos-egl 6.0.0 with a failed call that sets no EGL error read as an error, where the crate panics (vendor/README.md).
+diff --git a/native/vendor/gpui-fast/Cargo.toml b/native/vendor/gpui-fast/Cargo.toml
+index e812b1d9e006d3bbadfa149ba4dd026cb5158396..82c4812dd1ab7529ec6667a32503a4a0595199f6 100644
+--- a/native/vendor/gpui-fast/Cargo.toml
++++ b/native/vendor/gpui-fast/Cargo.toml
+@@ -2,7 +2,7 @@
+ # vendored crates inherit from. Members are the vendored crates; every other gpui-fast crate stays the git dependency.
+ [workspace]
+ resolver = "2"
+-members = ["crates/gpui", "crates/gpui_platform_apple", "crates/gpui_platform_linux", "crates/gpui_platform_macos", "crates/gpui_platform_windows"]
++members = ["crates/gpui", "crates/gpui_platform_apple", "crates/gpui_platform_linux", "crates/gpui_platform_macos", "crates/gpui_platform_windows", "crates/gpui_renderer_wgpu"]
+ 
+ [workspace.package]
+ version = "0.3.0"
+@@ -40,7 +40,7 @@ gpui_platform = { git = "https://github.com/longbridge/gpui-fast", rev = "c606fa
+ gpui_shared_string = { git = "https://github.com/longbridge/gpui-fast", rev = "c606fa619ddeed9fb6b2635a9a3ecba31b70f99e" }
+ gpui_util = { git = "https://github.com/longbridge/gpui-fast", rev = "c606fa619ddeed9fb6b2635a9a3ecba31b70f99e" }
+ gpui_platform_web = { git = "https://github.com/longbridge/gpui-fast", rev = "c606fa619ddeed9fb6b2635a9a3ecba31b70f99e", default-features = false }
+-gpui_renderer_wgpu = { git = "https://github.com/longbridge/gpui-fast", rev = "c606fa619ddeed9fb6b2635a9a3ecba31b70f99e" }
++gpui_renderer_wgpu = { path = "crates/gpui_renderer_wgpu" }
+ gpui_renderer_d3d11 = { git = "https://github.com/longbridge/gpui-fast", rev = "c606fa619ddeed9fb6b2635a9a3ecba31b70f99e" }
+ gpui_platform_windows = { path = "crates/gpui_platform_windows" }
+ http_client = { git = "https://github.com/longbridge/gpui-fast", rev = "c606fa619ddeed9fb6b2635a9a3ecba31b70f99e", package = "gpui_http_client" }

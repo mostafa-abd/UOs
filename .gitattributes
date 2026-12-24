@@ -3,3 +3,4 @@
 *.ttf binary
 *.woff2 binary
 *.apk binary
+*.patch -text

@@ -82,6 +82,9 @@ Tried in the system built from these files, without real Wi-Fi, Bluetooth, sound
 - Several displays without a real screen: which one is the main one, beside or the same picture, size of text, going back after 15 seconds, and the choice after a new start. The display that turns off and wakes up again.
 - Installing on a whole virtual disk with encryption, in virtual computers with a BIOS and with UEFI and Secure Boot. The new system asks for the password, starts from its own disk, keeps files after a restart, and locks its screen. A changed password opens the disk and the screen, and the old one is refused.
 - Installing without encryption, with UEFI and Secure Boot. The password is asked before the desktop appears.
+- Installing next to another system, with UEFI and Secure Boot: a disk with the partitions of Windows and 20 GB of files. After it, those partitions were the same, byte for byte, and Windows was in the menu of the start. The disk held no working Windows, so starting it from there was not tried.
+- Android without Google, on an installed system with 2 GB and with 4 GB of memory: it was downloaded and set up from the Store, F-Droid was installed and opened in a window, and the memory was free again after it was closed. There was no graphics card, so nothing is known about speed.
+- Google Play as far as the number that Google wants for the registration. Nobody signed in yet.
 - The recovery key: it opens the disk at the start, and sets a new password in System Settings.
 - An update from System Settings, from a small test server, and going back to the version from before it. The files stay, and the older version takes only the new password.
 - A USB stick that is plugged in while the system runs: it appears in Files and on the desktop, and can be ejected.
@@ -90,7 +93,7 @@ Tried in the system built from these files, without real Wi-Fi, Bluetooth, sound
 
 Written, but not tried on a computer with the hardware: Wi-Fi, Bluetooth, volume, brightness, battery, sleep, keys for volume and brightness, resolutions and refresh rates of real displays, Night Light, the settings of the mouse and the touchpad, the microphone, the lid and the power button.
 
-Written and covered by unit tests, but not tried yet, not even in a virtual computer: installing next to another system, Android apps through Waydroid, and Mail, which was tried only with a small mail server inside its tests.
+Written and covered by unit tests, but not tried yet, not even in a virtual computer: signing in to Google Play, `.apk` files, and Mail, which was tried only with a small mail server inside its tests.
 
 Visible, but not working yet. The system says so when they are used:
 
@@ -113,7 +116,7 @@ If something fails, the window says why.
 
 After installing:
 
-- **Menu of the start**: press Esc right after the computer was turned on. It has safe graphics and the versions from before each update. Next to Windows it is always shown for 5 seconds.
+- **Menu of the start**: press Esc right after the computer was turned on. Next to Windows it is always shown for 5 seconds. More Options has safe graphics, the versions from before each update, and the settings of the computer.
 - **Text console**: Ctrl Alt F2 asks for the name and the password.
 
 ## Files

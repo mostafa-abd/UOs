@@ -2,7 +2,7 @@
 
 The aim is one system for apps from Linux, Windows, Android, iPhone and Mac. No single technique can do that, so the Store tries several, one after the other, and picks the first that works for the app and the computer.
 
-> **Status:** this is the plan. In the image, Linux and web apps are installed today, and Windows programs are opened through Wine. Android apps through Waydroid are written, but were not tried on a computer yet. No list of tested apps exists yet, and the rest has not been built.
+> **Status:** this is the plan. In the image, Linux and web apps are installed today, and Windows programs are opened through Wine. Android apps run through Waydroid: F-Droid was installed and opened in a virtual computer, and nobody signed in to Google Play yet. [Tested apps](app-tests.md) has the results for Linux, web and Windows apps. The rest has not been built.
 
 ## The five ways
 

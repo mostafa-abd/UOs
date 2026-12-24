@@ -104,9 +104,10 @@ impl Browser {
         self.receive("event", name.into(), value);
     }
 
-    /// Pastes into the text field that has the focus, as if the user had pressed the keys.
+    /// Pastes into the text field that has the focus, as if the user had pressed a key for it. It is
+    /// no key of a shortcut. With one, the page would ask to paste again and again.
     pub fn paste(&self) {
-        let key = |kind| json!({ "type": kind, "commands": ["Paste"], "key": "v", "code": "KeyV", "modifiers": 2 });
+        let key = |kind| json!({ "type": kind, "commands": ["Paste"], "key": "Paste", "code": "Paste" });
         self.send("Input.dispatchKeyEvent", key("rawKeyDown"));
         self.send("Input.dispatchKeyEvent", key("keyUp"));
     }

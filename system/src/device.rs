@@ -47,7 +47,9 @@ pub fn about() -> Answer<Value> {
         "live": read("/proc/cmdline").is_some_and(|line| line.contains("boot=live") && !line.contains("persistence")),
         "installed": crate::owner::is_installed(),
         "user": std::env::var("USER").ok(),
-        "layouts": field("/etc/default/keyboard", "XKBLAYOUT"),
+        "layouts": field("/etc/default/keyboard", "XKBLAYOUT").map(|names| {
+            layouts(&names, &field("/etc/default/keyboard", "XKBVARIANT").unwrap_or_default())
+        }),
     }))
 }
 
@@ -95,6 +97,16 @@ pub fn set_brightness(percent: u64) -> Answer<Value> {
 }
 
 /* ---------- Networks ---------- */
+
+/// "us,ara" and ",mac" as "us,ara(mac)".
+fn layouts(names: &str, variants: &str) -> String {
+    let mut variants = variants.split(',');
+    let join = |name: &str| match variants.next().filter(|variant| !variant.is_empty()) {
+        Some(variant) => format!("{name}({variant})"),
+        None => name.to_owned(),
+    };
+    names.split(',').map(join).collect::<Vec<_>>().join(",")
+}
 
 /// nmcli writes "a:b\:c", where a colon that belongs to the text has a backslash.
 fn fields(line: &str) -> Vec<String> {
@@ -312,6 +324,12 @@ pub fn status() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn layouts_come_with_their_variants() {
+        assert_eq!(layouts("us,ara", ",mac"), "us,ara(mac)");
+        assert_eq!(layouts("us", ""), "us");
+    }
 
     #[test]
     fn answers_of_the_tools_are_read() {

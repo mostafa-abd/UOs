@@ -42,7 +42,11 @@ function monitorRows() {
 
 export const menuBarPane = () =>
   intro('menu-bar', 'Choose what appears at the top of the screen.') +
-  group(toggle('menuWifi', 'Wi-Fi'), toggle('menuBattery', 'Battery')) +
+  group(
+    toggle('menuWifi', 'Wi-Fi'),
+    toggle('menuBattery', 'Battery'),
+    toggle('menuInput', 'Input source', 'With more than one keyboard'),
+  ) +
   heading('Monitor') +
   group(
     toggle(

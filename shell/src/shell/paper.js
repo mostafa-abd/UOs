@@ -30,10 +30,11 @@ export function makePaper(width, height) {
   return { canvas, ink, width, height };
 }
 
-const ruler = document.createElement('canvas').getContext('2d');
+let ruler;
 export const fontOf = (size, weight = 400) => `${weight} ${size}px ${font}`;
 export function measureWith(size, weight) {
   const now = fontOf(size, weight);
+  ruler ??= document.createElement('canvas').getContext('2d');
   return (text) => {
     ruler.font = now;
     return ruler.measureText(text).width;

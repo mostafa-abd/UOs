@@ -48,6 +48,7 @@ export const defaults = {
   widgets: ['calendar', 'weather', 'reminders'],
   menuBattery: true,
   menuWifi: true,
+  menuInput: true,
   /** The monitor in the menu bar. The names are the ones in data/monitor.js. */
   monitor: false,
   monitorShows: ['processor', 'memory', 'network'],
@@ -109,6 +110,19 @@ export const defaults = {
   touchpadScroll: 100,
   touchpadNatural: true,
   touchpadTap: true,
+  /** Changed shortcuts: id → keys. An empty list turns one off. See data/shortcuts.js. */
+  shortcuts: {},
+  /** { id, name, keys, kind: 'app' | 'file' | 'web', target } */
+  ownShortcuts: [],
+  /** What extra buttons of the mouse do, by the names in data/input-actions.js. */
+  mouseButtons: {},
+  /** Keys with another meaning: code → code, "off", "switch" or "do:<action>". */
+  keyRemap: {},
+  /** "windows", "mac", or "apple" for a keyboard of Apple in Mac style. */
+  keyStyle: 'windows',
+  /** In milliseconds, and in letters per second. */
+  keyDelay: 500,
+  keyRate: 25,
   isolateWindowsApps: true,
   autoUpdates: true,
   askBeforeAccess: true,

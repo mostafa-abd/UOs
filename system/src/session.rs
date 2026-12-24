@@ -1,6 +1,7 @@
 //! The session around the shell: the settings of the compositor, the keys it passes on,
 //! and the picture behind menus.
 
+use crate::keyboard::Written;
 use crate::pointer::Pointer;
 use crate::run::{run, Answer};
 use serde_json::Value;
@@ -13,6 +14,11 @@ use std::sync::Mutex;
 const TEMPLATE: &str = "/etc/xdg/labwc/rc.xml";
 /// Stands in the template where the name of the main display belongs.
 const NO_DISPLAY: &str = r#"output="none""#;
+/// Between these two are the standard keys, which Settings can change.
+const KEYS_START: &str = "<!-- Standard keys -->";
+const KEYS_END: &str = "<!-- End of the standard keys -->";
+/// Stands where the extra buttons of the mouse belong.
+const NO_BUTTONS: &str = "<!-- Extra buttons";
 
 /// The display with the menu bar and the dock, when there are several.
 #[derive(Clone, PartialEq)]
@@ -27,13 +33,14 @@ struct Look {
     top: u64,
     bottom: u64,
     dark: bool,
-    layouts: Vec<String>,
     display: Option<MainDisplay>,
     pointer: Option<Pointer>,
+    /// Shortcuts, buttons of the mouse and the keymap. Without it those of the image are used.
+    input: Option<Written>,
 }
 
 static LOOK: Mutex<Look> =
-    Mutex::new(Look { top: 28, bottom: 76, dark: false, layouts: Vec::new(), display: None, pointer: None });
+    Mutex::new(Look { top: 28, bottom: 76, dark: false, display: None, pointer: None, input: None });
 
 /// The folder of this session in memory. Only this user can read it.
 pub fn folder() -> PathBuf {
@@ -46,7 +53,23 @@ fn settings(template: &str, look: &Look) -> String {
     let display = display.map(|display| format!(r#"output="{}" "#, display.name)).unwrap_or_default();
     let margin = format!(r#"<margin top="{}" bottom="{}" left="0" right="0" {display}/>"#, look.top, look.bottom);
     let pointer = look.pointer.as_ref().map(Pointer::settings);
+    let input = look.input.as_ref();
+    let mut in_standard_keys = false;
     let change = |line: &str| match line.trim_start() {
+        text if input.is_some() && text.starts_with(KEYS_START) => {
+            in_standard_keys = true;
+            format!("{line}\n{}", input.map_or("", |input| &input.keybinds).trim_end())
+        }
+        text if in_standard_keys && !text.starts_with(KEYS_END) => String::new(),
+        text if text.starts_with(KEYS_END) => {
+            in_standard_keys = false;
+            line.to_owned()
+        }
+        text if text.starts_with(NO_BUTTONS) => input.map_or(line.to_owned(), |input| {
+            format!("    <context name=\"All\">\n{}    </context>", input.mousebinds)
+        }),
+        text if text.starts_with("<repeatDelay>") => input.map_or(line.to_owned(), |input| format!("    <repeatDelay>{}</repeatDelay>", input.delay)),
+        text if text.starts_with("<repeatRate>") => input.map_or(line.to_owned(), |input| format!("    <repeatRate>{}</repeatRate>", input.rate)),
         text if text.starts_with("<margin ") => format!("  {margin}"),
         text if text.starts_with("<libinput />") => pointer.clone().unwrap_or_else(|| line.to_owned()),
         text if text.contains(NO_DISPLAY) => match &look.display {
@@ -62,9 +85,8 @@ fn settings(template: &str, look: &Look) -> String {
 fn apply(look: &Look) -> Answer<Value> {
     let template = fs::read_to_string(TEMPLATE).map_err(|error| error.to_string())?;
     fs::write(folder().join("rc.xml"), settings(&template, look)).map_err(|error| error.to_string())?;
-    if !look.layouts.is_empty() {
-        let text = format!("XKB_DEFAULT_LAYOUT={}\nXKB_DEFAULT_OPTIONS=grp:alt_shift_toggle\n", look.layouts.join(","));
-        fs::write(folder().join("environment"), text).map_err(|error| error.to_string())?;
+    if let Some(input) = &look.input {
+        fs::write(folder().join("environment"), &input.environment).map_err(|error| error.to_string())?;
     }
     if let Some(compositor) = std::env::var("LABWC_PID").ok().and_then(|id| id.parse::<i32>().ok()).filter(|id| *id > 1) {
         unsafe { libc::kill(compositor, libc::SIGHUP) };
@@ -95,15 +117,19 @@ pub fn set_dark(dark: bool) -> Answer<Value> {
     apply(&look)
 }
 
-/// Keyboard layouts by their short names, such as "us" and "ara".
-pub fn set_layouts(layouts: Vec<String>) -> Answer<Value> {
-    let good = |name: &String| (2..=12).contains(&name.len()) && name.bytes().all(|letter| letter.is_ascii_lowercase());
-    if layouts.is_empty() || layouts.len() > 4 || !layouts.iter().all(good) {
-        return Err("Unknown keyboard layout".into());
-    }
+/// Shortcuts, layouts, keys and extra buttons. keyboard.rs has checked them.
+pub fn set_input(input: Written) -> Answer<()> {
     let mut look = LOOK.lock().unwrap();
-    look.layouts = layouts;
-    apply(&look)
+    if look.input.as_ref() == Some(&input) {
+        return Ok(());
+    }
+    look.input = Some(input);
+    apply(&look).map(drop)
+}
+
+/// The same when the compositor has started with it.
+pub fn know_input(input: Written) {
+    LOOK.lock().unwrap().input = Some(input);
 }
 
 /// Speed, direction and buttons of the mouse and the touchpad.
@@ -182,7 +208,7 @@ mod tests {
 
     #[test]
     fn only_the_marked_lines_change() {
-        let look = Look { top: 28, bottom: 90, dark: true, layouts: Vec::new(), display: None, pointer: None };
+        let look = Look { top: 28, bottom: 90, dark: true, display: None, pointer: None, input: None };
         let text = "<a>\n  <margin top=\"1\" />\n  <theme>\n    <name>Universal-OS</name>\n    <name>Noto</name>\n";
         assert_eq!(
             settings(text, &look),
@@ -193,7 +219,7 @@ mod tests {
     #[test]
     fn the_real_template_takes_every_change() {
         let template = include_str!("../../image/config/includes.chroot/etc/xdg/labwc/rc.xml");
-        let mut look = Look { top: 28, bottom: 90, dark: false, layouts: Vec::new(), display: None, pointer: None };
+        let mut look = Look { top: 28, bottom: 90, dark: false, display: None, pointer: None, input: None };
         let plain = settings(template, &look);
         assert!(plain.contains(NO_DISPLAY) && plain.contains("<libinput />"));
         look.display = Some(MainDisplay { name: "HDMI-A-1".into(), has_neighbours: true });
@@ -206,12 +232,24 @@ mod tests {
         for part in ["<keybind ", "<mousebind ", "<windowRule "] {
             assert_eq!(changed.matches(part).count(), template.matches(part).count(), "{part}");
         }
-        assert!(set_main_display(Some(MainDisplay { name: "a\" /><x".into(), has_neighbours: true })).is_err());
-    }
 
-    #[test]
-    fn layouts_are_checked() {
-        assert!(set_layouts(vec!["us\nLD_PRELOAD=x".into()]).is_err());
-        assert!(set_layouts(Vec::new()).is_err());
+        let written = Written {
+            keybinds: "    <keybind key=\"W-x\"><action name=\"None\" /></keybind>\n".into(),
+            mousebinds: "      <mousebind button=\"Side\" action=\"Press\" />\n".into(),
+            delay: 300, rate: 40, environment: String::new(),
+        };
+        look.input = Some(written);
+        let changed = settings(template, &look);
+        // The way out of a desktop that hangs, the power button, and those that only programs press.
+        let kept = ["C-A-BackSpace", "XF86AudioPause", "XF86AudioStop", "XF86PowerOff", "XF86Launch9", "XF86Launch8", "XF86Launch7", "XF86Launch6", "W-x"];
+        assert_eq!(changed.matches("<keybind ").count(), kept.len(), "{changed}");
+        for key in kept {
+            assert!(changed.contains(&format!("key=\"{key}\"")), "{key}");
+        }
+        assert_eq!(changed.matches("<mousebind ").count(), template.matches("<mousebind ").count() + 1);
+        assert!(changed.contains("<repeatDelay>300<") && changed.contains("<repeatRate>40<"));
+        // One is for the overlay.
+        assert_eq!(changed.matches("<context name=\"All\">").count(), 2);
+        assert!(set_main_display(Some(MainDisplay { name: "a\" /><x".into(), has_neighbours: true })).is_err());
     }
 }

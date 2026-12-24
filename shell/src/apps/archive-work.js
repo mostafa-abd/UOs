@@ -4,7 +4,7 @@ import { call, system } from '../core/system.js';
 import { isBomb, languagesOf, leftOut } from '../data/archives.js';
 import { folders, refOf, refreshFolders } from '../data/folders.js';
 import { formatBytes } from '../data/home-files.js';
-import { chosenLayouts } from '../shell/device.js';
+import { chosenLayouts } from '../shell/input.js';
 import { notify } from '../shell/notifications.js';
 import { ask, askForKey, askForRar, askPassword, chooseKey } from './archive-dialogs.js';
 import { runJob, STOPPED } from './archive-jobs.js';

@@ -26,6 +26,7 @@ import { initDesktop, renderDesktop, renderDesktopIcons } from './shell/desktop.
 import { initDock, renderDock, setLauncher, setOutside } from './shell/dock.js';
 import { initForceQuit } from './shell/force-quit.js';
 import { initHotCorners } from './shell/hot-corners.js';
+import { initInput } from './shell/input.js';
 import { initKeyCapture } from './shell/key-capture.js';
 import { initLockScreen, lock } from './shell/lock-screen.js';
 import { initMenuBar, renderMenuBar, updateClock } from './shell/menu-bar.js';
@@ -72,6 +73,8 @@ const liveSettings = new Set([
   'mouseScroll',
   'touchpadSpeed',
   'touchpadScroll',
+  'keyDelay',
+  'keyRate',
   'dockSize',
   'noticeClear',
 ]);
@@ -152,6 +155,7 @@ initShowDesktop();
 initDesktop();
 initWidgets();
 initHotCorners();
+initInput();
 initAppSwitcher();
 initTabs();
 initSwipe();

@@ -2,6 +2,7 @@ import { registerActions, runAction } from '../core/actions.js';
 import { $, $$, esc, on } from '../core/dom.js';
 import { keysOf } from '../core/keys.js';
 import { prefs, setPref } from '../core/prefs.js';
+import { keysFor } from '../core/shortcuts.js';
 import { symbol } from '../art/icons.js';
 import { appName } from '../data/apps.js';
 import {
@@ -771,9 +772,14 @@ function menus() {
 
 const isText = (node) => Boolean(node?.closest?.('input, textarea, [contenteditable]'));
 
+const clipboardKeys = { A: 'select-all', C: 'copy', X: 'cut', V: 'paste' };
+
 /** ⌘A, ⌘C, ⌘X and ⌘V, or with Ctrl, act on files when no text field has the focus. */
 function clipboardKey(event) {
-  const key = keysOf(event)?.match(/^[⌘⌃]([ACXV])$/)?.[1];
+  const keys = keysOf(event);
+  const key = Object.keys(clipboardKeys).find((one) =>
+    keysFor(clipboardKeys[one]).some((its) => [its, its.replace('⌘', '⌃')].includes(keys)),
+  );
   const inFiles = getActive() === 'files';
   if (!key || layerIsOpen() || (getActive() && !inFiles)) return false;
   if (isText(event.target)) return false;

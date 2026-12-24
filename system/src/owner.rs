@@ -126,7 +126,8 @@ pub fn gate(name: &str) -> Gate {
         "about" | "status" | "account.state" | "windows.list" | "windows.front"
         | "display.brightness" | "sound.volume" => Gate::Open,
         _ if name.starts_with("power.") => Gate::Open,
-        "session.lock" | "session.margins" | "session.dark" | "session.layouts" | "session.wallpaper" => Gate::Open,
+        "session.lock" | "session.margins" | "session.dark" | "session.wallpaper" => Gate::Open,
+        _ if name.starts_with("keyboard.") => Gate::Open,
         // Apps go on telling something, and the page keeps it for later.
         _ if name.starts_with("notices.") => Gate::Open,
         "cards.hide" | "capture.end" | "capture.stop" | "capture.state" => Gate::Open,

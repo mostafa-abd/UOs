@@ -160,7 +160,7 @@ impl Windows {
             "select-all" => (&["ctrl"], "a"),
             "find" => (&["ctrl"], "f"),
             "print" => (&["ctrl"], "p"),
-            "zoom-in" => (&["ctrl"], "plus"),
+            "zoom-in" => (&["ctrl"], "KP_Add"),
             "zoom-out" => (&["ctrl"], "minus"),
             "zoom-reset" => (&["ctrl"], "0"),
             "new-tab" => (&["ctrl"], "t"),
@@ -180,10 +180,7 @@ impl Windows {
             "terminal-new-window" => (&["ctrl", "shift"], "n"),
             _ => return Err("Unknown request".into()),
         };
-        let mut args: Vec<&str> = held.iter().flat_map(|key| ["-M", key]).collect();
-        args.extend(["-k", key]);
-        args.extend(held.iter().rev().flat_map(|key| ["-m", key]));
-        crate::run::run("wtype", &args, 5).map(|_| ())
+        crate::keyboard::press(held, key)
     }
 
     pub fn act(&self, id: u32, what: &str) -> Result<(), String> {

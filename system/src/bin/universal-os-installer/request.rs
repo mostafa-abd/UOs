@@ -32,8 +32,9 @@ pub struct Request {
 }
 
 /// Layouts that can write the letters of a password, and those that cannot.
-const LATIN: [&str; 7] = ["us", "fr", "de", "es", "tr", "it", "pt"];
-const OTHER: [&str; 2] = ["ara", "ru"];
+const LATIN: [&str; 8] = ["us", "gb", "fr", "de", "es", "tr", "it", "pt"];
+const OTHER: [&str; 3] = ["ara", "eg", "ru"];
+const LAYOUT_LIST: &str = "/usr/share/X11/xkb/rules/base.lst";
 pub const SHORTEST_PASSWORD: usize = 8;
 
 fn good_user(user: &str, taken: &[String]) -> Answer<()> {
@@ -87,21 +88,41 @@ fn good_zone(zone: &str) -> bool {
         })
 }
 
+/// Settings knows all other layouts of the system, such as "cz" or "us(dvorak)". They work too, but
+/// behind "us". A line of the list is "  cz  Czech", or "  dvorak  us: English (Dvorak)".
+fn is_listed(id: &str, list: &str) -> bool {
+    let (name, variant) = id.strip_suffix(')').and_then(|id| id.split_once('(')).unwrap_or((id, ""));
+    let mut part = "";
+    list.lines().any(|line| {
+        if let Some(name) = line.strip_prefix("! ") {
+            part = name.trim();
+            return false;
+        }
+        let Some((first, text)) = line.trim().split_once(char::is_whitespace) else { return false };
+        match part {
+            "layout" => variant.is_empty() && first == name,
+            "variant" => !variant.is_empty() && first == variant && text.trim().split_once(':').is_some_and(|(layout, _)| layout == name),
+            _ => false,
+        }
+    })
+}
+
 /// Puts a layout with English letters first, because the password is typed with the first one.
 fn order_layouts(layouts: &[String]) -> Answer<Vec<String>> {
-    let known = |name: &String| LATIN.contains(&name.as_str()) || OTHER.contains(&name.as_str());
+    let list = std::fs::read_to_string(LAYOUT_LIST).unwrap_or_default();
+    let known = |name: &String| LATIN.contains(&name.as_str()) || OTHER.contains(&name.as_str()) || is_listed(name, &list);
     if layouts.is_empty() || layouts.len() > 4 || !layouts.iter().all(known) {
         return Err("Unknown keyboard layout".into());
     }
     let mut ordered: Vec<String> = Vec::new();
     let latin = layouts.iter().filter(|name| LATIN.contains(&name.as_str()));
-    let other = layouts.iter().filter(|name| OTHER.contains(&name.as_str()));
+    let other = layouts.iter().filter(|name| !LATIN.contains(&name.as_str()));
     for name in latin.chain(other) {
         if !ordered.contains(name) {
             ordered.push(name.clone());
         }
     }
-    if OTHER.contains(&ordered[0].as_str()) {
+    if !LATIN.contains(&ordered[0].as_str()) {
         ordered.insert(0, "us".into());
         ordered.truncate(4);
     }
@@ -253,6 +274,11 @@ pub mod tests {
         assert_eq!(with("layouts", json!(["ru", "de", "de"])).ok().unwrap().layouts, ["de", "ru"]);
         for bad in [json!([]), json!(["xx"]), json!(["us\nX=1"]), json!(["us", "fr", "de", "es", "tr"])] {
             assert!(with("layouts", bad).is_err());
+        }
+        let list = "! layout\n  cz              Czech\n! variant\n  dvorak          us: English (Dvorak)\n! option\n  grp                  Switching\n";
+        assert!(is_listed("cz", list) && is_listed("us(dvorak)", list));
+        for bad in ["us", "grp", "cz(dvorak)", "dvorak", "layout", "!", "", "us(dvorak", "us(dvorak)\nX=1"] {
+            assert!(!is_listed(bad, list), "{bad}");
         }
         for bad in ["", "-a", "a-", "My PC", "a.b"] {
             assert!(with("host", bad.into()).is_err(), "{bad}");

@@ -225,9 +225,20 @@ The bridge speaks a few Wayland protocols of wlroots by itself (`system/src/wayl
 - **Text** (`font_look.rs`): four looks are written as a file for fontconfig. Programs read it when they start.
 - labwc 0.8 has no way to change how vivid colors are, and none to use the reserve of HDR displays. When it does, `tone.rs` is the place for it.
 - The desktop is one window, so the menu bar and the dock are on the main display only. Apps can use the others. The lock is on all of them.
-- **Mouse and touchpad** (`pointer.rs`): the bridge writes numbers and fixed words into its copy of `rc.xml`, next to the keyboard layouts, and labwc reads it again.
+- **Mouse and touchpad** (`pointer.rs`): the bridge writes numbers and fixed words into its copy of `rc.xml`, and labwc reads it again.
 - **Time without use** (`idle.rs`): labwc keeps the time and tells the bridge once. Nothing looks again and again. On battery the display turns off in half the time.
 - **Power button and lid** (`buttons.rs`): systemd does its usual work. Only for another choice the bridge holds that button back.
+
+### Keyboard and buttons of the mouse
+
+The page keeps the choices and sends all of them at once (`keyboard.set`). The shortcuts are data in `shell/src/data/shortcuts.js`, and a test compares them with the `rc.xml` of the image, which counts until the page has said something else.
+
+- `keyboard.rs` checks every key and name against its own tables (`keys.rs`). Only then it writes `<keybind>` and `<mousebind>` into its copy of `rc.xml`. No text of the page gets into that file. Which app, file or website a shortcut opens stays in the page. The compositor only calls `bridge --key own-1`.
+- The choice is also in `~/.config/universal-os/input.json`. The session runs `bridge --prepare` before labwc starts, so the keys are there from the first moment.
+- **Changed keys** (`xkb.rs`): a process of its own (`bridge --keymap`) compiles the keymap of the chosen layouts with `libxkbcommon`, so a mistake in there cannot stop the desktop. The bridge changes the symbols of single keys, lets it be compiled once more as a check, and puts it into `~/.config/xkb` as rules with a name of their own. labwc, Xwayland and the lock screen get it from there. A key with an action sends one of the signs F25 to F35, which no keyboard has.
+- New keys are on trial for 15 seconds. The bridge counts, so they also go back when nobody can type or see the question.
+- The bridge has a virtual keyboard (`virtual_keyboard.rs`). It presses the keys for a button of the mouse, and hears which layout is on. That is what the menu bar shows.
+- One layout must have English letters, for passwords and shortcuts. If none has, the bridge adds English.
 
 ### Updates
 

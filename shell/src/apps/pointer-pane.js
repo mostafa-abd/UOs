@@ -4,6 +4,7 @@ import { limited } from '../core/limited.js';
 import { call, system } from '../core/system.js';
 import { notify } from '../shell/notifications.js';
 import { renderWindow } from '../shell/windows.js';
+import { mouseButtonsPart } from './mouse-buttons.js';
 import { group, heading, intro, slider, toggle } from './settings-rows.js';
 
 /** The prototype shows everything. */
@@ -21,6 +22,7 @@ export function pointerPane() {
     group(toggle('leftHanded', 'Swap the left and the right button', 'For the left hand')) +
     heading('Mouse') +
     group(...deviceRows('mouse')) +
+    mouseButtonsPart() +
     (connected.touchpad
       ? heading('Touchpad') +
         group(

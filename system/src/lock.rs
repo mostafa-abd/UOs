@@ -121,7 +121,8 @@ fn picture() -> PathBuf {
 
 /// Returns true when it ended because the screen was unlocked.
 fn run_program() -> bool {
-    let child = Command::new(PROGRAM).arg(picture()).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn();
+    // The message about a wrong layout names the keys that change it.
+    let child = Command::new(PROGRAM).arg(picture()).env("UNIVERSAL_OS_SWITCH", crate::keyboard::switch_words()).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn();
     let mut child = match child {
         Ok(child) => child,
         Err(error) => {

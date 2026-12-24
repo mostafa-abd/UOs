@@ -1,6 +1,8 @@
 //! Connects the shell of Universal OS with the computer.
 //!
 //! universal-os-bridge <page> <browser> [options of the browser]
+//! universal-os-bridge --prepare: writes what was chosen for the keyboard, before the compositor starts
+//! universal-os-bridge --keymap [names]: writes what each key of the keyboard gives
 //! universal-os-bridge --key <name>: tells the running one about a key
 //! universal-os-bridge --share-screen: asks whether an app may film the screen
 //! universal-os-bridge --open <files or links>: opens them in the app of the shell that knows them
@@ -46,6 +48,8 @@ mod handover;
 mod hardware;
 mod icons;
 mod idle;
+mod keyboard;
+mod keys;
 mod lock;
 mod mail;
 mod monitor;
@@ -68,12 +72,14 @@ mod store;
 mod text;
 mod tone;
 mod traces;
+mod virtual_keyboard;
 mod wayland;
 mod web;
 mod web_apps;
 mod windows;
 mod windows_store;
 mod wine;
+mod xkb;
 
 use browser::Browser;
 use buttons::PowerButton;
@@ -140,10 +146,6 @@ impl System {
 
             "session.margins" => session::set_margins(number(0), number(1)),
             "session.dark" => session::set_dark(flag(0)),
-            "session.layouts" => {
-                let names = args.first().and_then(Value::as_array).into_iter().flatten();
-                session::set_layouts(names.filter_map(|name| name.as_str().map(str::to_owned)).collect())
-            }
             "session.lock" => owner::lock(),
             "session.wallpaper" => lock::keep_picture(text(0)),
             "screen.picture" => session::picture(),
@@ -197,6 +199,14 @@ impl System {
             "displays.back" => self.displays()?.go_back(),
             "pointer.list" => pointer::connected(),
             "pointer.set" => session::set_pointer(pointer::Pointer::read(args.first().unwrap_or(&Value::Null))?),
+            "keyboard.state" => keyboard::state(),
+            "keyboard.list" => keyboard::list(),
+            "keyboard.set" => keyboard::set(args.first().unwrap_or(&Value::Null)),
+            "keyboard.try" => keyboard::try_out(args.first().unwrap_or(&Value::Null)),
+            "keyboard.keep" => keyboard::keep(),
+            "keyboard.back" => keyboard::back(),
+            "keyboard.listen" => keyboard::listen(text(0)),
+            "keyboard.switch" => keyboard::switch(args.first().and_then(Value::as_u64).map(|to| to as usize)),
             "idle.set" => {
                 // Without a password there is nothing that a lock could protect.
                 let lock = args.get(1).and_then(Value::as_u64).filter(|_| owner::is_installed());
@@ -509,6 +519,16 @@ fn main() {
         }
         return;
     }
+    if std::env::args().nth(1).as_deref() == Some("--prepare") {
+        let prepared = keyboard::prepare();
+        if let Err(reason) = &prepared {
+            eprintln!("The keyboard of the image is used: {reason}");
+        }
+        exit(prepared.is_err().into());
+    }
+    if std::env::args().nth(1).as_deref() == Some("--keymap") {
+        exit(xkb::main(&std::env::args().skip(2).collect::<Vec<_>>()).is_err().into());
+    }
     if std::env::args().nth(1).as_deref() == Some("--share-screen") {
         exit(sharing::ask().is_err().into());
     }
@@ -623,6 +643,8 @@ fn main() {
         };
         android::listen(has_window, |value| news.browser.event("android", &value));
     });
+    let news = Arc::clone(&system);
+    keyboard::start(move |event, value| news.browser.event(event, &value));
     let keys = Arc::clone(&system);
     std::thread::spawn(move || {
         let tell = |name: &str| {
@@ -638,6 +660,8 @@ fn main() {
             } else if let Some(what) = playing::key(name) {
                 // On a locked screen too. Without anything that plays, the key does nothing.
                 std::thread::spawn(move || playing::act(what));
+            } else if keyboard::act(name, owner::is_locked()) {
+                // Done already, without the page.
             } else if let Some(filming) = name.strip_prefix("sharing-") {
                 keys.browser.event("sharing", &(filming == "on").into());
             } else if owner::key_works(name) {

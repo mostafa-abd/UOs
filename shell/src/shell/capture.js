@@ -12,7 +12,6 @@ import { drawOptions, drawTools, modes } from './capture-paper.js';
 import { chime, click, tick } from './chimes.js';
 import { drawCount } from './notice-paper.js';
 import { notify } from './notifications.js';
-import { onKeyFromSystem } from './real-windows.js';
 
 /** The room for the tools in the middle of the bottom, with the dock below them. */
 const ROOM = [760, 560];
@@ -279,10 +278,6 @@ export function initCapture() {
     'capture:record': toggleRecording,
     'capture:stop': stop,
   });
-  onKeyFromSystem('picture', picture);
-  onKeyFromSystem('picture-area', area);
-  onKeyFromSystem('picture-tools', open);
-  onKeyFromSystem('record', toggleRecording);
   onPrefChange((key) => {
     if (!tools || !key.startsWith('capture') || key === 'captureMode') return;
     drawMenu();

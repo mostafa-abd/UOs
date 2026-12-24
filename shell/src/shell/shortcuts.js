@@ -1,30 +1,12 @@
 import { runAction } from '../core/actions.js';
 import { $ } from '../core/dom.js';
-import { keysOf } from '../core/keys.js';
+import { exactKeysOf, keysOf } from '../core/keys.js';
+import { prefs } from '../core/prefs.js';
+import { actionFor } from '../core/shortcuts.js';
 import { flashTitle } from './menu-bar.js';
 import { menusOf } from './menus.js';
 import { layerIsOpen } from './overlays.js';
 import { getActive } from './windows.js';
-
-/** Shortcuts that work everywhere and belong to no menu. */
-const everywhere = {
-  '⌘Space': ['search'],
-  '⌃Space': ['search'],
-  F3: ['mission-control'],
-  '⌃↑': ['mission-control'],
-  '⌃↓': ['mission-control:app'],
-  F4: ['launcher'],
-  F11: ['desktop:show'],
-  '⌃←': ['space:step', '-1'],
-  '⌃→': ['space:step', '1'],
-  '⌃⇧⎋': ['force-quit'],
-  '⌥⌘D': ['dock:toggle-hide'],
-  '⇧⌘3': ['capture:picture'],
-  '⇧⌘4': ['capture:area'],
-  '⇧⌘5': ['capture:tools'],
-  '⇧⌘[': ['tabs:step', '-1'],
-  '⇧⌘]': ['tabs:step', '1'],
-};
 
 /** Finds the menu row with these keys. A disabled row keeps its keys to itself. */
 function findRow(keys) {
@@ -38,24 +20,34 @@ function findRow(keys) {
   return null;
 }
 
+/** Whoever knows Windows presses Ctrl. Text fields do their part of it by themselves. */
+function findWindowsRow(keys) {
+  if (prefs.keyStyle !== 'windows' || !/^⌃⇧?[^⌥⌘]+$/.test(keys)) return null;
+  const found = findRow(keys.replace('⌃', '').replace(/^⇧?/, '$&⌘'));
+  const isPlain = found && !['system', 'app'].includes(found.name);
+  return isPlain && found.row.dataset.action !== 'edit' ? found : null;
+}
+
 function onKey(event) {
   if (event.defaultPrevented || event.getModifierState('AltGraph')) return;
-  const keys = keysOf(event);
-  if (!keys) return;
+  const [exact, keys] = [exactKeysOf(event), keysOf(event)];
+  if (!exact) return;
   if (document.body.classList.contains('locked') || !$('#power').hidden) return;
-  const direct = everywhere[keys];
+  const direct = actionFor(exact) ?? (keys && actionFor(keys));
   if (direct) {
     event.preventDefault();
     if (!event.repeat) runAction(...direct);
     return;
   }
   // In Files the same keys pick a view, and its menu says so.
-  const place = keys.match(/^⌘([1-9])$/)?.[1];
+  const place = keys?.match(/^⌘([1-9])$/)?.[1];
   if (place && ['browser', 'terminal'].includes(getActive())) {
     event.preventDefault();
     return runAction('tabs:at', place);
   }
-  const found = findRow(keys);
+  // Without ⌃, ⌥ or ⌘ it is typing, except for keys such as F5.
+  const isTyping = !/[⌃⌥⌘]/.test(exact) && !/^⇧?F\d/.test(exact);
+  const found = (!isTyping && findRow(exact)) || (keys && (findRow(keys) ?? findWindowsRow(exact)));
   if (!found) return;
   event.preventDefault();
   const { name, row } = found;

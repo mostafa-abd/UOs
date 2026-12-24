@@ -1,6 +1,7 @@
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { defaults, prefs, setPref } from '../core/prefs.js';
+import { keysFor } from '../core/shortcuts.js';
 import { installed, system } from '../core/system.js';
 import { avatar, folderColors, symbol } from '../art/icons.js';
 import { getWallpaper, hasOwnWallpaper, thumbnail, wallpapers } from '../art/wallpapers.js';
@@ -15,11 +16,14 @@ import { initialsOf, knownAccount, loadAccount } from '../shell/account.js';
 import { usersPane } from './account-pane.js';
 import { defaultsPane } from './defaults-pane.js';
 import { capturePane } from './capture-pane.js';
-import { devicePanes, initDevicePanes, layoutRows, openDevicePane } from './device-panes.js';
+import { devicePanes, initDevicePanes, openDevicePane } from './device-panes.js';
 import { menuBarPane } from './menu-bar-pane.js';
 import { driversPane } from './drivers-pane.js';
 import { drawSample, initNotificationsPane, notificationsPane } from './notifications-pane.js';
 import { initPhonePane, phonePane } from './phone-pane.js';
+import { initKeyboardPane, keyboardPanes, openKeyboardPane } from './keyboard-pane.js';
+import { keycaps } from './keys-recorder.js';
+import { initMouseButtons, openMouseButtons } from './mouse-buttons.js';
 import { pointerPane } from './pointer-pane.js';
 import { powerPane } from './power-pane.js';
 import {
@@ -88,80 +92,6 @@ const folderSwatches = (key) => {
     ]),
   );
 };
-
-/** Draws ⇧⌘N as three keys. */
-const keycaps = (keys) => {
-  const parts = keys.match(/[⌃⌥⇧⌘]|[^⌃⌥⇧⌘]+/g);
-  return `<span class="keycaps">${parts.map((key) => `<kbd>${esc(key)}</kbd>`).join('')}</span>`;
-};
-
-const shortcutGroups = [
-  [
-    'Apps and windows',
-    [
-      ['Switch between open apps', '⌘⇥', '⇧⌘⇥'],
-      ['Hide the app', '⌘H'],
-      ['Minimize the window', '⌘M'],
-      ['Close the tab or window', '⌘W'],
-      ['Quit the app', '⌘Q'],
-      ['Full screen', '⌃⌘F'],
-      ['Force quit', '⌥⌘⎋'],
-    ],
-  ],
-  [
-    'Tabs',
-    [
-      ['New tab', '⌘T'],
-      ['Next and previous tab', '⌃⇥', '⌃⇧⇥'],
-      ['Go to a tab in Browser and Terminal', '⌘1', '⌘9'],
-      ['Show all tabs', '⇧⌘\\'],
-      ['Show or hide the tab bar', '⇧⌘T'],
-    ],
-  ],
-  [
-    'Screenshots',
-    [
-      ['Picture of the whole screen', '⇧⌘3'],
-      ['Picture of an area or a window', '⇧⌘4'],
-      ['Tools and recording', '⇧⌘5'],
-    ],
-  ],
-  [
-    'Desktops',
-    [
-      ['Move between desktops', '⌃←', '⌃→'],
-      ['Mission Control', '⌃↑', 'F3'],
-      ['Windows of the app in front', '⌃↓'],
-      ['Show the desktop', 'F11'],
-    ],
-  ],
-  [
-    'System',
-    [
-      ['Search', '⌘Space', '⌃Space'],
-      ['Apps', 'F4'],
-      ['Settings', '⌘,'],
-      ['Hide or show the Dock', '⌥⌘D'],
-      ['Lock the screen', '⌃⌘Q'],
-    ],
-  ],
-  [
-    'Text Editor',
-    [
-      ['Save, and save as', '⌘S', '⇧⌘S'],
-      ['Find, and replace', '⌘F', '⌥⌘F'],
-      ['Next and previous match', '⌘G', '⇧⌘G'],
-      ['Bigger and smaller text', '⌘+', '⌘-'],
-    ],
-  ],
-  [
-    'Activity',
-    [
-      ['Apps, and all processes', '⌘1', '⌘2'],
-      ['Quit what is chosen', '⌥⌘Q'],
-    ],
-  ],
-];
 
 /* ---------- Panes ---------- */
 
@@ -278,12 +208,14 @@ const panes = {
     ) +
     heading('Mission Control') +
     group(
-      value('Show all windows', keycaps('⌃↑') + keycaps('F3')),
-      value('Show windows of one app', keycaps('⌃↓')),
-      value('Show desktop', keycaps('F11')),
+      ...[
+        ['Show all windows', 'mission-control'],
+        ['Show windows of one app', 'app-windows'],
+        ['Show desktop', 'show-desktop'],
+      ].map(([name, id]) => value(name, keysFor(id).map(keycaps).join('') || 'Off')),
       row(
         'All shortcuts',
-        `<button class="text-button" ${on('settings:open', 'keyboard')}>Keyboard…</button>`,
+        `<button class="text-button" ${on('settings:open', 'shortcuts')}>Shortcuts…</button>`,
       ),
     ) +
     heading('Hot corners') +
@@ -305,7 +237,7 @@ const panes = {
   'menu-bar': menuBarPane,
   search: () =>
     intro('search', 'Find apps and settings, and do quick sums.') +
-    group(value('Open Search', 'Ctrl K or Ctrl Space')),
+    group(value('Open Search', keysFor('search').map(keycaps).join('') || 'Off')),
   wallpaper: () =>
     `<div class="wallpaper-now"><img src="${thumbnail(prefs.wallpaper)}" alt=""><div><h2>${getWallpaper(prefs.wallpaper).name}</h2><p>${prefs.wallpaper === 'own' ? 'The same by day and by night.' : 'Changes with light and dark appearance.'}</p></div></div>` +
     (system
@@ -328,30 +260,7 @@ const panes = {
     group(slider('volume', 'Output volume', 'Quiet', 'Loud')),
   focus: () =>
     intro('focus', 'Keep banners away while you work.') + group(toggle('focus', 'Focus')),
-  keyboard: () =>
-    intro('keyboard', 'Shortcuts work like on a Mac. The keys next to the space bar are ⌘.') +
-    group(
-      value('⌘ Command', 'Alt or the Windows key'),
-      value('⌥ Option', 'Alt and the Windows key together, with ⌘'),
-      value('⌃ Control', 'Ctrl'),
-      ...(globalThis.host && !system
-        ? [
-            toggle(
-              'captureKeys',
-              'Use Alt Tab and the Windows key here',
-              'While Universal OS is in front, these keys do not reach Windows. Alt F4 still closes it. Windows never passes on Alt Space, so search with the Windows key and Space.',
-            ),
-          ]
-        : []),
-    ) +
-    (system ? layoutRows() : '') +
-    shortcutGroups
-      .map(
-        ([name, rows]) =>
-          heading(name) +
-          group(...rows.map(([label, ...keys]) => value(label, keys.map(keycaps).join('')))),
-      )
-      .join(''),
+  ...keyboardPanes,
   mode: () =>
     intro('mode', 'One light system. Each mode only adds the tools you need.') +
     `<div class="group">${Object.entries(modes)
@@ -388,16 +297,19 @@ if (system) Object.assign(panes, devicePanes);
 
 function sidebarItems() {
   const query = state.query.toLowerCase();
-  const list = settingsPanes.filter((pane) =>
-    `${pane.name} ${pane.words ?? ''}`.toLowerCase().includes(query),
+  const list = settingsPanes.filter(
+    (pane) =>
+      `${pane.name} ${pane.words ?? ''}`.toLowerCase().includes(query) && (query || !pane.parent),
   );
+  const { parent } = settingsPanes.find((pane) => pane.id === state.pane);
+  const isOpen = ({ id }) => id === state.pane || (!query && id === parent);
   if (!list.length) return '<p class="empty">No results</p>';
   let last = list[0].group;
   return list
     .map((pane) => {
       const gap = pane.group !== last ? '<hr>' : '';
       last = pane.group;
-      return `${gap}<button ${on('settings:open', pane.id)} ${pane.id === state.pane ? 'aria-current="page"' : ''}>${paneIcon(pane)}<span>${pane.name}</span></button>`;
+      return `${gap}<button ${on('settings:open', pane.id)} ${isOpen(pane) ? 'aria-current="page"' : ''}>${paneIcon(pane)}<span>${pane.name}</span></button>`;
     })
     .join('');
 }
@@ -437,6 +349,12 @@ function show(id) {
   openWindow('settings');
   renderWindow('settings');
   $('[data-window="settings"] .body').scrollTop = 0;
+  openPane(id);
+}
+
+function openPane(id) {
+  openKeyboardPane(id);
+  if (id === 'pointer') openMouseButtons();
   if (system) openDevicePane(id);
 }
 
@@ -445,7 +363,7 @@ function step(from, to) {
   to.push(state.pane);
   state.pane = from.pop();
   renderWindow('settings');
-  if (system) openDevicePane(state.pane);
+  openPane(state.pane);
 }
 
 export const settings = {
@@ -456,6 +374,8 @@ export const settings = {
     initDevice();
     initNotificationsPane();
     initPhonePane();
+    initKeyboardPane();
+    initMouseButtons();
     if (system) initDevicePanes(() => (windows.has('settings') ? state.pane : null));
     registerActions({
       'settings:open': (id) => {

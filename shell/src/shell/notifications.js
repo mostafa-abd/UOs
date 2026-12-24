@@ -102,14 +102,17 @@ function use(notice, name) {
   if (notice.act) notice.act(name);
   else {
     const isOffered = notice.actions.some(([action]) => action === name);
-    if (notice.sender && isOffered) call('notices.act', notice.sender, name).catch(() => {});
+    if (notice.sender && isOffered)
+      notice.told = call('notices.act', notice.sender, name).catch(() => {});
     if (name === 'default' && notice.isKnown) runAction('dock:open', notice.app);
   }
   remove(notice.id);
 }
 
-function forget({ id, sender }, isOver = false) {
+/** The app hears what was chosen before it hears that the message is gone. */
+async function forget({ id, sender, told }, isOver = false) {
   hideCard(id);
+  await told;
   if (sender) call('notices.forget', sender, isOver).catch(() => {});
 }
 

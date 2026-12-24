@@ -15,7 +15,9 @@ mod android_facts;
 mod app_updates;
 mod apps;
 mod browser;
+mod bus;
 mod buttons;
+mod capture;
 mod carry;
 mod cleaner;
 mod device;
@@ -27,6 +29,8 @@ mod files;
 mod idle;
 mod lock;
 mod mail;
+mod notices;
+mod overlay;
 mod owner;
 mod pointer;
 mod processes;
@@ -50,7 +54,7 @@ use buttons::PowerButton;
 use displays::Displays;
 use idle::Idle;
 use run::Answer;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::io::{BufRead, BufReader};
 use std::process::{exit, Command, Stdio};
 use std::sync::{Arc, OnceLock};
@@ -71,6 +75,15 @@ impl System {
 
     fn displays(&self) -> Answer<&Arc<Displays>> {
         self.displays.as_ref().ok_or_else(|| "The displays cannot be managed here".into())
+    }
+
+    /// The displays, the main one first.
+    fn display_names(&self) -> Vec<String> {
+        let view = self.displays.as_ref().map(|displays| displays.view()).unwrap_or_default();
+        let names = view["displays"].as_array().into_iter().flatten().filter_map(|display| display["name"].as_str());
+        let mut names: Vec<String> = names.map(str::to_owned).collect();
+        names.sort_by_key(|name| view["choice"]["main"] != name.as_str());
+        names
     }
 
     fn tell_status(&self) {
@@ -107,14 +120,35 @@ impl System {
             }
             "session.lock" => owner::lock(),
             "session.wallpaper" => lock::keep_picture(text(0)),
-            "session.tell" => session::tell(text(0), text(1)),
             "screen.picture" => session::picture(),
-            "screen.save" => session::save_picture(),
             "sharing.answer" => sharing::answer(args.first().unwrap_or(&Value::Null)),
             "sharing.stop" => {
                 self.browser.event("sharing", &false.into());
                 sharing::stop()
             }
+
+            "cards.show" => show_card(args.first().unwrap_or(&Value::Null)),
+            "cards.hide" => {
+                overlay::send_if_running(&json!({ "do": "close", "id": number(0) }));
+                Ok(Value::Null)
+            }
+            "notices.act" => notices::act(number(0), text(1)),
+            "notices.forget" => notices::forget(number(0), flag(1)),
+            "capture.choose" => {
+                let mode = Some(text(0)).filter(|mode| ["quick", "area", "window", "screen"].contains(mode)).ok_or("Unknown request")?;
+                overlay::send(&json!({ "do": "stage", "mode": mode, "area": args.get(1) }), &[]).map(|()| Value::Null)
+            }
+            "capture.end" => {
+                overlay::clear();
+                Ok(Value::Null)
+            }
+            "capture.take" => capture::take(args.first().unwrap_or(&Value::Null), self.display_names()),
+            "capture.record" => capture::record(args.first().unwrap_or(&Value::Null)),
+            "capture.stop" => capture::stop(),
+            "capture.state" => Ok(capture::state()),
+            "capture.read" => capture::read(text(0)),
+            "capture.save" => capture::save(text(0), text(1)),
+            "capture.copy" => capture::copy(text(0)),
 
             "display.brightness" => device::set_brightness(number(0)),
             "display.warm" => self.displays()?.warm(number(0)),
@@ -310,6 +344,18 @@ impl idle::Room for Room {
     }
 }
 
+/// Shows what the page has drawn above all windows. The picture comes as text in "data".
+fn show_card(card: &Value) -> Answer<Value> {
+    let mut card = card.clone();
+    let picture = card["data"].take().as_str().and_then(capture::decode).ok_or("This is not a picture")?;
+    let parts = card.as_object_mut().ok_or("This is not a picture")?;
+    parts.remove("data");
+    // Only the bridge says which file a card stands for.
+    parts.remove("file");
+    parts.insert("do".into(), "card".into());
+    overlay::send(&card, &picture).map(|()| Value::Null)
+}
+
 /// With a password the screen is locked before the computer sleeps, not after.
 fn sleep() -> Answer<Value> {
     if owner::is_installed() {
@@ -326,7 +372,7 @@ fn press_power(system: &System) {
         PowerButton::Ask if !owner::is_locked() => system.browser.event("key", &"power".into()),
         PowerButton::Ask | PowerButton::Sleep => {
             if let Err(reason) = sleep() {
-                let _ = session::tell("This computer cannot sleep", &reason);
+                notices::say("This computer cannot sleep", &reason);
             }
         }
     }
@@ -422,7 +468,18 @@ fn main() {
     }
     watch(&system);
     let news = Arc::clone(&system);
-    owner::listen(move |locked| news.browser.event("locked", &locked.into()));
+    owner::listen(move |locked| {
+        if locked {
+            overlay::clear();
+        }
+        news.browser.event("locked", &locked.into());
+    });
+    let news = Arc::clone(&system);
+    overlay::listen(move |value| news.browser.event("card", &value));
+    let news = Arc::clone(&system);
+    capture::listen(move |value| news.browser.event("recorded", &value));
+    let news = Arc::clone(&system);
+    std::thread::spawn(move || notices::listen(move |event, value| news.browser.event(event, &value)));
     let news = Arc::clone(&system);
     std::thread::spawn(move || disks::listen(move |value| news.browser.event("disks", &value)));
     let news = Arc::clone(&system);
@@ -451,7 +508,7 @@ fn main() {
             } else if name == "lock" && owner::is_installed() {
                 // Without the page, which could hang.
                 if let Err(reason) = owner::lock() {
-                    let _ = session::tell("The screen was not locked", &reason);
+                    notices::say("The screen was not locked", &reason);
                 }
             } else if let Some(filming) = name.strip_prefix("sharing-") {
                 keys.browser.event("sharing", &(filming == "on").into());

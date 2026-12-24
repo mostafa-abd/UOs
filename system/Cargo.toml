@@ -12,6 +12,8 @@ libc = "0.2"
 # Mail: 0.11 is the last line of mail-parser for the Rust of Debian and Ubuntu.
 mail-builder = { version = "2", default-features = false }
 mail-parser = { version = "0.11.9", features = ["full_encoding"] }
+# Pictures of a window are written as PNG with corners that can be seen through.
+miniz_oxide = "0.9"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde_json = "1"
 ttf-parser = { version = "0.25", default-features = false, features = ["std"] }

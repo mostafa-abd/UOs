@@ -1,7 +1,6 @@
 //! The session around the shell: the settings of the compositor, the keys it passes on,
-//! pictures of the screen and messages.
+//! and the picture behind menus.
 
-use crate::files::home;
 use crate::pointer::Pointer;
 use crate::run::{run, Answer};
 use serde_json::Value;
@@ -157,7 +156,8 @@ pub fn listen_for_keys(on_key: impl Fn(&str)) -> std::io::Result<()> {
 
 /* ---------- Pictures of the screen ---------- */
 
-/// Takes a picture of the screen for the shell itself and returns its place in memory.
+/// Takes a picture of the screen for the shell itself and returns its place in memory. Those for
+/// the user are in capture.rs.
 pub fn picture() -> Answer<Value> {
     static LAST: AtomicU32 = AtomicU32::new(0);
     let number = LAST.fetch_add(1, Ordering::Relaxed);
@@ -174,20 +174,6 @@ pub fn picture() -> Answer<Value> {
     // The one before may still be on the screen.
     let _ = fs::remove_file(file(number.wrapping_sub(2)));
     Ok(path.into())
-}
-
-/// Saves a picture of the screen for the user and returns its name.
-pub fn save_picture() -> Answer<Value> {
-    let time = run("date", &["+Screenshot %Y-%m-%d at %H.%M.%S.png"], 5)?;
-    let folder = home().join("Pictures/Screenshots");
-    fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
-    run("grim", &[&folder.join(time.trim()).to_string_lossy()], 10)?;
-    Ok(time.trim().into())
-}
-
-/// Shows a message above all windows.
-pub fn tell(title: &str, text: &str) -> Answer<Value> {
-    run("notify-send", &["--app-name=Universal OS", "--", title, text], 5).map(|_| Value::Null)
 }
 
 #[cfg(test)]

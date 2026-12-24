@@ -3,7 +3,7 @@
 //! that one decides. See socket.rs. lock.rs shows the locked screen.
 
 use crate::lock::{self, Step};
-use crate::run::{run, Answer};
+use crate::run::Answer;
 use crate::socket::ask;
 use serde_json::{json, Value};
 use std::fs;
@@ -55,10 +55,6 @@ pub fn listen(tell: impl Fn(bool) + Send + Sync + 'static) {
     let _ = TELL.set(Box::new(tell));
 }
 
-fn hide_messages(hide: bool) {
-    let _ = run("makoctl", &["mode", if hide { "-a" } else { "-r" }, "locked"], 5);
-}
-
 /// The desktop can start with a locked screen. Nothing of it is shown before the lock is.
 pub fn prepare() {
     if !is_installed() || !lock::is_wanted() {
@@ -69,7 +65,6 @@ pub fn prepare() {
     while !lock::wait_for(Step::Hidden, Duration::from_secs(10)) {
         eprintln!("The desktop waits for the lock of the screen");
     }
-    hide_messages(is_locked());
 }
 
 pub fn is_locked() -> bool {
@@ -92,7 +87,6 @@ pub fn lock() -> Answer<Value> {
         if let Some(tell) = TELL.get() {
             tell(is_locked());
         }
-        hide_messages(is_locked());
     }
     if is_hidden { Ok(Value::Null) } else { Err("The screen is not locked yet. The system keeps trying".into()) }
 }
@@ -113,7 +107,6 @@ fn opened() {
         if let Some(tell) = TELL.get().filter(|_| !is_locked()) {
             tell(false);
         }
-        hide_messages(is_locked());
     });
 }
 
@@ -134,8 +127,12 @@ pub fn gate(name: &str) -> Gate {
         | "display.brightness" | "sound.volume" => Gate::Open,
         _ if name.starts_with("power.") => Gate::Open,
         "session.lock" | "session.margins" | "session.dark" | "session.layouts" | "session.wallpaper" => Gate::Open,
+        // Apps go on telling something, and the page keeps it for later.
+        _ if name.starts_with("notices.") => Gate::Open,
+        "cards.hide" | "capture.end" | "capture.stop" | "capture.state" => Gate::Open,
+        _ if name.starts_with("cards.") || name.starts_with("capture.") => Gate::Never,
         "sharing.stop" | "pointer.set" | "idle.set" | "buttons.set" | "display.warm" => Gate::Open,
-        "paste" | "screen.save" | "screen.picture" => Gate::Never,
+        "paste" | "screen.picture" => Gate::Never,
         _ if name.starts_with("windows.") => Gate::Never,
         _ => Gate::Later,
     }
@@ -251,13 +248,13 @@ mod tests {
 
     #[test]
     fn a_locked_screen_lets_only_harmless_requests_through() {
-        for name in ["status", "session.wallpaper", "account.recover", "power.sleep", "windows.front", "session.lock", "idle.set"] {
+        for name in ["status", "session.wallpaper", "account.recover", "power.sleep", "windows.front", "session.lock", "idle.set", "notices.forget", "capture.stop"] {
             assert_eq!(gate(name), Gate::Open, "{name}");
         }
-        for name in ["windows.act", "windows.back", "windows.press", "paste", "screen.save", "screen.picture"] {
+        for name in ["windows.act", "windows.back", "windows.press", "paste", "screen.picture", "capture.take", "capture.record", "cards.show"] {
             assert_eq!(gate(name), Gate::Never, "{name}");
         }
-        for name in ["files.list", "files.text", "apps.launch", "account.password", "account.useKey", "updates.back", "session.tell", "new"] {
+        for name in ["files.list", "files.text", "apps.launch", "account.password", "account.useKey", "updates.back", "new"] {
             assert_eq!(gate(name), Gate::Later, "{name}");
         }
     }

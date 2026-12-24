@@ -27,7 +27,21 @@ Brave itself is not changed. All of this is done with the settings that it offer
 
 - `/etc/brave/policies/managed/universal-os.json` turns off what earns money or reports: Rewards, Wallet, VPN, Talk, News, Leo and other AI, the usage statistics, the daily ping and Web Discovery. The user cannot turn these on without changing that file.
 - `/usr/share/universal-os/brave-first-settings.json` is what a new profile starts with: the title bar of the system, no welcome page, no sponsored pictures, no guesses while typing an address, and no offers to save passwords and addresses. The user can change all of it in the settings of Brave.
+- Passwords: if the user lets Brave save them, they are kept without a keyring (`--password-store=basic`), so only the encryption of the disk protects them. That is one reason why Brave does not offer it by itself.
 - Ads and trackers are blocked as Brave does it from the start, also in web apps. The lists for that arrive in the first minute after the first start, so component updates are allowed. The desktop does not load them.
+
+## What it costs
+
+Measured on 24 December 2026 in a Debian 13 without a screen and without a graphics card, with the page of the desktop, three times each:
+
+|                               | Chromium 156 from Debian | Brave 1.101   |
+| ----------------------------- | ------------------------ | ------------- |
+| Download with all it needs    | 127 MB                   | 163 MB        |
+| On the disk                   | 410 MB                   | 521 MB        |
+| Until the page of the desktop | 0.3 to 0.6 s             | 0.3 to 0.6 s  |
+| Memory of the desktop         | 395 to 400 MB            | 387 to 390 MB |
+
+The Brave of the user also keeps about 60 MB of lists and parts that it loads itself.
 
 ## How it is started
 
@@ -43,6 +57,6 @@ Links in other apps open through `/usr/local/share/applications/brave-browser.de
 
 ## The name and the icon
 
-The app is called Brave and has its own icon. The desktop reads the icon from the files of the package (`/opt/brave.com/brave/product_logo_256.png`), so neither the name in the picture nor the picture itself is a part of this repository.
+The app is called Brave and has its own icon. The desktop reads the icon from the files of the package (`/opt/brave.com/brave/product_logo_256.png`), so the picture is not a part of this repository.
 
-Brave's code is under the Mozilla Public License 2.0, but its name and its logo are trademarks of Brave Software. Their [terms](https://brave.com/terms-of-use/) do not say whether an operating system may bring Brave. A member of Brave's team [answered that question in their forum](https://community.brave.app/t/can-i-use-brave-for-my-operating-system/327127) in 2022: It may be brought along and be the main browser as long as it is not modified, and whoever does not use their server has to bring updates quickly. So the package is taken as it is, from their server, with their updates, and only the settings above are ours. That is an answer in a forum and not a contract. Before the system is given to many people, it would be good to ask Brave in writing.
+Brave's code is under the Mozilla Public License 2.0, but its name and its logo are trademarks of Brave Software. Their [terms](https://brave.com/terms-of-use/) do not say whether an operating system may bring Brave. A member of Brave's team [answered that question in their forum](https://community.brave.app/t/can-i-use-brave-for-my-operating-system/327127) in 2022: it may be brought along and be the main browser as long as it is not modified, and whoever does not use their server has to bring updates quickly. So the package is taken as it is, from their server, with their updates, and only the settings above are ours. That is an answer in a forum and not a contract. Before the system is given to many people, it would be good to ask Brave in writing.

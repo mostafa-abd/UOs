@@ -1,0 +1,429 @@
+//! Tries the real tools. They are there on GitHub; on a computer without them these tests say so
+//! and do nothing.
+
+use super::*;
+use std::os::unix::fs::symlink;
+use std::time::{Duration, UNIX_EPOCH};
+
+fn has_tools() -> bool {
+    let has = [SEVEN, BSDTAR, "/usr/bin/bwrap"].iter().all(|tool| Path::new(tool).exists());
+    assert!(has || std::env::var_os("CI").is_none(), "the tools for archives are missing");
+    if !has {
+        eprintln!("not tried, because the tools for archives are missing");
+    }
+    has
+}
+
+/// A folder of its own for each test.
+struct Place(PathBuf);
+
+impl Place {
+    fn new(name: &str) -> Self {
+        let path = std::env::temp_dir().join(format!("uos-archive-{name}-{}", std::process::id()));
+        remove(&path);
+        fs::create_dir_all(&path).unwrap();
+        Place(path)
+    }
+
+    fn write(&self, name: &str, bytes: &[u8]) -> PathBuf {
+        let path = self.0.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    /// Everything in a folder of it, with what is in the files.
+    fn tree(&self, folder: &str) -> Vec<String> {
+        fn walk(top: &Path, folder: &Path, found: &mut Vec<String>) {
+            for entry in fs::read_dir(folder).unwrap().flatten() {
+                let path = entry.path();
+                let name = path.strip_prefix(top).unwrap().to_string_lossy().into_owned();
+                let kind = entry.file_type().unwrap();
+                found.push(match () {
+                    _ if kind.is_dir() => format!("{name}/"),
+                    _ if kind.is_symlink() => format!("{name} -> {}", fs::read_link(&path).unwrap().display()),
+                    _ => format!("{name}: {}", String::from_utf8_lossy(&fs::read(&path).unwrap()).chars().take(20).collect::<String>()),
+                });
+                if kind.is_dir() {
+                    walk(top, &path, found);
+                }
+            }
+        }
+        let (top, mut found) = (self.0.join(folder), Vec::new());
+        walk(&top, &top, &mut found);
+        found.sort();
+        found
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        remove(&self.0);
+    }
+}
+
+fn quiet(_: Value) {}
+
+fn watch() -> Watch<'static> {
+    Watch::new(&json!({ "job": LAST.fetch_add(1, Ordering::Relaxed) + 1_000_000 }), &quiet).unwrap()
+}
+
+fn open_with(path: &Path, password: Option<&str>) -> Answer<Value> {
+    open_at(path, password, "", &watch())
+}
+
+fn take(id: &Value, wanted: &[&str], target: &Path, own: bool) -> Answer<out::Taken> {
+    let archive = ready(id.as_u64().unwrap())?;
+    let wanted: Vec<_> = wanted.iter().map(|path| steps_of(path)).collect();
+    out::take(&archive, &wanted, target, own, &watch().job(0, Some(target)), &|_| ())
+}
+
+fn make_it(wish: Value, items: &[&Path], target: &Path, name: &str) -> Answer<Value> {
+    let items: Vec<_> = items.iter().map(|path| (path.to_path_buf(), path.file_name().unwrap().to_owned())).collect();
+    make::make_at(&make::Order::read(&wish)?, &items, 1000, target, name, &watch())
+}
+
+fn names_in(list: &Value) -> Vec<&str> {
+    list.as_array().unwrap().iter().map(|item| item["name"].as_str().unwrap()).collect()
+}
+
+fn a_folder(place: &Place) -> PathBuf {
+    place.write("in/Album/صورة 1.txt", b"one");
+    place.write("in/Album/-o*[x].txt", b"two");
+    place.write("in/Album/.hidden", b"three");
+    let script = place.write("in/Album/deep/er/run.sh", b"#!/bin/sh");
+    fs::set_permissions(&script, Permissions::from_mode(0o755)).unwrap();
+    fs::create_dir(place.0.join("in/Album/empty")).unwrap();
+    symlink("deep/er", place.0.join("in/Album/way")).unwrap();
+    let time = UNIX_EPOCH + Duration::from_secs(1_500_000_000);
+    File::open(script).unwrap().set_modified(time).unwrap();
+    place.0.join("in/Album")
+}
+
+#[test]
+fn every_format_gives_back_what_went_in() {
+    if !has_tools() {
+        return;
+    }
+    let place = Place::new("formats");
+    let album = a_folder(&place);
+    for (format, password) in [("zip", None), ("7z", None), ("tar.gz", None), ("tar.xz", None), ("tar.zst", None), ("zip", Some("p w'\"$")), ("7z", Some("سر 1"))] {
+        let made = make_it(json!({ "format": format, "password": password, "hideNames": true }), &[&album], &place.0, "Album").unwrap();
+        assert_eq!(made, json!({ "names": [format!("Album.{format}")], "missed": [] }), "{format}");
+        let path = place.0.join(format!("Album.{format}"));
+        let about = open_with(&path, password).unwrap();
+        assert_eq!((&about["files"], &about["folders"], &about["damaged"]), (&json!(5), &json!(4), &json!(false)), "{format} {about}");
+        assert_eq!(names_in(&list(about["id"].as_u64().unwrap(), "Album").unwrap()), ["-o*[x].txt", ".hidden", "deep", "empty", "way", "صورة 1.txt"], "{format}");
+        assert_eq!(names_in(&find(about["id"].as_u64().unwrap(), "RUN").unwrap()), ["run.sh"]);
+
+        let target = place.0.join("out");
+        fs::create_dir(&target).unwrap();
+        assert_eq!(take(&about["id"], &[], &target, true).unwrap().names, ["Album"], "one folder needs no other around it");
+        assert_eq!(place.tree("out"), place.tree("in"), "{format}");
+        let script = target.join("Album/deep/er/run.sh").metadata().unwrap();
+        assert_eq!((script.permissions().mode() & 0o777, script.modified().unwrap()), (0o755, UNIX_EPOCH + Duration::from_secs(1_500_000_000)), "{format}");
+
+        // Again: it gets another name. Then single ones, with names that look like options.
+        assert_eq!(take(&about["id"], &[], &target, false).unwrap().names, ["Album 2"]);
+        let some = take(&about["id"], &["Album/-o*[x].txt", "Album/deep/er", "Album/صورة 1.txt"], &target, false).unwrap();
+        assert_eq!(some.names.len(), 3, "{format}");
+        assert_eq!(fs::read(target.join("-o*[x].txt")).unwrap(), b"two");
+        assert_eq!(fs::read(target.join("er/run.sh")).unwrap(), b"#!/bin/sh");
+        assert_eq!(fs::read(target.join("صورة 1.txt")).unwrap(), b"one");
+        assert!(take(&about["id"], &["Album/nothing"], &target, false).is_err());
+        assert!(fs::read_dir(&target).unwrap().flatten().all(|entry| !entry.file_name().to_string_lossy().starts_with('.')), "{format}: nothing hidden stays");
+        remove(&target);
+        fs::remove_file(path).unwrap();
+    }
+}
+
+#[test]
+fn a_wrong_password_is_told_at_once() {
+    if !has_tools() {
+        return;
+    }
+    let place = Place::new("password");
+    let file = place.write("secret.txt", b"the secret");
+    for (format, hides) in [("zip", false), ("7z", false), ("7z", true)] {
+        make_it(json!({ "format": format, "password": "right", "hideNames": hides }), &[&file], &place.0, "x").unwrap();
+        let path = place.0.join(format!("x.{format}"));
+        assert!(!String::from_utf8_lossy(&fs::read(&path).unwrap()).contains("the secret"));
+        let about = open_with(&path, None).unwrap();
+        assert_eq!(about["needsPassword"], true, "{about}");
+        assert_eq!(about["id"].is_null(), hides, "names are only hidden when that was wanted");
+        if !hides {
+            assert!(take(&about["id"], &[], &place.0, true).unwrap_err_text().contains("password"));
+        }
+        assert_eq!(open_with(&path, Some("wrong")).unwrap(), json!({ "needsPassword": true, "wrong": true }));
+        let about = open_with(&path, Some("right")).unwrap();
+        assert_eq!((&about["locked"], &about["needsPassword"]), (&json!(true), &json!(false)));
+        take(&about["id"], &[], &place.0, true).unwrap();
+        assert_eq!(fs::read(place.0.join("secret 2.txt")).unwrap(), b"the secret");
+        fs::remove_file(place.0.join("secret 2.txt")).unwrap();
+        fs::remove_file(path).unwrap();
+    }
+}
+
+trait ErrText {
+    fn unwrap_err_text(self) -> String;
+}
+
+impl<T> ErrText for Answer<T> {
+    fn unwrap_err_text(self) -> String {
+        self.err().expect("this should have failed")
+    }
+}
+
+#[test]
+fn parts_are_made_and_found_again() {
+    if !has_tools() {
+        return;
+    }
+    let place = Place::new("parts");
+    // Something that cannot be made smaller.
+    let mut seed = 1u32;
+    let noise: Vec<u8> = std::iter::repeat_with(|| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 24) as u8
+    }).take(3_500_000).collect();
+    let file = place.write("noise.bin", &noise);
+    for format in ["zip", "7z"] {
+        let wish = json!({ "format": format, "part": 1_000_000 });
+        let made = make_it(wish.clone(), &[&file], &place.0, "n").unwrap();
+        assert_eq!(made["names"], json!((1..=4).map(|part| format!("n.{format}.00{part}")).collect::<Vec<_>>()));
+        assert_eq!(make_it(wish, &[&file], &place.0, "n").unwrap()["names"][0], format!("n 2.{format}.001"));
+        let about = open_with(&place.0.join(format!("n.{format}.003")), None).unwrap();
+        assert_eq!((&about["parts"], &about["base"]), (&json!(4), &json!("n")));
+        take(&about["id"], &[], &place.0, true).unwrap();
+        assert!(fs::read(place.0.join("noise 2.bin")).unwrap() == noise);
+        fs::remove_file(place.0.join("noise 2.bin")).unwrap();
+
+        fs::remove_file(place.0.join(format!("n.{format}.004"))).unwrap();
+        let result = open_with(&place.0.join(format!("n.{format}.001")), None);
+        let is_told = result.as_ref().map_or(true, |about| about["damaged"] == true);
+        assert!(is_told, "{result:?}");
+    }
+}
+
+fn crc(bytes: &[u8]) -> u32 {
+    !bytes.iter().fold(!0u32, |sum, byte| (0..8).fold(sum ^ u32::from(*byte), |sum, _| if sum & 1 == 1 { sum >> 1 ^ 0xedb8_8320 } else { sum >> 1 }))
+}
+
+/// A ZIP file as an old or a hostile program writes it: names as bytes, and rights of Unix.
+fn zip(items: &[(&[u8], &[u8], u32)]) -> Vec<u8> {
+    let (mut file, mut list) = (Vec::new(), Vec::new());
+    for (name, data, mode) in items {
+        let at = file.len() as u32;
+        let mut about = vec![20, 0, 0, 0, 0, 0, 0, 0, 0x21, 0x50];
+        about.extend(crc(data).to_le_bytes());
+        about.extend((data.len() as u32).to_le_bytes());
+        about.extend((data.len() as u32).to_le_bytes());
+        about.extend((name.len() as u16).to_le_bytes());
+        about.extend([0, 0]);
+        file.extend(b"PK\x03\x04".iter().chain(&about).chain(*name).chain(*data));
+        list.extend(b"PK\x01\x02\x14\x03".iter().chain(&about));
+        list.extend([0; 6]);
+        list.extend((mode << 16).to_le_bytes());
+        list.extend(at.to_le_bytes());
+        list.extend(*name);
+    }
+    let (at, size, count) = (file.len() as u32, list.len() as u32, (items.len() as u16).to_le_bytes());
+    file.extend(list);
+    file.extend(b"PK\x05\x06\0\0\0\0".iter().chain(&count).chain(&count).chain(&size.to_le_bytes()).chain(&at.to_le_bytes()).chain(&[0, 0]));
+    file
+}
+
+fn tar(items: &[(&[u8], u8, &str, &[u8], u32)]) -> Vec<u8> {
+    let mut file = Vec::new();
+    for (name, kind, link, data, mode) in items {
+        let mut head = [0u8; 512];
+        head[..name.len()].copy_from_slice(name);
+        head[100..107].copy_from_slice(format!("{mode:07o}").as_bytes());
+        head[124..135].copy_from_slice(format!("{:011o}", data.len()).as_bytes());
+        head[136..147].copy_from_slice(format!("{:011o}", 1_500_000_000).as_bytes());
+        head[148..156].fill(b' ');
+        head[156] = *kind;
+        head[157..157 + link.len()].copy_from_slice(link.as_bytes());
+        head[257..265].copy_from_slice(b"ustar\x0000");
+        let sum: u32 = head.iter().map(|byte| u32::from(*byte)).sum();
+        head[148..155].copy_from_slice(format!("{sum:06o}\0").as_bytes());
+        file.extend(head);
+        file.extend(*data);
+        file.resize(file.len().next_multiple_of(512), 0);
+    }
+    file.resize(file.len() + 1024, 0);
+    file
+}
+
+#[test]
+fn nothing_gets_out_of_the_target() {
+    if !has_tools() {
+        return;
+    }
+    let place = Place::new("hostile");
+    fs::create_dir_all(place.0.join("top/out")).unwrap();
+    place.write("outside/mine.txt", b"mine");
+    let outside = place.0.join("outside").to_str().unwrap().to_owned();
+    let link = 0o120777;
+    let hostile = [
+        ("a.zip", zip(&[
+            (b"../../up.txt", b"bad", 0o100644), (b"/abs.txt", b"bad", 0o100644), (b"d/good.txt", b"good", 0o104777), (b"d/passwd", b"/etc/passwd", link),
+            (b"d/out", b"../../outside", link), (b"d/fine", b"good.txt", link), (b"door", outside.as_bytes(), link), (b"door/mine.txt", b"bad", 0o100644),
+        ])),
+        ("a.tar", tar(&[
+            (b"../../up.txt", b'0', "", b"bad", 0o644), (b"/abs.txt", b'0', "", b"bad", 0o644), (b"d/good.txt", b'0', "", b"good", 0o4777),
+            (b"d/passwd", b'2', "/etc/passwd", b"", 0o777), (b"d/out", b'2', "../../outside", b"", 0o777), (b"d/fine", b'2', "good.txt", b"", 0o777),
+            (b"door", b'2', &outside, b"", 0o777), (b"door/mine.txt", b'0', "", b"bad", 0o644), (b"d/pipe", b'6', "", b"", 0o644), (b"d/disk", b'3', "", b"", 0o644),
+            (b"d/locked", b'5', "", b"", 0), (b"d/locked/x", b'0', "", b"x", 0),
+        ])),
+    ];
+    for (name, bytes) in hostile {
+        let path = place.write(name, &bytes);
+        let about = open_with(&path, None).unwrap();
+        let taken = take(&about["id"], &[], &place.0.join("top/out"), true).unwrap();
+        assert_eq!(taken.names, ["a"], "{name}");
+        assert!(taken.unsafe_items >= 3, "{name}: {}", taken.unsafe_items);
+        let tree = place.tree("top");
+        assert!(tree.contains(&"out/a/d/good.txt: good".to_owned()) && tree.contains(&"out/a/d/fine -> good.txt".to_owned()), "{name}: {tree:?}");
+        assert!(tree.iter().all(|item| !item.contains("/etc") && !item.contains("outside") && (item == "out/" || item.starts_with("out/a"))), "{name}: {tree:?}");
+        assert_eq!(place.tree("outside"), ["mine.txt: mine"]);
+        assert_eq!(place.0.join("top/out/a/d/good.txt").metadata().unwrap().permissions().mode() & 0o7777, 0o755);
+        remove(&place.0.join("top/out/a"));
+
+        // A single link gets no place without what it points to inside.
+        let link = take(&about["id"], &["d/passwd"], &place.0.join("top/out"), false);
+        assert!(link.is_err() && place.tree("top") == ["out/"], "{name}");
+    }
+}
+
+#[test]
+fn names_of_old_archives_can_be_read() {
+    if !has_tools() {
+        return;
+    }
+    let place = Place::new("names");
+    let (report, folder) = (b"\xca\xde\xd1\xed\xd1.txt", b"\xc7\xe1\xd5\xe6\xd1/");
+    let inner = [&folder[..], report].concat();
+    let path = place.write("old.zip", &zip(&[(folder, b"", 0o40755), (&inner, b"1", 0o100644), (report, b"2", 0o100644), ("mac é.txt".as_bytes(), b"3", 0o100644)]));
+    let about = open_with(&path, None).unwrap();
+    let id = about["id"].as_u64().unwrap();
+    assert_eq!(about["names"]["now"], "cp1256", "{about}");
+    assert_eq!(names_in(&list(id, "").unwrap()), ["mac é.txt", "الصور", "تقرير.txt"]);
+    assert_eq!(names_in(&list(id, "الصور").unwrap()), ["تقرير.txt"]);
+    take(&about["id"], &["الصور/تقرير.txt"], &place.0, false).unwrap();
+    assert_eq!(fs::read(place.0.join("تقرير.txt")).unwrap(), b"1");
+    assert_eq!(take(&about["id"], &[], &place.0, true).unwrap().names, ["old"]);
+    assert_eq!(place.tree("old"), ["mac é.txt: 3", "الصور/", "الصور/تقرير.txt: 1", "تقرير.txt: 2"]);
+    // The user can choose another page.
+    assert_eq!(use_page(id, "cp1251").unwrap()["names"]["now"], "cp1251");
+    assert_eq!(names_in(&list(id, "").unwrap())[1], "ЗбХжС");
+    // Tar has the same trouble.
+    let path = place.write("old.tar", &tar(&[(&inner, b'0', "", b"1", 0o644), (report, b'0', "", b"2", 0o644)]));
+    let about = open_with(&path, None).unwrap();
+    assert_eq!(about["names"]["now"], "cp1256");
+    take(&about["id"], &["تقرير.txt"], &place.0, false).unwrap();
+    assert_eq!(fs::read(place.0.join("تقرير 2.txt")).unwrap(), b"2");
+}
+
+#[test]
+fn a_damaged_archive_leaves_nothing_half_done() {
+    if !has_tools() {
+        return;
+    }
+    let place = Place::new("damaged");
+    let mut bytes = zip(&[(b"a.txt", b"aaaa", 0o100644), (b"b.txt", b"bbbb", 0o100644)]);
+    let at = bytes.windows(4).position(|part| part == b"bbbb").unwrap();
+    bytes[at] = b'x';
+    let about = open_with(&place.write("bad.zip", &bytes), None).unwrap();
+    fs::create_dir(place.0.join("out")).unwrap();
+    let taken = take(&about["id"], &[], &place.0.join("out"), false).unwrap();
+    assert_eq!((taken.names, taken.missed), (vec!["a.txt".to_owned()], vec!["b.txt".to_owned()]));
+    assert_eq!(place.tree("out"), ["a.txt: aaaa"]);
+    assert!(open_with(&place.write("text.zip", b"PK\x03\x04 but nothing else"), None).is_err());
+    assert!(open_with(&place.write("text.rar", b"just words"), None).unwrap_err().contains("not an archive"));
+}
+
+#[test]
+fn a_stopped_job_leaves_nothing() {
+    if !has_tools() {
+        return;
+    }
+    let place = Place::new("stopped");
+    let file = place.write("in/zeros", &vec![0; 80 << 20]);
+    let watch = watch();
+    let stop = Arc::clone(&watch.stop);
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        stop.store(true, Ordering::Relaxed);
+    });
+    let order = make::Order::read(&json!({ "format": "7z", "level": 2 })).unwrap();
+    let items = [(file, OsString::from("zeros"))];
+    let made = make::make_at(&order, &items, 80 << 20, &place.0, "z", &watch);
+    assert_eq!(made.unwrap_err_text(), room::STOPPED);
+    assert_eq!(place.tree("").len(), 2, "{:?}", place.tree(""));
+}
+
+#[test]
+fn what_cannot_be_read_is_told() {
+    // Root can read everything.
+    if !has_tools() || unsafe { libc::geteuid() } == 0 {
+        return;
+    }
+    let place = Place::new("unread");
+    place.write("f/yes.txt", b"yes");
+    let no = place.write("f/no.txt", b"no");
+    fs::set_permissions(&no, Permissions::from_mode(0)).unwrap();
+    for format in ["zip", "7z", "tar.gz"] {
+        let made = make_it(json!({ "format": format }), &[&place.0.join("f")], &place.0, "f").unwrap();
+        assert_eq!(made["missed"], json!(["f/no.txt"]), "{format}");
+        let about = open_with(&place.0.join(format!("f.{format}")), None).unwrap();
+        assert_eq!(names_in(&list(about["id"].as_u64().unwrap(), "f").unwrap()), ["yes.txt"], "{format}");
+    }
+}
+
+#[test]
+fn packages_and_single_files_open_too() {
+    if !has_tools() {
+        return;
+    }
+    let place = Place::new("others");
+    let data = place.write("data.tar", &tar(&[(b"./usr/bin/hello", b'0', "", b"hi", 0o755), (b"./usr/bin/other", b'0', "", b"ho", 0o755)]));
+    let mut deb = b"!<arch>\n".to_vec();
+    for (name, bytes) in [("debian-binary", b"2.0\n".to_vec()), ("data.tar", fs::read(data).unwrap())] {
+        deb.extend(format!("{name:<16}{:<12}{:<6}{:<6}{:<8}{:<10}`\n", 0, 0, 0, 100_644, bytes.len()).bytes().chain(bytes));
+    }
+    let about = open_with(&place.write("hello.deb", &deb), None).unwrap();
+    assert_eq!(names_in(&list(about["id"].as_u64().unwrap(), "usr/bin").unwrap()), ["hello", "other"]);
+    take(&about["id"], &["usr/bin/hello"], &place.0, false).unwrap();
+    assert_eq!(fs::read(place.0.join("hello")).unwrap(), b"hi");
+
+    let text = place.write("notes.txt", &b"many words ".repeat(500));
+    assert!(Command::new("gzip").arg("--keep").arg(&text).status().unwrap().success());
+    let about = open_with(&place.0.join("notes.txt.gz"), None).unwrap();
+    assert_eq!(names_in(&list(about["id"].as_u64().unwrap(), "").unwrap()), ["notes.txt"]);
+    assert_eq!(take(&about["id"], &[], &place.0, true).unwrap().names, ["notes 2.txt"]);
+}
+
+/// Prints what the closed room costs, for whoever wants to know.
+#[test]
+fn the_room_is_closed() {
+    if !has_tools() {
+        return;
+    }
+    let place = Place::new("room");
+    place.write("mine.txt", b"mine");
+    let see = |program: &str, args: &[&str]| {
+        run(Input::Nothing, vec![Room::new().command(program, args.iter().copied())], Output::Text, &Arc::default(), &|_| ()).unwrap()
+    };
+    let start = std::time::Instant::now();
+    assert!(see("/usr/bin/true", &[]).is_good(), "{}", see("/usr/bin/true", &[]).errors);
+    println!("an empty room takes {} ms", start.elapsed().as_millis());
+    assert!(!see("/usr/bin/cat", &[place.0.join("mine.txt").to_str().unwrap()]).is_good());
+    assert!(!see("/usr/bin/cat", &["/etc/passwd"]).is_good());
+    assert!(!see("/usr/bin/touch", &["/usr/x"]).is_good());
+    let done = see("/usr/bin/cat", &["/proc/net/dev"]);
+    assert!(String::from_utf8_lossy(&done.text).lines().skip(2).all(|line| line.trim_start().starts_with("lo:")));
+    assert!(!see("/usr/bin/unshare", &["--user", "/usr/bin/true"]).is_good(), "no other rooms inside");
+    let done = see("/usr/bin/env", &[]);
+    assert!(!String::from_utf8_lossy(&done.text).contains("PATH=/home"));
+}

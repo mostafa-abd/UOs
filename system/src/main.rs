@@ -14,6 +14,7 @@ mod android_apk;
 mod android_facts;
 mod app_updates;
 mod apps;
+mod archives;
 mod browser;
 mod buttons;
 mod carry;
@@ -207,6 +208,11 @@ impl System {
                 mail::call(name, args.first().unwrap_or(&Value::Null))
             }
 
+            "archives.open" | "archives.list" | "archives.find" | "archives.names" | "archives.close" | "archives.extract" | "archives.look"
+            | "archives.make" | "archives.stop" | "archives.rar" | "archives.getRar" | "archives.rarKey" => {
+                archives::call(name, args, &|value| self.browser.event("archive", &value))
+            }
+
             "apps.list" => apps::list(),
             "apps.launch" => apps::launch(text(0)),
             "apps.install" => apps::install(text(0), progress),
@@ -381,6 +387,7 @@ fn main() {
         exit(2);
     };
     files::prepare();
+    archives::prepare();
     owner::prepare();
     share_display();
     // Before the browser, so the desktop opens with the right size on the right display.

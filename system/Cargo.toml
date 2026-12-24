@@ -8,6 +8,8 @@ publish = false
 [dependencies]
 # The lock of the screen: these two read fonts and draw letters. Neither needs another package.
 ab_glyph_rasterizer = "0.1"
+# The names in old archives. Mail needs it anyway.
+encoding_rs = "0.8"
 libc = "0.2"
 # Mail: 0.11 is the last line of mail-parser for the Rust of Debian and Ubuntu.
 mail-builder = { version = "2", default-features = false }

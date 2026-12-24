@@ -635,6 +635,7 @@ dependencies = [
  "mail-builder",
  "mail-parser",
  "rcgen",
+ "ring",
  "rustls",
  "serde_json",
  "ttf-parser",

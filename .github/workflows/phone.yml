@@ -1,0 +1,51 @@
+name: Phone
+on:
+  push:
+    branches: [work/phone]
+jobs:
+  kde:
+    runs-on: ubuntu-latest
+    container:
+      image: debian:13
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      - name: Programs
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends rustc cargo iproute2 dbus dbus-daemon libnotify-bin python3-dbusmock procps nftables >/dev/null
+          apt-get install -y -qq --no-install-recommends kdeconnect >/dev/null
+      - name: Build
+        run: cargo test --locked --manifest-path system/Cargo.toml --no-run
+      - name: Two networks
+        run: |
+          ip netns add other
+          ip link add uos0 type veth peer name kde0
+          ip link set kde0 netns other
+          ip addr add 10.9.0.1/24 dev uos0
+          ip link set uos0 up
+          ip netns exec other ip addr add 10.9.0.2/24 dev kde0
+          ip netns exec other ip link set kde0 up
+          ip netns exec other ip link set lo up
+          mkdir -p /tmp/kde/run /tmp/kde/home/Downloads
+          chmod 700 /tmp/kde/run
+          cat > /usr/local/bin/in-other <<'END'
+          #!/bin/sh
+          exec ip netns exec other env HOME=/tmp/kde/home XDG_RUNTIME_DIR=/tmp/kde/run DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/kde/run/bus \
+            QT_QPA_PLATFORM=offscreen QT_LOGGING_RULES='kdeconnect.*=true' LANG=C.UTF-8 "$@"
+          END
+          chmod +x /usr/local/bin/in-other
+          in-other dbus-daemon --session --address=unix:path=/tmp/kde/run/bus --fork
+          (in-other python3 -m dbusmock --template notification_daemon >/tmp/kde/notes.log 2>&1 &)
+          sleep 1
+          (in-other $(find /usr -name kdeconnectd -type f | head -1) >/tmp/kde/kdeconnectd.log 2>&1 &)
+          sleep 4
+          in-other kdeconnect-cli -l || true
+      - name: Link, send, receive
+        env:
+          KDE_DOWNLOADS: /tmp/kde/home/Downloads
+          LANG: C.UTF-8
+        run: timeout 300 cargo test --locked --manifest-path system/Cargo.toml it_works_with_kde -- --ignored --nocapture
+      - name: What KDE said
+        if: always()
+        run: tail -n 150 /tmp/kde/kdeconnectd.log; tail -n 30 /tmp/kde/notes.log

@@ -1,0 +1,237 @@
+//! Two of these processes find each other, link and send each other things.
+
+use super::hub::{Desk, Hub, Network, Notice};
+use super::transfer::Outgoing;
+use serde_json::{json, Value};
+use std::net::Ipv4Addr;
+use std::path::PathBuf;
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+pub enum Said {
+    News(Value),
+    Told(Notice),
+}
+
+struct Paper(Mutex<Sender<Said>>);
+
+impl Desk for Paper {
+    fn event(&self, value: Value) {
+        let _ = self.0.lock().unwrap().send(Said::News(value));
+    }
+
+    fn tell(&self, notice: Notice) {
+        let _ = self.0.lock().unwrap().send(Said::Told(notice));
+    }
+
+    fn untell(&self, _: &str) {}
+}
+
+pub struct Computer {
+    pub hub: Arc<Hub>,
+    said: Receiver<Said>,
+    pub folder: PathBuf,
+}
+
+impl Computer {
+    pub fn new(name: &str) -> Computer {
+        let folder = std::env::temp_dir().join(format!("uos-phone-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let (sender, said) = channel();
+        let hub = Hub::new(folder.clone(), name.to_owned(), false, Arc::new(Paper(Mutex::new(sender)))).unwrap();
+        Computer { hub, said, folder }
+    }
+
+    pub fn wait<T>(&self, what: &str, mut find: impl FnMut(&Said) -> Option<T>) -> T {
+        let end = Instant::now() + Duration::from_secs(30);
+        while let Ok(said) = self.said.recv_timeout(end.saturating_duration_since(Instant::now())) {
+            if let Some(found) = find(&said) {
+                return found;
+            }
+        }
+        panic!("Nothing came: {what}. The state is {}", self.hub.view());
+    }
+
+    pub fn news(&self, key: &str) -> Value {
+        self.wait(key, |said| match said {
+            Said::News(value) => value.get(key).cloned(),
+            Said::Told(_) => None,
+        })
+    }
+
+    pub fn told(&self, part: &str) -> Notice {
+        self.wait(part, |said| match said {
+            Said::Told(notice) if notice.title.contains(part) || notice.text.contains(part) => Some(notice.clone()),
+            _ => None,
+        })
+    }
+
+    pub fn until(&self, what: &str, is: impl Fn(&Value) -> bool) -> Value {
+        let end = Instant::now() + Duration::from_secs(30);
+        while Instant::now() < end {
+            let view = self.hub.view();
+            if is(&view) {
+                return view;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        panic!("It did not come to this: {what}. The state is {}", self.hub.view());
+    }
+
+    /// A file as the bridge lends it.
+    pub fn file(&self, name: &str, bytes: &[u8]) -> Outgoing {
+        let file = format!("out-{}", self.hub.number() + 1000);
+        std::fs::write(self.folder.join(&file), bytes).unwrap();
+        Outgoing { file, name: name.to_owned(), size: bytes.len() as u64, modified: Some(1_700_000_000_000) }
+    }
+
+    /// Takes the next file that arrives, as the bridge does.
+    pub fn arrived(&self) -> (String, Vec<u8>) {
+        let take = self.news("take");
+        let path = self.folder.join(take["file"].as_str().unwrap());
+        let bytes = std::fs::read(&path).unwrap();
+        std::fs::remove_file(path).unwrap();
+        let name = take["name"].as_str().unwrap().to_owned();
+        self.hub.taken(take["move"].as_u64().unwrap(), &Ok(name.clone())).unwrap();
+        (name, bytes)
+    }
+}
+
+impl Drop for Computer {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
+}
+
+pub fn network(address: [u8; 4], prefix: u8) -> Network {
+    Network { id: "home".into(), name: "Home".into(), device: "eth0".into(), kind: "wired".into(), address: Ipv4Addr::from(address), prefix }
+}
+
+#[test]
+fn a_question_needs_an_answer() {
+    let one = Computer::new("asks");
+    let hub = Arc::clone(&one.hub);
+    let asked = std::thread::spawn(move || hub.ask("link:x", json!({ "kind": "link" }), Notice::new("link:x", "Link?", ""), Duration::from_secs(20)));
+    let notice = one.told("Link?");
+    assert!(notice.urgent);
+    assert_eq!(one.until("asked", |view| view["asks"][0]["key"] == "link:x")["asks"][0]["kind"], "link");
+    // Only a click on a button answers, not one on the message.
+    one.hub.pressed("link:x", "default");
+    assert_eq!(one.news("open")["action"], "default");
+    one.hub.pressed("link:x", "yes");
+    assert_eq!(asked.join().unwrap(), Some(true));
+    assert!(one.hub.answer("link:x", true).is_err());
+    assert_eq!(one.hub.ask("a", json!({}), Notice::default(), Duration::from_millis(10)), None);
+}
+
+#[test]
+fn nothing_is_done_with_unknown_devices() {
+    let one = Computer::new("alone");
+    let id = "0123456789abcdef0123456789abcdef";
+    assert!(one.hub.link(id).is_err() && one.hub.unlink(id).is_err());
+    assert!(one.hub.send(id, "files", "ping", json!({})).is_err());
+    let file = one.file("a.txt", b"abc");
+    let path = one.folder.join(&file.file);
+    assert!(one.hub.send_files(id, vec![file]).is_err());
+    assert!(!path.exists(), "what was lent is gone again");
+    assert!(one.hub.threads(id).is_err() && one.hub.notices(id).is_err());
+    assert!(!one.hub.is_needed());
+}
+
+/// Against the real program of KDE, see the workflow. It runs in a second network of the same
+/// computer, with the address 10.9.0.2.
+#[test]
+#[ignore = "needs kdeconnectd in a network of its own"]
+fn it_works_with_kde_connect() {
+    let kde = |args: &[&str]| {
+        let result = std::process::Command::new("in-other").arg("kdeconnect-cli").args(args).output().unwrap();
+        println!("kdeconnect-cli {args:?}: {}{}", String::from_utf8_lossy(&result.stdout), String::from_utf8_lossy(&result.stderr));
+        String::from_utf8_lossy(&result.stdout).into_owned()
+    };
+    let one = Computer::new("Universal test");
+    one.hub.set_networks(vec![network([10, 9, 0, 1], 24)]);
+    one.hub.start().unwrap();
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(one.hub.view()["devices"], json!([]), "a network that is not the user's own stays silent");
+
+    one.hub.trust_network("home", true).unwrap();
+    one.hub.look();
+    kde(&["--refresh"]);
+    let view = one.until("found", |view| view["devices"][0]["near"] == true);
+    let id = view["devices"][0]["id"].as_str().unwrap().to_owned();
+    println!("Found {view}");
+
+    // They ask, we agree.
+    let me = one.hub.keys.id.clone();
+    let asks = std::thread::spawn({
+        let me = me.clone();
+        move || std::process::Command::new("in-other").args(["kdeconnect-cli", "--pair", "--device", &me]).output()
+    });
+    let view = one.until("asked", |view| view["asks"][0]["kind"] == "link");
+    println!("Asked {}", view["asks"]);
+    one.hub.answer(view["asks"][0]["key"].as_str().unwrap(), true).unwrap();
+    one.until("linked", |view| view["devices"][0]["linked"] == true);
+    let _ = asks.join();
+    std::thread::sleep(Duration::from_secs(1));
+    assert!(kde(&["-a", "--id-only"]).contains(&me), "KDE has it linked and near");
+
+    // Both ways: words, a file, an empty file.
+    kde(&["--device", &me, "--ping-msg", "Hello from KDE"]);
+    one.told("Hello from KDE");
+    let large: Vec<u8> = (0..3_000_000u32).map(|at| (at * 7 % 251) as u8).collect();
+    let folder = std::env::temp_dir().join("kde-files");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("Große Datei.bin"), &large).unwrap();
+    kde(&["--device", &me, "--share", folder.join("Große Datei.bin").to_str().unwrap()]);
+    let (name, bytes) = one.arrived();
+    assert_eq!((name.as_str(), bytes == large), ("Große Datei.bin", true));
+    one.told("now in Downloads");
+
+    let files = vec![one.file("From here.bin", &large), one.file("Empty.txt", b""), one.file("Small.txt", b"small")];
+    one.hub.send_files(&id, files).unwrap();
+    one.until("sent", |view| view["moves"].as_array().unwrap().iter().filter(|moved| moved["out"] == true && moved["state"] == "done").count() == 3);
+    let downloads = PathBuf::from(std::env::var("KDE_DOWNLOADS").unwrap());
+    let end = Instant::now() + Duration::from_secs(15);
+    let has = |name: &str, bytes: &[u8]| std::fs::read(downloads.join(name)).is_ok_and(|found| found == bytes);
+    while Instant::now() < end && !(has("From here.bin", &large) && has("Small.txt", b"small")) {
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    for entry in std::fs::read_dir(&downloads).unwrap().flatten() {
+        println!("KDE has {:?} with {} bytes", entry.file_name(), entry.metadata().unwrap().len());
+    }
+    assert!(has("From here.bin", &large) && has("Small.txt", b"small"));
+
+    // A message of its desktop comes here, and is taken back.
+    std::process::Command::new("in-other").args(["notify-send", "-a", "Chat", "Ana", "Are you there?"]).status().unwrap();
+    let notice = one.told("Are you there?");
+    println!("Told {notice:?}");
+    assert_eq!(notice.title, "Ana – Chat");
+    let list = one.hub.notices(&id).unwrap();
+    one.hub.dismiss(&id, list[0]["id"].as_str().unwrap()).unwrap();
+
+    // Text for the clipboard.
+    kde(&["--device", &me, "--share-text", "copied words"]);
+    assert_eq!(one.news("clip")["text"], "copied words");
+    one.hub.send(&id, "", "ping", json!({ "message": "Hello from here" })).unwrap();
+
+    // It comes back by itself after the connection broke.
+    one.hub.set_networks(Vec::new());
+    one.hub.trust_network("home", true).unwrap();
+    one.hub.set_networks(vec![network([10, 9, 0, 1], 24)]);
+    one.until("near again", |view| view["devices"][0]["near"] == true);
+
+    // They end it, and then we ask them.
+    kde(&["--unpair", "--device", &me]);
+    one.until("not linked", |view| view["devices"].as_array().unwrap().iter().all(|device| device["linked"] == false));
+    kde(&["--refresh"]);
+    one.until("near once more", |view| view["devices"][0]["near"] == true);
+    println!("Link: {:?}", one.hub.link(&id));
+    std::thread::sleep(Duration::from_secs(2));
+    // The same as the button "Accept" of its message.
+    kde(&["--pair", "--device", &me]);
+    one.until("linked again", |view| view["devices"][0]["linked"] == true);
+    one.hub.unlink(&id).unwrap();
+    std::thread::sleep(Duration::from_secs(1));
+    assert!(!kde(&["-a", "--id-only"]).contains(&me));
+}

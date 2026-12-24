@@ -44,13 +44,16 @@ pub fn why(error: std::io::Error) -> String {
 
 /// The passwords of Mail are here, and the page never needs them.
 const PRIVATE: &str = ".config/universal-os/mail";
+/// The key by which linked phones know this computer. See phone/.
+const PRIVATE_KEY: &str = ".config/universal-os/phone";
 
 /// Refuses the private folder, what is in it, and the folders around it: whoever could move or
 /// copy one of those would take it along. The files next to it can still be used.
 fn refuse_private(home: &Path, full: &Path) -> Answer<()> {
-    let private = home.join(PRIVATE);
-    if full.starts_with(&private) || (full != home && private.starts_with(full)) {
-        return Err("This place cannot be opened".into());
+    for private in [home.join(PRIVATE), home.join(PRIVATE_KEY)] {
+        if full.starts_with(&private) || (full != home && private.starts_with(full)) {
+            return Err("This place cannot be opened".into());
+        }
     }
     Ok(())
 }

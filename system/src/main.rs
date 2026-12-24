@@ -4,6 +4,7 @@
 //! universal-os-bridge --key <name>: tells the running one about a key
 //! universal-os-bridge --share-screen: asks whether an app may film the screen
 //! universal-os-bridge --mail: the process for Mail, which the running one starts
+//! universal-os-bridge --phone: the process for phones and other devices, the same way
 //!
 //! It starts the browser that shows the page and answers what the page asks: files, apps,
 //! networks, sound, power. It runs as the user and has no more rights than the user.
@@ -28,6 +29,7 @@ mod idle;
 mod lock;
 mod mail;
 mod owner;
+mod phone;
 mod pointer;
 mod processes;
 mod run;
@@ -205,6 +207,7 @@ impl System {
             | "mail.save" | "mail.mark" | "mail.move" | "mail.erase" | "mail.draft" | "mail.send" => {
                 mail::call(name, args.first().unwrap_or(&Value::Null))
             }
+            _ if name.starts_with("phone.") => phone::call(name, args.first().unwrap_or(&Value::Null)),
 
             "apps.list" => apps::list(),
             "apps.launch" => apps::launch(text(0)),
@@ -372,6 +375,9 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("--mail") {
         return mail::service::main();
     }
+    if std::env::args().nth(1).as_deref() == Some("--phone") {
+        return phone::service::main();
+    }
     let (Some(page), Some(program)) = (args.next().and_then(|page| page.into_string().ok()), args.next()) else {
         eprintln!("Use: universal-os-bridge <page> <browser> [options]");
         exit(2);
@@ -433,6 +439,8 @@ fn main() {
     std::thread::spawn(move || app_updates::keep_new(|value| news.browser.event("updated", &value)));
     let letters = Arc::clone(&system);
     std::thread::spawn(move || mail::listen(|value| letters.browser.event("mail", &value)));
+    let devices = Arc::clone(&system);
+    std::thread::spawn(move || phone::listen(|value| devices.browser.event("phone", &value)));
     let news = Arc::clone(&system);
     std::thread::spawn(move || {
         let windows = Arc::clone(&news);

@@ -1,0 +1,22 @@
+# Temporary: tries the player in a small Debian. Removed before this work is merged.
+name: Player try
+on:
+  push:
+    branches: [work/player]
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    container:
+      image: debian:13
+      options: --privileged
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash .github/try/run.sh
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: player-try
+          path: out/

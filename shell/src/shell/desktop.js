@@ -193,6 +193,13 @@ function sortBy(order) {
   setPref('desktopSort', order);
 }
 
+/** Bigger icons need more room, so they go to the nearest places of the new grid. */
+function resize(size) {
+  setPref('desktopIconSize', Number(size));
+  if (prefs.desktopSnap && prefs.desktopSort === 'none')
+    change({ ...known(), ...cleanUp(places, area(), cell()) }, true);
+}
+
 /* ---------- Drawing and the menu ---------- */
 
 export function renderDesktop() {
@@ -232,7 +239,7 @@ export function initDesktop() {
   registerActions({
     'desktop:sort': sortBy,
     'desktop:clean': () => change({ ...known(), ...cleanUp(places, area(), cell()) }, true),
-    'desktop:size': (size) => setPref('desktopIconSize', Number(size)),
+    'desktop:size': resize,
     'desktop:toggle': (key) => setPref(key, !prefs[key]),
   });
   onPrefChange((key) => {

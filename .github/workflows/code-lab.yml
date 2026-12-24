@@ -17,13 +17,6 @@ jobs:
               plain: 1,
               run: 'runuser -u user -- /lab/window.sh /out',
             }
-          - {
-              name: measure-solid,
-              get: rscode,
-              run: '/lab/run.sh /out 3 rscode',
-              project: /home/user/query,
-              file: /home/user/query/packages/query-core/src/query.ts,
-            }
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 60

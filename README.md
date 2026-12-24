@@ -34,30 +34,33 @@ Your apps are spread over different systems, and new versions of those systems l
 
 ### Apps from many systems
 
-![The Store with sections for Google Play, Microsoft Store, App Store, Linux apps and web apps](docs/images/store.jpg)
+![The Store with a place for each system, and apps that were tested](docs/images/store.jpg)
 
-| Apps               | How they run                                                                                                                                              | Today                                                           |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| **Linux**          | Directly, from [Flathub](https://flathub.org), each in a sandbox                                                                                          | Works                                                           |
-| **Web**            | In windows of their own, with an icon in the dock                                                                                                         | Works                                                           |
-| **Windows**        | `.exe` and `.msi` files through [Wine](https://www.winehq.org), without a virtual machine. Each installer gets a private space that cannot see your files | Works with small test programs. Wine does not run every program |
-| **Android**        | Through [Waydroid](https://waydro.id), with Google Play or without it                                                                                     | Written, not tried yet                                          |
-| **iPhone and Mac** | The Store looks for a Linux, web, Windows or Android version from the same maker. Using the app from your own iPhone or Mac is planned                    | The search works. The apps themselves do not run here           |
+| Apps               | How they run                                                                                                                                                                              | Today                                                 |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| **Linux**          | Directly, from [Flathub](https://flathub.org), each in a sandbox                                                                                                                          | 97 of 101 tested apps opened                          |
+| **Web**            | In windows of their own, with their real icon                                                                                                                                             | 65 of 65 tested websites opened                       |
+| **Windows**        | `.exe` and `.msi` files, winget and the Microsoft Store, through [Wine](https://www.winehq.org) without a virtual machine. Each installer gets a private space that cannot see your files | 21 of 30 known programs were installed and opened     |
+| **Android**        | Through [Waydroid](https://waydro.id), with Google Play or without it                                                                                                                     | Written, not tried yet                                |
+| **iPhone and Mac** | The App Store here finds a Linux, web, Windows or Android version from the same maker. Using the app from your own iPhone or Mac is planned                                               | The search works. The apps themselves do not run here |
 
-[Running every app](docs/compatibility.md) explains each way and its limits.
+The numbers come from [a test that really opens the apps](docs/app-tests.md) every week, without a graphics card. [Running every app](docs/compatibility.md) explains each way and its limits.
 
 ### A desktop you already know
 
 ![Mission Control with five open windows](docs/images/mission-control.jpg)
 
 - **Windows:** Mission Control, several desktops, Stage Manager, tiling at the edges, full screen, tabs, and an app switcher
-- **Files:** tags, Trash, drag and drop, and several files at once. USB sticks, external disks and discs appear by themselves, with an eject button. FAT32, exFAT, NTFS, ext4 and encrypted (LUKS) disks were tried in a virtual computer
+- **Files:** tags, Trash, drag and drop, and several files at once. ZIP, RAR and 7z archives, with a password if you like. USB sticks, external disks and discs appear by themselves, with an eject button. FAT32, exFAT, NTFS, ext4 and encrypted (LUKS) disks were tried in a virtual computer
 - **Finding things:** search for apps, the Store and quick sums from anywhere, an Apps view, Quick Look with the space bar
+- **Pictures and recordings** of the screen, a window or an area, with tools to draw on them
+- **Phones and other computers:** files, messages, calls, notifications and a shared clipboard, over Wi-Fi, Bluetooth or a cable. Written, and waiting for a test with a real phone
 - **Clean removal:** an app leaves with its data, its settings and the parts that only it needed. You see the sizes first, and choose what stays
 - **Cleaner:** one button for temporary files, with real numbers, and a list of the apps that use the most memory
-- **Dock and menu bar:** a dock you can rearrange, full menus for the built-in apps, Control Center, notifications and widgets
+- **Dock and menu bar:** keep any app, file or folder in the dock, full menus for the built-in apps, Control Center, widgets, messages where you want them, and a monitor for processor, memory and temperature
 - **Your look:** light and dark, any theme color, glass from clear to tinted, icon styles, and your own picture as the wallpaper
-- **Familiar keys:** [shortcuts](docs/shortcuts.md) like on a Mac, on a normal PC keyboard
+- **Familiar keys:** [shortcuts](docs/shortcuts.md) like on a Mac or like on Windows, and every shortcut, key and extra mouse button can be changed
+- **Drivers:** one page shows every part of the computer, finds what is missing and fixes it. If a new driver breaks the start, the old one comes back
 
 Mission Control, Stage Manager, tiling and tabs work with the built-in apps today. Windows of installed apps are in the dock, the app switcher and the menu bar. Search does not look inside your folders yet.
 
@@ -65,11 +68,12 @@ Mission Control, Stage Manager, tiling and tabs work with the built-in apps toda
 
 ### Apps that come with it
 
-Files, Browser, Mail, Calendar, Photos, Music, Notes, Text Editor, Reminders, Weather, Calculator, Terminal, Activity, Cleaner, Store and System Settings.
+Files, Archives, Browser (Brave), Mail, Calendar, Photos, Music, Player, Phone, Notes, Text Editor, Reminders, Weather, Calculator, Screenshot, Terminal, Activity, Cleaner, Store and System Settings.
 
 ### Security and privacy
 
 - Disk encryption with one password for the disk and the screen lock, and a recovery key for the day you forget it
+- A browser that blocks ads and trackers from the start
 - Linux apps in sandboxes, and a private space for each Windows installer
 - A firewall that refuses connections from outside, AppArmor on, and no remote login
 - System updates that install by themselves and keep earlier versions to go back to. Signed updates of Universal OS itself are built and tried on a small test system, and start with the first release
@@ -86,9 +90,9 @@ _Universal OS after it was installed on an encrypted virtual disk and started fr
 | State                              | What                                                                                                                                                                                                                                                                                                                                                             |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Tried in virtual computers**     | Start with a BIOS and with UEFI, Store with Linux and web apps, small Windows programs, Files, Photos, Browser, Terminal, Weather, installing on a whole disk with and without encryption, a BIOS, UEFI and Secure Boot, the recovery key, an update and going back to the version before it, USB sticks, the screen lock, recording the screen after a question |
-| **Written, not tried on hardware** | Wi-Fi, Bluetooth, sound, brightness, battery, sleep, several displays, Night Light, mouse and touchpad settings                                                                                                                                                                                                                                                  |
+| **Written, not tried on hardware** | Wi-Fi, Bluetooth, sound, brightness, battery, sleep, several displays, Night Light, mouse and touchpad settings, NVIDIA and other drivers, linking a phone                                                                                                                                                                                                       |
 | **Written, not tried yet**         | Android apps, Mail with a real provider, installing next to Windows                                                                                                                                                                                                                                                                                              |
-| **Not working yet**                | Apps from your phone or Mac, Arabic and right-to-left layout, NVIDIA drivers, ARM computers                                                                                                                                                                                                                                                                      |
+| **Not working yet**                | Apps from your phone or Mac, Arabic and right-to-left layout, ARM computers                                                                                                                                                                                                                                                                                      |
 
 The [full list](image/README.md#what-works) is kept up to date.
 
@@ -135,22 +139,22 @@ The shell is a web page in Brave for now. A native one in Rust and GTK 4 is [pla
 <details>
 <summary><b>Folders</b></summary>
 
-| Path              | Contents                                                                                                                                                                                                                                 |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `shell/src/core`  | DOM helpers, actions, preferences, and logic without a DOM                                                                                                                                                                               |
-| `shell/src/shell` | Windows, dock, menu bar, search, Control Center and overlays                                                                                                                                                                             |
-| `shell/src/apps`  | One file for each built-in app                                                                                                                                                                                                           |
-| `shell/src/art`   | Icons, symbols and wallpapers, all drawn in code                                                                                                                                                                                         |
-| `shell/src/data`  | App catalog, settings list and sample content                                                                                                                                                                                            |
-| `shell/styles`    | Design tokens and styles                                                                                                                                                                                                                 |
-| `desktop`         | The app that shows the shell in full screen                                                                                                                                                                                              |
-| `system`          | The program that connects the shell with the computer, in Rust                                                                                                                                                                           |
-| `image`           | Builds the bootable image, with its start-up screen                                                                                                                                                                                      |
-| `migration`       | Tools that show what can move from Windows, and move programs with their data                                                                                                                                                            |
-| `stores`          | Search in the real catalogs of other stores                                                                                                                                                                                              |
-| `scripts`         | Development server, single-file build and the start-up screen                                                                                                                                                                            |
-| `tests`           | Unit tests                                                                                                                                                                                                                               |
-| `docs`            | [Goals](docs/goals.md), [architecture](docs/architecture.md), [design](docs/design.md), [roadmap](docs/roadmap.md), [running every app](docs/compatibility.md), [shortcuts](docs/shortcuts.md), [moving from Windows](docs/migration.md) |
+| Path              | Contents                                                                                                                                                                                                                                                                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `shell/src/core`  | DOM helpers, actions, preferences, and logic without a DOM                                                                                                                                                                                                                                                                            |
+| `shell/src/shell` | Windows, dock, menu bar, search, Control Center and overlays                                                                                                                                                                                                                                                                          |
+| `shell/src/apps`  | One file for each built-in app                                                                                                                                                                                                                                                                                                        |
+| `shell/src/art`   | Icons, symbols and wallpapers, all drawn in code                                                                                                                                                                                                                                                                                      |
+| `shell/src/data`  | App catalog, settings list and sample content                                                                                                                                                                                                                                                                                         |
+| `shell/styles`    | Design tokens and styles                                                                                                                                                                                                                                                                                                              |
+| `desktop`         | The app that shows the shell in full screen                                                                                                                                                                                                                                                                                           |
+| `system`          | The program that connects the shell with the computer, in Rust                                                                                                                                                                                                                                                                        |
+| `image`           | Builds the bootable image, with its start-up screen                                                                                                                                                                                                                                                                                   |
+| `migration`       | Tools that show what can move from Windows, and move programs with their data                                                                                                                                                                                                                                                         |
+| `stores`          | Search in the real catalogs of other stores                                                                                                                                                                                                                                                                                           |
+| `scripts`         | Development server, single-file build and the start-up screen                                                                                                                                                                                                                                                                         |
+| `tests`           | Unit tests                                                                                                                                                                                                                                                                                                                            |
+| `docs`            | [Goals](docs/goals.md), [architecture](docs/architecture.md), [design](docs/design.md), [roadmap](docs/roadmap.md), [running every app](docs/compatibility.md), [shortcuts](docs/shortcuts.md), [phones](docs/phone.md), [the uos Store](docs/uos-store.md), [app tests](docs/app-tests.md), [moving from Windows](docs/migration.md) |
 
 </details>
 

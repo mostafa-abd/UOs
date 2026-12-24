@@ -9,6 +9,7 @@ Order matters more than dates here. [Goals](goals.md) says what each part has to
 - [x] Design approved as version 0.1.0, to be improved over time
 - [x] Start-up screen
 - [x] More control over colors, shades and transparency
+- [x] Shortcuts, keys and mouse buttons that everybody can change
 - [ ] Right-to-left layout and Arabic
 
 ## 2. First bootable image
@@ -32,8 +33,9 @@ Order matters more than dates here. [Goals](goals.md) says what each part has to
 - [x] Remove an app with everything that belongs to it, and a Cleaner for the disk
 - [ ] Android apps through Waydroid, with a button that adds Google Play
 - [ ] Apps from the user's own phone or Mac, in normal windows
-- [ ] A store for each system: Google Play, Microsoft Store, App Store and Linux apps
-- [ ] Tested app ratings instead of samples
+- [ ] Phones and other computers: files, messages, calls and hotspot, written and waiting for a test with a real phone
+- [x] A store for each system: our own, Linux apps, Google Play, Microsoft Store, App Store and web apps
+- [x] Tests that really open the apps every week, instead of samples
 - [ ] Choose and include an office suite
 
 ## 5. Moving in

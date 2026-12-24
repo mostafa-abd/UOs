@@ -1,0 +1,68 @@
+# Builds the image, starts it in a virtual computer and keeps pictures of what it shows.
+name: Image
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['work/image*', work/together]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build
+      - name: Build the image in Debian 13
+        run: |
+          mkdir "$RUNNER_TEMP/work"
+          docker run --rm --privileged -v "$PWD:/repo" -v "$RUNNER_TEMP/work:/work" -w /repo/image debian:13 bash -euc '
+            apt-get update -q
+            apt-get install -qy --no-install-recommends live-build debootstrap debian-archive-keyring gpgv rsync \
+              rustup gcc libc6-dev git ca-certificates cpio dosfstools mtools xorriso squashfs-tools > /dev/null
+            rustup toolchain install stable --profile minimal
+            WORK=/work/build ./build.sh'
+          sudo chown -R "$USER" image/out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: image
+          path: image/out/
+          retention-days: 5
+          compression-level: 0
+          if-no-files-found: error
+
+  look:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: image
+          path: image/out
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends qemu-system-x86 ovmf python3-pil > /dev/null
+          sudo chmod 666 /dev/kvm
+      # A work branch may bring its own steps, one per line, in image/look-steps.txt.
+      - run: |
+          touch image/look-steps.txt
+          mapfile -t steps < image/look-steps.txt
+          python3 image/test-screens.py image/out/universal-os-amd64.hybrid.iso pictures "${steps[@]}"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pictures
+          path: pictures/

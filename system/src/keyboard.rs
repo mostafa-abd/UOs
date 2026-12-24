@@ -424,6 +424,9 @@ fn load() -> Option<(Input, Value)> {
 
 /// Shortcuts and the start of the computer need a layout with English letters.
 fn add_english(input: &mut Input) {
+    if input.layouts.iter().any(|layout| matches!(layout.name.as_str(), "us" | "gb") && layout.variant.is_empty()) {
+        return;
+    }
     let has_letters = |layout: &Layout| xkb::compile("evdev", &layout.name, &layout.variant, "").is_ok_and(|text| xkb::has_english_letters(&text));
     if xkb::compile("evdev", "us", "", "").is_ok() && !input.layouts.iter().any(has_letters) {
         input.layouts.truncate(3);

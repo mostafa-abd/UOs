@@ -3,9 +3,10 @@
 //! finds the result under ~/.config/xkb as rules of our own. Nothing is used before it was read
 //! back without a mistake.
 
-use crate::run::Answer;
+use crate::run::{run_with, Answer};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::fs;
+use std::io::Write;
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -26,11 +27,9 @@ struct RuleNames {
 
 struct Library {
     context_new: unsafe extern "C" fn(c_int) -> *mut c_void,
-    context_unref: unsafe extern "C" fn(*mut c_void),
     from_names: unsafe extern "C" fn(*mut c_void, *const RuleNames, c_int) -> *mut c_void,
     from_text: unsafe extern "C" fn(*mut c_void, *const c_char, c_int, c_int) -> *mut c_void,
     to_text: unsafe extern "C" fn(*mut c_void, c_int) -> *mut c_char,
-    unref: unsafe extern "C" fn(*mut c_void),
 }
 
 /// The library comes with the compositor. Opened when it is needed, the bridge also starts without it.
@@ -45,7 +44,6 @@ fn library() -> Answer<&'static Library> {
         // The types are those of xkbcommon.h, which never change within "so.0".
         Some(Library {
             context_new: std::mem::transmute::<*mut c_void, unsafe extern "C" fn(c_int) -> *mut c_void>(find(c"xkb_context_new")?),
-            context_unref: std::mem::transmute::<*mut c_void, unsafe extern "C" fn(*mut c_void)>(find(c"xkb_context_unref")?),
             from_names: std::mem::transmute::<*mut c_void, unsafe extern "C" fn(*mut c_void, *const RuleNames, c_int) -> *mut c_void>(
                 find(c"xkb_keymap_new_from_names")?,
             ),
@@ -55,49 +53,78 @@ fn library() -> Answer<&'static Library> {
             to_text: std::mem::transmute::<*mut c_void, unsafe extern "C" fn(*mut c_void, c_int) -> *mut c_char>(
                 find(c"xkb_keymap_get_as_string")?,
             ),
-            unref: std::mem::transmute::<*mut c_void, unsafe extern "C" fn(*mut c_void)>(find(c"xkb_keymap_unref")?),
         })
     };
     LIBRARY.get_or_init(open).as_ref().ok_or_else(|| "The keyboard cannot be changed here".into())
 }
 
-/// Makes a keymap in a context of its own, and returns its text.
-fn keymap(make: impl FnOnce(&Library, *mut c_void) -> *mut c_void) -> Answer<String> {
+/// What a keymap is made from: the names of its parts, or a whole text.
+enum Source {
+    Names([CString; 5]),
+    Text(CString),
+}
+
+/// Makes a keymap and returns its text. The bridge of the image is linked statically and the
+/// library brings a C library of its own, so nothing here may free what the other one has made.
+/// The few kilobytes go away with the process, see `ask`.
+fn make(source: &Source) -> Answer<String> {
     const TEXT_V1: c_int = 1;
     let library = library()?;
-    let nothing = || "This keyboard layout does not work".to_owned();
     unsafe {
         let context = (library.context_new)(0);
         if context.is_null() {
-            return Err(nothing());
+            return Err(BROKEN.into());
         }
-        let keymap = make(library, context);
+        let keymap = match source {
+            Source::Names([rules, model, layout, variant, options]) => {
+                let names = RuleNames {
+                    rules: rules.as_ptr(), model: model.as_ptr(), layout: layout.as_ptr(), variant: variant.as_ptr(), options: options.as_ptr(),
+                };
+                (library.from_names)(context, &names, 0)
+            }
+            Source::Text(text) => (library.from_text)(context, text.as_ptr(), TEXT_V1, 0),
+        };
         let text = if keymap.is_null() { std::ptr::null_mut() } else { (library.to_text)(keymap, TEXT_V1) };
-        let result = if text.is_null() { Err(nothing()) } else { Ok(CStr::from_ptr(text).to_string_lossy().into_owned()) };
-        libc::free(text.cast());
-        if !keymap.is_null() {
-            (library.unref)(keymap);
-        }
-        (library.context_unref)(context);
-        result
+        if text.is_null() { Err(BROKEN.into()) } else { Ok(CStr::from_ptr(text).to_string_lossy().into_owned()) }
     }
+}
+
+const BROKEN: &str = "This keyboard layout does not work";
+
+/// The work of `bridge --keymap`: the names come as arguments. Without them the text comes in.
+pub fn main(names: &[String]) -> Answer<()> {
+    let clean = |text: &str| CString::new(text).map_err(|error| error.to_string());
+    let source = match names {
+        [rules, model, layout, variant, options] => {
+            Source::Names([clean(rules)?, clean(model)?, clean(layout)?, clean(variant)?, clean(options)?])
+        }
+        [] => Source::Text(clean(&std::io::read_to_string(std::io::stdin()).map_err(|error| error.to_string())?)?),
+        _ => return Err("Use: --keymap [rules model layout variant options]".into()),
+    };
+    let text = make(&source)?;
+    std::io::stdout().write_all(text.as_bytes()).map_err(|error| error.to_string())
+}
+
+/// Lets a process of its own do it. Whatever goes wrong there, the desktop goes on.
+fn ask(names: &[&str], text: Option<&str>) -> Answer<String> {
+    let args: Vec<&str> = std::iter::once("--keymap").chain(names.iter().copied()).collect();
+    run_with("/proc/self/exe", &args, text, 5).map_err(|_| BROKEN.into())
 }
 
 /// Puts the layouts together, as the compositor does it with the same names.
 pub fn compile(rules: &str, layout: &str, variant: &str, options: &str) -> Answer<String> {
-    let [rules, model, layout, variant, options] =
-        [rules, "pc105", layout, variant, options].map(|text| CString::new(text).unwrap_or_default());
-    keymap(|library, context| {
-        let names = RuleNames {
-            rules: rules.as_ptr(), model: model.as_ptr(), layout: layout.as_ptr(), variant: variant.as_ptr(), options: options.as_ptr(),
-        };
-        unsafe { (library.from_names)(context, &names, 0) }
-    })
+    let names = [rules, "pc105", layout, variant, options];
+    if cfg!(test) {
+        return make(&Source::Names(names.map(|text| CString::new(text).unwrap_or_default())));
+    }
+    ask(&names, None)
 }
 
 fn check(text: &str) -> Answer<String> {
-    let text = CString::new(text).map_err(|error| error.to_string())?;
-    keymap(|library, context| unsafe { (library.from_text)(context, text.as_ptr(), 1, 0) })
+    if cfg!(test) {
+        return make(&Source::Text(CString::new(text).map_err(|error| error.to_string())?));
+    }
+    ask(&[], Some(text))
 }
 
 /* ---------- Changing keys ---------- */

@@ -2,6 +2,7 @@
 //!
 //! universal-os-bridge <page> <browser> [options of the browser]
 //! universal-os-bridge --prepare: writes what was chosen for the keyboard, before the compositor starts
+//! universal-os-bridge --keymap [names]: writes what each key of the keyboard gives
 //! universal-os-bridge --key <name>: tells the running one about a key
 //! universal-os-bridge --share-screen: asks whether an app may film the screen
 //! universal-os-bridge --mail: the process for Mail, which the running one starts
@@ -381,6 +382,9 @@ fn main() {
             eprintln!("The keyboard of the image is used: {reason}");
         }
         exit(prepared.is_err().into());
+    }
+    if std::env::args().nth(1).as_deref() == Some("--keymap") {
+        exit(xkb::main(&std::env::args().skip(2).collect::<Vec<_>>()).is_err().into());
     }
     if std::env::args().nth(1).as_deref() == Some("--share-screen") {
         exit(sharing::ask().is_err().into());

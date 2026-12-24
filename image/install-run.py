@@ -139,16 +139,16 @@ def install():
         say(f'read {len(groups)} candidates')
         for group in groups:
             computer.do('click:923,524', 'key:ctrl-a', f'type:{group.lower()}', 'wait:1', 'click:1016,698', 'wait:3')
-            if is_red(computer.color(945, 698)):
+            if is_red(computer.color(1000, 698)):
                 break
         computer.shot('06-summary')
         for y in range(400, 520, 8):
             computer.do(f'click:555,{y}', 'wait:0.4')
-            if is_red(computer.color(945, 698)) and computer.color(945, 698)[0] > 200:
+            if is_red(computer.color(1000, 698)) and computer.color(1000, 698)[0] > 200:
                 break
         computer.do('shot:07-confirmed', 'click:994,698', 'wait:4', 'shot:08-installing')
         begin = time.time()
-        if not until('installed', lambda: is_blue(computer.color(985, 698)), 900, 5):
+        if not until('installed', lambda: is_blue(computer.color(985, 698)), 400, 5):
             computer.shot('09-end')
             sys.exit(1)
         say(f'the installation took {time.time() - begin:.0f} s')

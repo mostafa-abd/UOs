@@ -61,7 +61,7 @@ jobs:
       - name: Look
         run: |
           gui() { # name scheme language keys keys2 program file
-            n=$1 s=$2 l=$3 k=$4 k2=$5; shift 5
+            local n=$1 s=$2 l=$3 k=$4 k2=$5; shift 5
             timeout 150 docker run --rm --cap-add SYS_PTRACE -m 2g --memory-swap 2g --cpus 2 -e "KEYS=$k" -e "KEYS2=$k2" -v "$PWD/docs:/docs" -v "$PWD/out:/out" -v "$PWD/office/try:/try" own bash /try/own.sh "$n" "$s" "$l" "$@" || echo "$n failed $?"
           }
           p=/usr/bin/universal-os

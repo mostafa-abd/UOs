@@ -15,7 +15,7 @@ gsettings set org.gnome.desktop.interface color-scheme prefer-$scheme
 wlr-randr --output HEADLESS-1 --custom-mode 1366x768; sleep 1
 f=${2:+$HOME/Documents/$(basename "$2")}
 t0=$(date +%s%N)
-strace -f -qq -e trace=connect -o /tmp/net "$1" ${f:+"$f"} > /out/$name.log 2>&1 &
+"$1" ${f:+"$f"} > /out/$name.log 2>&1 &
 for i in $(seq 600); do wlrctl toplevel list 2>/dev/null | grep -q . && break; sleep 0.05; done
 echo "$name window after $(( ($(date +%s%N) - t0) / 1000000 )) ms: $(wlrctl toplevel list | tr '\n' ' ')" >> /out/numbers.txt
 sleep 6; wlrctl toplevel maximize; sleep 6; grim /out/$name-1.png
@@ -24,7 +24,6 @@ if [ -n "$KEYS2" ]; then bash -c "$KEYS2"; sleep 4; grim /out/$name-3.png; fi
 p=$(pgrep -x "$(basename "$1" | cut -c1-15)" | head -1)
 cpu() { awk '{print $14+$15}' /proc/$p/stat; }; a=$(cpu); sleep 10; b=$(cpu)
 echo "   $(awk '/^(Rss|Pss):/{printf "%s %d MB ", $1, $2/1024}' /proc/$p/smaps_rollup), idle $((b-a)) ticks in 10 s, cgroup $(($(cat /sys/fs/cgroup/memory.current)/1048576)) MB" >> /out/numbers.txt
-echo "   network: $(grep -cE 'AF_INET' /tmp/net) connections; local: $(grep -oE 'sun_path=[^}]*' /tmp/net | sort -u | tr '\n' ' ')" >> /out/numbers.txt
 ls -la --time-style=+%T $HOME/Documents >> /out/$name.log
 I
 export name scheme

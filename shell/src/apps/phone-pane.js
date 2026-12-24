@@ -1,6 +1,6 @@
 /** System Settings: who may find this computer, and what each linked device may do. */
 import { registerActions, runAction } from '../core/actions.js';
-import { $, esc, on } from '../core/dom.js';
+import { esc, on } from '../core/dom.js';
 import { symbol } from '../art/icons.js';
 import { ask } from '../data/phone-ask.js';
 import { abilities, isApple } from '../data/phone.js';
@@ -17,7 +17,7 @@ import {
   switchRow,
 } from './settings-rows.js';
 
-const state = { problem: '', open: '' };
+const state = { problem: '', open: '', name: null };
 
 let starting = null;
 
@@ -86,7 +86,7 @@ export function phonePane() {
   return `${head}${problem(state.problem || data.problem || data.closed || '')}${group(
     row(
       'Name of this computer',
-      `<form class="phone-name" data-form="phone-name"><input name="name" value="${esc(data.name)}" aria-label="Name of this computer" maxlength="32" autocomplete="off" spellcheck="false"></form>`,
+      `<form class="phone-name" data-form="phone-name"><input name="name" value="${esc(state.name ?? data.name)}" aria-label="Name of this computer" maxlength="32" autocomplete="off" spellcheck="false"></form>`,
       'Other devices see it',
     ),
     switchRow(
@@ -133,10 +133,14 @@ export function initPhonePane() {
     },
   });
   const rename = () => {
-    const field = $('.phone-name input');
-    const name = field?.value.trim();
+    const name = state.name?.trim();
+    state.name = null;
     if (name && name !== app.data?.name) change('The name stays', 'name', { name });
   };
+  // News of a device draws the pane again, also while somebody types.
+  document.addEventListener('input', ({ target }) => {
+    if (target.form?.dataset.form === 'phone-name') state.name = target.value;
+  });
   document.addEventListener('submit', ({ target }) => {
     if (target.dataset.form === 'phone-name') rename();
   });

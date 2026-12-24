@@ -83,11 +83,13 @@ else
   [ ! -e "$public" ] || stop "There are keys already: $public. New ones would cut off all installed systems."
   [ ! -e "$folder/key-1" ] && [ ! -e "$folder/key-2" ] || stop "There are keys already in $folder."
   echo 'Key 1 signs the updates. Key 2 is for the day when key 1 is lost or stolen.'
-  echo 'Write both passwords on paper. Nobody can bring them back.'
-  ask_password 2
-  make_key 2 10y
+  echo 'Give each a password of its own and write both on paper. Nobody can bring them back.'
   ask_password 1
   make_key 1 2y
+  first="$password"
+  ask_password 2
+  make_key 2 10y
+  password="$first"
   gpg --homedir "$temp/check" --batch --quiet --import "$folder/key-1/public.asc" "$folder/key-2/public.asc"
   gpg --homedir "$temp/check" --batch --armor --export > "$public"
   try_key 1 || stop 'The keys do not work. Delete them and start again.'

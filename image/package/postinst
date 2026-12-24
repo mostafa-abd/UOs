@@ -26,6 +26,10 @@ for step in /usr/lib/universal-os/setup.d/*; do
   "$step" || problem "$step failed"
 done
 
+# The key of Brave counts only for the server of Brave. Its package may have been set up before the
+# file that tells it so was there: /etc/apt/sources.list.d/brave-browser-release.sources
+rm -f /etc/apt/trusted.gpg.d/brave-browser-release.gpg
+
 # The start image holds copies of these files. Building it is slow, so only when they are new.
 note=/var/lib/universal-os/start-image
 sum="$(cat /usr/share/plymouth/themes/universal-os/* /etc/initramfs-tools/hooks/universal-os \

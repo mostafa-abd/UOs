@@ -1,0 +1,10 @@
+# Turned off on purpose: the keeper brings the updates of Brave, with a file of its own. But when the
+# package brave-keyring finds this file and the last line in it, it does not make apt trust the key
+# of Brave for all servers, also for those of Debian.
+Enabled: no
+Types: deb
+URIs: https://brave-browser-apt-release.s3.brave.com
+Suites: stable
+Components: main
+Architectures: amd64
+Signed-By: /usr/share/keyrings/brave-browser-archive-keyring.gpg

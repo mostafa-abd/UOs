@@ -14,7 +14,7 @@ Debian has no Brave, so the package `brave-browser` comes from the server of its
   B2A3 DCA3 50E6 7256 740D  F904 DE4E C67B E4B0 DCA0
   ```
 
-  This file is used only while the image is built. In an installed system the package `brave-keyring` brings the keys, also new ones before the old ones end.
+  This file is used only while the image is built. In an installed system the package `brave-keyring` brings the keys, also new ones before the old ones end. They count only for the server of Brave: a file in `/etc/apt/sources.list.d`, turned off, tells that package not to make apt trust them for all servers.
 
 - **Only Brave**: from this server apt takes the packages `brave-browser` and `brave-keyring`, and nothing else (`universal-os-brave.pref.chroot` for the build, `/etc/apt/preferences.d/universal-os.pref` in the system).
 - **Updates**: the keeper asks this server in the same update as Debian and our own, with one snapshot for all. If it does not answer, or sends something that is not signed with these keys, the others go on and System Settings says that Brave could not be updated. `/usr/share/universal-os/brave.sources` has the address. It is not in `/etc/apt`, because only the keeper updates.

@@ -70,10 +70,15 @@ fn line(text: &str) -> String {
     text.chars().filter(|letter| !letter.is_control()).collect::<String>().replace('\\', "\\\\")
 }
 
-fn launcher(app: &str, name: &str) -> String {
+/// An entry that hands over to the shell. `takes` is the code for files in its command, if any.
+pub fn entry(app: &str, name: &str, way: &str, takes: &str) -> String {
     let icon = app.strip_prefix("linux-").unwrap_or("application-x-executable");
-    let name = line(name);
-    format!("[Desktop Entry]\nType=Application\nName={name}\nIcon={icon}\nExec={BRIDGE} --open-app {app}\n{APP}={app}\n")
+    let command = format!("{BRIDGE} {way} {app} {takes}");
+    format!("[Desktop Entry]\nType=Application\nName={}\nIcon={icon}\nExec={}\n{APP}={app}\n", line(name), command.trim_end())
+}
+
+fn launcher(app: &str, name: &str) -> String {
+    entry(app, name, "--open-app", "")
 }
 
 /// Makes a launcher for an app and returns its name.

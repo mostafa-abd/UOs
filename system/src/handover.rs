@@ -75,7 +75,7 @@ pub fn send(args: &[String]) -> Answer<()> {
 
 /* ---------- The running bridge ---------- */
 
-fn check_link(link: &str) -> bool {
+pub fn check_link(link: &str) -> bool {
     link.len() <= LONGEST_LINK && is_link(link) && link.bytes().all(|letter| letter > b' ' && letter != 127)
 }
 

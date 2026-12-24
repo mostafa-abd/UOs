@@ -28,7 +28,7 @@ let timer;
 
 /** Where to look when no app is there for a kind. */
 const none = (id) =>
-  `<span class="value">None yet <button class="text-button" ${on('window:open', 'store')} aria-label="Find an app for ${names[id] ?? 'this kind'} in the Store">Store…</button></span>`;
+  `<span class="value no-app">None yet <button class="text-button" ${on('window:open', 'store')} aria-label="Find an app for ${names[id] ?? 'this kind'} in the Store">Store…</button></span>`;
 
 function choice(what, now, apps) {
   const labels = namesOf(apps);

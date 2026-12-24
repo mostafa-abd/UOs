@@ -6,10 +6,10 @@ import { registerActions, runAction } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { call, onSystem } from '../core/system.js';
-import { appName } from '../data/apps.js';
+import { appName, plainName } from '../data/apps.js';
 import { eventsFrom } from '../data/event-files.js';
 import { systemApps } from '../data/system-apps.js';
-import { shellId } from '../data/store-ids.js';
+import { isWindowsProgram, shellId } from '../data/store-ids.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 import { openWindow } from '../shell/windows.js';
@@ -47,10 +47,19 @@ const files = {
   calendar: askForEvents,
 };
 
-/** Opens a file with an app of the shell. */
+/** A Windows program works on a copy, and what it saves comes back into the file. */
+async function openInWindows(id, path) {
+  const { running, name } = await call('wine.open', id, path);
+  if (!running) return;
+  const place = `“${name}” is in the folder Documents of this program. Open it there.`;
+  notify(id, `${plainName(id)} is running already`, place);
+}
+
+/** Opens a file with an app of the shell, or with a Windows program. */
 export async function openInShell(app, path) {
   try {
-    await (files[app] ?? ((file) => runAction(`${app}:open`, file)))(path);
+    if (isWindowsProgram(app)) await openInWindows(app, path);
+    else await (files[app] ?? ((file) => runAction(`${app}:open`, file)))(path);
   } catch ({ message }) {
     notify(app, nameOf(path), message);
   }
@@ -58,6 +67,7 @@ export async function openInShell(app, path) {
 
 const links = {
   mail: composeTo,
+  android: (link) => call('android.link', link),
   /** "geo:30.05,31.23?z=12", or with a question: "geo:0,0?q=Cairo". */
   maps(link) {
     const [, place, query = ''] = /^geo:([^?;]*)[^?]*\??(.*)$/i.exec(link) ?? [];
@@ -106,7 +116,24 @@ function onHandedOver({ start, app, items = [], problem }) {
   }
 }
 
+/** What became of a file that a Windows program has changed. */
+function onGiven({ program, beside, failed, reason }) {
+  if (beside)
+    notify(
+      'files',
+      'Both versions were kept',
+      `The file was also changed somewhere else, so ${program} saved “${beside}”.`,
+    );
+  else
+    notify(
+      'files',
+      `“${failed}” was not saved`,
+      `${reason}. The new version is still in ${program}.`,
+    );
+}
+
 export function initOpeners() {
   registerActions({ 'calendar:import': importEvents });
   onSystem('open', onHandedOver);
+  onSystem('wine', ({ given }) => given && onGiven(given));
 }

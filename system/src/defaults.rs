@@ -3,10 +3,12 @@
 //! nobody chose comes from the lists of the system, see /usr/share/applications/mimeapps.list.
 
 use crate::alias::view;
+use crate::android;
 use crate::entries::{self, Entry};
 use crate::files::{full_path, home};
 use crate::run::{run, start, Answer};
 use crate::traces;
+use crate::wine;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::CString;
@@ -178,6 +180,18 @@ fn comment(text: &str) -> Option<String> {
     (!plain.is_empty()).then_some(plain)
 }
 
+/// The types of files with these ends, such as "npp".
+pub fn types_of(ends: &[String]) -> Vec<String> {
+    if ends.is_empty() {
+        return Vec::new();
+    }
+    let types = Types::read();
+    let mut found: Vec<String> = ends.iter().filter_map(|end| types.of_name(&format!("x.{end}"))).map(str::to_owned).collect();
+    found.sort();
+    found.dedup();
+    found
+}
+
 fn type_of(types: &Types, full: &Path) -> String {
     if full.is_dir() {
         return "inode/directory".into();
@@ -228,6 +242,15 @@ fn own_list() -> PathBuf {
     home().join(".config/mimeapps.list")
 }
 
+/// The apps of this computer. The entry for Android is always there, but only counts when Android
+/// is. Windows programs come last, because they work on a copy.
+fn here() -> Vec<Entry> {
+    let mut entries = entries::all();
+    entries.retain(|entry| entry.own.as_deref() != Some("android") || android::is_here());
+    entries.sort_by_key(|entry| entry.id.starts_with(wine::ENTRY));
+    entries
+}
+
 /// Everything that decides which app opens a type.
 struct Book {
     types: Types,
@@ -240,7 +263,7 @@ impl Book {
         let folders = entries::folders().map(|folder| folder.join("mimeapps.list"));
         let files = [own_list(), "/etc/xdg/mimeapps.list".into()].into_iter().chain(folders);
         let lists = files.filter_map(|file| fs::read_to_string(file).ok()).map(|text| List::read(&text)).collect();
-        Book { types: Types::read(), entries: entries::all(), lists }
+        Book { types: Types::read(), entries: here(), lists }
     }
 
     fn entry(&self, id: &str) -> Option<&Entry> {
@@ -329,7 +352,8 @@ pub fn apps(path: &str) -> Answer<Value> {
 
 /// Every app that can be given a file, for "Other…".
 pub fn every() -> Answer<Value> {
-    let mut all: Vec<Entry> = entries::all().into_iter().filter(|entry| entry.takes).collect();
+    let only_links = |entry: &Entry| !entry.types.is_empty() && entry.types.iter().all(|kind| kind.starts_with("x-scheme-handler/"));
+    let mut all: Vec<Entry> = here().into_iter().filter(|entry| entry.takes && !only_links(entry)).collect();
     all.sort_by_key(|entry| entry.name.to_lowercase());
     let mut seen = HashSet::new();
     all.retain(|entry| seen.insert((entry.name.clone(), entry.app())));

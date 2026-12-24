@@ -4,7 +4,7 @@
 # after each update of the package "universal-os", so it must work a second time.
 set -euo pipefail
 
-keep=' chromium unix-chkpwd '
+keep=' brave unix-chkpwd '
 
 mkdir -p /etc/apparmor.d/disable
 dpkg-query --listfiles apparmor | sed -n 's|^/etc/apparmor.d/\([^/]*\)$|\1|p' |

@@ -20,7 +20,8 @@ amd64-microcode
 
 # Desktop
 labwc
-chromium
+# From the people who make it (see archives/), as Debian has no Brave
+brave-browser
 libgl1-mesa-dri
 adwaita-icon-theme
 fontconfig

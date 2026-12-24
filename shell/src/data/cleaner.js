@@ -14,7 +14,7 @@ export function bytesOf({ weight, data, support }) {
 /** What to say after an app was removed. */
 export function whatWasFreed({ freed, kept, later, problem }, keep) {
   if (problem) return problem;
-  if (later) return 'Its data is deleted as soon as the Browser is closed.';
+  if (later) return 'Its data is deleted as soon as Brave is closed.';
   const room = freed ? `${formatBytes(freed)} are free again.` : 'Everything of it is gone.';
   if (kept) return `${freed ? `${room} ` : ''}Its documents are now in ${kept}.`;
   // Without documents there was nothing to keep in a Windows program.

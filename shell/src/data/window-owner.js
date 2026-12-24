@@ -5,7 +5,7 @@ import { ANDROID_WINDOW, WINDOWS_WINDOW } from './live-apps.js';
 import { flathubId } from './store-ids.js';
 
 /** The app behind a name in the dock, by what its windows say about themselves. */
-const OWN = { browser: ['chromium', 'chromium-browser'], terminal: ['foot', 'footclient'] };
+const OWN = { browser: ['brave-browser', 'brave'], terminal: ['foot', 'footclient'] };
 
 export function idOfWindow({ app }) {
   const name = app.toLowerCase();
@@ -13,13 +13,13 @@ export function idOfWindow({ app }) {
   if (own) return own;
   const known = prefs.installed.find((id) => {
     const about = findApp(id);
-    // Chromium names the window of a web app after its site: chrome-web.whatsapp.com__-Default
+    // Brave names the window of a web app after its site: brave-web.whatsapp.com__-app-web-whatsapp
     const site =
       URL.canParse(about?.page) && about.source === 'web' && new URL(about.page).hostname;
     return (
       flathubId(id)?.toLowerCase() === name ||
       about?.window?.toLowerCase() === name ||
-      (site && name.startsWith(`chrome-${site}_`))
+      (site && name.startsWith(`brave-${site}_`))
     );
   });
   if (known) return known;

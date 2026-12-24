@@ -490,7 +490,7 @@ fn users(device: u64) -> Vec<String> {
         if on_disk(folder.join("cwd")) || on_disk(folder.join("exe")) || files.into_iter().any(on_disk) {
             let name = fs::read_to_string(folder.join("comm")).unwrap_or_default();
             let name = match name.trim() {
-                "chromium" => "Browser",
+                "brave" => "Brave",
                 "foot" | "bash" => "Terminal",
                 // The bridge itself, which is copying.
                 "bridge" | "universal-os-br" | "cp" => "Files",

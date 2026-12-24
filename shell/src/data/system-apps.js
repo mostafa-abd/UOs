@@ -1,4 +1,9 @@
-import { installed } from '../core/system.js';
+import { installed, system } from '../core/system.js';
+
+/** The prototype has a small browser of its own. The real system has Brave, with the icon it brings. */
+const browser = system
+  ? { name: 'Brave', image: 'file:///opt/brave.com/brave/product_logo_256.png' }
+  : { name: 'Browser' };
 
 /**
  * Built-in apps: name, icon colors and the size of a new window. `words` are what people from other
@@ -13,10 +18,10 @@ export const systemApps = {
   },
   apps: { name: 'Apps', colors: ['#ffffff', '#eceef2'] },
   browser: {
-    name: 'Browser',
+    ...browser,
     colors: ['#ffffff', '#e9ecf2'],
     size: [960, 620],
-    words: 'internet web chromium',
+    words: 'browser internet web brave',
   },
   messages: { name: 'Messages', colors: ['#6bea78', '#1cc13f'], size: [860, 560] },
   mail: { name: 'Mail', colors: ['#3fb2ff', '#0a6ff5'], size: [1040, 600] },

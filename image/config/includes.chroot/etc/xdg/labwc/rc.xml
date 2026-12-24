@@ -12,7 +12,7 @@
     <titlebar>
       <layout>close,iconify,max:</layout>
     </titlebar>
-    <cornerRadius>11</cornerRadius>
+    <cornerRadius>14</cornerRadius>
     <dropShadows>yes</dropShadows>
     <font place="ActiveWindow"><name>Noto Sans</name><size>10</size><weight>Bold</weight></font>
     <font place="InactiveWindow"><name>Noto Sans</name><size>10</size><weight>Bold</weight></font>
@@ -90,7 +90,7 @@
     </context>
   </mouse>
   <windowRules>
-    <!-- Chromium asks to come to the front with every click. For the shell that would hide the
+    <!-- Brave asks to come to the front with every click. For the shell that would hide the
          open apps, so only the bridge brings it forward. -->
     <windowRule identifier="*title_universal_os_*" ignoreFocusRequest="yes">
       <action name="MoveToOutput" output="none" />

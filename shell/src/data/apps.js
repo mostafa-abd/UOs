@@ -9,6 +9,7 @@ export const appName = (id) => systemApps[id]?.name ?? findApp(id)?.name ?? 'App
 const unknown = { glyph: 'apps', color: '#5b6472' };
 
 export function iconFor(id) {
+  if (systemApps[id]?.image) return imageIcon(systemApps[id].image, true);
   if (systemApps[id]) return appIcon(id === 'about' ? 'settings' : id, systemApps[id].colors);
   const app = findApp(id) ?? unknown;
   if (app.image) return imageIcon(app.image, app.store === 'linux');

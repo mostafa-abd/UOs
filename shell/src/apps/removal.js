@@ -115,8 +115,8 @@ async function remove(id) {
   leaving.add(id);
   renderWindow('store');
   try {
-    // The system ends every other app itself. A web app is only one window of the Browser, and
-    // when it was the last one, the Browser needs a moment to end.
+    // The system ends every other app itself. A web app is only one window of Brave, and
+    // when it was the last one, Brave needs a moment to end.
     if (isWebApp(id) && openApps().includes(id)) {
       closeWindow(id);
       await new Promise((done) => setTimeout(done, 1500));

@@ -1,0 +1,3 @@
+# Brave, the browser of the system, from the people who make it. The key and the rules are in the
+# two files next to this one. An installed system asks this server too: ../../docs/brave.md.
+deb [arch=amd64 signed-by=/etc/apt/trusted.gpg.d/universal-os-brave.key.chroot.asc] https://brave-browser-apt-release.s3.brave.com stable main

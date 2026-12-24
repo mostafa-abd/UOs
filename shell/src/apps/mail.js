@@ -3,6 +3,7 @@ import { $, esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { onSystem, screenIsLocked, system } from '../core/system.js';
 import { avatar, symbol } from '../art/icons.js';
+import { appName } from '../data/apps.js';
 import { formatBytes } from '../data/home-files.js';
 import {
   answerTo,
@@ -364,7 +365,7 @@ function askLink(address) {
   if (!link) return;
   if (link.startsWith('mailto:')) return write(draftFromLink(link));
   openLayer(
-    `<div class="dialog mail-link glass thick" role="alertdialog" aria-label="Open the link"><h2>Open this page in Browser?</h2><p><b>${esc(new URL(link).host)}</b><span>${esc(link.slice(0, 2000))}</span></p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('mail:go', link)}>Open</button></div></div>`,
+    `<div class="dialog mail-link glass thick" role="alertdialog" aria-label="Open the link"><h2>Open this page in ${appName('browser')}?</h2><p><b>${esc(new URL(link).host)}</b><span>${esc(link.slice(0, 2000))}</span></p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('mail:go', link)}>Open</button></div></div>`,
     { dim: true },
   );
 }

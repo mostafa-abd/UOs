@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tries the updates of an installed system: a small Debian on a disk in a file, with the real package
-# and the real keeper. Two servers on this computer play Debian and Universal OS, with keys that are
+# and the real keeper. Servers on this computer play Debian, Universal OS and Brave, with keys that are
 # thrown away. Usage: sudo ./test-updates.sh <package.deb> [folder for the work]
 # Needs debootstrap, debian-archive-keyring, btrfs-progs, apt-utils, gpg, gpgv, curl and python3.
 set -euo pipefail
@@ -14,12 +14,13 @@ work="${2:-/var/tmp/universal-os-updates}"
 root="$work/root"
 ours=8141
 debian=8142
+brave=8143
 bad=0
 
 mkdir -p "$work"
 cd "$work"
-rm -rf keys parts ours debian log
-mkdir -p root keys parts ours debian
+rm -rf keys parts ours debian brave log
+mkdir -p root keys parts ours debian brave
 chmod 700 keys
 export GNUPGHOME="$work/keys" KEY_PASSWORD='only a test'
 
@@ -36,9 +37,9 @@ check() {
   if "$@"; then echo "  ok      $what"; else echo "  NOT OK  $what"; bad=$((bad + 1)); fi
 }
 
-# ---------- The two servers ----------
+# ---------- The servers ----------
 
-for name in ours second other debian; do
+for name in ours second other debian brave; do
   gpg --batch --quiet --pinentry-mode loopback --passphrase "$KEY_PASSWORD" --quick-gen-key "$name@test" ed25519 sign never 2> /dev/null
 done
 # Two keys, as in a real system. The second one is only kept for a change.
@@ -46,8 +47,8 @@ gpg --armor --export ours@test second@test > keys.asc
 
 # $1 folder, $2 key: signs all packages in it
 sign() {
-  local lists="$1/dists/stable/main/binary-all" label='Universal OS'
-  [ "$1" = ours ] || label=Debian
+  local lists="$1/dists/stable/main/binary-all" label
+  case "$1" in ours) label='Universal OS' ;; debian) label=Debian ;; brave) label=Brave ;; esac
   rm -rf "$1/dists"
   mkdir -p "$lists" "$1/dists/stable/main/binary-amd64"
   (cd "$1" && apt-ftparchive packages pool) > "$lists/Packages"
@@ -71,6 +72,12 @@ empty_package() {
 debian_brings() {
   empty_package debian news "$1"
   sign debian debian@test
+}
+
+# $1 version of Brave
+brave_brings() {
+  empty_package brave brave-browser "$1"
+  sign brave brave@test
 }
 
 # $1 version: our package, with the keys and the address of this test, and changes after the first
@@ -142,15 +149,22 @@ echo "deb [signed-by=/usr/share/keyrings/debian-test.asc] http://127.0.0.1:$debi
 dpkg-deb -R "$package" parts/tree
 install -D -m 644 keys.asc parts/tree/usr/share/keyrings/universal-os.asc
 sed "s|^URIs: .*|URIs: http://localhost:$ours|" "$here/package/update.sources" > parts/tree/usr/share/universal-os/update.sources
-sed -i 's/origin ".*"/origin "localhost"/' parts/tree/etc/apt/preferences.d/universal-os.pref
+sed -i -e 's/origin "mostafa-abd.*"/origin "localhost"/' -e 's/origin "brave.*"/origin "brave.localhost"/' parts/tree/etc/apt/preferences.d/universal-os.pref
+sed -i -e "s|^URIs: .*|URIs: http://brave.localhost:$brave|" -e 's|^Signed-By: .*|Signed-By: /usr/share/keyrings/brave-test.asc|' parts/tree/usr/share/universal-os/brave.sources
+gpg --armor --export brave@test > "$root/usr/share/keyrings/brave-test.asc"
+echo '127.0.0.1 localhost brave.localhost' > "$root/etc/hosts"
 
 echo 'The first version is installed'
 for name in $(sed -n 's/^Depends: //p' parts/tree/DEBIAN/control | tr -d ,) uos-new-part; do
+  [ "$name" != brave-browser ] || { empty_package debian "$name" 1; continue; }
   # The programs of the small Debian stay. A high version, or some of them refuse to be next to it.
   [ -n "$(version_of "$name")" ] || empty_package debian "$name" 9:1
 done
 debian_brings 1
+brave_brings 1
 serve debian $debian
+serve brave $brave
+other=$!
 serve ours $ours
 servers=$!
 sleep 1
@@ -164,10 +178,12 @@ echo '<!-- mine -->' >> "$root/etc/xdg/labwc/rc.xml"
 rm "$root/called"
 
 debian_brings 2
+brave_brings 2
 we_bring 90.2
-look_for_updates 'Both have something new'
+look_for_updates 'All have something new'
 check 'ours arrived' has universal-os 90.2
 check 'the one of Debian arrived' has news 2
+check 'Brave arrived' has brave-browser 2
 check 'a new package that ours needs arrived with it' has uos-new-part 9:1
 check 'a changed setting stayed' grep -q mine "$root/etc/xdg/labwc/rc.xml"
 check 'an unchanged setting is the new one' grep -q 90.2 "$root/etc/universal-os/firewall.nft"
@@ -191,6 +207,27 @@ look_for_updates 'Debian is away'
 check 'ours arrived' has universal-os 90.3
 check 'it says what is missing' note_has 'The parts from Debian could not be updated'
 rm -r debian/away
+
+brave_brings 3
+empty_package brave news 99
+sign brave other@test
+debian_brings 3.1
+look_for_updates 'Brave sends something signed with another key'
+check 'it is refused' has brave-browser 2
+check 'the one of Debian arrived' has news 3.1
+check 'it says what is missing' note_has 'Brave could not be updated'
+sign brave brave@test
+look_for_updates 'Brave also has packages that are not its own'
+check 'Brave arrived' has brave-browser 3
+check 'the others did not' has news 3.1
+check 'nothing was missed' note_has '"missed":null'
+kill "$other"
+brave_brings 4
+debian_brings 3.2
+look_for_updates 'The server of Brave is away'
+check 'the one of Debian arrived' has news 3.2
+check 'it says what is missing' note_has 'Brave could not be updated'
+serve brave $brave
 
 # $1 version of "news", $2 what is wrong with our server
 is_refused() {

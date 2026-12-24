@@ -33,7 +33,7 @@ const APP = 'office';
 const places = {
   home: { name: 'Home', icon: 'home' },
   online: { name: 'On the Web', icon: 'web' },
-  others: { name: 'Other Programs', icon: 'apps' },
+  others: { name: 'Other Programs', icon: 'applications' },
 };
 let place = 'home';
 

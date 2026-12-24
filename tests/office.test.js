@@ -84,3 +84,12 @@ test('every web app of Office is one that the shell can open', () => {
   for (const id of online.flatMap(({ apps }) => Object.keys(apps))) assert.ok(known.has(id), id);
   for (const { id, text } of others) assert.ok(id && text, id);
 });
+
+test('every place in the sidebar has a picture that exists', async () => {
+  const { symbols } = await import('../shell/src/art/symbols.js');
+  const { readFile } = await import('node:fs/promises');
+  const code = await readFile(new URL('../shell/src/apps/office.js', import.meta.url), 'utf8');
+  const icons = [...code.matchAll(/icon: '(\w+)'/g)].map(([, name]) => name);
+  assert.ok(icons.length >= 3);
+  for (const name of icons) assert.ok(symbols[name], name);
+});

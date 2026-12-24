@@ -13,7 +13,7 @@ jobs:
       - name: Programs
         run: |
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends rustup gcc libc6-dev iproute2 dbus dbus-daemon libnotify-bin python3-dbusmock procps nftables ca-certificates curl >/dev/null
+          apt-get install -y -qq --no-install-recommends rustup gcc libc6-dev iproute2 dbus dbus-daemon libglib2.0-bin python3-dbusmock procps nftables ca-certificates curl >/dev/null
           apt-get install -y -qq --no-install-recommends kdeconnect >/dev/null
           rustup toolchain install stable --profile minimal >/dev/null
       - name: Build

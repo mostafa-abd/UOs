@@ -301,7 +301,17 @@ fn it_works_with_kde_connect() {
     assert!(has("From here.bin", &large) && has("Small.txt", b"small"));
 
     // A message of its desktop comes here, and is taken back.
-    std::process::Command::new("in-other").args(["notify-send", "-a", "Chat", "Ana", "Are you there?"]).status().unwrap();
+    let bus = |who: &str, path: &str, method: &str, args: &[&str]| {
+        let base = ["gdbus", "call", "--session", "--dest", who, "--object-path", path, "--method", method];
+        let result = std::process::Command::new("in-other").args(base).args(args).output().unwrap();
+        println!("{method}: {}{}", String::from_utf8_lossy(&result.stdout), String::from_utf8_lossy(&result.stderr));
+    };
+    // KDE only passes them on when it is told to.
+    let device = format!("/modules/kdeconnect/devices/{me}");
+    bus("org.kde.kdeconnect", &device, "org.kde.kdeconnect.device.setPluginEnabled", &["kdeconnect_sendnotifications", "true"]);
+    std::thread::sleep(Duration::from_secs(2));
+    let words = ["Chat", "0", "", "Ana", "Are you there?", "[]", "{}", "5000"];
+    bus("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications.Notify", &words);
     let notice = one.told("Are you there?");
     println!("Told {notice:?}");
     assert_eq!(notice.title, "Ana – Chat");

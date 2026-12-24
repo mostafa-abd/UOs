@@ -425,7 +425,7 @@ impl Hub {
 
     /* ---------- What the page asks ---------- */
 
-    pub fn threads(&self, id: &str) -> Answer<Value> {
+    pub fn threads(self: &Arc<Self>, id: &str) -> Answer<Value> {
         let device = self.linked(id).ok_or("This device is not linked")?;
         if let Some(address) = &device.bluetooth {
             self.refresh_texts(&device, address);
@@ -449,7 +449,7 @@ impl Hub {
         Ok(json!({ "messages": self.with_talk(id, |talk| talk.thread(thread)), "near": asked.is_ok() }))
     }
 
-    pub fn text(&self, id: &str, to: &Value, words: &str) -> Answer<Value> {
+    pub fn text(self: &Arc<Self>, id: &str, to: &Value, words: &str) -> Answer<Value> {
         let numbers: Vec<String> = to.as_array().into_iter().flatten().filter_map(Value::as_str).map(good_receiver).collect::<Answer<_>>()?;
         if numbers.is_empty() || numbers.len() > 20 {
             return Err("Who should get this message?".into());

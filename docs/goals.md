@@ -70,18 +70,11 @@ Waking from sleep is the faster way back to work, so it gets the same attention 
 
 **Target:** open, edit and save Word, Excel and PowerPoint files from the first day.
 
-**Check:** a set of real documents, and memory use on the 2 GB computer. The choice waits for these results.
+**Check:** a set of real documents, and memory use on the 2 GB computer.
 
-| Candidate                                                                                                                  | Notes                                                                                                            |
-| -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| LibreOffice                                                                                                                | The most established, with the widest set of programs                                                            |
-| ONLYOFFICE                                                                                                                 | Close to the Microsoft Office layout                                                                             |
-| [Euro-Office](https://help.nextcloud.com/t/euro-office-comes-to-your-desktop-with-the-nextcloud-office-desktop-app/252009) | Based on ONLYOFFICE. Released for the desktop in November 2026 as Nextcloud Office Desktop, with Debian packages |
+**Choice:** four small programs, made from WordCraft, GridCraft, DeckCraft and PdfCraft and changed for the system. LibreOffice and ONLYOFFICE are one click away for what they cannot do. [Office](office.md) has the results, and a table of what is missing compared with Microsoft 365.
 
-**Limits**
-
-- ONLYOFFICE and Euro-Office use the AGPLv3 license. We may change them, but our changes must stay open under that same license. The suite therefore remains a separate program with its own license, not a part of Universal OS.
-- The makers of ONLYOFFICE [dispute the way Euro-Office uses their code](https://itsfoss.com/news/onlyoffice-forked/). This has to be clear before we ship it.
+**Limit:** they are young. A file can have parts that they do not know, so they ask before they save over it.
 
 ## One edition first
 

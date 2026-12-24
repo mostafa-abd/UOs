@@ -12,13 +12,15 @@ Everything that we make ourselves is one Debian package, `universal-os`: the pag
 - `image/package/only-in-image` lists what is not in the package: files of the live system, and first choices in files that belong to packages of Debian. No update changes these.
 - `2025-android` and `2030-apparmor` in `image/config/hooks/normal` are in the package and run again after each update. The other hooks run only while the image is built.
 
-The package comes from `https://mostafa-abd.github.io/universal-os/apt`, a signed place for apt on GitHub Pages. `image/repository.sh` makes it.
+There is a second package, `universal-os-office`, with the word processor, the tables, the slides and the PDF program. It has its own version and changes seldom. [office](../office/README.md) says how it is built and published.
+
+The packages come from `https://mostafa-abd.github.io/universal-os/apt`, a signed place for apt on GitHub Pages. `image/repository.sh` makes it.
 
 - The keeper asks this server in the same update as Debian, with one snapshot for both. If one of the two fails, the other one goes on, and System Settings says what is missing.
 - The computers trust only the keys in `image/package/update-keys.asc`, and only for this server. From this server they take only packages with the name `universal-os` or `universal-os-…`.
 - What is online is valid for 90 days. After that the computers refuse it, so nobody can hold back a fix for ever by showing them an old state. A workflow signs it again on the first day of each month.
 
-GitHub Pages was chosen because it puts a whole folder online in one step, costs nothing and needs no server. It allows 1 GB and about 100 GB of downloads a month. The package has a few MB, and only the newest one is kept, so that is enough for more than ten thousand computers with one version a month. The address ends if the account or the repository gets another name. Before that, release a version with the new address in `image/package/update.sources` and `universal-os.pref`, and wait until the computers have it.
+GitHub Pages was chosen because it puts a whole folder online in one step, costs nothing and needs no server. It allows 1 GB and about 100 GB of downloads a month. `universal-os` has a few MB, and only the newest one is kept, so that is enough for more than ten thousand computers with one version a month. `universal-os-office` is far larger (@SIZE@ MB): a new version of it is enough for about @COUNT@ computers in a month. With more computers than that it needs another place. The address ends if the account or the repository gets another name. Before that, release a version with the new address in `image/package/update.sources` and `universal-os.pref`, and wait until the computers have it.
 
 There is one channel, `stable`. A second one, `testing`, would be another folder below `dists/`, and another word in `update.sources`.
 

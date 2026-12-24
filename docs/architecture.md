@@ -19,7 +19,7 @@ The image has the base, the compositor, AppArmor and zram. The installer and the
 
 - No compatibility layer runs every app, so the Store shows a rating for each one. [Running every app](compatibility.md) has the details.
 - Wine and the Android container run only while one of their apps is open. The first app therefore takes longer to start.
-- An app with a license that does not fit ours, such as an office suite, is shipped as a separate program and is never built into the system.
+- An app with a license that does not fit ours, such as LibreOffice, stays a separate program and is never built into the system. The programs of [Office](office.md) are a package of their own too, with their own licenses.
 
 ## The shell prototype
 

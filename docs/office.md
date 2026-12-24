@@ -1,0 +1,80 @@
+# Office
+
+Universal OS has programs of its own for documents, tables, slides and PDF files. The app **Office** starts new files, shows the newest ones, and leads to everything that these four programs do not do.
+
+This is not all of Microsoft 365, and it does not want to look as if it were. The table says what works, what works in part and what is missing.
+
+## What it is made of
+
+| Part      | Made from                                           | Opens                                            | Saves                                 |
+| --------- | --------------------------------------------------- | ------------------------------------------------ | ------------------------------------- |
+| Documents | [WordCraft](https://github.com/storytold/wordcraft) | docx, docm, dotx, dotm, doc, odt, rtf            | docx, docm, dotx, dotm, odt, rtf, PDF |
+| Tables    | [GridCraft](https://github.com/storytold/gridcraft) | xlsx, xlsm, xltx, xltm, xls, xlsb, ods, csv, tsv | xlsx, xlsm, ods, csv, PDF             |
+| Slides    | [DeckCraft](https://github.com/storytold/deckcraft) | pptx, potx, ppsx, ppt                            | pptx, potx, ppsx, PDF                 |
+| PDF       | [PdfCraft](https://github.com/storytold/pdfcraft)   | pdf                                              | pdf                                   |
+
+They are by the ArtCraft team, under the MIT License or the Apache License 2.0, and written in Rust. The ArtCraft team does not make or support our version. [`office/`](../office/README.md) has our changes and builds the package `universal-os-office`.
+
+What we changed:
+
+- They have the window frame of the system, our icons, and follow light and dark.
+- Their update check, community links and online services are off. New versions come with the updates of Universal OS.
+- They use the fonts of the system. Before, each program brought the same 100 MB of fonts.
+- **They ask before something gets lost.** Before a program writes over a Word, Excel or PowerPoint file, it opens and saves the file once in memory and compares. If a part would be missing, it says which one and offers to save a copy.
+
+## Compared with Microsoft 365
+
+"Works" means that we tried it with files made by Microsoft Office. No program here is made by Microsoft, and pages can break at another line.
+
+| Feature                                            | State     | How                                                                                     |
+| -------------------------------------------------- | --------- | --------------------------------------------------------------------------------------- |
+| Word files: text, lists, tables, pictures          | Works     | Documents                                                                               |
+| Tracked changes, comments, footnotes, fields       | Works     | Documents. They stay in the file                                                        |
+| Arabic: direction, joined letters, mixed text      | Works     | Documents, Tables and Slides, typed text too. The programs themselves also speak Arabic |
+| Excel files: formulas, tables, conditional formats | Works     | Tables                                                                                  |
+| Drawn shapes in Excel files                        | Partly    | They lose shades and links when the file is saved. Tables asks first                    |
+| Pivot tables, slicers                              | Partly    | They stay in the file. Making and changing them was not tried                           |
+| PowerPoint files: text, pictures, tables, charts   | Works     | Slides                                                                                  |
+| Animations                                         | Partly    | Some kinds are lost when the file is saved. Slides asks first                           |
+| Charts                                             | Partly    | Most kinds are shown. Stock charts are not, but stay in the file                        |
+| PDF: read, comment, sign, fill in                  | Partly    | It opens and shows Arabic files. The other features were not tried by us                |
+| Old files: doc, xls, ppt                           | Partly    | They open, and are saved in the new formats                                             |
+| OpenDocument slides (odp)                          | Missing   | LibreOffice from the Store                                                              |
+| Macros (VBA)                                       | Missing   | They stay in docm and xlsm files and never run. LibreOffice runs some                   |
+| Password on a new file                             | Not tried |                                                                                         |
+| Printing on paper                                  | Missing   | The system has no printer support yet. All programs save PDF files                      |
+| Working on one file together, at the same time     | Missing   | The free web version of Microsoft 365, or Google Docs, as apps in Office                |
+| Outlook                                            | Partly    | Mail and Calendar are built in. They do not know Exchange                               |
+| OneNote                                            | Partly    | Notes is built in and simpler. OneNote itself is a web app in Office                    |
+| OneDrive                                           | Partly    | A web app in Office. Its files do not appear in Files                                   |
+| Teams                                              | Partly    | A web app in Office                                                                     |
+| Forms                                              | Partly    | A web app in Office                                                                     |
+| Access, Publisher, Visio                           | Missing   | LibreOffice has programs for similar work, with other files                             |
+| Copilot                                            | Missing   | On purpose                                                                              |
+
+## How we chose
+
+We built and tried the candidates on Debian 13 without a graphics card and with 2 GB of memory, in December 2026. The files are 54: public test files from Apache POI and LibreOffice, and three Arabic ones of our own.
+
+| Question                                     | The four programs                                                                                           |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Files that opened and could be saved         | 54 of 54                                                                                                    |
+| Files where saving loses a part              | 7. The program asks for each of them                                                                        |
+| Pages in LibreOffice before and after saving | The same for 26 of 27 Word files and all 13 presentations. 5 of 14 tables print on a few pages more or less |
+| The one Word file that changed               | A report with tables inside tables. Its layout breaks, its text stays                                       |
+| Results of formulas, compared with Excel     | 9,356 of 9,359                                                                                              |
+| First window                                 | about half a second                                                                                         |
+| Memory of one program with a small file      | 90 to 150 MB                                                                                                |
+
+- **One program for everything** exists too: [OfficeCraft](https://github.com/HarshaChittella/officecraft) puts the same four into tabs. We built it for Linux, and it runs. It has older versions of the four, brings the same fonts several times (450 MB), and its makers build it only for Windows and Mac. Another program with the same name has no license, so nobody may use its code.
+- **LibreOffice** is older and knows more: macros, databases, odp, large and unusual files. It takes 335 MB to download and 811 MB on the disk. License: MPL-2.0.
+- **ONLYOFFICE** looks and works most like Microsoft Office. 416 MB to download, 1.1 GB on the disk. License: AGPL-3.0.
+- **Collabora Office** is LibreOffice with another interface. 474 MB to download, 1.3 GB on the disk. License: MPL-2.0.
+
+So the small programs are there from the start, and LibreOffice and ONLYOFFICE are one click away under **Other Programs** in Office. Both can be the default for a kind of file. We did not compare them with each other by pictures: LibreOffice was the measure for our own programs.
+
+## Good to know
+
+- Files can be opened from Files or in the program. Dragging a file into the window of a program does not work.
+- Aptos, the font of new Word files, belongs to Microsoft. Another font takes its place, so lines can break elsewhere. Calibri, Cambria, Arial and Times New Roman have free fonts with the same widths.
+- When the notes of a slide have a page number, a date or a footer, saving drops them. Slides asks only if words are lost.

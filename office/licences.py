@@ -29,7 +29,7 @@ def used(about):
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
-    command = ["cargo", "metadata", "--format-version=1", "--locked", "--offline", f"--filter-platform={TARGET}"]
+    command = ["cargo", "metadata", "--format-version=1", "--locked", f"--filter-platform={TARGET}"]
     about = json.loads(subprocess.run(command, cwd=sys.argv[1], check=True, stdout=subprocess.PIPE).stdout)
     texts, without = {}, []
     for one in sorted(used(about), key=lambda one: (one["name"], one["version"])):

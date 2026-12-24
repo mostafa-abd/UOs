@@ -57,13 +57,13 @@ jobs:
           for f in /out/*craft*; do xz -T0 -6 -k -c "$f" | wc -c; done; ls -la /out; ldd /out/${{ matrix.program }}
           du -sh /build/target ~/.cargo
       - name: Only what is not ours stays in the cache
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' }}
         run: |
           cd /build
           cargo clean --config "$GITHUB_WORKSPACE/office/profile.toml" --release --locked $(cargo metadata --no-deps --format-version 1 | python3 -c 'import json, sys; print(*("-p " + p["name"] for p in json.load(sys.stdin)["packages"]))')
           rm -rf target/release/{examples,incremental} && du -sh target
       - uses: actions/cache/save@v5
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' }}
         with:
           path: |
             ~/.cargo/registry

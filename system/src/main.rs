@@ -27,6 +27,7 @@ mod files;
 mod idle;
 mod lock;
 mod mail;
+mod office;
 mod owner;
 mod pointer;
 mod processes;
@@ -182,6 +183,10 @@ impl System {
             "files.erase" => files::erase(text(0)),
             "files.emptyTrash" => files::empty_trash(),
             "files.open" => apps::open_file(text(0)),
+
+            "office.status" => office::status(),
+            "office.open" => office::launch(text(0), args.get(1).and_then(Value::as_str)),
+            "office.recent" => office::recent(),
 
             "text.open" => text::open(text(0)),
             "text.save" => text::save(text(0), text(1), text(2)),

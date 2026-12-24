@@ -3,6 +3,7 @@
 
 use crate::apps;
 use crate::files::home;
+use crate::office;
 use crate::run::Answer;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -126,6 +127,7 @@ impl Place {
         match program.to_str().unwrap_or_default() {
             "/usr/bin/foot" => return Some("terminal".into()),
             "/usr/bin/labwc" => return Some(DESKTOP.into()),
+            _ if office::app_of(&program).is_some() => return office::app_of(&program).map(str::to_owned),
             _ if apps::is_of("browser", &program, &self.read(one.number, "cmdline")) => return Some("browser".into()),
             _ => {}
         }

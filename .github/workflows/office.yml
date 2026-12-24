@@ -86,7 +86,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - run: apt-get update && apt-get install -y --no-install-recommends ca-certificates git dpkg-dev binutils file desktop-file-utils
+      - run: apt-get update && apt-get install -y --no-install-recommends ca-certificates git dpkg-dev binutils file desktop-file-utils libasound2t64
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:

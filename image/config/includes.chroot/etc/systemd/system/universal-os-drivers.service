@@ -1,0 +1,16 @@
+# Brings the drivers that the user or drivers.rs chose. It downloads from Debian and changes the
+# system, like the updates. Started only by the keeper. See docs/architecture.md.
+[Unit]
+Description=Universal OS drivers
+ConditionPathExists=/etc/universal-os/installed.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/universal-os/keeper --drivers
+RuntimeDirectory=universal-os-drivers
+RuntimeDirectoryMode=0700
+PrivateMounts=yes
+Nice=5
+# Only the keeper hears about a shutdown. It stops a download, and finishes an installation.
+KillMode=mixed
+TimeoutStopSec=30min

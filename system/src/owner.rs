@@ -13,7 +13,7 @@ use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
 const INSTALLER: &str = "/run/universal-os-installer.sock";
-const KEEPER: &str = "/run/universal-os-keeper.sock";
+pub const KEEPER: &str = "/run/universal-os-keeper.sock";
 
 pub fn is_installed() -> bool {
     fs::exists("/etc/universal-os/installed.json").unwrap_or(false)

@@ -193,7 +193,7 @@ async function newInKernel() {
     const known = new Set(old.names.map(([name]) => name));
     const names = next.names
       .map(([name]) => name)
-      .filter((name) => /^(pci|usb|acpi|hid|sdw):/.test(name) && !known.has(name));
+      .filter((name) => /^(pci|usb|hid|sdw|acpi\*):/.test(name) && !known.has(name));
     return { version: next.version, names: [...new Set(names)].sort() };
   } finally {
     await rm(folder, { recursive: true, force: true });

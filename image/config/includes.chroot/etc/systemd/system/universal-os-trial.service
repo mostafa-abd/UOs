@@ -1,0 +1,10 @@
+# The first start with new drivers. When no desktop comes, the version from before starts.
+[Unit]
+Description=Watch the first start with new drivers
+ConditionPathExists=/boot/universal-os/trial
+
+[Service]
+ExecStart=/usr/libexec/universal-os/keeper --trial
+
+[Install]
+WantedBy=multi-user.target

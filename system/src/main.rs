@@ -22,8 +22,12 @@ mod device;
 mod disks;
 mod displays;
 mod displays_plan;
+mod driver_calls;
+mod driver_tables;
+mod drivers;
 mod exe;
 mod files;
+mod hardware;
 mod idle;
 mod lock;
 mod mail;
@@ -161,6 +165,13 @@ impl System {
             "account.recover" => owner::recover(text(0), text(1)),
             "account.newKey" => owner::new_key(),
             "account.useKey" => owner::use_key(text(0), text(1)),
+            "drivers.list" => driver_calls::list(),
+            "drivers.find" => driver_calls::find(),
+            "drivers.work" => driver_calls::work(),
+            "drivers.fix" => driver_calls::fix(args.first().unwrap_or(&Value::Null)),
+            "drivers.automatic" => driver_calls::set_automatic(flag(0)),
+            "drivers.code" => driver_calls::new_code(),
+            "drivers.firmware" => driver_calls::firmware(text(0)),
             "updates.state" => owner::updates(),
             "updates.start" => owner::update(),
             "updates.back" => owner::go_back(text(0), text(1)),

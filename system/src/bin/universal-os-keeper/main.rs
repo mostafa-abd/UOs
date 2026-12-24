@@ -11,14 +11,31 @@
 //! { "ask": "updates" }                      what is known about updates and older versions
 //! { "ask": "update" }                       starts one now
 //! { "ask": "back", "version", "password" }  makes an older version the normal one
+//! { "ask": "drivers" }                      what is known about drivers that were installed
+//! { "ask": "fix-drivers", "fix": [words] }  installs what helps this computer, see repair.rs
+//! { "ask": "drivers-automatic", "on" }      whether free drivers come by themselves
+//! { "ask": "driver-code" }                  a new code for the key that Secure Boot asks for
+//! { "ask": "firmware", "device" }           looks for new firmware of the computer, or installs it
 //!
 //! universal-os-keeper --update: the work of the update service
+//! universal-os-keeper --drivers: the work of the driver service
+//! universal-os-keeper --trial: watches the first start with new drivers
+//! universal-os-keeper --hardware: writes down what the kernel said about drivers
 
 mod account;
+#[path = "../../driver_tables.rs"]
+mod driver_tables;
+#[allow(dead_code)]
+#[path = "../../drivers.rs"]
+mod drivers;
+#[allow(dead_code)]
+#[path = "../../hardware.rs"]
+mod hardware;
 #[path = "../../luks.rs"]
 mod luks;
 #[path = "../../recovery_key.rs"]
 mod recovery_key;
+mod repair;
 #[allow(dead_code)]
 #[path = "../../run.rs"]
 mod run;
@@ -58,10 +75,13 @@ fn answer(facts: &Facts, request: &Value) -> Answer<Value> {
     let text = |key: &str| request[key].as_str().unwrap_or_default();
     let done = |()| Value::Null;
     match request["ask"].as_str().unwrap_or_default() {
-        "state" => Ok(json!({
-            "user": facts.user, "name": facts.name, "encrypted": facts.luks.is_some(),
-            "locked": account::is_locked(), "wait": account::wait(), "key": account::recovery(facts),
-        })),
+        "state" => {
+            repair::desktop_is_there();
+            Ok(json!({
+                "user": facts.user, "name": facts.name, "encrypted": facts.luks.is_some(),
+                "locked": account::is_locked(), "wait": account::wait(), "key": account::recovery(facts),
+            }))
+        }
         "lock" => account::lock().map(done),
         "unlock" => account::unlock(facts, text("password")).map(done),
         "recover" => {
@@ -69,6 +89,7 @@ fn answer(facts: &Facts, request: &Value) -> Answer<Value> {
             account::recover(facts, text("key"), text("new")).map(done)
         }
         "updates" => Ok(update::state()),
+        "drivers" => Ok(repair::state()),
         // Nothing else works while the screen is locked.
         _ if account::is_locked() => Err("The screen is locked".into()),
         "password" => {
@@ -81,6 +102,13 @@ fn answer(facts: &Facts, request: &Value) -> Answer<Value> {
             account::use_key(facts, text("key"), text("password")).map(done)
         }
         "update" => update::start().map(done),
+        "fix-drivers" => repair::fix(&request["fix"]).map(done),
+        "drivers-automatic" => {
+            repair::set_automatic(request["on"] == true);
+            Ok(Value::Null)
+        }
+        "driver-code" => repair::new_code().map(done),
+        "firmware" => repair::computer_firmware(text("device")).map(done),
         "back" => {
             account::verify(&facts.user, text("password"))?;
             let _one = CHANGES.lock().unwrap();
@@ -91,13 +119,25 @@ fn answer(facts: &Facts, request: &Value) -> Answer<Value> {
 }
 
 fn main() {
+    let task = std::env::args().nth(1);
+    // Also in the live system, where there is nothing else to look after.
+    if task.as_deref() == Some("--hardware") {
+        exit(if repair::write_notes().is_ok() { 0 } else { 1 });
+    }
     let facts = std::fs::read_to_string(INSTALLED).ok().and_then(|text| parse_facts(&text));
     let (Some(facts), 0) = (facts, unsafe { libc::geteuid() }) else {
         eprintln!("The keeper runs only in an installed system, started by systemd.");
         exit(1);
     };
-    if std::env::args().nth(1).as_deref() == Some("--update") {
-        exit(if update::run_update(&facts) { 0 } else { 1 });
+    match task.as_deref() {
+        Some("--update") => {
+            let is_good = update::run_update(&facts);
+            repair::run_automatic();
+            exit(if is_good { 0 } else { 1 });
+        }
+        Some("--drivers") => exit(if repair::run_repair() { 0 } else { 1 }),
+        Some("--trial") => return repair::watch_trial(),
+        _ => {}
     }
     let served = socket::serve(
         Duration::from_secs(60),

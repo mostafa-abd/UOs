@@ -1,0 +1,15 @@
+# Writes down which drivers did not get their firmware. Only root may read that in the kernel log.
+# Started again when somebody looks for problems.
+[Unit]
+Description=Look for problems with drivers
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/universal-os/keeper --hardware
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+ProtectHome=yes
+UMask=0022
+
+[Install]
+WantedBy=multi-user.target

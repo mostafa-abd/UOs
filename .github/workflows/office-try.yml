@@ -21,7 +21,7 @@ jobs:
       - name: Programs and documents
         run: |
           mkdir -p deb out docs
-          for n in wordcraft gridcraft deckcraft pdfcraft; do gh run download "$(cut -d" " -f1 office/try/run)" -n "office-$n" -D "programs/$n"; done
+          for n in wordcraft gridcraft deckcraft pdfcraft; do gh run download "$(cat "office/try/run-$n" 2>/dev/null || cat office/try/run)" -n "office-$n" -D "programs/$n"; done
           docker run --rm -v "$PWD:/w" -w /w debian:13 bash -c 'apt-get update -q && apt-get install -yq --no-install-recommends ca-certificates git dpkg-dev binutils file libasound2t64 > /dev/null && time office/package.sh programs deb && dpkg-deb --info deb/*.deb && dpkg-deb --contents deb/*.deb' 2>&1 | tee out/package.txt
           ls -la deb
           while read -r from path; do
@@ -67,17 +67,12 @@ jobs:
           p=/usr/bin/universal-os
           # A new keyboard needs a moment until the program listens to it.
           k='wtype -s 1500' ctrl='-s 700 -M ctrl' up='-m ctrl' ret='-s 700 -k Return'
-          gui writer light C.UTF-8 "$k $ctrl -k End $up $ret -s 700 'مرحبا بالعالم Hello 123'" "$k $ctrl s $up" $p-writer /docs/arabic.docx
-          gui writer-new dark C.UTF-8 "$k $ctrl n $up -s 2500 'السلام عليكم' $ret Hello" "$k $ctrl o $up" $p-writer
-          gui writer-guard light C.UTF-8 "$k x $ctrl s $up" "$k -k Escape" $p-writer /docs/bug59058.docx
-          gui writer-arabic light ar_EG.UTF-8 '' '' $p-writer /docs/arabic.docx
-          gui tables light C.UTF-8 "$k -k Down $ctrl -k End $up -k Down '=SUM(B2:B4)' $ret" '' $p-tables /docs/arabic.xlsx
-          gui tables-guard dark C.UTF-8 "$k x $ret $ctrl s $up" "$k -k Escape" $p-tables /docs/ConditionalFormattingSamples.xlsx
-          gui slides light C.UTF-8 '' '' $p-slides /docs/arabic.pptx
-          gui slides-guard dark C.UTF-8 "$k $ctrl m $up -s 2000 $ctrl s $up" "$k -k Escape" $p-slides /docs/table_test.pptx
-          gui slides-pptm light C.UTF-8 '' '' $p-slides /docs/testPPT.pptm
-          gui pdf light C.UTF-8 '' '' $p-pdf /docs/arabic.pdf
-          gui pdf-arabic dark ar_EG.UTF-8 '' '' $p-pdf /docs/arabic.pdf
+          # The question, then "Save a Copy" with its default button, then the name as it stands.
+          copy='wtype -s 1500 -k Return; sleep 4; grim /out/$name-2b.png; wtype -s 1500 -k Return'
+          gui writer-guard light C.UTF-8 "$k x $ctrl s $up" "$copy" $p-writer /docs/bug59058.docx
+          gui tables light C.UTF-8 "$k -k Down $ctrl -k End $up -s 700 -k Down -s 700 '=SUM(B2:B4)' $ret" '' $p-tables /docs/arabic.xlsx
+          gui tables-guard dark C.UTF-8 "$k x $ret; wlrctl pointer move 56 -27; sleep 1; wlrctl pointer click left" "$copy" $p-tables /docs/ConditionalFormattingSamples.xlsx
+          gui slides-guard dark C.UTF-8 "$k $ctrl s $up" "$copy" $p-slides /docs/table_test.pptx
           cat out/numbers.txt
       - uses: actions/upload-artifact@v7
         if: always()

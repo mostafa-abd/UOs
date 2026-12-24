@@ -149,7 +149,7 @@ fn home(name: &str) -> Computer {
 fn answer_when_asked(one: &Computer, yes: bool) -> std::thread::JoinHandle<Value> {
     let hub = Arc::clone(&one.hub);
     std::thread::spawn(move || loop {
-        let about = hub.view()["asks"][0].take();
+        let about = hub.view().pointer("/asks/0").cloned().unwrap_or_default();
         if let Some(key) = about["key"].as_str() {
             hub.answer(key, yes).unwrap();
             return about;

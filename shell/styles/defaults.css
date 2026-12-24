@@ -15,6 +15,9 @@
 .setting .value.no-app {
   align-items: center;
 }
+.setting .value.no-app > button {
+  color: var(--text);
+}
 .default-app > .icon {
   width: 24px;
 }

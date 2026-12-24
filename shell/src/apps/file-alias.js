@@ -16,7 +16,7 @@ const isHere = (app) => Boolean(systemApps[app]) || prefs.installed.includes(app
 
 function askGone(ref, name) {
   openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="The original is gone"><h2>“${esc(name)}” cannot be opened</h2><p>The original was deleted, renamed or moved, or it is on a disk that is not plugged in.</p><div><button ${on('files:trash-alias', ref)}>Move Alias to Trash</button><button class="primary" ${on('layer:close')}>OK</button></div></div>`,
+    `<div class="dialog glass thick" role="alertdialog" aria-label="The original is gone"><h2>“${esc(name)}” cannot be opened</h2><p>The original was deleted, renamed or moved, or it is on a disk that is not plugged in.</p><div><button ${on('files:trash-alias', ref)}>Move to Trash</button><button class="primary" ${on('layer:close')}>OK</button></div></div>`,
     { dim: true },
   );
 }

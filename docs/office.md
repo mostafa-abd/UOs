@@ -81,4 +81,5 @@ So the small programs are there from the start, and LibreOffice and ONLYOFFICE a
 
 - Files can be opened from Files or in the program. Dragging a file into the window of a program does not work.
 - Aptos, the font of new Word files, belongs to Microsoft. Another font takes its place, so lines can break elsewhere. Calibri, Cambria, Arial and Times New Roman have free fonts with the same widths.
+- "Save a Copy" suggests the name of the file with "copy" behind it. In Tables the file dialog does not start in the folder of the file.
 - When the notes of a slide have a page number, a date or a footer, saving drops them. Slides asks only if words are lost.

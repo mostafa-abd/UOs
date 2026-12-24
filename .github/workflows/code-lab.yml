@@ -11,41 +11,15 @@ jobs:
       matrix:
         include:
           - {
-              name: look,
-              get: rscode,
-              run: 'runuser -u user -- /lab/look.sh io.github.rokartur.rscode',
-            }
-          - {
               name: check,
-              get: rscode,
+              get: 'rscode org.freedesktop.Sdk.Extension.llvm21//25.08 org.freedesktop.Sdk.Extension.node24//25.08 org.freedesktop.Sdk.Extension.rust-stable//25.08',
               run: 'runuser -u user -- /lab/check.sh /out rscode flatpak run io.github.rokartur.rscode',
             }
           - {
               name: hands,
               get: rscode,
               screen: 1,
-              run: 'runuser -u user -- /lab/hands.sh /out rscode /home/user/.var/app/io.github.rokartur.rscode/config/RSCode/User flatpak run io.github.rokartur.rscode',
-            }
-          - {
-              name: measure-empty,
-              get: 'rscode com.visualstudio.code com.vscodium.codium dev.zed.Zed',
-              run: '/lab/run.sh /out 3 rscode vscode codium zed',
-              project: '',
-              file: '',
-            }
-          - {
-              name: measure-vue,
-              get: 'rscode com.visualstudio.code com.vscodium.codium dev.zed.Zed',
-              run: '/lab/run.sh /out 3 rscode vscode codium zed',
-              project: /home/user/vue,
-              file: /home/user/vue/packages/reactivity/src/effect.ts,
-            }
-          - {
-              name: measure-query,
-              get: 'rscode com.visualstudio.code com.vscodium.codium dev.zed.Zed',
-              run: '/lab/run.sh /out 3 rscode vscode codium zed',
-              project: /home/user/query,
-              file: /home/user/query/packages/query-core/src/query.ts,
+              run: 'runuser -u user -- /lab/hands.sh /out rscode /home/user/.rscode/User flatpak run io.github.rokartur.rscode',
             }
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest

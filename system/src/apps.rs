@@ -1,5 +1,6 @@
 //! Real apps: what is installed, installing from Flathub, starting and removing.
 
+use crate::code_editor;
 use crate::files::{full_path, home};
 use crate::run::{run, start, Answer};
 use crate::traces;
@@ -229,7 +230,8 @@ fn entries_of(id: &str) -> Vec<String> {
 pub fn weigh(id: &str) -> Answer<Value> {
     let id = good_id(id)?;
     let app = traces::size(&traces::flatpaks().join("app").join(id));
-    Ok(json!({ "app": app, "data": traces::size(&traces::data(id)), "parts": traces::parts(id) }))
+    let own_data = code_editor::own_data(id).map_or(0, |folder| traces::size(&folder));
+    Ok(json!({ "app": app, "data": traces::size(&traces::data(id)) + own_data, "parts": traces::parts(id) }))
 }
 
 /// Removes parts that no app needs any more. During an install they stay until the next time.
@@ -262,7 +264,9 @@ pub fn remove(id: &str, keep: bool) -> Answer<Value> {
     flatpak(&args, 300)?;
     if !keep {
         traces::forget(id, &entries);
-        traces::erase(&traces::data(id)).map_err(|reason| format!("The app is gone, but not all of its data. {reason}"))?;
+        for folder in std::iter::once(traces::data(id)).chain(code_editor::own_data(id)) {
+            traces::erase(&folder).map_err(|reason| format!("The app is gone, but not all of its data. {reason}"))?;
+        }
     }
     drop_unused();
     Ok(json!({ "freed": room().saturating_sub(before) }))
@@ -296,6 +300,9 @@ fn good_page(url: &str) -> Answer<&str> {
 }
 
 pub fn launch(id: &str) -> Answer<Value> {
+    if id == code_editor::APP {
+        code_editor::prepare();
+    }
     match id {
         "browser" => start(BROWSER, &[])?,
         "terminal" => start("foot", &[])?,

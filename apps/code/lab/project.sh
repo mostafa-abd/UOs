@@ -36,6 +36,20 @@ helper.add_numbers(1, 2)
 if total > 100:
     print(missing_name)
 IN
+cat > web/shape.ts <<'IN'
+export function area(width: number, height: number): number {
+  return width * height;
+}
+IN
+cat > web/use.ts <<'IN'
+import * as shape from './shape';
+import { area } from './shape';
+const wrong: number = 'text';
+let total = 0;
+for (let i = 1; i < 4; i++) total = area(total + 1, i);
+console.log(total, wrong);
+shape.area(1, 2);
+IN
 echo '#pragma once
 namespace helper { inline int add_numbers(int a, int b) { return a + b; } }' > cpp/helper.hpp
 cat > cpp/main.cpp <<'IN'

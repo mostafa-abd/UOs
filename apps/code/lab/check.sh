@@ -3,6 +3,9 @@
 # Usage: check.sh <folder for the results> <name> <command>...
 set -u
 set -a; . /tmp/session.env; set +a
+# What the bridge does: the app finds the tools that are installed as parts of Flatpak.
+flatpak override --user --env=PATH=/app/bin:/usr/bin:/usr/lib/sdk/llvm21/bin:/usr/lib/sdk/node24/bin:/usr/lib/sdk/rust-stable/bin io.github.rokartur.rscode
+flatpak run --command=bash io.github.rokartur.rscode -c 'clangd --version | head -1; node --version; cargo --version; g++ --version | head -1; python3 --version; git --version'
 out="$1" name="$2"
 shift 2
 home=/home/user/check/$name
@@ -27,7 +30,8 @@ for one in ms-python.python ms-python.debugpy detachhead.basedpyright llvm-vs-co
 done
 timeout 60 "$@" "${own[@]}" --list-extensions --show-versions
 export CHECK_OUT="$out/$name-check.json"
-if [ -n "${BIN:-}" ]; then set -- "$BIN"; fi
+# The command "rscode" returns at once, the program itself stays until the checks are over.
+set -- flatpak run --command=/app/lib/rscode/rscode io.github.rokartur.rscode
 timeout 900 "$@" /home/user/sample "${own[@]}" --disable-workspace-trust --skip-welcome \
   --extensionDevelopmentPath=/lab/check --extensionTestsPath=/lab/check/tests > "$out/$name-check.log" 2>&1 &
 for i in $(seq 60); do

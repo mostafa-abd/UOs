@@ -242,6 +242,13 @@ exports.run = async () => {
     complete: 'addNumbers',
     mistake: "not assignable to type 'number'",
   });
+  await language('TypeScript', 'web/use.ts', {
+    call: 'area(total',
+    other: 'shape.ts',
+    member: 'shape.',
+    complete: 'area',
+    mistake: "not assignable to type 'number'",
+  });
   await debug(
     'JavaScript',
     { type: 'node', program: path.join(root, 'web/index.js'), cwd: root },

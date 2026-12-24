@@ -21,7 +21,7 @@ const isUsed = ({ id }) => Boolean(system) && prefs.installed.includes(id);
 /** The test app keeps every page out, so only a browser and the system itself can open one. */
 const canOpen = Boolean(system) || !globalThis.host;
 
-const icon = ({ color }) => appIcon('messages', [`color-mix(in srgb, ${color}, white 26%)`, color]);
+const icon = ({ color }) => appIcon('messages', color);
 
 const row = (service) =>
   `<button class="messenger" ${on('messages:choose', service.id)} ${service.id === selected ? 'aria-current="page"' : ''}>${icon(service)}<span><b>${service.name}</b><small>${service.about}</small></span></button>`;

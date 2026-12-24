@@ -45,5 +45,4 @@ export const intro = (id, text) => {
   const pane = settingsPanes.find((p) => p.id === id);
   return `<div class="group intro">${paneIcon(pane)}<h2>${pane.name}</h2><p>${text}</p></div>`;
 };
-export const paneIcon = (pane) =>
-  appIcon(pane.glyph, [`color-mix(in srgb, ${pane.color}, white 18%)`, pane.color], true);
+export const paneIcon = (pane) => appIcon(pane.glyph, pane.color, true);

@@ -10,7 +10,7 @@ import { shellId } from './store-ids.js';
 const found = new Map();
 
 /** Stand-ins that have no entry in any store: Wine and Android, and windows of unknown programs. */
-const WINE = 'wine';
+export const WINE = 'wine';
 export const WINDOWS_WINDOW = 'wine-window';
 export const ANDROID = 'waydroid';
 export const ANDROID_WINDOW = 'waydroid-window';

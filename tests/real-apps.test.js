@@ -202,7 +202,7 @@ test('windows of Wine belong to their program, and unknown ones have a name too'
   assert.ok(isReal(other) && !prefs.installed.includes(other));
   await assert.rejects(openApp(other), /cannot start/);
   assert.equal(appName('org.example.Unknown'), 'App');
-  assert.match(iconFor('org.example.Unknown'), /^<svg/);
+  assert.match(iconFor('org.example.Unknown'), /^<img class="icon"/);
 });
 
 test('an installer is run by its path, and its programs appear when it is done', async () => {

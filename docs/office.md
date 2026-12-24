@@ -26,31 +26,32 @@ What we changed:
 
 "Works" means that we tried it with files made by Microsoft Office. No program here is made by Microsoft, and pages can break at another line.
 
-| Feature                                            | State     | How                                                                                     |
-| -------------------------------------------------- | --------- | --------------------------------------------------------------------------------------- |
-| Word files: text, lists, tables, pictures          | Works     | Documents                                                                               |
-| Tracked changes, comments, footnotes, fields       | Works     | Documents. They stay in the file                                                        |
-| Arabic: direction, joined letters, mixed text      | Works     | Documents, Tables and Slides, typed text too. The programs themselves also speak Arabic |
-| Excel files: formulas, tables, conditional formats | Works     | Tables                                                                                  |
-| Drawn shapes in Excel files                        | Partly    | They lose shades and links when the file is saved. Tables asks first                    |
-| Pivot tables, slicers                              | Partly    | They stay in the file. Making and changing them was not tried                           |
-| PowerPoint files: text, pictures, tables, charts   | Works     | Slides                                                                                  |
-| Animations                                         | Partly    | Some kinds are lost when the file is saved. Slides asks first                           |
-| Charts                                             | Partly    | Most kinds are shown. Stock charts are not, but stay in the file                        |
-| PDF: read, comment, sign, fill in                  | Partly    | It opens and shows Arabic files. The other features were not tried by us                |
-| Old files: doc, xls, ppt                           | Partly    | They open, and are saved in the new formats                                             |
-| OpenDocument slides (odp)                          | Missing   | LibreOffice from the Store                                                              |
-| Macros (VBA)                                       | Missing   | They stay in docm and xlsm files and never run. LibreOffice runs some                   |
-| Password on a new file                             | Not tried |                                                                                         |
-| Printing on paper                                  | Missing   | The system has no printer support yet. All programs save PDF files                      |
-| Working on one file together, at the same time     | Missing   | The free web version of Microsoft 365, or Google Docs, as apps in Office                |
-| Outlook                                            | Partly    | Mail and Calendar are built in. They do not know Exchange                               |
-| OneNote                                            | Partly    | Notes is built in and simpler. OneNote itself is a web app in Office                    |
-| OneDrive                                           | Partly    | A web app in Office. Its files do not appear in Files                                   |
-| Teams                                              | Partly    | A web app in Office                                                                     |
-| Forms                                              | Partly    | A web app in Office                                                                     |
-| Access, Publisher, Visio                           | Missing   | LibreOffice has programs for similar work, with other files                             |
-| Copilot                                            | Missing   | On purpose                                                                              |
+| Feature                                            | State     | How                                                                      |
+| -------------------------------------------------- | --------- | ------------------------------------------------------------------------ |
+| Word files: text, lists, tables, pictures          | Works     | Documents                                                                |
+| Tracked changes, comments, footnotes, fields       | Works     | Documents. They stay in the file                                         |
+| Arabic: direction, joined letters, mixed text      | Works     | Documents, Tables and Slides, typed text too                             |
+| Menus and buttons in Arabic                        | Partly    | Documents and PDF. Tables and Slides are in English                      |
+| Excel files: formulas, tables, conditional formats | Works     | Tables                                                                   |
+| Drawn shapes in Excel files                        | Partly    | They lose shades and links when the file is saved. Tables asks first     |
+| Pivot tables, slicers                              | Partly    | They stay in the file. Making and changing them was not tried            |
+| PowerPoint files: text, pictures, tables, charts   | Works     | Slides                                                                   |
+| Animations                                         | Partly    | Some kinds are lost when the file is saved. Slides asks first            |
+| Charts                                             | Partly    | Most kinds are shown. Stock charts are not, but stay in the file         |
+| PDF: read, comment, sign, fill in                  | Partly    | It opens and shows Arabic files. The other features were not tried by us |
+| Old files: doc, xls, ppt                           | Partly    | They open, and are saved in the new formats                              |
+| OpenDocument slides (odp)                          | Missing   | LibreOffice from the Store                                               |
+| Macros (VBA)                                       | Missing   | They stay in docm and xlsm files and never run. LibreOffice runs some    |
+| Password on a new file                             | Not tried |                                                                          |
+| Printing on paper                                  | Missing   | The system has no printer support yet. All programs save PDF files       |
+| Working on one file together, at the same time     | Missing   | The free web version of Microsoft 365, or Google Docs, as apps in Office |
+| Outlook                                            | Partly    | Mail and Calendar are built in. They do not know Exchange                |
+| OneNote                                            | Partly    | Notes is built in and simpler. OneNote itself is a web app in Office     |
+| OneDrive                                           | Partly    | A web app in Office. Its files do not appear in Files                    |
+| Teams                                              | Partly    | A web app in Office                                                      |
+| Forms                                              | Partly    | A web app in Office                                                      |
+| Access, Publisher, Visio                           | Missing   | LibreOffice has programs for similar work, with other files              |
+| Copilot                                            | Missing   | On purpose                                                               |
 
 ## How we chose
 

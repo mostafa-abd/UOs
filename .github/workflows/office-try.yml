@@ -74,6 +74,7 @@ jobs:
           gui slides-guard dark C.UTF-8 'wtype -M ctrl m -m ctrl; sleep 2; wtype -M ctrl s -m ctrl' '' $p-slides /docs/table_test.pptx
           gui slides-pptm light C.UTF-8 '' '' $p-slides /docs/testPPT.pptm
           gui pdf light C.UTF-8 '' '' $p-pdf /docs/arabic.pdf
+          gui pdf-arabic dark ar_EG.UTF-8 '' '' $p-pdf /docs/arabic.pdf
           cat out/numbers.txt
       - uses: actions/upload-artifact@v7
         if: always()

@@ -48,7 +48,10 @@
 }
 .menu .check {
   width: 19px;
+  height: auto;
   margin: 0 0 0 -19px;
+  background: none;
+  color: inherit;
 }
 .menu button > .symbol {
   width: 12px;

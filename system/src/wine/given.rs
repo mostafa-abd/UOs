@@ -137,7 +137,7 @@ fn bring(copy: &mut File, target: &Path) -> io::Result<()> {
     }
     let new = target.with_file_name(format!(".universal-os-{}.new", std::process::id()));
     let _ = fs::remove_file(&new);
-    let write = || {
+    let mut write = || {
         let mut to = fs::OpenOptions::new().write(true).create_new(true).mode(0o644).open(&new)?;
         io::copy(&mut copy.take(LARGEST), &mut to)?;
         if let Ok(about) = target.metadata() {

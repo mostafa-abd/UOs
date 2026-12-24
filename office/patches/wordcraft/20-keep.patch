@@ -134,7 +134,7 @@ index 3b5c1cb..90d8142 100644
          }
      }
 diff --git a/crates/ui-egui/src/dialogs/prompts.rs b/crates/ui-egui/src/dialogs/prompts.rs
-index aa3875a..aff684e 100644
+index aa3875a..373044d 100644
 --- a/crates/ui-egui/src/dialogs/prompts.rs
 +++ b/crates/ui-egui/src/dialogs/prompts.rs
 @@ -189,6 +189,34 @@ fn settle_radio_export(app: &mut WordApp, _ctx: &egui::Context, id: DialogId) ->
@@ -157,7 +157,7 @@ index aa3875a..aff684e 100644
 +    };
 +    if let DialogResult::Ok(answer) = result {
 +        match answer.choice {
-+            PromptChoice::Proceed => app.save_as_dialog(),
++            PromptChoice::Proceed => app.save_copy_dialog(),
 +            PromptChoice::Alternate => {
 +                if let Err(e) = app.run("file.save", json!({"anyway": true})) {
 +                    app.status(e);
@@ -172,3 +172,28 @@ index aa3875a..aff684e 100644
  /// The open discard-recovery prompt, for `ui.recoveryDiscard {answer}` to answer through the host.
  pub(crate) fn pending_discard_recovery(app: &WordApp) -> Option<DialogId> {
      // PLAN: assumed `OpenDialog { id: DialogId, key: Option<String> }` (`open_dialogs()`).
+diff --git a/crates/ui-egui/src/file_dialogs.rs b/crates/ui-egui/src/file_dialogs.rs
+index dd9096d..82f7cde 100644
+--- a/crates/ui-egui/src/file_dialogs.rs
++++ b/crates/ui-egui/src/file_dialogs.rs
+@@ -686,7 +686,20 @@ impl WordApp {
+ 
+     /// Ask where to save, save there, then do `after`.
+     pub(crate) fn save_as(&mut self, after: AfterSave) -> Asked {
++        self.save_as_named(self.default_save_name(), after)
++    }
++
++    /// Save As with another name than the original's, which stays as it is.
++    pub(crate) fn save_copy_dialog(&mut self) {
+         let name = self.default_save_name();
++        let name = match name.rsplit_once('.') {
++            Some((stem, end)) => format!("{stem} copy.{end}"),
++            None => format!("{name} copy"),
++        };
++        let _ = self.save_as_named(name, AfterSave::Nothing);
++    }
++
++    fn save_as_named(&mut self, name: String, after: AfterSave) -> Asked {
+         let mut req = PickRequest::save("document").file_name(name.clone()).save_as(true);
+         req.filters = crate::save_types::save_filters(&name);
+         let req = self.in_document_folder(req);

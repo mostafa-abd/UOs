@@ -120,7 +120,7 @@ index fef3f0a..9577cb2 100644
      pub preferences_opening: Option<preferences::PrefDraft>,
      /// The agent settings restored when Preferences closes with Cancel.
 diff --git a/crates/ui-egui/src/dialogs/save_failure.rs b/crates/ui-egui/src/dialogs/save_failure.rs
-index 6e2023e..8355329 100644
+index 6e2023e..95599ce 100644
 --- a/crates/ui-egui/src/dialogs/save_failure.rs
 +++ b/crates/ui-egui/src/dialogs/save_failure.rs
 @@ -8,6 +8,7 @@ use crate::app::files::SaveOutcome;
@@ -151,7 +151,20 @@ index 6e2023e..8355329 100644
              0 => Action::SaveAs(self.uid),
              1 => Action::Close(self.uid),
              _ => return None,
-@@ -74,6 +79,11 @@ pub(crate) fn pump(app: &mut SlideApp, ctx: &Context, host: &mut DialogHost) {
+@@ -62,6 +67,12 @@ pub(crate) fn pump(app: &mut SlideApp, ctx: &Context, host: &mut DialogHost) {
+                     clear(app, uid);
+                     return;
+                 };
++                // A copy gets another name than the original, which stays as it is.
++                let copy = app.dialogs.save_failures.get(&uid).is_some_and(|reason| deckcraft_engine::kept::is_message(reason));
++                let name = match name.rsplit_once('.') {
++                    Some((stem, end)) if copy => format!("{stem} copy.{end}"),
++                    _ => name,
++                };
+                 let outcome = app.save_as_outcome_for(uid, format, &name, None);
+                 match outcome {
+                     SaveOutcome::Saved | SaveOutcome::Downloaded => {
+@@ -74,6 +85,11 @@ pub(crate) fn pump(app: &mut SlideApp, ctx: &Context, host: &mut DialogHost) {
                      SaveOutcome::Pending => {}
                  }
              }

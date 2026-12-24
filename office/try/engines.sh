@@ -23,10 +23,12 @@ one() { # file cli-kind
     unzip -qo "$f" -d $t/x; unzip -qo $t/saved.$k -d $t/y; chmod -R u+rX $t/x $t/y
     say "   guard: $(/tmp/compare $t/x $t/y)"; say "   tags: $(python3 -I /try/tags.py $t/x $t/y)"
   fi
+  if [ $k = docx ] && [ -f $t/saved.docx ]; then timeout 120 $WORD convert $t/saved.docx $t/own.pdf > /dev/null 2>&1; say "   own pages after saving: $(n $t/own.pdf)"; fi
+  case $b in 60329*|arabic*|WithChart*|WithDrawing*|WordWith*|tdf146973*|dataVal*|delins*) mkdir -p /out/saved; cp $t/saved.$k /out/saved/$b;; esac
   tail -3 $t/log | cut -c1-300 >> /out/engines.txt
   pages $t/ref.pdf $t/a; pages $t/craft.pdf $t/b; pages $t/after.pdf $t/c
   for x in a b c; do montage $t/$x-*.png -tile 4x1 -geometry +4+4 -background gray $t/$x.png 2>/dev/null || convert -size 400x100 xc:pink $t/$x.png; done
   convert $t/a.png $t/b.png $t/c.png -append -quality 80 "/out/pages/$b.jpg"
 }
 export -f one ref pages say; export WORD GRID DECK
-find /docs -type f | sort | xargs -P 1 -I{} bash -c 'one "{}"'
+find /docs -type f -name '*.*x' | sort | xargs -P 1 -I{} bash -c 'one "{}"'

@@ -35,7 +35,7 @@ apps/code/build/flatpak.sh <folder> <folder for the result>
 
 The workflow [Code editor](../.github/workflows/code-editor.yml) does this on GitHub and keeps the Flatpak as a file of the run. It also runs the tests of RSCode with ours among them. The Flatpak is packed by the scripts of RSCode. The commits of the sources and the hashes of the extensions that come with it are in [`product.json`](../apps/code/product.json).
 
-**Name and icon** are in one place: `product.json` (name, id, command, data folder) and `icon.svg` in [`apps/code`](../apps/code). `node apps/code/build/icon.mjs` draws the icon anew. When the id changes, `EDITORS` in the bridge has to follow; a test says so.
+**Name and icon** are in one place: `product.json` (name, id, command, data folder), `icon.svg` and `letterpress.svg` in [`apps/code`](../apps/code). `node apps/code/build/icon.mjs` draws the icon anew. When the id changes, `EDITORS` in the bridge has to follow; a test says so.
 
 To change a patch: `node apps/code/build/patches.mjs <folder>` writes the commits of the folder back as patches, each commit that ends in `Patch: <name>`.
 

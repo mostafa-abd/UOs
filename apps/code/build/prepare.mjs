@@ -145,6 +145,8 @@ function main() {
     join(root, 'port/AppIcon.png'),
   ];
   execFileSync('rsvg-convert', icon, { stdio: 'inherit' });
+  const letterpress = 'native/crates/app/src/workbench/letterpress.svg';
+  cpSync(join(HERE, 'letterpress.svg'), join(root, letterpress));
   const notice = join(root, 'NOTICE.txt');
   writeFileSync(notice, noticeOf(product, patches) + readFileSync(notice, 'utf8'));
   for (const file of `${git('diff', '--name-only', '--diff-filter=AM', base, 'HEAD')}`

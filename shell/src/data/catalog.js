@@ -401,7 +401,7 @@ const short = (count) => (count >= 9950 ? `${Math.round(count / 1000)}K` : Strin
 export function knownAbout(app) {
   const way = wayOf(app);
   if (way !== 'direct') return ways[way].hint ?? ways[way].short;
-  const maker = app.verified ? 'From its developer' : 'Packaged by volunteers';
+  const maker = app.verified ? 'From its developer' : 'By volunteers';
   if (app.installs >= 100) return `${maker} · ${short(app.installs)} a month`;
   return app.verified === undefined ? '' : maker;
 }

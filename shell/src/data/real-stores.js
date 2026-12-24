@@ -44,7 +44,7 @@ const country = () => {
 
 const wingetApp = ({ id, name }) => {
   const [maker] = id.split('.');
-  const about = `From ${maker}, through winget`;
+  const about = `By ${maker}`;
   return { id: `winget-${id}`, store: 'winget', way: 'wine', name, maker, about };
 };
 

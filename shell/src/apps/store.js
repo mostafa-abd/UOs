@@ -143,7 +143,7 @@ const someRows = (ids) => (ids.length ? rows(ids) : '');
 function storeHead() {
   const { section: id, query } = state;
   const { name } = storeOf[id];
-  const field = `<label class="search-field">${symbol('search', 2)}<input data-store-search="${id}" placeholder="Search ${name}" aria-label="Search ${name}" value="${esc(query)}"></label>`;
+  const field = `<label class="search-field">${symbol('search', 2)}<input spellcheck="false" data-store-search="${id}" placeholder="Search ${name}" aria-label="Search ${name}" value="${esc(query)}"></label>`;
   return `<header class="store-head">${storeIcon(id)}<div><h2>${name}</h2><p>${storeAbout(id)}</p>${field}</div></header>`;
 }
 
@@ -195,7 +195,7 @@ function render() {
     leading: history.length
       ? toolGroup([{ action: 'store:back', label: 'Back', icon: 'back' }])
       : '',
-    sidebar: `<label class="search-field">${symbol('search', 2)}<input id="store-search" placeholder="Search all stores" aria-label="Search all stores" value="${isStore(place) ? '' : esc(query)}"></label>${sidebarNav(
+    sidebar: `<label class="search-field">${symbol('search', 2)}<input id="store-search" spellcheck="false" placeholder="Search all stores" aria-label="Search all stores" value="${isStore(place) ? '' : esc(query)}"></label>${sidebarNav(
       navGroup('', [
         item('discover', symbol('star')),
         item('installed', symbol('archive')),

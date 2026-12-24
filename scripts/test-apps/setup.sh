@@ -11,6 +11,9 @@ apt-get install -qy --no-install-recommends labwc grim wlrctl wlr-randr flatpak 
   python3 procps > /dev/null
 useradd --create-home --uid 1000 tester
 install -d -o tester -g tester -m 700 /run/user/1000
+# Flatpak asks the bus of the system before it installs an app.
+mkdir -p /run/dbus
+dbus-daemon --system --fork
 
 # A group for the app that is tested, so that its memory can be measured and limited.
 mkdir -p /sys/fs/cgroup/rest

@@ -1,49 +1,39 @@
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q; apt-get install -qy --no-install-recommends flatpak ca-certificates curl dbus python3 util-linux bsdutils > /dev/null
-useradd -m tester
+useradd -m tester; mkdir -p /run/dbus; dbus-daemon --system --fork
 cat > /home/tester/a.sh <<'X'
 export LC_ALL=C.UTF-8 XDG_DATA_DIRS=$HOME/.local/share/flatpak/exports/share:/usr/share
 say() { echo; echo "=================== $*"; }
 f() { say "flatpak $*"; time flatpak "$@" < /dev/null; echo "exit $?"; }
 f remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-f install --user flathub org.videolan.VLC
-f install --user --no-related flathub org.videolan.VLC
-f remote-info --user flathub org.videolan.VLC
-f remote-info --user flathub org.kde.Platform//5.15-25.08
-f remote-info --user flathub org.x.NotThere
-say remote-ls; time flatpak remote-ls --user flathub --all --columns=ref,download-size,installed-size,version | tee /tmp/ls | wc; grep -E "org.videolan.VLC|org.kde.Platform/|GL.default/|codecs" /tmp/ls | cat -A | head -30
-say "in a small place"
-cat /proc/mounts | grep small
-export FLATPAK_USER_DIR=/small/flatpak
-f remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-f install --user --assumeyes --noninteractive flathub org.videolan.VLC
-script --quiet --return --flush --command "flatpak install --user --assumeyes flathub org.videolan.VLC" /dev/null < /dev/null | tail -c 1500 | cat -A | tail -20
-cat /small/flatpak/repo/config
-df -h /small
-flatpak config --user --list
-ostree config --repo=/small/flatpak/repo set core.min-free-space-size 50MB || sed -i '/^\[core\]/a min-free-space-size=50MB' /small/flatpak/repo/config
-cat /small/flatpak/repo/config
-rm -rf /small/flatpak/repo/tmp/*
-df -h /small
-f install --user --assumeyes --noninteractive flathub org.gnome.Mines
-df -h /small
-unset FLATPAK_USER_DIR
-say "small app"
+f remote-info --user --show-metadata flathub org.kde.Platform//5.15-25.08
+f remote-info --user --show-metadata flathub org.videolan.VLC
+flatpak remote-ls --user flathub --all --columns=ref,download-size,installed-size > /tmp/ls
+grep -E "org.kde.Platform.Locale/x86_64/5.15-25.08|org.videolan.VLC.Locale|openh264|org.gnome.Platform.Locale/x86_64/51|org.freedesktop.Platform.Locale/x86_64/26.08|org.freedesktop.Platform/x86_64/26.08|winehq.Wine/|Compat.i386|GL32" /tmp/ls | tail -40
+f config --user --set languages "en;ar"
 f install --user --assumeyes --noninteractive flathub org.gnome.Sudoku
-f install --user flathub org.gnome.Mines
-f install --user flathub org.gnome.Mines//stable
+du -sm ~/.local/share/flatpak/runtime/*/x86_64/* 
+du -sm ~/.local/share/flatpak
 f install --user --assumeyes --noninteractive flathub org.gnome.Mines
 f list --user --app --columns=application,version,size,runtime,latest,active
-f list --user --columns=application,version,size | cat -A
 f remote-ls --user --updates --columns=application,version,download-size,installed-size
-f update --user
-f install --user --assumeyes --noninteractive flathub org.gnome.Mines
+f info --user org.gnome.Mines
+ls -la ~/.local/share/flatpak/app/org.gnome.Mines/current/active/
+say bundle
+f build-bundle ~/.local/share/flatpak/repo /tmp/mines.flatpak org.gnome.Mines stable
 f uninstall --user --assumeyes org.gnome.Mines
-ls ~/.local/share/flatpak ~/.local/share/flatpak/repo
-python3 -c 'import sqlite3, zipfile, json, sys; print(sqlite3.sqlite_version, sys.version)'
-say "wine sizes"; grep -E "org.winehq.Wine/|freedesktop.Platform/x86_64/26.08|Platform.GL.default/x86_64/26.08" /tmp/ls
+ls -la /tmp/mines.flatpak
+f install --user --bundle --assumeyes --noninteractive /tmp/mines.flatpak
+f list --user --app --columns=application,version,size,origin
+f uninstall --user --assumeyes org.gnome.Mines
+script --quiet --return --flush --command "flatpak install --user --assumeyes --bundle /tmp/mines.flatpak" /dev/null < /dev/null | tail -c 900 | cat -A
+f remotes --user --show-disabled
+f update --user org.gnome.Mines
+f install --user --assumeyes --noninteractive flathub org.x.Not
+f update --user --assumeyes --noninteractive org.x.Not
+timeout 20 unshare -rn flatpak install --user --assumeyes --noninteractive flathub org.gnome.Chess
+timeout 20 unshare -rn flatpak remote-info --user flathub org.gnome.Chess
+timeout 20 unshare -rn flatpak remote-info --user --cached flathub org.gnome.Chess
 X
-mkdir /small; mount -t tmpfs -o size=1100M,mode=777 tmpfs /small
 chown tester /home/tester/a.sh
 su - tester -c "dbus-run-session bash /home/tester/a.sh"
-apt-cache show python3-gi waydroid 2>/dev/null | grep -E "^(Package|Depends)"

@@ -215,7 +215,7 @@ const orderItems = () =>
     'Sort By',
     SORTS.map(([id, name]) => item(name, 'desktop:sort', id, chosen('desktopSort', id))).join(''),
   ) +
-  item('Clean Up', 'desktop:clean') +
+  item('Clean Up', 'desktop:clean', '', { disabled: prefs.desktopSort !== 'none' }) +
   item('Snap to Grid', 'desktop:toggle', 'desktopSnap', { checked: prefs.desktopSnap }) +
   submenu(
     'Icon Size',

@@ -205,3 +205,10 @@ test('the menu bar has a short name for every layout', () => {
   assert.equal(baseOf('ara(mac)'), 'ara');
   assert.ok(Object.keys(commonLayouts).every((id) => labelOf(id)));
 });
+
+test('the key with which the bridge pastes is no shortcut', () => {
+  const bridge = read('system/src/browser.rs');
+  const [, key, code] = bridge.match(/"commands": \["Paste"\], "key": "(\w+)", "code": "(\w+)"/);
+  assert.equal(exactKeysOf(press(code, {}, key)), null);
+  assert.equal(keysOf(press(code, {}, key)), null);
+});

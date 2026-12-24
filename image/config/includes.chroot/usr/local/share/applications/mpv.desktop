@@ -1,0 +1,6 @@
+# The Player of the system uses mpv. By itself it would only be there twice.
+[Desktop Entry]
+Type=Application
+Name=mpv
+Exec=mpv --player-operation-mode=pseudo-gui -- %U
+NoDisplay=true

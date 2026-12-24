@@ -12,7 +12,7 @@ local function set(text)
 end
 
 places.VIDEO = set '3g2 3gp asf avi divx dv f4v flv h264 h265 hevc ivf m1v m2ts m2v m4v mjpeg mkv mov mp4 mpeg mpg mts mxf nut ogm ogv qt rm rmvb ts vob vp8 vp9 webm wmv y4m iso'
-places.SOUND = set 'aac ac3 aif aiff alac amr ape au caf dts eac3 flac m4a m4b mid mka mp2 mp3 mpc oga ogg opus ra spx tak tta wav weba wma wv'
+places.SOUND = set 'aac ac3 aif aiff alac amr ape au caf dts eac3 flac m4a m4b mka mp2 mp3 mpc oga ogg opus ra spx tak tta wav weba wma wv'
 places.LIST = set 'm3u m3u8 pls cue xspf'
 
 function places.end_of(name) return (name:match('%.([%w]+)$') or ''):lower() end

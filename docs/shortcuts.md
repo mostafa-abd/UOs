@@ -31,4 +31,6 @@ Menus show the rest, and **System Settings › Keyboard** lists them all. Browse
 
 In Files and on the desktop, a click with `⌘` or `⌃` adds a file to the chosen ones, a click with `⇧` adds everything in between, and a box can be dragged around files. Dragging moves files. With `⌥` or `⌃` it copies them, and with `⌥⌘` or `⌃⇧` it makes aliases. In the image, press these keys after the drag has begun, or use the ones with `⌃`: before it, `Alt` moves a window.
 
+The player has keys of its own, and its **Settings › Keys** changes them. `Space` plays and pauses, the arrows jump 5 seconds and change the volume, `F` is the full screen, `I` the small window on top, `V` the next subtitles, `Z` and `X` move them in time, `[` and `]` change the speed, `L` repeats a part, and `S` saves the picture. They work with an Arabic keyboard too.
+
 Drag a window to a screen edge to tile it, or rest the pointer on its green button.

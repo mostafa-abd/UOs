@@ -1,0 +1,150 @@
+--- Tests of what can be tried without mpv: lua5.2 player/tests/all.lua
+local here = arg[0]:match('^(.*)/tests/[^/]*$') or '..'
+for _, folder in ipairs({ '', 'lib/', 'parts/', 'views/' }) do package.path = here .. '/' .. folder .. '?.lua;' .. package.path end
+
+--- An mpv that does nothing.
+local nothing = function() end
+_G.mp = setmetatable({ get_time = function() return 0 end, get_property_native = nothing }, { __index = function() return nothing end })
+package.loaded['mp.utils'] = { file_info = nothing, format_json = nothing, parse_json = nothing }
+package.loaded.store = setmetatable({ home = '/home/me', state = '/tmp', config = '/tmp', brief = '/tmp' }, { __index = function() return nothing end })
+
+local tests, failed = {}, 0
+local function test(name, run) tests[#tests + 1] = { name, run } end
+local function same(value, wanted, about)
+  if value ~= wanted then error(('%s: "%s" instead of "%s"'):format(about or 'value', tostring(value), tostring(wanted)), 2) end
+end
+
+test('times are written and read', function()
+  local words = require 'words'
+  same(words.clock(3725), '1:02:05')
+  same(words.clock(59.99), '0:59')
+  same(words.clock(-90), '-1:30')
+  same(words.clock(0 / 0), '0:00')
+  same(words.seconds('1:02:05'), 3725)
+  same(words.seconds('2:05'), 125)
+  same(words.seconds('soon'), nil)
+end)
+
+test('names are short and in the order of people', function()
+  local words = require 'words'
+  same(words.name('/home/me/Films/A. Long Way.mkv'), 'A. Long Way')
+  same(words.name('https://example.org/a/My%20Song.mp3?x=1'), 'My Song.mp3')
+  same(words.name('https://example.org/'), 'example.org')
+  local list = { 'Part 10.mkv', 'part 2.mkv', 'Part 1.mkv' }
+  table.sort(list, words.before)
+  same(table.concat(list, ','), 'Part 1.mkv,part 2.mkv,Part 10.mkv')
+  same(words.bytes(1536000), '1.5 MB')
+end)
+
+test('the words of a song are read with their times', function()
+  local lyrics = require 'lyrics'
+  local lines, timed = lyrics.parse('\239\187\191[ti:Song]\r\n[offset:+500]\r\n[00:12.50][01:00.00]Again\r\n[00:01:00]First <00:01.50>word\r\n')
+  same(timed, true)
+  same(#lines, 3)
+  same(lines[1].text, 'First word')
+  same(lines[2].time, 12)
+  same(lines[3].time, 59.5)
+  same(lyrics.at(lines, 13), 2)
+  same(lyrics.at(lines, 0), 0)
+  local plain, has_times = lyrics.parse('\n\nOne\nTwo\n\n')
+  same(has_times, false)
+  same(#plain, 2)
+end)
+
+test('Arabic is known by its letters', function()
+  local lyrics = require 'lyrics'
+  same(lyrics.is_unicode('صباح الخير'), true)
+  same(lyrics.is_unicode('\213\200\199\205'), false)
+  same(lyrics.from_right('1. صباح الخير'), true)
+  same(lyrics.from_right('Good morning صباح'), false)
+end)
+
+test('files are known by their ends', function()
+  local places = require 'places'
+  same(places.kind('Film.MKV'), 'video')
+  same(places.kind('song.flac'), 'sound')
+  same(places.kind('list.m3u8'), 'list')
+  same(places.kind('notes.txt'), nil)
+  same(places.parent('/a/b/c.mkv'), '/a/b')
+  same(places.parent('/a'), '/')
+end)
+
+test('the picture is cut in its middle', function()
+  local picture = require 'picture'
+  same(picture.cut('4:3', 1920, 1080), '1440x1080+240+0')
+  same(picture.cut('2.35:1', 1920, 1080), '1920x818+0+131')
+  same(picture.cut('16:9', 0, 0), '')
+end)
+
+test('only what was changed becomes a filter', function()
+  local picture = require 'picture'
+  same(#picture.filters(picture.now, true, nil), 0)
+  local values = setmetatable({ brightness = 20, denoise = 50, wide = true }, { __index = picture.now })
+  local list = picture.filters(values, true, nil)
+  same(#list, 3)
+  same(list[2].params.graph, 'eq=brightness=0.1:contrast=1:saturation=1:gamma=1')
+  same(#picture.filters(values, false, nil), 2, 'the graphics card has colors of its own')
+end)
+
+test('small pictures have nothing in the fourth byte', function()
+  local thumbs = require 'thumbs'
+  same(thumbs.flat('abc\255\n\0d\255'), 'abc\0\n\0d\0')
+  same(#thumbs.rounded(('abc\255'):rep(64), 8, 8, 3), 256)
+end)
+
+test('HDR becomes usual colors without breaking off', function()
+  local picture = require 'picture'
+  local lines = {}
+  for line in picture.cube(false, 9):gmatch('[^\n]+') do lines[#lines + 1] = line end
+  same(#lines, 9 * 9 * 9 + 1)
+  same(lines[2], '0.0000 0.0000 0.0000')
+  local last = tonumber(lines[#lines]:match('^(%S+)'))
+  same(last > 0.98 and last <= 1, true, 'the brightest white')
+  local graph = picture.filters(picture.now, true, 'x.cube')[1].params.graph
+  same(graph:find('color_trc=bt709', 1, true) ~= nil, true, 'mpv turns nothing twice')
+end)
+
+test('200 percent are loud and never break off', function()
+  local sound = require 'sound'
+  same(sound.gain(100), 1)
+  same(sound.gain(200), 4)
+  same(#sound.filters({ channels = 'stereo', bands = {} }, 100), 0)
+  local loud = sound.filters({ channels = 'stereo', bands = {} }, 200)
+  same(loud[1].label, 'limit')
+  same(loud[1].params.graph:find('level_in=4.00:limit=0.97', 1, true) ~= nil, true)
+  for _, preset in ipairs(sound.PRESETS) do same(#preset[2], #sound.BANDS, preset[1]) end
+end)
+
+test('subtitles have names that people know', function()
+  local subs = require 'subs'
+  same(subs.track_name({ id = 2, lang = 'ara' }), 'Arabic')
+  same(subs.track_name({ id = 2, lang = 'en', title = 'Commentary' }), 'English · Commentary')
+  same(subs.track_name({ id = 3 }), 'Track 3')
+end)
+
+test('no key belongs to two actions', function()
+  local app = require 'app'
+  require 'actions'
+  local owners = {}
+  for _, action in ipairs(app.actions()) do
+    for _, key in ipairs(action.keys or {}) do
+      same(owners[key], nil, key .. ' of ' .. action.id)
+      owners[key] = action.id
+    end
+  end
+  same(owners.SPACE, 'play-pause')
+end)
+
+test('drawings are made of whole numbers', function()
+  local path = require 'path'
+  same(path.fill(path.parse('M0 0h2v2z'), 1), 'm 0 0 l 16 0 l 16 16')
+  same(path.box(10, 10, 0), 'm 0 0 l 80 0 l 80 80 l 0 80')
+  same(path.fill(path.parse('M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z'), 1):find('nan'), nil)
+end)
+
+for _, case in ipairs(tests) do
+  local ok, reason = pcall(case[2])
+  if not ok then failed = failed + 1 end
+  print((ok and 'ok      ' or 'FAILED  ') .. case[1] .. (ok and '' or '\n        ' .. tostring(reason)))
+end
+os.exit(failed == 0 and 0 or 1)

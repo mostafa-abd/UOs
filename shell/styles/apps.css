@@ -1186,7 +1186,7 @@
   width: 38px;
   margin-left: auto;
 }
-.player-bar > span:last-child {
+.player-bar > span:not(.cover) {
   display: grid;
   flex: 1;
 }

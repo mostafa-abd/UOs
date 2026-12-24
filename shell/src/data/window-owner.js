@@ -5,7 +5,11 @@ import { ANDROID_WINDOW, WINDOWS_WINDOW } from './live-apps.js';
 import { flathubId } from './store-ids.js';
 
 /** The app behind a name in the dock, by what its windows say about themselves. */
-const OWN = { browser: ['brave-browser', 'brave'], terminal: ['foot', 'footclient'] };
+const OWN = {
+  browser: ['brave-browser', 'brave'],
+  terminal: ['foot', 'footclient'],
+  player: ['universal-os-player'],
+};
 
 export function idOfWindow({ app }) {
   const name = app.toLowerCase();

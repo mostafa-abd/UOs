@@ -21,6 +21,7 @@ import { music } from './music.js';
 import { notes } from './notes.js';
 import { phone } from './phone.js';
 import { photos } from './photos.js';
+import { player } from './player.js';
 import { initQuickLook } from './quick-look.js';
 import { reminders } from './reminders.js';
 import { initRemoval } from './removal.js';
@@ -50,6 +51,7 @@ const apps = {
   notes,
   phone,
   photos,
+  player,
   reminders,
   screenshot,
   settings,

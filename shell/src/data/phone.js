@@ -13,6 +13,29 @@ export const abilities = [
   ['find', 'Find', 'Let each other ring to be found'],
 ];
 
+function decode(text = '') {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * The number and the text of a link such as "tel:+20-10-0000" or "sms:+2010?body=Hello", or null.
+ * Codes that change settings of a phone, such as "*#21#", are not numbers of people.
+ */
+export function readLink(link) {
+  const [, kind, place, query] = /^(tel|sms):([^?;,]*)[^?]*\??(.*)$/is.exec(link) ?? [];
+  const number = decode(place).replace(/[\s().-]/g, '');
+  if (!/^\+?\d{2,20}$/.test(number)) return null;
+  return {
+    number,
+    write: kind.toLowerCase() === 'sms',
+    text: new URLSearchParams(query).get('body') ?? '',
+  };
+}
+
 export const isApple = ({ name }) => /\b(iphone|ipad|ipod)\b/i.test(name);
 
 const same = (one, two) => one.name.trim().toLowerCase() === two.name.trim().toLowerCase();

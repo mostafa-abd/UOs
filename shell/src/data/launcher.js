@@ -26,8 +26,14 @@ export function kindsOf(ids) {
   return kinds.length > 1 ? [['all', 'All'], ...kinds] : [];
 }
 
-export const search = (ids, kind, query) =>
-  ids.filter((id) => (kind === 'all' || kindOf(id) === kind) && wordsOf(id).includes(query));
+/** Apps with the word in their name come before those that only know it. */
+export function search(ids, kind, query) {
+  const found = ids.filter(
+    (id) => (kind === 'all' || kindOf(id) === kind) && wordsOf(id).includes(query),
+  );
+  const isNamed = (id) => appName(id).toLowerCase().includes(query);
+  return [...found.filter(isNamed), ...found.filter((id) => !isNamed(id))];
+}
 
 /** Where more apps come from. The store of another system is an app like any other once it is here. */
 export const storesFor = (kind, query) =>

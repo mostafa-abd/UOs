@@ -30,7 +30,7 @@ test('only kinds that have apps are offered', () => {
   );
   assert.deepEqual(search(allApps(), 'web', ''), ['wa']);
   assert.ok(search(allApps(), 'system', '').every((id) => kindOf(id) === 'system'));
-  assert.deepEqual(search(allApps(), 'all', 'vlc'), ['vlc']);
+  assert.deepEqual(search(allApps(), 'all', 'vlc'), ['vlc', 'player']);
 });
 
 test('a store is offered until its own app is installed', () => {

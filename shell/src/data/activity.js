@@ -22,7 +22,7 @@ export function appOf(group) {
   if (kind === 'flatpak') return shellId(`linux-${name}`);
   if (kind === 'wine') return name === 'wine' ? 'wine' : `win-${name}`;
   if (kind === 'android') return ANDROID_WINDOW;
-  return ['browser', 'terminal'].includes(kind) ? kind : null;
+  return ['browser', 'terminal', 'player'].includes(kind) ? kind : null;
 }
 
 export function groupName(group) {

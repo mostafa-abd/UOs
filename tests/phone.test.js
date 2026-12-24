@@ -9,6 +9,7 @@ import {
   numberIn,
   phonesOf,
   progress,
+  readLink,
   shortTime,
   stateLine,
   talkTime,
@@ -112,4 +113,17 @@ test('a code has the size and the corners that cameras look for', () => {
 
 test('the password of a Wi-Fi keeps its signs in a code', () => {
   assert.equal(wifiText('My; Net', 'a:b\\c'), 'WIFI:T:WPA;S:My\\; Net;P:a\\:b\\\\c;;');
+});
+
+test('links to numbers', () => {
+  assert.deepEqual(readLink('tel:+20-10-1234'), { number: '+20101234', write: false, text: '' });
+  assert.deepEqual(readLink('sms:+2010?body=Hello%20you'), {
+    number: '+2010',
+    write: true,
+    text: 'Hello you',
+  });
+  assert.equal(readLink('TEL:%2B49%2030').number, '+4930');
+  // Codes change settings of the phone.
+  for (const link of ['tel:*21*123%23', 'tel:', 'tel:abc', 'tel:%', 'https://example.org'])
+    assert.equal(readLink(link), null, link);
 });

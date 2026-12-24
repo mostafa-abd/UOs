@@ -25,13 +25,16 @@ static KINDS: [(&str, &[&str]); 14] = [
     ("maps", &["x-scheme-handler/geo"]),
     ("music", &[
         "audio/mpeg", "audio/mp4", "audio/aac", "audio/flac", "audio/ogg", "audio/x-vorbis+ogg", "audio/x-opus+ogg",
-        "audio/x-flac+ogg", "audio/x-wav", "audio/vnd.wave", "audio/x-ms-wma", "audio/x-aiff", "audio/x-ape", "audio/midi",
-        "audio/x-mpegurl", "audio/x-scpls", "audio/webm", "audio/x-matroska",
+        "audio/x-flac+ogg", "audio/x-wav", "audio/vnd.wave", "audio/x-ms-wma", "audio/x-aiff", "audio/x-ape",
+        "audio/x-mpegurl", "audio/x-scpls", "audio/webm", "audio/x-matroska", "audio/ac3", "audio/basic", "audio/vnd.dts",
+        "audio/vnd.rn-realaudio", "audio/x-musepack", "audio/x-tta", "audio/x-wavpack", "application/ogg",
+        "application/vnd.apple.mpegurl", "application/x-cue", "application/xspf+xml",
     ]),
     ("video", &[
         "video/mp4", "video/x-matroska", "video/webm", "video/quicktime", "video/x-msvideo", "video/vnd.avi", "video/mpeg",
         "video/ogg", "video/x-theora+ogg", "video/x-ms-wmv", "video/x-flv", "video/3gpp", "video/mp2t", "video/x-m4v",
-        "application/vnd.rn-realmedia",
+        "video/3gpp2", "video/dv", "video/vnd.rn-realvideo", "video/x-ms-asf", "video/x-ogm+ogg", "application/vnd.rn-realmedia",
+        "x-scheme-handler/mms", "x-scheme-handler/rtsp", "x-scheme-handler/rtmp",
     ]),
     ("photos", &[
         "image/jpeg", "image/png", "image/gif", "image/webp", "image/avif", "image/svg+xml", "image/bmp", "image/heif",

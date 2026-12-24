@@ -298,6 +298,19 @@ export function noticesPage(phone) {
 const noticeCall = (title, name, about) =>
   ask(name, { device: current()?.wifi?.id, ...about }).then(loadNotices, fail(title));
 
+/** A new message to one person, with words that are there already, for example from a link. */
+export function writeTo(person, text = '') {
+  const device = linkId();
+  // Loading the messages of another device would put this one away again.
+  if (state.device !== device) Object.assign(state, { device, threads: null });
+  Object.assign(state, { fresh: { typed: '', person }, thread: null, messages: [] });
+  if (text) state.drafts.new = text;
+  app.tab = 'messages';
+  draw();
+  loadThreads();
+  $('.window.phone .talk textarea')?.focus();
+}
+
 /* ---------- Start ---------- */
 
 export function initPhoneTalk() {
@@ -309,14 +322,7 @@ export function initPhoneTalk() {
       draw();
       $('#phone-receiver')?.focus();
     },
-    'phone:write-to'(value) {
-      const person = JSON.parse(value);
-      Object.assign(state, { fresh: { typed: '', person }, thread: null, messages: [] });
-      app.tab = 'messages';
-      draw();
-      loadThreads();
-      $('.window.phone .talk textarea')?.focus();
-    },
+    'phone:write-to': (value) => writeTo(JSON.parse(value)),
     'phone:receiver'(value) {
       state.fresh.person = JSON.parse(value);
       draw();

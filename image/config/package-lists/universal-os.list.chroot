@@ -79,6 +79,17 @@ usbmuxd
 sshfs
 # Addresses and names for devices that join the hotspot of this computer
 dnsmasq-base
+# The player for films and music. FFmpeg makes its small pictures and copies parts of a film.
+mpv
+mpv-mpris
+ffmpeg
+# Films are decoded by the graphics card: Intel before 2014, Intel after it, AMD
+i965-va-driver
+intel-media-va-driver
+mesa-va-drivers
+# Runs the small scripts of video pages, for yt-dlp, which the user can fetch in the player
+quickjs
+
 # Networks, Bluetooth and sound
 network-manager
 wpasupplicant

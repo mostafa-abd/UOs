@@ -5,6 +5,7 @@
 //! universal-os-bridge --share-screen: asks whether an app may film the screen
 //! universal-os-bridge --open <files or links>: opens them in the app of the shell that knows them
 //! universal-os-bridge --open-with <app> <files or links>, --open-app <app>
+//! universal-os-bridge --play <files>: plays them in the player
 //! universal-os-bridge --mail: the process for Mail, which the running one starts
 //! universal-os-bridge --phone: the process for phones and other devices, the same way
 //!
@@ -52,6 +53,8 @@ mod notices;
 mod overlay;
 mod owner;
 mod phone;
+mod player;
+mod playing;
 mod pointer;
 mod processes;
 mod run;
@@ -316,6 +319,14 @@ impl System {
             "apps.updated" => Ok(app_updates::state()),
             "apps.end" => apps::end(text(0)),
 
+            "player.show" => player::show(),
+            "player.queue" => player::queue(args.first().unwrap_or(&Value::Null), number(1), flag(2)),
+            "player.run" => player::act(text(0)),
+            "player.seek" => player::seek(args.first().and_then(Value::as_f64).unwrap_or(f64::NAN)),
+            "player.volume" => player::volume(number(0)),
+            "player.state" => Ok(player::state()),
+            "playing.act" => playing::act(text(0)),
+
             "clean.look" => cleaner::look(),
             "clean.start" => cleaner::clean(args.first().unwrap_or(&Value::Null)),
 
@@ -491,6 +502,13 @@ fn main() {
         let sent = session::send_key(&std::env::args().nth(2).unwrap_or_default());
         exit(sent.is_err().into());
     }
+    if std::env::args().nth(1).as_deref() == Some("--play") {
+        if let Err(reason) = player::main(&std::env::args().skip(2).collect::<Vec<_>>()) {
+            eprintln!("Nothing plays: {reason}");
+            exit(1);
+        }
+        return;
+    }
     if std::env::args().nth(1).as_deref() == Some("--share-screen") {
         exit(sharing::ask().is_err().into());
     }
@@ -587,6 +605,10 @@ fn main() {
     std::thread::spawn(web_apps::clear);
     let news = Arc::clone(&system);
     std::thread::spawn(move || app_updates::keep_new(|value| news.browser.event("updated", &value)));
+    let news = Arc::clone(&system);
+    std::thread::spawn(move || player::listen(|value| news.browser.event("player", &value)));
+    let news = Arc::clone(&system);
+    std::thread::spawn(move || playing::listen(|value| news.browser.event("playing", &value)));
     let letters = Arc::clone(&system);
     std::thread::spawn(move || mail::listen(|value| letters.browser.event("mail", &value)));
     let devices = Arc::clone(&system);
@@ -611,6 +633,11 @@ fn main() {
                 if let Err(reason) = owner::lock() {
                     notices::say("The screen was not locked", &reason);
                 }
+            } else if name == player::HELLO {
+                player::hello();
+            } else if let Some(what) = playing::key(name) {
+                // On a locked screen too. Without anything that plays, the key does nothing.
+                std::thread::spawn(move || playing::act(what));
             } else if let Some(filming) = name.strip_prefix("sharing-") {
                 keys.browser.event("sharing", &(filming == "on").into());
             } else if owner::key_works(name) {

@@ -78,6 +78,8 @@ main() {
   # The lists of the Store, for the time before the first connection to the internet.
   install -D -m 644 "$repo/stores/uos/index.json" "$root/usr/share/universal-os/stores/uos/index.json"
   install -D -m 644 "$repo/stores/tested.json" "$root/usr/share/universal-os/stores/tested.json"
+  cp -r "$repo/player" "$root/usr/share/universal-os/player"
+  rm -r "$root/usr/share/universal-os/player/tests"
   install -D "$here/measure.sh" "$root/usr/bin/universal-os-measure"
   install -D "$repo/LICENSE" "$root/usr/share/doc/universal-os/copyright"
   echo "$version" > "$root/usr/share/universal-os/version"

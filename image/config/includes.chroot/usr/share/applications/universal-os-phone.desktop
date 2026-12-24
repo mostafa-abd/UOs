@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Phone
+Comment=Calls and messages of a linked phone
+Icon=phone
+Exec=/usr/libexec/universal-os/bridge --open-with phone %U
+MimeType=x-scheme-handler/tel;x-scheme-handler/sms;
+Categories=Network;Telephony;
+StartupNotify=false
+NoDisplay=true
+X-Universal-OS-App=phone

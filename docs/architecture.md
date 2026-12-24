@@ -93,6 +93,21 @@ The apps of the shell have entries as well, `universal-os-*.desktop`. They start
 - **Windows programs** see only their own space. `wine/given.rs` puts a copy of the file into it and writes back what the program saves. When the file was changed from somewhere else too, both versions stay.
 - **Android apps** can be given links, but Android has no way to the files of the user.
 
+### The player
+
+`mpv` plays films and songs. It comes from Debian as it is, and the scripts in `player/` draw the whole window on top of the picture: the buttons of the window, the controls, the panes and the menus. Nothing of the page is needed for it, so a film costs no second browser.
+
+- `main.lua` puts the parts together. `lib/` draws and knows no film, `parts/` changes what mpv does, and `views/` is what can be seen. `actions.lua` lists everything the player can do, with its keys. The keys, its menus and the menu bar of the shell all use that list.
+- `system/src/player.rs` starts mpv and talks to it on a socket in the folder of the session. The page can ask for files of the user, for an action by its name, for a time and for a volume, and never for a command of mpv.
+- **Music** in the shell is the library. Its songs play in the same program, without a window, and go on when Music is closed. The button beside the song opens the window with the cover, the lyrics and the equalizer. Ten minutes after the last sound the program ends.
+- `playing.rs` hears over D-Bus (MPRIS) what plays in the browser and other apps. Control Center and the keys for music go to our player first, then to the app that played last.
+- Where the graphics card cannot help, mpv hands its pictures to the compositor without OpenGL (`wlshm`), and colors, sharpness and HDR become filters of FFmpeg.
+- On top and in the corner are matters of labwc. The player presses keys that no keyboard has, and `rc.xml` answers them for its window only.
+- The picture follows the sound, so a sound card that hangs would stop every film. After three seconds without progress the player goes on without sound and says so.
+- `yt-dlp` is not in the image. The player fetches it from its makers when the user asks for it, and checks it against their list of checksums. That list comes from the same place, so it finds broken downloads and not a break-in there.
+
+`lua5.2 player/tests/all.lua` tries the parts without mpv, and `python3 player/tests/live.py` runs every action in mpv without a screen.
+
 ### Removing apps
 
 `apps.weigh`, `wine.weigh` and `web.weigh` count what belongs to an app before the question is shown. A file with several names counts once, and links are not followed.

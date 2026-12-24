@@ -194,7 +194,7 @@ export function callsBody(phone) {
   return `<div class="dialer"><input id="phone-number" data-number value="${esc(state.number)}" placeholder="Number" aria-label="Number" inputmode="tel" autocomplete="off" spellcheck="false" maxlength="40"><p>${person ? esc(person.name) : ''}</p>${keypad('phone:key')}<div class="dialer-end"><button class="round" ${canWrite ? on('phone:write-to', JSON.stringify({ name: person.name, number: state.number })) : 'disabled'} aria-label="Write a message" title="Write a message">${symbol('bubble', 1.9)}</button><button class="round answer" ${on('phone:dial')} aria-label="Call" title="Call" ${digits(state.number) ? '' : 'disabled'}>${symbol('call', 1.9)}</button><button class="round" ${on('phone:back')} aria-label="Delete" title="Delete" ${state.number ? '' : 'disabled'}>${symbol('erase', 1.9)}</button></div></div>`;
 }
 
-const setNumber = (number) => {
+export const setNumber = (number) => {
   state.number = number.slice(0, 40);
   draw();
 };

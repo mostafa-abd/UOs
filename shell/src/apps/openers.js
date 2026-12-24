@@ -67,6 +67,7 @@ export async function openInShell(app, path) {
 
 const links = {
   mail: composeTo,
+  phone: (link) => runAction('phone:number', link),
   android: (link) => call('android.link', link),
   /** "geo:30.05,31.23?z=12", or with a question: "geo:0,0?q=Cairo". */
   maps(link) {

@@ -7,7 +7,7 @@ import { esc, on } from '../core/dom.js';
 import { call, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { ask, onNews } from '../data/phone-ask.js';
-import { batteryLine, isApple, linkFor, stateLine, waiting } from '../data/phone.js';
+import { batteryLine, isApple, linkFor, readLink, stateLine, waiting } from '../data/phone.js';
 import { formatBytes } from '../data/home-files.js';
 import { setBadge } from '../shell/dock.js';
 import { item, line, submenu } from '../shell/menu.js';
@@ -22,6 +22,7 @@ import {
   initPhoneCalls,
   loadCalls,
   phonePanel,
+  setNumber,
 } from './phone-calls.js';
 import { initPhoneRing, startRinging } from './phone-ring.js';
 import {
@@ -55,6 +56,7 @@ import {
   messagesBody,
   messagesMiddle,
   noticesPage,
+  writeTo,
 } from './phone-talk.js';
 import { group, heading, row } from './settings-rows.js';
 import { segmented, sidebarNav, toolGroup } from './ui.js';
@@ -368,6 +370,26 @@ function openFrom({ what, device }) {
   loadTab();
 }
 
+/**
+ * A number that somebody clicked, for example on a page. It is only filled in: nothing is called or
+ * sent before the user says so.
+ */
+async function openNumber(link) {
+  const wish = readLink(link);
+  if (!wish) throw new Error('This link has no number that can be called.');
+  if (!app.data) accept(await ask('look'));
+  const ability = wish.write ? 'messages' : 'calls';
+  const phone = phones().find((one) => linkFor(one, ability)) ?? phones()[0];
+  if (!phone) {
+    reveal('add');
+    throw new Error(`Link a phone first. The number is ${wish.number}.`);
+  }
+  reveal('device', phone.id, ability);
+  if (wish.write) return writeTo({ name: wish.number, number: wish.number }, wish.text);
+  await loadCalls();
+  setNumber(wish.number);
+}
+
 const listeners = {
   state: accept,
   linked({ device, name }) {
@@ -444,6 +466,7 @@ export const phone = {
         const { player } = wifi?.talk?.media ?? {};
         if (player) tellPhone('This did not work', 'media', { device: wifi.id, player, action });
       },
+      'phone:number': openNumber,
       'phone:rules': () => runAction('settings:open', 'phone'),
       'phone:unlink-ask': askUnlink,
       'phone:unlink'(id) {

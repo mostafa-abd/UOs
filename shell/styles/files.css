@@ -92,10 +92,15 @@
   color: light-dark(#e0203c, #ff5268);
   font-weight: 600;
 }
-.player-bar > span:last-child {
+.player-bar > span:not(.cover) {
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
   min-width: 0;
 }
-.player-bar > span:last-child b {
+.player-bar [data-music-seek] {
+  grid-column: 1 / -1;
+}
+.player-bar > span:not(.cover) b {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

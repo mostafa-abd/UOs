@@ -8,15 +8,17 @@ jobs:
   try:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    container:
-      image: debian:13
-      options: --privileged
     steps:
       - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal
       - run: |
+          cargo test --locked --no-run --manifest-path system/Cargo.toml --message-format json > out.json
+          mkdir -p try && cp "$(grep -o '"executable":"[^"]*universal_os_bridge[^"]*"' out.json | tail -1 | cut -d'"' -f4)" try/tests
+          cat > try/run.sh <<'S'
           sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources
-          apt-get update -q
-          apt-get install -qy --no-install-recommends 7zip 7zip-rar libarchive-tools bubblewrap cargo rustc gcc libc6-dev pkg-config ca-certificates >/dev/null
-          useradd -m tester && chown -R tester . && rustc --version
-          rm -rf /var/lib/apt/lists/*
-          su tester -c 'cd system && CI=1 cargo test --locked archives -- --include-ignored --nocapture --test-threads 1'
+          apt-get update -q >/dev/null
+          apt-get install -qy --no-install-recommends 7zip 7zip-rar libarchive-tools bubblewrap ca-certificates zstd xz-utils tzdata >/dev/null 2>&1
+          useradd -m tester; rm -rf /var/lib/apt/lists/*
+          su tester -c 'cd /tmp && CI=1 /try/tests archives --include-ignored --nocapture --test-threads 1'
+          S
+          docker run --rm --privileged -v "$PWD/try:/try:ro" debian:13 bash /try/run.sh

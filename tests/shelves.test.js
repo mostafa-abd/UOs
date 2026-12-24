@@ -123,4 +123,5 @@ test('a page of Flathub has size, permissions and who stands behind it', async (
   // The number of installs did not come, and the page is there without it.
   assert.equal(page.installs, 0);
   assert.equal(await details('win-something'), null);
+  assert.equal(await details('android-org.fdroid.fdroid'), null, 'it is not in Google Play');
 });

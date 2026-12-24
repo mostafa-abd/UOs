@@ -309,7 +309,11 @@ async function appleDetails(id, country) {
 async function androidDetails(id, country) {
   const name = id.slice('android-'.length);
   const page = `https://play.google.com/store/apps/details?id=${name}`;
-  const text = await read(`${page}&hl=en&gl=${country}`);
+  // Google Play has no page for itself or for apps from elsewhere, such as F-Droid.
+  const text = await read(`${page}&hl=en&gl=${country}`).catch((error) => {
+    if (error.status !== 404) throw error;
+  });
+  if (text === undefined) return null;
   const [, json] = /<script type="application\/ld\+json"[^>]*>(.*?)<\/script>/s.exec(text) ?? [];
   const about = JSON.parse(json ?? 'null');
   if (!about) throw new Error('Google Play does not have this app');
@@ -362,6 +366,7 @@ export async function details(id, { country = 'us' } = {}) {
   if (old && Date.now() - old.time < KEEP) return old.page;
   const code = /^[a-z]{2}$/i.test(country) ? country.toLowerCase() : 'us';
   const page = await load(id, code);
+  if (!page) return null;
   // The search knows more about some apps, such as the version that runs here.
   page.app = { ...findSeen(id), ...page.app };
   remember(page.app);

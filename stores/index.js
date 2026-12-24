@@ -310,7 +310,10 @@ export function webVersion(app) {
 /** Reads at most this much of a page, because the other side decides how long it is. */
 export async function read(url, { redirect = 'follow', most = 4_000_000 } = {}) {
   const answer = await request(url, { redirect, signal: AbortSignal.timeout(TIME / 2) });
-  if (!answer.ok) throw new Error(`${new URL(url).hostname} answered ${answer.status}`);
+  if (!answer.ok)
+    throw Object.assign(new Error(`${new URL(url).hostname} answered ${answer.status}`), {
+      status: answer.status,
+    });
   const decoder = new TextDecoder();
   let text = '';
   for await (const part of answer.body) {

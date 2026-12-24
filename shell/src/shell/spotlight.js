@@ -41,6 +41,9 @@ export function openLauncher() {
   if (!isSmallScreen()) $('#spotlight-input').focus();
 }
 
+/** The name of an app, with the words that people from other systems know it by. */
+const wordsOf = (id) => `${appName(id)} ${systemApps[id]?.words ?? ''}`.toLowerCase();
+
 const tile = (id) =>
   `<button ${on('launch', id)}>${iconFor(id)}<span>${appName(id)}</span></button>`;
 
@@ -55,11 +58,7 @@ function renderLauncher() {
     .join('');
   const kindOf = (id) => (systemApps[id] ? 'system' : findApp(id).source);
   const matches = [...builtIn, ...prefs.installed]
-    .filter(
-      (id) =>
-        (category === 'all' || kindOf(id) === category) &&
-        appName(id).toLowerCase().includes(query),
-    )
+    .filter((id) => (category === 'all' || kindOf(id) === category) && wordsOf(id).includes(query))
     .sort((a, b) => appName(a).localeCompare(appName(b)));
   // The store of each system has its own icon, also before it is set up.
   const stores = Object.entries(storeOf)
@@ -99,7 +98,14 @@ function findResults(query) {
           },
         ];
   for (const id of builtIn)
-    results.push({ action: 'launch', value: id, icon: id, title: appName(id), detail: 'App' });
+    results.push({
+      action: 'launch',
+      value: id,
+      icon: id,
+      title: appName(id),
+      detail: 'App',
+      words: wordsOf(id),
+    });
   for (const app of catalog) {
     const installed = prefs.installed.includes(app.id);
     results.push({
@@ -123,7 +129,7 @@ function findResults(query) {
   }
   const rank = (title) => (title.toLowerCase().startsWith(query) ? 0 : 1);
   return results
-    .filter((r) => r.detail.endsWith('=') || r.title.toLowerCase().includes(query))
+    .filter((r) => r.detail.endsWith('=') || (r.words ?? r.title.toLowerCase()).includes(query))
     .sort(
       (a, b) =>
         Number(b.detail.endsWith('=')) - Number(a.detail.endsWith('=')) ||

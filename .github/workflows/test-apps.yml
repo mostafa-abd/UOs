@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@v7
       - id: plan
         env:
-          APPS: ${{ inputs.apps }}
+          APPS: ${{ inputs.apps || (github.event_name == 'push' && 'windows' || '') }}
           POPULAR: ${{ inputs.popular || '60' }}
         run: echo "plan=$(node scripts/test-apps/plan.mjs "$APPS" "$POPULAR" 9)" >> "$GITHUB_OUTPUT"
 

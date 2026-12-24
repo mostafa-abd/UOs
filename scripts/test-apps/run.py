@@ -267,7 +267,14 @@ def bridge(test, program, log, seconds):
 
 def windows_program(name, out):
     logs = out / 'logs'
-    done = bridge('really_gets', name, logs / f'{name}.txt', 1500)
+    # A server that is busy says nothing about the program.
+    for wait in (90, 300, 0):
+        done = bridge('really_gets', name, logs / f'{name}.txt', 1500)
+        if not re.search('server is busy|no internet', done.get('error', '')):
+            break
+        time.sleep(wait)
+    else:
+        return None
     if 'error' in done:
         return f'winget-{name}', {'result': 'fails', 'why': 'install', 'said': done['error'][:200]}
     programs = done['answer']['programs']
@@ -278,8 +285,12 @@ def windows_program(name, out):
     source = folder / 'from.json'
     version = json.loads(source.read_text())['version'] if source.exists() else ''
     answer = {'version': version, 'disk': round(folder_size(folder) / 1e6), 'programs': [one['name'] for one in programs][:8]}
+    # Some installers open their program at the end.
+    ask('flatpak', 'kill', 'org.winehq.Wine')
+    time.sleep(3)
     command = ['env', f'UOS_PROGRAM={first}', BRIDGE, 'windows_store::tests::really_starts', '--ignored', '--exact', '--nocapture']
     answer |= watch(command, out / 'pictures' / f'{name}.jpg', logs / f'{name}.run.txt')
+    ask('flatpak', 'kill', 'org.winehq.Wine')
     shutil.rmtree(folder, ignore_errors=True)
     return f'winget-{name}', answer
 

@@ -1,0 +1,38 @@
+name: Code lab
+on:
+  push:
+    branches: [work/code]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get the editors
+        run: |
+          mkdir -p lab/debs lab/theme && cd lab/debs
+          curl -fsSLO https://github.com/rokartur/rscode/releases/download/v1.151.0.5/RSCode-1.151.0.5-linux-x64.deb
+          echo 'bad82629dc88b606358c6279f2bbe171ceb4aca466b17620f3b9b74388e29388  RSCode-1.151.0.5-linux-x64.deb' | sha256sum --check
+          curl -fsSL -o code.deb https://update.code.visualstudio.com/1.151.1/linux-deb-x64/stable
+          curl -fsSLO https://github.com/VSCodium/vscodium/releases/download/1.143.17232/codium_1.143.17232_amd64.deb
+          cd .. && cp ../apps/code/lab/Dockerfile . && cp -r ../apps/code/lab lab
+          chmod +x lab/*.sh
+          cp -r ../image/config/includes.chroot/usr/share/themes/. theme/
+          cp ../image/config/includes.chroot/etc/xdg/xdg-desktop-portal/labwc-portals.conf portals.conf
+          # Every window as big as the screen, so that all editors draw the same number of pixels.
+          sed 's|<windowRule identifier="\*" matchOnce="yes">|<windowRule identifier="*"><action name="Maximize" /></windowRule>\n&|' \
+            ../image/config/includes.chroot/etc/xdg/labwc/rc.xml > rc.xml
+      - run: docker build --quiet --tag lab lab
+      - name: Measure
+        run: |
+          mkdir -p out
+          docker run --rm --privileged --memory 2g --memory-swap 4g --cpus 2 --shm-size 256m -v "$PWD/out:/out" lab \
+            /lab/run.sh /out 1 rscode vscode codium
+          docker run --rm lab du -sm /usr/share/rscode /usr/share/code /usr/share/codium
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: out
+          path: out

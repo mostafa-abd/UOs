@@ -47,6 +47,14 @@ The work folder is `/var/tmp/universal-os-build`. Choose another one with `sudo 
 
 Both start a virtual computer with 2 GB of memory, 2 processors and no 3D graphics.
 
+In Windows 10 and 11 Pro, `try-in-windows.ps1` makes a virtual computer with Hyper-V, which is much faster. It puts an icon on the desktop, and `-Remove` deletes it again. Start PowerShell as administrator:
+
+```powershell
+.\try-in-windows.ps1 -Folder D:\UniversalOS -Image .\out\universal-os-amd64.hybrid.iso
+```
+
+It needs 2 GB of free memory. If Hyper-V is off, the script says how to turn it on. That needs a restart of Windows. Tried in Windows 10 Pro on a laptop from 2011: the desktop was there less than 26 seconds after turning it on, from the image and with Secure Boot.
+
 - **Safe graphics**: with UEFI, press Esc in the first second for the menu. With a BIOS, hold Shift during the start and type `safe`.
 - **Text console**: Ctrl Alt F2. Ctrl Alt F1 goes back to the desktop.
 - **Desktop hangs**: Ctrl Alt Backspace starts it again.

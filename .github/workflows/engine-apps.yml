@@ -1,0 +1,24 @@
+# Temporary: looks at the windows of well-known apps. Removed before the branch is done.
+name: Engine apps
+on:
+  push:
+    branches: [work/engine]
+    paths: ['tmp-try/apps*', '.github/workflows/engine-apps.yml']
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    container:
+      image: debian:13
+      options: --privileged --shm-size=2g
+    steps:
+      - run: apt-get update -q && apt-get install -qy --no-install-recommends git ca-certificates curl
+      - uses: actions/checkout@v7
+      - run: bash tmp-try/apps.sh
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: apps
+          path: out

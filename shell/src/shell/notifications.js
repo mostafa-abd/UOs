@@ -1,65 +1,213 @@
-import { registerActions } from '../core/actions.js';
+/**
+ * Messages of the shell and of real apps. Both are shown as banners in the same look, and both
+ * stay in Notification Center. Real apps tell theirs to the bridge, see system/src/notices.rs.
+ */
+import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
-import { prefs } from '../core/prefs.js';
-import { call, system } from '../core/system.js';
-import { iconFor } from '../data/apps.js';
-import { symbol } from '../art/icons.js';
+import { prefs, setPref } from '../core/prefs.js';
+import { call, onSystem, screenIsLocked, system } from '../core/system.js';
+import { appName, iconFor } from '../data/apps.js';
+import { findApp } from '../data/catalog.js';
+import { systemApps } from '../data/system-apps.js';
+import { idOfWindow } from '../data/window-owner.js';
+import { imageIcon, symbol } from '../art/icons.js';
+import { hideCard, newCard, showCard } from './cards.js';
+import { chime } from './chimes.js';
+import { drawNotice } from './notice-paper.js';
+import { ago, secondsOf, wayOf } from './notice-rules.js';
 import { togglePopover } from './overlays.js';
-import { frontApp } from './real-windows.js';
 import { calendarWidget, remindersWidget, weatherWidget } from './widgets.js';
 
+const MOST = 30;
+/** Several messages at once make one sound. */
+const PAUSE = 1500;
+let lastSound = 0;
+
+/**
+ * The newest first: { id, app, key, appName, isKnown, title, text, time, since, actions, act },
+ * and `sender`, the number that a real app knows its message by.
+ */
 const history = [
-  {
-    id: 1,
+  complete({
     app: 'settings',
     title: 'Welcome',
     text: system
       ? 'This is an early test version. What does not work yet says so.'
       : 'This is an early prototype of the Universal OS shell.',
-  },
+  }),
 ];
-let nextId = 2;
 
-const card = (item, banner) =>
-  `<article class="notification glass thick ${banner ? 'banner' : ''}" data-notification="${item.id}">${iconFor(item.app)}<div><b>${esc(item.title)}</b><p>${esc(item.text)}</p></div><button class="dismiss" ${on('notification:dismiss', item.id)} aria-label="Dismiss">${symbol('close', 2.4)}</button></article>`;
+function complete(notice) {
+  const isKnown = Boolean(systemApps[notice.app] ?? findApp(notice.app));
+  return {
+    id: newCard(),
+    key: notice.app,
+    appName: isKnown ? appName(notice.app) : '',
+    isKnown,
+    actions: [],
+    since: Date.now(),
+    ...notice,
+  };
+}
 
-/** Shows a banner and keeps the message in Notification Center. */
-export function notify(app, title, text) {
-  const item = { id: nextId++, app, title, text };
-  history.unshift(item);
-  history.length = Math.min(history.length, 6);
-  if (!$('#notification-center').hidden) return render();
-  if (prefs.focus) return;
-  // Windows of real apps are above the page, so the system shows the banner then.
-  if (frontApp()) return void call('session.tell', title, text).catch(() => {});
-  const banners = $('#banners');
-  banners.innerHTML = card(item, true);
-  setTimeout(() => $(`#banners [data-notification="${item.id}"]`)?.classList.add('leaving'), 4200);
-  setTimeout(() => $(`#banners [data-notification="${item.id}"]`)?.remove(), 4600);
+/**
+ * Shows a banner and keeps the message in Notification Center. `actions` are pairs of a name and
+ * a label for buttons, and `act` hears which one was used, or "default" for a click elsewhere.
+ */
+export const notify = (app, title, text, { actions = [], act } = {}) =>
+  receive(complete({ app, title, text, actions, act }));
+
+const centerIsOpen = () => !$('#notification-center').hidden;
+const isLocked = () => screenIsLocked() || document.body.classList.contains('locked');
+
+function receive(notice) {
+  const old = history.findIndex(({ sender }) => sender && sender === notice.sender);
+  if (old >= 0) {
+    // An app changed what it said before.
+    notice.id = history[old].id;
+    history.splice(old, 1);
+  }
+  const way = wayOf(notice, { prefs, isLocked: isLocked() });
+  if (way === 'drop') return forget(notice, true);
+  history.unshift(notice);
+  history.splice(MOST).forEach((gone) => forget(gone, true));
+  if (isLocked()) countForLock();
+  if (centerIsOpen()) return render();
+  if (way === 'banner') show(notice, old >= 0);
+}
+
+async function show(notice, isChange = false) {
+  if (prefs.noticeSound && !notice.quiet && !isChange && Date.now() - lastSound > PAUSE) {
+    lastSound = Date.now();
+    chime();
+  }
+  const drawing = await drawNotice(notice);
+  // It can be over before it is drawn.
+  if (!history.includes(notice)) return;
+  await showCard(notice.id, prefs.noticePlace, drawing, {
+    seconds: secondsOf(notice, prefs),
+    close: true,
+    label: `${notice.title}. ${notice.text}`,
+    hear: ({ event, name, why }) => {
+      if (event === 'click') use(notice, name);
+      else if (notice.passing) remove(notice.id, true);
+      // Sent away by hand: seen, and not needed any more.
+      else if (why === 'closed') remove(notice.id);
+    },
+  });
+}
+
+/** The user clicked a message or one of its buttons. */
+function use(notice, name) {
+  if (notice.act) notice.act(name);
+  else {
+    const isOffered = notice.actions.some(([action]) => action === name);
+    if (notice.sender && isOffered)
+      notice.told = call('notices.act', notice.sender, name).catch(() => {});
+    if (name === 'default' && notice.isKnown) runAction('dock:open', notice.app);
+  }
+  remove(notice.id);
+}
+
+/** The app hears what was chosen before it hears that the message is gone. */
+async function forget({ id, sender, told }, isOver = false) {
+  hideCard(id);
+  await told;
+  if (sender) call('notices.forget', sender, isOver).catch(() => {});
+}
+
+function remove(id, isOver) {
+  const index = history.findIndex((item) => item.id === Number(id));
+  if (index >= 0) forget(...history.splice(index, 1), isOver);
+  if (centerIsOpen()) render();
+}
+
+/* ---------- Messages of real apps ---------- */
+
+/** Finds the app behind a message, by the names it gives itself. */
+function appOf({ desktop, app }) {
+  for (const name of [desktop, app].filter(Boolean)) {
+    const id = idOfWindow({ app: name });
+    if (systemApps[id] || findApp(id)) return id;
+  }
+  const label = app.toLowerCase();
+  return prefs.installed.find((id) => findApp(id)?.name.toLowerCase() === label) ?? null;
+}
+
+function hearApp(news) {
+  const isOwn = news.app === 'Universal OS' && !news.id;
+  const app = isOwn ? 'settings' : appOf(news);
+  const key = app ?? (news.desktop || news.app || 'other');
+  const name = app ? appName(app) : news.app || news.desktop || 'An app';
+  if (!isOwn && prefs.noticeSeen[key] !== name) {
+    // The newest ones, so the list in Settings does not grow for ever.
+    const seen = [...Object.entries(prefs.noticeSeen).filter(([id]) => id !== key), [key, name]];
+    setPref('noticeSeen', Object.fromEntries(seen.slice(-60)));
+  }
+  const { id: sender, ...rest } = news;
+  receive(complete({ ...rest, sender, app, key, appName: name, actions: news.actions ?? [] }));
+}
+
+/** The lock of the screen says how many messages wait, if the user wants that. */
+let waiting = 0;
+function countForLock(count = waiting + 1) {
+  waiting = count;
+  if (system && prefs.noticeLocked) call('notices.count', waiting).catch(() => {});
+}
+
+/* ---------- Notification Center ---------- */
+
+function icon({ app, isKnown, picture }) {
+  if (isKnown) return iconFor(app);
+  return picture ? imageIcon(esc(picture), true) : iconFor(null);
+}
+
+function card(notice) {
+  const { id, title, text, actions, since } = notice;
+  const name = title || notice.appName;
+  const buttons = actions
+    .filter(([action]) => action !== 'default')
+    .slice(0, 3)
+    .map(
+      ([action, label]) =>
+        `<button ${on('notification:use', JSON.stringify([id, action]))} dir="auto">${esc(label)}</button>`,
+    )
+    .join('');
+  return `<article class="notification glass thick" data-notification="${id}"><button class="open" ${on('notification:use', JSON.stringify([id, 'default']))} aria-label="${esc(`Open ${name}`)}"></button>${icon(notice)}<div><small>${ago(since)}</small><b dir="auto">${esc(name)}</b><p dir="auto">${esc(text ?? '')}</p>${buttons ? `<div class="actions">${buttons}</div>` : ''}</div><button class="dismiss" ${on('notification:dismiss', id)} aria-label="Dismiss">${symbol('close', 2.4)}</button></article>`;
 }
 
 function render() {
   $('#notification-center').innerHTML = `${
     history.length
-      ? `<header><h2>Notification Center</h2><button ${on('notification:clear')} aria-label="Clear all">${symbol('close', 2.4)}</button></header>${history.map((item) => card(item)).join('')}`
+      ? `<header><h2>Notification Center</h2><button ${on('notification:clear')} aria-label="Clear all">${symbol('close', 2.4)}</button></header>${history.map(card).join('')}`
       : '<header><h2>No Notifications</h2></header>'
   }<div class="widgets">${weatherWidget(true)}${calendarWidget()}${remindersWidget(false)}</div>`;
 }
 
-export const initNotifications = () =>
+export function initNotifications() {
+  onSystem('notice', hearApp);
+  onSystem('notice-closed', (sender) => {
+    const notice = history.find((item) => item.sender === sender);
+    if (notice) remove(notice.id);
+  });
+  onSystem('locked', (locked) => {
+    if (locked) history.forEach(({ id }) => hideCard(id));
+    countForLock(0);
+  });
   registerActions({
     'notification-center': (_, element) => {
-      $('#banners').innerHTML = '';
+      history.forEach(({ id }) => hideCard(id));
       if (togglePopover('#notification-center', element)) render();
     },
-    'notification:dismiss': (id) => {
-      const index = history.findIndex((item) => item.id === Number(id));
-      if (index >= 0) history.splice(index, 1);
-      $(`#banners [data-notification="${id}"]`)?.remove();
-      if (!$('#notification-center').hidden) render();
+    'notification:use': (value) => {
+      const [id, name] = JSON.parse(value);
+      const notice = history.find((item) => item.id === id);
+      if (notice) use(notice, name);
     },
+    'notification:dismiss': (id) => remove(id),
     'notification:clear': () => {
-      history.length = 0;
+      history.splice(0).forEach((notice) => forget(notice));
       render();
     },
   });
+}

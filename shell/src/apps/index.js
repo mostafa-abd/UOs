@@ -23,6 +23,7 @@ import { photos } from './photos.js';
 import { initQuickLook } from './quick-look.js';
 import { reminders } from './reminders.js';
 import { initRemoval } from './removal.js';
+import { screenshot } from './screenshot.js';
 import { settings } from './settings.js';
 import { setup } from './setup.js';
 import { store } from './store.js';
@@ -48,6 +49,7 @@ const apps = {
   notes,
   photos,
   reminders,
+  screenshot,
   settings,
   setup,
   store,

@@ -129,6 +129,8 @@ impl Windows {
         known
             .filter_map(|id| state.windows.get(id).map(|window| (id, window)))
             .filter(|(_, window)| !window.app.is_empty() || !window.title.is_empty())
+            // Not a window for the user, see bin/universal-os-overlay.
+            .filter(|(_, window)| window.app != "universal-os-backdrop")
             .map(|(id, window)| {
                 json!({
                     "id": id, "app": window.app, "title": window.title, "active": window.active,

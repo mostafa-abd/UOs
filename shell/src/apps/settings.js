@@ -14,9 +14,11 @@ import { initDevice } from '../shell/device.js';
 import { initialsOf, knownAccount, loadAccount } from '../shell/account.js';
 import { usersPane } from './account-pane.js';
 import { defaultsPane } from './defaults-pane.js';
+import { capturePane } from './capture-pane.js';
 import { devicePanes, initDevicePanes, layoutRows, openDevicePane } from './device-panes.js';
 import { menuBarPane } from './menu-bar-pane.js';
 import { driversPane } from './drivers-pane.js';
+import { drawSample, initNotificationsPane, notificationsPane } from './notifications-pane.js';
 import { pointerPane } from './pointer-pane.js';
 import { powerPane } from './power-pane.js';
 import {
@@ -113,6 +115,14 @@ const shortcutGroups = [
       ['Go to a tab in Browser and Terminal', '⌘1', '⌘9'],
       ['Show all tabs', '⇧⌘\\'],
       ['Show or hide the tab bar', '⇧⌘T'],
+    ],
+  ],
+  [
+    'Screenshots',
+    [
+      ['Picture of the whole screen', '⇧⌘3'],
+      ['Picture of an area or a window', '⇧⌘4'],
+      ['Tools and recording', '⇧⌘5'],
     ],
   ],
   [
@@ -310,9 +320,8 @@ const panes = {
           `<button ${on('pref:set', `wallpaper=${id}`)} aria-pressed="${prefs.wallpaper === id}"><img src="${thumbnail(id)}" alt=""><span>${w.name}</span></button>`,
       )
       .join('')}</div>`,
-  notifications: () =>
-    intro('notifications', 'Banners appear in the corner and stay in Notification Center.') +
-    group(toggle('focus', 'Focus', 'Silence banners')),
+  notifications: notificationsPane,
+  capture: capturePane,
   sound: () =>
     intro('sound', 'Output volume. The prototype plays no sound.') +
     group(slider('volume', 'Output volume', 'Quiet', 'Loud')),
@@ -414,6 +423,7 @@ const render = () => ({
   ]),
   sidebar: `<label class="search-field">${symbol('search', 2)}<input id="settings-search" placeholder="Search" aria-label="Search settings" value="${esc(state.query)}"></label><nav data-scroll="sidebar" id="settings-nav"><button class="account" ${on('settings:open', 'users')}>${accountButton()}</button><div>${sidebarItems()}</div></nav>`,
   body: panes[state.pane](),
+  ready: drawSample,
 });
 
 function show(id) {
@@ -442,6 +452,7 @@ export const settings = {
     // The window can be drawn before the computer has said who uses it.
     if (installed) loadAccount().then(() => windows.has('settings') && renderWindow('settings'));
     initDevice();
+    initNotificationsPane();
     if (system) initDevicePanes(() => (windows.has('settings') ? state.pane : null));
     registerActions({
       'settings:open': (id) => {

@@ -5,9 +5,9 @@ use crate::files::home;
 use crate::run::Answer;
 use serde_json::Value;
 use std::fs;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{ChildStdin, Command, Stdio};
 use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -77,6 +77,22 @@ fn reach(step: Step) {
     NEWS.notify_all();
 }
 
+/// How many messages wait, and the way to tell it to the running program.
+static MESSAGES: Mutex<(u64, Option<ChildStdin>)> = Mutex::new((0, None));
+
+/// Says on the lock how many messages came, but not what is in them.
+pub fn count_messages(count: u64) {
+    let mut messages = MESSAGES.lock().unwrap();
+    messages.0 = count.min(999);
+    say_messages(&mut messages);
+}
+
+fn say_messages((count, program): &mut (u64, Option<ChildStdin>)) {
+    if program.as_mut().is_some_and(|program| writeln!(program, "{count}").is_err()) {
+        *program = None;
+    }
+}
+
 /// Runs the program until it has unlocked and the keeper agrees.
 fn guard(run: impl Fn() -> bool, is_wanted: impl Fn() -> bool, on_open: impl FnOnce()) {
     let mut pause = PAUSES[0];
@@ -105,7 +121,7 @@ fn picture() -> PathBuf {
 
 /// Returns true when it ended because the screen was unlocked.
 fn run_program() -> bool {
-    let child = Command::new(PROGRAM).arg(picture()).stdin(Stdio::null()).stdout(Stdio::piped()).spawn();
+    let child = Command::new(PROGRAM).arg(picture()).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn();
     let mut child = match child {
         Ok(child) => child,
         Err(error) => {
@@ -114,6 +130,11 @@ fn run_program() -> bool {
         }
     };
     STATE.lock().unwrap().program = Some(child.id());
+    {
+        let mut messages = MESSAGES.lock().unwrap();
+        messages.1 = child.stdin.take();
+        say_messages(&mut messages);
+    }
     for line in child.stdout.take().into_iter().flat_map(|output| BufReader::new(output).lines()).map_while(Result::ok) {
         match line.as_str() {
             "locked" => reach(Step::Hidden),
@@ -123,6 +144,7 @@ fn run_program() -> bool {
     }
     // Before its number can belong to another program.
     STATE.lock().unwrap().program = None;
+    MESSAGES.lock().unwrap().1 = None;
     let status = child.wait();
     let is_done = status.as_ref().is_ok_and(|status| status.success());
     if !is_done {

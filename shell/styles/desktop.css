@@ -90,6 +90,24 @@
   color: #fff;
   font-weight: 600;
 }
+/* While the screen is being recorded. */
+#menu-recording {
+  gap: 6px;
+  margin-right: 6px;
+  background: #d92c23;
+  color: #fff;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#menu-recording:hover {
+  background: #b9231b;
+}
+#menu-recording i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2.5px;
+  background: #fff;
+}
 #activity .icon {
   width: 17px;
 }
@@ -713,4 +731,14 @@
   width: 100%;
   height: 100%;
   pointer-events: none;
+}
+#apps-behind {
+  position: fixed;
+  inset: 0;
+  z-index: 23;
+  overflow: hidden;
+  pointer-events: none;
+}
+#apps-behind img {
+  position: absolute;
 }

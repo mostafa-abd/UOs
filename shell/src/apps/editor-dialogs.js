@@ -34,14 +34,14 @@ function show(html) {
 }
 
 /** `buttons` holds [answer, label] pairs. The last one is the suggested one. */
-export function askUser(title, text, buttons) {
+export function askUser(title, text, buttons, app = 'editor') {
   const last = buttons.length - 1;
   const row = buttons.map(
     ([value, label], i) =>
       `<button ${i === last ? 'class="primary"' : ''} ${on('editor:answer', value)}>${label}</button>`,
   );
   const answered = show(
-    `<div class="dialog editor-dialog glass thick" role="alertdialog" aria-label="${esc(title)}">${iconFor('editor')}<h2 dir="auto">${esc(title)}</h2><p>${esc(text)}</p><div>${row.join('')}</div></div>`,
+    `<div class="dialog editor-dialog glass thick" role="alertdialog" aria-label="${esc(title)}">${iconFor(app)}<h2 dir="auto">${esc(title)}</h2><p>${esc(text)}</p><div>${row.join('')}</div></div>`,
   );
   $('#layer .primary').focus();
   return answered;

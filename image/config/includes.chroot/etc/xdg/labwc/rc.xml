@@ -40,6 +40,8 @@
     <keybind key="W-h"><action name="Execute" command="/usr/libexec/universal-os/bridge --key minimize" /></keybind>
     <keybind key="Print"><action name="Execute" command="/usr/libexec/universal-os/bridge --key picture" /></keybind>
     <keybind key="W-S-3"><action name="Execute" command="/usr/libexec/universal-os/bridge --key picture" /></keybind>
+    <keybind key="W-S-4"><action name="Execute" command="/usr/libexec/universal-os/bridge --key picture-area" /></keybind>
+    <keybind key="W-S-5"><action name="Execute" command="/usr/libexec/universal-os/bridge --key picture-tools" /></keybind>
     <keybind key="C-W-q"><action name="Execute" command="/usr/libexec/universal-os/bridge --key lock" /></keybind>
     <keybind key="A-W-Escape"><action name="Execute" command="/usr/libexec/universal-os/bridge --key force-quit" /></keybind>
     <keybind key="C-S-Escape"><action name="Execute" command="/usr/libexec/universal-os/bridge --key force-quit" /></keybind>
@@ -63,6 +65,17 @@
     <default />
     <context name="Root">
       <mousebind button="Right" action="Press"><action name="None" /></mousebind>
+    </context>
+    <!-- No mouse has this button. The overlay presses it to find out which window is under the
+         pointer, when the user picks one for a picture. -->
+    <context name="All">
+      <mousebind button="Task" action="Press">
+        <action name="Focus" />
+        <action name="If">
+          <query identifier="*title_universal_os_*" />
+          <else><action name="Raise" /></else>
+        </action>
+      </mousebind>
     </context>
     <!-- A click on the desktop, the menu bar or the dock must not cover the open apps. -->
     <context name="Client">

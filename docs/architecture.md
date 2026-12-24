@@ -167,6 +167,33 @@ A request is one line of JSON, and news and the answer come back as lines. The b
 
 An app from Flathub cannot see the screen by itself. It asks the portal, which asks `xdg-desktop-portal-wlr`, and that starts `bridge --share-screen`. The bridge lets the page show the question and prints the display that the user chose. Without a yes within a minute, or while the screen is locked, it prints nothing, and nothing is recorded (`system/src/sharing.rs`). Each recording needs a new yes.
 
+### Above all windows
+
+Messages, the tools for pictures and the small picture afterwards have to be above the windows of real apps, where the page cannot draw. They are cards. The page draws the words and icons of a card on a canvas (`shell/paper.js`), so Arabic, emoji and icons look like everywhere else, and gives it to the bridge with the places that can be clicked (`shell/cards.js`). A small program, `universal-os-overlay`, puts the card on a surface above all windows (`wlr-layer-shell`) and adds the glass, the shadow, the motion, and swiping away.
+
+- The overlay takes the keyboard only while the user picks a part of the screen, never for a message.
+- It draws with the processor, without a library for windows, and only while something moves. The glass is made from one copy of the screen behind the card, so it stands still.
+- The bridge starts it for the first card. It ends after eight seconds without one, so it needs no memory most of the time (`system/src/overlay.rs`).
+- Only the bridge starts it and speaks with it. A click comes back as the number of the card and the name of the place. Which file a card stands for says the bridge, not the page.
+- In a browser the page shows the same drawings itself.
+
+### Messages
+
+The bridge is the program that apps tell their messages to (`org.freedesktop.Notifications`, in `system/src/notices.rs` and `bus.rs`). It reads and shortens them, takes the marks for bold and links away, and makes pictures small. The page keeps the messages, decides by the settings what happens with each (`shell/notice-rules.js`), and shows them like its own. So the banners of real apps and of the shell are the same, and all of them stay in Notification Center. An answer of the user goes back to the app that asked.
+
+On a locked screen nothing of a message is shown. If the user wants it, the lock says how many came.
+
+### Pictures and recordings
+
+`shell/capture.js` has the tools, and `system/src/capture.rs` does the work.
+
+- **Pictures**: `grim` copies the screen, and the overlay cuts out the part, rounds the corners of a window and writes the PNG file. While the user picks a part, the screen goes on living below. A window is taken alone: the overlay puts a plain sheet behind it, so its shadow is right on every ground.
+- **Which window is under the pointer** no protocol says. The overlay presses a button that no mouse has, and `rc.xml` lets this button choose the window, so the compositor finds it.
+- **Recordings**: `wf-recorder` writes MP4 with H.264 and AAC, which plays everywhere. A graphics chip does the work if it can. Without one, x264 uses its fastest setting and fewer pictures a second on small processors. Frames where nothing changes are not recorded.
+- The microphone and the sound of the computer come together with a link of PipeWire that ends with the recording.
+- The menu bar shows a red button with the time for as long as it records. A recording ends as soon as the screen is locked, and none starts on a locked screen.
+- The app Screenshot draws on a picture. Its steps can be taken back until it is saved. What the tool for hiding covers is gone from the saved file.
+
 ### Displays, pointer and time without use
 
 The bridge speaks a few Wayland protocols of wlroots by itself (`system/src/wayland.rs`), so no other tool has to run for them.

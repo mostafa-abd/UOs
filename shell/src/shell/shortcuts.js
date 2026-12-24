@@ -19,6 +19,9 @@ const everywhere = {
   '⌃→': ['space:step', '1'],
   '⌃⇧⎋': ['force-quit'],
   '⌥⌘D': ['dock:toggle-hide'],
+  '⇧⌘3': ['capture:picture'],
+  '⇧⌘4': ['capture:area'],
+  '⇧⌘5': ['capture:tools'],
   '⇧⌘[': ['tabs:step', '-1'],
   '⇧⌘]': ['tabs:step', '1'],
 };

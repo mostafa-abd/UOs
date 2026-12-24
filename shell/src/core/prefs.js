@@ -60,6 +60,31 @@ export const defaults = {
   wifi: true,
   bluetooth: true,
   focus: false,
+  /** Banners of messages: where, how large, on what ground, and for how many seconds (0: until closed). */
+  notices: true,
+  noticePlace: 'center',
+  noticeSize: 'medium',
+  noticeLook: 'glass',
+  noticeColor: '#0a4fb4',
+  /** How much of what is behind can be seen, in percent. */
+  noticeClear: 40,
+  noticeSeconds: 5,
+  noticeSound: true,
+  noticeLocked: true,
+  /** By app: "quiet" or "off". See shell/notice-rules.js. */
+  noticeApps: {},
+  /** The names of the apps that sent something. */
+  noticeSeen: {},
+  /** Pictures and recordings of the screen. */
+  captureTo: 'desktop',
+  captureTimer: 0,
+  capturePointer: false,
+  captureMicrophone: false,
+  captureSound: true,
+  captureSmall: true,
+  captureClick: true,
+  captureMode: 'screen',
+  captureArea: null,
   volume: 60,
   inputVolume: 60,
   brightness: 100,

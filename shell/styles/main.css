@@ -5,6 +5,7 @@
 @import './tabs.css';
 @import './overlays.css';
 @import './launcher.css';
+@import './cards.css';
 @import './apps.css';
 @import './files.css';
 @import './mail.css';
@@ -15,4 +16,5 @@
 @import './archives.css';
 @import './monitor.css';
 @import './defaults.css';
+@import './screenshot.css';
 @import './responsive.css';

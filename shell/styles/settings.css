@@ -195,6 +195,35 @@
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
+/* The sample of a banner, on a piece of the wallpaper. */
+.notice-sample {
+  position: relative;
+  display: grid;
+  place-items: start center;
+  min-height: 130px;
+  margin-bottom: 14px;
+  padding: 16px 12px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--wallpaper-small, #5b86b5) center / cover;
+}
+.notice-sample[data-place='right'] {
+  justify-items: end;
+}
+.notice-sample .card {
+  position: relative;
+  max-width: 100%;
+}
+.sender {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.sender .icon {
+  flex: none;
+  width: 24px;
+}
+
 .swatches {
   display: flex;
   flex-wrap: wrap;

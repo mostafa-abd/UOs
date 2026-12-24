@@ -18,6 +18,8 @@ import {
   watchSystemTheme,
 } from './shell/appearance.js';
 import { prepareThumbnails } from './art/wallpapers.js';
+import { initCapture } from './shell/capture.js';
+import { initCards } from './shell/cards.js';
 import { initContextMenus } from './shell/context-menu.js';
 import { initControlCenter, renderControlCenter } from './shell/control-center.js';
 import { initDesktop, renderDesktop, renderDesktopIcons } from './shell/desktop.js';
@@ -71,6 +73,7 @@ const liveSettings = new Set([
   'touchpadSpeed',
   'touchpadScroll',
   'dockSize',
+  'noticeClear',
 ]);
 /** Settings that belong to one app, which redraws itself. */
 const silentSettings = new Set([
@@ -82,6 +85,9 @@ const silentSettings = new Set([
   'desktopSnap',
   'desktopIconSize',
   'desktopDisks',
+  'captureMode',
+  'captureArea',
+  'noticeSeen',
 ]);
 
 function refresh() {
@@ -137,6 +143,7 @@ initDock();
 initMenuBar();
 initControlCenter();
 initMonitor();
+initCards();
 initNotifications();
 initSpotlight();
 initMissionControl();
@@ -157,6 +164,7 @@ initKeyCapture();
 initAppDrag({ addApp: (...args) => addApp(...args) });
 initOpeners();
 initRealWindows();
+initCapture();
 initRealMenus();
 initScreenSharing();
 initReset();

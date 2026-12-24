@@ -23,6 +23,7 @@
     <div id="windows"></div>
     <div id="stage-icons"></div>
     <img id="apps-picture" alt="" hidden />
+    <div id="apps-behind" aria-hidden="true"></div>
     <div id="overview-labels" aria-live="polite"></div>
     <nav id="spaces-bar" class="glass thick" aria-label="Spaces"></nav>
     <canvas id="genie" aria-hidden="true" hidden></canvas>
@@ -56,6 +57,15 @@
         aria-label="Monitor"
         hidden
       ></button>
+      <button
+        id="menu-recording"
+        data-action="capture:stop"
+        aria-label="Stop recording the screen"
+        title="Stop recording the screen"
+        hidden
+      >
+        <i></i><span></span>
+      </button>
       <button
         id="menu-focus"
         data-action="settings:open"

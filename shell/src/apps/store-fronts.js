@@ -78,7 +78,8 @@ function goodWindowsApps() {
 /** Lists that need no network, by "store name". */
 const own = {
   'windows tested': ['Known programs', goodWindowsApps],
-  'apple services': ['Services of Apple', () => appleServices],
+  // The list of web apps knows them, and is read when it is needed first.
+  'apple services': ['Services of Apple', () => (allWebApps(), appleServices)],
   'uos all': ['All apps', uosApps],
   ...Object.fromEntries(
     Object.entries(uosKinds).map(([kind, name]) => [`uos ${kind}`, [name, () => uosOfKind(kind)]]),

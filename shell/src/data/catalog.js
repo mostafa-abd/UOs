@@ -273,7 +273,6 @@ export const ways = {
   wine: {
     about: 'It runs through Wine, without an emulator.',
     short: 'runs through Wine',
-    hint: 'Runs through Wine, which cannot run every program',
   },
   container: {
     about: 'It runs in the Android space, without an emulator.',
@@ -396,14 +395,14 @@ export const versionName = (way) =>
     mac: 'On your Mac',
   })[way];
 
-const thousands = (count) => Math.round(count).toLocaleString('en-US');
+const short = (count) => (count >= 9950 ? `${Math.round(count / 1000)}K` : String(count));
 
 /** What is known about an app that was not tested. All of it is true, and none of it is a promise. */
 export function knownAbout(app) {
   const way = wayOf(app);
   if (way !== 'direct') return ways[way].hint ?? ways[way].short;
   const maker = app.verified ? 'From its developer' : 'Packaged by volunteers';
-  if (app.installs >= 100) return `${maker} · ${thousands(app.installs)} installs a month`;
+  if (app.installs >= 100) return `${maker} · ${short(app.installs)} installs a month`;
   return app.verified === undefined ? '' : maker;
 }
 

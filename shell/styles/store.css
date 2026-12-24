@@ -569,15 +569,15 @@
   flex: 1;
   min-width: 0;
 }
-.play-guide .now > i {
+.play-guide .step-now > i {
   background: var(--accent);
   color: #fff;
 }
-.play-guide .done > i {
+.play-guide .step-done > i {
   background: var(--good);
   color: light-dark(#fff, #000);
 }
-.play-guide .later {
+.play-guide .step-later {
   color: var(--text-soft);
 }
 .play-guide li > i .symbol {

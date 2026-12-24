@@ -59,7 +59,12 @@ export function status(app) {
     if (app.best && canStart({ id: '', way: app.best }))
       return { level: 'ok', label: `Has a ${versionName(app.best)}`, reason: '' };
     if (app.unsupported) return rate(app);
-    if (app.live) return { level: '', label: 'Get looks for a version that runs here', reason: '' };
+    if (app.live)
+      return {
+        level: '',
+        label: app.source === 'windows' ? 'Only for Windows itself' : '',
+        reason: '',
+      };
   }
   return rate(app);
 }

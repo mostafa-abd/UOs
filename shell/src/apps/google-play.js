@@ -34,7 +34,7 @@ export function timeFor(bytes, megabits = 50) {
 }
 
 function step(number, now, title, text, buttons = '') {
-  const state = number < now ? 'done' : number === now ? 'now' : 'later';
+  const state = number < now ? 'step-done' : number === now ? 'step-now' : 'step-later';
   return `<li class="${state}"><i>${number < now ? symbol('check', 2.6) : number}</i><div><b>${title}</b>${number === now ? `<p>${text}</p>${buttons}` : ''}</div></li>`;
 }
 

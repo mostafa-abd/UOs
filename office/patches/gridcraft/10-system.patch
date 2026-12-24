@@ -12,6 +12,18 @@ index 5fb735d..9386286 100644
      // The window carries its channel's name and OS app id: a nightly window is never mistaken for
      // the stable one by a dock, a window manager rule or the taskbar (Windows AUMID above). A
      // Flatpak package carries its own id instead, which is what its .desktop file and portal name.
+diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
+index af63716..11b42b2 100644
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -143,6 +143,7 @@ impl SheetApp {
+         self.chart_cache.get_mut().unwrap_or_else(std::sync::PoisonError::into_inner).retain_docs(open.iter().copied());
+         self.spark_cache.get_mut().unwrap_or_else(std::sync::PoisonError::into_inner).retain_docs(&open);
+         self.apply_font_state(ctx);
++        self.desktop_theme.wake(ctx);
+         if let Some(answer) = self.desktop_theme.take_change() {
+             self.desktop_dark = Some(answer);
+         }
 diff --git a/crates/ui-egui/src/app/prefs.rs b/crates/ui-egui/src/app/prefs.rs
 index 47dfe1b..b58b1b3 100644
 --- a/crates/ui-egui/src/app/prefs.rs
@@ -61,6 +73,59 @@ index 4a19d72..adbbe86 100644
          Channel::NightlyV1 => "GridCraft Nightly",
      }
  }
+diff --git a/crates/ui-egui/src/desktop_theme.rs b/crates/ui-egui/src/desktop_theme.rs
+index c137f35..7158816 100644
+--- a/crates/ui-egui/src/desktop_theme.rs
++++ b/crates/ui-egui/src/desktop_theme.rs
+@@ -31,6 +31,9 @@ pub fn prefers_dark() -> Option<bool> {
+ pub struct DesktopTheme {
+     /// `None` when no watcher thread could be started; the one-shot read still works.
+     changes: Option<Receiver<Option<bool>>>,
++    /// The window to draw again when the answer changes. Without it an app that nobody touches
++    /// would keep its old colours.
++    window: std::sync::Arc<std::sync::OnceLock<egui::Context>>,
+ }
+ 
+ impl DesktopTheme {
+@@ -38,12 +41,18 @@ impl DesktopTheme {
+     /// first answer is sent straight away, so the caller does not have to ask for it separately.
+     pub fn start() -> Self {
+         let (tx, rx) = channel();
++        let window = std::sync::Arc::<std::sync::OnceLock<egui::Context>>::default();
++        let shown = window.clone();
+         let started = std::thread::Builder::new().name("gridcraft-desktop-theme".into()).spawn(move || {
+             let mut link = Link::default();
+             let mut last = read(&mut link);
+             if tx.send(last).is_err() {
+                 return;
+             }
++            // Before the first frame there is no window yet, and that frame reads the answer.
++            if let Some(ctx) = shown.get() {
++                ctx.request_repaint();
++            }
+             loop {
+                 std::thread::sleep(POLL);
+                 let now = read(&mut link);
+@@ -52,10 +61,18 @@ impl DesktopTheme {
+                     if tx.send(now).is_err() {
+                         return;
+                     }
++                    if let Some(ctx) = shown.get() {
++                        ctx.request_repaint();
++                    }
+                 }
+             }
+         });
+-        Self { changes: started.ok().map(|_| rx) }
++        Self { changes: started.ok().map(|_| rx), window }
++    }
++
++    /// Says which window to draw again. Call it before [`Self::take_change`].
++    pub fn wake(&self, ctx: &egui::Context) {
++        self.window.get_or_init(|| ctx.clone());
+     }
+ 
+     /// The desktop's new answer if it changed since the last call, to be polled once a frame.
 diff --git a/crates/ui-egui/src/dialogs/about.rs b/crates/ui-egui/src/dialogs/about.rs
 index c48c624..c0f9805 100644
 --- a/crates/ui-egui/src/dialogs/about.rs

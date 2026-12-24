@@ -36,6 +36,31 @@ index 89bdba1..b983450 100644
                  crate::Brightness::Light => craft::theme::ModeChoice::Light,
                  crate::Brightness::Dark => craft::theme::ModeChoice::Dark,
              };
+diff --git a/crates/ui-egui/src/app/catalog.rs b/crates/ui-egui/src/app/catalog.rs
+index 2258e0b..9092762 100644
+--- a/crates/ui-egui/src/app/catalog.rs
++++ b/crates/ui-egui/src/app/catalog.rs
+@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
+ 
+ use crate::{Session, SlideApp};
+ use craft::keymap::{Binding, CommandDef, CommandRef, Scope};
+-use craft::ui::runtime::commands::{AppCatalog, CommandState, CommandStates};
++use craft::ui::runtime::commands::{AppCatalog, CommandSet as _, CommandState, CommandStates};
++use craft::ui::shell::ScreenModeCommands;
+ use serde_json::Value;
+ 
+ /// A UI command and its parameter documentation.
+@@ -210,6 +211,10 @@ pub(crate) fn build(session: &Session, generation: u64) -> Result<AppCatalog, St
+     for (id, bindings) in replacements {
+         catalog = catalog.replace_defaults(id, bindings);
+     }
++    // A letter typed on the start page must not change to full screen and take the title bar away.
++    for command in [ScreenModeCommands::Cycle, ScreenModeCommands::CycleBack] {
++        catalog = catalog.replace_defaults(command.id(), Vec::new());
++    }
+     // The document editor opens the app's Font dialog; there is no Character pane.
+     Ok(catalog.replace_defaults("textEditor.character_panel", Vec::new()))
+ }
 diff --git a/crates/ui-egui/src/backstage/files.rs b/crates/ui-egui/src/backstage/files.rs
 index f7b89aa..2f1a55e 100644
 --- a/crates/ui-egui/src/backstage/files.rs

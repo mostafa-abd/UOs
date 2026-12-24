@@ -106,6 +106,31 @@ index e3e1098..29e7285 100644
                  Button::command("help.discord")
                      .variant(Variant::GHOST)
                      .label("Discord")
+diff --git a/crates/ui-egui/src/commands/catalog.rs b/crates/ui-egui/src/commands/catalog.rs
+index 358b129..45c003c 100644
+--- a/crates/ui-egui/src/commands/catalog.rs
++++ b/crates/ui-egui/src/commands/catalog.rs
+@@ -10,6 +10,7 @@ use craft::ui::runtime::commands::{
+     AppCatalog, Binding, CommandDef, CommandDefError, CommandGate, CommandInput, CommandKind, CommandRef, CommandSet, CommandState, CommandStates,
+     ModalRule, QuitCommand, Scope,
+ };
++use craft::ui::shell::ScreenModeCommands;
+ use pdfcraft_engine::commands::{self as engine, CommandSpec};
+ 
+ use crate::menus::{self, CUT, DELETE, DOCUMENT, EXTRA, NO_RECENT, PANEL, PANELS, PASTE, QUIT, SELECT_ALL};
+@@ -114,7 +115,11 @@ pub(crate) fn catalog(mac: bool, windows: bool) -> Result<AppCatalog, CommandDef
+         push(CommandDef::new(menus::panel_command(name), *label, Scope::app()), Vec::new());
+     }
+     // The platform catalogs have different bindings, so switching between them rebuilds the keymap.
+-    let catalog = AppCatalog::new(defs, u64::from(mac) | (u64::from(windows) << 1))?;
++    let mut catalog = AppCatalog::new(defs, u64::from(mac) | (u64::from(windows) << 1))?;
++    // A letter typed on the start page must not change to full screen and take the title bar away.
++    for command in [ScreenModeCommands::Cycle, ScreenModeCommands::CycleBack] {
++        catalog = catalog.replace_defaults(command.id(), Vec::new());
++    }
+     // The framework's Quit defaults to Cmd+Q (Ctrl+Q off macOS). Linux and macOS bind Quit to app.quit, which beats that
+     // default; Windows' Exit has no shortcut (#9227), so nothing would, and Ctrl+Q would ask to close the window.
+     Ok(if windows { catalog.replace_defaults(QuitCommand::Quit.id(), Vec::new()) } else { catalog })
 diff --git a/crates/ui-egui/src/dialogs/about.rs b/crates/ui-egui/src/dialogs/about.rs
 index 9e5fd72..8650735 100644
 --- a/crates/ui-egui/src/dialogs/about.rs

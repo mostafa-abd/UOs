@@ -33,6 +33,27 @@ index 0c5041f..71d59e0 100644
              // After the preferences, so the reason it gives is in the interface language.
              if updates_unsafe {
                  app.disable_self_update();
+diff --git a/crates/ui-egui/src/app/command_board.rs b/crates/ui-egui/src/app/command_board.rs
+index d25d769..79c21aa 100644
+--- a/crates/ui-egui/src/app/command_board.rs
++++ b/crates/ui-egui/src/app/command_board.rs
+@@ -98,10 +98,16 @@ fn default_bindings(shortcut: &str) -> impl Iterator<Item = Binding> + '_ {
+ /// spacing, typing and Clear Formatting (`format.resetChar`) chords; the page zooms with Ctrl+wheel
+ /// and the View tab, as the old app did, so the canvas's defaults are dropped and the app's
+ /// bindings take the keys.
++///
++/// The shell's F and Shift+F, which change to full screen, are dropped, too: a letter typed on the
++/// start page took the title bar and the desktop away. F11 is the key for full screen.
+ fn with_word_chords(catalog: AppCatalog) -> AppCatalog {
+     use craft::ui::canvas::{MomentaryCommands, ViewCommands};
+     use craft::ui::runtime::commands::CommandSet as _;
++    use craft::ui::shell::ScreenModeCommands;
+     [
++        ScreenModeCommands::Cycle.id(),
++        ScreenModeCommands::CycleBack.id(),
+         ViewCommands::ZoomIn.id(),
+         ViewCommands::ZoomOut.id(),
+         ViewCommands::FitOnScreen.id(),
 diff --git a/crates/ui-egui/src/chrome/title_bar.rs b/crates/ui-egui/src/chrome/title_bar.rs
 index 34636ad..3d96351 100644
 --- a/crates/ui-egui/src/chrome/title_bar.rs

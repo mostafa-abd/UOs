@@ -70,7 +70,8 @@ jobs:
           mkdir -m 700 "$GNUPGHOME"
           printf '%s\n' "$KEY" | gpg --batch --quiet --import
           if [ "$GITHUB_REF_TYPE" = tag ]; then
-            ./image/repository.sh make out/universal-os_*.deb site/apt
+            if [ -f office/package/released ]; then ./office/get.sh out; fi
+            ./image/repository.sh make out/*.deb site/apt
           else
             ./image/repository.sh renew site/apt
           fi

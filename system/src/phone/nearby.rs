@@ -462,7 +462,7 @@ impl Hub {
     }
 
     fn send_one(&self, device: &Device, id: &str, file: &Outgoing, moved: &Move, target: &str) -> Answer<()> {
-        let mut from = std::fs::File::open(self.folder.join(&file.file)).map_err(failed)?;
+        let mut from = std::fs::File::open(file.path(&self.folder)).map_err(failed)?;
         let mut http = Http::new(self.connect(device, id, Duration::from_secs(30))?);
         http.ask("POST", target, &format!("{}:{}", device.address, device.port), "application/octet-stream", file.size).map_err(words)?;
         let done = copy(self, moved, &mut from, &mut http.socket, file.size)?;

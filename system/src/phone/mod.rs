@@ -2,6 +2,7 @@
 //! starts a second process of itself for that (service.rs), passes requests on, and carries files
 //! between the folder of that process and those of the user. See docs/phone.md.
 
+mod bluetooth;
 mod bus;
 mod calls;
 mod desk;
@@ -19,6 +20,7 @@ mod secure;
 pub mod service;
 mod store;
 mod talk;
+mod texts;
 mod transfer;
 #[cfg(test)]
 mod tests;
@@ -139,7 +141,7 @@ fn ask(name: &str, about: &Value) -> Answer<Value> {
 fn tidy() {
     for entry in std::fs::read_dir(folder()).into_iter().flatten().flatten() {
         if entry.file_name().to_str().is_some_and(|name| name.starts_with("in-") || name.starts_with("out-")) {
-            let _ = std::fs::remove_file(entry.path());
+            transfer::drop_lent(&entry.path());
         }
     }
 }
@@ -190,15 +192,19 @@ fn lend(paths: &Value) -> Answer<Vec<Value>> {
     let mut lent = Vec::new();
     for (path, name) in found {
         let file = format!("out-{}", LAST.fetch_add(1, Ordering::Relaxed));
+        // Alone in a folder it keeps its own name, which Bluetooth passes on.
         let place = folder().join(&file);
-        let result = std::fs::hard_link(&path, &place).or_else(|_| std::fs::copy(&path, &place).map(drop)).and_then(|()| place.metadata());
+        let inside = place.join(path.file_name().unwrap_or_default());
+        let result = std::fs::create_dir(&place)
+            .and_then(|()| std::fs::hard_link(&path, &inside).or_else(|_| std::fs::copy(&path, &inside).map(drop)))
+            .and_then(|()| inside.metadata());
         match result {
             Ok(about) => {
                 let modified = about.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok()).map(|time| time.as_millis() as u64);
                 lent.push(json!({ "file": file, "name": name, "size": about.len(), "modified": modified }));
             }
             Err(error) => {
-                let _ = std::fs::remove_file(place);
+                transfer::drop_lent(&place);
                 give_back(&lent);
                 return Err(files::why(error));
             }
@@ -209,7 +215,7 @@ fn lend(paths: &Value) -> Answer<Vec<Value>> {
 
 fn give_back(lent: &[Value]) {
     for file in lent {
-        let _ = std::fs::remove_file(folder().join(file["file"].as_str().unwrap_or("out-")));
+        transfer::drop_lent(&folder().join(file["file"].as_str().unwrap_or("out-")));
     }
 }
 

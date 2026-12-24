@@ -71,6 +71,19 @@ impl Move {
     pub fn stop(&self) {
         self.stopped.store(true, Ordering::Relaxed);
     }
+
+    pub fn is_stopped(&self) -> bool {
+        self.stopped.load(Ordering::Relaxed)
+    }
+
+    pub fn set_done(&self, done: u64) {
+        self.done.store(done, Ordering::Relaxed);
+    }
+
+    /// Why it did not work, when that was not the wish of the user.
+    pub fn problem(&self) -> Option<String> {
+        self.note.lock().unwrap().clone().filter(|reason| reason != "Stopped")
+    }
 }
 
 /// A file that the bridge put into the folder of this process.
@@ -81,6 +94,15 @@ pub struct Outgoing {
     pub size: u64,
     /// In milliseconds since 1970.
     pub modified: Option<u64>,
+}
+
+impl Outgoing {
+    /// The file is alone in a folder, where it has its own name. Bluetooth takes the name from there.
+    pub fn path(&self, folder: &Path) -> PathBuf {
+        let place = folder.join(&self.file);
+        let inside = fs::read_dir(&place).ok().and_then(|mut inside| inside.next()).and_then(Result::ok).map(|file| file.path());
+        inside.unwrap_or(place)
+    }
 }
 
 /// Only names that the bridge makes, so a request cannot reach anything else in the folder.
@@ -147,6 +169,11 @@ pub fn room(folder: &Path) -> u64 {
     about.f_bavail as u64 * about.f_frsize as u64
 }
 
+/// Removes what the bridge lent. The user's own file stays, because this is only a second name of it.
+pub fn drop_lent(place: &Path) {
+    let _ = if place.is_dir() { fs::remove_dir_all(place) } else { fs::remove_file(place) };
+}
+
 impl Hub {
     pub fn begin_move(&self, device: &str, name: &str, out: bool, size: Option<u64>) -> Arc<Move> {
         let moved = Arc::new(Move {
@@ -209,7 +236,7 @@ impl Hub {
         static BEFORE: Mutex<Option<(String, usize, Instant)>> = Mutex::new(None);
         let key = format!("files:{}", last.device);
         let name = last.name.lock().unwrap().clone();
-        if let Some(reason) = last.note.lock().unwrap().clone().filter(|reason| reason != "Stopped") {
+        if let Some(reason) = last.problem() {
             return self.desk.tell(Notice::new(key, format!("“{name}” did not arrive"), reason));
         }
         if last.is_moving() || last.state.load(Ordering::Relaxed) != ARRIVED {
@@ -294,6 +321,9 @@ impl Hub {
 
     /// Sends files to a linked device, one after the other.
     pub fn send_files(self: &Arc<Self>, id: &str, files: Vec<Outgoing>) -> Answer<Value> {
+        if self.linked(id).is_some_and(|device| device.bluetooth.is_some()) {
+            return self.send_over_bluetooth(id, files);
+        }
         let (device, link) = match self.partner(id, "files") {
             Ok(partner) => partner,
             Err(reason) => {
@@ -317,7 +347,7 @@ impl Hub {
                 hub.changed();
             }
             hub.drop_files(&files);
-            let failed = moves.iter().find_map(|moved| moved.note.lock().unwrap().clone().filter(|reason| reason != "Stopped"));
+            let failed = moves.iter().find_map(|moved| moved.problem());
             if let Some(reason) = failed {
                 hub.desk.tell(Notice::new(format!("sent:{}", device.id), format!("Not everything went to {}", device.name), reason));
             }
@@ -327,7 +357,7 @@ impl Hub {
 
     pub fn drop_files(&self, files: &[Outgoing]) {
         for file in files {
-            let _ = fs::remove_file(self.folder.join(&file.file));
+            drop_lent(&self.folder.join(&file.file));
         }
     }
 
@@ -335,7 +365,7 @@ impl Hub {
         if moved.stopped.load(Ordering::Relaxed) {
             return Err("Stopped".into());
         }
-        let mut from = fs::File::open(self.folder.join(&file.file)).map_err(words)?;
+        let mut from = fs::File::open(file.path(&self.folder)).map_err(words)?;
         let mut about = packet("share.request", about);
         if let Some(body) = about["body"].as_object_mut().filter(|_| file.modified.is_none()) {
             body.remove("lastModified");

@@ -41,8 +41,6 @@ pub struct Store {
     pub networks: Vec<Trusted>,
     /// Whether anybody nearby can offer files. Each offer is still asked about.
     pub nearby: bool,
-    /// Phones that are only connected over Bluetooth.
-    pub bluetooth: Vec<String>,
 }
 
 pub fn good_bluetooth(address: &str) -> bool {
@@ -56,15 +54,18 @@ fn texts(value: &Value) -> impl Iterator<Item = &str> {
 impl Linked {
     fn read(value: &Value) -> Option<Linked> {
         let text = |key: &str| value[key].as_str();
+        let bluetooth = text("bluetooth").filter(|address| good_bluetooth(address)).map(str::to_owned);
+        // A phone over Bluetooth has the key that BlueZ keeps, and none here.
+        let is_blue = bluetooth.as_ref().is_some_and(|address| text("id") == Some(&super::bluetooth::id_of(address)));
         Some(Linked {
-            id: text("id").filter(|id| good_id(id))?.to_owned(),
+            id: text("id").filter(|id| is_blue || good_id(id))?.to_owned(),
             name: Some(good_name(text("name")?)).filter(|name| !name.is_empty())?,
             kind: text("kind")?.to_owned(),
             version: number(&value["version"])?,
-            certificate: from_hex(text("certificate")?).filter(|certificate| !certificate.is_empty())?,
+            certificate: from_hex(text("certificate")?).filter(|certificate| is_blue != !certificate.is_empty())?,
             off: texts(&value["off"]).filter(|name| ABILITIES.contains(name)).map(str::to_owned).collect(),
             address: text("address").and_then(|address| address.parse().ok()),
-            bluetooth: text("bluetooth").filter(|address| good_bluetooth(address)).map(str::to_owned),
+            bluetooth,
         })
     }
 
@@ -88,7 +89,6 @@ impl Store {
             devices: list("devices").filter_map(Linked::read).collect(),
             networks: list("networks").filter_map(|network| Some(Trusted { id: network["id"].as_str()?.to_owned(), name: network["name"].as_str()?.to_owned() })).collect(),
             nearby: value["nearby"].as_bool().unwrap_or(false),
-            bluetooth: texts(&value["bluetooth"]).filter(|address| good_bluetooth(address)).map(str::to_owned).collect(),
         }
     }
 
@@ -101,7 +101,7 @@ impl Store {
         let networks: Vec<Value> = self.networks.iter().map(|network| json!({ "id": network.id, "name": network.name })).collect();
         let value = json!({
             "name": self.name, "devices": self.devices.iter().map(Linked::show).collect::<Vec<_>>(), "networks": networks,
-            "nearby": self.nearby, "bluetooth": self.bluetooth,
+            "nearby": self.nearby,
         });
         write(&file(folder), value.to_string().as_bytes())
     }
@@ -120,7 +120,7 @@ impl Store {
 
     /// Whether anything has to run while the app is closed.
     pub fn is_needed(&self) -> bool {
-        !self.devices.is_empty() || !self.bluetooth.is_empty() || self.nearby
+        !self.devices.is_empty() || self.nearby
     }
 }
 
@@ -139,11 +139,15 @@ mod tests {
         assert_eq!(Store::load(&folder), Store::default());
         let device = Linked {
             id: "a".repeat(32), name: "Phone".into(), kind: "phone".into(), version: 8, certificate: vec![1, 2], off: vec!["calls".into()],
-            address: Some("192.168.1.7".parse().unwrap()), bluetooth: Some("AA:BB:CC:00:11:22".into()),
+            address: Some("192.168.1.7".parse().unwrap()), bluetooth: None,
+        };
+        let blue = Linked {
+            id: "bt-aabbcc001122".into(), name: "Other phone".into(), version: 0, certificate: Vec::new(), off: Vec::new(), address: None,
+            bluetooth: Some("AA:BB:CC:00:11:22".into()), ..device.clone()
         };
         assert!(device.may("files") && !device.may("calls"));
         let store = Store {
-            name: "Desk".into(), devices: vec![device], networks: vec![Trusted { id: "n".into(), name: "Home".into() }], nearby: true, bluetooth: Vec::new(),
+            name: "Desk".into(), devices: vec![device, blue], networks: vec![Trusted { id: "n".into(), name: "Home".into() }], nearby: true,
         };
         store.save(&folder).unwrap();
         assert_eq!(Store::load(&folder), store);
@@ -153,7 +157,12 @@ mod tests {
 
     #[test]
     fn broken_entries_are_left_out() {
-        let store = Store::read(&json!({ "devices": [{ "id": "x" }, 7], "bluetooth": ["--help", "AA:BB:CC:00:11:22"], "networks": [1] }));
-        assert_eq!((store.devices.len(), store.networks.len(), store.bluetooth.len()), (0, 0, 1));
+        let phone = |id: &str, certificate: &str, bluetooth: &str| json!({ "id": id, "name": "Phone", "kind": "phone", "version": 8, "certificate": certificate, "bluetooth": bluetooth });
+        let devices = json!([
+            { "id": "x" }, 7, phone(&"a".repeat(32), "", ""), phone("bt-aabbcc001122", "", "--help"), phone("bt-aabbcc001133", "", "AA:BB:CC:00:11:22"),
+            phone("bt-aabbcc001122", "00", "AA:BB:CC:00:11:22"),
+        ]);
+        let store = Store::read(&json!({ "devices": devices, "networks": [1] }));
+        assert_eq!((store.devices.len(), store.networks.len()), (0, 0));
     }
 }

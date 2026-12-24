@@ -269,10 +269,6 @@ impl Message {
     pub fn text(&self, at: usize) -> &str {
         self.body.get(at).and_then(Value::as_str).unwrap_or_default()
     }
-
-    pub fn is(&self, interface: &str, member: &str) -> bool {
-        self.interface == interface && self.member == member
-    }
 }
 
 fn encode(kind: u8, serial: u32, fields: &[(u8, Arg)], body: &[Arg]) -> Vec<u8> {

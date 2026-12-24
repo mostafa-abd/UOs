@@ -1,6 +1,7 @@
 //! The devices around this computer: who is near, who is linked, and who asks for something.
 //! Nothing here leaves the networks that the user called their own.
 
+use super::bluetooth::Radio;
 use super::keys::Keys;
 use super::link::{Introduction, Link, Met};
 use super::nearby::Around;
@@ -133,6 +134,9 @@ pub struct Hub {
     pub moves: Mutex<Vec<Arc<Move>>>,
     pub around: Around,
     pub page: Mutex<Option<Page>>,
+    pub radio: Radio,
+    /// The user ended a call that nobody had answered, so it was not missed.
+    pub declined: Mutex<bool>,
     /// What other parts, such as Bluetooth, have to show.
     parts: Mutex<serde_json::Map<String, Value>>,
     pub desk: Arc<dyn Desk>,
@@ -152,7 +156,7 @@ impl Hub {
             keys: Keys::load(&folder)?, store: Mutex::new(Store::load(&folder)), folder, fallback, laptop, desk, near: Mutex::default(),
             networks: Mutex::default(), questions: Mutex::default(), talks: Mutex::default(), moves: Mutex::default(), parts: Mutex::default(),
             socket: Mutex::default(), looks: Mutex::default(), last: Mutex::default(), news: Default::default(), count: AtomicU64::new(1),
-            greetings: AtomicUsize::new(0), around: Around::default(), page: Mutex::default(),
+            greetings: AtomicUsize::new(0), around: Around::default(), page: Mutex::default(), radio: Radio::default(), declined: Mutex::default(),
         });
         let teller = Arc::clone(&hub);
         std::thread::spawn(move || teller.tell_news());
@@ -237,10 +241,12 @@ impl Hub {
         let mut devices = Vec::new();
         for device in &store.devices {
             let here = near.get(&device.id);
+            let blue = self.blue(device);
             let talk = talks.get(&device.id).map(Talk::view).unwrap_or_default();
             devices.push(json!({
-                "id": device.id, "name": device.name, "kind": device.kind, "linked": true, "near": here.is_some(), "off": device.off,
-                "can": here.map(|here| abilities(&here.identity)), "bluetooth": device.bluetooth, "talk": talk,
+                "id": device.id, "name": device.name, "kind": device.kind, "linked": true, "off": device.off, "bluetooth": device.bluetooth.is_some(),
+                "near": here.is_some() || blue.as_ref().is_some_and(|blue| blue.connected), "talk": talk, "battery": blue.as_ref().and_then(|blue| blue.battery),
+                "can": here.map(|here| abilities(&here.identity)).or_else(|| blue.map(|blue| blue.can())),
             }));
         }
         for here in near.values().filter(|here| store.device(&here.identity.id).is_none()) {
@@ -328,7 +334,12 @@ impl Hub {
     /// Those that belong to the user.
     pub fn own_networks(&self) -> Vec<Network> {
         let store = self.store.lock().unwrap();
-        self.networks.lock().unwrap().iter().filter(|network| store.trusts(&network.id)).cloned().collect()
+        // A hotspot of this computer is always the user's own.
+        self.networks.lock().unwrap().iter().filter(|network| network.kind == "hotspot" || store.trusts(&network.id)).cloned().collect()
+    }
+
+    pub fn networks_now(&self) -> Vec<Network> {
+        self.networks.lock().unwrap().clone()
     }
 
     pub fn is_in_own_network(&self, address: IpAddr) -> bool {
@@ -475,7 +486,7 @@ impl Hub {
             let looks = self.looks.lock().unwrap().is_some_and(|until| until > Instant::now());
             let all_here = {
                 let near = self.near.lock().unwrap();
-                self.store.lock().unwrap().devices.iter().all(|device| near.contains_key(&device.id))
+                self.store.lock().unwrap().devices.iter().all(|device| device.bluetooth.is_some() || near.contains_key(&device.id))
             };
             if looks || (!all_here && quiet.elapsed() > Duration::from_secs(60)) {
                 quiet = Instant::now();
@@ -543,6 +554,8 @@ impl Hub {
         if gone {
             self.forget_question(&question(&id));
             self.end_talk(&id);
+            // Often only the network broke for a moment.
+            self.call_out();
         }
     }
 
@@ -694,6 +707,9 @@ impl Hub {
         }
         self.send_pair(id, json!({ "pair": false }));
         self.forget_question(&question(id));
+        if let Some(address) = self.linked(id).and_then(|device| device.bluetooth) {
+            self.remove_phone(&address);
+        }
         self.forget(id);
         Ok(Value::Null)
     }
@@ -719,6 +735,10 @@ impl Hub {
             }
             ((), true)
         })?;
+        // Over Bluetooth it begins again with everything that is still on.
+        if let Some(address) = self.linked(id).and_then(|device| device.bluetooth) {
+            self.end_texts(&address);
+        }
         if on {
             self.begin_talk(id);
         } else {

@@ -9,17 +9,16 @@ use std::time::Duration;
 
 const MANAGER: &str = "org.freedesktop.NetworkManager";
 const TOP: &str = "/org/freedesktop/NetworkManager";
-/// The name of the connection when this computer is the hotspot. See hotspot.rs.
-pub const HOTSPOT: &str = "Universal OS Hotspot";
 
 fn read(bus: &Bus, path: &str) -> Option<Network> {
     let about = bus.all(MANAGER, path, "org.freedesktop.NetworkManager.Connection.Active").ok()?;
     let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
-    let kind = match (about["Type"].as_str()?, about["Id"].as_str()?) {
-        ("802-11-wireless", HOTSPOT) => "hotspot",
-        ("802-11-wireless", _) => "wifi",
-        ("802-3-ethernet", _) => "wired",
-        ("bluetooth", _) => "other",
+    let wireless = || bus.get(MANAGER, about["Devices"][0].as_str()?, "org.freedesktop.NetworkManager.Device.Wireless", "Mode").ok();
+    let kind = match about["Type"].as_str()? {
+        // This computer makes the network itself.
+        "802-11-wireless" if wireless().is_some_and(|mode| mode == 3) => "hotspot",
+        "802-11-wireless" => "wifi",
+        "802-3-ethernet" => "wired",
         // The ways of Android, of tunnels and of virtual computers lead to nobody's phone.
         _ => return None,
     };

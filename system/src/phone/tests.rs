@@ -325,7 +325,7 @@ fn it_works_with_kde_connect() {
 
     // It comes back by itself after the connection broke.
     one.hub.set_networks(Vec::new());
-    one.hub.trust_network("home", true).unwrap();
+    one.until("gone", |view| view["devices"][0]["near"] == false);
     one.hub.set_networks(vec![network([10, 9, 0, 1], 24)]);
     one.until("near again", |view| view["devices"][0]["near"] == true);
 

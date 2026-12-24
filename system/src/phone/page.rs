@@ -66,7 +66,7 @@ impl Hub {
 
     /// Whether this process has something to do.
     pub fn is_needed(&self) -> bool {
-        self.store().is_needed() || self.is_watched() || self.has_page() || self.moves.lock().unwrap().iter().any(|moved| moved.is_moving())
+        self.store().is_needed() || self.is_watched() || self.has_page() || self.networks_now().iter().any(|network| network.kind == "hotspot") || self.moves.lock().unwrap().iter().any(|moved| moved.is_moving())
     }
 
     pub fn open_page(self: &Arc<Self>, about: &Value) -> Answer<Value> {
@@ -161,7 +161,7 @@ impl Hub {
     }
 
     fn give(&self, http: &mut Http<TcpStream>, file: &Outgoing) -> Answer<()> {
-        let mut from = std::fs::File::open(self.folder.join(&file.file)).map_err(words)?;
+        let mut from = std::fs::File::open(file.path(&self.folder)).map_err(words)?;
         let name = file.name.rsplit('/').next().unwrap_or_default();
         let fields = format!("Content-Type: {}\r\nContent-Disposition: attachment; filename*=UTF-8''{}\r\nX-Content-Type-Options: nosniff\r\n", kind_of(name), encode(name));
         let moved = self.begin_move("a browser", name, true, Some(file.size));

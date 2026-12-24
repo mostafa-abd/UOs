@@ -81,6 +81,19 @@ pub fn answer(hub: &Arc<Hub>, ask: &str, about: &Value) -> Answer<Value> {
         "phone.press" => hub.press(device, text("notice"), text("action")),
         "phone.people" => hub.people(device),
         "phone.media" => hub.media(device, text("player"), text("action")),
+        "phone.calls" => hub.call_history(device),
+        "phone.dial" => hub.dial(device, text("number")),
+        "phone.tone" => hub.tone(device, text("key")),
+        "phone.call" => hub.do_call(text("call"), text("what")),
+        "phone.bluetooth" => {
+            if on {
+                return hub.look_for_phones();
+            }
+            hub.end_look_for_phones();
+            Ok(Value::Null)
+        }
+        "phone.pair" => hub.link_phone(text("address")),
+        "phone.connect" => hub.connect_phone(device),
         "phone.mute" => hub.send(device, "calls", "telephony.request_mute", json!({})),
         "phone.browse" => hub.send(device, "browse", "sftp.request", json!({ "startBrowsing": true })),
         "phone.nearby" => hub.with_store(|store| {
@@ -113,6 +126,7 @@ pub fn main() {
     }
     match Bus::of_system() {
         Ok(system) => {
+            hub.start_bluetooth(Arc::clone(&system), session);
             let hub = Arc::clone(&hub);
             std::thread::spawn(move || networks::follow(&system, |networks| hub.set_networks(networks)));
         }

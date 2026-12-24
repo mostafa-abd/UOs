@@ -32,6 +32,10 @@ pub struct Talk {
     /// What plays on the device, by the name of the player.
     players: BTreeMap<String, Value>,
     call: Value,
+    /// The last calls, newest first.
+    pub history: Vec<Value>,
+    /// Why messages of a phone do not come, in words for the user.
+    pub trouble: Option<String>,
     /// Whether the phone was asked for its conversations. It tells about new ones from then on.
     asked: bool,
 }
@@ -55,11 +59,16 @@ impl Talk {
         let playing = self.players.values().max_by_key(|player| (player["playing"] == true, player["title"] != ""));
         json!({
             "battery": self.battery, "notices": self.notices.len(), "unread": unread, "call": self.call,
-            "media": playing.filter(|player| player["title"] != ""), "people": self.people.len(),
+            "media": playing.filter(|player| player["title"] != ""), "people": self.people.len(), "trouble": self.trouble,
         })
     }
 
-    fn name(&self, number: &str) -> String {
+    /// Whether a message with this number is known.
+    pub fn has(&self, id: u64) -> bool {
+        self.threads.values().any(|messages| messages.keys().any(|(_, other)| *other == id))
+    }
+
+    pub fn name(&self, number: &str) -> String {
         name_of(&self.people, number).unwrap_or(number).to_owned()
     }
 
@@ -89,7 +98,7 @@ impl Talk {
     }
 
     /// Takes over messages and returns those that are new and not from the user.
-    fn add_messages(&mut self, list: &Value) -> Vec<Value> {
+    pub fn add_messages(&mut self, list: &Value) -> Vec<Value> {
         let mut new = Vec::new();
         for message in list.as_array().into_iter().flatten() {
             let (Some(thread), Some(date)) = (number(&message["thread_id"]), number(&message["date"])) else { continue };
@@ -124,6 +133,13 @@ impl Talk {
             }
         }
         new
+    }
+
+    /// A message that was sent from here and now comes back from the phone, with its own number.
+    pub fn forget_own(&mut self, thread: u64, words: &str, date: u64) {
+        if let Some(messages) = self.threads.get_mut(&thread) {
+            messages.retain(|(time, id), message| *id != 0 || message["out"] != true || message["text"] != words || time.abs_diff(date) > 600_000);
+        }
     }
 
     /// Takes over a notification. Returns whether the user has to hear about it.
@@ -187,13 +203,13 @@ fn key(device: &str, id: &str) -> String {
 }
 
 impl Hub {
-    fn with_talk<T>(&self, id: &str, work: impl FnOnce(&mut Talk) -> T) -> T {
+    pub fn with_talk<T>(&self, id: &str, work: impl FnOnce(&mut Talk) -> T) -> T {
         work(self.talks.lock().unwrap().entry(id.to_owned()).or_default())
     }
 
     /// Asks a device for what it only tells when it is asked.
     pub fn begin_talk(&self, id: &str) {
-        let Some(device) = self.linked(id) else { return };
+        let Some(device) = self.linked(id).filter(|device| device.bluetooth.is_none()) else { return };
         let ask = |ability: &str, kind: &str, body: Value| device.may(ability) && self.send(id, ability, kind, body).is_ok();
         ask("notifications", "notification.request", json!({ "request": true }));
         ask("contacts", "contacts.request_all_uids_timestamps", json!({}));
@@ -335,7 +351,7 @@ impl Hub {
 
     /// The app that shows messages on the phone tells about them too, and there they can be
     /// answered at once. Only when it stays silent, the message itself is told.
-    fn tell_message(self: &Arc<Self>, device: &Linked, message: Value) {
+    pub fn tell_message(self: &Arc<Self>, device: &Linked, message: Value) {
         let (hub, device) = (Arc::clone(self), device.clone());
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_secs(3));
@@ -410,8 +426,10 @@ impl Hub {
     /* ---------- What the page asks ---------- */
 
     pub fn threads(&self, id: &str) -> Answer<Value> {
-        self.linked(id).ok_or("This device is not linked")?;
-        if !self.with_talk(id, |talk| std::mem::replace(&mut talk.asked, true)) && self.send(id, "messages", "sms.request_conversations", json!({})).is_err() {
+        let device = self.linked(id).ok_or("This device is not linked")?;
+        if let Some(address) = &device.bluetooth {
+            self.refresh_texts(&device, address);
+        } else if !self.with_talk(id, |talk| std::mem::replace(&mut talk.asked, true)) && self.send(id, "messages", "sms.request_conversations", json!({})).is_err() {
             self.with_talk(id, |talk| talk.asked = false);
         }
         Ok(self.with_talk(id, |talk| talk.threads()))
@@ -420,6 +438,9 @@ impl Hub {
     /// What is known of a conversation. More of it is on its way and is told as news.
     pub fn thread(&self, id: &str, thread: &Value, before: Option<u64>) -> Answer<Value> {
         let thread = number(thread).ok_or("Unknown conversation")?;
+        if self.linked(id).is_some_and(|device| device.bluetooth.is_some()) {
+            return Ok(json!({ "messages": self.with_talk(id, |talk| talk.thread(thread)), "near": self.has_texts(id) }));
+        }
         let mut body = json!({ "threadID": thread, "numberToRequest": PAGE });
         if let Some(before) = before {
             body["rangeStartTimestamp"] = before.into();
@@ -435,6 +456,10 @@ impl Hub {
         }
         if words.trim().is_empty() || words.chars().count() > 5000 {
             return Err("This message is empty or too long".into());
+        }
+        if self.linked(id).is_some_and(|device| device.bluetooth.is_some()) {
+            let [number] = numbers.as_slice() else { return Err("Over Bluetooth a message goes to one person".into()) };
+            return self.send_text(id, number, words);
         }
         let numbers: Vec<Value> = numbers.into_iter().map(|number| json!({ "address": number })).collect();
         self.send(id, "messages", "sms.request", json!({ "version": 2, "sendSms": true, "addresses": numbers, "messageBody": words }))

@@ -1,7 +1,8 @@
 Settings import finds VS Code and VSCodium from Flathub
 
-What: the import also looks in the folders the Flathub packages keep their settings and extensions in.
-Why: it only knew ~/.config, where these packages write nothing.
+What: the import also looks in the folders the Flathub packages keep their settings and extensions in, and the Flatpak
+may read them.
+Why: it only knew ~/.config, where these packages write nothing, and "host" does not show an app the folders of others.
 From: own.
 
 diff --git a/native/crates/app/src/settings_import.rs b/native/crates/app/src/settings_import.rs
@@ -55,3 +56,19 @@ index cbde175aaa89d48ddd7039fe203d9f1ac651ade5..eb49760d66b86c1b60547c8aca12b600
  #[test]
  fn reads_vs_code_without_the_removed_features() {
      let import = read(&source("VS Code"));
+diff --git a/port/tools/linux/store-packages b/port/tools/linux/store-packages
+index 49820c7c78aa69da07cccc7e48bffb6ef00aaab1..1b2bfdc901d6ddf2f2e46254b0685177a5ff627f 100755
+--- a/port/tools/linux/store-packages
++++ b/port/tools/linux/store-packages
+@@ -73,7 +73,10 @@ name=${id}
+ runtime=org.gnome.Sdk/${machine}/50
+ sdk=org.gnome.Sdk/${machine}/50
+ `);
+-	await Bun.$`flatpak build-finish --command=${name} --share=ipc --share=network --socket=wayland --socket=fallback-x11 --socket=ssh-auth --device=dri --allow=devel --filesystem=host --talk-name=org.freedesktop.secrets --talk-name=org.freedesktop.Flatpak ${build}`;
++	// "host" leaves out the folders of other apps. The settings import reads those of VS Code and VSCodium.
++	const readable = ['com.visualstudio.code/config/Code/User', 'com.visualstudio.code/data/vscode/extensions', 'com.vscodium.codium/config/VSCodium/User', 'com.vscodium.codium/data/codium/extensions']
++		.map((folder) => `--filesystem=~/.var/app/${folder}:ro`);
++	await Bun.$`flatpak build-finish --command=${name} --share=ipc --share=network --socket=wayland --socket=fallback-x11 --socket=ssh-auth --device=dri --allow=devel --filesystem=host ${readable} --talk-name=org.freedesktop.secrets --talk-name=org.freedesktop.Flatpak ${build}`;
+ 	const repo = join(work, 'repo');
+ 	const branch = insider ? 'beta' : 'stable';
+ 	// The only icon is our own AppIcon.png. Container builds cannot create a namespace for the icon validator.

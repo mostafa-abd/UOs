@@ -4,7 +4,8 @@ What: the menu bar of a native frame is a part of its own, which keeps its last 
 extension or a language service answers to a key (who wrote the line, the problems, the symbols, the colours, the
 suggestions, the occurrences, the hints) draws the editor and the status bar only, and nothing at all when it says what
 is shown already. While keys come in, these answers are drawn with the next key, or after 100 ms. The menu bar asks for
-the titles of its menus without building the menus, and menus are sorted without a copy of each title.
+the titles of its menus without building the menus, and menus are sorted without a copy of each title. The title of a group
+and the text below it share the keys their menus depend on.
 Why: for each press of Down the whole window was laid out three times: once for the cursor, once for Git's name of the
 writer, once for an empty list of hints. A letter brought up to six such draws.
 From: own.
@@ -110,6 +111,20 @@ index acec23a6bcc9c2fd52e640a5eda503fe5a6c8c6f..af44155730287064ed9de14fdf8d0dd9
  #[test]
  fn strip_icons_like_icon_labels_test() {
      assert_eq!(strip_icons("Hello World"), "Hello World");
+diff --git a/native/crates/app/src/contextkey.rs b/native/crates/app/src/contextkey.rs
+index de875c5109245ea687546471b090c5728e4b601a..28f1af4bdf488f41d2d596f844850fbaf659011c 100644
+--- a/native/crates/app/src/contextkey.rs
++++ b/native/crates/app/src/contextkey.rs
+@@ -41,7 +41,8 @@ pub struct KeyContext {
+ impl KeyContext {
+     /// The context of `config`'s keys and no other.
+     pub fn new(config: Arc<HashMap<String, Value>>) -> Self {
+-        KeyContext { config, keys: HashMap::new(), removed: Vec::new() }
++        // Room for the workbench's keys, some hundreds, so that the map does not grow step by step each time.
++        KeyContext { config, keys: HashMap::with_capacity(448), removed: Vec::new() }
+     }
+ 
+     pub fn get(&self, key: &str) -> Option<&Value> {
 diff --git a/native/crates/app/src/decorations.rs b/native/crates/app/src/decorations.rs
 index 15d9b64876dd81deafba47ab43fa881329e1bd21..70238df378134c930bca29adab348d8a1df412c0 100644
 --- a/native/crates/app/src/decorations.rs
@@ -363,6 +378,66 @@ index e84a65466d658c409b2660ea8fdd937426b23513..63ee4433ea91e6369271b97cb9ce0638
      }
  
      /// The overview ruler lines of the word highlights by kind: Text, Read (and no kind), Write, with their colors.
+diff --git a/native/crates/app/src/workbench/editor_menus/tests.rs b/native/crates/app/src/workbench/editor_menus/tests.rs
+index 63706d4a9db444dc3ca447312a59176021916b56..c08ba820644d58195487e73756365ef092f5ce95 100644
+--- a/native/crates/app/src/workbench/editor_menus/tests.rs
++++ b/native/crates/app/src/workbench/editor_menus/tests.rs
+@@ -395,7 +395,7 @@ fn the_floating_menu_shows_contributed_editor_content_items(cx: &mut TestAppCont
+     };
+     workbench.update(cx, |workbench, _| workbench.menus.extend(crate::menus::extension_menus(&[extension])));
+     let commands = workbench.update_in(cx, |workbench, window, _| {
+-        workbench.floating_menu_actions(workbench.editors.active().unwrap(), window).into_iter().map(|action| action.command).collect::<Vec<_>>()
++        workbench.floating_menu_actions(workbench.editors.active().unwrap(), &Default::default(), window).into_iter().map(|action| action.command).collect::<Vec<_>>()
+     });
+     assert_eq!(commands, ["content.txt"]);
+     std::fs::remove_dir_all(dir).unwrap();
+diff --git a/native/crates/app/src/workbench/editor_view.rs b/native/crates/app/src/workbench/editor_view.rs
+index 6d49ef617716fc1d7df1ccdc5cffd6a093b079a9..44b56d243f808cc450654ab567bc50b4382150a4 100644
+--- a/native/crates/app/src/workbench/editor_view.rs
++++ b/native/crates/app/src/workbench/editor_view.rs
+@@ -182,7 +182,7 @@ impl Workbench {
+             (None, Some(secondary)) => part.child(self.side_by_side_body(secondary, editor, window, cx)),
+             // The comment editor in it has the focus: it drew before the part, unfocused.
+             (None, None) if self.editors.active().is_some_and(|active| !std::ptr::eq(active, editor)) => part.children(self.unicode_banner(editor, cx)).children(self.code_editor_area(editor, window, cx)),
+-            (None, None) => part.children(self.unicode_banner(editor, cx)).child(self.text_area(editor, window, cx).opacity(self.unfocused_editor_opacity(window))),
++            (None, None) => part.children(self.unicode_banner(editor, cx)).child(self.text_area_in(&context, editor, window, cx).opacity(self.unfocused_editor_opacity(window))),
+         }
+     }
+ 
+@@ -1484,6 +1484,11 @@ impl Workbench {
+     }
+ 
+     pub(super) fn text_area(&self, editor: &OpenEditor, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
++        self.text_area_in(&OnceCell::new(), editor, window, cx)
++    }
++
++    /// `text_area` with the key context its caller shares among its parts.
++    fn text_area_in(&self, context: &OnceCell<KeyContext>, editor: &OpenEditor, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
+         let metrics = self.editor_metrics(editor, window);
+         let area_left = self.text_area_left.clone();
+         let area_bounds = self.text_area_bounds.clone();
+@@ -1793,7 +1798,7 @@ impl Workbench {
+                     .children(self.rename_widget(editor, metrics.content_left(), metrics.char_width, window, cx))
+                     .children(self.suggest_widget(editor, metrics.content_left(), metrics.char_width, window, cx))
+                     .children(self.find_options_widget(minimap_width, cx))
+-                    .children(self.floating_menu(editor, viewport.height, minimap_width, window, cx))
++                    .children(self.floating_menu(editor, viewport.height, minimap_width, context, window, cx))
+                     .children(self.whitespace_hint_widget(minimap_width, cx))
+                     .children(self.define_keybinding_overlay(editor, self.editors.viewport.width + metrics.content_left() + minimap_width, viewport.height, window, cx))
+                     .children(self.breakpoint_widget_element(editor, metrics.content_left(), window, cx))
+diff --git a/native/crates/app/src/workbench/editor_view/merge_editor_view/tests.rs b/native/crates/app/src/workbench/editor_view/merge_editor_view/tests.rs
+index 7450b92b7b7bc5f928456d8d8a438cc98aa17faa..f3cd477989741956f8601606ba2c4fe6d802b9ea 100644
+--- a/native/crates/app/src/workbench/editor_view/merge_editor_view/tests.rs
++++ b/native/crates/app/src/workbench/editor_view/merge_editor_view/tests.rs
+@@ -393,7 +393,7 @@ fn complete_merge_is_gits_floating_button_over_a_conflicted_result(cx: &mut Test
+     };
+     workbench.update(cx, |workbench, _| workbench.menus.extend(crate::menus::extension_menus(&[git])));
+     let actions = |cx: &mut VisualTestContext| {
+-        workbench.update_in(cx, |workbench, window, _| workbench.floating_menu_actions(workbench.merge_result().unwrap(), window).into_iter().map(|action| action.command).collect::<Vec<_>>())
++        workbench.update_in(cx, |workbench, window, _| workbench.floating_menu_actions(workbench.merge_result().unwrap(), &Default::default(), window).into_iter().map(|action| action.command).collect::<Vec<_>>())
+     };
+     assert!(actions(cx).is_empty(), "no Complete Merge outside a git merge");
+     assert!(cx.debug_bounds("merge-complete").is_none(), "the result title has no Complete Merge of its own");
 diff --git a/native/crates/app/src/workbench/file_decorations.rs b/native/crates/app/src/workbench/file_decorations.rs
 index 433282a024cbee0c64a1c280fdd7babd64d125b4..0facf3f70221f8b42e701c63b5898714b9350959 100644
 --- a/native/crates/app/src/workbench/file_decorations.rs
@@ -389,6 +464,54 @@ index 433282a024cbee0c64a1c280fdd7babd64d125b4..0facf3f70221f8b42e701c63b5898714
      }
  
      /// `getDecoration(uri, includeChildren)` for a file label; a folder includes its bubbling descendants.
+diff --git a/native/crates/app/src/workbench/floating_menu.rs b/native/crates/app/src/workbench/floating_menu.rs
+index 11656069cfe9c115d75341daf07602f22d81c83b..55b69f5dbd4ed4461a6306f898aa0f6b312f2439 100644
+--- a/native/crates/app/src/workbench/floating_menu.rs
++++ b/native/crates/app/src/workbench/floating_menu.rs
+@@ -3,12 +3,14 @@
+ //! the model's or the input's URI. One action draws as `.single-button`, more as a toolbar whose first action is the
+ //! primary one.
+ 
++use std::cell::OnceCell;
+ 
+ use gpui::{AnyElement, BoxShadow, ClickEvent, Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder, px, rgba};
+ 
+ use super::Workbench;
+ use super::define_keybinding::DEFINE_KEYBINDING_COMMAND;
+ use super::hover::{HoverContent, HoverOptions};
++use crate::contextkey::KeyContext;
+ use crate::editor::OpenEditor;
+ use crate::keybindings;
+ use crate::menus::{CommandIcon, MenuAction, MenuId, menu_actions};
+@@ -27,8 +29,8 @@ pub(super) struct FloatingAction {
+ impl Workbench {
+     /// overlayWidgets.ts `BOTTOM_RIGHT_CORNER`: right of both scrollbars and the minimap, above twice the
+     /// horizontal scrollbar; the widget is 28px high with one action, 26px with more.
+-    pub(super) fn floating_menu(&self, editor: &OpenEditor, height: f32, minimap_width: f32, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+-        let actions = self.floating_menu_actions(editor, window);
++    pub(super) fn floating_menu(&self, editor: &OpenEditor, height: f32, minimap_width: f32, context: &OnceCell<KeyContext>, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
++        let actions = self.floating_menu_actions(editor, context, window);
+         let widget_height = if actions.len() == 1 { 28. } else { 26. };
+         let widget = self.floating_toolbar("floating-menu", actions, editor.document().uri(), window, cx)?;
+         let viewport = self.editors.viewport;
+@@ -81,7 +83,7 @@ impl Workbench {
+ 
+     /// Define Keybinding over the user keybindings.json (its `when` is the profile's keybindings resource), then the
+     /// menu's commands; submenus and separators are left out of the primary group.
+-    pub(super) fn floating_menu_actions(&self, editor: &OpenEditor, window: &Window) -> Vec<FloatingAction> {
++    pub(super) fn floating_menu_actions(&self, editor: &OpenEditor, context: &OnceCell<KeyContext>, window: &Window) -> Vec<FloatingAction> {
+         let mut actions = Vec::new();
+         if self.is_user_keybindings(editor) {
+             actions.push(FloatingAction { command: DEFINE_KEYBINDING_COMMAND.into(), title: "Define Keybinding".into(), enabled: true });
+@@ -90,7 +92,7 @@ impl Workbench {
+         if !self.menus.iter().any(|item| item.menu == MenuId::EditorContent) {
+             return actions;
+         }
+-        actions.extend(self.content_menu_actions(MenuId::EditorContent, &self.key_context(window)));
++        actions.extend(self.content_menu_actions(MenuId::EditorContent, context.get_or_init(|| self.key_context(window))));
+         actions
+     }
+ 
 diff --git a/native/crates/app/src/workbench/inlay_hints.rs b/native/crates/app/src/workbench/inlay_hints.rs
 index d11def507226af6cd482a56029b2655920e5a420..50a6eeda8cfb8ec422644d45c2fe1e992995f832 100644
 --- a/native/crates/app/src/workbench/inlay_hints.rs
@@ -423,10 +546,10 @@ index 18af4d05d8ab217070663bb6ded68dbe91f977c0..8750fb087814d3c2f339d6ea32b24331
          }
 diff --git a/native/crates/app/src/workbench/late_draws.rs b/native/crates/app/src/workbench/late_draws.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..04426a8bf3d78a6ed69834b0e7f28e887e82bb7c
+index 0000000000000000000000000000000000000000..e0ee2bbfcc3b15e3f6ac2d01a57cfadc474eac41
 --- /dev/null
 +++ b/native/crates/app/src/workbench/late_draws.rs
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,87 @@
 +//! What extensions and language services answer while keys come in is drawn together with the next key. Each answer drew
 +//! the editor once more otherwise: one letter brings the suggestions, the problems, the symbols and the colors, one
 +//! after the other, and one press of Down the name of who wrote the line.
@@ -464,10 +587,14 @@ index 0000000000000000000000000000000000000000..04426a8bf3d78a6ed69834b0e7f28e88
 +        self.late_draws.key = Some(cx.background_executor().now());
 +    }
 +
++    /// Whether the last key is so short ago that another one may follow.
++    pub(super) fn keys_come_in(&self, cx: &Context<Self>) -> bool {
++        self.late_draws.key.is_some_and(|key| cx.background_executor().now().duration_since(key) <= TYPING)
++    }
++
 +    /// Draws what an answer changed: at once, or, while keys come in, with the next key or a little later.
 +    pub(crate) fn notify_answer(&mut self, answer: Answer, cx: &mut Context<Self>) {
-+        let now = cx.background_executor().now();
-+        if self.late_draws.key.is_none_or(|key| now.duration_since(key) > TYPING) {
++        if !self.keys_come_in(cx) {
 +            return self.draw_answer(answer, cx);
 +        }
 +        if !self.late_draws.waiting.contains(&answer) {
@@ -664,7 +791,7 @@ index a25dc8bfc199f6fef398f00d86c956126de464a8..77734ce8ac741785bb846ad82ae93f99
              // editorStatus.ts are scoped to the window's part).
              CachedPart::TitleBar => {
 diff --git a/native/crates/app/src/workbench/part_view/tests.rs b/native/crates/app/src/workbench/part_view/tests.rs
-index 8b1a5edfadbe596d7ffdbbea4adddd1ffe03d24c..884cd9f42c3f9794c07af644db13321cdafc5f72 100644
+index 8b1a5edfadbe596d7ffdbbea4adddd1ffe03d24c..65e2270e5ede645449a9d57116628e1180f51488 100644
 --- a/native/crates/app/src/workbench/part_view/tests.rs
 +++ b/native/crates/app/src/workbench/part_view/tests.rs
 @@ -13,6 +13,7 @@ use crate::host_sync::HostSync;
@@ -685,7 +812,7 @@ index 8b1a5edfadbe596d7ffdbbea4adddd1ffe03d24c..884cd9f42c3f9794c07af644db13321c
      CachedPart::TitleBar,
      CachedPart::Grid(Part::ActivityBar),
      CachedPart::Grid(Part::SideBar),
-@@ -548,6 +550,121 @@ fn a_caret_move_draws_the_editor_part_and_the_status_bar_alone(cx: &mut TestAppC
+@@ -548,6 +550,124 @@ fn a_caret_move_draws_the_editor_part_and_the_status_bar_alone(cx: &mut TestAppC
      let _ = std::fs::remove_dir_all(dir);
  }
  
@@ -737,6 +864,9 @@ index 8b1a5edfadbe596d7ffdbbea4adddd1ffe03d24c..884cd9f42c3f9794c07af644db13321c
 +        cx.run_until_parked();
 +    };
 +
++    // What still comes from opening the file.
++    cx.executor().advance_clock(std::time::Duration::from_secs(1));
++    cx.run_until_parked();
 +    assert_eq!(parts_drawn_by(&workbench, cx, answers), editor_and_status, "without a key at once");
 +    key(cx);
 +    assert_eq!(parts_drawn_by(&workbench, cx, answers), vec![], "after a key later");
@@ -885,3 +1015,30 @@ index 59c2f74288835f63f62d465392bb4aab9f6f5a42..1fdb78acb3f14abec3fbe7af47d7ace2
              });
          }));
      }
+diff --git a/native/crates/app/src/workbench/welcome_page.rs b/native/crates/app/src/workbench/welcome_page.rs
+index c4be1e98fa3aecfc06b8ac20a9075a6716d64a27..3b73aed4dbde36b04a3f79017ad7ab9e6d44a1f0 100644
+--- a/native/crates/app/src/workbench/welcome_page.rs
++++ b/native/crates/app/src/workbench/welcome_page.rs
+@@ -212,13 +212,16 @@ impl Workbench {
+                 self.welcome.settings[index].1 = value;
+             }
+         }
+-        let context = if self.welcome.contexts.is_empty() { Default::default() } else { self.key_context(window) };
+-        for (expression, held) in &mut self.welcome.contexts {
+-            let holds = walkthroughs::when_holds(Some(expression), &context);
+-            if holds && !*held {
+-                events.push(format!("onContext:{expression}"));
++        // While keys come in, a frame each has other things to do: the first one after them looks.
++        if !self.welcome.contexts.is_empty() && !self.keys_come_in(cx) {
++            let context = self.key_context(window);
++            for (expression, held) in &mut self.welcome.contexts {
++                let holds = walkthroughs::when_holds(Some(expression), &context);
++                if holds && !*held {
++                    events.push(format!("onContext:{expression}"));
++                }
++                *held = holds;
+             }
+-            *held = holds;
+         }
+         let views = self.shown_view_ids();
+         for view in &views {

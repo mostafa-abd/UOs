@@ -2,6 +2,7 @@
 
 use crate::engine;
 use crate::files::{full_path, home};
+use crate::frames;
 use crate::run::{run, start, Answer};
 use crate::traces;
 use serde_json::{json, Value};
@@ -212,6 +213,7 @@ pub fn add(id: &str, reference: &str, mut tell: impl FnMut(Value)) -> Answer<Val
     follow(&["install", "--user", "--assumeyes", "flathub", reference], |step, all, percent| {
         tell(json!({ "id": id, "percent": ((step - 1) * 100 + percent) / all.max(1), "step": step, "steps": all }));
     })?;
+    frames::begin_app(id);
     Ok(Value::Null)
 }
 

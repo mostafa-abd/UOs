@@ -46,7 +46,7 @@ All of them have circles of 14 points with 23 points from one to the next, the s
 
 - labwc shows the sign only on the button under the pointer. In our own windows and in GTK 4 all three appear together.
 - The style for GTK goes to `~/.config/gtk-3.0/gtk.css` and `gtk-4.0`. A file of the user in its place is never touched. Apps from Flathub are allowed to read these two folders for it.
-- An app that paints a whole bar of its own, with buttons that are pictures or a part of its page, keeps it. No setting of the system reaches that.
+- Some apps paint a whole bar of their own. VS Code and Obsidian have a setting for the bar of the system, and `frames.rs` turns it on when they are installed. Telegram and Firefox have one too, but keep it where only they can change it: "Use system window frame" and "Title Bar". Discord has none.
 
 ## Color
 

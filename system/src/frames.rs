@@ -3,7 +3,7 @@
 
 use crate::files::home;
 use crate::run::run;
-use crate::traces::replace;
+use crate::traces::{data, replace};
 use std::path::Path;
 use std::{fs, io};
 
@@ -11,6 +11,12 @@ const STYLES: &str = "/usr/share/universal-os/gtk";
 /// The beginning of our files. One that begins in another way belongs to the user.
 const MARK: &str = "/* Universal OS writes this file";
 const FOLDERS: [&str; 2] = ["gtk-3.0", "gtk-4.0"];
+/// Apps that paint a title bar of their own, but have a setting for the one of the system: the app,
+/// the file with its settings, and what it says there.
+const OWN_BARS: [(&str, &str, &str); 2] = [
+    ("com.visualstudio.code", "config/Code/User/settings.json", r#"{ "window.titleBarStyle": "native" }"#),
+    ("md.obsidian.Obsidian", "config/obsidian/obsidian.json", r#"{"frame":"native"}"#),
+];
 
 /// Puts our style in its place, unless the user has a style there.
 fn place(style: &Path, file: &Path) -> io::Result<()> {
@@ -40,6 +46,25 @@ fn open_to_flatpak() {
     let args: Vec<&str> = ["override", "--user"].into_iter().chain(rights.iter().map(String::as_str)).collect();
     if let Err(reason) = run("flatpak", &args, 30) {
         eprintln!("Apps from Flathub do not see the window buttons: {reason}");
+    }
+}
+
+/// The first settings of an app that was just installed. If it has settings already, they stay.
+fn begin_app_in(data: &Path, id: &str) -> io::Result<()> {
+    let Some((_, file, text)) = OWN_BARS.iter().find(|(app, ..)| *app == id) else { return Ok(()) };
+    let file = data.join(file);
+    if file.symlink_metadata().is_ok() {
+        return Ok(());
+    }
+    if let Some(folder) = file.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    replace(&file, &format!("{text}\n"))
+}
+
+pub fn begin_app(id: &str) {
+    if let Err(error) = begin_app_in(&data(id), id) {
+        eprintln!("{id} keeps a title bar of its own: {error}");
     }
 }
 
@@ -77,6 +102,23 @@ mod tests {
         std::os::unix::fs::symlink(folder.join("nowhere"), &file).unwrap();
         place(&style, &file).unwrap();
         assert!(file.is_symlink());
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn an_app_that_has_settings_keeps_them() {
+        let folder = std::env::temp_dir().join(format!("uos-own-bars-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&folder);
+        begin_app_in(&folder, "org.gimp.GIMP").unwrap();
+        assert!(!folder.exists());
+        for (id, file, text) in OWN_BARS {
+            assert!(serde_json::from_str::<serde_json::Value>(text).unwrap().is_object());
+            begin_app_in(&folder, id).unwrap();
+            assert_eq!(fs::read_to_string(folder.join(file)).unwrap().trim(), text);
+            fs::write(folder.join(file), "{}").unwrap();
+            begin_app_in(&folder, id).unwrap();
+            assert_eq!(fs::read_to_string(folder.join(file)).unwrap(), "{}");
+        }
         fs::remove_dir_all(folder).unwrap();
     }
 

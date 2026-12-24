@@ -2,7 +2,7 @@
 //! of the system keep about it. A removed app takes all of it along.
 
 use crate::files::{home, why};
-use crate::run::{run, Answer};
+use crate::run::{run, words_of, Answer};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::os::unix::fs::MetadataExt;
@@ -17,7 +17,10 @@ pub fn size(path: &Path) -> u64 {
     while let Some(folder) = folders.pop() {
         for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
             let Ok(about) = entry.metadata() else { continue };
-            if about.dev() != disk || (about.nlink() > 1 && !about.is_dir() && !seen.insert(about.ino())) {
+            // Only a folder can be the door to another disk. In a system that runs without being
+            // installed, the files in one folder come from more than one place.
+            let is_counted = if about.is_dir() { about.dev() == disk } else { about.nlink() < 2 || seen.insert((about.dev(), about.ino())) };
+            if !is_counted {
                 continue;
             }
             all += about.blocks() * 512;
@@ -91,6 +94,27 @@ fn only_for(id: &str, flatpaks: &Path) -> Vec<PathBuf> {
 /// Bytes of the parts that leave together with an app.
 pub fn parts(id: &str) -> u64 {
     only_for(id, &flatpaks()).iter().map(|folder| size(folder)).sum()
+}
+
+/// The folders in Flatpak's list of what it would remove: " 1.\t   \torg.gnome.Platform\t49\tr".
+fn listed(list: &str, flatpaks: &Path) -> Vec<PathBuf> {
+    let rows = list.lines().filter_map(|line| {
+        let cells: Vec<&str> = line.split('\t').map(str::trim).collect();
+        let is_row = cells.first()?.strip_suffix('.')?.bytes().all(|letter| letter.is_ascii_digit());
+        let (name, branch) = (*cells.get(2)?, *cells.get(3)?);
+        let is_name = |text: &str| !text.is_empty() && !text.starts_with('.') && !text.contains('/');
+        (is_row && is_name(name) && is_name(branch)).then(|| (flatpaks.join("runtime").join(name), branch.to_owned()))
+    });
+    rows.flat_map(|(folder, branch)| names(&folder).into_iter().map(move |arch| folder.join(arch).join(&branch)))
+        .filter(|folder| folder.is_dir())
+        .collect()
+}
+
+/// Bytes of the parts that no app needs, such as those of an install that stopped halfway.
+/// Without a terminal, Flatpak only shows what it would remove, answers "no" itself, and fails.
+pub fn unused() -> u64 {
+    let list = words_of("flatpak", &["uninstall", "--user", "--unused"], 60);
+    listed(&list, &flatpaks()).iter().map(|folder| size(folder)).sum()
 }
 
 /* ---------- Notes about an app ---------- */
@@ -181,6 +205,19 @@ mod tests {
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();
         folder
+    }
+
+    #[test]
+    fn parts_without_an_app_are_read_from_the_list() {
+        let flatpaks = std::env::temp_dir().join(format!("uos-unused-{}", std::process::id()));
+        for part in ["org.a.Platform/x86_64/26.08", "org.a.Platform/x86_64/25.08", "org.a.Platform.GL.default/x86_64/26.08-extra"] {
+            fs::create_dir_all(flatpaks.join("runtime").join(part)).unwrap();
+        }
+        let list = "\n\n 1.\t   \torg.a.Platform.GL.default\t26.08-extra\tr\n 2.\t   \torg.a.Platform\t26.08\tr\n 3.\t   \torg.a.Gone\t1\tr\n 4.\t   \t..\t26.08\tr\n\nProceed with these changes to the user installation? [Y/n]: n\n";
+        let found: Vec<String> = listed(list, &flatpaks).iter().map(|folder| folder.strip_prefix(flatpaks.join("runtime")).unwrap().display().to_string()).collect();
+        assert_eq!(found, ["org.a.Platform.GL.default/x86_64/26.08-extra", "org.a.Platform/x86_64/26.08"]);
+        assert!(listed("Nothing unused to uninstall\n", &flatpaks).is_empty());
+        fs::remove_dir_all(flatpaks).unwrap();
     }
 
     #[test]

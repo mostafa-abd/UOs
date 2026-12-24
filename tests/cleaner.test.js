@@ -38,18 +38,20 @@ test('only what comes back by itself is chosen from the beginning', () => {
     parts.map(({ key, safe }) => [key, Boolean(safe)]),
     [
       ['cache', true],
+      ['parts', true],
       ['left:org.inkscape.Inkscape', false],
       ['trash', false],
     ],
   );
-  assert.equal(parts[1].name, 'Data of Inkscape');
+  assert.equal(parts[2].name, 'Data of Inkscape');
   assert.equal(sizeOf(parts, new Set(['cache', 'trash'])), sampleParts.cache + sampleParts.trash);
   assert.deepEqual(orderOf(new Set(['trash', 'left:org.a.B'])), {
     cache: false,
+    parts: false,
     trash: true,
     left: ['org.a.B'],
   });
-  assert.deepEqual(partsOf({ cache: 0, left: [], trash: 0 }), []);
+  assert.deepEqual(partsOf({ cache: 0, parts: 0, left: [], trash: 0 }), []);
 });
 
 test('the apps that use the most memory come first, and the desktop is not one of them', () => {

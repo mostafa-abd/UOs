@@ -9,13 +9,16 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Mutex;
+use std::sync::{Mutex, RwLock};
 
 /// Address and key of Flathub. It is part of the image, so the key does not come from the network.
 const FLATHUB: &str = "/usr/share/universal-os/flathub.flatpakrepo";
 const BROWSER: &str = "/usr/bin/chromium";
 
 static BUSY: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+/// An install first brings the parts that its app needs. Until the app itself is there, they look
+/// like parts that nobody needs, so nobody may remove such parts meanwhile.
+static PARTS: RwLock<()> = RwLock::new(());
 
 /// "org.videolan.VLC". It can never look like an option.
 fn good_id(id: &str) -> Answer<&str> {
@@ -116,10 +119,14 @@ fn follow(args: &[&str], mut on_progress: impl FnMut(u32, u32, u32)) -> Answer<(
     if child.wait().is_ok_and(|status| status.success()) {
         return Ok(());
     }
-    let plain = without_colors(&text);
-    let is_error = |line: &&str| ["error: ", "Error: "].iter().any(|start| line.trim().starts_with(start));
-    let reason = plain.lines().rev().find(is_error).map(plain_reason);
-    Err(reason.unwrap_or_else(|| "Flathub did not finish the work".into()))
+    Err(reason_in(&text).unwrap_or_else(|| "Flathub did not finish the work".into()))
+}
+
+/// Why Flatpak stopped. It writes that right behind its progress, on the same line.
+fn reason_in(text: &str) -> Option<String> {
+    let plain = without_colors(text);
+    let reason = |line: &str| ["error: ", "Error: "].iter().find_map(|start| line.find(start).map(|at| plain_reason(&line[at..])));
+    plain.lines().rev().find_map(reason)
 }
 
 fn without_colors(text: &str) -> String {
@@ -200,6 +207,7 @@ pub fn add(id: &str, reference: &str, mut tell: impl FnMut(Value)) -> Answer<Val
     if room() < 400_000_000 {
         return Err("There is not enough free space".into());
     }
+    let _parts = PARTS.read();
     flatpak(&["remote-add", "--user", "--if-not-exists", "flathub", FLATHUB], 60)?;
     follow(&["install", "--user", "--assumeyes", "flathub", reference], |step, all, percent| {
         tell(json!({ "id": id, "percent": ((step - 1) * 100 + percent) / all.max(1), "step": step, "steps": all }));
@@ -224,9 +232,15 @@ pub fn weigh(id: &str) -> Answer<Value> {
     Ok(json!({ "app": app, "data": traces::size(&traces::data(id)), "parts": traces::parts(id) }))
 }
 
-/// Removes parts that no app needs any more.
+/// Removes parts that no app needs any more. During an install they stay until the next time.
 pub fn drop_unused() {
+    let Ok(_alone) = PARTS.try_write() else { return };
     let _ = flatpak(&["uninstall", "--user", "--assumeyes", "--unused"], 300);
+}
+
+/// Bytes of the parts that no app needs. During an install nobody can tell.
+pub fn unused() -> u64 {
+    PARTS.try_write().map_or(0, |_alone| traces::unused())
 }
 
 /// Removes an app with all that belongs to it. With `keep`, what it saved stays and is there
@@ -262,6 +276,7 @@ pub fn open_now() -> HashSet<String> {
 
 pub fn update(tell: impl FnMut(Value)) -> Answer<Value> {
     let _work = Work::begin("update").map_err(|_| "Your apps are already being updated")?;
+    let _parts = PARTS.read();
     let mut tell = tell;
     follow(&["update", "--user", "--assumeyes"], |step, all, percent| {
         tell(json!({ "id": "update", "percent": ((step - 1) * 100 + percent) / all.max(1) }));
@@ -375,6 +390,14 @@ mod tests {
         assert!(!is_of("browser", Path::new("/usr/bin/foot"), "foot\0"));
         assert!(is_of("terminal", Path::new("/usr/bin/foot"), "foot\0"));
         assert!(end("--all").is_err() && end("").is_err());
+    }
+
+    #[test]
+    fn the_reason_stands_right_behind_the_progress() {
+        let text = "\rInstalling… ████ 100%\u{1b}[6n\u{1b}[?25h\u{1b}[31m\u{1b}[1merror: \u{1b}[22m\u{1b}[0mFailed to install \u{1b}[1morg.a.B\u{1b}[22m: No such file\r\n";
+        assert_eq!(reason_in(text).unwrap(), "Failed to install org.a.B: No such file");
+        assert_eq!(reason_in("Looking for matches…\r\nerror: Could not resolve hostname\r\n").unwrap(), "There is no internet connection");
+        assert_eq!(reason_in("Installing… 7%"), None);
     }
 
     #[test]

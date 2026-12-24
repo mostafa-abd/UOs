@@ -49,6 +49,10 @@ pub fn browser_runs() -> bool {
 /// The Browser keeps a list of its profiles, and would make a missing one again.
 fn without(list: &str, profile: &str) -> Option<String> {
     let mut all: Value = serde_json::from_str(list).ok()?;
+    // Some lists beside the main one name each profile too.
+    for list in all.as_object_mut()?.values_mut().filter_map(Value::as_object_mut) {
+        list.remove(profile);
+    }
     let profiles = all.get_mut("profile")?.as_object_mut()?;
     if let Some(known) = profiles.get_mut("info_cache").and_then(Value::as_object_mut) {
         known.remove(profile);
@@ -172,12 +176,12 @@ mod tests {
 
     #[test]
     fn the_browser_forgets_a_profile_and_keeps_the_rest() {
-        let list = json!({ "browser": { "x": 1 }, "profile": {
+        let list = json!({ "browser": { "x": 1 }, "groups": { "app-web-x": [], "Default": [] }, "profile": {
             "info_cache": { "Default": { "name": "a" }, "app-web-x": {} },
             "profiles_order": ["Default", "app-web-x"], "last_active_profiles": ["app-web-x"], "last_used": "app-web-x",
         }});
         let left: Value = serde_json::from_str(&without(&list.to_string(), "app-web-x").unwrap()).unwrap();
-        assert_eq!(left, json!({ "browser": { "x": 1 }, "profile": {
+        assert_eq!(left, json!({ "browser": { "x": 1 }, "groups": { "Default": [] }, "profile": {
             "info_cache": { "Default": { "name": "a" } },
             "profiles_order": ["Default"], "last_active_profiles": [], "last_used": "Default",
         }}));

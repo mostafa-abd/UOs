@@ -29,6 +29,7 @@ Order matters more than dates here. [Goals](goals.md) says what each part has to
 
 - [x] Store with Linux apps and web apps
 - [x] Windows apps through Wine, each in a private space
+- [x] Remove an app with everything that belongs to it, and a Cleaner for the disk
 - [ ] Android apps through Waydroid, with a button that adds Google Play
 - [ ] Apps from the user's own phone or Mac, in normal windows
 - [ ] A store for each system: Google Play, Microsoft Store, App Store and Linux apps

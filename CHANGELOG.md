@@ -31,7 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Activity shows which apps and processes use the processor and the memory, with totals for swap, disk and network, and can quit them. It measures nothing while its window is closed or hidden. Not tried on a computer yet.
 - Removing an app takes everything that belongs to it along: its data, settings, rights, start entries, and the parts that no other app needs. Before that, it shows how much room each part takes. The data of a Linux app can stay, and documents in the space of a Windows program move to your Documents unless you choose to delete them.
 - Each web app keeps its sign-in and data apart from the Browser and from other web apps, and they leave with the app.
-- Cleaner makes room on the disk: temporary files, data of apps that are gone, and the Trash. It shows the sizes first, never lists your own files, and says how much really became free. It also shows the open apps that use the most memory, and has one switch for a lighter look.
+- Cleaner makes room on the disk: temporary files, parts that no app needs, data of apps that are gone, and the Trash. It shows the sizes first, never lists your own files, and says how much really became free. It also shows the open apps that use the most memory, and has one switch for a lighter look.
 - An installed system updates its apps once a day by itself. It waits while the connection costs money or the battery is low, and System Settings can turn it off. Not tried on a computer yet.
 - Any picture of yours as the wallpaper, from Photos or Files.
 - Several files at once in Files and on the desktop: choose them with Ctrl, Shift, a box or Select All, then copy, move, duplicate, tag, delete or put them back together.

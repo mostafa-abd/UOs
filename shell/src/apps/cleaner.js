@@ -98,10 +98,11 @@ async function clean() {
 
 function cleanSample(mine) {
   const freed = sizeOf(partsOf(mine.look), mine.chosen);
-  const { cache, trash, left } = orderOf(mine.chosen);
+  const { cache, parts, trash, left } = orderOf(mine.chosen);
   mine.look = {
     ...mine.look,
     cache: cache ? 0 : mine.look.cache,
+    parts: parts ? 0 : mine.look.parts,
     trash: trash ? 0 : mine.look.trash,
     left: mine.look.left.filter(({ id }) => !left.includes(id)),
     room: mine.look.room + freed,

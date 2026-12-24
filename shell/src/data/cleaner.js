@@ -32,10 +32,12 @@ function nameOfLeft(id) {
  * The rows of the Cleaner: { key, name, about, size, safe }. Only what comes back by itself is
  * chosen from the beginning. Everything else is the decision of the user.
  */
-export function partsOf({ cache, left, trash }) {
+export function partsOf({ cache, parts, left, trash }) {
   const about = 'Copies that apps make again when they need them';
+  const unused = 'Left behind by an install that stopped, or by apps that are gone';
   return [
     { key: 'cache', name: 'Temporary files', about, size: cache, safe: true },
+    { key: 'parts', name: 'Parts that no app needs', about: unused, size: parts, safe: true },
     ...left.map(({ id, size }) => ({
       key: `left:${id}`,
       name: `Data of ${nameOfLeft(id)}`,
@@ -49,9 +51,10 @@ export function partsOf({ cache, left, trash }) {
 export const sizeOf = (parts, chosen) =>
   parts.reduce((sum, { key, size }) => sum + (chosen.has(key) ? size : 0), 0);
 
-/** What the computer has to know: { cache, trash, left }. */
+/** What the computer has to know: { cache, parts, trash, left }. */
 export const orderOf = (chosen) => ({
   cache: chosen.has('cache'),
+  parts: chosen.has('parts'),
   trash: chosen.has('trash'),
   left: [...chosen].filter((key) => key.startsWith('left:')).map((key) => key.slice(5)),
 });
@@ -70,6 +73,7 @@ export const heaviest = (processes) =>
 
 export const sampleParts = {
   cache: 1.34e9,
+  parts: 6.2e8,
   left: [{ id: 'org.inkscape.Inkscape', size: 8.6e7 }],
   trash: 4.2e8,
   room: 2.13e10,

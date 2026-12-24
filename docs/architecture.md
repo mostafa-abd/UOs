@@ -84,7 +84,7 @@ In the image, the page is shown by Chromium, and `system/` is the program around
 
 ### Cleaner
 
-`clean.look` only counts. `clean.start` deletes what the page names, and works out the files itself: caches of apps that are closed, temporary files in spaces where nothing runs, data without an app, and the Trash. Prepared fonts and shaders stay, because apps would start slower without them. What was freed is the difference in free room on the disk before and after.
+`clean.look` only counts. `clean.start` deletes what the page names, and works out the files itself: caches of apps that are closed, temporary files in spaces where nothing runs, parts that no app needs, data without an app, and the Trash. An install that stops halfway leaves such parts behind, and Flatpak itself says which ones they are. While an install runs they are neither counted nor removed, because its app may still need them. Prepared fonts and shaders stay, because apps would start slower without them. What was freed is the difference in free room on the disk before and after.
 
 ### Activity
 

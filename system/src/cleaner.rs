@@ -56,10 +56,11 @@ pub fn look() -> Answer<Value> {
     let cache = caches_now().iter().map(|path| traces::size(path)).sum::<u64>() + wine::temporary(false);
     let left: Vec<Value> =
         traces::left_behind().iter().map(|(id, folder)| json!({ "id": id, "size": traces::size(folder) })).collect();
-    Ok(json!({ "cache": cache, "left": left, "trash": files::trash_size(), "room": apps::room(), "disk": disk() }))
+    let parts = apps::unused();
+    Ok(json!({ "cache": cache, "parts": parts, "left": left, "trash": files::trash_size(), "room": apps::room(), "disk": disk() }))
 }
 
-/// Deletes only what was chosen: { cache: true, trash: true, left: [ids] }.
+/// Deletes only what was chosen: { cache: true, parts: true, trash: true, left: [ids] }.
 pub fn clean(chosen: &Value) -> Answer<Value> {
     let _work = apps::Work::begin("clean").map_err(|_| "It is already cleaning")?;
     let before = apps::room();
@@ -75,8 +76,10 @@ pub fn clean(chosen: &Value) -> Answer<Value> {
             let _ = if path.is_dir() { fs::remove_dir_all(&path) } else { fs::remove_file(&path) };
         }
         wine::temporary(true);
-        apps::drop_unused();
         note(web_apps::clear());
+    }
+    if chosen["parts"] == true {
+        apps::drop_unused();
     }
     let wanted: HashSet<&str> = chosen["left"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
     // The list is made anew, so nothing but the data of an app that is gone can be named here.

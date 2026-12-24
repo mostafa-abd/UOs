@@ -13,6 +13,22 @@ pub fn run(program: &str, args: &[&str], seconds: u64) -> Answer<String> {
 }
 
 pub fn run_with(program: &str, args: &[&str], input: Option<&str>, seconds: u64) -> Answer<String> {
+    let (is_good, output, errors) = finish(program, args, input, seconds)?;
+    if is_good {
+        return Ok(output);
+    }
+    let reason = errors.lines().rev().find(|line| !line.trim().is_empty());
+    let reason = reason.or_else(|| output.lines().rev().find(|line| !line.trim().is_empty()));
+    Err(reason.unwrap_or("It failed without a reason").trim().to_owned())
+}
+
+/// What a program wrote, also when it says that it did not do its work.
+pub fn words_of(program: &str, args: &[&str], seconds: u64) -> String {
+    finish(program, args, None, seconds).map_or_else(|_| String::new(), |(_, output, _)| output)
+}
+
+/// Whether the program succeeded, what it wrote, and its errors.
+fn finish(program: &str, args: &[&str], input: Option<&str>, seconds: u64) -> Answer<(bool, String, String)> {
     let mut child = Command::new(program)
         .args(args)
         .env("LC_ALL", "C.UTF-8")
@@ -41,14 +57,7 @@ pub fn run_with(program: &str, args: &[&str], input: Option<&str>, seconds: u64)
             None => std::thread::sleep(Duration::from_millis(15)),
         }
     };
-    let output = output.join().unwrap_or_default();
-    if status.success() {
-        return Ok(output);
-    }
-    let errors = errors.join().unwrap_or_default();
-    let reason = errors.lines().rev().find(|line| !line.trim().is_empty());
-    let reason = reason.or_else(|| output.lines().rev().find(|line| !line.trim().is_empty()));
-    Err(reason.unwrap_or("It failed without a reason").trim().to_owned())
+    Ok((status.success(), output.join().unwrap_or_default(), if status.success() { String::new() } else { errors.join().unwrap_or_default() }))
 }
 
 fn reader(pipe: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<String> {

@@ -2,10 +2,8 @@
 import { symbol } from '../art/icons.js';
 import { registerActions } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
-import { call } from '../core/system.js';
 import { findApp } from '../data/catalog.js';
 import { formatBytes } from '../data/home-files.js';
-import { realStores } from '../data/live-apps.js';
 import {
   getWindowsSupport,
   lookAround,
@@ -19,9 +17,10 @@ import { notify } from '../shell/notifications.js';
 import { closeLayer } from '../shell/overlays.js';
 import { renderWindow } from '../shell/windows.js';
 import { dialog, endProgress, fail, progress, showProgress, startApp } from './installer.js';
+import { hasRoom } from './store-room.js';
 
 /** Windows support itself, as it is named in the list of apps. */
-const WINE = 'wine';
+export const WINE = 'wine';
 const HONEST = 'Wine does not run every Windows program.';
 
 /** The installer that is open at the moment: { name, id, waiting, stopped }. */
@@ -73,22 +72,31 @@ async function ask(path) {
   );
 }
 
-/** Downloads Wine, and then goes on with the file that needed it, if there was one. */
-async function get(path) {
-  closeLayer();
-  if (progress.has(WINE)) return;
+/** Downloads Wine. Answers with false after a dialog has said why it did not work. */
+export async function bringWine() {
+  if (progress.has(WINE)) return false;
   showProgress(WINE, 0);
   renderWindow('store');
   try {
     await getWindowsSupport((value) => showProgress(WINE, value));
-    notify(WINE, 'Windows support is ready', 'Open an .exe or .msi file in Files.');
-    if (path) ask(path);
-  } catch ({ message }) {
-    fail(WINE, 'Windows support was not installed', message);
+    return true;
+  } catch (error) {
+    fail(WINE, 'Windows support was not installed', error);
+    return false;
   } finally {
     endProgress(WINE);
     readSupport();
   }
+}
+
+/** Then it goes on with the file that needed Wine, if there was one. */
+async function get(path) {
+  closeLayer();
+  const needs = support ?? (await windowsSupport().catch(() => null));
+  if (needs && !(await hasRoom(WINE, needs.disk))) return;
+  if (!(await bringWine())) return;
+  notify(WINE, 'Windows support is ready', 'Open an .exe or .msi file in Files.');
+  if (path) ask(path);
 }
 
 const waitingTitle = (name) => `Getting ${name} ready`;
@@ -168,29 +176,6 @@ async function restart(id) {
   startApp(id);
 }
 
-/** The Microsoft Store installs nothing here, but the maker of an app often has an installer. */
-async function toMaker(id) {
-  const app = findApp(id);
-  const title = `Get ${app.name} from its maker`;
-  const text = `The Microsoft Store does not install apps here. Download the Windows installer from the maker, then open it in Files. ${HONEST}`;
-  dialog(WINE, esc(title), text, `<button ${on('layer:close')}>OK</button>`);
-  const page = await realStores.then(({ makerPage }) => makerPage(id)).catch(() => null);
-  if (!page || !isShown(title)) return;
-  dialog(
-    WINE,
-    esc(title),
-    `${text} Its website is ${esc(new URL(page).hostname)}.`,
-    `${cancel}<button class="primary" ${on('windows:page', page)}>Open Website</button>`,
-  );
-}
-
-function openPage(page) {
-  closeLayer();
-  call('web.open', page, false).catch(({ message }) =>
-    fail(WINE, 'The website did not open', message),
-  );
-}
-
 /* ---------- Wine itself, in the Store ---------- */
 
 export async function readSupport() {
@@ -239,8 +224,6 @@ export function initWindowsPrograms() {
     'windows:run-whole': (path) => run(path, true),
     'windows:stop': stop,
     'windows:restart': restart,
-    'windows:maker': toMaker,
-    'windows:page': openPage,
     'windows:remove-ask': askRemove,
     'windows:remove': remove,
     'app:running': askRestart,

@@ -81,11 +81,8 @@
   .calendar .pane .bar {
     gap: 6px;
   }
-  .store-grid {
+  .app-list {
     grid-template-columns: 1fr;
-  }
-  .hero-icons {
-    display: none;
   }
   .file-list .file {
     grid-template-columns: 20px 1fr 60px;

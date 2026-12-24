@@ -4,23 +4,15 @@ import { esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { system } from '../core/system.js';
 import { iconFor } from '../data/apps.js';
-import {
-  canStart,
-  findApp,
-  needsInstaller,
-  rate,
-  sources,
-  versionName,
-  wayOf,
-  ways,
-} from '../data/catalog.js';
+import { canStart, findApp, rate, sources, versionName, wayOf, ways } from '../data/catalog.js';
 import { canSearch, keepLiveApp, otherVersions } from '../data/live-apps.js';
-import { androidId } from '../data/store-ids.js';
+import { androidId, flathubId, windowsId } from '../data/store-ids.js';
 import { installApp, openApp } from '../data/real-apps.js';
 import { showActivity } from '../shell/menu-bar.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 import { renderWindow } from '../shell/windows.js';
+import { linuxAppFits } from './store-room.js';
 
 /** How far each installation is, in percent. */
 export const progress = new Map();
@@ -30,8 +22,8 @@ export const needsSetup = (app) => ways[wayOf(app)].setup && !prefs.connected.in
 export function showProgress(id, value) {
   progress.set(id, value);
   showActivity(id, value);
-  const ring = document.querySelector(`[data-progress="${CSS.escape(id)}"]`);
-  if (ring) ring.style.setProperty('--done', `${value}%`);
+  for (const ring of document.querySelectorAll(`[data-progress="${CSS.escape(id)}"]`))
+    ring.style.setProperty('--done', `${value}%`);
 }
 
 /** Takes an app out of the list, and the menu bar goes on with another one, if there is one. */
@@ -42,29 +34,36 @@ export function endProgress(id) {
   else showActivity(null);
 }
 
-/** Says why something did not work. The reason can come from outside, so it is only text. */
-export const fail = (id, title, reason) =>
+/**
+ * Says why something did not work: `reason` is text or an error. It can come from outside, so it is
+ * only text. What the program itself said is there for people who can use it.
+ */
+export function fail(id, title, reason) {
+  const { message, details } = typeof reason === 'string' ? { message: reason } : reason;
   dialog(
     id,
     title,
-    `${esc(reason)}.`.replace(/([.!?])\.$/, '$1'),
+    `${esc(message)}.`.replace(/([.!?])\.$/, '$1'),
     `<button class="primary" ${on('layer:close')}>OK</button>`,
+    details ? `<details><summary>Details</summary><pre>${esc(details)}</pre></details>` : '',
   );
+}
 
 /** On Universal OS the app is really downloaded and installed. */
 async function installReally(id) {
   const app = findApp(id);
   if (progress.has(id) || prefs.installed.includes(id)) return;
-  if (needsInstaller(app)) return runAction('windows:maker', id);
   if (!canStart(app)) return chooseVersion(id);
+  if (windowsId(id)) return runAction('windows:program', id);
   if (androidId(id)) return runAction('android:get', id);
   showProgress(id, 0);
   renderWindow('store');
   try {
+    if (flathubId(id) && !(await linuxAppFits(id))) return;
     await installApp(id, (value) => showProgress(id, value));
     notify(id, findApp(id).name, 'Installed. Find it in the dock and in Apps.');
-  } catch ({ message }) {
-    fail(id, `${app.name} was not installed`, message);
+  } catch (error) {
+    fail(id, `${app.name} was not installed`, error);
   } finally {
     endProgress(id);
     renderWindow('store');
@@ -75,9 +74,9 @@ async function installReally(id) {
 export async function startApp(id) {
   try {
     await openApp(id);
-  } catch ({ message, running }) {
-    if (running) return runAction('app:running', id);
-    fail(id, `${findApp(id)?.name ?? 'This app'} did not open`, message);
+  } catch (error) {
+    if (error.running) return runAction('app:running', id);
+    fail(id, `${findApp(id)?.name ?? 'This app'} did not open`, error);
   }
 }
 
@@ -102,9 +101,10 @@ function install(id) {
   }, 70);
 }
 
-export const dialog = (id, title, text, buttons) =>
+/** `more` stands between the text and the buttons, such as another version to choose. */
+export const dialog = (id, title, text, buttons, more = '') =>
   openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="${title}">${iconFor(id)}<h2>${title}</h2><p>${text}</p><div>${buttons}</div></div>`,
+    `<div class="dialog ${more ? 'versions' : ''} glass thick" role="alertdialog" aria-label="${title}">${iconFor(id)}<h2>${title}</h2><p>${text}</p>${more}<div>${buttons}</div></div>`,
     { dim: true },
   );
 
@@ -148,14 +148,12 @@ async function chooseVersion(id) {
     : problem
       ? `${esc(problem)}, so other versions could not be looked up.`
       : 'No version was found that runs on this computer alone.';
-  const today = best && canStart(best) ? 'This runs here today:' : null;
-  const reason = needsInstaller(app)
-    ? 'The Microsoft Store does not install apps here.'
-    : wayOf(app) === 'windowsSpace'
-      ? 'This app needs a real copy of Windows, which cannot be set up here yet.'
-      : `${sources[app.source]} apps cannot start in this version of Universal OS yet.`;
-  const other = needsInstaller(app) ? 'The installer of the maker may run through Wine:' : found;
-  const text = system ? `${reason} ${today ?? other}` : found;
+  const today = best && canStart(best) ? 'This version runs here:' : null;
+  const reason =
+    wayOf(app) === 'windowsSpace'
+      ? 'This is a package that only Windows itself can open.'
+      : `${sources[app.source]} apps cannot start on this computer.`;
+  const text = system ? `${reason} ${today ?? found}` : found;
   closeLayer();
   openLayer(
     `<div class="dialog versions glass thick" role="dialog" aria-label="${app.name}">${iconFor(id)}<h2>${app.name}</h2><p>${text}</p>${others.map(choice).join('')}${inPlay}${choice(app)}<div><button ${on('layer:close')}>Cancel</button></div></div>`,

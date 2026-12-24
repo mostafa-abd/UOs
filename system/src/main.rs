@@ -126,6 +126,7 @@ impl System {
             "display.brightness" => device::set_brightness(number(0)),
             "display.tone" => self.displays()?.set_tone(args.first().unwrap_or(&Value::Null)),
             "display.profile" => self.displays()?.set_profile(text(0)),
+            "display.profiles" => Ok(displays::profiles()),
             "display.text" => font_look::set(text(0), text(1)),
             "display.monitors" => {
                 ddc::look();

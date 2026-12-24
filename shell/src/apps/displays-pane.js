@@ -1,18 +1,50 @@
-/** Displays: which are on, how large and sharp they are, brightness and warmer colours. */
+/** Displays: which are on, how large, bright, clear and warm their picture is. */
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { limited } from '../core/limited.js';
-import { onPrefChange, prefs } from '../core/prefs.js';
+import { defaults, onPrefChange, prefs, setPref } from '../core/prefs.js';
 import { call, onSystem, status } from '../core/system.js';
-import { rateName, ratesFor, scalesFor, sizesFor, withSize } from '../data/displays.js';
-import { attempt, isNight } from '../shell/device.js';
+import { testPicture } from '../art/test-picture.js';
+import { looksFor, rateName, ratesFor, scalesFor, sizesFor, withSize } from '../data/displays.js';
+import {
+  FULL,
+  pictureDefaults,
+  qualities,
+  settingsFor,
+  textLooks,
+  textOrders,
+  usesColors,
+} from '../data/picture.js';
+import { attempt } from '../shell/device.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
+import { canChangePicture, cannotChangePicture, mostBrightness } from '../shell/picture.js';
 import { renderWindow } from '../shell/windows.js';
-import { group, heading, intro, menuRow, problem, select, slider, value } from './settings-rows.js';
+import {
+  button,
+  group,
+  heading,
+  intro,
+  menuRow,
+  problem,
+  row,
+  select,
+  slider,
+  switchRow,
+  toggle,
+  value,
+} from './settings-rows.js';
+import { segmented } from './ui.js';
 
-/** { displays: [{ name, title, sizes }], choice: { arrangement, main, looks }, left, cannotWarm } */
+/**
+ * { displays: [{ name, title, sizes, best, vrr }], choice: { arrangement, main, looks }, left,
+ * cannotWarm }
+ */
 let view = null;
+/** Monitors whose lamp listens to the computer: [{ name, brightness }]. */
+let monitors = [];
+/** Color profiles in the home folder: [{ name, path }]. */
+let profiles = [];
 let error = '';
 let busy = false;
 
@@ -28,6 +60,16 @@ async function load() {
   draw();
 }
 
+/** Monitors take a moment to answer, so the pane does not wait for them. */
+async function open() {
+  await load();
+  [monitors, profiles] = await Promise.all([
+    call('display.monitors').catch(() => []),
+    call('display.profiles').catch(() => []),
+  ]);
+  draw();
+}
+
 /* ---------- The pane ---------- */
 
 const nameOf = ({ name, title }) =>
@@ -35,7 +77,7 @@ const nameOf = ({ name, title }) =>
     ? `${title} (${name})`
     : title;
 
-function lookRows({ name, sizes }) {
+function lookRows({ name, sizes, best, vrr }) {
   const look = view.choice.looks[name];
   if (!look) return [];
   const menu = (field, label, options, now, detail) =>
@@ -45,7 +87,10 @@ function lookRows({ name, sizes }) {
     menu(
       'size',
       'Resolution',
-      sizesFor(sizes, look).map(([w, h]) => [`${w}x${h}`, `${w} × ${h}`]),
+      sizesFor(sizes, look).map(([w, h]) => [
+        `${w}x${h}`,
+        `${w} × ${h}${w === best?.[0] && h === best[1] && sizes.length > 1 ? ' (sharpest)' : ''}`,
+      ]),
       `${look.width}x${look.height}`,
     ),
     rates.length > 1
@@ -62,6 +107,16 @@ function lookRows({ name, sizes }) {
       scalesFor(look).map((scale) => [scale, `${scale}%`]),
       look.scale,
     ),
+    ...(vrr == null
+      ? []
+      : [
+          switchRow(
+            'Variable refresh rate',
+            Boolean(look.vrr),
+            on('displays:vrr', name),
+            'The display waits for each picture of a game or film. Some displays flicker with it.',
+          ),
+        ]),
   ];
 }
 
@@ -103,6 +158,7 @@ function looks() {
 }
 
 const nightRows = () =>
+  heading('Night Light') +
   group(
     select(
       'nightLight',
@@ -115,23 +171,172 @@ const nightRows = () =>
       'Warmer colors, with less blue',
     ),
     ...(prefs.nightLight === 'off' ? [] : [slider('nightWarmth', 'Warmth', 'Little', 'Much', 10)]),
-  ) +
-  problem(
-    view?.cannotWarm && warmth() ? 'The graphics of this computer cannot change the colors.' : '',
   );
 
-export function displaysPane() {
-  const real = status()?.brightness != null;
+const REFUSED = 'The graphics of this computer do not allow it';
+
+/** A laptop has a panel of its own. Its brightness is the main slider, and monitors have theirs. */
+const hasPanel = () => view?.displays.some(({ name }) => /^(eDP|LVDS|DSI)/.test(name));
+const monitorRows = () =>
+  monitors.length > 1 || (monitors.length && hasPanel())
+    ? monitors.map(({ name, brightness }) => {
+        const label = esc(name);
+        return row(
+          label,
+          `<div class="slider-setting"><input type="range" max="100" data-monitor="${label}" value="${brightness}" style="--value:${brightness}%" aria-label="Brightness of ${label}"><div><small>Dim</small><small>Bright</small></div></div>`,
+        );
+      })
+    : [];
+
+function brightnessRows() {
+  const hasLamp = status()?.brightness != null;
+  const most = mostBrightness();
   return (
-    intro('displays', 'Size, brightness and colors of what you look at.') +
-    group(slider('brightness', 'Brightness', 'Dim', 'Bright', real ? 5 : 20, 100)) +
-    (real
+    group(
+      slider(
+        'brightness',
+        'Brightness',
+        'Dim',
+        most > FULL ? `${most}%` : 'Bright',
+        hasLamp ? 5 : 20,
+        most,
+        most > FULL ? 'extended' : '',
+      ),
+      ...monitorRows(),
+      cannotChangePicture()
+        ? value('Extra brightness', REFUSED)
+        : toggle(
+            'extraBrightness',
+            'Extra brightness, up to 200%',
+            'Makes the picture brighter, not the lamp. Very bright parts may look washed out.',
+          ),
+    ) +
+    (hasLamp || !status()
       ? ''
-      : '<p class="setting-note">The system cannot reach the light of this display. The slider only darkens the desktop, not the windows of other apps.</p>') +
-    problem(error) +
-    (view ? arrangementRows() + looks() : '') +
-    nightRows()
+      : `<p class="setting-note">The system cannot reach the lamp of this display. ${canChangePicture() ? 'The slider makes the picture darker instead.' : 'The slider only darkens the desktop, not the windows of other apps.'}</p>`)
   );
+}
+
+/* ---------- Quality ---------- */
+
+const settingsOf = (quality) =>
+  Object.entries(settingsFor(quality, { isWeak: defaults.reduceGlass }));
+const isInUse = (quality) =>
+  !looksFor(quality, view) && settingsOf(quality).every(([key, wanted]) => prefs[key] === wanted);
+
+/** With one refresh rate, two qualities can be the same. Then the one that was chosen counts. */
+const qualityNow = () =>
+  [prefs.quality, ...qualities.map(([id]) => id)].find((id) => id && isInUse(id));
+
+async function chooseQuality(quality) {
+  if (busy || !view) return;
+  setPref('quality', quality);
+  for (const [key, wanted] of settingsOf(quality)) if (prefs[key] !== wanted) setPref(key, wanted);
+  const looks = looksFor(quality, view);
+  if (looks) await tryOut({ ...view.choice, looks });
+  else draw();
+}
+
+const qualityRow = () =>
+  group(
+    row(
+      'Quality',
+      segmented('displays:quality', qualities, qualityNow()),
+      'Refresh rate and glass',
+    ),
+  );
+
+/* ---------- Picture and text ---------- */
+
+function profileRow() {
+  const known = profiles.some(({ path }) => path === prefs.screenProfile);
+  const own = prefs.screenProfile && !known ? [{ name: 'In use', path: prefs.screenProfile }] : [];
+  const options = [{ name: 'None', path: '' }, ...own, ...profiles];
+  const detail =
+    options.length > 1
+      ? 'The calibration in it is used for everything on the display'
+      : 'Put the file that was made by measuring this display (.icc) into Downloads';
+  return menuRow(
+    'data-profile',
+    'Color profile',
+    options.map(({ name, path }) => [esc(path), esc(name)]),
+    esc(prefs.screenProfile),
+    detail,
+  );
+}
+
+const pictureRows = () =>
+  heading('Picture') +
+  (cannotChangePicture()
+    ? group(value('Contrast and colors', REFUSED))
+    : group(
+        slider('screenContrast', 'Contrast', 'Soft', 'Strong', 50, 150),
+        slider('screenMiddle', 'Middle tones (gamma)', 'Darker', 'Brighter', 50, 150),
+        slider('screenTint', 'Color warmth', 'Colder', 'Warmer', -100, 100),
+        profileRow(),
+      ));
+
+const textRows = () =>
+  heading('Text') +
+  group(
+    select(
+      'textLook',
+      'Sharpness of text',
+      textLooks,
+      'Apps use it when they are opened again, the desktop after the next start',
+    ),
+    ...(usesColors(prefs.textLook)
+      ? [
+          select(
+            'textOrder',
+            'Order of the colors',
+            textOrders,
+            'If letters have colored edges, try another one',
+          ),
+        ]
+      : []),
+  );
+
+const isChanged = () =>
+  Object.entries(pictureDefaults).some(([key, plain]) => prefs[key] !== plain);
+
+const testRows = () =>
+  heading('Test picture') +
+  `<div class="group test"><button ${on('displays:test')} aria-label="Show the test picture on the whole screen">${testPicture()}</button><p>On a good picture, all eight dark and all eight bright patches can be told apart, letters have no colored edges, and the stripes are black and white, not gray.</p></div>` +
+  `<div class="setting-end setting-buttons">${button('displays:test', '', 'Show on the Whole Screen')}${button('displays:restore', '', 'Restore', !isChanged())}</div>`;
+
+export function displaysPane() {
+  return (
+    intro('displays', 'Size, brightness and quality of what you look at.') +
+    brightnessRows() +
+    problem(error) +
+    (view ? qualityRow() + arrangementRows() + looks() : '') +
+    pictureRows() +
+    textRows() +
+    nightRows() +
+    testRows()
+  );
+}
+
+function restore() {
+  if (prefs.screenProfile) call('display.profile', '').catch(() => {});
+  for (const [key, plain] of Object.entries(pictureDefaults))
+    if (prefs[key] !== plain) setPref(key, plain);
+}
+
+async function chooseProfile(path) {
+  if (await attempt('The color profile was not used', 'display.profile', path))
+    setPref('screenProfile', path);
+  else draw();
+}
+
+const sendMonitor = limited(({ name, percent }) => call('display.monitor', name, percent));
+function moveMonitor(input) {
+  const { monitor: name } = input.dataset;
+  const percent = Number(input.value);
+  input.style.setProperty('--value', `${percent}%`);
+  monitors.find((monitor) => monitor.name === name).brightness = percent;
+  sendMonitor({ name, percent });
 }
 
 /* ---------- Trying a new picture ---------- */
@@ -163,7 +368,14 @@ function onView(next) {
   draw();
 }
 
-async function change({ dataset, value: chosen }) {
+async function tryOut(choice) {
+  busy = true;
+  await attempt('The display was not changed', 'displays.try', choice);
+  busy = false;
+  load();
+}
+
+function change({ dataset, value: chosen }) {
   if (busy || !view) return;
   const { field, display } = dataset;
   const choice = structuredClone(view.choice);
@@ -173,29 +385,10 @@ async function change({ dataset, value: chosen }) {
     choice.looks[display] =
       field === 'size' ? withSize(look, sizes, chosen) : { ...look, [field]: Number(chosen) };
   } else choice[field] = chosen;
-  busy = true;
-  await attempt('The display was not changed', 'displays.try', choice);
-  busy = false;
-  load();
+  return tryOut(choice);
 }
 
-/* ---------- Night Light ---------- */
-
-let sentWarmth = 0;
-const warmth = () => {
-  const isOn =
-    prefs.nightLight === 'on' || (prefs.nightLight === 'evening' && isNight(new Date().getHours()));
-  return isOn ? prefs.nightWarmth : 0;
-};
-const sendWarmth = limited((percent) => call('display.warm', percent));
-
-function followNight() {
-  if (warmth() === sentWarmth) return;
-  sentWarmth = warmth();
-  sendWarmth(sentWarmth);
-}
-
-export const openDisplaysPane = load;
+export const openDisplaysPane = open;
 
 export function initDisplaysPane() {
   registerActions({
@@ -205,17 +398,30 @@ export function initDisplaysPane() {
         notify('settings', 'The display was not changed', message);
       }),
     'displays:back': () => call('displays.back').catch(() => {}),
+    'displays:quality': chooseQuality,
+    'displays:vrr': (name) => {
+      if (busy || !view) return;
+      const choice = structuredClone(view.choice);
+      choice.looks[name].vrr = !choice.looks[name].vrr;
+      return tryOut(choice);
+    },
+    'displays:test': () =>
+      openLayer(
+        `<button class="test-screen" ${on('layer:close')} aria-label="Close the test picture">${testPicture()}</button>`,
+      ),
+    'displays:restore': restore,
   });
   onSystem('displays', onView);
   document.addEventListener('change', ({ target }) => {
     if (target.matches('select[data-field]')) change(target);
+    if (target.matches('select[data-profile]')) chooseProfile(target.value);
   });
+  document.addEventListener('input', ({ target }) => {
+    if (target.dataset.monitor) moveMonitor(target);
+  });
+  // A new drawing would take the slider out of the hand.
   onPrefChange((key) => {
-    if (key !== 'nightLight' && key !== 'nightWarmth') return;
-    followNight();
-    // The graphics say a moment later whether they can do it.
-    if (key === 'nightLight') setTimeout(load, 500);
+    const go = $('[data-action="displays:restore"]');
+    if (go && key in pictureDefaults) go.disabled = !isChanged();
   });
-  followNight();
-  setInterval(followNight, 60_000);
 }

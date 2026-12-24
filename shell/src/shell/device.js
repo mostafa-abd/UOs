@@ -4,10 +4,12 @@ import { isDark, onPrefChange, prefs, setPref } from '../core/prefs.js';
 import { limited } from '../core/limited.js';
 import { call, onStatus, refreshStatus, status, system } from '../core/system.js';
 import { memoryOptions } from '../data/catalog.js';
+import { brightnessFrom, FULL, isNight } from '../data/picture.js';
 import { applyLiveSettings } from './appearance.js';
 import { renderControlCenter } from './control-center.js';
 import { renderMenuBar } from './menu-bar.js';
 import { notify } from './notifications.js';
+import { initPicture } from './picture.js';
 import { renderDesktopWidgets } from './widgets.js';
 import { renderWindow } from './windows.js';
 
@@ -39,9 +41,6 @@ export const memoryOf = ({ memoryKb }) => Math.max(1, Math.round(memoryKb / 1024
 
 /* ---------- Look, keyboard ---------- */
 
-/** On the system, "Auto" follows the time of the day, as there is nothing else to follow. */
-export const isNight = (hour) => hour < 6 || hour >= 19;
-
 let sentLook = null;
 
 /** Tells the apps on the system whether to be dark. */
@@ -51,6 +50,7 @@ function sendLook() {
   call('session.dark', sentLook).catch(() => (sentLook = null));
 }
 
+/** On the system, "Auto" follows the time of the day, as there is nothing else to follow. */
 function followTime() {
   const { dataset } = document.documentElement;
   const look = isNight(new Date().getHours()) ? 'dark' : 'light';
@@ -98,14 +98,14 @@ function onPref(key, value) {
   touched = performance.now();
   const { sound, brightness } = status() ?? {};
   if (key === 'volume' && sound) sendVolume(value);
-  if (key === 'brightness' && brightness != null) sendBrightness(value);
+  if (key === 'brightness' && brightness != null) sendBrightness(Math.min(FULL, value));
 }
 
 /** The computer has the last word about its sound and display, unless a slider just moved. */
 function onChange({ sound, brightness }) {
   if (performance.now() - touched > OWN_CHANGE) {
     if (sound) prefs.volume = sound.muted ? 0 : Math.min(100, sound.volume);
-    if (brightness != null) prefs.brightness = brightness;
+    if (brightness != null) prefs.brightness = brightnessFrom(brightness, prefs.brightness);
   }
   applyLiveSettings();
   renderMenuBar();
@@ -120,6 +120,7 @@ export function initDevice() {
   if (!system) return;
   onStatus(onChange);
   onPrefChange(onPref);
+  initPicture(applyLiveSettings);
   followTime();
   setInterval(followTime, 60_000);
   if (prefs.layouts) sendLayouts();

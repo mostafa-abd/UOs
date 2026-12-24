@@ -4,6 +4,7 @@ import { isDark, prefs, setPref } from '../core/prefs.js';
 import { call, installed, status } from '../core/system.js';
 import { folderColors } from '../art/icons.js';
 import { getWallpaper, loadOwnWallpaper, setOwnWallpaper } from '../art/wallpapers.js';
+import { canChangePicture } from './picture.js';
 
 export const accents = {
   blue: ['Blue', '#0a7aff'],
@@ -123,9 +124,10 @@ export function applyLiveSettings() {
   style.setProperty('--glass-amount', `${8 + prefs.glass * 0.7}%`);
   style.setProperty('--sidebar-amount', `${sidebarCover(prefs.sidebarGlass)}%`);
   style.setProperty('--tint', `${tintAmount(prefs.windowTint)}%`);
-  $('#dimmer').style.opacity = ((100 - prefs.brightness) / 100) * 0.7;
+  $('#dimmer').style.opacity = Math.max(0, (100 - prefs.brightness) / 100) * 0.7;
   // A display that can change its own light needs no layer that darkens the picture.
-  $('#dimmer').hidden = status()?.brightness != null || prefs.brightness >= 100;
+  $('#dimmer').hidden =
+    status()?.brightness != null || canChangePicture() || prefs.brightness >= 100;
 }
 
 export function applyAppearance() {

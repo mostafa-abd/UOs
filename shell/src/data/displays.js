@@ -34,3 +34,35 @@ export function withSize(look, sizes, size) {
   while (next.scale > 100 && !fits(next, next.scale)) next.scale -= 25;
   return next;
 }
+
+/** What each quality takes from the rates that a display has, the highest first. */
+const rateFor = {
+  best: (rates) => rates[0],
+  balanced: (rates) => rates.find((rate) => rate <= 61_000) ?? rates.at(-1),
+  // Below 47 pictures in a second, moving things are seen to jump.
+  save: (rates) => rates.findLast((rate) => rate >= 47_000) ?? rates[0],
+};
+
+/** The look of a display for "best", "balanced" or "save". All use its real resolution. */
+export function lookFor(quality, { sizes, best, vrr }, look) {
+  const next = best ? withSize(look, sizes, best.join('x')) : look;
+  const rates = ratesFor(sizes, next);
+  return {
+    ...next,
+    refresh: rateFor[quality](rates) ?? next.refresh,
+    vrr: quality === 'best' && vrr != null,
+  };
+}
+
+const same = (a, b) =>
+  ['width', 'height', 'refresh', 'scale', 'vrr'].every(
+    (key) => (a[key] ?? false) === (b[key] ?? false),
+  );
+
+/** All looks for a quality, or null when nothing has to change. */
+export function looksFor(quality, { displays, choice }) {
+  const looks = { ...choice.looks };
+  for (const display of displays)
+    if (looks[display.name]) looks[display.name] = lookFor(quality, display, looks[display.name]);
+  return Object.keys(looks).every((name) => same(looks[name], choice.looks[name])) ? null : looks;
+}

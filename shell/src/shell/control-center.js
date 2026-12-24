@@ -7,13 +7,14 @@ import { addLens } from '../art/refraction.js';
 import { modes } from '../data/catalog.js';
 import { nowPlaying } from '../apps/music.js';
 import { togglePopover } from './overlays.js';
+import { mostBrightness } from './picture.js';
 
 const pill = (action, value, name, state, icon, active) =>
   `<button class="glass tile wide" ${on(action, value)} aria-pressed="${active}"><i>${symbol(icon, 2.2)}</i><span>${name}<small>${state}</small></span></button>`;
 const round = (action, value, name, icon, active) =>
   `<button class="glass tile" ${on(action, value)} aria-label="${name}" title="${name}" ${active == null ? '' : `aria-pressed="${active}"`}>${symbol(icon, 2)}</button>`;
-const slider = (key, name, icon, { least = 0, disabled = false } = {}) =>
-  `<div class="glass tile slider"><label for="cc-${key}">${name}</label><div class="range">${symbol(icon, 2)}<input id="cc-${key}" type="range" min="${least}" max="100" ${disabled ? 'disabled' : ''} data-pref="${key}" value="${prefs[key]}" style="--value:${prefs[key]}%">${symbol(icon, 2.8)}</div></div>`;
+const slider = (key, name, icon, { least = 0, most = 100, disabled = false } = {}) =>
+  `<div class="glass tile slider"><label for="cc-${key}">${name}</label><div class="range">${symbol(icon, 2)}<input id="cc-${key}" type="range" min="${least}" max="${most}" ${disabled ? 'disabled' : ''} data-pref="${key}" value="${prefs[key]}" style="--value:${((prefs[key] - least) / (most - least)) * 100}%">${symbol(icon, 2.8)}</div></div>`;
 
 function player() {
   const { album, playing } = nowPlaying();
@@ -74,7 +75,10 @@ export function renderControlCenter() {
     round('theme:toggle', '', 'Dark appearance', 'contrast', isDark()) +
     round('lock', '', 'Lock screen', 'lock') +
     pill('pref:toggle', 'focus', 'Focus', prefs.focus ? 'On' : 'Off', 'moon', prefs.focus) +
-    slider('brightness', 'Display', 'sun', { least: system ? 5 : 0 }) +
+    slider('brightness', 'Display', 'sun', {
+      least: system ? 5 : 0,
+      most: mostBrightness(),
+    }) +
     slider('volume', system && !status()?.sound ? 'Sound: no output' : 'Sound', 'volume', {
       disabled: Boolean(system && !status()?.sound),
     });

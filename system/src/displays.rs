@@ -95,6 +95,29 @@ fn profile_file() -> PathBuf {
     home().join(".config/universal-os/display.icc")
 }
 
+const MOST_PROFILE: u64 = 8 << 20;
+
+/// The colour profiles in the folders where people keep them. Only those are named that would
+/// change something: `[{ name, path }]`.
+pub fn profiles() -> Value {
+    let folders = ["Downloads", "Documents", "Desktop", "Pictures"];
+    let files = folders.iter().flat_map(|folder| {
+        let entries = fs::read_dir(home().join(folder)).into_iter().flatten().flatten();
+        entries.filter_map(move |entry| Some((folder, entry.file_name().into_string().ok()?, entry.path())))
+    });
+    let mut found: Vec<(String, String)> = files
+        .filter_map(|(folder, name, path)| {
+            let (title, ending) = name.rsplit_once('.')?;
+            let is_profile = ["icc", "icm"].contains(&ending.to_lowercase().as_str())
+                && fs::metadata(&path).is_ok_and(|about| about.is_file() && about.len() <= MOST_PROFILE)
+                && Profile::read(&fs::read(&path).ok()?).is_ok();
+            is_profile.then(|| (title.to_owned(), format!("{folder}/{name}")))
+        })
+        .collect();
+    found.sort();
+    found.into_iter().map(|(name, path)| json!({ "name": name, "path": path })).collect()
+}
+
 fn saved() -> Value {
     fs::read_to_string(file()).ok().and_then(|text| serde_json::from_str(&text).ok()).filter(Value::is_object).unwrap_or(json!({}))
 }
@@ -412,7 +435,7 @@ impl Displays {
             None
         } else {
             let path = PathBuf::from(crate::files::full_path(path)?);
-            if fs::metadata(&path).map_or(true, |about| about.len() > 8 << 20) {
+            if fs::metadata(&path).map_or(true, |about| !about.is_file() || about.len() > MOST_PROFILE) {
                 return Err("This file is not a color profile".into());
             }
             let file = fs::read(&path).map_err(|error| error.to_string())?;

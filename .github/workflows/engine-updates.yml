@@ -3,7 +3,12 @@ name: Engine updates
 on:
   push:
     branches: [work/engine]
-    paths: ['image/test-updates.sh', '.github/workflows/engine-updates.yml', 'system/src/bin/universal-os-keeper/**']
+    paths:
+      [
+        'image/test-updates.sh',
+        '.github/workflows/engine-updates.yml',
+        'system/src/bin/universal-os-keeper/**',
+      ]
 permissions:
   contents: read
 jobs:

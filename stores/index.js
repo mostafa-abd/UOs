@@ -15,7 +15,7 @@ let request = (...args) => fetch(...args);
 export const setFetch = (other) => (request = other);
 
 /** What a store sends is shown on the screen, so it becomes plain, short text first. */
-const plain = (text, length = 80) => {
+export const plain = (text, length = 80) => {
   const clean = String(text ?? '')
     .replace(/[\p{Cc}\p{Cf}]+/gu, ' ')
     .replace(/[<>"`]/g, '')
@@ -25,14 +25,14 @@ const plain = (text, length = 80) => {
 };
 
 /** Pictures and pages only come from the store itself. */
-const safeUrl = (url, hosts) => {
+export const safeUrl = (url, hosts) => {
   if (!URL.canParse(url)) return null;
   const { protocol, hostname, href } = new URL(url);
   const known = hosts.some((host) => hostname === host || hostname.endsWith(`.${host}`));
   return protocol === 'https:' && known && !/["'<>\s]/.test(href) ? href : null;
 };
 
-async function ask(url, body) {
+export async function ask(url, body) {
   const answer = await request(url, {
     signal: AbortSignal.timeout(TIME),
     ...(body && {
@@ -46,7 +46,7 @@ async function ask(url, body) {
 }
 
 /** The name of a public site. Makers write it themselves, so it must not lead into the own network. */
-const siteOf = (url) => {
+export const siteOf = (url) => {
   if (!URL.canParse(url)) return null;
   const { hostname } = new URL(url);
   const local = /(^|\.)(localhost|local|internal|lan|home|arpa|test)$/.test(hostname);
@@ -55,7 +55,7 @@ const siteOf = (url) => {
 
 /* ---------- App Store: the public search of Apple ---------- */
 
-const appleApp = (kind) => (app) => ({
+export const appleApp = (kind) => (app) => ({
   id: `${kind}-${app.trackId}`,
   store: 'apple',
   way: kind,
@@ -89,7 +89,7 @@ async function apple(words, country) {
 
 const MICROSOFT = 'https://storeedgefd.dsx.mp.microsoft.com/v9.0';
 /** Apps with these numbers are ordinary installers from the maker. The others are Store packages. */
-const isInstaller = (id) => id.startsWith('XP');
+export const isInstaller = (id) => id.startsWith('XP');
 
 async function microsoft(words) {
   const found = await ask(`${MICROSOFT}/manifestSearch`, {
@@ -146,21 +146,73 @@ export async function makerSite(id) {
 
 async function linux(words) {
   const found = await ask('https://flathub.org/api/v2/search', { query: words, filters: [] });
-  return found.hits
+  return flathubApps(found.hits).slice(0, LIMIT);
+}
+
+/** Volunteers package some programs, and Flathub says which ones come from the maker. */
+export const flathubApps = (hits) =>
+  hits
     .filter(({ app_id: id }) => /^[A-Za-z0-9._-]+$/.test(id))
-    .slice(0, LIMIT)
     .map((app) => ({
       id: `linux-${app.app_id}`,
       store: 'linux',
       way: 'direct',
       name: plain(app.name),
       maker: plain(app.developer_name),
-      // Volunteers package some programs, and Flathub says which ones come from the maker.
-      about: `${plain(app.summary, 60)}${app.verification_verified ? '' : ' (packaged by volunteers)'}`,
+      about: plain(app.summary, 60),
       price: '',
       image: safeUrl(app.icon, ['flathub.org']),
       page: `https://flathub.org/apps/${app.app_id}`,
+      verified: Boolean(app.verification_verified),
+      installs: Number(app.installs_last_month) || 0,
     }));
+
+/* ---------- Android: the pages of Google Play ---------- */
+
+const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+export const withoutEntities = (text) =>
+  text.replace(/&(?:#(\d{1,6})|#x([\da-f]{1,5})|(\w{2,6}));/gi, (all, number, hex, name) =>
+    name
+      ? (entities[name] ?? all)
+      : String.fromCodePoint(Math.min(Number(number ?? `0x${hex}`), 0x10ffff)),
+  );
+
+/**
+ * Google has no list for programs, so the cards of its page are read: picture, name and maker.
+ * The cards of its front have the kind of the app or its rating in that place.
+ */
+export function playApps(page, hasMakers = true) {
+  const apps = new Map();
+  for (const part of page.split('href="/store/apps/details?id=').slice(1)) {
+    const [, id] = /^([\w.]+)"/.exec(part) ?? [];
+    if (!id || apps.has(id)) continue;
+    const [name, next] = part
+      .slice(part.indexOf('>') + 1, 20_000)
+      .replace(/<(svg|button|script|i)\b.*?<\/\1>/gs, '')
+      .split(/<[^>]*>/)
+      .map((text) => text.trim())
+      .filter(Boolean);
+    const [image] = /https:\/\/play-lh\.googleusercontent\.com\/[\w-]+(?==s\d)/.exec(part) ?? [];
+    if (!name || !image || (hasMakers && !next)) continue;
+    const more = plain(withoutEntities(next ?? ''));
+    apps.set(id, {
+      id: `android-${id}`,
+      store: 'android',
+      way: 'container',
+      name: plain(withoutEntities(name)),
+      maker: hasMakers ? more : '',
+      about: hasMakers || !/^[^\d$€£]+$/.test(more) ? '' : more,
+      price: '',
+      image: safeUrl(`${image}=s128`, ['googleusercontent.com']),
+      page: `https://play.google.com/store/apps/details?id=${id}`,
+    });
+  }
+  return [...apps.values()];
+}
+
+async function android(words, country) {
+  const query = new URLSearchParams({ q: words, c: 'apps', hl: 'en', gl: country });
+  return playApps(await read(`https://play.google.com/store/search?${query}`)).slice(0, LIMIT);
 }
 
 /* ---------- All stores ---------- */
@@ -169,6 +221,7 @@ export const stores = {
   linux: { name: 'Linux apps', find: linux },
   microsoft: { name: 'Microsoft Store', find: microsoft },
   apple: { name: 'App Store', find: apple },
+  android: { name: 'Google Play', find: android },
 };
 
 /** Answers of the last minutes. Apple allows about 20 questions a minute. */
@@ -182,11 +235,13 @@ export const findSeen = (id) => seen.get(id);
 /** Asks every store anew. */
 export const forget = () => answers.clear();
 
-const remember = (map, key, value, most) => {
+const keep = (map, key, value, most) => {
   map.delete(key);
   map.set(key, value);
   if (map.size > most) map.delete(map.keys().next().value);
 };
+/** An app that was on the screen can be asked for by its number alone. */
+export const remember = (app) => keep(seen, app.id, app, 2000);
 
 export async function search(store, query, { country = 'us' } = {}) {
   const words = String(query).trim().slice(0, 60);
@@ -197,9 +252,9 @@ export async function search(store, query, { country = 'us' } = {}) {
   const old = answers.get(key);
   if (old && Date.now() - old.time < KEEP) return old.apps;
   const apps = stores[store].find(words, code).then((list) => list.filter(({ name }) => name));
-  remember(answers, key, { time: Date.now(), apps }, 60);
+  keep(answers, key, { time: Date.now(), apps }, 60);
   try {
-    for (const app of await apps) remember(seen, app.id, app, 2000);
+    (await apps).forEach(remember);
   } catch (error) {
     answers.delete(key);
     throw error;
@@ -261,7 +316,7 @@ function webVersion(app) {
 /* ---------- Android: what the maker says, checked in Google Play ---------- */
 
 /** Reads at most this much of a page, because the other side decides how long it is. */
-async function read(url, { redirect = 'follow', most = 4_000_000 } = {}) {
+export async function read(url, { redirect = 'follow', most = 4_000_000 } = {}) {
   const answer = await request(url, { redirect, signal: AbortSignal.timeout(TIME / 2) });
   if (!answer.ok) throw new Error(`${new URL(url).hostname} answered ${answer.status}`);
   const decoder = new TextDecoder();
@@ -358,6 +413,6 @@ export async function otherVersions(app) {
   const found = lists.flatMap(({ value = [] }) => value);
   if (!found.length) found.push(...(await similarVersion(app).catch(() => [])));
   const versions = found.filter((other) => byEffort(other, app) < 0).sort(byEffort);
-  for (const version of versions) remember(seen, version.id, version, 2000);
+  versions.forEach(remember);
   return versions;
 }

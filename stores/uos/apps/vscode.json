@@ -16,5 +16,5 @@
     "app": "com.visualstudio.code"
   },
   "memory": 4,
-  "words": ["code", "editor", "ide"]
+  "words": ["vs code", "vscode", "code", "editor", "ide"]
 }

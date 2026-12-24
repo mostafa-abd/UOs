@@ -34,8 +34,7 @@ async function get(url) {
   if (!answer.ok) throw new Error(`${url}: ${answer.status}`);
   return Buffer.from(await answer.arrayBuffer());
 }
-const getList = async (suite, name) =>
-  gunzipSync(await get(`${DEBIAN}/dists/${suite}/${name}`)).toString();
+const getBytes = async (suite, name) => gunzipSync(await get(`${DEBIAN}/dists/${suite}/${name}`));
 
 /** The packages of one part of Debian: name → { version, size, file }. */
 async function packages(suite, area) {
@@ -66,7 +65,11 @@ async function packages(suite, area) {
 /** Firmware files of one part of Debian: package → names as a driver asks for them. */
 async function firmware(suite, area) {
   const found = new Map();
-  for (const line of (await getList(suite, `${area}/Contents-all.gz`)).split('\n')) {
+  const folder = 'usr/lib/firmware/';
+  const all = await getBytes(suite, `${area}/Contents-all.gz`);
+  // The list is sorted by path, and as a whole too long for one text.
+  const text = all.subarray(all.indexOf(folder), all.indexOf('\n', all.lastIndexOf(folder)));
+  for (const line of text.toString().split('\n')) {
     const [, file, owners] = line.match(/^usr\/lib\/firmware\/(\S+)\s+(\S+)$/) ?? [];
     if (!file) continue;
     for (const owner of owners.split(',')) {
@@ -122,7 +125,7 @@ async function firmwareTable() {
 
 /** What Debian writes about the devices of a package, for its software centers. */
 async function deviceNames(area, wanted) {
-  const text = await getList(STABLE, `${area}/dep11/Components-amd64.yml.gz`);
+  const text = (await getBytes(STABLE, `${area}/dep11/Components-amd64.yml.gz`)).toString();
   return text.split('\n---\n').flatMap((part) => {
     const name = part.match(/^Package: (.*)$/m)?.[1];
     const list = part.match(/^\s*modaliases:\n((?:\s*- .*\n?)+)/m)?.[1];

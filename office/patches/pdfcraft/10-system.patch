@@ -1,0 +1,155 @@
+diff --git a/apps/pdfcraft/src/main.rs b/apps/pdfcraft/src/main.rs
+index 6d1291b..4d10d16 100644
+--- a/apps/pdfcraft/src/main.rs
++++ b/apps/pdfcraft/src/main.rs
+@@ -66,7 +66,7 @@ mod window_raise;
+ mod windows_manifest;
+ 
+ /// Freedesktop app id: the `.desktop` file name and the hicolor icon name.
+-const APP_ID: &str = "ai.storyteller.pdfcraft";
++const APP_ID: &str = "universal-os-pdf";
+ const NIGHTLY_APP_ID: &str = "ai.storyteller.pdfcraft.nightly";
+ 
+ /// The app icon (assets/app-icon/README.md). macOS gets the version on Apple's icon grid, with a
+@@ -90,7 +90,7 @@ fn app_id() -> &'static str {
+ }
+ 
+ fn app_title() -> &'static str {
+-    if is_nightly() { "PdfCraft Nightly" } else { "PdfCraft" }
++    if is_nightly() { "PdfCraft Nightly" } else { "PDF" }
+ }
+ 
+ fn app_icon_png() -> &'static [u8] {
+@@ -441,7 +441,8 @@ fn main() -> eframe::Result {
+     let (title_bar, saved_lang) = {
+         let settings = pdfcraft_ui_egui::settings::open();
+         let saved = settings.get();
+-        let title_bar = saved.layout.system_title_bar.map_or(Default::default(), |on| {
++        // Universal OS draws the same frame and buttons around every window.
++        let title_bar = saved.layout.system_title_bar.map_or(craft::window::policy::TitleBarPref::System, |on| {
+             if on { craft::window::policy::TitleBarPref::System } else { craft::window::policy::TitleBarPref::Integrated }
+         });
+         (title_bar, saved.behavior.language.clone())
+@@ -806,7 +807,7 @@ fn app_creator<'a>(
+             // winit's focus sends to the whole system (#10340).
+             app.raise_window = window_raise::raiser(window);
+         }
+-        app.set_startup_update_check(!is_nightly());
++        app.set_startup_update_check(false);
+         app.printer_source = Some(pdfcraft_ui_egui::system_printers());
+         app.two_sided_source = Some(pdfcraft_ui_egui::system_two_sided());
+         app.os_key_store_ids = cfg!(any(target_os = "macos", target_os = "windows"));
+@@ -912,7 +913,7 @@ fn app_creator<'a>(
+ /// `unsafe` calls.
+ fn notify_software_renderer(app: &mut PdfCraftApp, device_type: eframe::wgpu::DeviceType) {
+     if device_type == eframe::wgpu::DeviceType::Cpu {
+-        app.notify_tr("PdfCraft is drawing without a graphics processor, so it may be slow. Updating the graphics driver may help.");
++        log::info!("drawing without a graphics processor");
+     }
+ }
+ 
+diff --git a/crates/ui-egui/src/brand.rs b/crates/ui-egui/src/brand.rs
+index ff05745..8d9b689 100644
+--- a/crates/ui-egui/src/brand.rs
++++ b/crates/ui-egui/src/brand.rs
+@@ -1,13 +1,12 @@
+-//! The ArtCraft mark and wordmarks, drawn from the SVGs in `docs/brand/` exactly as shipped (AGENTS.md §1.2: the
+-//! logos are used unmodified). The pictures come from the framework's SVG source, which bounds the decode and draws
++//! The icon of this version. The marks of ArtCraft may only be in the original. The pictures come from the framework's SVG source, which bounds the decode and draws
+ //! nothing for bytes it cannot read.
+ 
+ use craft::ui::contract::Show as _;
+ use craft::ui::display::{Picture, PictureSize};
+ 
+-const MARK: &[u8] = include_bytes!("../../../docs/brand/artcraft-mark.svg");
++const MARK: &[u8] = include_bytes!("../../../assets/app-icon/pdfcraft.svg");
+ 
+-/// The square ArtCraft mark at `size`.
++/// The icon at `size`.
+ pub(crate) fn mark(ui: &mut egui::Ui, size: PictureSize) {
+-    let _ = Picture::svg("ArtCraft".to_string(), MARK).extent(size).show(ui);
++    let _ = Picture::svg("PDF".to_string(), MARK).extent(size).show(ui);
+ }
+diff --git a/crates/ui-egui/src/chrome.rs b/crates/ui-egui/src/chrome.rs
+index e3e1098..29e7285 100644
+--- a/crates/ui-egui/src/chrome.rs
++++ b/crates/ui-egui/src/chrome.rs
+@@ -131,7 +131,7 @@ fn title_bar(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
+         .surface(SurfaceKind::Background)
+         .trailing(|ui, _| {
+             // One click to the community, from anywhere in the app (hidden in embedded mode, #2490).
+-            if !embedded {
++            if false && !embedded {
+                 Button::command("help.discord")
+                     .variant(Variant::GHOST)
+                     .label("Discord")
+diff --git a/crates/ui-egui/src/dialogs/about.rs b/crates/ui-egui/src/dialogs/about.rs
+index 9e5fd72..8650735 100644
+--- a/crates/ui-egui/src/dialogs/about.rs
++++ b/crates/ui-egui/src/dialogs/about.rs
+@@ -5,12 +5,8 @@ use craft::ui::patterns::form_dialogs::{AboutImage, AboutInfo, AboutLink, AboutT
+ 
+ use crate::PdfCraftApp;
+ 
+-/// The ArtCraft mark, unmodified (AGENTS.md §1.2); the framework draws it through its SVG picture.
+-const MARK: &[u8] = include_bytes!("../../../../docs/brand/artcraft-mark.svg");
+-/// The ArtCraft wordmark for a light theme.
+-const LOGO: &[u8] = include_bytes!("../../../../docs/brand/artcraft-logo.svg");
+-/// The ArtCraft wordmark for a dark theme, which the light one would not read on.
+-const LOGO_WHITE: &[u8] = include_bytes!("../../../../docs/brand/artcraft-logo-white.svg");
++/// The icon of this version. The marks of ArtCraft may only be in the original.
++const MARK: &[u8] = include_bytes!("../../../../assets/app-icon/pdfcraft.svg");
+ 
+ /// The address of the About window's Copy button. The framework's link row reports an activated link's
+ /// address and the app acts on it; this one is no web address, so it is never opened.
+@@ -21,12 +17,11 @@ const COPY_LINK: &str = "pdfcraft:copy-version-info";
+ /// the tab shows the version that Copy version info copies.
+ fn info(version: Option<&str>) -> AboutInfo {
+     let info = AboutInfo::new(
+-        "PdfCraft",
+-        tl!("A clean-room, open-source PDF application written in Rust. MIT OR Apache-2.0."),
++        "PDF",
++        "A clean-room, open-source PDF application written in Rust. MIT OR Apache-2.0.\nBased on PdfCraft by the ArtCraft team, who do not make or support this version.",
+         pdfcraft_engine::build_info::version_reported(version),
+     )
+-    .mark(AboutImage::svg("ArtCraft", MARK))
+-    .part_of(AboutImage::svg("ArtCraft", LOGO).dark(LOGO_WHITE))
++    .mark(AboutImage::svg("PDF", MARK))
+     .built_with("Rendering: hayro (bootstrap) · UI: egui · Icons: Lucide (ISC) · Fonts: Inter, JetBrains Mono, Dancing Script (OFL)");
+     let copy = AboutLink::new(tl!("Copy version info").to_string(), COPY_LINK).icon(IconId::new("copy"));
+     info.links(
+@@ -34,7 +29,7 @@ fn info(version: Option<&str>) -> AboutInfo {
+             .iter()
+             .enumerate()
+             .map(|(i, l)| {
+-                let label = if i == 0 { tl!("Join our Discord") } else { tl!(l.label) };
++                let label = if i == 0 { "Changed for Universal OS: report a problem" } else { tl!(l.label) };
+                 AboutLink::new(label.to_string(), l.url).icon(IconId::new(l.icon))
+             })
+             .chain(std::iter::once(copy)),
+diff --git a/crates/ui-egui/src/home.rs b/crates/ui-egui/src/home.rs
+index 471b51a..14cab62 100644
+--- a/crates/ui-egui/src/home.rs
++++ b/crates/ui-egui/src/home.rs
+@@ -145,7 +145,7 @@ pub fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
+     let pinned_tools: Vec<&'static ToolGroup> = app.pinned_tools.iter().filter_map(|id| catalog::group(id)).collect();
+     let recommended: Vec<&'static ToolGroup> = RECOMMENDED.iter().filter(|id| !app.is_tool_pinned(id)).filter_map(|id| catalog::group(id)).collect();
+     // Embedded mode (#2490) leaves the community card out, as closing it does.
+-    let community_card = !app.community_card_closed && !app.embedded;
++    let community_card = false;
+     let asked = RefCell::new(Vec::new());
+ 
+     // PLAN: assumed fields `recent_view: RecentView` and `recent_sort: RecentSort` on PdfCraftApp (pdf-hub-w1).
+diff --git a/crates/ui-egui/src/platform/updates.rs b/crates/ui-egui/src/platform/updates.rs
+index 642861f..4715963 100644
+--- a/crates/ui-egui/src/platform/updates.rs
++++ b/crates/ui-egui/src/platform/updates.rs
+@@ -26,7 +26,7 @@ impl PdfCraftApp {
+     /// updater's status is not idle ([`Self::update_logic`]).
+     pub fn check_for_updates(&mut self) {
+         #[cfg(not(target_arch = "wasm32"))]
+-        self.updater.check_now();
++        self.notify_tr("New versions of this app come with the updates of Universal OS.");
+         #[cfg(target_arch = "wasm32")]
+         self.open_url(RELEASES_PAGE);
+     }

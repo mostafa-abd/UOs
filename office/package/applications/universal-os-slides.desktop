@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Slides
+GenericName=Presentation
+Comment=Make and show presentations
+Exec=universal-os-slides %F
+Icon=universal-os-slides
+Terminal=false
+StartupNotify=true
+StartupWMClass=universal-os-slides
+Categories=Office;Presentation;
+Keywords=powerpoint;pptx;presentation;talk;show;
+MimeType=application/vnd.openxmlformats-officedocument.presentationml.presentation;application/vnd.openxmlformats-officedocument.presentationml.template;application/vnd.openxmlformats-officedocument.presentationml.slideshow;application/vnd.ms-powerpoint.presentation.macroEnabled.12;application/vnd.ms-powerpoint;application/vnd.oasis.opendocument.presentation;

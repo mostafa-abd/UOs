@@ -1,0 +1,183 @@
+diff --git a/apps/wordcraft/src/default_apps.rs b/apps/wordcraft/src/default_apps.rs
+index 2519f86..6fb359d 100644
+--- a/apps/wordcraft/src/default_apps.rs
++++ b/apps/wordcraft/src/default_apps.rs
+@@ -19,7 +19,7 @@ use craft::platform::default_app::AppIdentity;
+ 
+ /// The desktop entry the Linux packages install, and the Flatpak's app id.
+ #[cfg(any(unix, windows, test))]
+-const DESKTOP_ID: &str = "ai.storyteller.wordcraft.desktop";
++const DESKTOP_ID: &str = "universal-os-writer.desktop";
+ 
+ /// The types the button makes WordCraft the default for on Linux and BSD: Word documents and
+ /// templates (also macro-enabled and legacy), RTF and ODT. The same set the Windows installer
+diff --git a/apps/wordcraft/src/main.rs b/apps/wordcraft/src/main.rs
+index 0c5041f..71d59e0 100644
+--- a/apps/wordcraft/src/main.rs
++++ b/apps/wordcraft/src/main.rs
+@@ -347,6 +347,8 @@ fn uses_x11(
+             (DisplayServer::X11, "WORDCRAFT_WAYLAND")
+         }
+         Some(_) => (DisplayServer::Wayland, "WORDCRAFT_WAYLAND"),
++        // The desktop knows a window by its Wayland name, and X11 would be drawn blurred.
++        None if setting == DisplayServer::Auto && set("WAYLAND_DISPLAY") => (DisplayServer::Wayland, "Universal OS"),
+         None => (setting, "the setting"),
+     };
+     let missing = if wanted != DisplayServer::Wayland && set("DISPLAY") { x11_libraries().err() } else { None };
+@@ -995,7 +997,7 @@ fn main() -> eframe::Result {
+             // The Launcher installs Nightly; Help › Check for Updates says so instead.
+             app.use_launcher_updates();
+         } else {
+-            app.set_startup_update_check(true);
++            app.leave_updates_to_the_system();
+             // After the preferences, so the reason it gives is in the interface language.
+             if updates_unsafe {
+                 app.disable_self_update();
+diff --git a/crates/ui-egui/src/chrome/title_bar.rs b/crates/ui-egui/src/chrome/title_bar.rs
+index 34636ad..3d96351 100644
+--- a/crates/ui-egui/src/chrome/title_bar.rs
++++ b/crates/ui-egui/src/chrome/title_bar.rs
+@@ -43,7 +43,7 @@ pub(crate) fn show(ui: &mut Ui, _cx: &mut BodyCx<'_>, app: &mut WordApp) {
+             .action(tl!("Rename Document").to_string())
+     } else {
+         // No document open (#1129): the app's name alone.
+-        Title::new("WordCraft")
++        Title::new("Word Processor")
+     };
+     // The controls at the end give way in a narrow window (#5886): the step that fits the room the leading controls
+     // left in the last pass.
+diff --git a/crates/ui-egui/src/credits.rs b/crates/ui-egui/src/credits.rs
+index a104ca9..4524f05 100644
+--- a/crates/ui-egui/src/credits.rs
++++ b/crates/ui-egui/src/credits.rs
+@@ -81,7 +81,7 @@ fn about_text(identity: crate::os_window::LaunchIdentity, commit: Option<&str>)
+             let commit = commit.filter(|value| !value.is_empty()).unwrap_or("unavailable");
+             (
+                 crate::os_window::name_for(identity).to_string(),
+-                "A free, open-source word processor written from scratch in Rust.\nPart of the Crafting Apps from the ArtCraft team.".to_string(),
++                "A free, open-source word processor written from scratch in Rust.\nBased on WordCraft by the ArtCraft team, who do not make or support this version.".to_string(),
+                 format!("{version}\nCommit: {commit}"),
+             )
+         }
+@@ -90,8 +90,8 @@ fn about_text(identity: crate::os_window::LaunchIdentity, commit: Option<&str>)
+             // The dialog's own "Version {version}" words the line, so this is the number and the build only.
+             let version = crate::i18n::fmt(tl!("{version} ({build})"), &[("version", env!("CARGO_PKG_VERSION")), ("build", build)]);
+             (
+-                tl!("WordCraft").to_string(),
+-                tl!("A free, open-source word processor written from scratch in Rust.\nPart of the Crafting Apps from the ArtCraft team.")
++                "Word Processor".to_string(),
++                "A free, open-source word processor written from scratch in Rust.\nBased on WordCraft by the ArtCraft team, who do not make or support this version."
+                     .to_string(),
+                 version.to_string(),
+             )
+@@ -105,17 +105,15 @@ fn about_info_for(identity: crate::os_window::LaunchIdentity, commit: Option<&st
+         return AboutInfo::new(name, blurb, version)
+             .links([
+                 AboutLink::new("getartcraft.com/apps/wordcraft".to_string(), "https://getartcraft.com/apps/wordcraft"),
+-                AboutLink::new("Join us on Discord: discord.gg/artcraft".to_string(), "https://discord.gg/artcraft"),
++                AboutLink::new("Changed for Universal OS: report a problem".to_string(), "https://github.com/mostafa-abd/universal-os/issues"),
+                 AboutLink::new("Source code: github.com/storytold/wordcraft".to_string(), "https://github.com/storytold/wordcraft"),
+-                // Opens only after a click; nothing is collected or sent automatically.
+-                AboutLink::new("Report a problem".to_string(), "https://github.com/storytold/wordcraft/issues"),
+             ])
+             .built_with("MIT OR Apache-2.0. Copyright (c) 2026 ArtCraft Team and the WordCraft contributors.".to_string());
+     }
+     AboutInfo::new(name, blurb, version)
+         .links([
+             AboutLink::new(tl!("getartcraft.com/apps/wordcraft").to_string(), "https://getartcraft.com/apps/wordcraft"),
+-            AboutLink::new(tl!("Join us on Discord: discord.gg/artcraft").to_string(), "https://discord.gg/artcraft"),
++            AboutLink::new("Changed for Universal OS: report a problem".to_string(), "https://github.com/mostafa-abd/universal-os/issues"),
+             AboutLink::new(tl!("Source code: github.com/storytold/wordcraft").to_string(), "https://github.com/storytold/wordcraft"),
+         ])
+         .built_with(tl!("MIT OR Apache-2.0. Copyright (c) 2026 ArtCraft Team and the WordCraft contributors.").to_string())
+diff --git a/crates/ui-egui/src/os_window.rs b/crates/ui-egui/src/os_window.rs
+index 7bcc78a..38de7f8 100644
+--- a/crates/ui-egui/src/os_window.rs
++++ b/crates/ui-egui/src/os_window.rs
+@@ -4,7 +4,7 @@
+ //! rules can match them. Without one the app id is empty.
+ 
+ /// Matches the `.desktop` file and hicolor icon name, so Wayland docks pick up the icon.
+-pub const APP_ID: &str = "ai.storyteller.wordcraft";
++pub const APP_ID: &str = "universal-os-writer";
+ 
+ /// Immutable startup identity. The desktop selects it before any UI/runtime service is created.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+@@ -43,7 +43,7 @@ pub fn app_id() -> &'static str {
+ 
+ pub const fn name_for(identity: LaunchIdentity) -> &'static str {
+     match identity {
+-        LaunchIdentity::Stable => "WordCraft",
++        LaunchIdentity::Stable => "Word Processor",
+         LaunchIdentity::NightlyV1 => "WordCraft Nightly",
+     }
+ }
+diff --git a/crates/ui-egui/src/prefs.rs b/crates/ui-egui/src/prefs.rs
+index 7779446..e46e69c 100644
+--- a/crates/ui-egui/src/prefs.rs
++++ b/crates/ui-egui/src/prefs.rs
+@@ -225,7 +225,7 @@ impl Default for Prefs {
+             pane_places: Default::default(),
+             pane_order: Vec::new(),
+             nav_collapsed: Default::default(),
+-            show_discord: true,
++            show_discord: false,
+             author: None,
+             language: i18n::AUTO.into(),
+             editing: wordcraft_engine::Prefs::default(),
+diff --git a/crates/ui-egui/src/ribbon/review.rs b/crates/ui-egui/src/ribbon/review.rs
+index 7402e25..7fe4161 100644
+--- a/crates/ui-egui/src/ribbon/review.rs
++++ b/crates/ui-egui/src/ribbon/review.rs
+@@ -239,11 +239,6 @@ pub(super) fn help(row: &mut RibbonRow<'_>, _app: &mut WordApp) {
+             .icon(IconId::new("update"))
+             .arrangement(Arrangement::Stacked)
+             .show(ui);
+-        Button::command(CommandRef::new("ui.discord"))
+-            .label(tl!("Community\nDiscord").to_string())
+-            .icon(IconId::new("discord"))
+-            .arrangement(Arrangement::Stacked)
+-            .show(ui);
+     });
+     row.group(RibbonGroup::new("help.agents", tl!("Agents").to_string(), IconId::new("macros").into()), |ui| {
+         Button::command(CommandRef::with_params("ui.dialog", json!({"name": "commands"})))
+diff --git a/crates/ui-egui/src/updates_ui.rs b/crates/ui-egui/src/updates_ui.rs
+index 6c4f844..8702066 100644
+--- a/crates/ui-egui/src/updates_ui.rs
++++ b/crates/ui-egui/src/updates_ui.rs
+@@ -58,6 +58,17 @@ impl WordApp {
+         rt.updater = Updater::new(&crate::UPDATE_APP, env!("CARGO_PKG_VERSION")).with_translator(translate).with_source(refused_check());
+     }
+ 
++    /// Universal OS brings new versions with its own updates, so this app never looks for any.
++    #[cfg(not(target_arch = "wasm32"))]
++    pub fn leave_updates_to_the_system(&mut self) {
++        let rt = &mut self.updates_rt;
++        rt.startup_check = false;
++        let why = "New versions of this app come with the updates of Universal OS.";
++        rt.updater = Updater::new(&crate::UPDATE_APP, env!("CARGO_PKG_VERSION"))
++            .with_translator(translate)
++            .with_source(std::sync::Arc::new(move || Err(why.to_string().into())));
++    }
++
+     /// The Nightly channel's rule: ArtCraft Launcher installs and replaces the nightly build, so
+     /// this window never checks for, offers or starts one. Nightly-only text is English: it is not
+     /// one of the stable catalogs' strings.
+diff --git a/crates/ui-egui/src/windows.rs b/crates/ui-egui/src/windows.rs
+index 7a33cb7..43e390a 100644
+--- a/crates/ui-egui/src/windows.rs
++++ b/crates/ui-egui/src/windows.rs
+@@ -48,11 +48,12 @@ pub(crate) mod arrange;
+ /// The window title for a document called `name`, in the channel this window runs as: a Nightly
+ /// keeps its name in every document window's title, so the two channels never look alike.
+ pub(crate) fn title(name: &str, dirty: bool) -> String {
+-    channel_title(name, dirty, crate::os_window::name_for(crate::os_window::identity()))
++    format!("{name}{}", if dirty { " — Edited" } else { "" })
+ }
+ 
+ /// [`title`] for an explicit channel name: the stable spelling is unchanged, and a Nightly's keeps
+ /// its channel after the document and the unsaved dot.
++#[cfg(test)]
+ fn channel_title(name: &str, dirty: bool, app: &str) -> String {
+     format!("{name}{} - {app}", if dirty { " •" } else { "" })
+ }

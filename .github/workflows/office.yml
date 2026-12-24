@@ -31,12 +31,16 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config clang \
-            libasound2-dev libwayland-dev libxkbcommon-dev libssl-dev python3 zstd xz-utils file
+            libasound2-dev libwayland-dev libxkbcommon-dev libssl-dev python3 zstd xz-utils file xxd librsvg2-bin
       - uses: actions/checkout@v7
       - name: Rust
         run: |
           curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.101.0
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Test what finds lost content
+        run: |
+          rustc --edition 2024 --test -o /tmp/kept office/kept/kept.rs
+          /tmp/kept
       - run: office/fetch.sh ${{ matrix.program }} /build
       # What the program is made of changes seldom. Our patches only touch the program itself.
       - uses: actions/cache/restore@v5

@@ -39,7 +39,7 @@ local function apply(name)
     engine.set('sub-border-style', style == 'box' and 'background-box' or 'outline-and-shadow')
     engine.set('sub-outline-size', style == 'outline' and 2.2 or style == 'shadow' and 0.6 or 0)
     engine.set('sub-shadow-offset', style == 'box' and 5 or style == 'shadow' and 2.2 or 0.6)
-    engine.set('sub-back-color', style == 'box' and '#000000/0.6' or '#000000/0.75')
+    engine.set('sub-back-color', style == 'box' and '0/0/0/0.6' or '0/0/0/0.75')
   end
   if name == 'sub_encoding' then
     engine.set('sub-codepage', prefs.sub_encoding == 'auto' and 'auto' or '+' .. prefs.sub_encoding)

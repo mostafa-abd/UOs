@@ -69,12 +69,12 @@ end
 ui.layer('home', { z = 5, draw = function(c)
   if not list then home.renew() end
   c:box(0, 0, ui.w, ui.h, 0, { fill = '#17171a' })
-  c:box(ui.w * 0.05, -ui.h * 0.55, ui.w * 0.7, ui.h * 0.8, 120, { fill = '#2b3f6b', opacity = 0.35, blur = 60 })
+  c:box(ui.w * 0.05, -ui.h * 0.55, ui.w * 0.7, ui.h * 0.8, 120, { fill = '#45308a', opacity = 0.35, blur = 60 })
   local has = #list > 0 and ui.w > 620
   local left = has and 300 or ui.w
   local x, y = left / 2, ui.h / 2 - 78
-  c:box(x - 36, y - 34, 72, 72, 18, { fill = '#0a84ff', edge = '#ffffff', edge_opacity = 0.25 })
-  c:symbol('play', x + 2, y + 2, 36)
+  c:box(x - 36, y - 34, 72, 72, 18, { fill = '#7a45ea', edge = '#ffffff', edge_opacity = 0.25 })
+  c:symbol('play', x - 1, y + 2, 36)
   c:text(x, y + 66, 'Player', { size = 20, weight = 700, align = 5 })
   c:text(x, y + 90, 'Films and music of every kind', { size = 12.5, align = 5, opacity = 0.55, room = left - 20 })
   c:label('open', 'Open a File…', x - 76, y + 116, function() app.run('open') end, { main = true, w = 152, h = 32, size = 13 })

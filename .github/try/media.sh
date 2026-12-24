@@ -1,6 +1,6 @@
 set -x
 cd $HOME/Videos
-clip() { ffmpeg -v error -y -f lavfi -i "gradients=s=$2:r=$3:c0=0x1b3a5c:c1=0xe0a060:c2=0x402040:c3=0x208070:n=4:d=$4:speed=0.02,noise=alls=6:allf=t" -f lavfi -i "aevalsrc='0.2*sin(2*PI*220*t)*(1+sin(2*PI*2*t))|0.2*sin(2*PI*330*t)*(1+sin(2*PI*3*t))':d=$4" -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac -shortest "${@:5}" "$1"; }
+clip() { ffmpeg -v error -y -f lavfi -i "gradients=s=$2:r=$3:c0=0x1b3a5c:c1=0xe0a060:c2=0x402040:c3=0x208070:n=4:d=$4:speed=0.02,noise=alls=6:allf=t" -f lavfi -i "aevalsrc='0.2*sin(2*PI*220*t)*(1+sin(2*PI*2*t))|0.2*sin(2*PI*330*t)*(1+sin(2*PI*3*t))':d=$4" -c:v libx264 -preset veryfast -b:v 3M -maxrate 4M -bufsize 6M -pix_fmt yuv420p -c:a aac -shortest "${@:5}" "$1"; }
 printf ';FFMETADATA1\ntitle=The Long Way\n[CHAPTER]\nTIMEBASE=1/1\nSTART=0\nEND=30\ntitle=Opening\n[CHAPTER]\nTIMEBASE=1/1\nSTART=30\nEND=70\ntitle=The first day\n[CHAPTER]\nTIMEBASE=1/1\nSTART=70\nEND=120\ntitle=Home again\n' > /tmp/meta
 clip "/tmp/film.mp4" 1280x720 30 120
 ffmpeg -v error -y -i /tmp/film.mp4 -i /tmp/meta -map 0 -map_metadata 1 -c copy "The Long Way.mkv"

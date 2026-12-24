@@ -22,7 +22,7 @@ class Player:
             self.s.sendall((json.dumps({'command': list(command), 'request_id': self.n}) + '\n').encode())
             for line in self.f:
                 answer = json.loads(line)
-                if answer.get('request_id') == self.n: return answer.get('data', answer.get('error'))
+                if answer.get('request_id') == self.n: return answer.get('data')
         except OSError as error: return str(error)
     def get(self, name): return self.do('get_property', name)
     def run(self, name): return self.do('script-message-to', 'player', 'run', name)
@@ -42,6 +42,9 @@ class Player:
         self.do('quit'); time.sleep(.6)
         if self.p.poll() is None: self.p.kill(); print('had to be killed')
 
+def part(run):
+    try: run()
+    except Exception as error: print('FAILED', repr(error), flush=True)
 V, M = home + '/Videos/', home + '/Music/'
 p = Player(); time.sleep(1.5); p.shot('01-home'); p.cost(3, 'home')
 p.key('Ctrl+o'); time.sleep(.5); p.shot('02-open'); p.key('ESC')

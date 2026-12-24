@@ -11,7 +11,7 @@ mkdir -p $HOME/Videos/Series $HOME/Music/Album $HOME/Downloads $HOME/Desktop $HO
 bash "$repo/.github/try/media.sh" > "$out/media.txt" 2>&1
 export WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman WAYLAND_DISPLAY=wayland-0 XCURSOR_THEME=Adwaita
 mkdir -p /tmp/lab /usr/share/themes; cp image/config/includes.chroot/etc/xdg/labwc/rc.xml /tmp/lab/; cp -r image/config/includes.chroot/usr/share/themes/* /usr/share/themes/
-eval "$(dbus-launch --sh-syntax)"
+export DBUS_SESSION_BUS_ADDRESS="$(dbus-daemon --session --fork --print-address)"
 labwc -C /tmp/lab > "$out/labwc.txt" 2>&1 &
 sleep 2
 wlr-randr --output HEADLESS-1 --custom-mode 1366x768; sleep 1

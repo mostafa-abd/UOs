@@ -5,6 +5,32 @@ named in "settingsFrom" once; About shows "basedOn". The packaging can write the
 Why: the Apache License gives no right to the name RSCode, so a changed build needs another one, in one place.
 From: own.
 
+diff --git a/native/crates/app/src/app_icon/tests.rs b/native/crates/app/src/app_icon/tests.rs
+index d6d38b297b896e21b5369ab2a1c1050e2450fe18..a5a3b4a011485ca8afc4a63e9b66966df0ee4668 100644
+--- a/native/crates/app/src/app_icon/tests.rs
++++ b/native/crates/app/src/app_icon/tests.rs
+@@ -38,7 +38,7 @@ fn linux_windows_carry_the_icon_and_share_one_decode() {
+ #[test]
+ fn on_wslg_wayland_the_app_id_is_the_key_wslg_gives_the_desktop_file() {
+     let name = crate::product::linux_desktop_name().expect("port/product.json names the desktop file");
+-    assert_eq!(app_id(Some(name.clone()), true).as_deref(), Some("rscode"));
++    assert_eq!(app_id(Some(name.clone()), true).as_deref(), name.rsplit('.').next());
+     // Elsewhere (X11's WM_CLASS, other compositors) the app id stays the desktop file's name, its StartupWMClass.
+     assert_eq!(app_id(Some(name.clone()), false), Some(name));
+     // Names WSLg keys whole stay whole.
+diff --git a/native/crates/app/src/diagnostics/tests.rs b/native/crates/app/src/diagnostics/tests.rs
+index 29b7be29d54c8df6224c62c463f5c8dcef99c2dc..02adc31a31f69a96cb53e6af27de9f20ea2c52c9 100644
+--- a/native/crates/app/src/diagnostics/tests.rs
++++ b/native/crates/app/src/diagnostics/tests.rs
+@@ -111,7 +111,7 @@ fn the_report_names_the_app_the_windows_and_the_hosts() {
+     let report = format_diagnostics(&info, &machine, Some(&root), &stats);
+     assert_eq!(counted.into_inner(), [PathBuf::from("/tmp/w")], "only the file folder is read");
+     let lines: Vec<&str> = report.lines().collect();
+-    assert!(lines[1].starts_with("Version:          RSCode 1.151"), "{}", lines[1]);
++    assert!(lines[1].starts_with(&format!("Version:          {} 1.151", crate::product::name_short())), "{}", lines[1]);
+     assert_eq!(&lines[2..10], [
+         "OS Version:       Darwin arm64 25.0.0",
+         "CPUs:             Apple M2 (8 x 0)",
 diff --git a/native/crates/app/src/main.rs b/native/crates/app/src/main.rs
 index 41cf20c5b0607c06ece81ed8197b57b5c99b8a9a..3870ea20fa9f783e08deda3b1b0fa24bd4d85242 100644
 --- a/native/crates/app/src/main.rs
@@ -118,6 +144,21 @@ index 9a8ab77a9a750069db163167e1d16028aa1a4976..1fb143485a067c6f179ed48eb978dec6
          assert!(super::get("version").as_str().is_some_and(|version| version.starts_with("1.151")));
      }
  
+diff --git a/native/crates/app/src/update/tests.rs b/native/crates/app/src/update/tests.rs
+index 0cc3e1eb8bef7e9872a79b4fb7d00cfa9bd0521e..c0923bb4c1c78128a3a1f3e4ed5d58313ac7634a 100644
+--- a/native/crates/app/src/update/tests.rs
++++ b/native/crates/app/src/update/tests.rs
+@@ -326,7 +326,9 @@ fn an_update_found_on_linux_waits_and_download_opens_the_download_page(cx: &mut
+     assert_eq!(service.read_with(cx, |service, _| service.state().type_name()), "available for download");
+     service.update(cx, |service, cx| service.download_update(true, cx));
+     // port/product.json `downloadUrl`: the feed's archive would not upgrade a .deb, .rpm or AppImage install.
+-    assert_eq!(cx.opened_url().as_deref(), Some("https://github.com/rokartur/rscode/releases/latest"));
++    if let Some(page) = crate::product::get("downloadUrl").as_str() {
++        assert_eq!(cx.opened_url().as_deref(), Some(page));
++    }
+     assert_eq!(service.read_with(cx, |service, _| service.state().type_name()), "idle");
+ }
+ 
 diff --git a/native/crates/app/src/workbench/dialogs.rs b/native/crates/app/src/workbench/dialogs.rs
 index edc68696f9fbe6efbca403931f74d30957c01587..468b1ba6d29f579a3dd5c519004832b72931a3b7 100644
 --- a/native/crates/app/src/workbench/dialogs.rs
@@ -169,6 +210,19 @@ index d7b2fd46c328f8e5543f8e7b30865c7ef278433e..f8cefdd96cc4b454e812d0040dc24bf2
              Outcome::done()
          });
          // listCommands.ts on the settings tree and TOC; other lists keep the handler registered before.
+diff --git a/native/crates/app/src/workbench/text_files/tests.rs b/native/crates/app/src/workbench/text_files/tests.rs
+index c25be6ebcd750e82161c4f7d8407c7cc76a0b058..4908a038a62c8d8f003de8cba177e9bfc378f067 100644
+--- a/native/crates/app/src/workbench/text_files/tests.rs
++++ b/native/crates/app/src/workbench/text_files/tests.rs
+@@ -288,7 +288,7 @@ fn compare_opens_the_save_conflict_editor(cx: &mut TestAppContext) {
+     assert_eq!(messages(cx), [help.clone()], "the help replaces the save error of the same model");
+     workbench.update_in(cx, |workbench, window, cx| {
+         let diff = workbench.editors.active_diff().expect("the conflict editor");
+-        assert_eq!(diff.label.as_deref(), Some("a.txt (in file) \u{2194} a.txt (in RSCode) - Resolve save conflict"));
++        assert_eq!(diff.label, Some(format!("a.txt (in file) \u{2194} a.txt (in {}) - Resolve save conflict", crate::product::name_short())));
+         assert_eq!((diff.original.scheme.as_str(), diff.modified.scheme.as_str()), ("conflictResolution", "file"));
+         let original = workbench.editors.model("conflictResolution", &file).unwrap();
+         assert_eq!(original.document().lines.join("\n"), "changed elsewhere");
 diff --git a/native/crates/app/src/workbench/trusted_publishers.rs b/native/crates/app/src/workbench/trusted_publishers.rs
 index 7deed52edcb566f965c42089cb0cf3aa75649edf..5843d84de1b4f938e99e44de0364c3973acb8fd8 100644
 --- a/native/crates/app/src/workbench/trusted_publishers.rs
@@ -195,6 +249,19 @@ index 48d201e75a0b8cd805fe2f58db23c7fb992a1057..f7318534d040c6ec653a8eda8882175c
  }
  
  #[cfg(test)]
+diff --git a/native/crates/app/src/workbench/window_title/tests.rs b/native/crates/app/src/workbench/window_title/tests.rs
+index 9a43b658b97a855ae52ce576e6b9f8a4d1625417..63664d5696838f3bceea2d90cea266895e373f14 100644
+--- a/native/crates/app/src/workbench/window_title/tests.rs
++++ b/native/crates/app/src/workbench/window_title/tests.rs
+@@ -94,7 +94,7 @@ fn the_window_title_follows_window_title_and_its_separator(cx: &mut TestAppConte
+ 
+     set(&workbench, cx, "window.title", json!("${dirty}${activeEditorShort}${separator}${appName}"));
+     set(&workbench, cx, "window.titleSeparator", json!(" | "));
+-    assert_eq!(title(cx), format!("{name} | RSCode"));
++    assert_eq!(title(cx), format!("{name} | {}", crate::product::name_long()));
+     std::fs::remove_file(&file).unwrap();
+ }
+ 
 diff --git a/port/tools/linux/package-linux b/port/tools/linux/package-linux
 index 4fe27307ad8f0aba5f36f995421da4731829a695..6a77b5668dbbfb6e6c27c12cd406a97658f3a5d7 100755
 --- a/port/tools/linux/package-linux

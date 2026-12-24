@@ -3,7 +3,7 @@ The light JavaScript and TypeScript service for more projects, and with all uses
 What: a project with "baseUrl" stays on tsrs, which is shown a text of the configuration that says the same with
 "paths". A project that only offers its own TypeScript ("typescript.tsdk" in its settings) stays on tsrs too, until the
 person chooses "Use Workspace Version". "Rename Symbol" and "Find All References" find the uses of exports.name = ... in
-other files.
+other files. The settings "javascript.validate.enable" and its like count.
 Why: such projects started VS Code's two TypeScript servers, some 500 MB for Vue's. tsrs knows where a use of an export
 of a CommonJS file leads to, but leaves the uses out of its answers.
 From: own.
@@ -244,10 +244,10 @@ index 0000000000000000000000000000000000000000..a38253bdd46d110103f72456eaf1ab2f
 +});
 diff --git a/port/tools/tsrs/tsrs-exports.js b/port/tools/tsrs/tsrs-exports.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..8662ddb7b8dc77c99de7ba55ab8367b43920fd03
+index 0000000000000000000000000000000000000000..fdf0e2d4e213f2fc9d6db434efa4610fa0401096
 --- /dev/null
 +++ b/port/tools/tsrs/tsrs-exports.js
-@@ -0,0 +1,156 @@
+@@ -0,0 +1,169 @@
 +// "Rename" and "Find All References" for what a CommonJS file gives with `exports.name = …`. tsrs answers with the
 +// place of the assignment only, but it does know where each use leads to. So the uses are looked up one by one.
 +
@@ -347,6 +347,17 @@ index 0000000000000000000000000000000000000000..8662ddb7b8dc77c99de7ba55ab8367b4
 +}
 +exports.usesOf = usesOf;
 +
++/** Whether the settings ask for the mistakes of a file; tsrs does not read them. */
++function validates(vscode, uri) {
++	const open = vscode.workspace.textDocuments.find(document => document.uri.toString() === uri.toString());
++	const language = (open ? open.languageId.startsWith('javascript') : /\.[cm]?jsx?$/i.test(uri.path)) ? 'javascript' : 'typescript';
++	const settings = vscode.workspace.getConfiguration(undefined, uri);
++	// languageProvider.ts: the setting for both languages counts when somebody has set it.
++	const both = settings.inspect('js/ts.validate.enabled');
++	return both?.workspaceFolderValue ?? both?.workspaceValue ?? both?.globalValue ?? settings.get(`${language}.validate.enable`, true);
++}
++exports.validates = validates;
++
 +/** What the language client asks before and after tsrs. */
 +exports.middleware = function (vscode, clientOf) {
 +	const search = async (document, position, token) => {
@@ -380,6 +391,8 @@ index 0000000000000000000000000000000000000000..8662ddb7b8dc77c99de7ba55ab8367b4
 +		return result;
 +	};
 +	return {
++		handleDiagnostics: (uri, diagnostics, next) => next(uri, validates(vscode, uri) ? diagnostics : []),
++		provideDiagnostics: (document, previous, token, next) => validates(vscode, document.uri ?? document) ? next(document, previous, token) : { kind: 'full', items: [] },
 +		async provideRenameEdits(document, position, newName, token, next) {
 +			const edits = await next(document, position, newName, token);
 +			return extended(document, position, token, edits, ({ name, declaration, uses }) => {
@@ -406,12 +419,12 @@ index 0000000000000000000000000000000000000000..8662ddb7b8dc77c99de7ba55ab8367b4
 +};
 diff --git a/port/tools/tsrs/tsrs-exports.test.ts b/port/tools/tsrs/tsrs-exports.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c4f3b5e4320c8b7c8fb2745c5e71234d7506d175
+index 0000000000000000000000000000000000000000..fc80c178dce62bcaed62bc557781d7573fb9224c
 --- /dev/null
 +++ b/port/tools/tsrs/tsrs-exports.test.ts
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,83 @@
 +import { expect, test } from 'bun:test';
-+import { exportedName, placesOf, usesOf } from './tsrs-exports.js';
++import { exportedName, middleware, placesOf, usesOf } from './tsrs-exports.js';
 +
 +test('only what is assigned to exports counts', () => {
 +	const name = (row: string, word = 'add') => exportedName(`\n${row}`, { line: 1, character: row.indexOf(word) });
@@ -468,6 +481,30 @@ index 0000000000000000000000000000000000000000..c4f3b5e4320c8b7c8fb2745c5e71234d
 +	expect(await usesOf(here, 'b', { line: 0, character: 0 })).toBeUndefined();
 +	expect(await usesOf(here, 'b', { line: 0, character: 2 })).toBeUndefined();
 +	expect(here.asked).toEqual(['b:0:0', 'b:0:2']);
++});
++
++test('mistakes are not shown when the settings turn them off for the language', () => {
++	const shown = (settings: Record<string, unknown>, name: string, languageId?: string) => {
++		const uri = { path: `/a/${name}`, toString: () => `file:///a/${name}` };
++		const vscode = { workspace: {
++			textDocuments: languageId ? [{ uri, languageId }] : [],
++			getConfiguration: () => ({ get: (key: string, otherwise: unknown) => settings[key] ?? otherwise, inspect: (key: string) => ({ globalValue: settings[key] }) }),
++		} };
++		const { handleDiagnostics, provideDiagnostics } = middleware(vscode, () => undefined);
++		let pushed: unknown[] = [];
++		handleDiagnostics(uri, ['mistake'], (_: unknown, diagnostics: unknown[]) => pushed = diagnostics);
++		const pulled = provideDiagnostics(uri, undefined, undefined, () => ({ kind: 'full', items: ['mistake'] }));
++		expect(pulled.items).toEqual(pushed);
++		return pushed.length === 1;
++	};
++	expect(shown({}, 'a.js')).toBe(true);
++	expect(shown({ 'javascript.validate.enable': false }, 'a.js')).toBe(false);
++	expect(shown({ 'javascript.validate.enable': false }, 'a.mjs')).toBe(false);
++	expect(shown({ 'javascript.validate.enable': false }, 'a.ts')).toBe(true);
++	expect(shown({ 'javascript.validate.enable': false }, 'page', 'javascriptreact')).toBe(false);
++	expect(shown({ 'typescript.validate.enable': false }, 'a.tsx')).toBe(false);
++	expect(shown({ 'js/ts.validate.enabled': false }, 'a.ts')).toBe(false);
++	expect(shown({ 'js/ts.validate.enabled': true, 'typescript.validate.enable': false }, 'a.ts')).toBe(true);
 +});
 diff --git a/port/tools/tsrs/tsrs-service.test.ts b/port/tools/tsrs/tsrs-service.test.ts
 new file mode 100644

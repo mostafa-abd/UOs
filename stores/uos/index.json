@@ -1,0 +1,22 @@
+{
+  "$schema": "./schema.json",
+  "version": 1,
+  "apps": [
+    {
+      "id": "vlc",
+      "name": "VLC",
+      "summary": "Plays nearly every video and music file",
+      "description": [
+        "VLC opens films, music, discs, network streams and playlists of nearly every kind, without anything else to install.",
+        "It loads subtitles by itself, changes the speed, and turns files into other formats."
+      ],
+      "developer": "VideoLAN",
+      "license": "GPL-2.0-or-later",
+      "website": "https://www.videolan.org/vlc/",
+      "category": "media",
+      "from": { "type": "flathub", "app": "org.videolan.VLC" },
+      "memory": 2,
+      "words": ["player", "video", "music"]
+    }
+  ]
+}

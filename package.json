@@ -18,6 +18,7 @@
     "app": "npm run build && npm --prefix desktop start",
     "app:package": "npm run build && npm --prefix desktop run package",
     "format": "prettier --write .",
+    "store": "node scripts/uos-store.mjs",
     "lint": "prettier --check . && eslint .",
     "test": "node --test"
   },

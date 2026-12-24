@@ -1,0 +1,220 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The catalogue of the uos Store",
+  "description": "stores/uos/index.json. It is made by `npm run store` from one file for each app, so change those: stores/uos/apps/<id>.json, or store-entry.json in the folder of an app that is made here. docs/uos-store.md explains every line.",
+  "type": "object",
+  "required": ["version", "apps"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": 1 },
+    "apps": { "type": "array", "maxItems": 2000, "items": { "$ref": "#/$defs/app" } }
+  },
+  "$defs": {
+    "app": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "summary",
+        "description",
+        "developer",
+        "license",
+        "category",
+        "from"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "$schema": { "type": "string" },
+        "id": {
+          "description": "Its name in the uos Store, the same as the name of its file in stores/uos/apps.",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{1,39}$"
+        },
+        "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "summary": {
+          "description": "What it is, in a few words. Without a period at the end.",
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 80
+        },
+        "description": {
+          "description": "Plain text for the page of the app, one string for each paragraph.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": { "type": "string", "minLength": 1, "maxLength": 600 }
+        },
+        "developer": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "license": {
+          "description": "The SPDX name, such as GPL-3.0-or-later, or Proprietary.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "website": { "$ref": "#/$defs/address" },
+        "category": {
+          "enum": [
+            "office",
+            "graphics",
+            "media",
+            "internet",
+            "social",
+            "games",
+            "development",
+            "education",
+            "utilities"
+          ]
+        },
+        "from": {
+          "description": "Where the app comes from. Exactly one of the four kinds.",
+          "oneOf": [
+            {
+              "description": "An app at Flathub.",
+              "type": "object",
+              "required": ["type", "app"],
+              "additionalProperties": false,
+              "properties": { "type": { "const": "flathub" }, "app": { "$ref": "#/$defs/flatpak" } }
+            },
+            {
+              "description": "One .flatpak file of a release at GitHub. It is installed only when its size and its checksum are right.",
+              "type": "object",
+              "required": [
+                "type",
+                "app",
+                "version",
+                "url",
+                "sha256",
+                "size",
+                "installed",
+                "runtime"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "type": { "const": "bundle" },
+                "app": { "$ref": "#/$defs/flatpak" },
+                "version": { "type": "string", "pattern": "^[0-9A-Za-z][0-9A-Za-z.+~_-]{0,39}$" },
+                "url": {
+                  "type": "string",
+                  "maxLength": 300,
+                  "pattern": "^https://github\\.com/[A-Za-z0-9_-]+/[A-Za-z0-9._-]+/releases/download/[A-Za-z0-9._+-]+/[A-Za-z0-9._+-]+\\.flatpak$"
+                },
+                "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+                "size": {
+                  "description": "Of the file, in bytes.",
+                  "type": "integer",
+                  "minimum": 1000,
+                  "maximum": 2000000000
+                },
+                "installed": {
+                  "description": "On the disk without its runtime, in bytes.",
+                  "type": "integer",
+                  "minimum": 1000,
+                  "maximum": 20000000000
+                },
+                "runtime": {
+                  "description": "What it runs on. It comes from Flathub.",
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]+/x86_64/[A-Za-z0-9_.-]+$"
+                }
+              }
+            },
+            {
+              "description": "A website that opens as an app, in a window and with a sign-in of its own.",
+              "type": "object",
+              "required": ["type", "url"],
+              "additionalProperties": false,
+              "properties": { "type": { "const": "web" }, "url": { "$ref": "#/$defs/address" } }
+            },
+            {
+              "description": "A part of Universal OS, by its name in shell/src/data/system-apps.js. It only opens.",
+              "type": "object",
+              "required": ["type", "app"],
+              "additionalProperties": false,
+              "properties": {
+                "type": { "const": "builtin" },
+                "app": { "type": "string", "pattern": "^[a-z]{2,20}$" }
+              }
+            }
+          ]
+        },
+        "icon": {
+          "description": "A square PNG or SVG. Not needed for apps from Flathub and for parts of the system.",
+          "$ref": "#/$defs/picture"
+        },
+        "screenshots": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/picture" } },
+        "memory": {
+          "description": "The smallest computer it works well on, in GB of memory.",
+          "enum": [1, 2, 4, 8, 16]
+        },
+        "permissions": {
+          "description": "For a bundle: what it may use. The Store says it in plain words.",
+          "type": "array",
+          "items": {
+            "enum": [
+              "network",
+              "home",
+              "documents",
+              "downloads",
+              "all-files",
+              "devices",
+              "camera",
+              "microphone",
+              "sound",
+              "x11",
+              "commands"
+            ]
+          }
+        },
+        "limits": {
+          "description": "What does not work yet, in true and short sentences.",
+          "type": "array",
+          "maxItems": 6,
+          "items": { "type": "string", "minLength": 1, "maxLength": 160 }
+        },
+        "words": {
+          "description": "Other words that people search for.",
+          "type": "array",
+          "maxItems": 12,
+          "items": { "type": "string", "minLength": 2, "maxLength": 40 }
+        },
+        "insteadOf": {
+          "description": "Well-known apps it can take the place of. Whoever searches for one of them sees this app too, with the reason.",
+          "type": "object",
+          "required": ["apps", "why"],
+          "additionalProperties": false,
+          "properties": {
+            "apps": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 6,
+              "items": { "type": "string", "minLength": 2, "maxLength": 40 }
+            },
+            "why": {
+              "description": "Such as: Uses less memory than VS Code",
+              "type": "string",
+              "minLength": 5,
+              "maxLength": 80
+            }
+          }
+        },
+        "featured": { "description": "Shown big at the top of the uos Store.", "type": "boolean" }
+      }
+    },
+    "flatpak": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^[A-Za-z_][A-Za-z0-9_-]*(\\.[A-Za-z0-9_][A-Za-z0-9_-]*){2,}$"
+    },
+    "address": {
+      "type": "string",
+      "maxLength": 300,
+      "pattern": "^https://([a-z0-9-]+\\.)+[a-z][a-z0-9-]+(/[^\\s\"'<>`\\\\]*)?$"
+    },
+    "picture": {
+      "type": "string",
+      "maxLength": 300,
+      "pattern": "^https://(raw\\.githubusercontent\\.com|dl\\.flathub\\.org|mostafa-abd\\.github\\.io)/[^\\s\"'<>`\\\\]+\\.(png|svg|webp|jpg)$"
+    }
+  }
+}

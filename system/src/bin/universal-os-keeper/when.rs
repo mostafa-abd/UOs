@@ -223,7 +223,7 @@ mod tests {
         let asked = json!({ "asked": 990, "wait": 5000, "automatic": false });
         assert_eq!(plan(&asked, 1000, Some(20), true), Plan::Go);
         assert_eq!(plan(&asked, 1000, Some(9), true), Plan::Hold("battery"));
-        assert_eq!(plan(&asked, 990 + FRESH, None, false), Plan::Look);
+        assert_eq!(plan(&asked, 990 + FRESH, None, false), Plan::Hold("wait"));
         assert_eq!(plan(&json!({ "wait": 5000, "why": "back" }), 1000, None, false), Plan::Hold("wait"));
         assert_eq!(plan(&json!({ "automatic": false }), 1000, None, false), Plan::Look);
         // "Tonight", when the night has come.

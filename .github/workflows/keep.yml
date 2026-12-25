@@ -1,0 +1,132 @@
+# Proves that an update loses nothing. A virtual computer gets the image of the last version, is filled like
+# by a person, updated to this commit, taken back and forth, and loses its power in the middle of an
+# update. See image/test-keep.py. Every release waits for this.
+name: Updates keep everything
+
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: The version to begin with (a tag or a commit). Empty is the last release
+        default: ''
+  push:
+    branches: ['work/keep']
+    paths: ['image/**', 'system/**', '.github/workflows/keep.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keep-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  old:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # The first version that could update itself, until there is a release that can.
+      - id: from
+        env:
+          ASKED: ${{ inputs.from }}
+          FIRST: 79029f6
+        run: |
+          from="$ASKED"
+          if [ -z "$from" ]; then
+            for tag in $(git tag --merged HEAD --sort=-version:refname 'v*'); do
+              if [ "$(git rev-parse "$tag^{commit}")" != "$(git rev-parse HEAD)" ] && git cat-file -e "$tag:image/package.sh" 2> /dev/null; then
+                from="$tag"
+                break
+              fi
+            done
+          fi
+          echo "commit=$(git rev-parse "${from:-$FIRST}^{commit}")" | tee -a "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache@v5
+        with:
+          path: old
+          key: keep-old-${{ steps.from.outputs.commit }}-${{ hashFiles('image/keep-prepare.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - if: steps.cache.outputs.cache-hit != 'true'
+        name: Build the image of that version
+        run: |
+          mkdir old
+          ./image/keep-prepare.sh keys old/keys
+          ./image/keep-prepare.sh old "${{ steps.from.outputs.commit }}" old/keys "$RUNNER_TEMP/old"
+          cd "$RUNNER_TEMP/old"
+          npm ci
+          npm run build
+          mkdir "$RUNNER_TEMP/work"
+          docker run --rm --privileged -v "$PWD:/repo" -v "$RUNNER_TEMP/work:/work" -w /repo/image debian:13 bash -euc '
+            apt-get update -q
+            apt-get install -qy --no-install-recommends live-build debootstrap debian-archive-keyring gpgv rsync \
+              rustup gcc libc6-dev git ca-certificates curl cpio dosfstools mtools xorriso squashfs-tools > /dev/null
+            rustup toolchain install stable --profile minimal
+            WORK=/work/build ./build.sh' > "$RUNNER_TEMP/build.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/build.log"; exit 1; }
+          sudo mv image/out/*.iso "$GITHUB_WORKSPACE/old/old.iso"
+          sudo chown -R "$USER" "$GITHUB_WORKSPACE/old"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: keep-old
+          path: old
+          include-hidden-files: true
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  this:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build
+      - run: rustup toolchain install stable --profile minimal
+      - run: ./image/package.sh out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: keep-this
+          path: out/*.deb
+          retention-days: 1
+          if-no-files-found: error
+
+  trial:
+    needs: [old, this]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: keep-old
+          path: old
+      - uses: actions/download-artifact@v8
+        with:
+          name: keep-this
+          path: out
+      - run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends qemu-system-x86 ovmf python3-pil apt-utils gpg gpgv > /dev/null
+          sudo chmod 666 /dev/kvm
+          sudo install -d -o "$USER" /var/tmp/universal-os-keep
+          df -h /
+          chmod 700 old/keys
+          ./image/keep-prepare.sh packages out/universal-os_*.deb old/keys results
+      - run: python3 -u image/test-keep.py old/old.iso results/this/*.deb results/next/universal-os_*.deb results
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: keep-pictures
+          path: results/pictures
+          retention-days: 5

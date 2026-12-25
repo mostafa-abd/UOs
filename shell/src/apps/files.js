@@ -5,7 +5,7 @@ import { prefs, setPref } from '../core/prefs.js';
 import { keysFor } from '../core/shortcuts.js';
 import { symbol } from '../art/icons.js';
 import { plainName } from '../data/apps.js';
-import { goBack, nextRedo, nextUndo, remember } from '../data/file-history.js';
+import { goBack, nextRedo, nextUndo, remember } from '../data/file-undo.js';
 import {
   copyItem,
   createFolder,
@@ -54,6 +54,7 @@ import { dragBox } from './file-box.js';
 import { diskMenu, diskRows, initDisks } from './file-disks.js';
 import { initFileDrag } from './file-drag.js';
 import { iconRow, initIcons } from './file-icons.js';
+import { gatherRow, initNewFiles, newFileMenu } from './file-new.js';
 import {
   askEnd,
   askNames,
@@ -484,7 +485,7 @@ async function finish(batch, undo) {
   const made = await finishBatch(batch);
   follow(batch.steps);
   const count = batch.steps.length;
-  if (undo) remember(count > 1 ? `${undo} of ${count} Items` : undo, batch.steps);
+  if (undo) remember(batch.title ?? (count > 1 ? `${undo} of ${count} Items` : undo), batch.steps);
   return made;
 }
 
@@ -735,6 +736,7 @@ function fileMenu(ref) {
       keys: '⌘D',
       disabled: fixed,
     }) +
+    gatherRow(ref, refs, fixed) +
     archiveItems(refs) +
     menuItem('Quick Look', 'files:look', ref, { keys: 'Space', icon: 'eye' }) +
     aliasItems(ref, refs, { isFixed: isClosed(placeOf(ref)) }) +
@@ -782,6 +784,7 @@ const viewItems = () =>
 
 const placeMenu = () =>
   menuItem('New Folder', 'files:new', '', { disabled: isClosed(state.current) }) +
+  newFileMenu('', isClosed(state.current)) +
   menuItem('Paste', 'files:paste', '', { keys: '⌘V', disabled: !canPaste(state.current) }) +
   line +
   viewItems();
@@ -831,6 +834,7 @@ function menus() {
     File:
       menuItem('New Files Window', 'files:window', '', { keys: '⌘N' }) +
       menuItem('New Folder', 'files:new', '', { keys: '⇧⌘N', disabled: closed }) +
+      newFileMenu('', closed) +
       menuItem('New Tab', 'tabs:new', 'files', { keys: '⌘T' }) +
       menuItem('Open', 'files:open', ref ?? '', { keys: '⌘↓', disabled: none }) +
       line +
@@ -1040,6 +1044,7 @@ export const files = {
     });
     initArchiveMenu({ targets, select });
     initRename();
+    initNewFiles({ change, targets, select, startRename, place: () => state.current });
     const { takePicture } = initIcons({
       targets,
       changeAll,

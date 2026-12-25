@@ -6,7 +6,7 @@ import {
   nextRedo,
   nextUndo,
   remember,
-} from '../shell/src/data/file-history.js';
+} from '../shell/src/data/file-undo.js';
 import {
   copyItem,
   createFolder,

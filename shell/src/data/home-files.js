@@ -202,7 +202,7 @@ export function homeFiles() {
     batch.names.push([place, name]);
     return null;
   };
-  /** What file-history.js needs to take a change back. */
+  /** What file-undo.js needs to take a change back. */
   const note = (batch, step) => void batch?.steps.push(step);
 
   const texts = new WeakMap();
@@ -229,6 +229,16 @@ export function homeFiles() {
     async createFolder(place, name, batch) {
       const made = await call('files.folder', folders[place].path, name);
       note(batch, { kind: 'made', path: join(folders[place].path, made) });
+      await after(batch, place);
+      return madeIn(batch, place, made);
+    },
+
+    async createFile(place, kind, template, batch) {
+      const { path } = folders[place];
+      const made = await (kind === 'template'
+        ? call('files.fromTemplate', path, template)
+        : call('files.new', path, kind));
+      note(batch, { kind: 'made', path: join(path, made) });
       await after(batch, place);
       return madeIn(batch, place, made);
     },

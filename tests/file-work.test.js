@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { at, names, trash } from './pretend-home.js';
+
+const files = await import('../shell/src/data/folders.js');
+const { goBack, remember } = await import('../shell/src/data/file-undo.js');
+const { gather } = await import('../shell/src/apps/file-new.js');
+const { smallPicture } = await import('../shell/src/apps/previews.js');
+const { folders, findItem, refOf } = files;
+
+await files.refreshFolders('home', 'documents', 'desktop', 'downloads');
+const refTo = (place, name) =>
+  refOf(
+    place,
+    folders[place].items.find((item) => item.name === name),
+  );
+/** Does something as files.js does it, and can be taken back afterwards. */
+async function doing(name, work) {
+  const batch = files.newBatch();
+  const result = await work(batch);
+  await files.finishBatch(batch);
+  remember(name, batch.steps);
+  return result;
+}
+async function undo(again = false) {
+  const batch = files.newBatch();
+  const done = await goBack(again, (step) => files.reverse(step, batch));
+  await files.finishBatch(batch);
+  assert.equal(done.problem, '');
+}
+
+test('chosen items go into a new folder, and come back out of it', async () => {
+  const before = names('Documents');
+  const refs = ['IMG_1.jpg', 'IMG_2.jpg'].map((name) => refTo('documents', name));
+  const folder = await doing('Gather', (batch) => gather(refs, batch));
+  assert.equal(findItem(folder).name, 'New Folder with Items');
+  assert.deepEqual(names('Documents/New Folder with Items'), ['IMG_1.jpg', 'IMG_2.jpg']);
+  assert.deepEqual(names('Documents'), ['New Folder with Items', 'Plan.odt', 'Work']);
+
+  await undo();
+  assert.deepEqual(names('Documents'), before);
+  await undo(true);
+  assert.deepEqual(names('Documents/New Folder with Items'), ['IMG_1.jpg', 'IMG_2.jpg']);
+  await undo();
+  trash.clear();
+});
+
+test('an icon stays with its item, is drawn, and can be taken back', async () => {
+  const ref = refTo('documents', 'Work');
+  const first = smallPicture(findItem(ref));
+  await doing('Icon', (batch) => files.setLook(ref, 'color=#ff0000', batch));
+  assert.equal(at('Documents/Work').look, 'color=#ff0000');
+  assert.notEqual(smallPicture(findItem(ref)), first);
+  await doing('Rename', (batch) => files.renameItem(ref, 'Job', batch));
+  assert.equal(findItem(refTo('documents', 'Job')).look, 'color=#ff0000');
+  await undo();
+  await undo();
+  assert.equal(at('Documents/Work').look, null);
+  assert.equal(smallPicture(findItem(refTo('documents', 'Work'))), first);
+});
+
+test('a new file is made where it was wanted', async () => {
+  await doing('New File', (batch) => files.createFile('desktop', 'text', batch));
+  assert.deepEqual(names('Desktop'), ['untitled.txt']);
+  await undo();
+  assert.deepEqual(names('Desktop'), []);
+});

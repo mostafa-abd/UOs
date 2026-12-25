@@ -175,7 +175,7 @@ export function wayTo(place) {
 
 /**
  * Changes of many items take a batch as their last argument. The folders are then read once, in
- * `finishBatch`, which returns the references of all new items. `steps` is what file-history.js
+ * `finishBatch`, which returns the references of all new items. `steps` is what file-undo.js
  * needs to take the change back.
  */
 export const newBatch = () => ({ places: new Set(), names: [], made: [], steps: [] });
@@ -211,6 +211,25 @@ export function createFolder(place, batch, wanted = NEW_FOLDER) {
   const name = freeName(place, wanted);
   folders[id] = { name, items: [] };
   return collect(batch, add(place, withId(folder(name, id))));
+}
+
+const newNames = {
+  empty: 'untitled',
+  text: 'untitled.txt',
+  markdown: 'untitled.md',
+  document: 'untitled.docx',
+  table: 'untitled.xlsx',
+  slides: 'untitled.pptx',
+};
+/** Makes a file of a kind of system/src/fresh/, or a copy of the template with this name. */
+export function createFile(place, kind, batch, template = '') {
+  if (!canHold(place)) return null;
+  if (real) return real.createFile(place, kind, template, batch);
+  const name = freeName(place, newNames[kind]);
+  const label = name.split('.')[1]?.toUpperCase() ?? '';
+  const isText = ['text', 'markdown'].includes(kind);
+  const item = { name, kind: isText ? 'text' : 'file', label, size: '0 bytes', text: ' ' };
+  return collect(batch, add(place, withId(item)));
 }
 
 export function renameItem(ref, name, batch) {
@@ -384,7 +403,7 @@ async function itemAt(path) {
   return ref;
 }
 
-/** Undoes one step of file-history.js and returns the step that does it again. */
+/** Undoes one step of file-undo.js and returns the step that does it again. */
 export async function reverse(step, batch) {
   const own = { ...newBatch(), places: batch.places, names: batch.names, made: batch.made };
   if (step.kind === 'moved') {

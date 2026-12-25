@@ -1,6 +1,7 @@
 //! The session around the shell: the settings of the compositor, the keys it passes on,
 //! and the picture behind menus.
 
+use crate::access;
 use crate::keyboard::Written;
 use crate::pointer::Pointer;
 use crate::run::{run, Answer};
@@ -37,10 +38,12 @@ struct Look {
     pointer: Option<Pointer>,
     /// Shortcuts, buttons of the mouse and the keymap. Without it those of the image are used.
     input: Option<Written>,
+    /// The zoom and the pointer.
+    access: Option<access::Written>,
 }
 
 static LOOK: Mutex<Look> =
-    Mutex::new(Look { top: 28, bottom: 76, dark: false, display: None, pointer: None, input: None });
+    Mutex::new(Look { top: 28, bottom: 76, dark: false, display: None, pointer: None, input: None, access: None });
 
 /// The folder of this session in memory. Only this user can read it.
 pub fn folder() -> PathBuf {
@@ -70,6 +73,7 @@ fn settings(template: &str, look: &Look) -> String {
         }),
         text if text.starts_with("<repeatDelay>") => input.map_or(line.to_owned(), |input| format!("    <repeatDelay>{}</repeatDelay>", input.delay)),
         text if text.starts_with("<repeatRate>") => input.map_or(line.to_owned(), |input| format!("    <repeatRate>{}</repeatRate>", input.rate)),
+        text if text.starts_with("<magnifier>") => look.access.as_ref().map_or(line.to_owned(), |access| access.magnifier.clone()),
         text if text.starts_with("<margin ") => format!("  {margin}"),
         text if text.starts_with("<libinput />") => pointer.clone().unwrap_or_else(|| line.to_owned()),
         text if text.contains(NO_DISPLAY) => match &look.display {
@@ -85,8 +89,10 @@ fn settings(template: &str, look: &Look) -> String {
 fn apply(look: &Look) -> Answer<Value> {
     let template = fs::read_to_string(TEMPLATE).map_err(|error| error.to_string())?;
     fs::write(folder().join("rc.xml"), settings(&template, look)).map_err(|error| error.to_string())?;
-    if let Some(input) = &look.input {
-        fs::write(folder().join("environment"), &input.environment).map_err(|error| error.to_string())?;
+    let input = look.input.as_ref().map_or("", |input| &input.environment);
+    let access = look.access.as_ref().map_or("", |access| &access.environment);
+    if !input.is_empty() || !access.is_empty() {
+        fs::write(folder().join("environment"), format!("{input}{access}")).map_err(|error| error.to_string())?;
     }
     if let Some(compositor) = std::env::var("LABWC_PID").ok().and_then(|id| id.parse::<i32>().ok()).filter(|id| *id > 1) {
         unsafe { libc::kill(compositor, libc::SIGHUP) };
@@ -130,6 +136,20 @@ pub fn set_input(input: Written) -> Answer<()> {
 /// The same when the compositor has started with it.
 pub fn know_input(input: Written) {
     LOOK.lock().unwrap().input = Some(input);
+}
+
+/// The zoom and the pointer. access.rs has checked them.
+pub fn set_access(access: access::Written) -> Answer<Value> {
+    let mut look = LOOK.lock().unwrap();
+    if look.access.as_ref() == Some(&access) {
+        return Ok(Value::Null);
+    }
+    look.access = Some(access);
+    apply(&look)
+}
+
+pub fn know_access(access: access::Written) {
+    LOOK.lock().unwrap().access = Some(access);
 }
 
 /// Speed, direction and buttons of the mouse and the touchpad.
@@ -208,7 +228,7 @@ mod tests {
 
     #[test]
     fn only_the_marked_lines_change() {
-        let look = Look { top: 28, bottom: 90, dark: true, display: None, pointer: None, input: None };
+        let look = Look { top: 28, bottom: 90, dark: true, display: None, pointer: None, input: None, access: None };
         let text = "<a>\n  <margin top=\"1\" />\n  <theme>\n    <name>Universal-OS</name>\n    <name>Noto</name>\n";
         assert_eq!(
             settings(text, &look),
@@ -219,7 +239,7 @@ mod tests {
     #[test]
     fn the_real_template_takes_every_change() {
         let template = include_str!("../../image/config/includes.chroot/etc/xdg/labwc/rc.xml");
-        let mut look = Look { top: 28, bottom: 90, dark: false, display: None, pointer: None, input: None };
+        let mut look = Look { top: 28, bottom: 90, dark: false, display: None, pointer: None, input: None, access: None };
         let plain = settings(template, &look);
         assert!(plain.contains(NO_DISPLAY) && plain.contains("<libinput />"));
         look.display = Some(MainDisplay { name: "HDMI-A-1".into(), has_neighbours: true });
@@ -239,9 +259,11 @@ mod tests {
             delay: 300, rate: 40, environment: String::new(),
         };
         look.input = Some(written);
+        look.access = Some(access::Written { magnifier: "  <magnifier><width>640</width></magnifier>".into(), environment: String::new() });
         let changed = settings(template, &look);
+        assert!(plain.contains("<width>-1</width>") && changed.contains("<width>640</width>") && !changed.contains("<width>-1</width>"));
         // The way out of a desktop that hangs, the power button, and those that only programs press.
-        let kept = ["C-A-BackSpace", "XF86AudioPause", "XF86AudioStop", "XF86PowerOff", "XF86Launch9", "XF86Launch8", "XF86Launch7", "XF86Launch6", "W-x"];
+        let kept = ["C-A-BackSpace", "XF86AudioPause", "XF86AudioStop", "XF86PowerOff", "XF86Launch9", "XF86Launch8", "XF86Launch7", "XF86Launch6", "XF86LaunchF", "W-x"];
         assert_eq!(changed.matches("<keybind ").count(), kept.len(), "{changed}");
         for key in kept {
             assert!(changed.contains(&format!("key=\"{key}\"")), "{key}");

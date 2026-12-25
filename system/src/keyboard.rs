@@ -6,6 +6,7 @@
 //! The last choice is kept in a file, so that it holds from the first moment of the next session,
 //! also on the locked screen. The page sends its own each time it starts.
 
+use crate::access;
 use crate::files::home;
 use crate::keys::{self, Chord, Style};
 use crate::run::Answer;
@@ -29,8 +30,9 @@ const BRIDGE: &str = "/usr/libexec/universal-os/bridge";
 const BUTTONS: [&str; 5] = ["middle", "side", "extra", "forward", "back"];
 const TILTS: [&str; 2] = ["tilt-left", "tilt-right"];
 /// These also work while the screen is locked, and only these.
-const WHILE_LOCKED: [&str; 9] =
-    ["louder", "quieter", "mute", "brighter", "darker", "input-next", "play", "next-track", "last-track"];
+const WHILE_LOCKED: [&str; 12] = [
+    "louder", "quieter", "mute", "brighter", "darker", "input-next", "play", "next-track", "last-track", "zoom", "zoom-in", "zoom-out",
+];
 /// Signs that no real key gives. Keys that do something get one each, and the compositor passes
 /// it on like a shortcut.
 const SPARE: std::ops::RangeInclusive<u32> = 25..=35;
@@ -245,10 +247,13 @@ impl Input {
                  XKB_DEFAULT_VARIANT={variant}\nXKB_DEFAULT_OPTIONS={options}\n"
             )
         };
-        if self.is_plain() {
+        if self.is_plain() && !access::is_sticky() {
             return Ok((text, lines("evdev")));
         }
-        let changed = xkb::change(&text, &self.changes())?;
+        let mut changed = xkb::change(&text, &self.changes())?;
+        if access::is_sticky() {
+            changed = xkb::one_by_one(&changed)?;
+        }
         xkb::write_own(&home().join(".config/xkb"), &changed)?;
         // Read back in the same way as the compositor does it.
         Ok((xkb::compile(xkb::OWN_RULES, &layout, &variant, &options)?, lines(xkb::OWN_RULES)))
@@ -260,7 +265,14 @@ impl Input {
         let french = self.layouts.iter().any(|layout| layout.name == "fr" || layout.name == "be");
         let bind = |key: &str, more: &str, name: &str| {
             let locked = if WHILE_LOCKED.contains(&name) { r#" allowWhenLocked="yes""# } else { "" };
-            format!("    <keybind key=\"{key}\"{more}{locked}><action name=\"Execute\" command=\"{BRIDGE} --key {name}\" /></keybind>\n")
+            // The compositor does these by itself.
+            let action = match name {
+                "zoom" => "ToggleMagnify\"".into(),
+                "zoom-in" => "ZoomIn\"".into(),
+                "zoom-out" => "ZoomOut\"".into(),
+                _ => format!("Execute\" command=\"{BRIDGE} --key {name}\""),
+            };
+            format!("    <keybind key=\"{key}\"{more}{locked}><action name=\"{action} /></keybind>\n")
         };
         let mut lines = String::new();
         let by_bridge = self.switch.iter().filter(|keys| self.layouts.len() > 1 && keys.switch(self.style).is_none());
@@ -281,6 +293,11 @@ impl Input {
                 if !lines.contains(&format!("\"{keys}\"")) {
                     lines += &bind(keys, "", name);
                 }
+            }
+        }
+        for (keys, name) in access::keybinds(self.style) {
+            if !lines.contains(&format!("\"{keys}\"")) {
+                lines += &bind(keys, "", name);
             }
         }
         let mut spare = SPARE;
@@ -445,6 +462,11 @@ fn apply(state: &mut State) -> Answer<()> {
         state.wanted = text;
     }
     session::set_input(written(state.input(), waiting, environment))
+}
+
+/// The same choice again, after access.rs has changed what goes with it.
+pub fn use_again() -> Answer<()> {
+    with(apply)
 }
 
 /// Writes the settings before the compositor starts. An error means that nothing was chosen yet,

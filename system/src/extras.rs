@@ -25,6 +25,14 @@ pub const FORMATS: Extra = Extra {
     sign: "share/i18n/charmaps/UTF-8.gz",
 };
 
+/// eSpeak NG with its voices.
+pub const SPEECH: Extra = Extra {
+    name: "speech",
+    packages: &["espeak-ng", "espeak-ng-data", "libespeak-ng1", "libpcaudio0", "libsonic0"],
+    parts: &["bin/espeak-ng", "lib/x86_64-linux-gnu", "share/doc/espeak-ng/copyright"],
+    sign: "bin/espeak-ng",
+};
+
 /// https only hides from others what is asked. apt believes nothing without a signature.
 const SOURCE: &str = "Types: deb\nURIs: https://deb.debian.org/debian\nSuites: trixie\nComponents: main\nArchitectures: amd64\n\
     Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg\n";
@@ -120,7 +128,7 @@ mod tests {
 
     #[test]
     fn nothing_leads_out_of_the_folder() {
-        for extra in [&FORMATS] {
+        for extra in [&FORMATS, &SPEECH] {
             assert!(extra.parts.iter().all(|part| !part.starts_with('/') && !part.contains("..")), "{}", extra.name);
             assert!(extra.parts.iter().any(|part| extra.sign.starts_with(part)), "{}", extra.name);
         }

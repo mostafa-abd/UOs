@@ -14,6 +14,7 @@
 //! It starts the browser that shows the page and answers what the page asks: files, apps,
 //! networks, sound, power. It runs as the user and has no more rights than the user.
 
+mod access;
 mod alias;
 mod android;
 mod android_apk;
@@ -47,6 +48,7 @@ mod extras;
 mod files;
 mod font_look;
 mod frames;
+mod hand;
 mod handover;
 #[allow(dead_code)]
 mod hardware;
@@ -65,6 +67,7 @@ mod phone;
 mod player;
 mod playing;
 mod pointer;
+mod pointer_look;
 mod processes;
 mod region;
 mod run;
@@ -74,6 +77,7 @@ mod shortcut;
 #[allow(dead_code)]
 mod socket;
 mod sound;
+mod speech;
 mod store;
 mod text;
 mod tone;
@@ -191,6 +195,7 @@ impl System {
 
             "display.brightness" => device::set_brightness(number(0)),
             "display.tone" => self.displays()?.set_tone(args.first().unwrap_or(&Value::Null)),
+            "display.flash" => Ok(self.displays()?.flash().into()),
             "display.profile" => self.displays()?.set_profile(text(0)),
             "display.profiles" => Ok(displays::profiles()),
             "display.text" => font_look::set(text(0), text(1)),
@@ -224,6 +229,8 @@ impl System {
             "sound.list" => sound::list(),
             "sound.use" => self.changed(sound::choose(text(0))),
             "sound.input" => sound::set_input(number(0)),
+            _ if name.starts_with("access.") => access::call(name, args),
+            _ if name.starts_with("speech.") => speech::call(name, args),
             _ if name.starts_with("time.") => clock::call(name, args),
             _ if name.starts_with("region.") => region::call(name, args),
 
@@ -531,11 +538,12 @@ fn main() {
         return;
     }
     if std::env::args().nth(1).as_deref() == Some("--prepare") {
+        let has_look = access::prepare();
         let prepared = keyboard::prepare();
         if let Err(reason) = &prepared {
             eprintln!("The keyboard of the image is used: {reason}");
         }
-        exit(prepared.is_err().into());
+        exit((prepared.is_err() && !has_look).into());
     }
     if std::env::args().nth(1).as_deref() == Some("--keymap") {
         exit(xkb::main(&std::env::args().skip(2).collect::<Vec<_>>()).is_err().into());
@@ -657,6 +665,7 @@ fn main() {
         };
         android::listen(has_window, |value| news.browser.event("android", &value));
     });
+    access::start();
     let news = Arc::clone(&system);
     keyboard::start(move |event, value| news.browser.event(event, &value));
     let keys = Arc::clone(&system);
@@ -674,7 +683,7 @@ fn main() {
             } else if let Some(what) = playing::key(name) {
                 // On a locked screen too. Without anything that plays, the key does nothing.
                 std::thread::spawn(move || playing::act(what));
-            } else if keyboard::act(name, owner::is_locked()) {
+            } else if access::act(name) || keyboard::act(name, owner::is_locked()) {
                 // Done already, without the page.
             } else if let Some(filming) = name.strip_prefix("sharing-") {
                 keys.browser.event("sharing", &(filming == "on").into());

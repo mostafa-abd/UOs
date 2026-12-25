@@ -17,11 +17,13 @@ pub struct Tone {
     pub middle: u32,
     /// 0 to 80: darker, for a display whose lamp cannot be reached.
     pub dim: u32,
+    /// White is black and black is white, for eyes that bright light hurts.
+    pub invert: bool,
 }
 
 impl Default for Tone {
     fn default() -> Self {
-        Self { extra: 0, warmth: 0, tint: 0, contrast: 100, middle: 100, dim: 0 }
+        Self { extra: 0, warmth: 0, tint: 0, contrast: 100, middle: 100, dim: 0, invert: false }
     }
 }
 
@@ -36,6 +38,7 @@ impl Tone {
             contrast: number("contrast", 50, 150)? as u32,
             middle: number("middle", 50, 150)? as u32,
             dim: number("dim", 0, 80)? as u32,
+            invert: value["invert"].as_bool().unwrap_or(false),
         })
     }
 
@@ -44,6 +47,7 @@ impl Tone {
         // Lifts dark and middle tones the most. Black stays black and white stays white, so
         // nothing is cut off. At the end, what was half as bright as white is twice as bright.
         let gain = 1.0 + f64::from(self.extra) / 100.0;
+        let step = if self.invert { 1.0 - step } else { step };
         let mut step = step * gain / (1.0 + step * (gain - 1.0));
         let contrast = (f64::from(self.contrast) - 100.0) / 50.0;
         if contrast > 0.0 {

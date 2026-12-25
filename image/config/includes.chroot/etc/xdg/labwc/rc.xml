@@ -22,6 +22,8 @@
   <placement>
     <policy>Cascade</policy>
   </placement>
+  <!-- The zoom of the whole screen, as chosen in Accessibility. -->
+  <magnifier><width>-1</width><height>-1</height><initScale>2</initScale><increment>0.25</increment><useFilter>yes</useFilter></magnifier>
   <!-- The mouse and the touchpad, as chosen in Settings. -->
   <libinput />
   <!-- These keys work in every app. The shell decides what they do. Only with a key here does
@@ -66,6 +68,14 @@
     <keybind key="XF86AudioPrev" allowWhenLocked="yes"><action name="Execute" command="/usr/libexec/universal-os/bridge --key last-track" /></keybind>
     <keybind key="XF86MonBrightnessUp" allowWhenLocked="yes"><action name="Execute" command="/usr/libexec/universal-os/bridge --key brighter" /></keybind>
     <keybind key="XF86MonBrightnessDown" allowWhenLocked="yes"><action name="Execute" command="/usr/libexec/universal-os/bridge --key darker" /></keybind>
+    <keybind key="A-W-F5"><action name="Execute" command="/usr/libexec/universal-os/bridge --key access" /></keybind>
+    <keybind key="A-W-8" allowWhenLocked="yes"><action name="ToggleMagnify" /></keybind>
+    <keybind key="A-W-equal" allowWhenLocked="yes"><action name="ZoomIn" /></keybind>
+    <keybind key="A-W-minus" allowWhenLocked="yes"><action name="ZoomOut" /></keybind>
+    <keybind key="A-Escape"><action name="Execute" command="/usr/libexec/universal-os/bridge --key read-text" /></keybind>
+    <keybind key="W-F5"><action name="Execute" command="/usr/libexec/universal-os/bridge --key reader" /></keybind>
+    <keybind key="C-W-o"><action name="Execute" command="/usr/libexec/universal-os/bridge --key screen-keyboard" /></keybind>
+    <keybind key="C-A-p"><action name="Execute" command="/usr/libexec/universal-os/bridge --key find-pointer" /></keybind>
     <!-- End of the standard keys -->
     <!-- Headphones and some keyboards have these two instead of one key for both. -->
     <keybind key="XF86AudioPause" allowWhenLocked="yes"><action name="Execute" command="/usr/libexec/universal-os/bridge --key play" /></keybind>
@@ -79,6 +89,8 @@
         <then><action name="MoveToOutput" output="none" /></then>
       </action>
     </keybind>
+    <!-- The same for the button that turns the zoom on and off. -->
+    <keybind key="XF86LaunchF" allowWhenLocked="yes"><action name="ToggleMagnify" /></keybind>
     <!-- The player presses these for its small window: on top or not, into the corner, back to the middle. -->
     <keybind key="XF86Launch8">
       <action name="ForEach">
@@ -115,6 +127,9 @@
           <else><action name="Raise" /></else>
         </action>
       </mousebind>
+      <!-- ⌘ and the wheel zoom the whole screen. With the keys of a Mac it is ⌃ and the wheel. -->
+      <mousebind direction="W-Up" action="Scroll"><action name="ZoomIn" /></mousebind>
+      <mousebind direction="W-Down" action="Scroll"><action name="ZoomOut" /></mousebind>
     </context>
     <!-- A click on the desktop, the menu bar or the dock must not cover the open apps. -->
     <context name="Client">

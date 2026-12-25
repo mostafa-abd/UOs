@@ -190,6 +190,17 @@ pub fn change(text: &str, changes: &[(&'static str, Gives)]) -> Answer<String> {
     check(&text.replace(symbols, &new))
 }
 
+/// The same keymap, but ⇧, ⌃, ⌥ and ⌘ also hold for the key that is pressed after them. Pressed
+/// twice they stay, until they are pressed once more.
+pub fn one_by_one(text: &str) -> Answer<String> {
+    let rules = section(text, "xkb_compatibility").ok_or("This keyboard layout does not work")?;
+    let change = |line: &str| match line.split_once("SetMods(") {
+        Some((start, rest)) if !rest.contains("latchToLock") => format!("{start}LatchMods({}", rest.replacen(')', ",latchToLock)", 1)),
+        _ => line.to_owned(),
+    };
+    check(&text.replace(rules, &rules.lines().map(change).collect::<Vec<_>>().join("\n")))
+}
+
 /// "modifier_map Control { <LCTL>, <RCTL> };" with the keys that do this now.
 fn modifiers(line: &str, changes: &[(&'static str, Gives)]) -> String {
     let (Some(open), Some(close)) = (line.find('{'), line.rfind('}')) else { return line.to_owned() };
@@ -314,6 +325,11 @@ xkb_symbols "(unnamed)" {
         let control = changed.lines().find(|line| line.contains("modifier_map Control")).unwrap();
         assert!(control.contains("<LALT>") && !control.contains("<LCTL>"), "{control}");
         assert!(change(&plain, &[("CAPS", Gives::Sign("no such sign".into()))]).is_err());
+        assert!(plain.contains("SetMods("), "{}", section(&plain, "xkb_compatibility").unwrap());
+        let sticky = one_by_one(&changed).unwrap();
+        let rules = section(&sticky, "xkb_compatibility").unwrap();
+        assert!(rules.contains("LatchMods(modifiers=modMapMods,clearLocks,latchToLock)") && !rules.contains("SetMods("), "{rules}");
+        assert_eq!(section(&sticky, "xkb_symbols"), section(&changed, "xkb_symbols"));
 
         let folder = std::env::temp_dir().join(format!("uos-xkb-{}", std::process::id()));
         write_own(&folder.join("xkb"), &changed).unwrap();

@@ -519,14 +519,64 @@ pub fn start(on_news: impl Fn(&str, Value) + Send + Sync + 'static) {
     });
 }
 
+/// Follows the key that is held while the apps are shown in a row, see app-switcher.js.
+#[derive(Default)]
+struct Switching {
+    held: bool,
+    let_go: Option<Instant>,
+    waits: bool,
+}
+
+/// A quick press is over before the bridge hears of it.
+const QUICK: Duration = Duration::from_millis(600);
+
+impl Switching {
+    const fn new() -> Self {
+        Switching { held: false, let_go: None, waits: false }
+    }
+
+    /// What the page has to do after a step in the row.
+    fn step(&mut self, now: Instant) -> Option<&'static str> {
+        self.waits = self.held;
+        if self.held {
+            return None;
+        }
+        // Without a key that was held just now, it is a button of the mouse.
+        let was_quick = self.let_go.is_some_and(|time| now.saturating_duration_since(time) < QUICK);
+        Some(if was_quick { "switch-now" } else { "switch-later" })
+    }
+
+    fn change(&mut self, held: bool, now: Instant) -> Option<&'static str> {
+        if self.held && !held {
+            self.let_go = Some(now);
+        }
+        self.held = held;
+        (!held && std::mem::take(&mut self.waits)).then_some("switch-now")
+    }
+}
+
+static SWITCHING: Mutex<Switching> = Mutex::new(Switching::new());
+
+/// The page made a step in the row of apps, and has to know when the key is let go.
+pub fn follow_switch() {
+    let what = SWITCHING.lock().unwrap().step(Instant::now());
+    if let Some(what) = what {
+        tell("key", what.into());
+    }
+}
+
 fn on_keyboard(news: News) {
+    if let News::Held(held) = news {
+        let what = SWITCHING.lock().unwrap().change(held, Instant::now());
+        return what.into_iter().for_each(|what| tell("key", what.into()));
+    }
     let is_new = with(|state| {
         let before = state.current();
         match news {
             News::Keymap(text) => state.seen = text,
             // While our own keyboard presses keys, the layout is that of its keymap.
             News::Group(group) if state.seen == state.wanted || state.wanted.is_empty() => state.group = group,
-            News::Group(_) => {}
+            News::Group(_) | News::Held(_) => {}
         }
         state.current() != before
     });
@@ -802,6 +852,26 @@ mod tests {
         let mut asked = asked();
         asked[key] = value;
         Input::read(&asked)
+    }
+
+    #[test]
+    fn the_row_of_apps_waits_for_the_key() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let mut row = Switching::default();
+        // Alt goes down, two steps, and it is let go.
+        assert_eq!(row.change(true, at(0)), None);
+        assert_eq!(row.step(at(50)), None);
+        assert_eq!(row.step(at(5000)), None);
+        assert_eq!(row.change(true, at(5100)), None);
+        assert_eq!(row.change(false, at(9000)), Some("switch-now"));
+        assert_eq!(row.change(false, at(9100)), None);
+        // Let go before the step arrived.
+        assert_eq!(row.step(at(9200)), Some("switch-now"));
+        // A button of the mouse, while no key is held.
+        assert_eq!(row.step(at(20000)), Some("switch-later"));
+        assert_eq!(row.change(true, at(21000)), None);
+        assert_eq!(row.change(false, at(21100)), None);
     }
 
     #[test]

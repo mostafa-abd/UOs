@@ -127,3 +127,117 @@
 #menu-rest .symbol {
   width: 14px;
 }
+
+/* Small pictures of windows, over the dock and in the app switcher */
+.window-picture {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 8px;
+  background: light-dark(#f6f6f8, #242428);
+  box-shadow:
+    0 0 0 0.5px light-dark(#00000030, #000000a0),
+    0 3px 10px #00000030;
+}
+.window-picture.drawn {
+  background: none;
+  box-shadow: none;
+}
+.window-picture > .icon {
+  width: auto;
+  height: 52%;
+}
+.window-picture.drawn > .icon {
+  display: none;
+}
+.window-picture > canvas {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 6px;
+}
+.window-picture > em {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #1d1d1fc0;
+  color: #fff;
+}
+.window-picture > em .symbol {
+  width: 12px;
+  height: 12px;
+}
+.window-copy {
+  position: absolute;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.window-copy > * {
+  animation: none !important;
+}
+#dock-windows {
+  display: flex;
+  gap: 4px;
+  max-width: calc(100vw - 16px);
+  overflow: auto hidden;
+  padding: 8px;
+  border-radius: 20px;
+  color: var(--text);
+  scrollbar-width: none;
+  animation: panel-in var(--time-panel) var(--spring-panel);
+}
+#dock-windows[hidden] {
+  display: none;
+}
+#dock-windows > div {
+  position: relative;
+  flex: none;
+}
+#dock-windows > div > button:first-child {
+  display: grid;
+  gap: 6px;
+  width: 200px;
+  padding: 8px 8px 7px;
+  border-radius: 13px;
+}
+#dock-windows > div:hover > button:first-child,
+#dock-windows > div > button:first-child:focus-visible {
+  background: var(--control);
+}
+#dock-windows .window-picture {
+  height: 116px;
+}
+#dock-windows b {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#dock-windows .peek-close {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: light-dark(#fff, #48484a);
+  box-shadow: 0 1px 5px #00000050;
+  opacity: 0;
+}
+#dock-windows > div:hover .peek-close,
+#dock-windows .peek-close:focus-visible {
+  opacity: 1;
+}
+.peek-close .symbol {
+  width: 11px;
+  height: 11px;
+}

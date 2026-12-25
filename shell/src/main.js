@@ -25,6 +25,7 @@ import {
 } from './shell/appearance.js';
 import { prepareThumbnails } from './art/wallpapers.js';
 import { initBarPanel } from './shell/bar-panel.js';
+import { initDockPeek } from './shell/dock-peek.js';
 import { initBarRoom } from './shell/bar-room.js';
 import { initCapture } from './shell/capture.js';
 import { initCards } from './shell/cards.js';
@@ -202,6 +203,7 @@ setOutside({ folderAt: dockTarget, addApp: (...args) => addApp(...args) });
 initWindows();
 initOverlays();
 initBarPanel();
+initDockPeek();
 initDock();
 initMenuBar();
 initControlCenter();

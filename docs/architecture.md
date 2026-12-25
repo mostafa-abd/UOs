@@ -511,6 +511,10 @@ The compositor knows nothing of the row of desktops, so the page keeps which win
 
 An app in full screen covers the whole display and gets everything that the pointer does. So the overlay puts a line at the top and at the bottom that is one point high and cannot be seen (`windows.edges`). When the pointer stays there, the page comes to the front with the menu bar and a title bar, or with the dock (`shell/real-full.js`). The same line brings back a dock that hides. While the spaces slide, and in Mission Control, the last picture of the app stands in for it.
 
+`shell/window-pictures.js` makes the small pictures of windows for the app switcher and for the preview over the dock (`shell/dock-peek.js`), and only while one of them is open. A window of the shell is a small copy of its elements. labwc 0.8 has no protocol for the picture of a single window, only of whole displays, so real apps are cards with their icon, except for the last picture of one in full screen. An app that is locked shows no picture.
+
+While a real app has the keys, the page does not hear that `⌥` is let go. The compositor tells every program which of these keys are held, so the bridge follows them and says when the app switcher has to switch.
+
 ### Windows programs
 
 `system/src/wine.rs` runs Wine from Flathub with `flatpak run --sandbox`, which takes every right away, and then gives back the network, the screen, the sound and one folder. That folder is the space of the program: `~/.local/share/universal-os/windows/<name>/wine`. The list of its programs and their icons lie next to it, where the program cannot change them.

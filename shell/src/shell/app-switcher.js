@@ -5,7 +5,9 @@ import { appName, iconFor } from '../data/apps.js';
 import { findApp } from '../data/catalog.js';
 import { systemApps } from '../data/system-apps.js';
 import { quitApp } from './office-window.js';
+import { closePopovers } from './overlays.js';
 import { frontApp, onKeyFromSystem, openApps } from './real-windows.js';
+import { fillPictures, pictureFrame, windowsOf } from './window-pictures.js';
 import { openWindow, windows } from './windows.js';
 
 /**
@@ -18,11 +20,18 @@ let index = 0;
 let open = false;
 let timer;
 
+/** The picture is that of the window that was used last. */
+const cell = (id) => {
+  const one = windowsOf(id).at(-1) ?? { id, key: id };
+  return `<div data-app="${id}">${pictureFrame(one)}<span class="which">${iconFor(id)}</span></div>`;
+};
+
 function render() {
-  const size = Math.min(136, (innerWidth - 100) / order.length);
+  const size = Math.min(210, (innerWidth - 100) / order.length);
   const panel = $('#switcher');
   panel.style.setProperty('--size', `${size}px`);
-  panel.innerHTML = `<i class="spot"></i>${order.map((id) => `<div data-app="${id}">${iconFor(id)}</div>`).join('')}<b></b>`;
+  panel.innerHTML = `<i class="spot"></i>${order.map(cell).join('')}<b></b>`;
+  if (!panel.hidden) fillPictures(panel);
   select(index);
 }
 
@@ -40,11 +49,15 @@ function show() {
   const panel = $('#switcher');
   panel.getAnimations().forEach((animation) => animation.cancel());
   panel.hidden = false;
+  closePopovers();
+  // A quick press never comes here, so it makes no pictures.
+  fillPictures(panel);
 }
 
 function close() {
   open = false;
   clearTimeout(timer);
+  clearTimeout(patience);
   const panel = $('#switcher');
   if (panel.hidden) return;
   panel
@@ -95,8 +108,9 @@ function onKey(event) {
 }
 
 /**
- * While a real app has the focus, the compositor passes the keys on. The shell only hears that
- * the key was let go once it is in front, so a quick press switches after a moment by itself.
+ * While a real app has the focus, the compositor passes the keys on. The bridge hears from it when
+ * the key is let go, and tells it with "switch-now". Where nobody holds a key, such as with a button
+ * of the mouse, it is "switch-later", and the row switches by itself after a moment.
  */
 function stepFromSystem(step) {
   if (!open) {
@@ -105,13 +119,17 @@ function stepFromSystem(step) {
   }
   select(index + step);
   clearTimeout(patience);
-  patience = setTimeout(() => open && pick(), 1100);
 }
 let patience;
 
 export function initAppSwitcher() {
   onKeyFromSystem('next-app', () => stepFromSystem(1));
   onKeyFromSystem('last-app', () => stepFromSystem(-1));
+  onKeyFromSystem('switch-now', () => open && pick());
+  onKeyFromSystem('switch-later', () => {
+    clearTimeout(patience);
+    patience = setTimeout(() => open && pick(), 1100);
+  });
   const panel = $('#switcher');
   const indexOf = (event) => $$('[data-app]', panel).indexOf(event.target.closest('[data-app]'));
   document.addEventListener('keydown', onKey, true);

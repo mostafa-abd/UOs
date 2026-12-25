@@ -1009,6 +1009,9 @@ fn main() {
                 keys.browser.event("sharing", &(filming == "on").into());
             } else if owner::key_works(name) {
                 keys.browser.event("key", &name.into());
+                if matches!(name, "next-app" | "last-app") {
+                    keyboard::follow_switch();
+                }
             }
         };
         if let Err(error) = session::listen_for_keys(tell) {

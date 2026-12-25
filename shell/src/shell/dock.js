@@ -304,7 +304,11 @@ function drawDock() {
   const at = cells.findIndex((c) => goal >= c.left && goal < c.left + c.width * c.zoom);
   const button = items[at];
   const free =
-    $('#dock-menu').hidden && $('#stack').hidden && !panelIsOpen('rest') && !dockIsHeld();
+    $('#dock-menu').hidden &&
+    $('#stack').hidden &&
+    !panelIsOpen('rest') &&
+    $('#dock-windows').hidden &&
+    !dockIsHeld();
   if (!hovering || !free || !button?.matches('button')) return showLabel(null);
   showLabel(button.getAttribute('aria-label'), centers[at] * iconSize, cells[at].zoom * iconSize);
 }

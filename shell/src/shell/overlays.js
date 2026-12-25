@@ -11,6 +11,7 @@ const popovers = [
   '#notification-center',
   '#bar-panel',
   '#stack',
+  '#dock-windows',
 ];
 
 /** `picked` keeps a menu on screen long enough for the chosen row to blink. */

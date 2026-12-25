@@ -48,9 +48,10 @@ Each part has a number that goes up with every change. At the start, the higher 
 | Displays, color profile                                                         | `~/.config/universal-os/displays.json`, `display.icc`                                         |
 | Mail accounts with their passwords, readable only for the user                  | `~/.config/universal-os/mail/accounts.json`                                                   |
 | Phones that were connected, and the key of this computer                        | `~/.config/universal-os/phone/`                                                               |
-| Picture of the lock screen                                                      | `~/.config/universal-os/lock-picture`                                                         |
+| Picture and message of the lock screen                                          | `~/.config/universal-os/lock-picture`, `lock-note`                                            |
 | Servers that were saved in Files, and their passwords                           | `~/.config/universal-os/servers/`, readable only for the user and never shown in Files        |
 | Which files were opened last, for Recents                                       | `~/.local/share/universal-os/opened.json`. Files in a folder with a password are never in it  |
+| What was pinned in the clipboard. All else of it is only in the memory          | `~/.local/share/universal-os/clipboard/`                                                      |
 | Contacts, and the list as it was before the last change                         | `~/.local/share/universal-os/contacts.vcf`, `contacts.vcf.before`                             |
 | Pictures in notes. Those of a locked note are not encrypted                     | `~/.local/share/universal-os/notes/`                                                          |
 | Pictures as they were before the first change                                   | `~/.local/share/universal-os/originals/`                                                      |
@@ -71,7 +72,7 @@ Each part has a number that goes up with every change. At the start, the higher 
 | The browser, with what web apps keep                                            | `~/.config/BraveSoftware/Brave-Browser/`                                                      |
 | Apps from the Store, and their data                                             | `~/.local/share/flatpak/`, `~/.var/app/`                                                      |
 | Windows apps, each with its own drive                                           | `~/.local/share/universal-os/windows/`                                                        |
-| Helpers that are downloaded at first use                                        | `~/.local/share/universal-os/{rar,player,store}/`                                             |
+| Helpers that are downloaded at first use                                        | `~/.local/share/universal-os/{rar,player,store,screen-text}/`                                 |
 | Android apps and their data                                                     | `/home/.universal-os-android/`                                                                |
 | Choices for the backup, and its password                                        | `~/.config/universal-os/backup/`, readable only for the user and never shown in Files         |
 | When the last backup was made                                                   | `~/.local/state/universal-os/backup.json`                                                     |

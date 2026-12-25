@@ -6,7 +6,7 @@ use crate::letters::{Fonts, Line, Style};
 use crate::paint::{white, Canvas, Color, Mask};
 
 /// Width and height of the two parts, with room for the shadow of the letters.
-pub const CLOCK: [i32; 2] = [480, 190];
+pub const CLOCK: [i32; 2] = [480, 214];
 pub const FORM: [i32; 2] = [360, 200];
 /// The empty space above the first line of each part.
 const ABOVE_CLOCK: f32 = 24.0;
@@ -65,7 +65,7 @@ fn glass(part: f32) -> Color {
     white(1.0 - (1.0 - light.clamp(0.0, 1.0)) * (1.0 - 0.56))
 }
 
-pub fn draw_clock(canvas: &mut Canvas, fonts: &mut Fonts, scale: f32, screen_width: i32, [time, date, news]: [&str; 3]) {
+pub fn draw_clock(canvas: &mut Canvas, fonts: &mut Fonts, scale: f32, screen_width: i32, [time, date, news, note]: [&str; 4]) {
     let mut writer = Writer { fonts, scale, width: canvas.width as f32 };
     let size = (screen_width as f32 * 0.084).clamp(76.0, 112.0);
     let top = ABOVE_CLOCK + 28.0;
@@ -80,6 +80,11 @@ pub fn draw_clock(canvas: &mut Canvas, fonts: &mut Fonts, scale: f32, screen_wid
     }
     if let Some(line) = writer.line(news, Style::Regular, 14.0, 0.0).filter(|_| !news.is_empty()) {
         writer.write(&mut days, &line, top + size * 0.889 + 28.0);
+    }
+    // Without news it moves up to their line.
+    let below = if news.is_empty() { 28.0 } else { 52.0 };
+    if let Some(line) = writer.line(note, Style::Regular, 14.0, 0.0).filter(|_| !note.is_empty()) {
+        writer.write(&mut days, &line, top + size * 0.889 + below);
     }
     for mask in [&days, &numbers] {
         shadow.lay(mask, (2.0 * scale) as usize);
@@ -209,7 +214,7 @@ mod tests {
             assert!((0..height).all(|row| canvas.pixels[row * width] == 0 && canvas.pixels[(row + 1) * width - 1] == 0));
             let [width, height] = CLOCK.map(|side| (side as f32 * scale).ceil() as usize);
             let mut pixels = vec![0; width * height];
-            draw_clock(&mut Canvas { width, height, pixels: &mut pixels }, &mut fonts, scale, 1920, ["12:44", "Wed Dec 23", "3 new messages"]);
+            draw_clock(&mut Canvas { width, height, pixels: &mut pixels }, &mut fonts, scale, 1920, ["12:44", "Wed Dec 23", "3 new messages", "Found it? Call 01234"]);
             assert!(pixels.iter().any(|dot| *dot > 0xf000_0000) && pixels[width * height - 1] == 0);
         }
     }

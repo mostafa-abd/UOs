@@ -9,7 +9,9 @@ import {
   menuKeys,
   ordered,
   ownersOf,
+  shownKeys,
   split,
+  standardKeys,
   systemKeys,
   whyNot,
   withKeys,
@@ -61,6 +63,7 @@ test('the compositor starts with the same keys', () => {
   const nameOf = new Map(names.map(([, sign, name]) => [sign, name]));
   const letters = { '⌃': 'C-', '⌥': 'A-', '⇧': 'S-', '⌘': 'W-' };
   const written = (keys) => {
+    if (keys === '⌘') return 'Super_L';
     const { held, key } = split(keys);
     const order = ['⌃', '⌥', '⌘', '⇧'].filter((one) => held.includes(one));
     return order.map((one) => letters[one]).join('') + nameOf.get(key);
@@ -99,8 +102,8 @@ test('every key in a menu can be changed in Settings', () => {
       const text = keys.replace('\\\\', '\\');
       const quoted = [...part.matchAll(/'([^']*)'/g)].map(([, one]) => one);
       const fits = shortcuts.some(
-        ({ keys: standard, inside, run, rows, also }) =>
-          [...standard, ...inside].includes(text) &&
+        ({ keys: standard, windows, mac, inside, run, rows, also }) =>
+          [...standard, ...windows, ...mac, ...inside].includes(text) &&
           [run?.[0], ...(rows ?? []), also].some((action) => action && quoted.includes(action)),
       );
       assert.ok(fits, `${file}: ${part}`);
@@ -123,7 +126,7 @@ test('a changed shortcut moves to its new keys everywhere', () => {
   assert.equal(menuKeys('search', '', '⌘Space'), '');
   assert.ok(!systemKeys().some(({ do: id }) => id === 'search'));
 
-  Object.assign(prefs, withKeys('search', ['⌘Space']));
+  Object.assign(prefs, withKeys('search', ['⌘Space', '⌘S']));
   assert.deepEqual(prefs.shortcuts, {}, 'the standard keys are no change');
   assert.deepEqual(actionFor('⌃Space'), ['search']);
 });
@@ -161,7 +164,7 @@ test('keys do one thing: whoever had them loses them', () => {
   Object.assign(prefs, withKeys('search', ['⌃⌥M']));
   assert.equal(prefs.ownShortcuts[0].keys, '');
   Object.assign(prefs, withKeys('own-1', ['⌃⌘Q']));
-  assert.deepEqual(keysFor('lock'), []);
+  assert.deepEqual(keysFor('lock'), ['⌘L']);
   assert.equal(prefs.ownShortcuts[0].keys, '⌃⌘Q');
 });
 
@@ -258,4 +261,26 @@ test('Enter presses the blue button, but only when the question itself has the f
   enter({ key: 'a' });
   enter({}, false);
   assert.equal(pressed, 1);
+});
+
+test('the Windows key does what Windows people expect, and menus show keys that work', () => {
+  assert.deepEqual(actionFor('⌘E'), ['window:open', 'files']);
+  assert.ok(systemKeys().some(({ on, do: id }) => on === '⌘D' && id === 'show-desktop'));
+  assert.equal(menuKeys('files:duplicate', '', '⌘D'), '⌃D');
+  assert.equal(menuKeys('edit', 'undo', '⌘Z'), '⌃Z');
+  assert.equal(menuKeys('insert:copies', '', '⌃⌘V'), '⌘V');
+  // Ctrl and an arrow already go to another desktop.
+  assert.equal(shownKeys('⌘→'), '⌥→');
+  assert.equal(shownKeys('⌘T'), '⌘T');
+  // Whoever takes these keys away from the system gives them back to the menus.
+  Object.assign(prefs, withKeys('show-desktop', ['⌃⌥D']));
+  assert.equal(menuKeys('files:duplicate', '', '⌘D'), '⌘D');
+});
+
+test('in the Mac style those keys belong to the apps', () => {
+  prefs.keyStyle = 'mac';
+  assert.ok(!systemKeys().some(({ on }) => ['⌘E', '⌘D', '⌘Z', '⌘←', '⌘'].includes(on)));
+  assert.ok(systemKeys().some(({ on, do: id }) => on === '⌃⌘←' && id === 'snap-left'));
+  assert.deepEqual(standardKeys('next-app'), ['⌥⇥', '⌘⇥']);
+  assert.equal(menuKeys('files:duplicate', '', '⌘D'), '⌘D');
 });

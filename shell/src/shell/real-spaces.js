@@ -48,7 +48,8 @@ export function assignSpaces(list, before, { desktop, stays }) {
   }
   for (const win of list) {
     const returns = last.get(win.id)?.minimized && !win.minimized;
-    if (win.elsewhere) win.space = null;
+    // Those that stay on top are seen on every desktop.
+    if (win.elsewhere || win.top) win.space = null;
     else if (!isThere(win.space) || (returns && !win.own))
       win.space = !isDesktop(currentSpace()) && stays(win) ? currentSpace() : desktop();
     if (win.own || !wantsOwn(win)) continue;

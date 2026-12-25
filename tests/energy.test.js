@@ -5,14 +5,16 @@ import { chartOf, idleTimes, noteCharge, timeText, warningOf } from '../shell/sr
 
 test('the times go to the computer in seconds, once for power and once for the battery', () => {
   assert.deepEqual(idleTimes(defaults), [
-    { off: 600, lock: 300, sleep: 0 },
-    { off: 300, lock: 300, sleep: 1800 },
+    { off: 600, lock: 300, saver: 0, sleep: 0 },
+    { off: 300, lock: 300, saver: 0, sleep: 1800 },
   ]);
   const own = { screenOff: '0', screenOffBattery: '2', lockAfter: 'never' };
   assert.deepEqual(idleTimes({ ...own, sleepAfter: '60', sleepBattery: '0' }), [
-    { off: 0, lock: null, sleep: 3600 },
-    { off: 120, lock: null, sleep: 0 },
+    { off: 0, lock: null, saver: 0, sleep: 3600 },
+    { off: 120, lock: null, saver: 0, sleep: 0 },
   ]);
+  assert.equal(idleTimes({ ...defaults, saverAfter: 5 })[1].saver, 300);
+  assert.deepEqual(idleTimes({ ...defaults, saverAfter: 5, keepAwake: true }), [{}, {}]);
 });
 
 test('each warning about the battery comes once', () => {

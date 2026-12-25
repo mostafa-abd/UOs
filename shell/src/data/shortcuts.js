@@ -10,6 +10,8 @@
  *         Without a value it is any row with this action and these standard keys
  * rows    the same for keys that only the compositor and the rows of menus know
  * held    may also be keys such as ⌥⇧, without a letter
+ * windows more standard keys in the Windows style, where the Windows key is no key of the apps
+ * mac     the same for the Mac style
  *
  * In a `local` group, the first word of an id is the app that the shortcut belongs to.
  */
@@ -17,19 +19,49 @@ import { everydayShortcuts } from './everyday-shortcuts.js';
 
 const above = (id, name, keys, run, inside = []) => ({ id, name, keys, run, inside, above: true });
 const menu = (id, name, keys, ...run) => ({ id, name, keys: [keys], run, inside: [] });
+/** What people who come from Windows or from a Mac press for it, on top of the other keys. */
+const usual = (windows, mac, one) => ({ ...one, windows, mac });
 
 export const shortcutGroups = [
   {
     name: 'System',
     list: [
-      above('search', 'Search', ['⌘Space'], ['search'], ['⌃Space']),
-      above('launcher', 'Apps', ['⌃⌥A'], ['launcher'], ['F4']),
-      above('notifications', 'Notification Center', ['⌃⌥N'], ['notification-center']),
+      usual(['⌘S'], [], above('search', 'Search', ['⌘Space'], ['search'], ['⌃Space'])),
+      usual(['⌘'], [], above('launcher', 'Apps', ['⌃⌥A'], ['launcher'], ['F4'])),
+      usual(
+        ['⌘N'],
+        [],
+        above('notifications', 'Notification Center', ['⌃⌥N'], ['notification-center']),
+      ),
+      usual(['⌘A'], [], above('control-center', 'Control Center', [], ['control-center'])),
+      usual(['⌘E'], [], above('open-files', 'Files', [], ['window:open', 'files'])),
+      usual(['⌘I'], [], above('open-settings', 'System Settings', [], ['window:open', 'settings'])),
+      usual(['⌘R'], [], above('run', 'Run a program', [], ['run:open'])),
+      usual(['⌘X'], [], above('quick-menu', 'Menu of the system', [], ['quick-menu'])),
       menu('settings', 'Settings', '⌘,', 'window:open', 'settings'),
       above('dock-hide', 'Hide or show the Dock', ['⌥⌘D'], ['dock:toggle-hide']),
-      above('lock', 'Lock the screen', ['⌃⌘Q'], ['lock']),
-      above('force-quit', 'Force quit', ['⌥⌘⎋', '⌃⇧⎋'], ['force-quit']),
+      usual(['⌘L'], [], above('lock', 'Lock the screen', ['⌃⌘Q'], ['lock'])),
+      above('force-quit', 'Force quit', ['⌥⌘⎋'], ['force-quit']),
+      above('open-activity', 'Activity', ['⌃⇧⎋'], ['window:open', 'activity']),
+      above('leave', 'Lock, sleep or shut down', ['⌃⌥⌦'], ['leave:open']),
+      usual(['⌃⌘V'], [], above('open-sound', 'Sound', [], ['settings:open', 'sound'])),
+      usual(['⌘P'], [], above('open-displays', 'Displays', [], ['settings:open', 'displays'])),
+      usual(
+        ['⌘U'],
+        [],
+        above('open-accessibility', 'Accessibility', [], ['settings:open', 'accessibility']),
+      ),
     ],
+  },
+  {
+    name: 'Apps in the Dock',
+    list: Array.from({ length: 9 }, (_, at) =>
+      usual(
+        [`⌘${at + 1}`],
+        [],
+        above(`dock-${at + 1}`, `App ${at + 1} in the Dock`, [], ['dock:number', `${at + 1}`]),
+      ),
+    ),
   },
   {
     name: 'Input Sources',
@@ -38,37 +70,126 @@ export const shortcutGroups = [
   {
     name: 'Windows',
     list: [
-      above('next-app', 'Next open app', ['⌘⇥', '⌥⇥']),
+      usual([], ['⌘⇥'], above('next-app', 'Next open app', ['⌥⇥'])),
       above('last-app', 'Previous open app', ['⇧⌘⇥', '⌥⇧⇥']),
       { ...above('close', 'Quit the app', ['⌘Q', '⌥F4']), rows: ['window:close'] },
       {
-        ...above('minimize', 'Minimize the window', ['⌘M', '⌘H']),
+        ...usual([], ['⌘M'], above('minimize', 'Minimize the window', ['⌘H'])),
         rows: ['window:minimize', 'window:hide'],
       },
+      usual(
+        ['⌘M'],
+        [],
+        above('minimize-all', 'Minimize all windows', ['⌥⌘M'], ['windows:minimize-all']),
+      ),
+      usual(['⇧⌘M'], [], above('restore-all', 'Bring them back', [], ['windows:restore-all'])),
+      usual([], ['⌘`'], above('next-own', 'Next window of the app', ['⌥`'], ['windows:next-own'])),
       menu('hide-others', 'Hide the other apps', '⌥⌘H', 'window:hide-others'),
       menu('close-tab', 'Close the tab', '⌘W', 'tabs:close-front'),
       menu('close-window', 'Close the window, with tabs', '⇧⌘W', 'window:close'),
       menu('close-only', 'Close the window, without tabs', '⌘W', 'window:close'),
       { ...above('full-screen', 'Full screen', ['⌃⌘F']), rows: ['window:zoom'] },
+      above('window-menu', 'Menu of the window', ['⌥Space'], ['snap:menu']),
+    ],
+  },
+  {
+    name: 'Writing',
+    list: [
+      usual(
+        ['⌘.', '⌘;'],
+        [],
+        above('insert-emoji', 'Emoji and symbols', ['⌃⌘Space'], ['insert:emoji']),
+      ),
+      usual(['⌘V'], ['⌃⌘V'], above('insert-copies', 'What was copied', [], ['insert:copies'])),
+      above('paste-plain', 'Paste as plain text', ['⌃⌥⌘V'], ['paste:plain']),
+    ],
+  },
+  {
+    name: 'Windows Side by Side',
+    list: [
+      usual(['⌘←'], ['⌃⌘←'], above('snap-left', 'To the left', [], ['snap:step', 'left'])),
+      usual(['⌘→'], ['⌃⌘→'], above('snap-right', 'To the right', [], ['snap:step', 'right'])),
+      usual(['⌘↑'], ['⌃⌘↑'], above('snap-up', 'Fill, or up', [], ['snap:step', 'up'])),
+      usual(['⌘↓'], ['⌃⌘↓'], above('snap-down', 'Smaller, or down', [], ['snap:step', 'down'])),
+      usual(['⌥⌘↑'], [], above('snap-upper', 'To the top half', [], ['snap:act', 'top'])),
+      usual(['⌥⌘↓'], [], above('snap-lower', 'To the bottom half', [], ['snap:act', 'bottom'])),
+      above('snap-center', 'In the middle', ['⌃⌘C'], ['snap:act', 'center']),
+      usual(['⌘Z'], [], above('snap-layouts', 'Layouts', [], ['snap:menu'])),
+      above('snap-top', 'Always on top', ['⌃⌘T'], ['snap:act', 'on-top']),
+      usual(
+        ['⇧⌘←'],
+        [],
+        above('snap-display-left', 'To the display on the left', [], ['snap:act', 'display-left']),
+      ),
+      usual(
+        ['⇧⌘→'],
+        [],
+        above(
+          'snap-display-right',
+          'To the display on the right',
+          [],
+          ['snap:act', 'display-right'],
+        ),
+      ),
+      above('snap-desk-left', 'To the desktop on the left', [], ['snap:desk', '-1']),
+      above('snap-desk-right', 'To the desktop on the right', [], ['snap:desk', '1']),
     ],
   },
   {
     name: 'Mission Control and Desktops',
     list: [
-      above('mission-control', 'Mission Control', ['⌃⌥↑'], ['mission-control'], ['⌃↑', 'F3']),
+      usual(
+        ['⌘⇥'],
+        [],
+        above('mission-control', 'Mission Control', ['⌃⌥↑'], ['mission-control'], ['⌃↑', 'F3']),
+      ),
       above('app-windows', 'Windows of the app', ['⌃⌥↓'], ['mission-control:app'], ['⌃↓']),
-      above('show-desktop', 'Show the desktop', ['⌃⌥D'], ['desktop:show'], ['F11']),
-      above('space-left', 'Desktop to the left', ['⌃⌥←'], ['space:step', '-1'], ['⌃←']),
-      above('space-right', 'Desktop to the right', ['⌃⌥→'], ['space:step', '1'], ['⌃→']),
+      usual(
+        ['⌘D'],
+        [],
+        above('show-desktop', 'Show the desktop', ['⌃⌥D'], ['desktop:show'], ['F11']),
+      ),
+      usual(
+        ['⌃⌘←'],
+        [],
+        above('space-left', 'Desktop to the left', ['⌃⌥←'], ['space:step', '-1'], ['⌃←']),
+      ),
+      usual(
+        ['⌃⌘→'],
+        [],
+        above('space-right', 'Desktop to the right', ['⌃⌥→'], ['space:step', '1'], ['⌃→']),
+      ),
+      usual(['⌃⌘D'], [], above('space-new', 'New desktop', [], ['desks:new'])),
+      usual(['⌃⌘F4'], [], above('space-close', 'Close the desktop', [], ['desks:close'])),
     ],
   },
   {
     name: 'Screenshots',
     list: [
       above('picture', 'Picture of the whole screen', ['⇧⌘3', 'Print'], ['capture:picture']),
-      above('picture-area', 'Picture of a part of the screen', ['⇧⌘4'], ['capture:area']),
+      usual(
+        ['⇧⌘S'],
+        [],
+        above('picture-area', 'Picture of a part of the screen', ['⇧⌘4'], ['capture:area']),
+      ),
       above('picture-tools', 'Screenshot and recording options', ['⇧⌘5'], ['capture:tools']),
-      above('record', 'Start or stop recording the screen', [], ['capture:record']),
+      above('picture-window', 'Picture of the window in front', ['⌥Print'], ['capture:window']),
+      usual(
+        ['⌥⌘R'],
+        [],
+        above('record', 'Start or stop recording the screen', [], ['capture:record']),
+      ),
+      usual(
+        ['⇧⌘T'],
+        [],
+        above('screen-text', 'Copy text or a QR code from the screen', [], ['capture:text']),
+      ),
+      usual(
+        ['⇧⌘C'],
+        [],
+        above('screen-color', 'Copy a color from the screen', [], ['capture:color']),
+      ),
+      above('screen-ruler', 'Measure on the screen', [], ['capture:ruler']),
     ],
   },
   {
@@ -275,7 +396,12 @@ export const shortcutGroups = [
 ];
 
 export const shortcuts = shortcutGroups.flatMap(({ list, local }) =>
-  list.map((one) => ({ ...one, app: local ? one.id.split('-')[0] : null })),
+  list.map((one) => ({
+    windows: [],
+    mac: [],
+    ...one,
+    app: local ? one.id.split('-')[0] : null,
+  })),
 );
 const byId = new Map(shortcuts.map((one) => [one.id, one]));
 export const findShortcut = (id) => byId.get(id);

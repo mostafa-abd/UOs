@@ -2,7 +2,15 @@
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
-import { insideKeys, isChanged, mainKeys, ownersOf, whyNot, withKeys } from '../core/shortcuts.js';
+import {
+  insideKeys,
+  isChanged,
+  mainKeys,
+  ownersOf,
+  standardKeys,
+  whyNot,
+  withKeys,
+} from '../core/shortcuts.js';
 import { system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { appName, iconFor } from '../data/apps.js';
@@ -231,7 +239,7 @@ export function initShortcutsPane() {
       save(id, keys);
     },
     'shortcut:restore': (id) => {
-      const { keys } = findShortcut(id);
+      const keys = standardKeys(id);
       const taken = keys.filter((one) => ownersOf(one, id).some((owner) => owner.id));
       if (taken.length) return askToTake(id, taken[0], keys, ownersOf(taken[0], id));
       save(id, keys);
@@ -244,7 +252,7 @@ export function initShortcutsPane() {
     'shortcut:restore-all': () => {
       closeLayer();
       prefs.shortcuts = {};
-      const standard = new Set(shortcuts.flatMap(({ keys }) => keys));
+      const standard = new Set(shortcuts.flatMap(({ id }) => standardKeys(id)));
       setPref(
         'ownShortcuts',
         prefs.ownShortcuts.map((own) => (standard.has(own.keys) ? { ...own, keys: '' } : own)),

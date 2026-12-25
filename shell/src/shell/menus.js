@@ -5,6 +5,8 @@ import { isReal } from '../data/real-apps.js';
 import { systemApps } from '../data/system-apps.js';
 import { item, line, submenu } from './menu.js';
 import { realMenus } from './real-menus.js';
+import { deskItems } from './snap.js';
+import { writingRows } from './insert-panel.js';
 import { frontApp } from './real-windows.js';
 import { hasTabs, tabBarShows, tabCount } from './tabs.js';
 import { onWindowsChange, windows } from './windows.js';
@@ -80,6 +82,7 @@ function file(id, own) {
 /** An app names in `edits` what it does by itself when nobody types, such as "undo". */
 function edit(own) {
   const isTyping = typing();
+  const disabled = !isTyping;
   const row = (label, command, keys) =>
     item(label, 'edit', command, {
       keys,
@@ -92,8 +95,11 @@ function edit(own) {
     row('Cut', 'cut', '⌘X') +
     row('Copy', 'copy', '⌘C') +
     row('Paste', 'paste', '⌘V') +
+    item('Paste as Plain Text', 'paste:plain', '', { keys: '⌃⌥⌘V', disabled }) +
     row('Delete', 'delete', '') +
     row('Select All', 'selectAll', '⌘A') +
+    line +
+    writingRows() +
     (own.Edit ? line + own.Edit : '')
   );
 }
@@ -128,6 +134,10 @@ function windowMenu(id) {
     tile('Bottom Left', 'bottomLeft') +
     tile('Bottom Right', 'bottomRight') +
     line +
+    tile('Left Third', 'leftThird') +
+    tile('Middle Third', 'middleThird') +
+    tile('Right Third', 'rightThird') +
+    line +
     tile('Return to Previous Size', '');
   const list = [...windows]
     .filter(([key]) => !systemApps[key]?.hidden)
@@ -139,6 +149,7 @@ function windowMenu(id) {
     item('Center', 'window:center', id ?? '', { disabled }) +
     line +
     submenu('Move &amp; Resize', move, { disabled }) +
+    submenu('Move to Desktop', id ? deskItems(id) : '', { disabled }) +
     (tabCount(id) > 1
       ? line +
         item('Show Previous Tab', 'tabs:step', '-1', { keys: '⌃⇧⇥' }) +

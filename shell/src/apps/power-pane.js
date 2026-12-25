@@ -6,6 +6,7 @@ import { idleTimes } from '../data/energy.js';
 import { attempt } from '../shell/device.js';
 import { onKeyFromSystem } from '../shell/real-windows.js';
 import { renderWindow } from '../shell/windows.js';
+import { lockNoteRow } from './look-pane.js';
 import { button, group, heading, intro, row, select } from './settings-rows.js';
 
 /** The prototype shows everything. */
@@ -42,6 +43,7 @@ export const powerPane = () =>
     ),
     ...(connected.battery ? [select('screenOffBattery', 'Turn off after, on battery', times)] : []),
     lockRow(),
+    lockNoteRow(),
   ) +
   heading('Sleep') +
   group(
@@ -79,7 +81,10 @@ export const powerPane = () =>
 
 const buttons = () => [prefs.powerButton, prefs.lidClose];
 
-const TIMES = ['screenOff', 'screenOffBattery', 'lockAfter', 'sleepAfter', 'sleepBattery'];
+const TIMES = [
+  ...['screenOff', 'screenOffBattery', 'lockAfter', 'sleepAfter', 'sleepBattery'],
+  ...['keepAwake', 'saverAfter'],
+];
 
 export async function openPowerPane() {
   connected = await call('buttons.list').catch(() => connected);

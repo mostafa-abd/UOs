@@ -28,3 +28,5 @@ osd.label.text.color: #dcdce0
 osd.border.color: #48484c
 snapping.overlay.edge.bg.color: #ffffff40
 snapping.overlay.edge.border.color: #ffffff
+snapping.overlay.region.bg.color: #ffffff40
+snapping.overlay.region.border.color: #ffffff

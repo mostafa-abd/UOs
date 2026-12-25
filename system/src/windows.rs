@@ -113,6 +113,7 @@ impl Windows {
             state.windows.remove(&id);
             state.order.retain(|other| *other != id);
             drop(state);
+            crate::placing::forget(id);
             self.send(id, 7, &[]);
             return true;
         }
@@ -162,7 +163,7 @@ impl Windows {
                 json!({
                     "id": id, "app": window.app, "title": window.title, "active": window.active,
                     "minimized": window.minimized, "maximized": window.maximized, "full": window.full,
-                    "elsewhere": is_elsewhere(&window.outputs, &here),
+                    "elsewhere": is_elsewhere(&window.outputs, &here), "top": crate::placing::is_on_top(*id),
                 })
             })
             .collect()
@@ -229,6 +230,40 @@ impl Windows {
             _ => return Err("Unknown request".into()),
         }
         Ok(())
+    }
+
+    /// Gives a window the focus and waits until it has it, because keys work on that one.
+    pub fn bring(&self, id: u32) -> Result<(), String> {
+        let is_active = || self.state.lock().unwrap().windows.get(&id).is_some_and(|window| window.active);
+        if !self.known(id) || *self.shell.lock().unwrap() == Some(id) {
+            return Err("This window is not open any more".into());
+        }
+        if is_active() {
+            return Ok(());
+        }
+        self.activate(id);
+        for _ in 0..80 {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            if is_active() {
+                return Ok(());
+            }
+        }
+        Err("This window does not answer".into())
+    }
+
+    /// The name by which its app calls itself.
+    pub fn app_of(&self, id: u32) -> String {
+        self.state.lock().unwrap().windows.get(&id).map(|window| window.app.clone()).unwrap_or_default()
+    }
+
+    /// How many windows of apps are not put away.
+    pub fn count_open(&self) -> usize {
+        let shell = *self.shell.lock().unwrap();
+        self.state.lock().unwrap().windows.iter().filter(|(id, window)| Some(**id) != shell && !window.minimized).count()
+    }
+
+    pub fn is_maximized(&self, id: u32) -> bool {
+        self.state.lock().unwrap().windows.get(&id).is_some_and(|window| window.maximized)
     }
 
     /// Puts the shell in front of all apps, for example to show a menu or a search.

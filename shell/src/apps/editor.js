@@ -89,6 +89,8 @@ const blank = (values) => ({
 });
 
 const state = { doc: blank() };
+/** Words of a language, and no code: these get the lines of the spelling and the replacements. */
+const isProse = (name) => !/\.\w+$/.test(name) || /\.(txt|text|md)$/i.test(name);
 const isEdited = (doc) => doc.saved !== doc.text;
 const isBlank = (doc) => !doc.path && !doc.text && !isEdited(doc);
 const redraw = () => renderWindow(APP);
@@ -450,7 +452,7 @@ function render() {
         { action: 'editor:save', label: 'Save', icon: 'downloads' },
       ]) +
       toolGroup([{ action: 'editor:find', label: 'Find', icon: 'search', pressed: findIsOpen() }]),
-    body: `${findBar()}${doc.note ? `<p class="editor-note" data-key="note">${symbol('info')}${esc(doc.note)}</p>` : ''}<div class="editor-paper ${wraps ? '' : 'unwrapped'}" data-key="paper" style="--text-size:${size}px"><textarea id="editor-text" class="editor-text" aria-label="Text" wrap="${wraps ? 'soft' : 'off'}" spellcheck="false" autocomplete="off" autocapitalize="off">\n${text}</textarea></div>`,
+    body: `${findBar()}${doc.note ? `<p class="editor-note" data-key="note">${symbol('info')}${esc(doc.note)}</p>` : ''}<div class="editor-paper ${wraps ? '' : 'unwrapped'}" data-key="paper" style="--text-size:${size}px"><textarea id="editor-text" class="editor-text" aria-label="Text" wrap="${wraps ? 'soft' : 'off'}" ${isProse(doc.name) ? '' : 'spellcheck="false" '}autocomplete="off" autocapitalize="off">\n${text}</textarea></div>`,
     footer: `<div class="status editor-status"><span data-counts>${countText(doc)}</span><span>${kind.filter(Boolean).join(' · ')}</span></div>`,
     ready,
   };

@@ -37,7 +37,7 @@ struct Keyboard {
 static KEYBOARD: OnceLock<Keyboard> = OnceLock::new();
 
 /// Reads what the compositor sends, with the open files in it.
-fn read(socket: &UnixStream, mut handle: impl FnMut(u32, u16, &[u8], &mut VecDeque<File>)) {
+pub fn read(socket: &UnixStream, mut handle: impl FnMut(u32, u16, &[u8], &mut VecDeque<File>)) {
     let (mut bytes, mut files) = (Vec::new(), VecDeque::new());
     let mut room = vec![0u8; 16 * 1024];
     loop {

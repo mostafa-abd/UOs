@@ -11,6 +11,7 @@ export const cornerActions = {
   apps: { name: 'Apps', action: 'launcher' },
   note: { name: 'Quick Note', action: 'notes:new' },
   lock: { name: 'Lock Screen', action: 'lock' },
+  saver: { name: 'Start Screen Saver', action: 'saver:start' },
 };
 
 export const corners = {

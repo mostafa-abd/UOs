@@ -1,0 +1,161 @@
+/* The screen saver covers everything, see shell/saver.js. Only a transform moves here. */
+#saver {
+  position: fixed;
+  inset: 0;
+  z-index: 58;
+  overflow: hidden;
+  background: #000;
+  color: #fff;
+  cursor: none;
+  animation: fade-in 0.9s both;
+}
+#saver * {
+  cursor: none;
+}
+#saver > canvas,
+#saver .pictures,
+#saver .pictures > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#saver .pictures img {
+  object-fit: cover;
+  animation:
+    fade-in 1.5s both,
+    saver-drift 14s linear both;
+}
+#saver .drifts {
+  animation: saver-drift 60s ease-in-out infinite alternate both;
+}
+@keyframes saver-drift {
+  from {
+    transform: scale(1.02);
+  }
+  to {
+    transform: scale(1.14) translate(1.6%, -1.2%);
+  }
+}
+#saver .clock {
+  position: absolute;
+  bottom: 8%;
+  left: 6%;
+  text-shadow: 0 2px 22px #0008;
+}
+#saver .clock time {
+  display: block;
+  font: 650 clamp(72px, 9vw, 150px) / 1 var(--font-display);
+  letter-spacing: -0.035em;
+}
+#saver .clock p {
+  margin-top: 8px;
+  font-size: clamp(16px, 1.6vw, 26px);
+  font-weight: 500;
+}
+#saver[data-kind='clock'] .clock {
+  bottom: auto;
+  color: #ffffffb8;
+  text-align: center;
+  text-shadow: none;
+  translate: -50% -50%;
+}
+
+.saver-choice {
+  flex-wrap: wrap;
+}
+.saver-art {
+  display: grid;
+  place-items: center;
+  width: 74px;
+  height: 48px;
+  border-radius: 9px;
+  color: #ffffffb8;
+  font: 600 20px var(--font-display);
+}
+.saver-choice [aria-pressed='true'] .saver-art {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Tools that look at the screen, see shell/screen-tools.js. */
+#screen-tool {
+  position: fixed;
+  inset: 0;
+  z-index: 57;
+  overflow: hidden;
+  background: #000;
+  outline: 0;
+  cursor: crosshair;
+  touch-action: none;
+}
+#screen-tool .still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#screen-tool .lens {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  justify-items: center;
+  width: 152px;
+  padding: 10px 10px 9px;
+  border-radius: 20px;
+  background: #1d1d20;
+  box-shadow:
+    inset 0 0 0 0.5px #ffffff4d,
+    0 10px 34px #0008;
+  color: #fff;
+  pointer-events: none;
+}
+#screen-tool .lens canvas {
+  width: 132px;
+  height: 132px;
+  border-radius: 12px;
+}
+#screen-tool .lens b {
+  margin-top: 7px;
+  font-size: 15px;
+}
+#screen-tool .lens small {
+  opacity: 0.7;
+}
+#screen-tool .frame {
+  position: absolute;
+  box-shadow:
+    0 0 0 1px #fff,
+    0 0 0 2px #0a7aff,
+    0 0 0 9999px #0003;
+  pointer-events: none;
+}
+#screen-tool .frame b {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  padding: 3px 9px;
+  border-radius: 9px;
+  background: #1d1d20;
+  color: #fff;
+  font-size: 13px;
+  white-space: nowrap;
+  translate: -50%;
+}
+#screen-tool .frame.inside b {
+  top: auto;
+  bottom: 8px;
+}
+#screen-tool .hint {
+  position: absolute;
+  bottom: 28px;
+  left: 50%;
+  padding: 8px 16px;
+  border-radius: 16px;
+  background: #1d1d20e0;
+  color: #fff;
+  white-space: nowrap;
+  pointer-events: none;
+  translate: -50%;
+}

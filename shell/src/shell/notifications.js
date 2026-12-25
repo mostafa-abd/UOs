@@ -16,6 +16,7 @@ import { imageIcon, symbol } from '../art/icons.js';
 import { hideCard, newCard, showCard } from './cards.js';
 import { chime } from './chimes.js';
 import { flash } from './flash.js';
+import { activeFocus, countKept, onFocusEnd } from './focus.js';
 import { drawNotice } from './notice-paper.js';
 import { ago, secondsOf, wayOf } from './notice-rules.js';
 import { togglePopover } from './overlays.js';
@@ -81,8 +82,10 @@ function receive(notice) {
     notice.id = history[old].id;
     history.splice(old, 1);
   }
-  const way = wayOf(notice, { prefs, isLocked: isLocked() });
+  const focus = activeFocus()?.mode;
+  const way = wayOf(notice, { prefs, isLocked: isLocked(), focus });
   if (way === 'drop') return forget(notice, true);
+  if (way === 'keep' && old < 0) countKept();
   history.unshift(notice);
   history.splice(MOST).forEach((gone) => forget(gone, true));
   if (isLocked()) countForLock();
@@ -203,6 +206,15 @@ function render() {
 }
 
 export function initNotifications() {
+  onFocusEnd((name, count) =>
+    notify(
+      'settings',
+      `${name} is off`,
+      count === 1
+        ? 'One message waits in Notification Center.'
+        : `${count} messages wait in Notification Center.`,
+    ),
+  );
   onSystem('notice', hearApp);
   onSystem('notice-closed', (sender) => {
     const notice = history.find((item) => item.sender === sender);

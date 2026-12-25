@@ -25,7 +25,7 @@ fn volume(of: &str) -> Value {
     }
 }
 
-fn change_volume(of: &str, percent: u64) -> Answer<Value> {
+pub fn change_volume(of: &str, percent: u64) -> Answer<Value> {
     let volume = format!("{}%", percent.min(100));
     run("wpctl", &["set-mute", of, if percent == 0 { "1" } else { "0" }], 5)?;
     run("wpctl", &["set-volume", of, &volume], 5).map(|_| Value::Null)

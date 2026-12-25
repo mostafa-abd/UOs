@@ -37,6 +37,7 @@ mod buttons;
 mod capture;
 mod carry;
 mod cleaner;
+mod clipboard;
 mod clock;
 mod code_editor;
 mod contacts;
@@ -80,6 +81,7 @@ mod lock;
 mod looks;
 mod mail;
 mod maps;
+mod mixer;
 mod monitor;
 mod notes;
 mod network;
@@ -96,6 +98,7 @@ mod people;
 mod phone;
 mod picture_work;
 mod pictures;
+mod placing;
 mod player;
 mod playing;
 mod pointer;
@@ -108,6 +111,7 @@ mod recent;
 mod recovery_key;
 mod remote;
 mod region;
+mod replace;
 mod run;
 mod safe;
 mod saved;
@@ -117,6 +121,7 @@ mod save_places;
 mod safety;
 mod scanning;
 mod screen_keyboard;
+mod screen_text;
 mod session;
 mod sharing;
 mod shortcut;
@@ -222,6 +227,7 @@ impl System {
             "session.lock" => owner::lock(),
             "session.wallpaper" => lock::keep_picture(text(0)),
             "session.words" => lock::keep_words(args.first().unwrap_or(&Value::Null)),
+            "session.note" => lock::keep_note(text(0)),
             "screen.picture" => session::picture(),
             "saved.write" => saved::write(text(0), text(1)),
             "saved.aside" => saved::aside(text(0), text(1)),
@@ -288,6 +294,10 @@ impl System {
                 }
                 Ok(Value::Null)
             }
+            "capture.still" => screen_text::still(args.first().unwrap_or(&Value::Null)),
+            "capture.words" => screen_text::read(args.first().unwrap_or(&Value::Null)),
+            "capture.words.state" => Ok(screen_text::state()),
+            "capture.words.get" => screen_text::get(progress),
 
             "display.brightness" => device::set_brightness(number(0)),
             "display.tone" => self.displays()?.set_tone(args.first().unwrap_or(&Value::Null)),
@@ -318,7 +328,7 @@ impl System {
                 // Without a password there is nothing that a lock could protect.
                 let times = |at: usize| {
                     let seconds = |key: &str| args.get(at).and_then(|times| times[key].as_u64());
-                    Times { off: seconds("off").unwrap_or(0), lock: seconds("lock").filter(|_| owner::is_installed()), sleep: seconds("sleep").unwrap_or(0) }
+                    Times { off: seconds("off").unwrap_or(0), lock: seconds("lock").filter(|_| owner::is_installed()), sleep: seconds("sleep").unwrap_or(0), saver: seconds("saver").unwrap_or(0) }
                 };
                 self.idle.get().ok_or("The displays cannot turn off by themselves here")?.set([times(0), times(1)])
             }
@@ -331,6 +341,8 @@ impl System {
             "sound.list" => sound::list(),
             "sound.use" => self.changed(sound::choose(text(0))),
             "sound.input" => sound::set_input(number(0)),
+            "sound.apps" => mixer::list(),
+            "sound.app" => mixer::set(number(0), number(1)),
             _ if name.starts_with("family.") => family::call(name, args),
             _ if name.starts_with("access.") => access::call(name, args),
             _ if name.starts_with("people.") => accounts::call(name, args),
@@ -615,6 +627,19 @@ impl System {
 
             "windows.list" => Ok(self.windows()?.list()),
             "windows.act" => self.windows()?.act(number(0) as u32, text(1)).map(|()| Value::Null),
+            "windows.zone" => placing::zone(self.windows()?, number(0) as u32),
+            "windows.zones" => placing::all(self.windows()?),
+            "windows.place" => self.moved(placing::place(self.windows()?, number(0) as u32, text(1))),
+            "text.replace" => replace::set(args.first().unwrap_or(&Value::Null)),
+            "clipboard.keep" => clipboard::keep(flag(0)),
+            "clipboard.list" => clipboard::list(),
+            "clipboard.paste" => clipboard::paste(number(0) as u32, self.target(number(1)), flag(2)),
+            "clipboard.put" => phone::clipboard::put(text(0)).map(|()| Value::Null),
+            "clipboard.write" => clipboard::write(text(0), self.windows()?, number(1) as u32),
+            "clipboard.plain" => clipboard::paste_plain(self.target(number(0))),
+            "clipboard.pin" => clipboard::pin(number(0) as u32, flag(1)),
+            "clipboard.remove" => clipboard::remove(number(0) as u32),
+            "clipboard.clear" => clipboard::clear(),
             "windows.press" => Windows::press(text(0)).map(|()| Value::Null),
             "windows.fit" => {
                 self.windows()?.fit();
@@ -624,9 +649,12 @@ impl System {
                 self.windows()?.front();
                 Ok(Value::Null)
             }
-            "windows.back" => {
+            "windows.back" | "windows.beside" => {
                 let order: Vec<u32> = args.first().and_then(Value::as_array).into_iter().flatten()
                     .filter_map(|id| id.as_u64().map(|id| id as u32)).collect();
+                if name == "windows.beside" {
+                    return placing::beside(self.windows()?, &order, flag(1));
+                }
                 self.windows()?.back(&order, flag(1));
                 Ok(Value::Null)
             }
@@ -647,6 +675,19 @@ impl System {
 
     fn changed(&self, result: Answer<Value>) -> Answer<Value> {
         self.tell_status();
+        result
+    }
+
+    /// The window of a real app that something goes into. Without one it is for the page.
+    fn target(&self, window: u64) -> Option<(&Windows, u32)> {
+        self.windows.get().filter(|_| window != 0).map(|windows| (windows, window as u32))
+    }
+
+    /// The compositor does not tell whether a window stays on top.
+    fn moved(&self, result: Answer<Value>) -> Answer<Value> {
+        if let Some(windows) = self.windows.get() {
+            self.browser.event("windows", &windows.list());
+        }
         result
     }
 }
@@ -679,6 +720,10 @@ impl idle::Room for Room {
 
     fn paint(&self, black: bool) {
         self.0.browser.event("black", &black.into());
+    }
+
+    fn save(&self, on: bool) {
+        self.0.browser.event("saver", &(on && !owner::is_locked()).into());
     }
 
     fn power(&self, on: bool) {
@@ -892,6 +937,8 @@ fn main() {
         news.browser.event("locked", &locked.into());
     });
     let news = Arc::clone(&system);
+    clipboard::listen(move || news.browser.event("clipboard", &Value::Null));
+    let news = Arc::clone(&system);
     overlay::listen(move |value| news.browser.event("card", &value));
     let news = Arc::clone(&system);
     capture::listen(move |value| news.browser.event("recorded", &value));
@@ -949,6 +996,8 @@ fn main() {
                 if let Err(reason) = owner::lock() {
                     notices::say("The screen was not locked", &reason);
                 }
+            } else if placing::heard(name) {
+                // Somebody waits for it.
             } else if name == player::HELLO {
                 player::hello();
             } else if let Some(what) = playing::key(name) {

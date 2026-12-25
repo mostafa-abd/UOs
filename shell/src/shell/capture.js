@@ -12,6 +12,8 @@ import { choosePlace, placeName } from '../data/places.js';
 import { expectCard, hideCard, newCard, onCardNews, showCard } from './cards.js';
 import { drawOptions, drawTools, modes } from './capture-paper.js';
 import { chime, click, tick } from './chimes.js';
+import { frontApp, realWindows } from './real-windows.js';
+import { getActive, windows } from './windows.js';
 import { drawCount } from './notice-paper.js';
 import { notify } from './notifications.js';
 
@@ -298,14 +300,44 @@ function onRecorded({ path, error }) {
   else if (!prefs.captureSmall) tellPlace('Recording saved', path);
 }
 
+/* ---------- A part of the screen for other tools ---------- */
+
+/** Who waits for a part of the screen, see screen-tools.js. */
+let asked = null;
+const answer = (chosen) => {
+  const tell = asked;
+  asked = null;
+  tell(chosen);
+};
+
+/** Lets the user choose a part of the screen: { area } or null. */
+export async function chooseArea() {
+  if (asked) answer(null);
+  await close();
+  await call('capture.choose', 'quick', null);
+  return new Promise((done) => (asked = done));
+}
+
 /* ---------- Keys ---------- */
 
 const picture = () => (system ? take({ what: 'screen' }) : start({}));
 const area = async () => {
+  if (asked) answer(null);
   await close();
   if (!system) return start({});
   call('capture.choose', 'quick', null).catch(fail);
 };
+/** The window in front, of a real app or of the shell. Without one it is the whole screen. */
+async function windowInFront() {
+  if (!system) return start({});
+  const real = frontApp() && realWindows().at(-1);
+  if (real) return take({ what: 'window', id: real.id });
+  const own = windows.get(getActive());
+  if (!own || own.minimized) return picture();
+  const { x, y, width, height } = own.element.getBoundingClientRect();
+  const round = Number.parseFloat(getComputedStyle(own.element).borderTopLeftRadius) || 0;
+  take({ what: 'area', area: [x, y, width, height].map(Math.round), round });
+}
 /** Starts with what was recorded last, and ends a recording that runs. */
 function toggleRecording() {
   if (since) return stop();
@@ -317,6 +349,7 @@ export function initCapture() {
   registerActions({
     'capture:picture': picture,
     'capture:area': area,
+    'capture:window': windowInFront,
     'capture:tools': open,
     'capture:record': toggleRecording,
     'capture:stop': stop,
@@ -329,8 +362,9 @@ export function initCapture() {
   onSystem('locked', (locked) => locked && giveUp());
   onCardNews('area', ({ area: next }) => next && setPref('captureArea', next));
   onCardNews('key', ({ name }) => name === 'enter' && tools && mode() !== 'window' && start({}));
-  onCardNews('given-up', hideTools);
+  onCardNews('given-up', () => (asked ? answer(null) : hideTools()));
   onCardNews('chosen', (chosen) => {
+    if (asked) return answer(chosen);
     // Without the tools it was the quick way: a picture of an area or a window.
     if (tools) start({ ...chosen, what: chosen.mode });
     else take({ ...chosen, what: chosen.mode });

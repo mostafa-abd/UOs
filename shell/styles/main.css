@@ -31,4 +31,7 @@
 @import './computer.css';
 @import './people.css';
 @import './access.css';
+@import './helpers.css';
+@import './controls.css';
+@import './saver.css';
 @import './responsive.css';

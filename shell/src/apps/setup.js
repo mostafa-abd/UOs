@@ -369,7 +369,7 @@ async function loadDisks() {
 
 function onWork({ step, percent }) {
   // Whoever comes back later sees how far it is, and not a black screen.
-  if (system && state.step !== 'progress') call('idle.set', 0, null).catch(() => {});
+  if (system && state.step !== 'progress') call('idle.set', {}, {}).catch(() => {});
   Object.assign(state, { step: 'progress', work: step, percent });
   draw();
 }

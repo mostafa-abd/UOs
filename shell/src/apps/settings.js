@@ -27,6 +27,9 @@ import { menuBarPane } from './menu-bar-pane.js';
 import { initMorePanes, morePanes, openMorePane, realPanes } from './more-panes.js';
 import { driversPane } from './drivers-pane.js';
 import { filesPane, initFindingPanes, searchPane } from './finding-panes.js';
+import { focusPane, initFocusPane } from './focus-pane.js';
+import { initLookPane, saverPane, themeTimes, wallpaperChange } from './look-pane.js';
+import { initTextPane, textPane } from './text-pane.js';
 import { drawSample, initNotificationsPane, notificationsPane } from './notifications-pane.js';
 import { initPhonePane, phonePane } from './phone-pane.js';
 import { initLocksPart } from './privacy-locks.js';
@@ -157,7 +160,7 @@ const panes = {
       ['light', 'Light', themeArt('light')],
       ['dark', 'Dark', themeArt('dark')],
     ]) +
-    (system ? '<p class="setting-note">Auto is dark from 7 PM to 6 AM.</p>' : '') +
+    themeTimes() +
     group(
       slider('glass', 'Liquid glass', 'Clear', 'Tinted'),
       slider('sidebarGlass', 'Sidebar transparency', 'Solid', 'Clear'),
@@ -258,15 +261,17 @@ const panes = {
         ([id, w]) =>
           `<button ${on('pref:set', `wallpaper=${id}`)} aria-pressed="${prefs.wallpaper === id}"><img src="${thumbnail(id)}" alt=""><span>${w.name}</span></button>`,
       )
-      .join('')}</div>`,
+      .join('')}</div>` +
+    wallpaperChange(),
+  saver: saverPane,
   notifications: notificationsPane,
   capture: capturePane,
   places: placesPane,
   sound: () =>
     intro('sound', 'Output volume. The prototype plays no sound.') +
     group(slider('volume', 'Output volume', 'Quiet', 'Loud')),
-  focus: () =>
-    intro('focus', 'Keep banners away while you work.') + group(toggle('focus', 'Focus')),
+  focus: focusPane,
+  text: () => textPane((id) => keysFor(id).map(keycaps).join('')),
   ...keyboardPanes,
   defaults: defaultsPane,
   language: regionPane,
@@ -371,6 +376,9 @@ export const settings = {
     initFindingPanes();
     initLocksPart();
     initNotificationsPane();
+    initFocusPane();
+    initLookPane();
+    initTextPane();
     initPhonePane();
     initKeyboardPane();
     initMouseButtons();

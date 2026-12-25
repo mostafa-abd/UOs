@@ -33,7 +33,7 @@ export function signOf({ key = '', code }) {
   return names[key] ?? signs[code];
 }
 
-const hasAppleKeyboard = /^Mac/.test(globalThis.navigator?.platform ?? '');
+export const hasAppleKeyboard = /^Mac/.test(globalThis.navigator?.platform ?? '');
 
 /** In Mac style the key beside the space bar reaches every app as Ctrl, and Ctrl as the Windows key. */
 let isMacStyle = false;

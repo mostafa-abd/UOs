@@ -16,6 +16,7 @@ import {
 } from './real-windows.js';
 import { holdGlass } from './transitions.js';
 import { returnWindows } from './show-desktop.js';
+import { initSpaceNames } from './space-names.js';
 import { addSpace, currentSpace, isDesktop, MAX_SPACES, spaceName, spaces } from './spaces.js';
 import {
   deleteSpace,
@@ -72,11 +73,14 @@ function renderBar(added) {
   bar.innerHTML = `<div>${spaces
     .map((space) => {
       const name = esc(spaceName(space, appName));
+      const label = space.app
+        ? `<small>${name}</small>`
+        : `<button class="name" ${on('space:name', space.id)} data-name="${space.id}" title="Rename" dir="auto">${name}</button>`;
       const remove =
         only || space.app
           ? ''
           : `<button class="remove" ${on('space:remove', space.id)} aria-label="Remove ${name}">${symbol('close', 2.6)}</button>`;
-      return `<div class="space ${space.id === added ? 'added' : ''}"><button ${on('space:go', space.id)} data-space="${space.id}" ${space.id === currentSpace() ? 'aria-current="true"' : ''} aria-label="${name}"><span class="thumb"></span></button>${remove}<small>${name}</small></div>`;
+      return `<div class="space ${space.id === added ? 'added' : ''}"><button ${on('space:go', space.id)} data-space="${space.id}" ${space.id === currentSpace() ? 'aria-current="true"' : ''} aria-label="${name}"><span class="thumb"></span></button>${remove}${label}</div>`;
     })
     .join(
       '',
@@ -311,6 +315,7 @@ function startDrag(event) {
 }
 
 export function initMissionControl() {
+  initSpaceNames(() => open && refresh());
   registerActions({
     'mission-control': () => openOverview(),
     'mission-control:app': () => openOverview(frontApp() ?? getActive()),

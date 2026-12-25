@@ -17,6 +17,8 @@ const MOST_MINUTES: u64 = 240;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Step {
+    /// The page shows something that moves.
+    Saver,
     Off,
     Lock,
     Sleep,
@@ -35,6 +37,8 @@ pub struct Times {
     /// Counts from the moment the displays turn off.
     pub lock: Option<u64>,
     pub sleep: u64,
+    /// Comes before the displays turn off, or not at all.
+    pub saver: u64,
 }
 
 impl Times {
@@ -43,6 +47,7 @@ impl Times {
             Step::Off => self.off,
             Step::Lock => self.lock.filter(|_| self.off > 0).map_or(0, |lock| self.off + lock),
             Step::Sleep => self.sleep,
+            Step::Saver => self.saver,
         };
         (seconds > 0).then_some(seconds as u32)
     }
@@ -51,7 +56,7 @@ impl Times {
 fn timers(times: [Times; 2]) -> Vec<Timer> {
     let mut timers = Vec::new();
     for times in times {
-        for step in [Step::Off, Step::Lock, Step::Sleep] {
+        for step in [Step::Saver, Step::Off, Step::Lock, Step::Sleep] {
             let timer = times.of(step).map(|seconds| Timer { seconds, step });
             timers.extend(timer.filter(|timer| !timers.contains(timer)));
         }
@@ -76,6 +81,8 @@ pub trait Room: Send + Sync {
     fn is_playing(&self) -> bool;
     /// Black on or off.
     fn paint(&self, black: bool);
+    /// The screen saver on or off.
+    fn save(&self, on: bool);
     fn power(&self, on: bool);
     fn lock(&self);
     fn sleep(&self);
@@ -88,6 +95,7 @@ struct State {
     timers: BTreeMap<u32, Timer>,
     times: [Times; 2],
     off: bool,
+    saves: bool,
     /// Grows with every sign of life.
     signs: u64,
 }
@@ -108,7 +116,7 @@ impl Idle {
 
     /// In seconds, on power and on the battery.
     pub fn set(&self, times: [Times; 2]) -> Answer<Value> {
-        if times.iter().any(|times| [times.off, times.lock.unwrap_or(0), times.sleep].iter().any(|seconds| *seconds > MOST_MINUTES * 60)) {
+        if times.iter().any(|times| [times.off, times.lock.unwrap_or(0), times.sleep, times.saver].iter().any(|seconds| *seconds > MOST_MINUTES * 60)) {
             return Err("Unknown request".into());
         }
         let mut state = self.state.lock().unwrap();
@@ -133,11 +141,14 @@ impl Idle {
             self.wayland.send(id, 0, &[]);
             self.start(&mut state, timer);
         }
-        let was_off = std::mem::take(&mut state.off);
+        let (was_off, was_saved) = (std::mem::take(&mut state.off), std::mem::take(&mut state.saves));
         drop(state);
         if was_off {
             self.room.power(true);
             self.room.paint(false);
+        }
+        if was_saved {
+            self.room.save(false);
         }
     }
 
@@ -166,10 +177,16 @@ impl Idle {
             return;
         }
         state.signs += 1;
-        if std::mem::take(&mut state.off) {
+        let (off, saves) = (std::mem::take(&mut state.off), std::mem::take(&mut state.saves));
+        if off || saves {
             std::thread::spawn(move || {
-                idle.room.power(true);
-                idle.room.paint(false);
+                if off {
+                    idle.room.power(true);
+                    idle.room.paint(false);
+                }
+                if saves {
+                    idle.room.save(false);
+                }
             });
         }
     }
@@ -181,7 +198,7 @@ impl Idle {
         }
         // The displays belong to another desktop then. The compositor would be told no, and would not
         // draw again when its own turn comes.
-        let is_behind = timer.step == Step::Off && !self.room.is_shown();
+        let is_behind = matches!(timer.step, Step::Off | Step::Saver) && !self.room.is_shown();
         if is_behind || self.room.is_watching() || timer.step == Step::Sleep && self.room.is_playing() {
             let mut state = self.state.lock().unwrap();
             // Asks again after the same time.
@@ -196,6 +213,14 @@ impl Idle {
             Step::Lock if is_quiet(&self.state.lock().unwrap()) => self.room.lock(),
             Step::Sleep if is_quiet(&self.state.lock().unwrap()) => self.room.sleep(),
             Step::Lock | Step::Sleep => {}
+            Step::Saver => {
+                let mut state = self.state.lock().unwrap();
+                if is_quiet(&state) && !state.off {
+                    state.saves = true;
+                    drop(state);
+                    self.room.save(true);
+                }
+            }
             Step::Off => {
                 if self.state.lock().unwrap().off {
                     return;
@@ -218,15 +243,17 @@ impl Idle {
 mod tests {
     use super::*;
 
-    const POWER: Times = Times { off: 600, lock: Some(300), sleep: 0 };
-    const BATTERY: Times = Times { off: 300, lock: Some(300), sleep: 1800 };
+    const POWER: Times = Times { off: 600, lock: Some(300), sleep: 0, saver: 0 };
+    const BATTERY: Times = Times { off: 300, lock: Some(300), sleep: 1800, saver: 0 };
 
     #[test]
     fn the_lock_follows_the_displays() {
         let times: Vec<_> = timers([POWER, BATTERY]).iter().map(|timer| (timer.seconds, timer.step)).collect();
         assert_eq!(times, [(600, Step::Off), (900, Step::Lock), (300, Step::Off), (600, Step::Lock), (1800, Step::Sleep)]);
         assert_eq!(timers([POWER, POWER]).len(), 2);
-        assert!(timers([Times { off: 0, lock: Some(300), sleep: 0 }; 2]).is_empty());
+        assert!(timers([Times { off: 0, lock: Some(300), sleep: 0, saver: 0 }; 2]).is_empty());
+        let saver = Times { saver: 180, ..Times::default() };
+        assert_eq!(timers([saver; 2]), [Timer { seconds: 180, step: Step::Saver }]);
     }
 
     #[test]

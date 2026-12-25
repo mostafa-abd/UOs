@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { settingsPanes } from '../shell/src/data/settings-panes.js';
-import { findShortcut } from '../shell/src/data/shortcuts.js';
+import { mainKeys } from '../shell/src/core/shortcuts.js';
 import { systemApps } from '../shell/src/data/system-apps.js';
 import { allTips, findTips, isThere, partsOfTip, tipGroups } from '../shell/src/data/tips.js';
 
@@ -32,7 +32,7 @@ test('every tip leads to something that is there', () => {
     if (action === 'window:open') assert.ok(systemApps[value], `${id}: ${value}`);
     for (const [i, sign] of partsOfTip(how).entries())
       if (i % 2 && sign.startsWith('key:'))
-        assert.ok(findShortcut(sign.slice(4))?.keys.length, `${id}: ${sign}`);
+        assert.ok(mainKeys(sign.slice(4)).length, `${id}: ${sign}`);
   }
 });
 

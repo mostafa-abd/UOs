@@ -50,7 +50,7 @@ function draw() {
       .sort((a, b) => a.id - b.id)
       .map(
         (note) =>
-          `<section class="sticky" data-key="${note.id}" data-id="${note.id}" aria-label="Sticky note" style="${styleOf(note)};z-index:${stickies.indexOf(note) + 1}"><header>${button('stickies:new', '', 'New sticky note', 'plus')}<span></span>${button('stickies:menu', note.id, 'More', 'more')}${button('stickies:delete', note.id, 'Delete', 'close')}</header><textarea aria-label="Text" placeholder="Write something" dir="auto" spellcheck="false" maxlength="20000"></textarea><i></i></section>`,
+          `<section class="sticky" data-key="${note.id}" data-id="${note.id}" aria-label="Sticky note" style="${styleOf(note)};z-index:${stickies.indexOf(note) + 1}"><header>${button('stickies:new', '', 'New sticky note', 'plus')}<span></span>${button('stickies:menu', note.id, 'More', 'more')}${button('stickies:delete', note.id, 'Delete', 'close')}</header><textarea aria-label="Text" placeholder="Write something" dir="auto" maxlength="20000"></textarea><i></i></section>`,
       )
       .join(''),
   );

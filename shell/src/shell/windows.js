@@ -311,7 +311,10 @@ export function deleteSpace(id) {
 
 export function focusWindow(id) {
   const win = windows.get(id);
-  if (win && !isOut(win) && win.space !== currentSpace()) return switchSpace(win.space, id);
+  if (win && !isOut(win) && win.space !== currentSpace()) {
+    real.prefer?.(win.space);
+    return switchSpace(win.space, id);
+  }
   activeId = win && !isOut(win) ? id : null;
   if (activeId) win.order = ++topOrder;
   windows.forEach((other, key) => {
@@ -355,6 +358,9 @@ function restoreWindow(id) {
   });
 }
 
+/** Where a window was the last time, and what to do when one closes. See snap.js. */
+export const memory = { recall: () => null, keep: () => {} };
+
 export const openWindow = (id) => (real.isReal(id) ? real.open(id) : openOwnWindow(id));
 
 /** Where the window of an app opens when `others` are open already. */
@@ -395,6 +401,7 @@ function openOwnWindow(id) {
     space: nearestDesktop(),
     ...firstBox(id, windows.size),
   });
+  Object.assign(windows.get(id), memory.recall(id));
   $('#windows').append(element);
   renderWindow(id);
   focusWindow(id);
@@ -454,6 +461,7 @@ export function closeWindow(id) {
   if (real.isReal(id)) return real.close(id);
   const win = windows.get(id);
   if (!win || guards.get(id)?.()) return;
+  memory.keep(id, win);
   windows.delete(id);
   if (win.full) {
     leavingSpaces.push(win.space);
@@ -710,6 +718,8 @@ const picture = (rects) =>
     )
     .join('')}</svg>`;
 
+export { picture as tilePicture };
+
 const tileButton = (zone, label, rects) =>
   `<button ${on('tile', zone)} aria-label="${label}" title="${label}">${picture(rects)}</button>`;
 const layoutButton = (layout, label, rects) =>
@@ -740,6 +750,13 @@ function showTileMenu(button) {
       [13, 3, 8, 5, true],
       [3, 10, 8, 5, true],
       [13, 10, 8, 5, true],
+    ])}</div>
+    <div>${tileButton('leftThird', 'Left third', [[3, 3, 5, 12]])}
+    ${tileButton('middleThird', 'Middle third', [[9.5, 3, 5, 12]])}
+    ${tileButton('rightThird', 'Right third', [[16, 3, 5, 12]])}
+    ${layoutButton('wideAndThird', 'Two thirds and one third', [
+      [3, 3, 11.5, 12],
+      [16, 3, 5, 12, true],
     ])}</div>
     <hr><button class="row" ${on('window:zoom', tileTarget)}>Full Screen</button>`;
   menu.hidden = false;
@@ -806,6 +823,7 @@ function startPointer(event) {
       if (Math.hypot(dx, dy) < 6) return;
       // A tiled window returns to its own size, centred under the pointer.
       win.tile = null;
+      real.loosen?.(id);
       start.x = win.x = e.clientX - win.width / 2 - dx;
       start.y = win.y = e.clientY - 20 - dy;
       restored = true;

@@ -19,6 +19,21 @@ export const defaults = {
   accentHue: 255,
   accentShade: 75,
   wallpaper: 'dunes',
+  /** In minutes. 0 keeps it. The next one comes from "all" of ours, or a folder of the user. */
+  wallpaperEvery: 0,
+  wallpaperFrom: 'all',
+  wallpaperLast: 0,
+  /** When "auto" is dark: "evening" is from 7 PM to 6 AM, "sun" from sunset, "own" from its times. */
+  lookWhen: 'evening',
+  lookFrom: '19:00',
+  lookTo: '06:00',
+  /** In minutes, 0 for never. The names are those in shell/saver.js. */
+  saverAfter: 0,
+  saver: 'clock',
+  saverClock: true,
+  saverLocks: false,
+  /** What can be read on the locked screen. */
+  lockNote: '',
   glass: 40,
   sidebarGlass: 50,
   windowTint: 0,
@@ -39,6 +54,18 @@ export const defaults = {
   desktopSnap: true,
   desktopIconSize: 62,
   desktopDisks: true,
+  /** Where windows were when they closed, by app: { x, y, width, height, tile } or { fill }. */
+  windowPlaces: {},
+  clipboardHistory: true,
+  /** Signs that were used last in each tab of the emoji panel, and the colour of the skin, 0 to 5. */
+  recentSigns: {},
+  skinTone: 0,
+  /** Lines under wrong words in our apps. */
+  spelling: true,
+  /** Short words that turn into longer ones, in our apps and, if wanted, in all. */
+  replaceText: true,
+  replaceEverywhere: false,
+  replacements: [{ from: 'omw', to: 'on my way' }],
   minimizeEffect: 'genie',
   minimizeToIcon: false,
   stageManager: false,
@@ -102,6 +129,13 @@ export const defaults = {
   wifi: true,
   bluetooth: true,
   focus: false,
+  /** The mode that `focus` turns on, and until when: a time, or 0. See data/focus-modes.js. */
+  focusMode: 'dnd',
+  focusUntil: 0,
+  /** What the user changed, by mode, and the end of the time that was turned off by hand. */
+  focusModes: {},
+  focusSkipped: 0,
+  focusAuto: { sharing: true, full: false, game: true },
   /** Banners of messages: where, how large, on what ground, and for how many seconds (0: until closed). */
   notices: true,
   noticePlace: 'center',
@@ -170,6 +204,10 @@ export const defaults = {
   updateNews: {},
   /** In minutes. The lock follows the display, or is "never". */
   screenOff: 10,
+  /** The display stays on until the user turns this off. */
+  keepAwake: false,
+  /** The tiles of Control Center, see shell/control-tiles.js. null means the first ones. */
+  controls: null,
   lockAfter: 5,
   /** "half" of the time above, or minutes. Sleep counts from the last touch, and 0 is never. */
   screenOffBattery: 'half',

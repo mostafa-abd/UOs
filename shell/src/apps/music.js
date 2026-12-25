@@ -3,21 +3,17 @@ import { on } from '../core/dom.js';
 import { system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { albums } from '../data/demo.js';
+import { nowPlaying, setPlaying } from '../data/now-playing.js';
 import { item } from '../shell/menu.js';
 import { renderWindow } from '../shell/windows.js';
 import { homeMusic } from './home-music.js';
 import { demoNote, navGroup, sidebarNav } from './ui.js';
 
-const state = { album: null, playing: false };
-const listeners = [];
-
-export const nowPlaying = () => state;
-export const onMusicChange = (listener) => listeners.push(listener);
+const state = nowPlaying();
 
 function change(next) {
-  Object.assign(state, next);
+  setPlaying(next);
   renderWindow('music');
-  listeners.forEach((listener) => listener());
 }
 
 const cover = (album) =>

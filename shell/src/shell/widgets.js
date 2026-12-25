@@ -10,6 +10,7 @@ import { isAppLocked, locksAreKnown, onAppLocksChange } from '../data/app-locks.
 import { byTime } from '../data/reminders.js';
 import { currentWeather } from '../data/weather.js';
 import { cityOf } from '../data/zones.js';
+import { initMoreWidgets, moreWidgets } from './more-widgets.js';
 import { closePopovers } from './overlays.js';
 
 export function miniMonth(now, date = now) {
@@ -94,6 +95,7 @@ const gallery = {
   clock: ['Clock', clockWidget],
   world: ['World Clock', worldWidget],
   battery: ['Battery', batteryWidget],
+  ...moreWidgets,
 };
 
 let editing = false;
@@ -133,6 +135,7 @@ function setEditing(value) {
 
 export function initWidgets() {
   onAppLocksChange(renderDesktopWidgets);
+  initMoreWidgets(renderDesktopWidgets);
   registerActions({
     'widgets:edit': () => (closePopovers(), setEditing(true)),
     'widgets:done': () => setEditing(false),

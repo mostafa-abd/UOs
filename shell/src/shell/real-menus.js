@@ -6,11 +6,13 @@ import { registerActions } from '../core/actions.js';
 import { call } from '../core/system.js';
 import { appName } from '../data/apps.js';
 import { pinItem } from './dock.js';
+import { writingRows } from './insert-panel.js';
 import { item, line } from './menu.js';
 import { newDocumentRows } from './office-window.js';
 import { playerMenus } from './player-menus.js';
 import { endPeek } from './real-full.js';
 import { isFull } from './real-windows.js';
+import { placeFrontRows } from './snap.js';
 
 const press = (label, name, keys) => item(label, 'real:press', name, { keys });
 
@@ -21,7 +23,10 @@ const edit = () =>
   press('Cut', 'cut', '⌃X') +
   press('Copy', 'copy', '⌃C') +
   press('Paste', 'paste', '⌃V') +
+  item('Paste as Plain Text', 'paste:plain', '', { keys: '⌃⌥⌘V' }) +
   press('Select All', 'select-all', '⌃A') +
+  line +
+  writingRows() +
   line +
   press('Find…', 'find', '⌃F');
 
@@ -83,6 +88,7 @@ export const realMenus = (id) => ({
   ...(own[id]?.() ?? { Edit: edit() }),
   Window:
     item('Minimize', 'window:minimize', id, { keys: '⌘M' }) +
+    placeFrontRows() +
     item(isFull(id) ? 'Exit Full Screen' : 'Enter Full Screen', 'window:zoom', id, {
       keys: '⌃⌘F',
     }) +

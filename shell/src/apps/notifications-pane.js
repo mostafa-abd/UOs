@@ -34,7 +34,7 @@ const sample = {
 };
 
 /** Built-in apps that tell something, and every app that did or could. */
-const senders = () => {
+export const senders = () => {
   const own = [
     'messages',
     'mail',
@@ -72,7 +72,7 @@ export function notificationsPane() {
     `<div class="notice-sample" aria-hidden="true"></div>` +
     group(
       toggle('notices', 'Show banners', 'Without them, messages only wait in Notification Center'),
-      toggle('focus', 'Focus', 'No banners and no sound while you work'),
+      row('Focus', button('settings:open', 'focus', 'Focus…'), 'Keeps banners away for a time'),
     ) +
     heading('Look') +
     group(

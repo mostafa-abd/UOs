@@ -10,7 +10,7 @@ const DAY = 24 * 60 * 60_000;
 /** So many days a deleted note can come back. */
 export const KEPT_DAYS = 30;
 
-const wordsOf = (note) =>
+export const wordsOf = (note) =>
   plainLines(note)
     .map((line) => line.replace(/^ *(?:[•☐☑] |\d+\. )/, '').trim())
     .filter(Boolean);

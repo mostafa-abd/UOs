@@ -24,7 +24,6 @@ for (const [name, value] of Object.entries({
   role: 'textbox',
   'aria-multiline': 'true',
   'aria-label': 'Note',
-  spellcheck: 'false',
   dir: 'auto',
 }))
   sheet.setAttribute(name, value);

@@ -1,13 +1,18 @@
 /** Times on power and on battery, words about a battery, and when it needs a warning. */
 
-/** What `idle.set` takes, in seconds: first for power, then for the battery. 0 is never. */
+/**
+ * What `idle.set` takes, in seconds: first for power, then for the battery. 0 or nothing is never.
+ * While somebody wants the display to stay on, nothing happens at all.
+ */
 export function idleTimes(prefs) {
+  if (prefs.keepAwake) return [{}, {}];
+  const saver = Number(prefs.saverAfter ?? 0) * 60;
   const off = Number(prefs.screenOff) * 60;
   const onBattery = prefs.screenOffBattery === 'half' ? off / 2 : prefs.screenOffBattery * 60;
   const lock = prefs.lockAfter === 'never' ? null : Number(prefs.lockAfter) * 60;
   return [
-    { off, lock, sleep: Number(prefs.sleepAfter) * 60 },
-    { off: Math.round(onBattery), lock, sleep: Number(prefs.sleepBattery) * 60 },
+    { off, lock, saver, sleep: Number(prefs.sleepAfter) * 60 },
+    { off: Math.round(onBattery), lock, saver, sleep: Number(prefs.sleepBattery) * 60 },
   ];
 }
 

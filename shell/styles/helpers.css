@@ -1,0 +1,379 @@
+/* The small helpers of every day. See helpers.js. */
+
+/* The menu of a window, and "Move & Resize" */
+.menu .tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+.menu .tiles button {
+  justify-content: center;
+  height: 34px;
+  padding: 0;
+}
+.menu .tiles svg {
+  width: 26px;
+}
+
+/* Run */
+.run-dialog {
+  position: absolute;
+  bottom: 110px;
+  left: 16px;
+  width: min(360px, calc(100vw - 32px));
+}
+.run-dialog p {
+  margin-bottom: 10px;
+}
+.run-dialog input {
+  width: 100%;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: var(--control);
+  box-shadow: inset 0 0 0 0.5px var(--line);
+}
+.run-dialog small {
+  display: block;
+  min-height: 16px;
+  margin: 5px 2px 9px;
+  color: var(--text-soft);
+}
+
+/* Emoji, faces, symbols and the clipboard */
+.insert-panel {
+  position: absolute;
+  bottom: 104px;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  width: min(380px, calc(100vw - 24px));
+  height: min(440px, calc(100vh - 150px));
+  margin-left: calc(min(380px, 100vw - 24px) / -2);
+  overflow: hidden;
+  border-radius: 24px;
+  animation: pop-in 0.18s var(--ease-out);
+}
+.insert-panel .finder-field {
+  height: 48px;
+  padding: 0 18px;
+}
+.insert-panel .finder-field input {
+  font-size: 16px;
+}
+.insert-tabs {
+  margin: 0 12px 8px;
+}
+.insert-tabs button {
+  flex: 1;
+  padding: 0;
+  text-align: center;
+}
+.insert-list {
+  flex: 1;
+  overflow: auto;
+  padding: 0 12px;
+  scrollbar-width: none;
+}
+.insert-list h3 {
+  padding: 8px 4px 4px;
+  color: var(--text-soft);
+  font-size: 11px;
+}
+.signs {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  /* What lies outside is not drawn. */
+  content-visibility: auto;
+  contain-intrinsic-height: auto 400px;
+}
+.signs button {
+  overflow: hidden;
+  height: 38px;
+  border-radius: 9px;
+  font-size: 25px;
+  line-height: 1;
+  text-align: center;
+}
+.signs.symbols button {
+  overflow: hidden;
+  font-size: 19px;
+}
+.signs.faces {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.signs.faces button {
+  overflow: hidden;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.signs button:is(:hover, :focus-visible) {
+  background: var(--control-strong);
+}
+.copy {
+  position: relative;
+  margin-bottom: 8px;
+  border-radius: 14px;
+  background: var(--control);
+}
+.copy.selected {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.copy .use {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 62px 10px 13px;
+  border-radius: 14px;
+  text-align: start;
+}
+.copy .use:hover {
+  background: var(--control);
+}
+.copy p {
+  display: -webkit-box;
+  max-height: 4.2em;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.copy p i {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-inline-end: 7px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 0.5px #0004;
+  vertical-align: -2px;
+}
+.copy p .symbol {
+  width: 16px;
+  height: 16px;
+  margin-inline-end: 6px;
+  vertical-align: -3px;
+}
+.copy small,
+.insert-foot small {
+  color: var(--text-soft);
+  font-size: 11px;
+}
+.copy img {
+  display: block;
+  max-width: 100%;
+  max-height: 110px;
+  border-radius: 8px;
+}
+.copy > span {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+}
+.copy > span button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  color: var(--text-soft);
+  opacity: 0;
+}
+.copy:is(:hover, .selected, :focus-within) > span button,
+.copy > span [aria-pressed='true'] {
+  opacity: 1;
+}
+.copy > span [aria-pressed='true'] {
+  color: var(--accent);
+}
+.copy > span button:hover {
+  background: var(--control-strong);
+}
+.copy > span .symbol {
+  width: 15px;
+  height: 15px;
+}
+.insert-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  padding: 0 14px;
+  border-top: 0.5px solid var(--line);
+}
+.tones {
+  display: flex;
+}
+.tones button {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  font-size: 14px;
+  text-align: center;
+}
+.tones [aria-pressed='true'] {
+  background: var(--control-strong);
+}
+
+/* More widgets, see shell/more-widgets.js */
+.notes-widget {
+  gap: 4px;
+  text-align: start;
+}
+.notes-widget b {
+  color: #e0a100;
+  font-size: 12px;
+}
+.notes-widget strong {
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notes-widget span,
+.photos-widget span {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+}
+.photos-widget {
+  gap: 6px;
+  text-align: start;
+}
+.photos-widget img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.music-widget {
+  justify-content: space-between;
+  background: linear-gradient(light-dark(#ff6b81, #7a1f33), light-dark(#f8355a, #3f0f1e));
+  color: #fff;
+}
+.music-widget > button {
+  display: grid;
+  gap: 8px;
+  text-align: start;
+}
+.music-widget .cover {
+  width: 58px;
+  height: 58px;
+}
+.music-widget b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.music-widget > div {
+  display: flex;
+  justify-content: space-between;
+}
+.music-widget > div .symbol {
+  width: 20px;
+  height: 20px;
+}
+.window-active:not(.desktop-shown, .editing-widgets) #widgets .notes-widget b {
+  color: #fff;
+}
+
+/* Lock, sleep or shut down, see shell/window-keys.js */
+.dialog.leave-dialog {
+  width: auto;
+}
+.leave-dialog section {
+  display: grid;
+  grid-template-columns: repeat(3, 92px);
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.dialog.leave-dialog section button {
+  display: grid;
+  height: auto;
+  background: none;
+  justify-items: center;
+  gap: 6px;
+  padding: 10px 4px;
+  border-radius: 14px;
+}
+.dialog.leave-dialog section button:is(:hover, :focus-visible) {
+  background: var(--control);
+}
+.leave-dialog i {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--control);
+}
+
+/* Fields and small choices in Settings */
+.setting-field {
+  min-width: 0;
+  width: 200px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--control);
+  color: var(--text);
+}
+.setting-field[type='time'] {
+  width: 118px;
+}
+.setting .nowrap {
+  white-space: nowrap;
+}
+.setting.rule {
+  gap: 8px;
+}
+.setting.rule .symbol {
+  width: 13px;
+  color: var(--text-soft);
+}
+.setting.rule .setting-field:first-child {
+  width: 110px;
+}
+.setting.rule .setting-field:nth-of-type(2) {
+  flex: 1;
+}
+.setting.rule .drop {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--control);
+}
+.look-choice,
+.day-choice {
+  display: flex;
+  gap: 5px;
+}
+.look-choice button,
+.day-choice button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--control);
+}
+.look-choice .symbol {
+  width: 15px;
+}
+.look-choice [aria-pressed='true'],
+.day-choice [aria-pressed='true'] {
+  background: var(--accent);
+  color: #fff;
+}
+.sender > .symbol {
+  flex: none;
+  width: 20px;
+}

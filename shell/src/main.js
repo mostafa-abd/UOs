@@ -9,7 +9,7 @@ import { initApps, renderApp } from './apps/index.js';
 import { announceEvents } from './apps/calendar.js';
 import { dropKind } from './apps/file-drag.js';
 import { addApp, onFilesChange } from './apps/files.js';
-import { onMusicChange } from './apps/music.js';
+import { onMusicChange } from './data/now-playing.js';
 import { initOpeners } from './apps/openers.js';
 import { initAppLock } from './shell/app-lock.js';
 import { folderAt, initAppDrag } from './shell/app-drag.js';
@@ -34,6 +34,7 @@ import { initDock, renderDock, setLauncher, setOutside } from './shell/dock.js';
 import { initFamily } from './shell/family.js';
 import { initFirstStart } from './shell/first-start.js';
 import { initForceQuit } from './shell/force-quit.js';
+import { initHelpers } from './shell/helpers.js';
 import { initHotCorners } from './shell/hot-corners.js';
 import { initInput } from './shell/input.js';
 import { initKeyCapture } from './shell/key-capture.js';
@@ -125,6 +126,19 @@ const silentSettings = new Set([
   'sidebarFavourites',
   'sidebarHides',
   'sidebarFolded',
+  'windowPlaces',
+  'recentSigns',
+  'controls',
+  'keepAwake',
+  'focus',
+  'focusMode',
+  'focusUntil',
+  'focusModes',
+  'focusSkipped',
+  'focusAuto',
+  'skinTone',
+  'wallpaperLast',
+  'replacements',
 ]);
 
 function refresh() {
@@ -228,6 +242,7 @@ initUsage();
 initReset();
 initUpdateNews();
 initComputer();
+initHelpers();
 onRealWindows(() => {
   addRecent(frontApp());
   renderDock();

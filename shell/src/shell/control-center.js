@@ -1,101 +1,162 @@
-import { registerActions } from '../core/actions.js';
-import { $, $$, esc, on } from '../core/dom.js';
-import { isDark, onPrefChange, prefs, setPref } from '../core/prefs.js';
-import { refreshStatus, status, system } from '../core/system.js';
+/** Control Center: its tiles, the page behind the one for sound, and changing which there are. */
+import { registerActions, runAction } from '../core/actions.js';
+import { $, $$, on } from '../core/dom.js';
+import { onPrefChange, prefs, setPref } from '../core/prefs.js';
+import { refreshStatus, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { addLens } from '../art/refraction.js';
-import { modes } from '../data/catalog.js';
-import { nowPlaying } from '../apps/music.js';
-import { togglePopover } from './overlays.js';
-import { mostBrightness } from './picture.js';
+import { chosenTiles, otherTiles, saveTiles, tileActions, tiles } from './control-tiles.js';
+import { onFocus } from './focus.js';
+import { loadMixer, mixerPage, onMixer } from './mixer.js';
+import { closePopovers, togglePopover } from './overlays.js';
 
-const pill = (action, value, name, state, icon, active) =>
-  `<button class="glass tile wide" ${on(action, value)} aria-pressed="${active}"><i>${symbol(icon, 2.2)}</i><span>${name}<small>${state}</small></span></button>`;
-const round = (action, value, name, icon, active) =>
-  `<button class="glass tile" ${on(action, value)} aria-label="${name}" title="${name}" ${active == null ? '' : `aria-pressed="${active}"`}>${symbol(icon, 2)}</button>`;
-const slider = (key, name, icon, { least = 0, most = 100, disabled = false } = {}) =>
-  `<div class="glass tile slider"><label for="cc-${key}">${name}</label><div class="range">${symbol(icon, 2)}<input id="cc-${key}" type="range" min="${least}" max="${most}" ${disabled ? 'disabled' : ''} data-pref="${key}" value="${prefs[key]}" style="--value:${((prefs[key] - least) / (most - least)) * 100}%">${symbol(icon, 2.8)}</div></div>`;
+/** Apps start and stop playing while the page for sound is open. */
+const LOOK_AGAIN = 2500;
+/** "", "sound" or "edit". */
+let page = '';
+let looking;
+let dragged = null;
 
-function player() {
-  const { album, playing } = nowPlaying();
-  return `<div class="glass tile player"><span class="cover" ${album ? `style="--a:${album.colors[0]};--b:${album.colors[1]}"` : ''}></span><b>${album?.name ?? 'Not Playing'}</b><div>
-    <button ${on('playing:step', '-1')} aria-label="Previous">${symbol('prev', 1)}</button>
-    <button ${on('playing:toggle')} aria-label="${playing ? 'Pause' : 'Play'}">${symbol(playing ? 'pause' : 'play', playing ? 3.4 : 1)}</button>
-    <button ${on('playing:step', '1')} aria-label="Next">${symbol('next', 1)}</button></div></div>`;
+const isOpen = () => !$('#control-center').hidden;
+
+/* ---------- Drawing ---------- */
+
+const soundPage = () =>
+  `<div class="glass thick page"><header><button ${on('controls:page', '')} aria-label="Back to Control Center">${symbol('back', 2.4)}</button><b>Sound</b></header>${mixerPage()}</div>`;
+
+const place = (id) =>
+  `<div class="place" data-tile="${id}" data-size="${tiles[id].size ?? 1}" tabindex="0" role="group" aria-label="${tiles[id].name}. The arrow keys move it"><div inert>${tiles[id].draw()}</div><button class="badge" ${on('controls:remove', id)} aria-label="Remove ${tiles[id].name}">${symbol('minus', 3)}</button></div>`;
+
+function editPage() {
+  const others = otherTiles().filter((id) => tiles[id].isUseful?.() !== false);
+  const add = others.map(
+    (id) =>
+      `<button ${on('controls:add', id)}>${symbol('plus', 2.4)}<span>${tiles[id].name}</span></button>`,
+  );
+  return (
+    `<div class="glass thick page"><header><b>Edit Controls</b><button class="text-button" ${on('controls:first')}>Reset</button><button class="text-button" ${on('controls:page', '')}>Done</button></header></div>` +
+    chosenTiles().map(place).join('') +
+    (add.length
+      ? `<div class="glass thick page others"><h3>Drag a control to move it, or add one</h3>${add.join('')}</div>`
+      : '')
+  );
 }
 
-/** The real radios. A tile without its adapter leads to the settings, which say why. */
-function radios() {
-  const { network, bluetooth } = status() ?? {};
-  const wifi = !network?.adapter ? 'No adapter' : !network.wifi ? 'Off' : null;
-  const wifiText = wifi ?? (network.name ? esc(network.name) : 'Not connected');
-  const bluetoothText = !bluetooth?.adapter ? 'No adapter' : bluetooth.on ? 'On' : 'Off';
-  return [
-    pill(
-      ...(network?.adapter ? ['device:wifi', ''] : ['settings:open', 'wifi']),
-      'Wi-Fi',
-      wifiText,
-      'wifi',
-      !wifi,
-    ),
-    pill(
-      ...(bluetooth?.adapter ? ['device:bluetooth', ''] : ['settings:open', 'bluetooth']),
-      'Bluetooth',
-      bluetoothText,
-      'bluetooth',
-      Boolean(bluetooth?.on),
-    ),
-  ];
-}
+const mainPage = () =>
+  chosenTiles()
+    .map((id) => tiles[id].draw())
+    .join('') +
+  `<button class="edit-controls glass" ${on('controls:page', 'edit')}>Edit Controls</button>`;
 
-const sampleRadios = () => [
-  pill('pref:toggle', 'wifi', 'Wi-Fi', prefs.wifi ? 'Home' : 'Off', 'wifi', prefs.wifi),
-  pill(
-    'pref:toggle',
-    'bluetooth',
-    'Bluetooth',
-    prefs.bluetooth ? 'On' : 'Off',
-    'bluetooth',
-    prefs.bluetooth,
-  ),
-];
+const pages = { '': mainPage, sound: soundPage, edit: editPage };
 
 export function renderControlCenter() {
+  const panel = $('#control-center');
   // Only the first drawing after opening may animate.
-  $('#control-center').classList.toggle('settled', $('#control-center').childElementCount > 0);
-  if ($('#control-center').hidden) return;
-  const [wifi, bluetooth] = system ? radios() : sampleRadios();
-  $('#control-center').innerHTML =
-    wifi +
-    player() +
-    bluetooth +
-    pill('settings:open', 'mode', 'Mode', modes[prefs.mode].name, 'star', false) +
-    round('pref:toggle', 'stageManager', 'Stage Manager', 'stage', prefs.stageManager) +
-    round('mission-control', '', 'Mission Control', 'windows') +
-    round('theme:toggle', '', 'Dark appearance', 'contrast', isDark()) +
-    round('lock', '', 'Lock screen', 'lock') +
-    pill('pref:toggle', 'focus', 'Focus', prefs.focus ? 'On' : 'Off', 'moon', prefs.focus) +
-    slider('brightness', 'Display', 'sun', {
-      least: system ? 5 : 0,
-      most: mostBrightness(),
-    }) +
-    slider('volume', system && !status()?.sound ? 'Sound: no output' : 'Sound', 'volume', {
-      disabled: Boolean(system && !status()?.sound),
-    });
-  $$('#control-center .tile').forEach((tile) => addLens(tile, 9));
+  panel.classList.toggle('settled', panel.childElementCount > 0);
+  if (panel.hidden || dragged) return;
+  panel.innerHTML = pages[page]();
+  $$('.tile, .page', panel).forEach((tile) => addLens(tile, 9));
+}
+
+function show(next) {
+  page = next;
+  renderControlCenter();
+  clearInterval(looking);
+  if (page !== 'sound') return;
+  const look = () => {
+    if (isOpen() && page === 'sound') loadMixer();
+    else clearInterval(looking);
+  };
+  looking = setInterval(look, LOOK_AGAIN);
+  look();
+}
+
+/* ---------- The order ---------- */
+
+const places = () => $$('#control-center .place');
+
+function move(id, step) {
+  const list = chosenTiles();
+  const at = list.indexOf(id);
+  const to = at + step;
+  if (at < 0 || to < 0 || to >= list.length) return;
+  list.splice(to, 0, ...list.splice(at, 1));
+  saveTiles(list);
+  places()
+    .find((element) => element.dataset.tile === id)
+    ?.focus();
+}
+
+function startDrag(event) {
+  const element = event.target.closest('.place');
+  if (!element || event.target.closest('.badge') || event.button) return;
+  event.preventDefault();
+  event.currentTarget.setPointerCapture(event.pointerId);
+  dragged = element;
+  element.classList.add('lifted');
+}
+
+/** The others make room as soon as the pointer is over them. */
+function drag({ clientX, clientY }) {
+  if (!dragged) return;
+  const under = document
+    .elementsFromPoint(clientX, clientY)
+    .map((element) => element.closest('.place'))
+    .find((element) => element && element !== dragged);
+  if (!under) return;
+  const all = places();
+  under[all.indexOf(under) > all.indexOf(dragged) ? 'after' : 'before'](dragged);
+}
+
+function drop() {
+  if (!dragged) return;
+  dragged.classList.remove('lifted');
+  dragged = null;
+  saveTiles(places().map((element) => element.dataset.tile));
+}
+
+function onKey(event) {
+  const { tile } = event.target.dataset;
+  if (!tile) return;
+  const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+  if (step) move(tile, step);
+  else if (event.key === 'Delete') runAction('controls:remove', tile);
+  else return;
+  event.preventDefault();
+  event.stopPropagation();
 }
 
 export function initControlCenter() {
   registerActions({
     'control-center': (_, element) => {
-      if ($('#control-center').hidden) $('#control-center').innerHTML = '';
+      if (!isOpen()) $('#control-center').innerHTML = '';
       if (!togglePopover('#control-center', element)) return;
-      renderControlCenter();
+      show('');
       if (system) refreshStatus();
     },
     'pref:toggle': (key) => setPref(key, !prefs[key]),
+    ...tileActions,
+    'controls:page': show,
+    // Such as a picture of the screen, which must not have Control Center on it.
+    'controls:leave': (value) => {
+      const [action, ...rest] = value.split(' ');
+      closePopovers();
+      setTimeout(() => runAction(action, rest.join(' ')), 260);
+    },
+    'controls:add': (id) => tiles[id] && saveTiles([...chosenTiles(), id]),
+    'controls:remove': (id) => saveTiles(chosenTiles().filter((other) => other !== id)),
+    'controls:first': () => setPref('controls', null),
   });
+  const panel = $('#control-center');
+  panel.addEventListener('pointerdown', startDrag);
+  panel.addEventListener('pointermove', drag);
+  panel.addEventListener('pointerup', drop);
+  panel.addEventListener('pointercancel', drop);
+  panel.addEventListener('keydown', onKey);
+  onMixer(() => page === 'sound' && renderControlCenter());
+  onFocus(() => page !== 'sound' && renderControlCenter());
   onPrefChange((key) => {
-    if (key !== 'brightness' && key !== 'volume') renderControlCenter();
+    if (key !== 'brightness' && key !== 'volume' && page !== 'sound') renderControlCenter();
   });
 }

@@ -281,7 +281,7 @@ export function quickLookKey(event) {
   if (event.target.closest?.('#quick-look video, #quick-look audio') && key !== 'Escape')
     return false;
   const way = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[key];
-  if (key === 'F11' || (isHeld && key.toLowerCase() === 'f')) widen();
+  if (key === 'F11' || key.toLowerCase() === 'f') widen();
   else if (key === 'Enter' && isHeld) toggleSheet();
   else if (key === '+' || key === '=') zoomBy(1.25);
   else if (key === '-') zoomBy(0.8);

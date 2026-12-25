@@ -227,7 +227,11 @@ export function initSpotlight() {
       renderResults();
       $('#results .selected')?.scrollIntoView({ block: 'nearest' });
     }
-    if (event.key === 'Enter') $('.spotlight .selected')?.click();
+    if (event.key === 'Enter') {
+      // A dialog that opens now must not get the same key.
+      event.preventDefault();
+      $('.spotlight .selected')?.click();
+    }
   });
   // The icons are ready before the list opens for the first time.
   (globalThis.requestIdleCallback ?? setTimeout)(() => allApps().forEach(iconFor));

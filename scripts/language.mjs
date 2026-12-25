@@ -46,9 +46,28 @@ function* literals(node) {
     if (value && typeof value === 'object' && key !== 'source') yield* literals(value);
 }
 
-/** Every text of the shell, with the file where it is. */
+/** Messages of the system, such as why something did not work. Not its tests and its journal. */
+function* messagesOf(source) {
+  const code = source
+    .split('#[cfg(test)]')[0]
+    .replace(/^\s*\/\/.*$/gm, '')
+    .replace(/eprintln!\(.*$/gm, '');
+  for (const [, text] of code.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)) {
+    const message = text.replace(/\{[^{}]*\}/g, '{}');
+    const isSentence = /^[A-Z{]/.test(message) && message.match(/[a-z]{2,}/g)?.length > 2;
+    if (isSentence && message.includes(' ') && !/[\\<>=;]|\/usr|--|^\{\}[:/.]/.test(message))
+      yield message;
+  }
+}
+
+/** Every text of the shell and the system, with the file where it is. */
 export async function textsOfShell() {
   const found = new Map();
+  const system = fileURLToPath(new URL('../system/src/', import.meta.url));
+  for (const file of (await readdir(system, { recursive: true })).sort())
+    if (file.endsWith('.rs') && !/tests/.test(file))
+      for (const message of messagesOf(await readFile(`${system}${file}`, 'utf8')))
+        if (!found.has(message)) found.set(message, `system/${file.replaceAll('\\', '/')}`);
   const files = (await readdir(`${root}src`, { recursive: true }))
     .map((file) => file.replaceAll('\\', '/'))
     .filter((file) => file.endsWith('.js') && !/^art\/|languages/.test(file))

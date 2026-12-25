@@ -16,7 +16,7 @@ Real apps follow the language when they are opened the next time, as far as they
 
 1. Copy `ar.json` to a new file with the short name of your language, and add it to `shell/src/data/languages.js`.
 2. Translate. The key is the English text exactly as it is in the code.
-3. Run `node scripts/language.mjs ar` to see how much is there and which texts are gone, or `node scripts/language.mjs ar missing` for the ones without a translation.
+3. Run `node scripts/language.mjs ar` to see how much is there and which texts are gone, or `node scripts/language.mjs ar missing` for the ones without a translation. It looks at the shell and at the messages of the system in `system/src`.
 4. Run `npm test`. It checks that every translation has the holes of its text.
 
 ```json

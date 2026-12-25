@@ -66,6 +66,9 @@ import { initComputer } from './shell/computer.js';
 import { initReset } from './shell/reset.js';
 import { initScreenSharing } from './shell/screen-sharing.js';
 import { initSwipe } from './shell/swipe.js';
+import { initFontPanel } from './shell/font-panel.js';
+import { initServices } from './shell/services.js';
+import { initWays } from './shell/ways.js';
 import { initTabs } from './shell/tabs.js';
 import { initUpdateNews } from './shell/update-news.js';
 import { initUsage } from './shell/usage.js';
@@ -115,6 +118,8 @@ const silentSettings = new Set([
   'mapView',
   'editorWrap',
   'editorSize',
+  'editorLook',
+  'fontFavourites',
   'desktopPlaces',
   'desktopSort',
   'desktopSnap',
@@ -148,6 +153,7 @@ const silentSettings = new Set([
   'skinTone',
   'wallpaperLast',
   'replacements',
+  'ownWords',
 ]);
 
 const parts = [
@@ -241,6 +247,9 @@ initInput();
 initAppSwitcher();
 initTabs();
 initSwipe();
+initWays();
+initServices();
+initFontPanel();
 initForceQuit();
 initLockScreen();
 initLockWords();

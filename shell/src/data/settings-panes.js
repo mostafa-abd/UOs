@@ -310,7 +310,10 @@ export const settingsPanes = [
     parent: 'keyboard',
   },
   { id: 'keys', name: 'Keys', glyph: 'keys', color: '#8e8e93', group: 4, parent: 'keyboard' },
-  { id: 'pointer', name: 'Mouse & Touchpad', glyph: 'mouse', color: '#8e8e93', group: 4 },
+  {
+    ...{ id: 'pointer', name: 'Mouse & Touchpad', glyph: 'mouse', color: '#8e8e93', group: 4 },
+    words: 'right click secondary corner two fingers swipe back forward scroll left handed',
+  },
   {
     id: 'drivers',
     name: 'Drivers',

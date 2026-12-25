@@ -38,7 +38,7 @@ function render() {
       sidebar,
       title: wallpapers[photo.id].name,
       subtitle: photo.dark ? 'Night' : 'Day',
-      leading: toolGroup([{ action: 'photos:show', label: 'Back', icon: 'back' }]),
+      leading: toolGroup([{ action: 'photos:show', label: 'Back', icon: 'back', way: 'back' }]),
       tools:
         toolGroup([
           {

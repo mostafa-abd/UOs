@@ -56,6 +56,10 @@ The light of the keyboard (`key_light.rs`) is a lamp of the kernel, and logind c
 
 The menu of an icon asks the bridge only when it opens (`app_menu.rs`). The files come from the list of Recents, and those of Office also from its own list. The actions come from the entry of the app. Their line is read as words, never by a shell, and the page only names an action.
 
+**Back and forward.** A button of the bar says `way: 'back'` or `'forward'`. `shell/ways.js` presses it for two fingers that move sideways (`core/pull.js` tells them from scrolling, and a list that can scroll to that side comes first) and for the side buttons of a mouse. On web pages the browser does it. Its start script turns that off as long as `~/.config/universal-os/no-swipe` is there.
+
+**Services.** `shell/services.js` fills the menu for the text that was marked when the menu opened, and an app adds rows for its files (`services` in `menus()`). Another app only tells its marked text after a service was chosen, through the primary selection.
+
 ### Preferences
 
 `core/prefs.js` holds every saved choice. `setPref()` saves and then notifies `main.js`, which redraws what changed. Sliders are the exception: they update a CSS variable and do not rebuild the page while they move.
@@ -484,6 +488,8 @@ Both ask services on the internet that need no account, through `web.fetch`, and
 
 `fonts.rs` lists the fonts by family with `fc-list` and copies a new one to `~/.local/share/fonts`, where all apps look. Only files that say of themselves that they are TrueType or OpenType are taken. A removed font goes to the Trash. The engine of the page sees a new font only after its next start, so the window gets the letters of fonts that the user added from the bridge.
 
+The panel for fonts (`shell/font-panel.js`) knows nothing about the text it changes. An app registers how to read and write its look (`useFontPanel`), and `data/font-look.js` checks every value before it becomes a style. What a font can do is read from its tables GSUB and GPOS.
+
 ### Maps
 
 The map is made of the pictures of openstreetmap.org. A page from the disk may not ask for them itself, so `maps.rs` does: only for a zoom step, a column and a row, never for an address. They stay in `~/.cache/universal-os/maps` for two weeks to two months and never take more than 150 MB. Places come from Nominatim and ways from the servers of FOSSGIS. Both are asked when someone presses Enter or a button, not while typing. `geo:` links and the addresses of contacts open here.
@@ -516,6 +522,12 @@ Drawing has one picture with up to eight layers, fewer on a small computer or fo
 
 `system/src/drawing.rs` keeps a drawing that is not saved, with a PNG file for each layer, and only the layers that changed are written again. It is gone when the drawing is saved or thrown away. Files are read and written with `system/src/pictures.rs`, so the first version of a picture is kept here too. A saved file has no layers.
 
+### Words while writing
+
+- `shell/replace.js` hears what is typed in the apps of the desktop, and `replace.rs` does the same for other apps as an input method: the app tells what stands before the cursor and takes text in return. Fields for passwords, addresses and commands are left alone, and nothing that is typed is kept.
+- **Correction** (`data/correction.js`, `correct.rs`) changes a word when it ends, and only when it is one small step away from a frequent word: another alef, ه for ة or ى for ي at the end, a doubled letter, two letters in the wrong order, or the key beside the right one. What must not be changed although it is so near (other right words, Egyptian Arabic, names, and mistakes with two possible corrections) was found out beforehand and is in `shell/words`. `scripts/words.py` makes these lists, about 1.1 MB for Arabic and 0.1 MB for English. They are only in the memory while the switch is on.
+- Both programs are tested with the same mistakes and right words, in `tests/words`.
+
 ### Displays, pointer and time without use
 
 The bridge speaks a few Wayland protocols of wlroots by itself (`system/src/wayland.rs`), so no other tool has to run for them.
@@ -528,6 +540,7 @@ The bridge speaks a few Wayland protocols of wlroots by itself (`system/src/wayl
 - labwc 0.8 has no way to change how vivid colors are, and none to use the reserve of HDR displays. When it does, `tone.rs` is the place for it.
 - The desktop is one window, so the menu bar and the dock are on the main display only. Apps can use the others. The lock is on all of them.
 - **Mouse and touchpad** (`pointer.rs`): the bridge writes numbers and fixed words into its copy of `rc.xml`, and labwc reads it again.
+- **Right click**: which side or how many fingers open a menu is `clickMethod` and `leftHanded` of labwc, for the touchpad apart from the mouse. `Ctrl` with a click is a `<mousebind>` that lets the bridge press the right button (`hand.rs`).
 - **Time without use** (`idle.rs`): labwc keeps the time and tells the bridge once. Nothing looks again and again. On battery the display turns off in half the time.
 - **Power button and lid** (`buttons.rs`): systemd does its usual work. Only for another choice the bridge holds that button back.
 

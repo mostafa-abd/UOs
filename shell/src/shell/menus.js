@@ -5,6 +5,7 @@ import { isReal } from '../data/real-apps.js';
 import { appOf, systemApps } from '../data/system-apps.js';
 import { item, line, submenu } from './menu.js';
 import { realMenus } from './real-menus.js';
+import { servicesMenu } from './services.js';
 import { deskItems } from './snap.js';
 import { writingRows } from './insert-panel.js';
 import { frontApp } from './real-windows.js';
@@ -54,14 +55,13 @@ function app(id, own) {
     ([key, win]) => appOf(key) !== appOf(id) && !win.away && !win.minimized,
   );
   const hidden = [...windows.values()].some((win) => win.away);
-  const none = item('No Services Apply', 'menu:none', '', { disabled: true });
   return (
     item(`About ${name}`, 'window:open', 'about') +
     line +
     item('Settings…', 'window:open', 'settings', { keys: '⌘,', icon: 'cog' }) +
     line +
     (own.app ? own.app + line : '') +
-    submenu('Services', none) +
+    servicesMenu(own.services) +
     line +
     item(`Hide ${name}`, 'window:hide', id ?? '', { keys: '⌘H', disabled: !id }) +
     item('Hide Others', 'window:hide-others', id ?? '', { keys: '⌥⌘H', disabled: !others }) +

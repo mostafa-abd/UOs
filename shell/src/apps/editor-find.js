@@ -53,8 +53,14 @@ function search() {
  * own, and only its marks are seen. It is there while the bar is open.
  */
 function backOf(field) {
-  const old = field.parentElement.querySelector('.editor-marks');
-  if (old) return old;
+  const back = field.parentElement.querySelector('.editor-marks') ?? newBack(field);
+  // The same letters as in the text, so that every mark is in its place.
+  back.style.cssText = field.style.cssText;
+  Object.assign(back.style, { color: 'transparent', textDecoration: 'none' });
+  return back;
+}
+
+function newBack(field) {
   const back = document.createElement('div');
   back.className = 'editor-text editor-marks';
   back.dataset.extra = '';

@@ -455,7 +455,9 @@ function render() {
     heading: `<div class="title">${chosen > 1 ? `<b>${chosen} Selected</b>` : own ? `<b dir="auto">${esc(own)}</b>` : `<b>${title}</b>`}${library.left ? `<small>Reading ${library.left} songs…</small>` : ''}</div>`,
     page: view.place,
     leading: shelf
-      ? toolGroup([{ action: 'music:go', value: kindNow(), label: 'Back', icon: 'back' }])
+      ? toolGroup([
+          { action: 'music:go', value: kindNow(), label: 'Back', icon: 'back', way: 'back' },
+        ])
       : '',
     tools: `<label class="search-field">${symbol('search', 2)}<input type="search" data-music-search value="${esc(view.query)}" placeholder="Search" aria-label="Search songs" autocomplete="off" spellcheck="false" maxlength="80"></label>`,
     sidebar: sidebar(),

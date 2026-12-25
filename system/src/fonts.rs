@@ -20,6 +20,7 @@ pub fn call(name: &str, args: &[Value]) -> Answer<Value> {
         "fonts.list" => Ok(families(&run("fc-list", &["--format", PARTS], 20)?, &store())),
         "fonts.look" => look(&existing(text)?),
         "fonts.read" => read(&existing(text)?).map(|bytes| base64(&bytes).into()),
+        "fonts.features" => features(text, args.get(1).and_then(Value::as_str).unwrap_or_default()),
         "fonts.own" => read(&own(text)?).map(|bytes| base64(&bytes).into()),
         "fonts.add" => add(&existing(text)?, &store()),
         "fonts.remove" => {
@@ -97,6 +98,51 @@ fn read(path: &Path) -> Answer<Vec<u8>> {
     if is_font(&bytes) { Ok(bytes) } else { Err("Only TrueType and OpenType fonts can be added".into()) }
 }
 
+/// What a font can do, such as "tnum" for numbers of one width: the features of OpenType.
+fn features(family: &str, style: &str) -> Answer<Value> {
+    let list = run("fc-list", &["--format", "%{family[0]}\t%{style[0]}\t%{index}\t%{file}\n"], 20)?;
+    let (index, file) = file_of(&list, family, style).ok_or("This font is not there")?;
+    Ok(tags(&read(Path::new(file))?, index).into())
+}
+
+fn file_of<'a>(list: &'a str, family: &str, style: &str) -> Option<(usize, &'a str)> {
+    list.lines().find_map(|line| {
+        let parts: Vec<&str> = line.split('\t').collect();
+        let [own, name, index, file] = parts[..] else { return None };
+        let name = if name.is_empty() { "Regular" } else { name };
+        // The upper half is the number of a style inside of a font that can change.
+        (own == family && name == style).then(|| (index.parse::<usize>().unwrap_or(0) & 0xffff, file))
+    })
+}
+
+/// The names in the tables GSUB and GPOS. A broken font has fewer of them.
+fn tags(bytes: &[u8], index: usize) -> Vec<String> {
+    let short = |at: usize| Some(usize::from(u16::from_be_bytes(bytes.get(at..at.checked_add(2)?)?.try_into().ok()?)));
+    let long = |at: usize| Some(u32::from_be_bytes(bytes.get(at..at.checked_add(4)?)?.try_into().ok()?) as usize);
+    let start = if bytes.starts_with(b"ttcf") { long(12 + 4 * index) } else { Some(0) };
+    let mut found = std::collections::BTreeSet::new();
+    let mut table = |record: usize| {
+        if !matches!(bytes.get(record..record + 4)?, b"GSUB" | b"GPOS") {
+            return None;
+        }
+        let table = long(record + 8)?;
+        let list = table + short(table + 6)?;
+        for at in 0..short(list)? {
+            let tag = bytes.get(list + 2 + 6 * at..list + 6 + 6 * at)?;
+            if tag.iter().all(u8::is_ascii_alphanumeric) {
+                found.insert(String::from_utf8_lossy(tag).into_owned());
+            }
+        }
+        Some(())
+    };
+    if let Some((start, count)) = start.and_then(|start| Some((start, short(start + 4)?))) {
+        for at in 0..count {
+            table(start + 12 + 16 * at);
+        }
+    }
+    found.into_iter().collect()
+}
+
 /// What a file has in it: the same as in the list, before it is added.
 fn look(path: &Path) -> Answer<Value> {
     read(path)?;
@@ -134,6 +180,39 @@ fn refresh() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A font with nothing in it but the names of what it can do.
+    fn small(names: &[&str]) -> Vec<u8> {
+        let mut bytes = b"\0\x01\0\0\0\x01\0\0\0\0\0\0GSUB\0\0\0\0\0\0\0\x1c\0\0\0\0".to_vec();
+        bytes.extend([0, 1, 0, 0, 0, 0, 0, 10, 0, 0, 0, names.len() as u8]);
+        for name in names {
+            bytes.extend(name.as_bytes());
+            bytes.extend([0, 0]);
+        }
+        bytes
+    }
+
+    #[test]
+    fn the_features_of_a_font_are_read_and_a_broken_one_does_no_harm() {
+        let font = small(&["tnum", "ss01", "tnum", "a\0b "]);
+        assert_eq!(tags(&font, 0), ["ss01", "tnum"]);
+        for end in 0..font.len() {
+            tags(&font[..end], 0);
+        }
+        assert!(tags(b"ttcf", usize::from(u16::MAX)).is_empty());
+        assert!(tags(&[0xff; 200], 0).is_empty());
+        let mut far = font.clone();
+        far[20..24].copy_from_slice(&[0xff; 4]);
+        assert!(tags(&far, 0).is_empty());
+    }
+
+    #[test]
+    fn a_style_has_its_file() {
+        let list = "Inter\tBold\t65536\t/a.ttf\nInter\t\t2\t/b.ttc\nbroken\n";
+        assert_eq!(file_of(list, "Inter", "Bold"), Some((0, "/a.ttf")));
+        assert_eq!(file_of(list, "Inter", "Regular"), Some((2, "/b.ttc")));
+        assert_eq!(file_of(list, "Inter", "Thin"), None);
+    }
 
     #[test]
     fn the_list_is_sorted_into_families() {

@@ -3,11 +3,12 @@ import { esc, on } from '../core/dom.js';
 import { symbol } from '../art/icons.js';
 
 /** A round or capsule shaped group of toolbar buttons. */
+/** `way` marks the buttons that a swipe and the side buttons of a mouse press, see shell/ways.js. */
 export const toolGroup = (buttons) =>
   `<div class="tool-group">${buttons
     .map(
-      ({ action, value = '', label, icon, pressed, disabled }) =>
-        `<button ${on(action, value)} aria-label="${label}" title="${label}" ${pressed == null ? '' : `aria-pressed="${pressed}"`} ${disabled ? 'disabled' : ''}>${symbol(icon, 1.9)}</button>`,
+      ({ action, value = '', label, icon, pressed, disabled, way }) =>
+        `<button ${on(action, value)} ${way ? `data-way="${way}"` : ''} aria-label="${label}" title="${label}" ${pressed == null ? '' : `aria-pressed="${pressed}"`} ${disabled ? 'disabled' : ''}>${symbol(icon, 1.9)}</button>`,
     )
     .join('')}</div>`;
 

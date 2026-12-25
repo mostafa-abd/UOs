@@ -67,7 +67,7 @@ import {
   windowsOf,
 } from '../shell/windows.js';
 import { isArchive } from '../data/archives.js';
-import { archiveItems, initArchiveMenu } from './archive-menu.js';
+import { archiveItems, initArchiveMenu, packRow } from './archive-menu.js';
 import { automationItems } from './automations.js';
 import { pastItem } from './past.js';
 import { aliasItems, announceFiles, followFile, initAliases, openStandIn } from './file-alias.js';
@@ -117,7 +117,7 @@ import { initStart, START, startRefs } from './file-start.js';
 import { openFile, openWithMenu } from './open-with.js';
 import { initOutsideFiles } from './outside-files.js';
 import { enterNetwork, initServers } from './servers.js';
-import { shareMenu } from './share.js';
+import { letterRow, shareMenu } from './share.js';
 import { playlistMenu } from './music.js';
 import { markOf, smallPicture, tagDot } from './previews.js';
 import {
@@ -312,11 +312,18 @@ function drawWindow(id) {
     title: esc(name),
     page: state.other ? 'two' : `${current} ${look.view}`,
     leading: toolGroup([
-      { action: 'files:back', label: 'Back', icon: 'back', disabled: !state.back.length },
+      {
+        action: 'files:back',
+        label: 'Back',
+        icon: 'back',
+        way: 'back',
+        disabled: !state.back.length,
+      },
       {
         action: 'files:forward',
         label: 'Forward',
         icon: 'forward',
+        way: 'forward',
         disabled: !state.forward.length,
       },
     ]),
@@ -1159,6 +1166,14 @@ const goItems = () =>
     menuItem('Terminal', 'window:open', 'terminal', { icon: 'terminal' }));
 
 /** The menu bar while Files is in front. Its rows act on what is selected. */
+/** What the menu Services offers for the chosen files. */
+function fileServices(refs) {
+  const [item] = refs.map(findItem);
+  const isFolder = refs.length === 1 && item.kind === 'folder' && item.target;
+  const letter = letterRow(refs.map(findItem), 'New Mail with the Files');
+  return letter + packRow(refs) + terminalRow(isFolder ? item.target : placeOf(refs[0]));
+}
+
 function menus() {
   const ref = leadInFront();
   const item = findItem(ref);
@@ -1167,6 +1182,7 @@ function menus() {
   const fixed = none || targets(ref).some((one) => isFixed(one));
   const closed = isClosed(workPlace());
   return {
+    services: none ? '' : fileServices(targets(ref)),
     app: menuItem('Empty Trash…', 'files:empty-ask', '', {
       keys: '⇧⌘⌫',
       icon: 'trash',

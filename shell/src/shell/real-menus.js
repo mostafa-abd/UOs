@@ -12,6 +12,7 @@ import { newDocumentRows } from './office-window.js';
 import { playerMenus } from './player-menus.js';
 import { endPeek } from './real-full.js';
 import { isFull } from './real-windows.js';
+import { servicesMenu } from './services.js';
 import { placeFrontRows } from './snap.js';
 
 const press = (label, name, keys) => item(label, 'real:press', name, { keys });
@@ -81,6 +82,8 @@ const own = {
 /** In the same form as `menusOf` in menus.js, without the menu of the system. */
 export const realMenus = (id) => ({
   app:
+    servicesMenu() +
+    line +
     item(`Hide ${appName(id)}`, 'window:hide', id) +
     pinItem(id) +
     line +

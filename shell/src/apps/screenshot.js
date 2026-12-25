@@ -387,7 +387,9 @@ function markView() {
   return {
     className: 'screenshot',
     page: 'marks',
-    leading: toolGroup([{ action: 'screenshot:back', label: 'All pictures', icon: 'back' }]),
+    leading: toolGroup([
+      { action: 'screenshot:back', label: 'All pictures', icon: 'back', way: 'back' },
+    ]),
     heading: `<div class="title"><b dir="auto">${esc(name)}</b>${steps.isChanged ? '<small>Changed</small>' : ''}</div>`,
     tools:
       toolGroup([

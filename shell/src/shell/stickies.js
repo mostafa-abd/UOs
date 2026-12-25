@@ -1,11 +1,13 @@
 /** The sticky notes that lie on the desktop. The window with all of them is apps/stickies.js. */
 import { registerActions } from '../core/actions.js';
-import { $, on } from '../core/dom.js';
+import { $, esc, on } from '../core/dom.js';
 import { patch } from '../core/patch.js';
 import { onPrefChange, prefs, setPref } from '../core/prefs.js';
+import { isPlain, lookStyle, readLook } from '../data/font-look.js';
 import { onTop, papers, placeOf, SMALLEST, withNew } from '../data/stickies.js';
 import { symbol } from '../art/icons.js';
 import { addContextMenu, showContextMenu } from './context-menu.js';
+import { useFontPanel } from './font-panel.js';
 import { item, line, submenu } from './menu.js';
 import { notify } from './notifications.js';
 import { toggleDesktop } from './show-desktop.js';
@@ -35,6 +37,11 @@ function styleOf(note) {
   return `${paperStyle(note)};left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
 }
 
+function lettersOf({ look }) {
+  const { size } = readLook(look);
+  return esc(`${lookStyle(look)}${size ? `;font-size:${size}px` : ''}`);
+}
+
 const button = (action, id, label, icon) =>
   `<button ${on(action, id)} aria-label="${label}" title="${label}">${symbol(icon, 2)}</button>`;
 
@@ -50,7 +57,7 @@ function draw() {
       .sort((a, b) => a.id - b.id)
       .map(
         (note) =>
-          `<section class="sticky" data-key="${note.id}" data-id="${note.id}" aria-label="Sticky note" style="${styleOf(note)};z-index:${stickies.indexOf(note) + 1}"><header>${button('stickies:new', '', 'New sticky note', 'plus')}<span></span>${button('stickies:menu', note.id, 'More', 'more')}${button('stickies:delete', note.id, 'Delete', 'close')}</header><textarea aria-label="Text" placeholder="Write something" dir="auto" maxlength="20000"></textarea><i></i></section>`,
+          `<section class="sticky" data-key="${note.id}" data-id="${note.id}" aria-label="Sticky note" style="${styleOf(note)};z-index:${stickies.indexOf(note) + 1}"><header>${button('stickies:new', '', 'New sticky note', 'plus')}<span></span>${button('stickies:menu', note.id, 'More', 'more')}${button('stickies:delete', note.id, 'Delete', 'close')}</header><textarea style="${lettersOf(note)}" aria-label="Text" placeholder="Write something" dir="auto" maxlength="20000"></textarea><i></i></section>`,
       )
       .join(''),
   );
@@ -119,8 +126,9 @@ function show(id) {
   if (!prefs.reduceMotion) sheet.animate({ scale: [1, 1.04, 1] }, 260);
 }
 
-function add(where) {
+function add(where, text = '') {
   const { notes, note } = withNew(prefs.stickies, area(), where === 'here' ? menuAt : null);
+  note.text = text;
   save(notes);
   show(note.id);
 }
@@ -160,6 +168,7 @@ export function stickyMenu(id) {
     });
   return (
     submenu('Color', Object.entries(papers).map(color).join('')) +
+    item('Fonts…', 'font:open', `${APP} ${note.id}`, { icon: 'letters' }) +
     item('Move to Notes', 'stickies:to-notes', note.id, { disabled: !note.text.trim() }) +
     item('All Sticky Notes', 'window:open', APP) +
     line +
@@ -168,8 +177,15 @@ export function stickyMenu(id) {
 }
 
 export function initStickies() {
+  useFontPanel(APP, {
+    title: 'For this whole sticky note',
+    ...{ least: 10, most: 48, size: 14 },
+    read: (id) => find(id) && (find(id).look ?? {}),
+    write: (look, id) => change(id, { look: isPlain(look) ? undefined : look }),
+  });
   registerActions({
-    'stickies:new': add,
+    'stickies:new': (where) => add(where),
+    'stickies:new-with': (text) => add('', text),
     'stickies:show': show,
     'stickies:delete': remove,
     'stickies:to-notes': toNotes,

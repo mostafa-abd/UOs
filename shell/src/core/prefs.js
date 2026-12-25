@@ -69,6 +69,10 @@ export const defaults = {
   replaceText: true,
   replaceEverywhere: false,
   replacements: [{ from: 'omw', to: 'on my way' }],
+  /** Puts wrong words right when they end, and the words that stay as they are. */
+  correctWords: false,
+  correctLanguages: ['ar', 'en'],
+  ownWords: [],
   minimizeEffect: 'genie',
   minimizeToIcon: false,
   stageManager: false,
@@ -259,6 +263,13 @@ export const defaults = {
   touchpadScroll: 100,
   touchpadNatural: true,
   touchpadTap: true,
+  /** What opens the menu of a thing: on a touchpad '' (as it was made), 'fingers', 'right' or 'left'. */
+  touchpadMenu: '',
+  touchMenu: true,
+  controlMenu: false,
+  /** Two fingers sideways go back and forward: in the apps of the desktop, and on web pages. */
+  swipeBack: true,
+  swipeBackWeb: true,
   /** Changed shortcuts: id → keys. An empty list turns one off. See data/shortcuts.js. */
   shortcuts: {},
   /** { id, name, keys, kind: 'app' | 'file' | 'web', target } */
@@ -333,6 +344,9 @@ export const defaults = {
   drawingGrid: 0,
   editorWrap: true,
   editorSize: 14,
+  /** The letters of the Text Editor, see data/font-look.js, and the families marked with a star. */
+  editorLook: {},
+  fontFavourites: [],
   /** Language & Region. "auto" is what is usual in the country, see core/region.js. */
   language: 'en',
   /** Whether the choices from the installation were taken over. */

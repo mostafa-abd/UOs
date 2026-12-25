@@ -176,4 +176,4 @@ The shell is a page in Brave for now. A native one in Rust and GTK 4 is [planned
 
 Copyright © 2026 Mostafa Abd. The source is public, and you may read it, run it to try it, open issues and send changes. You may not sell it, publish your own version, or use it in another project without written permission. So it is source-available, not open source. The full terms are in [LICENSE](LICENSE).
 
-All icons, symbols and wallpapers here were drawn for this project. Universal OS is independent and not affiliated with Apple, Microsoft, Google or any other company. Product names belong to their owners.
+All icons, symbols and wallpapers here were drawn for this project. The emoji are pictures of [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) (MIT License) and [Noto Emoji](https://github.com/googlefonts/noto-emoji) (SIL Open Font License). Universal OS is independent and not affiliated with Apple, Microsoft, Google or any other company. Product names belong to their owners.

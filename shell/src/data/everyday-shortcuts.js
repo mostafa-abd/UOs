@@ -36,6 +36,7 @@ export const everydayShortcuts = {
     menu('notes-folder', 'Notes: new folder', '⇧⌘N', 'notes:folder-new'),
     menu('notes-delete', 'Notes: delete note', '⌘⌫', 'notes:delete'),
     menu('notes-find', 'Notes: find in all notes', '⌥⌘F', 'notes:find'),
+    menu('notes-fonts', 'Notes: fonts', '⌘T', 'font:open', 'notes'),
     ...[
       ['head', 'heading', '⇧⌘H'],
       ['subhead', 'subheading', '⇧⌘J'],

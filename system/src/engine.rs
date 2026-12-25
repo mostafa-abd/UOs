@@ -39,6 +39,19 @@ pub fn runs() -> bool {
     })
 }
 
+/// Two fingers that move sideways go back and forward on web pages. Brave does so by itself, and its
+/// start script turns it off as long as this file is there.
+pub fn set_swipe(on: bool) -> io::Result<()> {
+    let file = home().join(".config/universal-os/no-swipe");
+    if !on {
+        return replace(&file, "off\n");
+    }
+    match fs::remove_file(&file) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
 fn read(text: &str) -> Value {
     serde_json::from_str(text).ok().filter(Value::is_object).unwrap_or_else(|| json!({}))
 }

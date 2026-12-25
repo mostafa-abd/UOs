@@ -104,6 +104,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Drawing**: draw and paint with brushes, shapes, text and layers. A drawing you did not save is back after a crash.
 - **Music**: your songs by album, artist and genre, with playlists, smart playlists, favourites and what plays next.
 - **Automations**: do several things with one press, or let them start by themselves.
+- **Correction.** Wrong Arabic and English words can be put right while you write. It is off at first, under Keyboard › Text Replacements and Correction.
+- **Emoji** in 3D, with all of Unicode 18.
+- **Mouse and touchpad.** You choose what a right click is. Two fingers sideways, or the side buttons of a mouse, go back and forward. Not tried on a real computer yet.
+- One panel for fonts in Notes, Sticky Notes and the Text Editor. The menu **Services** does something with marked text or files: search, look up, translate, note, mail, speak, count, compress.
 - Software Update has a page of its own: what is new, the history, a pause, and the way back to the version before. Every release has to pass a test that fills a virtual computer like a person would, updates it, cuts its power in the middle, and looks for everything again.
 
 ### Changed

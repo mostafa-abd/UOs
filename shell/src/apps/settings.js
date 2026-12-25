@@ -22,6 +22,7 @@ import { defaultsPane } from './defaults-pane.js';
 import { capturePane } from './capture-pane.js';
 import { initPlaces, openPlacesPane, placesPane } from './places-pane.js';
 import { devicePanes, initDevicePanes, openDevicePane } from './device-panes.js';
+import { initPointerMenus } from './pointer-pane.js';
 import { updatesPane } from './updates-pane.js';
 import { backupPane } from './backup-pane.js';
 import { menuBarPane } from './menu-bar-pane.js';
@@ -352,11 +353,18 @@ const render = () => ({
   className: 'settings',
   title: settingsPanes.find((pane) => pane.id === state.pane).name,
   leading: toolGroup([
-    { action: 'settings:back', label: 'Back', icon: 'back', disabled: !state.back.length },
+    {
+      action: 'settings:back',
+      label: 'Back',
+      icon: 'back',
+      way: 'back',
+      disabled: !state.back.length,
+    },
     {
       action: 'settings:forward',
       label: 'Forward',
       icon: 'forward',
+      way: 'forward',
       disabled: !state.forward.length,
     },
   ]),
@@ -416,6 +424,7 @@ export const settings = {
     initFamilyPane();
     initAccessPanes();
     initTimePane();
+    initPointerMenus();
     if (system) initDevicePanes(() => (windows.has('settings') ? state.pane : null));
     registerActions({
       'settings:open': (id) => {

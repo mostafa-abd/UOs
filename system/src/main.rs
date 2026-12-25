@@ -45,6 +45,7 @@ mod clipboard;
 mod clock;
 mod code_editor;
 mod contacts;
+mod correct;
 mod ddc;
 mod defaults;
 mod device;
@@ -579,6 +580,7 @@ impl System {
 
             "web.fetch" => web::fetch(text(0), args.get(1).unwrap_or(&Value::Null)),
             "web.open" => apps::open_page(text(0)),
+            "web.swipe" => engine::set_swipe(flag(0)).map(|()| Value::Null).map_err(|error| error.to_string()),
             "web.launch" => web_apps::open(text(0), text(1), text(2)),
             "web.weigh" => web_apps::weigh(text(0)),
             "web.remove" => icons::forget(text(0)).and_then(|()| web_apps::remove(text(0))),
@@ -672,7 +674,8 @@ impl System {
             "windows.zone" => placing::zone(self.windows()?, number(0) as u32),
             "windows.zones" => placing::all(self.windows()?),
             "windows.place" => self.moved(placing::place(self.windows()?, number(0) as u32, text(1))),
-            "text.replace" => replace::set(args.first().unwrap_or(&Value::Null)),
+            "text.replace" => replace::set(args.first().unwrap_or(&Value::Null), args.get(1).unwrap_or(&Value::Null)),
+            "text.words" => correct::file(text(0)).map(Value::from),
             "clipboard.keep" => clipboard::keep(flag(0)),
             "clipboard.list" => clipboard::list(),
             "clipboard.paste" => clipboard::paste(number(0) as u32, self.target(number(1)), flag(2)),
@@ -1004,6 +1007,8 @@ fn main() {
     });
     let news = Arc::clone(&system);
     clipboard::listen(move || news.browser.event("clipboard", &Value::Null));
+    let news = Arc::clone(&system);
+    replace::listen(move |word| news.browser.event("word", &word.into()));
     let news = Arc::clone(&system);
     overlay::listen(move |value| news.browser.event("card", &value));
     let news = Arc::clone(&system);

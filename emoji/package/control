@@ -1,0 +1,13 @@
+Package: universal-os-emoji
+Version: @VERSION@
+Architecture: all
+Section: fonts
+Priority: optional
+Installed-Size: @SIZE@
+Maintainer: Mostafa Abd <mostafa-abd@users.noreply.github.com>
+Homepage: https://github.com/mostafa-abd/universal-os
+Provides: fonts-noto-color-emoji
+Multi-Arch: foreign
+Description: emoji of Universal OS
+ The font Noto Color Emoji with other pictures. It has the same name and a higher version, so apps
+ take it wherever they would take Noto Color Emoji.

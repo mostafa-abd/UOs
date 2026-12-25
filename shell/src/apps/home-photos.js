@@ -239,7 +239,7 @@ export function homePhotos() {
       title: esc(nameOf(path)),
       subtitle: facts.filter(Boolean).join(' · '),
       leading: toolGroup([
-        { action: 'photos:show', label: 'All photos', icon: 'back' },
+        { action: 'photos:show', label: 'All photos', icon: 'back', way: 'back' },
         { action: 'photos:step', value: '-1', label: 'Previous', icon: 'prev', disabled: at < 1 },
         {
           ...{ action: 'photos:step', value: '1', label: 'Next', icon: 'next' },

@@ -369,7 +369,13 @@ function render() {
       : '',
     page: `${doc.path} ${search ? 'search' : folder}`,
     leading: toolGroup([
-      { action: 'archives:up', label: 'Back', icon: 'back', disabled: !folder && !search },
+      {
+        action: 'archives:up',
+        label: 'Back',
+        icon: 'back',
+        way: 'back',
+        disabled: !folder && !search,
+      },
     ]),
     tools: `<label class="search-field">${symbol('search', 2)}<input type="search" id="archive-search" value="${esc(search)}" placeholder="Search" aria-label="Search in this archive" autocomplete="off" spellcheck="false" maxlength="100"></label>${toolGroup([{ action: 'archives:look', label: 'Open a copy', icon: 'eye', disabled: many !== 1 }])}<button class="text-button" ${on('archives:to')}>${many ? 'Extract to…' : 'Extract All to…'}</button><button class="text-button primary" ${on('archives:out')}>${many ? 'Extract' : 'Extract All'}</button>`,
     body: notes(doc) + list(doc),

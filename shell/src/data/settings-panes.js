@@ -18,6 +18,15 @@ export const settingsPanes = [
     group: 2,
     words: 'windows update version new go back older pause history',
   },
+  {
+    id: 'backup',
+    name: 'Backup',
+    glyph: 'backup',
+    color: '#30a46c',
+    group: 2,
+    words:
+      'time machine file history earlier versions restore usb disk export import settings reset erase this computer factory',
+  },
   { id: 'accessibility', name: 'Accessibility', glyph: 'acc', color: '#0a84ff', group: 2 },
   { id: 'appearance', name: 'Appearance', glyph: 'half', color: '#1c1c1e', group: 2 },
   { id: 'dock', name: 'Desktop & Dock', glyph: 'screen', color: '#1c1c1e', group: 2 },

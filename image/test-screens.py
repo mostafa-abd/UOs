@@ -26,7 +26,7 @@ class Computer:
         self.options = [
             'qemu-system-x86_64', '-machine', 'q35,smm=on', '-global', 'driver=cfi.pflash01,property=secure,value=on',
             '-m', '2048', '-smp', '4', '-vga', 'none', '-device', f'VGA,edid=on,xres={WIDTH},yres={HEIGHT}', '-display', 'none', '-nic', 'user,model=virtio-net-pci',
-            '-device', 'qemu-xhci', '-device', 'usb-tablet', '-device', 'intel-hda', '-device', 'hda-duplex',
+            '-device', 'qemu-xhci', '-device', 'usb-tablet', '-device', 'intel-hda', '-audiodev', 'none,id=a', '-device', 'hda-duplex,audiodev=a',
             '-qmp', f'unix:{self.work}/qmp,server,nowait', '-serial', f'file:{folder}/serial.txt',
             '-drive', f'file={iso},media=cdrom,readonly=on,if=none,id=c', '-device', 'ide-cd,drive=c,bootindex=1',
         ]

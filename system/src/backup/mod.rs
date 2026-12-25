@@ -170,6 +170,14 @@ fn place_on(disk: &str, name: &str) -> Answer<PathBuf> {
 fn store_on(disk: &str, name: &str, password: &str) -> Answer<Store> {
     let place = place_on(disk, name)?;
     let locked = read(&place.join("about.json"))["locked"] == true;
+    // The user does not have to type the password of the own backup.
+    if password.is_empty() {
+        if let Ok((_, store)) = target(&choices()) {
+            if store.place == place.join("data") {
+                return Ok(store);
+            }
+        }
+    }
     Ok(Store { place: place.join("data"), password: locked.then(|| password.to_owned()) })
 }
 

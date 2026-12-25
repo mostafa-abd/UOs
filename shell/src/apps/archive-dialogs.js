@@ -108,6 +108,7 @@ export const chooseFolder = (folder, go = 'Extract Here') =>
     null,
     `<button type="button" class="primary" ${on('archives:here')}>${go}</button>`,
   );
+export const chooseFile = openPanel;
 export const chooseArchive = (folder) => openPanel(folder, 'Open an archive', isArchive);
 export const chooseKey = (folder) =>
   openPanel(folder, 'Choose the key for RAR', (name) => /\.key$/i.test(name));

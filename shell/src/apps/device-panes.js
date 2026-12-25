@@ -25,6 +25,7 @@ import { driversPane, initDriversPane, openDriversPane } from './drivers-pane.js
 import { initPointerPane, openPointerPane, pointerPane } from './pointer-pane.js';
 import { initPowerPane, openPowerPane, powerPane } from './power-pane.js';
 import { initSoundPane, openSoundPane, soundPane } from './sound-pane.js';
+import { backupPane, backupRow, initBackupPane, loadBackup } from './backup-pane.js';
 import { initUpdatesPane, loadUpdates, updatesPane, updatesRow } from './updates-pane.js';
 import {
   LOOKING,
@@ -351,6 +352,7 @@ function generalPane() {
     group(zoneRow()) +
     group(
       updatesRow(),
+      backupRow(),
       row(
         'Reset the settings',
         button('settings:ask-reset', '', 'Reset…'),
@@ -417,6 +419,7 @@ export const devicePanes = {
   power: powerPane,
   general: generalPane,
   updates: updatesPane,
+  backup: backupPane,
   privacy: privacyPane,
 };
 
@@ -433,6 +436,7 @@ export function openDevicePane(id) {
   if (id === 'power') openPowerPane();
   if (id === 'updates') openAppUpdates();
   openAccountPane(id);
+  if (installed && id === 'backup') loadBackup();
   if (installed && ['general', 'updates'].includes(id)) loadUpdates();
 }
 
@@ -440,6 +444,7 @@ export function openDevicePane(id) {
 export function initDevicePanes(openPane) {
   initAccountPane();
   initUpdatesPane();
+  initBackupPane();
   initDefaultsPane();
   initDisplaysPane();
   initDriversPane(() => openPane() === 'drivers');

@@ -109,3 +109,43 @@ test('on the system the files are the second home', async (t) => {
   assert.deepEqual(JSON.parse(text), { format: 1, number: 8, data: { notes: [] } });
   assert.equal(JSON.parse(store.get('universal-os')).saved.numbers.notes, 8);
 });
+
+test('settings from a file take the place of the present ones, and those are put aside', async () => {
+  const store = new Map();
+  const calls = [];
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: {
+      getItem: (key) => store.get(key) ?? null,
+      setItem: (key, text) => store.set(key, text),
+    },
+    configurable: true,
+  });
+  Object.defineProperty(globalThis, 'location', {
+    value: { search: '', reload() {} },
+    configurable: true,
+  });
+  globalThis.host = {
+    system: true,
+    takeSaved: () => ({}),
+    call: async (...args) => void calls.push(args),
+  };
+  try {
+    const first = await import('../shell/src/core/prefs.js?over-1');
+    first.setPref('theme', 'light');
+    first.setPref('dockSize', 77);
+    first.setPref('notes', [{ id: 7, text: 'Mine' }]);
+    const before = JSON.parse(store.get('universal-os')).saved.numbers.settings;
+    await first.takeOver({ settings: { format: 1, data: { theme: 'dark', notes: [] } } });
+    const aside = calls.find(([name]) => name === 'saved.aside');
+    assert.equal(JSON.parse(aside[2]).data.dockSize, 77);
+    const last = calls.findLast(([name, part]) => name === 'saved.write' && part === 'settings');
+    assert.equal(JSON.parse(last[2]).data.theme, 'dark');
+    assert.equal(JSON.parse(last[2]).number, before + 1);
+    const { prefs, defaults } = await import('../shell/src/core/prefs.js?over-2');
+    assert.equal(prefs.theme, 'dark');
+    assert.equal(prefs.dockSize, defaults.dockSize);
+    assert.deepEqual(prefs.notes, [{ id: 7, text: 'Mine' }], 'settings cannot take notes away');
+  } finally {
+    delete globalThis.host;
+  }
+});

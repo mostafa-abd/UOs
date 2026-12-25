@@ -18,6 +18,7 @@ import { defaultsPane } from './defaults-pane.js';
 import { capturePane } from './capture-pane.js';
 import { devicePanes, initDevicePanes, openDevicePane } from './device-panes.js';
 import { updatesPane } from './updates-pane.js';
+import { backupPane } from './backup-pane.js';
 import { menuBarPane } from './menu-bar-pane.js';
 import { driversPane } from './drivers-pane.js';
 import { drawSample, initNotificationsPane, notificationsPane } from './notifications-pane.js';
@@ -277,6 +278,7 @@ const panes = {
   defaults: defaultsPane,
   users: usersPane,
   updates: updatesPane,
+  backup: backupPane,
   drivers: driversPane,
   phone: phonePane,
   pointer: pointerPane,

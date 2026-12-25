@@ -1,6 +1,6 @@
 /** User preferences, saved in localStorage and observable by the shell. */
 import { pictureDefaults } from '../data/picture.js';
-import { asFile, decide, FORMAT, makeWriter, partOf, takePart } from './saved.js';
+import { asFile, carry, decide, FORMAT, makeWriter, partOf, takePart } from './saved.js';
 
 const KEY = 'universal-os';
 
@@ -258,6 +258,37 @@ export function resetPrefs() {
     if (writer) host.call('saved.write', 'settings', fileOf('settings', kept)).catch(() => {});
   } catch {
     // Better all stays as it was than that notes are lost.
+  }
+  location.reload();
+}
+
+/** All parts as they are now: { settings: { format, data }, … }. */
+export const partsNow = () =>
+  Object.fromEntries(
+    Object.keys(numbers).map((part) => [part, { format: FORMAT, data: takePart(prefs, part) }]),
+  );
+
+/** Puts parts from a file or from an older copy in the place of the present ones, which are put aside. */
+export async function takeOver(parts) {
+  await writer?.flush();
+  const all = { ...prefs };
+  const names = Object.keys(parts).filter((part) => parts[part] && part in numbers);
+  for (const part of names) {
+    if (writer) await host.call('saved.aside', part, fileOf(part));
+    for (const key of Object.keys(takePart(all, part))) delete all[key];
+  }
+  for (const part of names) {
+    const taken = carry(parts[part], defaults, part);
+    // A key of another part would come to a wrong place.
+    Object.assign(all, takePart(taken.data, part));
+    unread[part] = taken.unread;
+    numbers[part] += 1;
+  }
+  if (writer) for (const part of names) await host.call('saved.write', part, fileOf(part, all));
+  try {
+    store(all);
+  } catch (error) {
+    if (!writer) throw error;
   }
   location.reload();
 }

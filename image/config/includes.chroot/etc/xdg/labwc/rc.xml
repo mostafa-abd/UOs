@@ -59,6 +59,7 @@
     <keybind key="A-W-Escape"><action name="Execute" command="/usr/libexec/universal-os/bridge --key force-quit" /></keybind>
     <keybind key="C-S-Escape"><action name="Execute" command="/usr/libexec/universal-os/bridge --key open-activity" /></keybind>
     <keybind key="C-A-Delete"><action name="Execute" command="/usr/libexec/universal-os/bridge --key leave" /></keybind>
+    <keybind key="C-W-v"><action name="Execute" command="/usr/libexec/universal-os/bridge --key open-sound" /></keybind>
     <keybind key="W-p"><action name="Execute" command="/usr/libexec/universal-os/bridge --key open-displays" /></keybind>
     <keybind key="W-u"><action name="Execute" command="/usr/libexec/universal-os/bridge --key open-accessibility" /></keybind>
     <keybind key="W-1"><action name="Execute" command="/usr/libexec/universal-os/bridge --key dock-1" /></keybind>
@@ -91,6 +92,8 @@
     <keybind key="W-Right"><action name="Execute" command="/usr/libexec/universal-os/bridge --key snap-right" /></keybind>
     <keybind key="W-Up"><action name="Execute" command="/usr/libexec/universal-os/bridge --key snap-up" /></keybind>
     <keybind key="W-Down"><action name="Execute" command="/usr/libexec/universal-os/bridge --key snap-down" /></keybind>
+    <keybind key="A-W-Up"><action name="Execute" command="/usr/libexec/universal-os/bridge --key snap-upper" /></keybind>
+    <keybind key="A-W-Down"><action name="Execute" command="/usr/libexec/universal-os/bridge --key snap-lower" /></keybind>
     <keybind key="C-W-c"><action name="Execute" command="/usr/libexec/universal-os/bridge --key snap-center" /></keybind>
     <keybind key="W-z"><action name="Execute" command="/usr/libexec/universal-os/bridge --key snap-layouts" /></keybind>
     <keybind key="C-W-t"><action name="Execute" command="/usr/libexec/universal-os/bridge --key snap-top" /></keybind>

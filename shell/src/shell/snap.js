@@ -19,7 +19,7 @@ import {
   sendRealWindow,
 } from './real-windows.js';
 import { addSpace, currentSpace, isDesktop, MAX_SPACES, spaceName, spaces } from './spaces.js';
-import { layouts, nextZone, restBeside } from './tiling.js';
+import { layouts, nextZone, restBeside, zones } from './tiling.js';
 import {
   deleteSpace,
   desktopArea,
@@ -107,6 +107,7 @@ const words = {
 
 function act(what, id = frontId()) {
   if (!id) return;
+  if (Object.hasOwn(zones, what)) return putBeside(id, what);
   if (isRealId(id)) return placeReal(id, what);
   if (what === 'center') return runAction('window:center', id);
   notify('settings', words[what], `${appName(id)} is a part of the desktop and stays on it.`);

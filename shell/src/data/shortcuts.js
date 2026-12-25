@@ -42,6 +42,7 @@ export const shortcutGroups = [
       above('force-quit', 'Force quit', ['⌥⌘⎋'], ['force-quit']),
       above('open-activity', 'Activity', ['⌃⇧⎋'], ['window:open', 'activity']),
       above('leave', 'Lock, sleep or shut down', ['⌃⌥⌦'], ['leave:open']),
+      usual(['⌃⌘V'], [], above('open-sound', 'Sound', [], ['settings:open', 'sound'])),
       usual(['⌘P'], [], above('open-displays', 'Displays', [], ['settings:open', 'displays'])),
       usual(
         ['⌘U'],
@@ -108,6 +109,8 @@ export const shortcutGroups = [
       usual(['⌘→'], ['⌃⌘→'], above('snap-right', 'To the right', [], ['snap:step', 'right'])),
       usual(['⌘↑'], ['⌃⌘↑'], above('snap-up', 'Fill, or up', [], ['snap:step', 'up'])),
       usual(['⌘↓'], ['⌃⌘↓'], above('snap-down', 'Smaller, or down', [], ['snap:step', 'down'])),
+      usual(['⌥⌘↑'], [], above('snap-upper', 'To the top half', [], ['snap:act', 'top'])),
+      usual(['⌥⌘↓'], [], above('snap-lower', 'To the bottom half', [], ['snap:act', 'bottom'])),
       above('snap-center', 'In the middle', ['⌃⌘C'], ['snap:act', 'center']),
       usual(['⌘Z'], [], above('snap-layouts', 'Layouts', [], ['snap:menu'])),
       above('snap-top', 'Always on top', ['⌃⌘T'], ['snap:act', 'on-top']),

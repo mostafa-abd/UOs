@@ -3,7 +3,9 @@ import { $, $$, esc, isSmallScreen, on } from '../core/dom.js';
 import { timings } from '../core/motion.js';
 import { copyOf } from '../core/snapshot.js';
 import { symbol } from '../art/icons.js';
+import { isAppLocked } from '../data/app-locks.js';
 import { appName, iconFor } from '../data/apps.js';
+import { appOf } from '../data/system-apps.js';
 import { wallpaperThumb } from './appearance.js';
 import { closeLayer, closePopovers } from './overlays.js';
 import { pictureOf } from './real-full.js';
@@ -19,17 +21,19 @@ import { returnWindows } from './show-desktop.js';
 import { initSpaceNames } from './space-names.js';
 import { addSpace, currentSpace, isDesktop, MAX_SPACES, spaceName, spaces } from './spaces.js';
 import {
+  activeApp,
   deleteSpace,
   finishSpaceSlide,
   focusWindow,
-  getActive,
   isOut,
   onWindowsChange,
   poses,
   repose,
   switchSpace,
   visibleWindows,
+  windowName,
   windows,
+  windowsOf,
 } from './windows.js';
 
 const THUMB = 148;
@@ -113,7 +117,7 @@ function fillThumbs() {
     const thumb = $('.thumb', button);
     if (real) {
       thumb.innerHTML = `<span class="real">${iconFor(real.program)}</span>`;
-      $('.real', thumb).append(pictureOf(real.id) ?? '');
+      $('.real', thumb).append((!isAppLocked(real.key) && pictureOf(real.id)) || '');
     } else thumb.replaceChildren(stage);
   }
 }
@@ -123,10 +127,10 @@ function fillThumbs() {
 /** Nobody but the compositor knows their size, and it does not give their picture. */
 const REAL = { width: 860, height: 560 };
 
-const realCard = ({ id, program, title }, { x, y, scale }, top) => {
+const realCard = ({ id, key, program, title }, { x, y, scale }, top) => {
   const [width, height] = [REAL.width * scale, REAL.height * scale];
   const name = esc(appName(program));
-  return `<button data-real="${id}" aria-label="${name}: ${esc(title)}" style="left:${x - width / 2}px;top:${y + top - height / 2}px;width:${width}px;height:${height}px"><span class="real-bar"><i></i><i></i><i></i><b dir="auto">${esc(title)}</b></span>${iconFor(program)}<small>${name}</small></button>`;
+  return `<button data-real="${id}" ${isAppLocked(key) ? 'data-locked' : ''} aria-label="${name}: ${esc(title)}" style="left:${x - width / 2}px;top:${y + top - height / 2}px;width:${width}px;height:${height}px"><span class="real-bar"><i></i><i></i><i></i><b dir="auto">${esc(title)}</b></span>${iconFor(program)}<small>${name}</small></button>`;
 };
 
 let shownCards = '';
@@ -134,7 +138,7 @@ function drawCards(html) {
   // The same cards stay as they are, so they do not appear a second time.
   if (html === shownCards) return;
   $('#overview-apps').innerHTML = shownCards = html;
-  for (const card of $$('#overview-apps [data-real]')) {
+  for (const card of $$('#overview-apps [data-real]:not([data-locked])')) {
     const picture = pictureOf(Number(card.dataset.real));
     if (picture) card.append(picture);
   }
@@ -150,7 +154,7 @@ function openReal(card) {
 function arrange() {
   shownSpace = currentSpace();
   const shown = visibleWindows()
-    .filter(([id]) => !only || id === only)
+    .filter(([id]) => !only || appOf(id) === only)
     .sort((a, b) => a[1].element.offsetLeft - b[1].element.offsetLeft);
   const boxes = shown.map(([, { element }]) => ({
     x: element.offsetLeft,
@@ -173,7 +177,9 @@ function arrange() {
     }),
   );
   $('#overview-labels').innerHTML = all.length ? '' : '<p>No open windows</p>';
-  windows.forEach((win, id) => win.element.classList.toggle('aside', Boolean(only) && id !== only));
+  windows.forEach((win, id) =>
+    win.element.classList.toggle('aside', Boolean(only) && appOf(id) !== only),
+  );
 }
 
 let arrival;
@@ -211,7 +217,7 @@ export function closeOverview(pick) {
 function openOverview(app) {
   if (open) return closeOverview();
   if (isSmallScreen()) return;
-  only = windows.has(app) || realWindows().some(({ key }) => key === app) ? app : null;
+  only = windowsOf(app).length || realWindows().some(({ key }) => key === app) ? app : null;
   closePopovers();
   closeLayer();
   finishSpaceSlide();
@@ -255,7 +261,7 @@ function showLabel(event) {
   const left = element.offsetLeft + element.offsetWidth / 2 + x;
   const bottom =
     element.offsetTop + element.offsetHeight / 2 + y + (element.offsetHeight * scale) / 2;
-  const name = esc(appName(element.dataset.window));
+  const name = windowName(element.dataset.window);
   labels.innerHTML = `<span style="left:${left}px;top:${bottom + 10}px">${name}</span>`;
 }
 
@@ -318,7 +324,7 @@ export function initMissionControl() {
   initSpaceNames(() => open && refresh());
   registerActions({
     'mission-control': () => openOverview(),
-    'mission-control:app': () => openOverview(frontApp() ?? getActive()),
+    'mission-control:app': () => openOverview(frontApp() ?? activeApp()),
     'space:go': (id) => {
       closeOverview();
       switchSpace(Number(id));

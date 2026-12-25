@@ -22,7 +22,7 @@ import { canLock, onVaultsChange, stays, vaults } from '../data/vaults.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 import { renderWindow } from '../shell/windows.js';
-import { chooseFolder } from './archive-dialogs.js';
+import { chooseFolder } from './file-dialog.js';
 import { hiddenPart } from './hiding.js';
 import { withLock } from './previews.js';
 import { button, group, heading, menuRow, row } from './settings-rows.js';

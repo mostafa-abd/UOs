@@ -9,7 +9,8 @@ import { letterFor, pageFor, REPORT_MAIL, textOf, titleOf, titleOfStop } from '.
 import { createFile, nameOf } from '../data/text-files.js';
 import { notify } from '../shell/notifications.js';
 import { openWindow, renderWindow } from '../shell/windows.js';
-import { ask, chooseFolder } from './archive-dialogs.js';
+import { ask } from './archive-dialogs.js';
+import { chooseFolder } from './file-dialog.js';
 import { composeTo } from './mail.js';
 
 const APP = 'report';

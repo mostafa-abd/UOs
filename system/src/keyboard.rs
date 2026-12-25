@@ -31,8 +31,9 @@ const BRIDGE: &str = "/usr/libexec/universal-os/bridge";
 const BUTTONS: [&str; 5] = ["middle", "side", "extra", "forward", "back"];
 const TILTS: [&str; 2] = ["tilt-left", "tilt-right"];
 /// These also work while the screen is locked, and only these.
-const WHILE_LOCKED: [&str; 12] = [
+const WHILE_LOCKED: [&str; 15] = [
     "louder", "quieter", "mute", "brighter", "darker", "input-next", "play", "next-track", "last-track", "zoom", "zoom-in", "zoom-out",
+    "key-light", "key-light-up", "key-light-down",
 ];
 /// Signs that no real key gives. Keys that do something get one each, and the compositor passes
 /// it on like a shortcut.
@@ -110,6 +111,8 @@ struct Input {
     remap: Vec<(&'static str, Meaning)>,
     delay: u64,
     rate: u64,
+    /// ⌃ and a click is a right click.
+    control_menu: bool,
 }
 
 const UNKNOWN: &str = "Unknown request";
@@ -127,6 +130,8 @@ impl Input {
             Some("apple") => Style::Apple,
             _ => return Err(UNKNOWN.into()),
         };
+        // Missing in what was saved before there was such a choice.
+        input.control_menu = value["controlMenu"].as_bool().unwrap_or_default();
         for pair in list("shortcuts")?.iter().take(200) {
             let chord = pair["on"].as_str().and_then(Chord::read).filter(Chord::is_allowed);
             let chord = chord.ok_or("These keys cannot be a shortcut")?;
@@ -311,7 +316,13 @@ impl Input {
     }
 
     fn mousebinds(&self) -> String {
-        self.buttons.iter().map(|(button, act)| mousebind(button, &act.name(button))).collect()
+        let mut lines: String = self.buttons.iter().map(|(button, act)| mousebind(button, &act.name(button))).collect();
+        if self.control_menu {
+            // With the keys of a Mac the key ⌃ is the Windows key for the compositor.
+            let key = if self.style == Style::Windows { "C" } else { "W" };
+            lines += &mousebind(&format!("{key}-Left"), "menu-click");
+        }
+        lines
     }
 
     /// The keys to press for a name such as "press-side".
@@ -519,14 +530,64 @@ pub fn start(on_news: impl Fn(&str, Value) + Send + Sync + 'static) {
     });
 }
 
+/// Follows the key that is held while the apps are shown in a row, see app-switcher.js.
+#[derive(Default)]
+struct Switching {
+    held: bool,
+    let_go: Option<Instant>,
+    waits: bool,
+}
+
+/// A quick press is over before the bridge hears of it.
+const QUICK: Duration = Duration::from_millis(600);
+
+impl Switching {
+    const fn new() -> Self {
+        Switching { held: false, let_go: None, waits: false }
+    }
+
+    /// What the page has to do after a step in the row.
+    fn step(&mut self, now: Instant) -> Option<&'static str> {
+        self.waits = self.held;
+        if self.held {
+            return None;
+        }
+        // Without a key that was held just now, it is a button of the mouse.
+        let was_quick = self.let_go.is_some_and(|time| now.saturating_duration_since(time) < QUICK);
+        Some(if was_quick { "switch-now" } else { "switch-later" })
+    }
+
+    fn change(&mut self, held: bool, now: Instant) -> Option<&'static str> {
+        if self.held && !held {
+            self.let_go = Some(now);
+        }
+        self.held = held;
+        (!held && std::mem::take(&mut self.waits)).then_some("switch-now")
+    }
+}
+
+static SWITCHING: Mutex<Switching> = Mutex::new(Switching::new());
+
+/// The page made a step in the row of apps, and has to know when the key is let go.
+pub fn follow_switch() {
+    let what = SWITCHING.lock().unwrap().step(Instant::now());
+    if let Some(what) = what {
+        tell("key", what.into());
+    }
+}
+
 fn on_keyboard(news: News) {
+    if let News::Held(held) = news {
+        let what = SWITCHING.lock().unwrap().change(held, Instant::now());
+        return what.into_iter().for_each(|what| tell("key", what.into()));
+    }
     let is_new = with(|state| {
         let before = state.current();
         match news {
             News::Keymap(text) => state.seen = text,
             // While our own keyboard presses keys, the layout is that of its keymap.
             News::Group(group) if state.seen == state.wanted || state.wanted.is_empty() => state.group = group,
-            News::Group(_) => {}
+            News::Group(_) | News::Held(_) => {}
         }
         state.current() != before
     });
@@ -766,6 +827,7 @@ pub fn act(name: &str, is_locked: bool) -> bool {
     }
     let result = match name {
         "input-next" => switch(None).map(drop),
+        "menu-click" if !is_locked => crate::hand::act("menu"),
         // Nothing is pressed behind the locked screen, and the keys for music never come here.
         _ if is_locked => return false,
         "copy" | "paste" | "cut" | "undo" | "redo" | "select-all" | "back" | "forward" => crate::windows::Windows::press(name),
@@ -805,6 +867,26 @@ mod tests {
     }
 
     #[test]
+    fn the_row_of_apps_waits_for_the_key() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let mut row = Switching::default();
+        // Alt goes down, two steps, and it is let go.
+        assert_eq!(row.change(true, at(0)), None);
+        assert_eq!(row.step(at(50)), None);
+        assert_eq!(row.step(at(5000)), None);
+        assert_eq!(row.change(true, at(5100)), None);
+        assert_eq!(row.change(false, at(9000)), Some("switch-now"));
+        assert_eq!(row.change(false, at(9100)), None);
+        // Let go before the step arrived.
+        assert_eq!(row.step(at(9200)), Some("switch-now"));
+        // A button of the mouse, while no key is held.
+        assert_eq!(row.step(at(20000)), Some("switch-later"));
+        assert_eq!(row.change(true, at(21000)), None);
+        assert_eq!(row.change(false, at(21100)), None);
+    }
+
+    #[test]
     fn shortcuts_and_buttons_become_settings_of_the_compositor() {
         let input = Input::read(&asked()).unwrap();
         let keys = input.keybinds();
@@ -821,6 +903,16 @@ mod tests {
         assert_eq!(input.names(0), ("us,ara".into(), ",mac".into()));
         assert_eq!(input.names(1), ("ara,us".into(), "mac,".into()));
         assert_eq!(input.options(), "grp:alt_shift_toggle");
+    }
+
+    #[test]
+    fn control_and_a_click_is_a_right_click_if_wanted() {
+        assert!(!Input::read(&asked()).unwrap().mousebinds().contains("-Left"));
+        let mut asked = asked();
+        asked["controlMenu"] = true.into();
+        assert!(Input::read(&asked).unwrap().mousebinds().contains(r#"button="C-Left" action="Press"><action name="Execute" command="/usr/libexec/universal-os/bridge --key menu-click""#));
+        asked["style"] = "mac".into();
+        assert!(Input::read(&asked).unwrap().mousebinds().contains(r#"button="W-Left""#));
     }
 
     #[test]

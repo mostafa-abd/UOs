@@ -31,6 +31,11 @@ pub fn pass(name: &str, args: &[Value]) -> Answer<()> {
     refusal(&note(), &wish).map_or(Ok(()), |reason| Err(reason.into()))
 }
 
+/// The same for an app that starts in another way, by its name in the shell.
+pub fn may_start(id: &str) -> Answer<()> {
+    pass("apps.act", &[id.into()])
+}
+
 #[derive(Debug, PartialEq)]
 enum Wish {
     /// Something new comes onto the computer.
@@ -43,8 +48,10 @@ fn wish_of(name: &str, first: &str) -> Option<Wish> {
     match name {
         "apps.install" | "store.bundle" | "wine.setup" | "wine.run" | "wine.get" | "android.setup" | "android.install" | "android.fdroid" => Some(Wish::New),
         "apps.launch" => app(first),
+        // The page calls an app from Flathub like this.
+        "apps.act" => app(first.strip_prefix("linux-").unwrap_or(first)),
         "files.terminal" => app("terminal"),
-        "web.open" | "web.launch" => app("browser"),
+        "web.open" | "web.launch" | "online.visit" => app("browser"),
         "android.launch" | "android.link" => app("android"),
         "android.play" => Some(Wish::New),
         "wine.launch" | "wine.open" => app("wine"),
@@ -76,7 +83,9 @@ mod tests {
         let note = json!({ "store": false, "apps": { "org.gimp.GIMP": { "limit": 30, "used": 30 }, "terminal": { "limit": 0, "used": 0 }, "org.x.Y": { "limit": 5, "used": 4 } } });
         let refused = |name: &str, first: &str| wish_of(name, first).and_then(|wish| refusal(&note, &wish)).is_some();
         assert!(refused("apps.launch", "org.gimp.GIMP") && refused("apps.launch", "terminal") && refused("files.terminal", "/") && refused("apps.install", "org.x.Y"));
+        assert!(refused("apps.act", "linux-org.gimp.GIMP") && refused("apps.act", "terminal") && !refused("apps.act", "notes"));
         assert!(!refused("apps.launch", "org.x.Y") && !refused("apps.launch", "org.other.App") && !refused("web.open", "https://a.b"));
+        assert!(wish_of("online.visit", "").is_some());
         assert!(!refused("files.list", "/") && !refused("apps.remove", "org.x.Y"));
         assert_eq!(refusal(&Value::Null, &Wish::New), None, "nobody made a rule");
     }

@@ -4,6 +4,7 @@ import { $, esc, on } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
 import { system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
+import { hasKeyLight } from '../data/key-light.js';
 import { commonLayouts, labelOf } from '../data/layouts.js';
 import { findShortcut } from '../data/shortcuts.js';
 import {
@@ -36,13 +37,18 @@ function keyboardPane() {
   ];
   const keys = Object.keys(prefs.keyRemap).length;
   const style = prefs.keyStyle === 'windows' ? 'Windows style' : 'Mac style';
+  const words = prefs.correctWords ? 'Correction is on' : 'Correction is off';
   return (
     intro('keyboard', 'Shortcuts, languages, and what each key does.') +
     group(
       way('shortcuts', 'Shortcuts', shortcuts.join(', ')),
       way('input-sources', 'Input Sources', esc(chosenLayouts().map(layoutName).join(', '))),
       way('keys', 'Keys', keys ? `${style}, ${keys} changed` : style),
+      way('text', 'Text Replacements and Correction', words),
     ) +
+    (hasKeyLight()
+      ? heading('Light') + group(slider('keyLight', 'Light of the keyboard', 'Off', 'Bright'))
+      : '') +
     heading('When a key is held') +
     group(
       slider('keyRate', 'Repeat', 'Slow', 'Fast', 5, 60),

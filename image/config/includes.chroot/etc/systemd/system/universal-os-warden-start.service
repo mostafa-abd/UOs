@@ -1,5 +1,6 @@
 # What the user chose and the computer forgets when it is turned off: how fast it is, how full the
-# battery gets, and when it turns itself on.
+# battery gets, and when it turns itself on. After going back to an older version, the parts that
+# are on get their services back here.
 [Unit]
 Description=Universal OS warden, choices for the computer
 ConditionPathExists=|/var/lib/universal-os/choices.json

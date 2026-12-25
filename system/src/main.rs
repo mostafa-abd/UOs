@@ -17,12 +17,15 @@
 
 mod access;
 mod accounts;
+mod activity;
 mod alias;
 mod android;
 mod android_apk;
 #[allow(dead_code)]
 mod android_facts;
+mod app_files;
 mod app_lock;
+mod app_menu;
 mod app_rights;
 mod app_updates;
 mod apps;
@@ -36,12 +39,14 @@ mod bus;
 mod buttons;
 mod capture;
 mod carry;
+mod cgroup;
 mod clean;
 mod cleaner;
 mod clipboard;
 mod clock;
 mod code_editor;
 mod contacts;
+mod correct;
 mod crash;
 mod ddc;
 mod defaults;
@@ -52,6 +57,8 @@ mod dnssd;
 mod displays;
 mod displays_plan;
 mod downloads;
+mod drag;
+mod drawing;
 mod driver_calls;
 mod driver_tables;
 #[allow(dead_code)]
@@ -77,6 +84,7 @@ mod hardware;
 mod history;
 mod icons;
 mod idle;
+mod key_light;
 mod keyboard;
 mod keys;
 mod labels;
@@ -91,10 +99,12 @@ mod network;
 mod notices;
 mod office;
 mod office_place;
+mod online;
 mod overlay;
 mod owner;
 mod past;
 mod paste;
+mod passwords;
 mod pdf;
 #[allow(dead_code)]
 mod people;
@@ -110,12 +120,14 @@ mod pointer_look;
 mod processes;
 mod profile;
 mod properties;
+mod radios;
 mod recent;
 mod recovery_key;
 mod remote;
 mod report;
 mod region;
 mod replace;
+mod rest;
 mod run;
 mod safe;
 mod saved;
@@ -124,6 +136,9 @@ mod servers;
 mod save_places;
 mod safety;
 mod scanning;
+#[allow(dead_code)]
+mod sealed;
+mod secrets;
 mod screen_keyboard;
 mod screen_text;
 mod session;
@@ -134,6 +149,7 @@ mod socket;
 mod sound;
 mod startup;
 mod storage;
+mod songs;
 mod speech;
 mod store;
 mod takes;
@@ -210,6 +226,7 @@ impl System {
         }
         owner::pass(name)?;
         family::pass(name, args)?;
+        rest::before(name, args);
         match name {
             "about" => device::about(),
             "status" => Ok(device::status()),
@@ -240,6 +257,8 @@ impl System {
             "saved.open" => saved::open(text(0), number(1)),
             "saved.sealNote" => saved::seal_note(text(0)),
             "saved.wallpaper" => saved::wallpaper(),
+            "saved.lockPicture" => saved::lock_picture(),
+            "saved.keepLockPicture" => saved::keep_lock_picture(text(0)),
             "saved.keepWallpaper" => saved::keep_wallpaper(text(0)),
             "sharing.answer" => sharing::answer(args.first().unwrap_or(&Value::Null)),
             "sharing.stop" => {
@@ -284,10 +303,14 @@ impl System {
                 self.browser.allow(is_wanted && flag(0), is_wanted && flag(1));
                 Ok(Value::Null)
             }
+            _ if name.starts_with("passwords.") => passwords::call(name, args),
             _ if name.starts_with("takes.") => takes::call(name, args),
+            "calendar.read" => contacts::read_file(text(0)),
             _ if name.starts_with("contacts.") => contacts::call(name, args),
             _ if name.starts_with("maps.") => maps::call(name, args),
             _ if name.starts_with("fonts.") => fonts::call(name, args),
+            _ if name.starts_with("songs.") => songs::call(name, args),
+            _ if name.starts_with("drawing.") => drawing::call(name, args),
             _ if name.starts_with("pictures.") => pictures::call(name, args),
             _ if name.starts_with("notes.") => notes::call(name, args),
             "clock.next" => waking::set(number(0)),
@@ -366,6 +389,8 @@ impl System {
             "remote.stop" => remote::stop(),
             "remote.begin" => Ok(remote::begin()),
             "uses.now" => Ok(uses::now()),
+            "files.reach" => app_files::list(),
+            "files.set-reach" => app_files::set(text(0), text(1), text(2), args.get(3).unwrap_or(&Value::Null)),
             "rights.of" => app_rights::of(text(0), text(1)),
             "rights.set" => app_rights::set(text(0), text(1), text(2), args.get(3).unwrap_or(&Value::Null)),
             "storage.look" => storage::look(),
@@ -389,11 +414,13 @@ impl System {
             "computer.state" => warden::state(),
             "computer.ask" => warden::call(text(0), args.get(1).unwrap_or(&Value::Null), |step| self.browser.event("computer", &step)),
 
+            "key-light.set" => key_light::set(number(0)),
             "wifi.on" => self.changed(device::set_wifi(flag(0))),
             "wifi.list" => device::list_networks(flag(0)),
             "wifi.join" => self.changed(device::join_network(text(0), text(1))),
             "wifi.leave" => self.changed(device::leave_network(text(0))),
             "wifi.forget" => self.changed(device::forget_network(text(0))),
+            "radios.set" => self.changed(radios::set(args.first().unwrap_or(&Value::Null))),
             "bluetooth.on" => self.changed(device::set_bluetooth(flag(0))),
             "bluetooth.list" => device::list_devices(flag(0)),
             "bluetooth.use" => device::use_device(text(0), text(1)),
@@ -532,6 +559,12 @@ impl System {
 
             "text.open" => text::open(text(0)),
             "text.save" => text::save(text(0), text(1), text(2)),
+            "drag.ready" => drag::ready(&self.browser, args.first().unwrap_or(&Value::Null)),
+            "drag.again" => hand::again(if flag(0) { 1.0 } else { -1.0 }),
+            "drag.let" => hand::let_go(),
+            "drag.dropped" => drag::dropped(&self.browser, number(0)),
+            "drag.take" => drag::take(number(0), text(1)),
+            "drag.write" => drag::write(text(0), text(1), text(2)),
             "text.create" => text::create(text(0), text(1), text(2)),
             "text.keep" => text::keep(number(0), args.get(1).unwrap_or(&Value::Null)),
             "text.kept" => text::kept(),
@@ -544,6 +577,7 @@ impl System {
                 backup::let_go(number(0));
                 disks::eject(number(0))
             }
+            "disks.image" => disks::open_image(text(0)),
             "disks.rename" => disks::rename(number(0), text(1)),
 
             "servers.list" => Ok(servers::list()),
@@ -557,16 +591,18 @@ impl System {
 
             "web.fetch" => web::fetch(text(0), args.get(1).unwrap_or(&Value::Null)),
             "web.open" => apps::open_page(text(0)),
+            "web.swipe" => engine::set_swipe(flag(0)).map(|()| Value::Null).map_err(|error| error.to_string()),
             "web.launch" => web_apps::open(text(0), text(1), text(2)),
             "web.weigh" => web_apps::weigh(text(0)),
             "web.remove" => icons::forget(text(0)).and_then(|()| web_apps::remove(text(0))),
             "icons.keep" => icons::keep(text(0), args.get(1).unwrap_or(&Value::Null)),
             "icons.read" => icons::read(text(0)),
 
-            "mail.accounts" | "mail.find" | "mail.add" | "mail.remove" | "mail.boxes" | "mail.list" | "mail.read" | "mail.picture"
+            "mail.accounts" | "mail.boxes" | "mail.list" | "mail.read" | "mail.picture"
             | "mail.save" | "mail.mark" | "mail.move" | "mail.erase" | "mail.draft" | "mail.send" => {
                 mail::call(name, args.first().unwrap_or(&Value::Null))
             }
+            _ if name.starts_with("online.") => online::call(name, args.first().unwrap_or(&Value::Null)),
             _ if name.starts_with("phone.") => phone::call(name, args.first().unwrap_or(&Value::Null)),
 
             "archives.open" | "archives.list" | "archives.find" | "archives.names" | "archives.close" | "archives.extract" | "archives.look"
@@ -576,6 +612,8 @@ impl System {
 
             "apps.list" => apps::list(),
             "apps.launch" => apps::launch(text(0)),
+            "apps.menu" => app_menu::read(text(0), text(1)),
+            "apps.act" => app_menu::act(text(0), text(1)),
             "apps.install" => apps::install(text(0), progress),
             "apps.weigh" => apps::weigh(text(0)),
             "apps.remove" => apps::remove(text(0), flag(1)),
@@ -592,7 +630,10 @@ impl System {
             "apps.end" => apps::end(text(0)),
 
             "player.show" => player::show(),
-            "player.queue" => player::queue(args.first().unwrap_or(&Value::Null), number(1), flag(2)),
+            "player.queue" => player::queue(args.first().unwrap_or(&Value::Null), number(1), flag(2), args.get(3).unwrap_or(&Value::Null)),
+            "player.repeat" => player::repeat(text(0)),
+            "player.add" => player::add(args.first().unwrap_or(&Value::Null), flag(1)),
+            "player.list" => player::change_list(text(0), number(1), number(2)),
             "player.run" => player::act(text(0)),
             "player.seek" => player::seek(args.first().and_then(Value::as_f64).unwrap_or(f64::NAN)),
             "player.volume" => player::volume(number(0)),
@@ -602,7 +643,10 @@ impl System {
             "clean.look" => cleaner::look(),
             "clean.start" => cleaner::clean(args.first().unwrap_or(&Value::Null)),
 
+            _ if name.starts_with("rest.") => rest::call(name, args),
             "processes.list" => processes::list(),
+            "activity.look" => activity::look(),
+            "activity.done" => activity::done(),
             "processes.end" => processes::end(number(0), number(1), flag(2)),
             "monitor.sources" => monitor::sources(),
             "monitor.set" => monitor::set(args.first().unwrap_or(&Value::Null)),
@@ -641,7 +685,8 @@ impl System {
             "windows.zone" => placing::zone(self.windows()?, number(0) as u32),
             "windows.zones" => placing::all(self.windows()?),
             "windows.place" => self.moved(placing::place(self.windows()?, number(0) as u32, text(1))),
-            "text.replace" => replace::set(args.first().unwrap_or(&Value::Null)),
+            "text.replace" => replace::set(args.first().unwrap_or(&Value::Null), args.get(1).unwrap_or(&Value::Null)),
+            "text.words" => correct::file(text(0)).map(Value::from),
             "clipboard.keep" => clipboard::keep(flag(0)),
             "clipboard.list" => clipboard::list(),
             "clipboard.paste" => clipboard::paste(number(0) as u32, self.target(number(1)), flag(2)),
@@ -742,6 +787,7 @@ impl idle::Room for Room {
             displays.sleep(!on);
         }
         monitor::pause(!on);
+        online::pause(!on);
     }
 
     fn lock(&self) {
@@ -841,6 +887,11 @@ fn main() {
         }
         return;
     }
+    if std::env::args().nth(1).as_deref() == Some("--within") {
+        let Err(reason) = app_files::within::main(&std::env::args_os().skip(2).collect::<Vec<_>>());
+        eprintln!("The app did not start: {reason}");
+        exit(1);
+    }
     if std::env::args().nth(1).as_deref() == Some("--prepare") {
         let has_look = access::prepare();
         let prepared = keyboard::prepare();
@@ -884,7 +935,12 @@ fn main() {
     engine::prepare();
     frames::prepare();
     owner::prepare();
+    if !owner::is_locked() {
+        secrets::move_old();
+    }
+    std::thread::spawn(secrets::service::listen);
     share_display();
+    std::thread::spawn(app_files::prepare);
     std::thread::spawn(code_editor::prepare_all);
     // Before the browser, so the desktop opens with the right size on the right display.
     let displays = match Displays::connect() {
@@ -898,6 +954,7 @@ fn main() {
         }
     };
 
+    run::catch_apps(rest::scopes::catch);
     let options: Vec<_> = args.collect();
     profile::prepare(&options);
     let (browser, mut child, answers) = match Browser::start(page, program, options.clone()) {
@@ -912,7 +969,10 @@ fn main() {
     lock::on_later(move || later.browser.event("key", &"alarm-later".into()));
     if let Some(displays) = &system.displays {
         let system = Arc::clone(&system);
-        displays.listen(move |view| system.browser.event("displays", &view));
+        displays.listen(move |view| {
+            rest::air();
+            system.browser.event("displays", &view);
+        });
     }
     {
         // Monitors answer slowly, and nothing waits for them.
@@ -934,7 +994,11 @@ fn main() {
             let system = Arc::clone(&system);
             std::thread::spawn(move || {
                 let windows = system.windows.get().expect("it was set above");
-                windows.listen(|list| system.browser.event("windows", &list));
+                windows.listen(|list| {
+                    // Before the page, because the user is there already.
+                    rest::seen(&list);
+                    system.browser.event("windows", &list);
+                });
             });
         }
         Err(error) => eprintln!("The windows of apps are not known: {error}"),
@@ -945,14 +1009,21 @@ fn main() {
     apps::listen(move || news.browser.event("apps", &json!({ "changed": true })));
     let news = Arc::clone(&system);
     owner::listen(move |locked| {
+        rest::look_away();
         if locked {
+            passwords::close();
             overlay::clear();
             vault::screen_locked();
         }
         news.browser.event("locked", &locked.into());
+        if !locked {
+            std::thread::spawn(secrets::move_old);
+        }
     });
     let news = Arc::clone(&system);
     clipboard::listen(move || news.browser.event("clipboard", &Value::Null));
+    let news = Arc::clone(&system);
+    replace::listen(move |word| news.browser.event("word", &word.into()));
     let news = Arc::clone(&system);
     overlay::listen(move |value| news.browser.event("card", &value));
     let news = Arc::clone(&system);
@@ -966,6 +1037,8 @@ fn main() {
     std::thread::spawn(servers::start);
     let news = Arc::clone(&system);
     std::thread::spawn(move || wine::listen(|value| news.browser.event("wine", &value)));
+    let news = Arc::clone(&system);
+    std::thread::spawn(move || rest::keep(move |value| news.browser.event("rest", &value)));
     let news = Arc::clone(&system);
     monitor::listen(move |value| news.browser.event("monitor", &value));
     // Data of web apps that were removed while the Browser was open.
@@ -983,7 +1056,13 @@ fn main() {
     remote::listen(move |value| screen.browser.event("remote", &value));
     std::thread::spawn(move || uses::listen(|value| news.browser.event("uses", &value)));
     let letters = Arc::clone(&system);
-    std::thread::spawn(move || mail::listen(|value| letters.browser.event("mail", &value)));
+    std::thread::spawn(move || {
+        mail::listen(|value| match value.get("online") {
+            Some(news) => letters.browser.event("online", news),
+            None => letters.browser.event("mail", &value),
+        });
+    });
+    std::thread::spawn(online::keep);
     let devices = Arc::clone(&system);
     std::thread::spawn(move || phone::listen(|value| devices.browser.event("phone", &value)));
     let news = Arc::clone(&system);
@@ -1001,6 +1080,7 @@ fn main() {
     screen_keyboard::start(move || news.browser.event("screen-keyboard", &Value::Null));
     let news = Arc::clone(&system);
     keyboard::start(move |event, value| news.browser.event(event, &value));
+    radios::take_keys();
     let keys = Arc::clone(&system);
     std::thread::spawn(move || {
         let tell = |name: &str| {
@@ -1013,8 +1093,12 @@ fn main() {
                 }
             } else if placing::heard(name) {
                 // Somebody waits for it.
+            } else if let Some(app) = name.strip_prefix("wake-").filter(|app| !app.is_empty()) {
+                rest::wake(app);
             } else if name == player::HELLO {
                 player::hello();
+            } else if key_light::act(name) || radios::kernel_did(name) {
+                keys.tell_status();
             } else if let Some(what) = playing::key(name) {
                 // On a locked screen too. Without anything that plays, the key does nothing.
                 std::thread::spawn(move || playing::act(what));
@@ -1024,6 +1108,9 @@ fn main() {
                 keys.browser.event("sharing", &(filming == "on").into());
             } else if owner::key_works(name) {
                 keys.browser.event("key", &name.into());
+                if matches!(name, "next-app" | "last-app") {
+                    keyboard::follow_switch();
+                }
             }
         };
         if let Err(error) = session::listen_for_keys(tell) {
@@ -1059,6 +1146,8 @@ fn main() {
         let system = Arc::clone(&caller);
         std::thread::spawn(move || system.browser.answer(id, system.call(&name, &args)));
     });
+    // Apps can only end by themselves while they are awake.
+    rest::hold(Duration::from_secs(60));
     let _ = child.kill();
     let status = child.wait().map(|status| status.code().unwrap_or(1)).unwrap_or(1);
     exit(status);

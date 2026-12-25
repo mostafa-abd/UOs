@@ -17,18 +17,27 @@ const DESKTOP: &str = "desktop";
 const SYSTEM: &str = "system";
 const OTHER: &str = "other";
 
-struct Process {
-    number: u32,
-    name: String,
+pub struct Process {
+    pub number: u32,
+    pub name: String,
     parent: u32,
     /// Processor time since its start, in the unit of /proc/stat.
     time: u64,
     /// When it started. The number of a process can be used again, but not with the same start.
     start: u64,
-    user: u32,
+    pub user: u32,
     /// What only this process has, in KB.
     memory: u64,
-    group: String,
+    pub group: String,
+}
+
+impl Process {
+    pub fn view(&self) -> Value {
+        json!({
+            "id": self.number, "start": self.start, "name": self.name, "group": self.group, "time": self.time,
+            "memory": self.memory * 1024,
+        })
+    }
 }
 
 /// Reads "12 (name) S 1 …". The name can hold spaces and brackets, so the last one counts.
@@ -241,23 +250,29 @@ fn squeezed() -> Option<u64> {
     fs::read_to_string("/sys/block/zram0/mm_stat").ok()?.split_whitespace().nth(2)?.parse().ok()
 }
 
+/// Everything that runs, each with its group.
+pub fn all() -> Vec<Process> {
+    let place = Place::real();
+    let mut all = place.processes();
+    place.sort(&mut all, KNOWN.lock().unwrap().get_or_insert_with(HashMap::new));
+    all
+}
+
 /// The groups that these processes belong to. The desktop's own ones are "desktop".
 pub fn groups(numbers: &[u32]) -> HashSet<String> {
     if numbers.is_empty() {
         return HashSet::new();
     }
-    let place = Place::real();
-    let mut all = place.processes();
-    place.sort(&mut all, KNOWN.lock().unwrap().get_or_insert_with(HashMap::new));
-    all.into_iter().filter(|one| numbers.contains(&one.number)).map(|one| one.group).collect()
+    all().into_iter().filter(|one| numbers.contains(&one.number)).map(|one| one.group).collect()
 }
 
 /// Everything at this moment. Times and bytes only grow, so the page compares two looks.
 pub fn list() -> Answer<Value> {
-    let place = Place::real();
-    let mut all = place.processes();
-    place.sort(&mut all, KNOWN.lock().unwrap().get_or_insert_with(HashMap::new));
+    Ok(whole(&all()))
+}
 
+/// The whole computer, and these processes.
+pub fn whole(all: &[Process]) -> Value {
     let read = |file: &str| fs::read_to_string(file).unwrap_or_default();
     let is_device = |kind: &'static str| move |name: &str| Path::new("/sys").join(kind).join(name).join("device").exists();
     let (busy, time) = processor(&read("/proc/stat"));
@@ -268,20 +283,15 @@ pub fn list() -> Answer<Value> {
     let mut now = unsafe { std::mem::zeroed::<libc::timespec>() };
     unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut now) };
 
-    let processes: Vec<Value> = all.iter().map(|one| {
-        json!({
-            "id": one.number, "start": one.start, "name": one.name, "group": one.group, "time": one.time,
-            "memory": one.memory * 1024,
-        })
-    }).collect();
-    Ok(json!({
+    let processes: Vec<Value> = all.iter().map(Process::view).collect();
+    json!({
         "at": now.tv_sec * 1000 + now.tv_nsec / 1_000_000,
         "busy": busy, "time": time,
         "memory": bytes("MemTotal"), "free": bytes("MemAvailable"),
         "swap": bytes("SwapTotal"), "swapFree": bytes("SwapFree"), "squeezed": squeezed(),
         "read": read_bytes, "written": written, "come": come, "gone": gone,
         "processes": processes,
-    }))
+    })
 }
 
 /* ---------- Ending ---------- */

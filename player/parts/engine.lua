@@ -192,14 +192,44 @@ function engine.repeats()
   end
 end
 
+--- "off", "all" or "one".
+function engine.set_repeat(how)
+  set('loop-file', how == 'one' and 'inf' or 'no')
+  set('loop-playlist', how == 'all' and 'inf' or 'no')
+end
+
 function engine.shuffle()
   set('shuffle', not state.shuffle)
   mp.commandv(state.shuffle and 'playlist-unshuffle' or 'playlist-shuffle')
+  -- What plays comes first, so all the others are still to come.
+  if not state.shuffle then engine.lift(mp.get_property_number('playlist-pos') or 0) end
   app.say(state.shuffle and 'In order' or 'Shuffled', { symbol = 'shuffle' })
 end
 
+--- Moves one of the list to its start. The places begin with 0.
+function engine.lift(at)
+  if at > 0 then mp.commandv('playlist-move', at, 0) end
+end
+
+--- Plays, moves or removes one of the list. `to` is its place afterwards. The places begin with 0.
+function engine.list(what, from, to)
+  local count = #state.playlist
+  if not from or from < 0 or from >= count then return end
+  if what == 'play' then
+    state.from_start = state.kind == 'music'
+    mp.commandv('playlist-play-index', from)
+    set('pause', false)
+  elseif what == 'remove' then
+    mp.commandv('playlist-remove', from)
+  elseif what == 'move' and to and to >= 0 and to < count and to ~= from then
+    -- mpv puts it in front of the one at the second place, as it is numbered before.
+    mp.commandv('playlist-move', from, to > from and to + 1 or to)
+  end
+end
+
 --- `paths` are files, folders, addresses or playlists.
---- options: { add, only = nothing else of the folder, at = the one to begin with, from_start }
+--- options: { add, next = right after what plays, only = nothing else of the folder, at = the one to begin with, from_start,
+---   shuffle = true or false for a new list, or nil as it was }
 function engine.open(paths, options)
   options = options or {}
   if #paths == 0 then return end
@@ -209,10 +239,25 @@ function engine.open(paths, options)
   if options.at then
     mp.commandv('stop')
     for _, path in ipairs(paths) do mp.commandv('loadfile', path, 'append') end
-    mp.commandv('playlist-play-index', options.at - 1)
+    local at, shuffle = options.at - 1, options.shuffle
+    if shuffle == nil then shuffle = state.shuffle or false else set('shuffle', shuffle) end
+    if shuffle then
+      mp.commandv('playlist-shuffle')
+      -- The one that somebody chose begins, and the others come after it as they were mixed.
+      for place = 0, #paths - 1 do
+        if mp.get_property('playlist/' .. place .. '/filename') == paths[at + 1] then
+          engine.lift(place)
+          break
+        end
+      end
+      at = 0
+    end
+    mp.commandv('playlist-play-index', at)
   else
+    local count, now = mp.get_property_number('playlist-count') or 0, mp.get_property_number('playlist-pos') or -1
     for at, path in ipairs(paths) do
       mp.commandv('loadfile', path, options.add and 'append-play' or at == 1 and 'replace' or 'append')
+      if options.next and now >= 0 and count > now + 1 then mp.commandv('playlist-move', count + at - 1, now + at) end
     end
   end
   if not options.add then set('pause', false) end

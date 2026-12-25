@@ -5,7 +5,16 @@
  */
 import { call, system } from '../core/system.js';
 import { diskPath, listDisks } from './disks.js';
-import { folders, parentOf, refOf, refreshFolders, renameItem, trashItem } from './folders.js';
+import {
+  createFolder,
+  findItem,
+  folders,
+  parentOf,
+  refOf,
+  refreshFolders,
+  renameItem,
+  trashItem,
+} from './folders.js';
 import { endOf, formatBytes } from './home-files.js';
 
 export const nameOf = (path) => path.slice(path.lastIndexOf('/') + 1);
@@ -31,6 +40,12 @@ export const startFolders = () =>
         { path: 'home', name: 'Home', icon: 'home' },
       ];
 
+export const picturesFolder = () => ({
+  path: system ? 'Pictures' : 'pictures',
+  name: 'Pictures',
+  icon: 'pictures',
+});
+
 const isDisk = (path) => /^\/disk:\d+$/.test(path);
 
 /** The folder that holds a folder, or null at the top. */
@@ -43,27 +58,44 @@ export const folderName = (path) =>
   startFolders().find((one) => one.path === path)?.name ??
   (system ? nameOf(path) : folders[path]?.name);
 
+/** Another disk has aliases as small files, and what they stand for is what counts. */
+function entryIn(folder, { name, kind, target, bytes, link, original }) {
+  const isFolder = kind === 'folder';
+  const isOther = OTHERS.includes(kind) || OTHER_ENDS.test(name) || (link && !original);
+  return {
+    name: link ? name.replace(/\.desktop$/, '') : name,
+    path: link && original ? original : system || !isFolder ? pathIn(folder, name) : target,
+    ...{ bytes, is: kind, kind: isFolder ? 'folder' : isOther ? 'other' : 'text' },
+  };
+}
+
+/** Files that a search found, as `listFolder` has them. */
+export const listFound = (items) =>
+  items.map((item) => {
+    if (system) return entryIn(folderOf(item.path), item);
+    const place = Object.keys(folders).find((id) => folders[id].items.includes(item));
+    return entryIn(place, { ...item, bytes: item.text?.length });
+  });
+
 /** What is in a folder: { name, path, kind, bytes }. Folders come first. */
 export async function listFolder(path) {
   const found = system
     ? await call('files.list', path)
     : folders[path].items.map((item) => ({ ...item, bytes: item.text?.length }));
-  const items = found.map(({ name, kind, target, bytes }) => ({
-    name,
-    path: system || kind !== 'folder' ? pathIn(path, name) : target,
-    bytes,
-    kind:
-      kind === 'folder'
-        ? 'folder'
-        : OTHERS.includes(kind) || OTHER_ENDS.test(name)
-          ? 'other'
-          : 'text',
-  }));
+  const items = found.map((item) => entryIn(path, item));
   return items.sort((a, b) => (b.kind === 'folder') - (a.kind === 'folder'));
 }
 
+/** Makes a folder and answers with its path. Another number is added when the name is taken. */
+export async function makeFolder(folder, name) {
+  if (!system) return findItem(createFolder(folder, undefined, name)).target;
+  const made = await call('files.folder', folder, name);
+  showChange(folder);
+  return pathIn(folder, made);
+}
+
 /** Files and the desktop show what changed. */
-const showChange = (folder) =>
+export const showChange = (folder) =>
   refreshFolders(...Object.keys(folders).filter((id) => folders[id].path === folder));
 
 /* ---------- Samples ---------- */

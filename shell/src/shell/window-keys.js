@@ -5,7 +5,7 @@ import { call } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { closePopovers, openLayer } from './overlays.js';
 import { frontApp, realWindows, showRealWindow } from './real-windows.js';
-import { visibleWindows, windows } from './windows.js';
+import { activeApp, isOut, visibleWindows, windows, windowsOf } from './windows.js';
 
 /** What was put away together: { shell, real }. */
 let away = { shell: [], real: [] };
@@ -22,14 +22,18 @@ function minimizeAll() {
 function bringBack() {
   const { shell, real } = away;
   away = { shell: [], real: [] };
-  shell.filter((id) => windows.has(id)).forEach((id) => runAction('window:open', id));
+  shell.filter((id) => windows.has(id)).forEach((id) => runAction('window:show', id));
   real.forEach((id) => call('windows.act', id, 'show').catch(() => {}));
 }
 
 /** The one of the same app that was not used for the longest time comes to the front. */
 function nextOwn() {
   const front = frontApp();
-  const own = front ? realWindows().filter(({ key }) => key === front) : [];
+  if (!front) {
+    const last = windowsOf(activeApp()).filter((id) => !isOut(windows.get(id)));
+    return last.length > 1 && runAction('window:show', last.at(-1));
+  }
+  const own = realWindows().filter(({ key }) => key === front);
   if (own.length > 1) showRealWindow(own[0].id);
 }
 

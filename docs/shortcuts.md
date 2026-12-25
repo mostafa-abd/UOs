@@ -2,42 +2,43 @@
 
 Shortcuts work like on a Mac. On a PC keyboard the Windows key is ⌘, `Alt` is ⌥ and `Ctrl` is ⌃. In the apps of Universal OS, `Alt` alone also works as ⌘, and with the Windows key it is ⌥⌘. Every shortcut can be changed, see below.
 
-| Keys                       | Action                               |
-| -------------------------- | ------------------------------------ |
-| `⌘` `Space` or `⌃` `Space` | Search                               |
-| `⌘` `Tab`                  | Switch between open apps             |
-| `⌘` `T`, `⌘` `W`           | Open and close a tab                 |
-| `⌃` `Tab`, `⇧⌘` `\`        | Next tab, all tabs                   |
-| `⌃` `Tab`, `⌃⇧` `Tab`      | Office: next and previous document   |
-| `⌘` `H`, `⌘` `M`, `⌘` `Q`  | Hide, minimize, quit (see below)     |
-| `⌃⌘` `F`                   | Full screen                          |
-| `⌃` `←`, `⌃` `→`           | Move between desktops                |
-| `⌃` `↑` or `F3`, `⌃` `↓`   | Mission Control, windows of one app  |
-| `F11`                      | Show the desktop                     |
-| `⌥⌘` `Esc`, `⌃⇧` `Esc`     | Force quit                           |
-| `⇧⌘` `3` or `Print`        | Picture of the whole screen          |
-| `⇧⌘` `4`                   | Picture of an area or a window       |
-| `⇧⌘` `5`                   | Tools for pictures and recordings    |
-| `Space`, `Enter` on a file | Quick Look, rename (also `F2`)       |
-| `⌘` `I`, `⌥⌘` `C`          | Files: Get Info, copy the path       |
-| `⌘` `Z`, `⇧⌘` `Z`          | Files: undo, redo                    |
-| `⌘` `⌫`, `⌥⌘` `⌫`          | Files: to the Trash, delete forever  |
-| `⌘` `A`, `⇧` and an arrow  | Files: choose all, choose more       |
-| `⌃⌘` `A`, `⌘` `R`          | Files: make alias, show original     |
-| `⌘` `1` to `⌘` `4`         | Files: icons, list, columns, gallery |
-| `⌘` `F` or `F3`            | Files: find by name and by words     |
-| `⇧⌘` `G` or `⌃` `L`        | Files: go to a typed path            |
-| `⇧⌘` `.` or `⌃` `H`        | Files: show hidden files             |
-| `⌘` `K`                    | Files: connect to a server           |
-| `Home`, `End`              | Files: first and last file           |
-| `F`, `+` and `-`           | Quick Look: full screen, zoom        |
-| `⌘` `Enter`                | Quick Look: all chosen files         |
-| `⌘` `S`, `⇧⌘` `S`          | Text Editor: save, save as           |
-| `⌘` `F`, `⌥⌘` `F`          | Text Editor: find, replace           |
-| `⌘` `G`, `⇧⌘` `G`          | Text Editor: next, previous match    |
-| `⌘` `+`, `⌘` `-`           | Text Editor: size of the text        |
-| `⌘` `1`, `⌘` `2`           | Activity: apps, all processes        |
-| `⌥⌘` `Q`                   | Activity: quit what is chosen        |
+| Keys                       | Action                                   |
+| -------------------------- | ---------------------------------------- |
+| `⌘` `Space` or `⌃` `Space` | Search                                   |
+| `⌘` `Tab`                  | Switch between open apps                 |
+| `⌘` `T`, `⌘` `W`           | Open and close a tab                     |
+| `⌃` `Tab`, `⇧⌘` `\`        | Next tab, all tabs                       |
+| `⌃` `Tab`, `⌃⇧` `Tab`      | Office: next and previous document       |
+| `⌘` `H`, `⌘` `M`, `⌘` `Q`  | Hide, minimize, quit (see below)         |
+| `⌃⌘` `F`                   | Full screen                              |
+| `⌃` `←`, `⌃` `→`           | Move between desktops                    |
+| `⌃` `↑` or `F3`, `⌃` `↓`   | Mission Control, windows of one app      |
+| `F11`                      | Show the desktop                         |
+| `⌥⌘` `Esc`, `⌃⇧` `Esc`     | Force quit                               |
+| `⇧⌘` `3` or `Print`        | Picture of the whole screen              |
+| `⇧⌘` `4`                   | Picture of an area or a window           |
+| `⇧⌘` `5`                   | Tools for pictures and recordings        |
+| `Space`, `Enter` on a file | Quick Look, rename (also `F2`)           |
+| `⌘` `I`, `⌥⌘` `C`          | Files: Get Info, copy the path           |
+| `⌘` `Z`, `⇧⌘` `Z`          | Files: undo, redo                        |
+| `⌘` `⌫`, `⌥⌘` `⌫`          | Files: to the Trash, delete forever      |
+| `⌘` `A`, `⇧` and an arrow  | Files: choose all, choose more           |
+| `⌥⌘` `A`, `⇧⌘` `I`         | Files: choose nothing, choose the others |
+| `⌃⌘` `A`, `⌘` `R`          | Files: make alias, show original         |
+| `⌘` `1` to `⌘` `4`         | Files: icons, list, columns, gallery     |
+| `⌘` `F` or `F3`            | Files: find by name and by words         |
+| `⇧⌘` `G` or `⌃` `L`        | Files: go to a typed path                |
+| `⇧⌘` `.` or `⌃` `H`        | Files: show hidden files                 |
+| `⌘` `K`                    | Files: connect to a server               |
+| `Home`, `End`              | Files: first and last file               |
+| `F`, `+` and `-`           | Quick Look: full screen, zoom            |
+| `⌘` `Enter`                | Quick Look: all chosen files             |
+| `⌘` `S`, `⇧⌘` `S`          | Text Editor: save, save as               |
+| `⌘` `F`, `⌥⌘` `F`          | Text Editor: find, replace               |
+| `⌘` `G`, `⇧⌘` `G`          | Text Editor: next, previous match        |
+| `⌘` `+`, `⌘` `-`           | Text Editor: size of the text            |
+| `⌘` `1`, `⌘` `2`           | Activity: apps, all processes            |
+| `⌥⌘` `Q`                   | Activity: quit what is chosen            |
 
 Menus show the rest, and **System Settings › Keyboard › Shortcuts** lists them all. Browsers and Windows keep some of these keys for themselves, so shortcuts work best in the app. There, `Alt` `Tab` and the Windows key go to the shell while it is in front. A switch in the same settings page gives them back to Windows. Windows never passes on `Alt` `Space`, so search with the Windows key and `Space`, or `Ctrl` `Space`.
 
@@ -60,6 +61,8 @@ On Universal OS itself, these also work above every app, where `⌃` `↑` and i
 | `⌥` `Space`                  | Menu of the window                                  |
 | `⌃⌘` `C`, `⌃⌘` `T`           | Window in the middle, always on top                 |
 | `Ctrl` `Alt` `Del`           | Lock, sleep, restart, shut down                     |
+| Airplane, Wi-Fi, Bluetooth   | Turn it on or off, on keyboards with such a key     |
+| Keyboard light               | Off, more, less, on keyboards with such keys        |
 
 In the **Windows style**, which is the first one, these keys do what people know from Windows. In the **Mac style** they belong to the apps, and windows move with `⌃⌘` and an arrow.
 

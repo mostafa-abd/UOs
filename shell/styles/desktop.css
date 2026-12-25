@@ -745,3 +745,21 @@
 #apps-behind img {
   position: absolute;
 }
+
+/* An app that sleeps, see shell/rest.js. */
+#dock .asleep {
+  position: absolute;
+  right: 2%;
+  bottom: 2%;
+  display: grid;
+  width: 34%;
+  height: 34%;
+  place-items: center;
+  border-radius: 50%;
+  background: #2c2c54e6;
+  color: #ffe9a8;
+}
+#dock .asleep svg {
+  width: 68%;
+  height: 68%;
+}

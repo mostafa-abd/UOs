@@ -230,10 +230,13 @@ fn run_program() -> bool {
 
 /* ---------- The wallpaper behind the lock ---------- */
 
-/// Keeps a small, blurred copy of the wallpaper. The lock can start before the shell, so it lies
+/// A million points as text.
+const LONGEST_PICTURE: usize = 4_100_000;
+
+/// Keeps a copy of the wallpaper or of an own picture. The lock can start before the shell, so it lies
 /// in a file. Its form is described in bin/universal-os-lock/look.rs, which checks it again.
 pub fn keep_picture(text: &str) -> Answer<Value> {
-    let bytes = Some(text).filter(|text| text.len() < 1024 * 1024).and_then(from_base64);
+    let bytes = Some(text).filter(|text| text.len() < LONGEST_PICTURE).and_then(from_base64);
     let side = |bytes: &[u8], at: usize| usize::from(u16::from_le_bytes([bytes[at], bytes[at + 1]]));
     let bytes = bytes.filter(|bytes| bytes.len() > 4 && bytes.len() == 4 + side(bytes, 0) * side(bytes, 2) * 3);
     write(&picture(), &bytes.ok_or("Unknown request")?).map_err(|error| error.to_string())?;

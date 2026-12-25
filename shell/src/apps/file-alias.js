@@ -2,6 +2,7 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
+import { automationOf } from '../data/automation-apps.js';
 import { appName, plainName } from '../data/apps.js';
 import {
   findByPath,
@@ -11,6 +12,7 @@ import {
   makeLauncher,
   pathOf,
   placeOf,
+  titleOf,
 } from '../data/folders.js';
 import { systemApps } from '../data/system-apps.js';
 import { announceFiles, followFile, isFileInDock, pinItem } from '../shell/dock.js';
@@ -20,7 +22,8 @@ import { closeLayer, openLayer } from '../shell/overlays.js';
 
 export { announceFiles, followFile };
 
-const isHere = (app) => Boolean(systemApps[app]) || prefs.installed.includes(app);
+const isHere = (app) =>
+  Boolean(systemApps[app] || automationOf(app)) || prefs.installed.includes(app);
 
 function askGone(ref, name) {
   openLayer(
@@ -38,13 +41,16 @@ export function openStandIn(ref) {
   const item = findItem(ref);
   if (item.kind === 'launcher') {
     if (isHere(item.target)) runAction('dock:open', item.target);
+    else if (item.target.startsWith('automation-'))
+      notify('files', item.name, 'This automation was deleted.');
     else notify('files', item.name, 'This app is not installed on this computer.');
     return true;
   }
   if (!item.alias) return false;
-  if (item.gone) askGone(ref, item.name);
+  if (item.gone) askGone(ref, titleOf(item));
   else if (item.kind === 'folder' && !item.target)
     notify('files', item.name, 'The original is outside of your folders.');
+  else if (item.link && item.kind !== 'folder') runAction('files:open-path', item.original);
   else return false;
   return true;
 }
@@ -90,6 +96,8 @@ export function initAliases({ targets, change, changeAll, reveal, place }) {
 
   async function showOriginal(ref) {
     const { kind, target, original, name } = findItem(ref) ?? {};
+    const automation = kind === 'launcher' && automationOf(target);
+    if (automation) return runAction('automations:open', automation.id);
     if (kind === 'launcher') return reveal(`applications/${target}`);
     const found = original != null && (await findByPath(original));
     if (found) reveal(found);

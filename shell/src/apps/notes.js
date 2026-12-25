@@ -1,8 +1,9 @@
 /** Notes: folders, search, lists to tick off, pictures, and a place for what was deleted. */
-import { registerActions, runAction } from '../core/actions.js';
+import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { picturesIn, plainLines } from '../core/note-text.js';
 import { prefs, setPref } from '../core/prefs.js';
+import { readText } from '../core/text.js';
 import { call, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import {
@@ -19,9 +20,11 @@ import {
   titleOf,
   withoutOld,
 } from '../data/notes.js';
-import { placeOfKind } from '../data/places.js';
-import { createFile, pathIn, throwAway } from '../data/text-files.js';
+import { isPlain } from '../data/font-look.js';
+import { isNoteText } from '../data/sharing.js';
+import { openFile } from '../data/text-files.js';
 import { addContextMenu, showContextMenu } from '../shell/context-menu.js';
+import { useFontPanel } from '../shell/font-panel.js';
 import { item, line, submenu } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { openWindow, renderWindow } from '../shell/windows.js';
@@ -35,11 +38,13 @@ import {
   readable,
   write,
 } from './note-locks.js';
-import { ask, chooseKind } from './archive-dialogs.js';
+import { ask } from './archive-dialogs.js';
 import { askText } from './ask-text.js';
-import { chooseTarget } from './editor-dialogs.js';
+import { chooseFile } from './file-dialog.js';
 import {
   addPicture,
+  keepPicture,
+  NOTE_SIZE,
   focusSheet,
   format,
   formatNow,
@@ -48,11 +53,12 @@ import {
   showNote,
   startSheet,
 } from './note-editor.js';
+import { exportMenu, exportNotes, importNotes } from './note-files.js';
 import { printText } from './print-dialog.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
 
 const APP = 'notes';
-const isPicture = (name) => /\.(jpe?g|png|webp|gif|avif|bmp|svg)$/i.test(name);
+const PICTURES = /\.(jpe?g|png|webp|gif|avif|bmp|svg)$/i;
 const state = { place: 'all', selected: null, query: '' };
 
 const draw = () => renderWindow(APP);
@@ -177,7 +183,9 @@ const formatMenu = () => {
     one('number', 'Numbered List', '⇧⌘9') +
     line +
     item('Move Right', 'notes:format', 'indent') +
-    item('Move Left', 'notes:format', 'outdent')
+    item('Move Left', 'notes:format', 'outdent') +
+    line +
+    item('Fonts…', 'font:open', APP, { keys: '⌘T', icon: 'letters' })
   );
 };
 
@@ -205,7 +213,7 @@ const noteMenu = (note, keys = {}) =>
       moveMenu(note) +
       // A copy of a locked note would be one that everybody can read.
       item('Duplicate', 'notes:copy', note.id, { icon: 'copy', disabled: Boolean(note.locked) }) +
-      item('Save as Text File…', 'notes:export', note.id, { disabled: isClosed(note) }) +
+      exportMenu('notes:export', note.id, { disabled: isClosed(note) }) +
       line +
       lockItems(note) +
       line +
@@ -219,6 +227,8 @@ function menus() {
       item('New Folder…', 'notes:folder-new', '', { keys: '⇧⌘N', icon: 'newFolder' }) +
       (note ? line + noteMenu(note, { keys: '⌘⌫' }) : '') +
       line +
+      item('Import…', 'notes:import') +
+      exportMenu('notes:export-folder', state.place, { label: 'Export This Folder' }) +
       item('Print…', 'notes:print', '', {
         keys: '⌘P',
         icon: 'printer',
@@ -277,6 +287,21 @@ function add(note = {}) {
   focusSheet(true);
 }
 
+/** A new note from the Share menu, with pictures or with the words of one text. */
+async function addFiles(files) {
+  try {
+    if (isNoteText(files[0])) {
+      const { text } = readText((await openFile(files[0].path)).text);
+      return add({ text, format: undefined });
+    }
+    const names = [];
+    for (const { path } of files) names.push(await keepPicture(path));
+    add({ text: names.map((name) => `![](${name})`).join('\n') });
+  } catch ({ message }) {
+    notify(APP, 'The note was not made', message);
+  }
+}
+
 /** Pictures that no note shows any more go with the last one. */
 function forget(gone) {
   const names = freePictures(gone, prefs.notes);
@@ -317,30 +342,6 @@ async function remove(id = state.selected) {
   forget([note]);
   if (!prefs.notes.some((one) => one.deleted)) state.place = 'all';
   draw();
-}
-
-async function exportText(id = state.selected) {
-  saveNow();
-  if (!find(id) || isClosed(find(id))) return;
-  const note = readable(find(id));
-  const name = titleOf(note)
-    .replace(/[/\\:*?"<>|]/g, ' ')
-    .trim()
-    .slice(0, 80);
-  const target = await chooseTarget(placeOfKind('documents'), `${name || 'Note'}.txt`);
-  if (!target) return;
-  try {
-    // The dialog has asked already whether the old file is replaced.
-    if (target.replaces) await throwAway(pathIn(target.folder, target.name));
-    const text = `${plainLines(note).join('\n').trimEnd()}\n`;
-    const { path } = await createFile(target.folder, target.name, text);
-    notify(APP, 'The note was saved as a text file', path, {
-      actions: [['show', 'Show in Files']],
-      act: () => runAction('files:show-path', path),
-    });
-  } catch ({ message }) {
-    notify(APP, 'The note was not saved as a file', message);
-  }
 }
 
 async function nameFolder(id) {
@@ -415,6 +416,18 @@ export const notes = {
     startSheet((id, text) =>
       find(id)?.locked ? write(id, text) : change(id, { text, format: 1, changed: Date.now() }),
     );
+    useFontPanel(APP, {
+      title: 'For this whole note',
+      ...{ least: 10, most: 48, size: NOTE_SIZE },
+      read() {
+        const note = find(state.selected);
+        return note && !note.deleted && !isClosed(note) ? (note.look ?? {}) : null;
+      },
+      write(look) {
+        saveNow();
+        change(state.selected, { look: isPlain(look) ? undefined : look });
+      },
+    });
     registerActions({
       'notes:place'(value) {
         leave();
@@ -424,14 +437,23 @@ export const notes = {
       },
       'notes:open': open,
       'notes:new': () => add(),
+      'notes:with-files': (list) => addFiles(JSON.parse(list)),
+      /** Pictures go into the note that is open, and a text becomes a note. */
+      async 'notes:add-files'(list) {
+        const files = JSON.parse(list);
+        if (isNoteText(files[0])) return addFiles(files);
+        for (const { path } of files) await addPicture(path);
+      },
+      // As it was written, so no sign in it becomes a list or a heading.
+      'notes:new-with': (text) => add({ text, format: undefined }),
       'notes:delete': (id) => remove(id || undefined),
       'notes:recover': (id) => change(id, { deleted: null }),
       'notes:pin': (id) => change(id, { pinned: !find(id).pinned }),
       'notes:copy'(id) {
         saveNow();
-        const { text, format: signs, folder, locked } = find(id);
+        const { text, format: signs, folder, locked, look } = find(id);
         if (locked) return;
-        add({ text, format: signs, ...(folder && { folder }) });
+        add({ text, format: signs, ...(folder && { folder }), ...(look && { look }) });
       },
       'notes:move'(value) {
         const [id, folder] = JSON.parse(value);
@@ -444,14 +466,54 @@ export const notes = {
         const whole = readable(note);
         printText(APP, titleOf(whole), plainLines(whole).join('\n'));
       },
-      'notes:export': (id) => exportText(id || undefined),
+      'notes:export'(value) {
+        const [kind, id] = value.split(' ');
+        saveNow();
+        const note = find(id || state.selected);
+        if (note && !isClosed(note)) exportNotes([readable(note)], kind, titleOf(note));
+      },
+      'notes:export-folder'(value) {
+        const [kind, place] = value.split(' ');
+        saveNow();
+        const known = notesIn(prefs.notes, Number(place) || place, folders());
+        const folder = folders().find((one) => one.id === Number(place));
+        exportNotes(
+          known.filter((note) => !isClosed(note)).map(readable),
+          kind,
+          folder?.name ?? 'Notes',
+          {
+            closed: known.filter(isClosed).length,
+          },
+        );
+      },
+      'notes:import': () =>
+        importNotes(({ notes: news, folder }) => {
+          leave();
+          const inside = folder ? { id: newId(folders()), name: folder } : null;
+          if (inside) setPref('noteFolders', [...folders(), inside]);
+          const now = Date.now();
+          let id = newId(prefs.notes);
+          const all = news.map((note) => ({
+            ...{ id: id++, made: now, changed: now },
+            ...note,
+            ...(inside
+              ? { folder: inside.id }
+              : Number(state.place) && { folder: Number(state.place) }),
+          }));
+          setPref('notes', [...all, ...prefs.notes]);
+          Object.assign(state, { query: '', selected: all[0].id });
+          if (inside) state.place = inside.id;
+          else if (state.place === 'deleted') state.place = 'all';
+          openWindow(APP);
+          draw();
+        }),
       'notes:format': format,
       'notes:format-menu'(_value, button) {
         const { left, bottom } = button.getBoundingClientRect();
         showContextMenu(left, bottom + 6, formatMenu());
       },
       async 'notes:picture'() {
-        const path = system && (await chooseKind('Pictures', 'Choose a Picture', isPicture));
+        const path = system && (await chooseFile('Pictures', 'Choose a Picture', PICTURES, 'Add'));
         if (path || !system) addPicture(path);
       },
       'notes:find'() {
@@ -475,6 +537,7 @@ export const notes = {
       if (!id) return null;
       return (
         item('Rename…', 'notes:folder-name', id, { icon: 'pen' }) +
+        exportMenu('notes:export-folder', id) +
         line +
         item('Delete Folder', 'notes:folder-delete', id, { icon: 'trash' })
       );

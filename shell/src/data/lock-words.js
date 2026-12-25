@@ -17,6 +17,21 @@ export const lockTexts = [
   'The password cannot be checked now',
   'Try again',
   'The system stopped answering',
+  // A PIN that was forgotten.
+  'The PIN works after the password was typed once',
+  'The PIN does not count any more',
+  'Type your password',
+  'Forgot PIN?',
+  'Back',
+  'Later',
+  'New PIN',
+  'New PIN again',
+  'Your password lets you choose a new PIN',
+  'Choose a new PIN with 4 to 12 digits',
+  'A PIN has 4 to 12 digits',
+  'This PIN is too easy to guess',
+  'Choose another one',
+  'The two PINs are not the same',
 ];
 
 /**

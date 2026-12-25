@@ -1,0 +1,186 @@
+/* The window for opening and saving files */
+.file-dialog {
+  display: grid;
+  grid-template: auto auto minmax(0, 1fr) auto auto / 170px minmax(0, 1fr);
+  gap: 12px;
+  width: min(720px, calc(100vw - 32px));
+  height: min(500px, calc(100vh - 80px));
+}
+.file-dialog > :is(.save-as, .problem, footer) {
+  grid-column: 1 / -1;
+}
+.file-dialog > header {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.file-dialog header button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+}
+.file-dialog header h2 {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-dialog header .search-field {
+  flex: 0 1 200px;
+  margin: 0;
+}
+.file-dialog button:disabled {
+  opacity: 0.45;
+}
+.file-dialog .save-as {
+  display: flex;
+  align-items: center;
+  justify-self: center;
+  gap: 10px;
+  width: min(440px, 100%);
+  white-space: nowrap;
+}
+.file-dialog :is(.save-as, .new-folder) input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: var(--control);
+}
+.file-dialog :is(.save-as, .new-folder) input:focus {
+  outline: 3px solid color-mix(in srgb, var(--accent), transparent 50%);
+}
+.file-dialog > nav {
+  grid-row: 3;
+  overflow: auto;
+}
+.file-dialog nav section {
+  margin-bottom: 12px;
+}
+.file-dialog nav h3 {
+  padding: 0 8px 4px;
+  color: var(--text-soft);
+  font: 600 11px/1.4 var(--font);
+}
+.file-dialog :is(nav button, .file-dialog-list button) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: none;
+  font-weight: 400;
+  text-align: start;
+}
+.file-dialog :is(nav button, .file-dialog-list button) span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-dialog nav button:hover {
+  background: var(--control);
+}
+.file-dialog nav [aria-pressed='true'] {
+  background: var(--control-strong);
+}
+.file-dialog nav .symbol {
+  flex: none;
+  width: 17px;
+  color: var(--accent);
+}
+.file-dialog > .file-dialog-list {
+  display: block;
+  grid-row: 3;
+  overflow: auto;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--control);
+}
+.file-dialog-list:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent), transparent 50%);
+}
+.file-dialog-list :is(.icon, .symbol, img, svg) {
+  flex: none;
+  width: 20px;
+  max-height: 20px;
+  margin: 0;
+}
+.file-dialog-list small {
+  flex: 0 1 auto;
+  overflow: hidden;
+  max-width: 45%;
+  color: var(--text-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-dialog-list button:hover {
+  background: var(--control);
+}
+.file-dialog-list button[aria-selected='true'] {
+  background: color-mix(in srgb, var(--accent), black 8%);
+  color: #fff;
+}
+.file-dialog-list [aria-selected='true'] small {
+  color: inherit;
+}
+.file-dialog-list .empty {
+  margin: 0;
+  padding: 24px 12px;
+  text-align: center;
+}
+.file-dialog .new-folder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 8px;
+}
+.file-dialog .problem {
+  margin: 0;
+  color: var(--warn);
+}
+.file-dialog .problem:empty {
+  display: none;
+}
+.file-dialog footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.file-dialog footer button {
+  flex: none;
+  min-width: 88px;
+  padding: 0 14px;
+}
+.file-dialog footer .grow {
+  flex: 1;
+}
+.file-dialog .kind {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.file-dialog .kind select {
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--control-strong);
+}
+@media (width <= 560px) {
+  .file-dialog {
+    grid-template: auto auto minmax(0, 1fr) auto auto / minmax(0, 1fr);
+  }
+  .file-dialog > nav {
+    display: none;
+  }
+  .file-dialog footer {
+    flex-wrap: wrap;
+  }
+}

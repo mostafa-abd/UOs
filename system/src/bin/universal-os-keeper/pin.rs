@@ -1,7 +1,10 @@
-//! A PIN: a short number that opens the locked screen in place of the password. It opens nothing
-//! else, not the disk and no change of the system, and it needs the password once after each start. A number is quickly guessed, so after a few wrong
-//! ones only the password works, until it was right once.
+//! A PIN: a short number that opens the locked screen and shows saved passwords in place of the
+//! password. It opens nothing else, not the disk and no change of the system, and it needs the
+//! password once after each start. A number is quickly guessed, so after a few wrong ones only the
+//! password works, until it was right once.
 
+use crate::pin_rule::problem;
+pub use crate::pin_rule::looks_like_one;
 use crate::run::Answer;
 use ring::pbkdf2::{derive, verify, PBKDF2_HMAC_SHA256};
 use ring::rand::{SecureRandom, SystemRandom};
@@ -16,24 +19,12 @@ const FILE: &str = "/var/lib/universal-os/pin.json";
 /// In memory, so it is gone after a restart. Then the disk has asked for its password.
 const TRIES: &str = "/run/universal-os/pin-tries.json";
 const MOST_TRIES: u64 = 5;
-const LENGTH: std::ops::RangeInclusive<usize> = 4..=12;
 /// Only root can read the file, and root needs no PIN. This keeps the number itself unknown.
 const ROUNDS: u32 = 200_000;
 
 pub struct Pins {
     file: PathBuf,
     tries: PathBuf,
-}
-
-pub fn looks_like_one(text: &str) -> bool {
-    LENGTH.contains(&text.len()) && text.bytes().all(|letter| letter.is_ascii_digit())
-}
-
-/// The same digit again and again, or digits in their order: what everybody tries first.
-fn is_simple(pin: &str) -> bool {
-    let steps: Vec<i16> = pin.as_bytes().windows(2).map(|pair| i16::from(pair[1]) - i16::from(pair[0])).collect();
-    let is_half_twice = pin.len() % 2 == 0 && pin[..pin.len() / 2] == pin[pin.len() / 2..];
-    is_half_twice || [-1, 0, 1].iter().any(|step| steps.iter().all(|other| other == step))
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -74,11 +65,8 @@ impl Pins {
 
     /// Whoever calls this has checked the password.
     pub fn set(&self, user: &str, pin: &str) -> Answer<()> {
-        if !looks_like_one(pin) {
-            return Err(format!("A PIN has {} to {} digits", LENGTH.start(), LENGTH.end()));
-        }
-        if is_simple(pin) {
-            return Err("This PIN is too easy to guess. Choose another one".into());
+        if let Some(problem) = problem(pin) {
+            return Err(problem);
         }
         let (mut salt, mut hash) = ([0; 16], [0; 32]);
         SystemRandom::new().fill(&mut salt).map_err(|_| "There are no random numbers now")?;

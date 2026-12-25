@@ -5,7 +5,7 @@ import { call, onSystem, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { closeLayer } from '../shell/overlays.js';
 import { renderWindow, windows } from '../shell/windows.js';
-import { choose } from './choose-file.js';
+import { chooseFolder } from './file-dialog.js';
 import { choice, openForm, refuse, say, send } from './password-dialog.js';
 import {
   button,
@@ -286,8 +286,10 @@ export function openSharingPane() {
 
 export function initSharingPane() {
   registerActions({
-    'share:add': () =>
-      choose({ title: 'Choose a folder', folders: true, go: 'Share', then: addFolder }),
+    'share:add': async () => {
+      const path = await chooseFolder('', 'Share');
+      if (path) addFolder(path);
+    },
     'share:folder': shareFolder,
     'share:remove': (at) => save(folders().filter((_, i) => i !== Number(at))),
     'share:secret': () => askSecret(null),

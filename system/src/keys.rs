@@ -50,6 +50,9 @@ pub const PLACES: &[Place] = &[
     at("ContextMenu", "COMP", 127), at("MediaTrackNext", "I171", 163), at("MediaPlayPause", "I172", 164),
     at("MediaTrackPrevious", "I173", 165), at("F13", "FK13", 183), at("F14", "FK14", 184), at("F15", "FK15", 185),
     at("F16", "FK16", 186), at("F17", "FK17", 187), at("BrightnessDown", "I232", 224), at("BrightnessUp", "I233", 225),
+    // Browsers have no name for these, so they can be used and not chosen for something else.
+    at("KeyLight", "I236", 228), at("KeyLightDown", "I237", 229), at("KeyLightUp", "I238", 230),
+    at("BluetoothKey", "I245", 237), at("WiFiKey", "I246", 238), at("AirplaneKey", "I255", 247),
 ];
 
 pub fn place(code: &str) -> Option<&'static Place> {
@@ -88,6 +91,9 @@ const KEYS: &[Key] = &[
     ("Mute", "XF86AudioMute", "AudioVolumeMute"), ("BrightnessUp", "XF86MonBrightnessUp", "BrightnessUp"),
     ("BrightnessDown", "XF86MonBrightnessDown", "BrightnessDown"), ("Play", "XF86AudioPlay", "MediaPlayPause"),
     ("NextTrack", "XF86AudioNext", "MediaTrackNext"), ("LastTrack", "XF86AudioPrev", "MediaTrackPrevious"),
+    ("BluetoothKey", "XF86Bluetooth", "BluetoothKey"), ("WiFiKey", "XF86WLAN", "WiFiKey"),
+    ("AirplaneKey", "XF86RFKill", "AirplaneKey"), ("KeyLight", "XF86KbdLightOnOff", "KeyLight"),
+    ("KeyLightUp", "XF86KbdBrightnessUp", "KeyLightUp"), ("KeyLightDown", "XF86KbdBrightnessDown", "KeyLightDown"),
 ];
 
 /// The number of the key that gives this without Shift, on an English keyboard.
@@ -99,9 +105,10 @@ pub fn number_of(name: &str) -> Option<u32> {
 const FRENCH: [&str; 10] =
     ["agrave", "ampersand", "eacute", "quotedbl", "apostrophe", "parenleft", "minus", "egrave", "underscore", "ccedilla"];
 /// The key of one sign works without another one held, because nobody types with it.
-const FREE: [&str; 13] = [
+const FREE: [&str; 19] = [
     "Print", "ScrollLock", "Pause", "Menu", "VolumeUp", "VolumeDown", "Mute", "BrightnessUp", "BrightnessDown", "Play",
-    "NextTrack", "LastTrack", "",
+    "NextTrack", "LastTrack", "BluetoothKey", "WiFiKey", "AirplaneKey",
+    "KeyLight", "KeyLightUp", "KeyLightDown", "",
 ];
 
 /// What the keys beside the space bar and Ctrl are for the apps.

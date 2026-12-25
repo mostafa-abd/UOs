@@ -4,10 +4,10 @@ import { $ } from '../core/dom.js';
 import { onPrefChange, prefs, setPref } from '../core/prefs.js';
 import { call, installed } from '../core/system.js';
 import { endingText, isTime, openingOf, toggleStart } from '../data/startup.js';
-import { systemApps } from '../data/system-apps.js';
+import { appOf, systemApps } from '../data/system-apps.js';
 import { notify } from './notifications.js';
 import { onRealWindows, openApps } from './real-windows.js';
-import { onWindowsChange, openWindow, windows } from './windows.js';
+import { onWindowsChange, openWindow, windows, windowsOf } from './windows.js';
 
 /** One after the other, so the first one is ready sooner. */
 const EACH = 600;
@@ -16,11 +16,16 @@ const SETTLE = 6000;
 
 const exists = (id) => Boolean(systemApps[id]) || prefs.installed.includes(id);
 
+const beginners = [];
+/** Hears that somebody has just signed in. */
+export const onBegin = (listener) => beginners.push(listener);
+
 /** Waits for the first unlocking. The computer says whether somebody just signed in. */
 async function begin() {
   if (!(await call('startup.begin').catch(() => false))) return;
+  beginners.forEach((listener) => listener());
   openingOf(prefs, exists).forEach(({ id, delay }, i) =>
-    setTimeout(() => !windows.has(id) && openWindow(id), delay * 1000 + i * EACH),
+    setTimeout(() => !windowsOf(id).length && openWindow(id), delay * 1000 + i * EACH),
   );
 }
 
@@ -33,7 +38,7 @@ function remember() {
   if (!prefs.reopenApps) return;
   timer = setTimeout(() => {
     if (!$('#power').hidden) return;
-    const open = [...new Set([...windows.keys(), ...openApps()])].filter(exists);
+    const open = [...new Set([...[...windows.keys()].map(appOf), ...openApps()])].filter(exists);
     if (open.join() !== prefs.lastApps.join()) setPref('lastApps', open);
   }, SETTLE);
 }

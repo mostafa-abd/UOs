@@ -3,7 +3,7 @@
 
 use crate::{processes, sound};
 use serde_json::{json, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::ffi::CString;
 use std::fs::{self, File};
 use std::io::Read;
@@ -75,6 +75,26 @@ fn users(dump: &[Value], class: &str, others: &[u32]) -> Vec<String> {
     names(&numbers, streams(dump, class).filter_map(portal))
 }
 
+/// Every app with a stream that runs: sound in or out, a camera, a picture of the screen. None when
+/// one of them belongs to nobody that is known here.
+pub fn streaming(dump: &[Value]) -> Option<BTreeSet<String>> {
+    let text = |props: &Value, key: &str| props[key].as_str().filter(|id| !id.is_empty()).map(|id| format!("flatpak:{id}"));
+    let running = dump.iter().map(|object| &object["info"]).filter(|info| info["state"] == "running" && info["props"]["media.class"].as_str().is_some_and(|class| class.starts_with("Stream/")));
+    let streams: Vec<_> = running.map(|info| (text(&info["props"], "pipewire.access.portal.app_id"), process(&info["props"]))).collect();
+    if streams.is_empty() {
+        return Some(BTreeSet::new());
+    }
+    let all: HashMap<u32, String> = processes::all().into_iter().map(|one| (one.number, one.group)).collect();
+    owners(&streams, |number| all.get(&number).cloned())
+}
+
+/// Who each of these streams belongs to: an app of a portal, or a process.
+fn owners(streams: &[(Option<String>, Option<u32>)], group: impl Fn(u32) -> Option<String>) -> Option<BTreeSet<String>> {
+    // Inside a sandbox the numbers are others, so one of the system is a wrong one.
+    let of_process = |number: &Option<u32>| group((*number)?).filter(|group| group != "system");
+    streams.iter().map(|(portal, number)| portal.clone().or_else(|| of_process(number))).collect()
+}
+
 fn look() -> Value {
     let dump = sound::dump().unwrap_or_default();
     // PipeWire holds the camera for apps that asked the portal. The apps are who counts.
@@ -139,6 +159,24 @@ pub fn listen(tell: impl Fn(Value)) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stream_of_nobody_is_told() {
+        let group = |number: u32| match number {
+            5 => Some("player".to_owned()),
+            1 => Some("system".to_owned()),
+            _ => None,
+        };
+        let app = Some("flatpak:a.b".to_owned());
+        assert_eq!(owners(&[(app, Some(2)), (None, Some(5))], group).unwrap().into_iter().collect::<Vec<_>>(), ["flatpak:a.b", "player"]);
+        for stream in [(None, Some(1)), (None, Some(9)), (None, None)] {
+            assert!(owners(&[stream], group).is_none());
+        }
+        let dump = [json!({ "info": { "state": "running", "props": { "media.class": "Audio/Sink" } } }), json!({ "info": { "state": "idle", "props": { "media.class": "Stream/Output/Audio" } } })];
+        assert_eq!(streaming(&dump), Some(BTreeSet::new()));
+        let dump = [json!({ "info": { "state": "running", "props": { "media.class": "Stream/Output/Audio", "pipewire.access.portal.app_id": "org.videolan.VLC" } } })];
+        assert!(streaming(&dump).unwrap().contains("flatpak:org.videolan.VLC"));
+    }
 
     #[test]
     fn only_cameras_and_microphones_are_watched() {

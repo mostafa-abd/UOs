@@ -14,6 +14,12 @@ test('emoji are found by name, by other words and in Arabic', () => {
   assert.deepEqual(signs('emoji', 'nothing like that'), []);
 });
 
+test('the newest emoji are there, each of them once', () => {
+  assert.ok(signs('emoji', 'orca').includes('\u{1FACD}'));
+  const all = groupsOf('emoji').flatMap(({ signs: some }) => some.map(({ sign }) => sign));
+  assert.equal(new Set(all).size, all.length);
+});
+
 test('symbols and faces are read whole', () => {
   assert.equal(signs('symbols', 'copyright')[0], '©');
   assert.ok(signs('symbols', 'pound').includes('ج.م'));

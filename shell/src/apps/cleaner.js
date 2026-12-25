@@ -11,10 +11,12 @@ import { appOf, compare, sampleLook } from '../data/activity.js';
 import { iconFor } from '../data/apps.js';
 import { heaviest, orderOf, partsOf, sampleParts, sizeOf } from '../data/cleaner.js';
 import { formatBytes } from '../data/home-files.js';
+import { lengthText, namesOf } from '../data/rest.js';
 import { openApps } from '../shell/real-windows.js';
+import { restState } from '../shell/rest.js';
 import { isSeen, onWindowsChange, renderWindow, windows } from '../shell/windows.js';
 import { askQuit } from './activity.js';
-import { group, heading, LOOKING, problem, row, switchRow } from './settings-rows.js';
+import { button, group, heading, LOOKING, problem, row, switchRow } from './settings-rows.js';
 
 const APP = 'cleaner';
 const EACH = 4000;
@@ -26,6 +28,8 @@ let state = start();
 let last = null;
 let now = null;
 let timer = null;
+/** What the resource saver has saved. */
+let rest = null;
 
 /* ---------- Looking ---------- */
 
@@ -54,6 +58,7 @@ async function tick() {
       const next = system ? await call('processes.list') : sampleLook();
       now = compare(last && next.at - last.at < EACH * 3 ? last : null, next);
       last = next;
+      rest = await restState().catch(() => null);
     } catch {
       now = null;
     }
@@ -72,7 +77,7 @@ function onWindows() {
   }
   if (!state.waiting) return;
   clearTimeout(timer);
-  timer = last = now = null;
+  timer = last = now = rest = null;
   state = start();
 }
 
@@ -158,6 +163,34 @@ function apps() {
   return `${group(row('Memory in use', `<span class="value">${memory}</span>`), ...rows)}<p class="setting-note">${rows.length ? 'Only quitting an app gives its memory back.' : 'No open app uses much memory.'}</p>`;
 }
 
+/** What sleeping apps have given back. The switch for it is in System Settings. */
+function saved() {
+  if (!rest) return '';
+  const { level, sleeping, memory, seconds } = rest;
+  const text =
+    level === 'off'
+      ? 'It is off, so hidden apps go on working'
+      : sleeping.length
+        ? `Asleep now: ${esc(namesOf(sleeping.map(({ app }) => app)))}`
+        : 'No app sleeps right now';
+  return `${heading('Resource Saver')}${group(
+    row(
+      'Memory saved now',
+      `<span class="setting-buttons"><span class="value">${formatBytes(memory)}</span>${button('settings:open', 'rest', 'Settings…')}</span>`,
+      text,
+    ),
+    ...(seconds >= 1
+      ? [
+          row(
+            'Processor time saved',
+            `<span class="value">${lengthText(seconds)}</span>`,
+            'About, since the desktop started',
+          ),
+        ]
+      : []),
+  )}`;
+}
+
 const isLight = () => prefs.reduceGlass && prefs.reduceMotion;
 
 function render() {
@@ -165,7 +198,7 @@ function render() {
     className: 'settings cleaner',
     heading: `<div class="title"><b>Cleaner</b>${system ? '' : '<small>Sample data</small>'}</div>`,
     page: 'cleaner',
-    body: `${top()}${problem(state.problem)}${files()}${heading('Faster')}${apps()}${group(switchRow('Lighter look', isLight(), on('cleaner:light'), 'Solid surfaces and fewer movements. It helps most without a graphics card.'))}`,
+    body: `${top()}${problem(state.problem)}${files()}${saved()}${heading('Faster')}${apps()}${group(switchRow('Lighter look', isLight(), on('cleaner:light'), 'Solid surfaces and fewer movements. It helps most without a graphics card.'))}`,
   };
 }
 

@@ -4,11 +4,14 @@ import { $, esc, on } from '../core/dom.js';
 import { dateText } from '../core/region.js';
 import { call, system } from '../core/system.js';
 import {
+  contactBooks,
   contacts as people,
   findContacts,
+  isFixedPerson,
   keepContacts,
   letterOf,
   loadContacts,
+  movedPerson,
   newContactId,
   onContacts,
 } from '../data/contacts.js';
@@ -30,7 +33,9 @@ import { item, line } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { layerIsOpen } from '../shell/overlays.js';
 import { getActive, guardClose, openWindow, renderWindow, windows } from '../shell/windows.js';
-import { chooseFolder, chooseKind } from './archive-dialogs.js';
+import { throwAway } from '../data/text-files.js';
+import { placeOfKind } from '../data/places.js';
+import { chooseFile, chooseTarget } from './file-dialog.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
 
 const state = {
@@ -51,11 +56,25 @@ const fail = (title) => (error) => notify('contacts', title, error.message);
 const byId = (id) => people().find((person) => person.id === id);
 const isStarred = (person) => person.groups.includes(STAR);
 
+/** A group of the sidebar can also be an address book on a server, or this computer. */
+const BOOK = 'book ';
+const HERE = `${BOOK}here`;
+const bookOfGroup = () =>
+  state.group.startsWith(BOOK) && state.group !== HERE ? state.group.slice(BOOK.length) : '';
+const isIn = (person) => {
+  if (state.group === 'all') return true;
+  if (state.group === HERE) return !person.book;
+  const book = bookOfGroup();
+  return book ? person.book === book : person.groups.includes(state.group);
+};
+const groupName = () => {
+  if (state.group === HERE) return 'On This Computer';
+  const book = contactBooks().find((one) => one.book === bookOfGroup());
+  return book?.name ?? (state.group === STAR ? 'Favorites' : state.group);
+};
+
 const shown = () => {
-  const list =
-    state.group === 'all'
-      ? people()
-      : people().filter(({ groups }) => groups.includes(state.group));
+  const list = state.group === 'all' ? people() : people().filter(isIn);
   return findContacts(list, state.wanted);
 };
 const current = () => byId(state.selected) ?? null;
@@ -82,11 +101,24 @@ function sidebar() {
     ...{ value, name, count: number, selected: state.group === value },
     icon: symbol(icon),
   });
+  const books = contactBooks();
+  const own = (book) => people().filter((person) => (person.book ?? '') === book).length;
+  const accounts = [...new Set(books.map(({ account }) => account))];
   return sidebarNav(
     navGroup('', [
       entry('all', 'All Contacts', 'people', people().length),
       entry(STAR, 'Favorites', 'star', count(STAR)),
+      ...(books.length ? [entry(HERE, 'On This Computer', 'desktop', own(''))] : []),
     ]) +
+      accounts
+        .map((account) => {
+          const list = books.filter((one) => one.account === account);
+          return navGroup(
+            esc(list[0].address),
+            list.map(({ book, name }) => entry(`${BOOK}${book}`, name, 'cloud', own(book))),
+          );
+        })
+        .join('') +
       (groups.length
         ? navGroup(
             'Groups',
@@ -109,7 +141,7 @@ function middle() {
     return `${title}<button class="contact-row" data-key="${esc(person.id)}" ${on('contacts:pick', person.id)} ${person.id === state.selected ? 'aria-current="page"' : ''}>${face(person)}<span><b dir="auto">${esc(nameOfPerson(person))}</b>${about ? `<small dir="auto">${esc(about)}</small>` : ''}</span></button>`;
   });
   const none = state.wanted ? 'Nobody was found' : 'Nobody is here yet';
-  return `<header class="bar"><div class="title"><b>${state.group === 'all' ? 'Contacts' : state.group === STAR ? 'Favorites' : esc(state.group)}</b><small>${list.length} ${list.length === 1 ? 'person' : 'people'}</small></div><span class="grow"></span>${toolGroup([{ action: 'contacts:new', label: 'New contact', icon: 'plus' }])}</header><div class="search-field">${symbol('search', 2)}<input type="search" id="contacts-find" value="${esc(state.wanted)}" placeholder="Search" aria-label="Search contacts" autocomplete="off" spellcheck="false"></div><div class="column-list" data-scroll="contacts-${esc(state.group)}">${rows.join('') || `<p class="empty" data-key="none">${none}</p>`}</div>`;
+  return `<header class="bar"><div class="title"><b>${state.group === 'all' ? 'Contacts' : esc(groupName())}</b><small>${list.length} ${list.length === 1 ? 'person' : 'people'}</small></div><span class="grow"></span>${toolGroup([{ action: 'contacts:new', label: 'New contact', icon: 'plus' }])}</header><div class="search-field">${symbol('search', 2)}<input type="search" id="contacts-find" value="${esc(state.wanted)}" placeholder="Search" aria-label="Search contacts" autocomplete="off" spellcheck="false"></div><div class="column-list" data-scroll="contacts-${esc(state.group)}">${rows.join('') || `<p class="empty" data-key="none">${none}</p>`}</div>`;
 }
 
 /* ---------- A card ---------- */
@@ -196,13 +228,17 @@ const input = (path, value, label, more = '') =>
 function editor() {
   const { draft } = state;
   const isKnown = byId(draft.id);
+  const open = contactBooks().filter(({ readOnly }) => !readOnly);
+  const where = open.length
+    ? `<fieldset data-key="where"><label><span>Keep in</span><select data-contact="book" aria-label="Keep in">${[{ book: '', name: 'This Computer' }, ...open].map(({ book, name, address }) => `<option value="${esc(book)}" ${book === (draft.book ?? '') ? 'selected' : ''}>${esc(address ? `${name} (${address})` : name)}</option>`).join('')}</select></label></fieldset>`
+    : '';
   const [year, month, day] = draft.birthday.startsWith('--')
     ? ['', ...draft.birthday.slice(2).split('-')]
     : draft.birthday.split('-');
   const birthday = month
     ? `<input type="date" data-contact="birthday" value="${year || '1904'}-${month}-${day}" aria-label="Birthday" max="9999-12-31">${year ? '' : '<small>The year is not known.</small>'}`
     : '<input type="date" data-contact="birthday" value="" aria-label="Birthday" max="9999-12-31">';
-  return `<form class="contact-form" data-form="contact" data-key="edit ${esc(draft.id)}" novalidate><header data-key="top"><button type="button" class="contact-photo" ${on('contacts:photo')} aria-label="Choose a picture" title="Choose a picture">${face(draft)}<i>${symbol('camera', 1.9)}</i></button>${draft.photo ? `<button type="button" class="link-button" ${on('contacts:no-photo')}>Remove Picture</button>` : ''}</header><fieldset data-key="names">${field('first', 'First name', draft.first)}${field('last', 'Last name', draft.last)}${field('company', 'Company', draft.company)}${field('job', 'Job', draft.job)}${field('nick', 'Nickname', draft.nick)}</fieldset>${many('phones', 'Add Phone', (entry, path) => input(`${path}.value`, entry.value, 'Number', 'inputmode="tel"'))}${many('mails', 'Add Mail', (entry, path) => input(`${path}.value`, entry.value, 'Mail address', 'inputmode="email"'))}${many(
+  return `<form class="contact-form" data-form="contact" data-key="edit ${esc(draft.id)}" novalidate><header data-key="top"><button type="button" class="contact-photo" ${on('contacts:photo')} aria-label="Choose a picture" title="Choose a picture">${face(draft)}<i>${symbol('camera', 1.9)}</i></button>${draft.photo ? `<button type="button" class="link-button" ${on('contacts:no-photo')}>Remove Picture</button>` : ''}</header>${where}<fieldset data-key="names">${field('first', 'First name', draft.first)}${field('last', 'Last name', draft.last)}${field('company', 'Company', draft.company)}${field('job', 'Job', draft.job)}${field('nick', 'Nickname', draft.nick)}</fieldset>${many('phones', 'Add Phone', (entry, path) => input(`${path}.value`, entry.value, 'Number', 'inputmode="tel"'))}${many('mails', 'Add Mail', (entry, path) => input(`${path}.value`, entry.value, 'Mail address', 'inputmode="email"'))}${many(
     'places',
     'Add Address',
     (entry, path) =>
@@ -249,11 +285,13 @@ function edit(person) {
 
 function startNew(about = {}) {
   openWindow('contacts');
-  const groups = state.group === 'all' ? [] : [state.group];
+  const isGroup = state.group !== 'all' && !state.group.startsWith(BOOK);
+  const book = bookOfGroup();
   state.selected = null;
   state.draft = emptyPerson({
     id: newContactId(),
-    groups,
+    groups: isGroup ? [state.group] : [],
+    ...(book && !isFixedPerson({ book }) && { book }),
     phones: [{ kind: 'mobile', value: '' }],
     mails: [{ kind: 'home', value: '' }],
     ...about,
@@ -282,12 +320,15 @@ const cleaned = (draft) => {
 
 function save() {
   if (!state.draft) return;
-  const person = cleaned(state.draft);
+  const { book: from = '' } = byId(state.draft.id) ?? state.draft;
+  const filled = cleaned(state.draft);
+  const { book: to = '' } = filled;
+  const person = from === to ? filled : movedPerson(filled, to);
   const isEmpty = nameOfPerson(person) === 'No Name' && !person.places.length && !person.note;
   if (isEmpty) return $('.contact-form [data-contact="first"]')?.focus();
   const { draft } = state;
   Object.assign(state, { draft: null, selected: person.id });
-  keepContacts([...people().filter(({ id }) => id !== person.id), person]).catch((error) => {
+  keepContacts([...people().filter(({ id }) => id !== draft.id), person]).catch((error) => {
     // What was typed is not lost.
     state.draft = draft;
     draw();
@@ -298,7 +339,7 @@ function save() {
 
 function remove(id = state.draft?.id ?? state.selected) {
   const person = byId(id);
-  if (!person) return;
+  if (!person || isFixedPerson(person)) return;
   const list = shown();
   const at = list.indexOf(person);
   state.draft = null;
@@ -309,8 +350,9 @@ function remove(id = state.draft?.id ?? state.selected) {
         actions: [['undo', 'Undo']],
         act(name) {
           if (name !== 'undo') return runAction('dock:open', 'contacts');
-          state.selected = person.id;
-          keepContacts([...people(), person]).catch(fail('It did not come back'));
+          const back = person.book ? movedPerson(person, person.book) : person;
+          state.selected = back.id;
+          keepContacts([...people(), back]).catch(fail('It did not come back'));
         },
       }),
     fail('The contact was not deleted'),
@@ -319,7 +361,7 @@ function remove(id = state.draft?.id ?? state.selected) {
 
 function star(id = state.selected) {
   const person = byId(id);
-  if (!person) return;
+  if (!person || isFixedPerson(person)) return;
   const groups = isStarred(person)
     ? person.groups.filter((group) => group !== STAR)
     : [...person.groups, STAR];
@@ -348,8 +390,8 @@ async function choosePhoto() {
   const { draft } = state;
   if (!system)
     return notify('contacts', 'Not in this demo', 'Pictures are chosen from your files.');
-  const isPicture = (name) => /\.(jpe?g|png|webp|gif|avif|bmp)$/i.test(name);
-  const path = await chooseKind('Pictures', 'Choose a Picture', isPicture);
+  const pictures = /\.(jpe?g|png|webp|gif|avif|bmp)$/i;
+  const path = await chooseFile('Pictures', 'Choose a Picture', pictures, 'Choose');
   if (!path) return;
   try {
     draft.photo = await photoFrom(path);
@@ -366,8 +408,11 @@ const countText = (count) => (count === 1 ? '1 contact' : `${count} contacts`);
 async function takeIn(more, nothing) {
   if (!more.length) return notify('contacts', 'Nothing was added', nothing);
   await loadContacts();
-  const { people: next, added, changed } = mergeInto(people(), more);
-  await keepContacts(next);
+  // A file comes to this computer. What is on a server is not changed by it.
+  const away = people().filter(({ book }) => book);
+  const here = people().filter(({ book }) => !book);
+  const { people: next, added, changed } = mergeInto(here, more);
+  await keepContacts([...away, ...next]);
   openWindow('contacts');
   draw();
   const parts = [
@@ -390,19 +435,24 @@ export async function importFile(path) {
 async function chooseImport() {
   if (!system)
     return notify('contacts', 'Not in this demo', 'Contacts come from a file with vCards.');
-  const path = await chooseKind('Downloads', 'Choose a File with Contacts', (name) =>
-    /\.(vcf|vcard)$/i.test(name),
-  );
+  const path = await chooseFile('Downloads', 'Choose a File with Contacts', /\.(vcf|vcard)$/i);
   if (path) importFile(path).catch(fail('The contacts did not come in'));
 }
 
 async function exportCards(list, name) {
   if (!list.length) return;
   if (!system) return notify('contacts', 'Not in this demo', 'The contacts become a file here.');
-  const folder = await chooseFolder('Documents', 'Save Here');
-  if (folder == null) return;
   const safe = name.replace(/[/\0]/g, '-').replace(/^\.+/, '').slice(0, 80) || 'Contacts';
-  call('contacts.export', folder, safe, writeCards(list)).then(
+  const kinds = [['.vcf', null, 'Contacts']];
+  const target = await chooseTarget(placeOfKind('documents'), `${safe}.vcf`, kinds, {
+    isExact: true,
+  });
+  if (!target) return;
+  const write = async () => {
+    if (target.replaces) await throwAway(target.path);
+    return call('contacts.export', target.folder, target.name.slice(0, -4), writeCards(list));
+  };
+  write().then(
     (path) =>
       notify('contacts', `${countText(list.length)} saved`, path, {
         actions: [['show', 'Show in Files']],
@@ -434,22 +484,28 @@ async function fromPhone() {
   }
 }
 
-/** Puts cards of the same person together. */
+/** Puts cards of the same person together, but only those that are kept in the same place. */
 function joinSame() {
   const next = [];
   for (const person of people()) {
-    const at = next.findIndex((one) => isSamePerson(one, person));
+    const at = isFixedPerson(person)
+      ? -1
+      : next.findIndex((one) => one.book === person.book && isSamePerson(one, person));
     if (at < 0) next.push(person);
     else next[at] = joined(next[at], person);
   }
   const less = people().length - next.length;
   if (!less) return notify('contacts', 'No duplicates', 'Everybody is here once.');
   const before = people();
+  const now = new Set(next.map(({ id }) => id));
+  /** Those that were deleted on a server come back as new ones. */
+  const back = () =>
+    before.map((one) => (one.book && !now.has(one.id) ? movedPerson(one, one.book) : one));
   keepContacts(next).then(
     () =>
       notify('contacts', `${countText(less)} joined with another one`, 'Nothing was lost.', {
         actions: [['undo', 'Undo']],
-        act: (name) => name === 'undo' && keepContacts(before).catch(fail('It did not come back')),
+        act: (name) => name === 'undo' && keepContacts(back()).catch(fail('It did not come back')),
       }),
     fail('Nothing was changed'),
   );
@@ -479,7 +535,7 @@ function render() {
     page: draft ? `edit ${draft.id}` : (state.selected ?? ''),
     tools: draft
       ? `<button class="text-button" ${on('contacts:cancel')}>Cancel</button><button class="text-button primary" ${on('contacts:save')}>Done</button>`
-      : person
+      : person && !isFixedPerson(person)
         ? toolGroup([
             {
               action: 'contacts:star',
@@ -496,6 +552,7 @@ function render() {
 
 const menus = () => {
   const person = current();
+  const isOpen = person && !isFixedPerson(person);
   return {
     File:
       item('New Contact', 'contacts:new', '', { keys: '⌘N', icon: 'plus' }) +
@@ -505,10 +562,10 @@ const menus = () => {
       item('Export This Contact…', 'contacts:export', 'one', { disabled: !person }) +
       item('Export All…', 'contacts:export', 'all', { disabled: !people().length }),
     Card:
-      item('Edit', 'contacts:edit', '', { keys: '⌘E', icon: 'pen', disabled: !person }) +
+      item('Edit', 'contacts:edit', '', { keys: '⌘E', icon: 'pen', disabled: !isOpen }) +
       item(person && isStarred(person) ? 'Not a Favorite' : 'Favorite', 'contacts:star', '', {
         icon: 'star',
-        disabled: !person,
+        disabled: !isOpen,
       }) +
       line +
       item('Join Duplicates', 'contacts:join', '', { disabled: people().length < 2 }) +
@@ -516,7 +573,7 @@ const menus = () => {
       item('Delete Contact', 'contacts:delete', '', {
         keys: '⌘⌫',
         icon: 'trash',
-        disabled: !person,
+        disabled: !isOpen,
       }),
   };
 };
@@ -569,7 +626,7 @@ export const contacts = {
       },
       /** From Mail and Phone: { first, last, mails, phones } as JSON. */
       'contacts:add': (about) => loadContacts().then(() => startNew(JSON.parse(about))),
-      'contacts:edit': () => current() && edit(current()),
+      'contacts:edit': () => current() && !isFixedPerson(current()) && edit(current()),
       'contacts:cancel': () => {
         state.draft = null;
         state.selected ??= shown()[0]?.id ?? null;
@@ -625,17 +682,19 @@ export const contacts = {
       runAction('contacts:pick', person.id);
       const mail = person.mails[0]?.value;
       const phone = person.phones[0]?.value;
+      const disabled = isFixedPerson(person);
       return (
-        item('Edit', 'contacts:edit', '', { icon: 'pen' }) +
+        item('Edit', 'contacts:edit', '', { icon: 'pen', disabled }) +
         item(isStarred(person) ? 'Not a Favorite' : 'Favorite', 'contacts:star', person.id, {
           icon: 'star',
+          disabled,
         }) +
         line +
         item('Write a Mail', 'contacts:mail', mail ?? '', { icon: 'inbox', disabled: !mail }) +
         item('Call', 'contacts:call', `tel:${phone}`, { icon: 'call', disabled: !phone }) +
         item('Export…', 'contacts:export', person.id, { icon: 'share' }) +
         line +
-        item('Delete', 'contacts:delete', person.id, { icon: 'trash' })
+        item('Delete', 'contacts:delete', person.id, { icon: 'trash', disabled })
       );
     });
     document.addEventListener('input', ({ target }) => {

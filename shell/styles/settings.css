@@ -258,6 +258,13 @@
   width: 170px;
   border-radius: 10px;
 }
+.wallpaper-now > div:has(.group) {
+  flex: 1;
+}
+.wallpaper-now .blurred {
+  clip-path: inset(0 round 10px);
+  filter: blur(2px);
+}
 .wallpaper-now p {
   color: var(--text-soft);
 }
@@ -329,6 +336,23 @@
 }
 .setting-problem {
   color: var(--warn);
+}
+.for-admins {
+  margin-top: 0;
+}
+.for-admins .symbol {
+  display: inline;
+  width: 12px;
+  height: 12px;
+  margin-inline-end: 3px;
+  vertical-align: -1px;
+}
+.setting :is(select, input):disabled,
+.select:has(select:disabled) {
+  opacity: 0.36;
+}
+.select:has(select:disabled) select {
+  opacity: 1;
 }
 #time-zone {
   max-width: 230px;
@@ -719,6 +743,18 @@
   font-size: 15px;
   overflow-wrap: anywhere;
   user-select: text;
+}
+.password-search input {
+  width: 100%;
+  height: 30px;
+  margin-bottom: 14px;
+  padding: 0 11px;
+  border-radius: 8px;
+  outline: 0;
+  background: var(--control);
+}
+.password-search input:focus {
+  box-shadow: 0 0 0 2px var(--accent);
 }
 .icon-button {
   width: 26px;

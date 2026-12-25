@@ -10,7 +10,7 @@ import { ownFace, signs, usePhoto, useSign } from '../shell/face.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 import { renderWindow, windows } from '../shell/windows.js';
-import { chooseFile } from './editor-dialogs.js';
+import { chooseFile } from './file-dialog.js';
 import { openForm, refuse, secret, send } from './password-dialog.js';
 import { button, group, heading, row, switchRow, value } from './settings-rows.js';
 
@@ -131,7 +131,12 @@ const afterFace = (work) =>
 
 async function choosePhoto() {
   closeLayer();
-  const path = await chooseFile('Pictures');
+  const path = await chooseFile(
+    'Pictures',
+    'Choose a Picture',
+    /\.(jpe?g|png|webp|gif|avif|bmp)$/i,
+    'Choose',
+  );
   if (path) await afterFace(usePhoto(path));
 }
 

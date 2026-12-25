@@ -5,7 +5,7 @@ import { onPrefChange, prefs, setPref } from '../core/prefs.js';
 import { refreshStatus, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { addLens } from '../art/refraction.js';
-import { chosenTiles, otherTiles, saveTiles, tileActions, tiles } from './control-tiles.js';
+import { chosenTiles, otherTiles, saveTiles, tileActions, tileOf } from './control-tiles.js';
 import { onFocus } from './focus.js';
 import { loadMixer, mixerPage, onMixer } from './mixer.js';
 import { closePopovers, togglePopover } from './overlays.js';
@@ -25,13 +25,13 @@ const soundPage = () =>
   `<div class="glass thick page"><header><button ${on('controls:page', '')} aria-label="Back to Control Center">${symbol('back', 2.4)}</button><b>Sound</b></header>${mixerPage()}</div>`;
 
 const place = (id) =>
-  `<div class="place" data-tile="${id}" data-size="${tiles[id].size ?? 1}" tabindex="0" role="group" aria-label="${tiles[id].name}. The arrow keys move it"><div inert>${tiles[id].draw()}</div><button class="badge" ${on('controls:remove', id)} aria-label="Remove ${tiles[id].name}">${symbol('minus', 3)}</button></div>`;
+  `<div class="place" data-tile="${id}" data-size="${tileOf(id).size ?? 1}" tabindex="0" role="group" aria-label="${tileOf(id).name}. The arrow keys move it"><div inert>${tileOf(id).draw()}</div><button class="badge" ${on('controls:remove', id)} aria-label="Remove ${tileOf(id).name}">${symbol('minus', 3)}</button></div>`;
 
 function editPage() {
-  const others = otherTiles().filter((id) => tiles[id].isUseful?.() !== false);
+  const others = otherTiles().filter((id) => tileOf(id).isUseful?.() !== false);
   const add = others.map(
     (id) =>
-      `<button ${on('controls:add', id)}>${symbol('plus', 2.4)}<span>${tiles[id].name}</span></button>`,
+      `<button ${on('controls:add', id)}>${symbol('plus', 2.4)}<span>${tileOf(id).name}</span></button>`,
   );
   return (
     `<div class="glass thick page"><header><b>Edit Controls</b><button class="text-button" ${on('controls:first')}>Reset</button><button class="text-button" ${on('controls:page', '')}>Done</button></header></div>` +
@@ -44,7 +44,7 @@ function editPage() {
 
 const mainPage = () =>
   chosenTiles()
-    .map((id) => tiles[id].draw())
+    .map((id) => tileOf(id).draw())
     .join('') +
   `<button class="edit-controls glass" ${on('controls:page', 'edit')}>Edit Controls</button>`;
 
@@ -144,7 +144,7 @@ export function initControlCenter() {
       closePopovers();
       setTimeout(() => runAction(action, rest.join(' ')), 260);
     },
-    'controls:add': (id) => tiles[id] && saveTiles([...chosenTiles(), id]),
+    'controls:add': (id) => tileOf(id) && saveTiles([...chosenTiles(), id]),
     'controls:remove': (id) => saveTiles(chosenTiles().filter((other) => other !== id)),
     'controls:first': () => setPref('controls', null),
   });
@@ -157,6 +157,7 @@ export function initControlCenter() {
   onMixer(() => page === 'sound' && renderControlCenter());
   onFocus(() => page !== 'sound' && renderControlCenter());
   onPrefChange((key) => {
-    if (key !== 'brightness' && key !== 'volume' && page !== 'sound') renderControlCenter();
+    if (!['brightness', 'keyLight', 'volume'].includes(key) && page !== 'sound')
+      renderControlCenter();
   });
 }

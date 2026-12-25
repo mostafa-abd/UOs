@@ -15,6 +15,16 @@ export function wayOf(notice, { prefs, isLocked, focus = prefs.focus && modesOf(
   return 'banner';
 }
 
+/** The messages of each app together, as [key, messages]. The app that spoke last comes first. */
+export function byApp(notices) {
+  const groups = new Map();
+  for (const notice of notices) {
+    if (!groups.has(notice.key)) groups.set(notice.key, []);
+    groups.get(notice.key).push(notice);
+  }
+  return [...groups];
+}
+
 /** How many seconds a banner stays, or null when it waits for the user. */
 export const secondsOf = (notice, prefs) =>
   notice.urgent || notice.time === 0 || !Number(prefs.noticeSeconds)

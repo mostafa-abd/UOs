@@ -3,11 +3,14 @@ import { test } from 'node:test';
 import {
   findItem,
   folders,
+  fullTitleOf,
   newBatch,
   refOf,
   renameItem,
   reverse,
+  titleOf,
 } from '../shell/src/data/folders.js';
+import { prefs } from '../shell/src/core/prefs.js';
 import { carrySamples, chooseAll, makeGauge, planSamples } from '../shell/src/data/transfer.js';
 
 const clash = (key, isFolder = false, more = {}) => ({ key, folders: isFolder, ...more });
@@ -39,6 +42,15 @@ test('everybody is asked once, and never about what is not in the way any more',
     ...{ 'Set/in/x': 'replace', 'Set/y': 'replace', Other: 'both' },
   });
   assert.equal(await chooseAll(clashes, () => null), null);
+});
+
+test('two files with different ends can be told apart, also when Files hides the ends', () => {
+  prefs.filesEndings = false;
+  const files = ['Plan.txt', 'Plan.md'].map((name) => ({ name, kind: 'text' }));
+  assert.deepEqual(files.map(titleOf), ['Plan', 'Plan']);
+  assert.deepEqual(files.map(fullTitleOf), ['Plan.txt', 'Plan.md']);
+  assert.equal(fullTitleOf({ name: 'Notes.desktop', kind: 'launcher' }), 'Notes');
+  prefs.filesEndings = true;
 });
 
 test('a folder of the system is not replaced along with others', async () => {

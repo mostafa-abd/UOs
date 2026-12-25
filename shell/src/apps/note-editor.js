@@ -5,6 +5,7 @@
 import { runAction } from '../core/actions.js';
 import { plainLines, readPage, textOf, toHtml } from '../core/note-text.js';
 import { call, system } from '../core/system.js';
+import { lookStyle, readLook } from '../data/font-look.js';
 import { fileOf, packed, readPicture } from '../data/picture-files.js';
 import { fileUrl } from '../data/home-files.js';
 import { notify } from '../shell/notifications.js';
@@ -12,6 +13,8 @@ import { notify } from '../shell/notifications.js';
 const FOLDER = '.local/share/universal-os/notes';
 /** A picture in a note is made as large as a wide screen shows it, and not larger. */
 const WIDEST = 1600;
+/** How large the letters are when nobody has chosen a size. */
+export const NOTE_SIZE = 15;
 const SOON = 300;
 /** What was copied out of a note, for another note. */
 const OWN = 'application/x-universal-note';
@@ -39,19 +42,24 @@ let caret = null;
 
 export const pictureUrl = (name) => fileUrl(`${FOLDER}/${name}`);
 
+/** Keeps a picture for notes and answers with its name. `picture` is a file, or the path of one. */
+export async function keepPicture(picture) {
+  const image =
+    typeof picture === 'string' ? await readPicture(picture) : await createImageBitmap(picture);
+  const scale = Math.min(1, WIDEST / Math.max(image.width, image.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+  return call('notes.keep', await packed(await fileOf(canvas, 'webp', 0.88)));
+}
+
 /** Puts a picture where the caret is. `picture` is a file, or the path of one. */
 export async function addPicture(picture) {
   const { id } = shown;
   if (!system) return notify('notes', 'Not in this demo', 'Pictures are kept on the computer.');
   try {
-    const image =
-      typeof picture === 'string' ? await readPicture(picture) : await createImageBitmap(picture);
-    const scale = Math.min(1, WIDEST / Math.max(image.width, image.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(image.width * scale));
-    canvas.height = Math.max(1, Math.round(image.height * scale));
-    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
-    const name = await call('notes.keep', await packed(await fileOf(canvas, 'webp', 0.88)));
+    const name = await keepPicture(picture);
     if (shown.id !== id) return;
     focusSheet();
     const html = toHtml({ text: `![](${name})`, format: 1 }, pictureUrl);
@@ -74,6 +82,9 @@ export function showNote(holder, note, locked) {
   if (sheet.parentNode !== holder) holder.append(sheet);
   const mode = locked ? 'false' : 'true';
   if (sheet.contentEditable !== mode) sheet.contentEditable = mode;
+  // Everything on the sheet grows with the size of its text.
+  const size = readLook(note.look).size ?? NOTE_SIZE;
+  sheet.style.cssText = `${lookStyle(note.look)};--note-scale:${size / NOTE_SIZE}`;
   if (shown.id === note.id && shown.text === note.text) return;
   const isOther = shown.id !== note.id;
   shown = { id: note.id, text: note.text };

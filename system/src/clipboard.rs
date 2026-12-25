@@ -571,6 +571,12 @@ pub fn write(text: &str, windows: &Windows, window: u32) -> Answer<Value> {
     put_for_a_moment(board, Thing::of_text(text), before, || press_paste(windows, window))
 }
 
+/// Puts a password there. What we put there ourselves never gets into the history.
+pub fn put_secret(text: &str) -> Answer<()> {
+    board()?.put(Thing::of_text(text));
+    Ok(())
+}
+
 /// Pastes only the letters of what is on the clipboard, without fonts and colours.
 pub fn paste_plain(windows: Option<(&Windows, u32)>) -> Answer<Value> {
     let board = board()?;

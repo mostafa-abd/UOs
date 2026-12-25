@@ -33,7 +33,7 @@ pub fn app_of(program: &Path) -> Option<&'static str> {
 }
 
 /// The app for a file, by its name.
-fn app_for(path: &Path) -> Option<&'static str> {
+pub fn app_for(path: &Path) -> Option<&'static str> {
     let end = path.extension()?.to_str()?.to_ascii_lowercase();
     PROGRAMS.iter().find(|(_, _, ends)| ends.contains(&end.as_str())).map(|(app, ..)| *app)
 }

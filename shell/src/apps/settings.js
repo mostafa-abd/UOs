@@ -8,6 +8,7 @@ import { folderColors, symbol } from '../art/icons.js';
 import { getWallpaper, hasOwnWallpaper, thumbnail, wallpapers } from '../art/wallpapers.js';
 import { deviceNames, memoryOptions } from '../data/catalog.js';
 import { iconFor } from '../data/apps.js';
+import { adminFields, adminLine, isForAdmins } from '../data/admin-only.js';
 import { settingsPanes } from '../data/settings-panes.js';
 import { accents } from '../shell/appearance.js';
 import { cornerActions, corners } from '../shell/hot-corners.js';
@@ -21,6 +22,7 @@ import { defaultsPane } from './defaults-pane.js';
 import { capturePane } from './capture-pane.js';
 import { initPlaces, openPlacesPane, placesPane } from './places-pane.js';
 import { devicePanes, initDevicePanes, openDevicePane } from './device-panes.js';
+import { initPointerMenus } from './pointer-pane.js';
 import { updatesPane } from './updates-pane.js';
 import { backupPane } from './backup-pane.js';
 import { menuBarPane } from './menu-bar-pane.js';
@@ -28,7 +30,13 @@ import { initMorePanes, morePanes, openMorePane, realPanes } from './more-panes.
 import { driversPane } from './drivers-pane.js';
 import { filesPane, initFindingPanes, searchPane } from './finding-panes.js';
 import { focusPane, initFocusPane } from './focus-pane.js';
-import { initLookPane, saverPane, themeTimes, wallpaperChange } from './look-pane.js';
+import {
+  initLookPane,
+  lockPictureRows,
+  saverPane,
+  themeTimes,
+  wallpaperChange,
+} from './look-pane.js';
 import { initTextPane, textPane } from './text-pane.js';
 import { drawSample, initNotificationsPane, notificationsPane } from './notifications-pane.js';
 import { initPhonePane, phonePane } from './phone-pane.js';
@@ -262,7 +270,8 @@ const panes = {
           `<button ${on('pref:set', `wallpaper=${id}`)} aria-pressed="${prefs.wallpaper === id}"><img src="${thumbnail(id)}" alt=""><span>${w.name}</span></button>`,
       )
       .join('')}</div>` +
-    wallpaperChange(),
+    wallpaperChange() +
+    lockPictureRows(),
   saver: saverPane,
   notifications: notificationsPane,
   capture: capturePane,
@@ -320,20 +329,47 @@ function accountButton() {
   return show(initialsOf(name), name, 'Local account');
 }
 
+/** For an account that does not manage the computer: what it cannot change is gray, with a line why. */
+function forThisAccount(html) {
+  if (!installed || knownAccount()?.admin !== false) return html;
+  const page = document.createElement('template');
+  page.innerHTML = html;
+  const all = [...page.content.querySelectorAll('button, select, input')];
+  const isClosed = (one) =>
+    one.matches(adminFields) || isForAdmins(one.dataset.action, one.dataset.value);
+  const closed = all.filter(isClosed);
+  if (!closed.length) return html;
+  for (const one of closed) one.setAttribute('disabled', '');
+  // A button that only leads to another page changes nothing.
+  const some = all.some((one) => !isClosed(one) && one.dataset.action !== 'settings:open');
+  const line = `<p class="setting-note for-admins">${symbol('lock', 2)} ${adminLine(some)}</p>`;
+  const top = page.content.querySelector('.intro');
+  if (!top) return line + page.innerHTML;
+  top.insertAdjacentHTML('afterend', line);
+  return page.innerHTML;
+}
+
 const render = () => ({
   className: 'settings',
   title: settingsPanes.find((pane) => pane.id === state.pane).name,
   leading: toolGroup([
-    { action: 'settings:back', label: 'Back', icon: 'back', disabled: !state.back.length },
+    {
+      action: 'settings:back',
+      label: 'Back',
+      icon: 'back',
+      way: 'back',
+      disabled: !state.back.length,
+    },
     {
       action: 'settings:forward',
       label: 'Forward',
       icon: 'forward',
+      way: 'forward',
       disabled: !state.forward.length,
     },
   ]),
   sidebar: `<label class="search-field">${symbol('search', 2)}<input id="settings-search" placeholder="Search" aria-label="Search settings" value="${esc(state.query)}"></label><nav data-scroll="sidebar" id="settings-nav"><button class="account" ${on('settings:open', 'users')}>${accountButton()}</button><div>${sidebarItems()}</div></nav>`,
-  body: panes[state.pane](),
+  body: forThisAccount(panes[state.pane]()),
   ready: drawSample,
 });
 
@@ -388,6 +424,7 @@ export const settings = {
     initFamilyPane();
     initAccessPanes();
     initTimePane();
+    initPointerMenus();
     if (system) initDevicePanes(() => (windows.has('settings') ? state.pane : null));
     registerActions({
       'settings:open': (id) => {

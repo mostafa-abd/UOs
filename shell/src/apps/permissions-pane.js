@@ -39,7 +39,7 @@ export function permissionsPane() {
     row(
       'Recording the screen',
       '<span class="value short">Asks each time</span>',
-      'You choose what an app sees, and a red sign stays in the menu bar as long as it does',
+      'You choose what an app sees, and a red sign stays in the menu bar as long as it does. Only programs from Debian and AppImages without a limit in Files can do it without asking',
     ),
     row(
       'Notifications',
@@ -73,7 +73,14 @@ export function permissionPane() {
         )
       : switchRow(name, isOn, on('permissions:switch', right), esc(detail)),
   );
-  return `${head}${group(...(rows.length ? rows : [value('It asks for nothing', '')]))}<p class="setting-note">A change counts from the next start of the app. An app that misses something may not work any more, and turning it on again brings it back.</p>`;
+  rows.push(
+    row(
+      'Files',
+      button('app-files:open', `${kind} ${ownerOf(app)[1]}`, 'Open…'),
+      'Which folders it may see and change',
+    ),
+  );
+  return `${head}${group(...rows)}<p class="setting-note">A change counts from the next start of the app. An app that misses something may not work any more, and turning it on again brings it back.</p>`;
 }
 
 async function set(right, answer) {

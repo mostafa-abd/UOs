@@ -42,6 +42,24 @@ index.html
 
 Markup never has inline listeners. A clickable element carries `data-action` and `data-value`, and one listener in `core/actions.js` finds the handler that a module registered under that name.
 
+### Panels of the menu bar and the dock
+
+`shell/bar-panel.js` is one panel for everything that opens from a sign of the menu bar or from the dock. Whoever opens it gives a function that returns its markup, and asks for a new drawing when something changed. So there is one place for its position, for the keys and for closing it.
+
+`data/overflow.js` decides what goes behind an arrow. The dock leaves out what is not open first. `shell/bar-room.js` measures the menu bar only when one of its signs changes its size.
+
+The lists under the signs for Wi-Fi, battery and sound (`shell/quick-lists.js`) draw what the panes of System Settings know. They ask for news only while they are open.
+
+Airplane mode is a setting, `airplane`, with the radios that were on before (`data/airplane.js`). It is written before anything is turned off, so a restart in between loses nothing. `radios.rs` turns them off. NetworkManager keeps its two switches, and the Bluetooth adapter is blocked in the kernel, or it would come on with the next start. The bridge also holds `/dev/rfkill` open and asks the kernel to leave the keys for radios to it.
+
+The light of the keyboard (`key_light.rs`) is a lamp of the kernel, and logind changes it, so nothing here needs more rights. Its keys never reach the page, so they also work on a locked screen.
+
+The menu of an icon asks the bridge only when it opens (`app_menu.rs`). The files come from the list of Recents, and those of Office also from its own list. The actions come from the entry of the app. Their line is read as words, never by a shell, and the page only names an action.
+
+**Back and forward.** A button of the bar says `way: 'back'` or `'forward'`. `shell/ways.js` presses it for two fingers that move sideways (`core/pull.js` tells them from scrolling, and a list that can scroll to that side comes first) and for the side buttons of a mouse. On web pages the browser does it. Its start script turns that off as long as `~/.config/universal-os/no-swipe` is there.
+
+**Services.** `shell/services.js` fills the menu for the text that was marked when the menu opened, and an app adds rows for its files (`services` in `menus()`). Another app only tells its marked text after a service was chosen, through the primary selection.
+
 ### Preferences
 
 `core/prefs.js` holds every saved choice. `setPref()` saves and then notifies `main.js`, which redraws what changed. Sliders are the exception: they update a CSS variable and do not rebuild the page while they move.
@@ -53,6 +71,8 @@ On the system, every part is also a file in the home folder, with a number for i
 `shell/windows.js` owns position, order and focus. It asks an app for a view, `{ title, sidebar, middle, tools, body, footer }`, and draws the frame around it, so every window looks and behaves the same.
 
 Mission Control, Stage Manager and Show Desktop do not move windows themselves. Each adds a function to `poses` that returns a transform for a window, or nothing. `repose()` then animates every window to its pose, so the features cannot fight over a window.
+
+A window has the id of its app. Files can have several windows: the first is `files`, the next ones `files:2` and `files:3`, and `appOf` in `data/system-apps.js` gives the app of any of them. The dock, the app switcher and the menus count apps, and everything that moves a window works with its id. `apps/files.js` keeps one state for each window, and what a menu or a key does belongs to the one that was used last.
 
 ### Office, one app in one window
 
@@ -86,9 +106,11 @@ In the image, the page is shown by [Brave](brave.md), and `system/` is the progr
 
 `system/src/disks.rs` hears from the kernel about new disks and asks udisks2 to mount them, never while the screen is locked. Only disks that can be pulled out are shown, and never a drive that the system uses. No program starts from such a disk, and links on it lead nowhere. The page names files on them as `/disk:3/folder/file`. The number is never used again, and every path is checked after its links were followed. `carry.rs` copies between disks: nothing is replaced, half a copy is removed, and an original is deleted only after its copy was written.
 
+A double click on an ISO or IMG file shows it as a disk. `udisksctl` makes a loop device of it that can only be read, and it is mounted with the same rules as a stick. Only images that the same person opened are listed, never those of the system. Ejecting takes the device away again, also when the stick is ejected on which the file lies.
+
 ### Views in Files
 
-A folder is listed once by `files.list`, and the shell sorts, groups and draws it. `data/folders.js` keeps how each folder looks in one pref with a limit, so a folder without its own look follows the general one. The two panes are the same code with another place. New parts are in modules of their own: `file-views.js` (icons, list, columns, gallery), `file-arrange.js` (sorting and groups), `file-layout.js` (path bar, status bar, preview), `file-sidebar.js`, `file-search.js` and `file-path.js`.
+A folder is listed once by `files.list`, and the shell sorts, groups and draws it. `data/folders.js` keeps how each folder looks in one pref with a limit, so a folder without its own look follows the general one. The two panes are the same code with another place. New parts are in modules of their own: `file-views.js` (icons, list, columns, gallery), `file-arrange.js` (sorting and groups), `file-layout.js` (path bar, status bar, preview), `file-sidebar.js`, `file-start.js` (the start page), `file-search.js` and `file-path.js`.
 
 Small pictures are where all desktops keep them, in `~/.cache/thumbnails`, so the ones of other programs count too. `thumbs.rs` makes at most two at a time, and only for what is on the screen: ffmpeg for photos, films and covers of music, poppler for PDF files, and libheif for photos of iPhones. Documents of LibreOffice bring their own picture. A large picture for Quick Look is made when it is asked for. The programs work in the closed room of the [archives](#archives), because the files come from anybody.
 
@@ -120,11 +142,27 @@ An index would answer the last one faster, but it would cost memory and work all
 
 `system/src/text.rs` opens and saves text for Text Editor, with the same checks for paths as Files. A file is never written in place: the new text goes to a file beside it, which gets the owner, rights and attributes of the old one and then takes its name. The page gets a mark of the content with each file and sends it back when it saves. If the file has another mark by then, nothing is written and the app asks. Unsaved text is kept in `~/.local/share/universal-os/text-editor` until it is saved or thrown away.
 
+### Opening and saving
+
+`apps/file-dialog.js` is the one window in which all apps of the shell choose files. `chooseFile`, `chooseFiles`, `chooseFolder`, `chooseAnything` and `chooseTarget` open it and answer with the path, or with null when it was closed. It asks by itself before a file is replaced, and the app then moves the old one to the Trash before it writes. Apps that are installed bring their own window or that of the system.
+
 ### Aliases and launchers
 
 An alias is a symbolic link and an app on the desktop is a `.desktop` file, both made by `system/src/alias.rs`, so other programs understand them. The shell never runs the command in a `.desktop` file. It reads which app the file stands for, and opens that app itself when it is installed. A file that no installed app belongs to is shown as a plain file.
 
+Links are not followed on other disks, and FAT and exFAT cannot hold any. There an alias is a small `.desktop` file of the type `Link`. `X-Universal-OS-Original` says where the original is: by its place on the same disk, or by its place in the home folder. It passes the same checks as every path of the page, so an alias from somebody else cannot lead out of these. Windows shows it as a plain file.
+
 The places of icons on the desktop are kept for each size of the screen (`shell/src/data/desktop-places.js`). An icon that would be outside of the screen comes back into view, and its old place counts again when the old screen is back.
+
+### Dragging between apps
+
+Inside the shell, files follow the pointer by themselves (`file-drag.js`), which works with keys, springs and the dock. Real apps only take part in a drag of the compositor. The browser can begin one, but only with a new press of the button, and a page can neither offer files nor see where dropped ones are. `shell/outside-drag.js` and `system/src/drag.rs` fill these gaps:
+
+- **Out.** When a drag begins, the bridge puts the files into the hidden field `#drag-files` through the DevTools pipe. Files of such a field leave the browser as `text/uri-list`, and through the document portal for apps in a closed room. When the pointer leaves the windows of the shell where apps can be seen, or rests on the icon of an open app in the dock, the virtual pointer of the bridge (`hand.rs`) lets go and presses again. That press lands on `#drag-out`, whose `dragstart` carries the files on, always as copies. If the button was let go by hand in between, the page notices and the bridge lets go as well.
+- **In.** `apps/outside-files.js` hears `dragover` and `drop`. The page keeps the dropped files, and the bridge asks the browser for the path of each. Files of the user are copied as usual, with undo. Files from elsewhere are copied by the bridge, which knows them by their number only. Pictures out of a web page have no place, so their bytes are written, up to 32 MB. A text becomes a text file.
+- **Our own apps.** `apps/drop-apps.js` lists the windows that take files: a letter in Mail, an open note, Text Editor. Photos stands for the Pictures folder.
+
+Old apps for X11, and with them Windows programs, get files from here, but the compositor cannot carry a drag out of them. Copy and paste works there.
 
 ### Default apps
 
@@ -141,7 +179,7 @@ The apps of the shell have entries as well, `universal-os-*.desktop`. They start
 
 - `main.lua` puts the parts together. `lib/` draws and knows no film, `parts/` changes what mpv does, and `views/` is what can be seen. `actions.lua` lists everything the player can do, with its keys. The keys, its menus and the menu bar of the shell all use that list.
 - `system/src/player.rs` starts mpv and talks to it on a socket in the folder of the session. The page can ask for files of the user, for an action by its name, for a time and for a volume, and never for a command of mpv.
-- **Music** in the shell is the library. Its songs play in the same program, without a window, and go on when Music is closed. The button beside the song opens the window with the cover, the lyrics and the equalizer. Ten minutes after the last sound the program ends.
+- **Music** in the shell is the library (see below). Its songs play in the same program, without a window, and go on when Music is closed. The button beside the song opens the window with the cover, the lyrics and the equalizer. Ten minutes after the last sound the program ends.
 - `playing.rs` hears over D-Bus (MPRIS) what plays in the browser and other apps. Control Center and the keys for music go to our player first, then to the app that played last.
 - Where the graphics card cannot help, mpv hands its pictures to the compositor without OpenGL (`wlshm`), and colors, sharpness and HDR become filters of FFmpeg.
 - On top and in the corner are matters of labwc. The player presses keys that no keyboard has, and `rc.xml` answers them for its window only.
@@ -165,6 +203,26 @@ The apps of the shell have entries as well, `universal-os-*.desktop`. They start
 ### Activity
 
 `system/src/processes.rs` reads `/proc` when the page asks, which is every three seconds while the window of Activity can be seen. It returns counters that only grow, and the page works out the use between two looks. The memory of a process is what belongs to it alone, in memory or in swap, so shared memory is not counted several times. A process is ended only if it belongs to the user, is not a part of the desktop, and still has the start time that the list showed.
+
+`system/src/activity.rs` adds the details that only this window shows. They begin with its first look and end with `activity.done`, or after twelve seconds without a look.
+
+- **Each core** comes from `/proc/stat`.
+- **The disk** of an app is what the kernel counts for its group of processes (`cgroup.rs`), and for a process without a group of its own what `/proc` tells about it.
+- **The network** of an app is counted by two small programs in the kernel that `universal-os-warden` loads (`traffic.rs`). They add up the length of the packets for each group of processes, without looking into them. They hang on open files of the helper, so they are gone when it ends, whatever ends it. Everybody hears only about their own apps, and one sum for the system.
+- **The graphics card** is told for each app by the drivers i915, xe and amdgpu. With another one the window shows what is known for all together, or says that the driver does not tell it.
+
+### Resource saver
+
+Open apps that nobody sees cost almost nothing. The page says which windows can be seen (`shell/rest.js`), and `system/src/rest/` does the rest in the bridge, also while no window of System Settings or Cleaner is open.
+
+- **Groups.** Every app has a group of processes of its own (a systemd scope named `uos-app-…`). An app that the bridge starts waits a moment until it is in its group, because the kernel does not move memory that was already used. Apps from Flathub bring a group, and Android is one group. Whatever started in another way is moved when its window appears.
+- **Steps.** The app in front gets three times the usual share of the processor and the disk. One that is hidden for ten seconds gets less. After three minutes (45 seconds with Strong) it is stopped with `cgroup.freeze`, and `memory.reclaim` moves a part of its memory into zram, more when the computer is short of memory. There is never a limit that could end an app.
+- **Who stays awake.** `checks.rs` looks just before: sound, camera, microphone and recordings (PipeWire), a connection to another computer, work of the processor or the disk in the last minute, a printer that prints, a program in a terminal, and processes of others in the same group. Then there are apps for messages, mail, alarms and copies, the app that something was copied in, a window that asks something or says that it is not saved, and the exceptions of the user. A sound that belongs to nobody we know keeps everybody awake.
+- **Waking.** The pointer over an icon of the dock or a card of the overview, the switcher, a click, a file, a message on D-Bus and a second start all wake an app. The compositor also tells the bridge which window has the keys, before the page knows. Every ten minutes a sleeping app is awake for one second, so what waits for it does not pile up, and it is looked at again.
+- **Safety.** A bridge that starts wakes everything first. When the desktop ends for any reason, systemd runs `wake-apps`, and also before a user is logged out. Before the computer sleeps, restarts or turns off, all apps are awake.
+- **Other people.** Each bridge only touches the apps of its own user. While somebody else has the screen, all windows count as hidden, and the same rules decide.
+
+The desktop, the compositor, sound and the portals are in other groups, which are never touched. `image/test-saver.py` measures all of this in a virtual computer.
 
 ### Monitor
 
@@ -229,6 +287,15 @@ A request is one line of JSON, and news and the answer come back as lines. The b
 
 `app_rights.rs` reads and changes them where each kind of app keeps them: overrides of Flatpak and the list of the portals, the profile of a web app, and `rights.json` in the space of a Windows program. `uses.rs` hears from the kernel when a camera or a microphone is opened, and tells the page who uses it.
 
+### Files of apps
+
+- System Settings › Privacy has a page Files and a page Photos. Each app reaches all files, some folders, or only what is opened with it. Nothing changes until a person chooses something else.
+- For apps from Flathub this is a list of places in their overrides (`app_files/flatpak.rs`). The page says when such an app may start programs outside of its space, because the limit does not hold then.
+- Programs from Debian, AppImages and others have no sandbox. Without a limit they start as in every Linux. With one, `app_files/mod.rs` puts a copy of their entry into `~/.local/share/applications`, which starts them through `universal-os-bridge --within`. All that starts apps looks there first: the dock, files, links and `gio`. The program also gets a D-Bus service file and a command for the terminal that lead there, and what it starts by itself at login goes the same way. Typing the whole path of a program goes past all of this.
+- `app_files/within.rs` makes a room with bubblewrap: the system can be read, and the home folder is an empty one of its own, with its old settings and the chosen folders in their places. It has its own processes. Of D-Bus it gets only the portals and messages, through `xdg-dbus-proxy`, so it cannot ask systemd to start something outside and cannot read saved passwords. The compositor gives it a door for limited programs, without the clipboard in secret, pictures of the screen and pressing keys.
+- A file that is opened with such a program by hand goes through the portal for documents, as with Flathub. So the program gets this one file, and can save it.
+- Windows programs, web apps and Android see only their own space and what they are given. Their pages say so and have no switch.
+
 ### Security
 
 `safety.rs` tells whether Secure Boot is on, makes the fingerprint of a file, reads where a download came from, and looks through files with ClamAV when somebody asks. `remote.rs` starts wayvnc as the user, with keys and a password in `~/.local/share/universal-os/remote`. The warden opens its door in the firewall, and a sign stays in the menu bar as long as it runs.
@@ -266,9 +333,9 @@ Before the questions about the disk, the installer says whether the computer fit
 - With an encrypted disk the desktop opens right after the start, because the password was just typed. Without encryption it starts locked.
 - The compositor does the locking (`ext-session-lock-v1`). A small program, `universal-os-lock`, asks for it and draws the clock and the field on every display. Meanwhile the compositor shows no other window and gives keys to none. It goes on hiding everything when the program dies, and the bridge starts it again (`lock.rs`).
 - The program knows nothing about right and wrong. It sends the password to the keeper. The typed password is in memory that is never written to a disk, and it is wiped. The keeper alone removes `/run/universal-os/locked`, and as long as that file is there, the screen stays locked, also after a restart of the desktop.
-- It does without a library for windows or text, so it starts quickly and needs little memory. The page wrote a small blurred copy of the wallpaper before, and also the words in another language and the way the date is written (`lock-words.js`); without them it speaks English.
+- It does without a library for windows or text, so it starts quickly and needs little memory. The page wrote its picture before, a small blurred copy of the wallpaper or a sharp one that was chosen for the lock (`shell/lock-picture.js`), and also the words in another language and the way the date is written (`lock-words.js`); without them it speaks English.
 - While the screen is locked, only the keys for sound, brightness and power work. The bridge lets questions about files and apps wait. Before the computer sleeps, it waits a moment until the lock is on the displays.
-- A PIN of 4 to 12 digits can stand in for the password, but only here (`universal-os-keeper/pin.rs`). A try is counted before it is compared. After five wrong ones the PIN does not count until the password was right.
+- A PIN of 4 to 12 digits can stand in for the password, but only here (`universal-os-keeper/pin.rs`). A try is counted before it is compared. After five wrong ones the PIN does not count until the password was right. "Forgot PIN?" below the field asks for the password and then for a new PIN, twice, or opens the screen and leaves that for later. The lock keeps the password for this in the same memory as what is typed, for two minutes at most.
 
 ### Folders with a password
 
@@ -278,7 +345,7 @@ Before the questions about the disk, the installer says whether the computer fit
 - Setting a password makes an encrypted copy, closes it, reads it back and compares it with the originals. Then both folders change places in one step of the kernel, and only then the originals are deleted. After a power cut, `convert.rs` sees from the folders how far it came. When it is not sure, both stay and the user is told.
 - A folder closes with the screen, before sleep, after some time without use, or by hand. One in which an app still has files open stays open, and the user is told, because closing it could lose something.
 - Files that are thrown away in an open folder go into a Trash inside of it, and the text editor keeps unsaved text there too. The lists of recent items and the small pictures forget a folder when it is locked. What was deleted before stays on an SSD, and in older versions of the system, until it is overwritten. Only an encrypted disk hides that.
-- What was kept before a lock stays readable: earlier versions of the home folder in `/home/.versions`, and backups. The page says so when there are versions, and offers to delete them all. Later ones hold only the encrypted files, because the open folder is a mount of its own. A backup that reads the home folder itself, and not a version, finds an open folder empty. While a folder is being encrypted, its plain files lie next to it in `.universal-os-lock-*`, which a backup can leave out: the folder itself is always whole.
+- What was kept before a lock stays readable: earlier versions of the home folder in `/home/.versions`, and backups. The page says so when there are versions, and offers to delete them all. Later ones hold only the encrypted files, because the open folder is a mount of its own. A backup does too: it reads such a version or, where there is none, a view of the home folders without what is mounted in them (`run-homes.mount`). While a folder is being encrypted, its plain files lie next to it in `.universal-os-lock-*`, which a backup can leave out: the folder itself is always whole.
 - A folder also opens without Universal OS. `.locked` has a file that says how.
 - Hiding a folder sets the mark `user.universal-os.hidden` on it. That tidies up, and protects nothing.
 
@@ -288,6 +355,15 @@ Before the questions about the disk, the installer says whether the computer fit
 - The bridge refuses to start a locked app, whoever asks. The page then shows the question. Apps of the shell show it in their window, and the window of a real app that opened in another way is put away until the password was right.
 - For an app from Flathub, the folder with its data can be a locked folder too. It is open only while the app runs. For all other apps the password is only a question: whoever has the disk can read their files.
 - A locked note is encrypted in the page before it is saved (`data/note-lock.js`). Each note carries the sealed key that its password opens, so no reset and no older version can part them. What was saved before the lock can stay in the store of the browser for a while. An empty note can be locked first, and then only its first line is ever saved as plain text.
+
+### Saved passwords
+
+- Apps find a place for passwords under the name `org.freedesktop.secrets` (`system/src/secrets/service.rs`). The bridge answers there itself, so no further program runs. It has one collection, and everything in it is one closed file, `~/.local/share/universal-os/secrets/items.json`.
+- The key of this file is with the keeper (`universal-os-keeper/secrets.rs`), closed with the password of the account. The keeper opens it when the password is typed on the locked screen, so nobody is asked twice. On an encrypted disk, and on a computer that starts without a question, no password is typed then. There the key also lies in a file that only root can read.
+- A new password closes the key anew. The home folder has a copy of the closed key, so a backup is complete. On another computer the password from before opens it, and System Settings › Passwords asks for that once.
+- While the key is not there, apps hear that the store does not answer. They never get a new empty one in its place, and a damaged file is never written over.
+- The key of Brave is given only to the program in `/opt/brave.com/`. Every other secret can be read by every program of the same person that may use the bus, as with other stores of this kind.
+- System Settings › Passwords gets only names (`system/src/passwords.rs`). The logins of Brave are read from its own files with a small reader for SQLite, and never written there, except to change their key once. A password is shown after the password or the PIN of the account, which then counts for two minutes or until the screen is locked. A copied one stays out of the history of the clipboard.
 
 ### Accounts
 
@@ -384,6 +460,14 @@ All people are one file of vCards, `~/.local/share/universal-os/contacts.vcf`, a
 
 `core/formula.js` reads a whole formula with its own small parser, `core/programmer.js` counts with whole numbers of 8 to 64 bits, and `data/units.js` knows the units. None of them uses `eval`. Money is changed with a free public list of rates that is asked at most every six hours, and only while the money page is open. The rates stay in the settings, so the page also works without the internet and says from which day they are.
 
+### Calendar
+
+An event keeps its day as `YYYY-MM-DD` and its time as minutes after midnight, and has only the fields that somebody filled in (`core/events.js`). `core/repeats.js` counts the days of a row, with the rules of RFC 5545. When one event of a row is changed, it becomes an event of its own that knows its row, and the row leaves out that day (`core/series.js`). A version of the system from before this shows both at the right time.
+
+`data/event-files.js` reads and writes iCalendar. Lines that Calendar does not know are kept and written again. Rows from another time zone stay in it, because its summer can begin on another day (`core/event-zones.js`, `data/zone-files.js`).
+
+An invitation is a letter with the event in a second part (iTIP and iMIP, RFC 5546 and 6047). `data/invitations.js` decides who has to hear about a change, and `apps/invitations.js` always asks before it sends. An answer counts only for the person whose address it came from, and an event can only be changed or canceled by its organizer. The address of a sender can be forged, so an event only comes into the calendar, or leaves it, with a click.
+
 ### Reminders
 
 `data/reminders.js` holds the rules: what repeats when, what is late, and which day and time a sentence such as "Call Mom tomorrow at 5" means. A reminder keeps its day as `YYYY-MM-DD` and its time as minutes after midnight, so it stays right when the time zone changes. `shell/reminder-service.js` tells about them, also when the app is closed. It has one timer, and only while something is still to be told. Each reminder remembers the moment it was told for, so a restart does not tell it twice.
@@ -393,6 +477,8 @@ All people are one file of vCards, `~/.local/share/universal-os/contacts.vcf`, a
 A note stays one text, with few signs much like Markdown, so nothing is locked in a format of its own. `core/note-text.js` turns the text into the page that is written on and back. Notes from before have no `format`: their signs are shown exactly as they were typed, and only the next change writes them in the new way. `apps/note-editor.js` keeps the page itself outside of what the window redraws, so the caret and Undo stay. Folders are a list in the settings, and deleted notes stay for 30 days.
 
 Pictures lie in `~/.local/share/universal-os/notes`, each named after a number made from its bytes (`notes.rs`). They are made at most 1600 pixels large first. The last note that shows a picture takes it along when it is deleted for good.
+
+`data/note-files.js` writes notes as Markdown, HTML and text and reads Markdown, and `apps/note-files.js` asks for the place and reads web pages. A note with pictures, or several notes, become a folder with the pictures beside them. A file that comes in can only bring pictures from its own folder, and nothing is loaded from the internet. A locked note can only be taken out while it is open.
 
 ### Sticky notes
 
@@ -405,6 +491,8 @@ Both ask services on the internet that need no account, through `web.fetch`, and
 ### Fonts
 
 `fonts.rs` lists the fonts by family with `fc-list` and copies a new one to `~/.local/share/fonts`, where all apps look. Only files that say of themselves that they are TrueType or OpenType are taken. A removed font goes to the Trash. The engine of the page sees a new font only after its next start, so the window gets the letters of fonts that the user added from the bridge.
+
+The panel for fonts (`shell/font-panel.js`) knows nothing about the text it changes. An app registers how to read and write its look (`useFontPanel`), and `data/font-look.js` checks every value before it becomes a style. What a font can do is read from its tables GSUB and GPOS.
 
 ### Maps
 
@@ -430,18 +518,39 @@ Photos shows what is in the Pictures folder. Albums and favorites are lists of p
 
 A disk with a folder called `DCIM` shows up in the sidebar as a camera. Importing copies by day into Pictures and Videos, leaves out what is here already, and deletes nothing on the card.
 
+### Music
+
+`songs.rs` lists the songs of the Music folder and asks `ffprobe` what each says about itself, with low priority and for at most a second and a half at a time, so the page can stop when its window closes. The answers are in a cache with the size and time of each file. Everything still works without it, and a broken one is thrown away.
+
+`data/tracks.js` makes albums, artists and genres of that, and names of files and folders fill what is missing. `data/playlists.js` has all that lists do, without the page and the bridge. A list by hand keeps the path of each song with its name, artist, length and size. So a song that moved is found again by the same file name and size, or by the same name, artist and nearly the same length, and only when exactly one song fits. A move in Files is followed at once. A smart list keeps only its rules. A play counts after half of the song or four minutes.
+
+What plays next is the list of mpv itself. The page shows a window of it and asks for changes, so it is right also when the window of Music was closed.
+
+### Drawing
+
+Drawing has one picture with up to eight layers, fewer on a small computer or for a large picture. `core/drawing.js` has everything that needs no page: smooth strokes, filling, shapes along a ruler, and the steps back. `core/drawing-picture.js` keeps the layers on canvases that stay with the processor. A stroke is painted on a sheet of its own first, and only the part of the window that changed is painted again. A step back keeps the squares of 128 dots that changed, packed, and the oldest steps go when all of them need more than 48 MB (on 2 GB), 96 MB or 200 MB.
+
+`system/src/drawing.rs` keeps a drawing that is not saved, with a PNG file for each layer, and only the layers that changed are written again. It is gone when the drawing is saved or thrown away. Files are read and written with `system/src/pictures.rs`, so the first version of a picture is kept here too. A saved file has no layers.
+
+### Words while writing
+
+- `shell/replace.js` hears what is typed in the apps of the desktop, and `replace.rs` does the same for other apps as an input method: the app tells what stands before the cursor and takes text in return. Fields for passwords, addresses and commands are left alone, and nothing that is typed is kept.
+- **Correction** (`data/correction.js`, `correct.rs`) changes a word when it ends, and only when it is one small step away from a frequent word: another alef, ه for ة or ى for ي at the end, a doubled letter, two letters in the wrong order, or the key beside the right one. What must not be changed although it is so near (other right words, Egyptian Arabic, names, and mistakes with two possible corrections) was found out beforehand and is in `shell/words`. `scripts/words.py` makes these lists, about 1.1 MB for Arabic and 0.1 MB for English. They are only in the memory while the switch is on.
+- Both programs are tested with the same mistakes and right words, in `tests/words`.
+
 ### Displays, pointer and time without use
 
 The bridge speaks a few Wayland protocols of wlroots by itself (`system/src/wayland.rs`), so no other tool has to run for them.
 
 - **Displays** (`displays.rs`, the rules in `displays_plan.rs`): the choice is kept for each set of connected displays in `~/.config/universal-os/displays.json`, and applied before the browser starts. The bridge counts the 15 seconds of a new picture, so it also goes back when nobody can see the question.
-- **Brighter, warmer and clearer** (`tone.rs`): one table for red, green and blue that the graphics card applies to everything, through the protocol of Night Light. Brightness above 100%, Night Light, contrast, middle tones, color warmth and the calibration of a color profile all go into this one table, so it costs nothing while it is used. Above 100% the lamp is at its brightest and the table lifts dark and middle tones. Black and white stay where they are, so nothing is cut off. `shell/picture.js` sends the numbers.
+- **Brighter, warmer and clearer** (`tone.rs`): one table for red, green and blue that the graphics card applies to everything, through the protocol of Night Light. Brightness above 100%, Night Light, contrast, middle tones, color warmth and the calibration of a color profile all go into this one table, so it costs nothing while it is used. Above 100% the lamp is at its brightest and the table lifts dark and middle tones. Black and white stay where they are, so nothing is cut off. `shell/picture.js` sends the numbers. When Night Light follows the clock, a click in Control Center does not end its times. `nightTurned` keeps until when it is the other way round.
 - Graphics that take no table, as in many virtual computers, are asked once at the start. Settings says so then, and the slider darkens only the desktop.
 - **The lamp of monitors** (`ddc.rs`): DDC/CI over the cable, written and read by the bridge. A udev rule gives the person at the computer the wires of the graphics cards, and no others.
 - **Text** (`font_look.rs`): four looks are written as a file for fontconfig. Programs read it when they start.
 - labwc 0.8 has no way to change how vivid colors are, and none to use the reserve of HDR displays. When it does, `tone.rs` is the place for it.
 - The desktop is one window, so the menu bar and the dock are on the main display only. Apps can use the others. The lock is on all of them.
 - **Mouse and touchpad** (`pointer.rs`): the bridge writes numbers and fixed words into its copy of `rc.xml`, and labwc reads it again.
+- **Right click**: which side or how many fingers open a menu is `clickMethod` and `leftHanded` of labwc, for the touchpad apart from the mouse. `Ctrl` with a click is a `<mousebind>` that lets the bridge press the right button (`hand.rs`).
 - **Time without use** (`idle.rs`): labwc keeps the time and tells the bridge once. Nothing looks again and again. On battery the display turns off in half the time.
 - **Power button and lid** (`buttons.rs`): systemd does its usual work. Only for another choice the bridge holds that button back.
 
@@ -455,6 +564,16 @@ The page keeps the choices and sends all of them at once (`keyboard.set`). The s
 - New keys are on trial for 15 seconds. The bridge counts, so they also go back when nobody can type or see the question.
 - The bridge has a virtual keyboard (`virtual_keyboard.rs`). It presses the keys for a button of the mouse, and hears which layout is on. That is what the menu bar shows.
 - One layout must have English letters, for passwords and shortcuts. If none has, the bridge adds English.
+
+### Automations
+
+An automation is a list of steps in the settings of the person (`data/automations.js`, with tests and without the page). `automation-run.js` does one step after the other, and `automation-steps.js` says what each does. A step uses the same requests as the button for it, so limits for children, passwords of apps and the rights of an account count here too. No step runs a command. Before anything begins, every step is looked at for what is missing. A step that fails ends the automation, and a message names it.
+
+For pictures, smaller copies are made beside the files. Renamed files can be undone in Files. A later step for files gets what the one before has made.
+
+It can start at a time, after signing in, with one more display, in a Wi-Fi network or when the battery gets low. The page looks at the clock only while an automation has a time, and hears the rest from the bridge. Behind a locked screen it waits for the unlocking, for up to an hour. The same one does not start by itself twice within a minute.
+
+`automation-3` can stand where the id of an app stands: in the Dock, on the desktop and in Control Center (`data/automation-apps.js`).
 
 ### Updates
 
@@ -526,6 +645,10 @@ The compositor knows nothing of the row of desktops, so the page keeps which win
 
 An app in full screen covers the whole display and gets everything that the pointer does. So the overlay puts a line at the top and at the bottom that is one point high and cannot be seen (`windows.edges`). When the pointer stays there, the page comes to the front with the menu bar and a title bar, or with the dock (`shell/real-full.js`). The same line brings back a dock that hides. While the spaces slide, and in Mission Control, the last picture of the app stands in for it.
 
+`shell/window-pictures.js` makes the small pictures of windows for the app switcher and for the preview over the dock (`shell/dock-peek.js`), and only while one of them is open. A window of the shell is a small copy of its elements. labwc 0.8 has no protocol for the picture of a single window, only of whole displays, so real apps are cards with their icon, except for the last picture of one in full screen. An app that is locked shows no picture.
+
+While a real app has the keys, the page does not hear that `⌥` is let go. The compositor tells every program which of these keys are held, so the bridge follows them and says when the app switcher has to switch.
+
 ### Windows programs
 
 `system/src/wine.rs` runs Wine from Flathub with `flatpak run --sandbox`, which takes every right away, and then gives back the network, the screen, the sound and one folder. That folder is the space of the program: `~/.local/share/universal-os/windows/<name>/wine`. The list of its programs and their icons lie next to it, where the program cannot change them.
@@ -540,6 +663,19 @@ An app in full screen covers the whole display and gets everything that the poin
 - In the shell, `data/mail-ask.js` asks the bridge, or without it `data/mail-samples.js`. `apps/mail.js` does not know the difference.
 
 How a hostile letter is kept away from the computer, and where the passwords are, is in [SECURITY.md](../SECURITY.md#mail).
+
+### Internet accounts
+
+An account is added once, in System Settings › Internet Accounts, and Mail, Calendar and Contacts use it, each with a switch. `system/src/online/` does this in the process of Mail, which has the passwords already. The bridge itself only finds servers by their names, opens the browser for signing in, and says when it is time.
+
+- **The file** of the accounts is new (`online/accounts.rs`). The one of Mail stays as it was and says what Mail uses, so an older version of the system still finds its accounts, and what it changes there counts. An account that is only signed in to on a website has no password, so only the new file has it.
+- **Finding**: known providers, entries of the domain (SRV, RFC 6764) and `.well-known`. The password goes only to servers that were shown to the person or are in the same domain, only over TLS, and only after the server asked for one.
+- **Calendars** (CalDAV) and **address books** (CardDAV) are asked in one look whether something changed. Then only the changes come (RFC 6578), or the marks of all things where a server does not know that way. `online/dav.rs` has the requests, `online/http.rs` a small client over the connections of Mail.
+- **Without a network** everything can be read and changed. Each calendar and address book is one file (`online/store.rs`) with the texts as the server has them, and with the changes that wait. Unknown lines stay when something is changed.
+- **Conflicts**: a change is only taken when the server still has what was changed here. Otherwise both stay: the one of the server in its place and ours as a new one. What was deleted here and changed there comes back.
+- **When**: 25 seconds after the start, then every 15 minutes, every two hours where the internet costs by its use, right after a change from here, and not while the display is off. A wrong password is not tried again by itself.
+- **Websites** (`online/oauth.rs`): Google and Microsoft let in only programs that they know. Their numbers go into `online/clients.json`. While it is empty, this way is not offered, Google works for Mail with an app password, and Microsoft does not work. The browser shows the page, and the answer comes back to a door on this computer, with PKCE. Short tokens are only in the memory.
+- In the shell, `data/synced.js` makes events out of the files and finds out which ones have to be written after a change, and `data/contacts.js` does the same for people. `data/online-samples.js` answers in the prototype.
 
 ### Android apps
 

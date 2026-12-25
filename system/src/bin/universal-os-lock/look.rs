@@ -7,12 +7,14 @@ use crate::paint::{white, Canvas, Color, Mask};
 
 /// Width and height of the two parts, with room for the shadow of the letters.
 pub const CLOCK: [i32; 2] = [480, 214];
-pub const FORM: [i32; 2] = [360, 200];
+pub const FORM: [i32; 2] = [360, 206];
 /// The empty space above the first line of each part.
 const ABOVE_CLOCK: f32 = 24.0;
 const ABOVE_FORM: f32 = 16.0;
 const FORM_HEIGHT: f32 = 144.0;
 const FIELD: [f32; 4] = [85.0, 105.0, 190.0, 30.0];
+/// The line of the link. It stands below the layout of the keyboard.
+const LINK: [f32; 4] = [80.0, 179.0, 200.0, 21.0];
 const MOST_DOTS: usize = 15;
 const SHADOW: Color = [0.0, 0.0, 0.0, 0.32];
 
@@ -22,7 +24,13 @@ pub fn place_clock(width: i32, height: i32) -> [i32; 2] {
 }
 
 pub fn place_form(width: i32, height: i32) -> [i32; 2] {
-    [(width - FORM[0]) / 2, (height as f32 * 0.94 - FORM_HEIGHT - ABOVE_FORM) as i32]
+    [(width - FORM[0]) / 2, ((height as f32 * 0.94 - FORM_HEIGHT - ABOVE_FORM) as i32).min(height - FORM[1])]
+}
+
+/// Whether this place on the form is the link.
+pub fn is_on_link([x, y]: [f32; 2]) -> bool {
+    let [left, top, width, height] = LINK;
+    (left..left + width).contains(&x) && (top - 3.0..top + height + 3.0).contains(&y)
 }
 
 pub struct Form<'a> {
@@ -35,6 +43,9 @@ pub struct Form<'a> {
     pub message: &'a str,
     /// The keyboard layout, when there are several.
     pub layout: &'a str,
+    /// Words that can be pressed, and whether Enter presses them.
+    pub link: &'a str,
+    pub is_on_link: bool,
 }
 
 /// Writes lines into the middle of a part.
@@ -108,9 +119,18 @@ pub fn draw_form(canvas: &mut Canvas, fonts: &mut Fonts, scale: f32, form: &Form
     write(&mut bright, &form.face.name, Style::Bold, 15.0, 90.5);
     write(&mut bright, form.message, Style::Regular, 12.0, 154.0);
     write(&mut soft, form.layout, Style::Regular, 12.0, 173.0);
+    write(&mut bright, form.link, Style::Bold, 12.0, LINK[1] + 14.5);
     if form.letters == 0 && !form.busy {
         write(&mut placeholder, form.placeholder, Style::Regular, 14.0, FIELD[1] + 20.0);
     }
+    if !form.link.is_empty() {
+        let pill = LINK.map(|side| side * scale);
+        canvas.round(pill, pill[3] / 2.0, None, |_| white(if form.is_on_link { 0.3 } else { 0.1 }));
+        if form.is_on_link {
+            canvas.round(pill, pill[3] / 2.0, Some(1.5 * scale), |_| white(0.95));
+        }
+    }
+
     let mut shadow = empty();
     for mask in [&bright, &soft] {
         shadow.lay(mask, (2.0 * scale) as usize);
@@ -137,14 +157,18 @@ pub fn draw_form(canvas: &mut Canvas, fonts: &mut Fonts, scale: f32, form: &Form
 
 /* ---------- Behind it ---------- */
 
-/// The wallpaper, small and blurred, as the shell has written it: width and height with two
-/// bytes each, then red, green and blue of each dot. The compositor makes it as large as the
-/// screen, which costs hardly any memory.
+/// Each side of the picture, and all of its dots.
+const SIDES: std::ops::RangeInclusive<usize> = 16..=4000;
+const MOST_DOTS_BEHIND: usize = 1_000_000;
+
+/// The picture as the shell has written it: width and height with two bytes each, then red, green
+/// and blue of each dot. The wallpaper is small and blurred, an own picture is sharp. The compositor
+/// makes it as large as the screen, which costs little memory.
 pub fn read_picture(bytes: &[u8]) -> Option<(usize, usize, Vec<u32>)> {
     let side = |at: usize| Some(usize::from(u16::from_le_bytes([*bytes.get(at)?, *bytes.get(at + 1)?])));
     let (width, height) = (side(0)?, side(2)?);
     let dots = &bytes[4..];
-    if !(16..=480).contains(&width) || !(16..=480).contains(&height) || dots.len() != width * height * 3 {
+    if !SIDES.contains(&width) || !SIDES.contains(&height) || width * height > MOST_DOTS_BEHIND || dots.len() != width * height * 3 {
         return None;
     }
     let dot = |dot: &[u8]| 0xff00_0000 | u32::from(dot[0]) << 16 | u32::from(dot[1]) << 8 | u32::from(dot[2]);
@@ -182,9 +206,10 @@ mod tests {
         };
         let (width, height, dots) = picture(20, 16, 320).unwrap();
         assert_eq!((width, height, dots.len(), dots[0]), (20, 16, 320, 0xffff_8000));
-        for (width, height, dots) in [(20, 16, 319), (20, 16, 321), (0, 0, 0), (65535, 65535, 4), (15, 16, 240)] {
+        for (width, height, dots) in [(20, 16, 319), (20, 16, 321), (0, 0, 0), (65535, 65535, 4), (15, 16, 240), (1001, 1000, 1_001_000)] {
             assert!(picture(width, height, dots).is_none());
         }
+        assert!(picture(1333, 750, 999_750).is_some());
         assert!(read_picture(b"").is_none() && read_picture(b"abc").is_none());
         let (width, height, dots) = plain_picture();
         assert_eq!(width * height, dots.len());
@@ -207,7 +232,7 @@ mod tests {
             let long = "A very long name that does not fit into the middle of the screen";
             for (letters, busy) in [(0, false), (3, false), (128, true)] {
                 let face = Face::new("a", long.into(), "AV".into(), 1000);
-                let form = Form { face: &face, placeholder: "Enter Password", letters, busy, message: long, layout: "Arabic" };
+                let form = Form { face: &face, placeholder: "Enter Password", letters, busy, message: long, layout: "Arabic", link: long, is_on_link: busy };
                 draw_form(&mut canvas, &mut fonts, scale, &form);
             }
             // The first and the last column stay empty, so nothing was cut off.

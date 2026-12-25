@@ -24,6 +24,8 @@
 //! { "ask": "erase", "disk", "format", "name", "secret", "parts" }
 //! { "ask": "label", "disk", "name" }, { "ask": "repair", "disk" }
 //! { "ask": "check", "stop" }                       reads everything on the disk of the system
+//! { "ask": "traffic" }                             what each app sends and receives, until the
+//!                                                  caller leaves
 //!
 //! What opens this computer to others, or erases a disk inside it, needs the "password" too. Accounts
 //! that do not manage the computer can only do what is in `FOR_ALL`.
@@ -50,6 +52,7 @@ mod shares;
 #[path = "../../socket.rs"]
 mod socket;
 mod sticks;
+mod traffic;
 mod wake;
 
 use run::Answer;
@@ -83,6 +86,7 @@ fn answer(request: &Value, caller: &mut socket::Caller) -> Answer<Value> {
         "state" => return Ok(state(uid)),
         "extras" => return Ok(extras::state()),
         "heard" => return Ok(heard::list()),
+        "traffic" => return traffic::follow(caller),
         "printer-ways" => return printers::ways(),
         "printer-drivers" => return printers::drivers(text("text")),
         _ => {}
@@ -157,6 +161,7 @@ fn main() {
             let choices = choices::read();
             energy::begin(&choices);
             wake::arm(&choices);
+            extras::go_on(&choices);
             return;
         }
         Some("--end") => return wake::arm(&choices::read()),

@@ -129,6 +129,11 @@ fn jobs() -> Vec<Value> {
     read_jobs(&words_of("ipptool", &["-j", "ipp://localhost/", &file.to_string_lossy()], 10))
 }
 
+/// Whether something is on its way to the paper right now.
+pub fn prints() -> bool {
+    is_ready() && jobs().iter().any(|job| job["state"] == "prints")
+}
+
 fn state() -> Value {
     if !is_ready() {
         return json!({ "ready": false, "printers": [], "jobs": [] });
@@ -312,7 +317,10 @@ fn start(wish: &Value) -> Answer<Value> {
 }
 
 fn save(pdf: &Path, title: &str, folder: &str) -> Answer<PathBuf> {
-    let folder = files::folder_at_home(folder)?;
+    let folder = files::existing(folder)?;
+    if !folder.is_dir() {
+        return Err("This is not a folder".into());
+    }
     let name = title.replace('/', "-");
     let name = name.trim_start_matches('.');
     let name = if name.to_lowercase().ends_with(".pdf") { name.to_owned() } else { format!("{name}.pdf") };

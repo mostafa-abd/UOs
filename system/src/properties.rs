@@ -252,12 +252,27 @@ pub fn media(path: &str) -> Answer<Value> {
         }
         "audio" | "video" => {
             let entries = "format=duration,bit_rate:format_tags:stream=codec_type,codec_name,width,height,avg_frame_rate,sample_rate,channels:stream_tags:stream_disposition=attached_pic";
-            let args = ["-v", "error", "-protocol_whitelist", "file", "-show_entries", entries, "-of", "json", "-i", &full.to_string_lossy()];
-            let words = run("ffprobe", &args, 20).map_err(|_| "This file does not say anything about itself")?;
-            Ok(sound_and_film(&serde_json::from_str(&words).unwrap_or_default()))
+            Ok(sound_and_film(&probe(&full, entries)?))
         }
         _ => Ok(Value::Null),
     }
+}
+
+/// Many songs are read one after the other, so this lets other programs go first.
+fn probe(full: &Path, entries: &str) -> Answer<Value> {
+    let args = ["-n", "10", "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-show_entries", entries, "-of", "json", "-i", &full.to_string_lossy()];
+    let words = run("nice", &args, 20).map_err(|_| "This file does not say anything about itself")?;
+    Ok(serde_json::from_str(&words).unwrap_or_default())
+}
+
+/// Only what the Music app shows and sorts by.
+pub fn song(full: &Path) -> Answer<Value> {
+    let mut about = sound_and_film(&probe(full, "format=duration:format_tags:stream=codec_type:stream_tags")?);
+    let wanted = ["seconds", "title", "artist", "album", "album_artist", "genre", "date", "track", "disc"];
+    if let Some(about) = about.as_object_mut() {
+        about.retain(|name, _| wanted.contains(&name.as_str()));
+    }
+    Ok(about)
 }
 
 /// Picks what people want to know from the long answer of ffprobe.
@@ -289,7 +304,7 @@ fn sound_and_film(found: &Value) -> Value {
     for tags in [&found["format"]["tags"], &sound["tags"]] {
         for (name, value) in tags.as_object().into_iter().flatten() {
             let name = name.to_ascii_lowercase();
-            if ["title", "artist", "album", "genre", "date", "track", "composer"].contains(&&*name) {
+            if ["title", "artist", "album", "genre", "date", "track", "composer", "album_artist", "disc"].contains(&&*name) {
                 add(&name, value.clone());
             }
         }

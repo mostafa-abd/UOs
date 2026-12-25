@@ -50,7 +50,10 @@ export async function fileOf(canvas, format, quality = 0.92) {
     ink.fillRect(0, 0, canvas.width, canvas.height);
     ink.drawImage(canvas, 0, 0);
   }
-  const file = await new Promise((done) => source.toBlob(done, formats[format][1], quality));
+  const type = formats[format][1];
+  const file = source.convertToBlob
+    ? await source.convertToBlob({ type, quality }).catch(() => null)
+    : await new Promise((done) => source.toBlob(done, type, quality));
   if (!file) throw new Error('This picture is too large to be saved');
   return file;
 }
@@ -75,6 +78,6 @@ export async function revertPicture(path) {
   fileChanged(path);
 }
 
-/** Writes a new file beside `path` and returns its path. */
+/** Writes a new file into a folder, or beside a file, and returns its path. */
 export const addPicture = async (path, name, file) =>
   call('pictures.add', path, name, await packed(file));

@@ -183,6 +183,11 @@ pub fn wake() -> Answer<()> {
     call("Unfreeze", &[]).map_err(|_| "Android does not run".into())
 }
 
+/// Stops everything inside where it is, until `wake`.
+pub fn rest() -> Answer<()> {
+    call("Freeze", &[]).map_err(|_| "Android does not run".into())
+}
+
 /// Also takes the network of Android away, and tells what the user started to end.
 pub fn stop() -> Answer<()> {
     run("systemctl", &["stop", SERVICE], 100)?;

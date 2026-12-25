@@ -1,12 +1,23 @@
 /** The overview of all that connects this computer: connections, VPN, DNS, a proxy, its name. */
 import { registerActions, runAction } from '../core/actions.js';
-import { $, esc } from '../core/dom.js';
+import { $, esc, on } from '../core/dom.js';
 import { call, status, system } from '../core/system.js';
 import { dnsServers, kinds } from '../data/network.js';
+import { canFly, isFlying } from '../shell/airplane.js';
 import { renderWindow } from '../shell/windows.js';
 import { connections, loadConnections, openConnection } from './connection-pane.js';
 import { openForm, send } from './password-dialog.js';
-import { LOOKING, button, group, heading, intro, menuRow, row, value } from './settings-rows.js';
+import {
+  LOOKING,
+  button,
+  group,
+  heading,
+  intro,
+  menuRow,
+  row,
+  switchRow,
+  value,
+} from './settings-rows.js';
 import { askComputer, computer, loadComputer, partProblem, partRow } from './warden.js';
 
 let proxy = null;
@@ -80,6 +91,16 @@ export function networkPane() {
   const vpns = network.vpn ?? [];
   return (
     head +
+    (canFly()
+      ? group(
+          switchRow(
+            'Airplane Mode',
+            isFlying(),
+            on('airplane:toggle'),
+            'Turns off Wi-Fi, Bluetooth and mobile internet, and brings back what was on before',
+          ),
+        )
+      : '') +
     group(wirelessRow(network), cableRow(network), ...otherRows()) +
     group(
       row('VPN', open('vpn', 'Open…'), vpns.length ? `On: ${esc(vpns.join(', '))}` : 'Off'),

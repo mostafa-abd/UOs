@@ -106,9 +106,11 @@ export function aimAtDock(x, y, side, value) {
     gap = { side, button, isNew: !old };
   }
   const { icons, end } = SIDES[side];
-  // An app comes in front of the first line, behind which only running apps are.
+  // An app comes in front of the first line, behind which only running apps are, or of the arrow.
   const spot =
-    side === 'apps' ? spotBefore($('#dock > i'), x, gap.button) : spotAt(x, icons, end, gap.button);
+    side === 'apps'
+      ? spotBefore($('#dock > :is(i, [data-key="rest"])'), x, gap.button)
+      : spotAt(x, icons, end, gap.button);
   moveTo(spot, gap.button);
   return true;
 }

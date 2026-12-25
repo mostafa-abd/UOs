@@ -31,6 +31,7 @@ import {
   select,
   slider,
   switchRow,
+  timeField,
   toggle,
   value,
 } from './settings-rows.js';
@@ -166,10 +167,14 @@ const nightRows = () =>
       [
         ['off', 'Off'],
         ['evening', 'From 7 PM to 6 AM'],
+        ['own', 'At my own times'],
         ['on', 'Always'],
       ],
       'Warmer colors, with less blue',
     ),
+    ...(prefs.nightLight === 'own'
+      ? [timeField('nightFrom', 'From'), timeField('nightTo', 'To')]
+      : []),
     ...(prefs.nightLight === 'off' ? [] : [slider('nightWarmth', 'Warmth', 'Little', 'Much', 10)]),
   );
 

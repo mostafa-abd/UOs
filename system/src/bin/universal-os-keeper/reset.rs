@@ -28,13 +28,18 @@ const FRESH: u64 = 3600;
 const TRIES: u64 = 3;
 /// Hidden, but made by the user, so it counts as files. Whoever keeps such things at a new place
 /// adds it here.
-const MADE: [&str; 19] = [
+const MADE: [&str; 25] = [
     ".local/share/Trash",
     ".local/share/universal-os/desktop/notes.json",
     ".local/share/universal-os/desktop/reminders.json",
     ".local/share/universal-os/desktop/calendar.json",
+    // Playlists, and the songs with a heart.
+    ".local/share/universal-os/desktop/music.json",
+    ".local/share/universal-os/desktop/automations.json",
     ".local/share/universal-os/contacts.vcf",
     ".local/share/universal-os/contacts.vcf.before",
+    // Changes to calendars and contacts of accounts that were not sent yet.
+    ".local/share/universal-os/sync",
     // Pictures in notes, and fonts that somebody added.
     ".local/share/universal-os/notes",
     ".local/share/fonts",
@@ -43,7 +48,8 @@ const MADE: [&str; 19] = [
     // Which folders pictures, films and documents go to.
     ".config/universal-os/places.json",
     ".config/user-dirs.dirs",
-    // Texts that were not saved yet, and the notes about folders that are being locked.
+    // Drawings and texts that were not saved yet, and the notes about folders that are being locked.
+    ".local/share/universal-os/drawing",
     ".local/share/universal-os/text-editor",
     ".local/share/universal-os/locked-folders",
     ".config/universal-os/locked-folders.json",
@@ -55,8 +61,12 @@ const MADE: [&str; 19] = [
     ".local/share/universal-os/alias-icons.json",
     // Servers that were saved in Files, with their passwords.
     ".config/universal-os/servers",
+    // What programs with a limit for files have saved in the place of their own.
+    ".local/share/universal-os/app-homes",
+    // Passwords that apps have saved.
+    ".local/share/universal-os/secrets",
 ];
-const OF_THE_COMPUTER: [&str; 9] = [
+const OF_THE_COMPUTER: [&str; 10] = [
     "/etc/NetworkManager/system-connections",
     "/var/lib/NetworkManager",
     "/var/lib/bluetooth",
@@ -68,6 +78,8 @@ const OF_THE_COMPUTER: [&str; 9] = [
     // Pictures of the people, and how children have used their time.
     "/var/lib/universal-os/faces",
     "/var/lib/universal-os/family",
+    // The files that these keys open are gone.
+    "/var/lib/universal-os/secrets.json",
 ];
 
 fn note() -> PathBuf {

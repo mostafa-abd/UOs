@@ -76,3 +76,9 @@ test('files are found by their path', async () => {
   assert.equal(await findByPath(pathOf(inner)), inner);
   assert.equal(await findByPath('Documents/none.txt'), null);
 });
+
+test('an alias that is a file shows the name of its original', () => {
+  const alias = { kind: 'file', link: true, name: 'Plan.odt.desktop' };
+  assert.equal(titleOf(alias), 'Plan.odt');
+  assert.equal(titleOf({ ...alias, kind: 'folder', name: 'Work.desktop' }), 'Work');
+});

@@ -6,12 +6,15 @@ import { lockTexts, lockWords } from '../shell/src/data/lock-words.js';
 
 const root = new URL('../', import.meta.url);
 const folders = ['universal-os-lock', 'universal-os-keeper'];
-const code = folders
-  .flatMap((name) => {
-    const folder = new URL(`system/src/bin/${name}/`, root);
-    const files = readdirSync(folder).filter((file) => file.endsWith('.rs'));
-    return files.map((file) => readFileSync(new URL(file, folder), 'utf8'));
-  })
+const shared = readFileSync(new URL('system/src/pin_rule.rs', root), 'utf8');
+const code = [shared]
+  .concat(
+    folders.flatMap((name) => {
+      const folder = new URL(`system/src/bin/${name}/`, root);
+      const files = readdirSync(folder).filter((file) => file.endsWith('.rs'));
+      return files.map((file) => readFileSync(new URL(file, folder), 'utf8'));
+    }),
+  )
   .join('\n')
   // The names of what is put in are not a part of the text.
   .replace(/\{\w+\}/g, '{}');

@@ -39,6 +39,19 @@ pub fn runs() -> bool {
     })
 }
 
+/// Two fingers that move sideways go back and forward on web pages. Brave does so by itself, and its
+/// start script turns it off as long as this file is there.
+pub fn set_swipe(on: bool) -> io::Result<()> {
+    let file = home().join(".config/universal-os/no-swipe");
+    if !on {
+        return replace(&file, "off\n");
+    }
+    match fs::remove_file(&file) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
 fn read(text: &str) -> Value {
     serde_json::from_str(text).ok().filter(Value::is_object).unwrap_or_else(|| json!({}))
 }
@@ -65,6 +78,26 @@ fn begin(profile: &Path, first: &Value) -> io::Result<()> {
 
 fn first_settings() -> Value {
     read(&fs::read_to_string(FIRST_SETTINGS).unwrap_or_default())
+}
+
+/// Whether Brave asks after signing in somewhere if it should keep the password.
+pub fn offers_passwords() -> bool {
+    let all = read(&fs::read_to_string(data().join("Default/Preferences")).unwrap_or_default());
+    all["credentials_enable_service"] != false
+}
+
+/// Brave writes its settings when it closes, so it must not be open.
+pub fn offer_passwords(on: bool) -> io::Result<()> {
+    if runs() {
+        return Err(io::Error::other("Close Brave first"));
+    }
+    let profiles = fs::read_dir(data())?.flatten().map(|entry| entry.path().join("Preferences"));
+    for file in profiles.filter(|file| file.is_file()) {
+        let mut all = read(&fs::read_to_string(&file)?);
+        all["credentials_enable_service"] = on.into();
+        replace(&file, &all.to_string())?;
+    }
+    Ok(())
 }
 
 /// Makes the profile of a web app, if there is none.

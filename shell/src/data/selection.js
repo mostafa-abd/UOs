@@ -30,3 +30,9 @@ export function keepOnly(now, isThere) {
   const stays = (ref) => (refs.includes(ref) ? ref : (refs.at(-1) ?? null));
   return { refs, lead: stays(now.lead), anchor: stays(now.anchor) };
 }
+
+/** Everything that is shown and was not chosen. */
+export function invert(now, order) {
+  const refs = order.filter((ref) => !now.refs.includes(ref));
+  return refs.length ? { refs, lead: refs.at(-1), anchor: refs[0] } : nothing;
+}

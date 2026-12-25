@@ -4,6 +4,7 @@ import { reducedMotion } from '../core/prefs.js';
 import { dateText, timeText } from '../core/region.js';
 import { call, installed, onSystem, system } from '../core/system.js';
 import { avatar } from '../art/icons.js';
+import { dressLock } from './lock-picture.js';
 import { notify } from './notifications.js';
 import { closeLayer, closePopovers } from './overlays.js';
 
@@ -55,6 +56,7 @@ export function lock() {
   closeAll();
   document.body.classList.add('locked');
   $('#lock').hidden = false;
+  dressLock($('#lock'));
   $('#lock').innerHTML = `<p class="date"></p><time></time>${openCover()}`;
   drawTime();
   $('#lock button').focus();

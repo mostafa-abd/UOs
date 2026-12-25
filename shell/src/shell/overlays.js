@@ -4,7 +4,15 @@ import { reducedMotion } from '../core/prefs.js';
 
 /** Panels that close when something else is used. Only one is open at a time. */
 const menus = ['#menu', '#dock-menu', '#context-menu', '#submenu'];
-const popovers = [...menus, '#monitor', '#control-center', '#notification-center', '#stack'];
+const popovers = [
+  ...menus,
+  '#monitor',
+  '#control-center',
+  '#notification-center',
+  '#bar-panel',
+  '#stack',
+  '#dock-windows',
+];
 
 /** `picked` keeps a menu on screen long enough for the chosen row to blink. */
 export function closePopovers({ picked = false } = {}) {
@@ -103,7 +111,11 @@ export function initOverlays() {
     if (element?.closest(menus.join())) {
       element.classList.add('picked');
       closePopovers({ picked: true });
-    } else if (!event.target.closest('.popover:not(#stack), #menu-bar, .banner')) closePopovers();
+    } else if (
+      element?.matches('#bar-panel [data-closes], #bar-panel [data-closes] *') ||
+      !event.target.closest('.popover:not(#stack), #menu-bar, .banner')
+    )
+      closePopovers();
     if (event.target.id === 'layer' || event.target.dataset.backdrop === 'true') closeLayer();
   });
   registerActions({ 'layer:close': closeLayer });

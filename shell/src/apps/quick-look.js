@@ -17,7 +17,9 @@ import {
 } from '../data/folders.js';
 import { onFolderSize } from '../data/folder-sizes.js';
 import { askPage, endGlances } from '../data/glances.js';
+import { showContextMenu } from '../shell/context-menu.js';
 import { bodyOf, forgetBodies, noteFailure, sheetOf } from './look-bodies.js';
+import { shareRows } from './share.js';
 
 /** Quick Look: a preview that grows out of the file and returns into it. */
 let current = null;
@@ -102,9 +104,15 @@ function headOf(item) {
           )
         : ''
       : '',
+    shareRows(filesToShare())
+      ? round('look:share', 'Share', 'share', 2, 'aria-haspopup="menu"')
+      : '',
   ].join('');
   return `${round('look:close', 'Close', 'close', 2.4)}${round('look:wide', isWide ? 'Leave full screen' : 'Full screen', isWide ? 'min' : 'max')}<b dir="auto">${esc(title)}</b>${steps}${tools}${text ? `<button class="text-button" ${on('look:open')}>${esc(text)}</button>` : ''}`;
 }
+
+/** What is seen: one file, or all of them on the sheet. */
+const filesToShare = () => (isSheet ? around() : [current]).map(findItem).filter(Boolean);
 
 const drawHead = () => ($('#quick-look > header').innerHTML = headOf(findItem(current)));
 
@@ -307,6 +315,10 @@ export function initQuickLook() {
     'look:back': () => step(-1),
     'look:next': () => step(1),
     'look:sheet': toggleSheet,
+    'look:share': (_value, button) => {
+      const { left, bottom } = button.getBoundingClientRect();
+      showContextMenu(left, bottom + 6, shareRows(filesToShare()));
+    },
     'look:pick': (ref) => {
       isSheet = false;
       goTo(ref);

@@ -8,6 +8,7 @@ Universal-OS-Bases: trixie
 Protected: yes
 Installed-Size: @SIZE@
 Depends: @DEPENDS@
+Recommends: universal-os-emoji
 Homepage: https://github.com/mostafa-abd/universal-os
 Description: Universal OS, on top of Debian
  The desktop, the bridge between it and the computer, the helpers that run as

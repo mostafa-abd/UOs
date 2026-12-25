@@ -20,13 +20,16 @@ fn secure_boot(root: &Path) -> Value {
     fs::read(root.join(SECURE_BOOT)).is_ok_and(|bytes| bytes.get(4) == Some(&1)).into()
 }
 
+/// The program that tells apps where the computer is. It does not come with this system.
+const LOCATION: &str = "usr/share/dbus-1/system-services/org.freedesktop.GeoClue2.service";
+
 fn look(root: &Path) -> Value {
     let read = |file: &str| fs::read_to_string(root.join(file)).unwrap_or_default();
     // How old the lists of the scanner are, in hours.
     let lists = ["daily.cld", "daily.cvd"].iter().find_map(|name| fs::metadata(root.join("var/lib/clamav").join(name)).ok()?.modified().ok()?.elapsed().ok());
     json!({
         "secureBoot": secure_boot(root), "confined": read("sys/module/apparmor/parameters/enabled").trim() == "Y",
-        "lists": lists.map(|age| age.as_secs() / 3600),
+        "lists": lists.map(|age| age.as_secs() / 3600), "location": root.join(LOCATION).exists(),
     })
 }
 
@@ -111,7 +114,7 @@ mod tests {
     fn secure_boot_is_read_from_the_firmware() {
         let root = std::env::temp_dir().join(format!("universal-os-safety-{}", std::process::id()));
         fs::create_dir_all(&root).unwrap();
-        assert_eq!(look(&root), json!({ "secureBoot": null, "confined": false, "lists": null }));
+        assert_eq!(look(&root), json!({ "secureBoot": null, "confined": false, "lists": null, "location": false }));
         let file = root.join(SECURE_BOOT);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         assert_eq!(secure_boot(&root), false);

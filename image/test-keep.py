@@ -441,8 +441,11 @@ def fill(machine):
         '.config/universal-os/servers/servers.json': json.dumps({'last': 2000001, 'servers': [{'id': 2000001, 'name': 'Films', 'keep': False, 'auto': False,
                                                                                                'address': {'kind': 'smb', 'host': 'nas.example.org', 'path': 'films'}}]}),
         '.local/share/universal-os/contacts.vcf': 'BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Lina\r\nEND:VCARD\r\n',
+        '.config/universal-os/accounts/accounts.json': json.dumps([{'id': 'mona on dav.invalid', 'kind': 'other', 'user': 'mona', 'password': 'not real', 'uses': ['calendar'], 'calendar': {'server': 'https://dav.invalid/', 'homes': []}}]),
+        '.local/share/universal-os/sync/' + 'a' * 24 + '/' + 'b' * 24 + '.json': json.dumps({'what': 'calendar', 'url': 'https://dav.invalid/c/', 'name': 'Home', 'items': {'/c/1.ics': {'mark': None, 'text': 'BEGIN:VCALENDAR', 'change': 'put', 'turn': 1}}}),
         '.local/share/universal-os/notes/1f.webp': 'a picture in a note',
         '.local/share/universal-os/originals/2f.jpg': 'a picture before it was changed',
+        '.local/share/universal-os/drawing/7/1-1.png': 'a layer of a drawing',
         '.local/share/fonts/Mine.ttf': 'a font',
         '.local/share/universal-os/opened.json': json.dumps({'files': [[f'{HOME}/Documents/Plan.md', 1798000000000]], 'since': 0}),
     }
@@ -464,6 +467,18 @@ def look(machine):
     return state
 
 
+def is_kept(key, before, now):
+    """Newer versions may know more about a thing, such as the number of a reminder."""
+    # Screenshots have a folder of their own now. A message says so, with a button for the old place.
+    if key == 'captureTo' and now == 'folder':
+        return before in ('desktop', 'documents', 'pictures', 'folder')
+    if isinstance(before, list) and isinstance(now, list):
+        return len(before) == len(now) and all(is_kept('', one, other) for one, other in zip(before, now))
+    if isinstance(before, dict) and isinstance(now, dict):
+        return all(name in now and is_kept('', value, now[name]) for name, value in before.items())
+    return before == now
+
+
 def differences(before, now):
     """Nothing may be missing, and nothing that a person made may be different. New files may come."""
     found = []
@@ -478,7 +493,7 @@ def differences(before, now):
             found.append(f'{path} was {about}, and is {now["files"][path]}')
     for part in ('system', 'page'):
         for key, value in before[part].items():
-            if key != 'saved' and now[part].get(key) != value:
+            if key != 'saved' and not is_kept(key, value, now[part].get(key)):
                 found.append(f'{part}, {key} was {value!r}, and is {now[part].get(key)!r}')
     if before['wallpaper'] != now['wallpaper']:
         found.append('the wallpaper is another one')
@@ -648,7 +663,7 @@ def back_up(work, pictures):
             machine.press(True, 'wheel-down')
             machine.press(False, 'wheel-down')
         # "Restore…", the backup of this computer, the newest version.
-        for step in ['wait:1', 'shot:backup-8', 'click:1055,118', 'wait:4', 'shot:backup-9', 'key:ret', 'wait:10', 'shot:backup-10', 'click:702,521', 'wait:2']:
+        for step in ['wait:1', 'shot:backup-8', 'click:1055,118', 'wait:4', 'shot:backup-9', 'click:701,477', 'wait:10', 'shot:backup-10', 'click:702,521', 'wait:2']:
             machine.step(step)
         machine.run(f'for i in $(seq 200); do [ -e {HOME}/.local/share/universal-os/bringing/ready ] && exit; sleep 1; done; exit 1', 230)
         time.sleep(3)
@@ -665,6 +680,11 @@ def start_again(work, pictures):
     take_updated(work)
     with Machine(work, pictures) as machine:
         wait_for_desktop(machine, 'reset-1')
+        write_page(machine, '''
+          const all = JSON.parse(localStorage.getItem('universal-os'));
+          all.playlists = [{ id: 1, name: 'Road', songs: [{ path: 'Music/a.mp3', name: 'A', artist: '', seconds: 9, size: 9 }] }];
+          all.automations = [{ id: 7, name: 'Tea', look: 'cup', color: '#30b158', steps: [{ do: 'wait', seconds: 9 }], when: { on: 'hand' } }];
+          localStorage.setItem('universal-os', JSON.stringify(all));''', 'reset-1b')
         before = look(machine)
         is_hidden = lambda path: path.startswith('.')
         made = {path: about for path, about in before['files'].items() if not is_hidden(path)}
@@ -673,11 +693,11 @@ def start_again(work, pictures):
         now = look(machine)
         gone = [path for path, about in made.items() if now['files'].get(path) != about]
         check(f'after a reset the {len(made)} files are there', made and not gone, gone)
-        check('notes, reminders and events too', all(now['page'].get(key) == before['page'][key] for key in ('notes', 'reminders', 'events') if key in before['page']))
+        check('notes, reminders, events, playlists and automations too', all(now['page'].get(key) == before['page'][key] for key in ('notes', 'reminders', 'events', 'playlists', 'automations') if key in before['page']))
         check('the settings are new', now['page'].get('dock') != before['page'].get('dock') or now['wallpaper'] != before['wallpaper'])
         servers = '.config/universal-os/servers/servers.json'
         check('saved servers are there', now['files'].get(servers) == before['files'][servers])
-        own = ['.local/share/universal-os/contacts.vcf', '.local/share/universal-os/notes/1f.webp', '.local/share/universal-os/originals/2f.jpg', '.local/share/fonts/Mine.ttf']
+        own = ['.local/share/universal-os/contacts.vcf', '.local/share/universal-os/sync/' + 'a' * 24 + '/' + 'b' * 24 + '.json', '.local/share/universal-os/notes/1f.webp', '.local/share/universal-os/originals/2f.jpg', '.local/share/universal-os/drawing/7/1-1.png', '.local/share/fonts/Mine.ttf']
         check('contacts, pictures in notes and own fonts are there', all(now['files'].get(path) == before['files'][path] for path in own))
         check('accounts and apps are put aside', '.config/universal-os/mail/accounts.json' not in now['files'] and 'org.vim.Vim' not in now['system']['linux app'])
         check('it can be taken back', machine.keeper('start-over-state')['undo'])
@@ -854,4 +874,5 @@ def main():
     print('All checks passed.')
 
 
-main()
+if __name__ == '__main__':
+    main()

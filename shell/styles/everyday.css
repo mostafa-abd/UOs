@@ -2167,7 +2167,7 @@
 .note-text {
   outline: 0;
   padding: 6px 32px 40px;
-  font-size: 15px;
+  font-size: calc(15px * var(--note-scale, 1));
   line-height: 1.5;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -2175,17 +2175,17 @@
 }
 .note-text > :first-child:is(div, h2, h3),
 .note-text:not(:has(> *)) {
-  font-size: 23px;
+  font-size: calc(23px * var(--note-scale, 1));
   font-weight: 700;
   line-height: 1.35;
 }
 .note-text h2 {
   margin: 10px 0 2px;
-  font-size: 18px;
+  font-size: calc(18px * var(--note-scale, 1));
 }
 .note-text h3 {
   margin: 8px 0 2px;
-  font-size: 15px;
+  font-size: calc(15px * var(--note-scale, 1));
   font-weight: 650;
 }
 .note-text :is(ul, ol) {

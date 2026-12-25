@@ -126,8 +126,21 @@ function everyone() {
   return frontApp() ? [...real, ...own] : [...own, ...real];
 }
 
-export async function arrange(layout, first) {
-  const order = [first, ...everyone().filter((id) => id !== first)];
+/** Puts the windows of these apps first, and then others. Returns whether there was a window. */
+export async function arrangeApps(layout, apps) {
+  const all = everyone();
+  const windowOf = (app) =>
+    [String(realWindows().findLast(({ key }) => key === app)?.id ?? ''), app].find((id) =>
+      all.includes(id),
+    );
+  const wanted = apps.map(windowOf).filter(Boolean);
+  const first = wanted[0] ?? all[0];
+  if (first) await arrange(layout, first, wanted.slice(1));
+  return Boolean(first);
+}
+
+export async function arrange(layout, first, next = []) {
+  const order = [...new Set([first, ...next, ...everyone()])];
   for (const [at, zone] of layouts[layout].entries())
     if (order[at]) await put(order[at], zone === 'fill' && isRealId(order[at]) ? 'fill' : zone);
   toFront(first);

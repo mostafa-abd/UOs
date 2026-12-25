@@ -4,16 +4,21 @@ import { $, esc, on } from '../core/dom.js';
 import { call, onSystem } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { diskName, setDiskLook, SYSTEM_DISK } from '../data/app-looks.js';
+import { isArchive } from '../data/archives.js';
 import { diskPath, findDisk, listDisks, setDisks } from '../data/disks.js';
+import { noteOpened } from '../data/file-history.js';
 import { setDiskPlaces } from '../data/folders.js';
 import { item as menuItem, line } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, layerIsOpen, openLayer } from '../shell/overlays.js';
 import { askName } from './file-ask.js';
 import { diskIconRow, diskPicture } from './file-icons.js';
+import { openRows } from './file-rows.js';
 
 /** Numbers of the disks that are being ejected. Their button rests that long. */
 const leaving = new Set();
+/** Images that are being opened, because a second click comes quickly. */
+const opening = new Set();
 let onChange = () => {};
 let onLeave = () => {};
 
@@ -22,14 +27,20 @@ const isReady = ({ state }) => state === 'ready';
 const ejecting = ({ server }) => (server ? 'Disconnect' : 'Eject');
 
 /** An open disk is a folder like any other. The others first want a click. */
-const target = (disk) =>
+export const diskTarget = (disk) =>
   isReady(disk) ? ['files:go', placeOfDisk(disk.id)] : ['disks:open', String(disk.id)];
 
 export const diskRows = (current) =>
   listDisks().map((disk) => {
-    const [action, value] = target(disk);
+    const [action, value] = diskTarget(disk);
     const icon =
-      disk.state === 'locked' ? 'lock' : disk.server ? 'server' : disk.disc ? 'disc' : 'disk';
+      disk.state === 'locked'
+        ? 'lock'
+        : disk.server
+          ? 'server'
+          : disk.disc || disk.image
+            ? 'disc'
+            : 'disk';
     const side = {
       action: 'disks:eject',
       value: String(disk.id),
@@ -47,17 +58,17 @@ export const diskRows = (current) =>
   });
 
 export const diskButton = (disk) =>
-  `<button data-disk="${disk.id}" ${on(...target(disk))}>${diskPicture(disk)}<span>${esc(disk.name)}</span></button>`;
+  `<button data-disk="${disk.id}" ${on(...diskTarget(disk))}>${diskPicture(disk)}<span>${esc(disk.name)}</span></button>`;
 
 /* ---------- The disk of the system ---------- */
 
 const FIRST_NAME = 'System Disk';
-const systemDiskName = () => diskName(SYSTEM_DISK) || FIRST_NAME;
+export const systemDiskName = () => diskName(SYSTEM_DISK) || FIRST_NAME;
 export const systemDiskButton = () =>
   `<button data-disk="${SYSTEM_DISK}" ${on('files:go', 'home')}>${diskPicture()}<span>${systemDiskName()}</span></button>`;
 const systemDiskMenu = () =>
   menuItem('Open', 'files:go', 'home') +
-  menuItem('Open in New Tab', 'files:open-tab', 'home') +
+  openRows('home') +
   line +
   menuItem('Rename…', 'disks:rename', SYSTEM_DISK, { icon: 'pen' }) +
   diskIconRow(SYSTEM_DISK);
@@ -91,12 +102,12 @@ export function diskMenu(id) {
   const disk = findDisk(id);
   if (!disk) return null;
   return (
-    menuItem('Open', ...target(disk)) +
-    (isReady(disk) ? menuItem('Open in New Tab', 'files:open-tab', placeOfDisk(id)) : '') +
+    menuItem('Open', ...diskTarget(disk)) +
+    (isReady(disk) ? openRows(placeOfDisk(id)) : '') +
     line +
     menuItem('Rename…', 'disks:rename', String(id), { icon: 'pen', disabled: !disk.canRename }) +
     diskIconRow(id, disk) +
-    (disk.disc ? '' : menuItem('Erase…', 'disks:erase', String(id))) +
+    (disk.disc || disk.image ? '' : menuItem('Erase…', 'disks:erase', String(id))) +
     menuItem(`${ejecting(disk)} “${esc(disk.name)}”`, 'disks:eject', String(id), {
       icon: 'eject',
       disabled: leaving.has(disk.id),
@@ -106,9 +117,9 @@ export function diskMenu(id) {
 
 /* ---------- Opening ---------- */
 
-const say = (title, text) =>
+const say = (title, text, more = '') =>
   openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="${esc(title)}"><span class="way-icon">${symbol('disk')}</span><h2>${esc(title)}</h2><p>${esc(text)}</p><div><button class="primary" ${on('layer:close')}>OK</button></div></div>`,
+    `<div class="dialog glass thick" role="alertdialog" aria-label="${esc(title)}"><span class="way-icon">${symbol('disk')}</span><h2>${esc(title)}</h2><p>${esc(text)}</p><div>${more || ''}<button class="primary" ${on('layer:close')}>OK</button></div></div>`,
     { dim: true },
   );
 
@@ -162,6 +173,32 @@ async function open(id) {
   show(id);
 }
 
+/** Files that hold a whole disk. */
+export const isImage = (name) => /\.(iso|img)$/i.test(name);
+
+/** Shows an image as a disk until it is ejected. The file itself is never changed. */
+async function openImage(path) {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  if (opening.has(path)) return;
+  opening.add(path);
+  const slow = setTimeout(() => notify('files', name, 'Opening the disk in this file.'), 2500);
+  try {
+    const id = await call('disks.image', path);
+    noteOpened(path);
+    await load();
+    await open(id);
+  } catch ({ message }) {
+    say(
+      `“${name}” cannot be opened as a disk`,
+      message,
+      isArchive(name) && `<button ${on('archives:open', path)}>Open as Archive</button>`,
+    );
+  } finally {
+    clearTimeout(slow);
+    opening.delete(path);
+  }
+}
+
 /* ---------- Ejecting ---------- */
 
 async function eject(id) {
@@ -179,14 +216,16 @@ async function eject(id) {
         disk.name,
         disk.server
           ? 'Still sending files to the server.'
-          : 'Still writing. Leave it plugged in until this is done.',
+          : disk.image
+            ? 'Still closing the disk.'
+            : 'Still writing. Leave it plugged in until this is done.',
       ),
     2500,
   );
   try {
     const { disc } = await call('disks.eject', disk.id);
-    // Leaving a server needs no word: its row disappears.
-    if (!disk.server)
+    // Leaving a server or an image needs no word: its row disappears.
+    if (!disk.server && !disk.image)
       notify(
         'files',
         disk.name,
@@ -233,7 +272,12 @@ export const showDisk = (id) => load().then(() => show(id));
 export function initDisks({ changed, leave }) {
   onChange = changed;
   onLeave = leave;
-  registerActions({ 'disks:open': open, 'disks:eject': eject, 'disks:rename': rename });
+  registerActions({
+    'disks:open': open,
+    'disks:image': openImage,
+    'disks:eject': eject,
+    'disks:rename': rename,
+  });
   document.addEventListener('submit', (event) => {
     if (event.target.dataset.form !== 'disk-password') return;
     event.preventDefault();

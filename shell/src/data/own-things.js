@@ -2,6 +2,7 @@
  * What the search finds in the apps that keep things of the user: events, reminders, notes and
  * contacts. Every row is { app, title, detail, action, value }.
  */
+import { isOver } from '../core/events.js';
 import { plainLines } from '../core/note-text.js';
 import { prefs } from '../core/prefs.js';
 import { dateText } from '../core/region.js';
@@ -25,17 +26,17 @@ const today = (now) =>
 function events(now) {
   const start = today(now);
   const all = list('events').filter(({ title, date }) => title && date);
-  const isOver = ({ date, repeat }) => date < start && (!repeat || repeat === 'never');
+  const over = new Set(all.filter((one) => isOver(one, start)));
   return [
-    ...all.filter((one) => !isOver(one)).sort((a, b) => a.date.localeCompare(b.date)),
-    ...all.filter(isOver).sort((a, b) => b.date.localeCompare(a.date)),
-  ].map(({ id, title, date }) => ({
+    ...all.filter((one) => !over.has(one)).sort((a, b) => a.date.localeCompare(b.date)),
+    ...[...over].sort((a, b) => b.date.localeCompare(a.date)),
+  ].map(({ id, title, date, place = '', notes = '' }) => ({
     app: 'calendar',
     title,
     detail: `Event · ${dayName(date)}`,
     action: 'calendar:edit',
     value: String(id),
-    words: title,
+    words: `${title}\n${place}\n${notes}`,
   }));
 }
 

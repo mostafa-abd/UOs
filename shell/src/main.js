@@ -11,6 +11,7 @@ import { dropKind } from './apps/file-drag.js';
 import { addApp, onFilesChange } from './apps/files.js';
 import { onMusicChange } from './data/now-playing.js';
 import { initOpeners } from './apps/openers.js';
+import { initAirplane } from './shell/airplane.js';
 import { initAppLock } from './shell/app-lock.js';
 import { folderAt, initAppDrag } from './shell/app-drag.js';
 import { startAlarms } from './shell/alarm-service.js';
@@ -24,6 +25,10 @@ import {
   watchSystemTheme,
 } from './shell/appearance.js';
 import { prepareThumbnails } from './art/wallpapers.js';
+import { initBarPanel } from './shell/bar-panel.js';
+import { initDockMore } from './shell/dock-more.js';
+import { initDockPeek } from './shell/dock-peek.js';
+import { initBarRoom } from './shell/bar-room.js';
 import { initCapture } from './shell/capture.js';
 import { initCards } from './shell/cards.js';
 import { initContextMenus } from './shell/context-menu.js';
@@ -44,11 +49,13 @@ import { initMenuBar, renderMenuBar, updateClock } from './shell/menu-bar.js';
 import { addRecent } from './shell/menus.js';
 import { initMissionControl } from './shell/mission-control.js';
 import { initMonitor } from './shell/monitor.js';
+import { initQuickLists } from './shell/quick-lists.js';
 import { initNotifications, notify } from './shell/notifications.js';
 import { closeLayer, closePopovers, initOverlays } from './shell/overlays.js';
 import { initPower } from './shell/power.js';
 import { initRealMenus } from './shell/real-menus.js';
 import { initOfficeWindow } from './shell/office-window.js';
+import { initRest } from './shell/rest.js';
 import { frontApp, initRealWindows, onRealWindows } from './shell/real-windows.js';
 import { initShowDesktop } from './shell/show-desktop.js';
 import { initShortcuts } from './shell/shortcuts.js';
@@ -59,6 +66,9 @@ import { initComputer } from './shell/computer.js';
 import { initReset } from './shell/reset.js';
 import { initScreenSharing } from './shell/screen-sharing.js';
 import { initSwipe } from './shell/swipe.js';
+import { initFontPanel } from './shell/font-panel.js';
+import { initServices } from './shell/services.js';
+import { initWays } from './shell/ways.js';
 import { initTabs } from './shell/tabs.js';
 import { initTroubleNews } from './shell/trouble-news.js';
 import { initUpdateNews } from './shell/update-news.js';
@@ -81,6 +91,7 @@ const liveSettings = new Set([
   'accentHue',
   'accentShade',
   'brightness',
+  'keyLight',
   'volume',
   'inputVolume',
   'nightWarmth',
@@ -108,6 +119,8 @@ const silentSettings = new Set([
   'mapView',
   'editorWrap',
   'editorSize',
+  'editorLook',
+  'fontFavourites',
   'desktopPlaces',
   'desktopSort',
   'desktopSnap',
@@ -122,6 +135,7 @@ const silentSettings = new Set([
   'filesPath',
   'filesStatus',
   'filesPreview',
+  'filesStart',
   'recentFolders',
   'savedSearches',
   'sidebarFavourites',
@@ -140,17 +154,28 @@ const silentSettings = new Set([
   'skinTone',
   'wallpaperLast',
   'replacements',
+  'ownWords',
 ]);
 
+const parts = [
+  resetSnapshots,
+  applyAppearance,
+  renderDesktop,
+  renderDock,
+  renderMenuBar,
+  placeAllWindows,
+  renderAllWindows,
+  updateClock,
+];
+
 function refresh() {
-  resetSnapshots();
-  applyAppearance();
-  renderDesktop();
-  renderDock();
-  renderMenuBar();
-  placeAllWindows();
-  renderAllWindows();
-  updateClock();
+  for (const draw of parts)
+    try {
+      draw();
+    } catch (error) {
+      // One part that cannot be drawn must not take the whole desktop with it.
+      reportError(error);
+    }
 }
 
 /** After another language came. */
@@ -200,10 +225,15 @@ setLauncher(openLauncher);
 setOutside({ folderAt: dockTarget, addApp: (...args) => addApp(...args) });
 initWindows();
 initOverlays();
+initBarPanel();
+initDockPeek();
+initDockMore();
 initDock();
 initMenuBar();
 initControlCenter();
 initMonitor();
+initQuickLists();
+initAirplane();
 initCards();
 initNotifications();
 initSpotlight();
@@ -218,6 +248,9 @@ initInput();
 initAppSwitcher();
 initTabs();
 initSwipe();
+initWays();
+initServices();
+initFontPanel();
 initForceQuit();
 initLockScreen();
 initLockWords();
@@ -228,6 +261,7 @@ initKeyCapture();
 initAppDrag({ addApp: (...args) => addApp(...args) });
 initOpeners();
 initRealWindows();
+initRest();
 initAppLock();
 initOfficeWindow();
 initCapture();
@@ -245,6 +279,7 @@ initUpdateNews();
 initTroubleNews();
 initComputer();
 initHelpers();
+initBarRoom();
 onRealWindows(() => {
   addRecent(frontApp());
   renderDock();

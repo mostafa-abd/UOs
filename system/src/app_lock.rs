@@ -15,11 +15,9 @@ use crate::recovery_key::Key;
 use crate::run::Answer;
 use crate::vault::cipher::Fail;
 use crate::vault::{self, attempt, check_new, keep, Secret, WRONG_KEY, WRONG_PASSWORD};
-use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM, NONCE_LEN};
-use ring::rand::{SecureRandom, SystemRandom};
+use crate::sealed::{hex, random, seal, stretch, unhex, unseal, wrap};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
-use std::num::NonZeroU32;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -28,58 +26,10 @@ use std::time::{Duration, Instant};
 pub const CLOSED: &str = "This app is locked. Unlock it with its password first";
 const NONE: &str = "There is no password for apps yet";
 const DAMAGED: &str = "The file with the password for apps is damaged";
-/// How often the password is mixed, so that guessing is slow for a program too. The file says how
-/// often it was, so this number can grow later. A build for tests is slow by itself.
-const ROUNDS: u32 = if cfg!(test) { 2_000 } else { 600_000 };
 /// So long an app has to appear after it was unlocked, before its data is closed again.
 const PATIENCE: Duration = Duration::from_secs(90);
 
 /* ---------- Wrapping the secret ---------- */
-
-fn random<const SIZE: usize>() -> Answer<[u8; SIZE]> {
-    let mut bytes = [0; SIZE];
-    SystemRandom::new().fill(&mut bytes).map_err(|_| "The system has no random numbers")?;
-    Ok(bytes)
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
-fn unhex(text: &str) -> Option<Vec<u8>> {
-    if !text.is_ascii() || text.len() % 2 != 0 {
-        return None;
-    }
-    (0..text.len()).step_by(2).map(|at| u8::from_str_radix(&text[at..at + 2], 16).ok()).collect()
-}
-
-fn cipher(key: &[u8; 32]) -> LessSafeKey {
-    LessSafeKey::new(UnboundKey::new(&AES_256_GCM, key).expect("the key has the right size"))
-}
-
-/// `what` keeps one box from being put into the place of another one.
-fn seal(key: &[u8; 32], what: &str, plain: &[u8]) -> Answer<String> {
-    let nonce = random::<NONCE_LEN>()?;
-    let mut text = plain.to_vec();
-    cipher(key).seal_in_place_append_tag(Nonce::assume_unique_for_key(nonce), Aad::from(what.as_bytes()), &mut text)
-        .map_err(|_| "The password could not be kept")?;
-    Ok(hex(&nonce) + &hex(&text))
-}
-
-fn unseal(key: &[u8; 32], what: &str, text: &str) -> Option<Vec<u8>> {
-    let mut bytes = unhex(text).filter(|bytes| bytes.len() > NONCE_LEN)?;
-    let mut rest = bytes.split_off(NONCE_LEN);
-    let nonce = Nonce::try_assume_unique_for_key(&bytes).ok()?;
-    let plain = cipher(key).open_in_place(nonce, Aad::from(what.as_bytes()), &mut rest).ok()?;
-    Some(plain.to_vec())
-}
-
-fn stretch(password: &str, salt: &[u8], rounds: u32) -> [u8; 32] {
-    let mut key = [0; 32];
-    let rounds = NonZeroU32::new(rounds).unwrap_or(NonZeroU32::MIN);
-    ring::pbkdf2::derive(ring::pbkdf2::PBKDF2_HMAC_SHA256, rounds, salt, password.as_bytes(), &mut key);
-    key
-}
 
 /// What the password and the recovery key open.
 struct Safe {
@@ -93,13 +43,6 @@ impl Safe {
     fn password(&self) -> String {
         hex(&self.secret)
     }
-}
-
-/// { salt, rounds, box }: the secret, closed with a password or with the recovery key.
-fn wrap(secret: &[u8; 32], what: &str, password: &str) -> Answer<Value> {
-    let salt = random::<16>()?;
-    let sealed = seal(&stretch(password, &salt, ROUNDS), what, secret)?;
-    Ok(json!({ "salt": hex(&salt), "rounds": ROUNDS, "box": sealed }))
 }
 
 fn unwrap(file: &Value, what: &str, password: &str) -> Result<Safe, Fail> {
@@ -214,7 +157,7 @@ pub fn check(name: &str, args: &[Value]) -> Answer<()> {
     match name {
         // Names at Flathub have dots, and those of our own apps do not.
         "apps.launch" | "apps.remove" if text(0).contains('.') => may_start(&format!("linux-{}", text(0))),
-        "apps.launch" | "office.open" | "wine.launch" | "wine.open" | "wine.remove" | "web.remove" => may_start(text(0)),
+        "apps.launch" | "apps.act" | "office.open" | "wine.launch" | "wine.open" | "wine.remove" | "web.remove" => may_start(text(0)),
         "android.launch" | "android.remove" => may_start(&format!("android-{}", text(0))),
         "web.launch" => may_start(text(1)),
         _ => Ok(()),

@@ -57,6 +57,13 @@ export const signs = Object.fromEntries([
   ['MediaPlayPause', 'Play'],
   ['MediaTrackNext', 'NextTrack'],
   ['MediaTrackPrevious', 'LastTrack'],
+  // Browsers have no name for these. The bridge knows them by the same words.
+  ['KeyLight', 'KeyLight'],
+  ['KeyLightUp', 'KeyLightUp'],
+  ['KeyLightDown', 'KeyLightDown'],
+  ['BluetoothKey', 'BluetoothKey'],
+  ['WiFiKey', 'WiFiKey'],
+  ['AirplaneKey', 'AirplaneKey'],
 ]);
 
 /** Signs that a reader may not know are shown as words. */
@@ -79,6 +86,12 @@ const words = {
   BrightnessDown: 'Brightness Down',
   NextTrack: 'Next Track',
   LastTrack: 'Previous Track',
+  KeyLight: 'Keyboard Light',
+  KeyLightUp: 'Keyboard Light Up',
+  KeyLightDown: 'Keyboard Light Down',
+  BluetoothKey: 'Bluetooth',
+  WiFiKey: 'Wi-Fi',
+  AirplaneKey: 'Airplane',
   NumEnter: 'Num Enter',
 };
 export const wordOf = (sign) => words[sign] ?? sign.replace(/^Num(?=[^E]$)/, 'Num ');

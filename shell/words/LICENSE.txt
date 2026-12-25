@@ -1,0 +1,18 @@
+The lists ar.txt and en.txt in this folder are made by scripts/words.py from the work of others.
+They are separate data, not a part of the program, and have this licence of their own:
+
+  Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+  https://creativecommons.org/licenses/by-sa/4.0/
+
+What they are made from:
+
+- wordfreq 3.1.1 by Robyn Speer, https://github.com/rspeer/wordfreq: which words are frequent.
+  Its data is under CC BY-SA 4.0. It holds data from Wikipedia, OPUS OpenSubtitles 2018
+  (http://www.opensubtitles.org/), the Leeds Internet Corpus, ParaCrawl, SUBTLEX and Google Books
+  Ngrams (http://books.google.com/ngrams). Changed: only words near a mistake are kept, sorted by
+  frequency and without numbers.
+- The Arabic dictionary of the Ayaspell project, http://ayaspell.sourceforge.net, copyright
+  2006-2008 Mohamed Kebdani, used under the MPL 1.1 (also GPL 2+ or LGPL 2.1+): which of these
+  Arabic words are spelled right. The dictionary itself is not in this folder.
+- The English dictionary of SCOWL, http://wordlist.aspell.net, copyright 2000-2019 Kevin Atkinson,
+  under a licence like that of MIT: which of these English words are spelled right.

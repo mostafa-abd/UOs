@@ -25,7 +25,7 @@ import { somethingIsOnTop } from '../shell/overlays.js';
 import { closeWindow, getActive, guardClose, openWindow, renderWindow } from '../shell/windows.js';
 import { ask } from './archive-dialogs.js';
 import { askText } from './ask-text.js';
-import { sendMenu } from './phone-share.js';
+import { shareMenu } from './share.js';
 import {
   close,
   edit,
@@ -94,6 +94,11 @@ export function homePhotos() {
     const list = inSection();
     return wanted ? list.filter(({ path }) => path.toLowerCase().includes(wanted)) : list;
   }
+  /** A picture from outside of the library is not known here, and its size is found out later. */
+  const aboutOf = (path) =>
+    pictures.state.items.find((photo) => photo.path === path) ?? {
+      ...{ path, name: nameOf(path), kind: 'picture', bytes: 0 },
+    };
   /** What a menu is about: everything chosen, when the picture is one of them. */
   const targets = (path) => {
     if (!path) return state.open ? [state.open] : [...state.chosen];
@@ -234,7 +239,7 @@ export function homePhotos() {
       title: esc(nameOf(path)),
       subtitle: facts.filter(Boolean).join(' · '),
       leading: toolGroup([
-        { action: 'photos:show', label: 'All photos', icon: 'back' },
+        { action: 'photos:show', label: 'All photos', icon: 'back', way: 'back' },
         { action: 'photos:step', value: '-1', label: 'Previous', icon: 'prev', disabled: at < 1 },
         {
           ...{ action: 'photos:step', value: '1', label: 'Next', icon: 'next' },
@@ -296,6 +301,7 @@ export function homePhotos() {
     return (
       (one && !state.open ? item('Open', 'photos:show', path) : '') +
       item('Edit', 'photos:edit', path, { keys: '⌘E', icon: 'pen', disabled: !one }) +
+      item('Open in Drawing', 'photos:draw', path, { icon: 'brush', disabled: !one }) +
       item('Rotate Right', 'photos:rotate', JSON.stringify(['right', path]), {
         keys: '⌘R',
         icon: 'turnRight',
@@ -313,7 +319,7 @@ export function homePhotos() {
       line +
       item('Copy', 'photos:copy', path, { icon: 'copy', disabled: !one }) +
       item('Save As…', 'photos:export', path, { keys: '⇧⌘S', icon: 'share' }) +
-      sendMenu(paths) +
+      shareMenu(paths.map(aboutOf)) +
       item('Set as Wallpaper', 'photos:wallpaper', path, { disabled: !one }) +
       item('Show in Files', 'files:show-path', path, { disabled: !one }) +
       line +
@@ -346,6 +352,7 @@ export function homePhotos() {
       beforeView: {
         Image:
           item('Edit', 'photos:edit', '', { keys: '⌘E', icon: 'pen', disabled: !one }) +
+          item('Open in Drawing', 'photos:draw', '', { icon: 'brush', disabled: !one }) +
           item('Rotate Right', 'photos:rotate', 'right', { keys: '⌘R', disabled: none }) +
           item('Rotate Left', 'photos:rotate', 'left', { keys: '⇧⌘R', disabled: none }) +
           line +
@@ -654,6 +661,10 @@ export function homePhotos() {
       'photos:rotate': rotate,
       'photos:copy': copy,
       'photos:edit': startEdit,
+      'photos:draw': (path) => {
+        const [one] = targets(path);
+        if (one && !isCard() && !isEditing()) runAction('drawing:open', one);
+      },
       /** From Files: a picture in any folder. */
       'photos:edit-file': (path) =>
         findHome().then(() => {

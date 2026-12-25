@@ -18,6 +18,9 @@
 //! to the keeper with the name of the chosen one, and the keeper shows the desktop of that person.
 //! This desktop stays locked meanwhile. See crowd.rs.
 //!
+//! Who forgot the PIN presses "Forgot PIN?", types the password and then a new PIN, or leaves that for
+//! later. See forgot.rs.
+//!
 //! universal-os-lock --keyboard: shows the keyboard on the desktop instead, see keyboard.rs. The
 //! locked screen has the same one, so both are in one program.
 
@@ -25,6 +28,7 @@ mod board;
 #[path = "../../crash.rs"]
 mod crash;
 mod crowd;
+mod forgot;
 mod keyboard;
 mod keymap;
 mod letters;
@@ -33,6 +37,8 @@ mod paint;
 #[allow(dead_code)]
 #[path = "../../people.rs"]
 mod people;
+#[path = "../../pin_rule.rs"]
+mod pin_rule;
 mod screen;
 mod secret;
 #[allow(dead_code)]
@@ -42,6 +48,7 @@ mod words;
 
 use board::{Board, Place, BACKSPACE};
 use crowd::{Crowd, Face};
+use forgot::{Forgot, Step};
 use keymap::{is_shortcut, Keymap, Sign};
 use letters::Fonts;
 use look::Form;
@@ -65,14 +72,26 @@ const PATIENCE: Duration = Duration::from_secs(30);
 const LETTER_U: u32 = 22;
 const TAB: u32 = 15;
 const ARROWS: [u32; 2] = [105, 106];
+const UP: u32 = 103;
+const DOWN: u32 = 108;
 const DISPLAY: u32 = 1;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Ask {
+    /// Who the computer belongs to.
+    State,
+    /// To open the screen with what was typed.
+    Open,
+    /// Whether what was typed is the password.
+    Check,
+}
 
 /// A question that the keeper has not answered yet.
 struct Question {
     stream: UnixStream,
     answer: Vec<u8>,
     until: Instant,
-    is_password: bool,
+    ask: Ask,
 }
 
 struct Lock {
@@ -110,6 +129,9 @@ struct Lock {
     secret: Secret,
     question: Option<Question>,
     crowd: Crowd,
+    forgot: Forgot,
+    /// Whether Enter presses the words below the field.
+    is_on_link: bool,
     /// What the user wants to be read here.
     note: String,
     message: String,
@@ -135,26 +157,32 @@ fn fail(reason: &str) -> ! {
 impl Lock {
     /* ---------- The keeper ---------- */
 
-    fn ask(&mut self, is_password: bool) {
+    fn ask(&mut self, ask: Ask) {
         let user = self.crowd.chosen().user.clone();
-        let send = |secret: &mut Secret| -> std::io::Result<UnixStream> {
+        self.forgot.until = None;
+        let send = |secret: &mut Secret, forgot: &mut Forgot| -> std::io::Result<UnixStream> {
             let mut stream = UnixStream::connect(KEEPER)?;
-            if is_password {
-                secret.send(&mut stream, &user)?;
-            } else {
-                stream.write_all(b"{\"ask\":\"state\"}\n")?;
+            match ask {
+                Ask::State => stream.write_all(b"{\"ask\":\"state\"}\n")?,
+                Ask::Check => {
+                    secret.check(&mut stream, &user)?;
+                    forgot.password = secret.take();
+                }
+                Ask::Open if forgot.step == Step::None => secret.send(&mut stream, &user, &Secret::new())?,
+                Ask::Open => forgot.password.send(&mut stream, &user, &forgot.pin)?,
             }
             stream.set_nonblocking(true)?;
             Ok(stream)
         };
-        match send(&mut self.secret) {
+        match send(&mut self.secret, &mut self.forgot) {
             Ok(stream) => {
-                self.question = Some(Question { stream, answer: Vec::new(), until: Instant::now() + PATIENCE, is_password });
+                self.question = Some(Question { stream, answer: Vec::new(), until: Instant::now() + PATIENCE, ask });
             }
             Err(error) => {
                 eprintln!("The keeper cannot be asked: {error}");
                 self.secret.clear();
-                if is_password {
+                self.forgot.end();
+                if ask != Ask::State {
                     self.say("The password cannot be checked now. Try again");
                 } else {
                     self.greet(&json!({ "name": "Universal OS" }));
@@ -178,15 +206,23 @@ impl Lock {
         if !is_done && question.until > Instant::now() {
             return;
         }
-        let Some(Question { answer, is_password, .. }) = self.question.take() else { return };
+        let Some(Question { answer, ask, .. }) = self.question.take() else { return };
         let answer = read_answer(&answer);
-        match (is_password, answer) {
-            (true, Ok(Value::Null)) => self.open(),
+        match (ask, answer) {
+            (Ask::Open, Ok(Value::Null)) => self.open(),
             // Another desktop is shown. Here the own person is asked for again.
-            (true, Ok(_)) => self.ask(false),
-            (true, Err(reason)) => self.say(&reason),
-            (false, Ok(state)) => self.greet(&state),
-            (false, Err(reason)) => {
+            (Ask::Open, Ok(_)) => self.ask(Ask::State),
+            (Ask::Open, Err(reason)) => {
+                self.forgot.end();
+                self.say(&reason);
+            }
+            (Ask::Check, Ok(_)) => self.forgot.password_is_right(),
+            (Ask::Check, Err(reason)) => {
+                self.forgot.password.clear();
+                self.say(&reason);
+            }
+            (Ask::State, Ok(state)) => self.greet(&state),
+            (Ask::State, Err(reason)) => {
                 eprintln!("The name of the user is not known: {reason}");
                 self.greet(&json!({ "name": "Universal OS" }));
             }
@@ -205,13 +241,16 @@ impl Lock {
             let name = if uid == people::GUEST { words.say(text("name")) } else { text("name").to_owned() };
             let initials = letters::arrange(&letters::initials(&name)).filter(|name| is_written(fonts, name));
             let name = letters::arrange(&name).filter(|name| is_written(fonts, name));
-            Face::new(
+            let mut face = Face::new(
                 text("user"),
                 name.unwrap_or_else(|| text("user").to_owned()),
                 initials.unwrap_or_else(|| letters::initials(text("user"))),
                 uid,
-            )
+            );
+            face.has_pin = about["pin"] == true;
+            face
         });
+        self.forgot.end();
         self.people_changed();
         let note = std::env::var("UNIVERSAL_OS_NOTE").unwrap_or_default();
         self.note = letters::arrange(note.trim()).unwrap_or_default();
@@ -225,7 +264,7 @@ impl Lock {
     /* ---------- Typing ---------- */
 
     fn is_busy(&self) -> bool {
-        self.question.as_ref().is_some_and(|question| question.is_password)
+        self.question.as_ref().is_some_and(|question| question.ask != Ask::State)
     }
 
     fn press(&mut self, key: u32) {
@@ -233,6 +272,11 @@ impl Lock {
         if self.crowd.is_several() && !self.is_busy() && (key == TAB || ARROWS.contains(&key)) {
             let back = key == ARROWS[0] || (key == TAB && self.mods & 1 != 0);
             return self.choose(self.crowd.next(back));
+        }
+        let has_link = !self.forgot.link(self.crowd.chosen().has_pin).is_empty() && !self.is_busy();
+        if [TAB, UP, DOWN].contains(&key) {
+            self.is_on_link = has_link && if key == TAB { !self.is_on_link } else { key == DOWN };
+            return self.form_changed();
         }
         let sign = self.keymap.sign(key, self.mods, self.layout);
         if is_shortcut(self.mods) && sign != Sign::Nothing && !self.is_busy() {
@@ -250,11 +294,21 @@ impl Lock {
         if sign == Sign::Nothing || self.is_busy() {
             return;
         }
+        let was_on_link = std::mem::take(&mut self.is_on_link);
         match sign {
+            Sign::Enter if was_on_link => return self.press_link(),
             Sign::Enter if self.crowd.chosen().is_guest() => {
                 self.message.clear();
                 self.secret.clear();
-                self.ask(true);
+                self.ask(Ask::Open);
+            }
+            Sign::Enter if [Step::New, Step::Again].contains(&self.forgot.step) => {
+                self.message.clear();
+                match self.forgot.typed(&mut self.secret) {
+                    Ok(true) => self.ask(Ask::Open),
+                    Ok(false) => {}
+                    Err(problem) => self.message = problem,
+                }
             }
             Sign::Enter if self.secret.len() == 0 => return,
             Sign::Enter if !self.secret.is_possible() => {
@@ -268,8 +322,9 @@ impl Lock {
             }
             Sign::Enter => {
                 self.message.clear();
-                self.ask(true);
+                self.ask(if self.forgot.step == Step::Password { Ask::Check } else { Ask::Open });
             }
+            Sign::Escape if self.messages != ALARM && self.secret.len() == 0 && self.forgot.step != Step::None => return self.press_link(),
             Sign::Escape => {
                 if self.messages == ALARM {
                     tell("later");
@@ -284,10 +339,30 @@ impl Lock {
         self.form_changed();
     }
 
+    /// The words below the field: "Forgot PIN?", and then the way back or "Later", which opens the
+    /// screen with the password that was right and leaves the PIN as it is.
+    fn press_link(&mut self) {
+        self.is_on_link = false;
+        self.secret.clear();
+        self.message.clear();
+        match self.forgot.step {
+            Step::None if self.crowd.chosen().has_pin => self.forgot.begin(),
+            Step::None => {}
+            Step::Password => self.forgot.end(),
+            Step::New | Step::Again => {
+                self.forgot.pin.clear();
+                self.ask(Ask::Open);
+            }
+        }
+        self.form_changed();
+    }
+
     /* ---------- Several people ---------- */
 
     fn choose(&mut self, at: usize) {
         self.crowd.choose(at);
+        self.forgot.end();
+        self.is_on_link = false;
         self.secret.clear();
         self.message.clear();
         self.people_changed();
@@ -338,13 +413,17 @@ impl Lock {
 
     fn click(&mut self) {
         let Some((surface, place)) = self.under.filter(|_| !self.is_busy()) else { return };
-        let Some(screen) = self.screens.iter().find(|screen| [&screen.people, &screen.board, &screen.button].iter().any(|part| part.surface == surface))
+        let Some(screen) = self.screens.iter().find(|screen| [&screen.people, &screen.board, &screen.button, &screen.form].iter().any(|part| part.surface == surface))
         else {
             return;
         };
         if surface == screen.button.surface {
             self.has_board = !self.has_board;
             self.board_changed();
+        } else if surface == screen.form.surface {
+            if look::is_on_link(place) {
+                self.press_link();
+            }
         } else if surface == screen.people.surface {
             if let Some(at) = self.crowd.at(place[0]) {
                 self.choose(at);
@@ -570,7 +649,8 @@ impl Lock {
             return;
         }
         let caps = self.mods & keymap::LOCK != 0;
-        let message = match (caps, self.message.as_str()) {
+        let said = if self.message.is_empty() && self.secret.len() == 0 { self.forgot.help() } else { &self.message };
+        let message = match (caps, said) {
             (true, "") => "Caps Lock is on".to_owned(),
             (true, message) => format!("{message} · Caps Lock is on"),
             (false, message) => message.to_owned(),
@@ -580,14 +660,18 @@ impl Lock {
         let chosen = self.crowd.chosen();
         let message = turned(&self.words, &mut self.fonts, &message);
         let layout = turned(&self.words, &mut self.fonts, layout);
-        let placeholder = turned(&self.words, &mut self.fonts, if chosen.is_guest() { "Press Enter" } else { "Enter Password" });
+        let placeholder = turned(&self.words, &mut self.fonts, if chosen.is_guest() { "Press Enter" } else { self.forgot.placeholder() });
+        let link = if self.is_busy() { "" } else { self.forgot.link(chosen.has_pin) };
+        let link = turned(&self.words, &mut self.fonts, link);
         let form = Form {
             face: chosen,
             placeholder: &placeholder,
             letters: self.secret.len(),
-            busy: self.question.as_ref().is_some_and(|question| question.is_password),
+            busy: self.is_busy(),
             message: &message,
             layout: &layout,
+            link: &link,
+            is_on_link: self.is_on_link,
         };
         for screen in &mut self.screens {
             if screen.size[0] == 0 {
@@ -628,7 +712,7 @@ impl Lock {
 
     /// How long nothing has to be done, in milliseconds.
     fn pause(&self) -> i32 {
-        let next = [self.next_repeat, self.question.as_ref().map(|question| question.until)].into_iter().flatten().min();
+        let next = [self.next_repeat, self.question.as_ref().map(|question| question.until), self.forgot.until].into_iter().flatten().min();
         next.map_or(-1, |next| next.saturating_duration_since(Instant::now()).as_millis() as i32 + 1)
     }
 }
@@ -760,12 +844,13 @@ fn main() {
         wayland, sync, offers: Offers::default(), outputs: Vec::new(), screens: Vec::new(), picture: None, fonts: Fonts::new(),
         words: read_words(), lock: 0, is_locked: false, is_shown: false, is_open: false, keyboard: 0, pointer: 0, keymap: Keymap::default(), mods: 0,
         layout: 0, messages: 0, repeat: None, next_repeat: None, secret: Secret::new(), question: None, crowd: Crowd::default(),
+        forgot: Forgot::default(), is_on_link: false,
         note: String::new(), message: String::new(), shape: 0, under: None, touch: 0, board: Board::of_lock(),
         // The bridge says whether it was there on the desktop.
         has_board: std::env::var_os("UNIVERSAL_OS_KEYBOARD").is_some(),
     };
     let mut inbox = Inbox::new(socket);
-    lock.ask(false);
+    lock.ask(Ask::State);
     // Below zero it is not listened to.
     let mut bridge = 0;
     loop {
@@ -795,6 +880,12 @@ fn main() {
             }
         }
         lock.hear();
+        if lock.forgot.is_over() && !lock.is_busy() {
+            lock.secret.clear();
+            lock.message.clear();
+            lock.forgot.end();
+            lock.form_changed();
+        }
         if lock.next_repeat.is_some_and(|next| next <= Instant::now()) {
             lock.press(BACKSPACE);
             lock.next_repeat = lock.repeat.map(|(_, then)| Instant::now() + then);

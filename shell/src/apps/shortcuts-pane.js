@@ -14,11 +14,12 @@ import {
 import { system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { appName, iconFor } from '../data/apps.js';
+import { automationOf } from '../data/automation-apps.js';
 import { findShortcut, shortcutGroups, shortcuts } from '../data/shortcuts.js';
 import { systemApps } from '../data/system-apps.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 import { renderWindow } from '../shell/windows.js';
-import { chooseAnything } from './editor-dialogs.js';
+import { chooseAnything } from './file-dialog.js';
 import { keycaps, keysButton, record, recorderNote, recordingOf } from './keys-recorder.js';
 import { button, group, heading, intro, row } from './settings-rows.js';
 
@@ -119,13 +120,21 @@ export function shortcutRow({ id, name, above, app }, detail = '') {
 
 const kinds = { app: 'App', file: 'File or folder', web: 'Website' };
 const symbols = { file: 'documents', web: 'web' };
+/** What stands before the name. Automations have an icon like an app. */
+const signOf = (kind, target) =>
+  kind === 'app'
+    ? iconFor(target)
+    : kind === 'automation'
+      ? iconFor(`automation-${target}`)
+      : symbol(symbols[kind]);
+const detailOf = { app: () => '', automation: () => 'Automation' };
 
 const ownRow = ({ id, name, kind, target, keys }) =>
   row(
-    `<span class="own-shortcut">${kind === 'app' ? iconFor(target) : symbol(symbols[kind])}<span dir="auto">${esc(name)}</span></span>`,
+    `<span class="own-shortcut">${signOf(kind, target)}<span dir="auto">${esc((kind === 'automation' && automationOf(`automation-${target}`)?.name) || name)}</span></span>`,
     `<span class="shortcut-keys">${keysButton(recorderId(id, 0), 'shortcut:record', recorderId(id, 0), keys, 'Add Keys')}<button class="round-button" ${on('own-shortcut:remove', id)} title="Remove" aria-label="Remove ${esc(name)}">${symbol('close', 2)}</button></span>`,
     recorderNote(recorderId(id, 0), false) ||
-      (kind === 'app' ? '' : `<span dir="auto">${esc(target)}</span>`),
+      (detailOf[kind]?.() ?? `<span dir="auto">${esc(target)}</span>`),
   );
 
 const ownPart = () =>
@@ -146,6 +155,18 @@ function addOwn(kind, target, name) {
   const used = prefs.ownShortcuts.map(({ id }) => Number(id.slice(4)));
   const id = `own-${Math.max(0, ...used) + 1}`;
   setPref('ownShortcuts', [...prefs.ownShortcuts, { id, name, keys: '', kind, target }]);
+  record(recorderId(id, 0), (keys) => choose(id, 0, keys));
+}
+
+/** The own shortcut for something that another app shows: { id, keys, recorder }. */
+export function keysOfOwn(kind, target) {
+  const own = prefs.ownShortcuts.find((one) => one.kind === kind && one.target === target);
+  return own ? { ...own, recorder: recorderId(own.id, 0) } : { keys: '', recorder: '' };
+}
+/** Listens for its keys, and makes the shortcut when there is none yet. */
+export function recordOwn(kind, target, name) {
+  const { id } = keysOfOwn(kind, target);
+  if (!id) return addOwn(kind, target, name);
   record(recorderId(id, 0), (keys) => choose(id, 0, keys));
 }
 

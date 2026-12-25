@@ -39,7 +39,7 @@ pub fn authority() -> CertificateDer<'static> {
     papers().authority.clone()
 }
 
-trait Talk: Read + Write + Send {}
+pub trait Talk: Read + Write + Send {}
 impl<T: Read + Write + Send> Talk for T {}
 
 #[derive(Clone)]
@@ -72,7 +72,7 @@ impl State {
 
 type Shared = Arc<Mutex<State>>;
 
-fn listen(serve: impl Fn(TcpStream) + Send + Sync + 'static) -> u16 {
+pub fn listen(serve: impl Fn(TcpStream) + Send + Sync + 'static) -> u16 {
     let door = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = door.local_addr().unwrap().port();
     let serve = Arc::new(serve);
@@ -85,15 +85,15 @@ fn listen(serve: impl Fn(TcpStream) + Send + Sync + 'static) -> u16 {
     port
 }
 
-fn encrypt(stream: TcpStream) -> impl Talk {
+pub fn encrypt(stream: TcpStream) -> impl Talk {
     StreamOwned::new(ServerConnection::new(Arc::clone(&papers().settings)).unwrap(), stream)
 }
 
-fn say(stream: &mut BufReader<Box<dyn Talk>>, text: &str) -> bool {
+pub fn say(stream: &mut BufReader<Box<dyn Talk>>, text: &str) -> bool {
     stream.get_mut().write_all(text.as_bytes()).and_then(|()| stream.get_mut().flush()).is_ok()
 }
 
-fn hear(stream: &mut BufReader<Box<dyn Talk>>) -> Option<String> {
+pub fn hear(stream: &mut BufReader<Box<dyn Talk>>) -> Option<String> {
     let mut line = String::new();
     (stream.read_line(&mut line).ok()? > 0).then(|| line.trim_end().to_owned())
 }

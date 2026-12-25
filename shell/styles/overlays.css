@@ -496,7 +496,7 @@
   z-index: 40;
   display: flex;
   padding: 24px 20px 32px;
-  border-radius: calc(var(--size) * 0.22 + 20px);
+  border-radius: calc(var(--size) * 0.1 + 20px);
   transform: translate(-50%, -50%);
 }
 #switcher.glass {
@@ -507,25 +507,39 @@
   );
   backdrop-filter: blur(20px) saturate(1.8);
 }
-#switcher div {
+#switcher > div {
   position: relative;
   width: var(--size);
-  padding: calc(var(--size) * 0.055);
+  height: calc(var(--size) * 0.7);
+  padding: calc(var(--size) * 0.05);
 }
-#switcher .icon {
+#switcher > div > .window-picture {
+  height: 100%;
+}
+#switcher > div > .which {
+  position: absolute;
+  bottom: 0;
+  left: calc(50% - var(--size) * 0.13);
+  width: calc(var(--size) * 0.26);
+}
+#switcher .which > .icon {
   width: 100%;
 }
-#switcher .spot {
+/* The card shows the icon already. */
+#switcher .window-picture:not(.drawn) + .which {
+  display: none;
+}
+#switcher > .spot {
   position: absolute;
   top: 24px;
   left: 20px;
   width: var(--size);
-  height: var(--size);
-  border-radius: calc(var(--size) * 0.22);
+  height: calc(var(--size) * 0.7);
+  border-radius: calc(var(--size) * 0.1);
   background: light-dark(#0000003d, #ffffff3d);
   transition: translate 0.22s cubic-bezier(0.2, 0.9, 0.3, 1);
 }
-#switcher b {
+#switcher > b {
   position: absolute;
   bottom: 9px;
   font-size: 14px;

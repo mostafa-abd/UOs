@@ -30,6 +30,9 @@ esac
 export UNIVERSAL_OS_GRAPHICS="$graphics"
 [ "$graphics" = hardware ] || export WLR_RENDERER=pixman
 export XCURSOR_THEME=Adwaita
+# Programs that may not reach all files have a command here that keeps the limit, also in the
+# terminal. Most people have none.
+export PATH="$HOME/.local/share/universal-os/app-files/commands:$PATH"
 export XDG_CURRENT_DESKTOP=labwc:wlroots
 
 # The keyboards that were chosen while installing. The shell changes them later.

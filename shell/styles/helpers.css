@@ -343,6 +343,37 @@
 .setting.rule .setting-field:nth-of-type(2) {
   flex: 1;
 }
+.setting.own-words {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 6px;
+}
+.own-word {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--control);
+}
+.own-word span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.own-word .symbol {
+  width: 9px;
+  color: var(--text-soft);
+}
+.word-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+}
+.word-form .setting-field {
+  flex: 1;
+}
 .setting.rule .drop {
   display: grid;
   place-items: center;
@@ -376,4 +407,166 @@
 .sender > .symbol {
   flex: none;
   width: 20px;
+}
+
+/* The panel for fonts */
+.font-panel {
+  position: absolute;
+  /* At the side, so that the text can be seen while it changes. */
+  inset: 44px 14px auto auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(620px, calc(100vw - 24px));
+  max-height: calc(100vh - 80px);
+  padding: 16px 18px;
+  border-radius: 24px;
+  text-align: start;
+  animation: pop-in 0.18s var(--ease-out);
+}
+.font-panel header h2 {
+  font-size: 15px;
+}
+.font-panel header h2,
+.font-panel header small {
+  display: block;
+  margin: 0;
+  text-align: start;
+}
+.font-panel header small {
+  color: var(--text-soft);
+}
+.font-preview {
+  display: grid;
+  height: 92px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--control);
+}
+.font-preview p {
+  margin: 0;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+.font-parts {
+  display: grid;
+  grid-template-columns: 210px 1fr;
+  gap: 16px;
+  min-height: 0;
+}
+.font-parts > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+.font-families {
+  height: 250px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.font-panel h3 {
+  margin: 10px 8px 4px;
+  color: var(--text-soft);
+  font-size: 11px;
+}
+.font-row {
+  display: flex;
+  align-items: center;
+  border-radius: 7px;
+}
+.font-row > button:first-child {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  overflow: hidden;
+  border-radius: 7px;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.font-row > button:first-child[aria-pressed='true'] {
+  background: var(--accent);
+  color: #fff;
+}
+.font-star {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  color: var(--text-soft);
+  opacity: 0;
+}
+.font-star .symbol {
+  width: 14px;
+  height: 14px;
+}
+.font-star[aria-pressed='true'] {
+  color: #ff9f0a;
+}
+.font-star[aria-pressed='true'],
+.font-row:hover .font-star,
+.font-star:focus-visible {
+  opacity: 1;
+}
+.font-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: auto;
+}
+.font-line {
+  display: grid;
+  grid-template-columns: 64px 1fr auto;
+  align-items: center;
+  gap: 8px;
+}
+.font-line .select {
+  grid-column: 2 / -1;
+}
+.font-line select {
+  width: 100%;
+}
+.font-line output {
+  min-width: 34px;
+  text-align: end;
+}
+.font-colors,
+.font-features {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.font-colors button:not(.usual) {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--color);
+}
+.font-colors button[aria-pressed='true']:not(.usual) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.font-colors input {
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.font-features button,
+.font-colors .usual {
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--control);
+}
+.font-features button[aria-pressed='true'],
+.font-colors .usual[aria-pressed='true'] {
+  background: var(--accent);
+  color: #fff;
+}
+.font-panel footer {
+  display: flex;
+  justify-content: space-between;
 }

@@ -12,9 +12,12 @@ import {
   pdfName,
   sortedPapers,
 } from '../data/printing.js';
+import { placeOfKind } from '../data/places.js';
+import { folderName, nameOf, showChange, throwAway } from '../data/text-files.js';
 import { symbol } from '../art/icons.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
+import { chooseTarget } from './file-dialog.js';
 
 const plain = { papers: PDF_PAPERS, paper: 'A4', canColor: true, color: true, canBoth: false };
 let job = null;
@@ -181,6 +184,26 @@ export async function openPrint(source) {
   if (source.kind === 'pdf') lookAtPdf();
 }
 
+/** Asks where the PDF goes. The dialog for printing comes back when that is cancelled. */
+async function savePdf(wish) {
+  const now = job;
+  const { app } = now.source;
+  const kinds = [['.pdf', null, 'PDF']];
+  const target = await chooseTarget(placeOfKind('documents'), wish.name, kinds, { isExact: true });
+  if (!target) return job === now && draw();
+  const { folder, name, path, replaces } = target;
+  try {
+    if (replaces) await throwAway(path);
+    const made = await call('print.start', { ...wish, folder, name });
+    showChange(folder);
+    notify(app, 'Saved as PDF', `${nameOf(made.path)} is in ${folderName(folder) || 'Home'}`, {
+      act: () => runAction('files:open-path', made.path),
+    });
+  } catch ({ message }) {
+    notify(app, 'The PDF was not saved', message);
+  }
+}
+
 async function print() {
   read();
   const { source, printer, options, copies, pages, landscape, both, perSheet } = job;
@@ -198,18 +221,15 @@ async function print() {
     color: options.canColor ? options.color : null,
     sheet: Number(perSheet),
   };
+  if (!printer) return savePdf(wish);
   const button = $('.primary', form());
   const status = $('[role="status"]', form());
   const label = button.textContent;
-  Object.assign(button, { disabled: true, textContent: printer ? 'Sending…' : 'Saving…' });
+  Object.assign(button, { disabled: true, textContent: 'Sending…' });
   const shown = form();
   try {
-    const made = await call('print.start', wish);
+    await call('print.start', wish);
     if (shown.isConnected) closeLayer();
-    if (made?.path)
-      notify(source.app, 'Saved as PDF', `${made.path.split('/').pop()} is in Documents`, {
-        act: () => runAction('files:open-path', made.path),
-      });
   } catch ({ message }) {
     if (!shown.isConnected) return notify(source.app, 'Not printed', message);
     status.textContent = message;

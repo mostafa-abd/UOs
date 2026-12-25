@@ -103,6 +103,11 @@ export const openApps = () => [...new Set(list.toReversed().map((win) => win.key
 /** The real app in front of everything, or null while a window of the shell is in front. */
 export const frontApp = () =>
   (!beside && (above || covered || arriving !== null) && visible().at(-1)?.key) || null;
+/** Whether apps are seen on the screen, also while only a picture of them is there. */
+export const appsAreSeen = () => (above || covered) && visible().length > 0;
+/** Whether a press reaches the shell everywhere, because no app is in front of it. */
+export const shellIsInFront = () => !above && (!covered || settled);
+
 /** The windows that can be seen, from the back to the front. */
 export const realWindows = () => visible().map(about);
 export const allWindows = () => list.map(about);
@@ -114,6 +119,12 @@ const about = ({ id, key, program, title, own, minimized }) => ({
   own,
   minimized,
 });
+/**
+ * Whether anything of a window can be seen now. A window of the shell in front hides all of this
+ * display, unless it shares the place with them.
+ */
+export const canBeSeen = (win) =>
+  isIn(win) && (Boolean(win.elsewhere) || above || covered || arriving !== null);
 /** Whether an app has a window, or one of the programs of Office. */
 export const isOpen = (id) => windowsOf(id).length > 0;
 /** Also those of other desktops, and those that are put away, with all that is known. */
@@ -164,6 +175,14 @@ export function closeAll(key) {
   setTimeout(() => list.filter(asks).forEach(({ id }) => showRealWindow(id)), TO_CLOSE);
 }
 
+/** Closes one window. When it asks something first, it comes to the front for that. */
+export function closeRealWindow(id) {
+  const win = list.find((win) => win.id === id);
+  if (!win) return;
+  act(win, 'close');
+  setTimeout(() => list.some((win) => win.id === id) && showRealWindow(id), TO_CLOSE);
+}
+
 /** Brings one window forward, with the others behind it as they were. */
 export function showRealWindow(id) {
   const win = list.find((win) => win.id === id);
@@ -192,6 +211,12 @@ function prepare() {
   // On a locked screen there is only the lock to take a picture of.
   if (!above || !visible().length || screenIsLocked()) return;
   prepared = { time: performance.now(), ...takePicture() };
+}
+
+/** The same for a panel that opens without a press. It may open when this is done. */
+export async function pictureBehind() {
+  prepare();
+  await prepared?.path;
 }
 
 /** With what is behind the cards that are above everything, or they would stay on the picture. */
@@ -402,7 +427,7 @@ async function cover() {
 }
 
 const PANELS =
-  '#menu, #tile-menu, #dock-menu, #context-menu, #submenu, #stack, #control-center, #notification-center, #layer, #switcher, #power, #widget-gallery, #dock-ghost, #file-ghost';
+  '#menu, #tile-menu, #dock-menu, #context-menu, #submenu, #stack, #control-center, #notification-center, #bar-panel, #dock-windows, #layer, #switcher, #power, #widget-gallery, #dock-ghost, #file-ghost';
 const MODES = [
   'overview',
   'locked',

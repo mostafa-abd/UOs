@@ -147,6 +147,29 @@ impl Hand {
     }
 }
 
+/// Lets go and takes hold again at the same place, while the user goes on holding the button. For
+/// the page this is a new press, and so files that it holds can leave it (see drag.rs). The small
+/// way there and back is what makes it a drag. `inward` says on which side there is room.
+pub fn again(inward: f64) -> Answer<Value> {
+    let hand = hand()?;
+    let state = hand.state.lock().unwrap();
+    hand.button(&state, LEFT, false);
+    hand.button(&state, LEFT, true);
+    for step in [4.0, 4.0, 4.0, 4.0, -8.0, -8.0] {
+        std::thread::sleep(Duration::from_millis(10));
+        hand.move_by(&state, step * inward.signum(), 0.0);
+    }
+    Ok(Value::Null)
+}
+
+/// Lets go, when the user did that before `again` took hold.
+pub fn let_go() -> Answer<Value> {
+    let hand = hand()?;
+    let state = hand.state.lock().unwrap();
+    hand.button(&state, LEFT, false);
+    Ok(Value::Null)
+}
+
 /// The work of a number key.
 pub fn act(what: &str) -> Answer<()> {
     let hand = hand()?;
@@ -154,6 +177,7 @@ pub fn act(what: &str) -> Answer<()> {
     let to = |part: &str| what.split('-').any(|word| word == part);
     match what {
         "click" => hand.click(&state, state.button),
+        "menu" => hand.click(&state, RIGHT),
         "double" => {
             hand.click(&state, state.button);
             std::thread::sleep(Duration::from_millis(60));

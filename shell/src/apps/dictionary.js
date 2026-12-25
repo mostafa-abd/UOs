@@ -213,6 +213,13 @@ export const dictionary = {
         draw();
         $(tab === 'words' ? '#dictionary-find' : '#translate-text')?.focus();
       },
+      /** The text is only put there. It is sent when Translate is pressed. */
+      'dictionary:put'(text) {
+        const cut = text.trim().slice(0, MOST_LETTERS);
+        Object.assign(state, { tab: 'translate', text: cut, answer: '', failed: '' });
+        draw();
+        $('#translate-text')?.focus();
+      },
       'dictionary:forget': () => setPref('dictionaryRecent', []),
       'dictionary:translate': run,
       'dictionary:swap': swap,

@@ -10,12 +10,15 @@ import {
   onWindowsChange,
   openWindow,
   renderWindow,
+  showWindow,
   windows,
+  windowsOf,
 } from './windows.js';
 
 /**
  * Tabs inside a window. An app keeps what a page needs in one `state` object. The tab in
- * front uses that object itself, and every other tab holds a copy that waits its turn.
+ * front uses that object itself, and every other tab holds a copy that waits its turn. An app with
+ * several windows has tabs and such an object for each of them, by the id of the window.
  */
 const groups = new Map();
 const CLOSING = 190;
@@ -42,6 +45,9 @@ export function useTabs(app, { state, fresh, title, icon, ready, holds }) {
     overview: false,
   });
 }
+
+/** For a window that is gone and does not come back. */
+export const dropTabs = (window) => groups.delete(window);
 
 const living = (group) => group.tabs.filter((tab) => !tab.leaving);
 const stateOf = (group, tab) => (tab.id === group.current ? group.state : tab.saved);
@@ -164,7 +170,9 @@ function bringForward(group, tab, isNew = false) {
   group.ready?.(isNew);
 }
 
-export function newTab(app, values = {}) {
+/** For an app it opens in the window that was used last. */
+export function newTab(where, values = {}) {
+  const app = windowsOf(where)[0] ?? where;
   const group = groups.get(app);
   if (!group) return;
   if (!windows.has(app)) {
@@ -173,7 +181,7 @@ export function newTab(app, values = {}) {
     renderWindow(app);
     return group.ready?.(true);
   }
-  openWindow(app);
+  showWindow(app);
   const tab = { id: nextId++, saved: { ...group.fresh(), ...values }, isNew: !group.overview };
   group.tabs = addTab(group.tabs, group.current, tab);
   bringForward(group, tab, true);

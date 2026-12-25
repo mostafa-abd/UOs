@@ -15,7 +15,7 @@ import { smallPicture } from './previews.js';
 
 /** The disk of the system is not in the list of disks. */
 const kindOfDisk = (disk) =>
-  !disk ? 'inside' : disk.disc ? 'disc' : disk.server ? 'server' : 'outside';
+  !disk ? 'inside' : disk.disc || disk.image ? 'disc' : disk.server ? 'server' : 'outside';
 const drawDisk = (disk, text) => {
   const look = readLook(text);
   const first = () => diskIcon(kindOfDisk(disk));

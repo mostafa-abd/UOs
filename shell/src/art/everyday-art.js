@@ -234,7 +234,80 @@ const maps = (c) => {
   );
 };
 
+/** A sheet with a stroke of color, and the brush that made it. */
+const drawing = (c) => {
+  const stroke = 'M15.500 44.500c5-9 8.500-9 10.500-4.500s6 4.500 11-2';
+  return (
+    solid(rounded(9, 13, 42, 39, 6), {
+      face: ['#ffffff', '#e9ecf4'],
+      side: '#a4aabb',
+      thick: 1.4,
+      soft: 1.4,
+      strong: 0.28,
+      color: c.shade,
+      more: `<g fill="none" stroke-linecap="round" stroke-width="4.600"><path d="M16 27.500c3-6 7.500-7 11-4.500" stroke="#ffc93c"/><path d="${stroke}" stroke="#2f8bff"/></g><circle cx="20" cy="35" r="2.300" fill="#ff5a4d"/>`,
+    }) +
+    solid(
+      'M53.700 9.300a2.900 2.900 0 0 1 1 3.900L43.600 32.800l-5.300-3.100L49.700 10.300a2.900 2.900 0 0 1 4-1z',
+      {
+        face: ['#ffb45e', '#e8731c'],
+        side: '#9c4206',
+        thick: 1,
+        soft: 1.2,
+        strong: 0.34,
+        color: c.shade,
+      },
+    ) +
+    solid('M38.300 29.700l5.300 3.100-2 3.500-5.300-3.100z', {
+      face: ['#f4f6fb', '#a9b1c2'],
+      side: '#6c7384',
+      thick: 0.6,
+      strong: 0.2,
+      color: c.shade,
+    }) +
+    solid(
+      'M36.300 33.200l5.300 3.100c-.6 3.200-3 5.300-7.200 5.900.9-1.900.1-2.800.3-5 .1-1.600.7-2.900 1.600-4z',
+      {
+        face: ['#4aa0ff', '#1763dc'],
+        side: '#0a3c96',
+        thick: 0.8,
+        strong: 0.3,
+        color: c.shade,
+      },
+    )
+  );
+};
+
+/** Three steps, one below the other, and the button that does them all. */
+const automations = (c) => {
+  const colors = ['#ff9f0a', '#30c463', '#ff4f79'];
+  const step = (color, at) =>
+    solid(rounded(11 + at * 3, 11.5 + at * 13.5, 36, 11, 4.2), {
+      face: c.face,
+      side: c.side,
+      thick: 1.2,
+      soft: 1.2,
+      strong: 0.28,
+      color: c.shade,
+      more: `<circle cx="${17 + at * 3}" cy="${17 + at * 13.5}" r="2.700" fill="${color}"/><path d="M${23.5 + at * 3} ${17 + at * 13.5}h${15 - at * 3}" stroke="${c.shade}" stroke-opacity=".3" stroke-width="2.600" stroke-linecap="round"/>`,
+    });
+  return (
+    colors.map(step).join('') +
+    solid(circle(44.5, 43.5, 10), {
+      face: ['#5fb4ff', '#0a63e6'],
+      side: '#083f9c',
+      thick: 1.2,
+      soft: 1.4,
+      strong: 0.4,
+      color: '#000',
+      more: '<path d="M41.700 38.700v9.600l7.600-4.800z" fill="#fff" stroke="#fff" stroke-width="1.400" stroke-linejoin="round"/>',
+    })
+  );
+};
+
 export const everydayArt = {
+  automations,
+  drawing,
   maps,
   camera,
   voice,
@@ -248,6 +321,8 @@ export const everydayArt = {
 };
 
 export const everydayTiles = {
+  automations: ['#8f8bff', '#4b3fd8'],
+  drawing: ['#ffffff', '#eceaf4'],
   camera: ['#ffe58a', '#ffb515'],
   voice: ['#ff9a70', '#ea4326'],
   clock: ['#5b6478', '#1d212d'],

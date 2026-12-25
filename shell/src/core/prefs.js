@@ -1,4 +1,5 @@
 /** User preferences, saved in localStorage and observable by the shell. */
+import { firstOnes } from '../data/automations.js';
 import { pictureDefaults } from '../data/picture.js';
 import { asFile, carry, decide, FORMAT, makeWriter, partOf, takePart } from './saved.js';
 
@@ -19,6 +20,8 @@ export const defaults = {
   accentHue: 255,
   accentShade: 75,
   wallpaper: 'dunes',
+  /** Of the locked screen: '' is the wallpaper, 'own' a picture of the user. */
+  lockWallpaper: '',
   /** In minutes. 0 keeps it. The next one comes from "all" of ours, or a folder of the user. */
   wallpaperEvery: 0,
   wallpaperFrom: 'all',
@@ -66,6 +69,10 @@ export const defaults = {
   replaceText: true,
   replaceEverywhere: false,
   replacements: [{ from: 'omw', to: 'on my way' }],
+  /** Puts wrong words right when they end, and the words that stay as they are. */
+  correctWords: false,
+  correctLanguages: ['ar', 'en'],
+  ownWords: [],
   minimizeEffect: 'genie',
   minimizeToIcon: false,
   stageManager: false,
@@ -76,6 +83,9 @@ export const defaults = {
   widgets: ['calendar', 'weather', 'reminders'],
   menuBattery: true,
   menuWifi: true,
+  menuSound: false,
+  /** During airplane mode: { before, kept }, see data/airplane.js. */
+  airplane: null,
   menuInput: true,
   /** The monitor in the menu bar. The names are the ones in data/monitor.js. */
   monitor: false,
@@ -187,13 +197,27 @@ export const defaults = {
   /** Albums of Photos, see data/albums.js, and the seconds for one picture of a slideshow. */
   photoAlbums: [],
   slideSeconds: 4,
+  /** Music: lists of songs, and what is known about songs that were played or have a heart. */
+  playlists: [],
+  songMarks: {},
+  /** See data/automations.js. */
+  automations: firstOnes(),
+  musicShuffle: false,
+  /** "off", "all" or "one". */
+  musicRepeat: 'off',
   /** A signature for pictures: lines of points from 0 to 1, and width : height. */
   signature: null,
   volume: 60,
   inputVolume: 60,
   brightness: 100,
+  /** The light of the keyboard. The computer has the last word about it. */
+  keyLight: 50,
   /** "evening" is from 7 PM to 6 AM. */
   nightLight: 'off',
+  nightFrom: '21:00',
+  nightTo: '07:00',
+  /** Until this moment Night Light is the other way round. */
+  nightTurned: 0,
   nightWarmth: 50,
   ...pictureDefaults,
   /** "best", "balanced" or "save", as it was chosen last in Displays. */
@@ -216,6 +240,9 @@ export const defaults = {
   sleepAfter: 0,
   sleepBattery: 30,
   /** Saves energy by itself below 20 percent. The other one is the mode from before. */
+  /** The resource saver: 'off', 'balanced' or 'strong', and the apps that never sleep. */
+  appRest: 'balanced',
+  appRestNever: [],
   saverAlone: true,
   saverBefore: null,
   /** At 3 percent: "sleep", "off" or "nothing". */
@@ -238,6 +265,13 @@ export const defaults = {
   touchpadScroll: 100,
   touchpadNatural: true,
   touchpadTap: true,
+  /** What opens the menu of a thing: on a touchpad '' (as it was made), 'fingers', 'right' or 'left'. */
+  touchpadMenu: '',
+  touchMenu: true,
+  controlMenu: false,
+  /** Two fingers sideways go back and forward: in the apps of the desktop, and on web pages. */
+  swipeBack: true,
+  swipeBackWeb: true,
   /** Changed shortcuts: id → keys. An empty list turns one off. See data/shortcuts.js. */
   shortcuts: {},
   /** { id, name, keys, kind: 'app' | 'file' | 'web', target } */
@@ -281,6 +315,8 @@ export const defaults = {
   filesStatus: true,
   filesPreview: false,
   filesSidebar: true,
+  /** What a new window begins with: "start" for the start page, or a folder as in the sidebar. */
+  filesStart: 'start',
   /** Folders in the sidebar: names such as "documents", or paths. null means the first ones. */
   sidebarFavourites: null,
   /** What the sidebar leaves out, and which of its groups are folded. */
@@ -303,8 +339,16 @@ export const defaults = {
   currencyRates: null,
   /** Whether Mail shows a message as its sender made it, and not only its text. */
   mailFormatted: false,
+  /** Drawing: the last tool with its sizes, colors of one's own, and what is shown. */
+  drawingDesk: null,
+  drawingColors: [],
+  drawingLayers: true,
+  drawingGrid: 0,
   editorWrap: true,
   editorSize: 14,
+  /** The letters of the Text Editor, see data/font-look.js, and the families marked with a star. */
+  editorLook: {},
+  fontFavourites: [],
   /** Language & Region. "auto" is what is usual in the country, see core/region.js. */
   language: 'en',
   /** Whether the choices from the installation were taken over. */
@@ -332,6 +376,9 @@ export const defaults = {
   secondCalendar: 'none',
   weekNumbers: false,
   events: [],
+  /** The calendars with their names and colors, or null for the first three. */
+  calendars: null,
+  hiddenCalendars: [],
   reminders: samples([
     { text: 'Choose a wallpaper', done: true },
     { text: 'Test the Store on a 2 GB computer', done: false },
@@ -448,6 +495,8 @@ const CONTENT = [
   'reminders',
   'reminderLists',
   'events',
+  'calendars',
+  'hiddenCalendars',
   'installed',
   'liveApps',
   'appLooks',
@@ -456,6 +505,8 @@ const CONTENT = [
   'favourites',
   'favoritePhotos',
   'photoAlbums',
+  'playlists',
+  'songMarks',
   'playRegistered',
   'savedSearches',
   'alarms',

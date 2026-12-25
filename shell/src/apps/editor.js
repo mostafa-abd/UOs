@@ -24,10 +24,14 @@ import {
   startFolders,
   throwAway,
 } from '../data/text-files.js';
+import { lookStyle } from '../data/font-look.js';
 import { placeOfKind } from '../data/places.js';
+import { useFontPanel } from '../shell/font-panel.js';
 import { item, line } from '../shell/menu.js';
+import { shareMenu } from './share.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, layerIsOpen, openLayer } from '../shell/overlays.js';
+import { isReplacing } from '../shell/replace.js';
 import { closeTab, newTab, pickTab, tabStates, useTabs } from '../shell/tabs.js';
 import {
   closeWindow,
@@ -38,13 +42,8 @@ import {
   renderWindow,
   windows,
 } from '../shell/windows.js';
-import {
-  askUser,
-  chooseFile,
-  chooseTarget,
-  initEditorDialogs,
-  submitPanel,
-} from './editor-dialogs.js';
+import { askUser, initEditorDialogs } from './editor-dialogs.js';
+import { chooseFile, chooseTarget } from './file-dialog.js';
 import {
   findBar,
   findIsOpen,
@@ -92,6 +91,10 @@ const state = { doc: blank() };
 /** Words of a language, and no code: these get the lines of the spelling and the replacements. */
 const isProse = (name) => !/\.\w+$/.test(name) || /\.(txt|text|md)$/i.test(name);
 const isEdited = (doc) => doc.saved !== doc.text;
+const aboutFile = ({ path, name, saved }) => ({
+  ...{ path, name, kind: 'text' },
+  bytes: new Blob([saved]).size,
+});
 const isBlank = (doc) => !doc.path && !doc.text && !isEdited(doc);
 const redraw = () => renderWindow(APP);
 const field = () => $('#editor-text');
@@ -261,9 +264,21 @@ const folderFor = ({ path }) => {
   return system ? placeOfKind('documents') : startFolders()[0].path;
 };
 
+/** What a new text can be. Any other end can be typed. */
+const KINDS = [
+  ['.txt', null, 'Text'],
+  ['.md', null, 'Markdown'],
+  ['.csv', null, 'Table (CSV)'],
+  ['.html', null, 'Web page'],
+];
+
 async function openAsk() {
-  const path = await chooseFile(folderFor(state.doc));
+  const path = await chooseFile(folderFor(state.doc), 'Open', [
+    ['', ({ kind }) => kind === 'text', 'Text'],
+    ['', null, 'All files'],
+  ]);
   if (path) open(path);
+  else setTimeout(focusText);
 }
 
 /* ---------- Saving ---------- */
@@ -336,7 +351,8 @@ async function store(doc) {
 }
 
 async function storeAs(doc) {
-  const target = await chooseTarget(folderFor(doc), withEnd(doc.name));
+  const target = await chooseTarget(folderFor(doc), withEnd(doc.name), KINDS);
+  setTimeout(focusText);
   if (!target) return false;
   const { folder, name, path, replaces } = target;
   if (path === doc.path && !doc.readOnly) return store(doc);
@@ -452,7 +468,7 @@ function render() {
         { action: 'editor:save', label: 'Save', icon: 'downloads' },
       ]) +
       toolGroup([{ action: 'editor:find', label: 'Find', icon: 'search', pressed: findIsOpen() }]),
-    body: `${findBar()}${doc.note ? `<p class="editor-note" data-key="note">${symbol('info')}${esc(doc.note)}</p>` : ''}<div class="editor-paper ${wraps ? '' : 'unwrapped'}" data-key="paper" style="--text-size:${size}px"><textarea id="editor-text" class="editor-text" aria-label="Text" wrap="${wraps ? 'soft' : 'off'}" ${isProse(doc.name) ? '' : 'spellcheck="false" '}autocomplete="off" autocapitalize="off">\n${text}</textarea></div>`,
+    body: `${findBar()}${doc.note ? `<p class="editor-note" data-key="note">${symbol('info')}${esc(doc.note)}</p>` : ''}<div class="editor-paper ${wraps ? '' : 'unwrapped'}" data-key="paper" style="--text-size:${size}px"><textarea id="editor-text" class="editor-text" style="${esc(lookStyle(prefs.editorLook))}" aria-label="Text" wrap="${wraps ? 'soft' : 'off'}" ${isProse(doc.name) ? '' : 'spellcheck="false" '}autocomplete="off" autocapitalize="off">\n${text}</textarea></div>`,
     footer: `<div class="status editor-status"><span data-counts>${countText(doc)}</span><span>${kind.filter(Boolean).join(' · ')}</span></div>`,
     ready,
   };
@@ -461,8 +477,8 @@ function render() {
 const menus = () => {
   const { doc } = state;
   const isOpen = windows.has(APP);
-  const row = (label, action, keys, more) =>
-    item(label, action, '', { keys, disabled: !isOpen, ...more });
+  const row = (label, action, keys, { value = '', ...more } = {}) =>
+    item(label, action, value, { keys, disabled: !isOpen, ...more });
   const size = prefs.editorSize;
   return {
     File:
@@ -474,6 +490,8 @@ const menus = () => {
       row('Save As…', 'editor:save-as', '⇧⌘S') +
       row('Rename…', 'editor:rename', '', { disabled: !doc.path }) +
       row('Revert to Saved…', 'editor:revert', '', { disabled: !doc.path || !isEdited(doc) }) +
+      // What others get is the file as it was saved.
+      (isOpen && doc.path && !isEdited(doc) ? shareMenu([aboutFile(doc)]) : '') +
       line +
       row('Print…', 'editor:print', '⌘P', { icon: 'printer' }),
     Edit:
@@ -481,6 +499,7 @@ const menus = () => {
       row('Find and Replace…', 'editor:find-replace', '⌥⌘F') +
       item('Find Next', 'editor:next', '1', { keys: '⌘G' }) +
       item('Find Previous', 'editor:next', '-1', { keys: '⇧⌘G' }),
+    beforeView: { Format: row('Fonts…', 'font:open', '', { value: APP, icon: 'letters' }) },
     View:
       item('Wrap Lines', 'editor:wrap', '', { checked: prefs.editorWrap }) +
       line +
@@ -525,7 +544,7 @@ function listen() {
     if (target.id !== 'editor-text') return;
     const { doc } = state;
     const text = target.value;
-    doc.history.add(difference(doc.text, text));
+    doc.history.add(difference(doc.text, text), { alone: isReplacing() });
     changed(doc, text);
     refreshFindSoon();
   });
@@ -572,7 +591,7 @@ export const editor = {
   render,
   menus,
   async submit(form) {
-    if (!form.matches('.editor-rename')) return submitPanel(form);
+    if (!form.matches('.editor-rename')) return;
     const { doc } = state;
     const name = form.elements.name.value.trim();
     closeLayer();
@@ -594,6 +613,18 @@ export const editor = {
       holds: holdTab,
     });
     guardClose(APP, holdWindow);
+    // A text file has no room for fonts, so this is how the app shows all of them.
+    useFontPanel(APP, {
+      title: 'For everything in the Text Editor. The files stay plain text.',
+      ...{ least: SIZES.least, most: SIZES.most, size: SIZES.normal },
+      read: () => ({ ...prefs.editorLook, size: prefs.editorSize }),
+      write({ size, ...look }) {
+        setPref('editorSize', size ?? SIZES.normal);
+        setPref('editorLook', look);
+        redraw();
+        refreshFind();
+      },
+    });
     initEditorDialogs(focusText);
     initEditorFind({
       get field() {

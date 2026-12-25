@@ -4,9 +4,11 @@ import {
   appOf,
   arrange,
   compare,
+  diskOf,
   groupName,
   groupsOf,
   isFixed,
+  networkOf,
   sampleLook,
 } from '../shell/src/data/activity.js';
 
@@ -105,6 +107,58 @@ test('rows are searched and sorted, and equal ones do not jump', () => {
   assert.equal(names({ by: 'name', up: true }), 'abc');
   assert.equal(names({ by: 'name', up: true, wanted: ' BROWS' }), 'c');
   assert.equal(names({ by: 'cpu', wanted: 'none' }), '');
+});
+
+test('the disk and the network are added up for each app', () => {
+  const app = (more) => ({ ...process(1, 5, 0, 'browser'), counted: true, read: 100, ...more });
+  const lone = (more) => ({ ...process(2, 6, 0), counted: false, read: 0, written: 0, ...more });
+  const source = (key, more) => ({ key, group: 'browser', ...more });
+  const before = look({
+    sources: [source('/a', { read: 1000, written: 0 })],
+    processes: [app({ written: 0 }), lone()],
+  });
+  const now = look({
+    at: 3000,
+    time: 3000,
+    // The second group of the same app is new, and so are the counters of the network.
+    sources: [
+      source('/a', { read: 3000, written: 500 }),
+      source('/b', { read: 200, written: 0 }),
+      source('net /a', { come: 800, gone: 40 }),
+    ],
+    graphics: { busy: 12, each: true, apps: { browser: 7 } },
+    network: { each: true, problem: '' },
+    processes: [app({ written: 900 }), lone({ read: 600 })],
+  });
+  const seen = compare(before, now);
+  const [browser, other] = groupsOf(seen.processes, seen);
+  assert.deepEqual(browser.flow, { read: 1100, written: 250, come: 400, gone: 20 });
+  assert.deepEqual([diskOf(browser), networkOf(browser), browser.graphics], [1350, 420, 7]);
+  assert.deepEqual([diskOf(other), networkOf(other), other.graphics], [300, null, 0]);
+  // One process shows what it has moved itself.
+  assert.deepEqual(seen.processes[0].flow, { read: 0, written: 450 });
+  // The first look, or a group that began to count again, gives no nonsense.
+  assert.deepEqual(compare(null, now).flows, {});
+  assert.equal(compare(now, { ...before, at: 4000 }).flows.browser.read, 0);
+});
+
+test('each core of the processor counts for itself', () => {
+  const before = look({
+    cores: [
+      [10, 100],
+      [50, 100],
+    ],
+  });
+  const now = look({
+    at: 2000,
+    cores: [
+      [60, 200],
+      [50, 200],
+      [5, 10],
+    ],
+  });
+  assert.deepEqual(compare(before, now).cores, [50, 0, 0]);
+  assert.deepEqual(compare(null, now).cores, []);
 });
 
 test('the sample computer only counts up', () => {

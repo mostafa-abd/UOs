@@ -1,5 +1,6 @@
 import { $ } from '../core/dom.js';
 import { isAppLocked } from '../data/app-locks.js';
+import { appOf } from '../data/system-apps.js';
 import { lockedView } from '../shell/app-lock.js';
 import { setAppMenus } from '../shell/menus.js';
 import { hasTabs, withTabs } from '../shell/tabs.js';
@@ -8,14 +9,17 @@ import { activity } from './activity.js';
 import { initAndroidApps } from './android-apps.js';
 import { archiveForms } from './archive-dialogs.js';
 import { archives } from './archives.js';
+import { automations } from './automations.js';
 import { browser } from './browser.js';
 import { calculator } from './calculator.js';
-import { calendar } from './calendar.js';
+import { calendar, calendarForm } from './calendar.js';
+import { importForm } from './calendar-files.js';
 import { camera } from './camera.js';
 import { clock } from './clock.js';
 import { contacts } from './contacts.js';
 import { cleaner } from './cleaner.js';
 import { dictionary } from './dictionary.js';
+import { drawing } from './drawing.js';
 import { editor } from './editor.js';
 import { files } from './files.js';
 import { fonts } from './fonts.js';
@@ -26,6 +30,7 @@ import { mail } from './mail.js';
 import { maps } from './maps.js';
 import { messages } from './messages.js';
 import { music } from './music.js';
+import { sendForm } from './invitations.js';
 import { notes } from './notes.js';
 import { past } from './past.js';
 import { phone } from './phone.js';
@@ -48,11 +53,15 @@ import { tips } from './tips.js';
 import { weather } from './weather.js';
 import { initWindowsPrograms } from './windows-programs.js';
 
-/** Built-in apps. Each has `render()`, and may have `init()`, `submit(form)` and `menus()`. */
+/**
+ * Built-in apps. Each has `render(window)`, and may have `init()`, `submit(form)` and `menus()`.
+ * The id of the window only matters to an app that can have several.
+ */
 const apps = {
   about,
   activity,
   archives,
+  automations,
   browser,
   calculator,
   calendar,
@@ -61,6 +70,7 @@ const apps = {
   contacts,
   cleaner,
   dictionary,
+  drawing,
   editor,
   files,
   fonts,
@@ -94,18 +104,25 @@ const apps = {
 };
 
 export function renderApp(id) {
-  if (isAppLocked(id)) return lockedView(id);
-  if (!apps[id]) return renderInstalledApp(id);
-  return hasTabs(id) ? withTabs(id, apps[id].render) : apps[id].render();
+  const app = appOf(id);
+  if (isAppLocked(app)) return lockedView(app);
+  if (!apps[app]) return renderInstalledApp(app);
+  const render = () => apps[app].render(id);
+  return hasTabs(id) ? withTabs(id, render) : render();
 }
 
 const forms = {
   address: browser,
   ...archiveForms,
-  'editor-panel': editor,
+  'drawing-color': drawing,
+  'drawing-size': drawing,
   event: calendar,
+  calendar: calendarForm,
+  'calendar-import': importForm,
+  'event-send': sendForm,
   reminder: reminders,
   'reminder-edit': editForm,
+  'music-rules': music,
   'reminder-list': listForm,
   terminal,
 };

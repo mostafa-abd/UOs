@@ -9,8 +9,11 @@ use std::{fs, io};
 
 /// The apps, and where each keeps settings and extensions: not where Flatpak has the data of apps.
 /// Our build has our settings inside.
-const EDITORS: [(&str, &str); 2] = [(RSCODE, ".rscode"), ("io.github.mostafa_abd.UniversalCode", ".universal-code")];
+const EDITORS: [(&str, &str); 2] = [(RSCODE, ".rscode"), (UCODE, ".ucode")];
 const RSCODE: &str = "io.github.rokartur.rscode";
+const UCODE: &str = "io.github.mostafa_abd.ucode";
+/// Our build had another name at first.
+const FIRST_NAME: (&str, &str) = ("io.github.mostafa_abd.UniversalCode", ".universal-code");
 const SETTINGS: &str = include_str!("../../apps/code/settings.json");
 /// Flathub has compilers as parts with this name. An app sees them, but does not look there.
 const TOOLS: &str = "org.freedesktop.Sdk.Extension.";
@@ -108,12 +111,28 @@ fn needs(rights: &str, path: &str) -> bool {
     old != path && old.strip_prefix(OWN_PATH).is_some_and(is_ours)
 }
 
+/// Settings and extensions of our build from when it had another name. What is in the new place stays.
+fn move_along(home: &Path) -> io::Result<()> {
+    let data = home.join(".var/app");
+    for (old, new) in [(home.join(FIRST_NAME.1), home.join(".ucode")), (data.join(FIRST_NAME.0), data.join(UCODE))] {
+        if old.symlink_metadata().is_ok_and(|about| about.is_dir()) && new.symlink_metadata().is_err() {
+            fs::rename(old, new)?;
+        }
+    }
+    Ok(())
+}
+
 /// Does little when all is there.
 fn prepare_one(app: &str, folder: &str) {
     let (home, flatpaks) = (home(), flatpaks());
     if app == RSCODE {
         if let Err(error) = place(&home.join(folder).join("User/settings.json"), SETTINGS) {
             eprintln!("The code editor has no first settings: {error}");
+        }
+    }
+    if app == UCODE {
+        if let Err(error) = move_along(&home) {
+            eprintln!("The settings of the code editor are still in their old folder: {error}");
         }
     }
     if let Err(error) = open_with(&home.join(".config/mimeapps.list"), app) {
@@ -162,6 +181,21 @@ mod tests {
         place(&file, SETTINGS).unwrap();
         assert_eq!(read(), "{}");
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn settings_move_to_the_new_name() {
+        let home = folder("name");
+        let (old, new) = (home.join(".universal-code"), home.join(".ucode"));
+        fs::create_dir_all(old.join("User")).unwrap();
+        fs::write(old.join("User/settings.json"), "{}").unwrap();
+        move_along(&home).unwrap();
+        assert!(!old.exists() && new.join("User/settings.json").exists());
+        // Later there can be both, and nobody's settings are written over.
+        fs::create_dir_all(&old).unwrap();
+        move_along(&home).unwrap();
+        assert!(old.exists() && new.join("User/settings.json").exists());
+        fs::remove_dir_all(home).unwrap();
     }
 
     #[test]

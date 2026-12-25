@@ -794,3 +794,37 @@
     opacity: 0;
   }
 }
+
+/* The arrow that follows two fingers sideways: shell/ways.js */
+.way-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  opacity: calc(0.25 + var(--part) * 0.75);
+  pointer-events: none;
+}
+.way-arrow[data-way='back'] {
+  left: -44px;
+  transform: translateX(calc(var(--part) * 62px));
+}
+.way-arrow[data-way='forward'] {
+  right: -44px;
+  transform: translateX(calc(var(--part) * -62px));
+}
+.way-arrow .symbol {
+  width: 20px;
+  height: 20px;
+}
+.way-arrow:is(.done, .gone) {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.way-arrow.done {
+  color: #fff;
+  background: var(--accent);
+}

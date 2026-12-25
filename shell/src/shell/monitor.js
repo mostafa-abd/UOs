@@ -109,7 +109,7 @@ const isOpen = () => !$('#monitor').hidden && !$('#monitor').dataset.leaving;
 
 const icons = new Map();
 /** The drawing of an icon is new each time, so a row keeps the one that it has. */
-function iconOf(group) {
+export function iconOf(group) {
   if (!icons.has(group)) {
     const app = appOf(group);
     const kind = { desktop: 'desktop', system: 'cog' }[group] ?? 'applications';

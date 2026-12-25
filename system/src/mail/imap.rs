@@ -3,6 +3,7 @@
 
 use super::accounts::{Account, Server};
 use super::net::Wire;
+use crate::online::oauth;
 use crate::run::Answer;
 use std::borrow::Cow;
 use std::time::Duration;
@@ -185,7 +186,10 @@ impl Imap {
             return Err("The mail server offers no encryption".into());
         }
         line.ask_abilities()?;
-        let result = if line.can("AUTH=PLAIN") {
+        let result = if let Some(website) = &account.website {
+            let token = oauth::token(website).map_err(|reason| if reason == oauth::ENDED { format!("{REFUSED}: {reason}") } else { reason })?;
+            line.run_with("AUTHENTICATE XOAUTH2", Some(oauth::for_mail(user, &token).as_bytes())).inspect_err(|_| oauth::forget(website))
+        } else if line.can("AUTH=PLAIN") {
             line.run_with("AUTHENTICATE PLAIN", Some(plain_login(user, &account.password).as_bytes()))
         } else if user.is_ascii() && account.password.is_ascii() {
             line.run(&format!("LOGIN {} {}", quote(user)?, quote(&account.password)?))

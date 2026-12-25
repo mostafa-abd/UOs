@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 const OWN: &str = "universal-os-";
 /// Names the app of the shell in our entries and launchers.
 pub const APP: &str = "X-Universal-OS-App";
+/// Says in an alias that is a file where its original is. See alias.rs.
+pub const ORIGINAL: &str = "X-Universal-OS-Original";
 const LARGEST: u64 = 64 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -72,6 +74,13 @@ pub fn read(text: &str) -> Option<Entry> {
         is_quiet: yes("NoDisplay"),
         ..Entry::default()
     })
+}
+
+/// What an alias says about its original, when the text is one.
+pub fn original_in(text: &str) -> Option<String> {
+    let main = text.split_once("[Desktop Entry]")?.1.split("\n[").next()?;
+    let value = |key: &str| main.lines().find_map(|line| line.strip_prefix(key)?.strip_prefix('=')).map(str::trim_end);
+    if value("Type") == Some("Link") { value(ORIGINAL).map(str::to_owned) } else { None }
 }
 
 /// The beginning of a file, or nothing for what is no usual file.

@@ -27,9 +27,11 @@ export function sortBoxes(boxes) {
  */
 export const providers = {
   google: {
-    name: 'Gmail',
+    name: 'Google',
     servers: true,
     text: 'Google does not take your usual password here. Turn on 2-Step Verification, create an app password, and enter that one.',
+    limits:
+      'Only Mail works this way. Google lets only registered apps into its calendars and contacts, and Universal OS is not registered yet.',
     page: 'https://myaccount.google.com/apppasswords',
   },
   apple: {
@@ -57,8 +59,10 @@ export const providers = {
     page: 'https://app.fastmail.com/settings/security',
   },
   microsoft: {
-    name: 'Outlook.com',
+    name: 'Microsoft',
     text: 'Microsoft lets only registered apps into its mail, and Universal OS is not registered yet. Until then, your mail opens on its website.',
+    limits:
+      'Only Mail works. Calendars and contacts of Microsoft cannot be used here, because Microsoft does not offer them in the open way that other providers use.',
     page: 'https://outlook.live.com/mail/',
   },
   proton: {
@@ -127,6 +131,22 @@ const listOf = (people) =>
     .filter(({ address }) => address)
     .map(written)
     .join(', ');
+
+/**
+ * The people in a field: "Mona <mona@example.com>, omar@example.com" as [{ name, address }]. Null when
+ * one of them has no whole address.
+ */
+export function addressList(text) {
+  const parts = text.match(/(?:"[^"]*"|[^",;])+/g) ?? [];
+  const people = [];
+  for (const part of parts.map((one) => one.trim()).filter(Boolean)) {
+    const [, name = '', address] = /^(?:(.*?)\s*<([^<>]*)>|.*)$/s.exec(part);
+    const own = (address ?? part).trim();
+    if (!/^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/.test(own)) return null;
+    people.push({ name: name.replace(/["\\]/g, '').trim(), address: own });
+  }
+  return people;
+}
 
 const withMark = (mark, subject) =>
   new RegExp(`^${mark}:`, 'i').test(subject) ? subject : `${mark}: ${subject}`;

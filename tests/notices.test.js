@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { defaults } from '../shell/src/core/prefs.js';
-import { ago, lookOf, secondsOf, wayOf } from '../shell/src/shell/notice-rules.js';
+import { ago, byApp, lookOf, secondsOf, wayOf } from '../shell/src/shell/notice-rules.js';
 
 const prefs = (changes) => ({ ...defaults, ...changes });
 const way = (notice, changes, isLocked = false) =>
@@ -17,6 +17,19 @@ test('the settings decide what happens with a message', () => {
   assert.equal(way({}, { noticeApps: { other: 'off' } }), 'banner');
   // Only for the moment, so nothing is left of it.
   assert.equal(way({ passing: true }, { focus: true }), 'drop');
+});
+
+test('messages stay with their app, and the newest app is first', () => {
+  const list = ['mail', 'chat', 'mail', 'clock'].map((key, id) => ({ id, key }));
+  assert.deepEqual(
+    byApp(list).map(([key, all]) => [key, all.map(({ id }) => id)]),
+    [
+      ['mail', [0, 2]],
+      ['chat', [1]],
+      ['clock', [3]],
+    ],
+  );
+  assert.deepEqual(byApp([]), []);
 });
 
 test('urgent messages wait for the user', () => {

@@ -1,4 +1,4 @@
-/** Panes about networks, safety, printers, storage and energy, and what each needs to start. */
+/** Panes about accounts, networks, safety, printers, storage and energy, and what each needs to start. */
 import {
   connectionPane,
   initConnectionPane,
@@ -11,7 +11,7 @@ import {
   initPermissionsPane,
   openPermissionsPane,
 } from './permissions-pane.js';
-import { initChooseFile } from './choose-file.js';
+import { accountsPane, initAccountsPane, openAccountsPane } from './accounts-pane.js';
 import { disksPane, initDisksPane, openDisksPane } from './disks-pane.js';
 import { energyPane, initEnergyPane, openEnergyPane } from './energy-pane.js';
 import { firewallPane, initFirewallPane, openFirewallPane } from './firewall-pane.js';
@@ -20,7 +20,16 @@ import { initModePane, modePane, openModePane } from './mode-pane.js';
 import { checkPane, initNetworkCheck, openCheckPane } from './network-check.js';
 import { initNetworkPane, networkPane, openNetworkPane } from './network-pane.js';
 import { initPrintersPane, openPrintersPane, printerPane, printersPane } from './printers-pane.js';
+import { initPasswordsPane, openPasswordsPane, passwordsPane } from './passwords-pane.js';
+import {
+  appFilesPane,
+  appPhotosPane,
+  appReachPane,
+  initAppFilesPane,
+  openAppFilesPane,
+} from './app-files-pane.js';
 import { initPrivacyPane, openPrivacyPane, privacyPane } from './privacy-pane.js';
+import { initRestPane, openRestPane, restPane } from './rest-pane.js';
 import { initSharingPane, openSharingPane, sharingPane } from './sharing-pane.js';
 import { initStartupPane, openStartupPane, startupPane } from './startup-pane.js';
 import { initStoragePane, openStoragePane, storagePane } from './storage-pane.js';
@@ -30,6 +39,7 @@ import { initWifiDialogs } from './wifi-dialogs.js';
 
 /** These explain themselves in a browser too. */
 export const morePanes = {
+  accounts: accountsPane,
   connection: connectionPane,
   'known-networks': knownPane,
   vpn: vpnPane,
@@ -38,11 +48,16 @@ export const morePanes = {
   fit: fitPane,
   printers: printersPane,
   printer: printerPane,
+  rest: restPane,
   storage: storagePane,
   startup: startupPane,
   disks: disksPane,
   sharing: sharingPane,
   privacy: privacyPane,
+  passwords: passwordsPane,
+  'app-files': appFilesPane,
+  'app-photos': appPhotosPane,
+  'app-reach': appReachPane,
   permissions: permissionsPane,
   mode: modePane,
   permission: permissionPane,
@@ -52,6 +67,7 @@ export const morePanes = {
 export const realPanes = { network: networkPane, battery: energyPane };
 
 const open = {
+  accounts: openAccountsPane,
   network: openNetworkPane,
   connection: openConnectionPane,
   'known-networks': openConnectionPane,
@@ -61,11 +77,16 @@ const open = {
   fit: loadFit,
   printers: openPrintersPane,
   battery: openEnergyPane,
+  rest: openRestPane,
   storage: openStoragePane,
   startup: openStartupPane,
   disks: openDisksPane,
   sharing: openSharingPane,
   privacy: openPrivacyPane,
+  passwords: openPasswordsPane,
+  'app-files': openAppFilesPane,
+  'app-photos': openAppFilesPane,
+  'app-reach': openAppFilesPane,
   mode: openModePane,
   permission: openPermissionsPane,
 };
@@ -76,7 +97,7 @@ export const openMorePane = (id) => open[id]?.(id);
 /** `paneOf` says which pane is open, or null. */
 export function initMorePanes(paneOf) {
   initWarden();
-  initChooseFile();
+  initAccountsPane();
   initWifiDialogs();
   initConnectionPane();
   initNetworkPane();
@@ -85,11 +106,14 @@ export function initMorePanes(paneOf) {
   initNetworkCheck();
   initFitPane();
   initEnergyPane();
+  initRestPane(() => paneOf() === 'rest');
   initStoragePane();
   initStartupPane();
   initDisksPane();
   initSharingPane();
   initPrivacyPane();
+  initPasswordsPane();
+  initAppFilesPane();
   initModePane();
   initPermissionsPane();
   initPrintersPane(() => ['printers', 'printer'].includes(paneOf()));

@@ -119,6 +119,7 @@ export const requestFor = (keys = prefs) => ({
   ),
   delay: Math.round(prefs.keyDelay),
   rate: Math.round(prefs.keyRate),
+  controlMenu: Boolean(prefs.controlMenu),
 });
 
 /** The bridge adds English when no other layout has its letters. */
@@ -199,7 +200,7 @@ export async function answerTrial(keep) {
 /* ---------- Doing what keys ask for ---------- */
 
 /** Opens a file or folder like a double click in Files. Folders are only known once they are listed. */
-async function openPath(path) {
+export async function openPath(path) {
   const [, disk, rest] = path.match(/^(?:\/disk:(\d+)\/?)?(.*)$/);
   let place = disk ? `disk-${disk}` : 'home';
   const names = rest.split('/').filter(Boolean);
@@ -217,6 +218,7 @@ async function openPath(path) {
 }
 
 const openers = {
+  automation: (id) => runAction('automations:run', id),
   app: (id) => runAction('launch', id),
   file: openPath,
   web: (page) => (system ? call('web.open', page) : window.open(page, '_blank', 'noopener')),
@@ -241,7 +243,8 @@ function onKey(name) {
   if (act?.startsWith('app:')) runAction('launch', act.slice(4));
 }
 
-const OURS = /^(shortcuts|ownShortcuts|layouts|mouseButtons|keyDelay|keyRate|keyStyle|keyRemap)$/;
+const OURS =
+  /^(shortcuts|ownShortcuts|layouts|mouseButtons|keyDelay|keyRate|keyStyle|keyRemap|controlMenu)$/;
 
 export function initInput() {
   registerActions({

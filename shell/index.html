@@ -89,11 +89,27 @@
         </svg>
       </button>
       <button
-        id="menu-battery"
-        data-action="settings:open"
-        data-value="battery"
-        aria-label="Battery, sample level 86%"
+        id="menu-rest"
+        data-action="bar:rest"
+        aria-label="More signs"
+        title="More signs"
+        aria-haspopup="true"
+        hidden
       >
+        <svg
+          class="symbol"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.500"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m6 9.500 6 6 6-6" />
+        </svg>
+      </button>
+      <button id="menu-battery" data-action="quick:battery" aria-label="Battery, sample level 86%">
         <svg class="battery" viewBox="0 0 28 14" aria-hidden="true">
           <rect
             x=".6"
@@ -148,7 +164,15 @@
         </svg>
       </button>
       <button id="menu-input" data-action="input:next" hidden></button>
-      <button id="menu-wifi" data-action="settings:open" data-value="wifi" aria-label="Wi-Fi">
+      <button
+        id="menu-airplane"
+        data-action="quick:network"
+        aria-label="Airplane mode is on"
+        title="Airplane mode is on"
+        hidden
+      ></button>
+      <button id="menu-sound" data-action="quick:sound" aria-label="Sound" hidden></button>
+      <button id="menu-wifi" data-action="quick:network" aria-label="Wi-Fi">
         <svg
           class="symbol"
           viewBox="0 0 24 24"
@@ -163,7 +187,7 @@
           />
         </svg>
       </button>
-      <button data-action="search" aria-label="Search">
+      <button id="menu-search" data-action="search" aria-label="Search">
         <svg
           class="symbol"
           viewBox="0 0 24 24"
@@ -195,7 +219,7 @@
       <button
         id="clock"
         data-action="notification-center"
-        aria-label="Date and time, open Notification Center"
+        aria-label="Date and time, open the month and Notification Center"
       ></button>
     </header>
 
@@ -226,6 +250,13 @@
       aria-label="Notification Center"
       hidden
     ></section>
+    <section id="bar-panel" class="popover glass thick" hidden></section>
+    <section
+      id="dock-windows"
+      class="popover glass thick"
+      aria-label="Open windows"
+      hidden
+    ></section>
     <div id="banners" role="status"></div>
 
     <div id="dock-zone">
@@ -237,6 +268,8 @@
     <div id="tooltip" role="tooltip" hidden></div>
     <div id="dock-ghost" aria-hidden="true" hidden></div>
     <div id="file-ghost" aria-hidden="true" hidden></div>
+    <div id="drag-out" draggable="true" aria-hidden="true" hidden></div>
+    <input id="drag-files" type="file" multiple aria-hidden="true" tabindex="-1" hidden />
     <div id="layer" hidden></div>
     <section id="quick-look" aria-label="Quick Look" hidden></section>
     <div id="switcher" class="glass thick" hidden></div>

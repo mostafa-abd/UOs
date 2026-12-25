@@ -4,7 +4,7 @@
 use crate::pin::Pins;
 use crate::people::{self, Person, FIRST, GUEST, GUEST_USER, STANDARD, STANDARD_ID};
 use crate::run::{run, run_with, Answer};
-use crate::{account, family, luks, reset, sessions, Facts};
+use crate::{account, family, luks, reset, secrets, sessions, Facts};
 use serde_json::{json, Value};
 use std::fs;
 use std::os::unix::fs::{chown, DirBuilderExt, MetadataExt};
@@ -68,7 +68,7 @@ pub fn list(facts: &Facts) -> Value {
         .collect();
     json!({
         "people": people, "guest": all.iter().any(|person| person.uid == GUEST),
-        "automatic": !Path::new(ASK_AT_START).exists(), "full": all.len() >= MOST,
+        "automatic": !asks_at_start(), "full": all.len() >= MOST,
     })
 }
 
@@ -78,7 +78,8 @@ pub fn choices() -> Vec<Value> {
     if all.len() < 2 {
         return Vec::new();
     }
-    all.iter().map(|person| json!({ "user": person.user, "name": person.name, "uid": person.uid })).collect()
+    let pins = Pins::here();
+    all.iter().map(|person| json!({ "user": person.user, "name": person.name, "uid": person.uid, "pin": pins.is_set(&person.user) })).collect()
 }
 
 /* ---------- One more, or one less ---------- */
@@ -208,6 +209,9 @@ pub fn remove(facts: &Facts, asker: &Person, request: &Value) -> Answer<Value> {
     if let Err(reason) = reset::forget_person(&person.user) {
         eprintln!("What a reset has put aside is still there: {reason}");
     }
+    if let Err(reason) = secrets::forget(&person.user) {
+        eprintln!("The key for saved passwords is still there: {reason}");
+    }
     family::forget(&person);
     sessions::forget(&person);
     eprintln!("The account with the number {} was removed", person.uid);
@@ -292,6 +296,7 @@ fn give_password(facts: &Facts, person: &Person, secret: &str, new: &str) -> Ans
             .map_err(|reason| format!("The password of the disk was not changed ({reason}). Nothing is different"))?;
     }
     set_password(&person.user, new).map_err(|reason| format!("The password was not changed ({reason})"))?;
+    secrets::seen(&person.user, new);
     crate::update::carry_password(&person.user)
 }
 
@@ -333,6 +338,11 @@ pub fn set_guest(asker: &Person, on: bool, password: &str) -> Answer<()> {
         }
         _ => Ok(()),
     }
+}
+
+/// Whether a password is typed before the first desktop.
+pub fn asks_at_start() -> bool {
+    Path::new(ASK_AT_START).exists()
 }
 
 /// Whether the desktop of the first account opens without a question when the computer starts.

@@ -34,7 +34,7 @@ fn copy(kind: &str, text: &str) -> Answer<()> {
     Ok(())
 }
 
-fn full_paths(paths: &Value) -> Answer<Vec<String>> {
+pub fn full_paths(paths: &Value) -> Answer<Vec<String>> {
     let paths = paths.as_array().ok_or("Unknown request")?;
     paths.iter().filter_map(Value::as_str).map(full_path).collect()
 }

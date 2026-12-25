@@ -65,6 +65,11 @@ fn helper(ask: &str) -> Answer<Value> {
     socket::ask(HELPER, &json!({ "ask": ask }), |_| ())
 }
 
+/// Stops everything in Android where it is, or lets it go on. See rest/.
+pub fn rest(sleeps: bool) -> Answer<()> {
+    helper(if sleeps { "rest" } else { "wake" }).map(drop)
+}
+
 /* ---------- Android itself ---------- */
 
 pub fn status() -> Answer<Value> {
@@ -117,6 +122,7 @@ impl Needed {
         }
         NEEDED.fetch_add(1, Ordering::SeqCst);
         let needed = Needed;
+        crate::rest::wake("android");
         // Also waits for the end of an Android that is stopping.
         let _one = CHANGES.lock().unwrap();
         if !RUNS.load(Ordering::SeqCst) {
@@ -249,6 +255,7 @@ fn stop_unused() {
     let Ok(_one) = CHANGES.try_lock() else { return };
     // Whoever needs it from here on waits for the end, and starts a new one.
     if NEEDED.load(Ordering::SeqCst) == 0 {
+        crate::rest::wake("android");
         let _ = helper("icons");
         let _ = end_session();
     }

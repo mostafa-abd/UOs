@@ -1,0 +1,277 @@
+/* Calendar: its list of calendars, and the dialog of an event */
+.sidebar nav .calendar-key,
+.sidebar nav .calendar-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  text-align: left;
+}
+.sidebar nav .calendar-key > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar nav .calendar-key::before {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--color);
+  border-radius: 50%;
+  background: var(--color);
+  content: '';
+}
+.sidebar nav .calendar-key[aria-checked='false'] {
+  color: var(--text-soft);
+}
+.sidebar nav .calendar-key[aria-checked='false']::before {
+  background: none;
+}
+.sidebar nav .calendar-add {
+  color: var(--text-soft);
+}
+.sidebar nav .calendar-add .symbol {
+  width: 12px;
+  height: 12px;
+}
+
+.dialog.event-form {
+  display: flex;
+  flex-direction: column;
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100vh - 80px);
+  padding: 0;
+}
+.event-form > section {
+  display: grid;
+  grid-auto-rows: max-content;
+  gap: 8px;
+  min-height: 0;
+  overflow: hidden auto;
+  padding: 20px 20px 4px;
+  overscroll-behavior: contain;
+}
+.event-form fieldset {
+  display: grid;
+  grid-auto-rows: max-content;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.event-form > .problem {
+  margin: 0;
+  padding: 6px 20px 0;
+  color: #d70015;
+}
+.event-form > .problem:empty {
+  display: none;
+}
+.event-form > div {
+  padding: 14px 20px 20px;
+}
+.event-form :is(input:not([type='checkbox']), textarea, .select) {
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--control-strong);
+  color: var(--text);
+}
+.event-form .event-title {
+  height: 34px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.event-form textarea {
+  height: auto;
+  padding: 7px 9px;
+  resize: vertical;
+}
+.event-form .select {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0;
+}
+.event-form .select select {
+  width: 100%;
+  height: 100%;
+  padding: 0 24px 0 9px;
+  background: none;
+}
+.event-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 30px;
+}
+.event-row > span:first-child {
+  flex: none;
+}
+.event-row > span:last-child:not(:first-child) {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 6px;
+  min-width: 0;
+}
+.event-row .select {
+  min-width: 150px;
+}
+.event-row input[type='number'] {
+  width: 64px;
+}
+.event-row input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.event-form .event-alerts {
+  flex-direction: column;
+  align-items: stretch;
+}
+.event-form .link {
+  flex: none;
+  justify-self: start;
+  height: auto;
+  padding: 2px 0;
+  background: none;
+  color: var(--accent-text, var(--accent));
+  text-align: left;
+}
+.event-form .event-note {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.event-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 8px;
+}
+.event-days input {
+  position: absolute;
+  opacity: 0;
+}
+.event-days span {
+  display: block;
+  overflow: hidden;
+  padding: 5px 2px;
+  border-radius: 8px;
+  background: var(--control-strong);
+  font-size: 11px;
+  text-align: center;
+}
+.event-days input:checked + span {
+  background: color-mix(in srgb, var(--accent), black 8%);
+  color: #fff;
+}
+.event-days input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.event-end {
+  display: grid;
+  gap: 8px;
+}
+/* Only the fields that count are shown. fit() in event-dialog.js says which. */
+.event-form[data-all-day='true'] input[type='time'],
+.event-form:not([data-repeat='custom']) .event-custom,
+.event-form:not([data-unit='weekly']) .event-days,
+.event-form[data-repeat='never'] .event-end,
+.event-form:not([data-ends='date']) [data-for='date'],
+.event-form:not([data-ends='count']) [data-for='count'] {
+  display: none;
+}
+.event-people {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.event-people:empty {
+  display: none;
+}
+.event-people li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.event-people li > span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.event-people small {
+  color: var(--text-soft);
+}
+.event-people small[data-answer='yes'] {
+  color: light-dark(#1f7a34, #5fd47c);
+}
+.event-form .event-people button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+.event-people .symbol {
+  width: 10px;
+  height: 10px;
+}
+.event-form .event-answer button {
+  height: 26px;
+  padding: 0 12px;
+}
+.dialog.event-scope > div {
+  flex-direction: column;
+}
+.dialog.event-scope button {
+  flex: none;
+}
+.dialog.event-import {
+  width: min(340px, calc(100vw - 32px));
+}
+
+/* An event that came with a letter */
+.mail-invite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--control);
+}
+.mail-invite > .symbol {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  color: #f0382e;
+}
+.mail-invite > div:not(.invite-answers) {
+  display: grid;
+  flex: 1 1 200px;
+  gap: 2px;
+}
+.mail-invite :is(small, p) {
+  margin: 0;
+  color: var(--text-soft);
+}
+.invite-answers {
+  display: flex;
+  gap: 6px;
+}
+.invite-answers [aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent), black 8%);
+  color: #fff;
+}

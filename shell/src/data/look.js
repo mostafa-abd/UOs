@@ -26,7 +26,7 @@ export function sunTimes(date, { lat, lon }) {
   return { rise: at(transit - half), set: at(transit + half) };
 }
 
-const minutesOf = (text) => {
+export const minutesOf = (text) => {
   const [hours, minutes] = String(text).split(':').map(Number);
   return hours * 60 + minutes || 0;
 };
@@ -36,6 +36,17 @@ export function isBetween(from, to, now) {
   const [start, end] = [minutesOf(from), minutesOf(to)];
   const at = now.getHours() * 60 + now.getMinutes();
   return start <= end ? at >= start && at < end : at >= start || at < end;
+}
+
+/** The next time that the clock shows one of these two. */
+export function nextChange(from, to, now) {
+  const at = [from, to].map((text) => {
+    const minutes = minutesOf(text);
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, minutes);
+    if (day <= now) day.setDate(day.getDate() + 1);
+    return day.getTime();
+  });
+  return Math.min(...at);
 }
 
 /** `when` is "evening", "sun" or "own". Without a city the sun has no times, so evening counts. */

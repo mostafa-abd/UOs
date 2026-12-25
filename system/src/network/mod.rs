@@ -5,7 +5,7 @@
 
 mod check;
 mod join;
-mod links;
+pub mod links;
 mod proxy;
 mod speed;
 mod vpn;
@@ -29,7 +29,7 @@ pub fn call(name: &str, args: &[Value], tell: impl Fn(Value)) -> Answer<Value> {
         "net.forget" => id(text(0)).and_then(|id| nmcli(&["connection", "delete", "uuid", id], 20)).map(|_| Value::Null),
         "net.use" => id(text(0)).and_then(|id| nmcli(&["connection", "up", "uuid", id], 60)).map(|_| Value::Null),
         "net.leave" => id(text(0)).and_then(|id| nmcli(&["connection", "down", "uuid", id], 20)).map(|_| Value::Null),
-        "net.secret" => links::secret(text(0)),
+        "net.secret" => crate::passwords::gate().and_then(|()| links::secret(text(0))),
         "net.join" => join::join(args.first().unwrap_or(&Value::Null)),
         "net.sign-in" => Ok(check::sign_in_page().map_or(Value::Null, Value::from)),
         "net.check" => check::check(tell),

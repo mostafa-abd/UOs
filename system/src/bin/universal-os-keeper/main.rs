@@ -4,6 +4,7 @@
 //! { "ask": "state" }                        who the user is, and whether the screen is locked
 //! { "ask": "lock" }
 //! { "ask": "unlock", "password" }
+//! { "ask": "check", "password" }           whether it is right. It opens nothing
 //! { "ask": "password", "old", "new" }       for the desktop and for the disk together
 //! { "ask": "pin", "password", "pin" }       a number that opens the locked screen too, see pin.rs
 //! { "ask": "no-pin" }
@@ -26,6 +27,7 @@
 //! { "ask": "files-set", "on" }              whether they are kept
 //! { "ask": "files-keep" }                   keeps one of now
 //! { "ask": "files-forget", "password" }     deletes them all
+//! { "ask": "homes", "on" }                  /run/homes: all home folders without what is mounted in them
 //! { "ask": "start-over-state" }             whether a reset can be taken back
 //! { "ask": "start-over", "what", "password" }  "settings", "everything" or "undo" at the next start, see reset.rs
 //! { "ask": "drivers" }                      what is known about drivers that were installed
@@ -52,7 +54,8 @@
 //! { "ask": "family-more", "user", "minutes" }   some more time today
 //!
 //! On the locked screen "unlock" can name another "user", whose desktop is then shown. The guest
-//! needs no password.
+//! needs no password. With "new-pin", for somebody who forgot the PIN, only the password counts, and
+//! the PIN is set before the desktop opens. "check" takes a "user" too.
 //!
 //! universal-os-keeper --update: the work of the update service
 //! universal-os-keeper --first: updates and drivers while the system is being installed
@@ -89,6 +92,8 @@ mod luks;
 #[path = "../../people.rs"]
 mod people;
 mod pin;
+#[path = "../../pin_rule.rs"]
+mod pin_rule;
 #[path = "../../recovery_key.rs"]
 mod recovery_key;
 mod past;
@@ -99,6 +104,9 @@ mod reset;
 mod run;
 #[path = "../../safe.rs"]
 mod safe;
+#[path = "../../sealed.rs"]
+mod sealed;
+mod secrets;
 mod sessions;
 mod slow_keys;
 #[allow(dead_code)]
@@ -143,11 +151,25 @@ const FOR_ADMINS: [&str; 18] = [
     "updates-set", "files-set", "files-forget", "trouble", "trouble-log",
 ];
 
+pub fn is_encrypted() -> bool {
+    std::fs::read_to_string(INSTALLED).ok().and_then(|text| parse_facts(&text)).is_some_and(|facts| facts.luks.is_some())
+}
+
+/// The person that was chosen on the locked screen.
+fn named(asker: &Person, request: &Value) -> Answer<Person> {
+    let user = request["user"].as_str().unwrap_or(&asker.user);
+    people::all().into_iter().find(|person| person.user == user).ok_or_else(|| "This account is not there any more".into())
+}
+
 /// Opens the desktop of the person that was chosen on the locked screen of `asker`.
 fn unlock(asker: &Person, request: &Value) -> Answer<Value> {
-    let user = request["user"].as_str().unwrap_or(&asker.user);
-    let person = people::all().into_iter().find(|person| person.user == user).ok_or("This account is not there any more")?;
-    family::enter(&person, request["password"].as_str().unwrap_or_default())?;
+    let person = named(asker, request)?;
+    let password = request["password"].as_str().unwrap_or_default();
+    if let Some(pin) = request["new-pin"].as_str().filter(|_| person.uid != GUEST) {
+        account::verify(&person.user, password)?;
+        pin::Pins::here().set(&person.user, pin)?;
+    }
+    family::enter(&person, password)?;
     static ONE: Mutex<()> = Mutex::new(());
     let _one = ONE.lock().unwrap();
     let is_other = sessions::enter(&person, asker.uid)?;
@@ -178,6 +200,7 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
         // Also before the password: it is typed with the same hands.
         "keys" => slow_keys::set(uid, request["slow"].as_u64(), request["bounce"].as_u64()).map(done),
         "unlock" => unlock(&asker, request),
+        "check" => account::verify(&named(&asker, request)?.user, text("password")).map(done),
         // The key belongs to the first account, and opens its desktop.
         "recover" if uid != FIRST => Err(format!("This works on the screen of {}", facts.name)),
         "recover" => {
@@ -190,6 +213,8 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
         "drivers" => Ok(repair::state()),
         "base" => Ok(base::state()),
         "files" => Ok(past::state()),
+        // For a backup, which goes on behind the locked screen. Everybody still sees only the own files there.
+        "homes" => past::show_homes(request["on"] == true).map(done),
         // Nothing else works while the screen is locked.
         _ if sessions::is_locked(uid) => Err("The screen is locked".into()),
         "people" => Ok(household::list(facts)),
@@ -228,6 +253,10 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
             account::verify(&asker.user, text("password"))?;
             pin::Pins::here().set(&asker.user, text("pin")).map(done)
         }
+        // Before saved passwords are shown. Here the PIN is enough too.
+        "prove" => account::verify_or_pin(&asker, text("password")).map(done),
+        "secret-key" => secrets::give(&asker, request),
+        "secret-key-old" => secrets::open_with(&asker, request),
         "no-pin" => pin::Pins::here().remove(&asker.user).map(done),
         "key" => recovery_key::Key::new().map(|key| key.shown().into()),
         // The password has to open the disk, and only that of the first account always does.

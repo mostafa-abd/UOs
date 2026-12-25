@@ -4,6 +4,7 @@ import { isTurned, turnNow } from '../core/language.js';
 import { isDark, prefs, setPref } from '../core/prefs.js';
 import { dateText, secondDate, timeText } from '../core/region.js';
 import { status, system } from '../core/system.js';
+import { symbol } from '../art/icons.js';
 import { appName, iconFor } from '../data/apps.js';
 import { cityOf } from '../data/zones.js';
 import { addContextMenu } from './context-menu.js';
@@ -108,11 +109,22 @@ function drawStatus() {
   radio.title = wifi;
 }
 
+function drawSound() {
+  const sign = $('#menu-sound');
+  sign.hidden = !prefs.menuSound || Boolean(system && !status()?.sound);
+  if (sign.hidden) return;
+  sign.firstElementChild ?? (sign.innerHTML = symbol('volume', 2.2));
+  sign.style.opacity = prefs.volume ? '' : 0.45;
+  sign.title = prefs.volume ? `Volume ${prefs.volume}%` : 'Sound is off';
+  sign.setAttribute('aria-label', sign.title);
+}
+
 export function renderMenuBar() {
   $('#app-menu').textContent = appName(inFront() ?? 'files');
   drawTitles();
   $('#menu-wifi').hidden = !prefs.menuWifi;
   $('#menu-battery').hidden = !prefs.menuBattery;
+  drawSound();
   if (system) drawStatus();
 }
 

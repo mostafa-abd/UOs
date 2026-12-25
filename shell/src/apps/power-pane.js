@@ -43,6 +43,7 @@ export const powerPane = () =>
     ),
     ...(connected.battery ? [select('screenOffBattery', 'Turn off after, on battery', times)] : []),
     lockRow(),
+    row('Picture on the lock', button('settings:open', 'wallpaper', 'Change…')),
     lockNoteRow(),
   ) +
   heading('Sleep') +

@@ -25,6 +25,8 @@ export const glyphs = {
     Object.entries({
       wifi: 'M17 29a22 22 0 0 1 30 0M23 36a13 13 0 0 1 18 0M32 44h.01',
       bt: 'm23 24 18 16-9 8V16l9 8-18 16',
+      cloud:
+        'M21 45h24a9.500 9.500 0 0 0 1.900-18.800A15 15 0 0 0 18 24.300 10.500 10.500 0 0 0 21 45Z',
       net: 'M32 14a18 18 0 1 0 0 36 18 18 0 0 0 0-36ZM14 32h36M32 14c-10 11-10 25 0 36 10-11 10-25 0-36',
       bat: 'M13 24h33v16H13zM51 29v6M18 29h18v6H18z',
       sand: 'M20 13h24M20 51h24M23 13c0 10 9 13 9 19s-9 9-9 19M41 13c0 10-9 13-9 19s9 9 9 19',
@@ -63,5 +65,6 @@ export const glyphs = {
       `<path d="${d}" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`,
     ]),
   ),
+  key: '<circle cx="22" cy="32" r="9" fill="none" stroke="#fff" stroke-width="5"/><path d="M31 32h21v9M43 32v7" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>',
   lock: '<rect x="17" y="29" width="30" height="22" rx="6" fill="#fff"/><path d="M23 30v-6a9 9 0 0 1 18 0v6" fill="none" stroke="#fff" stroke-width="4.500"/>',
 };

@@ -2,6 +2,7 @@
 //! pages of our own apps. CUPS does the work, and comes only when somebody wants to print, see
 //! the warden. Saving as a PDF works without it.
 
+mod drawing;
 mod ink;
 mod paper;
 

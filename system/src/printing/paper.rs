@@ -2,8 +2,9 @@
 //! knows every script and every kind of picture. It runs without a window, in a folder of its own,
 //! without scripts and without a network.
 
+use super::drawing;
 use crate::files;
-use crate::run::{run, Answer};
+use crate::run::Answer;
 use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -103,18 +104,11 @@ fn draw(html: &str) -> Answer<Sheet> {
     let number = COUNT.fetch_add(1, Ordering::Relaxed);
     let (source, target, data) = (folder.join(format!("{number}.html")), folder.join(format!("{number}.pdf")), folder.join(format!("data-{number}")));
     fs::write(&source, html).map_err(files::why)?;
-    let result = run(BROWSER, &[
-        "--headless=new", &format!("--user-data-dir={}", data.display()), "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--disable-breakpad",
-        "--disable-extensions", "--disable-sync", "--disable-background-networking", "--host-resolver-rules=MAP * ~NOTFOUND", "--blink-settings=scriptEnabled=false",
-        "--no-pdf-header-footer", &format!("--print-to-pdf={}", target.display()), &address(&source),
-    ], 90);
+    let drawn = drawing::draw(BROWSER, &address(&source), &data, &[]);
     let _ = fs::remove_file(&source);
     let _ = fs::remove_dir_all(&data);
-    let sheet = Sheet { path: target, is_ours: true };
-    if fs::metadata(&sheet.path).is_ok_and(|about| about.len() > 0) {
-        return Ok(sheet);
-    }
-    Err(result.err().map_or("The pages could not be drawn".into(), |reason| format!("The pages could not be drawn ({reason})")))
+    fs::write(&target, drawn.map_err(|reason| format!("The pages could not be drawn ({reason})"))?).map_err(files::why)?;
+    Ok(Sheet { path: target, is_ours: true })
 }
 
 /// `wish` has the path of a file, or html that one of our apps made.

@@ -12,6 +12,8 @@ Names of files, messages and all else that people wrote are never looked up. In 
 
 Real apps follow the language when they are opened the next time, as far as they have it.
 
+The locked screen is a program of its own. The shell gives it the words that it needs, see `shell/src/data/lock-words.js`. It joins Arabic letters by itself. A script that needs more than that stays in English there.
+
 ## Add or improve a language
 
 1. Copy `ar.json` to a new file with the short name of your language, and add it to `shell/src/data/languages.js`.
@@ -31,9 +33,9 @@ Real apps follow the language when they are opened the next time, as far as they
 }
 ```
 
-- `{}` is a hole for a name or a number, and `{t}` one whose text is translated too. `{1}` and `{2}` change the order.
+- `{}` is a hole for a name or a number, and `{t}` one whose text is translated too. A size such as "21 GB" and a whole sentence are translated in both. `{1}` and `{2}` change the order.
 - A text that counts can have one translation for each kind of number, with the names of [`Intl.PluralRules`](https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Intl/PluralRules).
 
 ## Not translated
 
-The screen that asks for the password, the start of the computer and descriptions of apps in the Store are in English.
+The start of the computer, the question of an encrypted disk and descriptions of apps in the Store are in English.

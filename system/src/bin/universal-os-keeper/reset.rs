@@ -239,36 +239,38 @@ fn take_back(top: &Path, person: &Person) -> Answer<()> {
     remove(&place)
 }
 
+/// Goes on after a mistake, and tells the first one. Everybody has a home folder in the end,
+/// because nobody can sign in without one.
 fn erase(top: &Path, people: &[Person], start: &Path) -> Answer<()> {
-    past::forget_all_now()?;
+    let mut result = Ok(());
     for (name, path) in items(top) {
         if name != "lost+found" {
-            remove(&path)?;
+            result = result.and(remove(&path));
         }
     }
     for person in people {
-        let home = top.join(&person.name);
-        DirBuilder::new().mode(0o700).create(&home).map_err(say)?;
-        chown(&home, Some(person.user), Some(person.group)).map_err(say)?;
-        begin_anew(&home, person, start)?;
+        folders(top, Path::new(&person.name), person)?;
+        begin_anew(&top.join(&person.name), person, start)?;
     }
-    Ok(())
+    result
 }
 
 fn erase_computer() -> Answer<()> {
     // Older versions of the system have the networks too.
-    update::forget_versions()?;
+    let mut result = update::forget_versions();
     for place in OF_THE_COMPUTER.map(Path::new) {
         if place.is_dir() {
-            items(place).into_iter().try_for_each(|(_, path)| remove(&path))?;
+            for (_, path) in items(place) {
+                result = result.and(remove(&path));
+            }
         } else {
-            remove(place)?;
+            result = result.and(remove(place));
         }
     }
     let _ = run("journalctl", &["--rotate", "--vacuum-time=1s"], 60);
     // So a disk without moving parts forgets the content as well.
     let _ = run("fstrim", &[HOME], 600);
-    Ok(())
+    result
 }
 
 /// The work of the reset service, at the start of the computer.
@@ -288,7 +290,12 @@ pub fn run_reset(facts: &Facts) -> bool {
     let done = match what {
         "settings" => person(&facts.user).and_then(|person| put_aside(top, &person, start, tries == 0)),
         "undo" => person(&facts.user).and_then(|person| take_back(top, &person)),
-        "everything" => fs::read_to_string("/etc/passwd").map_err(say).and_then(|passwd| erase(top, &people(&passwd), start)).and_then(|()| erase_computer()),
+        "everything" => fs::read_to_string("/etc/passwd").map_err(say).and_then(|passwd| {
+            let earlier = past::forget_all_now();
+            let files = erase(top, &people(&passwd), start);
+            let computer = erase_computer();
+            earlier.and(files).and(computer)
+        }),
         _ => Err("Unknown request".into()),
     };
     if let Err(reason) = &done {
@@ -374,6 +381,24 @@ mod tests {
         assert_eq!(read("mona/.local/share/Trash/files/Old.txt").as_deref(), Some("old"));
         assert_eq!(read(".universal-os-android/data").as_deref(), Some("android"));
         assert!(!top.join(BEFORE).join("mona").exists());
+        fs::remove_dir_all(top).unwrap();
+    }
+
+    #[test]
+    fn everything_goes_and_the_home_folder_is_there() {
+        let top = std::env::temp_dir().join(format!("uos-reset-all-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&top);
+        for path in ["home/mona/Documents", "home/mona/.config", "home/ali", "home/.before-reset/mona/home", "skel"] {
+            fs::create_dir_all(top.join(path)).unwrap();
+        }
+        fs::write(top.join("home/mona/Documents/Plan.txt"), "plan").unwrap();
+        fs::write(top.join("skel/.bashrc"), "new").unwrap();
+        let about = top.metadata().unwrap();
+        let mona = Person { name: "mona".into(), user: about.uid(), group: about.gid() };
+        erase(&top.join("home"), &[mona], &top.join("skel")).unwrap();
+        let names = |folder: &str| items(&top.join(folder)).into_iter().map(|(name, _)| name).collect::<Vec<_>>();
+        assert_eq!((names("home"), names("home/mona")), (vec!["mona".to_owned()], vec![".bashrc".to_owned()]));
+        assert_eq!(top.join("home/mona").metadata().unwrap().mode() & 0o777, 0o700);
         fs::remove_dir_all(top).unwrap();
     }
 

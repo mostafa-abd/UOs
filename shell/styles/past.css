@@ -12,15 +12,15 @@
   height: 28px;
   padding: 0 10px;
   border-radius: 8px;
+  background: none;
   text-align: start;
+}
+.past-times button:hover {
+  background: var(--control);
 }
 .past-times button[aria-current='true'] {
   background: var(--accent);
   color: #fff;
-}
-.past-times .symbol {
-  width: 15px;
-  opacity: 0.75;
 }
 .past-stack {
   position: relative;
@@ -31,13 +31,13 @@
   position: absolute;
   inset: 12px 62px 60px;
   border-radius: 14px;
-  background: var(--surface-group);
+  background: light-dark(#e9e9ee, #35353a);
   box-shadow: 0 0 0 0.5px var(--line);
-  opacity: 0.55;
+  opacity: 0.6;
 }
 .past-stack > i + i {
   inset: 21px 44px 40px;
-  opacity: 0.85;
+  opacity: 1;
 }
 .past-sheet {
   position: relative;

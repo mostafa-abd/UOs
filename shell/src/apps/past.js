@@ -2,7 +2,7 @@
  * Earlier Versions: goes back in time with a file or a folder, and brings back what was changed or
  * deleted. The computer keeps a version of everything once an hour, see docs/data.md.
  */
-import { fileIcon, folderIcon, symbol } from '../art/icons.js';
+import { fileIcon, folderIcon } from '../art/icons.js';
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { call, installed } from '../core/system.js';
@@ -199,7 +199,7 @@ function sheet() {
 }
 
 function timeline() {
-  const { times, time, file } = state;
+  const { times, time } = state;
   if (!times) return '';
   return byDay(times)
     .map(
@@ -208,7 +208,7 @@ function timeline() {
         times
           .map(
             (one) =>
-              `<button ${on('past:time', String(one.time))} aria-current="${one.time === time}">${symbol(file ? 'documents' : 'clock')}<span>${one.text}</span></button>`,
+              `<button ${on('past:time', String(one.time))} ${one.time === time ? 'aria-current="true"' : ''}><span>${one.text}</span></button>`,
           )
           .join(''),
     )

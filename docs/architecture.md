@@ -42,6 +42,8 @@ index.html
 
 Markup never has inline listeners. A clickable element carries `data-action` and `data-value`, and one listener in `core/actions.js` finds the handler that a module registered under that name.
 
+**Back and forward.** A button of the bar says `way: 'back'` or `'forward'`. `shell/ways.js` presses it for two fingers that move sideways (`core/pull.js` tells them from scrolling, and a list that can scroll to that side comes first) and for the side buttons of a mouse. On web pages the browser does it. Its start script turns that off as long as `~/.config/universal-os/no-swipe` is there.
+
 ### Preferences
 
 `core/prefs.js` holds every saved choice. `setPref()` saves and then notifies `main.js`, which redraws what changed. Sliders are the exception: they update a CSS variable and do not rebuild the page while they move.

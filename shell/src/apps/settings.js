@@ -325,11 +325,18 @@ const render = () => ({
   className: 'settings',
   title: settingsPanes.find((pane) => pane.id === state.pane).name,
   leading: toolGroup([
-    { action: 'settings:back', label: 'Back', icon: 'back', disabled: !state.back.length },
+    {
+      action: 'settings:back',
+      label: 'Back',
+      icon: 'back',
+      way: 'back',
+      disabled: !state.back.length,
+    },
     {
       action: 'settings:forward',
       label: 'Forward',
       icon: 'forward',
+      way: 'forward',
       disabled: !state.forward.length,
     },
   ]),

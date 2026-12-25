@@ -547,6 +547,7 @@ impl System {
 
             "web.fetch" => web::fetch(text(0), args.get(1).unwrap_or(&Value::Null)),
             "web.open" => apps::open_page(text(0)),
+            "web.swipe" => engine::set_swipe(flag(0)).map(|()| Value::Null).map_err(|error| error.to_string()),
             "web.launch" => web_apps::open(text(0), text(1), text(2)),
             "web.weigh" => web_apps::weigh(text(0)),
             "web.remove" => icons::forget(text(0)).and_then(|()| web_apps::remove(text(0))),

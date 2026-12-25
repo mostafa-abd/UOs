@@ -244,6 +244,9 @@ export const defaults = {
   touchpadMenu: '',
   touchMenu: true,
   controlMenu: false,
+  /** Two fingers sideways go back and forward: in the apps of the desktop, and on web pages. */
+  swipeBack: true,
+  swipeBackWeb: true,
   /** Changed shortcuts: id → keys. An empty list turns one off. See data/shortcuts.js. */
   shortcuts: {},
   /** { id, name, keys, kind: 'app' | 'file' | 'web', target } */

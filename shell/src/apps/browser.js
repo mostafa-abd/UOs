@@ -72,11 +72,18 @@ const render = () => ({
       },
     ]) +
     toolGroup([
-      { action: 'browser:back', label: 'Back', icon: 'back', disabled: !state.back.length },
+      {
+        action: 'browser:back',
+        label: 'Back',
+        icon: 'back',
+        way: 'back',
+        disabled: !state.back.length,
+      },
       {
         action: 'browser:forward',
         label: 'Forward',
         icon: 'forward',
+        way: 'forward',
         disabled: !state.forward.length,
       },
     ]),

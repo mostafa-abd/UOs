@@ -266,11 +266,18 @@ function render() {
     title: esc(name),
     page: state.other ? 'two' : `${current} ${look.view}`,
     leading: toolGroup([
-      { action: 'files:back', label: 'Back', icon: 'back', disabled: !state.back.length },
+      {
+        action: 'files:back',
+        label: 'Back',
+        icon: 'back',
+        way: 'back',
+        disabled: !state.back.length,
+      },
       {
         action: 'files:forward',
         label: 'Forward',
         icon: 'forward',
+        way: 'forward',
         disabled: !state.forward.length,
       },
     ]),

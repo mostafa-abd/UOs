@@ -193,7 +193,7 @@ function render() {
     page: `${place} ${app} ${list}`,
     className: 'store',
     leading: history.length
-      ? toolGroup([{ action: 'store:back', label: 'Back', icon: 'back' }])
+      ? toolGroup([{ action: 'store:back', label: 'Back', icon: 'back', way: 'back' }])
       : '',
     sidebar: `<label class="search-field">${symbol('search', 2)}<input id="store-search" spellcheck="false" placeholder="Search all stores" aria-label="Search all stores" value="${isStore(place) ? '' : esc(query)}"></label>${sidebarNav(
       navGroup('', [

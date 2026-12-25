@@ -12,6 +12,11 @@ if [ -s "$proxy" ]; then
   done < "$proxy"
 fi
 
+# Two fingers sideways go back and forward, unless System Settings has turned it off.
+if [ -e "$HOME/.config/universal-os/no-swipe" ]; then
+  set -- --disable-features=TouchpadOverscrollHistoryNavigation "$@"
+fi
+
 # What the start script of Brave tells it about itself. That script also stays in memory.
 export CHROME_WRAPPER="$0" CHROME_DESKTOP=brave-browser.desktop
 

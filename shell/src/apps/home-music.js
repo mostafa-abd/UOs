@@ -147,7 +147,9 @@ export function homeMusic({ cover, change, state }) {
     return {
       className: 'music',
       title: album ? esc(album.name) : view.open === 'songs/' ? 'Songs' : 'Albums',
-      leading: album ? toolGroup([{ action: 'music:album', label: 'Back', icon: 'back' }]) : '',
+      leading: album
+        ? toolGroup([{ action: 'music:album', label: 'Back', icon: 'back', way: 'back' }])
+        : '',
       sidebar: sidebarNav(
         navGroup('', [entry('', 'Albums', 'album'), entry('songs/', 'Songs', 'note')]) +
           (albums.length

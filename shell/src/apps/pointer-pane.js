@@ -5,7 +5,7 @@ import { call, system } from '../core/system.js';
 import { notify } from '../shell/notifications.js';
 import { renderWindow } from '../shell/windows.js';
 import { mouseButtonsPart } from './mouse-buttons.js';
-import { group, heading, intro, menuRow, slider, toggle } from './settings-rows.js';
+import { group, heading, intro, menuRow, row, slider, toggle } from './settings-rows.js';
 
 /** The prototype shows everything. */
 let connected = { touchpad: !system, screen: !system, standard: 'right' };
@@ -63,10 +63,35 @@ const menuPart = () =>
     ),
   );
 
+const wayPart = () =>
+  heading('Back and Forward') +
+  group(
+    ...(connected.touchpad
+      ? [
+          toggle(
+            'swipeBack',
+            'Two fingers sideways in the apps of the desktop',
+            'In Files, System Settings, the Store and wherever there is a Back button',
+          ),
+          toggle(
+            'swipeBackWeb',
+            'Two fingers sideways on web pages',
+            'In Brave and in web apps. It counts when Brave is opened again',
+          ),
+        ]
+      : []),
+    row(
+      'With a mouse',
+      '',
+      'The buttons at the side go back and forward, unless they do something else below',
+    ),
+  );
+
 export function pointerPane() {
   return (
     intro('pointer', 'How the pointer moves, scrolls and clicks in every app.') +
     menuPart() +
+    wayPart() +
     heading('Mouse') +
     group(...deviceRows('mouse')) +
     mouseButtonsPart() +
@@ -111,9 +136,13 @@ export const initPointerMenus = () =>
     if (target.dataset.touchpadMenu != null) setPref('touchpadMenu', target.value);
   });
 
+const sendWeb = () => call('web.swipe', Boolean(prefs.swipeBackWeb)).catch(() => {});
+
 export function initPointerPane() {
   onPrefChange((key) => {
     if (key === 'leftHanded' || /^(mouse|touchpad)[A-Z]/.test(key)) send();
+    if (key === 'swipeBackWeb') sendWeb();
   });
   send();
+  if (system) sendWeb();
 }

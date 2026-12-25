@@ -3,7 +3,7 @@ import { $, esc, on } from '../core/dom.js';
 import { defaults, prefs, setPref } from '../core/prefs.js';
 import { keysFor } from '../core/shortcuts.js';
 import { installed, system } from '../core/system.js';
-import { avatar, folderColors, symbol } from '../art/icons.js';
+import { folderColors, symbol } from '../art/icons.js';
 import { getWallpaper, hasOwnWallpaper, thumbnail, wallpapers } from '../art/wallpapers.js';
 import { deviceNames, memoryOptions, modes, rate, findApp } from '../data/catalog.js';
 import { iconFor } from '../data/apps.js';
@@ -12,7 +12,8 @@ import { accents } from '../shell/appearance.js';
 import { cornerActions, corners } from '../shell/hot-corners.js';
 import { openWindow, renderWindow, windows } from '../shell/windows.js';
 import { initDevice } from '../shell/device.js';
-import { initialsOf, knownAccount, loadAccount } from '../shell/account.js';
+import { hueOfPerson, initialsOf, knownAccount, loadAccount } from '../shell/account.js';
+import { face } from '../shell/face.js';
 import { accessPanes, initAccessPanes, openAccessPane } from './access-pane.js';
 import { usersPane } from './account-pane.js';
 import { defaultsPane } from './defaults-pane.js';
@@ -316,7 +317,7 @@ function sidebarItems() {
 
 function accountButton() {
   const show = (picture, name, detail) =>
-    `${avatar(esc(picture), 140)}<span><b>${esc(name)}</b><small>${detail}</small></span>`;
+    `${face(picture, hueOfPerson(knownAccount()?.uid))}<span><b>${esc(name)}</b><small>${detail}</small></span>`;
   if (!system) return show('DU', 'Demo User', 'Local account');
   if (!installed) return show('U', 'This computer', 'Live system, no password');
   const name = knownAccount()?.name ?? 'This computer';

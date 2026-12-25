@@ -93,7 +93,7 @@ const pages = {
 
   user: () => ({
     title: 'Who Are You?',
-    text: 'This computer belongs to one person. The password protects it.',
+    text: 'You look after this computer. Others can get accounts of their own later.',
     html:
       group(
         field('name', 'Your name', { autocomplete: 'off', maxlength: 64 }),

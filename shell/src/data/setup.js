@@ -42,7 +42,7 @@ export function problemWith({ name, user, password, again, host }) {
     return 'The name is too long or has a sign that cannot be used.';
   if (!/^[a-z]([a-z0-9-]{0,29}[a-z0-9])?$/.test(user))
     return 'The account name needs small English letters and numbers, and begins with a letter.';
-  if (['root', 'live'].includes(user)) return 'This account name belongs to the system.';
+  if (['root', 'live', 'guest'].includes(user)) return 'This account name belongs to the system.';
   if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(host))
     return 'The computer name needs small English letters, numbers and dashes.';
   return problemWithPassword(password, again);

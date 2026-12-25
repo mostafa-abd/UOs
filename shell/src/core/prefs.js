@@ -58,6 +58,8 @@ export const defaults = {
   captureKeys: true,
   reduceGlass: isWeak(),
   reduceMotion: false,
+  /** The picture of the user: '', "sign:🦊", or a small copy of a photo. See shell/face.js. */
+  userFace: '',
   /** Accessibility, see shell/assist.js. The size of text is in percent. */
   textSize: 100,
   boldText: false,

@@ -9,6 +9,7 @@ import { knownAccount, loadAccount } from '../shell/account.js';
 import { notify } from '../shell/notifications.js';
 import { renderWindow, windows } from '../shell/windows.js';
 import { openForm, refuse, secret, send } from './password-dialog.js';
+import { initPeople, loadPeople, othersPart, ownRows } from './people-pane.js';
 import { initRecoveryKey, keyRows } from './recovery-key.js';
 import { button, group, heading, intro, row, value } from './settings-rows.js';
 
@@ -42,14 +43,26 @@ export function usersPane() {
     );
   const account = knownAccount();
   if (!account) return head + group(value('Looking…', ''));
+  if (account.guest)
+    return (
+      head +
+      group(
+        value('User', 'Guest'),
+        row(
+          'Your files',
+          button('people:ask-leave', '', 'Log Out…'),
+          'They lie in memory and are gone when you log out. Keep what you need on a USB stick',
+        ),
+      )
+    );
   return (
     head +
-    group(value('Name', esc(account.name)), value('Account', esc(account.user))) +
+    ownRows(account) +
     group(
       row(
         'Password',
         button('account:password', '', 'Change…'),
-        account.encrypted
+        account.encrypted && account.first !== false
           ? 'Opens the disk at the start, and the locked screen'
           : 'Opens the locked screen',
       ),
@@ -59,7 +72,8 @@ export function usersPane() {
         'Also with Ctrl, the Windows key and Q, and before the computer sleeps',
       ),
     ) +
-    group(...keyRows(account)) +
+    othersPart(account) +
+    (account.first === false ? '' : group(...keyRows(account))) +
     (account.encrypted
       ? '<p class="setting-note">The disk is encrypted. Without the password or a recovery key, nobody can bring back your files.</p>'
       : '')
@@ -67,9 +81,11 @@ export function usersPane() {
 }
 
 function askNewPassword() {
-  const detail = knownAccount()?.encrypted
-    ? 'The new one also opens the disk when the computer starts.'
-    : 'It opens the locked screen.';
+  const { encrypted, first } = knownAccount() ?? {};
+  const detail =
+    encrypted && first !== false
+      ? 'The new one also opens the disk when the computer starts.'
+      : 'It opens the locked screen.';
   openForm('new-password', {
     title: 'Change the password',
     text: detail,
@@ -165,13 +181,14 @@ async function submitBack(form) {
 
 export function openAccountPane(id) {
   if (!installed) return;
-  if (id === 'users') loadAccount().then(draw);
+  if (id === 'users') loadAccount().then(draw).then(loadPeople);
   if (id === 'general') loadUpdates();
 }
 
 export function initAccountPane() {
   if (!installed) return;
   initRecoveryKey();
+  initPeople();
   registerActions({
     'account:password': askNewPassword,
     'updates:start': async () => {

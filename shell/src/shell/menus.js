@@ -1,5 +1,5 @@
 /** What the menus in the menu bar hold. Each app adds its own, see `menus()` in the apps. */
-import { system as onComputer } from '../core/system.js';
+import { installed, system as onComputer } from '../core/system.js';
 import { appName } from '../data/apps.js';
 import { isReal } from '../data/real-apps.js';
 import { systemApps } from '../data/system-apps.js';
@@ -39,7 +39,8 @@ const system = () =>
   item('Restart…', 'power:ask-restart') +
   item('Shut Down…', 'power:ask-off') +
   line +
-  item('Lock Screen', 'lock', '', { keys: '⌃⌘Q' });
+  item('Lock Screen', 'lock', '', { keys: '⌃⌘Q' }) +
+  (installed ? item('Switch User…', 'people:switch') + item('Log Out…', 'people:ask-leave') : '');
 
 function app(id, own) {
   const shown = id ?? 'files';

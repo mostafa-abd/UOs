@@ -3,6 +3,7 @@
 use std::io::{Read, Write};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 pub type Answer<T> = Result<T, String>;
@@ -70,10 +71,18 @@ fn reader(pipe: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<S
     })
 }
 
+/// The language and the formats of apps, as region.rs has made them.
+static WORDS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+
+pub fn set_words(words: Vec<(String, String)>) {
+    *WORDS.lock().unwrap() = words;
+}
+
 /// Starts an app that goes on by itself. An app that fails at once is reported.
 pub fn start(program: &str, args: &[&str]) -> Answer<()> {
     let mut command = Command::new(program);
     command.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    command.envs(WORDS.lock().unwrap().iter().cloned());
     // A session of its own, so the app does not end together with the shell.
     unsafe {
         command.pre_exec(|| {

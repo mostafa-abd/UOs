@@ -1,14 +1,17 @@
 /** Calendar maths with no DOM, so it can be tested on its own. */
-export const weekdayInitials = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
-/** Weeks of a month as rows of { day, inMonth, date }. Weeks start on Sunday. */
-export function monthGrid(year, month) {
+/** Days since the week began. `firstDay` is the day that weeks begin with, and 0 is Sunday. */
+export const dayOfWeek = (date, firstDay = 0) => (date.getDay() - firstDay + 7) % 7;
+
+/** Weeks of a month as rows of { day, inMonth, date }. */
+export function monthGrid(year, month, firstDay = 0) {
   const first = new Date(year, month, 1);
+  const before = dayOfWeek(first, firstDay);
   const days = new Date(year, month + 1, 0).getDate();
-  const cells = Math.ceil((first.getDay() + days) / 7) * 7;
+  const cells = Math.ceil((before + days) / 7) * 7;
   const weeks = [];
   for (let i = 0; i < cells; i++) {
-    const date = new Date(year, month, i - first.getDay() + 1);
+    const date = new Date(year, month, i - before + 1);
     if (i % 7 === 0) weeks.push([]);
     weeks.at(-1).push({ day: date.getDate(), inMonth: date.getMonth() === first.getMonth(), date });
   }

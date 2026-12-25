@@ -1,4 +1,5 @@
 /** What Mail works out by itself: names, times, answers and the links in a text. */
+import { dateText, shortDate, timeText } from '../core/region.js';
 
 /** Mailboxes that every account can have, in the order of the sidebar, with their symbols. */
 export const roles = {
@@ -92,31 +93,24 @@ export function initialsOf(name) {
 export const hueOf = (text) =>
   [...text.toLowerCase()].reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)) % 360, 7);
 
-const clock = { hour: 'numeric', minute: '2-digit' };
-
-/** 9:30 AM, Yesterday, Dec 3 or 12/3/25. A letter without a date shows none. */
+/** 9:30 AM, Yesterday, Dec 3 or 12/03/2025. A letter without a date shows none. */
 export function shortTime(time, now = new Date()) {
   if (time == null) return '';
   const date = new Date(time);
   const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
   // A clock that is wrong can send letters from the future.
-  if (date >= midnight && date - midnight < 86_400_000) return date.toLocaleTimeString('en', clock);
+  if (date >= midnight && date - midnight < 86_400_000) return timeText(date);
   if (date >= yesterday && date < midnight) return 'Yesterday';
   if (date.getFullYear() === now.getFullYear())
-    return date.toLocaleDateString('en', { month: 'short', day: 'numeric' });
-  return date.toLocaleDateString('en', { year: '2-digit', month: 'numeric', day: 'numeric' });
+    return dateText(date, { month: 'short', day: 'numeric' });
+  return shortDate(date);
 }
 
 export const longTime = (time) =>
   time == null
     ? 'No date'
-    : new Date(time).toLocaleString('en', {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-        ...clock,
-      });
+    : `${dateText(new Date(time), { dateStyle: 'long' })} at ${timeText(new Date(time))}`;
 
 /* ---------- Writing ---------- */
 

@@ -1,4 +1,5 @@
 /** What the Office app knows: its four programs, the documents, and what else belongs to an office. */
+import { dateText } from '../core/region.js';
 import { call, system } from '../core/system.js';
 
 /** The programs by the id of their app. `opens` is what people know the files as. */
@@ -110,7 +111,7 @@ export function dayOf(time, now = Date.now()) {
   if (time >= start) return 'Today';
   if (time >= new Date(start).setDate(new Date(start).getDate() - 1)) return 'Yesterday';
   const year = new Date(time).getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric';
-  return new Date(time).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year });
+  return dateText(new Date(time), { month: 'long', day: 'numeric', year });
 }
 
 export const openDocument = (app, path) => call('office.open', app, ...(path ? [path] : []));

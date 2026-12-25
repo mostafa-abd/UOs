@@ -4,7 +4,6 @@ import { $, esc, on } from '../core/dom.js';
 import { call, installed, onStatus, status } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { nameOfSystem } from '../data/updates.js';
-import { allZones, currentZone } from '../data/zones.js';
 import {
   attempt,
   knownFacts,
@@ -24,7 +23,9 @@ import { displaysPane, initDisplaysPane, openDisplaysPane } from './displays-pan
 import { driversPane, initDriversPane, openDriversPane } from './drivers-pane.js';
 import { initPointerPane, openPointerPane, pointerPane } from './pointer-pane.js';
 import { initPowerPane, openPowerPane, powerPane } from './power-pane.js';
+import { openRegionPane } from './region-pane.js';
 import { initSoundPane, openSoundPane, soundPane } from './sound-pane.js';
+import { openTimePane } from './time-pane.js';
 import {
   LOOKING,
   button,
@@ -319,27 +320,6 @@ export const factRows = (facts) =>
 
 export const LIVE_NOTE = 'Live system: everything is forgotten at shutdown.';
 
-/** The browser hears about a new time zone a moment later, so the choice is kept here. */
-let zone = null;
-
-function zoneRow() {
-  const now = zone ?? currentZone();
-  const options = allZones().map(
-    (id) =>
-      `<option value="${esc(id)}" ${id === now ? 'selected' : ''}>${esc(id.replaceAll('_', ' '))}</option>`,
-  );
-  return row(
-    'Time zone',
-    `<label class="select"><select id="time-zone" aria-label="Time zone">${options.join('')}</select>${symbol('select', 2.2)}</label>`,
-  );
-}
-
-async function setZone(id) {
-  zone = id;
-  if (!(await attempt('The time zone was not changed', 'time.zone', id))) zone = null;
-  draw();
-}
-
 function generalPane() {
   const facts = knownFacts();
   const rows = facts ? factRows(facts).map(([name, text]) => value(name, text)) : [LOOKING];
@@ -347,7 +327,10 @@ function generalPane() {
     intro('general', 'About this computer and its system.') +
     group(value('Universal OS', esc(nameOfSystem(facts?.version))), ...rows) +
     (facts?.live ? `<p class="setting-note">${LIVE_NOTE}</p>` : '') +
-    group(zoneRow()) +
+    group(
+      row('Date and time', button('settings:open', 'time', 'Date &amp; Time…')),
+      row('Language and region', button('settings:open', 'language', 'Language &amp; Region…')),
+    ) +
     updatesPart() +
     appUpdatesPart() +
     group(
@@ -426,6 +409,8 @@ export function openDevicePane(id) {
   if (id === 'sound') openSoundPane();
   if (id === 'pointer') openPointerPane();
   if (id === 'power') openPowerPane();
+  if (id === 'time') openTimePane();
+  if (id === 'language') openRegionPane();
   if (id === 'general') openAppUpdates();
   openAccountPane(id);
 }
@@ -454,7 +439,6 @@ export function initDevicePanes(openPane) {
     if (target.dataset.form === 'wifi-password') submitPassword(target);
   });
   document.addEventListener('change', ({ target }) => {
-    if (target.id === 'time-zone') setZone(target.value);
     if (target.id === 'wifi-show') $('#wifi-password').type = target.checked ? 'text' : 'password';
   });
 }

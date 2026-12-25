@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { prefs } from '../shell/src/core/prefs.js';
 import { findCities } from '../shell/src/data/cities.js';
 import { readForecast, readSky } from '../shell/src/data/weather.js';
+
+// The country decides how dates and numbers are written.
+prefs.region = 'EG';
 
 const at = (day, hour) => new Date(2026, 11, day, hour);
 const step = (date, degrees, code, later = {}) => ({

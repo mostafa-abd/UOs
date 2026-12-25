@@ -1,26 +1,31 @@
 import { registerActions } from '../core/actions.js';
-import { monthGrid, isSameDay, weekdayInitials } from '../core/calendar.js';
+import { monthGrid, isSameDay } from '../core/calendar.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
+import { dateText, firstDay, hoursBetween, timeText, weekNumber } from '../core/region.js';
 import { status, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { skyIcon } from '../art/sky.js';
 import { currentWeather } from '../data/weather.js';
+import { cityOf } from '../data/zones.js';
 import { closePopovers } from './overlays.js';
 
 export function miniMonth(now, date = now) {
-  const rows = monthGrid(date.getFullYear(), date.getMonth())
+  const weeks = monthGrid(date.getFullYear(), date.getMonth(), firstDay());
+  const number = (week) =>
+    prefs.weekNumbers ? `<th class="week-number">${weekNumber(week[3].date)}</th>` : '';
+  const rows = weeks
     .map(
       (week) =>
-        `<tr>${week.map((c) => `<td class="${isSameDay(c.date, now) ? 'today' : ''} ${c.inMonth ? '' : 'outside'}"><span>${c.day}</span></td>`).join('')}</tr>`,
+        `<tr>${number(week)}${week.map((c) => `<td class="${isSameDay(c.date, now) ? 'today' : ''} ${c.inMonth ? '' : 'outside'}"><span>${c.day}</span></td>`).join('')}</tr>`,
     )
     .join('');
-  return `<table class="mini-month"><tr>${weekdayInitials.map((d) => `<th>${d}</th>`).join('')}</tr>${rows}</table>`;
+  return `<table class="mini-month"><tr>${prefs.weekNumbers ? '<th></th>' : ''}${weeks[0].map(({ date: day }) => `<th>${dateText(day, { weekday: 'narrow' })}</th>`).join('')}</tr>${rows}</table>`;
 }
 
 export function calendarWidget() {
   const now = new Date();
-  return `<button class="widget calendar-widget" ${on('window:open', 'calendar')} aria-label="Calendar"><b>${now.toLocaleString('en', { month: 'long' }).toUpperCase()}</b>${miniMonth(now)}</button>`;
+  return `<button class="widget calendar-widget" ${on('window:open', 'calendar')} aria-label="Calendar"><b>${dateText(now, { month: 'long' }).toUpperCase()}</b>${miniMonth(now)}</button>`;
 }
 
 export function weatherWidget(wide = false) {
@@ -57,6 +62,16 @@ function clockWidget() {
   return `<button class="widget clock-widget" ${on('window:open', 'calendar')} aria-label="Clock"><span class="dial">${numbers}${hand('hour', 43200)}${hand('minute', 3600)}${hand('second', 60)}</span></button>`;
 }
 
+function worldWidget() {
+  const now = new Date();
+  const cities = prefs.clocks.slice(0, 4).map((zone) => {
+    const hours = hoursBetween(zone, now);
+    const sign = hours > 0 ? '+' : hours < 0 ? '−' : '±';
+    return `<span><b>${esc(cityOf(zone))}</b><time>${esc(timeText(now, { zone }))}</time><small>${sign}${Math.abs(hours)} h</small></span>`;
+  });
+  return `<button class="widget world-widget wide" ${on('settings:open', 'time')} aria-label="World Clock">${cities.join('') || '<span class="none">Choose cities in Date &amp; Time</span>'}</button>`;
+}
+
 function batteryWidget() {
   const charge = system ? status()?.battery?.charge : 86;
   const ring =
@@ -72,6 +87,7 @@ const gallery = {
   weather: ['Weather', () => weatherWidget()],
   reminders: ['Reminders', remindersWidget],
   clock: ['Clock', clockWidget],
+  world: ['World Clock', worldWidget],
   battery: ['Battery', batteryWidget],
 };
 

@@ -28,6 +28,7 @@ mod buttons;
 mod capture;
 mod carry;
 mod cleaner;
+mod clock;
 mod code_editor;
 mod ddc;
 mod defaults;
@@ -42,6 +43,7 @@ mod drivers;
 mod engine;
 mod entries;
 mod exe;
+mod extras;
 mod files;
 mod font_look;
 mod frames;
@@ -64,6 +66,7 @@ mod player;
 mod playing;
 mod pointer;
 mod processes;
+mod region;
 mod run;
 mod session;
 mod sharing;
@@ -221,7 +224,8 @@ impl System {
             "sound.list" => sound::list(),
             "sound.use" => self.changed(sound::choose(text(0))),
             "sound.input" => sound::set_input(number(0)),
-            "time.zone" => device::set_zone(text(0)),
+            _ if name.starts_with("time.") => clock::call(name, args),
+            _ if name.starts_with("region.") => region::call(name, args),
 
             "wifi.on" => self.changed(device::set_wifi(flag(0))),
             "wifi.list" => device::list_networks(flag(0)),
@@ -488,7 +492,7 @@ fn press_power(system: &System) {
 /// Apps that D-Bus or systemd start later have to find the display too.
 fn share_display() {
     let names = ["WAYLAND_DISPLAY", "DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XCURSOR_THEME"];
-    let _ = Command::new("dbus-update-activation-environment").arg("--systemd").args(names).stderr(Stdio::null()).status();
+    let _ = Command::new("dbus-update-activation-environment").arg("--systemd").args(names).args(region::KINDS).arg("LOCPATH").stderr(Stdio::null()).status();
 }
 
 /// Tells the page about the battery now and then, and about networks as soon as they change.
@@ -552,6 +556,7 @@ fn main() {
         eprintln!("Use: universal-os-bridge <page> <browser> [options]");
         exit(2);
     };
+    region::prepare();
     files::prepare();
     archives::prepare();
     engine::prepare();

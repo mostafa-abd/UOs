@@ -1,4 +1,5 @@
 /** The recovery key of an encrypted disk, as text. The system makes and checks it: system/src/recovery_key.rs */
+import { dateText } from '../core/region.js';
 
 /** For the demo, where there is no disk that it could open. */
 export const sampleKey = 'SAMPL-ESAMP-LESAM-PLESA-MPLES-AMPLE-SAMPL-ESAMP';
@@ -14,5 +15,4 @@ export function problemWithLastGroup(key, typed) {
 }
 
 /** "2026-12-23" becomes "December 23, 2026". */
-export const dayOf = (made) =>
-  new Date(`${made}T12:00`).toLocaleDateString('en-US', { dateStyle: 'long' });
+export const dayOf = (made) => dateText(new Date(`${made}T12:00`), { dateStyle: 'long' });

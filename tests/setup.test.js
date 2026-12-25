@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { prefs } from '../shell/src/core/prefs.js';
 import { dayOf, problemWithLastGroup, sampleKey } from '../shell/src/data/recovery-key.js';
 import {
   describeDisk,
@@ -11,6 +12,9 @@ import {
   suggestUser,
   warningFor,
 } from '../shell/src/data/setup.js';
+
+// The country decides how dates and numbers are written.
+prefs.region = 'US';
 
 const answers = {
   mode: 'whole',

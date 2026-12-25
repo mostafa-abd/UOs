@@ -1,6 +1,7 @@
 import { registerActions } from '../core/actions.js';
 import { $ } from '../core/dom.js';
 import { reducedMotion } from '../core/prefs.js';
+import { dateText, timeText } from '../core/region.js';
 import { call, installed, onSystem, system } from '../core/system.js';
 import { avatar } from '../art/icons.js';
 import { notify } from './notifications.js';
@@ -19,18 +20,14 @@ const openCover = () =>
 
 function drawTime() {
   const now = new Date();
-  $('#lock time').textContent = now
-    .toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
-    .replace(/ [AP]M/, '');
+  $('#lock time').textContent = timeText(now).replace(/\s?[AP]M/, '');
   const time = $('#lock time');
   time.dataset.text = time.textContent;
-  $('#lock .date').textContent = now
-    .toLocaleDateString('en-US', {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-    })
-    .replace(',', '');
+  $('#lock .date').textContent = dateText(now, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  }).replace(',', '');
 }
 
 function closeAll() {

@@ -101,6 +101,7 @@ function refresh() {
   renderMenuBar();
   placeAllWindows();
   renderAllWindows();
+  updateClock();
 }
 
 function onSettingChange(key) {

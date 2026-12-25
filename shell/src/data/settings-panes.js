@@ -11,6 +11,23 @@ export const settingsPanes = [
   { id: 'power', name: 'Power & Lock', glyph: 'power', color: '#ff9f0a', group: 1 },
   { id: 'general', name: 'General', glyph: 'settings', color: '#8e8e93', group: 2 },
   { id: 'accessibility', name: 'Accessibility', glyph: 'acc', color: '#0a84ff', group: 2 },
+  {
+    id: 'language',
+    name: 'Language & Region',
+    glyph: 'net',
+    color: '#0a84ff',
+    group: 2,
+    words:
+      'country format calendar week number currency temperature celsius fahrenheit paper units',
+  },
+  {
+    id: 'time',
+    name: 'Date & Time',
+    glyph: 'time',
+    color: '#5e5ce6',
+    group: 2,
+    words: 'clock zone 24 hour seconds world cities',
+  },
   { id: 'appearance', name: 'Appearance', glyph: 'half', color: '#1c1c1e', group: 2 },
   { id: 'dock', name: 'Desktop & Dock', glyph: 'screen', color: '#1c1c1e', group: 2 },
   { id: 'defaults', name: 'Default Apps', glyph: 'apps', color: '#0a84ff', group: 2 },

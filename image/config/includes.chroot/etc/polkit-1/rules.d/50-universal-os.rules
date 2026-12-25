@@ -1,10 +1,17 @@
-// The person at the computer may set its clock to another place. All else keeps the defaults.
+// The person at the computer may set its clock. All else keeps the defaults. Accounts that do not
+// manage the computer are in the group "uos-standard": a limit for the time of a child would be
+// none, if the child could turn back the clock.
 polkit.addRule(function (action, subject) {
   if (
-    action.id === 'org.freedesktop.timedate1.set-timezone' &&
+    [
+      'org.freedesktop.timedate1.set-timezone',
+      'org.freedesktop.timedate1.set-time',
+      'org.freedesktop.timedate1.set-ntp',
+    ].indexOf(action.id) >= 0 &&
     subject.local &&
     subject.active &&
-    subject.isInGroup('netdev')
+    subject.isInGroup('netdev') &&
+    !subject.isInGroup('uos-standard')
   )
     return polkit.Result.YES;
 });

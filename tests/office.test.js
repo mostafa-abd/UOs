@@ -1,6 +1,10 @@
 /** Office on Universal OS itself, with a computer that only pretends. Runs in a process of its own. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { prefs } from '../shell/src/core/prefs.js';
+
+// The country decides how dates and numbers are written.
+prefs.region = 'US';
 
 const calls = [];
 const answers = { about: { memoryKb: 7_900_000 }, 'apps.list': [] };

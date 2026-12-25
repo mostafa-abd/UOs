@@ -4,6 +4,7 @@
  * for a newer one each day. docs/app-tests.md explains it.
  */
 import first from '../../../stores/tested.json' with { type: 'json' };
+import { dateText, decimal } from '../core/region.js';
 import { storeId } from './store-ids.js';
 
 let tests = first.apps;
@@ -23,17 +24,11 @@ const reasons = {
 };
 
 const day = (date) =>
-  new Date(`${date}T12:00:00`).toLocaleDateString('en-US', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
+  dateText(new Date(`${date}T12:00:00`), { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** Megabytes as people say them: "1.2 GB". */
 export const memoryText = (megabytes) =>
-  megabytes >= 950
-    ? `${(megabytes / 1000).toFixed(1)} GB`
-    : `${Math.round(megabytes / 10) * 10} MB`;
+  megabytes >= 950 ? `${decimal(megabytes / 1000, 1)} GB` : `${Math.round(megabytes / 10) * 10} MB`;
 
 /** Below this, an app fits next to others on the smallest computer and there is nothing to say. */
 const MUCH = 700;

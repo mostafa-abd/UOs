@@ -142,6 +142,30 @@ export const defaults = {
   mailFormatted: false,
   editorWrap: true,
   editorSize: 14,
+  /** Language & Region. "auto" is what is usual in the country, see core/region.js. */
+  language: 'en',
+  /** Two letters, such as EG. null is the country of the time zone. */
+  region: null,
+  firstDay: 'auto',
+  dateOrder: 'auto',
+  numbers: 'auto',
+  currency: 'auto',
+  temperature: 'auto',
+  measurement: 'auto',
+  paper: 'auto',
+  /** Whether real apps get the same formats. */
+  regionInApps: true,
+  /** The clock in the menu bar. */
+  clockHours: 'auto',
+  clockSeconds: false,
+  clockWeekday: true,
+  clockDate: true,
+  /** More clocks: names of time zones. */
+  clocks: [],
+  clocksInBar: false,
+  /** A calendar beside ours, by its name in Intl, such as "islamic-umalqura". */
+  secondCalendar: 'none',
+  weekNumbers: false,
   events: [],
   reminders: samples([
     { text: 'Choose a wallpaper', done: true },

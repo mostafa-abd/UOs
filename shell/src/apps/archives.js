@@ -4,6 +4,7 @@
  */
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { dateText, numberText } from '../core/region.js';
 import { call, system } from '../core/system.js';
 import { isArchive, sample, sampleFind, sampleList, wayInside } from '../data/archives.js';
 import { diskOf, findItem, folders, placeOf } from '../data/folders.js';
@@ -295,11 +296,7 @@ const pictureOf = (item) => {
 const date = (time) =>
   time == null
     ? '--'
-    : new Date(time).toLocaleDateString('en-US', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-      });
+    : dateText(new Date(time), { day: 'numeric', month: 'short', year: 'numeric' });
 
 function list(doc) {
   const { items, chosen, search } = doc;
@@ -329,7 +326,7 @@ function notes({ about }) {
 
 function footer(doc) {
   const { about, items, chosen, done } = doc;
-  const count = (number) => `${number.toLocaleString('en-US')} item${number === 1 ? '' : 's'}`;
+  const count = (number) => `${numberText(number)} item${number === 1 ? '' : 's'}`;
   const all = `${count(about.files + about.folders)}, ${formatBytes(about.size)} (${formatBytes(about.packed)} packed)`;
   const text =
     done || (chosen.refs.length ? `${chosen.refs.length} of ${items.length} selected` : all);

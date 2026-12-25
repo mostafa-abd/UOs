@@ -1,8 +1,12 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { $, $$, isSmallScreen, on } from '../core/dom.js';
 import { isDark, prefs, setPref } from '../core/prefs.js';
+import { dateText, secondDate, timeText } from '../core/region.js';
 import { status, system } from '../core/system.js';
 import { appName, iconFor } from '../data/apps.js';
+import { cityOf } from '../data/zones.js';
+import { addContextMenu } from './context-menu.js';
+import { item } from './menu.js';
 import { forgetRecent, menusOf } from './menus.js';
 import { togglePopover } from './overlays.js';
 import { frontApp } from './real-windows.js';
@@ -50,13 +54,26 @@ function edit(command) {
     .catch(() => {});
 }
 
+const EVERY_DAY = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
+let tick;
+
 export function updateClock() {
   const now = new Date();
-  const time = now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-  const date = now
-    .toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
-    .replace(',', '');
-  $('#clock').textContent = isSmallScreen() ? time : `${date}\u2002${time}`;
+  const seconds = prefs.clockSeconds;
+  const time = timeText(now, { seconds });
+  const names = {
+    ...(prefs.clockWeekday && { weekday: 'short' }),
+    ...(prefs.clockDate && { month: 'short', day: 'numeric' }),
+  };
+  const date = Object.keys(names).length ? dateText(now, names).replace(',', '') : '';
+  const others = prefs.clocks.map((zone) => `${cityOf(zone)} ${timeText(now, { zone })}`);
+  const words = [...(prefs.clocksInBar ? others : []), date, time].filter(Boolean);
+  const clock = $('#clock');
+  clock.textContent = isSmallScreen() ? time : words.join('\u2002');
+  clock.title = [dateText(now, EVERY_DAY), secondDate(now), ...others].filter(Boolean).join('\n');
+  clearTimeout(tick);
+  // Only with seconds it is worth it to wake up that often.
+  if (seconds) tick = setTimeout(updateClock, 1000 - now.getMilliseconds());
 }
 
 /** Shows the real battery and network. Without a battery or an adapter there is no icon. */
@@ -113,6 +130,12 @@ export function showActivity(id, progress) {
 }
 
 export function initMenuBar() {
+  addContextMenu(
+    '#clock',
+    () =>
+      item('Date &amp; Time Settings…', 'settings:open', 'time') +
+      item('Language &amp; Region…', 'settings:open', 'language'),
+  );
   const bar = $('#menu-bar');
   // Keep the text field focused, so the Edit menu can act on it.
   for (const element of [bar, $('#menu'), $('#submenu')])

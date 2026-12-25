@@ -26,6 +26,7 @@ import { keycaps } from './keys-recorder.js';
 import { initMouseButtons, openMouseButtons } from './mouse-buttons.js';
 import { pointerPane } from './pointer-pane.js';
 import { powerPane } from './power-pane.js';
+import { initRegionPane, regionPane } from './region-pane.js';
 import {
   group,
   heading,
@@ -37,6 +38,7 @@ import {
   toggle,
   value,
 } from './settings-rows.js';
+import { initTimePane, timePane } from './time-pane.js';
 import { toolGroup } from './ui.js';
 
 /** What "Original look" puts back. */
@@ -274,6 +276,8 @@ const panes = {
         `<div class="group">${modes[prefs.mode].apps.map((id) => row(findApp(id).name, `<button class="text-button" ${on('store:find', id)}>View in Store</button>`, rate(findApp(id)).label)).join('')}</div>`
       : ''),
   defaults: defaultsPane,
+  language: regionPane,
+  time: timePane,
   users: usersPane,
   drivers: driversPane,
   phone: phonePane,
@@ -376,6 +380,8 @@ export const settings = {
     initPhonePane();
     initKeyboardPane();
     initMouseButtons();
+    initRegionPane();
+    initTimePane();
     if (system) initDevicePanes(() => (windows.has('settings') ? state.pane : null));
     registerActions({
       'settings:open': (id) => {

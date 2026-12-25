@@ -1,6 +1,7 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
+import { dateText, degrees, distanceText, speedText, timeText } from '../core/region.js';
 import { system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { skyIcon } from '../art/sky.js';
@@ -44,7 +45,7 @@ function missingBody({ city, missing, failed }) {
 
 function credit({ time, error }) {
   if (!system) return demoNote('Sample forecast. No weather service is connected.');
-  const at = new Date(time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const at = timeText(new Date(time));
   const old = error ? ` ${esc(error)}, so this may be out of date.` : '';
   return demoNote(
     `Weather data from MET Norway (CC BY 4.0), rounded. Updated ${at}, in the time of this computer.${old}`,
@@ -62,7 +63,7 @@ function render() {
   const range = Math.max(1, Math.max(...days.map(([, , to]) => to)) - coldest);
   const dayRow = ([icon, from, to], i) => {
     const name = i
-      ? new Date(today.getFullYear(), today.getMonth(), today.getDate() + i).toLocaleString('en', {
+      ? dateText(new Date(today.getFullYear(), today.getMonth(), today.getDate() + i), {
           weekday: 'short',
         })
       : 'Today';
@@ -72,9 +73,9 @@ function render() {
     `<section class="weather-card"><h3>${symbol(icon, 2)}${title}</h3><strong>${value}</strong><p>${text}</p></section>`;
   const cards = view.cards ?? [
     ['sun', 'UV index', '4', 'Moderate until evening.'],
-    ['wind', 'Wind', '12 km/h', 'From the north west.'],
-    ['drop', 'Humidity', '48%', 'The dew point is 11°.'],
-    ['eye', 'Visibility', '18 km', 'Clear view.'],
+    ['wind', 'Wind', speedText(12), 'From the north west.'],
+    ['drop', 'Humidity', '48%', `The dew point is ${degrees(11)}°.`],
+    ['eye', 'Visibility', distanceText(18), 'Clear view.'],
   ];
   return {
     ...frame,

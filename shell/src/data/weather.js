@@ -1,5 +1,6 @@
 import { call, onStatus, status, system } from '../core/system.js';
 import { onPrefChange, prefs } from '../core/prefs.js';
+import { degrees, hourText, speedText } from '../core/region.js';
 import { forecast as sample } from './demo.js';
 
 /**
@@ -54,7 +55,7 @@ export function readForecast(series, now = new Date()) {
   const coming = steps.slice(from);
   const skyOf = ({ data }) =>
     readSky((data.next_1_hours ?? data.next_6_hours ?? data.next_12_hours)?.summary.symbol_code);
-  const heat = ({ data }) => Math.round(data.instant.details.air_temperature);
+  const heat = ({ data }) => degrees(data.instant.details.air_temperature);
 
   const byDay = Map.groupBy(coming, ({ date }) => date.toDateString());
   const days = [...byDay.values()].slice(0, 7).map((list) => {
@@ -67,7 +68,7 @@ export function readForecast(series, now = new Date()) {
     const noon = (step) => Math.abs(step.date.getHours() - 12);
     const middle = known.sort((a, b) => noon(a) - noon(b))[0];
     const icon = middle ? skyOf(middle).icon : 'cloud';
-    return [icon, Math.round(Math.min(...values)), Math.round(Math.max(...values))];
+    return [icon, degrees(Math.min(...values)), degrees(Math.max(...values))];
   });
 
   const { details } = coming[0].data.instant;
@@ -79,7 +80,7 @@ export function readForecast(series, now = new Date()) {
     high: days[0][2],
     low: days[0][1],
     hours: coming.slice(0, 6).map((step, i) => {
-      const hour = step.date.toLocaleTimeString('en-US', { hour: 'numeric' });
+      const hour = hourText(step.date);
       return [i ? hour : 'Now', skyOf(step).icon, heat(step)];
     }),
     days,
@@ -88,14 +89,14 @@ export function readForecast(series, now = new Date()) {
       [
         'wind',
         'Wind',
-        `${Math.round(details.wind_speed * 3.6)} km/h`,
+        speedText(details.wind_speed * 3.6),
         `From the ${windFrom(details.wind_from_direction)}.`,
       ],
       [
         'drop',
         'Humidity',
         `${Math.round(details.relative_humidity)}%`,
-        `The dew point is ${Math.round(details.dew_point_temperature)}°.`,
+        `The dew point is ${degrees(details.dew_point_temperature)}°.`,
       ],
       [
         'eye',
@@ -135,9 +136,24 @@ async function load() {
 
 export const reloadWeather = load;
 
+/** The sample is written in Celsius, for the hours after noon. */
+const sampleWeather = () => ({
+  ...sample,
+  icon: 'cloudSun',
+  now: degrees(sample.now),
+  high: degrees(sample.high),
+  low: degrees(sample.low),
+  hours: sample.hours.map(([, icon, heat], i) => [
+    i ? hourText(new Date(2026, 0, 1, 12 + i)) : 'Now',
+    icon,
+    degrees(heat),
+  ]),
+  days: sample.days.map(([icon, low, high]) => [icon, degrees(low), degrees(high)]),
+});
+
 /** The forecast, or why there is none: { city, now, … } or { city, missing }. */
 export function currentWeather() {
-  if (!system) return { ...sample, icon: 'cloudSun' };
+  if (!system) return sampleWeather();
   const { weatherPlace: place } = prefs;
   if (!place) return { city: 'Weather', missing: 'Choose a city' };
   const { series, error, time } = state;

@@ -1,6 +1,7 @@
 /** Shows the pictures in the Pictures folder of the user. The samples are in photos.js. */
 import { esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
+import { dateText } from '../core/region.js';
 import { symbol } from '../art/icons.js';
 import { fileUrl, findHome } from '../data/home-files.js';
 import { library } from '../data/library.js';
@@ -10,7 +11,7 @@ import { notify } from '../shell/notifications.js';
 import { getActive, openWindow, renderWindow } from '../shell/windows.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
 
-const day = (time) => new Date(time).toLocaleDateString('en-US', { dateStyle: 'full' });
+const day = (time) => dateText(new Date(time), { dateStyle: 'full' });
 
 /** Groups a list that is sorted by time into days: [['Monday, …', [photo, …]], …]. */
 export function byDay(photos) {

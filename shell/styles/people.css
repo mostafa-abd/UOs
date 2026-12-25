@@ -1,0 +1,64 @@
+/* Language and region, date and time, accounts, and time for the screen. */
+.time-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.time-form input {
+  height: 27px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: var(--control);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.world-widget {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: center;
+  gap: 8px 14px;
+}
+.world-widget > span:not(.none) {
+  display: grid;
+  overflow: hidden;
+  text-align: left;
+}
+.world-widget b {
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.world-widget time {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.world-widget small {
+  font-size: 10px;
+  opacity: 0.7;
+}
+.month > div {
+  position: relative;
+}
+.month > div > :is(em, small) {
+  color: var(--text-faint);
+  font-size: 10px;
+  font-style: normal;
+}
+.month > div > em {
+  position: absolute;
+  top: 8px;
+  left: 6px;
+}
+.month > div > small {
+  display: block;
+  padding-right: 4px;
+}
+.month .weekend:not(.today) > span {
+  color: var(--text-soft);
+}
+.mini-month .week-number {
+  font-weight: 400;
+  opacity: 0.55;
+}

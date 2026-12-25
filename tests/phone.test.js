@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { qrModules, wifiText } from '../shell/src/art/qr.js';
+import { prefs } from '../shell/src/core/prefs.js';
 import {
   findPeople,
   hueOf,
@@ -15,6 +16,9 @@ import {
   talkTime,
   waiting,
 } from '../shell/src/data/phone.js';
+
+// The country decides how dates and numbers are written.
+prefs.region = 'GB';
 
 const wifi = {
   id: 'w',

@@ -1,6 +1,7 @@
 /** Tips: "What do you want to do?", with the way here beside the way of Windows and of a Mac. */
 import { hasAction, registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { t } from '../core/language.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { mainKeys, partsOf } from '../core/shortcuts.js';
 import { symbol } from '../art/icons.js';
@@ -32,11 +33,12 @@ function drawnKeys(sign) {
   if (!sign.startsWith('key:')) return caps([sign]);
   const [keys] = mainKeys(sign.slice(4));
   // Somebody has turned this shortcut off.
-  return keys ? caps(partsOf(keys)) : 'its shortcut';
+  return keys ? caps(partsOf(keys)) : t('its shortcut');
 }
 
+/** Keys cut the sentence into pieces, so it is translated as a whole before. */
 const textOf = (tip) =>
-  partsOfTip(tip.how)
+  partsOfTip(t(tip.how))
     .map((part, i) => (i % 2 ? drawnKeys(part) : esc(part)))
     .join('');
 

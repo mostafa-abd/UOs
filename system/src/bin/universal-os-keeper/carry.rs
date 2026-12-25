@@ -11,7 +11,7 @@ use std::os::unix::fs::{chown, MetadataExt, PermissionsExt};
 use std::path::Path;
 
 /// Files, and folders as a whole.
-const CARRIED: [&str; 14] = [
+const CARRIED: [&str; 15] = [
     "etc/NetworkManager/system-connections",
     "var/lib/bluetooth",
     "etc/default/keyboard",
@@ -25,6 +25,8 @@ const CARRIED: [&str; 14] = [
     "etc/cups/printers.conf",
     "etc/cups/classes.conf",
     "etc/cups/ppd",
+    // The passwords for sharing folders.
+    "var/lib/samba/private/passdb.tdb",
     // Or a PIN that was taken away would open the screen again.
     "var/lib/universal-os/pin.json",
 ];

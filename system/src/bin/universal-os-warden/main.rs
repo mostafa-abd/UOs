@@ -157,6 +157,7 @@ fn main() {
             let choices = choices::read();
             energy::begin(&choices);
             wake::arm(&choices);
+            extras::go_on(&choices);
             return;
         }
         Some("--end") => return wake::arm(&choices::read()),

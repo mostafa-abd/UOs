@@ -16,12 +16,12 @@ const TEST_PAGE: &str = "/usr/share/cups/data/default-testpage.pdf";
 
 pub fn call(name: &str, args: &[Value]) -> Answer<Value> {
     let text = |at: usize| args.get(at).and_then(Value::as_str).unwrap_or_default();
-    let done = |_| Value::Null;
+    let done = |_: String| Value::Null;
     match name {
         "print.state" => Ok(state()),
         "print.look" => look(),
         "print.options" => options(text(0)),
-        "print.choose" => choose(text(0), args.get(1).unwrap_or(&Value::Null)).map(done),
+        "print.choose" => choose(text(0), args.get(1).unwrap_or(&Value::Null)).map(|()| Value::Null),
         "print.default" => run("lpoptions", &["-d", printer(text(0))?], 10).map(done),
         "print.test" => run("lp", &["-d", printer(text(0))?, "-t", "Test page", TEST_PAGE], 30).map(done),
         "print.cancel" => run("cancel", &[&args.first().and_then(Value::as_u64).unwrap_or(0).to_string()], 20).map(done),
@@ -79,33 +79,29 @@ fn trouble(alerts: &str) -> &'static str {
     WORDS.iter().find(|(word, _)| alerts.contains(word)).map_or("", |(_, words)| words)
 }
 
-/// What ipptool -j says about jobs: a list with one object for each answer.
+/// What ipptool -j says about jobs. It writes several of them into one object without a comma
+/// between, so this reads lines: a job begins where a name comes for the second time.
 fn read_jobs(text: &str) -> Vec<Value> {
-    let Ok(answer) = serde_json::from_str::<Value>(text) else { return Vec::new() };
-    let mut all = Vec::new();
-    collect(&answer, &mut all);
-    all.into_iter().map(|job| {
-        let printer = job["job-printer-uri"].as_str().and_then(|uri| uri.rsplit('/').next()).unwrap_or_default();
-        let state = match &job["job-state"] {
-            Value::Number(number) => number.as_u64().unwrap_or(0),
-            Value::String(word) => match word.as_str() { "pending" => 3, "pending-held" => 4, "processing" => 5, "processing-stopped" => 6, _ => 0 },
-            _ => 0,
-        };
-        json!({
-            "id": job["job-id"], "name": job["job-name"], "printer": printer,
-            "state": match state { 4 => "held", 5 => "prints", 6 => "stopped", _ => "waits" },
-            "pages": job["job-impressions-completed"], "since": job["time-at-creation"],
-        })
-    }).collect()
-}
-
-fn collect<'a>(value: &'a Value, all: &mut Vec<&'a Value>) {
-    match value {
-        Value::Object(object) if object.contains_key("job-id") => all.push(value),
-        Value::Object(object) => object.values().for_each(|value| collect(value, all)),
-        Value::Array(list) => list.iter().for_each(|value| collect(value, all)),
-        _ => {}
+    let mut jobs: Vec<serde_json::Map<String, Value>> = Vec::new();
+    for line in text.lines() {
+        let line = line.trim().trim_end_matches(',');
+        let Some((key, value)) = line.split_once("\": ") else { continue };
+        let (key, Ok(value)) = (key.trim_start_matches('"'), serde_json::from_str::<Value>(value)) else { continue };
+        if key == "group-tag" {
+            jobs.push(Default::default());
+        } else if let Some(job) = jobs.last_mut() {
+            if job.contains_key(key) {
+                jobs.push(Default::default());
+            }
+            jobs.last_mut().unwrap().insert(key.to_owned(), value);
+        }
     }
+    jobs.into_iter().filter_map(|job| {
+        let id = job.get("job-id")?.as_u64()?;
+        let printer = job.get("job-printer-uri").and_then(Value::as_str).and_then(|uri| uri.rsplit('/').next()).unwrap_or_default();
+        let state = match job.get("job-state").and_then(Value::as_u64) { Some(4) => "held", Some(5) => "prints", Some(6) => "stopped", _ => "waits" };
+        Some(json!({ "id": id, "name": job.get("job-name"), "printer": printer, "state": state, "pages": job.get("job-impressions-completed"), "since": job.get("time-at-creation") }))
+    }).collect()
 }
 
 const JOBS: &str = r#"{
@@ -342,10 +338,28 @@ mod tests {
     }
 
     #[test]
-    fn jobs_are_found_wherever_they_are() {
-        let text = r#"[{"group-tag":"operation-attributes-tag"},{"job-id":3,"job-name":"Letter \"x\"","job-state":5,"job-printer-uri":"ipp://localhost:631/printers/Jet"},{"job-id":4,"job-state":"pending"}]"#;
+    fn jobs_are_told_apart() {
+        let text = r#"[
+    {
+        "group-tag": "operation-attributes-tag",
+        "attributes-charset": "utf-8"
+    },
+    {
+        "group-tag": "job-attributes-tag",
+        "job-printer-uri": "ipp://localhost:631/printers/Jet",
+        "job-name": "Letter to Mona, 1 \"x\"",
+        "job-id": 1,
+        "job-state": 5,
+        "job-printer-state-message": "It is off."
+        "job-printer-uri": "ipp://localhost:631/printers/Jet",
+        "job-name": "Second",
+        "job-id": 2,
+        "job-state": 3
+    }
+]"#;
         let jobs = read_jobs(text);
         assert_eq!((jobs.len(), &jobs[0]["printer"], &jobs[0]["state"], &jobs[1]["state"]), (2, &json!("Jet"), &json!("prints"), &json!("waits")));
+        assert_eq!((&jobs[0]["name"], &jobs[1]["name"]), (&json!("Letter to Mona, 1 \"x\""), &json!("Second")));
         assert!(read_jobs("no answer").is_empty());
     }
 

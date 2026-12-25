@@ -5,14 +5,14 @@ const VOWELS = 'aeiou';
 const CONSONANTS = 'bcdfghjkmnpqrstvwxz';
 
 /** A number below `most`. Every one is as likely as the others. */
-function random(most) {
+export function randomNumber(most) {
   const field = new Uint32Array(1);
   const top = Math.floor(2 ** 32 / most) * most;
   do crypto.getRandomValues(field);
   while (field[0] >= top);
   return field[0] % most;
 }
-const oneOf = (letters) => letters[random(letters.length)];
+const oneOf = (letters) => letters[randomNumber(letters.length)];
 
 /**
  * Three groups that can be said, such as "tibRok-suvni7-kodfam": one letter is a capital and one is
@@ -21,9 +21,9 @@ const oneOf = (letters) => letters[random(letters.length)];
 export function makePassword() {
   const syllable = () => oneOf(CONSONANTS) + oneOf(VOWELS) + oneOf(CONSONANTS);
   const letters = [...Array(6)].map(syllable).join('').split('');
-  const digit = random(6) * 3 + 2;
-  letters[digit] = String(2 + random(8));
-  let capital = random(17);
+  const digit = randomNumber(6) * 3 + 2;
+  letters[digit] = String(2 + randomNumber(8));
+  let capital = randomNumber(17);
   if (capital >= digit) capital += 1;
   letters[capital] = letters[capital].toUpperCase();
   const text = letters.join('');

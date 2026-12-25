@@ -213,3 +213,36 @@
 .dialog.made-password > .many button {
   flex: none;
 }
+
+/* Notes with a password */
+.note-row b:has(.symbol) {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.note-row b .symbol {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+.note-row b span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.notes .body:has(.app-door) {
+  display: grid;
+  place-items: center;
+}
+.note-lock-sign {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--control);
+  color: var(--text-soft);
+}
+.note-lock-sign .symbol {
+  width: 30px;
+  height: 30px;
+}

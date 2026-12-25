@@ -156,6 +156,13 @@ function updateClasses(id) {
 function place(win, id) {
   const { element } = win;
   const area = desktopArea();
+  const poseFor = (box) => {
+    for (const pose of poses) {
+      const transform = pose(id, win, box);
+      if (transform) return transform;
+    }
+    return '';
+  };
   if (win.full || isSmallScreen()) {
     const small = isSmallScreen();
     Object.assign(element.style, {
@@ -164,7 +171,8 @@ function place(win, id) {
       width: '100%',
       height: `${small ? area.height : innerHeight}px`,
       zIndex: win.order,
-      transform: '',
+      // Mission Control makes a window in full screen small too.
+      transform: poseFor(win),
     });
     frost(element, 0, small ? MENU_BAR : 0);
     return;
@@ -176,15 +184,13 @@ function place(win, id) {
     win.x = Math.max(110 - win.width, Math.min(win.x, area.width - 110));
     win.y = Math.max(MENU_BAR, Math.min(win.y, area.height));
   }
-  let transform = null;
-  for (const pose of poses) transform ??= pose(id, win, box);
   Object.assign(element.style, {
     left: `${box.x}px`,
     top: `${box.y}px`,
     width: `${box.width}px`,
     height: `${box.height}px`,
     zIndex: win.order,
-    transform: transform ?? '',
+    transform: poseFor(box),
   });
   if (!win.held) frost(element, box.x, box.y);
 }

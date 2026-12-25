@@ -65,7 +65,7 @@ fn address(path: &Path) -> String {
 }
 
 /// The name of a picture is the MD5 of the address. It protects nothing, it is only the rule.
-fn md5(text: &[u8]) -> String {
+pub fn md5(text: &[u8]) -> String {
     const TURNS: [[u32; 4]; 4] = [[7, 12, 17, 22], [5, 9, 14, 20], [4, 11, 16, 23], [6, 10, 15, 21]];
     let numbers: Vec<u32> = (1..=64).map(|at| ((at as f64).sin().abs() * 4_294_967_296.0) as u32).collect();
     let mut state = [0x6745_2301_u32, 0xefcd_ab89, 0x98ba_dcfe, 0x1032_5476];
@@ -136,8 +136,8 @@ fn is_new(picture: &Path, time: i64) -> bool {
     head.starts_with(SIGN) && chunks(&head).any(|(name, bytes, _)| name == b"tEXt" && bytes == wanted)
 }
 
-/// Runs one tool in its room and returns the picture that it wrote.
-fn paint(command: Command, input: Input) -> Option<Vec<u8>> {
+/// Runs one tool in its room, but not for long.
+pub fn ask(command: Command, input: Input) -> Option<room::Done> {
     let job = Arc::new(Job::default());
     let watched = Arc::clone(&job);
     let (done, is_done) = std::sync::mpsc::channel::<()>();
@@ -148,7 +148,12 @@ fn paint(command: Command, input: Input) -> Option<Vec<u8>> {
     });
     let result = room::run(input, vec![command], Output::Text, &job, &|_| ()).ok();
     drop(done);
-    result.map(|done| done.text).filter(|picture| picture.starts_with(SIGN))
+    result
+}
+
+/// The picture that a tool wrote.
+fn paint(command: Command, input: Input) -> Option<Vec<u8>> {
+    ask(command, input).map(|done| done.text).filter(|picture| picture.starts_with(SIGN))
 }
 
 fn ffmpeg(room: Room, start: &[&str], source: &str, size: u32) -> Command {
@@ -197,9 +202,9 @@ fn make(path: &Path, way: Way, size: u32) -> Option<Vec<u8>> {
 /// Only two pictures are made at the same time, whatever the page asks for.
 static BUSY: Mutex<u8> = Mutex::new(0);
 static FREE: Condvar = Condvar::new();
-struct Turn;
+pub struct Turn;
 impl Turn {
-    fn wait() -> Self {
+    pub fn wait() -> Self {
         let mut busy = FREE.wait_while(BUSY.lock().unwrap(), |busy| *busy >= 2).unwrap();
         *busy += 1;
         Turn
@@ -212,7 +217,7 @@ impl Drop for Turn {
     }
 }
 
-fn keep(place: &Path, picture: &[u8]) -> Answer<()> {
+pub fn keep(place: &Path, picture: &[u8]) -> Answer<()> {
     let folder = place.parent().ok_or("There is no place for this picture")?;
     fs::DirBuilder::new().recursive(true).mode(0o700).create(folder).map_err(why)?;
     let new = place.with_extension(format!("{}.new", std::process::id()));
@@ -222,12 +227,12 @@ fn keep(place: &Path, picture: &[u8]) -> Answer<()> {
 }
 
 /// Deletes the oldest pictures of a folder when there are too many. Any of them can be made again.
-fn tidy(folder: &Path) {
+pub fn tidy(folder: &Path, most: usize) {
     let entries = fs::read_dir(folder).into_iter().flatten().flatten();
     let mut all: Vec<_> = entries.filter_map(|entry| Some((entry.metadata().ok()?.modified().ok()?, entry.path()))).collect();
     all.sort_by_key(|(time, _)| std::cmp::Reverse(*time));
     let oldest = SystemTime::now() - LONGEST_KEPT;
-    for (_, path) in all.iter().enumerate().filter(|(at, (time, _))| *at >= MOST_KEPT || *time < oldest).map(|(_, one)| one) {
+    for (_, path) in all.iter().enumerate().filter(|(at, (time, _))| *at >= most || *time < oldest).map(|(_, one)| one) {
         let _ = fs::remove_file(path);
     }
 }
@@ -259,7 +264,7 @@ pub fn thumb(path: &str, large: bool) -> Answer<Value> {
     let _turn = Turn::wait();
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
-        std::thread::spawn(|| ["large", "x-large"].iter().for_each(|name| tidy(&home().join(".cache/thumbnails").join(name))));
+        std::thread::spawn(|| ["large", "x-large"].iter().for_each(|name| tidy(&home().join(".cache/thumbnails").join(name), MOST_KEPT)));
     });
     let picture = make(&full, way, size).ok_or(NONE)?;
     keep(&place, &sign(&picture, &address, about.mtime()).ok_or(NONE)?)?;

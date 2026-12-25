@@ -77,7 +77,7 @@ import {
   onQuickLookMove,
   openQuickLook,
   quickLookIsOpen,
-  stepQuickLook,
+  quickLookKey,
 } from './quick-look.js';
 import { toolGroup } from './ui.js';
 
@@ -901,11 +901,7 @@ function onKey(event) {
     return;
   }
   if (quickLookIsOpen()) {
-    const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
-    if (step) stepQuickLook(step, state.chosen.refs);
-    else if (event.key === ' ' || event.key === 'Escape') closeQuickLook();
-    else return;
-    event.preventDefault();
+    if (quickLookKey(event)) event.preventDefault();
     return;
   }
   if (clipboardKey(event)) return (event.preventDefault(), event.stopPropagation());
@@ -918,7 +914,7 @@ function onKey(event) {
   if (inFront && event.key.length === 1 && event.key !== ' ' && !event.repeat)
     return pickByLetters(event.key);
   if (!ref) return;
-  if (event.key === ' ') openQuickLook(ref);
+  if (event.key === ' ') openQuickLook(ref, state.chosen.refs);
   else if (event.key === 'Enter') state.chosen.refs.length === 1 && startRename(ref);
   else if (event.key === 'Delete') runAction('files:trash', ref);
   else if (event.key.startsWith('Arrow')) stepSelection(event.key, event.shiftKey);
@@ -1003,7 +999,8 @@ export const files = {
           .then(draw),
       // One window holds everything, so another window is another tab in it.
       'files:window': () => (windows.has('files') ? newTab('files') : openWindow('files')),
-      'files:look': (ref) => (quickLookIsOpen() ? closeQuickLook() : openQuickLook(ref)),
+      'files:look': (ref) =>
+        quickLookIsOpen() ? closeQuickLook() : openQuickLook(ref, state.chosen.refs),
       'files:new': (place) => {
         if (place === 'desktop') return newFolderIn('desktop');
         openWindow('files');

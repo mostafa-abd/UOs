@@ -855,3 +855,287 @@
     white-space: normal;
   }
 }
+
+/* Quick Look: the panel takes the shape of what it shows. */
+#quick-look header button.round {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--control-strong);
+}
+#quick-look header button.round:disabled {
+  opacity: 0.35;
+}
+#quick-look header button[aria-pressed='true'] {
+  background: var(--accent);
+  color: #fff;
+}
+#quick-look header .text-button {
+  flex: none;
+}
+.look-steps {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+.look-steps small {
+  color: var(--text-soft);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#quick-look.look-facts {
+  width: min(540px, calc(100vw - 32px));
+  height: 290px;
+}
+#quick-look.look-names {
+  width: min(560px, calc(100vw - 32px));
+}
+#quick-look.look-paper {
+  width: min(720px, calc(100vw - 32px));
+  height: min(820px, calc(100vh - 120px));
+}
+#quick-look.look-picture {
+  top: 50%;
+  bottom: auto;
+  width: fit-content;
+  min-width: min(420px, calc(100vw - 32px));
+  max-width: min(1100px, calc(100vw - 32px));
+  height: auto;
+  max-height: calc(100vh - 120px);
+  translate: 0 calc(-50% - 12px);
+}
+#quick-look.look-film {
+  width: min(960px, calc(100vw - 32px), calc((100vh - 190px) * 1.7));
+  height: auto;
+  aspect-ratio: 16 / 10.2;
+}
+#quick-look.wide {
+  top: 0;
+  bottom: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100vh;
+  max-height: none;
+  aspect-ratio: auto;
+  translate: none;
+}
+#quick-look.look-picture .photo {
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: calc(100vh - 176px);
+  object-fit: contain;
+}
+#quick-look.look-picture.wide .photo {
+  max-height: calc(100vh - 52px);
+}
+/* A small picture is shown as it is, and not as large as the screen. */
+#quick-look.look-picture > div {
+  min-height: 120px;
+}
+#quick-look.look-picture.zoomed > div {
+  place-items: start;
+}
+#quick-look.look-picture.zoomed .photo {
+  width: calc(var(--zoom) * 100%);
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  border-radius: 0;
+}
+.look-pages {
+  display: grid;
+  gap: 12px;
+  width: calc(var(--zoom) * 100%);
+  min-height: 100%;
+  padding: 12px;
+  background: #0000001f;
+}
+.wide .look-pages {
+  width: min(100%, 1000px);
+}
+.wide.zoomed .look-pages {
+  width: calc(var(--zoom) * min(100%, 1000px));
+}
+.look-pages figure {
+  display: grid;
+  width: 100%;
+  aspect-ratio: 1 / var(--shape);
+  place-items: center;
+  margin: 0;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #fff;
+  box-shadow: 0 1px 6px #0003;
+  color: #666;
+}
+.look-pages img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.look-pages > p {
+  margin: 6px;
+  color: var(--text-soft);
+  text-align: center;
+}
+#quick-look:has(.look-pages, .look-words, .look-font, .look-inside) > div {
+  place-items: start center;
+}
+#quick-look .look-words {
+  height: auto;
+  min-height: 100%;
+}
+.look-words p {
+  margin: 0 0 0.35em;
+  overflow-wrap: anywhere;
+}
+.look-words small {
+  display: block;
+  margin-top: 28px;
+  padding-top: 12px;
+  border-top: 1px solid #0000001f;
+  color: #777;
+  font-size: 12px;
+}
+#quick-look .look-font {
+  height: auto;
+  min-height: 100%;
+  text-align: center;
+}
+.look-font h2 {
+  margin: 0 0 12px;
+  font-family: inherit;
+  font-size: 84px;
+  font-weight: 400;
+  line-height: 1.2;
+}
+.look-font p {
+  margin: 0 0 14px;
+  font-size: 24px;
+  line-height: 1.45;
+}
+.look-font .look-line {
+  overflow: hidden;
+  text-align: start;
+  white-space: nowrap;
+}
+.look-inside {
+  width: 100%;
+  padding: 6px 10px 12px;
+}
+#quick-look .look-inside header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  height: auto;
+  padding: 8px;
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.look-inside > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
+}
+.look-inside > div:nth-child(odd) {
+  background: var(--control);
+}
+#quick-look .look-inside .symbol {
+  flex: none;
+  width: 16px;
+  color: var(--accent-text);
+}
+.look-inside span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.look-inside small {
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.look-inside > p {
+  margin: 8px;
+  color: var(--text-soft);
+}
+.look-wait {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  color: var(--text-soft);
+}
+.look-wait p {
+  margin: 0;
+}
+.look-ring {
+  width: 26px;
+  height: 26px;
+  border: 3px solid var(--control-strong);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: look-turn 0.9s linear infinite;
+}
+@keyframes look-turn {
+  to {
+    rotate: 1turn;
+  }
+}
+.look-page {
+  max-width: 150px;
+  max-height: 200px;
+  border-radius: 6px;
+  box-shadow: 0 2px 10px #0004;
+}
+.look-note {
+  max-width: 300px;
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.look-sheet {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  align-self: start;
+  gap: 10px;
+  width: 100%;
+  padding: 12px;
+}
+.look-sheet button {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 10px 6px;
+  border-radius: 12px;
+}
+.look-sheet button:hover {
+  background: var(--control);
+}
+.look-sheet button[aria-current] {
+  background: var(--accent);
+  color: #fff;
+}
+.look-sheet i {
+  display: grid;
+  place-items: center;
+  height: 84px;
+}
+.look-sheet i :is(.icon, img) {
+  max-width: 100px;
+  max-height: 84px;
+  object-fit: contain;
+}
+.look-sheet span {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

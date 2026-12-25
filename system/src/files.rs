@@ -274,7 +274,23 @@ fn describe_all(folder: &Path, on_disk: bool, hidden: bool) -> std::io::Result<V
         Some(item)
     };
     let shown = |entry: &fs::DirEntry| (hidden || !is_hidden(entry)) && !is_private(&entry.path());
-    Ok(fs::read_dir(folder)?.flatten().filter(shown).filter_map(look).collect())
+    if !on_disk {
+        return Ok(fs::read_dir(folder)?.flatten().filter(shown).filter_map(look).collect());
+    }
+    // A server or a disk that has just gone away must not look like an empty folder.
+    let mut problem = None;
+    let entries = fs::read_dir(folder)?.collect::<std::io::Result<Vec<_>>>()?;
+    let items: Vec<Value> = entries.into_iter().filter(shown).filter_map(|entry| {
+        let path = entry.path();
+        look(entry).or_else(|| {
+            problem = path.symlink_metadata().err().filter(|error| error.kind() != std::io::ErrorKind::NotFound).or(problem.take());
+            None
+        })
+    }).collect();
+    match problem {
+        Some(error) if items.is_empty() => Err(error),
+        _ => Ok(items),
+    }
 }
 
 /// Folders that systems make for themselves at the top of a disk.

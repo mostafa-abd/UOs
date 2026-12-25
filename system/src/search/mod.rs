@@ -5,7 +5,7 @@
 
 mod fold;
 mod query;
-mod words;
+pub mod words;
 pub mod zip;
 
 use crate::disks;

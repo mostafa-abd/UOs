@@ -55,6 +55,9 @@ const INSIDE_WORDS: [&str; 16] = [
     "span", "r", "rPr", "t", "b", "i", "u", "a", "em", "strong", "font", "proofErr", "lastRenderedPageBreak", "lang", "bookmarkStart", "bookmarkEnd",
 ];
 
+/// Tags that begin a new line.
+const LINES: [&str; 13] = ["p", "br", "h", "h1", "h2", "h3", "h4", "h5", "h6", "li", "tr", "table-row", "title"];
+
 /// The words between the tags. The end of a paragraph or a cell parts two words.
 fn plain(markup: &str, text: &mut String) {
     let mut rest = markup;
@@ -68,8 +71,9 @@ fn plain(markup: &str, text: &mut String) {
         if matches!(name, "script" | "style") && !tag.starts_with('/') && !tag.ends_with('/') {
             rest = &rest[rest.find("</").unwrap_or(0)..];
         }
-        if !INSIDE_WORDS.contains(&name.rsplit(':').next().unwrap_or_default()) {
-            text.push(' ');
+        let name = name.rsplit(':').next().unwrap_or_default();
+        if !INSIDE_WORDS.contains(&name) {
+            text.push(if LINES.contains(&name) && (tag.starts_with('/') || name == "br") { '\n' } else { ' ' });
         }
     }
     text.push_str(rest);
@@ -155,6 +159,7 @@ fn from_rich(source: &[u8]) -> String {
                 }
                 match word {
                     b"fonttbl" | b"colortbl" | b"stylesheet" | b"info" | b"pict" => silent = silent.or(Some(depth)),
+                    b"par" | b"line" | b"row" if silent.is_none() => text.push('\n'),
                     b"par" | b"line" | b"tab" | b"cell" | b"row" => text.push(' '),
                     b"u" if silent.is_none() => {
                         text.extend(char::from_u32(number.rem_euclid(65536) as u32));
@@ -232,6 +237,11 @@ fn from_pdf(path: &Path, stop: &AtomicBool) -> Option<String> {
 
 /// The text of a file as a search compares it, or nothing when it cannot be read.
 pub fn read(path: &Path, size: u64, reader: Reader, fold: &Fold, stop: &AtomicBool) -> Option<String> {
+    whole(path, size, reader, stop).map(|text| fold.text(&text))
+}
+
+/// The text of a file as it is written.
+pub fn whole(path: &Path, size: u64, reader: Reader, stop: &AtomicBool) -> Option<String> {
     if size == 0 || size > LARGEST {
         return None;
     }
@@ -240,7 +250,7 @@ pub fn read(path: &Path, size: u64, reader: Reader, fold: &Fold, stop: &AtomicBo
         File::open(path).ok()?.take(MOST_TEXT).read_to_end(&mut bytes).ok()?;
         Some(bytes)
     };
-    let text = match reader {
+    Some(match reader {
         Reader::Zip => from_zip(path)?,
         Reader::Pdf => from_pdf(path, stop)?,
         Reader::Rich => from_rich(&bytes()?),
@@ -250,8 +260,7 @@ pub fn read(path: &Path, size: u64, reader: Reader, fold: &Fold, stop: &AtomicBo
             plain(&from_bytes(&bytes()?)?, &mut text);
             decode(&text)
         }
-    };
-    Some(fold.text(&text))
+    })
 }
 
 #[cfg(test)]
@@ -277,6 +286,14 @@ mod tests {
         let file = zip::pack(&[("content.xml", "<text:p>Line <text:span>on</text:span>e</text:p><text:p>two</text:p>")]);
         assert_eq!(read_as("c.odt", &file), "line one two");
         assert_eq!(read_as("d.docx", b"PK\x05\x06 not a document"), "");
+    }
+
+    #[test]
+    fn a_paragraph_is_a_line() {
+        let mut text = String::new();
+        plain("<p>One <b>t</b>wo</p><p>three<br/>four</p><td>a</td><td>b</td>", &mut text);
+        assert_eq!(text.lines().map(str::trim).collect::<Vec<_>>(), ["One two", "three", "four", "a  b"]);
+        assert_eq!(from_rich(br"{\rtf1 one\par two}"), "one\ntwo");
     }
 
     #[test]

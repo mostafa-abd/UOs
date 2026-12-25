@@ -48,6 +48,7 @@ mod facts;
 mod files;
 mod font_look;
 mod frames;
+mod glance;
 mod handover;
 #[allow(dead_code)]
 mod hardware;
@@ -269,6 +270,9 @@ impl System {
             "files.about" => facts::about(args.first().unwrap_or(&Value::Null)),
             "files.size" => facts::size(text(0)),
             "files.space" => facts::space(text(0)),
+            "files.page" => glance::page(text(0), number(1)),
+            "files.words" => glance::words(text(0)),
+            "files.font" => glance::font(text(0)),
             "files.thumb" => thumbs::thumb(text(0), flag(1)),
             "files.history" => history::list(),
             "files.opened" => history::opened(text(0)),

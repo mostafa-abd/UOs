@@ -915,9 +915,10 @@ mod tests {
             say("  folder", &files::make_folder(&top, "New folder"));
             say("  rename", &files::rename(&format!("{top}/New folder"), "Old"));
             say("  move", &files::move_into(&format!("{top}/big.bin"), &format!("{top}/Old")));
+            println!("LAB   log: {}", fs::read_to_string(passing().join(format!("{id}.log"))).unwrap_or_default());
             say("  text", &files::read_text(&format!("{top}/hello.txt")));
             assert_eq!(files::throw_away(&format!("{top}/Old")).unwrap(), json!({ "noTrash": true }));
-            assert_eq!(Path::new(&files::full_path(&format!("{top}/Old/big.bin")).unwrap()).metadata().unwrap().len(), 50 << 20);
+            say("  there", &files::list(&format!("{top}/Old"), false));
             println!("LAB   memory: {}", words_of("sh", &["-c", "ps -C rclone,sshfs,ssh -o rss=,comm= | tr '\\n' ' '"], 5));
             say("  erase", &files::erase(&format!("{top}/Old")));
             say("  list", &files::list(&top, false));

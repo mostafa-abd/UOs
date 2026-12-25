@@ -66,6 +66,7 @@ mod phone;
 mod player;
 mod playing;
 mod pointer;
+mod printing;
 mod processes;
 mod run;
 mod scanning;
@@ -232,6 +233,7 @@ impl System {
             "time.zone" => device::set_zone(text(0)),
 
             _ if name.starts_with("net.") => network::call(name, args, |step| self.browser.event("network", &step)),
+            _ if name.starts_with("print.") => printing::call(name, args),
             "computer.state" => warden::state(),
             "computer.ask" => warden::call(text(0), args.get(1).unwrap_or(&Value::Null), |step| self.browser.event("computer", &step)),
 
@@ -566,6 +568,7 @@ fn main() {
     };
     files::prepare();
     network::for_this_program();
+    printing::prepare();
     archives::prepare();
     engine::prepare();
     frames::prepare();

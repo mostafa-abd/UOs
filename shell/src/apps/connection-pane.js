@@ -24,10 +24,14 @@ const state = { id: '', link: null, list: null, error: '', busy: false };
 const draw = () => renderWindow('settings');
 
 export const connections = () => state.list ?? [];
+const listeners = [];
+/** Tells about every new look at the list. */
+export const onConnections = (listener) => listeners.push(listener);
 
 export async function loadConnections() {
   if (!system) return;
   state.list = await call('net.list').catch(() => state.list);
+  listeners.forEach((listener) => listener());
   draw();
 }
 

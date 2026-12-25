@@ -23,6 +23,7 @@ import { renderWindow } from '../shell/windows.js';
 import { openPlay } from './google-play.js';
 import { dialog, endProgress, fail, progress, showProgress } from './installer.js';
 import { hasRoom } from './store-room.js';
+import { askWhereFrom } from './unknown-programs.js';
 
 const FDROID = 'android-org.fdroid.fdroid';
 
@@ -143,11 +144,11 @@ async function open(path) {
   else choose({ path });
 }
 
-const ask = (path) =>
+const ask = async (path) =>
   dialog(
     ANDROID,
     `Install ${esc(nameOf(path))}?`,
-    'It will run in the Android space. It cannot see your files, but it can use the internet, and Android asks you before it uses more. Only install apps from makers you trust.',
+    `It will run in the Android space. It cannot see your files, but it can use the internet, and Android asks you before it uses more. ${await askWhereFrom(path)}`,
     `${cancel}<button class="primary" ${on('android:install', path)}>Install</button>`,
   );
 

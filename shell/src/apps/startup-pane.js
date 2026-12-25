@@ -107,6 +107,9 @@ function planPart() {
               row(
                 'At',
                 `<span class="setting-buttons">${dayButtons('startup:wake-day', wake.days?.length ? wake.days : everyDay)}${timeField('wake-time', wake.time)}</span>`,
+                wake.set === false
+                  ? 'The clock of this computer only plans one day ahead. The day before counts: turn the computer off then, not earlier'
+                  : '',
               ),
             ]
           : []),

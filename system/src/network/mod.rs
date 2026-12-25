@@ -10,6 +10,7 @@ mod proxy;
 mod speed;
 mod vpn;
 
+pub use join::join_with;
 pub use proxy::for_this_program;
 pub use vpn::names as vpns;
 

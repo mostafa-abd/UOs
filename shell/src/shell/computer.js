@@ -2,9 +2,11 @@
 import { initBatteryWatch } from './battery-watch.js';
 import { initStartup } from './startup.js';
 import { initUsesSigns } from './uses-signs.js';
+import { initVpnMenu } from './vpn-menu.js';
 
 export function initComputer() {
   initBatteryWatch();
   initStartup();
   initUsesSigns();
+  initVpnMenu();
 }

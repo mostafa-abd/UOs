@@ -18,6 +18,7 @@ import { closeLayer } from '../shell/overlays.js';
 import { renderWindow } from '../shell/windows.js';
 import { dialog, endProgress, fail, progress, showProgress, startApp } from './installer.js';
 import { hasRoom } from './store-room.js';
+import { askWhereFrom } from './unknown-programs.js';
 
 /** Windows support itself, as it is named in the list of apps. */
 export const WINE = 'wine';
@@ -57,6 +58,7 @@ async function open(path) {
 
 async function ask(path) {
   const around = await lookAround(path).catch(() => null);
+  const from = await askWhereFrom(path);
   const files = around?.files === 1 ? 'one more file' : `${around?.files} more files`;
   const folder = around
     ? ` Its folder “${esc(around.folder)}” holds ${files} (${formatBytes(around.size)}). A program that was unpacked often needs them. They are copied into the space.`
@@ -67,7 +69,7 @@ async function ask(path) {
   dialog(
     WINE,
     `Open ${esc(nameOf(path))}?`,
-    `It runs through Wine in a space of its own, which takes about 400 MB. It cannot see your files, but it can use the internet. Only open programs from makers you trust. ${HONEST}${folder}`,
+    `It runs through Wine in a space of its own, which takes about 400 MB. It cannot see your files, but it can use the internet. ${from} ${HONEST}${folder}`,
     `${cancel}${open}`,
   );
 }

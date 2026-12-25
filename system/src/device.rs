@@ -2,7 +2,7 @@
 
 use crate::ddc;
 use crate::files::home;
-use crate::run::{run, run_with, Answer};
+use crate::run::{run, Answer};
 use crate::sound;
 use serde_json::{json, Value};
 use std::ffi::CString;
@@ -123,13 +123,8 @@ pub fn fields(line: &str) -> Vec<String> {
 }
 
 pub fn nmcli(args: &[&str], seconds: u64) -> Answer<String> {
-    nmcli_with(args, None, seconds)
-}
-
-/// `input` answers its question for a password, which every program could read among the arguments.
-fn nmcli_with(args: &[&str], input: Option<&str>, seconds: u64) -> Answer<String> {
     let all = [&["--terse", "--colors", "no"], args].concat();
-    run_with("nmcli", &all, input, seconds).map_err(|reason| {
+    run("nmcli", &all, seconds).map_err(|reason| {
         let reason = reason.trim_start_matches("Error: ");
         if reason.contains("Secrets were required") || reason.contains("802-11-wireless-security") {
             return "The password is not right".into();
@@ -185,20 +180,10 @@ pub fn join_network(name: &str, password: &str) -> Answer<Value> {
     if name.is_empty() || name.starts_with('-') || name.len() > 64 {
         return Err("This network cannot be joined".into());
     }
-    let result = if password.is_empty() {
-        nmcli(&["device", "wifi", "connect", name], 60)
-    } else {
-        let is_good = password.len() <= 128 && !password.chars().any(char::is_control);
-        if !is_good {
-            return Err("The password is not right".into());
-        }
-        nmcli_with(&["--ask", "device", "wifi", "connect", name], Some(&format!("{password}\n")), 60)
-    };
-    if result.is_err() && !password.is_empty() {
-        // Without this, the wrong password would be used again next time.
-        let _ = nmcli(&["connection", "delete", "id", name], 10);
+    if !password.is_empty() {
+        return crate::network::join_with(name, password).map(|_| Value::Null);
     }
-    result.map(|_| Value::Null)
+    nmcli(&["device", "wifi", "connect", name], 60).map(|_| Value::Null)
 }
 
 pub fn leave_network(name: &str) -> Answer<Value> {

@@ -1,8 +1,8 @@
 //! Joining a network that does not show its name, one of a company or a university that asks for
 //! a user name, and the internet of a SIM card.
 
-use super::{keep_secrets, made};
-use crate::device::nmcli;
+use super::{get, keep_secrets, made};
+use crate::device::{fields, nmcli};
 use crate::run::Answer;
 use serde_json::{json, Value};
 
@@ -27,6 +27,7 @@ fn words(wish: &Value) -> Answer<Vec<String>> {
         "none" => {}
         "wpa" => add("802-11-wireless-security.key-mgmt", "wpa-psk"),
         "wpa3" => add("802-11-wireless-security.key-mgmt", "sae"),
+        "wep" => add("802-11-wireless-security.key-mgmt", "none"),
         "company" => {
             let user = field(wish, "user");
             if user.is_empty() || user.len() > 200 || user.chars().any(char::is_control) {
@@ -74,6 +75,7 @@ pub fn join(wish: &Value) -> Answer<Value> {
     let result = match field(wish, "security") {
         "none" => Ok(()),
         "company" => keep_secrets(&link, &[("802-1x.password", password)]),
+        "wep" => keep_secrets(&link, &[("802-11-wireless-security.wep-key0", password)]),
         _ => keep_secrets(&link, &[("802-11-wireless-security.psk", password)]),
     };
     // A hidden network is only found when it is called by its name.
@@ -86,6 +88,35 @@ pub fn join(wish: &Value) -> Answer<Value> {
         return Err(reason);
     }
     nmcli(&["connection", "modify", "uuid", &link, "connection.autoconnect", "yes"], 15)?;
+    Ok(json!({ "id": link }))
+}
+
+/// How a network that is near is protected, by the words of nmcli such as "WPA2 WPA3".
+fn security(words: &str) -> &'static str {
+    let has = |word: &str| words.split(' ').any(|one| one == word);
+    if has("WPA3") && !has("WPA2") && !has("WPA1") { "wpa3" } else if has("WEP") { "wep" } else { "wpa" }
+}
+
+/// A network from the list, with its password. When it is known already, only the password is
+/// new, and the one from before comes back when the new one is wrong.
+pub fn join_with(name: &str, password: &str) -> Answer<Value> {
+    let known = nmcli(&["--fields", "UUID,TYPE,NAME", "connection"], 10)?;
+    let known = known.lines().map(fields).find(|line| line.len() > 2 && line[1].contains("wireless") && line[2..].concat() == name).map(|line| line[0].clone());
+    let Some(link) = known else {
+        let near = nmcli(&["--fields", "SECURITY,SSID", "device", "wifi", "list", "--rescan", "no"], 15).unwrap_or_default();
+        let words = near.lines().map(fields).find(|line| line[1..].concat() == name).map(|line| line[0].clone()).unwrap_or_default();
+        return join(&json!({ "name": name, "security": security(&words), "password": password }));
+    };
+    let key = "802-11-wireless-security.psk";
+    let before = nmcli(&["--show-secrets", "connection", "show", "uuid", &link], 10).unwrap_or_default();
+    let before = get(&before, key);
+    keep_secrets(&link, &[(key, password)])?;
+    if let Err(reason) = nmcli(&["--wait", "45", "connection", "up", "uuid", &link], 60) {
+        if !before.is_empty() {
+            let _ = keep_secrets(&link, &[(key, before)]);
+        }
+        return Err(plain(reason));
+    }
     Ok(json!({ "id": link }))
 }
 
@@ -117,6 +148,13 @@ pub fn mobile(wish: &Value) -> Answer<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_protection_is_read_from_the_list() {
+        for (words, kind) in [("WPA2", "wpa"), ("WPA2 WPA3", "wpa"), ("WPA3", "wpa3"), ("WPA1 WPA2", "wpa"), ("WEP", "wep"), ("", "wpa")] {
+            assert_eq!(security(words), kind, "{words}");
+        }
+    }
 
     #[test]
     fn a_wish_becomes_words_without_the_password() {

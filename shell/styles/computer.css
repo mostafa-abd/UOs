@@ -225,6 +225,22 @@
 #menu-remote.seen {
   background: #c0392b;
 }
+.dialog > p > .link {
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+}
+#menu-vpn .tick {
+  display: none;
+}
+#menu-vpn.on .shield {
+  fill: currentColor;
+}
+#menu-vpn.on .tick {
+  display: inline;
+  stroke: var(--menu-bar-ink, #1c1c1e);
+}
 .file-picker.found-bad section {
   height: auto;
   min-height: 0;

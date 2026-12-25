@@ -2313,3 +2313,69 @@
   color: var(--text-soft);
   text-align: center;
 }
+
+/* Weather: the hours of a day, rain, and the way of the sun */
+.weather .city + .city {
+  margin-top: 6px;
+}
+.weather .sidebar nav .city:not([aria-current]) {
+  opacity: 0.72;
+}
+.weather .sidebar nav .city:not([aria-current]):hover {
+  opacity: 0.9;
+}
+.weather .hours {
+  gap: 4px;
+  overflow-x: auto;
+  margin: 0 -14px -6px;
+  padding: 0 14px 6px;
+  scrollbar-width: none;
+}
+.weather .hours span {
+  flex: 1 0 48px;
+  align-content: start;
+}
+.weather .hours small {
+  height: 14px;
+  color: #cfeaff;
+  font-size: 10.5px;
+}
+.weather-back {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 600;
+}
+.weather-back:hover {
+  text-decoration: underline;
+}
+.weather button.day-row {
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding-inline: 8px;
+  text-align: start;
+}
+.weather .day-row:has(small) {
+  grid-template-columns: 40px 24px 28px 1fr 28px 46px;
+}
+.weather button.day-row:hover,
+.weather button.day-row[aria-pressed='true'] {
+  border-radius: 8px;
+  background: #ffffff24;
+}
+.weather .day-row small {
+  color: #cfeaff;
+  font-size: 11px;
+  text-align: end;
+}
+.weather .sun-card {
+  grid-column: span 2;
+}
+.weather .sun-card > svg {
+  display: block;
+  width: 100%;
+  max-height: 44px;
+  margin-top: 6px;
+}
+.weather .sun-card p {
+  margin-top: 6px;
+}

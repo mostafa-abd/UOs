@@ -178,6 +178,9 @@ export const defaults = {
   ]),
   /** Own lists of Reminders: { id, name, color }. A reminder without a list is in the first one. */
   reminderLists: [],
+  /** Cities of the Weather window. The one that is shown everywhere is `weatherPlace`. */
+  weatherPlaces: [],
+  weatherUnit: 'c',
   /** Notes on the desktop, see data/stickies.js. */
   stickies: [],
   /** Folders of Notes: { id, name }. */

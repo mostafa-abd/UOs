@@ -462,6 +462,7 @@ mod tests {
         let out = Command::new(BWRAP).args(room.list()).args(["--", "/bin/sh", "-c", script]).current_dir("/").output();
         let Ok(out) = works(out) else {
             fs::remove_dir_all(base).unwrap();
+            assert!(std::env::var_os("CI").is_none(), "The checks have bubblewrap");
             return eprintln!("There is no bubblewrap to try this with");
         };
         let text = String::from_utf8_lossy(&out.stdout).into_owned();
@@ -473,6 +474,41 @@ mod tests {
         assert_eq!(fs::read_to_string(base.join("private/.bashrc")).unwrap(), "z\n");
         assert!(room.shows(&home.join("Pictures/a")) && !room.shows(&home.join("Documents/b")) && !room.shows(&home.join(".ssh/d")));
         fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn of_the_bus_it_gets_only_what_is_named() {
+        if !Path::new(PROXY).exists() || !Path::new("/usr/bin/gdbus").exists() {
+            assert!(std::env::var_os("CI").is_none(), "The checks have the proxy");
+            return eprintln!("There is no proxy to try this with");
+        }
+        let session = PathBuf::from("/var/tmp").join(format!("uos-within-bus-{}", std::process::id()));
+        let mine = session.join("mine");
+        fs::create_dir_all(&mine).unwrap();
+        fs::write(mine.join("info"), "[Application]\nname=a.b.c\n").unwrap();
+        let real = format!("unix:path={}", session.join("real").display());
+        let mut daemon = Command::new("dbus-daemon").args(["--session", "--nofork", "--address", &real]).stderr(Stdio::null()).spawn().unwrap();
+        while !session.join("real").exists() {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let (mut ours, theirs) = UnixStream::pair().unwrap();
+        Bus { real: &real, folder: &mine, session: &session, own: vec!["org.my.App".into()] }.start(&mut ours, &theirs).unwrap();
+        drop(theirs);
+        let address = format!("unix:path={}", mine.join("bus").display());
+        let ask = |method: &str, name: &str| {
+            let method = format!("org.freedesktop.DBus.{method}");
+            let place = ["call", "--address", &address, "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus", "--method", &method, name, "0"];
+            Command::new("gdbus").args(place).output().unwrap().status.success()
+        };
+        assert!(ask("RequestName", "org.my.App") && ask("RequestName", "org.my.App.Window"));
+        assert!(!ask("RequestName", "org.freedesktop.secrets") && !ask("StartServiceByName", "org.freedesktop.systemd1"));
+        // It ends together with the program.
+        drop(ours);
+        std::thread::sleep(Duration::from_millis(700));
+        assert!(!ask("RequestName", "org.my.App"));
+        daemon.kill().unwrap();
+        daemon.wait().unwrap();
+        fs::remove_dir_all(session).unwrap();
     }
 
     /// Some computers that build this let nobody make a room.

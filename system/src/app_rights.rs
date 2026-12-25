@@ -96,7 +96,7 @@ fn wanted(app: &Groups, own: &Groups) -> Map<String, Value> {
     rights
 }
 
-fn change(app: &Groups, own: &mut Groups, right: &str, on: bool) -> Answer<()> {
+fn change(own: &mut Groups, right: &str, on: bool) -> Answer<()> {
     if let Some((_, key, word)) = CONTEXT.iter().find(|(name, _, _)| *name == right) {
         let mut list = own.list(key);
         deny(&mut list, word, !on);
@@ -166,7 +166,7 @@ fn set_flatpak(id: &str, right: &str, value: &Value) -> Answer<()> {
         .map(drop);
     }
     let on = value.as_bool().ok_or("Unknown request")?;
-    keep(id, |app, own| change(app, own, right, on))
+    keep(id, |_, own| change(own, right, on))
 }
 
 pub fn change_files(id: &str, change: impl FnOnce(&Groups, &mut Groups)) -> Answer<()> {
@@ -281,17 +281,17 @@ mod tests {
         let rights = wanted(&app, &own);
         for right in ["network", "sound", "devices", "outside"] {
             assert_eq!(rights[right], true, "{right}");
-            change(&app, &mut own, right, false).unwrap();
+            change(&mut own, right, false).unwrap();
         }
         let text = own.write();
         assert_eq!(text, "[Context]\nshared=!network;\nsockets=!wayland;!pulseaudio;\ndevices=!all;dri;\n\n[Environment]\nA=1\n\n[Session Bus Policy]\norg.freedesktop.Flatpak=none\n\n");
         let mut own = Groups::read(&text);
         assert!(["network", "sound", "devices", "outside"].iter().all(|right| wanted(&app, &own)[*right] == false));
         for right in ["network", "sound", "devices", "outside"] {
-            change(&app, &mut own, right, true).unwrap();
+            change(&mut own, right, true).unwrap();
         }
         assert_eq!(own.write(), "[Context]\nsockets=!wayland;\n\n[Environment]\nA=1\n\n");
-        assert!(change(&app, &mut own, "all", true).is_err());
+        assert!(change(&mut own, "all", true).is_err());
     }
 
     #[test]

@@ -328,7 +328,10 @@ mod tests {
         use std::io::{BufRead, BufReader};
         use std::process::{Command, Stdio};
         let started = Command::new("dbus-daemon").args(["--session", "--nofork", "--print-address"]).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
-        let (Ok(mut daemon), Ok(_)) = (started, Command::new("gdbus").arg("help").output()) else { return eprintln!("There is no bus to try this with") };
+        let (Ok(mut daemon), Ok(_)) = (started, Command::new("gdbus").arg("help").output()) else {
+            assert!(std::env::var_os("CI").is_none(), "The checks have a bus");
+            return eprintln!("There is no bus to try this with");
+        };
         let mut address = String::new();
         BufReader::new(daemon.stdout.take().unwrap()).read_line(&mut address).unwrap();
         let address = address.trim().to_owned();

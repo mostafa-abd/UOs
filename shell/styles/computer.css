@@ -116,3 +116,41 @@
   margin-inline-end: 8px;
   border-radius: 50%;
 }
+
+/* ---------- Startup ---------- */
+.setting.start-app {
+  justify-content: start;
+  gap: 11px;
+}
+.start-app > .icon {
+  flex: none;
+  width: 30px;
+}
+.start-app > span:nth-last-child(2) {
+  flex: 1;
+}
+.days {
+  display: flex;
+  gap: 4px;
+}
+.days button {
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: var(--control);
+  font-size: 11px;
+  font-weight: 600;
+}
+.days button[aria-pressed='true'] {
+  background: var(--accent);
+  color: #fff;
+}
+.setting input.time {
+  height: 27px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--control);
+  color: inherit;
+  font: inherit;
+}

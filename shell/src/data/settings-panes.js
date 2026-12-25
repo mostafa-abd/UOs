@@ -86,6 +86,14 @@ export const settingsPanes = [
   { id: 'power', name: 'Power & Lock', glyph: 'power', color: '#ff9f0a', group: 1 },
   { id: 'general', name: 'General', glyph: 'settings', color: '#8e8e93', group: 2 },
   {
+    id: 'startup',
+    name: 'Startup',
+    glyph: 'start',
+    color: '#30b158',
+    group: 2,
+    words: 'login items open at start boot autostart services background schedule timer',
+  },
+  {
     id: 'storage',
     name: 'Storage',
     glyph: 'drive',

@@ -1,0 +1,79 @@
+/** Opens the apps that the user wants after signing in, and ends the day at a set time. */
+import { registerActions, runAction } from '../core/actions.js';
+import { $ } from '../core/dom.js';
+import { onPrefChange, prefs, setPref } from '../core/prefs.js';
+import { call, installed } from '../core/system.js';
+import { endingText, isTime, openingOf, toggleStart } from '../data/startup.js';
+import { systemApps } from '../data/system-apps.js';
+import { notify } from './notifications.js';
+import { onRealWindows, openApps } from './real-windows.js';
+import { onWindowsChange, openWindow, windows } from './windows.js';
+
+/** One after the other, so the first one is ready sooner. */
+const EACH = 600;
+/** Apps that are open for this long count as open, and a shutdown closes them faster. */
+const SETTLE = 6000;
+
+const exists = (id) => Boolean(systemApps[id]) || prefs.installed.includes(id);
+
+/** Waits for the first unlocking. The computer says whether somebody just signed in. */
+async function begin() {
+  if (!(await call('startup.begin').catch(() => false))) return;
+  openingOf(prefs, exists).forEach(({ id, delay }, i) =>
+    setTimeout(() => !windows.has(id) && openWindow(id), delay * 1000 + i * EACH),
+  );
+}
+
+/* ---------- What is open ---------- */
+
+let timer = 0;
+
+function remember() {
+  clearTimeout(timer);
+  if (!prefs.reopenApps) return;
+  timer = setTimeout(() => {
+    if (!$('#power').hidden) return;
+    const open = [...new Set([...windows.keys(), ...openApps()])].filter(exists);
+    if (open.join() !== prefs.lastApps.join()) setPref('lastApps', open);
+  }, SETTLE);
+}
+
+/* ---------- The end of the day ---------- */
+
+let clock = 0;
+/** The minute that was already told. */
+let told = 0;
+
+function look() {
+  const now = new Date();
+  const minute = Math.floor(now.getTime() / 60_000);
+  if (told === minute || !isTime(prefs.offPlan, now)) return;
+  told = minute;
+  const { what } = prefs.offPlan;
+  const [title, text] = endingText[what];
+  const ending = setTimeout(() => runAction(`power:${what}`), 60_000);
+  notify('settings', title, text, {
+    actions: [['later', 'Not Today']],
+    act: (name) => name === 'later' && clearTimeout(ending),
+  });
+}
+
+function plan() {
+  clearInterval(clock);
+  if (prefs.offPlan?.on) clock = setInterval(look, 20_000);
+}
+
+export function initStartup() {
+  registerActions({
+    'startup:toggle': (id) => setPref('startApps', toggleStart(prefs.startApps, id)),
+  });
+  if (!installed) return;
+  begin();
+  plan();
+  onWindowsChange(remember);
+  onRealWindows(remember);
+  onPrefChange((key) => {
+    if (key === 'offPlan') plan();
+    if (key === 'reopenApps') remember();
+  });
+}

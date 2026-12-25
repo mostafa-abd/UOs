@@ -112,9 +112,7 @@ const kindNames = {
 };
 
 export const aboutDisk = ({ kind, size, system }) =>
-  [kindNames[kind], formatBytes(size), system ? 'this system' : '']
-    .filter(Boolean)
-    .join(' · ');
+  [kindNames[kind], formatBytes(size), system ? 'this system' : ''].filter(Boolean).join(' · ');
 
 const wearText = (used) => (used == null ? '' : `${Math.max(0, 100 - used)}% of its life is left`);
 

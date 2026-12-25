@@ -12,6 +12,7 @@ import { firewallPane, initFirewallPane, openFirewallPane } from './firewall-pan
 import { checkPane, initNetworkCheck, openCheckPane } from './network-check.js';
 import { initNetworkPane, networkPane, openNetworkPane } from './network-pane.js';
 import { initPrintersPane, openPrintersPane, printerPane, printersPane } from './printers-pane.js';
+import { initStartupPane, openStartupPane, startupPane } from './startup-pane.js';
 import { initStoragePane, openStoragePane, storagePane } from './storage-pane.js';
 import { initVpnPane, openVpnPane, vpnPane } from './vpn-pane.js';
 import { initWarden } from './warden.js';
@@ -27,6 +28,7 @@ export const morePanes = {
   printers: printersPane,
   printer: printerPane,
   storage: storagePane,
+  startup: startupPane,
   disks: disksPane,
 };
 
@@ -43,6 +45,7 @@ const open = {
   printers: openPrintersPane,
   battery: openEnergyPane,
   storage: openStoragePane,
+  startup: openStartupPane,
   disks: openDisksPane,
 };
 
@@ -61,6 +64,7 @@ export function initMorePanes(paneOf) {
   initNetworkCheck();
   initEnergyPane();
   initStoragePane();
+  initStartupPane();
   initDisksPane();
   initPrintersPane(() => ['printers', 'printer'].includes(paneOf()));
 }

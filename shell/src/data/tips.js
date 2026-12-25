@@ -322,6 +322,20 @@ export const allTips = [
     ['Open Notes', 'window:open', 'notes'],
   ),
   tip(
+    ...['write', 'remind', 'Be reminded of something'],
+    'Open Reminders and type “Call Mom tomorrow at 5”. The day and the time are understood.',
+    'Microsoft To Do',
+    'Reminders',
+    ['Open Reminders', 'window:open', 'reminders'],
+  ),
+  tip(
+    ...['write', 'birthday', 'Never forget a birthday'],
+    'Write it on the card of the person in Contacts. Calendar shows it each year.',
+    'Outlook',
+    'Contacts and Calendar',
+    ['Open Contacts', 'window:open', 'contacts'],
+  ),
+  tip(
     ...['write', 'translate', 'Translate something, or look up a word'],
     'Open Dictionary and choose Translate.',
     'Translator',

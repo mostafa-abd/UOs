@@ -40,6 +40,10 @@ export const defaults = {
   desktopDisks: true,
   /** Where windows were when they closed, by app: { x, y, width, height, tile } or { fill }. */
   windowPlaces: {},
+  clipboardHistory: true,
+  /** Signs that were used last in each tab of the emoji panel, and the colour of the skin, 0 to 5. */
+  recentSigns: {},
+  skinTone: 0,
   minimizeEffect: 'genie',
   minimizeToIcon: false,
   stageManager: false,

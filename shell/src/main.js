@@ -93,6 +93,8 @@ const silentSettings = new Set([
   'captureArea',
   'noticeSeen',
   'windowPlaces',
+  'recentSigns',
+  'skinTone',
 ]);
 
 function refresh() {

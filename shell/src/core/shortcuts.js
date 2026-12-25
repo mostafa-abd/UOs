@@ -60,8 +60,8 @@ export const keysFor = (id) => [...mainKeys(id), ...insideKeys(id)];
 /** What the row of a menu shows. `keys` are the standard ones that its app gives it. */
 export function menuKeys(action, value, keys) {
   if (!keys) return keys;
-  const fits = ({ run, rows, also, keys: standard, inside }) =>
-    (standard.includes(keys) || inside.includes(keys)) &&
+  const fits = ({ run, rows, also, keys: standard, windows, mac, inside }) =>
+    [...standard, ...windows, ...mac, ...inside].includes(keys) &&
     (rows?.includes(action) ||
       also === action ||
       (run?.[0] === action && (run.length < 2 || run[1] === String(value))));

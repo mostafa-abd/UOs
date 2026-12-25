@@ -96,8 +96,8 @@ test('every key in a menu can be changed in Settings', () => {
       const text = keys.replace('\\\\', '\\');
       const quoted = [...part.matchAll(/'([^']*)'/g)].map(([, one]) => one);
       const fits = shortcuts.some(
-        ({ keys: standard, inside, run, rows, also }) =>
-          [...standard, ...inside].includes(text) &&
+        ({ keys: standard, windows, mac, inside, run, rows, also }) =>
+          [...standard, ...windows, ...mac, ...inside].includes(text) &&
           [run?.[0], ...(rows ?? []), also].some((action) => action && quoted.includes(action)),
       );
       assert.ok(fits, `${file}: ${part}`);
@@ -221,6 +221,7 @@ test('the Windows key does what Windows people expect, and menus show keys that 
   assert.ok(systemKeys().some(({ on, do: id }) => on === '⌘D' && id === 'show-desktop'));
   assert.equal(menuKeys('files:duplicate', '', '⌘D'), '⌃D');
   assert.equal(menuKeys('edit', 'undo', '⌘Z'), '⌃Z');
+  assert.equal(menuKeys('insert:copies', '', '⌃⌘V'), '⌘V');
   // Ctrl and an arrow already go to another desktop.
   assert.equal(shownKeys('⌘→'), '⌥→');
   assert.equal(shownKeys('⌘T'), '⌘T');

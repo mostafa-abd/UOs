@@ -76,6 +76,7 @@ export const symbols = {
   desktop: 'M4 5h16v14H4zM7 16h10',
   columns: 'M4 5h16v14H4zM9.500 5v14M14.500 5v14',
   gallery: 'M4 4h16v10H4zM5 18.500h2M11 18.500h2M17 18.500h2',
+  pin: 'M9 4h6l-.8 6 3.300 3.500h-11L9.800 10zM12 13.500V20',
   copy: 'M8 8h12v12H8zM16 8V4H4v12h4',
   arrow: 'M5 19 19 5M10 5h9v9',
   box: 'M6.5 5h11A1.5 1.5 0 0 1 19 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 17.5v-11A1.5 1.5 0 0 1 6.5 5z',

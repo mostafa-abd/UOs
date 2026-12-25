@@ -66,6 +66,18 @@ export const shortcutGroups = [
     ],
   },
   {
+    name: 'Writing',
+    list: [
+      usual(
+        ['⌘.', '⌘;'],
+        [],
+        above('insert-emoji', 'Emoji and symbols', ['⌃⌘Space'], ['insert:emoji']),
+      ),
+      usual(['⌘V'], ['⌃⌘V'], above('insert-copies', 'What was copied', [], ['insert:copies'])),
+      above('paste-plain', 'Paste as plain text', ['⌃⌥⌘V'], ['paste:plain']),
+    ],
+  },
+  {
     name: 'Windows Side by Side',
     list: [
       usual(['⌘←'], ['⌃⌘←'], above('snap-left', 'To the left', [], ['snap:step', 'left'])),

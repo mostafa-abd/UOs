@@ -7,6 +7,7 @@ import { call } from '../core/system.js';
 import { appName } from '../data/apps.js';
 import { pinItem } from './dock.js';
 import { item, line } from './menu.js';
+import { writingRows } from './insert-panel.js';
 import { playerMenus } from './player-menus.js';
 import { placeFrontRows } from './snap.js';
 
@@ -19,7 +20,10 @@ const edit = () =>
   press('Cut', 'cut', '⌃X') +
   press('Copy', 'copy', '⌃C') +
   press('Paste', 'paste', '⌃V') +
+  item('Paste as Plain Text', 'paste:plain', '', { keys: '⌃⌥⌘V' }) +
   press('Select All', 'select-all', '⌃A') +
+  line +
+  writingRows() +
   line +
   press('Find…', 'find', '⌃F');
 

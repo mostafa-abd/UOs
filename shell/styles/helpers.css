@@ -38,3 +38,180 @@
   margin: 5px 2px 9px;
   color: var(--text-soft);
 }
+
+/* Emoji, faces, symbols and the clipboard */
+.insert-panel {
+  position: absolute;
+  bottom: 104px;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  width: min(380px, calc(100vw - 24px));
+  height: min(440px, calc(100vh - 150px));
+  margin-left: calc(min(380px, 100vw - 24px) / -2);
+  overflow: hidden;
+  border-radius: 24px;
+  animation: pop-in 0.18s var(--ease-out);
+}
+.insert-panel .finder-field {
+  height: 48px;
+  padding: 0 18px;
+}
+.insert-panel .finder-field input {
+  font-size: 16px;
+}
+.insert-tabs {
+  margin: 0 12px 8px;
+}
+.insert-tabs button {
+  flex: 1;
+  padding: 0;
+  text-align: center;
+}
+.insert-list {
+  flex: 1;
+  overflow: auto;
+  padding: 0 12px;
+  scrollbar-width: none;
+}
+.insert-list h3 {
+  padding: 8px 4px 4px;
+  color: var(--text-soft);
+  font-size: 11px;
+}
+.signs {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  /* What lies outside is not drawn. */
+  content-visibility: auto;
+  contain-intrinsic-height: auto 400px;
+}
+.signs button {
+  overflow: hidden;
+  height: 38px;
+  border-radius: 9px;
+  font-size: 25px;
+  line-height: 1;
+  text-align: center;
+}
+.signs.symbols button {
+  overflow: hidden;
+  font-size: 19px;
+}
+.signs.faces {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.signs.faces button {
+  overflow: hidden;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.signs button:is(:hover, :focus-visible) {
+  background: var(--control-strong);
+}
+.copy {
+  position: relative;
+  margin-bottom: 8px;
+  border-radius: 14px;
+  background: var(--control);
+}
+.copy.selected {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.copy .use {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 62px 10px 13px;
+  border-radius: 14px;
+  text-align: start;
+}
+.copy .use:hover {
+  background: var(--control);
+}
+.copy p {
+  display: -webkit-box;
+  max-height: 4.2em;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.copy p i {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-inline-end: 7px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 0.5px #0004;
+  vertical-align: -2px;
+}
+.copy p .symbol {
+  width: 16px;
+  height: 16px;
+  margin-inline-end: 6px;
+  vertical-align: -3px;
+}
+.copy small,
+.insert-foot small {
+  color: var(--text-soft);
+  font-size: 11px;
+}
+.copy img {
+  display: block;
+  max-width: 100%;
+  max-height: 110px;
+  border-radius: 8px;
+}
+.copy > span {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+}
+.copy > span button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  color: var(--text-soft);
+  opacity: 0;
+}
+.copy:is(:hover, .selected, :focus-within) > span button,
+.copy > span [aria-pressed='true'] {
+  opacity: 1;
+}
+.copy > span [aria-pressed='true'] {
+  color: var(--accent);
+}
+.copy > span button:hover {
+  background: var(--control-strong);
+}
+.copy > span .symbol {
+  width: 15px;
+  height: 15px;
+}
+.insert-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  padding: 0 14px;
+  border-top: 0.5px solid var(--line);
+}
+.tones {
+  display: flex;
+}
+.tones button {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  font-size: 14px;
+  text-align: center;
+}
+.tones [aria-pressed='true'] {
+  background: var(--control-strong);
+}

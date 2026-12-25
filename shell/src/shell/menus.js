@@ -6,6 +6,7 @@ import { systemApps } from '../data/system-apps.js';
 import { item, line, submenu } from './menu.js';
 import { realMenus } from './real-menus.js';
 import { deskItems } from './snap.js';
+import { writingRows } from './insert-panel.js';
 import { hasTabs, tabBarShows, tabCount } from './tabs.js';
 import { onWindowsChange, windows } from './windows.js';
 
@@ -85,8 +86,11 @@ function edit(own) {
     row('Cut', 'cut', '⌘X') +
     row('Copy', 'copy', '⌘C') +
     row('Paste', 'paste', '⌘V') +
+    item('Paste as Plain Text', 'paste:plain', '', { keys: '⌃⌥⌘V', disabled }) +
     row('Delete', 'delete', '') +
     row('Select All', 'selectAll', '⌘A') +
+    line +
+    writingRows() +
     (own.Edit ? line + own.Edit : '')
   );
 }

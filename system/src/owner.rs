@@ -192,6 +192,7 @@ pub fn lock_before_sleep() {
                     if let Err(reason) = lock_for_sleep() {
                         eprintln!("The screen was not locked before sleeping: {reason}");
                     }
+                    crate::vault::close_for_lock();
                 }
             }
             let _ = child.kill();

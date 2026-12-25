@@ -184,9 +184,19 @@ fn kept_folder() -> PathBuf {
     place.join(".local/share/universal-os/text-editor")
 }
 
+/// Text of a file in a folder with a password is kept in that folder, never outside of it.
+fn kept_in(folder: &Path) -> PathBuf {
+    folder.join(".universal-os/text-editor")
+}
+
+fn kept_folders() -> impl Iterator<Item = PathBuf> {
+    std::iter::once(kept_folder()).chain(crate::vault::cipher::all_open().iter().map(|folder| kept_in(folder)).collect::<Vec<_>>())
+}
+
 /// Keeps what the user has not saved, for the case that the computer or the desktop stops.
 pub fn keep(number: u64, document: &Value) -> Answer<Value> {
-    let folder = kept_folder();
+    let around = document["path"].as_str().and_then(|path| full_path(path).ok()).and_then(|full| crate::vault::around(Path::new(&full)));
+    let folder = around.map_or_else(kept_folder, |folder| kept_in(&folder));
     fs::DirBuilder::new().recursive(true).mode(0o700).create(&folder).map_err(why)?;
     let (new, _) = write_beside(&folder, &document.to_string(), 0o600).map_err(why)?;
     fs::rename(&new, folder.join(format!("{number}.json"))).inspect_err(|_| drop(fs::remove_file(&new))).map_err(why)?;
@@ -194,7 +204,7 @@ pub fn keep(number: u64, document: &Value) -> Answer<Value> {
 }
 
 pub fn kept() -> Answer<Value> {
-    let entries = fs::read_dir(kept_folder()).into_iter().flatten().flatten();
+    let entries = kept_folders().flat_map(|folder| fs::read_dir(folder).into_iter().flatten().flatten());
     let mut files: Vec<PathBuf> = entries.map(|entry| entry.path()).filter(|path| path.extension().is_some_and(|end| end == "json")).collect();
     files.sort();
     let read = |path: PathBuf| serde_json::from_slice(&fs::read(path).ok()?).ok();
@@ -202,10 +212,13 @@ pub fn kept() -> Answer<Value> {
 }
 
 pub fn forget(number: u64) -> Answer<Value> {
-    match fs::remove_file(kept_folder().join(format!("{number}.json"))) {
-        Err(error) if error.kind() != ErrorKind::NotFound => Err(why(error)),
-        _ => Ok(Value::Null),
+    for folder in kept_folders() {
+        match fs::remove_file(folder.join(format!("{number}.json"))) {
+            Err(error) if error.kind() != ErrorKind::NotFound => return Err(why(error)),
+            _ => {}
+        }
     }
+    Ok(Value::Null)
 }
 
 #[cfg(test)]

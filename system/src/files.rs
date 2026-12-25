@@ -6,6 +6,7 @@ use crate::carry::{self, move_new};
 use crate::disks;
 use crate::run::{run, Answer};
 use crate::traces;
+use crate::vault;
 use serde_json::{json, Value};
 use std::ffi::CString;
 use std::fs;
@@ -199,7 +200,11 @@ pub fn set_tag(path: &str, tag: &str) -> Answer<Value> {
     if tag.len() > 15 || !tag.bytes().all(|letter| letter.is_ascii_lowercase()) {
         return Err("Unknown tag".into());
     }
-    let (path, name) = (c_path(&full), CString::new(TAG).unwrap());
+    vault::dress(&full, || put_tag(&full, tag))
+}
+
+fn put_tag(full: &Path, tag: &str) -> Answer<Value> {
+    let (path, name) = (c_path(full), CString::new(TAG).unwrap());
     let result = unsafe {
         if tag.is_empty() {
             libc::removexattr(path.as_ptr(), name.as_ptr())
@@ -231,6 +236,11 @@ fn describe(path: &Path) -> Option<Value> {
         "tag": tag_of(path),
     });
     alias::describe(path, &own, &mut item);
+    if own.is_dir() {
+        if let Some(state) = vault::state(path) {
+            item["lock"] = state.into();
+        }
+    }
     Some(item)
 }
 
@@ -254,7 +264,11 @@ const OF_SYSTEMS: [&str; 3] = ["System Volume Information", "$RECYCLE.BIN", "los
 
 pub fn list(path: &str) -> Answer<Value> {
     let on_disk = path.starts_with(DISK);
-    let mut items = describe_all(&existing(path)?, on_disk).map_err(why)?;
+    let full = existing(path)?;
+    if vault::is_locked(&full) {
+        return Err(vault::CLOSED.into());
+    }
+    let mut items = describe_all(&full, on_disk).map_err(why)?;
     if on_disk && !path[DISK.len()..].contains('/') {
         items.retain(|item| !OF_SYSTEMS.iter().any(|name| item["name"] == *name));
     }
@@ -303,6 +317,13 @@ pub fn name_of(path: &Path) -> Value {
 /// Moves an item, also to another disk. There it is copied first, and deleted here only when
 /// everything has arrived.
 fn move_to(from: &Path, to: &Path) -> Answer<()> {
+    let moving = vault::before_move(from)?;
+    move_away(from, to)?;
+    moving.arrived(to);
+    Ok(())
+}
+
+fn move_away(from: &Path, to: &Path) -> Answer<()> {
     match move_new(from, to) {
         Err(error) if error.raw_os_error() == Some(libc::EXDEV) => {
             carry::copy_new(from, to)?;
@@ -328,6 +349,7 @@ pub fn rename(path: &str, name: &str) -> Answer<Value> {
     let wanted = folder.join(good_name(name)?);
     if changes_only_letters(&full, &wanted) {
         let between = free(folder, ".universal-os-rename");
+        vault::close_below(&full)?;
         move_new(&full, &between).map_err(why)?;
         return match move_new(&between, &wanted) {
             Ok(()) => Ok(name_of(&wanted)),
@@ -364,6 +386,8 @@ fn copy_to(from: &Path, to: &Path, with_disk: bool) -> Answer<()> {
     if to.starts_with(from) {
         return Err("A folder cannot be put into itself".into());
     }
+    // The copy of an open folder with a password would be a plain one.
+    vault::close_below(from)?;
     if with_disk {
         return carry::copy_new(from, to);
     }
@@ -448,12 +472,15 @@ fn decode(text: &str) -> PathBuf {
 }
 
 /// The Trash of the home folder, or the one that a disk brings along, so that nothing has to be
-/// copied to be thrown away.
+/// copied to be thrown away. A folder with a password has one too: its files never leave it.
 struct Bin {
     folder: PathBuf,
     /// Number and top folder of the disk.
     disk: Option<(u32, PathBuf)>,
 }
+
+/// Disks and phones have smaller numbers than the folders with a password.
+const FIRST_FOLDER: u32 = 1 << 31;
 
 impl Bin {
     fn of_home() -> Self {
@@ -464,9 +491,24 @@ impl Bin {
         Bin { folder: top.join(format!(".Trash-{}", unsafe { libc::getuid() })), disk: Some((id, top)) }
     }
 
+    fn of_folder(top: PathBuf) -> Self {
+        let sum = top.as_os_str().as_bytes().iter().fold(7u32, |sum, byte| sum.wrapping_mul(31).wrapping_add(u32::from(*byte)));
+        Self::of_disk(FIRST_FOLDER | sum, top)
+    }
+
     fn all() -> Vec<Self> {
-        let disks = disks::roots().into_iter().map(|(id, top)| Self::of_disk(id, top)).filter(Self::is_there);
-        std::iter::once(Self::of_home()).chain(disks).collect()
+        let disks = disks::roots().into_iter().map(|(id, top)| Self::of_disk(id, top));
+        let folders = vault::cipher::all_open().into_iter().filter(|top| page_path(top).is_some()).map(Self::of_folder);
+        std::iter::once(Self::of_home()).chain(disks.chain(folders).filter(Self::is_there)).collect()
+    }
+
+    /// How the page calls the folder with the items.
+    fn page_place(&self) -> Option<String> {
+        let (id, top) = self.disk.as_ref()?;
+        if *id >= FIRST_FOLDER {
+            return page_path(&self.files());
+        }
+        Some(format!("{DISK}{id}/{}", self.files().strip_prefix(top).ok()?.display()))
     }
 
     fn find(disk: Option<u64>) -> Answer<Self> {
@@ -541,7 +583,7 @@ pub fn throw_away(path: &str) -> Answer<Value> {
     let id = path.strip_prefix(DISK).and_then(|rest| rest.split('/').next()?.parse::<u32>().ok());
     let bin = match id {
         Some(id) => Bin::of_disk(id, root_of(path)?.0.path),
-        None => Bin::of_home(),
+        None => vault::around(&full).map_or_else(Bin::of_home, Bin::of_folder),
     };
     if full.starts_with(&bin.folder) {
         return Err("This item is in the Trash already".into());
@@ -565,7 +607,8 @@ pub fn throw_away(path: &str) -> Answer<Value> {
 /// Deletes an item of a disk for good. Items in the home folder always go through the Trash.
 pub fn erase(path: &str) -> Answer<Value> {
     let full = item(path)?;
-    if !path.starts_with(DISK) {
+    let in_folder = vault::around(&full).is_some_and(|top| full.starts_with(Bin::of_folder(top).folder));
+    if !path.starts_with(DISK) && !in_folder {
         return Err("This item has to go into the Trash first".into());
     }
     remove(&full).map_err(why)?;
@@ -574,7 +617,12 @@ pub fn erase(path: &str) -> Answer<Value> {
 
 /// Links are deleted themselves, never what they point to.
 fn remove(path: &Path) -> std::io::Result<()> {
-    if path.symlink_metadata()?.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) }
+    if !path.symlink_metadata()?.is_dir() {
+        return fs::remove_file(path);
+    }
+    vault::close_below(path).map_err(std::io::Error::other)?;
+    // A closed folder with a password may not be written, not even by us.
+    fs::remove_dir_all(path).or_else(|_| vault::twin::remove(path).map_err(std::io::Error::other))
 }
 
 /// Everything in the Trash. An item on a disk says on which one, and its path for the page.
@@ -582,10 +630,9 @@ pub fn list_trash() -> Answer<Value> {
     let mut items = Vec::new();
     for bin in Bin::all() {
         for mut item in describe_all(&bin.files(), bin.disk.is_some()).unwrap_or_default() {
-            if let Some((id, top)) = &bin.disk {
-                let place = bin.files().strip_prefix(top).map(Path::to_path_buf).unwrap_or_default();
-                item["disk"] = (*id).into();
-                item["path"] = format!("{DISK}{id}/{}/{}", place.display(), item["name"].as_str().unwrap_or_default()).into();
+            if let (Some(id), Some(place)) = (bin.id(), bin.page_place()) {
+                item["disk"] = id.into();
+                item["path"] = format!("{place}/{}", item["name"].as_str().unwrap_or_default()).into();
             }
             items.push(item);
         }
@@ -789,6 +836,7 @@ mod tests {
         empty_trash().unwrap();
         assert!(list_trash().unwrap().as_array().unwrap().is_empty());
         assert!(Path::new("/etc/passwd").exists());
+        vault::tests::the_whole_way(&home);
         // Other tests run at the same time and may write into this home folder just now.
         let _ = fs::remove_dir_all(home);
     }

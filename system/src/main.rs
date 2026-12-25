@@ -64,6 +64,8 @@ mod player;
 mod playing;
 mod pointer;
 mod processes;
+mod recent;
+mod recovery_key;
 mod run;
 mod session;
 mod sharing;
@@ -75,6 +77,7 @@ mod store;
 mod text;
 mod tone;
 mod traces;
+mod vault;
 mod virtual_keyboard;
 mod wayland;
 mod web;
@@ -278,6 +281,9 @@ impl System {
             "files.alias" => alias::make(text(0), text(1)),
             "files.launcher" => alias::make_launcher(text(0), text(1), text(2)),
 
+            _ if name.starts_with("vault.") => vault::call(name, args),
+            "recent.clear" => recent::clear(),
+
             "defaults.list" => defaults::list(),
             "defaults.apps" => defaults::apps(text(0)),
             "defaults.every" => defaults::every(),
@@ -468,6 +474,7 @@ fn sleep() -> Answer<Value> {
     if owner::is_installed() {
         owner::lock_for_sleep()?;
     }
+    vault::close_for_lock();
     device::power("sleep")
 }
 
@@ -615,6 +622,7 @@ fn main() {
     owner::listen(move |locked| {
         if locked {
             overlay::clear();
+            vault::screen_locked();
         }
         news.browser.event("locked", &locked.into());
     });
@@ -624,6 +632,8 @@ fn main() {
     capture::listen(move |value| news.browser.event("recorded", &value));
     let news = Arc::clone(&system);
     std::thread::spawn(move || notices::listen(move |event, value| news.browser.event(event, &value)));
+    let news = Arc::clone(&system);
+    std::thread::spawn(move || vault::prepare(move |value| news.browser.event("vault", &value)));
     let news = Arc::clone(&system);
     std::thread::spawn(move || disks::listen(move |value| news.browser.event("disks", &value)));
     let news = Arc::clone(&system);

@@ -71,6 +71,9 @@ eject
 libarchive-tools
 # The closed room that these programs work in
 bubblewrap
+# Folders with a password. It runs only while one is open.
+gocryptfs
+fuse3
 # Phones: files and messages over Bluetooth, files over a cable (Android, iPhone) and over Wi-Fi
 bluez-obexd
 jmtpfs

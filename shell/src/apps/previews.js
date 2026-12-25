@@ -3,12 +3,30 @@ import { esc } from '../core/dom.js';
 import { fileIcon, folderIcon } from '../art/icons.js';
 import { thumbnail } from '../art/wallpapers.js';
 import { appName, iconFor } from '../data/apps.js';
-import { isArchive } from '../data/archives.js';
 import { findApp } from '../data/catalog.js';
+import { familyOf } from '../data/file-families.js';
 import { diskOf, folders, isLoaded, tags, textOf, titleOf } from '../data/folders.js';
 import { endOf, fileUrl } from '../data/home-files.js';
 import { thumbOf, waitForThumb } from '../data/thumbs.js';
 
+/** What people call these files. */
+const words = {
+  PDF: 'PDF document',
+  DOC: 'Word document',
+  DOCX: 'Word document',
+  XLS: 'Excel spreadsheet',
+  XLSX: 'Excel spreadsheet',
+  EPUB: 'E-book',
+  ...Object.fromEntries(['TTF', 'OTF', 'WOFF', 'WOFF2'].map((end) => [end, 'Font'])),
+};
+const byFamily = {
+  picture: (end) => `${end} image`,
+  video: (end) => `${end} video`,
+  audio: (end) => `${end} audio`,
+  archive: (end) => `${end} archive`,
+  sheet: () => 'Spreadsheet',
+  slides: () => 'Presentation',
+};
 const kinds = {
   launcher: () => 'App shortcut',
   folder: () => 'Folder',
@@ -18,7 +36,7 @@ const kinds = {
   video: (end) => `${end} video`,
   text: (end) => (end && end !== 'TXT' ? `${end} text` : 'Plain text'),
   file: (end) =>
-    end === 'PDF' ? 'PDF document' : isArchive(`.${end}`) ? `${end} archive` : 'Document',
+    words[end] ?? (byFamily[familyOf({ name: `a.${end}` })] ?? (() => 'Document'))(end),
   app: () => 'Application',
 };
 

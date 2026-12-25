@@ -1,5 +1,6 @@
 /** Recents, and what the window of Files looks up when it was drawn: sizes, dates and pictures. */
 import { registerActions } from '../core/actions.js';
+import { $ } from '../core/dom.js';
 import { call, system } from '../core/system.js';
 import { followHistory, loadHistory, recentPaths } from '../data/file-history.js';
 import { onFolderSize, wantSizes } from '../data/folder-sizes.js';
@@ -54,9 +55,20 @@ const usesHistory = ({ sort, group, view, columns }) =>
   sort === 'opened' || group === 'opened' || (view === 'list' && columns.includes('opened'));
 
 /** Runs each time that the window was drawn. */
+let lastColumns = '';
+/** In columns, the newest one and what is known about the chosen file come into view. */
+function showLastColumn() {
+  const columns = $(':is(.file-pane.front, .body) .file-columns');
+  const now = columns && `${columns.children.length} ${$('.selected', columns)?.dataset.ref}`;
+  if (!columns || now === lastColumns) return;
+  lastColumns = now;
+  columns.scrollLeft = columns.scrollWidth;
+}
+
 export function afterDrawing() {
   const place = current();
   const look = lookFor(place);
+  if (look.view === 'columns') requestAnimationFrame(showLastColumn);
   if (place === 'recents') fillSamples();
   if (usesHistory(look)) loadHistory().then((isNew) => isNew && redraw());
   const needsSizes = look.sizes || look.sort === 'size' || look.group === 'size';

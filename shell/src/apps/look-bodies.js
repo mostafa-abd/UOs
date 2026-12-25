@@ -94,15 +94,16 @@ export function bodyOf(item, redraw) {
     if (item.path) wantSizes([item]);
     return { shape: 'facts', html: plain(item) };
   }
-  if (path && (failed.has(path) || (kind === 'picture' && FOREIGN.test(item.name)))) {
+  const isPhoto = kind === 'picture' || FOREIGN.test(item.name);
+  if (path && (failed.has(path) || FOREIGN.test(item.name))) {
     wantPicture(item, redraw);
     const note = failed.has(path) ? 'This kind cannot play here. Open it to see it.' : '';
-    if (kind === 'picture' && larger.get(path))
+    if (isPhoto && larger.get(path))
       return {
         shape: 'picture',
         html: `<img class="photo" src="${esc(larger.get(path))}" alt="${esc(item.name)}">`,
       };
-    return { shape: 'facts', html: plain(item, kind === 'picture' ? '' : note) };
+    return { shape: 'facts', html: plain(item, isPhoto ? '' : note) };
   }
   const way = glanceOf(item);
   if (way) {

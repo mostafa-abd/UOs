@@ -243,7 +243,9 @@
   background: var(--control-strong);
   color: var(--text);
 }
-.file-pane:not(.front) :is(.file-grid, .film) .selected span {
+/* The rule for the desktop counts more than classes, so this one names an id as well. */
+.window.inactive .file-grid:not(#desktop-icons) .selected span,
+.file-pane:not(.front) :is(.file-grid, .film):not(#desktop-icons) .selected span {
   background: var(--control-strong);
   color: var(--text);
 }

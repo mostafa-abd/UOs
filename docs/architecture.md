@@ -146,7 +146,7 @@ Long work sends the event `archive` with a percentage, and `archives.stop` ends 
 
 ### Helpers with more rights
 
-The desktop, the bridge and all apps run as the user, without any way to become root. Four small programs do what needs root. systemd starts each one when the bridge opens its socket, which only the user of the desktop may open.
+The desktop, the bridge and all apps run as the user, without any way to become root. Five small programs do what needs root. systemd starts each one when the bridge opens its socket, which only the user of the desktop may open.
 
 | Program                  | Where                | What it does                                                                                                 |
 | ------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------ |
@@ -154,8 +154,44 @@ The desktop, the bridge and all apps run as the user, without any way to become 
 | `universal-os-keeper`    | Only installed       | Checks and changes the password and the recovery key, locks the screen, updates, goes back, installs drivers |
 | `universal-os-android`   | Both                 | Sets up Android, starts, stops and removes it, and installs its apps                                         |
 | `universal-os-doors`     | Both                 | Opens named doors of the firewall for two minutes, for linked devices                                        |
+| `universal-os-warden`    | Both                 | Firewall, name, private DNS, energy, printers, shared folders, erasing and writing disks, optional parts     |
 
 A request is one line of JSON, and news and the answer come back as lines. The bridge only passes them on, and the helper checks everything again. A password goes only through these sockets and through the input of other programs. It is never in a command, a file on a disk or a log.
+
+### What belongs to the whole computer
+
+`universal-os-warden` changes what System Settings offers for the computer and not for the user. The page asks with `computer.ask`, and `computer.state` tells everything that was chosen. The choices are in `/var/lib/universal-os`, so an older version of the system that is started again has its own.
+
+- **What it takes.** Each request has fixed words and checked values, never a command or a path of the system. What opens this computer to others, or erases a disk inside it, needs the password, and the page asks for it when the answer is `password`.
+- **Optional parts** (`extras.rs`). Printing, drivers for older printers and scanners, shared folders, the remote terminal, the shared screen, mobile internet and the scanner for bad files come from Debian when somebody turns them on. What may come is a fixed list. The work goes on in a service of its own when the desktop ends, and it waits for updates and drivers.
+- **Firewall** (`firewall.rs`). Nobody from the internet can connect. Ports that were opened are only open for devices in the same network. The rules are loaded before the network starts.
+- **Shared folders** (`shares.rs`). Samba lets one user in, with a password of its own, and never without one.
+- **Disks** (`sticks.rs`). Whatever is mounted, unlocked or part of a group of disks counts as in use and is refused. An image that was written is read again and compared.
+- **On and off by a plan** (`wake.rs`). The clock on the board knows only one moment, so the next one is set at every start and shutdown.
+
+### Networks
+
+`system/src/network/` works through NetworkManager. `links.rs` tells what a connection is made of and changes it, `join.rs` joins networks that hide or ask for a user name, `vpn.rs` takes the files of WireGuard and OpenVPN, `check.rs` finds why there is no internet, one step after the other, and `speed.rs` measures. Passwords go through a pipe and never into a command. Nothing of it runs before somebody opens a page of Settings. `proxy.rs` writes the proxy for Brave, apps from Flathub, this program and the updates.
+
+### Printing and scanning
+
+`printing/` makes a PDF of everything that is printed. Brave draws it without scripts and without a network, so our apps can print and save a PDF also when printing was never added. CUPS then takes the PDF. `scanning/` speaks eSCL with scanners of the last ten years, and uses SANE for older ones. `dnssd.rs` asks the devices in the network what they offer, only while a list of them is open.
+
+### Storage
+
+`storage.rs` adds up what takes the room, by the folders and the kinds of files. `storage.twins` compares larger files by size, then by their beginning, then completely, and deletes nothing. `disk_tools.rs` tells which disks there are and how healthy they are. `storage.tidy` deletes for good what is in the Trash longer than the user chose, and only in the home folder.
+
+### What starts by itself
+
+`startup.rs` reads what apps from Flathub ask for in `~/.config/autostart`. The own list of the user is a preference (`startApps`), so Windows, Android and web apps can be in it too. Apps start once for each time that somebody signs in, and not again when only the desktop started anew.
+
+### Permissions of apps
+
+`app_rights.rs` reads and changes them where each kind of app keeps them: overrides of Flatpak and the list of the portals, the profile of a web app, and `rights.json` in the space of a Windows program. `uses.rs` hears from the kernel when a camera or a microphone is opened, and tells the page who uses it.
+
+### Security
+
+`safety.rs` tells whether Secure Boot is on, makes the fingerprint of a file, reads where a download came from, and looks through files with ClamAV when somebody asks. `remote.rs` starts wayvnc as the user, with keys and a password in `~/.local/share/universal-os/remote`. The warden opens its door in the firewall, and a sign stays in the menu bar as long as it runs.
 
 ### Installing
 

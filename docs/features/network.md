@@ -1,0 +1,107 @@
+# Network, printers, security, startup, storage, sharing and energy
+
+What macOS and Windows offer around the computer itself, and what Universal OS has today.
+
+| What                                                  | macOS                        | Windows                      | Universal OS                                                                  |
+| ----------------------------------------------------- | ---------------------------- | ---------------------------- | ----------------------------------------------------------------------------- |
+| **Networks**                                          |                              |                              |                                                                               |
+| Join a Wi-Fi network, forget it                       | Yes                          | Yes                          | Yes                                                                           |
+| Network that hides its name                           | Yes                          | Yes                          | Yes                                                                           |
+| Network of a company or university, with a user name  | Yes                          | Yes                          | Yes: PEAP and TTLS. No: with a certificate of your own                        |
+| Show the password of a network, share it with a phone | Yes                          | Yes                          | Yes, also as a picture for the camera of a phone                              |
+| Order of known networks                               | No                           | Yes                          | Yes                                                                           |
+| Sign in to the Wi-Fi of a hotel or café               | Yes                          | Yes                          | Yes: Check the Connection opens the page                                      |
+| Another hardware address for each network             | Yes                          | Yes                          | Yes                                                                           |
+| Metered network, which saves data                     | Low Data Mode                | Yes                          | Partly: updates of apps wait. Other programs are not told to save             |
+| Own address, router and DNS servers                   | Yes                          | Yes                          | Yes, IPv4. IPv6 comes from the router                                         |
+| Encrypted DNS for all networks                        | With a profile               | Yes                          | Yes: Quad9, Cloudflare, Google or an own server                               |
+| Proxy, with exceptions or a script                    | Yes                          | Yes                          | Yes. A few programs do not read it                                            |
+| Mobile internet with a SIM card                       | With a phone or stick        | Yes                          | Partly: built, but not tried with a real card                                 |
+| Give the internet to other devices                    | Yes                          | Yes                          | Yes, as a hotspot                                                             |
+| Signal, channel, speed, addresses                     | Yes                          | Yes                          | Yes                                                                           |
+| Data used by each connection                          | No                           | Yes                          | Partly: since the start of the computer                                       |
+| Data used by each app, and a limit                    | No                           | Yes                          | No                                                                            |
+| Find out why there is no internet, and repair it      | Wireless Diagnostics         | Get Help                     | Yes                                                                           |
+| Measure the speed                                     | With a command               | Opens a website              | Yes                                                                           |
+| Forget all networks at once                           | No                           | Network reset                | No: one at a time                                                             |
+| Networks for places, such as home and work            | Locations                    | No                           | No                                                                            |
+| Several cables or VLANs as one, own VLANs             | Yes                          | In some drivers              | No                                                                            |
+| **VPN**                                               |                              |                              |                                                                               |
+| WireGuard, OpenVPN                                    | With an app                  | With an app                  | Yes, from the file of the provider                                            |
+| IKEv2, L2TP                                           | Yes                          | Yes                          | No                                                                            |
+| Turn a VPN on in the menu bar                         | Yes                          | Yes                          | Yes                                                                           |
+| VPN for single apps, or always on                     | With a profile               | With a profile               | No                                                                            |
+| **Printers and scanners**                             |                              |                              |                                                                               |
+| Find printers in the network and on a cable           | Yes                          | Yes                          | Yes. Printing is added once, 26 MB to download                                |
+| New printers without a driver                         | Yes                          | Yes                          | Yes                                                                           |
+| Older printers                                        | With the driver of the maker | With the driver of the maker | Partly: with the free drivers of Debian, not with those of makers             |
+| Print from every app                                  | Yes                          | Yes                          | Yes for our apps, Brave and Linux apps. Windows programs were not tried       |
+| Pages, copies, both sides, color, paper               | Yes                          | Yes                          | Yes                                                                           |
+| Preview before printing                               | Yes                          | Yes                          | Yes                                                                           |
+| Save as PDF                                           | Yes                          | Yes                          | Yes, also without a printer                                                   |
+| What waits, stop it, go on                            | Yes                          | Yes                          | Yes                                                                           |
+| Ink and toner                                         | Yes                          | With an app of the maker     | No                                                                            |
+| Give the own printer to others                        | Yes                          | Yes                          | No                                                                            |
+| Scan from the glass or a stack                        | Yes                          | Yes                          | Yes, as PDF, JPEG or PNG                                                      |
+| Send a fax                                            | With a modem                 | With a modem                 | No                                                                            |
+| **Security**                                          |                              |                              |                                                                               |
+| Firewall, closed for others                           | Yes, off at first            | Yes                          | Yes, on from the first start                                                  |
+| Block everything that comes in                        | Yes                          | Yes                          | Yes                                                                           |
+| Let one program or port in                            | By program                   | Both                         | By port. The page names programs that wait                                    |
+| Other rules in public networks                        | No                           | Yes                          | No: the same careful rules everywhere                                         |
+| Block a program from going out                        | No                           | Yes                          | Partly: for Linux apps, in their permissions                                  |
+| Scanner for bad files, when asked                     | No                           | Defender                     | Yes: ClamAV, added once, 120 MB to download                                   |
+| Scanner that always watches                           | XProtect                     | Defender                     | No                                                                            |
+| Question before a program from the internet           | Gatekeeper                   | SmartScreen                  | Partly: it is asked and its origin is shown, but nobody vouches for the maker |
+| Look a file up at many scanners                       | No                           | No                           | Yes: only its fingerprint is sent                                             |
+| Encrypted disk of the system                          | FileVault                    | BitLocker, Pro               | Chosen while installing                                                       |
+| Start that only takes signed systems                  | Yes                          | Yes                          | Yes, and Settings says whether it is on                                       |
+| Protected folders, which programs cannot change       | Yes                          | Yes                          | Partly: Windows and most Linux apps see only what they were given             |
+| Mode for people who are attacked                      | Lockdown Mode                | No                           | No                                                                            |
+| **Permissions of apps**                               |                              |                              |                                                                               |
+| Camera, microphone, files, internet for each app      | Yes, not the internet        | Partly for desktop apps      | Yes for Linux and web apps. Sound and microphone only together for Linux apps |
+| The same for Windows programs                         | –                            | Partly                       | Partly: internet and files                                                    |
+| The same for Android apps                             | –                            | –                            | In the settings of Android                                                    |
+| Sign while camera or microphone are used              | Yes                          | Yes                          | Yes. Bluetooth microphones are not noticed                                    |
+| Sign while the screen is recorded or seen             | Yes                          | Yes                          | Yes                                                                           |
+| Location                                              | Yes                          | Yes                          | No service for it. Pages in Brave ask                                         |
+| List of what used the camera before                   | No                           | Yes                          | No                                                                            |
+| **Start with the computer**                           |                              |                              |                                                                               |
+| Choose apps that open by themselves                   | Yes                          | Yes                          | Yes, for every kind of app                                                    |
+| See and stop what works in the background             | Yes                          | Yes                          | Partly: the optional parts and Linux apps that ask                            |
+| How much each app slows the start                     | No                           | Yes                          | No                                                                            |
+| Open what was open last time                          | Yes                          | Yes, some apps               | Yes: the apps, not always their windows                                       |
+| Turn on, sleep and shut down by a plan                | With a command               | With tasks                   | Yes, where the clock of the computer can do it                                |
+| **Storage and disks**                                 |                              |                              |                                                                               |
+| What takes the room                                   | Yes                          | Yes                          | Yes                                                                           |
+| Large and old files                                   | Yes                          | Yes                          | Yes                                                                           |
+| Files that are there twice                            | No                           | No                           | Yes                                                                           |
+| Empty the Trash by itself                             | After 30 days                | Yes                          | Yes, after 7, 30 or 90 days. Off at first                                     |
+| Move files to the cloud when it gets full             | iCloud                       | OneDrive                     | No                                                                            |
+| Erase a disk or stick, one or more parts              | Yes                          | Yes                          | Yes: exFAT, FAT, NTFS, Linux, and encrypted for Linux                         |
+| Change the size of parts and keep the files           | Yes                          | Yes                          | No                                                                            |
+| Erase or change the disk of the system                | From recovery                | No                           | No: only the installer does                                                   |
+| Name, check and repair a disk                         | Yes                          | Yes                          | Yes. NTFS is only repaired in a simple way                                    |
+| Health of a disk                                      | Good or bad                  | Yes, for NVMe                | Yes, with its age and heat where the disk tells it                            |
+| Write a disk image onto a stick                       | With a command               | With a download              | Yes, and every byte is compared                                               |
+| Make a disk image                                     | Yes                          | No                           | No                                                                            |
+| Several disks as one                                  | Yes                          | Storage Spaces               | No                                                                            |
+| Burn a CD or DVD                                      | Yes                          | Yes                          | No                                                                            |
+| **Sharing**                                           |                              |                              |                                                                               |
+| Share folders with Windows, Mac and Linux             | Yes                          | Yes                          | Yes: added once, with a password, never without                               |
+| Own rights for each person                            | Yes                          | Yes                          | No: each folder is only read, or read and changed                             |
+| Open folders that others share                        | Yes                          | Yes                          | No                                                                            |
+| Show or control this screen from elsewhere            | Yes                          | Pro                          | Yes, in the same network and for VNC programs                                 |
+| Control another computer from here                    | Yes                          | Yes                          | With an app from the Store                                                    |
+| Remote terminal (SSH)                                 | Yes                          | Yes                          | Yes, added once                                                               |
+| Media for a TV, cache of updates                      | Yes                          | Yes                          | No                                                                            |
+| **Energy**                                            |                              |                              |                                                                               |
+| Charge, time left, last 24 hours                      | Yes                          | Yes                          | Yes                                                                           |
+| Health of the battery                                 | Yes                          | With a command               | Yes                                                                           |
+| Stop charging before it is full                       | Yes                          | In apps of makers            | Yes, where the computer can                                                   |
+| Save energy, or be as fast as possible                | Yes                          | Yes                          | Yes, where the computer can                                                   |
+| Save energy by itself when the battery is low         | No                           | Yes                          | Yes, below 20%                                                                |
+| Which app uses the most now                           | Yes                          | Yes                          | Yes, by its work. There is no list of past days                               |
+| Turn off the display, sleep, for power and battery    | Yes                          | Yes                          | Yes                                                                           |
+| Hibernate, which needs no power                       | Yes                          | Yes                          | No                                                                            |
+| Wake for the network                                  | Yes                          | Yes                          | No                                                                            |

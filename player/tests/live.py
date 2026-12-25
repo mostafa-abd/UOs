@@ -105,7 +105,7 @@ until('the next song plays', lambda: state()['title'] == 'Song 10')
 
 
 def order():
-    return [re.sub(r'\D', '', os.path.basename(path)) for path in state()['list']]
+    return [os.path.basename(path).split()[0] for path in state()['list']]
 
 
 play(songs, at=1, window=False, shuffle=False, repeat='all')

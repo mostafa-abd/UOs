@@ -47,7 +47,7 @@ pub fn set_input(percent: u64) -> Answer<Value> {
 
 /* ---------- Which device ---------- */
 
-fn dump() -> Answer<Vec<Value>> {
+pub fn dump() -> Answer<Vec<Value>> {
     let text = run("pw-dump", &["--no-colors"], 8).map_err(|_| "The sound of this computer does not answer")?;
     serde_json::from_str(&text).map_err(|_| "The sound of this computer does not answer".into())
 }

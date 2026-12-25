@@ -85,6 +85,7 @@ mod store;
 mod text;
 mod tone;
 mod traces;
+mod uses;
 mod virtual_keyboard;
 mod warden;
 mod wayland;
@@ -242,6 +243,7 @@ impl System {
 
             _ if name.starts_with("net.") => network::call(name, args, |step| self.browser.event("network", &step)),
             _ if name.starts_with("print.") => printing::call(name, args),
+            "uses.now" => Ok(uses::now()),
             "rights.of" => app_rights::of(text(0), text(1)),
             "rights.set" => app_rights::set(text(0), text(1), text(2), args.get(3).unwrap_or(&Value::Null)),
             "storage.look" => storage::look(),
@@ -685,6 +687,8 @@ fn main() {
     std::thread::spawn(move || player::listen(|value| news.browser.event("player", &value)));
     let news = Arc::clone(&system);
     std::thread::spawn(move || playing::listen(|value| news.browser.event("playing", &value)));
+    let news = Arc::clone(&system);
+    std::thread::spawn(move || uses::listen(|value| news.browser.event("uses", &value)));
     let letters = Arc::clone(&system);
     std::thread::spawn(move || mail::listen(|value| letters.browser.event("mail", &value)));
     let devices = Arc::clone(&system);

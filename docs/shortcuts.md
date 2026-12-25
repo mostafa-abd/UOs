@@ -25,6 +25,7 @@ Shortcuts work like on a Mac. On a PC keyboard the Windows key is ⌘, `Alt` is 
 | `⇧⌘` `G` or `⌃` `L`        | Files: go to a typed path            |
 | `⇧⌘` `.` or `⌃` `H`        | Files: show hidden files             |
 | `⌘` `K`                    | Files: connect to a server           |
+| `Home`, `End`              | Files: first and last file           |
 | `F`, `+` and `-`           | Quick Look: full screen, zoom        |
 | `⌘` `Enter`                | Quick Look: all chosen files         |
 | `⌘` `S`, `⇧⌘` `S`          | Text Editor: save, save as           |

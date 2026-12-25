@@ -25,7 +25,7 @@ Nothing of this runs while no server is connected. The place Network looks aroun
 - A search looks at a server only when it starts in a folder there.
 - Google limits what all users of rclone together can ask of Google Drive. It can therefore be slow at busy hours. Documents that were written in Google Docs itself show no size there and may not open.
 - SMB 1, which very old network disks need, does not work, because it is not safe.
-- Not there: AFP of old Macs, NFS, iCloud Drive, SharePoint, and sharing the folders of this computer with Windows.
+- Not there: AFP of old Macs, NFS, iCloud Drive and SharePoint.
 
 ## Safety
 

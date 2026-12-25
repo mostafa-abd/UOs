@@ -2,7 +2,6 @@
 import { registerActions } from '../core/actions.js';
 import { $, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
-import { onSystem } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import {
   changePassword,
@@ -15,6 +14,7 @@ import {
 } from '../data/note-lock.js';
 import { problemWithLastGroup } from '../data/recovery-key.js';
 import { problemWithNew } from '../data/vaults.js';
+import { onScreenLock } from '../shell/lock-screen.js';
 import { item, line } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { onWindowsChange, renderWindow, windows } from '../shell/windows.js';
@@ -317,6 +317,6 @@ export function initNoteLocks() {
     'notes:recover': askRecover,
   });
   document.addEventListener('submit', ({ target }) => forms[target.dataset.form]?.(target));
-  onSystem('locked', (locked) => locked && closeAll());
+  onScreenLock((locked) => locked && closeAll());
   onWindowsChange(() => windows.has('notes') || closeAll());
 }

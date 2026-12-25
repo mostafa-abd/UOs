@@ -25,6 +25,7 @@ import { isReal, openApp } from '../data/real-apps.js';
 import { problemWithLastGroup } from '../data/recovery-key.js';
 import { shellId, storeId } from '../data/store-ids.js';
 import { problemWithNew, stayFor } from '../data/vaults.js';
+import { onScreenLock } from './lock-screen.js';
 import { item } from './menu.js';
 import { notify } from './notifications.js';
 import { closeLayer, layerIsOpen } from './overlays.js';
@@ -48,7 +49,8 @@ export const lockedView = (id) => ({
 /** A question in the front window takes the keyboard, so nobody has to click into it first. */
 function focusDoor() {
   const front = $(`[data-window="${getActive()}"]`);
-  if (!front || layerIsOpen() || front.contains(document.activeElement)) return;
+  const isBehind = layerIsOpen() || document.body.classList.contains('locked');
+  if (!front || isBehind || front.contains(document.activeElement)) return;
   $('.app-door input', front)?.focus();
 }
 
@@ -379,6 +381,7 @@ export function initAppLock() {
   });
   document.addEventListener('submit', ({ target }) => forms[target.dataset.form]?.(target));
   onWindowsChange(focusDoor);
+  onScreenLock((locked) => locked || focusDoor());
   if (!system) return;
   document.addEventListener('change', ({ target }) => {
     if (target.matches('[data-app-again]')) runAgain(target.value);

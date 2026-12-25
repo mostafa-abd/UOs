@@ -296,6 +296,11 @@ pub fn call(name: &str, args: &[Value]) -> Answer<Value> {
         "vault.free" => free(path, about),
         "vault.hide" => hide::set(path, about == true),
         "vault.hidden" => hide::list(),
+        // Without a password for the computer the page covers the screen by itself.
+        "vault.covered" => {
+            screen_locked();
+            Ok(Value::Null)
+        }
         _ => Err(format!("Unknown request: {name}")),
     }
 }

@@ -20,6 +20,7 @@ import {
   vaultAt,
   vaults,
 } from '../data/vaults.js';
+import { onScreenLock } from '../shell/lock-screen.js';
 import { item as row, line, submenu } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
@@ -446,7 +447,7 @@ export function initVaults({ leave: letGo, changed }) {
     if (news.changed) update();
   });
   // A film that plays would keep its folder open behind the locked screen.
-  onSystem('locked', (locked) => {
+  onScreenLock((locked) => {
     if (!locked) return;
     for (const { path, state, stay } of vaults().folders)
       if (state === 'open' && stay !== 'close') leave(path);

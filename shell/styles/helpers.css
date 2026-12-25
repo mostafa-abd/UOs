@@ -284,20 +284,25 @@
 }
 
 /* Lock, sleep or shut down, see shell/window-keys.js */
+.dialog.leave-dialog {
+  width: auto;
+}
 .leave-dialog section {
   display: grid;
   grid-template-columns: repeat(3, 92px);
   gap: 6px;
   margin-bottom: 14px;
 }
-.leave-dialog section button {
+.dialog.leave-dialog section button {
   display: grid;
+  height: auto;
+  background: none;
   justify-items: center;
   gap: 6px;
   padding: 10px 4px;
   border-radius: 14px;
 }
-.leave-dialog section button:is(:hover, :focus-visible) {
+.dialog.leave-dialog section button:is(:hover, :focus-visible) {
   background: var(--control);
 }
 .leave-dialog i {

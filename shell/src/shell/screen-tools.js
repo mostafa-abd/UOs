@@ -206,7 +206,7 @@ async function copyText() {
   if (await call('capture.words.state')) return readWords(chosen.area);
   waiting = chosen.area;
   openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="Read text"><h2>Get what reads text?</h2><p>The free program Tesseract reads English and Arabic, on this computer alone. It is about 20 MB to download and takes 15 MB. This is only needed once.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('screen-text:get')}>Get</button></div></div>`,
+    `<div class="dialog glass thick" role="alertdialog" aria-label="Read text"><h2>Get what reads text?</h2><p>The free program Tesseract reads English and Arabic, on this computer alone. It is about 15 MB to download and takes as much on the disk. This is only needed once.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('screen-text:get')}>Get</button></div></div>`,
     { dim: true },
   );
 }

@@ -49,7 +49,7 @@ function leaveMenu() {
     ['window:open activity', 'Activity', 'chip'],
   ];
   openLayer(
-    `<div class="dialog leave-dialog glass thick" role="alertdialog" aria-label="Lock, sleep or shut down"><section>${choices.map((one) => press(...one)).join('')}</section><button class="cancel" ${on('layer:close')}>Cancel</button></div>`,
+    `<div class="dialog leave-dialog glass thick" role="alertdialog" aria-label="Lock, sleep or shut down"><section>${choices.map((one) => press(...one)).join('')}</section><div><button ${on('layer:close')}>Cancel</button></div></div>`,
     { dim: true },
   );
 }

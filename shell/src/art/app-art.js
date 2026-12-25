@@ -488,6 +488,18 @@ const activity = () => {
   );
 };
 
+/** A clock whose arrow runs back. */
+const past = (c) => {
+  const ring = 'M17.500 24.500A17 17 0 1 1 15.200 36';
+  const stroke = (path, width, color, more = '') =>
+    `<path d="${path}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" ${more}/>`;
+  const all = (color, more) =>
+    stroke(ring, 5.4, color, more) +
+    stroke('M14.800 15.500v10h10', 5.4, color, more) +
+    stroke('M32 23v9.800l6.800 4.200', 4.4, color, more);
+  return `<g transform="translate(0 1.400)">${all(c.side)}</g>${all(c.face[0])}`;
+};
+
 const cleaner = (c) => {
   const tones = [
     c.face[0],
@@ -833,6 +845,7 @@ export const appArt = {
   terminal,
   activity,
   cleaner,
+  past,
   settings,
   setup,
   info,

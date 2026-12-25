@@ -47,6 +47,7 @@ import { notify } from '../shell/notifications.js';
 import { closeLayer, layerIsOpen, openLayer } from '../shell/overlays.js';
 import { getActive, openWindow, renderWindow, windows } from '../shell/windows.js';
 import { archiveItems, initArchiveMenu } from './archive-menu.js';
+import { pastItem } from './past.js';
 import { aliasItems, announceFiles, followFile, initAliases, openStandIn } from './file-alias.js';
 import { dragBox } from './file-box.js';
 import { diskMenu, diskRows, initDisks } from './file-disks.js';
@@ -644,6 +645,7 @@ function fileMenu(ref) {
     }) +
     archiveItems(refs) +
     menuItem('Quick Look', 'files:look', ref, { keys: 'Space', icon: 'eye' }) +
+    pastItem(item, one) +
     aliasItems(ref, refs, { isFixed: isClosed(placeOf(ref)) }) +
     line +
     menuItem('Cut', 'files:cut', ref, { keys: '⌘X', disabled: fixed }) +
@@ -739,7 +741,7 @@ function menus() {
         keys: '⌘D',
         disabled: fixed,
       }) +
-      (none ? '' : archiveItems(targets(ref))) +
+      (none ? '' : archiveItems(targets(ref)) + pastItem(item, !many)) +
       menuItem('Quick Look', 'files:look', ref ?? '', {
         keys: '⌘Y',
         icon: 'eye',

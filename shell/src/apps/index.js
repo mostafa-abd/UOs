@@ -19,6 +19,7 @@ import { mail } from './mail.js';
 import { messages } from './messages.js';
 import { music } from './music.js';
 import { notes } from './notes.js';
+import { past } from './past.js';
 import { phone } from './phone.js';
 import { officeHome, officeProgram } from './office.js';
 import { photos } from './photos.js';
@@ -52,6 +53,7 @@ const apps = {
   notes,
   phone,
   office: officeHome,
+  past,
   pdf: officeProgram('pdf'),
   photos,
   player,

@@ -52,6 +52,16 @@ Markup never has inline listeners. A clickable element carries `data-action` and
 
 Mission Control, Stage Manager and Show Desktop do not move windows themselves. Each adds a function to `poses` that returns a transform for a window, or nothing. `repose()` then animates every window to its pose, so the features cannot fight over a window.
 
+### Office, one app in one window
+
+The page of Office belongs to the shell, and a document to one of four programs. So one window takes the place of another, and the new one is drawn before the old one goes. `shell/office-window.js` leads this, and `real-windows.js` counts the windows of the four programs as windows of Office.
+
+- **From the page to a document.** `office.place` writes the place, the size and the look of the page down. The bridge makes a rule for the compositor of it, so the document opens there. The programs read the size and the look from the file `office` in the folder of the session, so the first picture is right.
+- **From a document to the page.** The button with the house, and the last document that closes, start `bridge --open-app office` with the size of the window and the place of the pointer in it. No program may know where its window is. The shell finds it out by the pointer, which is at the same place of the page a moment later.
+- **One window for all documents of a kind.** The first start of a program listens at `office-writer`, `office-tables`, `office-slides` or `office-pdf` in the folder of the session. A later start gives its files to it and ends. Then the documents are tabs. The code is in `office/window/`, and without the folder of the session it does nothing.
+
+An older bridge ignores the size, and an older package does not read the file. Both then work as they did before.
+
 ### Desktops
 
 `shell/spaces.js` holds the row of desktops as plain data. A full screen window gets a desktop of its own. During a slide, `shell/scene.js` draws a second wallpaper next to the first, and one spring moves both together with their windows.

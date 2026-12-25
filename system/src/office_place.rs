@@ -6,7 +6,7 @@
 use crate::run::Answer;
 use serde_json::Value;
 
-/// The file for the programs, in the folder of the session. office/window/window.rs reads it.
+/// The file for the programs, in the folder of the session. office/window/one_window.rs reads it.
 pub const FILE: &str = "office";
 /// The names of the windows of the four programs.
 const WINDOWS: [&str; 4] = ["universal-os-writer", "universal-os-tables", "universal-os-slides", "universal-os-pdf"];

@@ -8,6 +8,7 @@ Shortcuts work like on a Mac. On a PC keyboard the Windows key is ⌘, `Alt` is 
 | `⌘` `Tab`                  | Switch between open apps            |
 | `⌘` `T`, `⌘` `W`           | Open and close a tab                |
 | `⌃` `Tab`, `⇧⌘` `\`        | Next tab, all tabs                  |
+| `⌃` `Tab`, `⌃⇧` `Tab`      | Office: next and previous document  |
 | `⌘` `H`, `⌘` `M`, `⌘` `Q`  | Hide, minimize, quit                |
 | `⌃⌘` `F`                   | Full screen                         |
 | `⌃` `←`, `⌃` `→`           | Move between desktops               |

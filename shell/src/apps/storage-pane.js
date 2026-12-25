@@ -1,7 +1,7 @@
 /** Storage: what takes the room, the big files, and files that are there twice. */
 import { registerActions } from '../core/actions.js';
 import { esc } from '../core/dom.js';
-import { call, onSystem, system } from '../core/system.js';
+import { call, installed, onSystem, system } from '../core/system.js';
 import { formatBytes } from '../data/home-files.js';
 import { bigFiles, shares, wasted } from '../data/storage.js';
 import { notify } from '../shell/notifications.js';
@@ -148,7 +148,8 @@ export function storagePane() {
   const { look: seen, error } = state;
   if (!seen) return head + (error ? problem(error) : group(LOOKING));
   const parts = shares(seen);
-  const low = seen.room < 5e9 || seen.room < seen.disk * 0.08;
+  // The live system keeps everything in memory, and is never updated.
+  const low = (installed || !system) && (seen.room < 5e9 || seen.room < seen.disk * 0.08);
   return `${head}${bar(seen, parts)}${low ? problem('There is little room left. Updates need about 5 GB, and apps get slow on a full disk.') : ''}${group(
     ...parts.map(kindRow),
   )}${group(

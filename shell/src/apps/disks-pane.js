@@ -1,7 +1,7 @@
 /** Disks: everything that is built in or plugged in, with its health, and what can be done with it. */
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
-import { call, onSystem, system } from '../core/system.js';
+import { call, installed, onSystem, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { findDisk } from '../data/disks.js';
 import { formatBytes } from '../data/home-files.js';
@@ -110,8 +110,7 @@ export function disksPane() {
   const head = intro('disks', 'Everything that keeps files: inside the computer, and plugged in.');
   if (!system) return head + group(value('Disks', 'Shown on a real computer'));
   if (!disks) return head + (error ? problem(error) : group(LOOKING));
-  const isInstalled = disks.some(({ system: own }) => own);
-  return `${head}${problem(error)}${disks.map(diskPart).join('') || group(value('No disk was found', ''))}${isInstalled ? heading('Check') + group(checkRow()) : ''}<p class="setting-note">A part of a disk cannot be made smaller or larger here. Erase All can divide a disk into up to four parts.</p>`;
+  return `${head}${problem(error)}${disks.map(diskPart).join('') || group(value('No disk was found', ''))}${installed ? heading('Check') + group(checkRow()) : ''}<p class="setting-note">A part of a disk cannot be made smaller or larger here. Erase All can divide a disk into up to four parts.</p>`;
 }
 
 /* ---------- Doing something ---------- */

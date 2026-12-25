@@ -286,6 +286,13 @@ async function share(id) {
   if (above || covered || arriving !== null) toFront();
 }
 
+/** An app keeps the keys, although a window of the shell beside it has just changed. */
+export function keepApp(id) {
+  question++;
+  beside = null;
+  call('windows.act', id, 'show').catch(() => {});
+}
+
 /** Moves a window to another desktop. The user stays on this one. */
 export function sendRealWindow(id, space) {
   const win = list.find((win) => win.id === id);

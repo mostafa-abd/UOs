@@ -14,6 +14,7 @@ import { notify } from './notifications.js';
 import {
   allRealWindows,
   frontApp,
+  keepApp,
   onRealWindows,
   realWindows,
   sendRealWindow,
@@ -62,8 +63,7 @@ function put(id, where) {
 
 const frontId = () => String(realFront()?.id ?? getActive() ?? '');
 
-const toFront = (id) =>
-  isRealId(id) ? call('windows.act', Number(id), 'show').catch(() => {}) : focusWindow(id);
+const toFront = (id) => (isRealId(id) ? keepApp(Number(id)) : focusWindow(id));
 const zoneOf = async (id) =>
   isRealId(id)
     ? call('windows.zone', Number(id)).catch(() => 'none')

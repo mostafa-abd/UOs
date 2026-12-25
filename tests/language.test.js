@@ -35,7 +35,13 @@ test('a text is found whole, with holes, and in parts', () => {
 });
 
 test('half a sentence is not translated', () => {
-  const look = makeDictionary('ar', { '{} items': '{} عنصر', 'Install {}': 'تثبيت {}' });
+  const look = makeDictionary('ar', {
+    '{} items': '{} عنصر',
+    'Install {}': 'تثبيت {}',
+    '{} and {}': '{} و{}',
+  });
+  assert.equal(look('8 and 2'), '8 و2');
+  assert.equal(look('8 and 2 move. 5 clicks'), null);
   assert.equal(look('No items'), null);
   assert.equal(look('12 items'), '12 عنصر');
   assert.equal(look('Install the app now'), null);

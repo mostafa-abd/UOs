@@ -27,7 +27,9 @@ const HOLE = /\{t?\}/;
 function guard(text) {
   const own = text.replaceAll(/\{t?\}/g, '').match(/[\p{L}\p{N}]+/gu) ?? [];
   if (own.length > 1) return {};
-  return { fits: text.startsWith('{') ? /\d|^[^a-z]*$/i : /^(?![a-z]+ )/ };
+  const first = text.startsWith('{') ? /\d|^[^a-z]*$/i : /^(?![a-z]+ )/;
+  // "8, 4 and 2 move. 5 clicks" is not a list.
+  return { fits: (found) => first.test(found[0]) && !found.some((part) => part.includes('. ')) };
 }
 
 /**
@@ -78,7 +80,7 @@ export function makeDictionary(id, words) {
     for (const list of [byFirst.get(text.split(' ', 1)[0]) ?? [], others])
       for (const pattern of list) {
         const found = text.match(pattern.shape);
-        if (found && (pattern.fits?.test(found[1]) ?? true)) return fill(pattern, found.slice(1));
+        if (found && (pattern.fits?.(found.slice(1)) ?? true)) return fill(pattern, found.slice(1));
       }
     if (!text.includes(' · ')) return null;
     const parts = text.split(' · ');

@@ -22,7 +22,7 @@ const plain = (text) =>
 
 /** A sentence or a name: begins with a capital letter or a hole, and has a word. */
 const isText = (text) =>
-  /^[A-Z“{‘]/.test(text) &&
+  /^[A-Z“{‘]|^[\d⌃⌥⌘⇧+−].* [a-z]+ [a-z]+/.test(text) &&
   /[a-z]{2}/.test(text.replace(/\{\}/g, '')) &&
   !/^[A-Z][a-zA-Z]*[A-Z_]\w*$|^[\w{}-]+[/:.=]\S*$|[<>=]|^\W*$|;$|px|--|var\(|^M\d/.test(text) &&
   !/^(Arrow|Key|Digit|Numpad)\w+$/.test(text);

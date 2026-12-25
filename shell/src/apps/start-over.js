@@ -99,9 +99,13 @@ async function askWhat() {
 
 function choose(what) {
   const { title, text, go } = kinds[what];
+  const older =
+    what === 'settings' && state?.undo
+      ? 'What the reset before has put aside is deleted then. '
+      : '';
   openForm('start-over', {
     title,
-    text,
+    text: text.replace('Enter your', `${older}Enter your`),
     fields: secret('start-over-password', 'Password'),
     go,
     data: `data-what="${what}"`,

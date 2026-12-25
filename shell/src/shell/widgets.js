@@ -6,6 +6,7 @@ import { status, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { skyIcon } from '../art/sky.js';
 import { currentWeather } from '../data/weather.js';
+import { initMoreWidgets, moreWidgets } from './more-widgets.js';
 import { closePopovers } from './overlays.js';
 
 export function miniMonth(now, date = now) {
@@ -73,6 +74,7 @@ const gallery = {
   reminders: ['Reminders', remindersWidget],
   clock: ['Clock', clockWidget],
   battery: ['Battery', batteryWidget],
+  ...moreWidgets,
 };
 
 let editing = false;
@@ -111,6 +113,7 @@ function setEditing(value) {
 }
 
 export function initWidgets() {
+  initMoreWidgets(renderDesktopWidgets);
   registerActions({
     'widgets:edit': () => (closePopovers(), setEditing(true)),
     'widgets:done': () => setEditing(false),

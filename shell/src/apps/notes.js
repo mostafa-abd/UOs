@@ -35,7 +35,7 @@ function render() {
     heading: '',
     tools: toolGroup([{ action: 'notes:new', label: 'New note', icon: 'compose' }]),
     body: note
-      ? `<div id="note-text" class="note-text" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="Note" spellcheck="false" tabindex="0">${esc(note.text)}</div>`
+      ? `<div id="note-text" class="note-text" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="Note" tabindex="0">${esc(note.text)}</div>`
       : '<p class="empty">No note selected</p>',
   };
 }

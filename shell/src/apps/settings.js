@@ -21,6 +21,7 @@ import { menuBarPane } from './menu-bar-pane.js';
 import { driversPane } from './drivers-pane.js';
 import { focusPane, initFocusPane } from './focus-pane.js';
 import { initLookPane, saverPane, themeTimes, wallpaperChange } from './look-pane.js';
+import { initTextPane, textPane } from './text-pane.js';
 import { drawSample, initNotificationsPane, notificationsPane } from './notifications-pane.js';
 import { initPhonePane, phonePane } from './phone-pane.js';
 import { initKeyboardPane, keyboardPanes, openKeyboardPane } from './keyboard-pane.js';
@@ -263,6 +264,7 @@ const panes = {
     intro('sound', 'Output volume. The prototype plays no sound.') +
     group(slider('volume', 'Output volume', 'Quiet', 'Loud')),
   focus: focusPane,
+  text: () => textPane((id) => keysFor(id).map(keycaps).join('')),
   ...keyboardPanes,
   mode: () =>
     intro('mode', 'One light system. Each mode only adds the tools you need.') +
@@ -378,6 +380,7 @@ export const settings = {
     initNotificationsPane();
     initFocusPane();
     initLookPane();
+    initTextPane();
     initPhonePane();
     initKeyboardPane();
     initMouseButtons();

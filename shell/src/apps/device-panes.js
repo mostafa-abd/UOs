@@ -24,6 +24,7 @@ import { displaysPane, initDisplaysPane, openDisplaysPane } from './displays-pan
 import { driversPane, initDriversPane, openDriversPane } from './drivers-pane.js';
 import { initPointerPane, openPointerPane, pointerPane } from './pointer-pane.js';
 import { initPowerPane, openPowerPane, powerPane } from './power-pane.js';
+import { openTextPane } from './text-pane.js';
 import { initSoundPane, openSoundPane, soundPane } from './sound-pane.js';
 import {
   LOOKING,
@@ -426,6 +427,7 @@ export function openDevicePane(id) {
   if (id === 'sound') openSoundPane();
   if (id === 'pointer') openPointerPane();
   if (id === 'power') openPowerPane();
+  if (id === 'text') openTextPane();
   if (id === 'general') openAppUpdates();
   openAccountPane(id);
 }

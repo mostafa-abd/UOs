@@ -59,6 +59,12 @@ export const defaults = {
   /** Signs that were used last in each tab of the emoji panel, and the colour of the skin, 0 to 5. */
   recentSigns: {},
   skinTone: 0,
+  /** Lines under wrong words in our apps. */
+  spelling: true,
+  /** Short words that turn into longer ones, in our apps and, if wanted, in all. */
+  replaceText: true,
+  replaceEverywhere: false,
+  replacements: [{ from: 'omw', to: 'on my way' }],
   minimizeEffect: 'genie',
   minimizeToIcon: false,
   stageManager: false,

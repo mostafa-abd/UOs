@@ -30,6 +30,14 @@ export const settingsPanes = [
     words: 'volume mixer apps output speakers headphones microphone',
   },
   {
+    id: 'text',
+    name: 'Text & Clipboard',
+    glyph: 'text',
+    color: '#0a84ff',
+    group: 3,
+    words: 'copy paste history emoji symbols replacement autocorrect shortcut words',
+  },
+  {
     id: 'focus',
     name: 'Focus',
     glyph: 'moon',

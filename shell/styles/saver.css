@@ -67,8 +67,8 @@
 .saver-art {
   display: grid;
   place-items: center;
-  width: 86px;
-  height: 54px;
+  width: 74px;
+  height: 48px;
   border-radius: 9px;
   color: #ffffffb8;
   font: 600 20px var(--font-display);

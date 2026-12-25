@@ -2,6 +2,7 @@
 import { initFocus } from './focus.js';
 import { initInsertPanel } from './insert-panel.js';
 import { initMixer } from './mixer.js';
+import { initReplace } from './replace.js';
 import { initRunDialog } from './run-dialog.js';
 import { initSaver } from './saver.js';
 import { initSnap } from './snap.js';
@@ -13,6 +14,7 @@ export function initHelpers() {
   initMixer();
   initRunDialog();
   initInsertPanel();
+  initReplace();
   initWallpaperTime();
   initSaver();
 }

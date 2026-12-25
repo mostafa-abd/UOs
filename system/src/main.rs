@@ -67,6 +67,7 @@ mod player;
 mod playing;
 mod pointer;
 mod processes;
+mod replace;
 mod run;
 mod session;
 mod sharing;
@@ -391,6 +392,7 @@ impl System {
             "windows.act" => self.windows()?.act(number(0) as u32, text(1)).map(|()| Value::Null),
             "windows.zone" => placing::zone(self.windows()?, number(0) as u32),
             "windows.place" => self.moved(placing::place(self.windows()?, number(0) as u32, text(1))),
+            "text.replace" => replace::set(args.first().unwrap_or(&Value::Null)),
             "clipboard.keep" => clipboard::keep(flag(0)),
             "clipboard.list" => clipboard::list(),
             "clipboard.paste" => clipboard::paste(number(0) as u32, self.target(number(1)), flag(2)),

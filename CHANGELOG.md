@@ -57,7 +57,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Programs from winget and the Microsoft Store install without questions, after their checksum is compared. Google Play is set up in three guided steps. Not tried with a real Google account yet.
 - The Store looks at the free space before it loads an app, and explains errors in plain words. Apps are opened in a test every week, and the Store shows the result.
 - **Keys and mouse.** Every shortcut can be changed or turned off, and keys of your own open an app, a file, a folder or a website. All keyboard layouts of Linux, with the current one in the menu bar. Single keys and the extra buttons of a mouse can do something else. New keys go back after 15 seconds unless you keep them.
-- **Office**: documents, tables, slides and PDF, four programs of our own that open and save the files of Word, Excel and PowerPoint, with Arabic. They ask before saving would lose a part of a file. LibreOffice, ONLYOFFICE and the web apps of Microsoft and Google are one click away.
+- **Office**: documents, tables, slides and PDF, four programs of our own that open and save the files of Word, Excel and PowerPoint, with Arabic. They ask before saving would lose a part of a file. Documents are tabs in one window, and unsaved work comes back after a crash. LibreOffice, ONLYOFFICE and the web apps of Microsoft and Google are one click away.
 - **Universal Code**, our changed build of the code editor RSCode: Arabic in code as in VS Code, about a third of its memory, and little work for the processor without a graphics card. It takes over settings, keys, snippets and extensions from VS Code and VSCodium. It is built and tested, but not in the Store yet. RSCode itself is.
 - **Pictures and recordings of the screen**, of a window or of an area, with a timer, tools to draw on them, and sound.
 - **Messages** of all apps appear at the top centre, with their buttons. Place, size, background, time and sound can be changed, also for one app.
@@ -73,6 +73,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Files.** Rename with `F2`, a slow click or the menu, also many files at once, apps and disks. Folders, files, disks and apps can have another icon. File work can be undone and done again. New files come from templates. Copies show their progress, can pause, and ask when a name is taken. Get Info shows size, rights, comments and checksums, and can make a file read-only. Pictures can be turned, converted and bound into a PDF from the menu.
 - **Private things.** A folder can have a password. Its files and their names are really encrypted, and a recovery key on paper opens it when the password is forgotten. Apps can ask for a password before they open, notes can be locked, and folders and apps can be hidden. A PIN can unlock the screen.
 - **Nothing gets lost.** Backup to a USB disk by the hour or the day, also with a password. Earlier versions of files, in the right-click menu and on a page that goes back in time. All settings can be saved in a file. The computer can be reset with or without your files. Not tried with a real USB disk yet.
+- **Finding things.** Search looks at names and at the words inside files, with filters and saved searches, and answers units, currencies, settings and actions. Files sorts and groups in every view and remembers it for each folder, has columns, two folders beside each other and a preview. Quick Look shows many more kinds of files, several at once and in full screen. Files connects to Windows shares, SFTP, WebDAV and FTP. Not tried with a real Windows computer yet.
+- **New apps:** Camera, Voice Recorder, Clock, Contacts, Sticky Notes, Dictionary, Fonts, Maps, Scanner and Tips.
+- **Photos** edits, converts and has albums, and the original can always come back. **Notes** has folders, pictures, checklists and keeps deleted notes for 30 days. **Reminders** has lists, repeats, steps, and understands "tomorrow at 5". **Calculator** is also one for science, programmers, units, money and dates.
+- Screenshots, recordings, photos and scans each have a folder of their own, and **Saved Files** in System Settings changes them.
+- **Printing and scanning:** print from the built-in apps, save as PDF, see the ink, share a printer. Not tried with a real printer or scanner yet.
+- **Network and safety:** VPN, a firewall, private DNS, a check that says why the internet does not work, and a speed test. Folders, the screen and the terminal can be shared with other computers. System Settings shows what every app may do, the menu bar shows when the camera or the microphone is used, and a scanner looks for bad files.
+- **Storage and energy:** what takes room, tools for disks, a Trash that empties itself, apps that open at the start, energy modes, a charge limit, and times for starting and turning off. Not tried with a real battery yet.
+- **Several people** on one computer, with a picture and a password each, as administrator or with a standard account, and a guest who leaves nothing behind. Screen Time shows how the computer is used, and children can have limits, without the internet.
+- **Arabic everywhere,** from right to left, also while installing and on the locked screen. Dates, numbers, measures and the first day of the week follow the region, with a second calendar and world clocks.
+- **Easier to see, hear and use:** zoom, a screen reader for the desktop, texts read aloud, color filters, a keyboard on the screen, slow keys, and a click by waiting.
+- **Windows side by side.** Windows of all apps go to halves, thirds and other desktops with the usual keys. Desktops can have names.
+- **Copy and paste:** a history of what was copied, emoji and symbols, and pasting as plain text. Text, QR codes and colors can be copied from the screen, and things on it measured. Short words become long ones while you type.
+- **Calm and look:** several Focus modes with times and exceptions, a volume for each app, a screen saver, wallpapers that change, light and dark by the time of day, and more widgets.
 - Software Update has a page of its own: what is new, the history, a pause, and the way back to the version before. Every release has to pass a test that fills a virtual computer like a person would, updates it, cuts its power in the middle, and looks for everything again.
 
 ### Changed
@@ -86,6 +99,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Keys that belong to the browser, such as reload and close, no longer do that to the whole desktop.
 - System Settings does not open by itself any more when the desktop starts.
 - Cleaner counts and removes what a stopped download leaves behind.
+- Apps in full screen can be seen.
+- Typing goes on in the right window after a change of the desktop or the window.
+- Messages of the built-in apps appear above the windows, and Enter answers a question with the blue button.
+- A desktop that is hidden, such as that of another person, does not turn off the displays.
 - Programs that do not come from Flathub, such as Tables, are told whether the desktop is light or dark. The portal, which answers such questions, refused them.
 
 ## [0.1.0] - 2026-12-22

@@ -24,6 +24,21 @@ What we changed:
 - They use the fonts of the system. Before, each program brought the same 100 MB of fonts.
 - **They ask before something gets lost.** Before a program writes over a Word, Excel or PowerPoint file, it opens and saves the file once in memory and compares. If a part would be missing, it says which one and offers to save a copy.
 
+## One app in one window
+
+Office is one icon in the dock and one window, although four programs are behind it.
+
+![Two documents as tabs in the window of Office](images/office-tabs.jpg)
+
+- A new document, table or presentation, and a file you open, take the place of the page of Office. This also works in full screen.
+- **The house** at the top left leads back to the page. The document stays open, and "Open Now" on the page has it.
+- Several documents of a kind are tabs in one window. `⌃⇥` shows the next one and `⌃W` closes one. After the last one the page comes back.
+- A file from Files or the desktop opens in the window that is there.
+- When you quit Office, every document with changes asks first.
+- After a crash, the programs bring back what was not saved. Documents asks first. Tables keeps a copy in `~/.local/share/gridcraft/recovery` ten seconds after a change, and never one of a file with a password.
+
+[What macOS and Windows offer for this](features/suite.md) is in a list of its own.
+
 ## Compared with Microsoft 365
 
 "Works" means that we tried it with files made by Microsoft Office. No program here is made by Microsoft, and pages can break at another line.

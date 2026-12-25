@@ -16,7 +16,7 @@ use std::time::Duration;
 static ONE: Mutex<()> = Mutex::new(());
 
 /// "web-whatsapp" lives in the folder "app-web-whatsapp" of Brave.
-fn profile(id: &str) -> Answer<String> {
+pub fn profile(id: &str) -> Answer<String> {
     let good = |letter: u8| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == b'-';
     if !id.starts_with("web-") || id.len() > 80 || !id.bytes().all(good) {
         return Err("This is not a web app".into());

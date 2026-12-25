@@ -437,6 +437,15 @@ pub fn show_in_play(package: &str) -> Answer<Value> {
     Ok(Value::Null)
 }
 
+/// Opens what Android itself says about an app: its rights, its storage and its notices.
+pub fn show_rights(package: &str) -> Answer<Value> {
+    known(package)?;
+    let _needed = Needed::start()?;
+    waydroid(&["app", "intent", "android.settings.APPLICATION_DETAILS_SETTINGS", &format!("package:{package}")], 60)?;
+    opens();
+    Ok(Value::Null)
+}
+
 pub fn is_here() -> bool {
     installed().is_some()
 }

@@ -94,13 +94,19 @@ pub fn setup(tell: impl FnMut(Value)) -> Answer<Value> {
 
 /// How Wine is started for one space. `--sandbox` takes every right away, also the folder that
 /// all programs of a Flatpak app share, and then only these are given.
-fn arguments(wine: &str, folder: Option<&str>, program: &[String]) -> Vec<String> {
-    let mut args: Vec<String> = ["run", "--user", "--sandbox", "--share=network", "--share=ipc"].map(Into::into).into();
+fn arguments(wine: &str, folder: Option<&str>, program: &[String], rights: Rights) -> Vec<String> {
+    let mut args: Vec<String> = ["run", "--user", "--sandbox", "--share=ipc"].map(Into::into).into();
+    if rights.network {
+        args.push("--share=network".into());
+    }
     // Wine shows a window while it makes a space, and the shell already says the same.
     if program[0] != "wineboot" {
         args.push("--socket=x11".into());
     }
-    args.extend(["--socket=pulseaudio", "--device=dri"].map(Into::into));
+    if rights.sound {
+        args.push("--socket=pulseaudio".into());
+    }
+    args.push("--device=dri".into());
     // Wine needs both: old 32-bit calls, and programs that write into the memory of their own
     // children, as every program made with Chromium does.
     args.extend(["--allow=multiarch", "--allow=devel"].map(Into::into));
@@ -118,6 +124,44 @@ fn arguments(wine: &str, folder: Option<&str>, program: &[String]) -> Vec<String
     args.push(WINE.into());
     args.extend_from_slice(program);
     args
+}
+
+/// What the user can take away from the programs of a space. They see no files in any case.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Rights {
+    network: bool,
+    /// Playing and the microphone are one and the same here.
+    sound: bool,
+}
+
+impl Rights {
+    fn read(space: &Space) -> Self {
+        let kept: Value = serde_json::from_slice(&fs::read(space.folder().join("rights.json")).unwrap_or_default()).unwrap_or_default();
+        Rights { network: kept["network"] != false, sound: kept["sound"] != false }
+    }
+
+    fn view(self) -> Value {
+        json!({ "network": self.network, "sound": self.sound })
+    }
+}
+
+pub fn rights(id: &str) -> Answer<Value> {
+    Ok(Rights::read(&Space::of(id)?).view())
+}
+
+/// Counts from the next start of the program on.
+pub fn set_right(id: &str, right: &str, on: bool) -> Answer<()> {
+    let space = Space::of(id)?;
+    if !space.folder().is_dir() {
+        return Err("This program is not installed any more".into());
+    }
+    let mut rights = Rights::read(&space);
+    match right {
+        "network" => rights.network = on,
+        "sound" => rights.sound = on,
+        _ => return Err("Unknown request".into()),
+    }
+    fs::write(space.folder().join("rights.json"), rights.view().to_string()).map_err(|error| error.to_string())
 }
 
 /* ---------- Spaces ---------- */
@@ -180,7 +224,7 @@ impl Space {
         let folder = folder.map(|folder| self.wine().join("drive_c").join(folder));
         let mut command = Command::new("flatpak");
         command
-            .args(arguments(&self.wine().to_string_lossy(), folder.as_deref().and_then(Path::to_str), program))
+            .args(arguments(&self.wine().to_string_lossy(), folder.as_deref().and_then(Path::to_str), program, Rights::read(self)))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
@@ -1110,7 +1154,9 @@ mod tests {
     #[test]
     fn a_program_gets_only_its_own_folder() {
         let file = "C:\\App\\a b $(x).exe".to_owned();
-        let args = arguments("/home/live/w/npp/wine", Some("/home/live/w/npp/wine/drive_c/App"), std::slice::from_ref(&file));
+        let args = arguments("/home/live/w/npp/wine", Some("/home/live/w/npp/wine/drive_c/App"), std::slice::from_ref(&file), Rights { network: true, sound: true });
+        let without = arguments("/w", None, std::slice::from_ref(&file), Rights { network: false, sound: false });
+        assert!(args.contains(&"--share=network".into()) && !without.iter().any(|arg| arg == "--share=network" || arg == "--socket=pulseaudio"));
         assert_eq!(args.last(), Some(&file));
         let wine = args.iter().position(|arg| arg == WINE).unwrap();
         assert_eq!(wine, args.len() - 2);

@@ -19,6 +19,7 @@ mod android;
 mod android_apk;
 #[allow(dead_code)]
 mod android_facts;
+mod app_rights;
 mod app_updates;
 mod apps;
 mod archives;
@@ -241,6 +242,8 @@ impl System {
 
             _ if name.starts_with("net.") => network::call(name, args, |step| self.browser.event("network", &step)),
             _ if name.starts_with("print.") => printing::call(name, args),
+            "rights.of" => app_rights::of(text(0), text(1)),
+            "rights.set" => app_rights::set(text(0), text(1), text(2), args.get(3).unwrap_or(&Value::Null)),
             "storage.look" => storage::look(),
             "storage.twins" => storage::twins(|step| self.browser.event("storage", &step)),
             "storage.stop" => {

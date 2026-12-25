@@ -536,9 +536,9 @@ pub fn run_update(facts: &Facts) -> bool {
 /* ---------- Back ---------- */
 
 /// Settings that belong to the time of now, whatever version runs.
-const CARRIED: [&str; 5] = [
+const CARRIED: [&str; 8] = [
     "etc/shadow", "etc/NetworkManager/system-connections", "etc/default/keyboard", "etc/tmpfiles.d/universal-os-locked.conf",
-    "var/lib/universal-os/faces",
+    "var/lib/universal-os/faces", "etc/universal-os/family.json", "etc/universal-os/family", "var/lib/universal-os/family",
 ];
 
 /// The line of a user in /etc/shadow.

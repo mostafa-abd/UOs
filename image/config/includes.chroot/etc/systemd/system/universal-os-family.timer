@@ -1,0 +1,8 @@
+# The keeper starts it when the desktop of somebody with limits opens, and stops it afterwards.
+[Unit]
+Description=Look at the time of accounts with limits
+
+[Timer]
+OnActiveSec=1min
+OnUnitActiveSec=1min
+AccuracySec=5s

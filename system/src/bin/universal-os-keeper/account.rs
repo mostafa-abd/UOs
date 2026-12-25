@@ -77,11 +77,23 @@ fn guess(what: &str, is_right: impl FnOnce() -> bool) -> Answer<()> {
 }
 
 pub fn verify(user: &str, password: &str) -> Answer<()> {
+    guess("password", || is_password(user, password))
+}
+
+fn is_password(user: &str, password: &str) -> bool {
     // A zero ends the password for the program, so there can be none inside of it.
     let possible = !password.is_empty() && password.len() <= 128 && !password.contains('\0');
+    possible && run_with(CHECKER, &[user, "nonull"], Some(&format!("{password}\0")), 20).is_ok()
+}
+
+/// The place of the first person in this list who has the password. All together are one guess.
+pub fn verify_one_of(users: &[&str], password: &str) -> Answer<usize> {
+    let mut found = None;
     guess("password", || {
-        possible && run_with(CHECKER, &[user, "nonull"], Some(&format!("{password}\0")), 20).is_ok()
-    })
+        found = users.iter().position(|user| is_password(user, password));
+        found.is_some()
+    })?;
+    Ok(found.unwrap_or_default())
 }
 
 /* ---------- A new password ---------- */

@@ -2,6 +2,7 @@
 //! systemd runs it. Several can be open at the same time. Only one is shown, and the others are
 //! locked. The first account has "universal-os.service", which also starts with the computer.
 
+use crate::family;
 use crate::people::{self, Person, FIRST, GUEST};
 use crate::run::{run, Answer};
 use std::fs;
@@ -58,15 +59,25 @@ pub fn open(uid: u32) -> Answer<()> {
     remove(&people::locked_file(uid))
 }
 
+/// The programs that cover the desktop of this person. There is one, or none.
+fn covers(uid: u32) -> Vec<i32> {
+    let folders = fs::read_dir("/proc").into_iter().flatten().flatten().map(|entry| entry.path());
+    let found = folders.filter_map(|folder| {
+        let read = |name: &str| fs::read_to_string(folder.join(name)).unwrap_or_default();
+        let number = folder.file_name()?.to_str()?.parse::<i32>().ok()?;
+        (read("comm").trim() == "lock" && owner_in(&read("status")) == Some(uid)).then_some(number)
+    });
+    found.collect()
+}
+
+pub fn is_covered(uid: u32) -> bool {
+    !covers(uid).is_empty()
+}
+
 /// The program that covers the desktop is started again, sees that it is open, and ends.
 fn end_cover(uid: u32) {
-    for folder in fs::read_dir("/proc").into_iter().flatten().flatten().map(|entry| entry.path()) {
-        let read = |name: &str| fs::read_to_string(folder.join(name)).unwrap_or_default();
-        let number = folder.file_name().and_then(|name| name.to_str()).and_then(|name| name.parse::<i32>().ok());
-        let Some(number) = number.filter(|_| read("comm").trim() == "lock") else { continue };
-        if owner_in(&read("status")) == Some(uid) {
-            unsafe { libc::kill(number, libc::SIGTERM) };
-        }
+    for number in covers(uid) {
+        unsafe { libc::kill(number, libc::SIGTERM) };
     }
 }
 
@@ -87,7 +98,7 @@ fn show_console(number: u32) -> Answer<()> {
 fn settings_of(person: &Person) -> String {
     let number = console(person.uid);
     let more = if person.uid == GUEST { "[Unit]\nRequires=home-guest.mount\nAfter=home-guest.mount\n\n" } else { "" };
-    format!("{more}[Service]\nTTYPath=/dev/tty{number}\nUtmpIdentifier=tty{number}\n")
+    format!("{more}[Service]\nTTYPath=/dev/tty{number}\nUtmpIdentifier=tty{number}\n{}", family::unit_line(person))
 }
 
 fn settings_folder(user: &str) -> String {
@@ -98,6 +109,7 @@ fn prepare(person: &Person) -> Answer<()> {
     if person.uid == FIRST {
         return Ok(());
     }
+    family::write_policy(person)?;
     let folder = settings_folder(&person.user);
     let file = Path::new(&folder).join("account.conf");
     let text = settings_of(person);
@@ -134,6 +146,7 @@ fn cover_others(person: &Person) -> Answer<Vec<Person>> {
 pub fn enter(person: &Person, from: u32) -> Answer<bool> {
     let unused = cover_others(person)?;
     open(person.uid)?;
+    family::follow(person);
     if person.uid == from {
         return Ok(false);
     }
@@ -202,7 +215,7 @@ mod tests {
     fn everybody_has_a_console_of_their_own() {
         assert_eq!((console(FIRST), console(1001), console(GUEST)), (1, 3, 52));
         assert_eq!((unit(&person("mona", FIRST)), unit(&person("lina-2", 1001))), ("universal-os.service".into(), "universal-os-user@lina-2.service".into()));
-        assert_eq!(settings_of(&person("lina", 1001)), "[Service]\nTTYPath=/dev/tty3\nUtmpIdentifier=tty3\n");
+        assert_eq!(settings_of(&person("lina", 1001)), "[Service]\nTTYPath=/dev/tty3\nUtmpIdentifier=tty3\nBindReadOnlyPaths=-/etc/universal-os/family/lina.json:/etc/brave/policies/managed/family.json\n");
         assert!(settings_of(&person("guest", GUEST)).starts_with("[Unit]\nRequires=home-guest.mount\n"));
     }
 

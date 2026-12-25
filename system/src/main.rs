@@ -47,6 +47,7 @@ mod engine;
 mod entries;
 mod exe;
 mod extras;
+mod family;
 mod files;
 mod font_look;
 mod frames;
@@ -147,6 +148,7 @@ impl System {
             eprintln!("asked: {name} {args:?}");
         }
         owner::pass(name)?;
+        family::pass(name, args)?;
         match name {
             "about" => device::about(),
             "status" => Ok(device::status()),
@@ -233,6 +235,7 @@ impl System {
             "sound.list" => sound::list(),
             "sound.use" => self.changed(sound::choose(text(0))),
             "sound.input" => sound::set_input(number(0)),
+            _ if name.starts_with("family.") => family::call(name, args),
             _ if name.starts_with("access.") => access::call(name, args),
             _ if name.starts_with("people.") => accounts::call(name, args),
             _ if name.starts_with("speech.") => speech::call(name, args),

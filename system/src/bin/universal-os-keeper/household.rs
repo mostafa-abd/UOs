@@ -3,7 +3,7 @@
 
 use crate::people::{self, Person, FIRST, GUEST, GUEST_USER, STANDARD, STANDARD_ID};
 use crate::run::{run, run_with, Answer};
-use crate::{account, luks, sessions, Facts};
+use crate::{account, family, luks, sessions, Facts};
 use serde_json::{json, Value};
 use std::fs;
 use std::os::unix::fs::{chown, DirBuilderExt};
@@ -191,6 +191,7 @@ pub fn remove(facts: &Facts, asker: &Person, request: &Value) -> Answer<Value> {
     args.push(&person.user);
     run("userdel", &args, 600).map_err(|reason| format!("The account was not removed ({reason})"))?;
     let _ = fs::remove_file(people::face_file(&person.user));
+    family::forget(&person);
     sessions::forget(&person);
     eprintln!("The account with the number {} was removed", person.uid);
     Ok(json!({ "kept": kept }))
@@ -248,10 +249,14 @@ pub fn change(asker: &Person, request: &Value) -> Answer<()> {
     }
     match admin {
         Some(false) if person.uid == FIRST => Err("The first account always manages the computer".into()),
-        Some(true) if !is_admin(&person) => run("gpasswd", &["--delete", &person.user, STANDARD], 30).map(drop),
+        Some(true) if !is_admin(&person) => {
+            run("gpasswd", &["--delete", &person.user, STANDARD], 30)?;
+            family::refresh(&person)
+        }
         Some(false) if is_admin(&person) => {
             make_group()?;
-            run("gpasswd", &["--add", &person.user, STANDARD], 30).map(drop)
+            run("gpasswd", &["--add", &person.user, STANDARD], 30)?;
+            family::refresh(&person)
         }
         _ => Ok(()),
     }
@@ -305,6 +310,7 @@ pub fn set_guest(asker: &Person, on: bool, password: &str) -> Answer<()> {
         (false, Some(guest)) => {
             clear_out(&guest)?;
             run("userdel", &["--force", GUEST_USER], 60)?;
+            family::forget(&guest);
             sessions::forget(&guest);
             Ok(())
         }

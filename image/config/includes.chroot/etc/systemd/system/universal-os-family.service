@@ -1,0 +1,9 @@
+[Unit]
+Description=Count a minute for accounts with limits
+ConditionPathExists=/etc/universal-os/installed.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/universal-os/keeper --family
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX

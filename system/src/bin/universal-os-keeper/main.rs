@@ -27,11 +27,18 @@
 //! { "ask": "automatic", "on", "password" }  whether the first desktop opens without a question
 //! { "ask": "face", "picture" }              the picture of the person who asks
 //! { "ask": "leave" }                        ends the own desktop, and asks who is next
+//!
+//! Limits for accounts that do not manage the computer, see family.rs. Only for who does.
+//! { "ask": "family" }                       everybody with their limits, and how the time was used
+//! { "ask": "family-set", "user", "rules" }
+//! { "ask": "family-more", "user", "minutes" }   some more time today
+//!
 //! On the locked screen "unlock" can name another "user", whose desktop is then shown. The guest
 //! needs no password.
 //!
 //! universal-os-keeper --update: the work of the update service
 //! universal-os-keeper --drivers: the work of the driver service
+//! universal-os-keeper --family: counts a minute for everybody with limits whose desktop is open
 //! universal-os-keeper --trial: watches the first start with new drivers
 //! universal-os-keeper --hardware: writes down what the kernel said about drivers
 
@@ -46,6 +53,7 @@ mod drivers;
 #[allow(dead_code)]
 #[path = "../../hardware.rs"]
 mod hardware;
+mod family;
 mod household;
 #[path = "../../luks.rs"]
 mod luks;
@@ -91,15 +99,14 @@ fn parse_facts(text: &str) -> Option<Facts> {
 }
 
 /// Changes the computer for everybody.
-const FOR_ADMINS: [&str; 7] = ["key", "use-key", "back", "fix-drivers", "drivers-automatic", "driver-code", "firmware"];
+const FOR_ADMINS: [&str; 10] =
+    ["key", "use-key", "back", "fix-drivers", "drivers-automatic", "driver-code", "firmware", "family", "family-set", "family-more"];
 
 /// Opens the desktop of the person that was chosen on the locked screen of `asker`.
 fn unlock(asker: &Person, request: &Value) -> Answer<Value> {
     let user = request["user"].as_str().unwrap_or(&asker.user);
     let person = people::all().into_iter().find(|person| person.user == user).ok_or("This account is not there any more")?;
-    if person.uid != GUEST {
-        account::verify(&person.user, request["password"].as_str().unwrap_or_default())?;
-    }
+    family::enter(&person, request["password"].as_str().unwrap_or_default())?;
     static ONE: Mutex<()> = Mutex::new(());
     let _one = ONE.lock().unwrap();
     let is_other = sessions::enter(&person, asker.uid)?;
@@ -139,6 +146,16 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
         // Nothing else works while the screen is locked.
         _ if sessions::is_locked(uid) => Err("The screen is locked".into()),
         "people" => Ok(household::list(facts)),
+        "family" => Ok(family::list()),
+        "family-set" | "family-more" => {
+            let _one = CHANGES.lock().unwrap();
+            let done_so = if ask == "family-set" {
+                family::set(text("user"), &request["rules"])
+            } else {
+                family::give(text("user"), request["minutes"].as_u64().unwrap_or(0))
+            };
+            done_so.map(done)
+        }
         "face" => household::set_face(&asker, text("picture")).map(done),
         "leave" => sessions::leave(&asker).map(done),
         "add" | "remove" | "change" | "reset" | "guest" | "automatic" => {
@@ -208,6 +225,7 @@ fn main() {
         }
         Some("--drivers") => exit(if repair::run_repair() { 0 } else { 1 }),
         Some("--trial") => return repair::watch_trial(),
+        Some("--family") => return family::tick(),
         _ => {}
     }
     let served = socket::serve(

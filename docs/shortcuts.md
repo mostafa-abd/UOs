@@ -8,7 +8,7 @@ Shortcuts work like on a Mac. On a PC keyboard the Windows key is ⌘, `Alt` is 
 | `⌘` `Tab`                  | Switch between open apps            |
 | `⌘` `T`, `⌘` `W`           | Open and close a tab                |
 | `⌃` `Tab`, `⇧⌘` `\`        | Next tab, all tabs                  |
-| `⌘` `H`, `⌘` `M`, `⌘` `Q`  | Hide, minimize, quit                |
+| `⌘` `H`, `⌘` `M`, `⌘` `Q`  | Hide, minimize, quit (see below)    |
 | `⌃⌘` `F`                   | Full screen                         |
 | `⌃` `←`, `⌃` `→`           | Move between desktops               |
 | `⌃` `↑` or `F3`, `⌃` `↓`   | Mission Control, windows of one app |
@@ -41,6 +41,35 @@ On Universal OS itself, these also work above every app, where `⌃` `↑` and i
 | `⌥⇧`                         | Next input source                                 |
 | `⌃⌘` `Q`                     | Lock the screen                                   |
 | `⇧⌘` `3`, `⇧⌘` `4`, `⇧⌘` `5` | Picture of the screen, of a part, and all options |
+
+| `⇧⌘` `T`, `⇧⌘` `C` | Copy text or a QR code, or a color, from the screen |
+| `⌃⌘` `Space` | Emoji and symbols |
+| `⌃⌥⌘` `V` | Paste as plain text |
+| `⌥` `Tab`, `⌥` `` ` `` | Next app, next window of the app |
+| `⌥` `Space` | Menu of the window |
+| `⌃⌘` `C`, `⌃⌘` `T` | Window in the middle, always on top |
+| `Ctrl` `Alt` `Del` | Lock, sleep, restart, shut down |
+
+In the **Windows style**, which is the first one, these keys do what people know from Windows. In the **Mac style** they belong to the apps, and windows move with `⌃⌘` and an arrow.
+
+| Keys                       | Action                                                |
+| -------------------------- | ----------------------------------------------------- |
+| `⌘` and an arrow           | Window to a side, larger or smaller, again for thirds |
+| `⌥⌘` `↑`, `⌥⌘` `↓`         | Window to the top or bottom half                      |
+| `⇧⌘` `←`, `⇧⌘` `→`         | Window to the other display                           |
+| `⌘` `Z`                    | Layouts for several windows                           |
+| `⌘` `M`, `⇧⌘` `M`          | Minimize all windows, bring them back                 |
+| `⌘` `D`                    | Show the desktop                                      |
+| `⌘` `Tab`                  | Mission Control                                       |
+| `⌃⌘` `←`, `⌃⌘` `→`         | Move between desktops                                 |
+| `⌃⌘` `D`, `⌃⌘` `F4`        | New desktop, close the desktop                        |
+| `⌘` `V`, `⌘` `.`           | What was copied, emoji                                |
+| `⌘` `1` to `⌘` `9`         | Apps in the Dock                                      |
+| `⌘` `E`, `⌘` `I`, `⌘` `R`  | Files, System Settings, Run                           |
+| `⌘` `A`, `⌘` `N`, `⌘` `S`  | Control Center, Notification Center, Search           |
+| `⌘` `L`, `⌘` `X`           | Lock the screen, menu of the system                   |
+| `⌘` `P`, `⌘` `U`, `⌃⌘` `V` | Settings for displays, accessibility and sound        |
+| `⌥⌘` `R`                   | Start or stop recording the screen                    |
 
 In Files and on the desktop, a click with `⌘` or `⌃` adds a file to the chosen ones, a click with `⇧` adds everything in between, and a box can be dragged around files. Dragging moves files. With `⌥` or `⌃` it copies them, and with `⌥⌘` or `⌃⇧` it makes aliases. In the image, press these keys after the drag has begun, or use the ones with `⌃`: before it, `Alt` moves a window.
 

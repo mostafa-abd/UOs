@@ -19,6 +19,7 @@ import { capturePane } from './capture-pane.js';
 import { devicePanes, initDevicePanes, openDevicePane } from './device-panes.js';
 import { menuBarPane } from './menu-bar-pane.js';
 import { driversPane } from './drivers-pane.js';
+import { focusPane, initFocusPane } from './focus-pane.js';
 import { drawSample, initNotificationsPane, notificationsPane } from './notifications-pane.js';
 import { initPhonePane, phonePane } from './phone-pane.js';
 import { initKeyboardPane, keyboardPanes, openKeyboardPane } from './keyboard-pane.js';
@@ -258,8 +259,7 @@ const panes = {
   sound: () =>
     intro('sound', 'Output volume. The prototype plays no sound.') +
     group(slider('volume', 'Output volume', 'Quiet', 'Loud')),
-  focus: () =>
-    intro('focus', 'Keep banners away while you work.') + group(toggle('focus', 'Focus')),
+  focus: focusPane,
   ...keyboardPanes,
   mode: () =>
     intro('mode', 'One light system. Each mode only adds the tools you need.') +
@@ -373,6 +373,7 @@ export const settings = {
     if (installed) loadAccount().then(() => windows.has('settings') && renderWindow('settings'));
     initDevice();
     initNotificationsPane();
+    initFocusPane();
     initPhonePane();
     initKeyboardPane();
     initMouseButtons();

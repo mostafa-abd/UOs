@@ -93,7 +93,6 @@ export function renderMenuBar() {
   $('#menu-wifi').hidden = !prefs.menuWifi;
   $('#menu-battery').hidden = !prefs.menuBattery;
   if (system) drawStatus();
-  $('#menu-focus').hidden = !prefs.focus;
 }
 
 /** A live activity: a small progress pill in the menu bar while something runs. */

@@ -6,6 +6,7 @@ import { symbol } from '../art/icons.js';
 import { addLens } from '../art/refraction.js';
 import { modes } from '../data/catalog.js';
 import { nowPlaying } from '../apps/music.js';
+import { focusTile, onFocus } from './focus.js';
 import { togglePopover } from './overlays.js';
 import { mostBrightness } from './picture.js';
 
@@ -74,7 +75,7 @@ export function renderControlCenter() {
     round('mission-control', '', 'Mission Control', 'windows') +
     round('theme:toggle', '', 'Dark appearance', 'contrast', isDark()) +
     round('lock', '', 'Lock screen', 'lock') +
-    pill('pref:toggle', 'focus', 'Focus', prefs.focus ? 'On' : 'Off', 'moon', prefs.focus) +
+    focusTile() +
     slider('brightness', 'Display', 'sun', {
       least: system ? 5 : 0,
       most: mostBrightness(),
@@ -95,6 +96,7 @@ export function initControlCenter() {
     },
     'pref:toggle': (key) => setPref(key, !prefs[key]),
   });
+  onFocus(renderControlCenter);
   onPrefChange((key) => {
     if (key !== 'brightness' && key !== 'volume') renderControlCenter();
   });

@@ -94,6 +94,12 @@ const silentSettings = new Set([
   'noticeSeen',
   'windowPlaces',
   'recentSigns',
+  'focus',
+  'focusMode',
+  'focusUntil',
+  'focusModes',
+  'focusSkipped',
+  'focusAuto',
   'skinTone',
 ]);
 

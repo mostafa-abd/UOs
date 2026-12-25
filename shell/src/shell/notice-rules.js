@@ -1,15 +1,17 @@
 /** What happens with a message, by the settings. Plain data, so it is tested without a screen. */
+import { isAllowed, modesOf } from '../data/focus-modes.js';
 
 /** What the user can choose for each app. */
 export const ways = { banner: 'Banner', quiet: 'Only in Notification Center', off: 'Off' };
 
 /** "banner" shows it, "keep" only puts it into Notification Center, "drop" forgets it. */
-export function wayOf(notice, { prefs, isLocked }) {
+export function wayOf(notice, { prefs, isLocked, focus = prefs.focus && modesOf({})[0] }) {
   const way = prefs.noticeApps[notice.key] ?? 'banner';
   if (way === 'off') return 'drop';
   // Something that only counts now, such as the volume in a player, is not worth keeping.
   const rest = notice.passing ? 'drop' : 'keep';
-  if (way === 'quiet' || !prefs.notices || prefs.focus || isLocked) return rest;
+  if (way === 'quiet' || !prefs.notices || isLocked) return rest;
+  if (focus && !isAllowed(notice, focus)) return rest;
   return 'banner';
 }
 

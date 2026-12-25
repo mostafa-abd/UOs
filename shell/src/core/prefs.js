@@ -67,6 +67,13 @@ export const defaults = {
   wifi: true,
   bluetooth: true,
   focus: false,
+  /** The mode that `focus` turns on, and until when: a time, or 0. See data/focus-modes.js. */
+  focusMode: 'dnd',
+  focusUntil: 0,
+  /** What the user changed, by mode, and the end of the time that was turned off by hand. */
+  focusModes: {},
+  focusSkipped: 0,
+  focusAuto: { sharing: true, full: false, game: true },
   /** Banners of messages: where, how large, on what ground, and for how many seconds (0: until closed). */
   notices: true,
   noticePlace: 'center',

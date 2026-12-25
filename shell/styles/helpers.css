@@ -215,3 +215,43 @@
 .tones [aria-pressed='true'] {
   background: var(--control-strong);
 }
+
+/* Fields and small choices in Settings */
+.setting-field {
+  min-width: 0;
+  width: 200px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--control);
+  color: var(--text);
+}
+.setting-field[type='time'] {
+  width: 118px;
+}
+.look-choice,
+.day-choice {
+  display: flex;
+  gap: 5px;
+}
+.look-choice button,
+.day-choice button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--control);
+}
+.look-choice .symbol {
+  width: 15px;
+}
+.look-choice [aria-pressed='true'],
+.day-choice [aria-pressed='true'] {
+  background: var(--accent);
+  color: #fff;
+}
+.sender > .symbol {
+  flex: none;
+  width: 20px;
+}

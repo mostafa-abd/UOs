@@ -66,10 +66,12 @@ pub fn details(link: &str) -> Answer<Value> {
     });
     if !device.is_empty() {
         let now = nmcli(&["--fields", "all", "device", "show", &device], 10).unwrap_or_default();
+        let both = |four, six| [all(&now, four), all(&now, six)].concat();
+        let (addresses, servers) = (both("IP4.ADDRESS", "IP6.ADDRESS"), both("IP4.DNS", "IP6.DNS"));
         answer["now"] = json!({
-            "device": device, "addresses": [all(&now, "IP4.ADDRESS"), all(&now, "IP6.ADDRESS")].concat(),
+            "device": device, "addresses": addresses,
             "gateway": get(&now, "IP4.GATEWAY"), "gateway6": get(&now, "IP6.GATEWAY"),
-            "dns": [all(&now, "IP4.DNS"), all(&now, "IP6.DNS")].concat(), "mac": get(&now, "GENERAL.HWADDR"),
+            "dns": servers, "mac": get(&now, "GENERAL.HWADDR"),
             "speed": get(&now, "CAPABILITIES.SPEED"), "metered": get(&now, "GENERAL.METERED"), "maker": get(&now, "GENERAL.VENDOR"), "model": get(&now, "GENERAL.PRODUCT"),
             "driver": get(&now, "GENERAL.DRIVER"), "air": if sort == "wifi" { air(&device) } else { Value::Null },
         });

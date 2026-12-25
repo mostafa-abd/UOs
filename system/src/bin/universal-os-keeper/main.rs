@@ -18,7 +18,7 @@
 //! { "ask": "files-keep" }                   keeps one of now
 //! { "ask": "files-forget", "password" }     deletes them all
 //! { "ask": "start-over-state" }             whether a reset can be taken back
-//! { "ask": "start-over", "what", "password" }  "settings", "everything" or "undo" at the next start, or ""
+//! { "ask": "start-over", "what", "password" }  "settings", "everything" or "undo" at the next start, see reset.rs
 //! { "ask": "drivers" }                      what is known about drivers that were installed
 //! { "ask": "fix-drivers", "fix": [words] }  installs what helps this computer, see repair.rs
 //! { "ask": "drivers-automatic", "on" }      whether free drivers come by themselves

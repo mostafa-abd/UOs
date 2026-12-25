@@ -4,7 +4,7 @@
 //!
 //! "settings"    Files stay. Settings, apps from the Store and what apps have saved are put aside, for
 //!               a month. Notes, reminders and events are no settings, so they stay too.
-//! "undo"        Brings back what the reset has put aside.
+//! "undo"        Brings back what the reset has put aside. "forget" deletes it, at once.
 //! "everything"  Also the files go, with all their earlier versions, and the networks, paired devices
 //!               and printers of this computer. The user and the password stay.
 
@@ -111,10 +111,13 @@ pub fn ask(facts: &Facts, password: &str, what: &str) -> Answer<()> {
     if what.is_empty() {
         return remove(&note());
     }
-    if !["settings", "everything", "undo"].contains(&what) {
+    if !["settings", "everything", "undo", "forget"].contains(&what) {
         return Err("Unknown request".into());
     }
     account::verify(&facts.user, password)?;
+    if what == "forget" {
+        return remove(&Path::new(HOME).join(BEFORE).join(&facts.user));
+    }
     if update::is_running() {
         return Err("An update is being installed. Try it again afterwards".into());
     }

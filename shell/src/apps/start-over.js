@@ -34,6 +34,11 @@ const kinds = {
     text: 'After a restart, settings, accounts and apps are as they were before the reset. What was set up or installed since then goes away. Files, notes, reminders, events and contacts stay as they are now. Enter your password.',
     go: 'Bring Back',
   },
+  forget: {
+    title: 'Delete the settings and apps from before?',
+    text: 'This frees their room on the disk, and the reset cannot be taken back any more. What you use now stays. Enter your password.',
+    go: 'Delete',
+  },
 };
 
 export async function loadStartOver() {
@@ -68,7 +73,7 @@ export function startOverPart() {
         ? [
             row(
               'Settings and apps from before the reset',
-              button('start-over:choose', 'undo', 'Bring Back…'),
+              `<span class="setting-buttons">${button('start-over:choose', 'forget', 'Delete…')}${button('start-over:choose', 'undo', 'Bring Back…')}</span>`,
               `They are kept until ${esc(dayName(undo))}`,
             ),
           ]
@@ -109,7 +114,7 @@ async function submit(form) {
   await saveNow();
   if (await send(form, 'One moment…', () => call('reset.ask', what, password))) {
     refresh();
-    runAction('power:ask-restart');
+    if (what !== 'forget') runAction('power:ask-restart');
   }
 }
 

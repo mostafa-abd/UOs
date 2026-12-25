@@ -36,13 +36,15 @@ const MADE: [&str; 7] = [
     ".local/share/universal-os/text-editor",
     ".local/share/universal-os/locked-folders",
 ];
-const OF_THE_COMPUTER: [&str; 6] = [
+const OF_THE_COMPUTER: [&str; 7] = [
     "/etc/NetworkManager/system-connections",
     "/var/lib/NetworkManager",
     "/var/lib/bluetooth",
     "/etc/cups/ppd",
     "/etc/cups/printers.conf",
     "/etc/cups/classes.conf",
+    // Pictures of the Android apps that were here.
+    "/var/lib/universal-os/android/icons",
 ];
 
 fn note() -> PathBuf {

@@ -31,8 +31,9 @@ const BRIDGE: &str = "/usr/libexec/universal-os/bridge";
 const BUTTONS: [&str; 5] = ["middle", "side", "extra", "forward", "back"];
 const TILTS: [&str; 2] = ["tilt-left", "tilt-right"];
 /// These also work while the screen is locked, and only these.
-const WHILE_LOCKED: [&str; 12] = [
+const WHILE_LOCKED: [&str; 15] = [
     "louder", "quieter", "mute", "brighter", "darker", "input-next", "play", "next-track", "last-track", "zoom", "zoom-in", "zoom-out",
+    "key-light", "key-light-up", "key-light-down",
 ];
 /// Signs that no real key gives. Keys that do something get one each, and the compositor passes
 /// it on like a shortcut.

@@ -70,22 +70,25 @@ function followTime() {
 const OWN_CHANGE = 1500;
 let touched = 0;
 const sendVolume = limited((percent) => call('sound.volume', percent));
+const sendKeyLight = limited((percent) => call('key-light.set', percent));
 const sendBrightness = limited((percent) => call('display.brightness', percent));
 
 function onPref(key, value) {
   if (key === 'theme') sendLook();
   if (key.startsWith('look') || key === 'weatherPlace') followTime();
-  if (key !== 'volume' && key !== 'brightness') return;
+  if (!['volume', 'brightness', 'keyLight'].includes(key)) return;
   touched = performance.now();
-  const { sound, brightness } = status() ?? {};
+  const { sound, brightness, keyLight } = status() ?? {};
+  if (key === 'keyLight' && keyLight != null) sendKeyLight(value);
   if (key === 'volume' && sound) sendVolume(value);
   if (key === 'brightness' && brightness != null) sendBrightness(Math.min(FULL, value));
 }
 
 /** The computer has the last word about its sound and display, unless a slider just moved. */
-function onChange({ sound, brightness }) {
+function onChange({ sound, brightness, keyLight }) {
   if (performance.now() - touched > OWN_CHANGE) {
     if (sound) prefs.volume = sound.muted ? 0 : Math.min(100, sound.volume);
+    if (keyLight != null) prefs.keyLight = keyLight;
     if (brightness != null) prefs.brightness = brightnessFrom(brightness, prefs.brightness);
   }
   applyLiveSettings();

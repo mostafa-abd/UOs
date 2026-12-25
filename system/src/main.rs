@@ -75,6 +75,7 @@ mod hardware;
 mod history;
 mod icons;
 mod idle;
+mod key_light;
 mod keyboard;
 mod keys;
 mod labels;
@@ -385,6 +386,7 @@ impl System {
             "computer.state" => warden::state(),
             "computer.ask" => warden::call(text(0), args.get(1).unwrap_or(&Value::Null), |step| self.browser.event("computer", &step)),
 
+            "key-light.set" => key_light::set(number(0)),
             "wifi.on" => self.changed(device::set_wifi(flag(0))),
             "wifi.list" => device::list_networks(flag(0)),
             "wifi.join" => self.changed(device::join_network(text(0), text(1))),
@@ -1006,7 +1008,7 @@ fn main() {
                 // Somebody waits for it.
             } else if name == player::HELLO {
                 player::hello();
-            } else if radios::kernel_did(name) {
+            } else if key_light::act(name) || radios::kernel_did(name) {
                 keys.tell_status();
             } else if let Some(what) = playing::key(name) {
                 // On a locked screen too. Without anything that plays, the key does nothing.

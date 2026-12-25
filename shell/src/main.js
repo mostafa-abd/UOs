@@ -86,6 +86,7 @@ const liveSettings = new Set([
   'accentHue',
   'accentShade',
   'brightness',
+  'keyLight',
   'volume',
   'inputVolume',
   'nightWarmth',

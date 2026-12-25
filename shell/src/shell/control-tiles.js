@@ -3,6 +3,7 @@ import { esc, on } from '../core/dom.js';
 import { isDark, prefs, setPref } from '../core/prefs.js';
 import { status, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
+import { hasKeyLight } from '../data/key-light.js';
 import { nowPlaying } from '../data/now-playing.js';
 import { modes } from '../data/catalog.js';
 import { canFly, isFlying } from './airplane.js';
@@ -91,6 +92,12 @@ export const tiles = {
     draw: () =>
       slider('brightness', 'Display', 'sun', { least: system ? 5 : 0, most: mostBrightness() }),
   },
+  keyLight: {
+    name: 'Keyboard Light',
+    size: 4,
+    draw: () => slider('keyLight', 'Keyboard Light', 'keypad', { disabled: !hasKeyLight() }),
+    isUseful: hasKeyLight,
+  },
   volume: {
     name: 'Sound',
     size: 4,
@@ -167,7 +174,9 @@ export const tiles = {
 };
 
 const FIRST =
-  'wifi player bluetooth mode stage windows dark lock focus airplane brightness volume'.split(' ');
+  'wifi player bluetooth mode stage windows dark lock focus airplane brightness keyLight volume'.split(
+    ' ',
+  );
 
 /** Without a radio there is nothing to turn off, for example. */
 const usual = () => FIRST.filter((id) => tiles[id].isUseful?.() !== false);

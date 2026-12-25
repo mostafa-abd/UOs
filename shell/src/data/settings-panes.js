@@ -263,7 +263,14 @@ export const settingsPanes = [
     group: 3,
     words: 'family safety children child parental controls limit bedtime usage apps sites',
   },
-  { id: 'keyboard', name: 'Keyboard', glyph: 'keys', color: '#8e8e93', group: 4 },
+  {
+    id: 'keyboard',
+    name: 'Keyboard',
+    glyph: 'keys',
+    color: '#8e8e93',
+    group: 4,
+    words: 'light backlight illumination repeat',
+  },
   {
     id: 'shortcuts',
     name: 'Shortcuts',

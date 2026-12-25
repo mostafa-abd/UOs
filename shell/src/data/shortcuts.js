@@ -203,6 +203,9 @@ export const shortcutGroups = [
       above('last-track', 'Previous track', ['LastTrack']),
       above('brighter', 'Brighter', ['BrightnessUp']),
       above('darker', 'Darker', ['BrightnessDown']),
+      above('key-light', 'Light of the keyboard on or off', ['KeyLight']),
+      above('key-light-up', 'More light of the keyboard', ['KeyLightUp']),
+      above('key-light-down', 'Less light of the keyboard', ['KeyLightDown']),
     ],
   },
   {

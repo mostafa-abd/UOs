@@ -195,6 +195,8 @@ export const defaults = {
   volume: 60,
   inputVolume: 60,
   brightness: 100,
+  /** The light of the keyboard. The computer has the last word about it. */
+  keyLight: 50,
   /** "evening" is from 7 PM to 6 AM. */
   nightLight: 'off',
   nightWarmth: 50,

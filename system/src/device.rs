@@ -329,7 +329,7 @@ pub fn status() -> Value {
         (network.join().unwrap_or_default(), sound.join().unwrap_or_default(), bluetooth.join().unwrap_or_default())
     });
     json!({
-        "battery": battery(), "brightness": brightness, "sound": sound, "network": network, "bluetooth": bluetooth,
+        "battery": battery(), "brightness": brightness, "keyLight": crate::key_light::state(), "sound": sound, "network": network, "bluetooth": bluetooth,
     })
 }
 

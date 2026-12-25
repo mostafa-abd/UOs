@@ -61,6 +61,7 @@ On Universal OS itself, these also work above every app, where `⌃` `↑` and i
 | `⌃⌘` `C`, `⌃⌘` `T`           | Window in the middle, always on top                 |
 | `Ctrl` `Alt` `Del`           | Lock, sleep, restart, shut down                     |
 | Airplane, Wi-Fi, Bluetooth   | Turn it on or off, on keyboards with such a key     |
+| Keyboard light               | Off, more, less, on keyboards with such keys        |
 
 In the **Windows style**, which is the first one, these keys do what people know from Windows. In the **Mac style** they belong to the apps, and windows move with `⌃⌘` and an arrow.
 

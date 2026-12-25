@@ -3,6 +3,7 @@
 //! Both only go through stdin of other programs, or through a file in memory that has no name.
 
 use crate::luks;
+use crate::pin::Pins;
 use crate::recovery_key::{looks_like_one, Key};
 use crate::run::{run, run_with, Answer};
 use crate::Facts;
@@ -78,12 +79,14 @@ fn guess(what: &str, is_right: impl FnOnce() -> bool) -> Answer<()> {
     Err(format!("The {what} is not right"))
 }
 
-pub fn verify(user: &str, password: &str) -> Answer<()> {
+fn is_password(user: &str, password: &str) -> bool {
     // A zero ends the password for the program, so there can be none inside of it.
     let possible = !password.is_empty() && password.len() <= 128 && !password.contains('\0');
-    guess("password", || {
-        possible && run_with(CHECKER, &[user, "nonull"], Some(&format!("{password}\0")), 20).is_ok()
-    })
+    possible && run_with(CHECKER, &[user, "nonull"], Some(&format!("{password}\0")), 20).is_ok()
+}
+
+pub fn verify(user: &str, password: &str) -> Answer<()> {
+    guess("password", || is_password(user, password))
 }
 
 /* ---------- Lock ---------- */
@@ -98,8 +101,20 @@ pub fn lock() -> Answer<()> {
 }
 
 pub fn unlock(facts: &Facts, password: &str) -> Answer<()> {
-    verify(&facts.user, password)?;
+    verify_or_pin(&facts.user, password)?;
     open_screen()
+}
+
+/// Only for the locked screen: a PIN opens nothing else.
+fn verify_or_pin(user: &str, password: &str) -> Answer<()> {
+    let pins = Pins::here();
+    let waits = wait() > 0;
+    guess("password", || pins.opens(user, password) || is_password(user, password)).map_err(|reason| {
+        let is_over = !waits && pins.is_tired(user);
+        if is_over { "The PIN does not count any more. Type your password".into() } else { reason }
+    })?;
+    pins.forgive(user);
+    Ok(())
 }
 
 fn open_screen() -> Answer<()> {

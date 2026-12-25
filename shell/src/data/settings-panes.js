@@ -50,7 +50,14 @@ export const settingsPanes = [
     words: 'device manager hardware firmware printer camera graphics card nvidia problem',
   },
   { id: 'mode', name: 'Usage Mode', glyph: 'game', color: '#5e5ce6', group: 4 },
-  { id: 'users', name: 'Users & Password', glyph: 'person', color: '#5ac8fa', group: 4 },
+  {
+    id: 'users',
+    name: 'Users & Password',
+    glyph: 'person',
+    color: '#5ac8fa',
+    group: 4,
+    words: 'pin lock screen account recovery key',
+  },
   {
     id: 'privacy',
     name: 'Privacy & Security',

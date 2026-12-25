@@ -216,6 +216,15 @@ pub fn change_password(old: &str, new: &str) -> Answer<Value> {
     ask(KEEPER, &json!({ "ask": "password", "old": old, "new": new }), |_| ())
 }
 
+/// A number that opens the locked screen, next to the password.
+pub fn set_pin(password: &str, pin: &str) -> Answer<Value> {
+    ask(KEEPER, &json!({ "ask": "pin", "password": password, "pin": pin }), |_| ())
+}
+
+pub fn remove_pin() -> Answer<Value> {
+    ask(KEEPER, &json!({ "ask": "no-pin" }), |_| ())
+}
+
 /// A new password with the recovery key. It works on a locked screen too, and unlocks it.
 pub fn recover(key: &str, new: &str) -> Answer<Value> {
     ask(KEEPER, &json!({ "ask": "recover", "key": key, "new": new }), |_| ())?;

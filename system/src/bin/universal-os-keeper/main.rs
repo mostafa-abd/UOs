@@ -5,6 +5,8 @@
 //! { "ask": "lock" }
 //! { "ask": "unlock", "password" }
 //! { "ask": "password", "old", "new" }       for the desktop and for the disk together
+//! { "ask": "pin", "password", "pin" }       a number that opens the locked screen too, see pin.rs
+//! { "ask": "no-pin" }
 //! { "ask": "recover", "key", "new" }        the same with the recovery key, and unlocks
 //! { "ask": "key" }                          a new recovery key, which opens nothing yet
 //! { "ask": "use-key", "key", "password" }   makes it the one of the disk
@@ -33,6 +35,7 @@ mod drivers;
 mod hardware;
 #[path = "../../luks.rs"]
 mod luks;
+mod pin;
 #[path = "../../recovery_key.rs"]
 mod recovery_key;
 mod repair;
@@ -80,6 +83,7 @@ fn answer(facts: &Facts, request: &Value) -> Answer<Value> {
             Ok(json!({
                 "user": facts.user, "name": facts.name, "encrypted": facts.luks.is_some(),
                 "locked": account::is_locked(), "wait": account::wait(), "key": account::recovery(facts),
+                "pin": pin::Pins::here().is_set(&facts.user),
             }))
         }
         "lock" => account::lock().map(done),
@@ -96,6 +100,11 @@ fn answer(facts: &Facts, request: &Value) -> Answer<Value> {
             let _one = CHANGES.lock().unwrap();
             account::change(facts, text("old"), text("new")).map(done)
         }
+        "pin" => {
+            account::verify(&facts.user, text("password"))?;
+            pin::Pins::here().set(&facts.user, text("pin")).map(done)
+        }
+        "no-pin" => pin::Pins::here().remove(&facts.user).map(done),
         "key" => recovery_key::Key::new().map(|key| key.shown().into()),
         "use-key" => {
             let _one = CHANGES.lock().unwrap();

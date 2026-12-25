@@ -249,6 +249,8 @@ impl System {
             "install.watch" => owner::watch_install(|step| self.browser.event("install", &step)),
             "account.state" => owner::account(),
             "account.password" => owner::change_password(text(0), text(1)),
+            "account.pin" => owner::set_pin(text(0), text(1)),
+            "account.noPin" => owner::remove_pin(),
             "account.recover" => owner::recover(text(0), text(1)),
             "account.newKey" => owner::new_key(),
             "account.useKey" => owner::use_key(text(0), text(1)),

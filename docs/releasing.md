@@ -14,6 +14,8 @@ Everything that we make ourselves is one Debian package, `universal-os`: the pag
 
 There is a second package, `universal-os-office`, with the word processor, the tables, the slides and the PDF program. It has its own version and changes seldom. [office](../office/README.md) says how it is built and published.
 
+A third package, `universal-os-emoji`, has the font with the [emoji](../emoji/README.md). It is made anew for each release. Its version only goes up when the emoji change, so the computers load its 17 MB once.
+
 The packages come from `https://mostafa-abd.github.io/universal-os/apt`, a signed place for apt on GitHub Pages. `image/repository.sh` makes it.
 
 - The keeper asks this server in the same update as Debian and [Brave](brave.md), with one snapshot for all. If one of them fails, the others go on, and System Settings says what is missing.

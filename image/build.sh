@@ -38,6 +38,8 @@ check_tools() {
   has cargo && has cc || need 'cargo and gcc. Install them with: sudo apt install cargo gcc libc6-dev'
   has curl || need 'curl. Install it with: sudo apt install curl'
   has rsync || need 'rsync. Install it with: sudo apt install rsync'
+  has git && has pngquant && python3 -c 'import fontTools, PIL' 2> /dev/null ||
+    need 'what makes the emoji. Install it with: sudo apt install git pngquant python3-fonttools python3-pil'
   has gpgv || has sqv || has sopv || need 'gpgv. Install it with: sudo apt install gpgv'
   if ! compgen -G '/usr/share/keyrings/debian-archive-keyring.*' > /dev/null; then
     need 'the keys of Debian, which Ubuntu does not trust by itself. Install them with:
@@ -107,6 +109,8 @@ use_package() {
   else
     echo 'NOTE: office/package/released is missing, so this image has no office programs.' >&2
   fi
+  # The emoji: ../emoji/README.md
+  CACHE="$work/emoji" "$repo/emoji/build.sh" config/packages.chroot
   rm config/package-lists/universal-os.list.chroot
   rm config/hooks/normal/{2025-android,2030-apparmor}.hook.chroot
   # Only the files that the package does not have are left.

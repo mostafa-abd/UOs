@@ -4,7 +4,7 @@ import { esc, on } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
 import { call, installed, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
-import { lookUpPage, overview, summary } from '../data/safety.js';
+import { listsText, lookUpPage, overview, summary } from '../data/safety.js';
 import { knownAccount, loadAccount } from '../shell/account.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
@@ -26,7 +26,7 @@ const sample = {
   installed: true,
   account: { encrypted: true },
   computer: { firewall: { mode: 'on', ports: [] }, extras: { parts: [] } },
-  safety: { secureBoot: true, confined: true },
+  safety: { secureBoot: true, confined: true, location: false },
 };
 
 const marks = { good: ['check', 'Good'], warn: ['info', 'Look here'], plain: ['info', 'Note'] };
@@ -63,17 +63,24 @@ export function privacyPane() {
       `<span class="value short">${used ? 'In use' : 'Not in use'}</span>`,
       esc(used || 'A sign appears in the menu bar as soon as an app uses one of them'),
     ),
-    row(
-      'Location',
-      '<span class="value short">Not used</span>',
-      'The desktop never looks for it. The weather uses the city you choose. Pages in Brave ask',
-    ),
-    row(
-      'Unknown programs',
-      '<span class="value short">Ask first</span>',
-      'A Windows program or Android app from a file is never started before you said yes',
-    ),
+    locationRow(),
   )}${locksPart()}${system ? filesPart() : '<p class="setting-note">This is a demo. On a real computer it shows what is really on.</p>'}`;
+}
+
+function locationRow() {
+  const there = (system ? safety : sample.safety)?.location;
+  if (there === undefined) return row('Location', '<span class="value short">Looking…</span>');
+  return there
+    ? row(
+        'Location',
+        '<span class="value short">Possible</span>',
+        'A program that tells apps where you are was added to this computer',
+      )
+    : row(
+        'Location',
+        '<span class="value short">Off</span>',
+        'There is no program on this computer that tells apps where you are',
+      );
 }
 
 const filesPart = () =>
@@ -90,9 +97,9 @@ const filesPart = () =>
       row(
         'Scan a file or folder',
         scan ? '<span class="value">Looking…</span>' : button('scan:choose', '', 'Choose…'),
-        scan ? esc(scan.name) : 'Needs about 1.5 GB of free memory while it looks',
+        scan ? esc(scan.name) : `${listsText(safety?.lists)}It needs 1.5 GB of free memory`,
       ),
-  )}${partProblem()}<p class="setting-note">Nothing scans your files all the time. That would need more than 1 GB of memory. Programs from the stores are signed by their makers, and what comes from elsewhere runs in a space of its own.</p>`;
+  )}${partProblem()}`;
 
 /* ---------- Looking up a file ---------- */
 

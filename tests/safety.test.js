@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ownerOf, placesText, rowsOf, usesText } from '../shell/src/data/permissions.js';
-import { overview, summary } from '../shell/src/data/safety.js';
+import { listsText, overview, summary } from '../shell/src/data/safety.js';
 
 test('every kind of app is known by the name that the computer uses', () => {
   assert.deepEqual(ownerOf('gimp'), ['linux', 'org.gimp.GIMP']);
@@ -71,6 +71,22 @@ test('what is off is said, and what is still unknown is left out', () => {
     live.map(({ name }) => name),
     ['Password'],
   );
+});
+
+test('a firewall whose rules are missing is not called good', () => {
+  const firewall = (more) =>
+    overview({ ...facts, computer: { ...facts.computer, firewall: { ports: [], ...more } } }).find(
+      ({ name }) => name === 'Firewall',
+    ).state;
+  assert.equal(firewall({ mode: 'on', works: true }), 'good');
+  assert.equal(firewall({ mode: 'on', works: false }), 'warn');
+});
+
+test('the age of the lists is said in days', () => {
+  assert.equal(listsText(null), '');
+  assert.equal(listsText(5), 'Its lists are from today. ');
+  assert.equal(listsText(30), 'Its lists are one day old. ');
+  assert.equal(listsText(80), 'Its lists are 3 days old. ');
 });
 
 test('printers that others can use are named under Sharing', () => {

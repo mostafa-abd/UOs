@@ -24,7 +24,8 @@ import {
   watchEdges,
 } from './real-full.js';
 import { assignSpaces, isIn, ownerOf } from './real-spaces.js';
-import { currentSpace, isDesktop } from './spaces.js';
+import { returnWindows } from './show-desktop.js';
+import { currentSpace, isDesktop, spaces } from './spaces.js';
 import {
   desktopArea,
   finishSpaceSlide,
@@ -98,6 +99,7 @@ const fail = (key) => (error) =>
 const act = (win, what) => call('windows.act', win.id, what).catch(() => {});
 
 function show(key) {
+  returnWindows();
   const own = list.filter((win) => win.key === key);
   if (!own.length) {
     if (starting.has(key)) return;
@@ -286,6 +288,8 @@ function follow() {
 
 /** The space that is drawn. Windows of apps can change the current one. */
 let shownSpace = currentSpace();
+/** The spaces as they were when they were drawn. */
+let shownRow = '1';
 /** True while the shell goes along with a window that is in front already. */
 let following = false;
 
@@ -295,7 +299,14 @@ const stays = (win) => win.key === owner()?.key || !isReal(win.key);
 function followSpace(before) {
   const goal = assignSpaces(list, before, { desktop: nearestDesktop, stays });
   drawStandIns(list);
-  if (goal === shownSpace) return;
+  const row = spaces.map(({ id }) => id).join();
+  const isOther = row !== shownRow;
+  shownRow = row;
+  if (goal === shownSpace) {
+    // An app behind another one can also come into full screen, or leave it.
+    if (isOther && arriving === null) finishSpaceSlide();
+    return;
+  }
   following = true;
   switchSpace(goal, list.some((win) => isIn(win, goal)) ? null : undefined);
   // Nothing slides when an app fills the screen, or gives it back.
@@ -312,6 +323,8 @@ function onList(next) {
   const active = visible().find((win) => win.active);
   if (active) {
     const isNew = !known.has(active.id);
+    // Someone who looks at the desktop and opens an app wants to see it.
+    if (isNew) returnWindows();
     // An app that is ready while the screen is locked, or while a question or a menu is open,
     // waits behind it.
     if (document.body.classList.contains('locked') || (needsShell() && (covered || isNew))) {

@@ -98,7 +98,9 @@ function changedRow(row, day, next) {
   const isSame = (key) => JSON.stringify(row[key] ?? null) === JSON.stringify(next[key] ?? null);
   const isSameRule = ['repeat', 'every', 'days', 'rule'].every(isSame);
   const shift = (list) => list?.map((key) => addDays(key, away));
-  const all = { ...row, ...next, date: addDays(row.date, away) };
+  // The day that was opened has the names of its old row.
+  const fields = without(next, ['id', 'uid', 'sequence']);
+  const all = { ...row, ...fields, date: addDays(row.date, away) };
   if (next.last) all.last = addDays(all.date, daysApart(next.date, next.last));
   if (away && isSameRule) {
     all.days = row.days?.map((one) => (((one + away) % 7) + 7) % 7);

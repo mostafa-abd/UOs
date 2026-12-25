@@ -47,6 +47,11 @@ test('this and the following become another row', () => {
     '2026-01-27 New',
     '2026-02-03 New',
   ]);
+  // The dialog gives back the names of the row too, but the new one needs its own.
+  const names = { id: 1, uid: 'a' };
+  const two = changeFollowing([{ ...row, uid: 'a' }], 1, '2026-01-19', next('2026-01-19', names));
+  assert.equal(new Set(two.map(({ id }) => id)).size, 2);
+  assert.equal(two[1].uid, undefined);
   const counted = { ...row, count: 4 };
   const later = changeFollowing([counted], 1, '2026-01-19', next('2026-01-19', { count: 4 }));
   assert.equal(shown(later, '2026-01-01', '2027-01-01').length, 4);

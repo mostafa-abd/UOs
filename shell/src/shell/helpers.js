@@ -5,6 +5,7 @@ import { initMixer } from './mixer.js';
 import { initReplace } from './replace.js';
 import { initRunDialog } from './run-dialog.js';
 import { initSaver } from './saver.js';
+import { initScreenTools } from './screen-tools.js';
 import { initSnap } from './snap.js';
 import { initWallpaperTime } from './wallpaper-time.js';
 
@@ -15,6 +16,7 @@ export function initHelpers() {
   initRunDialog();
   initInsertPanel();
   initReplace();
+  initScreenTools();
   initWallpaperTime();
   initSaver();
 }

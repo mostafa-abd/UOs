@@ -284,7 +284,15 @@ async function cover() {
 
 const PANELS =
   '#menu, #tile-menu, #dock-menu, #context-menu, #submenu, #stack, #control-center, #notification-center, #layer, #switcher, #power, #widget-gallery, #dock-ghost, #file-ghost';
-const MODES = ['overview', 'locked', 'desktop-shown', 'menu-peek', 'dock-peek', 'saving'];
+const MODES = [
+  'overview',
+  'locked',
+  'desktop-shown',
+  'menu-peek',
+  'dock-peek',
+  'saving',
+  'picking',
+];
 const needsShell = () =>
   $$(PANELS).some((panel) => !panel.matches('[hidden], [data-leaving], [data-behind]')) ||
   MODES.some((mode) => document.body.classList.contains(mode));

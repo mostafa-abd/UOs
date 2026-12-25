@@ -97,6 +97,9 @@
     <keybind key="W-S-4"><action name="Execute" command="/usr/libexec/universal-os/bridge --key picture-area" /></keybind>
     <keybind key="W-S-s"><action name="Execute" command="/usr/libexec/universal-os/bridge --key picture-area" /></keybind>
     <keybind key="W-S-5"><action name="Execute" command="/usr/libexec/universal-os/bridge --key picture-tools" /></keybind>
+    <keybind key="W-S-t"><action name="Execute" command="/usr/libexec/universal-os/bridge --key screen-text" /></keybind>
+    <keybind key="W-S-c"><action name="Execute" command="/usr/libexec/universal-os/bridge --key screen-color" /></keybind>
+    <keybind key="W-S-m"><action name="Execute" command="/usr/libexec/universal-os/bridge --key screen-ruler" /></keybind>
     <keybind key="XF86AudioRaiseVolume" allowWhenLocked="yes"><action name="Execute" command="/usr/libexec/universal-os/bridge --key louder" /></keybind>
     <keybind key="XF86AudioLowerVolume" allowWhenLocked="yes"><action name="Execute" command="/usr/libexec/universal-os/bridge --key quieter" /></keybind>
     <keybind key="XF86AudioMute" allowWhenLocked="yes"><action name="Execute" command="/usr/libexec/universal-os/bridge --key mute" /></keybind>

@@ -69,6 +69,7 @@ mod pointer;
 mod processes;
 mod replace;
 mod run;
+mod screen_text;
 mod session;
 mod sharing;
 mod shortcut;
@@ -190,6 +191,10 @@ impl System {
             "capture.read" => capture::read(text(0)),
             "capture.save" => capture::save(text(0), text(1)),
             "capture.copy" => capture::copy(text(0)),
+            "capture.still" => screen_text::still(args.first().unwrap_or(&Value::Null)),
+            "capture.words" => screen_text::read(args.first().unwrap_or(&Value::Null)),
+            "capture.words.state" => Ok(screen_text::state()),
+            "capture.words.get" => screen_text::get(progress),
 
             "display.brightness" => device::set_brightness(number(0)),
             "display.tone" => self.displays()?.set_tone(args.first().unwrap_or(&Value::Null)),
@@ -396,6 +401,7 @@ impl System {
             "clipboard.keep" => clipboard::keep(flag(0)),
             "clipboard.list" => clipboard::list(),
             "clipboard.paste" => clipboard::paste(number(0) as u32, self.target(number(1)), flag(2)),
+            "clipboard.put" => phone::clipboard::put(text(0)).map(|()| Value::Null),
             "clipboard.write" => clipboard::write(text(0), self.windows()?, number(1) as u32),
             "clipboard.plain" => clipboard::paste_plain(self.target(number(0))),
             "clipboard.pin" => clipboard::pin(number(0) as u32, flag(1)),

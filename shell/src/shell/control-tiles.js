@@ -144,6 +144,14 @@ export const tiles = {
     name: 'Record the Screen',
     draw: () => round('controls:leave', 'capture:record', 'Record the screen', 'record'),
   },
+  words: {
+    name: 'Text from the Screen',
+    draw: () => round('controls:leave', 'capture:text', 'Copy text or a QR code', 'scan'),
+  },
+  color: {
+    name: 'Color Picker',
+    draw: () => round('controls:leave', 'capture:color', 'Copy a color from the screen', 'drop'),
+  },
   layout: {
     name: 'Input Source',
     size: 2,

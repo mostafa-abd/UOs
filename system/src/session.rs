@@ -185,6 +185,11 @@ pub fn listen_for_keys(on_key: impl Fn(&str)) -> std::io::Result<()> {
 
 /* ---------- Pictures of the screen ---------- */
 
+/// The name of the display that the page is on, when there are several.
+pub fn main_display() -> Option<String> {
+    LOOK.lock().unwrap().display.as_ref().map(|display| display.name.clone())
+}
+
 /// Takes a picture of the screen for the shell itself and returns its place in memory. Those for
 /// the user are in capture.rs.
 pub fn picture() -> Answer<Value> {

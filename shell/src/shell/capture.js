@@ -255,10 +255,29 @@ function onRecorded({ path, error }) {
   if (error) tell('Screen recording', error);
 }
 
+/* ---------- A part of the screen for other tools ---------- */
+
+/** Who waits for a part of the screen, see screen-tools.js. */
+let asked = null;
+const answer = (chosen) => {
+  const tell = asked;
+  asked = null;
+  tell(chosen);
+};
+
+/** Lets the user choose a part of the screen: { area } or null. */
+export async function chooseArea() {
+  if (asked) answer(null);
+  await close();
+  await call('capture.choose', 'quick', null);
+  return new Promise((done) => (asked = done));
+}
+
 /* ---------- Keys ---------- */
 
 const picture = () => (system ? take({ what: 'screen' }) : start({}));
 const area = async () => {
+  if (asked) answer(null);
   await close();
   if (!system) return start({});
   call('capture.choose', 'quick', null).catch(fail);
@@ -286,8 +305,9 @@ export function initCapture() {
   onSystem('locked', (locked) => locked && giveUp());
   onCardNews('area', ({ area: next }) => next && setPref('captureArea', next));
   onCardNews('key', ({ name }) => name === 'enter' && tools && mode() !== 'window' && start({}));
-  onCardNews('given-up', hideTools);
+  onCardNews('given-up', () => (asked ? answer(null) : hideTools()));
   onCardNews('chosen', (chosen) => {
+    if (asked) return answer(chosen);
     // Without the tools it was the quick way: a picture of an area or a window.
     if (tools) start({ ...chosen, what: chosen.mode });
     else take({ ...chosen, what: chosen.mode });

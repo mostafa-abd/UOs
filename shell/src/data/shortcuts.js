@@ -145,6 +145,17 @@ export const shortcutGroups = [
       ),
       above('picture-tools', 'Screenshot and recording options', ['⇧⌘5'], ['capture:tools']),
       above('record', 'Start or stop recording the screen', [], ['capture:record']),
+      usual(
+        ['⇧⌘T'],
+        [],
+        above('screen-text', 'Copy text or a QR code from the screen', [], ['capture:text']),
+      ),
+      usual(
+        ['⇧⌘C'],
+        [],
+        above('screen-color', 'Copy a color from the screen', [], ['capture:color']),
+      ),
+      usual(['⇧⌘M'], [], above('screen-ruler', 'Measure on the screen', [], ['capture:ruler'])),
     ],
   },
   {

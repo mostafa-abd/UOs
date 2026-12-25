@@ -148,6 +148,13 @@ const quickItems = () =>
   item('Run…', 'run:open') +
   line +
   submenu(
+    'Screen Tools',
+    item('Copy Text or QR Code', 'capture:text') +
+      item('Copy a Color', 'capture:color') +
+      item('Measure', 'capture:ruler') +
+      item('Screenshot…', 'capture:tools'),
+  ) +
+  submenu(
     'Shut Down or Lock',
     item('Lock Screen', 'lock') +
       item('Sleep', 'power:sleep') +

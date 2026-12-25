@@ -58,7 +58,7 @@ fn good_display(name: &str) -> bool {
 }
 
 /// "x,y WxH", as both programs want it. Numbers of the page can be anything.
-fn geometry(area: &Value) -> Option<String> {
+pub fn geometry(area: &Value) -> Option<String> {
     let sides: Vec<i64> = area.as_array()?.iter().map(|side| side.as_f64().map(|side| side as i64)).collect::<Option<_>>()?;
     let [x, y, width, height] = <[i64; 4]>::try_from(sides).ok()?;
     let is_good = [x, y].iter().all(|side| (-100_000..100_000).contains(side)) && [width, height].iter().all(|side| (2..100_000).contains(side));
@@ -147,7 +147,7 @@ fn take_one(wish: &Value, display: &str, path: &Path, mut card: Value) -> Answer
 }
 
 /// The dots of the screen as they are, in memory. Packing them comes later, after the click of the camera.
-fn copy_screen(part: &[String]) -> Answer<PathBuf> {
+pub fn copy_screen(part: &[String]) -> Answer<PathBuf> {
     static LAST: AtomicU32 = AtomicU32::new(0);
     let raw = folder().join(format!("shot-{}.ppm", LAST.fetch_add(1, Ordering::Relaxed)));
     let path = raw.to_string_lossy().into_owned();

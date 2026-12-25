@@ -11,6 +11,7 @@ use std::fs;
 use std::io::Write;
 use std::os::unix::fs::{symlink, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 
 const STATE: &str = "/var/lib/universal-os/update.json";
 /// Read by /etc/grub.d/09_universal-os.
@@ -665,6 +666,41 @@ pub fn run_update(facts: &Facts) -> bool {
         Err(reason) => {
             eprintln!("{reason}");
             note(json!({ "error": reason, "missed": null, "history": remember(&state, "failed", json!({ "text": reason })) }));
+            false
+        }
+    }
+}
+
+/// The same update once more, while the system is being installed: see updates.rs of the installer.
+/// Its first start is a trial too, and the version without the updates is there to go back to.
+pub fn run_first(facts: &Facts) -> bool {
+    when::ALOUD.store(true, Ordering::Relaxed);
+    note(json!({ "asked": now() }));
+    if when::plan_now(&read_state()) != Plan::Go {
+        return false;
+    }
+    let result = {
+        let _one = alone();
+        update(facts)
+    };
+    note(json!({ "asked": null, "step": null }));
+    match result {
+        Ok((count, missed)) => {
+            if count > 0 {
+                // Nobody has used the version from before, so there is no news to tell.
+                let version = own_version();
+                let history = remember(&read_state(), "update", json!({ "count": count, "from": version, "version": version }));
+                note(json!({ "installed": now(), "count": count, "history": history, "found": null }));
+            }
+            note(json!({ "missed": missed }));
+            let drivers = crate::repair::run_automatic(true);
+            println!("result {}", if count > 0 || drivers { "new" } else { "none" });
+            true
+        }
+        Err(reason) => {
+            eprintln!("{reason}");
+            // The usual timer tries it again. This is no failure that the user has to know.
+            note(json!({ "error": null }));
             false
         }
     }

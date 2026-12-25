@@ -55,6 +55,11 @@ pub fn watch_install(on_step: impl FnMut(Value)) -> Answer<Value> {
     ask(INSTALLER, &json!({ "ask": "watch" }), on_step)
 }
 
+/// The updates come after the first start instead.
+pub fn skip_updates() -> Answer<Value> {
+    ask(INSTALLER, &json!({ "ask": "skip" }), |_| ())
+}
+
 /* ---------- Starting again ---------- */
 
 pub fn reset_state() -> Answer<Value> {

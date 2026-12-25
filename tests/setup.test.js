@@ -15,6 +15,7 @@ import {
   stepsFor,
   suggestUser,
   warningFor,
+  work,
 } from '../shell/src/data/setup.js';
 
 // The country decides how dates and numbers are written.
@@ -145,6 +146,24 @@ test('the installer gets a recovery key only for an encrypted disk', () => {
   assert.equal(requestFor(withKey, windows, ['us']).key, sampleKey);
   assert.equal(requestFor({ ...withKey, encrypt: false }, windows, ['us']).key, null);
   assert.ok(!('lastGroup' in requestFor(withKey, windows, ['us'])));
+});
+
+test('updates are loaded only with a network, and only if they are wanted', () => {
+  const wants = (more) => requestFor({ ...answers, ...more }, windows, ['us']).updates;
+  assert.equal(wants({ updates: true, online: true }), true);
+  assert.equal(wants({ updates: true, online: false }), false);
+  assert.equal(wants({ updates: false, online: true }), false);
+  assert.equal(wants({}), false);
+});
+
+test('every step of the installer has its words', async () => {
+  const folder = 'system/src/bin/universal-os-installer/';
+  const texts = await Promise.all(
+    ['main.rs', 'install.rs', 'updates.rs'].map((name) => readFile(folder + name, 'utf8')),
+  );
+  const steps = texts.join('').matchAll(/tell\("(\w+)"|=> \("(\w+)", [A-Z]|step: "(\w+)"/g);
+  const names = new Set([...steps].map((found) => found.slice(1).find(Boolean)));
+  assert.deepEqual([...names].sort(), Object.keys(work).sort());
 });
 
 test('the last group shows that the key was written down', () => {

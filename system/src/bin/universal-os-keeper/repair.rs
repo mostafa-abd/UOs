@@ -283,7 +283,8 @@ pub fn remember_failed(new: &[String]) -> Answer<()> {
     write_failed(&all)
 }
 
-fn bring(chosen: &[Remedy], computer: &Computer, all: &[Part]) -> Answer<()> {
+/// `first` while the system is being installed. Then the parts run with the files of the live system.
+fn bring(chosen: &[Remedy], computer: &Computer, all: &[Part], first: bool) -> Answer<()> {
     let mut used = known(&read_state()["done"]);
     used.extend(chosen.iter().filter(|remedy| !used.contains(remedy)).cloned().collect::<Vec<_>>());
     let (old_sources, old_pins) = (fs::read_to_string(SOURCES).unwrap_or_default(), fs::read_to_string(PINS).unwrap_or_default());
@@ -324,6 +325,9 @@ fn bring(chosen: &[Remedy], computer: &Computer, all: &[Part]) -> Answer<()> {
         }
         return Ok(());
     }
+    if first {
+        return Ok(());
+    }
     for part in all.iter().filter(|part| part.state == State::Needs && part.remedy.as_ref().is_some_and(|remedy| chosen.contains(remedy))) {
         wake(part);
     }
@@ -358,16 +362,17 @@ pub fn run_repair() -> bool {
         update_firmware(device)
     } else {
         let computer = Computer::look(Path::new("/"));
-        bring(&known(&job["fix"]), &computer, &parts(&computer))
+        bring(&known(&job["fix"]), &computer, &parts(&computer), false)
     };
     finish(result)
 }
 
-/// After the updates, and once after installing: looks for problems and brings what is free.
-pub fn run_automatic() {
+/// After the updates, and while installing: looks for problems and brings what is free. True when
+/// something was brought.
+pub fn run_automatic(first: bool) -> bool {
     // Whoever went back to an older version wants no changes for a while.
     if !is_automatic(&read_state()) || update::is_waiting() || update::on_old_version() || !trial::allows_drivers() {
-        return;
+        return false;
     }
     let _one = update::alone();
     let _ = write_notes();
@@ -375,10 +380,10 @@ pub fn run_automatic() {
     let all = parts(&computer);
     let chosen = by_itself(&all, &failed());
     if chosen.is_empty() {
-        return;
+        return false;
     }
     println!("Drivers: {:?}", chosen.iter().map(Remedy::word).collect::<Vec<_>>());
-    finish(bring(&chosen, &computer, &all));
+    finish(bring(&chosen, &computer, &all, first))
 }
 
 fn finish(result: Answer<()>) -> bool {

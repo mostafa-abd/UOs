@@ -401,6 +401,7 @@ impl System {
                 disks::make_way();
                 owner::install(args.first().unwrap_or(&Value::Null), |step| self.browser.event("install", &step))
             }
+            "install.skip" => owner::skip_updates(),
             "install.watch" => owner::watch_install(|step| self.browser.event("install", &step)),
             "account.state" => owner::account(),
             "account.password" => owner::change_password(text(0), text(1)),

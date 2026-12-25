@@ -5,6 +5,7 @@
 //! { "ask": "key" }    a new recovery key, which the user writes down before anything starts.
 //! { "ask": "start" }  installs, with the answers of the user. See request.rs.
 //! { "ask": "watch" }  follows an installation that runs already.
+//! { "ask": "skip" }   ends the download of updates. They come after the first start instead.
 
 mod disks;
 mod install;
@@ -26,6 +27,7 @@ mod run;
 #[path = "../../socket.rs"]
 mod socket;
 mod target;
+mod updates;
 
 use request::Request;
 use run::Answer;
@@ -42,7 +44,8 @@ struct Progress {
     step: &'static str,
     percent: u8,
     /// How it ended, until another one starts.
-    result: Option<Answer<()>>,
+    /// What became of the updates is in it, see updates.rs.
+    result: Option<Answer<&'static str>>,
 }
 
 #[derive(Default)]
@@ -98,7 +101,8 @@ impl Job {
         }
         match &progress.result {
             Some(Err(reason)) => Err(reason.clone()),
-            _ => Ok(json!({ "state": "done" })),
+            Some(Ok(updates)) => Ok(json!({ "state": "done", "updates": updates })),
+            None => Ok(json!({ "state": "none" })),
         }
     }
 }
@@ -114,6 +118,13 @@ fn answer(job: &Arc<Job>, request: &Value, caller: &mut Caller) -> Answer<Value>
             job.follow(caller)
         }
         Some("watch") => job.follow(caller),
+        Some("skip") => {
+            let step = job.progress.lock().unwrap().step;
+            if step == "updates" {
+                updates::skip();
+            }
+            Ok(Value::Null)
+        }
         _ => Err("Unknown request".into()),
     }
 }

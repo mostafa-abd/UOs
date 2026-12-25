@@ -49,6 +49,7 @@
 //! needs no password.
 //!
 //! universal-os-keeper --update: the work of the update service
+//! universal-os-keeper --first: updates and drivers while the system is being installed
 //! universal-os-keeper --drivers: the work of the driver service
 //! universal-os-keeper --trial: watches the first start after a change
 //! universal-os-keeper --carry: takes the last settings along after going back
@@ -281,9 +282,10 @@ fn main() {
     match task.as_deref() {
         Some("--update") => {
             let is_good = update::run_update(&facts);
-            repair::run_automatic();
+            repair::run_automatic(false);
             exit(if is_good { 0 } else { 1 });
         }
+        Some("--first") => exit(if update::run_first(&facts) { 0 } else { 1 }),
         Some("--drivers") => exit(if repair::run_repair() { 0 } else { 1 }),
         Some("--files") => {
             reset::clean();

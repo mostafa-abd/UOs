@@ -239,6 +239,7 @@ A request is one line of JSON, and news and the answer come back as lines. The b
 2. The plan is worked out first, as plain data in `plan.rs`, with tests. Only `install.rs` starts programs that write.
 3. The files come from the compressed system on the medium. Then the copy gets its own user, name, keys and start menu.
 4. The networks that were joined in the live system are copied too, with their passwords and only readable for root (`networks.rs`). Hotspots and networks of programs are left out.
+5. When the new system can start, updates and free drivers come into it, if there is a network and the user wants them (`updates.rs`). The installer may not use the network, because it has read the password. So a unit of its own enters the new system and starts the keeper there (`keeper --first`), which does the same update as later: the same servers, keys and pins, a snapshot before it, and a first start that is a trial. A network that breaks off or a press on Skip ends the download, and the timer of the installed system tries it again. When the power goes, the version without the updates starts.
 
 | Partition | Size     | What                                                                |
 | --------- | -------- | ------------------------------------------------------------------- |

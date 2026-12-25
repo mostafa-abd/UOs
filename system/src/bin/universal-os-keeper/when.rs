@@ -8,6 +8,7 @@ use std::fs;
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const DAY: u64 = 24 * 3600;
 /// Nobody can turn off updates for ever by pressing "Pause" once, also not with a wrong clock.
@@ -126,8 +127,14 @@ pub fn try_again_soon() {
 
 /* ---------- Progress ---------- */
 
+/// While the system is being installed, the installer reads the progress from the output.
+pub static ALOUD: AtomicBool = AtomicBool::new(false);
+
 /// "download 45", for the page.
 pub fn tell_progress(step: &str, percent: u8) {
+    if ALOUD.load(Ordering::Relaxed) {
+        println!("{step} {percent}");
+    }
     let _ = fs::write(PROGRESS, format!("{step} {percent}"));
 }
 

@@ -343,7 +343,7 @@ impl Battery {
 /// How each driver tells how much it has to do.
 enum Graphics {
     /// The driver keeps the number itself: amdgpu.
-    Told { file: Open, power: PathBuf },
+    Told { file: Open, power: PathBuf, driver: String },
     /// The driver tells for each program how long it kept each part busy: i915 and xe.
     Counted(Box<Clients>),
     /// The program of the maker writes a line now and then.
@@ -366,10 +366,10 @@ impl Graphics {
                 return Ok(nvidia);
             }
         }
-        for (card, _) in &cards {
+        for (card, driver) in &cards {
             if let Some(mut file) = Open::new(card.join("gpu_busy_percent")) {
                 if file.number().is_some() {
-                    return Ok(Graphics::Told { file, power: card.join("power/runtime_status") });
+                    return Ok(Graphics::Told { file, power: card.join("power/runtime_status"), driver: driver.clone() });
                 }
             }
         }
@@ -412,6 +412,46 @@ impl Drop for Graphics {
             let _ = child.kill();
             let _ = child.wait();
         }
+    }
+}
+
+/// The drivers that tell for each program how busy it keeps the card.
+const TELLS_EACH: [&str; 3] = ["i915", "xe", "amdgpu"];
+
+/// What the graphics card does, for the app Activity: all of it, and for each process.
+pub struct Drawing {
+    all: Answer<Graphics>,
+    each: Option<Clients>,
+    at: Instant,
+}
+
+impl Drawing {
+    pub fn begin() -> Self {
+        Self::of(Path::new("/"))
+    }
+
+    fn of(root: &Path) -> Self {
+        let all = Graphics::find(root);
+        let driver = match &all {
+            Ok(Graphics::Told { driver, .. }) => driver.clone(),
+            Ok(Graphics::Counted(clients)) => clients.driver.clone(),
+            _ => String::new(),
+        };
+        let each = TELLS_EACH.contains(&driver.as_str()).then(|| Clients::new(root.join("proc"), &driver));
+        Drawing { all, each, at: Instant::now() }
+    }
+
+    /// All of it in percent since the last look, or why nobody knows, and the share of each process.
+    pub fn read(&mut self) -> (Value, HashMap<u32, f64>) {
+        let took = self.at.elapsed();
+        self.at = Instant::now();
+        let (sum, shares) = self.each.as_mut().map(|clients| clients.look_at_each(took)).unwrap_or_default();
+        let about = match &mut self.all {
+            Ok(Graphics::Counted(_)) => json!({ "busy": sum, "each": true }),
+            Ok(graphics) => json!({ "busy": graphics.read(took), "each": self.each.is_some() }),
+            Err(reason) => json!({ "problem": reason, "each": false }),
+        };
+        (about, shares)
     }
 }
 
@@ -476,7 +516,8 @@ fn share(now: &HashMap<u64, Parts>, before: &HashMap<u64, Parts>, took: Duration
 struct Clients {
     proc: PathBuf,
     driver: String,
-    files: Vec<PathBuf>,
+    /// The process, and where the kernel tells about it.
+    files: Vec<(u32, PathBuf)>,
     looked: Option<Instant>,
     /// Processes that did not draw, and when they were first seen.
     others: HashMap<u32, Instant>,
@@ -509,7 +550,7 @@ impl Clients {
                 if let Some((client, _)) = read_client(&text_of(&file), &self.driver) {
                     draws = true;
                     if clients.insert(client) {
-                        self.files.push(file);
+                        self.files.push((number, file));
                     }
                 }
             }
@@ -522,14 +563,35 @@ impl Clients {
     }
 
     fn read(&mut self, took: Duration) -> Option<f64> {
+        let now = self.count().into_values().flatten().collect();
+        let busy = share(&now, &self.before, took);
+        self.before = now;
+        Some(busy)
+    }
+
+    /// The same, and also how much of it each process has.
+    fn look_at_each(&mut self, took: Duration) -> (f64, HashMap<u32, f64>) {
+        let now = self.count();
+        let shares = now.iter().map(|(number, parts)| (*number, share(parts, &self.before, took))).collect();
+        let all = now.into_values().flatten().collect();
+        let busy = share(&all, &self.before, took);
+        self.before = all;
+        (busy, shares)
+    }
+
+    /// What each process has used until now.
+    fn count(&mut self) -> HashMap<u32, HashMap<u64, Parts>> {
         if self.looked.is_none_or(|looked| looked.elapsed() >= LOOK_EVERY) {
             self.looked = Some(Instant::now());
             self.look();
         }
-        let now: HashMap<u64, Parts> = self.files.iter().filter_map(|file| read_client(&text_of(file), &self.driver)).collect();
-        let busy = share(&now, &self.before, took);
-        self.before = now;
-        Some(busy)
+        let mut now: HashMap<u32, HashMap<u64, Parts>> = HashMap::new();
+        for (number, file) in &self.files {
+            if let Some((client, parts)) = read_client(&text_of(file), &self.driver) {
+                now.entry(*number).or_default().insert(client, parts);
+            }
+        }
+        now
     }
 }
 
@@ -643,6 +705,29 @@ mod tests {
         let (id, parts) = read_client(&client(7, 5, 6), "i915").unwrap();
         assert_eq!((id, parts["video"], parts["render"].busy), (7, Work { busy: 6, all: 0, parts: 2 }, 5));
         assert!(read_client(&client(7, 5, 6), "xe").is_none());
+    }
+
+    #[test]
+    fn each_process_has_its_share_where_the_driver_tells_it() {
+        let client = |id: u64, gfx: u64| format!("drm-driver:\tamdgpu\ndrm-client-id:\t{id}\ndrm-engine-gfx:\t{gfx} ns\n");
+        let computer = Computer::new("each");
+        computer.card("amdgpu").put("sys/class/drm/card1/device/gpu_busy_percent", "60\n");
+        for (process, id) in [(100, 1), (200, 2)] {
+            computer.put(&format!("proc/{process}/fdinfo/5"), &client(id, 0)).put(&format!("proc/{process}/fd/x"), "");
+            symlink("/dev/dri/renderD128", computer.0.join(format!("proc/{process}/fd/5"))).unwrap();
+        }
+        let mut drawing = Drawing::of(&computer.0);
+        drawing.read();
+        computer.put("proc/100/fdinfo/5", &client(1, 500_000_000)).put("proc/200/fdinfo/5", &client(2, 100_000_000));
+        drawing.at = Instant::now() - Duration::from_secs(1);
+        let (all, shares) = drawing.read();
+        assert_eq!(all, json!({ "busy": 60.0, "each": true }));
+        assert_eq!((shares[&100], shares[&200]), (50.0, 10.0));
+        // Another driver only knows all of it, or nothing.
+        let other = Computer::new("each-not");
+        other.card("nouveau");
+        let (all, shares) = Drawing::of(&other.0).read();
+        assert!(all["problem"].as_str().unwrap().contains("(nouveau)") && all["each"] == false && shares.is_empty());
     }
 
     #[test]

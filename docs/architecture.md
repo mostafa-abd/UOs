@@ -166,6 +166,13 @@ The apps of the shell have entries as well, `universal-os-*.desktop`. They start
 
 `system/src/processes.rs` reads `/proc` when the page asks, which is every three seconds while the window of Activity can be seen. It returns counters that only grow, and the page works out the use between two looks. The memory of a process is what belongs to it alone, in memory or in swap, so shared memory is not counted several times. A process is ended only if it belongs to the user, is not a part of the desktop, and still has the start time that the list showed.
 
+`system/src/activity.rs` adds the details that only this window shows. They begin with its first look and end with `activity.done`, or after twelve seconds without a look.
+
+- **Each core** comes from `/proc/stat`.
+- **The disk** of an app is what the kernel counts for its group of processes (`cgroup.rs`), and for a process without a group of its own what `/proc` tells about it.
+- **The network** of an app is counted by two small programs in the kernel that `universal-os-warden` loads (`traffic.rs`). They add up the length of the packets for each group of processes, without looking into them. They hang on open files of the helper, so they are gone when it ends, whatever ends it. Everybody hears only about their own apps, and one sum for the system.
+- **The graphics card** is told for each app by the drivers i915, xe and amdgpu. With another one the window shows what is known for all together, or says that the driver does not tell it.
+
 ### Monitor
 
 `system/src/monitor.rs` reads the values for the monitor in the menu bar. One thread keeps a few files of `/proc` and `/sys` open, reads them again every 1, 2 or 5 seconds and sends one event, `monitor`, with everything that was asked for. There is no thread while the monitor is off, and it sleeps while the displays are off or the screen is locked. `monitor.sources` says what the computer can tell. The use of the graphics comes from its driver, and where the driver does not tell it, System Settings shows the reason instead of a switch. The page (`shell/src/shell/monitor.js`) remembers the last five minutes for the graphs. It asks for the list of programs only while the panel is open.

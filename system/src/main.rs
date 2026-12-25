@@ -17,6 +17,7 @@
 
 mod access;
 mod accounts;
+mod activity;
 mod alias;
 mod android;
 mod android_apk;
@@ -36,6 +37,7 @@ mod bus;
 mod buttons;
 mod capture;
 mod carry;
+mod cgroup;
 mod cleaner;
 mod clipboard;
 mod clock;
@@ -592,6 +594,8 @@ impl System {
             "clean.start" => cleaner::clean(args.first().unwrap_or(&Value::Null)),
 
             "processes.list" => processes::list(),
+            "activity.look" => activity::look(),
+            "activity.done" => activity::done(),
             "processes.end" => processes::end(number(0), number(1), flag(2)),
             "monitor.sources" => monitor::sources(),
             "monitor.set" => monitor::set(args.first().unwrap_or(&Value::Null)),

@@ -9,9 +9,11 @@ import {
   appOf,
   arrange,
   compare,
+  diskOf,
   groupName,
   groupsOf,
   isFixed,
+  networkOf,
   sampleLook,
 } from '../data/activity.js';
 import { iconFor } from '../data/apps.js';
@@ -47,6 +49,8 @@ let problem = '';
 let history = { cpu: [], memory: [] };
 let timer = null;
 let looking = false;
+/** True while the computer counts for this window. */
+let counts = false;
 
 /* ---------- Looking ---------- */
 
@@ -55,7 +59,8 @@ const canBeSeen = () => isSeen(APP);
 async function look() {
   looking = true;
   try {
-    const now = system ? await call('processes.list') : sampleLook();
+    counts = true;
+    const now = system ? await call('activity.look') : sampleLook();
     // After a pause the difference would be an old one, so counting begins again.
     if (last && now.at - last.at > EACH * 3) last = null;
     seen = compare(last, now);
@@ -74,12 +79,19 @@ async function look() {
   if (canBeSeen()) renderWindow(APP);
 }
 
+/** The computer counts the network and the graphics card only while somebody looks. */
+function stopCounting() {
+  if (counts && system) call('activity.done').catch(() => {});
+  counts = false;
+}
+
 /** The clock runs as long as the window is there, and looks only while it can be seen. */
 async function tick() {
   clearTimeout(timer);
   timer = null;
   if (looking || !windows.has(APP)) return;
   if (canBeSeen()) await look();
+  if (!canBeSeen()) stopCounting();
   if (windows.has(APP)) timer = setTimeout(tick, last && seen?.cpu == null ? SOON : EACH);
 }
 
@@ -89,6 +101,7 @@ function onWindows() {
     return;
   }
   clearTimeout(timer);
+  stopCounting();
   timer = last = seen = null;
   history = { cpu: [], memory: [] };
   icons.clear();
@@ -101,7 +114,7 @@ function rows() {
   if (!seen) return [];
   const all =
     state.shows === 'apps'
-      ? groupsOf(seen.processes)
+      ? groupsOf(seen.processes, seen)
       : seen.processes.map((one) => ({ ...one, about: groupName(one.group) }));
   return arrange(all, state);
 }
@@ -109,7 +122,7 @@ function rows() {
 const isGroup = (row) => row.count !== undefined;
 const find = (key) => {
   if (!seen) return null;
-  const all = [...groupsOf(seen.processes), ...seen.processes];
+  const all = [...groupsOf(seen.processes, seen), ...seen.processes];
   return all.find((row) => row.key === key) ?? null;
 };
 /** Processes can end one by one, and apps as a whole. The desktop and the system cannot. */
@@ -132,14 +145,48 @@ function drawIcon(group) {
   return `<i class="activity-kind">${symbol({ desktop: 'desktop', system: 'cog' }[group] ?? 'applications')}</i>`;
 }
 
+const speed = (bytes) => (bytes == null ? '–' : `${formatBytes(Math.round(bytes))}/s`);
+/** Less than this each second is as good as nothing. */
+const quiet = 50;
+const flowCell = (sum, [one, a], [two, b]) =>
+  sum == null
+    ? '<span class="more">–</span>'
+    : `<span class="more" title="${one} ${speed(a ?? 0)}, ${two} ${speed(b ?? 0)}">${sum < quiet ? '0' : speed(sum)}</span>`;
+
+/** The columns that this computer can fill. One process alone has no network or graphics. */
+const columns = [
+  {
+    by: 'disk',
+    name: 'Disk',
+    is: () => true,
+    cell: (row) => flowCell(diskOf(row), ['Read', row.flow?.read], ['written', row.flow?.written]),
+  },
+  {
+    by: 'network',
+    name: 'Network',
+    is: () => state.shows === 'apps' && seen?.network?.each,
+    cell: (row) =>
+      flowCell(networkOf(row) ?? 0, ['Received', row.flow?.come], ['sent', row.flow?.gone]),
+  },
+  {
+    by: 'graphics',
+    name: 'Graphics',
+    is: () => state.shows === 'apps' && seen?.graphics?.each,
+    cell: (row) => `<span class="more">${Math.round(row.graphics ?? 0)}%</span>`,
+  },
+];
+const shownColumns = () => columns.filter(({ is }) => is());
+
 function rowOf(row) {
   const about = isGroup(row) ? (row.count > 1 ? `${row.count} processes` : '') : row.about;
-  return `<button role="option" class="activity-row" data-key="${esc(row.key)}" ${on('activity:choose', row.key)} aria-selected="${row.key === state.chosen}" tabindex="-1">${iconOf(row)}<span><b dir="auto">${esc(row.name)}</b><small>${esc(about)}</small></span><span>${percent(row.cpu)}</span><span>${formatBytes(row.memory)}</span></button>`;
+  return `<button role="option" class="activity-row" data-key="${esc(row.key)}" ${on('activity:choose', row.key)} aria-selected="${row.key === state.chosen}" tabindex="-1">${iconOf(row)}<span><b dir="auto">${esc(row.name)}</b><small>${esc(about)}</small></span><span>${percent(row.cpu)}</span><span>${formatBytes(row.memory)}</span>${shownColumns()
+    .map(({ cell }) => cell(row))
+    .join('')}</button>`;
 }
 
-function head(by, name) {
+function head(by, name, look = '') {
   const isNow = state.by === by;
-  return `<button ${on('activity:sort', by)} ${isNow ? `class="${state.up ? 'up' : 'down'}"` : ''} aria-label="Sort by ${name.toLowerCase()}">${name}${isNow ? symbol('chevron', 2.6) : ''}</button>`;
+  return `<button ${on('activity:sort', by)} class="${look} ${isNow ? (state.up ? 'up' : 'down') : ''}" aria-label="Sort by ${name.toLowerCase()}">${name}${isNow ? symbol('chevron', 2.6) : ''}</button>`;
 }
 
 /**
@@ -173,7 +220,8 @@ function table() {
       shown.map(rowOf).join('') +
       space('below', all.length - drawn - shown.length)
     : '<p class="empty" data-key="empty">Nothing found</p>';
-  return `<div class="activity-head" data-key="head">${head('name', 'Name')}${head('cpu', 'Processor')}${head('memory', 'Memory')}</div><div class="activity-list" data-key="list" role="listbox" aria-label="What runs" tabindex="0">${content}</div>`;
+  const more = shownColumns();
+  return `<div class="activity-head more-${more.length}" data-key="head">${head('name', 'Name')}${head('cpu', 'Processor')}${head('memory', 'Memory')}${more.map(({ by, name }) => head(by, name, 'more')).join('')}</div><div class="activity-list more-${more.length}" data-key="list" role="listbox" aria-label="What runs" tabindex="0">${content}</div>`;
 }
 
 /** Scrolls just as far as it takes to see a row. */
@@ -198,8 +246,30 @@ function graph(values) {
   return `<svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path d="${area}"/>${points.length > 1 ? `<path class="top" d="M${points.join('L')}"/>` : ''}</svg>`;
 }
 
-const speed = (bytes) => (bytes == null ? '–' : `${formatBytes(Math.round(bytes))}/s`);
 const pair = (a, b, x, y) => `<dl><dt>${a}</dt><dd>${x}</dd><dt>${b}</dt><dd>${y}</dd></dl>`;
+
+/** One bar for each core of the processor. */
+function coresPart({ cores }) {
+  if (!cores.length) return '<small>All cores together</small>';
+  const bars = cores.map(
+    (busy, i) =>
+      `<i title="Core ${i + 1}: ${Math.round(busy)}%"><u style="height:${Math.max(4, busy).toFixed(0)}%"></u></i>`,
+  );
+  const text = cores.map((busy, i) => `${i + 1}: ${Math.round(busy)}%`).join(', ');
+  return `<div class="activity-cores" role="img" aria-label="Each core: ${text}">${bars.join('')}</div>`;
+}
+
+function graphicsPart({ graphics }) {
+  if (!graphics) return '';
+  const { busy, each, problem: reason } = graphics;
+  const note = reason ?? (each ? '' : 'The driver does not tell it for each app');
+  return `<section><h3>Graphics</h3><b>${busy == null ? '–' : `${Math.round(busy)}%`}</b>${note ? `<small class="activity-note" title="${esc(note)}">${esc(note)}</small>` : ''}</section>`;
+}
+
+function networkNote({ network }) {
+  if (!network?.problem) return '';
+  return `<small class="activity-note" title="${esc(network.problem)}">Not known for each app</small>`;
+}
 
 function totals() {
   if (!seen) return '';
@@ -207,7 +277,7 @@ function totals() {
   const swapText = swapTotal
     ? `<small title="Memory that was not used for a while. It is kept compressed.">Swap ${formatBytes(swap)}${swap > 1e6 && squeezed ? `, compressed to ${formatBytes(squeezed)}` : ''}</small>`
     : '<small>No swap</small>';
-  return `<section><h3>Processor</h3><b>${percent(cpu)}</b><small>All cores together</small>${graph(history.cpu)}</section><section><h3>Memory</h3><b>${formatBytes(memory)}</b><small>of ${formatBytes(memoryTotal)}</small>${swapText}${graph(history.memory)}</section><section><h3>Disk</h3>${pair('Read', 'Written', speed(read), speed(written))}</section><section><h3>Network</h3>${pair('Received', 'Sent', speed(come), speed(gone))}</section>`;
+  return `<section><h3>Processor</h3><b>${percent(cpu)}</b>${coresPart(seen)}${graph(history.cpu)}</section><section><h3>Memory</h3><b>${formatBytes(memory)}</b><small>of ${formatBytes(memoryTotal)}</small>${swapText}${graph(history.memory)}</section><section><h3>Disk</h3>${pair('Read', 'Written', speed(read), speed(written))}</section><section><h3>Network</h3>${pair('Received', 'Sent', speed(come), speed(gone))}${networkNote(seen)}</section>${graphicsPart(seen)}`;
 }
 
 /* ---------- Ending ---------- */
@@ -292,7 +362,10 @@ const menus = () => {
       line +
       sort('name', 'Sort by Name') +
       sort('cpu', 'Sort by Processor') +
-      sort('memory', 'Sort by Memory'),
+      sort('memory', 'Sort by Memory') +
+      shownColumns()
+        .map(({ by, name }) => sort(by, `Sort by ${name}`))
+        .join(''),
   };
 };
 
@@ -329,6 +402,9 @@ export const activity = {
     registerActions({
       'activity:show': (shows) => {
         Object.assign(state, { shows, chosen: null });
+        // A column can be gone in the other list.
+        if (columns.some(({ by, is }) => by === state.by && !is()))
+          Object.assign(state, { by: 'cpu', up: false });
         renderWindow(APP);
         list()?.scrollTo(0, 0);
       },

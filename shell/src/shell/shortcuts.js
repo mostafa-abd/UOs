@@ -1,8 +1,9 @@
 import { runAction } from '../core/actions.js';
 import { $ } from '../core/dom.js';
-import { exactKeysOf, keysOf } from '../core/keys.js';
+import { exactKeysOf, isEngineKey, keysOf } from '../core/keys.js';
 import { prefs } from '../core/prefs.js';
 import { actionFor } from '../core/shortcuts.js';
+import { system } from '../core/system.js';
 import { flashTitle } from './menu-bar.js';
 import { menusOf } from './menus.js';
 import { layerIsOpen } from './overlays.js';
@@ -57,4 +58,8 @@ function onKey(event) {
   runAction(row.dataset.action, row.dataset.value, row);
 }
 
-export const initShortcuts = () => document.addEventListener('keydown', onKey);
+export function initShortcuts() {
+  document.addEventListener('keydown', onKey);
+  // After everybody else who may want the key.
+  if (system) addEventListener('keydown', (event) => isEngineKey(event) && event.preventDefault());
+}

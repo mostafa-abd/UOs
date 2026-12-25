@@ -76,3 +76,20 @@ export function exactKeysOf(event) {
   const sign = signOf(event);
   return sign ? write(modifiersOf(event, true), sign) : null;
 }
+
+/** What the engine does with text, in every field of the shell. */
+const editKeys = /^(?:⌃[ABCIUVXYZ]|⌃⇧[VZ])$/;
+
+/**
+ * Every other key with Ctrl or Alt is a command of the browser that shows the desktop. It would
+ * print or save the desktop as a page, load it once more, or close it with all its windows.
+ */
+export function isEngineKey(event) {
+  if (/^(?:F\d+|Browser\w+)$/.test(event.key)) return true;
+  if (event.getModifierState?.('AltGraph')) return false;
+  const { code = '', ctrlKey, altKey, shiftKey } = event;
+  if (altKey && /^(?:Arrow(?:Left|Right)|Home)$/.test(code)) return true;
+  if (!/^(?:Key[A-Z]|Digit\d|Equal|Minus|Numpad(?:\d|Add|Subtract))$/.test(code)) return false;
+  if (altKey) return true;
+  return ctrlKey && !editKeys.test(`⌃${shiftKey ? '⇧' : ''}${signOf(event)}`);
+}

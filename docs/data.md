@@ -1,0 +1,88 @@
+# Where data lives
+
+Everything that a person makes or chooses, where it is kept, and what an update, going back and a reset do to it. Whoever adds a new place for data adds it here, and to the trial in `image/test-keep.py`.
+
+## The rules
+
+1. **What a person made lies in the home folder.** The home folders are on a btrfs subvolume of their own, `@home`. An update and going back only touch the system, `@`, so they never see these files.
+2. **What belongs to the computer lies in `/etc` and `/var`**, because Debian wants it there: users and passwords, networks, printers. These go along when the version changes, see `carry.rs` below.
+3. **A file is replaced as a whole.** `safe::write` writes a new file, waits until the disk has it, and gives it the name of the old one. After a power cut there is the old file or the new one.
+4. **A format has a number.** A newer version reads every older format, in small steps from each number to the next, and keeps a copy of the file from before the step. An older version keeps what it does not know and gives it back.
+5. **A choice is never renamed or dropped** without reading the old one. `tests/states/` has the real saved states of older versions, and `tests/saved.test.js` opens each of them.
+
+## What happens to it
+
+|                             | Home folders `@home`                                                                 | The computer: users, networks, printers | The system and its programs              |
+| --------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------- | ---------------------------------------- |
+| Update                      | Not touched                                                                          | Stays                                   | New, and the version from before is kept |
+| Power goes during an update | Not touched                                                                          | Stays                                   | The version from before starts by itself |
+| Going back                  | Not touched                                                                          | Goes along                              | The older version                        |
+| "Reset the settings"        | Files, notes, reminders, events and apps stay, the choices go back to the first ones | Stays                                   | Not touched                              |
+| Installing again            | Deleted, so make a backup first                                                      | Deleted                                 | New                                      |
+
+## The desktop itself
+
+The desktop is a page in the browser. What it keeps has two homes:
+
+- **The storage of the browser**, in the profile `~/.config/universal-os/shell`. It is quick, but nobody promises that a new browser can read an old profile.
+- **Files** in `~/.local/share/universal-os/desktop`, one for each part: `settings.json`, `notes.json`, `reminders.json`, `calendar.json` and `apps.json`, and `wallpaper.jpg` for a picture of one's own. The bridge writes them (`saved.rs`).
+
+Each part has a number that goes up with every change. At the start, the higher number wins, for each part on its own (`core/saved.js`). So the desktop is complete again when the profile is empty, broken or from another browser. In `older/` are the last seven older ones of each part, usually one a day, one more when a file suddenly became much smaller, and a copy from before each new format. A file that cannot be read is put aside with `.broken` in its name and never deleted.
+
+- **The browser changes**: a profile that a newer browser wrote is not opened by an older one after going back. The desktop then begins with a new profile and takes everything from the files (`profile.rs`). The old one stays next to it, as `shell.old`.
+- **The profile is broken**: after three starts that ended within a minute, the same happens.
+- **The address of the page changes**: the browser then shows an empty storage, and the files fill it.
+- **The disk is full**: the old file stays, the page goes on with the storage of the browser, and the next change tries again.
+
+## In the home folder
+
+| What                                                           | Where                                                                                         |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Settings, notes, reminders, events, the dock, places of icons  | `~/.local/share/universal-os/desktop/`                                                        |
+| Keyboard, mouse, shortcuts                                     | `~/.config/universal-os/input.json`, `~/.config/xkb/`                                         |
+| Displays, color profile                                        | `~/.config/universal-os/displays.json`, `display.icc`                                         |
+| Mail accounts with their passwords, readable only for the user | `~/.config/universal-os/mail/accounts.json`                                                   |
+| Phones that were connected, and the key of this computer       | `~/.config/universal-os/phone/`                                                               |
+| Picture of the lock screen                                     | `~/.config/universal-os/lock-picture`                                                         |
+| Default apps                                                   | `~/.config/mimeapps.list`, `~/.config/xdg-terminals.list`                                     |
+| Letters                                                        | `~/.config/fontconfig/conf.d/90-universal-os.conf`                                            |
+| Tags                                                           | Extended attributes `user.*` of the files themselves                                          |
+| Icons that were changed, web apps, launchers                   | `~/.local/share/universal-os/icons/`, `~/.local/share/applications/`, `~/.local/share/icons/` |
+| The browser, with what web apps keep                           | `~/.config/BraveSoftware/Brave-Browser/`                                                      |
+| Apps from the Store, and their data                            | `~/.local/share/flatpak/`, `~/.var/app/`                                                      |
+| Windows apps, each with its own drive                          | `~/.local/share/universal-os/windows/`                                                        |
+| Helpers that are downloaded at first use                       | `~/.local/share/universal-os/{rar,player,store}/`                                             |
+| Android apps and their data                                    | `/home/.universal-os-android/`                                                                |
+| Trash                                                          | `~/.local/share/Trash/`, and `.Trash-1000` on other disks                                     |
+| Only for speed, can be deleted                                 | `~/.cache/`                                                                                   |
+
+Tags stay when a file is moved or copied inside the computer. They are lost on disks with FAT or exFAT and in most mails, because those cannot hold them.
+
+## In the system
+
+These go along when somebody goes back to an older version, and when an update is taken back (`carry.rs` in the keeper). It copies them at every shutdown of the version that is left, so what was changed last counts.
+
+| What                                                                          | Where                                                                                                                |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Users, their names and passwords                                              | `/etc/passwd`, `shadow`, `group`, `gshadow`, `subuid`, `subgid`: only the people and root, not the users of services |
+| Wi-Fi and other networks                                                      | `/etc/NetworkManager/system-connections/`                                                                            |
+| Bluetooth devices                                                             | `/var/lib/bluetooth/`                                                                                                |
+| Printers                                                                      | `/etc/cups/printers.conf`, `classes.conf`, `ppd/`                                                                    |
+| Language, keyboard before the sign-in, time zone, clock, name of the computer | `/etc/default/{keyboard,locale}`, `locale.conf`, `localtime`, `timezone`, `adjtime`, `hostname`, `hosts`             |
+
+These belong to one version, and change with it:
+
+| What                                                                         | Where                                                                                                           |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Packages of Debian that were added in the Terminal, and `/opt`, `/usr/local` | The version                                                                                                     |
+| Files in `/etc` that were changed by hand                                    | The version. An update never overwrites them                                                                    |
+| Drivers                                                                      | The version, because they belong to its kernel. What did not work is remembered in `/boot` for all of them      |
+| The system for Android                                                       | `/var/lib/waydroid`. It is downloaded again when it is missing. The apps and their data are in the home folders |
+
+And these are about the versions themselves: `/var/lib/universal-os/update.json` with the choices and the history of updates, `/boot/universal-os/` with the kernel of each version that is kept, and `/boot/universal-os/trial` with the notes for an update that has not proved itself yet. The password of the disk is in the disk itself (LUKS), and no version can change it by accident.
+
+## The proof
+
+- `tests/saved.test.js` and `tests/prefs.test.js`: the storage and the files, with states of older versions.
+- `image/test-updates.sh`: a small Debian with btrfs is updated, stopped in the middle, taken back and forth.
+- `image/test-keep.py`: a virtual computer gets the image of the last version and is filled like by a person. It is updated to the new version, compared, taken back, compared again, and loses its power at four moments of an update. The workflow "Updates keep everything" runs it, and every release waits for it.

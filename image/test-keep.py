@@ -458,6 +458,18 @@ def look(machine):
     return state
 
 
+def is_kept(key, before, now):
+    """Newer versions may know more about a thing, such as the number of a reminder."""
+    # Screenshots have a folder of their own now. A message says so, with a button for the old place.
+    if key == 'captureTo' and now == 'folder':
+        return before in ('desktop', 'documents', 'pictures', 'folder')
+    if isinstance(before, list) and isinstance(now, list):
+        return len(before) == len(now) and all(is_kept('', one, other) for one, other in zip(before, now))
+    if isinstance(before, dict) and isinstance(now, dict):
+        return all(name in now and is_kept('', value, now[name]) for name, value in before.items())
+    return before == now
+
+
 def differences(before, now):
     """Nothing may be missing, and nothing that a person made may be different. New files may come."""
     found = []
@@ -472,7 +484,7 @@ def differences(before, now):
             found.append(f'{path} was {about}, and is {now["files"][path]}')
     for part in ('system', 'page'):
         for key, value in before[part].items():
-            if key != 'saved' and now[part].get(key) != value:
+            if key != 'saved' and not is_kept(key, value, now[part].get(key)):
                 found.append(f'{part}, {key} was {value!r}, and is {now[part].get(key)!r}')
     if before['wallpaper'] != now['wallpaper']:
         found.append('the wallpaper is another one')

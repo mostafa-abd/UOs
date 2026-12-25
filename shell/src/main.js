@@ -141,15 +141,25 @@ const silentSettings = new Set([
   'replacements',
 ]);
 
+const parts = [
+  resetSnapshots,
+  applyAppearance,
+  renderDesktop,
+  renderDock,
+  renderMenuBar,
+  placeAllWindows,
+  renderAllWindows,
+  updateClock,
+];
+
 function refresh() {
-  resetSnapshots();
-  applyAppearance();
-  renderDesktop();
-  renderDock();
-  renderMenuBar();
-  placeAllWindows();
-  renderAllWindows();
-  updateClock();
+  for (const draw of parts)
+    try {
+      draw();
+    } catch (error) {
+      // One part that cannot be drawn must not take the whole desktop with it.
+      reportError(error);
+    }
 }
 
 /** After another language came. */

@@ -75,7 +75,11 @@ const pinnedApps = () => {
 };
 
 /** Files and folders that are kept beside the Trash: { path, name, kind }. */
-const dockFiles = () => prefs.dockFiles ?? FIRST_FILES;
+/** An entry without a name gets the one of its file. */
+const dockFiles = () =>
+  (prefs.dockFiles ?? FIRST_FILES).map((entry) =>
+    entry.name ? entry : { ...entry, name: entry.path.split('/').at(-1) },
+  );
 
 /** What is known of a file now, or what was kept of it while its folder was never read. */
 function lookOf(entry) {

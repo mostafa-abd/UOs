@@ -1,4 +1,4 @@
-/** Puts into words what system/src/facts.rs found out about a file. */
+/** Puts into words what system/src/properties.rs found out about a file. */
 import { formatBytes } from './home-files.js';
 
 const number = (value, digits = 0) =>

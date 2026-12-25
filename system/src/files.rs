@@ -2,11 +2,11 @@
 //! plugged in: "/disk:3/Pictures" is a folder on the disk with the number 3, see disks.rs.
 
 use crate::alias;
+use crate::attributes;
 use crate::carry::{self, move_new};
 use crate::disks;
-use crate::facts::{is_read_only, refuse_read_only};
 use crate::looks;
-use crate::notes;
+use crate::properties::{is_read_only, refuse_read_only};
 use crate::run::{run, Answer};
 use crate::traces;
 use serde_json::{json, Value};
@@ -197,7 +197,7 @@ pub fn set_tag(path: &str, tag: &str) -> Answer<Value> {
     if tag.len() > 15 || !tag.bytes().all(|letter| letter.is_ascii_lowercase()) {
         return Err("Unknown tag".into());
     }
-    notes::write(&full, TAG, tag).map(|()| Value::Null)
+    attributes::write(&full, TAG, tag).map(|()| Value::Null)
 }
 
 pub fn describe(path: &Path) -> Option<Value> {
@@ -212,7 +212,7 @@ pub fn describe(path: &Path) -> Option<Value> {
     let mut item = json!({
         "name": name, "kind": kind_of(&original, about.is_dir()), "bytes": about.len(),
         "modified": time(about.modified()), "created": time(about.created()).or(time(about.modified())),
-        "tag": notes::read(path, TAG).filter(|tag| tag.len() < 16), "look": looks::of(path, &own),
+        "tag": attributes::read(path, TAG).filter(|tag| tag.len() < 16), "look": looks::of(path, &own),
     });
     if is_read_only(path) {
         item["readOnly"] = true.into();

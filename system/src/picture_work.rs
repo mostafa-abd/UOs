@@ -1,9 +1,9 @@
 //! Quick work on pictures from the menu of a file: turning them, another format, and one PDF of
 //! several. ffmpeg does what needs the points of a picture.
 
-use crate::facts::{self, Notes};
 use crate::files::{existing, item, why};
 use crate::fresh;
+use crate::properties::{self, Notes};
 use crate::run::{run, Answer};
 use crate::text;
 use serde_json::Value;
@@ -92,7 +92,7 @@ fn upright(way: u16) -> &'static str {
 }
 
 fn way_of(picture: &[u8]) -> u16 {
-    let way = facts::camera_notes(picture).and_then(|place| {
+    let way = properties::camera_notes(picture).and_then(|place| {
         let notes = Notes::new(&picture[place]);
         let first = notes.table(notes.long(4)? as usize);
         first.iter().find(|entry| entry.tag == WAY).and_then(|entry| notes.small(entry.at))
@@ -107,7 +107,7 @@ fn stand(picture: &[u8], way: u16) -> Option<Vec<u8>> {
         Some([&[0xFF, 0xE1][..], &size.to_be_bytes(), b"Exif\0\0", notes].concat())
     };
     let mut new = picture.to_vec();
-    let Some(place) = facts::camera_notes(picture) else {
+    let Some(place) = properties::camera_notes(picture) else {
         // Behind the first part of a JFIF file, which has to stay the first one.
         let at = match picture.get(2..6)? {
             [0xFF, 0xE0, high, low] => 4 + (usize::from(*high) << 8 | usize::from(*low)),
@@ -160,7 +160,7 @@ pub fn turn(path: &str, way: &str) -> Answer<Value> {
     };
     item(path)?;
     let full = existing(path)?;
-    facts::refuse_read_only(&full)?;
+    properties::refuse_read_only(&full)?;
     let (picture, format) = read(&full)?;
     let moves = |picture: &[u8]| picture.windows(4).take(1 << 16).any(|part| part == b"acTL" || part == b"ANIM");
     let turned = match format {
@@ -319,7 +319,7 @@ mod tests {
             let again = stand(&turned, 3).unwrap();
             assert_eq!((way_of(&again), again.len()), (3, turned.len()));
             if !notes.is_empty() {
-                let place = facts::camera_notes(&again).unwrap();
+                let place = properties::camera_notes(&again).unwrap();
                 let notes = Notes::new(&again[place]);
                 let tags: Vec<u16> = notes.table(notes.long(4).unwrap() as usize).iter().map(|entry| entry.tag).collect();
                 assert_eq!(tags, [0x010F, WAY]);

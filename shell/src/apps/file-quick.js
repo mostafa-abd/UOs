@@ -1,6 +1,6 @@
 /**
  * Quick Actions for pictures: turn them, save them in another format, and make one PDF of
- * several. The computer does the work, see system/src/pictures.rs.
+ * several. The computer does the work, see system/src/picture_work.rs.
  */
 import { registerActions } from '../core/actions.js';
 import { on } from '../core/dom.js';

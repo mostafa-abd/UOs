@@ -65,7 +65,7 @@ function look(refs) {
   }
   if (items.length > 1) return mine;
   const [item] = items;
-  call('files.about', item.path)
+  call('files.properties', item.path)
     .catch(() => null)
     .then(take('about'));
   if (item.kind === 'picture') lookAtPicture(item, take('media'));
@@ -252,7 +252,7 @@ export function manyBody(refs) {
 export async function refreshFacts() {
   if (!shown.path || shown.refs.length > 1) return;
   const mine = shown;
-  const about = await call('files.about', mine.path).catch(() => null);
+  const about = await call('files.properties', mine.path).catch(() => null);
   if (shown !== mine) return;
   mine.about = about;
   draw();

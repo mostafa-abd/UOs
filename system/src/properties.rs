@@ -2,8 +2,8 @@
 //! it, who may use it, whether it is read only, a comment, where it came from, its checksums, and
 //! what a picture, a song or a film tells about itself.
 
+use crate::attributes;
 use crate::files::{existing, item, why};
-use crate::notes;
 use crate::run::{run, Answer};
 use crate::transfer;
 use serde_json::{json, Map, Value};
@@ -59,8 +59,8 @@ pub fn about(path: &str) -> Answer<Value> {
     Ok(json!({
         "path": full.to_string_lossy(), "mode": about.mode() & 0o777, "owner": owner, "group": group,
         "mine": about.uid() == unsafe { libc::getuid() }, "folder": about.is_dir(),
-        "readOnly": is_read_only(&full), "comment": notes::read(&full, notes::COMMENT),
-        "from": notes::read(&full, notes::FROM), "page": notes::read(&full, notes::PAGE),
+        "readOnly": is_read_only(&full), "comment": attributes::read(&full, attributes::COMMENT),
+        "from": attributes::read(&full, attributes::FROM), "page": attributes::read(&full, attributes::PAGE),
     }))
 }
 
@@ -69,7 +69,7 @@ pub fn set_comment(path: &str, text: &str) -> Answer<Value> {
     if text.contains('\0') {
         return Err("This text cannot be used".into());
     }
-    with_leave(&full, || notes::write(&full, notes::COMMENT, text)).map(|()| Value::Null)
+    with_leave(&full, || attributes::write(&full, attributes::COMMENT, text)).map(|()| Value::Null)
 }
 
 /* ---------- Rights ---------- */
@@ -80,7 +80,7 @@ const KEPT: &str = "user.universal-os.read-only";
 
 pub fn is_read_only(path: &Path) -> bool {
     let is_link = path.symlink_metadata().is_ok_and(|about| about.is_symlink());
-    !is_link && notes::read(path, KEPT).is_some()
+    !is_link && attributes::read(path, KEPT).is_some()
 }
 
 /// For everything that would take an item away from its place or name.
@@ -122,12 +122,12 @@ pub fn set_read_only(path: &str, on: bool) -> Answer<Value> {
     let full = existing(path)?;
     let mode = mode_of(&full)?;
     if on && !is_read_only(&full) {
-        with_leave(&full, || notes::write(&full, KEPT, &format!("{mode:o}")))?;
-        give(&full, mode & !0o222).inspect_err(|_| drop(notes::write(&full, KEPT, "")))?;
+        with_leave(&full, || attributes::write(&full, KEPT, &format!("{mode:o}")))?;
+        give(&full, mode & !0o222).inspect_err(|_| drop(attributes::write(&full, KEPT, "")))?;
     } else if !on {
-        let before = notes::read(&full, KEPT).and_then(|text| u32::from_str_radix(&text, 8).ok()).filter(|mode| *mode < 0o10000);
+        let before = attributes::read(&full, KEPT).and_then(|text| u32::from_str_radix(&text, 8).ok()).filter(|mode| *mode < 0o10000);
         give(&full, mode | 0o200)?;
-        notes::write(&full, KEPT, "")?;
+        attributes::write(&full, KEPT, "")?;
         give(&full, before.unwrap_or(mode | 0o200) | 0o200)?;
     }
     Ok(Value::Null)
@@ -457,11 +457,11 @@ mod tests {
         fs::write(&path, "x").unwrap();
         give(&path, 0o640).unwrap();
         // The disk of the test may have no place for notes.
-        if notes::write(&path, KEPT, "640").is_ok() {
+        if attributes::write(&path, KEPT, "640").is_ok() {
             assert!(refuse_read_only(&path).is_err());
             give(&path, 0o440).unwrap();
-            with_leave(&path, || notes::write(&path, notes::COMMENT, "hello")).unwrap();
-            assert_eq!((mode_of(&path).unwrap(), notes::read(&path, notes::COMMENT).as_deref()), (0o440, Some("hello")));
+            with_leave(&path, || attributes::write(&path, attributes::COMMENT, "hello")).unwrap();
+            assert_eq!((mode_of(&path).unwrap(), attributes::read(&path, attributes::COMMENT).as_deref()), (0o440, Some("hello")));
         }
         fs::remove_file(&path).unwrap();
     }

@@ -221,7 +221,7 @@ fn dress(from: &Path, to: &File, old: &fs::Metadata, way: &Way) {
     if way.stays {
         crate::text::copy_notes(from, to);
     } else {
-        crate::notes::copy(from, to);
+        crate::attributes::copy(from, to);
     }
     let _ = to.set_permissions(fs::Permissions::from_mode(mode));
     if let (Ok(read), Ok(changed)) = (old.accessed(), old.modified()) {

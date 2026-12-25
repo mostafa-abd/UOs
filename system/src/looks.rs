@@ -4,10 +4,10 @@
 //! The text lies at the item itself, so it moves along with it. Pictures lie in one folder, under
 //! a name made from what is in them, and are never deleted: another item can have the same one.
 
+use crate::attributes::{self, LOOK};
 use crate::files::{self, home, why};
 use crate::icons;
 use crate::lock::from_base64;
-use crate::notes::{self, LOOK};
 use crate::run::Answer;
 use crate::traces;
 use serde_json::{json, Value};
@@ -69,7 +69,7 @@ fn number_of(link: &fs::Metadata) -> String {
 /// The look of an item. An alias without one of its own looks like its original.
 pub fn of(path: &Path, about: &fs::Metadata) -> Option<String> {
     let own = about.is_symlink().then(|| aliases(|all, _| all.get(&number_of(about)).cloned())).flatten();
-    own.or_else(|| notes::read(path, LOOK)).filter(|look| is_good(look))
+    own.or_else(|| attributes::read(path, LOOK)).filter(|look| is_good(look))
 }
 
 /// Gives an item another icon, or its first one back when `look` is empty.
@@ -80,7 +80,7 @@ pub fn set(path: &str, look: &str) -> Answer<Value> {
     let full = files::item(path)?;
     let about = full.symlink_metadata().map_err(why)?;
     if !about.is_symlink() {
-        return notes::write(&full, LOOK, look).map(|()| Value::Null);
+        return attributes::write(&full, LOOK, look).map(|()| Value::Null);
     }
     files::folder_at_home(path.rsplit_once('/').map_or("", |(folder, _)| folder))?;
     aliases(|all, file| {

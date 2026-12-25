@@ -7,8 +7,8 @@
 //! has arrived on its disk.
 
 use crate::carry::{self, move_new, Way, STOPPED};
-use crate::facts::refuse_read_only;
 use crate::files::{self, existing, names, page_path_of, source, why};
+use crate::properties::refuse_read_only;
 use crate::run::Answer;
 use crate::traces;
 use serde_json::{json, Value};

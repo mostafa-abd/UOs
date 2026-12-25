@@ -22,6 +22,7 @@ mod android_facts;
 mod app_updates;
 mod apps;
 mod archives;
+mod attributes;
 mod browser;
 mod bus;
 mod buttons;
@@ -42,7 +43,6 @@ mod drivers;
 mod engine;
 mod entries;
 mod exe;
-mod facts;
 mod files;
 mod font_look;
 mod frames;
@@ -59,18 +59,18 @@ mod lock;
 mod looks;
 mod mail;
 mod monitor;
-mod notes;
 mod notices;
 mod office;
 mod overlay;
 mod owner;
 mod paste;
 mod phone;
-mod pictures;
+mod picture_work;
 mod player;
 mod playing;
 mod pointer;
 mod processes;
+mod properties;
 mod run;
 mod session;
 mod sharing;
@@ -289,18 +289,18 @@ impl System {
             "files.toClipboard" => paste::copy_files(args.first().unwrap_or(&Value::Null)),
             "files.fromClipboard" => paste::look(),
             "files.paste" => paste::make(text(0)),
-            "files.turn" => pictures::turn(text(0), text(1)),
-            "files.convert" => pictures::convert(text(0), text(1), text(2)),
-            "files.pdf" => pictures::make_pdf(args.first().unwrap_or(&Value::Null), text(1)),
+            "files.turn" => picture_work::turn(text(0), text(1)),
+            "files.convert" => picture_work::convert(text(0), text(1), text(2)),
+            "files.pdf" => picture_work::make_pdf(args.first().unwrap_or(&Value::Null), text(1)),
             "files.terminal" => apps::terminal_in(text(0)),
-            "files.measure" => facts::measure(number(0), args.get(1).unwrap_or(&Value::Null), &|value| self.browser.event("measured", &value)),
-            "files.sums" => facts::sums(number(0), text(1), &|value| self.browser.event("measured", &value)),
-            "files.about" => facts::about(text(0)),
-            "files.media" => facts::media(text(0)),
-            "files.comment" => facts::set_comment(text(0), text(1)),
-            "files.readOnly" => facts::set_read_only(text(0), text(1) == "on"),
-            "files.rights" => facts::set_rights(text(0), text(1)),
-            "files.spreadRights" => facts::spread_rights(text(0)),
+            "files.measure" => properties::measure(number(0), args.get(1).unwrap_or(&Value::Null), &|value| self.browser.event("measured", &value)),
+            "files.sums" => properties::sums(number(0), text(1), &|value| self.browser.event("measured", &value)),
+            "files.properties" => properties::about(text(0)),
+            "files.media" => properties::media(text(0)),
+            "files.comment" => properties::set_comment(text(0), text(1)),
+            "files.readOnly" => properties::set_read_only(text(0), text(1) == "on"),
+            "files.rights" => properties::set_rights(text(0), text(1)),
+            "files.spreadRights" => properties::spread_rights(text(0)),
             "files.tag" => files::set_tag(text(0), text(1)),
             "files.look" => looks::set(text(0), text(1)),
             "looks.keep" => looks::keep(text(0)),

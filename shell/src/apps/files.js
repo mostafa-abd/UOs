@@ -303,12 +303,19 @@ function leaveSearch(base) {
   refreshShown();
 }
 
+/** Who goes back or up finds the folder chosen in which they were. */
+function chooseFolder(target) {
+  const item = folders[state.current].items.find((one) => one.target === target);
+  state.chosen = item ? only(`${state.current}/${item.id}`) : nothing;
+}
+
 function step(from, to) {
   while (from.length && !folders[from.at(-1)]) from.pop();
   if (!from.length) return renderWindow('files');
-  to.push(state.current);
+  const old = state.current;
+  to.push(old);
   state.current = from.pop();
-  state.chosen = nothing;
+  chooseFolder(old);
   entered(state.current);
   draw();
   refreshShown();
@@ -339,8 +346,12 @@ function splitPanes(place) {
 
 /** Goes to the folder that holds this one. */
 function goUp() {
-  const parent = parentOf(state.current) ?? (state.current === 'home' ? null : 'home');
-  if (parent) goTo(parent);
+  const old = state.current;
+  const parent = parentOf(old) ?? (old === 'home' ? null : 'home');
+  if (!parent) return;
+  goTo(parent);
+  chooseFolder(old);
+  draw();
 }
 
 function openItem(ref) {
@@ -438,12 +449,33 @@ function pick(ref) {
   choose(only(ref));
 }
 
+/** Where the files are that the keys choose: the pane in front, or the desktop. */
+const areaInFront = () =>
+  getActive() === 'files'
+    ? ($('.file-pane.front') ?? $('[data-window="files"] .body'))
+    : $('#desktop');
+
+/** Chooses the first or the last file. The arrows begin with it when nothing is chosen yet. */
+function pickEnd(isLast) {
+  const node = document.activeElement;
+  if (node !== document.body && !node.closest('[data-window="files"] .body, #desktop'))
+    return false;
+  const area = areaInFront();
+  // In columns, the last one shows the folder that is open.
+  const column = $$('.column', area).findLast((one) => $('[data-ref]', one));
+  const nodes = $$('[data-ref]', column ?? area).filter((one) => one.offsetParent);
+  const goal = nodes.at(isLast ? -1 : 0);
+  if (!goal) return false;
+  const { ref } = goal.dataset;
+  choose(only(ref));
+  $(`[data-ref="${ref}"]`, area)?.scrollIntoView({ block: isLast ? 'nearest' : 'end' });
+  return true;
+}
+
 function stepSelection(key, range) {
   const place = placeOf(lead());
   const inFiles = getActive() === 'files';
-  const area = inFiles
-    ? ($('.file-pane.front') ?? $('[data-window="files"] .body'))
-    : $('#desktop');
+  const area = areaInFront();
   // In columns the arrows stay in one of them.
   const own = !inFiles || here().view === 'columns' ? `[data-ref^="${place}/"]` : '[data-ref]';
   const nodes = $$(own, area).filter((node) => node.offsetParent);
@@ -922,6 +954,11 @@ function onKey(event) {
   const inFront = !isCovered && (!getActive() || getActive() === 'files');
   if (inFront && event.key.length === 1 && event.key !== ' ' && !event.repeat)
     return pickByLetters(event.key);
+  const isEnd = ['Home', 'End'].includes(event.key);
+  if (inFront && (isEnd || (!ref && event.key.startsWith('Arrow')))) {
+    if (pickEnd(event.key === 'End')) event.preventDefault();
+    return;
+  }
   if (!ref) return;
   if (event.key === ' ') openQuickLook(ref, state.chosen.refs);
   else if (event.key === 'Enter') state.chosen.refs.length === 1 && startRename(ref);

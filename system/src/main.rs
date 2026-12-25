@@ -33,6 +33,7 @@ mod ddc;
 mod defaults;
 mod device;
 mod disks;
+mod dnssd;
 mod displays;
 mod displays_plan;
 mod driver_calls;

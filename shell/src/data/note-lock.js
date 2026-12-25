@@ -17,7 +17,9 @@ const ROUNDS = 600_000;
 const LETTERS = 'BCDEFHJKLNPRSTUX';
 
 const text = new TextEncoder();
-const toText = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
+/** Letter by letter: a function takes only so many values at once, and a note can be long. */
+const toText = (bytes) =>
+  btoa(new Uint8Array(bytes).reduce((all, byte) => all + String.fromCharCode(byte), ''));
 const toBytes = (field) => Uint8Array.from(atob(field), (letter) => letter.charCodeAt(0));
 const random = (size) => crypto.getRandomValues(new Uint8Array(size));
 /** What somebody typed from paper: the dashes and the size of the letters do not matter. */

@@ -58,12 +58,19 @@ export function write(id, text) {
 
 export const forget = (id) => opened.delete(id);
 
+/** Forgets what is open. A text that could not be saved stays, and is tried again. */
+function forgetSaved() {
+  for (const [id, { text, saved }] of [...opened])
+    if (text === saved) opened.delete(id);
+    else write(id, text);
+}
+
 /** Closes every locked note, as soon as the last words are saved. */
 async function closeAll() {
   clearTimeout(timer);
   if (!opened.size) return;
   await saving;
-  opened.clear();
+  forgetSaved();
   if (windows.has('notes')) draw();
 }
 
@@ -132,7 +139,7 @@ async function lock(id, ring, cipher) {
     sealed = await seal(cipher, ring, id, words);
   } while (find(id)?.text !== words && find(id));
   if (find(id)) put(sealed);
-  opened.clear();
+  forgetSaved();
   draw();
   notify(
     'notes',

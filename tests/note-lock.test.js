@@ -97,3 +97,10 @@ test('the title is the first line that says something', () => {
   assert.equal(titleIn('\n  \n Hello \nthere'), 'Hello');
   assert.equal(titleIn(''), '');
 });
+
+test('a very long note comes back whole', async () => {
+  const words = 'A long story. حكاية طويلة. '.repeat(40_000);
+  const { ring, cipher } = await makeRing('sea and sand', makeKey(), FEW);
+  const note = await seal(cipher, ring, 7, words);
+  assert.equal(await unseal(cipher, note), words);
+});

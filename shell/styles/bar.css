@@ -390,3 +390,91 @@
 .month-today .none .symbol {
   width: 13px;
 }
+
+/* Several messages of one app in Notification Center */
+.notice-group {
+  position: relative;
+}
+.notice-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 8px;
+  color: #fff;
+  text-shadow: 0 1px 4px #0008;
+}
+.notice-group h3 b {
+  flex: 1;
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notice-group h3 button,
+.pile > .clear {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: #7f7f8566;
+  color: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.notice-group .clear {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  padding: 0;
+}
+.notice-group .clear .symbol {
+  width: 11px;
+}
+.pile {
+  padding-bottom: 14px;
+}
+.pile > .notification {
+  z-index: 1;
+  margin: 0;
+  padding-bottom: 24px;
+}
+/* The edge of the messages below */
+.pile::after {
+  position: absolute;
+  inset: auto 12px 7px;
+  height: 30px;
+  border-radius: 0 0 20px 20px;
+  background: var(--glass-tint);
+  opacity: 0.6;
+  content: '';
+}
+.pile > .more {
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 7px;
+  border-radius: 22px;
+}
+.pile > small {
+  position: absolute;
+  z-index: 1;
+  bottom: 21px;
+  left: 61px;
+  color: var(--text-soft);
+  font-size: 11px;
+}
+.pile > .clear {
+  position: absolute;
+  z-index: 3;
+  top: 20px;
+  right: 14px;
+  opacity: 0;
+}
+.pile:is(:hover, :focus-within) > .clear {
+  opacity: 1;
+}
+.pile .dismiss,
+.pile .open {
+  visibility: hidden;
+}
+.pile .actions {
+  display: none;
+}

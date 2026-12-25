@@ -21,7 +21,7 @@ import { flash } from './flash.js';
 import { activeFocus, countKept, onFocusEnd } from './focus.js';
 import { drawNotice } from './notice-paper.js';
 import { initMonthCard, monthCard, showThisMonth } from './month-card.js';
-import { ago, secondsOf, wayOf } from './notice-rules.js';
+import { ago, byApp, secondsOf, wayOf } from './notice-rules.js';
 import { togglePopover } from './overlays.js';
 import { readNotice } from './reader.js';
 import { remindersWidget, weatherWidget } from './widgets.js';
@@ -200,10 +200,34 @@ function card(notice) {
   return `<article class="notification glass thick" data-key="${id}" data-notification="${id}"><button class="open" ${on('notification:use', JSON.stringify([id, 'default']))} aria-label="${esc(`Open ${name}`)}"></button>${icon(notice)}<div><small>${ago(since)}</small><b dir="auto">${esc(name)}</b><p dir="auto">${esc(text ?? '')}</p>${buttons ? `<div class="actions">${buttons}</div>` : ''}</div><button class="dismiss" ${on('notification:dismiss', id)} aria-label="Dismiss">${symbol('close', 2.4)}</button></article>`;
 }
 
+/** The apps whose messages are all shown. */
+const opened = new Set();
+
+/** Several messages of an app are one pile, until it is opened. */
+function group([key, list]) {
+  if (list.length === 1) return card(list[0]);
+  const app = list[0].appName || key;
+  const name = `<b dir="auto">${esc(app)}</b>`;
+  const clear = `<button class="clear" ${on('notification:clear-app', key)} aria-label="${esc(`Clear all of ${app}`)}">${symbol('close', 2.4)}</button>`;
+  if (opened.has(key))
+    return `<section class="notice-group" data-key="${esc(`app ${key}`)}"><h3>${name}<button ${on('notification:group', key)} aria-expanded="true">Show Less</button>${clear}</h3>${list.map(card).join('')}</section>`;
+  const more = list.length === 2 ? '1 more message' : `${list.length - 1} more messages`;
+  return `<section class="notice-group pile" data-key="${esc(`app ${key}`)}">${card(list[0])}<button class="more" ${on('notification:group', key)} aria-expanded="false" aria-label="${esc(`${app}: ${more}`)}"></button><small>${more}</small>${clear}</section>`;
+}
+
+function clearApp(key) {
+  for (const notice of history.filter((item) => item.key === key)) {
+    history.splice(history.indexOf(notice), 1);
+    forget(notice);
+  }
+  opened.delete(key);
+  render();
+}
+
 function render() {
   const html = `${monthCard()}${
     history.length
-      ? `<header data-key="head"><h2>Notification Center</h2><button ${on('notification:clear')} aria-label="Clear all">${symbol('close', 2.4)}</button></header>${history.map(card).join('')}`
+      ? `<header data-key="head"><h2>Notification Center</h2><button ${on('notification:clear')} aria-label="Clear all">${symbol('close', 2.4)}</button></header>${byApp(history).map(group).join('')}`
       : '<header data-key="head"><h2>No Notifications</h2></header>'
   }<div class="widgets" data-key="widgets">${weatherWidget(true)}${remindersWidget()}</div>`;
   patch($('#notification-center'), html);
@@ -236,6 +260,7 @@ export function initNotifications() {
       history.forEach(({ id }) => hideCard(id));
       if (!togglePopover('#notification-center', element)) return;
       showThisMonth();
+      opened.clear();
       render();
       $('#notification-center').scrollTop = 0;
       loadContacts().catch(() => {});
@@ -246,6 +271,11 @@ export function initNotifications() {
       if (notice) use(notice, name);
     },
     'notification:dismiss': (id) => remove(id),
+    'notification:group': (key) => {
+      if (!opened.delete(key)) opened.add(key);
+      render();
+    },
+    'notification:clear-app': clearApp,
     'notification:clear': () => {
       history.splice(0).forEach((notice) => forget(notice));
       render();

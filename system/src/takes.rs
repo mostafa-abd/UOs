@@ -140,7 +140,8 @@ fn finish(raw: &Path) -> Answer<Value> {
     let (kind, title, end) = KINDS.iter().find(|(kind, ..)| name.starts_with(&format!("{kind}-"))).ok_or("This is no recording")?;
     if raw.metadata().map_err(why)?.len() == 0 {
         let _ = fs::remove_file(raw);
-        return Err("Nothing was recorded".into());
+        let what = if *kind == "voice" { "The microphone gave no sound" } else { "The camera gave no picture" };
+        return Err(format!("{what}. It may be turned off or unplugged."));
     }
     let path = new_file(kind, title, end)?;
     let source = raw.to_string_lossy();

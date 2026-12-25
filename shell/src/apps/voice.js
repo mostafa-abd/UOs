@@ -46,6 +46,9 @@ let meter = null;
 const draw = () => windows.has('voice') && renderWindow('voice');
 const fail = (title) => (error) => notify('voice', title, error.message);
 export const plainName = (name) => name.replace(/\.[^.]+$/, '');
+/** Without a name of its own it is only a recording. The day and the time stand below it. */
+export const shownName = (name) =>
+  plainName(name).replace(/^(Recording) \d{4}-\d\d-\d\d at [\d.]+( \d+)?$/, '$1');
 const current = () => state.list.find(({ path }) => path === state.selected);
 const keyOf = ({ path, modified }) => `${path} ${modified}`;
 
@@ -379,7 +382,7 @@ const dateOf = (time) =>
 
 const rowOf = (take) => {
   const seconds = lengths.get(keyOf(take));
-  return `<button class="voice-row" data-key="${esc(take.path)}" ${on('voice:pick', take.path)} ${take.path === state.selected && !state.take ? 'aria-current="page"' : ''}><b>${esc(plainName(take.name))}</b><small><span>${dateOf(take.created)}</span><span>${seconds == null ? '' : clockOf(seconds)}</span></small></button>`;
+  return `<button class="voice-row" data-key="${esc(take.path)}" ${on('voice:pick', take.path)} ${take.path === state.selected && !state.take ? 'aria-current="page"' : ''}><b>${esc(shownName(take.name))}</b><small><span>${dateOf(take.created)}</span><span>${seconds == null ? '' : clockOf(seconds)}</span></small></button>`;
 };
 
 /** Each bar is one stroke. The numbers go from 0 to 100, and the picture is stretched to its place. */
@@ -434,7 +437,7 @@ function takeView(take) {
   const cut = state.cut
     ? `<div class="voice-cut"><p>Drag the yellow handles. Only the part between them stays.</p><span><button class="text-button" ${on('voice:cut', 'off')}>Cancel</button><button class="text-button" ${on('voice:cut', 'copy')}>Save as New Recording</button><button class="text-button primary" ${on('voice:cut', 'now')}>Trim</button></span></div>`
     : '';
-  return `<div class="voice-stage"><h2 ${system ? 'data-rename' : ''} title="${esc(take.name)}">${esc(plainName(take.name))}</h2><small>${dateOf(take.created)}</small>${waveView()}${play}${cut}</div>`;
+  return `<div class="voice-stage"><h2 ${system ? 'data-rename' : ''} title="${esc(take.name)}">${esc(shownName(take.name))}</h2><small>${dateOf(take.created)}</small>${waveView()}${play}${cut}</div>`;
 }
 
 const emptyView = () =>

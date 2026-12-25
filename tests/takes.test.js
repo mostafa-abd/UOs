@@ -38,3 +38,10 @@ test('the picture of a sound keeps its loud moments', async () => {
   assert.deepEqual(fewer([1, 9, 2, 3], 2), [9, 3]);
   assert.deepEqual(fewer([1, 2], 5), [1, 2]);
 });
+
+test('a recording without a name of its own is only a recording', async () => {
+  const { shownName } = await import('../shell/src/apps/voice.js');
+  assert.equal(shownName('Recording 2026-12-25 at 04.22.42.m4a'), 'Recording');
+  assert.equal(shownName('Recording 2026-12-25 at 04.22.42 2.m4a'), 'Recording');
+  assert.equal(shownName('Recording of the sea.m4a'), 'Recording of the sea');
+});

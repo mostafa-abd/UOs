@@ -1,0 +1,124 @@
+/* Folders with a password */
+.vault-closed {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  color: var(--text-soft);
+}
+.vault-closed .icon {
+  width: 96px;
+  height: 96px;
+}
+.vault-closed b {
+  max-width: 320px;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vault-closed .text-button {
+  margin-top: 10px;
+}
+.password-dialog .vault-stay {
+  justify-content: space-between;
+}
+.password-dialog .vault-stay span {
+  flex: none;
+}
+.password-dialog .vault-stay select {
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: var(--control-strong);
+  color: var(--text);
+}
+.password-dialog > .link-button {
+  display: block;
+  height: auto;
+  margin: -4px auto 14px;
+  background: none;
+  color: var(--accent-text);
+}
+.password-dialog h2 {
+  overflow-wrap: anywhere;
+}
+/* A password that is shown needs letters that cannot be mixed up. */
+.password-dialog.shows-passwords > input[type='text']:not(#vault-key) {
+  font-family: ui-monospace, 'DejaVu Sans Mono', monospace;
+  text-transform: none;
+}
+.password-dialog > .strength {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 5px 10px;
+  margin: 0 0 12px;
+}
+.strength i {
+  grid-column: 1 / -1;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(var(--strength, transparent) 0 0) 0 / var(--part, 0%) 100% no-repeat
+    var(--control-strong);
+  transition: background-size 0.25s;
+}
+.strength[data-level='1'] {
+  --strength: #ff453a;
+  --part: 33%;
+}
+.strength[data-level='2'] {
+  --strength: #ff9f0a;
+  --part: 66%;
+}
+.strength[data-level='3'] {
+  --strength: #30b158;
+  --part: 100%;
+}
+.strength small {
+  min-height: 15px;
+  color: var(--text-soft);
+  text-align: start;
+}
+.password-dialog > .strength button {
+  flex: none;
+  width: auto;
+  height: 22px;
+  padding: 0 11px;
+  border-radius: 11px;
+  background: var(--control-strong);
+  color: var(--text);
+}
+#vault-work {
+  position: fixed;
+  z-index: 24;
+  right: 14px;
+  bottom: calc(var(--dock-icon) + 40px);
+  width: min(300px, calc(100vw - 28px));
+}
+
+/* The sheet of paper with a recovery key */
+#key-sheet {
+  display: none;
+}
+@media print {
+  body.prints-key {
+    background: #fff !important;
+  }
+  body.prints-key > :not(#key-sheet) {
+    display: none !important;
+  }
+  #key-sheet {
+    display: block;
+    padding: 24mm 18mm;
+    background: #fff;
+    color: #000;
+    font: 14pt/1.5 sans-serif;
+  }
+  #key-sheet .recovery-key {
+    background: none;
+    color: #000;
+    outline: 1px solid #000;
+  }
+}

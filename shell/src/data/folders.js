@@ -96,6 +96,8 @@ if (!real) for (const place of Object.values(folders)) place.items = place.items
 
 /** Reads folders again. Samples never change by themselves. */
 export const refreshFolders = (...places) => real?.refresh(...places) ?? Promise.resolve();
+/** Forgets what lies in a folder that was locked. */
+export const forgetBelow = (path) => real?.dropBelow(path);
 export const onFoldersChange = (listener) => real?.onChange(listener);
 /** The disks that are open, each of them a place of its own. */
 export const setDiskPlaces = (open) => real?.setDisks(open);

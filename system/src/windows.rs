@@ -19,6 +19,8 @@ struct Window {
     minimized: bool,
     active: bool,
     full: bool,
+    /// It belongs to another window, as a question does.
+    is_part: bool,
     /// The displays it is on.
     outputs: Vec<u32>,
 }
@@ -69,7 +71,7 @@ impl Windows {
     fn handle(&self, object: u32, opcode: u16, args: &[u8]) -> bool {
         match (object, opcode) {
             (1, 0) => eprintln!("Wayland: {}", read_text(args, 8)),
-            (REGISTRY, 0) => self.offered(number(args, 0), &read_text(args, 4)),
+            (REGISTRY, 0) => self.offered(number(args, 0), &read_text(args, 4), number(args, 8 + number(args, 4).div_ceil(4) as usize * 4)),
             (MANAGER, 0) => {
                 let mut state = self.state.lock().unwrap();
                 let id = number(args, 0);
@@ -81,12 +83,13 @@ impl Windows {
         false
     }
 
-    fn offered(&self, name: u32, interface: &str) {
+    fn offered(&self, name: u32, interface: &str, version: u32) {
         let mut outputs = self.outputs.lock().unwrap();
         match interface {
             "wl_seat" => self.bind(name, interface, 1, SEAT),
             "zwlr_foreign_toplevel_manager_v1" => {
-                self.bind(name, interface, 2, MANAGER);
+                // Version 3 tells which window another one belongs to.
+                self.bind(name, interface, version.clamp(2, 3), MANAGER);
                 outputs.last = MANAGER;
             }
             "wl_output" => outputs.waiting.push(name),
@@ -130,6 +133,7 @@ impl Windows {
                 window.active = has(2);
                 window.full = has(3);
             }
+            7 => window.is_part = number(args, 0) != 0,
             5 => {
                 let (active, app) = (window.active, window.app.clone());
                 if active {
@@ -163,7 +167,7 @@ impl Windows {
                 json!({
                     "id": id, "app": window.app, "title": window.title, "active": window.active,
                     "minimized": window.minimized, "maximized": window.maximized, "full": window.full,
-                    "elsewhere": is_elsewhere(&window.outputs, &here), "top": crate::placing::is_on_top(*id),
+                    "part": window.is_part, "elsewhere": is_elsewhere(&window.outputs, &here), "top": crate::placing::is_on_top(*id),
                 })
             })
             .collect()
@@ -334,6 +338,7 @@ mod tests {
     fn offer(windows: &Windows, name: u32, interface: &str) {
         let mut args = name.to_ne_bytes().to_vec();
         args.extend(text(interface));
+        args.extend(3u32.to_ne_bytes());
         windows.handle(REGISTRY, 0, &args);
     }
 
@@ -366,6 +371,9 @@ mod tests {
         assert!(windows.act(101, "resize").is_err());
         windows.handle(101, 4, &[4u32, 3].map(u32::to_ne_bytes).concat());
         assert_eq!(windows.list()[0]["full"], true);
+        // A question of the first window.
+        windows.handle(102, 7, &101u32.to_ne_bytes());
+        assert_eq!([&windows.list()[0]["part"], &windows.list()[1]["part"]], [false, true]);
     }
 
     #[test]

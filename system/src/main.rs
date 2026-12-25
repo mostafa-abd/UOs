@@ -17,6 +17,7 @@
 
 mod access;
 mod accounts;
+mod activity;
 mod alias;
 mod android;
 mod android_apk;
@@ -37,6 +38,7 @@ mod bus;
 mod buttons;
 mod capture;
 mod carry;
+mod cgroup;
 mod cleaner;
 mod clipboard;
 mod clock;
@@ -115,6 +117,7 @@ mod recovery_key;
 mod remote;
 mod region;
 mod replace;
+mod rest;
 mod run;
 mod safe;
 mod saved;
@@ -208,6 +211,7 @@ impl System {
         }
         owner::pass(name)?;
         family::pass(name, args)?;
+        rest::before(name, args);
         match name {
             "about" => device::about(),
             "status" => Ok(device::status()),
@@ -600,7 +604,10 @@ impl System {
             "clean.look" => cleaner::look(),
             "clean.start" => cleaner::clean(args.first().unwrap_or(&Value::Null)),
 
+            _ if name.starts_with("rest.") => rest::call(name, args),
             "processes.list" => processes::list(),
+            "activity.look" => activity::look(),
+            "activity.done" => activity::done(),
             "processes.end" => processes::end(number(0), number(1), flag(2)),
             "monitor.sources" => monitor::sources(),
             "monitor.set" => monitor::set(args.first().unwrap_or(&Value::Null)),
@@ -892,6 +899,7 @@ fn main() {
         }
     };
 
+    run::catch_apps(rest::scopes::catch);
     let options: Vec<_> = args.collect();
     profile::prepare(&options);
     let (browser, mut child, answers) = match Browser::start(page, program, options.clone()) {
@@ -906,7 +914,10 @@ fn main() {
     lock::on_later(move || later.browser.event("key", &"alarm-later".into()));
     if let Some(displays) = &system.displays {
         let system = Arc::clone(&system);
-        displays.listen(move |view| system.browser.event("displays", &view));
+        displays.listen(move |view| {
+            rest::air();
+            system.browser.event("displays", &view);
+        });
     }
     {
         // Monitors answer slowly, and nothing waits for them.
@@ -928,7 +939,11 @@ fn main() {
             let system = Arc::clone(&system);
             std::thread::spawn(move || {
                 let windows = system.windows.get().expect("it was set above");
-                windows.listen(|list| system.browser.event("windows", &list));
+                windows.listen(|list| {
+                    // Before the page, because the user is there already.
+                    rest::seen(&list);
+                    system.browser.event("windows", &list);
+                });
             });
         }
         Err(error) => eprintln!("The windows of apps are not known: {error}"),
@@ -939,6 +954,7 @@ fn main() {
     apps::listen(move || news.browser.event("apps", &json!({ "changed": true })));
     let news = Arc::clone(&system);
     owner::listen(move |locked| {
+        rest::look_away();
         if locked {
             overlay::clear();
             vault::screen_locked();
@@ -960,6 +976,8 @@ fn main() {
     std::thread::spawn(servers::start);
     let news = Arc::clone(&system);
     std::thread::spawn(move || wine::listen(|value| news.browser.event("wine", &value)));
+    let news = Arc::clone(&system);
+    std::thread::spawn(move || rest::keep(move |value| news.browser.event("rest", &value)));
     let news = Arc::clone(&system);
     monitor::listen(move |value| news.browser.event("monitor", &value));
     // Data of web apps that were removed while the Browser was open.
@@ -1008,6 +1026,8 @@ fn main() {
                 }
             } else if placing::heard(name) {
                 // Somebody waits for it.
+            } else if let Some(app) = name.strip_prefix("wake-").filter(|app| !app.is_empty()) {
+                rest::wake(app);
             } else if name == player::HELLO {
                 player::hello();
             } else if key_light::act(name) || radios::kernel_did(name) {
@@ -1059,6 +1079,8 @@ fn main() {
         let system = Arc::clone(&caller);
         std::thread::spawn(move || system.browser.answer(id, system.call(&name, &args)));
     });
+    // Apps can only end by themselves while they are awake.
+    rest::hold(Duration::from_secs(60));
     let _ = child.kill();
     let status = child.wait().map(|status| status.code().unwrap_or(1)).unwrap_or(1);
     exit(status);

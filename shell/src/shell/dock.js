@@ -34,6 +34,7 @@ import { closePopovers, togglePopover } from './overlays.js';
 import { notify } from './notifications.js';
 import { officeDockRows } from './office-window.js';
 import { isMinimized, isOpen, openApps } from './real-windows.js';
+import { isResting } from './rest.js';
 import { hasTabs } from './tabs.js';
 import { getActive, isOut, openWindow, windows } from './windows.js';
 
@@ -61,8 +62,16 @@ export function setBadge(id, count) {
 const badge = (id) =>
   badges.get(id) ? `<em class="badge">${badges.get(id) > 999 ? '999+' : badges.get(id)}</em>` : '';
 
-const appButton = (id) =>
-  `<button ${on('dock:open', id)} data-key="${id}" class="${windows.has(id) || isOpen(id) ? 'running' : ''}" aria-label="${appName(id)}${badges.get(id) ? `, ${badges.get(id)} new` : ''}"><span class="art">${iconFor(id)}${badge(id)}</span></button>`;
+/** A moon on the icon of an app that sleeps. One of the shell itself is never asleep. */
+const moon = (id) =>
+  isOpen(id) && !windows.has(id) && isResting(id)
+    ? `<em class="asleep">${symbol('moon', 2.6)}</em>`
+    : '';
+
+const appButton = (id) => {
+  const night = moon(id);
+  return `<button ${on('dock:open', id)} data-key="${id}" class="${windows.has(id) || isOpen(id) ? 'running' : ''}" aria-label="${appName(id)}${badges.get(id) ? `, ${badges.get(id)} new` : ''}${night ? ', asleep' : ''}"><span class="art">${iconFor(id)}${badge(id)}${night}</span></button>`;
+};
 
 /** A minimized window waits on the right side as a small picture of itself. */
 const windowButton = ([id, win]) =>

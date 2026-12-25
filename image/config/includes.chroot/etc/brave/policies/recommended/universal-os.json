@@ -1,0 +1,4 @@
+{
+  "HighEfficiencyModeEnabled": true,
+  "TabDiscardingExceptions": ["file:///usr/share/universal-os/*"]
+}

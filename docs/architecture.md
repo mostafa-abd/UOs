@@ -180,6 +180,26 @@ The apps of the shell have entries as well, `universal-os-*.desktop`. They start
 
 `system/src/processes.rs` reads `/proc` when the page asks, which is every three seconds while the window of Activity can be seen. It returns counters that only grow, and the page works out the use between two looks. The memory of a process is what belongs to it alone, in memory or in swap, so shared memory is not counted several times. A process is ended only if it belongs to the user, is not a part of the desktop, and still has the start time that the list showed.
 
+`system/src/activity.rs` adds the details that only this window shows. They begin with its first look and end with `activity.done`, or after twelve seconds without a look.
+
+- **Each core** comes from `/proc/stat`.
+- **The disk** of an app is what the kernel counts for its group of processes (`cgroup.rs`), and for a process without a group of its own what `/proc` tells about it.
+- **The network** of an app is counted by two small programs in the kernel that `universal-os-warden` loads (`traffic.rs`). They add up the length of the packets for each group of processes, without looking into them. They hang on open files of the helper, so they are gone when it ends, whatever ends it. Everybody hears only about their own apps, and one sum for the system.
+- **The graphics card** is told for each app by the drivers i915, xe and amdgpu. With another one the window shows what is known for all together, or says that the driver does not tell it.
+
+### Resource saver
+
+Open apps that nobody sees cost almost nothing. The page says which windows can be seen (`shell/rest.js`), and `system/src/rest/` does the rest in the bridge, also while no window of System Settings or Cleaner is open.
+
+- **Groups.** Every app has a group of processes of its own (a systemd scope named `uos-app-…`). An app that the bridge starts waits a moment until it is in its group, because the kernel does not move memory that was already used. Apps from Flathub bring a group, and Android is one group. Whatever started in another way is moved when its window appears.
+- **Steps.** The app in front gets three times the usual share of the processor and the disk. One that is hidden for ten seconds gets less. After three minutes (45 seconds with Strong) it is stopped with `cgroup.freeze`, and `memory.reclaim` moves a part of its memory into zram, more when the computer is short of memory. There is never a limit that could end an app.
+- **Who stays awake.** `checks.rs` looks just before: sound, camera, microphone and recordings (PipeWire), a connection to another computer, work of the processor or the disk in the last minute, a printer that prints, a program in a terminal, and processes of others in the same group. Then there are apps for messages, mail, alarms and copies, the app that something was copied in, a window that asks something or says that it is not saved, and the exceptions of the user. A sound that belongs to nobody we know keeps everybody awake.
+- **Waking.** The pointer over an icon of the dock or a card of the overview, the switcher, a click, a file, a message on D-Bus and a second start all wake an app. The compositor also tells the bridge which window has the keys, before the page knows. Every ten minutes a sleeping app is awake for one second, so what waits for it does not pile up, and it is looked at again.
+- **Safety.** A bridge that starts wakes everything first. When the desktop ends for any reason, systemd runs `wake-apps`, and also before a user is logged out. Before the computer sleeps, restarts or turns off, all apps are awake.
+- **Other people.** Each bridge only touches the apps of its own user. While somebody else has the screen, all windows count as hidden, and the same rules decide.
+
+The desktop, the compositor, sound and the portals are in other groups, which are never touched. `image/test-saver.py` measures all of this in a virtual computer.
+
 ### Monitor
 
 `system/src/monitor.rs` reads the values for the monitor in the menu bar. One thread keeps a few files of `/proc` and `/sys` open, reads them again every 1, 2 or 5 seconds and sends one event, `monitor`, with everything that was asked for. There is no thread while the monitor is off, and it sleeps while the displays are off or the screen is locked. `monitor.sources` says what the computer can tell. The use of the graphics comes from its driver, and where the driver does not tell it, System Settings shows the reason instead of a switch. The page (`shell/src/shell/monitor.js`) remembers the last five minutes for the graphs. It asks for the list of programs only while the panel is open.

@@ -25,6 +25,7 @@ An update of Brave is a download of about 160 MB, and there is one almost every 
 
 Brave itself is not changed. All of this is done with the settings that it offers for this purpose.
 
+- `/etc/brave/policies/recommended/universal-os.json` turns on the Memory Saver: a tab that was not used for some time gives its memory back, and loads again when it is chosen. The user can change it in the settings of Brave.
 - `/etc/brave/policies/managed/universal-os.json` turns off what earns money or reports: Rewards, Wallet, VPN, Talk, News, Leo and other AI, the usage statistics, the daily ping and Web Discovery. The user cannot turn these on without changing that file.
 - `/usr/share/universal-os/brave-first-settings.json` is what a new profile starts with: the title bar of the system, no welcome page, no sponsored pictures, no guesses while typing an address, and no offers to save passwords and addresses. The user can change all of it in the settings of Brave.
 - Passwords: if the user lets Brave save them, they are kept without a keyring (`--password-store=basic`), so only the encryption of the disk protects them. That is one reason why Brave does not offer it by itself.

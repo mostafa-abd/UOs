@@ -129,6 +129,11 @@ fn jobs() -> Vec<Value> {
     read_jobs(&words_of("ipptool", &["-j", "ipp://localhost/", &file.to_string_lossy()], 10))
 }
 
+/// Whether something is on its way to the paper right now.
+pub fn prints() -> bool {
+    is_ready() && jobs().iter().any(|job| job["state"] == "prints")
+}
+
 fn state() -> Value {
     if !is_ready() {
         return json!({ "ready": false, "printers": [], "jobs": [] });

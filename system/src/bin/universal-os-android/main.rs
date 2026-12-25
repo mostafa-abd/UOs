@@ -5,6 +5,7 @@
 //! { "ask": "prepare" }                before each start: draws in the way that the desktop does
 //! { "ask": "start" }                  starts Android for the user of the desktop
 //! { "ask": "wake" }                   wakes Android up if it sleeps
+//! { "ask": "rest" }                   lets it sleep, while nobody sees its windows
 //! { "ask": "install" }                installs the app that waits at a fixed place, and tells
 //!                                     which one it was if Android says so
 //! { "ask": "icons" }                  copies the icons of apps to where the desktop can read them
@@ -46,6 +47,7 @@ fn answer(request: &Value, caller: &mut Caller) -> Answer<Value> {
         "stop" => return session::stop().map(done),
         // An app can be opened while another one is being installed.
         "wake" => return session::wake().map(done),
+        "rest" => return session::rest().map(done),
         "icons" => return icons::copy().map(done),
         _ => {}
     }

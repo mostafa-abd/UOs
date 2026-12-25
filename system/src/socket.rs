@@ -36,6 +36,27 @@ pub fn ask(door: &str, request: &Value, on_event: impl FnMut(Value)) -> Answer<V
     read_answer(BufReader::new(stream), on_event)
 }
 
+/// For news that go on and on: it leaves as soon as `on_event` says no.
+#[allow(dead_code)]
+pub fn follow(door: &str, request: &Value, mut on_event: impl FnMut(Value) -> bool) -> Answer<()> {
+    let mut stream = UnixStream::connect(door).map_err(|_| "This is not available on this system".to_owned())?;
+    stream.write_all(&line_of(request)).map_err(|error| error.to_string())?;
+    let mut lines = BufReader::new(stream).lines();
+    while let Some(Ok(line)) = lines.next() {
+        // One line at a time, so that this knows about each of them.
+        let mut goes_on = true;
+        let is_event = serde_json::from_str::<Value>(&line).is_ok_and(|message| message.get("event").is_some());
+        let answer = read_answer(line.as_bytes(), |event| goes_on = on_event(event));
+        if !is_event {
+            return answer.map(|_| ());
+        }
+        if !goes_on {
+            return Ok(());
+        }
+    }
+    Err("The system stopped answering".into())
+}
+
 fn read_answer(input: impl BufRead, mut on_event: impl FnMut(Value)) -> Answer<Value> {
     for line in input.lines().map_while(Result::ok) {
         let Ok(mut message) = serde_json::from_str::<Value>(&line) else { break };

@@ -8,6 +8,7 @@ import { quitApp } from './office-window.js';
 import { closePopovers } from './overlays.js';
 import { frontApp, onKeyFromSystem, openApps } from './real-windows.js';
 import { fillPictures, pictureFrame, windowsOf } from './window-pictures.js';
+import { wakeApp } from './rest.js';
 import { openWindow, windows } from './windows.js';
 
 /**
@@ -42,6 +43,8 @@ function select(next) {
   $('.spot', panel).style.translate = `${index * 100}%`;
   const name = $('b', panel);
   name.textContent = appName(order[index]);
+  // It is awake before the key is released.
+  wakeApp(order[index]);
   name.style.left = `calc(20px + var(--size) * ${index + 0.5})`;
 }
 

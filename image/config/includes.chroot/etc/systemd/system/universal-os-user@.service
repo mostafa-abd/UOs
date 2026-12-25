@@ -14,6 +14,9 @@ PAMName=universal-os
 Environment=XDG_SESSION_TYPE=wayland
 WorkingDirectory=~
 ExecStart=/usr/libexec/universal-os/session
+# Also after a crash: no app stays asleep without the desktop that would wake it. With "+" it needs
+# no session of its own for that.
+ExecStopPost=-+/usr/libexec/universal-os/wake-apps
 Restart=always
 RestartSec=1
 NoNewPrivileges=yes

@@ -329,7 +329,7 @@ export const allTips = [
     ['Open Reminders', 'window:open', 'reminders'],
   ),
   tip(
-    ...['write', 'birthday', 'Never forget a birthday'],
+    ...['write', 'birthday', 'See the birthdays of your friends'],
     'Write it on the card of the person in Contacts. Calendar shows it each year.',
     'Outlook',
     'Contacts and Calendar',

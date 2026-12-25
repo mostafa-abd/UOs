@@ -135,7 +135,10 @@ impl Idle {
         if timer.battery && !self.room.on_battery() {
             return;
         }
-        if self.room.is_watching() {
+        // The displays belong to another desktop then. The compositor would be told no, and would not
+        // draw again when its own turn comes.
+        let is_behind = timer.step == Step::Off && !self.room.is_shown();
+        if is_behind || self.room.is_watching() {
             let mut state = self.state.lock().unwrap();
             // Asks again after the same time.
             if state.timers.remove(&id).is_some() {
@@ -149,9 +152,7 @@ impl Idle {
             Step::Lock if is_quiet(&self.state.lock().unwrap()) => self.room.lock(),
             Step::Lock => {}
             Step::Off => {
-                // The displays belong to another desktop then. The compositor would be told no, and
-                // would not draw again when its own turn comes.
-                if self.state.lock().unwrap().off || !self.room.is_shown() {
+                if self.state.lock().unwrap().off {
                     return;
                 }
                 self.room.paint(true);

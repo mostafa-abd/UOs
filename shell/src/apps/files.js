@@ -16,6 +16,7 @@ import {
   findByPath,
   finishBatch,
   folders,
+  forgetBelow,
   isLoaded,
   isProtected,
   isTaken,
@@ -40,6 +41,8 @@ import {
 import { formatBytes } from '../data/home-files.js';
 import { click, keepOnly, nothing, only } from '../data/selection.js';
 import { systemApps } from '../data/system-apps.js';
+import { isAppHidden } from '../data/hidden.js';
+import { CLOSED } from '../data/vaults.js';
 import { addContextMenu } from '../shell/context-menu.js';
 import { item as menuItem, line } from '../shell/menu.js';
 import { newTab, useTabs } from '../shell/tabs.js';
@@ -88,6 +91,8 @@ import {
 } from './quick-look.js';
 import { initSlowClick } from './slow-click.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
+import { hideFolderItem, initHiding } from './hiding.js';
+import { closedView, initVaults, openAround, openFolder, placeRow, vaultItems } from './vault.js';
 
 /** So many items are opened at once. */
 const MOST = 10;
@@ -211,13 +216,15 @@ const viewButtons = [
 
 /** What a folder shows when there is nothing to list. */
 function emptyText() {
-  const { error } = folders[state.current];
+  const { error, path } = folders[state.current];
+  if (error === CLOSED) return closedView(path);
   if (error) return esc(error);
   return isLoaded(state.current) ? 'No items' : 'Opening…';
 }
 
 function statusText() {
   if (working) return working;
+  if (folders[state.current].error === CLOSED) return 'Locked';
   const { items } = folders[state.current];
   const chosen = state.chosen.refs.filter((ref) => placeOf(ref) === state.current).map(findItem);
   if (chosen.length) {
@@ -235,6 +242,14 @@ function statusText() {
 function showStatus() {
   const node = $('[data-window="files"] .status');
   if (node) node.textContent = statusText();
+}
+
+/** In a folder that was opened with its password, one click locks it again. */
+function lockTool() {
+  const around = openAround(state.current);
+  if (!around) return '';
+  const label = `Lock “${esc(around.name)}” now`;
+  return toolGroup([{ action: 'vault:close', value: esc(around.path), label, icon: 'unlock' }]);
 }
 
 function render() {
@@ -274,6 +289,7 @@ function render() {
               disabled: isClosed(state.current),
             },
           ])) +
+      lockTool() +
       toolGroup([{ action: 'search', label: 'Search', icon: 'search' }]),
     sidebar: sidebarNav(
       navGroup(
@@ -339,6 +355,7 @@ function openItem(ref) {
   if (!item) return;
   if (placeOf(ref) === 'trash') return notify('files', item.name, 'Put this item back to open it.');
   if (openStandIn(ref)) return;
+  if (item.lock === 'locked') return runAction('vault:open', item.path);
   if (item.kind === 'folder') return goTo(item.target);
   if (item.kind === 'app') return runAction('dock:open', item.target);
   if (item.path) return openFile(ref);
@@ -769,6 +786,8 @@ function fileMenu(ref) {
     renameRow(ref, refs) +
     iconRow(ref, refs) +
     menuItem('Get Info', 'files:info', ref, { icon: 'info' }) +
+    vaultItems(refs) +
+    (one && item.kind === 'folder' && !item.alias ? hideFolderItem(item) : '') +
     menuItem('Quick Look', 'files:look', ref, { keys: 'Space', icon: 'eye' }) +
     pastItem(item, one) +
     line +
@@ -836,6 +855,7 @@ const placeMenu = () =>
   newFileMenu('', isClosed(state.current)) +
   menuItem('Paste', 'files:paste', '', { keys: '⌘V', disabled: !canPaste(state.current) }) +
   terminalRow(state.current) +
+  placeRow(state.current) +
   line +
   viewItems();
 
@@ -901,7 +921,8 @@ function menus() {
         keys: '⌘D',
         disabled: fixed,
       }) +
-      (none ? '' : archiveItems(targets(ref)) + pastItem(item, !many)) +
+      (none ? '' : archiveItems(targets(ref)) + pastItem(item, !many) + vaultItems(targets(ref))) +
+      placeRow(state.current) +
       menuItem('Quick Look', 'files:look', ref ?? '', {
         keys: '⌘Y',
         icon: 'eye',
@@ -1029,6 +1050,7 @@ const allApps = () =>
     ...Object.keys(systemApps).filter((id) => id !== 'apps' && !systemApps[id].hidden),
     ...prefs.installed,
   ]
+    .filter((id) => !isAppHidden(id))
     .map((id) => ({
       id,
       kind: 'app',
@@ -1104,16 +1126,24 @@ export const files = {
     onQuickLookMove((ref) =>
       choose(state.chosen.refs.includes(ref) ? { ...state.chosen, lead: ref } : only(ref)),
     );
-    initDisks({
-      changed: () => changed(state.chosen),
+    /** Shows nothing of a disk or of a folder any more. `to` is where the window goes. */
+    const leave = (path, to = 'home') => {
+      const isOnIt = (place) => `${folders[place]?.path}/`.startsWith(`${path}/`);
+      if (isOnIt(placeOf(lead() ?? '')) && quickLookIsOpen()) closeQuickLook();
+      // A film in the preview of a column would keep the disk busy.
+      if (isOnIt(state.current)) Object.assign(state, { current: to, chosen: nothing });
+      runAction('info:leave', path);
+      runAction('photos:leave', path);
+      runAction('music:leave', path);
+    };
+    initDisks({ changed: () => changed(state.chosen), leave });
+    initHiding(openFolder);
+    initVaults({
+      changed: () => state.renaming || changed(state.chosen),
       leave(path) {
-        const isOnIt = (place) => `${folders[place]?.path}/`.startsWith(`${path}/`);
-        if (isOnIt(placeOf(lead() ?? '')) && quickLookIsOpen()) closeQuickLook();
-        // A film in the preview of a column would keep the disk busy.
-        if (isOnIt(state.current)) Object.assign(state, { current: 'home', chosen: nothing });
-        runAction('info:leave', path);
-        runAction('photos:leave', path);
-        runAction('music:leave', path);
+        leave(path, placeAt(path) ?? 'home');
+        forgetBelow(path);
+        changed(state.chosen);
       },
     });
     initArchiveMenu({ targets, select });

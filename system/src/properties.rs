@@ -6,6 +6,7 @@ use crate::attributes;
 use crate::files::{existing, item, why};
 use crate::run::{run, Answer};
 use crate::transfer;
+use crate::vault;
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 use std::fs;
@@ -69,7 +70,7 @@ pub fn set_comment(path: &str, text: &str) -> Answer<Value> {
     if text.contains('\0') {
         return Err("This text cannot be used".into());
     }
-    with_leave(&full, || attributes::write(&full, attributes::COMMENT, text)).map(|()| Value::Null)
+    vault::dress(&full, || with_leave(&full, || attributes::write(&full, attributes::COMMENT, text)).map(|()| Value::Null))
 }
 
 /* ---------- Rights ---------- */
@@ -117,9 +118,16 @@ fn with_leave<T>(path: &Path, work: impl FnOnce() -> Answer<T>) -> Answer<T> {
     done
 }
 
+/// What may happen to a folder with a password is not a question of rights. They say whether it is
+/// closed, so they stay as they are.
+fn refuse_locked(path: &Path) -> Answer<()> {
+    if vault::state(path).is_some() { Err("This folder has a password, which protects it already".into()) } else { Ok(()) }
+}
+
 pub fn set_read_only(path: &str, on: bool) -> Answer<Value> {
     item(path)?;
     let full = existing(path)?;
+    refuse_locked(&full)?;
     let mode = mode_of(&full)?;
     if on && !is_read_only(&full) {
         with_leave(&full, || attributes::write(&full, KEPT, &format!("{mode:o}")))?;
@@ -144,6 +152,7 @@ pub fn set_rights(path: &str, mode: &str) -> Answer<Value> {
     item(path)?;
     let full = existing(path)?;
     refuse_read_only(&full)?;
+    refuse_locked(&full)?;
     let special = mode_of(&full)? & 0o7000;
     give(&full, good_mode(mode)? | special).map(|()| Value::Null)
 }
@@ -153,6 +162,7 @@ pub fn set_rights(path: &str, mode: &str) -> Answer<Value> {
 pub fn spread_rights(path: &str) -> Answer<Value> {
     item(path)?;
     let full = existing(path)?;
+    refuse_locked(&full)?;
     let mode = mode_of(&full)? & 0o777;
     let (mut done, mut failed) = (0, 0);
     let mut folders = vec![full];
@@ -163,6 +173,10 @@ pub fn spread_rights(path: &str) -> Answer<Value> {
                 continue;
             }
             let path = entry.path();
+            if vault::state(&path).is_some() {
+                failed += 1;
+                continue;
+            }
             let own = if about.is_dir() || about.mode() & 0o111 != 0 { mode } else { mode & 0o666 };
             let given = if is_read_only(&path) { Err(String::new()) } else { give(&path, own | about.mode() & 0o7000) };
             if given.is_ok() { done += 1 } else { failed += 1 }

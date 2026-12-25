@@ -15,7 +15,7 @@ pub use bring::{bring, forget_apps, settle};
 
 use crate::files::{self, home, why};
 use crate::run::Answer;
-use crate::{apps, device, disks, notices, owner, past, safe};
+use crate::{apps, device, disks, notices, owner, past, safe, vault};
 use serde_json::{json, Value};
 use std::fs;
 use std::os::unix::fs::DirBuilderExt;
@@ -39,7 +39,7 @@ const PATIENCE: u64 = 10 * DAY;
 const LEAST_LETTERS: usize = 8;
 
 /// What can be had again, or is of no use anywhere else. Settings shows the same list in words.
-const LEFT_OUT: [&str; 27] = [
+const LEFT_OUT: [&str; 28] = [
     ".cache", ".local/share/Trash", ".local/share/flatpak", ".local/state/universal-os/backup.json",
     ".local/share/universal-os/bringing", ".local/share/universal-os/rar", ".local/share/universal-os/player",
     ".local/share/universal-os/store", ".local/share/universal-os/rclone", ".local/share/waydroid",
@@ -49,6 +49,8 @@ const LEFT_OUT: [&str; 27] = [
     ".config/**/component_crx_cache", ".config/**/Crash Reports", "**/*.crdownload", "**/*.part",
     // Copies that are not whole yet, see transfer.rs.
     "**/.universal-os-part-*",
+    // The same while a folder gets a password or loses it, see vault/convert.rs.
+    "**/.universal-os-lock-*",
 ];
 
 /// What the page shows while something is done: { "step", "percent" }.
@@ -483,7 +485,7 @@ pub fn keep(news: impl Fn(Value) + Send + Sync + 'static) {
         let (every, notes, now) = (choices["every"].as_str().unwrap_or_default().to_owned(), notes(), now());
         let last = notes["last"].as_u64();
         let rested = failed.is_none_or(|time| time.elapsed() >= REST);
-        if !asked && !(rested && is_due(&every, last, now) && enough_power() && (is_late(&every, last, now) || is_quiet())) {
+        if !asked && !(rested && is_due(&every, last, now) && enough_power() && (is_late(&every, last, now) || is_quiet() && (past::is_on() || vault::open_here().is_empty()))) {
             continue;
         }
         // A server that is somewhere else is not asked all the time.
@@ -557,6 +559,9 @@ fn write(choices: &Value) -> Answer<()> {
     }
     bring::list_apps();
     let (time, from) = source();
+    if from == home() {
+        refuse_open()?;
+    }
     let without = home().join(".cache/universal-os/backup-without");
     let _ = without.parent().map(fs::create_dir_all);
     safe::write(&without, without_text(&from, &choices["leave"]).as_bytes(), 0o600).map_err(why)?;
@@ -585,6 +590,14 @@ fn write(choices: &Value) -> Answer<()> {
         note(json!({ "checked": now }));
     }
     Ok(())
+}
+
+/// A backup does not look behind an open folder with a password, and would hold an empty one. In a
+/// version of this computer it is always closed.
+fn refuse_open() -> Answer<()> {
+    let Some(open) = vault::open_here().into_iter().next() else { return Ok(()) };
+    let name = open.file_name().unwrap_or_default().to_string_lossy();
+    Err(format!("“{name}” is open, and only a locked folder can be in the backup. Lock it, and make the backup again"))
 }
 
 /// A version of this moment, so no file changes while it is copied. Without one, the home folder.

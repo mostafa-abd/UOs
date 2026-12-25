@@ -190,6 +190,26 @@ The menu of the start is made by `/etc/grub.d/09_universal-os` alone, and the sc
 - The program knows nothing about right and wrong. It sends the password to the keeper. The typed password is in memory that is never written to a disk, and it is wiped. The keeper alone removes `/run/universal-os/locked`, and as long as that file is there, the screen stays locked, also after a restart of the desktop.
 - It does without a library for windows or text, so it starts quickly and needs little memory. The wallpaper is a small blurred copy that the page wrote before.
 - While the screen is locked, only the keys for sound, brightness and power work. The bridge lets questions about files and apps wait. Before the computer sleeps, it waits a moment until the lock is on the displays.
+- A PIN of 4 to 12 digits can stand in for the password, but only here (`universal-os-keeper/pin.rs`). A try is counted before it is compared. After five wrong ones the PIN does not count until the password was right.
+
+### Folders with a password
+
+- [gocryptfs](https://nuetzlich.net/gocryptfs/) encrypts them (`system/src/vault/`). It works file by file, so a crash touches only the file that was being written, and no size has to be chosen before.
+- The encrypted files lie in the folder itself, in `.locked`. When it is opened, the plain files are mounted over the same folder, so it keeps its path for every app. A closed folder looks empty, and nothing can be written into it.
+- The desktop may not start programs of root, and mounting needs one. So the systemd of the user starts it. The password goes through a pipe.
+- Setting a password makes an encrypted copy, closes it, reads it back and compares it with the originals. Then both folders change places in one step of the kernel, and only then the originals are deleted. After a power cut, `convert.rs` sees from the folders how far it came. When it is not sure, both stay and the user is told.
+- A folder closes with the screen, before sleep, after some time without use, or by hand. One in which an app still has files open stays open, and the user is told, because closing it could lose something.
+- Files that are thrown away in an open folder go into a Trash inside of it, and the text editor keeps unsaved text there too. The lists of recent items and the small pictures forget a folder when it is locked. What was deleted before stays on an SSD, and in older versions of the system, until it is overwritten. Only an encrypted disk hides that.
+- What was kept before a lock stays readable: earlier versions of the home folder in `/home/.versions`, and backups. The page says so when there are versions, and offers to delete them all. Later ones hold only the encrypted files, because the open folder is a mount of its own. A backup that reads the home folder itself, and not a version, finds an open folder empty. While a folder is being encrypted, its plain files lie next to it in `.universal-os-lock-*`, which a backup can leave out: the folder itself is always whole.
+- A folder also opens without Universal OS. `.locked` has a file that says how.
+- Hiding a folder sets the mark `user.universal-os.hidden` on it. That tidies up, and protects nothing.
+
+### Apps and notes with a password
+
+- One password is for all apps (`system/src/app_lock.rs`). It opens a random secret, so a new password changes one small file. The file is kept twice.
+- The bridge refuses to start a locked app, whoever asks. The page then shows the question. Apps of the shell show it in their window, and the window of a real app that opened in another way is put away until the password was right.
+- For an app from Flathub, the folder with its data can be a locked folder too. It is open only while the app runs. For all other apps the password is only a question: whoever has the disk can read their files.
+- A locked note is encrypted in the page before it is saved (`data/note-lock.js`). Each note carries the sealed key that its password opens, so no reset and no older version can part them. What was saved before the lock can stay in the store of the browser for a while. An empty note can be locked first, and then only its first line is ever saved as plain text.
 
 ### Recording the screen
 

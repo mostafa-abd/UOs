@@ -147,8 +147,16 @@ pub fn keep() -> Answer<Value> {
     ask(KEEPER, &json!({ "ask": "files-keep" }), |_| ())
 }
 
+/// Also the copies that somebody has looked at.
 pub fn forget(password: &str) -> Answer<Value> {
-    ask(KEEPER, &json!({ "ask": "files-forget", "password": password }), |_| ())
+    let done = ask(KEEPER, &json!({ "ask": "files-forget", "password": password }), |_| ())?;
+    let _ = fs::remove_dir_all(copies());
+    Ok(done)
+}
+
+/// Where a copy of an earlier version is while somebody looks at it.
+fn copies() -> PathBuf {
+    files::home().join(".cache/universal-os/earlier")
 }
 
 /// The versions of one file that are different, the newest first. The first one can be like now.
@@ -206,7 +214,7 @@ pub fn look(time: u64, path: &str) -> Answer<Value> {
         return Err("This is not a file".into());
     }
     let name = from.file_name().ok_or("This is not a file")?;
-    let folder = files::home().join(".cache/universal-os/earlier").join(time.to_string());
+    let folder = copies().join(time.to_string());
     let _ = fs::remove_dir_all(&folder);
     fs::create_dir_all(&folder).map_err(why)?;
     let copy = folder.join(name);

@@ -12,6 +12,7 @@ import { bytesOf, whatWasFreed } from '../data/cleaner.js';
 import { formatBytes } from '../data/home-files.js';
 import { removeApp, weighApp } from '../data/real-apps.js';
 import { androidId, isWebApp, isWindowsProgram } from '../data/store-ids.js';
+import { askApp } from '../shell/app-lock.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 import { openApps } from '../shell/real-windows.js';
@@ -145,6 +146,7 @@ function removeSample(id) {
 export const initRemoval = () =>
   registerActions({
     uninstall: remove,
-    'uninstall:ask': ask,
+    // Nobody deletes what is in a locked app without its password.
+    'uninstall:ask': (id) => askApp(id, () => ask(id)),
     'uninstall:part': choose,
   });

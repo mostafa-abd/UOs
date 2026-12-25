@@ -38,32 +38,34 @@ Each part has a number that goes up with every change. At the start, the higher 
 
 ## In the home folder
 
-| What                                                           | Where                                                                                         |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Settings, notes, reminders, events, the dock, places of icons  | `~/.local/share/universal-os/desktop/`                                                        |
-| Keyboard, mouse, shortcuts                                     | `~/.config/universal-os/input.json`, `~/.config/xkb/`                                         |
-| Displays, color profile                                        | `~/.config/universal-os/displays.json`, `display.icc`                                         |
-| Mail accounts with their passwords, readable only for the user | `~/.config/universal-os/mail/accounts.json`                                                   |
-| Phones that were connected, and the key of this computer       | `~/.config/universal-os/phone/`                                                               |
-| Picture of the lock screen                                     | `~/.config/universal-os/lock-picture`                                                         |
-| Default apps                                                   | `~/.config/mimeapps.list`, `~/.config/xdg-terminals.list`                                     |
-| Letters                                                        | `~/.config/fontconfig/conf.d/90-universal-os.conf`                                            |
-| Tags                                                           | Extended attributes `user.*` of the files themselves                                          |
-| Icons that were changed, web apps, launchers                   | `~/.local/share/universal-os/icons/`, `~/.local/share/applications/`, `~/.local/share/icons/` |
-| Icons of files, folders, aliases and disks                     | `~/.local/share/universal-os/looks/`, `~/.local/share/universal-os/alias-icons.json`          |
-| The browser, with what web apps keep                           | `~/.config/BraveSoftware/Brave-Browser/`                                                      |
-| Apps from the Store, and their data                            | `~/.local/share/flatpak/`, `~/.var/app/`                                                      |
-| Windows apps, each with its own drive                          | `~/.local/share/universal-os/windows/`                                                        |
-| Helpers that are downloaded at first use                       | `~/.local/share/universal-os/{rar,player,store}/`                                             |
-| Android apps and their data                                    | `/home/.universal-os-android/`                                                                |
-| Choices for the backup, and its password                       | `~/.config/universal-os/backup/`, readable only for the user and never shown in Files         |
-| When the last backup was made                                  | `~/.local/state/universal-os/backup.json`                                                     |
-| What is brought back from a backup at the next start           | `~/.local/share/universal-os/bringing/`                                                       |
-| The apps that belong to a backup, and those that are missing   | `~/.local/share/universal-os/{backup-apps,wanted-apps}.json`                                  |
-| Earlier versions of all home folders                           | `/home/.versions/<seconds>/`                                                                  |
-| What a reset has put aside, for 30 days                        | `/home/.before-reset/<user>/`, only for root                                                  |
-| Trash                                                          | `~/.local/share/Trash/`, and `.Trash-1000` on other disks                                     |
-| Only for speed, can be deleted                                 | `~/.cache/`                                                                                   |
+| What                                                                            | Where                                                                                         |
+| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Settings, notes, reminders, events, the dock, places of icons                   | `~/.local/share/universal-os/desktop/`                                                        |
+| Keyboard, mouse, shortcuts                                                      | `~/.config/universal-os/input.json`, `~/.config/xkb/`                                         |
+| Displays, color profile                                                         | `~/.config/universal-os/displays.json`, `display.icc`                                         |
+| Mail accounts with their passwords, readable only for the user                  | `~/.config/universal-os/mail/accounts.json`                                                   |
+| Phones that were connected, and the key of this computer                        | `~/.config/universal-os/phone/`                                                               |
+| Picture of the lock screen                                                      | `~/.config/universal-os/lock-picture`                                                         |
+| Default apps                                                                    | `~/.config/mimeapps.list`, `~/.config/xdg-terminals.list`                                     |
+| Letters                                                                         | `~/.config/fontconfig/conf.d/90-universal-os.conf`                                            |
+| Folders with a password: how long they stay open, and work that was interrupted | `~/.config/universal-os/locked-folders.json`, `~/.local/share/universal-os/locked-folders/`   |
+| The password for apps, only as a sealed secret                                  | `~/.config/universal-os/app-lock.json`, and a second copy in `~/.local/share/universal-os/`   |
+| Tags                                                                            | Extended attributes `user.*` of the files themselves                                          |
+| Icons that were changed, web apps, launchers                                    | `~/.local/share/universal-os/icons/`, `~/.local/share/applications/`, `~/.local/share/icons/` |
+| Icons of files, folders, aliases and disks                                      | `~/.local/share/universal-os/looks/`, `~/.local/share/universal-os/alias-icons.json`          |
+| The browser, with what web apps keep                                            | `~/.config/BraveSoftware/Brave-Browser/`                                                      |
+| Apps from the Store, and their data                                             | `~/.local/share/flatpak/`, `~/.var/app/`                                                      |
+| Windows apps, each with its own drive                                           | `~/.local/share/universal-os/windows/`                                                        |
+| Helpers that are downloaded at first use                                        | `~/.local/share/universal-os/{rar,player,store}/`                                             |
+| Android apps and their data                                                     | `/home/.universal-os-android/`                                                                |
+| Choices for the backup, and its password                                        | `~/.config/universal-os/backup/`, readable only for the user and never shown in Files         |
+| When the last backup was made                                                   | `~/.local/state/universal-os/backup.json`                                                     |
+| What is brought back from a backup at the next start                            | `~/.local/share/universal-os/bringing/`                                                       |
+| The apps that belong to a backup, and those that are missing                    | `~/.local/share/universal-os/{backup-apps,wanted-apps}.json`                                  |
+| Earlier versions of all home folders                                            | `/home/.versions/<seconds>/`                                                                  |
+| What a reset has put aside, for 30 days                                         | `/home/.before-reset/<user>/`, only for root                                                  |
+| Trash                                                                           | `~/.local/share/Trash/`, and `.Trash-1000` on other disks                                     |
+| Only for speed, can be deleted                                                  | `~/.cache/`                                                                                   |
 
 A program that is added later and keeps something in a hidden folder that a person would call "my file" has to name that place in `MADE` in `reset.rs` of the keeper. Otherwise "Keep My Files" puts it aside.
 
@@ -88,6 +90,7 @@ These go along when somebody goes back to an older version, and when an update i
 | What                                                                          | Where                                                                                                                |
 | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | Users, their names and passwords                                              | `/etc/passwd`, `shadow`, `group`, `gshadow`, `subuid`, `subgid`: only the people and root, not the users of services |
+| The PIN for the screen, mixed like a password                                 | `/var/lib/universal-os/pin.json`                                                                                     |
 | Wi-Fi and other networks                                                      | `/etc/NetworkManager/system-connections/`                                                                            |
 | Bluetooth devices                                                             | `/var/lib/bluetooth/`                                                                                                |
 | Printers                                                                      | `/etc/cups/printers.conf`, `classes.conf`, `ppd/`                                                                    |

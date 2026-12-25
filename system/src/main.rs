@@ -19,6 +19,7 @@ mod android;
 mod android_apk;
 #[allow(dead_code)]
 mod android_facts;
+mod app_lock;
 mod app_updates;
 mod apps;
 mod archives;
@@ -74,6 +75,8 @@ mod pointer;
 mod processes;
 mod profile;
 mod properties;
+mod recent;
+mod recovery_key;
 mod run;
 mod safe;
 mod saved;
@@ -88,6 +91,7 @@ mod text;
 mod tone;
 mod traces;
 mod transfer;
+mod vault;
 mod virtual_keyboard;
 mod wayland;
 mod web;
@@ -144,6 +148,7 @@ impl System {
         let number = |at: usize| args.get(at).and_then(Value::as_u64).unwrap_or(0);
         let flag = |at: usize| args.get(at).and_then(Value::as_bool).unwrap_or(false);
         let progress = |value: Value| self.browser.event("progress", &value);
+        app_lock::check(name, args)?;
         #[cfg(debug_assertions)]
         if name.starts_with("windows.") || name.starts_with("screen.") {
             eprintln!("asked: {name} {args:?}");
@@ -169,6 +174,7 @@ impl System {
             "saved.aside" => saved::aside(text(0), text(1)),
             "saved.list" => saved::list(),
             "saved.open" => saved::open(text(0), number(1)),
+            "saved.sealNote" => saved::seal_note(text(0)),
             "saved.wallpaper" => saved::wallpaper(),
             "saved.keepWallpaper" => saved::keep_wallpaper(text(0)),
             "sharing.answer" => sharing::answer(args.first().unwrap_or(&Value::Null)),
@@ -263,6 +269,8 @@ impl System {
             "install.watch" => owner::watch_install(|step| self.browser.event("install", &step)),
             "account.state" => owner::account(),
             "account.password" => owner::change_password(text(0), text(1)),
+            "account.pin" => owner::set_pin(text(0), text(1)),
+            "account.noPin" => owner::remove_pin(),
             "account.recover" => owner::recover(text(0), text(1)),
             "account.newKey" => owner::new_key(),
             "account.useKey" => owner::use_key(text(0), text(1)),
@@ -348,6 +356,10 @@ impl System {
             "files.open" => defaults::open(text(0), text(1)),
             "files.alias" => alias::make(text(0), text(1)),
             "files.launcher" => alias::make_launcher(text(0), text(1), text(2)),
+
+            _ if name.starts_with("vault.") => vault::call(name, args),
+            _ if name.starts_with("applock.") => app_lock::call(name, args),
+            "recent.clear" => recent::clear(),
 
             "defaults.list" => defaults::list(),
             "defaults.apps" => defaults::apps(text(0)),
@@ -543,6 +555,7 @@ fn sleep() -> Answer<Value> {
     if owner::is_installed() {
         owner::lock_for_sleep()?;
     }
+    vault::close_for_lock();
     device::power("sleep")
 }
 
@@ -694,6 +707,7 @@ fn main() {
     owner::listen(move |locked| {
         if locked {
             overlay::clear();
+            vault::screen_locked();
         }
         news.browser.event("locked", &locked.into());
     });
@@ -703,6 +717,8 @@ fn main() {
     capture::listen(move |value| news.browser.event("recorded", &value));
     let news = Arc::clone(&system);
     std::thread::spawn(move || notices::listen(move |event, value| news.browser.event(event, &value)));
+    let news = Arc::clone(&system);
+    std::thread::spawn(move || vault::prepare(move |value| news.browser.event("vault", &value)));
     let news = Arc::clone(&system);
     std::thread::spawn(move || disks::listen(move |value| news.browser.event("disks", &value)));
     let news = Arc::clone(&system);

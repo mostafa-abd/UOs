@@ -24,6 +24,7 @@ import {
   readOffice,
 } from '../data/office.js';
 import { isWebApp } from '../data/store-ids.js';
+import { throughDoor } from '../shell/app-lock.js';
 import { item } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { renderWindow, windows } from '../shell/windows.js';
@@ -158,7 +159,7 @@ function render() {
 async function start(app, path) {
   try {
     if (!system) throw new Error('This program only runs on Universal OS itself');
-    await openDocument(app, path);
+    await throughDoor(() => openDocument(app, path));
   } catch ({ message }) {
     notify(app, appName(app), message);
   }

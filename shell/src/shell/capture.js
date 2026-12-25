@@ -7,6 +7,7 @@ import { registerActions, runAction } from '../core/actions.js';
 import { $ } from '../core/dom.js';
 import { isDark, onPrefChange, prefs, reducedMotion, setPref } from '../core/prefs.js';
 import { call, onSystem, system } from '../core/system.js';
+import { throughDoor } from './app-lock.js';
 import { expectCard, hideCard, newCard, onCardNews, showCard } from './cards.js';
 import { drawOptions, drawTools, modes } from './capture-paper.js';
 import { chime, click, tick } from './chimes.js';
@@ -214,7 +215,7 @@ let film = null;
 
 async function record(wish) {
   film = null;
-  const card = smallCard(() => film && call('files.open', film).catch(fail));
+  const card = smallCard(() => film && throughDoor(() => call('files.open', film)).catch(fail));
   try {
     await call('capture.record', {
       ...wish,

@@ -7,6 +7,7 @@ import { knownAccount, loadAccount } from '../shell/account.js';
 import { notify } from '../shell/notifications.js';
 import { renderWindow } from '../shell/windows.js';
 import { openForm, refuse, secret, send } from './password-dialog.js';
+import { initPin, pinRow } from './pin.js';
 import { initRecoveryKey, keyRows } from './recovery-key.js';
 import { button, group, intro, row, value } from './settings-rows.js';
 
@@ -51,6 +52,7 @@ export function usersPane() {
           ? 'Opens the disk at the start, and the locked screen'
           : 'Opens the locked screen',
       ),
+      pinRow(account),
       row(
         'Lock the screen',
         button('lock', '', 'Lock Now'),
@@ -95,6 +97,7 @@ export function openAccountPane(id) {
 export function initAccountPane() {
   if (!installed) return;
   initRecoveryKey();
+  initPin();
   registerActions({ 'account:password': askNewPassword });
   document.addEventListener('submit', ({ target }) => {
     if (target.dataset.form === 'new-password') submitNewPassword(target);

@@ -475,6 +475,7 @@ fn start_with(entry: &Entry, target: &str) -> Answer<Value> {
     if let Some(own) = entry.by_shell() {
         return Ok(json!({ "own": own }));
     }
+    crate::app_lock::may_start(&entry.app().unwrap_or_default())?;
     // It fills in the line of the entry, also for apps that are started through D-Bus.
     start("gio", &["launch", &entry.file.to_string_lossy(), target])?;
     Ok(Value::Null)

@@ -11,7 +11,7 @@ use std::os::unix::fs::{chown, MetadataExt, PermissionsExt};
 use std::path::Path;
 
 /// Files, and folders as a whole.
-const CARRIED: [&str; 13] = [
+const CARRIED: [&str; 14] = [
     "etc/NetworkManager/system-connections",
     "var/lib/bluetooth",
     "etc/default/keyboard",
@@ -25,6 +25,8 @@ const CARRIED: [&str; 13] = [
     "etc/cups/printers.conf",
     "etc/cups/classes.conf",
     "etc/cups/ppd",
+    // Or a PIN that was taken away would open the screen again.
+    "var/lib/universal-os/pin.json",
 ];
 
 /// Takes the settings of `from` to another version. Both are the root folders of a system.

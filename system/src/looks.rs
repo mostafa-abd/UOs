@@ -10,6 +10,7 @@ use crate::icons;
 use crate::lock::from_base64;
 use crate::run::Answer;
 use crate::traces;
+use crate::vault;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs;
@@ -80,7 +81,7 @@ pub fn set(path: &str, look: &str) -> Answer<Value> {
     let full = files::item(path)?;
     let about = full.symlink_metadata().map_err(why)?;
     if !about.is_symlink() {
-        return attributes::write(&full, LOOK, look).map(|()| Value::Null);
+        return vault::dress(&full, || attributes::write(&full, LOOK, look).map(|()| Value::Null));
     }
     files::folder_at_home(path.rsplit_once('/').map_or("", |(folder, _)| folder))?;
     aliases(|all, file| {

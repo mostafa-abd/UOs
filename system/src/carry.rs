@@ -239,6 +239,10 @@ pub fn settle(path: &Path) -> Answer<()> {
 pub fn remove_copied(from: &Path, copy: &Path) -> io::Result<()> {
     let (old, new) = (from.symlink_metadata()?, copy.symlink_metadata()?);
     if old.is_dir() && new.is_dir() {
+        // A closed folder with a password may not be written, see vault/.
+        if from.join(".locked/about.json").is_file() {
+            fs::set_permissions(from, fs::Permissions::from_mode(0o700))?;
+        }
         for entry in fs::read_dir(from)? {
             let name = entry?.file_name();
             remove_copied(&from.join(&name), &copy.join(&name))?;

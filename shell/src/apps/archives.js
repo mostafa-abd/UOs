@@ -10,6 +10,7 @@ import { diskOf, findItem, folders, placeOf } from '../data/folders.js';
 import { endOf, formatBytes } from '../data/home-files.js';
 import { click, nothing, only } from '../data/selection.js';
 import { fileIcon, folderIcon, symbol } from '../art/icons.js';
+import { throughDoor } from '../shell/app-lock.js';
 import { addContextMenu } from '../shell/context-menu.js';
 import { item as row, line } from '../shell/menu.js';
 import { layerIsOpen } from '../shell/overlays.js';
@@ -203,7 +204,7 @@ async function look(ref = state.doc.chosen.lead) {
     const app = { picture: 'photos', audio: 'music', text: 'editor' }[item.kind];
     if (isArchive(item.name)) open(copy);
     else if (app) runAction(`${app}:open`, copy);
-    else await call('files.open', copy);
+    else await throughDoor(() => call('files.open', copy));
   } catch (error) {
     tell(item.name, error);
   }

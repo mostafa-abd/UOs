@@ -9,6 +9,11 @@ import { closeLayer, closePopovers } from './overlays.js';
 let timer;
 const isLocked = () => document.body.classList.contains('locked');
 
+const listeners = [];
+/** Runs with true when the screen is locked or covered, and with false when it is open again. */
+export const onScreenLock = (listener) => listeners.push(listener);
+const announce = (locked) => listeners.forEach((listener) => listener(locked));
+
 /** Without a password this is only a cover, and it says so. */
 const cover = (picture, name, text) =>
   `<button data-action="unlock" data-value="">${avatar(picture, 140)}<b>${name}</b><small>${text}</small></button>`;
@@ -56,6 +61,9 @@ export function lock() {
   $('#lock').innerHTML = `<p class="date"></p><time></time>${openCover()}`;
   drawTime();
   $('#lock button').focus();
+  announce(true);
+  // Nobody has to give a password here, but locked folders and apps ask for theirs again.
+  if (system) call('vault.covered').catch(() => {});
   clearInterval(timer);
   timer = setInterval(drawTime, 5000);
 }
@@ -64,6 +72,7 @@ function unlock() {
   const screen = $('#lock');
   clearInterval(timer);
   document.body.classList.remove('locked');
+  announce(false);
   if (reducedMotion()) return (screen.hidden = true);
   screen
     .animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(1.04)' }], {
@@ -89,5 +98,6 @@ export function initLockScreen() {
     // Also when the system locks by itself. Nobody can see how the menus close.
     if (locked) closeAll();
     else for (const time of [600, 2500]) setTimeout(fitDisplay, time);
+    announce(locked);
   });
 }

@@ -24,6 +24,7 @@ import { displaysPane, initDisplaysPane, openDisplaysPane } from './displays-pan
 import { driversPane, initDriversPane, openDriversPane } from './drivers-pane.js';
 import { initPointerPane, openPointerPane, pointerPane } from './pointer-pane.js';
 import { initPowerPane, openPowerPane, powerPane } from './power-pane.js';
+import { locksPart } from './privacy-locks.js';
 import { initSoundPane, openSoundPane, soundPane } from './sound-pane.js';
 import { backupPane, backupRow, initBackupPane, loadBackup } from './backup-pane.js';
 import { initUpdatesPane, loadUpdates, updatesPane, updatesRow } from './updates-pane.js';
@@ -381,6 +382,7 @@ const installedStates = () => [
 
 const privacyPane = () =>
   intro('privacy', 'What protects this computer today, and what is still missing.') +
+  locksPart() +
   heading('Active') +
   group(
     ...(installed ? installedStates() : []),

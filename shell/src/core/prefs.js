@@ -138,6 +138,8 @@ export const defaults = {
   appLooks: {},
   /** The same for disks. */
   diskLooks: {},
+  /** Apps that the list of apps and the search leave out. */
+  hiddenApps: [],
   /** Apps with a heart in the Store, by their id. */
   favourites: {},
   /** Whether the user said that this Android is registered with Google. */

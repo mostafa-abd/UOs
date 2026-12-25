@@ -548,6 +548,7 @@ fn users(device: u64) -> Vec<String> {
 
 fn unmount(disk: &Disk) -> Answer<()> {
     let Some(root) = &disk.root else { return Ok(()) };
+    crate::vault::close_below(&root.path)?;
     // A preview that was just closed needs a moment.
     for wait in [250, 500, 750, 1500, 0] {
         let Err(reason) = call(&disk.found.block, "Filesystem", "Unmount", &NO_OPTIONS, 3600) else { return Ok(()) };

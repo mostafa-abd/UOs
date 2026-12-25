@@ -168,6 +168,37 @@ pub fn list() -> Answer<Value> {
     Ok(all.collect())
 }
 
+/// Puts a note that was just locked into the older ones too. Else they would still have its text.
+fn seal_in(folder: &Path, note: &Value) -> std::io::Result<()> {
+    for entry in fs::read_dir(folder.join("older"))?.flatten() {
+        let path = entry.path();
+        let is_notes = entry.file_name().to_str().is_some_and(|name| name.starts_with("notes."));
+        let Some(text) = is_notes.then(|| fs::read_to_string(&path).ok()).flatten() else { continue };
+        let Some(mut file) = parse(&text) else {
+            // Nobody can take a single note out of a broken file.
+            fs::remove_file(&path)?;
+            continue;
+        };
+        let mut is_new = false;
+        for old in file["data"]["notes"].as_array_mut().into_iter().flatten() {
+            if old["id"] == note["id"] && !old["locked"].is_object() {
+                old.clone_from(note);
+                is_new = true;
+            }
+        }
+        if is_new {
+            safe::write(&path, file.to_string().as_bytes(), 0o600)?;
+        }
+    }
+    Ok(())
+}
+
+pub fn seal_note(note: &str) -> Answer<Value> {
+    let note: Value = serde_json::from_str(note).ok().filter(|note: &Value| !note["id"].is_null() && note["locked"].is_object()).ok_or("Unknown request")?;
+    let _one = ONE.lock().unwrap();
+    make_folders(&folder()).and_then(|()| seal_in(&folder(), &note)).map_err(why).map(|()| Value::Null)
+}
+
 /// One of them, for the page to take over.
 pub fn open(part: &str, time: u64) -> Answer<Value> {
     let part = PARTS.into_iter().find(|known| *known == part).ok_or("Unknown request")?;
@@ -264,6 +295,23 @@ mod tests {
         // The next change is written again.
         write_in(&folder, "calendar", &text(1, 1, json!({ "events": [] })), 102).unwrap();
         assert_eq!(read_in(&folder, 8)["calendar"]["data"]["events"], json!([]));
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_locked_note_is_locked_in_the_older_ones_too() {
+        let folder = room("seal");
+        let notes = |text: &str| json!({ "notes": [{ "id": 1, "text": text }, { "id": 2, "text": "open" }] });
+        write_in(&folder, "notes", &text(1, 1, notes("a secret")), 100).unwrap();
+        write_in(&folder, "notes", &text(1, 2, notes("a secret, longer")), 101).unwrap();
+        fs::write(folder.join("older/notes.broken-7.json"), "{ a secret").unwrap();
+        let sealed = json!({ "id": 1, "text": "a", "locked": { "box": "x" } });
+        seal_in(&folder, &sealed).unwrap();
+        let all = older(&folder, "notes");
+        assert_eq!(all.len(), 1);
+        let kept = parse(&fs::read_to_string(&all[0].1).unwrap()).unwrap();
+        assert_eq!(kept["data"]["notes"], json!([sealed, { "id": 2, "text": "open" }]));
+        assert!(!folder.join("older/notes.broken-7.json").exists());
         fs::remove_dir_all(folder).unwrap();
     }
 

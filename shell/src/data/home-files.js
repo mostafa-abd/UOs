@@ -103,10 +103,11 @@ export function homeFiles() {
     const folder = folders[place];
     const before = new Map(folder.items.map((item) => [keyOf(item), item]));
     const items = found.map((entry) => {
-      const { name, kind, bytes, modified, created, tag, look, disk } = entry;
+      const { name, kind, bytes, modified, created, tag, look, disk, lock } = entry;
       const key = keyOf(entry);
       const path = entry.path ?? join(folder.path, name);
-      const mark = [kind, bytes, modified, tag, look, entry.original, entry.gone, entry.app].join();
+      const { original, gone, app } = entry;
+      const mark = [kind, bytes, modified, tag, look, original, gone, app, lock].join();
       const old = before.get(key);
       if (old?.mark === mark) return old;
       if (!folder.ids.has(key)) folder.ids.set(key, nextId++);
@@ -122,6 +123,8 @@ export function homeFiles() {
       };
       Object.assign(item, { created: new Date(created), modified: new Date(modified) });
       Object.assign(item, standsFor(entry));
+      // A folder with a password is "locked" or "open".
+      if (lock) item.lock = lock;
       if (kind === 'launcher')
         return Object.assign(item, { target: shellId(entry.app), size: '--' });
       if (kind === 'folder') {
@@ -183,14 +186,21 @@ export function homeFiles() {
     }
   }
 
-  /** Forgets every folder on a disk that is gone. */
-  function dropDisk(id) {
-    const top = diskPath(id);
+  /** Forgets every folder that lies in another one. */
+  function dropBelow(top) {
     for (const [place, { path }] of Object.entries(folders)) {
-      if (path !== top && !path?.startsWith(`${top}/`)) continue;
+      if (!path?.startsWith(`${top}/`)) continue;
       byPath.delete(path);
       delete folders[place];
     }
+  }
+
+  /** Forgets every folder on a disk that is gone. */
+  function dropDisk(id) {
+    const top = diskPath(id);
+    dropBelow(top);
+    byPath.delete(top);
+    delete folders[`disk-${id}`];
   }
 
   const refByName = (place, name) => {
@@ -216,6 +226,7 @@ export function homeFiles() {
     folders,
     refresh,
     reach,
+    dropBelow,
     onChange: (listener) => listeners.push(listener),
 
     /** Takes over which disks are open. Each one is a folder without a parent. */

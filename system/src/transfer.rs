@@ -11,6 +11,7 @@ use crate::files::{self, existing, names, page_path_of, source, why};
 use crate::properties::refuse_read_only;
 use crate::run::Answer;
 use crate::traces;
+use crate::vault;
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -123,6 +124,12 @@ fn is_folder(path: &Path) -> bool {
     path.symlink_metadata().is_ok_and(|about| about.is_dir())
 }
 
+/// Whether what is in two folders can go into one. A folder with a password keeps its files for
+/// itself: closed, it holds only encrypted ones, and they must never mix with others.
+fn can_merge(one: &Path, other: &Path) -> bool {
+    [one, other].iter().all(|path| is_folder(path) && vault::state(path).is_none())
+}
+
 /// Adds up what is in an item, without following links.
 fn measure(path: &Path, meter: &Meter) -> Answer<u64> {
     let Ok(about) = path.symlink_metadata() else { return Ok(0) };
@@ -150,7 +157,7 @@ fn is_fixed(path: &Path) -> bool {
 
 /// Notes that a name is taken, and which ones are inside of two folders with the same name.
 fn clash(from: &Path, to: &Path, key: &str, found: &mut Vec<Value>) {
-    let both = is_folder(from) && is_folder(to);
+    let both = can_merge(from, to);
     found.push(json!({ "key": key, "folders": both, "fixed": is_fixed(to), "from": about(from), "to": about(to) }));
     if !both {
         return;
@@ -373,7 +380,7 @@ impl Work<'_> {
         if there.symlink_metadata().is_err() {
             return "new".into();
         }
-        let both = is_folder(from) && is_folder(there);
+        let both = can_merge(from, there);
         let rest = &self.choices[if both { "*/" } else { "*" }];
         let choice = self.choices[key].as_str().or(rest.as_str()).unwrap_or("both");
         // Something else can be there by now than what the user was asked about.
@@ -431,6 +438,7 @@ impl Work<'_> {
     fn replace(&mut self, from: &Path, folder: &Path, name: &str) -> Answer<PathBuf> {
         let there = folder.join(name);
         let old = page_path_of(&there).ok_or("This place cannot be opened")?;
+        vault::close_below(from)?;
         let near = self.moves() && device(from) == device(folder);
         let part = if near { None } else { Some(self.fetch(from, folder)?) };
         let gone = files::throw_away(&old).and_then(|kept| {
@@ -457,6 +465,8 @@ impl Work<'_> {
     }
 
     fn bring(&mut self, from: &Path, folder: &Path, name: &str) -> Answer<PathBuf> {
+        // An open folder with a password would look like another disk, and its copy be a plain one.
+        vault::close_below(from)?;
         let near = self.moves() && device(from) == device(folder);
         let part = if near { None } else { Some(self.fetch(from, folder)?) };
         self.place(from, part.as_deref(), folder, name)
@@ -475,13 +485,21 @@ impl Work<'_> {
         Ok(part)
     }
 
+    /// A folder with a password that is closed gets the right to move for that moment.
+    fn move_item(&self, from: &Path, to: &Path) -> std::io::Result<()> {
+        let moving = vault::before_move(from).map_err(std::io::Error::other)?;
+        move_new(from, to)?;
+        moving.arrived(to);
+        Ok(())
+    }
+
     /// Gives the copy its name, or moves the item itself when there is no copy.
     fn place(&mut self, from: &Path, part: Option<&Path>, folder: &Path, name: &str) -> Answer<PathBuf> {
         let old = page_path_of(from);
         let item = part.unwrap_or(from);
         for name in names(name) {
             let new = folder.join(name);
-            match move_new(item, &new) {
+            match self.move_item(item, &new) {
                 Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
                 // Two places can look like one disk and be none, such as parts of Btrfs.
                 Err(error) if error.raw_os_error() == Some(libc::EXDEV) && part.is_none() => {
@@ -539,6 +557,32 @@ mod tests {
         let mut work = Work { wish: &wish, meter: &meter, choices: &choices, steps: vec![], made: vec![], problems: vec![], skipped: 0, parts: 0 };
         does(&mut work);
         (work.problems, work.skipped)
+    }
+
+    #[test]
+    fn a_folder_with_a_password_is_never_mixed_with_another_one() {
+        let top = folder("locked");
+        let closed = |path: &str| fs::set_permissions(top.join(path), std::os::unix::fs::PermissionsExt::from_mode(0o500)).unwrap();
+        for (path, text) in [("a/Set/.locked/about.json", "{}"), ("a/Set/.locked/files/x", "secret"), ("b/Set/plain", "p"), ("c/Set/.locked/about.json", "{}"), ("d/Set/plain", "p")] {
+            let path = top.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        closed("a/Set");
+        closed("c/Set");
+        for (kind, to) in [("copy", "b"), ("copy", "c"), ("move", "d")] {
+            let (from, to) = (top.join("a/Set"), top.join(to));
+            let mut found = Vec::new();
+            clash(&from, &to.join("Set"), "Set", &mut found);
+            assert!(found.len() == 1 && found[0]["folders"] == false, "nobody is asked to merge them");
+            let (problems, _) = with(kind, json!({ "Set": "merge", "*/": "merge", "*": "merge" }), |work| work.top(&from, &to).unwrap());
+            assert!(problems.is_empty(), "{problems:?}");
+            assert_eq!(read(&to.join("Set 2/.locked/files/x")), "secret", "{kind}");
+            assert_eq!(to.join("Set 2").metadata().unwrap().mode() & 0o777, 0o500, "it stays closed");
+            assert!(!to.join("Set/.locked/files").exists());
+        }
+        assert!(!top.join("a/Set").exists() && read(&top.join("d/Set/plain")) == "p");
+        vault::twin::remove(&top).unwrap();
     }
 
     #[test]

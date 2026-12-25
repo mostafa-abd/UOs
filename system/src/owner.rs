@@ -205,6 +205,7 @@ pub fn lock_before_sleep() {
                     if let Err(reason) = lock_for_sleep() {
                         eprintln!("The screen was not locked before sleeping: {reason}");
                     }
+                    crate::vault::close_for_lock();
                 }
             }
             let _ = child.kill();
@@ -226,6 +227,15 @@ pub fn account() -> Answer<Value> {
 
 pub fn change_password(old: &str, new: &str) -> Answer<Value> {
     ask(KEEPER, &json!({ "ask": "password", "old": old, "new": new }), |_| ())
+}
+
+/// A number that opens the locked screen, next to the password.
+pub fn set_pin(password: &str, pin: &str) -> Answer<Value> {
+    ask(KEEPER, &json!({ "ask": "pin", "password": password, "pin": pin }), |_| ())
+}
+
+pub fn remove_pin() -> Answer<Value> {
+    ask(KEEPER, &json!({ "ask": "no-pin" }), |_| ())
 }
 
 /// A new password with the recovery key. It works on a locked screen too, and unlocks it.

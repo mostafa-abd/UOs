@@ -15,6 +15,19 @@ export function openForm(name, { title, text, fields, go, data = '' }) {
   $('.password-dialog input').focus();
 }
 
+/** Whether this dialog is open. One that fades out is not in the layer any more. */
+export const formIsOpen = (name) => $(`#layer [data-form="${name}"]`) !== null;
+
+/** Does something as soon as this dialog is not open any more, such as forgetting a password. */
+export function afterForm(name, done) {
+  const watcher = new MutationObserver(() => {
+    if (formIsOpen(name)) return;
+    watcher.disconnect();
+    done();
+  });
+  watcher.observe($('#layer'), { childList: true });
+}
+
 /** Says in the dialog what is wrong. */
 export const refuse = (form, problem) => ($('p', form).textContent = problem);
 

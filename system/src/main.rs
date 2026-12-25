@@ -22,6 +22,7 @@ mod android_facts;
 mod app_updates;
 mod apps;
 mod archives;
+mod battery;
 mod browser;
 mod bus;
 mod buttons;
@@ -76,6 +77,7 @@ mod shortcut;
 #[allow(dead_code)]
 mod socket;
 mod sound;
+mod startup;
 mod store;
 mod text;
 mod tone;
@@ -93,7 +95,7 @@ mod xkb;
 use browser::Browser;
 use buttons::PowerButton;
 use displays::Displays;
-use idle::Idle;
+use idle::{Idle, Times};
 use run::Answer;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader};
@@ -218,8 +220,11 @@ impl System {
             "keyboard.switch" => keyboard::switch(args.first().and_then(Value::as_u64).map(|to| to as usize)),
             "idle.set" => {
                 // Without a password there is nothing that a lock could protect.
-                let lock = args.get(1).and_then(Value::as_u64).filter(|_| owner::is_installed());
-                self.idle.get().ok_or("The displays cannot turn off by themselves here")?.set(number(0), lock)
+                let times = |at: usize| {
+                    let seconds = |key: &str| args.get(at).and_then(|times| times[key].as_u64());
+                    Times { off: seconds("off").unwrap_or(0), lock: seconds("lock").filter(|_| owner::is_installed()), sleep: seconds("sleep").unwrap_or(0) }
+                };
+                self.idle.get().ok_or("The displays cannot turn off by themselves here")?.set([times(0), times(1)])
             }
             "buttons.list" => Ok(buttons::connected()),
             "buttons.set" => buttons::set(text(0), text(1)),
@@ -234,6 +239,10 @@ impl System {
 
             _ if name.starts_with("net.") => network::call(name, args, |step| self.browser.event("network", &step)),
             _ if name.starts_with("print.") => printing::call(name, args),
+            "battery.list" => Ok(battery::list()),
+            "startup.list" => Ok(startup::list()),
+            "startup.change" => startup::change(text(0), args.get(1).unwrap_or(&Value::Null)),
+            "startup.begin" => Ok(startup::begin()),
             "computer.state" => warden::state(),
             "computer.ask" => warden::call(text(0), args.get(1).unwrap_or(&Value::Null), |step| self.browser.event("computer", &step)),
 
@@ -440,6 +449,10 @@ impl idle::Room for Room {
         list.as_array().is_some_and(|list| list.iter().any(is_full)) && sound::is_playing()
     }
 
+    fn is_playing(&self) -> bool {
+        sound::is_playing()
+    }
+
     fn paint(&self, black: bool) {
         self.0.browser.event("black", &black.into());
     }
@@ -457,6 +470,12 @@ impl idle::Room for Room {
         }
         if let Err(reason) = owner::lock() {
             eprintln!("The screen was not locked: {reason}");
+        }
+    }
+
+    fn sleep(&self) {
+        if let Err(reason) = device::power("sleep") {
+            eprintln!("The computer did not sleep: {reason}");
         }
     }
 }

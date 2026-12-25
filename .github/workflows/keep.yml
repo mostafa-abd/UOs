@@ -10,9 +10,6 @@ on:
       from:
         description: The version to begin with (a tag or a commit). Empty is the last release
         default: ''
-  push:
-    branches: ['work/keep']
-    paths: ['image/**', 'system/**', '.github/workflows/keep.yml']
 
 permissions:
   contents: read

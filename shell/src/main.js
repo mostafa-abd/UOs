@@ -11,6 +11,7 @@ import { onMusicChange } from './apps/music.js';
 import { initOpeners } from './apps/openers.js';
 import { folderAt, initAppDrag } from './shell/app-drag.js';
 import { initAppSwitcher } from './shell/app-switcher.js';
+import { initAssist } from './shell/assist.js';
 import {
   applyAppearance,
   applyLiveSettings,
@@ -75,6 +76,11 @@ const liveSettings = new Set([
   'touchpadScroll',
   'keyDelay',
   'keyRate',
+  'textSize',
+  'zoomStart',
+  'pointerSize',
+  'speechRate',
+  'speechPitch',
   'dockSize',
   'noticeClear',
 ]);
@@ -172,6 +178,7 @@ initRealWindows();
 initCapture();
 initRealMenus();
 initScreenSharing();
+initAssist();
 initReset();
 onRealWindows(() => {
   addRecent(frontApp());

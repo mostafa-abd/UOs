@@ -13,6 +13,7 @@ import { cornerActions, corners } from '../shell/hot-corners.js';
 import { openWindow, renderWindow, windows } from '../shell/windows.js';
 import { initDevice } from '../shell/device.js';
 import { initialsOf, knownAccount, loadAccount } from '../shell/account.js';
+import { accessPanes, initAccessPanes, openAccessPane } from './access-pane.js';
 import { usersPane } from './account-pane.js';
 import { defaultsPane } from './defaults-pane.js';
 import { capturePane } from './capture-pane.js';
@@ -140,12 +141,7 @@ const panes = {
         'Notes, reminders, events and apps stay',
       ),
     ),
-  accessibility: () =>
-    intro('accessibility', 'Make the interface easier to see and use.') +
-    group(
-      toggle('reduceGlass', 'Reduce glass', 'Solid surfaces. Fastest on old computers.'),
-      toggle('reduceMotion', 'Reduce motion'),
-    ),
+  ...accessPanes,
   appearance: () =>
     pictureChoice('theme', [
       ['auto', 'Auto', themeArt('auto')],
@@ -358,6 +354,7 @@ function show(id) {
 
 function openPane(id) {
   openKeyboardPane(id);
+  openAccessPane(id);
   if (id === 'pointer') openMouseButtons();
   if (system) openDevicePane(id);
 }
@@ -381,6 +378,7 @@ export const settings = {
     initKeyboardPane();
     initMouseButtons();
     initRegionPane();
+    initAccessPanes();
     initTimePane();
     if (system) initDevicePanes(() => (windows.has('settings') ? state.pane : null));
     registerActions({

@@ -791,7 +791,10 @@ mod tests {
         let keys = input.keybinds();
         assert!(keys.contains(r#"<keybind key="W-space"><action name="Execute" command="/usr/libexec/universal-os/bridge --key search" /></keybind>"#));
         assert!(keys.contains(r#"key="W-S-3""#) && keys.contains(r#"key="XF86AudioRaiseVolume" allowWhenLocked="yes""#));
-        assert_eq!(keys.matches("allowWhenLocked").count(), 1);
+        // Louder, and the four keys of Windows for the zoom, which the compositor does by itself.
+        assert_eq!(keys.matches("allowWhenLocked").count(), 5);
+        assert!(keys.contains(r#"<keybind key="W-equal" allowWhenLocked="yes"><action name="ZoomIn" /></keybind>"#));
+        assert!(!keys.contains("hand-"), "the number keys are numbers");
         let mouse = input.mousebinds();
         assert!(mouse.contains(r#"<mousebind button="Side" action="Press">"#) && mouse.contains("--key copy"));
         assert!(mouse.contains(r#"<mousebind direction="Left" action="Scroll">"#) && mouse.contains("--key press-extra"));
@@ -823,7 +826,7 @@ mod tests {
         assert_eq!(gives("LALT"), [Gives::Nothing]);
         assert_eq!(gives("SCLK"), [Gives::Sign("ISO_Next_Group".into())]);
         let keys = input.keybinds();
-        assert!(keys.contains(r#"key="C-space""#) && keys.contains(r#"key="W-Tab""#));
+        assert!(keys.contains(r#"key="C-space""#) && keys.contains(r#"key="W-Tab""#) && !keys.contains("W-equal"));
         // The two signs belong to the keys in the same order.
         for (code, name, more) in [("F9", "play", r#" allowWhenLocked="yes""#), ("F10", "press-F10", "")] {
             let Gives::Sign(sign) = &gives(keys::place(code).unwrap().name)[0] else { panic!("{code}") };

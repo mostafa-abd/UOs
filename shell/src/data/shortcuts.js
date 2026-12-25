@@ -83,6 +83,24 @@ export const shortcutGroups = [
     ],
   },
   {
+    name: 'Accessibility',
+    list: [
+      above('access', 'Accessibility options', ['⌥⌘F5'], ['access:show']),
+      above('zoom', 'Zoom on or off', ['⌥⌘8'], ['access:zoom']),
+      above('zoom-in', 'Zoom in', ['⌥⌘+']),
+      above('zoom-out', 'Zoom out', ['⌥⌘-']),
+      above('read-text', 'Read the marked text aloud', ['⌥⎋'], ['speech:read']),
+      above('reader', 'Read what has the focus', ['⌘F5'], ['access:toggle', 'reader']),
+      above(
+        'screen-keyboard',
+        'Keyboard on the screen',
+        ['⌃⌘O'],
+        ['access:toggle', 'screenKeyboard'],
+      ),
+      above('find-pointer', 'Find the pointer', ['⌃⌥P'], ['access:find']),
+    ],
+  },
+  {
     name: 'Tabs',
     list: [
       menu('new-tab', 'New tab', '⌘T', 'tabs:new'),

@@ -13,9 +13,11 @@ import { idOfWindow } from '../data/window-owner.js';
 import { imageIcon, symbol } from '../art/icons.js';
 import { hideCard, newCard, showCard } from './cards.js';
 import { chime } from './chimes.js';
+import { flash } from './flash.js';
 import { drawNotice } from './notice-paper.js';
 import { ago, secondsOf, wayOf } from './notice-rules.js';
 import { togglePopover } from './overlays.js';
+import { readNotice } from './reader.js';
 import { calendarWidget, remindersWidget, weatherWidget } from './widgets.js';
 
 const MOST = 30;
@@ -81,6 +83,8 @@ async function show(notice, isChange = false) {
     lastSound = Date.now();
     chime();
   }
+  if (prefs.flashSound && !notice.quiet && !isChange) flash();
+  if (!isChange) readNotice(notice);
   const drawing = await drawNotice(notice);
   // It can be over before it is drawn.
   if (!history.includes(notice)) return;

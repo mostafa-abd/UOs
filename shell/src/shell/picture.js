@@ -62,6 +62,7 @@ export function initPicture(listener) {
     if (key === 'extraBrightness' && !prefs.extraBrightness && prefs.brightness > FULL)
       setPref('brightness', FULL);
     if (key === 'brightness' || key.startsWith('night') || key in pictureDefaults) update();
+    if (key === 'invertColors') update();
     if (key === 'textLook' || key === 'textOrder')
       call('display.text', prefs.textLook, prefs.textOrder).catch(() => {});
   });

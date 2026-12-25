@@ -18,11 +18,12 @@ let waiting;
 
 function warn({ left, why, apps = {} }) {
   if (isTimeToWarn(left, before)) {
-    const end = why === 'rest' ? 'The computer rests then.' : 'Then the time for today is over.';
     notify(
       'settings',
       left === 1 ? '1 more minute' : `${left} more minutes`,
-      `${end} Save your work.`,
+      why === 'rest'
+        ? 'The computer rests then. Save your work.'
+        : 'Then the time for today is over. Save your work.',
     );
   }
   before = left;

@@ -33,6 +33,8 @@ let lastSound = 0;
 const history = [
   complete({
     app: 'settings',
+    // Older than the language of the page.
+    isEarly: true,
     title: 'Welcome',
     text: system
       ? 'This is an early test version. What does not work yet says so.'
@@ -176,7 +178,8 @@ function icon({ app, isKnown, picture }) {
 }
 
 function card(notice) {
-  const { id, title, text, actions, since } = notice;
+  const { id, actions, since, isEarly } = notice;
+  const [title, text] = [notice.title, notice.text].map((part) => (isEarly ? t(part) : part));
   const name = title || notice.appName;
   const buttons = actions
     .filter(([action]) => action !== 'default')

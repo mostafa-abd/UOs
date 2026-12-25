@@ -23,6 +23,8 @@ test('a text is found whole, with holes, and in parts', () => {
     'Quit {} now': 'إنهاء {} الآن',
     '{} GB': '{} غ.ب',
     'Needs {} of space': 'يحتاج إلى {}',
+    'Done. {}': 'تم. {}',
+    'Start it again.': 'أعد تشغيله.',
   });
   assert.equal(look('Open'), 'فتح');
   assert.equal(look('Opened'), null);
@@ -34,6 +36,8 @@ test('a text is found whole, with holes, and in parts', () => {
   assert.equal(look('Open · 12 KB'), 'فتح · 12 KB');
   assert.equal(look('12 KB · 13 KB'), null);
   assert.equal(look('Needs 1.5 GB of space'), 'يحتاج إلى 1.5 غ.ب');
+  assert.equal(look('Done. Start it again.'), 'تم. أعد تشغيله.');
+  assert.equal(look('Done. Files'), 'تم. Files');
   assert.equal(look('مرحبا'), null);
 });
 

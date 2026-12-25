@@ -19,6 +19,8 @@ const MOST_KEPT = 2000;
 
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const HOLE = /\{t?\}/;
+/** A size such as "21 GB", or a whole sentence. Nobody gives such a name to a file or an app. */
+const IS_OURS = /^[\d.,]+ [A-Za-z]+$|^\S+ \S+ .*[.?]$/;
 
 /**
  * With one word of its own, such as "{} items" or "Open {}", a text fits too much. Before the word
@@ -64,9 +66,9 @@ export function makeDictionary(id, words) {
   const plural = new Intl.PluralRules(id);
 
   function fill({ translation, turns }, found) {
-    // A size such as "21 GB" is written in the language of the sentence, too.
-    const isTurned = (part, at) => turns[at] || /^[\d.,]+ [A-Za-z]+$/.test(part);
-    const parts = found.map((part, at) => (isTurned(part, at) ? (look(part) ?? part) : part));
+    const parts = found.map((part, at) =>
+      turns[at] || IS_OURS.test(part) ? (look(part) ?? part) : part,
+    );
     let text = translation;
     if (typeof text === 'object') {
       const number = Number(parts.find((part) => /^[\d.,]+$/.test(part))?.replaceAll(',', ''));

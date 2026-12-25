@@ -1,6 +1,6 @@
 /** System Settings › Screen Time: the own use of the computer, and limits for children. */
 import { registerActions } from '../core/actions.js';
-import { esc, on } from '../core/dom.js';
+import { $, esc, on } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
 import { country, dateText, timeText } from '../core/region.js';
 import { call, installed } from '../core/system.js';
@@ -141,7 +141,7 @@ function limitsOfOwn() {
       ),
       ...(limits.store ? [] : [value('New apps', 'Ask a parent')]),
     ) +
-    '<p class="setting-note">Who manages this computer has set them, can give more time, and sees how long each app was used.</p>'
+    '<p class="setting-note" id="own-limits">Who manages this computer has set them, can give more time, and sees how long each app was used.</p>'
   );
 }
 
@@ -336,7 +336,7 @@ function onChange({ target }) {
 }
 
 export function initFamilyPane() {
-  whenCounted(draw);
+  whenCounted(() => $('#own-limits') && draw());
   registerActions({
     'family:day': (day) => {
       state.day = day;

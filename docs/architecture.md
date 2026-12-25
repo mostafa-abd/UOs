@@ -54,6 +54,8 @@ On the system, every part is also a file in the home folder, with a number for i
 
 Mission Control, Stage Manager and Show Desktop do not move windows themselves. Each adds a function to `poses` that returns a transform for a window, or nothing. `repose()` then animates every window to its pose, so the features cannot fight over a window.
 
+A window has the id of its app. Files can have several windows: the first is `files`, the next ones `files:2` and `files:3`, and `appOf` in `data/system-apps.js` gives the app of any of them. The dock, the app switcher and the menus count apps, and everything that moves a window works with its id. `apps/files.js` keeps one state for each window, and what a menu or a key does belongs to the one that was used last.
+
 ### Office, one app in one window
 
 The page of Office belongs to the shell, and a document to one of four programs. So one window takes the place of another, and the new one is drawn before the old one goes. `shell/office-window.js` leads this, and `real-windows.js` counts the windows of the four programs as windows of Office.

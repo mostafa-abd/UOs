@@ -5,7 +5,7 @@ import { patch } from '../core/patch.js';
 import { prefs, reducedMotion } from '../core/prefs.js';
 import { snapshot } from '../core/snapshot.js';
 import { appName } from '../data/apps.js';
-import { systemApps } from '../data/system-apps.js';
+import { appOf, systemApps } from '../data/system-apps.js';
 import { playGenie } from './genie.js';
 import { drawScene, stride } from './scene.js';
 import {
@@ -26,7 +26,8 @@ const EDGES = ['n', 'e', 's', 'w', 'ne', 'se', 'sw', 'nw'];
 /**
  * Open windows by app id: { element, x, y, width, height, order, space, minimized, away, tile,
  * full }. An `away` window was hidden with its app, and stays out of the dock's right side.
- * A `pinned` window stays in place while the spaces slide behind it.
+ * A `pinned` window stays in place while the spaces slide behind it. An app with several windows
+ * has ids such as `files`, `files:2` and `files:3`, see `appOf`.
  */
 export const windows = new Map();
 let activeId = null;
@@ -37,6 +38,21 @@ const focusListeners = [];
 export const setAppRenderer = (renderer) => (renderApp = renderer);
 export const onWindowsChange = (listener) => focusListeners.push(listener);
 export const getActive = () => activeId;
+/** The app of the window in front. */
+export const activeApp = () => appOf(activeId);
+
+const byUse = (a, b) => b[1].order - a[1].order;
+/** The windows of an app, the one used last first. */
+export const windowsOf = (app) =>
+  [...windows]
+    .filter(([id]) => appOf(id) === app)
+    .sort(byUse)
+    .map(([id]) => id);
+/** The apps with windows, the one used last first. */
+export const ownApps = () => [...new Set([...windows].sort(byUse).map(([id]) => appOf(id)))];
+/** What tells the windows of an app apart, for lists of them. It is safe for markup. */
+export const windowName = (id) =>
+  windowsOf(appOf(id)).length > 1 ? windows.get(id).title : appName(id);
 
 /** Apps with windows that the compositor draws. See real-windows.js. */
 let real = { isReal: () => false };
@@ -138,7 +154,7 @@ export function renderWindow(id) {
       if (old) turnPage(node, old, direction);
     } else patch(node, html);
   }
-  Object.assign(win, { shape, page, tab: view.tab, row: view.row, place: view.place });
+  Object.assign(win, { shape, page, title, tab: view.tab, row: view.row, place: view.place });
   updateClasses(id);
   placeThumbs(element);
   // For what markup cannot say, such as the text in a field.
@@ -262,9 +278,7 @@ function slideToCurrent() {
 }
 
 const topWindowOf = (space) =>
-  [...windows]
-    .filter(([, win]) => !isOut(win) && win.space === space)
-    .sort((a, b) => b[1].order - a[1].order)[0]?.[0];
+  [...windows].filter(([, win]) => !isOut(win) && win.space === space).sort(byUse)[0]?.[0];
 
 export function switchSpace(space, focus = topWindowOf(space)) {
   if (spaceIndex(space) < 0) return;
@@ -330,9 +344,7 @@ export function focusWindow(id) {
 
 /** Windows of this space, front window first. */
 export const visibleWindows = () =>
-  [...windows]
-    .filter(([, win]) => !isOut(win) && win.space === currentSpace())
-    .sort((a, b) => b[1].order - a[1].order);
+  [...windows].filter(([, win]) => !isOut(win) && win.space === currentSpace()).sort(byUse);
 
 const focusNext = () => focusWindow(visibleWindows()[0]?.[0]);
 
@@ -361,12 +373,28 @@ function restoreWindow(id) {
 /** Where a window was the last time, and what to do when one closes. See snap.js. */
 export const memory = { recall: () => null, keep: () => {} };
 
-export const openWindow = (id) => (real.isReal(id) ? real.open(id) : openOwnWindow(id));
+/** Opens an app: its window that was used last, or a first one. Minimized ones stay if they can. */
+export function openWindow(id) {
+  if (real.isReal(id)) return real.open(id);
+  const own = windowsOf(id);
+  openOwnWindow(own.find((one) => !windows.get(one).minimized) ?? own[0] ?? id);
+}
+
+/** One certain window of an app that has several. */
+export const showWindow = (id) => windows.has(id) && openOwnWindow(id);
+
+/** Opens one more window of an app that can have several. `prepare(id)` runs before it is drawn. */
+export function newWindow(app, prepare) {
+  let id = app;
+  for (let i = 2; windows.has(id); i++) id = `${app}:${i}`;
+  prepare(id);
+  openOwnWindow(id);
+}
 
 /** Where the window of an app opens when `others` are open already. */
 export function firstBox(id, others = 0) {
   const area = desktopArea();
-  const [idealWidth, idealHeight] = systemApps[id]?.size ?? [560, 420];
+  const [idealWidth, idealHeight] = systemApps[appOf(id)]?.size ?? [560, 420];
   const width = Math.min(idealWidth, area.width - 24);
   const height = Math.min(idealHeight, area.height - 16);
   const beside = innerWidth > 1180 && width < 860 ? Math.min(400, area.width - width - 120) : 0;
@@ -388,11 +416,14 @@ export function stepped({ x, y, width, height }, steps) {
 
 function openOwnWindow(id) {
   const existing = windows.get(id);
-  if (existing) existing.away = false;
+  // An app that was hidden comes back with all of its windows.
+  const others = windowsOf(appOf(id));
+  for (const one of others) windows.get(one).away = false;
   if (existing) return existing.minimized || existing.leaving ? restoreWindow(id) : focusWindow(id);
 
   const element = document.createElement('section');
   element.dataset.window = id;
+  element.dataset.of = appOf(id);
   element.setAttribute('role', 'dialog');
   element.setAttribute('aria-label', appName(id));
   windows.set(id, {
@@ -401,7 +432,9 @@ function openOwnWindow(id) {
     space: nearestDesktop(),
     ...firstBox(id, windows.size),
   });
-  Object.assign(windows.get(id), memory.recall(id));
+  // Another window of the same app opens as large as the last one, and a little beside it.
+  const last = others.length && boxOf(windows.get(others[0]));
+  Object.assign(windows.get(id), last ? stepped(last, 1) : memory.recall(id));
   $('#windows').append(element);
   renderWindow(id);
   focusWindow(id);
@@ -461,7 +494,7 @@ export function closeWindow(id) {
   if (real.isReal(id)) return real.close(id);
   const win = windows.get(id);
   if (!win || guards.get(id)?.()) return;
-  memory.keep(id, win);
+  memory.keep(appOf(id), win);
   windows.delete(id);
   if (win.full) {
     leavingSpaces.push(win.space);
@@ -481,11 +514,21 @@ export function closeWindow(id) {
     .finished.finally(() => win.element.remove());
 }
 
+/** Closes all windows of an app. */
+export function closeApp(id) {
+  if (real.isReal(id)) return real.close(id);
+  windowsOf(id).forEach(closeWindow);
+}
+
 /* ---------- Hide ---------- */
 
 /** Hidden windows keep their place and come back from the dock, all at once. */
-function hideWindow(id) {
+function hideApp(id) {
   if (real.isReal(id)) return real.minimize(id);
+  windowsOf(appOf(id)).forEach(hideWindow);
+}
+
+function hideWindow(id) {
   const win = windows.get(id);
   if (!win || isOut(win) || win.leaving) return;
   // A full screen app keeps its space, so only the view goes back to the desktop.
@@ -501,7 +544,7 @@ function hideWindow(id) {
 }
 
 function hideOthers(id) {
-  for (const key of windows.keys()) if (key !== id) hideWindow(key);
+  for (const key of ownApps()) if (key !== appOf(id)) hideApp(key);
 }
 
 function showAll() {
@@ -527,7 +570,8 @@ function preparePicture(id) {
 /** Where a window goes in the dock: its own place, or the icon of its app. */
 function dockTarget(id) {
   const button =
-    $(`#dock [data-minimized="${id}"]`) ?? $(`#dock [data-action="dock:open"][data-value="${id}"]`);
+    $(`#dock [data-minimized="${id}"]`) ??
+    $(`#dock [data-action="dock:open"][data-value="${appOf(id)}"]`);
   if (!button) return null;
   const box = button.getBoundingClientRect();
   if (document.body.matches('.dock-hides, .has-full-window')) return box;
@@ -887,9 +931,10 @@ export function initWindows() {
 
   registerActions({
     'window:open': openWindow,
+    'window:show': showWindow,
     'window:close': closeWindow,
     'window:minimize': minimizeWindow,
-    'window:hide': hideWindow,
+    'window:hide': hideApp,
     'window:hide-others': hideOthers,
     'window:show-all': showAll,
     'window:center': centerWindow,

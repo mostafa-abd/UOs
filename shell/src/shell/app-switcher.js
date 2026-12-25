@@ -6,7 +6,7 @@ import { findApp } from '../data/catalog.js';
 import { systemApps } from '../data/system-apps.js';
 import { quitApp } from './office-window.js';
 import { frontApp, onKeyFromSystem, openApps } from './real-windows.js';
-import { openWindow, windows } from './windows.js';
+import { openWindow, ownApps, windows, windowsOf } from './windows.js';
 
 /**
  * Hold ⌘ and press Tab, or `, to step through open apps, and release to switch. A quick press
@@ -56,11 +56,11 @@ function close() {
 function pick() {
   const id = order[index];
   close();
-  if (windows.has(id) || openApps().includes(id)) openWindow(id);
+  if (windowsOf(id).length || openApps().includes(id)) openWindow(id);
 }
 
 function start() {
-  const own = [...windows].sort((a, b) => b[1].order - a[1].order).map(([id]) => id);
+  const own = ownApps();
   const real = openApps().filter((id) => systemApps[id] || findApp(id));
   order = [...new Set(frontApp() ? [...real, ...own] : [...own, ...real])];
   index = 0;

@@ -7,7 +7,7 @@ import { onPrefChange, prefs } from '../core/prefs.js';
 import { onSystem, screenIsLocked } from '../core/system.js';
 import { addTime, lastDays } from '../data/family.js';
 import { frontApp, onRealWindows } from './real-windows.js';
-import { getActive, onWindowsChange } from './windows.js';
+import { activeApp, onWindowsChange } from './windows.js';
 
 const KEY = 'uos-usage';
 let days = read();
@@ -38,7 +38,7 @@ function look() {
   if (app) days = addTime(days, lastDays(undefined, 1)[0], app, (now - since) / 1000);
   if (app) save();
   since = now;
-  app = prefs.screenTime && !screenIsLocked() ? (frontApp() ?? getActive() ?? null) : null;
+  app = prefs.screenTime && !screenIsLocked() ? (frontApp() ?? activeApp() ?? null) : null;
 }
 
 /** { day: { app: seconds } }, up to this moment. */

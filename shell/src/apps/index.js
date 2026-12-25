@@ -1,5 +1,6 @@
 import { $ } from '../core/dom.js';
 import { isAppLocked } from '../data/app-locks.js';
+import { appOf } from '../data/system-apps.js';
 import { lockedView } from '../shell/app-lock.js';
 import { setAppMenus } from '../shell/menus.js';
 import { hasTabs, withTabs } from '../shell/tabs.js';
@@ -47,7 +48,10 @@ import { tips } from './tips.js';
 import { weather } from './weather.js';
 import { initWindowsPrograms } from './windows-programs.js';
 
-/** Built-in apps. Each has `render()`, and may have `init()`, `submit(form)` and `menus()`. */
+/**
+ * Built-in apps. Each has `render(window)`, and may have `init()`, `submit(form)` and `menus()`.
+ * The id of the window only matters to an app that can have several.
+ */
 const apps = {
   about,
   activity,
@@ -92,9 +96,11 @@ const apps = {
 };
 
 export function renderApp(id) {
-  if (isAppLocked(id)) return lockedView(id);
-  if (!apps[id]) return renderInstalledApp(id);
-  return hasTabs(id) ? withTabs(id, apps[id].render) : apps[id].render();
+  const app = appOf(id);
+  if (isAppLocked(app)) return lockedView(app);
+  if (!apps[app]) return renderInstalledApp(app);
+  const render = () => apps[app].render(id);
+  return hasTabs(id) ? withTabs(id, render) : render();
 }
 
 const forms = {

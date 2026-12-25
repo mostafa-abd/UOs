@@ -31,7 +31,14 @@ import { item } from './menu.js';
 import { notify } from './notifications.js';
 import { closeLayer, layerIsOpen } from './overlays.js';
 import { frontApp, onRealWindows, openApps, realWindows, setGate } from './real-windows.js';
-import { getActive, onWindowsChange, renderWindow, windows } from './windows.js';
+import {
+  activeApp,
+  getActive,
+  onWindowsChange,
+  ownApps,
+  renderWindow,
+  windowsOf,
+} from './windows.js';
 
 const PREVIEW = 'This is a preview. On Universal OS itself, the app asks for the password.';
 const isPreview = (id) => !system && (notify(id, appName(id), PREVIEW), true);
@@ -140,7 +147,7 @@ function watchWindows() {
 
 /** An app that was closed asks again the next time. */
 function watchEnds() {
-  const open = [...openApps(), ...windows.keys()];
+  const open = [...openApps(), ...ownApps()];
   for (const id of unlockedApps()) {
     if (open.includes(id)) seen.add(id);
     else if (seen.delete(id) && appLocks().again === 'close') lockNow(id);
@@ -167,7 +174,7 @@ function watchTime() {
     return;
   }
   timer ??= setInterval(watchTime, 15_000);
-  const front = frontApp() ?? getActive();
+  const front = frontApp() ?? activeApp();
   for (const id of list) {
     if (id === front || !lastFront.has(id)) lastFront.set(id, Date.now());
     else if (Date.now() - lastFront.get(id) > minutes * 60_000) lockNow(id);
@@ -184,10 +191,8 @@ function onChange() {
       .filter(isAppLocked),
   );
   for (const win of realWindows()) if (now.has(win.key) && !before.has(win.key)) putAway(win);
-  for (const id of windows.keys())
-    if (now.has(id) !== before.has(id)) {
-      renderWindow(id);
-    }
+  for (const id of ownApps())
+    if (now.has(id) !== before.has(id)) windowsOf(id).forEach(renderWindow);
   focusDoor();
   before = now;
   watchEnds();

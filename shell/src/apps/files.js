@@ -51,10 +51,20 @@ import { forgetThumbs } from '../data/thumbs.js';
 import { CLOSED, vaultAround } from '../data/vaults.js';
 import { addContextMenu } from '../shell/context-menu.js';
 import { item as menuItem, line, submenu } from '../shell/menu.js';
-import { newTab, tabStates, useTabs } from '../shell/tabs.js';
+import { dropTabs, newTab, tabStates, useTabs } from '../shell/tabs.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, layerIsOpen, openLayer } from '../shell/overlays.js';
-import { getActive, onWindowsChange, openWindow, renderWindow, windows } from '../shell/windows.js';
+import {
+  activeApp,
+  getActive,
+  newWindow,
+  onWindowsChange,
+  openWindow,
+  renderWindow,
+  showWindow,
+  windows,
+  windowsOf,
+} from '../shell/windows.js';
 import { archiveItems, initArchiveMenu } from './archive-menu.js';
 import { pastItem } from './past.js';
 import { aliasItems, announceFiles, followFile, initAliases, openStandIn } from './file-alias.js';
@@ -90,7 +100,7 @@ import {
 } from './file-more.js';
 import { gatherRow, initNewFiles, newFileMenu } from './file-new.js';
 import { initQuick, quickMenu } from './file-quick.js';
-import { initFileRows } from './file-rows.js';
+import { initFileRows, openRows } from './file-rows.js';
 import {
   askEnd,
   askNames,
@@ -116,6 +126,7 @@ import { toolGroup } from './ui.js';
 import { hideFolderItem, initHiding } from './hiding.js';
 import { initVaults, openAround, openFolder, placeRow, vaultItems } from './vault.js';
 
+const APP = 'files';
 /** So many items are opened at once. */
 const MOST = 10;
 
@@ -131,7 +142,12 @@ const fresh = () => ({
   other: null,
   side: 0,
 });
-const state = fresh();
+/** What each window shows, by its id. `front` is the one that was used last, and `state` its own. */
+const states = new Map([[APP, fresh()]]);
+let front = APP;
+let state = states.get(APP);
+/** The windows that are there, to see which of them were closed. */
+let opened = [];
 let onChange = () => {};
 let lastPick = { ref: null, time: 0 };
 /** The keys that were held during the last click. */
@@ -142,6 +158,18 @@ let clipboard = null;
 let working = '';
 /** Items that wait for the answer whether they may be deleted for good. */
 let doomed = [];
+
+/** Draws or reads another window than the one in front. */
+function inWindow(id, work) {
+  const before = state;
+  state = states.get(id) ?? state;
+  try {
+    return work();
+  } finally {
+    state = before;
+  }
+}
+const frontNode = () => windows.get(front)?.element;
 
 const lead = () => state.chosen.lead;
 /** What a menu or a key acts on: everything that is chosen, or an item that is not among it. */
@@ -230,10 +258,14 @@ function endOfPath() {
 }
 
 function showStatus() {
-  const node = $('[data-window="files"] .status');
-  if (node) node.textContent = statusText();
-  const path = $('[data-window="files"] .path-bar');
-  if (path) patch(path, drawPath(...endOfPath()));
+  for (const id of windowsOf(APP))
+    inWindow(id, () => {
+      const { element } = windows.get(id);
+      const node = $('.status', element);
+      if (node) node.textContent = statusText();
+      const path = $('.path-bar', element);
+      if (path) patch(path, drawPath(...endOfPath()));
+    });
 }
 
 /** The files of the pane in front, and of the other one, from left to right. */
@@ -253,14 +285,16 @@ function lockTool() {
   return toolGroup([{ action: 'vault:close', value: esc(around.path), label, icon: 'unlock' }]);
 }
 
-function render() {
+const render = (id) => inWindow(id, () => drawWindow(id));
+
+function drawWindow(id) {
   state.current = stay(state.current);
   if (state.other) state.other.current = stay(state.other.current);
   const { current } = state;
   const { name, items } = folders[current];
   const look = here();
   const inTrash = current === 'trash';
-  const search = searchField(current);
+  const search = searchField(current, id === front);
   return {
     className: `files ${state.other || prefs.filesPreview ? 'split' : ''}`,
     title: esc(name),
@@ -298,7 +332,7 @@ function render() {
       text: statusText(),
       look,
     }),
-    ready: afterDrawing,
+    ready: (element) => afterDrawing(element, current),
   };
 }
 
@@ -312,7 +346,8 @@ function refreshShown(...more) {
   return refreshFolders(...shown);
 }
 
-const draw = () => renderWindow('files');
+const draw = () => renderWindow(front);
+const drawAll = () => windowsOf(APP).forEach(renderWindow);
 
 /** What happens when a place opens, besides reading it. */
 function entered(id) {
@@ -324,16 +359,59 @@ function entered(id) {
 
 function goTo(id) {
   if (!folders[id]) return;
+  const isOpen = windowsOf(APP).length > 0;
+  if (isOpen) openWindow(APP);
   if (id !== state.current) {
-    state.back.push(state.current);
+    if (isOpen) state.back.push(state.current);
     state.forward = [];
     state.current = id;
     state.chosen = nothing;
     entered(id);
   }
-  openWindow('files');
+  if (!isOpen) openWindow(APP);
   draw();
   refreshShown();
+}
+
+/* ---------- Several windows ---------- */
+
+/** Every window has its own tabs, and each tab its own place. */
+function useWindow(id) {
+  useTabs(id, {
+    state: states.get(id),
+    fresh,
+    title: ({ current }) => folders[current]?.name ?? 'Files',
+    ready: () => refreshShown(),
+  });
+}
+
+/** Opens another window, with this folder in it. */
+function openInWindow(place) {
+  newWindow(APP, (id) => {
+    if (!states.has(id)) {
+      states.set(id, fresh());
+      useWindow(id);
+    }
+    if (folders[place]) states.get(id).current = place;
+  });
+  entered(state.current);
+  refreshShown();
+}
+
+/** The keys, the menus and the sidebar work in the window in front. A closed one is forgotten. */
+function followWindows(active) {
+  const now = windowsOf(APP);
+  const next = now.includes(active) ? active : now.includes(front) ? front : (now[0] ?? APP);
+  if (next !== front) {
+    if (state.renaming) endRename(true);
+    front = next;
+    state = states.get(front);
+  }
+  for (const id of opened.filter((one) => !now.includes(one))) {
+    if (id === APP) Object.assign(states.get(id), fresh());
+    else (states.delete(id), dropTabs(id));
+  }
+  opened = now;
 }
 
 /** A search closes: the window shows the folder from which it began. */
@@ -353,7 +431,7 @@ function chooseFolder(target) {
 
 function step(from, to) {
   while (from.length && !folders[from.at(-1)]) from.pop();
-  if (!from.length) return renderWindow('files');
+  if (!from.length) return draw();
   const old = state.current;
   to.push(old);
   state.current = from.pop();
@@ -402,7 +480,6 @@ function openItem(ref) {
   if (placeOf(ref) === 'trash') return notify('files', item.name, 'Put this item back to open it.');
   if (openStandIn(ref)) return;
   if (item.lock === 'locked') return runAction('vault:open', item.path);
-  if (item.lock === 'locked') return runAction('vault:open', item.path);
   if (item.kind === 'folder') return goTo(item.target);
   if (item.kind === 'app') return runAction('dock:open', item.target);
   if (item.path) return openFile(ref);
@@ -427,7 +504,7 @@ function reveal(ref) {
   // A hidden file would not be there to see.
   if (findItem(ref)?.hidden && !prefs.filesHidden) runAction('files:toggle', 'filesHidden');
   select([ref]);
-  $(`[data-window="files"] [data-ref="${ref}"]`)?.scrollIntoView({ block: 'nearest' });
+  $(`[data-ref="${ref}"]`, frontNode())?.scrollIntoView({ block: 'nearest' });
 }
 
 async function showPath(path) {
@@ -454,10 +531,11 @@ function open(ref) {
 function choose(chosen) {
   const { refs } = (state.chosen = chosen);
   const isLive = ['columns', 'gallery'].includes(here().view) || prefs.filesPreview;
-  if (isLive && refs.length && isShown(placeOf(refs[0])) && $('[data-window="files"]')) draw();
+  if (isLive && refs.length && isShown(placeOf(refs[0])) && frontNode()) draw();
   const names = new Set(refs);
+  const others = `.file-pane:not(.front), [data-of="${APP}"]:not([data-window="${front}"])`;
   $$('[data-ref]')
-    .filter((node) => !node.closest('.file-pane:not(.front)'))
+    .filter((node) => !node.closest(others))
     .forEach((node) => node.classList.toggle('selected', names.has(node.dataset.ref)));
   showStatus();
 }
@@ -468,7 +546,7 @@ export const select = (refs) =>
 
 /** Everything that can be chosen together with an item, in the order in which it is shown. */
 function orderAround(place) {
-  if (getActive() !== 'files' || !isShown(place))
+  if (activeApp() !== APP || !isShown(place))
     return folders[place].items.map((item) => refOf(place, item));
   return orderOf({ ...paneOf(state), ...(here().view === 'columns' && { place }) });
 }
@@ -485,7 +563,7 @@ function pick(ref) {
   lastPick = { ref: again ? null : ref, time: now };
   if (again || matchMedia('(pointer: coarse)').matches) return openItem(ref);
   const item = findItem(ref);
-  const inWindow = document.activeElement?.closest('[data-window="files"]');
+  const inWindow = document.activeElement?.closest('[data-of="files"]');
   if (inWindow && here().view === 'columns' && !folders[state.current].virtual) {
     const place = item.kind === 'folder' ? item.target : placeOf(ref);
     if (place !== state.current) goTo(place);
@@ -495,15 +573,14 @@ function pick(ref) {
 
 /** Where the files are that the keys choose: the pane in front, or the desktop. */
 const areaInFront = () =>
-  getActive() === 'files'
-    ? ($('.file-pane.front') ?? $('[data-window="files"] .body'))
+  activeApp() === APP
+    ? ($('.file-pane.front', frontNode()) ?? $('.body', frontNode()))
     : $('#desktop');
 
 /** Chooses the first or the last file. The arrows begin with it when nothing is chosen yet. */
 function pickEnd(isLast) {
   const node = document.activeElement;
-  if (node !== document.body && !node.closest('[data-window="files"] .body, #desktop'))
-    return false;
+  if (node !== document.body && !node.closest('[data-of="files"] .body, #desktop')) return false;
   const area = areaInFront();
   // In columns, the last one shows the folder that is open.
   const column = $$('.column', area).findLast((one) => $('[data-ref]', one));
@@ -518,7 +595,7 @@ function pickEnd(isLast) {
 
 function stepSelection(key, range) {
   const place = placeOf(lead());
-  const inFiles = getActive() === 'files';
+  const inFiles = activeApp() === APP;
   const area = areaInFront();
   // In columns the arrows stay in one of them.
   const own = !inFiles || here().view === 'columns' ? `[data-ref^="${place}/"]` : '[data-ref]';
@@ -564,11 +641,11 @@ function pickByLetters(letter) {
   const now = performance.now();
   typed = { text: now - typed.time < 900 ? typed.text + letter : letter, time: now };
   const start = fold(typed.text);
-  const place = getActive() === 'files' ? state.current : 'desktop';
+  const place = activeApp() === APP ? state.current : 'desktop';
   const ref = orderAround(place).find((one) => fold(findItem(one)?.name ?? '').startsWith(start));
   if (!ref) return;
   choose(only(ref));
-  $(`[data-ref="${ref}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  $(`[data-ref="${ref}"]`, areaInFront())?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 /** Whether the window shows this folder. Columns also show the folders around the open one. */
@@ -586,17 +663,17 @@ function isShown(place) {
 function leadInFront() {
   if (!lead() || !findItem(lead())) return null;
   const place = placeOf(lead());
-  const inFront = getActive();
-  const isSeen = inFront ? inFront === 'files' && isShown(place) : place === 'desktop';
+  const inFront = activeApp();
+  const isSeen = inFront ? inFront === APP && isShown(place) : place === 'desktop';
   return isSeen ? lead() : null;
 }
 
 /** The folder that the keys act on: the open one, the desktop, or null. */
 function placeInFront() {
   if (layerIsOpen()) return null;
-  const inFront = getActive();
+  const inFront = activeApp();
   if (!inFront) return 'desktop';
-  if (inFront !== 'files') return null;
+  if (inFront !== APP) return null;
   return leadInFront() ? placeOf(lead()) : state.current;
 }
 
@@ -608,9 +685,11 @@ function selectAll() {
 
 /* ---------- Changes ---------- */
 
-function changed(chosen) {
-  state.chosen = keepOnly(chosen, findItem);
-  if ($('[data-window="files"]')) draw();
+/** Something may be gone or new. `mine` is the window in which these items are chosen now. */
+function changed(chosen, mine = state) {
+  mine.chosen = chosen;
+  for (const one of states.values()) one.chosen = keepOnly(one.chosen, findItem);
+  drawAll();
   onChange();
 }
 
@@ -644,6 +723,7 @@ async function finish(batch, undo) {
 
 /** Does a change and selects the result. When it fails, the reason is shown. */
 async function change(work, title, undo = '') {
+  const mine = state;
   const batch = newBatch();
   let ref = null;
   try {
@@ -652,7 +732,7 @@ async function change(work, title, undo = '') {
     notify('files', title, error.message);
   }
   ref = (await finish(batch, undo)).at(-1) ?? ref;
-  changed(only(ref));
+  changed(only(ref), mine);
   return ref;
 }
 
@@ -662,6 +742,7 @@ async function change(work, title, undo = '') {
  * `undo` is the name of the change in the menu.
  */
 async function changeAll(refs, work, name = '', undo = '') {
+  const mine = state;
   const batch = newBatch();
   const title = nameOf(refs);
   const problems = [];
@@ -682,7 +763,7 @@ async function changeAll(refs, work, name = '', undo = '') {
   const made = await finish(batch, undo);
   const more = problems.length > 1 ? ` (and ${problems.length - 1} more)` : '';
   if (problems.length) notify('files', title, problems[0] + more);
-  changed(made.length ? { refs: made, lead: made.at(-1), anchor: made[0] } : nothing);
+  changed(made.length ? { refs: made, lead: made.at(-1), anchor: made[0] } : nothing, mine);
   return made;
 }
 
@@ -705,7 +786,8 @@ async function put(refs, place, kind) {
     return changeAll(refs, (ref, batch) => makeAlias(ref, place, batch), '', 'Alias');
   const batch = newBatch();
   const title = nameOf(refs);
-  const { chosen } = state;
+  const mine = state;
+  const { chosen } = mine;
   let done = null;
   try {
     done = await carry(kind, refs, place, batch);
@@ -719,8 +801,8 @@ async function put(refs, place, kind) {
     notify('files', title, `“${first.name}”: ${first.text}${more}`);
   }
   // Whoever went on to something else in the meantime keeps what is chosen now.
-  if (made.length && state.chosen.lead === chosen.lead && !state.renaming)
-    changed({ refs: made, lead: made.at(-1), anchor: made[0] });
+  if (made.length && mine.chosen.lead === chosen.lead && !state.renaming)
+    changed({ refs: made, lead: made.at(-1), anchor: made[0] }, mine);
   else if (!state.renaming) changed(state.chosen);
   return made;
 }
@@ -733,9 +815,13 @@ async function duplicate(refs) {
     if (folders[place]) await put(some, place, 'duplicate');
 }
 
-/** What was dragged to a folder. On the desktop it lies where it was dropped. */
-async function drop(refs, place, kind, point) {
+/**
+ * What was dragged to a folder. On the desktop it lies where it was dropped, and a window that got
+ * it comes to the front.
+ */
+async function drop(refs, place, kind, point, id) {
   if (place === 'trash') return throwAway(refs);
+  if (id && id !== getActive()) showWindow(id);
   const made = await put(refs, place, kind);
   if (point && place === 'desktop' && made.length) placeOnDesktop(made, point);
 }
@@ -783,13 +869,14 @@ function erase() {
 function tagAll(refs, tag) {
   const have = (ref) => findItem(ref)?.tag === tag;
   const all = refs.every(have);
-  const { chosen } = state;
+  const mine = state;
+  const { chosen } = mine;
   return changeAll(
     refs.filter((ref) => have(ref) === all),
     (ref, batch) => setTag(ref, tag, batch),
     '',
     'Tag',
-  ).then(() => changed(chosen));
+  ).then(() => changed(chosen, mine));
 }
 
 /** On the real system something from another app can wait, which only the computer knows. */
@@ -814,9 +901,10 @@ async function renameMany(refs) {
   if (refs.some((ref) => isFixed(ref))) return;
   const steps = await askNames(refs);
   if (!steps) return;
-  const { chosen } = state;
+  const mine = state;
+  const { chosen } = mine;
   await change((batch) => renameAll(steps, batch), nameOf(refs), 'Rename');
-  changed(chosen);
+  changed(chosen, mine);
 }
 
 function startRename(ref) {
@@ -858,6 +946,7 @@ async function renameNext(way) {
 }
 
 async function giveName(ref, name) {
+  const mine = state;
   const item = findItem(ref);
   const wanted = await askEnd(item, name.trim());
   if (!wanted || wanted === item.name) return;
@@ -865,7 +954,7 @@ async function giveName(ref, name) {
     return notify('files', item.name, 'A name cannot begin with a dot.');
   if (isTaken(ref, wanted)) return askOther(titleOf({ ...item, name: wanted }));
   await change((batch) => renameItem(ref, wanted, batch), item.name, 'Rename');
-  changed(only(ref));
+  changed(only(ref), mine);
 }
 
 const askEmpty = () =>
@@ -885,8 +974,9 @@ function askErase(refs, why = '') {
 }
 
 async function newFolderIn(place) {
+  const mine = state;
   const ref = await change((batch) => createFolder(place, batch), 'New Folder', 'New Folder');
-  if (ref) startRename(ref);
+  if (ref && mine === state) startRename(ref);
 }
 
 /* ---------- Menus and keys ---------- */
@@ -911,7 +1001,7 @@ function fileMenu(ref) {
   return (
     menuItem('Open', 'files:open', ref) +
     (one && item.kind === 'folder' && item.target
-      ? menuItem('Open in New Tab', 'files:open-tab', item.target) +
+      ? openRows(item.target) +
         (state.other ? '' : menuItem('Open in Second Pane', 'files:split', item.target))
       : '') +
     (one && folders[placeOf(ref)].virtual
@@ -1050,7 +1140,7 @@ function menus() {
       menuItem('New Files Window', 'files:window', '', { keys: '⌘N' }) +
       menuItem('New Folder', 'files:new', '', { keys: '⇧⌘N', disabled: closed }) +
       newFileMenu('', closed) +
-      menuItem('New Tab', 'tabs:new', 'files', { keys: '⌘T' }) +
+      menuItem('New Tab', 'tabs:new', front, { keys: '⌘T' }) +
       menuItem('Open', 'files:open', ref ?? '', { keys: '⌘↓', disabled: none }) +
       line +
       menuItem('Get Info', 'files:info', ref ?? '', {
@@ -1146,7 +1236,7 @@ function clipboardKey(event) {
   const key = Object.keys(clipboardKeys).find((one) =>
     keysFor(clipboardKeys[one]).some((its) => [its, its.replace('⌘', '⌃')].includes(keys)),
   );
-  const inFiles = getActive() === 'files';
+  const inFiles = activeApp() === APP;
   if (!key || layerIsOpen() || (getActive() && !inFiles)) return false;
   if (isText(event.target)) return false;
   if (key === 'A') return selectAll();
@@ -1196,7 +1286,7 @@ function onKey(event) {
   if (windowsKey(event)) return (event.preventDefault(), event.stopPropagation());
   if (event.ctrlKey || event.altKey || event.metaKey) return;
   const isCovered = ['overview', 'locked'].some((one) => document.body.classList.contains(one));
-  const inFront = !isCovered && (!getActive() || getActive() === 'files');
+  const inFront = !isCovered && (!activeApp() || activeApp() === APP);
   if (inFront && event.key.length === 1 && event.key !== ' ' && !event.repeat)
     return pickByLetters(event.key);
   const isEnd = ['Home', 'End'].includes(event.key);
@@ -1228,7 +1318,7 @@ const windowsKeys = {
   '⌥↑': goUp,
 };
 function windowsKey(event) {
-  if (getActive() !== 'files') return false;
+  if (activeApp() !== APP) return false;
   const sign = signOf(event);
   const { ctrlKey, altKey, shiftKey, metaKey } = event;
   if (shiftKey || metaKey) return false;
@@ -1236,6 +1326,9 @@ function windowsKey(event) {
   run?.();
   return Boolean(run);
 }
+
+/** What the tabs of all windows show. */
+const allTabs = () => [...states.keys()].flatMap((id) => tabStates(id).map((tab) => tab.state));
 
 const STARTED = new Date();
 
@@ -1269,12 +1362,8 @@ export const files = {
   menus,
   init() {
     listApplications(allApps);
-    useTabs('files', {
-      state,
-      fresh,
-      title: ({ current }) => folders[current]?.name ?? 'Files',
-      ready: () => refreshShown(),
-    });
+    useWindow(APP);
+    onWindowsChange(followWindows);
     registerActions({
       'files:go': goTo,
       'files:back': () => step(state.back, state.forward),
@@ -1296,9 +1385,8 @@ export const files = {
       'files:forget': () =>
         forgetHistory()
           .then(() => refreshFolders('recents'))
-          .then(draw),
-      // One window holds everything, so another window is another tab in it.
-      'files:window': () => (windows.has('files') ? newTab('files') : openWindow('files')),
+          .then(drawAll),
+      'files:window': openInWindow,
       'files:look': (ref) =>
         quickLookIsOpen() ? closeQuickLook() : openQuickLook(ref, state.chosen.refs),
       'files:new': (place) => {
@@ -1340,18 +1428,24 @@ export const files = {
     initViews({ button: fileButton, find: findItem });
     initArrange({
       current: () => state.current,
-      redraw: draw,
+      redraw: drawAll,
       toggled(key) {
-        if (key === 'filesHidden') refreshShown().then(draw);
-        draw();
+        if (key === 'filesHidden') refreshShown().then(drawAll);
+        drawAll();
       },
     });
     initGoTo({ current: () => state.current, reveal });
-    initSearch({ current: () => state.current, go: goTo, leave: leaveSearch, redraw: draw });
-    initSidebar({ redraw: draw });
-    initPlaces({ current: () => state.current, redraw: draw });
-    onWindowsChange(() => sweepSearches(tabStates('files').flatMap((tab) => shownIn(tab.state))));
-    initServers({ changed: draw });
+    initSearch({
+      current: () => state.current,
+      window: frontNode,
+      go: goTo,
+      leave: leaveSearch,
+      redraw: drawAll,
+    });
+    initSidebar({ redraw: drawAll });
+    initPlaces({ redraw: drawAll });
+    onWindowsChange(() => sweepSearches(allTabs().flatMap(shownIn)));
+    initServers({ changed: drawAll });
     /** Shows nothing of a disk or of a folder any more. `to` is where the window goes. */
     const leave = (path, to = 'home') => {
       const isIn = (one) => `${one}/`.startsWith(`${path}/`);
@@ -1367,7 +1461,7 @@ export const files = {
         else if (pane.chosen.refs.some(isChosen)) pane.chosen = nothing;
         if (pane.other) letGo(pane.other);
       };
-      tabStates('files').forEach((tab) => letGo(tab.state));
+      allTabs().forEach(letGo);
       runAction('info:leave', path);
       runAction('photos:leave', path);
       runAction('music:leave', path);
@@ -1406,11 +1500,13 @@ export const files = {
     });
     initSlowClick({ isAlone: (ref) => targets(ref).length === 1 && leadInFront() === ref, rename });
     initFileDrag({
-      current: () => state.current,
+      current: (id) => (states.get(id) ?? state).current,
       together: targets,
       drop,
       keep: announceFiles,
       enter: (place, node) => {
+        const id = node.closest(`[data-of="${APP}"]`)?.dataset.window;
+        if (id && id !== getActive()) showWindow(id);
         const { side } = node.closest('.file-pane')?.dataset ?? {};
         if (side) usePane(Number(side));
         goTo(place);
@@ -1425,7 +1521,7 @@ export const files = {
       place: (refs, point) => placeOnDesktop(refs, point),
     }));
     addContextMenu('[data-ref]', (element) => fileMenu(element.dataset.ref));
-    addContextMenu('[data-window="files"] .sidebar [data-action="disks:open"]', ({ dataset }) =>
+    addContextMenu('.files .sidebar [data-action="disks:open"]', ({ dataset }) =>
       diskMenu(dataset.value),
     );
     addContextMenu(
@@ -1434,12 +1530,12 @@ export const files = {
         disk || (diskOf(place) && !parentOf(place))
           ? diskMenu(disk ?? diskOf(place).id)
           : menuItem('Open', 'files:go', place) +
-            menuItem('Open in New Tab', 'files:open-tab', place) +
+            openRows(place) +
             line +
             menuItem('Copy Path', 'files:copy-path', place),
     );
     addContextMenu('#desktop-icons [data-disk]', ({ dataset }) => diskMenu(dataset.disk));
-    addContextMenu('[data-window="files"] .body', placeMenu);
+    addContextMenu('[data-of="files"] .body', placeMenu);
     // Before the shell's own keys, so that Escape first closes what is on top.
     document.addEventListener('keydown', onKey, true);
     document.addEventListener(
@@ -1458,7 +1554,7 @@ export const files = {
       if (state.renaming && !target.closest('.rename')) endRename(true);
       const side = target.closest('.file-pane')?.dataset.side;
       if (side) usePane(Number(side));
-      const body = target.closest('.file-pane') ?? target.closest('[data-window="files"] .body');
+      const body = target.closest('.file-pane') ?? target.closest('[data-of="files"] .body');
       if (!body || target.closest('[data-ref], .list-head, .filter-bar, .file-preview')) return;
       const before = ctrlKey || metaKey || altKey || shiftKey ? state.chosen.refs : [];
       if (!before.length) select([]);

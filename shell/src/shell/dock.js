@@ -22,7 +22,7 @@ import {
   titleOf,
 } from '../data/folders.js';
 import { startsAlone } from '../data/startup.js';
-import { dockApps, systemApps } from '../data/system-apps.js';
+import { appOf, dockApps, systemApps } from '../data/system-apps.js';
 import { dockIsHeld, initDockDrag, shiftIcons } from './dock-drag.js';
 import { hideAppItem } from '../apps/hiding.js';
 import { lockItem } from './app-lock.js';
@@ -32,7 +32,15 @@ import { notify } from './notifications.js';
 import { officeDockRows } from './office-window.js';
 import { isMinimized, isOpen, openApps } from './real-windows.js';
 import { hasTabs } from './tabs.js';
-import { getActive, isOut, openWindow, windows } from './windows.js';
+import {
+  activeApp,
+  getActive,
+  isOut,
+  openWindow,
+  windowName,
+  windows,
+  windowsOf,
+} from './windows.js';
 
 /** Icon spacing as measured against the icon size. */
 const CELL = 1.15;
@@ -58,12 +66,14 @@ export function setBadge(id, count) {
 const badge = (id) =>
   badges.get(id) ? `<em class="badge">${badges.get(id) > 999 ? '999+' : badges.get(id)}</em>` : '';
 
+const isRunning = (id) => windowsOf(id).length > 0 || isOpen(id);
+
 const appButton = (id) =>
-  `<button ${on('dock:open', id)} data-key="${id}" class="${windows.has(id) || isOpen(id) ? 'running' : ''}" aria-label="${appName(id)}${badges.get(id) ? `, ${badges.get(id)} new` : ''}"><span class="art">${iconFor(id)}${badge(id)}</span></button>`;
+  `<button ${on('dock:open', id)} data-key="${id}" class="${isRunning(id) ? 'running' : ''}" aria-label="${appName(id)}${badges.get(id) ? `, ${badges.get(id)} new` : ''}"><span class="art">${iconFor(id)}${badge(id)}</span></button>`;
 
 /** A minimized window waits on the right side as a small picture of itself. */
 const windowButton = ([id, win]) =>
-  `<button ${on('window:open', id)} data-key="window-${id}" data-minimized="${id}" class="shelf ${win.leaving ? 'coming' : ''}" aria-label="${appName(id)}"><span class="art"><span class="paper"></span>${iconFor(id)}</span></button>`;
+  `<button ${on('window:show', id)} data-key="window-${id}" data-minimized="${id}" class="shelf ${win.leaving ? 'coming' : ''}" aria-label="${windowName(id)}"><span class="art"><span class="paper"></span>${iconFor(id)}</span></button>`;
 
 const pinnedApps = () => {
   const pinned = (prefs.dock ?? dockApps).filter(
@@ -95,7 +105,9 @@ let drawnKeys = '';
 export function renderDock() {
   if (dockIsHeld()) return;
   const pinned = pinnedApps();
-  const others = [...new Set([...prefs.installed, ...windows.keys(), ...openApps()])].filter(
+  // In the order in which they were opened, so that no icon moves when another app is used.
+  const own = [...windows.keys()].map(appOf);
+  const others = [...new Set([...prefs.installed, ...own, ...openApps()])].filter(
     (id) => !pinned.includes(id) && !systemApps[id]?.hidden && (systemApps[id] || findApp(id)),
   );
   const shelf = prefs.minimizeToIcon
@@ -289,7 +301,7 @@ function bounce(id) {
 
 function openFromDock(id) {
   if (id === 'apps') return openLauncher();
-  const isNew = !windows.has(id) && !isOpen(id);
+  const isNew = !isRunning(id);
   openWindow(id);
   if (isNew) bounce(id);
 }
@@ -374,6 +386,9 @@ export const announceFiles = (refs) =>
 
 /* ---------- Menu ---------- */
 
+const folderInDock = (path) => dockFiles().find((one) => one.path === path)?.kind === 'folder';
+const windowRow = (id) => item(windowName(id), 'window:show', id, { checked: id === getActive() });
+
 function showMenu(event) {
   const button = event.target.closest('#dock button');
   if (!button) return;
@@ -381,10 +396,14 @@ function showMenu(event) {
   const id = button.dataset.value;
   let items = '';
   if (button.dataset.action === 'dock:open') {
-    const win = windows.get(id) ?? (isOpen(id) ? { real: true } : undefined);
-    if (win) items = item(appName(id), 'window:open', id, { checked: id === getActive() }) + line;
+    const own = windowsOf(id);
+    const win = windows.get(own[0]) ?? (isOpen(id) ? { real: true } : undefined);
+    if (own.length > 1) items = own.toSorted().map(windowRow).join('') + line;
+    else if (win)
+      items = item(appName(id), 'window:open', id, { checked: id === activeApp() }) + line;
     if (id === 'office') items = officeDockRows();
-    if (hasTabs(id)) items += item('New Tab', 'tabs:new', id) + line;
+    if (id === 'files') items += item('New Window', 'files:window');
+    if (hasTabs(own[0] ?? id)) items += item('New Tab', 'tabs:new', id) + line;
     if (!FIXED.includes(id))
       items +=
         pinItem(id) +
@@ -400,12 +419,18 @@ function showMenu(event) {
         (win.real ? '' : item('Show All Windows', 'mission-control:app', id)) +
         (win.away || (win.real && isMinimized(id))
           ? item('Show', 'window:open', id)
-          : item('Hide', 'window:hide', id, { disabled: isOut(win) })) +
+          : item('Hide', 'window:hide', id, {
+              disabled: win.real ? false : own.every((one) => isOut(windows.get(one))),
+            })) +
         (id === 'files' ? '' : item('Quit', id === 'office' ? 'office:quit' : 'window:close', id));
     else items += item('Open', 'dock:open', id);
     items += line;
   } else if (button.dataset.action === 'dock:file') {
-    items = pathRows(id) + line + item('Remove from Dock', 'dock:remove-file', id) + line;
+    items =
+      pathRows(id, folderInDock(id)) +
+      line +
+      item('Remove from Dock', 'dock:remove-file', id) +
+      line;
   } else if (button.dataset.key === 'trash') {
     items = item('Open', 'files:go', 'trash');
     if (folders.trash.items.length) items += item('Empty Trash…', 'files:empty-ask');

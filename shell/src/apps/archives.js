@@ -217,14 +217,16 @@ function targetAt(x, y) {
   const file = under?.closest('[data-ref]');
   const item = file && findItem(file.dataset.ref);
   const link = under?.closest('[data-action="files:go"], [data-disk][data-value]');
-  const inFiles = under?.closest('[data-window="files"] .body');
+  const inFiles = under?.closest('[data-of="files"] .body');
   let place = null;
   if (item?.kind === 'folder') place = item.target;
   else if (link) place = link.dataset.value;
   else if (file && inFiles) place = placeOf(file.dataset.ref);
   // The window knows its page: the open folder and how it is shown. With two panes, each says it.
   else if (inFiles)
-    place = under.closest('.file-pane')?.dataset.place ?? windows.get('files')?.page?.split(' ')[0];
+    place =
+      under.closest('.file-pane')?.dataset.place ??
+      windows.get(under.closest('.window').dataset.window)?.page?.split(' ')[0];
   else if (under?.closest('#scene') && !under.closest('.window')) place = 'desktop';
   const isGood =
     folders[place]?.path !== undefined && place !== 'trash' && !diskOf(place)?.readOnly;

@@ -21,6 +21,8 @@ import { makeSpring } from './file-spring.js';
 import { smallPicture } from './previews.js';
 
 let current = () => 'home';
+/** The window of Files that holds this element. */
+const windowAt = (node) => node?.closest('[data-of="files"]')?.dataset.window;
 /** What the desktop does itself: `move(nodes, dx, dy)` gives icons another place. */
 let desktop = { move() {} };
 export const setDesktop = (hooks) => (desktop = hooks);
@@ -40,7 +42,7 @@ export function targetAt({ clientX: x, clientY: y }) {
   if (column) return { place: placeOf(column.dataset.ref) };
   const pane = under?.closest('.file-pane');
   if (pane) return { place: pane.dataset.place };
-  if (under?.closest('[data-window="files"] .body')) return { place: current() };
+  if (under?.closest('[data-of="files"] .body')) return { place: current(windowAt(under)) };
   if (under?.closest('#scene')) return { place: 'desktop' };
   return null;
 }
@@ -82,8 +84,9 @@ function drawPlaces(ghost, nodes, { clientX, clientY }) {
 }
 
 /**
- * `current()` is the open folder, `together(ref)` returns everything that goes along with an item,
- * `drop(refs, place, kind, event)` does the work, and `keep(refs)` hears what the dock will hold.
+ * `current(window)` is the open folder, `together(ref)` returns everything that goes along with an
+ * item, `drop(refs, place, kind, event, window)` does the work, and `keep(refs)` hears what the
+ * dock will hold.
  * `enter(place, node)` opens a folder on which the files rest.
  * `dress(ref, picture)` gives an item the icon that was dropped on the one in Get Info.
  */
@@ -218,7 +221,10 @@ export function initFileDrag({ current: open, together, drop, keep, enter, dress
       if (goal?.well) return dress(goal.well, ref);
       if (goal?.kind === 'place')
         desktop.move(icons, e.clientX - event.clientX, e.clientY - event.clientY);
-      else if (goal) drop(refs, goal.place, goal.kind, goal.node ? null : e);
+      else if (goal) {
+        const id = windowAt(document.elementFromPoint(e.clientX, e.clientY));
+        drop(refs, goal.place, goal.kind, goal.node ? null : e, id);
+      }
     };
     const cancel = (e) => {
       if (!dragging) return;

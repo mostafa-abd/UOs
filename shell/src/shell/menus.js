@@ -2,14 +2,14 @@
 import { installed, system as onComputer } from '../core/system.js';
 import { appName } from '../data/apps.js';
 import { isReal } from '../data/real-apps.js';
-import { systemApps } from '../data/system-apps.js';
+import { appOf, systemApps } from '../data/system-apps.js';
 import { item, line, submenu } from './menu.js';
 import { realMenus } from './real-menus.js';
 import { deskItems } from './snap.js';
 import { writingRows } from './insert-panel.js';
 import { frontApp } from './real-windows.js';
 import { hasTabs, tabBarShows, tabCount } from './tabs.js';
-import { onWindowsChange, windows } from './windows.js';
+import { onWindowsChange, windowName, windows } from './windows.js';
 
 const TEXT = 'input:not([type=range], [type=checkbox], [type=radio]), textarea, [contenteditable]';
 export const typing = () => Boolean(document.activeElement?.matches(TEXT));
@@ -18,7 +18,8 @@ let appMenus = () => ({});
 export const setAppMenus = (provider) => (appMenus = provider);
 
 const recent = [];
-export const addRecent = (id) => {
+export const addRecent = (window) => {
+  const id = appOf(window);
   if (!id || systemApps[id]?.hidden || recent[0] === id) return;
   recent.splice(0, recent.length, ...[id, ...recent.filter((other) => other !== id)].slice(0, 8));
 };
@@ -47,9 +48,11 @@ const system = () =>
   (installed ? item('Switch User…', 'people:switch') + item('Log Out…', 'people:ask-leave') : '');
 
 function app(id, own) {
-  const shown = id ?? 'files';
+  const shown = appOf(id ?? 'files');
   const name = appName(shown);
-  const others = [...windows].some(([key, win]) => key !== id && !win.away && !win.minimized);
+  const others = [...windows].some(
+    ([key, win]) => appOf(key) !== appOf(id) && !win.away && !win.minimized,
+  );
   const hidden = [...windows.values()].some((win) => win.away);
   const none = item('No Services Apply', 'menu:none', '', { disabled: true });
   return (
@@ -140,8 +143,8 @@ function windowMenu(id) {
     line +
     tile('Return to Previous Size', '');
   const list = [...windows]
-    .filter(([key]) => !systemApps[key]?.hidden)
-    .map(([key]) => item(appName(key), 'window:open', key, { checked: key === id }))
+    .filter(([key]) => !systemApps[appOf(key)]?.hidden)
+    .map(([key]) => item(windowName(key), 'window:show', key, { checked: key === id }))
     .join('');
   return (
     item('Minimize', 'window:minimize', id ?? '', { keys: '⌘M', disabled }) +
@@ -174,7 +177,7 @@ export function menusOf(id) {
   // Office has a page here and windows of its own.
   if (id && (isReal(id) || id === frontApp()))
     return { system: system(), ...realMenus(id), Help: help() };
-  const own = appMenus(id ?? 'files');
+  const own = appMenus(appOf(id ?? 'files'));
   return {
     system: system(),
     app: app(id, own),

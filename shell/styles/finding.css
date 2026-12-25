@@ -646,7 +646,7 @@
 }
 
 /* In a narrow window the four views are in the menu of the button beside them. */
-.window[data-window='files'] .pane {
+.window[data-of='files'] .pane {
   container-type: inline-size;
 }
 @container (max-width: 480px) {

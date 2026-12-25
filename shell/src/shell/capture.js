@@ -235,7 +235,7 @@ async function windowHere({ at, origin, display }) {
   const point = [at[0] - origin[0], at[1] - origin[1]];
   const found = document.elementFromPoint(...point)?.closest('#windows > .window');
   if (!found) return { what: 'screen', display };
-  runAction('window:open', found.dataset.window);
+  runAction('window:show', found.dataset.window);
   // Until it is in front and nothing moves.
   await new Promise((done) => setTimeout(done, 380));
   const { x, y, width, height } = found.getBoundingClientRect();

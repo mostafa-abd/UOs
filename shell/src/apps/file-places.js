@@ -15,7 +15,6 @@ import { onFreeSpace } from '../data/free-space.js';
 import { followLook, lookFor } from './file-looks.js';
 
 let redraw = () => {};
-let current = () => 'home';
 
 /** The real files are looked up by the paths in the list. Samples remember when they were opened. */
 function addRecents() {
@@ -51,29 +50,28 @@ const usesHistory = ({ sort, group, view, columns }) =>
   sort === 'opened' || group === 'opened' || (view === 'list' && columns.includes('opened'));
 
 /** Runs each time that the window was drawn. */
-let lastColumns = '';
+const lastColumns = new WeakMap();
 /** In columns, the newest one and what is known about the chosen file come into view. */
-function showLastColumn() {
-  const columns = $(':is(.file-pane.front, .body) .file-columns');
+function showLastColumn(element) {
+  const columns = $(':is(.file-pane.front, .body) .file-columns', element);
   const now = columns && `${columns.children.length} ${$('.selected', columns)?.dataset.ref}`;
-  if (!columns || now === lastColumns) return;
-  lastColumns = now;
+  if (!columns || now === lastColumns.get(element)) return;
+  lastColumns.set(element, now);
   columns.scrollLeft = columns.scrollWidth;
 }
 
-export function afterDrawing() {
-  const place = current();
+export function afterDrawing(element, place) {
   const look = lookFor(place);
-  if (look.view === 'columns') requestAnimationFrame(showLastColumn);
+  if (look.view === 'columns') requestAnimationFrame(() => showLastColumn(element));
   if (place === 'recents') fillSamples();
   if (usesHistory(look)) loadHistory().then((isNew) => isNew && redraw());
   const needsSizes = look.sizes || look.sort === 'size' || look.group === 'size';
   if (look.view === 'list' && look.sizes && needsSizes) wantSizes(folders[place].items);
 }
 
-/** `current()` is the open folder and `redraw()` shows the window again. */
+/** `redraw()` shows the windows again. */
 export function initPlaces(hooks) {
-  ({ redraw, current } = hooks);
+  ({ redraw } = hooks);
   addRecents();
   onFolderSize(redraw);
   onFreeSpace(redraw);

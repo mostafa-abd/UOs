@@ -11,6 +11,7 @@ import { notify } from '../shell/notifications.js';
 import { closeLayer, layerIsOpen, openLayer } from '../shell/overlays.js';
 import { askName } from './file-ask.js';
 import { diskIconRow, diskPicture } from './file-icons.js';
+import { openRows } from './file-rows.js';
 
 /** Numbers of the disks that are being ejected. Their button rests that long. */
 const leaving = new Set();
@@ -57,7 +58,7 @@ export const systemDiskButton = () =>
   `<button data-disk="${SYSTEM_DISK}" ${on('files:go', 'home')}>${diskPicture()}<span>${systemDiskName()}</span></button>`;
 const systemDiskMenu = () =>
   menuItem('Open', 'files:go', 'home') +
-  menuItem('Open in New Tab', 'files:open-tab', 'home') +
+  openRows('home') +
   line +
   menuItem('Rename…', 'disks:rename', SYSTEM_DISK, { icon: 'pen' }) +
   diskIconRow(SYSTEM_DISK);
@@ -92,7 +93,7 @@ export function diskMenu(id) {
   if (!disk) return null;
   return (
     menuItem('Open', ...target(disk)) +
-    (isReady(disk) ? menuItem('Open in New Tab', 'files:open-tab', placeOfDisk(id)) : '') +
+    (isReady(disk) ? openRows(placeOfDisk(id)) : '') +
     line +
     menuItem('Rename…', 'disks:rename', String(id), { icon: 'pen', disabled: !disk.canRename }) +
     diskIconRow(id, disk) +

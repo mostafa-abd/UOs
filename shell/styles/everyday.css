@@ -422,6 +422,8 @@
   font-variant-numeric: tabular-nums;
 }
 .voice-play {
+  width: 100%;
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -436,6 +438,18 @@
   border-radius: 50%;
   background: var(--control);
   font-size: 13px;
+}
+.voice-speed {
+  position: absolute;
+  right: 0;
+  min-width: 44px;
+  padding: 5px 8px;
+  border-radius: 12px;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+.voice-speed:hover {
+  background: var(--control);
 }
 .voice-round:hover {
   background: var(--control-strong);

@@ -34,6 +34,7 @@ const state = {
   saving: false,
   /** The part to keep, in seconds: { from, to }. */
   cut: null,
+  speed: 1,
 };
 let sound = null;
 /** Path and time → seconds, so that no file is looked at twice. */
@@ -238,12 +239,20 @@ function stopSound() {
   sound = null;
 }
 
+/** How fast it is spoken. The voice does not get higher. */
+const speeds = [1, 1.5, 2];
+const open = (path) =>
+  Object.assign(new Audio(urlOf(path)), {
+    defaultPlaybackRate: state.speed,
+    playbackRate: state.speed,
+  });
+
 function play() {
   if (!current() || state.take) return;
   if (sound && !sound.paused) return sound.pause();
   const path = state.selected;
   if (!sound) {
-    sound = new Audio(urlOf(path));
+    sound = open(path);
     sound.onpause = sound.onplay = draw;
     sound.onended = () => {
       sound.currentTime = 0;
@@ -278,7 +287,7 @@ function showPlace() {
 function seek(time) {
   if (!current()) return;
   if (!sound) {
-    sound = new Audio(urlOf(state.selected));
+    sound = open(state.selected);
     sound.onpause = sound.onplay = draw;
   }
   sound.currentTime = Math.min(Math.max(0, time), Math.max(0, length() - 0.05));
@@ -421,7 +430,7 @@ function recordingView() {
 
 function takeView(take) {
   const isPlaying = Boolean(sound && !sound.paused);
-  const play = `<div class="voice-play">${round('voice:skip', '-15', 'Back 15 seconds', '<b>−15</b>')}${round('voice:play', '', isPlaying ? 'Pause' : 'Play', symbol(isPlaying ? 'pause' : 'play', 2), 'big')}${round('voice:skip', '15', 'Forward 15 seconds', '<b>+15</b>')}</div>`;
+  const play = `<div class="voice-play">${round('voice:skip', '-15', 'Back 15 seconds', '<b>−15</b>')}${round('voice:play', '', isPlaying ? 'Pause' : 'Play', symbol(isPlaying ? 'pause' : 'play', 2), 'big')}${round('voice:skip', '15', 'Forward 15 seconds', '<b>+15</b>')}<button class="voice-speed" ${on('voice:speed')} aria-label="Speed: ${state.speed} times" title="Speed">${state.speed}×</button></div>`;
   const cut = state.cut
     ? `<div class="voice-cut"><p>Drag the yellow handles. Only the part between them stays.</p><span><button class="text-button" ${on('voice:cut', 'off')}>Cancel</button><button class="text-button" ${on('voice:cut', 'copy')}>Save as New Recording</button><button class="text-button primary" ${on('voice:cut', 'now')}>Trim</button></span></div>`
     : '';
@@ -517,6 +526,11 @@ export const voice = {
       'voice:play': play,
       'voice:skip': (step) => {
         seek((sound?.currentTime ?? 0) + Number(step));
+        draw();
+      },
+      'voice:speed': () => {
+        state.speed = speeds[(speeds.indexOf(state.speed) + 1) % speeds.length];
+        if (sound) sound.playbackRate = state.speed;
         draw();
       },
       'voice:rename': rename,

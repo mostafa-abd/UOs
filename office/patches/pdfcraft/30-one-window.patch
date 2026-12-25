@@ -1,0 +1,174 @@
+diff --git a/apps/pdfcraft/src/main.rs b/apps/pdfcraft/src/main.rs
+index 4d10d16..4d6dabd 100644
+--- a/apps/pdfcraft/src/main.rs
++++ b/apps/pdfcraft/src/main.rs
+@@ -37,7 +37,7 @@
+ use std::cell::Cell;
+ use std::rc::Rc;
+ 
+-use pdfcraft_ui_egui::PdfCraftApp;
++use pdfcraft_ui_egui::{PdfCraftApp, one_window};
+ 
+ #[cfg(target_os = "macos")]
+ mod apple_events;
+@@ -411,6 +411,12 @@ fn main() -> eframe::Result {
+     let startup_time = std::time::Instant::now();
+     startup_stage(startup_time, "claiming application instance");
+     let files = single_instance::absolute(&files);
++    // In Universal OS the window of the first start takes the files, and the shell brings it forward.
++    let office = may_hand_off && !combine && one_window::has_home();
++    let all: Vec<std::path::PathBuf> = files.iter().map(std::path::PathBuf::from).collect();
++    if office && one_window::handed_over("pdf", &all) {
++        return Ok(());
++    }
+     let instance = match single_instance::claim(&files, may_hand_off, combine, launch_profile::current().root()) {
+         single_instance::Claim::HandedOff => return Ok(()),
+         single_instance::Claim::Primary(server) => Some(server),
+@@ -586,7 +592,7 @@ fn retry_with_gl(choice: RendererChoice, app_started: bool) -> bool {
+ fn native_options(integrated: bool, renderer: eframe::Renderer) -> eframe::NativeOptions {
+     let mut viewport = egui::ViewportBuilder::default()
+         .with_title(app_title())
+-        .with_inner_size([1440.0, 920.0])
++        .with_inner_size(one_window::start().size.unwrap_or([1440.0, 920.0]))
+         .with_min_inner_size(pdfcraft_ui_egui::MIN_WINDOW_SIZE)
+         .with_drag_and_drop(true)
+         // Wayland app id: matches packaging/linux/ai.storyteller.pdfcraft.desktop (or .nightly).
+@@ -616,6 +622,7 @@ fn native_options(integrated: bool, renderer: eframe::Renderer) -> eframe::Nativ
+     let persistence_path = settings_dir().map(|d| d.join("app.ron"));
+     // Set explicitly, so the renderer never depends on which one eframe defaults to.
+     let mut native = eframe::NativeOptions { viewport, persistence_path, renderer, ..Default::default() };
++    native.persist_window = one_window::start().size.is_none();
+     // PdfCraft installs its own last-resort system face (`PDFCRAFT_SYSTEM_FONTS`); eframe's
+     // provider would read every installed face, including proprietary ones, into every UI pass.
+     native.system_font_fallback = false;
+@@ -672,7 +679,14 @@ fn install_runtime(
+     use craft::host::target::{Backend, ShellInfo};
+     use craft::ui::InstallSpec;
+     let ctx = cc.egui_ctx.clone();
++    let again = ctx.clone();
++    one_window::connect(move || again.request_repaint());
+     let system = craft::ui::runtime::env::SystemReader::start(move || ctx.request_repaint());
++    // The desktop answers later, and the first picture would be light until then.
++    if let Some(dark) = one_window::start().dark {
++        use craft::platform::appearance::Theme;
++        system.report_theme(if dark { Theme::Dark } else { Theme::Light });
++    }
+     #[cfg(target_os = "windows")]
+     let windows = std::sync::Arc::new(desktop_monitors::DesktopWindows::new(cc.winit_window()));
+     #[cfg(not(target_os = "windows"))]
+diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
+index 060795b..38d005a 100644
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -395,6 +395,7 @@ impl PdfCraftApp {
+             update_check_at_start: true,
+             last_update_prompt_day: None,
+             at_exit: None,
++            going_home: false,
+             #[cfg(target_os = "windows")]
+             save_window_placement: None,
+             #[cfg(target_os = "windows")]
+@@ -832,6 +833,9 @@ impl eframe::App for PdfCraftApp {
+         self.update_logic(ctx);
+         let scope = self.agent_scope();
+         crate::agent_scope::confine(scope.as_ref(), || self.guarded_frame(ctx, |app| app.logic_unguarded(ctx)));
++        if self.going_home && self.views.is_empty() {
++            self.request_quit(ctx);
++        }
+         self.run_close_path(ctx);
+     }
+ 
+@@ -956,6 +960,7 @@ impl PdfCraftApp {
+     fn ui_unguarded(&mut self, ui: &mut egui::Ui) {
+         #[cfg(test)]
+         self.injected_panic(crate::frame_guard::FramePart::Ui);
++        crate::document_tabs::seen(ui);
+         let ctx = ui.ctx().clone();
+         // The preference can change the translation language immediately. Track font installation
+         // separately so that the next frame also uses the new language's font order.
+diff --git a/crates/ui-egui/src/app/files.rs b/crates/ui-egui/src/app/files.rs
+index ba01268..03e8606 100644
+--- a/crates/ui-egui/src/app/files.rs
++++ b/crates/ui-egui/src/app/files.rs
+@@ -1244,6 +1244,12 @@ impl PdfCraftApp {
+         if index >= self.views.len() {
+             return;
+         }
++        // After the last document comes the page of Office, in the place of this window.
++        if self.views.len() == 1 && !self.quitting() && !self.combine_tab.open && crate::one_window::has_home() {
++            crate::one_window::home_and_leave();
++            self.going_home = true;
++            crate::one_window::draw_again();
++        }
+         self.remember_view(index);
+         let view = self.views.remove(index);
+         let (id, place, group) = (view.id, view.place(), view.group);
+diff --git a/crates/ui-egui/src/app/input.rs b/crates/ui-egui/src/app/input.rs
+index e2a9b7b..4bc5269 100644
+--- a/crates/ui-egui/src/app/input.rs
++++ b/crates/ui-egui/src/app/input.rs
+@@ -31,6 +31,13 @@ impl PdfCraftApp {
+     pub(crate) fn open_intake(&mut self, ctx: &egui::Context) {
+         // Work the user has started holds even after its tab closes or Home is selected.
+         self.startup_superseded |= !self.views.is_empty() || self.combine_showing() || self.modal_open();
++        // The same from a later start in Universal OS, where the shell brings the window forward.
++        #[cfg(not(target_arch = "wasm32"))]
++        while let Some(files) = crate::one_window::asked() {
++            for file in &files {
++                self.open_path(&file.to_string_lossy());
++            }
++        }
+         for batch in self.intake.take() {
+             match batch {
+                 Intake::Open(paths) => {
+diff --git a/crates/ui-egui/src/chrome.rs b/crates/ui-egui/src/chrome.rs
+index 29e7285..10032c2 100644
+--- a/crates/ui-egui/src/chrome.rs
++++ b/crates/ui-egui/src/chrome.rs
+@@ -8,7 +8,7 @@ use craft::ui::buttons::{Button, IconButton};
+ use craft::ui::contract::{Bind, Outcome as _, Props as _, Show as _, ShowContainer as _};
+ use craft::ui::menu::{Menu, MenuItem};
+ use craft::ui::popover::DropVeil;
+-use craft::ui::runtime::env::WindowKey;
++use craft::ui::runtime::env::{WindowKey, system_appearance};
+ use craft::ui::runtime::windows::{WindowHit, WindowHost};
+ use craft::ui::runtime::{cursor, pointer};
+ use craft::ui::shell::{AppShell, Slot, TitleBar};
+@@ -150,7 +150,14 @@ fn title_bar(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
+         })
+         .show(ui, |ui, _| {
+             let home = app.active.is_none() && !app.combine_showing();
+-            if IconButton::new(IconId::new(HOME_ICON)).label(tl!("Home")).selected(home).show(ui).clicked() {
++            // In Universal OS the house leads to the page of Office.
++            let dark = match app.theme_preference {
++                ModeChoice::System => system_appearance(ui.ctx()).appearance.mode == Some(craft::theme::Mode::Dark),
++                chosen => chosen == ModeChoice::Dark,
++            };
++            if crate::document_tabs::home_button(ui, dark).is_none()
++                && IconButton::new(IconId::new(HOME_ICON)).label(tl!("Home")).selected(home).show(ui).clicked()
++            {
+                 app.active = None;
+                 app.combine_tab.focused = false;
+             }
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+index 2422328..1f3c48f 100644
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -51,6 +51,8 @@ pub use content_ui::TextDraft;
+ pub use create_ui::Clip;
+ pub use sign_ui::{DigitalIdEntry, SignDraft, SignGraphic, SignStep};
+ mod dialogs;
++pub mod document_tabs;
++pub mod one_window;
+ mod shown_boxes;
+ pub use edit_text_ui::{CropMode, ImageSelection};
+ mod editing;
+@@ -495,6 +497,8 @@ pub struct PdfCraftApp {
+     pub(crate) last_update_prompt_day: Option<(i64, u32, u32)>,
+     /// Optional host cleanup invoked once in `eframe::App::on_exit` (e.g. Nightly session record).
+     pub at_exit: Option<Box<dyn FnOnce()>>,
++    /// The page of Office has taken the place of this window, and the program ends.
++    going_home: bool,
+     /// Preserve the normal Win32 placement if eframe saved a minimized window.
+     #[cfg(target_os = "windows")]
+     pub save_window_placement: Option<Box<WindowPlacementSaver>>,

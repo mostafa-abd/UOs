@@ -1,0 +1,266 @@
+diff --git a/apps/deckcraft/src/main.rs b/apps/deckcraft/src/main.rs
+index 5fe6d9f..c6864c3 100644
+--- a/apps/deckcraft/src/main.rs
++++ b/apps/deckcraft/src/main.rs
+@@ -46,13 +46,14 @@ use craft::platform::logs::{self, LogNames};
+ use craft::platform::open::FileIntake;
+ use craft::settings::Location;
+ use craft::ui::runtime::InstallSpec;
++use craft::platform::appearance::Theme;
+ use craft::ui::runtime::env::SystemReader;
+ use craft::ui::runtime::windows::WindowHost;
+ use craft::ui::shell::app::{AppSpec, native_options};
+ use craft::ui::shell::embed;
+ use craft::window::Prefix;
+ use craft::window::policy::{Frame, TitleBarPref, decide_for};
+-use deckcraft_ui_egui::{Platform, SlideApp};
++use deckcraft_ui_egui::{Platform, SlideApp, one_window};
+ 
+ const NAMES: LogNames = LogNames::new("deckcraft");
+ const PREFIX: Prefix = Prefix::new("DECKCRAFT");
+@@ -353,6 +354,13 @@ fn main() -> eframe::Result {
+         }
+         Startup::Run { control, files, sample, show } => (control, files, sample, show),
+     };
++    if control.port.is_none() && !sample && !show {
++        let all: Vec<std::path::PathBuf> = files.iter().map(std::path::PathBuf::from).collect();
++        if one_window::handed_over("slides", &all) {
++            return Ok(());
++        }
++    }
++    let start = one_window::start();
+     log::info!("DeckCraft {} ({} {})", deckcraft_ui_egui::flavor::version(), std::env::consts::OS, std::env::consts::ARCH);
+ 
+     // The log file lives under the settings directory; opened after the arguments, so `--help` and
+@@ -386,7 +394,7 @@ fn main() -> eframe::Result {
+     let spec = AppSpec::new(
+         deckcraft_ui_egui::os_window::app_id(),
+         deckcraft_ui_egui::os_window::name_for(deckcraft_ui_egui::os_window::identity()),
+-        Defaults::new([1440.0, 900.0], [900.0, 560.0]),
++        Defaults::new(start.size.unwrap_or([1440.0, 900.0]), [900.0, 560.0]),
+     )
+     .shell_info(ShellInfo::default().backend(backend))
+     .frame(decision.clone());
+@@ -439,9 +447,16 @@ fn main() -> eframe::Result {
+             // PLAN: plan error: SystemWindows is craft::window::system::SystemWindows, supplied by AppSpec, not craft::ui::runtime::SystemWindows.
+             let window_system = spec.window_system;
+             let appearance_wake = wake.clone();
++            let system = SystemReader::start(move || appearance_wake.wake());
++            // The desktop answers later, and the first picture would be light until then.
++            if let Some(dark) = start.dark {
++                system.report_theme(if dark { Theme::Dark } else { Theme::Light });
++            }
++            let again = ctx.clone();
++            one_window::connect(move || again.request_repaint());
+             let install = InstallSpec::new(spec.shell_info, window_system)
+                 .placement(spec.placement)
+-                .system(SystemReader::start(move || appearance_wake.wake()))
++                .system(system)
+                 .app_id(spec.app_id)
+                 .frame(decision)
+                 .clipboard(Clipboard::new(SystemClipboard::new().decoder(decode_png)));
+@@ -515,6 +530,10 @@ fn main() -> eframe::Result {
+             for (f, e) in app.open_from_system(&files) {
+                 log::error!("{f}: {e}");
+             }
++            // The page of Office in Universal OS has the start page already, so there a new presentation shows.
++            if files.is_empty() && app.session.documents().is_empty() && one_window::has_home() {
++                let _ = app.run("file.new", serde_json::json!({}));
++            }
+             if show {
+                 app.start_show(0, false);
+             }
+diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
+index b983450..a7a3d39 100644
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -220,6 +220,7 @@ impl SlideApp {
+             intake,
+             at_exit,
+             left: false,
++            going_home: false,
+         };
+         for error in report.section_errors {
+             app.notify(format!("{}: {}", error.section, error.message));
+@@ -342,6 +343,8 @@ impl SlideApp {
+         let stale = self.backstage.as_ref().is_some_and(|b| b.docs != key);
+         if has_doc && stale {
+             self.backstage = None;
++        } else if self.going_home || !has_doc && self.opening.is_some() && crate::one_window::has_home() {
++            // The start page would only be seen for a moment.
+         } else if !has_doc && (stale || self.backstage.is_none()) {
+             self.backstage = Some(backstage::Backstage::new(backstage::Page::Home, key));
+         }
+@@ -433,6 +436,9 @@ impl SlideApp {
+         if self.media.publish_status(&mut self.session) {
+             ctx.request_repaint_after(std::time::Duration::from_millis(15));
+         }
++        if self.going_home && self.session.documents().is_empty() && !self.left {
++            WindowHost::of(ctx).act(egui::ViewportId::ROOT, craft::ui::runtime::windows::WindowAction::Close);
++        }
+         // Exit work must finish before the platform quits inside this callback.
+         embed::logic(ctx, || {
+             let decision = self.close_decision();
+@@ -464,6 +470,7 @@ impl SlideApp {
+             self.host = self.host.with_lang(host_lang);
+             self.host.clone().install(&ctx);
+         }
++        crate::document_tabs::seen(ui);
+         let started = craft::platform::clock::monotonic_ms();
+         self.media.sync_video_textures(&ctx);
+         self.sync_backstage();
+@@ -483,8 +490,10 @@ impl SlideApp {
+         };
+         let page_scope = if show_page { show::SHOW_SCOPE } else { craft::menu::ribbon::BackstageCommands::SCOPE };
+         let editor = !show_page && self.backstage.is_none() && self.session.active().is_some();
++        let tabs = !show_page && self.backstage.is_none() && self.session.documents().len() > 1 && crate::one_window::has_home();
+         AppShell::new(WindowKey::main())
+             .title_bar(|_| None, |ui, cx, app| ribbon::title_bar(app, ui, cx))
++            .top(Slot::new("documents").visible(tabs).size(SlotSize::Content), |_| None, |ui, _, app| ribbon::document_tabs(app, ui))
+             .top(Slot::new("ribbon").label("Ribbon").visible(editor).size(SlotSize::Content), |_| None, |ui, _, app| ribbon::show(app, ui))
+             .status(editor, |_| None, |ui, _, app| status::status_bar(app, ui))
+             .page(
+@@ -573,6 +582,16 @@ impl SlideApp {
+     /// empties it once; additional layout passes neither poll this queue nor replay its arrivals.
+     fn drain_intake(&mut self, ctx: &egui::Context) {
+         use craft::platform::open::Intake;
++        // A later start gave its presentations to this window, or wants a new one.
++        while self.dialogs.closing.is_none()
++            && let Some(files) = crate::one_window::asked()
++        {
++            if files.is_empty() {
++                let _ = self.run("file.new", serde_json::json!({}));
++            }
++            let names: Vec<String> = files.iter().filter_map(|file| file.to_str().map(str::to_owned)).collect();
++            self.open_from_system(&names);
++        }
+         let arrivals = self.intake.as_ref().map(|intake| intake.take()).unwrap_or_default();
+         for arrival in arrivals {
+             match arrival {
+diff --git a/crates/ui-egui/src/app/commands.rs b/crates/ui-egui/src/app/commands.rs
+index 110b068..e1ab797 100644
+--- a/crates/ui-egui/src/app/commands.rs
++++ b/crates/ui-egui/src/app/commands.rs
+@@ -29,6 +29,9 @@ impl SlideApp {
+         // The current slide by place and by id: a delete or an undo can put another slide at the same place.
+         let current = |d: &deckcraft_engine::DocState| (d.uid, d.selection.slide, d.current_slide().map(|slide| slide.id));
+         let before = self.session.active().map(current);
++        if id == "file.close" && self.session.active().is_some_and(|d| !d.is_dirty()) {
++            self.before_close();
++        }
+         let r = if is_ui_command(id) {
+             self.run_ui(id, &params)
+         } else if id == "file.save" && self.host.files().saves_to_page() && params.get("path").is_none() {
+diff --git a/crates/ui-egui/src/app/files.rs b/crates/ui-egui/src/app/files.rs
+index 72a96ec..408d6d8 100644
+--- a/crates/ui-egui/src/app/files.rs
++++ b/crates/ui-egui/src/app/files.rs
+@@ -224,6 +224,15 @@ impl SlideApp {
+         self.recent_checked.remove(path);
+     }
+ 
++    /// After the last presentation comes the page of Office, in the place of this window.
++    pub(crate) fn before_close(&mut self) {
++        if self.session.documents().len() == 1 && crate::one_window::has_home() {
++            crate::one_window::home_and_leave();
++            self.going_home = true;
++            crate::one_window::draw_again();
++        }
++    }
++
+     /// File › Close and Ctrl+W: closes the active presentation, asking first when it has unsaved
+     /// changes (Save, Don't Save, Cancel), as PowerPoint does.
+     pub fn close_presentation(&mut self) {
+diff --git a/crates/ui-egui/src/dialogs/closing.rs b/crates/ui-egui/src/dialogs/closing.rs
+index d656c86..010de58 100644
+--- a/crates/ui-egui/src/dialogs/closing.rs
++++ b/crates/ui-egui/src/dialogs/closing.rs
+@@ -240,6 +240,7 @@ fn live_snapshot(app: &SlideApp, uid: u64) -> Option<Arc<Presentation>> {
+ 
+ fn close_document(app: &mut SlideApp, uid: u64) -> Result<(), String> {
+     let Some(index) = app.session.documents().iter().position(|doc| doc.uid == uid) else { return Ok(()) };
++    app.before_close();
+     let previous = app.session.active().map(|doc| doc.uid);
+     app.session.execute("window.next", &json!({"index": index})).map_err(|error| error.to_string())?;
+     let result = app.session.execute("file.close", &json!({})).map(|_| ()).map_err(|error| error.to_string());
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+index bff43cc..07b0cca 100644
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -29,12 +29,14 @@ pub mod confined_files;
+ pub mod control;
+ pub mod dialogs;
+ pub mod doc_window;
++pub mod document_tabs;
+ pub mod eyedropper;
+ pub mod flavor;
+ pub mod i18n;
+ pub mod icons;
+ pub mod media;
+ pub mod menus;
++pub mod one_window;
+ pub mod opening;
+ pub mod os_window;
+ pub mod panels;
+@@ -277,6 +279,8 @@ pub struct SlideApp {
+     intake: Option<craft::platform::open::FileIntake>,
+     at_exit: Option<Box<dyn FnOnce()>>,
+     left: bool,
++    /// The page of Office has taken the place of this window, and the last presentation closes.
++    going_home: bool,
+ }
+ 
+ #[cfg(test)]
+diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
+index af98b26..7591466 100644
+--- a/crates/ui-egui/src/ribbon.rs
++++ b/crates/ui-egui/src/ribbon.rs
+@@ -55,7 +55,7 @@ use slide_show::{record, slide_show};
+ use smartart::smartart_design;
+ pub use states::fmt_state;
+ use table::{table_design, table_layout};
+-pub use title_bar::title_bar;
++pub use title_bar::{document_tabs, title_bar};
+ use transitions::transitions;
+ pub(crate) use view::ZoomPick;
+ use view::view;
+diff --git a/crates/ui-egui/src/ribbon/title_bar.rs b/crates/ui-egui/src/ribbon/title_bar.rs
+index 24fbf43..b1809a0 100644
+--- a/crates/ui-egui/src/ribbon/title_bar.rs
++++ b/crates/ui-egui/src/ribbon/title_bar.rs
+@@ -22,7 +22,10 @@ pub fn title_bar(app: &mut SlideApp, ui: &mut egui::Ui, _cx: &mut BodyCx<'_>) {
+     TitleBar::new().title_when_native().show_titled(
+         ui,
+         title,
+-        |ui, _| super::qat::bar(app, ui),
++        |ui, _| {
++            crate::document_tabs::home_button(ui, dark);
++            super::qat::bar(app, ui);
++        },
+         |ui, _| {
+             // Keep the appearance control visually quiet while exposing its current state and action to assistive technology.
+             let appearance_label = if dark { tl!("Dark appearance, switch to light") } else { tl!("Light appearance, switch to dark") };
+@@ -40,3 +43,23 @@ pub fn title_bar(app: &mut SlideApp, ui: &mut egui::Ui, _cx: &mut BodyCx<'_>) {
+         let _ = app.run("view.dark", json!({}));
+     }
+ }
++
++/// The open presentations as tabs.
++pub fn document_tabs(app: &mut SlideApp, ui: &mut egui::Ui) {
++    use crate::document_tabs::{Asked, Tab, show};
++    let tabs: Vec<Tab> = app.session.documents().iter().map(|doc| Tab { key: doc.uid, name: doc.title(), edited: doc.is_dirty() }).collect();
++    let Some(shown) = app.session.active().map(|doc| doc.uid) else { return };
++    match show(ui, app.ui.brightness.is_dark(), &tabs, shown) {
++        Some(Asked::New) => {
++            let _ = app.run("file.new", json!({}));
++        }
++        Some(asked @ (Asked::Show(key) | Asked::Close(key))) => {
++            let Some(index) = tabs.iter().position(|tab| tab.key == key) else { return };
++            let shows = app.run("window.next", json!({"index": index})).is_ok();
++            if shows && matches!(asked, Asked::Close(_)) {
++                app.close_presentation();
++            }
++        }
++        None => {}
++    }
++}

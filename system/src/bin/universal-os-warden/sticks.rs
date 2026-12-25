@@ -234,7 +234,8 @@ fn lock(place: &str, format: &str, name: &str, secret: &str) -> Answer<()> {
     run_with("cryptsetup", &["open", "--key-file", "-", place, vault], Some(secret), 120)?;
     let result = make(&format!("/dev/mapper/{vault}"), format, name);
     let _ = run("udevadm", &["settle", "--timeout=10"], 15);
-    run("cryptsetup", &["close", vault], 60)?;
+    // Whoever has opened it already can go on with it.
+    run("cryptsetup", &["close", "--deferred", vault], 60)?;
     result
 }
 

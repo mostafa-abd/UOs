@@ -253,6 +253,7 @@ impl System {
                 Ok(Value::Null)
             }
             "storage.disks" => disk_tools::list(),
+            "storage.work" => disk_tools::work(text(0), args.get(1).unwrap_or(&Value::Null), |step| self.browser.event("disk", &step)),
             "battery.list" => Ok(battery::list()),
             "startup.list" => Ok(startup::list()),
             "startup.change" => startup::change(text(0), args.get(1).unwrap_or(&Value::Null)),

@@ -3,6 +3,7 @@
 
 use crate::disks::{self, plain, Objects};
 use crate::run::Answer;
+use crate::warden;
 use serde_json::{json, Value};
 
 const SYSTEM_PLACES: [&str; 6] = ["/", "/boot", "/boot/efi", "/home", "/var", "/run/live/medium"];
@@ -82,6 +83,20 @@ pub fn list() -> Answer<Value> {
     // The one that everything here lives on comes first.
     list.sort_by_key(|disk| (disk["system"] != true, disk["device"].as_str().unwrap_or_default().to_owned()));
     Ok(list.into())
+}
+
+/// Erases, names, repairs, or writes an image. The warden does it, and meanwhile nothing on that
+/// drive is open. `with` names the device.
+pub fn work(what: &str, with: &Value, tell: impl FnMut(Value)) -> Answer<Value> {
+    if !["erase", "label", "repair", "write"].contains(&what) {
+        return Err("Unknown request".into());
+    }
+    let objects = disks::objects()?;
+    let all = Objects(&objects);
+    let name = with["disk"].as_str().unwrap_or_default();
+    let drive = all.blocks().find(|block| device(&all, block) == name).map(|block| all.text(block, "Block", "Drive")).filter(|drive| !drive.is_empty());
+    let _rest = disks::rest(drive.ok_or("This disk is not there any more")?)?;
+    warden::call(what, with, tell)
 }
 
 #[cfg(test)]

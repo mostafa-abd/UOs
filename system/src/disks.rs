@@ -596,6 +596,34 @@ pub fn eject(id: u64) -> Answer<Value> {
     result.map(|()| json!({ "disc": found.disc }))
 }
 
+/// Keeps a drive closed while something else works on it. What is on it then opens by itself.
+pub struct Rest(String);
+
+pub fn rest(drive: &str) -> Answer<Rest> {
+    with(|all| all.resting.insert(drive.to_owned()));
+    let rest = Rest(drive.to_owned());
+    close(&on_drive(drive)).map_err(|reason| reason.replace("was not ejected", "is in use").replace("eject again", "try again"))?;
+    look();
+    Ok(rest)
+}
+
+impl Drop for Rest {
+    fn drop(&mut self) {
+        with(|all| all.resting.remove(&self.0));
+        look();
+        let closed: Vec<Disk> = on_drive(&self.0).into_iter().filter(|disk| disk.state == State::Closed).collect();
+        for disk in closed {
+            if disk.found.kind == Kind::Files {
+                let _one = LOOKING.lock().unwrap();
+                let _ = open_now(disk.id);
+            } else {
+                with(|all| all.disks.iter_mut().filter(|other| other.id == disk.id).for_each(|other| other.state = State::Locked));
+            }
+        }
+        announce();
+    }
+}
+
 /// Closes all disks that nobody uses and leaves them alone, so that the installer can have them.
 pub fn make_way() {
     let drives: HashSet<String> = with(|all| {

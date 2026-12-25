@@ -815,7 +815,7 @@ mod tests {
             say("  move", &files::move_into(&format!("{top}/big.bin"), &format!("{top}/Old")));
             say("  text", &files::read_text(&format!("{top}/hello.txt")));
             assert_eq!(files::throw_away(&format!("{top}/Old")).unwrap(), json!({ "noTrash": true }));
-            assert_eq!(files::full_path(&format!("{top}/Old/big.bin")).unwrap().metadata().unwrap().len(), 50 << 20);
+            assert_eq!(Path::new(&files::full_path(&format!("{top}/Old/big.bin")).unwrap()).metadata().unwrap().len(), 50 << 20);
             println!("LAB   memory: {}", words_of("sh", &["-c", "ps -C rclone,sshfs,ssh -o rss=,comm= | tr '\\n' ' '"], 5));
             say("  erase", &files::erase(&format!("{top}/Old")));
             say("  list", &files::list(&top, false));

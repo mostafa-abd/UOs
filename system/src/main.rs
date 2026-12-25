@@ -71,6 +71,7 @@ mod playing;
 mod pointer;
 mod printing;
 mod processes;
+mod remote;
 mod run;
 mod scanning;
 mod session;
@@ -243,6 +244,10 @@ impl System {
 
             _ if name.starts_with("net.") => network::call(name, args, |step| self.browser.event("network", &step)),
             _ if name.starts_with("print.") => printing::call(name, args),
+            "remote.state" => Ok(remote::state()),
+            "remote.start" => remote::start(args.first().unwrap_or(&Value::Null)),
+            "remote.stop" => remote::stop(),
+            "remote.begin" => Ok(remote::begin()),
             "uses.now" => Ok(uses::now()),
             "rights.of" => app_rights::of(text(0), text(1)),
             "rights.set" => app_rights::set(text(0), text(1), text(2), args.get(3).unwrap_or(&Value::Null)),
@@ -689,6 +694,8 @@ fn main() {
     let news = Arc::clone(&system);
     std::thread::spawn(move || playing::listen(|value| news.browser.event("playing", &value)));
     let news = Arc::clone(&system);
+    let screen = Arc::clone(&system);
+    remote::listen(move |value| screen.browser.event("remote", &value));
     std::thread::spawn(move || uses::listen(|value| news.browser.event("uses", &value)));
     let letters = Arc::clone(&system);
     std::thread::spawn(move || mail::listen(|value| letters.browser.event("mail", &value)));

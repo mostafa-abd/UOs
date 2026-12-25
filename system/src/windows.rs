@@ -256,6 +256,12 @@ impl Windows {
         self.state.lock().unwrap().windows.get(&id).map(|window| window.app.clone()).unwrap_or_default()
     }
 
+    /// How many windows of apps are not put away.
+    pub fn count_open(&self) -> usize {
+        let shell = *self.shell.lock().unwrap();
+        self.state.lock().unwrap().windows.iter().filter(|(id, window)| Some(**id) != shell && !window.minimized).count()
+    }
+
     pub fn is_maximized(&self, id: u32) -> bool {
         self.state.lock().unwrap().windows.get(&id).is_some_and(|window| window.maximized)
     }

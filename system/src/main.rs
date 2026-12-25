@@ -398,6 +398,7 @@ impl System {
             "windows.list" => Ok(self.windows()?.list()),
             "windows.act" => self.windows()?.act(number(0) as u32, text(1)).map(|()| Value::Null),
             "windows.zone" => placing::zone(self.windows()?, number(0) as u32),
+            "windows.zones" => placing::all(self.windows()?),
             "windows.place" => self.moved(placing::place(self.windows()?, number(0) as u32, text(1))),
             "text.replace" => replace::set(args.first().unwrap_or(&Value::Null)),
             "clipboard.keep" => clipboard::keep(flag(0)),
@@ -418,9 +419,12 @@ impl System {
                 self.windows()?.front();
                 Ok(Value::Null)
             }
-            "windows.back" => {
+            "windows.back" | "windows.beside" => {
                 let order: Vec<u32> = args.first().and_then(Value::as_array).into_iter().flatten()
                     .filter_map(|id| id.as_u64().map(|id| id as u32)).collect();
+                if name == "windows.beside" {
+                    return placing::beside(self.windows()?, &order, flag(1));
+                }
                 self.windows()?.back(&order, flag(1));
                 Ok(Value::Null)
             }

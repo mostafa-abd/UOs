@@ -11,7 +11,7 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use std::sync::mpsc::{channel, Sender};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// These lines of rc.xml get what this module writes.
 pub const KEYS_LINE: &str = "<!-- Keys that place windows";
@@ -44,6 +44,12 @@ const ACTS: &[(&str, &str)] = &[
     ("display-up", r#"<action name="MoveToOutput" direction="up" wrap="yes" />"#),
     ("display-down", r#"<action name="MoveToOutput" direction="down" wrap="yes" />"#),
 ];
+
+/// Asks for the zones of all windows at once. No window comes to the front for that.
+const EVERYWHERE: u32 = 254;
+/// Gives the shell the keys while the apps stay above it.
+const SHELL: u32 = 253;
+const IS_SHELL: &str = r#"<query identifier="*title_universal_os_*" />"#;
 
 /// Sides where labwc puts a window that was dragged to the edge.
 const EDGES: [(&str, &str); 4] = [("left", "left"), ("right", "right"), ("up", "top"), ("down", "bottom")];
@@ -85,6 +91,11 @@ pub fn keybinds() -> String {
     for (name, action) in ACTS {
         lines += &keybind(number_of(name).unwrap_or(0), action);
     }
+    let each = |then: &str, other: &str| {
+        format!(r#"<action name="ForEach">{IS_SHELL}{then}<else>{other}</else></action>"#)
+    };
+    lines += &keybind(EVERYWHERE, &each(r#"<query iconified="yes" />"#, &where_actions()));
+    lines += &keybind(SHELL, &format!(r#"<action name="ForEach">{IS_SHELL}<then><action name="Focus" /></then></action>"#));
     lines
 }
 
@@ -119,7 +130,7 @@ fn press(number: u32) -> Answer<()> {
 /// The answer comes as a key named "zone-…". Returns whether the name was one.
 pub fn heard(name: &str) -> bool {
     let Some(zone) = name.strip_prefix("zone-") else { return false };
-    if let Some(asked) = ASKED.lock().unwrap().take() {
+    if let Some(asked) = ASKED.lock().unwrap().as_ref() {
         let _ = asked.send(zone.to_owned());
     }
     true
@@ -138,6 +149,39 @@ pub fn zone(windows: &Windows, window: u32) -> Answer<Value> {
     let zone = receiver.recv_timeout(Duration::from_millis(700));
     *ASKED.lock().unwrap() = None;
     Ok(zone.unwrap_or_else(|_| "none".into()).into())
+}
+
+/// The zones of all windows that are not put away, in no order.
+pub fn all(windows: &Windows) -> Answer<Value> {
+    let _turn = ONE_BY_ONE.lock().unwrap();
+    let count = windows.count_open();
+    let (sender, receiver) = channel();
+    *ASKED.lock().unwrap() = Some(sender);
+    let pressed = if count > 0 { press(EVERYWHERE) } else { Ok(()) };
+    let end = Instant::now() + Duration::from_millis(600);
+    let mut zones: Vec<Value> = Vec::new();
+    while pressed.is_ok() && zones.len() < count {
+        let Ok(zone) = receiver.recv_timeout(end.saturating_duration_since(Instant::now())) else { break };
+        zones.push(zone.into());
+    }
+    *ASKED.lock().unwrap() = None;
+    pressed?;
+    // One that did not answer may be anywhere.
+    zones.resize(count, "none".into());
+    Ok(zones.into())
+}
+
+/// Puts these apps above the shell, as `back` does, and gives the shell the keys all the same.
+pub fn beside(windows: &Windows, order: &[u32], alone: bool) -> Answer<Value> {
+    let _turn = ONE_BY_ONE.lock().unwrap();
+    if let Some(last) = order.last() {
+        windows.back(order, alone);
+        // The key takes another way to the compositor, and must not be there first.
+        std::thread::sleep(Duration::from_millis(30));
+        windows.bring(*last).ok();
+    }
+    press(SHELL)?;
+    Ok(Value::Null)
 }
 
 /// Puts a window into a zone, or does one of the acts with it.
@@ -163,7 +207,8 @@ mod tests {
     fn every_key_is_there_once() {
         let text = keybinds();
         let keys: Vec<_> = text.lines().filter_map(|line| line.split('"').nth(1)).collect();
-        assert_eq!(keys.len(), 1 + ZONES.len() + ACTS.len());
+        assert_eq!(keys.len(), 3 + ZONES.len() + ACTS.len());
+        assert!(number_of(ACTS[ACTS.len() - 1].0).unwrap() < SHELL);
         assert_eq!(keys.iter().collect::<BTreeSet<_>>().len(), keys.len());
         assert_eq!((sign(1).as_str(), sign(6).as_str(), sign(255).as_str()), ("braille_dots_1", "braille_dots_23", "braille_dots_12345678"));
         assert_eq!(number_of("where"), Some(1));

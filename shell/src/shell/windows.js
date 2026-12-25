@@ -305,7 +305,10 @@ export function deleteSpace(id) {
 
 export function focusWindow(id) {
   const win = windows.get(id);
-  if (win && !isOut(win) && win.space !== currentSpace()) return switchSpace(win.space, id);
+  if (win && !isOut(win) && win.space !== currentSpace()) {
+    real.prefer?.(win.space);
+    return switchSpace(win.space, id);
+  }
   activeId = win && !isOut(win) ? id : null;
   if (activeId) win.order = ++topOrder;
   windows.forEach((other, key) => {
@@ -790,6 +793,7 @@ function startPointer(event) {
       if (Math.hypot(dx, dy) < 6) return;
       // A tiled window returns to its own size, centred under the pointer.
       win.tile = null;
+      real.loosen?.(id);
       start.x = win.x = e.clientX - win.width / 2 - dx;
       start.y = win.y = e.clientY - 20 - dy;
       restored = true;

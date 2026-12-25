@@ -13,6 +13,7 @@ import { ownerOf as appOf } from '../data/office.js';
 import { isReal, openApp } from '../data/real-apps.js';
 import { isWindowsProgram } from '../data/store-ids.js';
 import { idOfWindow } from '../data/window-owner.js';
+import { fitsBeside, zonesOf } from './beside.js';
 import { behindCards } from './cards.js';
 import { notify } from './notifications.js';
 import { stepBrightness } from './picture.js';
@@ -31,6 +32,7 @@ import {
   desktopArea,
   dropWindow,
   finishSpaceSlide,
+  getActive,
   nearestDesktop,
   onWindowsChange,
   setRealApps,
@@ -50,6 +52,13 @@ let above = false;
 let covered = false;
 /** True as soon as the picture is there and the apps may no longer be seen themselves. */
 let settled = false;
+/** What a window of the shell and its zone are called while it has the keys beside the apps. */
+let beside = null;
+/** Until this time an app gets the keys only by what is done here. */
+let settling = 0;
+let question = 0;
+/** The spaces that had a window of the shell in front when they were left. */
+const shellFirst = new Set();
 /** Apps that were asked to start and have no window yet. */
 const starting = new Set();
 /** The timer of apps that come to the front after the slide to their space, or null. */
@@ -90,7 +99,7 @@ function drawEdges() {
 export const openApps = () => [...new Set(list.toReversed().map((win) => win.key))];
 /** The real app in front of everything, or null while a window of the shell is in front. */
 export const frontApp = () =>
-  ((above || covered || arriving !== null) && visible().at(-1)?.key) || null;
+  (!beside && (above || covered || arriving !== null) && visible().at(-1)?.key) || null;
 /** The windows that can be seen, from the back to the front. */
 export const realWindows = () => visible().map(about);
 export const allWindows = () => list.map(about);
@@ -135,6 +144,7 @@ function show(key) {
     return switchSpace(open.at(-1).space, null);
   }
   (here.length ? here : own.slice(-1)).forEach((win) => act(win, 'show'));
+  beside = null;
   leaveShell();
 }
 
@@ -148,6 +158,7 @@ export function showRealWindow(id) {
     wanted = win.key;
     return switchSpace(win.space, null);
   }
+  beside = null;
   if (win.minimized) {
     act(win, 'show');
     return leaveShell();
@@ -213,6 +224,7 @@ function leaveShell() {
 function toFront() {
   stopArriving();
   above = covered = false;
+  beside = null;
   $('#layer').removeAttribute('data-behind');
   hidePicture();
   call('windows.front').catch(() => {});
@@ -230,13 +242,48 @@ function toBack() {
     ...shown.filter((win) => win.key === wanted),
   ];
   wanted = null;
-  const others = list.some((win) => !win.minimized && !isIn(win));
-  call(
-    'windows.back',
-    order.map((win) => win.id),
-    above && others,
-  ).catch(() => {});
+  const ids = order.map((win) => win.id);
+  if (beside) putBeside(ids);
+  else call('windows.back', ids, above && !isAll()).catch(() => {});
   leaveShell();
+}
+
+/** Whether every open window can be seen in this space. */
+const isAll = () => !list.some((win) => !win.minimized && !isIn(win));
+
+/** Puts these apps in front, and the keys stay with the window of the shell. */
+function putBeside(ids) {
+  settling = Infinity;
+  call('windows.beside', ids, above && !isAll())
+    .catch(() => {})
+    .finally(() => (settling = performance.now() + 250));
+}
+
+/** A window of the shell wants the keys. The apps make room for it, if they are in its way. */
+async function share(id) {
+  const { tile } = windows.get(id) ?? {};
+  const here = visible();
+  const mine = ++question;
+  const name = `${id} ${tile}`;
+  if (tile && tile !== 'fill' && here.length && !owner()) {
+    if (beside === name && above) return;
+    const isAlone = isAll();
+    if (!isAlone) settling = Infinity;
+    const found = await zonesOf(here, isAlone).catch(() => []);
+    if (!isAlone) settling = performance.now() + 250;
+    // Something else happened in the meantime.
+    if (mine !== question || getActive() !== id || windows.get(id)?.tile !== tile) return;
+    if (fitsBeside(tile, found)) {
+      beside = name;
+      if (needsShell()) {
+        covered = above || covered;
+        above = false;
+      } else if (!above || covered) toBack();
+      else if (!isAlone || !document.hasFocus()) putBeside([]);
+      return announce();
+    }
+  }
+  if (above || covered || arriving !== null) toFront();
 }
 
 /** Moves a window to another desktop. The user stays on this one. */
@@ -269,6 +316,13 @@ async function slide() {
   hidePicture();
   raiseShell();
   announce();
+}
+
+/** On a desktop with windows of both kinds, those are in front that were it the last time. */
+function arrive(id) {
+  if (!shellFirst.has(currentSpace())) return slide();
+  if (above || covered || arriving !== null) toFront();
+  setTimeout(() => getActive() === id && share(id), reducedMotion() ? 0 : timings.space.duration);
 }
 
 /** Until the page is drawn with what changed, or a moment if an app hides all of it. */
@@ -375,6 +429,10 @@ function onList(next) {
   for (const win of list)
     if (!win.minimized && !seen.has(win.id)) arrivals.forEach((listener) => listener(win));
   const active = visible().find((win) => win.active);
+  if (active && performance.now() > settling) {
+    beside = null;
+    question++;
+  }
   if (active) {
     const isNew = !known.has(active.id);
     // Someone who looks at the desktop and opens an app wants to see it.
@@ -396,6 +454,7 @@ function onList(next) {
   }
   if (!visible().length && arriving === null) {
     above = covered = false;
+    beside = null;
     hidePicture();
   }
   if (had !== list.length) starting.clear();
@@ -456,6 +515,8 @@ export function initRealWindows() {
     },
     minimize: (key) => change(lastOf(key), 'minimize'),
     toggleFull: (key) => change(lastOf(key), isFull(key) ? 'window' : 'full'),
+    prefer: (space) => shellFirst.add(space),
+    loosen: (id) => beside && share(id),
     move: (from, to) => list.forEach((win) => win.space === from && (win.space = to)),
   });
   initRealFull((id, what) => change({ id }, what));
@@ -468,11 +529,16 @@ export function initRealWindows() {
 
   onWindowsChange((id) => {
     const moved = shownSpace !== currentSpace();
+    if (moved) {
+      endPeek();
+      if (!beside && (above || covered || arriving !== null)) shellFirst.delete(shownSpace);
+      else shellFirst.add(shownSpace);
+    }
     shownSpace = currentSpace();
-    if (moved) endPeek();
-    if (id) {
-      if (above || covered || arriving !== null) toFront();
-    } else if (moved && !following && list.length) slide();
+    if (!id || moved) beside = null;
+    if (id && moved && !following && visible().length) arrive(id);
+    else if (id) share(id);
+    else if (moved && !following && list.length) slide();
     else if (needsShell()) return;
     else if (following && owner()) leaveShell();
     else if (arriving === null) toBack();
@@ -482,7 +548,10 @@ export function initRealWindows() {
     ({ target }) => {
       if (!above) return;
       // The visible part of a window or a dialog that lies under the apps.
-      if (target.closest('#windows > .window, #layer')) toFront();
+      const id = target.closest('#windows > .window')?.dataset.window;
+      // One that is not in use yet hears of it from windows.js.
+      if (id) id === getActive() && share(id);
+      else if (target.closest('#layer')) toFront();
       else prepare();
     },
     true,

@@ -420,10 +420,12 @@ export function makeLauncher(app, name, to, batch) {
 
 /** The end of a launcher's name. It is not shown, and it stays when the launcher is renamed. */
 export const LAUNCHER = '.desktop';
+/** Apps in a folder, and aliases on other disks. */
+export const isEntry = ({ kind, link }) => kind === 'launcher' || Boolean(link);
 const noEnd = ['folder', 'app', 'launcher'];
 /** The name as it is shown. It is always the beginning of the real one. */
-export function titleOf({ name, kind }) {
-  if (kind === 'launcher' && name.endsWith(LAUNCHER)) return name.slice(0, -LAUNCHER.length);
+export function titleOf({ name, kind, link }) {
+  if (isEntry({ kind, link }) && name.endsWith(LAUNCHER)) return name.slice(0, -LAUNCHER.length);
   if (prefs.filesEndings !== false || noEnd.includes(kind)) return name;
   return name.replace(/(.)\.[A-Za-z0-9]{1,5}$/, '$1');
 }

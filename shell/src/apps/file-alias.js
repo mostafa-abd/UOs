@@ -11,6 +11,7 @@ import {
   makeLauncher,
   pathOf,
   placeOf,
+  titleOf,
 } from '../data/folders.js';
 import { systemApps } from '../data/system-apps.js';
 import { announceFiles, followFile, isFileInDock, pinItem } from '../shell/dock.js';
@@ -42,9 +43,10 @@ export function openStandIn(ref) {
     return true;
   }
   if (!item.alias) return false;
-  if (item.gone) askGone(ref, item.name);
+  if (item.gone) askGone(ref, titleOf(item));
   else if (item.kind === 'folder' && !item.target)
     notify('files', item.name, 'The original is outside of your folders.');
+  else if (item.link && item.kind !== 'folder') runAction('files:open-path', item.original);
   else return false;
   return true;
 }

@@ -20,6 +20,7 @@ import {
   holderOf,
   isProtected,
   isTaken,
+  isEntry,
   LAUNCHER,
   listApplications,
   makeAlias,
@@ -941,10 +942,7 @@ function startRename(ref) {
   input.focus();
   const title = titleOf(item);
   const dot = item.kind === 'folder' ? -1 : title.lastIndexOf('.');
-  input.setSelectionRange(
-    0,
-    dot > 0 && !['app', 'launcher'].includes(item.kind) ? dot : title.length,
-  );
+  input.setSelectionRange(0, dot > 0 && item.kind !== 'app' && !isEntry(item) ? dot : title.length);
 }
 
 function endRename(save) {

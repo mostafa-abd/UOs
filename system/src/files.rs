@@ -136,7 +136,7 @@ pub fn listable(path: &str) -> Answer<PathBuf> {
     })
 }
 
-/// A folder on the disk of the system. Aliases are only made there, because on other disks they
+/// A folder on the disk of the system. Links are only made there, because on other disks they
 /// are not followed.
 pub fn folder_at_home(path: &str) -> Answer<PathBuf> {
     if path.starts_with(DISK) {
@@ -488,7 +488,7 @@ pub fn move_into(path: &str, folder: &str, name: &str) -> Answer<Value> {
 
 /* ---------- Trash, in the folder and format that all desktops share ---------- */
 
-fn encode(path: &Path) -> String {
+pub fn encode(path: &Path) -> String {
     let safe = |byte: &u8| byte.is_ascii_alphanumeric() || b"/-_.~".contains(byte);
     path.as_os_str().as_bytes().iter().map(|byte| if safe(byte) { (*byte as char).to_string() } else { format!("%{byte:02X}") }).collect()
 }
@@ -928,6 +928,23 @@ mod tests {
         assert!(alias::make(".config/universal-os/mail", "").is_err() && alias::make("Documents/b.txt", "Documents/b.txt").is_err());
         assert_eq!(alias::make_launcher("linux-org.x.Y", "A/B", "Documents/New").unwrap(), "A:B.desktop");
         assert_eq!(look("Documents/New", "A:B.desktop")["app"], "linux-org.x.Y");
+        // On a stick it is a file, and it still leads to the file at home.
+        let stick = home.join("stick");
+        fs::create_dir(&stick).unwrap();
+        let top = format!("/disk:{}", crate::disks::tests::pretend(stick.clone()));
+        assert_eq!(alias::make("Documents/b.txt", &top).unwrap(), "b.txt.desktop");
+        assert_eq!(alias::make("Documents/New", &top).unwrap(), "New.desktop");
+        assert_eq!((&look(&top, "b.txt.desktop")["original"], &look(&top, "New.desktop")["kind"]), (&"Documents/b.txt".into(), &"folder".into()));
+        assert_eq!(alias::make(&format!("{top}/b.txt.desktop"), "Documents/New").unwrap(), "b.txt");
+        assert_eq!(look("Documents/New", "b.txt")["original"], "Documents/b.txt");
+        let bad = |place: &str| format!("[Desktop Entry]\nType=Link\nX-Universal-OS-Original={place}\n");
+        for place in ["home:.config/universal-os/mail", "home:/etc", "home:../x", "disk:../Documents/b.txt", "/etc/passwd", "home:/disk:1/a"] {
+            fs::write(stick.join("bad.desktop"), bad(place)).unwrap();
+            assert_eq!((&look(&top, "bad.desktop")["gone"], &look(&top, "bad.desktop")["original"]), (&true.into(), &Value::Null), "{place}");
+        }
+        fs::write(stick.join("bad.desktop"), bad("disk:bad.desktop")).unwrap();
+        assert_eq!(look(&top, "bad.desktop")["gone"], true, "it would lead to itself forever");
+        fs::remove_dir_all(&stick).unwrap();
         assert_eq!(page_path(&home.join("New/-in.txt")).unwrap(), "Documents/New/-in.txt");
         assert!(page_path(Path::new("/etc/passwd")).is_none() && page_path(&private).is_none());
         for name in ["b.txt", "New", "out"] {
@@ -994,6 +1011,11 @@ mod tests {
         assert_eq!(copy(&at("a.txt"), &at("Pictures")).unwrap(), "a 2.txt");
         assert!(copy(&at("Pictures"), &at("Pictures/In")).is_err());
         assert!(duplicate(&at("Pictures")).unwrap_err().contains("only points to another place"));
+        assert_eq!(alias::make(&at("a.txt"), &at("Pictures/In")).unwrap(), "a.txt.desktop");
+        assert_eq!(alias::make(&at("a.txt"), &top).unwrap(), "a alias.txt.desktop");
+        let items = list(&at("Pictures/In"), false).unwrap();
+        let alias = items.as_array().unwrap().iter().find(|item| item["name"] == "a.txt.desktop").unwrap();
+        assert_eq!((&alias["original"], &alias["gone"]), (&at("a.txt").into(), &false.into()));
         assert_eq!(rename(&at("a.txt"), "A.txt").unwrap(), "A.txt");
 
         // A disk from somebody else can bring a Trash that leads to the files of the user.

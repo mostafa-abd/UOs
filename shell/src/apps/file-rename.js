@@ -12,7 +12,15 @@ import {
   splitName,
   stepsOf,
 } from '../data/batch-names.js';
-import { findItem, folders, holderOf, LAUNCHER, renameItem, titleOf } from '../data/folders.js';
+import {
+  findItem,
+  folders,
+  holderOf,
+  isEntry,
+  LAUNCHER,
+  renameItem,
+  titleOf,
+} from '../data/folders.js';
 import { ask, askName, cancel, give, initAsk, show } from './file-ask.js';
 
 /** So many names are drawn while somebody types. All of them are checked. */
@@ -114,7 +122,7 @@ export async function askNames(refs) {
     items.map(({ name }) => name),
     names,
   );
-  const full = (index, name) => (found[index].kind === 'launcher' ? `${name}${LAUNCHER}` : name);
+  const full = (index, name) => (isEntry(found[index]) ? `${name}${LAUNCHER}` : name);
   return steps.map(({ index, name }) => ({ ref: refs[index], name: full(index, name) }));
 }
 
@@ -130,7 +138,7 @@ export async function renameAll(steps, batch) {
  * the name to use, or null.
  */
 export async function askEnd(item, name) {
-  if (['folder', 'launcher'].includes(item.kind)) return name;
+  if (item.kind === 'folder' || isEntry(item)) return name;
   const [, before] = splitName(item.name);
   const [body, after] = splitName(name);
   if (!before || before.toLowerCase() === after.toLowerCase()) return name;

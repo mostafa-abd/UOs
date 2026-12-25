@@ -126,6 +126,8 @@ An index would answer the last one faster, but it would cost memory and work all
 
 An alias is a symbolic link and an app on the desktop is a `.desktop` file, both made by `system/src/alias.rs`, so other programs understand them. The shell never runs the command in a `.desktop` file. It reads which app the file stands for, and opens that app itself when it is installed. A file that no installed app belongs to is shown as a plain file.
 
+Links are not followed on other disks, and FAT and exFAT cannot hold any. There an alias is a small `.desktop` file of the type `Link`. `X-Universal-OS-Original` says where the original is: by its place on the same disk, or by its place in the home folder. It passes the same checks as every path of the page, so an alias from somebody else cannot lead out of these. Windows shows it as a plain file.
+
 The places of icons on the desktop are kept for each size of the screen (`shell/src/data/desktop-places.js`). An icon that would be outside of the screen comes back into view, and its old place counts again when the old screen is back.
 
 ### Default apps

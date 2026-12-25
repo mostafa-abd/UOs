@@ -1,7 +1,7 @@
-/*! Names of emoji: Copyright (c) 2004-2024 Unicode, Inc. Unicode License V3, https://www.unicode.org/license.txt */
+/*! Names of emoji: Copyright (c) 2004-2026 Unicode, Inc. Unicode License V3, https://www.unicode.org/license.txt */
 /**
  * Every emoji with its name and words to find it, in English and Arabic. Made from the lists of
- * Unicode (emoji-test.txt 16.0, CLDR 46). The licence is in emoji-license.txt. Each line: the emoji
+ * Unicode (emoji-test.txt 18.0, CLDR 49). The licence is in emoji-license.txt. Each line: the emoji
  * (* when the skin has colours), its name, words, Arabic words.
  */
 export const groups = [
@@ -18,6 +18,7 @@ export const groups = [
 🙂|slightly smiling face|happy smile|ابتسامة سعيد فرح وجه
 🙃|upside-down face|hehe smile|مقلوب ههه وجه
 🫠|melting face|disappear dissolve embarrassed haha heat hot liquid lol sarcasm sarcastic|إحراج اختفاء تذويب ذوبان سائل سخرية
+🫫|cracking face|breaking crumbling masking resilience reveal tension transformation|انكسار تحول تفتت تقنّع توتر صمود كشف وجه يتشقق
 😉|winking face|flirt heartbreaker sexy slide tease winks
 😊|smiling face with smiling eyes|blush glad satisfied smile|ابتسام بتسم بسمة خجول راض عين
 😇|smiling face with halo|angel angelic angels blessed fairy fairytale fantasy happy innocent peaceful smile spirit
@@ -92,6 +93,7 @@ export const groups = [
 😯|hushed face|epic omg stunned surprised whoa woah|عجيب متفاجئ مدهوش مذهول مشدوه وجه
 😲|astonished face|cost no omg shocked totally way|مصدوم مندهش وجه
 😳|flushed face|amazed awkward crazy dazed dead disbelief embarrassed geez heat hot impressed jeez
+🫪|distorted face|anxiety bloated panic shocked surprised vulnerable|بأعين توتر ذعر زائعة مأخوذ مذهول منتفخ مندهش واهن وجه
 🥺|pleading face|begging big eyes mercy not please pretty puppy sad why|استعطاف تحديق تذلل توسل حزين رجاء
 🥹|face holding back tears|admiration aww cry embarrassed feelings grateful gratitude joy please proud resist sad|امتنان بكاء حزين غاضب فخور مشاعر
 😦|frowning face with open mouth|caught guard scared scary surprise what wow|شو عابس عبوس فم ماذا متفاجئ
@@ -165,6 +167,7 @@ export const groups = [
 💋|kiss mark|dating emotion heart kissing lips romance sexy
 💯|hundred points|100 a+ agree clearly definitely faithful fleek full keep perfect score TRUE|100 اكيد درجة مزبوط
 💢|anger symbol|angry comic mad upset|جنون غضب مجنون مشاعر
+🫯|fight cloud|argument brawl debate disagreement ruckus wrestle|اقتتال جدال جلبة خلاف سحابة شجار مشاجرة مصارعة نزاع نقاش
 💥|collision|bomb boom collide comic explode|انفجار بوم تصادم فرقع مشاعر هزل
 💫|dizzy|comic shining shooting star stars|دوار دوخة ساطع شهاب ظريف فكاهي
 💦|sweat droplets|comic drip drops splashing squirt water wet work workout|تمرين رش شتا شتي عرق قطرات
@@ -208,6 +211,8 @@ export const groups = [
 🫵*|index pointing at the viewer|finger hand poke you
 👍*|thumbs up|+1 good hand like yes|أعلى أوكي إبهام إشارة إصبع تمام
 👎*|thumbs down|-1 bad dislike good hand no nope|آفاا أسفل إبهام رفض سيئ علامة
+🫹*|leftwards thumb sign|grip left neutral point that this|إشارة إلى الإبهام الشمال اليسار ذلك عادي قبضة هذا
+🫺*|rightwards thumb sign|grip neutral point right that this|إشارة إلى الإبهام اليمين ذلك عادي قبضة هذا
 ✊*|raised fist|clenched hand punch solidarity
 👊*|oncoming fist|absolutely agree boom bro bruh bump clenched correct hand knuckle pound punch
 🤛*|left-facing fist|leftwards
@@ -412,6 +417,7 @@ export const groups = [
 🧟‍♂️|man zombie|apocalypse dead halloween horror scary undead walking
 🧟‍♀️|woman zombie|apocalypse dead halloween horror scary undead walking
 🧌|troll|fairy fantasy monster tale trolling
+🫈|hairy creature|bigfoot cryptid forest giant sasquatch woodwose yeti|إنسان بربري بيغ ساسكواتش ضخم عملاق غول فوت كائن مخلوق مشعر
 💆*|person getting massage|face headache relax relaxing salon soothe spa tension therapy treatment
 💆‍♂️*|man getting massage|face headache relax relaxing salon soothe spa tension therapy treatment
 💆‍♀️*|woman getting massage|face headache relax relaxing salon soothe spa tension therapy treatment|تدليك مساج
@@ -457,12 +463,13 @@ export const groups = [
 🏃‍➡️*|person running facing right
 🏃‍♀️‍➡️*|woman running facing right
 🏃‍♂️‍➡️*|man running facing right
+🧑‍🩰*|ballet dancer||الباليه باليه راقصة
 💃*|woman dancing|dance dancer elegant festive flair flamenco groove let’s salsa tango|أشخاص تنغو راقصة رقص فلامينكو
 🕺*|man dancing|dance dancer elegant festive flair flamenco groove let’s salsa tango|أناقة أنيق تانغو راقص رجل رقص
 🕴️*|person in suit levitating|business|أعمال بدلة رجل
-👯|people with bunny ears|bestie bff counterpart dancer double identical pair party partying soulmate twin twinsies|أشخاص احتفال امرأة توأم رفيق رقص
-👯‍♂️|men with bunny ears|bestie bff counterpart dancer double identical pair party partying people soulmate twin|أرنب أصدقاء توأم توم حفل حفلة
-👯‍♀️|women with bunny ears|bestie bff counterpart dancer double identical pair party partying people soulmate twin|حفل رقص
+👯*|people with bunny ears|bestie bff counterpart dancer double identical pair party partying soulmate twin twinsies|أشخاص احتفال امرأة توأم رفيق رقص
+👯‍♂️*|men with bunny ears|bestie bff counterpart dancer double identical pair party partying people soulmate twin|أرنب أصدقاء توأم توم حفل حفلة
+👯‍♀️*|women with bunny ears|bestie bff counterpart dancer double identical pair party partying people soulmate twin|حفل رقص
 🧖*|person in steamy room|day luxurious pamper relax sauna spa steambath unwind|أشخاص استرخاء تجميل حمام راحة ساونا
 🧖‍♂️*|man in steamy room|day luxurious pamper relax sauna spa steambath unwind
 🧖‍♀️*|woman in steamy room|day luxurious pamper relax sauna spa steambath unwind
@@ -500,9 +507,9 @@ export const groups = [
 🤸*|person cartwheeling|active excited flip gymnastics happy somersault|أشخاص جمباز رياضة سعيد شخص شقلبة
 🤸‍♂️*|man cartwheeling|active excited flip gymnastics happy somersault|أشخاص جمباز رجل رياضة سعيد شقلبة
 🤸‍♀️*|woman cartwheeling|active excited flip gymnastics happy somersault|أشخاص الجمباز امرأة جمباز رياضة سعيد
-🤼|people wrestling|combat duel grapple ring tournament wrestle|أشخاص حلبة رياضة شخص قتال مبارزة
-🤼‍♂️|men wrestling|combat duel grapple ring tournament wrestle|أشخاص تعادل حلبة رجال رياضة قتال
-🤼‍♀️|women wrestling|combat duel grapple ring tournament wrestle|أشخاص بطولة تصارع حلبة رياضة سيدات
+🤼*|people wrestling|combat duel grapple ring tournament wrestle|أشخاص حلبة رياضة شخص قتال مبارزة
+🤼‍♂️*|men wrestling|combat duel grapple ring tournament wrestle|أشخاص تعادل حلبة رجال رياضة قتال
+🤼‍♀️*|women wrestling|combat duel grapple ring tournament wrestle|أشخاص بطولة تصارع حلبة رياضة سيدات
 🤽*|person playing water polo|sport swimming waterpolo|أشخاص أنشطة رياضة سباحة شخص ماء
 🤽‍♂️*|man playing water polo|sport swimming waterpolo|أشخاص أنشطة رجل رياضة سباحة مسبح
 🤽‍♀️*|woman playing water polo|sport swimming waterpolo|أشخاص السباحة امرأة رياضة سيدة
@@ -668,6 +675,7 @@ export const groups = [
 🐳|spouting whale|animal beach face ocean|أبراج بحر برج حوت حيوان شاطىء
 🐋|whale|animal beach ocean|بحر حوت حيوان شاطىء طبيعة محيط
 🐬|dolphin|animal beach flipper ocean|بحر حيوان دلفين دولفين زعانف شاطىء
+🫍|orca|marine ocean whale|الأوركا الحوت القاتل المحيط بحري حوت
 🦭|seal|animal lion ocean|حيوان طبيعة فقمة مائي
 🐟|fish|animal dinner fishes fishing Pisces zodiac|اصطياد بحر برج حيوان سمك سمكة
 🐠|tropical fish|animal fishes|استوائي بحر حيوان ريف سمك سمكة
@@ -684,6 +692,7 @@ export const groups = [
 🦪|oyster|diving pearl|بحر جندوفلي صدف صدفة طعام غطس
 🐌|snail|animal escargot garden nature slug|بزاق بزاقة بزيق حلزون حيوان طبيعة
 🦋|butterfly|insect pretty|بابيون بستان جمال حشرة طبيعة فراشة
+🫌|monarch butterfly|caterpillar change fragile hope insect metamorphosis migration transformation|أمل التبدل الشكلي المظهر تحويل تحوّل تغيير حشرة ضعيف فراشة ملكية هجرة يرقانة يسروع
 🐛|bug|animal garden insect|بستان بق حديقة حشرة حيوان دودة
 🐜|ant|animal garden insect|بستان حديقة حشرة حيوان نملة
 🐝|honeybee|animal bumblebee insect nature spring|الربيع الطبيعة حشرة حيوان ربيع طنانة
@@ -758,6 +767,7 @@ export const groups = [
 🌶️|hot pepper
 🫑|bell pepper|capsicum food vegetable
 🥒|cucumber|food pickle vegetable
+🫝|pickle|brine condiment cucumber ferment gherkin relish trouble|تخليل تخمير خيار كبس كبيس مأزق مخلّل مطيّب مقتة مكبوس مملح ورطة
 🥬|leafy green|bok burgers cabbage choy kale lettuce salad|أخضر برجر جرجير خس خضراء خضرة
 🥦|broccoli|cabbage wild|بروكلي بروكولي
 🧄|garlic|flavoring|أكل توم ثوم طعام طعم نكهة
@@ -873,6 +883,7 @@ export const groups = [
 🧭|compass|direction magnetic navigation orienteering|اتجاه بوصلة تخييم تنقل توجيه سفر
 🏔️|snow-capped mountain|cold|برد جبل جليد صقيع مرتفع
 ⛰️|mountain||جبل
+🛘|landslide|avalanche danger disaster earthquake mountain mudslide rocks|أرضي أرضية انزلاق انهيار جبل خطر صخور طيني كارثة هزة
 🌋|volcano|eruption mountain nature|انفجار بركان ثوران جبل طبيعة طقس
 🗻|mount fuji|mountain nature|ثلج جبل طبيعة قمة
 🏕️|camping||تخييم خيمة
@@ -980,6 +991,7 @@ export const groups = [
 🚦|vertical traffic light|drove intersection signal stop stoplight|سير ضوء مرور
 🛑|stop sign|octagonal|توقف ستوب علامة
 🚧|construction|barrier|إشارة إنشاء اشغال
+🛙|lighthouse|beacon enlightenment guidance hope light maritime navigation sea signal|أمل إرشاد إشارة إضاءة بحر بحري بحرية تنبيه تنقل ضوء فنار محيط ملاحة منارة
 ⚓|anchor|ship tool|إشارة اداة سفينة مرساة
 🛟|ring buoy|float life lifesaver preserver rescue safety save saver swim|إنقاذ السلامة عوامة عوم منقذ
 ⛵|sailboat|resort sailing sea yacht|شخطورة قارب منتجع يخت
@@ -1079,6 +1091,7 @@ export const groups = [
 ☃️|snowman|cold|برد جليد جمدة صقيع طقس
 ⛄|snowman without snow|cold|برد ثلج صقيع مثلج
 ☄️|comet|space|شهاب طبيعة فضاء محرق مذنب مذنّب
+🪋|meteor|apocalypse falling fireball gravity rock space star|العالم جاذبية سقوط شهاب صخرة فضاء كرة نار نجمة نهاية نيزك
 🔥|fire|af burn flame hot lit litaf tool|تاجج حريق ساخن شوب لهب نار
 💧|droplet|cold comic nature sad sweat tear water weather|حزن دمع طبيعة طقس عرق قطرة
 🌊|water wave|nature ocean surf surfer surfing|امواج طبيعة طقس ماء محيط موجة`,
@@ -1243,6 +1256,7 @@ export const groups = [
 🎸|guitar|instrument music strat
 🎹|musical keyboard|instrument piano|بيانو عزف موسيقى
 🎺|trumpet|instrument music|ترومبت عزف موسيقى
+🪊|trombone|brass instrument jazz music sad slide|آلات أداة النفخ ترومبون جاز حزين موسيقى نحاس
 🎻|violin|instrument music
 🪕|banjo|music stringed
 🥁|drum|drumsticks music
@@ -1304,6 +1318,7 @@ export const groups = [
 🔖|bookmark||علامة
 🏷️|label|tag|تاغ تاق تيكيت علامة ملصق
 💰|money bag|bank bet billion cash cost dollar gold million moneybag paid paying pot|أموال احتياط بنك دراهم دفع ذهب
+🪎|treasure chest|gem gold jewels loot money prize silver valuables wealth|أشياء أموال ثروة ثمينة جائزة جواهر جوهرة ذهب صندوق غنيمة فضة كنز
 🪙|coin|dollar euro gold metal money rich silver treasure|أشياء ثري ذهب فضة كنز مال
 💴|yen banknote|bill currency money|أموال بانكنوت بنك عملة فلوس مصاري
 💵|dollar banknote|bill currency money|أموال بنك بنكنوت دولار سيولة عملة
@@ -1333,6 +1348,7 @@ export const groups = [
 🖌️|paintbrush|painting|تلوين رسم
 🖍️|crayon
 📝|memo|communication media notes pencil|تدوين تذكير تواصل مذكرة ملاحظة ميديا
+🪌|eraser|correction delete drawing erase error mistake remove rub undo writing|إزالة تراجع تصحيح حذف خطأ رسم غلط غلطة فرك كتابة محو مسح ممحاة
 💼|briefcase|office|حقيبة شنطة مكتب
 📁|file folder||فولدر مجلد ملف
 📂|open file folder||فولدر مجلد مفتوح ملف
@@ -1362,6 +1378,7 @@ export const groups = [
 🔐|locked with key|bike closed secure|آمن امن مفتاح
 🔑|key|keys lock major password unlock|فتح قفل مفتاح
 🗝️|old key|clue lock|فكرة قديم قفل لغز مساعدة مفتاح
+🪍|net with handle|catch collect mesh trap|التقاط بمقبض جمع شبكة صيد فخ في
 🔨|hammer|home improvement repairs tool|اداة اصلاح تصليح شاكوش عدة مطرقة
 🪓|axe|chop hatchet split wood|أداة أدوات بلطة تقسيم تقطيع خشب
 ⛏️|pick|hammer mining tool|أداة اداة تنقيب شاكوش فأس منجم

@@ -1,0 +1,13 @@
+# The door between the desktop and the helper that connects shared folders of other computers.
+# Only for the user of the desktop.
+[Unit]
+Description=Universal OS shared folders of other computers
+
+[Socket]
+ListenStream=/run/universal-os-shares.sock
+SocketUser=1000
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

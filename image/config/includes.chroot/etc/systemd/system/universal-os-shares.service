@@ -1,0 +1,21 @@
+# It mounts shared folders and nothing else, always below its own folder in /run. Nothing here may
+# give it a view of the files of its own, because then nobody else would see what it mounts.
+[Unit]
+Description=Universal OS shared folders of other computers
+
+[Service]
+ExecStart=/usr/libexec/universal-os/shares
+RuntimeDirectory=universal-os-shares
+RuntimeDirectoryMode=0755
+# The folders stay connected when this program has nothing more to do.
+RuntimeDirectoryPreserve=yes
+CapabilityBoundingSet=CAP_SYS_ADMIN
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+UMask=0022
+LimitCORE=0

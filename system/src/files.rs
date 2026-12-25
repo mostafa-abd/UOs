@@ -353,6 +353,7 @@ fn changes_only_letters(full: &Path, new: &Path) -> bool {
 
 pub fn rename(path: &str, name: &str) -> Answer<Value> {
     let full = item(path)?;
+    crate::servers::settle(&full)?;
     let folder = full.parent().ok_or("This item has no folder")?;
     let wanted = folder.join(good_name(name)?);
     if changes_only_letters(&full, &wanted) {
@@ -394,7 +395,8 @@ fn copy_to(from: &Path, to: &Path, with_disk: bool) -> Answer<()> {
         return Err("A folder cannot be put into itself".into());
     }
     if with_disk {
-        return carry::copy_new(from, to);
+        carry::copy_new(from, to)?;
+        return crate::servers::settle(to);
     }
     let (old, new) = (from.to_string_lossy(), to.to_string_lossy());
     run("cp", &["--archive", "--no-target-directory", "--", &old, &new], 3600).map(drop).map_err(|reason| {
@@ -446,6 +448,7 @@ pub fn move_into(path: &str, folder: &str) -> Answer<Value> {
         return Ok(name.into());
     }
     let new = free(&folder, name);
+    crate::servers::settle(&full)?;
     move_to(&full, &new)?;
     Ok(name_of(&new))
 }
@@ -601,6 +604,7 @@ pub fn erase(path: &str) -> Answer<Value> {
     if !path.starts_with(DISK) {
         return Err("This item has to go into the Trash first".into());
     }
+    crate::servers::settle(&full)?;
     remove(&full).map_err(why)?;
     Ok(Value::Null)
 }

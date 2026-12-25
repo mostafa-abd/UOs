@@ -1,5 +1,5 @@
 /** The place "Network" in Files, and the window that connects a server. */
-import { registerActions, runAction } from '../core/actions.js';
+import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { call } from '../core/system.js';
 import { symbol } from '../art/icons.js';
@@ -17,6 +17,7 @@ import {
   lookAround,
   looksAround,
   missingTool,
+  needsTool,
   serverKinds,
   serversAround,
   signInTo,
@@ -118,7 +119,7 @@ function status() {
 /* ---------- Connecting ---------- */
 
 const hints = {
-  smb: 'Leave both fields empty to connect as a guest.',
+  smb: 'Leave the name and password empty to connect as a guest.',
   sftp: 'Without a password, your SSH key opens it.',
   webdav: 'For Nextcloud, copy the WebDAV address from its settings.',
   ftp: 'Leave both fields empty to connect without an account.',
@@ -149,11 +150,19 @@ function follow() {
   document
     .querySelectorAll('.server-kinds button')
     .forEach((node) => node.setAttribute('aria-pressed', node.dataset.value === kind));
-  const needs = kind && kind !== 'sftp' && missingTool();
+  const needs = needsTool(text) && missingTool();
+  const lacksFolder = kind === 'smb' && needsTool(text) && !/[/\\]{2}$/.test(text.trim());
   $('.server-hint').textContent = [
     isOpenWay(text) && 'This way is not encrypted: others in the network can read the password.',
     kind && hints[kind],
-    needs && `The first time, a program of ${needs} MB for servers is fetched from Debian.`,
+    lacksFolder &&
+      (needs
+        ? `With a folder, such as ${text.trim().replace(/[/\\]+$/, '')}/films, it opens right away. Without one, a program of ${needs} MB is fetched once from Debian, which asks the server for its folders.`
+        : 'You choose one of its folders next.'),
+    needs &&
+      !lacksFolder &&
+      kind !== 'smb' &&
+      `The first time, a program of ${needs} MB for servers is fetched from Debian.`,
   ]
     .filter(Boolean)
     .join(' ');
@@ -198,10 +207,11 @@ async function submit(form) {
   wait(form, 'Connecting…');
   const say = (news) => form.isConnected && wait(form, progressOf(news));
   try {
-    const id = await connectServer(wish, (news) => {
+    const { id, folders } = await connectServer(wish, (news) => {
       say(news);
       if (news.percent >= 80) say({});
     });
+    if (folders) return form.isConnected && chooseFolder(form, folders);
     if (form.isConnected) {
       closeLayer();
       showDisk(id);
@@ -212,6 +222,28 @@ async function submit(form) {
     $('.server-note', form).textContent = message;
     $('#server-password').select();
   }
+}
+
+/** The server named its folders. One click connects one of them. */
+function chooseFolder(form, folders) {
+  wait(form, null);
+  const say = (text) => ($('.server-note', form).textContent = text);
+  if (!folders.length) return say('This server shares no folder with this user.');
+  if (folders.length === 1) return connectFolder(folders[0]);
+  say('Which folder do you want to connect?');
+  $('.server-hint', form).innerHTML = `<span class="server-folders">${folders
+    .map(
+      (name) =>
+        `<button type="button" ${on('servers:folder', name)}>${symbol('folder')}<span dir="auto">${esc(name)}</span></button>`,
+    )
+    .join('')}</span>`;
+}
+function connectFolder(name) {
+  const field = $('#server-address');
+  const address = field.value.trim().replaceAll('\\', '/').replace(/^\/\//, 'smb://');
+  field.value = `${address.replace(/\/+$/, '')}/${name.replace(/[%?#]/g, encodeURIComponent)}`;
+  follow();
+  submit($('.server-dialog'));
 }
 
 /** Connects one that is saved. When that fails, the window for its password says why. */
@@ -259,7 +291,7 @@ async function signIn(form) {
     } else if (percent !== undefined) wait(form, progressOf({ percent }));
   };
   try {
-    const id = await signInTo(kind, listen);
+    const { id } = await signInTo(kind, listen);
     if (form.isConnected) closeLayer();
     showDisk(id);
   } catch ({ message }) {
@@ -322,6 +354,7 @@ export function initServers({ changed }) {
     'servers:open': open,
     'servers:edit': (id) => askFor(findServer(id)),
     'servers:look': lookAround,
+    'servers:folder': connectFolder,
     'servers:kind': useKind,
     'servers:sign-in': askCloud,
     'servers:page': () => link && call('web.open', link).catch(() => {}),
@@ -361,5 +394,3 @@ export function initServers({ changed }) {
 export const enterNetwork = () => {
   if (!serversAround()) lookAround();
 };
-/** For an address that was typed somewhere else. */
-export const connectTo = (address) => runAction('servers:connect', address);

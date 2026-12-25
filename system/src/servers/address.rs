@@ -29,6 +29,10 @@ impl Kind {
     pub fn name(self) -> &'static str {
         KINDS.iter().find(|(kind, _)| *kind == self).map_or("", |(_, name)| name)
     }
+    /// Whether rclone connects it, which is not in the system from the start.
+    pub fn needs_tool(self) -> bool {
+        !matches!(self, Kind::Smb | Kind::Sftp)
+    }
     pub fn is_cloud(self) -> bool {
         matches!(self, Kind::Drive | Kind::OneDrive | Kind::Dropbox)
     }

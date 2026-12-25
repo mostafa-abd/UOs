@@ -168,7 +168,11 @@ fn dress(from: &Path, to: &File, old: &fs::Metadata) {
 /// Waits until everything has arrived on the disk itself.
 pub fn settle(path: &Path) -> Answer<()> {
     let folder = File::open(path.parent().unwrap_or(path)).map_err(why)?;
-    if unsafe { libc::syncfs(folder.as_raw_fd()) } == 0 { Ok(()) } else { Err(why(io::Error::last_os_error())) }
+    if unsafe { libc::syncfs(folder.as_raw_fd()) } != 0 {
+        return Err(why(io::Error::last_os_error()));
+    }
+    // A server on the internet gets it a little later than this computer says so.
+    crate::servers::settle(path)
 }
 
 /// Deletes an original for which there is a copy. What came into it in the meantime stays.

@@ -820,6 +820,27 @@
   background: none;
   color: var(--accent-text);
 }
+.server-folders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 160px;
+  overflow: auto;
+}
+.dialog .server-folders button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 15px;
+  color: var(--text);
+}
+.server-folders .symbol {
+  width: 16px;
+  height: 16px;
+  color: var(--accent-text);
+}
 .file-pane:has(> .network-place) {
   container-type: inline-size;
 }

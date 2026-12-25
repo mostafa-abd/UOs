@@ -2,15 +2,17 @@
 //! disks of companies on the internet. While one is connected it is a disk like the others, see
 //! disks.rs, so every app can open its files.
 //!
-//! sshfs, which is in the system, mounts SFTP. rclone knows all the others. It comes from Debian
-//! when somebody connects the first of them. Both run as services of the user, like the programs
-//! in phone/places.rs, and only while the server is connected.
+//! The kernel connects shared folders of Windows, see smb.rs, and sshfs, which is in the system,
+//! mounts SFTP. rclone knows all the others. It comes from Debian when somebody connects the first
+//! of them. Both programs run as services of the user, like those in phone/places.rs, and only
+//! while the server is connected.
 //!
 //! What was saved is in one folder that only the user can read and that the page cannot open. A
 //! password is never an argument of a program and never goes back to the page. See SECURITY.md.
 
 mod address;
 mod find;
+mod smb;
 
 use crate::archives::room::Job;
 use crate::extra::{self, Package};
@@ -130,7 +132,7 @@ fn find(id: u64) -> Answer<Server> {
 
 impl Server {
     fn place(&self) -> PathBuf {
-        passing().join(self.id.to_string())
+        if self.address.kind == Kind::Smb { smb::place(self.id) } else { passing().join(self.id.to_string()) }
     }
 
     fn unit(&self) -> String {
@@ -177,6 +179,7 @@ pub fn root(id: u64) -> Answer<PathBuf> {
     if server.state == "ready" {
         change(id, "closed", Some("The connection to this server broke.".into()), None);
         disks::again();
+        std::thread::spawn(move || unmount(&server));
     }
     Err(GONE.into())
 }
@@ -194,7 +197,15 @@ pub fn open(id: u64) -> Answer<Value> {
 }
 
 pub fn eject(id: u64) -> Answer<Value> {
+    /// Servers that did not take everything. Who disconnects them once more gives up on that.
+    static SLOW: Mutex<Vec<u64>> = Mutex::new(Vec::new());
     let server = find(id)?;
+    let is_warned = SLOW.lock().unwrap().contains(&id);
+    if !is_warned && settle(&server.place()).is_err() && root(id).is_ok() {
+        SLOW.lock().unwrap().push(id);
+        return Err("The server did not take all files yet. Disconnect it again to give up on them".into());
+    }
+    SLOW.lock().unwrap().retain(|one| *one != id);
     unmount(&server);
     change(id, "closed", None, None);
     disks::again();
@@ -237,11 +248,15 @@ fn sshfs(address: &Address, place: &Path, has_password: bool) -> Vec<String> {
     ].map(str::to_owned).to_vec()
 }
 
+/// Where rclone keeps files that are open or on their way. Every server has its own.
+fn cache(id: u64) -> PathBuf {
+    home().join(".cache/universal-os/servers").join(id.to_string())
+}
+
 /// The words for rclone that count for every use of it.
 fn rclone_words(secret: &Path) -> Vec<String> {
-    let cache = home().join(".cache/universal-os/servers");
     [
-        "--config", &secret.to_string_lossy(), "--cache-dir", &cache.to_string_lossy(), "--contimeout", "10s", "--timeout", "30s",
+        "--config", &secret.to_string_lossy(), "--contimeout", "10s", "--timeout", "30s",
         "--low-level-retries", "2", "--retries", "1",
     ].map(str::to_owned).to_vec()
 }
@@ -251,10 +266,10 @@ fn remote(address: &Address) -> String {
     if address.kind == Kind::WebDav { format!("{IT}:") } else { format!("{IT}:{}", address.path) }
 }
 
-fn rclone(address: &Address, secret: &Path, place: &Path) -> Vec<String> {
+fn rclone(address: &Address, secret: &Path, place: &Path, cache: &Path) -> Vec<String> {
     let mut words = vec![tool().to_string_lossy().into_owned(), "mount".into(), remote(address), place.to_string_lossy().into_owned()];
     words.extend(rclone_words(secret));
-    // A copy is finished when the server has it, so that nothing is lost after disconnecting.
+    words.extend(["--cache-dir".to_owned(), cache.to_string_lossy().into_owned()]);
     let more = [
         "--vfs-cache-mode", "writes", "--vfs-write-back", "0s", "--vfs-cache-max-size", "1G", "--vfs-cache-max-age", "1h", "--dir-cache-time", "20s",
         "--umask", "077", "--file-perms", "0600", "--dir-perms", "0700", "--buffer-size", "4M", "--use-mmap",
@@ -292,15 +307,57 @@ fn plain_reason(text: &str, address: &Address) -> String {
     last.rsplit("error was: ").next().unwrap_or(last).chars().take(200).collect()
 }
 
+/// Files that rclone still has to send, by the notes that it keeps beside them, and their size.
+fn on_the_way(notes: &Path) -> (usize, u64) {
+    let mut all = (0, 0);
+    for entry in fs::read_dir(notes).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            let (count, size) = on_the_way(&path);
+            all = (all.0 + count, all.1 + size);
+            continue;
+        }
+        let note: Value = fs::read_to_string(path).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+        if note["Dirty"] == true {
+            all = (all.0 + 1, all.1 + note["Size"].as_u64().unwrap_or(0));
+        }
+    }
+    all
+}
+
+/// Waits until a server has everything that was written there. An original is only deleted after
+/// that, and a file only gets another name after that. Other disks know this by themselves.
+pub fn settle(path: &Path) -> Answer<()> {
+    let server = with(|all| all.servers.iter().find(|one| one.address.kind.needs_tool() && one.device.is_some() && path.starts_with(one.place())).cloned());
+    let Some(server) = server else { return Ok(()) };
+    let notes = cache(server.id).join("vfsMeta");
+    // Slower than 50 KB in a second is as good as broken.
+    let mut end = None;
+    loop {
+        let (count, size) = on_the_way(&notes);
+        if count == 0 {
+            return Ok(());
+        }
+        if Instant::now() > *end.get_or_insert_with(|| Instant::now() + Duration::from_secs(60 + size / 50_000)) {
+            return Err("The server did not take all of it yet. It is tried again as long as the server is connected".into());
+        }
+        if device_of(&server.place()) != server.device {
+            return Err("The connection to this server broke.".into());
+        }
+        std::thread::sleep(Duration::from_millis(150));
+    }
+}
+
 fn mount(server: &Server, secret: &Path) -> Answer<()> {
-    let is_sftp = server.address.kind == Kind::Sftp;
-    if !is_sftp && !tool().is_file() {
+    if server.address.kind.needs_tool() && !tool().is_file() {
         return Err("The program for this kind of server is not here yet".into());
     }
     let place = server.place();
     unmount(server);
     private_folder(&passing())?;
-    fs::create_dir_all(&place).map_err(why)?;
+    if server.address.kind != Kind::Smb {
+        fs::create_dir_all(&place).map_err(why)?;
+    }
     change(server.id, "opening", None, None);
     disks::again();
     let result = attach(server, secret, &place);
@@ -312,7 +369,7 @@ fn mount(server: &Server, secret: &Path) -> Answer<()> {
         }
     }
     disks::again();
-    if result.is_ok() && !is_sftp {
+    if result.is_ok() && server.address.kind.needs_tool() {
         std::thread::spawn(renew);
     }
     result.map(drop)
@@ -321,6 +378,11 @@ fn mount(server: &Server, secret: &Path) -> Answer<()> {
 /// Starts the program and waits until the files are there.
 fn attach(server: &Server, secret: &Path, place: &Path) -> Answer<u64> {
     let address = &server.address;
+    if address.kind == Kind::Smb {
+        let password = fs::read_to_string(secret).map_err(why)?;
+        smb::connect(server, password.trim_end_matches('\n'))?;
+        return device_of(place).ok_or_else(|| GONE.into());
+    }
     let is_sftp = address.kind == Kind::Sftp;
     let log = passing().join(format!("{}.log", server.id));
     let _ = fs::remove_file(&log);
@@ -333,7 +395,7 @@ fn attach(server: &Server, secret: &Path, place: &Path) -> Answer<u64> {
         run_all(&tool(), &words, 45).map_err(|reason| plain_reason(&reason, address))?;
     }
     let has_password = secret.metadata().is_ok_and(|about| about.len() > 1);
-    let command = if is_sftp { sshfs(address, place, has_password) } else { rclone(address, secret, place) };
+    let command = if is_sftp { sshfs(address, place, has_password) } else { rclone(address, secret, place, &cache(server.id)) };
     let mut args = vec![
         "--user".to_owned(), "--quiet".into(), "--collect".into(), format!("--unit={}", server.unit()), "--property=TimeoutStopSec=20".into(),
         format!("--property=StandardError=file:{}", log.display()), "--property=Nice=5".into(),
@@ -357,15 +419,17 @@ fn attach(server: &Server, secret: &Path, place: &Path) -> Answer<u64> {
     Err(plain_reason(&fs::read_to_string(&log).unwrap_or_default(), address))
 }
 
-/// Like run(), but with everything that a program wrote about its failure.
-fn run_all(program: &Path, args: &[&str], seconds: u64) -> Answer<()> {
-    let mut child = Command::new(program).args(args).env("LC_ALL", "C.UTF-8").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(why)?;
-    let errors = child.stderr.take();
-    let reader = std::thread::spawn(move || errors.map(|errors| BufReader::new(errors).lines().map_while(Result::ok).take(200).collect::<Vec<_>>().join("\n")).unwrap_or_default());
+/// Like run(), but a failure comes with everything that the program wrote about it.
+fn run_all(program: &Path, args: &[&str], seconds: u64) -> Answer<String> {
+    fn all(from: Option<impl std::io::Read + Send + 'static>) -> std::thread::JoinHandle<String> {
+        std::thread::spawn(move || from.map(|from| BufReader::new(from).lines().map_while(Result::ok).take(2000).collect::<Vec<_>>().join("\n")).unwrap_or_default())
+    }
+    let mut child = Command::new(program).args(args).env("LC_ALL", "C.UTF-8").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(why)?;
+    let (errors, words) = (all(child.stderr.take()), all(child.stdout.take()));
     let is_good = wait(&mut child, seconds, &AtomicBool::new(false));
-    let text = reader.join().unwrap_or_default();
+    let (text, words) = (errors.join().unwrap_or_default(), words.join().unwrap_or_default());
     match is_good {
-        Some(true) => Ok(()),
+        Some(true) => Ok(words),
         Some(false) => Err(text),
         None => Err("timeout".into()),
     }
@@ -388,6 +452,10 @@ fn wait(child: &mut Child, seconds: u64, stop: &AtomicBool) -> Option<bool> {
 }
 
 fn unmount(server: &Server) {
+    if server.address.kind == Kind::Smb {
+        let _ = smb::leave(server.id);
+        return;
+    }
     let place = server.place();
     // The program finishes what it writes and takes its folder away when it ends.
     let _ = run("systemctl", &["--user", "stop", &server.unit()], 25);
@@ -461,8 +529,7 @@ fn rclone_file(address: &Address, password: &str) -> String {
     let port = address.port.map(|port| port.to_string()).unwrap_or_default();
     match address.kind {
         Kind::Smb => {
-            // "OFFICE\mona"
-            let (domain, user) = address.user.split_once(['\\', ';']).unwrap_or(("", &address.user));
+            let (domain, user) = smb::names(&address.user);
             add("type", "smb");
             add("host", &address.host);
             add("port", &port);
@@ -494,12 +561,25 @@ fn rclone_file(address: &Address, password: &str) -> String {
 
 fn secret_text(address: &Address, password: &str) -> Answer<String> {
     Ok(match address.kind {
-        Kind::Sftp => format!("{password}\n"),
+        Kind::Sftp | Kind::Smb => format!("{password}\n"),
         _ => rclone_file(address, &obscure(password)?),
     })
 }
 
-/// Connects a server that the user typed or chose. It is saved when that worked.
+/// Which folders a server of Windows shares, without the hidden ones of the system.
+fn folders_of(address: &Address, password: &str) -> Answer<Vec<String>> {
+    let file = passing().join("look.conf");
+    write_private(&file, &rclone_file(address, &obscure(password)?))?;
+    let mut words = vec!["lsf".to_owned(), "--max-depth".into(), "1".into(), "--dirs-only".into(), format!("{IT}:")];
+    words.extend(rclone_words(&file));
+    let result = run_all(&tool(), &words.iter().map(String::as_str).collect::<Vec<_>>(), 45);
+    let _ = fs::remove_file(&file);
+    let text = result.map_err(|reason| plain_reason(&reason, address))?;
+    Ok(text.lines().map(|line| line.trim_end_matches('/')).filter(|name| !name.is_empty() && !name.ends_with('$')).map(str::to_owned).collect())
+}
+
+/// Connects a server that the user typed or chose. It is saved when that worked. Of a server of
+/// Windows a single folder is connected, so without one the answer is the list of them.
 pub fn connect(wish: &Value) -> Answer<Value> {
     let text = |key: &str| wish[key].as_str().unwrap_or_default().trim();
     let known = wish["id"].as_u64().map(find).transpose()?;
@@ -521,8 +601,12 @@ pub fn connect(wish: &Value) -> Answer<Value> {
     if password.len() > 1000 || password.contains(['\0', '\r', '\n']) {
         return Err("This password cannot be used".into());
     }
-    if address.kind != Kind::Sftp && !tool().is_file() {
+    let lacks_folder = address.kind == Kind::Smb && address.path.is_empty();
+    if (address.kind.needs_tool() || lacks_folder) && !tool().is_file() {
         return Ok(json!({ "needs": "tool" }));
+    }
+    if lacks_folder {
+        return Ok(json!({ "folders": folders_of(&address, password)? }));
     }
     let same = known.or_else(|| with(|all| all.servers.iter().find(|one| one.address == address).cloned()));
     let is_new = same.is_none();
@@ -588,6 +672,7 @@ pub fn forget(id: u64) -> Answer<Value> {
     for secret in server.secrets() {
         let _ = fs::remove_file(secret);
     }
+    let _ = fs::remove_dir_all(cache(id));
     if server.address.kind == Kind::Sftp && known_hosts().is_file() {
         let host = server.address.port.filter(|port| *port != 22).map_or_else(|| server.address.host.clone(), |port| format!("[{}]:{port}", server.address.host));
         let _ = run("ssh-keygen", &["-R", &host, "-f", &known_hosts().to_string_lossy()], 5);
@@ -702,6 +787,8 @@ fn sign_in_now(kind: Kind, stop: &AtomicBool, tell: &dyn Fn(Value)) -> Answer<Va
 /// Connects what the user wants to have from the start. The network often comes a little later.
 pub fn start() {
     let ids: Vec<u64> = with(|all| all.servers.iter().filter(|server| server.auto).map(|server| server.id).collect());
+    let shares: Vec<u64> = with(|all| all.servers.iter().filter(|server| server.address.kind == Kind::Smb).map(|server| server.id).collect());
+    shares.into_iter().for_each(|id| drop(smb::leave(id)));
     // Services of a desktop that ended without a goodbye.
     if passing().is_dir() {
         for line in words_of("systemctl", &["--user", "list-units", "--plain", "--no-legend", "universal-os-server-*"], 5).lines() {
@@ -742,8 +829,9 @@ mod tests {
         assert_eq!((words[3].as_str(), words[words.len() - 2].as_str(), words[words.len() - 1].as_str()), ("2222", "mona@nas:/my data", "/run/x/1"));
         assert!(words[5].starts_with("password_stdin,StrictHostKeyChecking=accept-new,"));
         assert!(sshfs(&at("ssh://[fd00::5]"), place, false).contains(&"[fd00::5]:".to_owned()));
-        let words = rclone(&at("smb://nas/films/old"), Path::new("/c/1.conf"), place);
+        let words = rclone(&at("ftp://nas/films/old"), Path::new("/c/1.conf"), place, Path::new("/k/1"));
         assert_eq!((words[1].as_str(), words[2].as_str(), words[3].as_str()), ("mount", "server:films/old", "/run/x/1"));
+        assert!(words.windows(2).any(|pair| pair == ["--cache-dir", "/k/1"]));
     }
 
     #[test]
@@ -754,6 +842,19 @@ mod tests {
         assert_eq!(rclone_file(&at("smb://nas"), ""), "[server]\ntype = smb\nhost = nas\nuser = guest\n");
         assert_eq!(rclone_file(&at("https://c.org/remote.php/dav/a b"), ""), "[server]\ntype = webdav\nurl = https://c.org/remote.php/dav/a%20b\nvendor = nextcloud\n");
         assert!(rclone_file(&at("ftps://x.org"), "").contains("explicit_tls = true") && rclone_file(&at("ftps://x.org:990"), "").contains("\ntls = true"));
+    }
+
+    #[test]
+    fn what_is_on_the_way_is_known() {
+        let top = std::env::temp_dir().join(format!("uos-on-the-way-{}", std::process::id()));
+        fs::create_dir_all(top.join("server/a")).unwrap();
+        fs::write(top.join("server/one"), r#"{"Size": 5, "Dirty": true}"#).unwrap();
+        fs::write(top.join("server/a/two"), "{\n\t\"Size\": 7,\n\t\"Dirty\": true\n}").unwrap();
+        fs::write(top.join("server/a/three"), r#"{"Size": 9, "Dirty": false}"#).unwrap();
+        fs::write(top.join("server/a/four"), "{").unwrap();
+        assert_eq!(on_the_way(&top), (2, 12));
+        assert_eq!(on_the_way(&top.join("nothing")), (0, 0));
+        fs::remove_dir_all(top).unwrap();
     }
 
     #[test]
@@ -826,10 +927,20 @@ mod tests {
         assert!(files::list(&format!("/disk:{films}"), false).is_err());
         say("open again", &disks::open(films));
         say("  list", &files::list(&format!("/disk:{films}"), false));
-        let _ = run("systemctl", &["--user", "kill", "--signal=KILL", &find(films).unwrap().unit()], 5);
-        std::thread::sleep(Duration::from_secs(1));
-        println!("LAB broken: {:?} {}", files::list(&format!("/disk:{films}"), false), list());
-        say("shares", &connect(&json!({ "address": "smb://127.0.0.1", "user": "mona", "password": "right" })).and_then(|id| files::list(&format!("/disk:{}", id["id"]), false)));
+        let _ = run("sudo", &["systemctl", "stop", "smbd"], 20);
+        for _ in 0..3 {
+            let start = Instant::now();
+            let answer = files::list(&format!("/disk:{films}"), false);
+            println!("LAB without the server, after {:?}: {answer:?}", start.elapsed());
+            std::thread::sleep(Duration::from_secs(10));
+        }
+        let _ = run("sudo", &["systemctl", "start", "smbd"], 20);
+        std::thread::sleep(Duration::from_secs(2));
+        println!("LAB it is back: {:?} {}", files::list(&format!("/disk:{films}"), false), list());
+        say("open once more", &disks::open(films));
+        println!("LAB mounts: {}", words_of("sh", &["-c", "grep cifs /proc/mounts"], 5));
+        say("shares", &connect(&json!({ "address": "smb://127.0.0.1", "user": "mona", "password": "right" })));
+        say("folder of a share", &connect(&json!({ "address": "smb://127.0.0.1/films/Inner, one", "user": "mona", "password": "right" })).and_then(|id| files::list(&format!("/disk:{}", id["id"]), false)));
         say("guest", &connect(&json!({ "address": "smb://127.0.0.1/open", "guest": true })).and_then(|id| files::list(&format!("/disk:{}", id["id"]), false)));
         let sftp = json!({ "address": "sftp://127.0.0.1/srv/films", "user": "mona", "password": "right", "keep": true });
         say("sftp, wrong password", &connect(&json!({ "address": "sftp://127.0.0.1/srv/films", "user": "mona", "password": "wrong" })));
@@ -840,7 +951,13 @@ mod tests {
         say("another key", &disks::open(far));
         say("forget", &forget(far));
         say("sftp again", &connect(&sftp));
-        try_out("webdav", &json!({ "address": "http://127.0.0.1:8099/", "user": "mona", "password": "right" }));
+        let web = try_out("webdav", &json!({ "address": "http://127.0.0.1:8099/", "user": "mona", "password": "right" }));
+        let start = Instant::now();
+        say("move from here", &files::copy("lab-files/big.bin", "lab-files").and_then(|name| files::move_into(&format!("lab-files/{}", name.as_str().unwrap()), &format!("/disk:{web}"))));
+        println!("LAB   after {:?}, on the way: {:?}", start.elapsed(), on_the_way(&cache(web)));
+        say("eject", &disks::eject(web));
+        println!("LAB on the server: {}", words_of("ls", &["-la", "/tmp/dav", "/srv/films"], 5));
+        println!("LAB raw ftp: {:?}", run_all(&tool(), &["lsf", ":ftp:", "--ftp-host", "127.0.0.1", "--ftp-port", "2121", "--ftp-user", "mona", "--ftp-pass", &obscure("right").unwrap()], 20));
         try_out("ftp", &json!({ "address": "ftp://127.0.0.1:2121/", "user": "mona", "password": "right" }));
         for kind in ["drive", "onedrive", "dropbox"] {
             let answer = sign_in(kind, &|news| {

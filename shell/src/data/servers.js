@@ -28,8 +28,14 @@ export const listServers = () => known.servers;
 export const findServer = (id) => known.servers.find((one) => String(one.id) === String(id));
 export const serversAround = () => around;
 export const looksAround = () => isLooking;
-/** How many MB the program has that most servers need, or 0 when it is here. */
+/** How many MB the program has that some servers need, or 0 when it is here. */
 export const missingTool = () => (known.hasTool ? 0 : known.download);
+/** Whether an address needs that program. One of Windows does only when it names no folder. */
+export function needsTool(text) {
+  const kind = kindOfAddress(text);
+  if (kind === 'smb') return !/^[^/\\]*[/\\]{2}[^/\\]+[/\\]+[^/\\]/.test(text.trim());
+  return Boolean(kind) && kind !== 'sftp';
+}
 
 /** The kinds, and what their addresses begin with. */
 export const serverKinds = {
@@ -79,7 +85,10 @@ export async function lookAround() {
 /** Hears how far a download is, in percent, or the page for signing in. */
 let hear = () => {};
 
-/** Connects, and fetches the program for it first when it is missing. */
+/**
+ * Connects, and fetches the program for it first when it is missing. The answer is { id }, or
+ * { folders } when somebody has to choose one of them.
+ */
 async function withTool(work, listener) {
   hear = listener;
   let answer = await work();
@@ -89,7 +98,7 @@ async function withTool(work, listener) {
     answer = await work();
   }
   await loadServers();
-  return answer.id;
+  return answer;
 }
 export const connectServer = (wish, listener) =>
   withTool(() => ask('servers.connect', wish), listener);

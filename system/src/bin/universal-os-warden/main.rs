@@ -10,6 +10,7 @@
 //! { "ask": "heard" }                               programs that wait for others in the network
 //! { "ask": "dns", "server", "own" }                encrypted, see names.rs
 //! { "ask": "name", "name" }
+//! { "ask": "proxy", "server" }                     for the updates of Debian
 //! { "ask": "energy", "mode" }                      saver, balanced or fast
 //! { "ask": "charge", "most" }                      stops charging there
 //! { "ask": "wake", "time", "days" }                turns the computer on by itself
@@ -92,6 +93,7 @@ fn answer(request: &Value, caller: &mut socket::Caller) -> Answer<Value> {
         "close" => firewall::close(request["port"].as_u64().unwrap_or(0), text("kind")).map(done),
         "dns" => names::set_dns(text("server"), text("own")).map(done),
         "name" => names::set_name(text("name")).map(done),
+        "proxy" => names::set_proxy(text("server")).map(done),
         "energy" => energy::set_mode(text("mode")).map(done),
         "charge" => energy::set_limit(request["most"].as_u64().unwrap_or(100)).map(done),
         "wake" => wake::set(text("time"), &request["days"]).map(done),

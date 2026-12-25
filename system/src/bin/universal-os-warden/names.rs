@@ -1,4 +1,5 @@
-//! The name of this computer, and who answers when it asks for the address of a page.
+//! The name of this computer, who answers when it asks for the address of a page, and the proxy
+//! for its updates.
 
 use crate::choices::{self, drop_file, write_whole};
 use crate::run::{run, Answer};
@@ -7,6 +8,7 @@ use std::fs;
 use std::net::IpAddr;
 
 const HOSTS: &str = "/etc/hosts";
+const APT: &str = "/etc/apt/apt.conf.d/70universal-os-proxy";
 const RESOLVE: &str = "/etc/systemd/resolved.conf.d/universal-os-private.conf";
 
 /* ---------- The name ---------- */
@@ -94,6 +96,27 @@ pub fn set_dns(server: &str, own: &str) -> Answer<()> {
     run("systemctl", &["reload-or-restart", "systemd-resolved.service"], 30).map(drop)
 }
 
+/* ---------- Proxy ---------- */
+
+fn good_proxy(server: &str) -> bool {
+    let Some((way, place)) = server.split_once("://") else { return false };
+    let Some((host, port)) = place.rsplit_once(':') else { return false };
+    ["http", "socks5"].contains(&way) && port.parse::<u16>().is_ok_and(|port| port > 0) && !host.is_empty() && host.len() < 200
+        && host.bytes().all(|byte| byte.is_ascii_alphanumeric() || b".-".contains(&byte))
+}
+
+/// Everything else gets its proxy from the bridge.
+pub fn set_proxy(server: &str) -> Answer<()> {
+    if server.is_empty() {
+        return drop_file(APT);
+    }
+    if !good_proxy(server) {
+        return Err("This is not the address of a proxy".into());
+    }
+    let server = server.replace("socks5://", "socks5h://");
+    write_whole(APT, &format!("// Written by System Settings > Network > Proxy.\nAcquire::http::Proxy \"{server}\";\nAcquire::https::Proxy \"{server}\";\n"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -111,6 +134,14 @@ mod tests {
         let hosts = "127.0.0.1 localhost\n127.0.1.1 old\n192.168.1.4 printer\n::1 localhost\n";
         assert_eq!(hosts_with(hosts, "new"), "127.0.0.1 localhost\n127.0.1.1 new\n192.168.1.4 printer\n::1 localhost\n");
         assert_eq!(hosts_with("", "new"), "127.0.1.1 new\n");
+    }
+
+    #[test]
+    fn a_proxy_is_checked() {
+        assert!(good_proxy("http://proxy.example.org:8080") && good_proxy("socks5://10.0.0.1:1080"));
+        for bad in ["", "proxy:80", "http://a", "http://a:0", "http://a\";:80", "ftp://a:1", "http://:80"] {
+            assert!(!good_proxy(bad), "{bad}");
+        }
     }
 
     #[test]

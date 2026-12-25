@@ -56,6 +56,7 @@ mod keys;
 mod lock;
 mod mail;
 mod monitor;
+mod network;
 mod notices;
 mod office;
 mod overlay;
@@ -79,6 +80,7 @@ mod text;
 mod tone;
 mod traces;
 mod virtual_keyboard;
+mod warden;
 mod wayland;
 mod web;
 mod web_apps;
@@ -228,6 +230,10 @@ impl System {
             "sound.use" => self.changed(sound::choose(text(0))),
             "sound.input" => sound::set_input(number(0)),
             "time.zone" => device::set_zone(text(0)),
+
+            _ if name.starts_with("net.") => network::call(name, args, |step| self.browser.event("network", &step)),
+            "computer.state" => warden::state(),
+            "computer.ask" => warden::call(text(0), args.get(1).unwrap_or(&Value::Null), |step| self.browser.event("computer", &step)),
 
             "wifi.on" => self.changed(device::set_wifi(flag(0))),
             "wifi.list" => device::list_networks(flag(0)),
@@ -559,6 +565,7 @@ fn main() {
         exit(2);
     };
     files::prepare();
+    network::for_this_program();
     archives::prepare();
     engine::prepare();
     frames::prepare();

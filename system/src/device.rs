@@ -109,7 +109,7 @@ fn layouts(names: &str, variants: &str) -> String {
 }
 
 /// nmcli writes "a:b\:c", where a colon that belongs to the text has a backslash.
-fn fields(line: &str) -> Vec<String> {
+pub fn fields(line: &str) -> Vec<String> {
     let mut parts = vec![String::new()];
     let mut letters = line.chars();
     while let Some(letter) = letters.next() {
@@ -150,6 +150,7 @@ fn network() -> Value {
             _ => {}
         }
     }
+    result["vpn"] = crate::network::vpns().into();
     result["wifi"] = nmcli(&["radio", "wifi"], 5).is_ok_and(|text| text.trim() == "enabled").into();
     result
 }

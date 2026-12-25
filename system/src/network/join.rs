@@ -1,0 +1,131 @@
+//! Joining a network that does not show its name, one of a company or a university that asks for
+//! a user name, and the internet of a SIM card.
+
+use super::{keep_secrets, made};
+use crate::device::nmcli;
+use crate::run::Answer;
+use serde_json::{json, Value};
+
+fn field<'a>(wish: &'a Value, key: &str) -> &'a str {
+    wish[key].as_str().unwrap_or_default()
+}
+
+fn good_name(name: &str) -> Answer<&str> {
+    let good = !name.is_empty() && name.len() <= 32 && !name.starts_with('-') && !name.chars().any(char::is_control);
+    if good { Ok(name) } else { Err("This cannot be the name of a network".into()) }
+}
+
+/// Everything but the passwords. `wish` has name, hidden, security, user, way and server.
+fn words(wish: &Value) -> Answer<Vec<String>> {
+    let name = good_name(field(wish, "name"))?;
+    let mut words: Vec<String> = ["connection", "add", "type", "wifi", "con-name", name, "ssid", name, "connection.autoconnect", "no"].map(String::from).into();
+    let mut add = |key: &str, value: &str| words.extend([key.to_owned(), value.to_owned()]);
+    if wish["hidden"] == true {
+        add("802-11-wireless.hidden", "yes");
+    }
+    match field(wish, "security") {
+        "none" => {}
+        "wpa" => add("802-11-wireless-security.key-mgmt", "wpa-psk"),
+        "wpa3" => add("802-11-wireless-security.key-mgmt", "sae"),
+        "company" => {
+            let user = field(wish, "user");
+            if user.is_empty() || user.len() > 200 || user.chars().any(char::is_control) {
+                return Err("This network needs a user name".into());
+            }
+            add("802-11-wireless-security.key-mgmt", "wpa-eap");
+            let (way, inside) = match field(wish, "way") {
+                "ttls" => ("ttls", "pap"),
+                "ttls-mschap" => ("ttls", "mschapv2"),
+                _ => ("peap", "mschapv2"),
+            };
+            add("802-1x.eap", way);
+            add("802-1x.phase2-auth", inside);
+            add("802-1x.identity", user);
+            // With the name of the server, a false network cannot get the password.
+            let server = field(wish, "server").trim();
+            if !server.is_empty() {
+                if server.len() > 200 || !server.bytes().all(|byte| byte.is_ascii_alphanumeric() || b".-".contains(&byte)) {
+                    return Err("This is not the name of a server".into());
+                }
+                add("802-1x.system-ca-certs", "yes");
+                add("802-1x.domain-suffix-match", server);
+            }
+        }
+        _ => return Err("Unknown request".into()),
+    }
+    Ok(words)
+}
+
+fn plain(reason: String) -> String {
+    if reason.contains("could not be found") || reason.contains("not find") || reason.contains("No suitable device") {
+        "No network with this name is near".into()
+    } else if reason.contains("supplicant") || reason.contains("802.1X") || reason.contains("timed out") {
+        "The network did not let this computer in. Look at the user name and the password again".into()
+    } else {
+        reason
+    }
+}
+
+/// Makes the connection and uses it. One that does not work is not kept.
+pub fn join(wish: &Value) -> Answer<Value> {
+    let words = words(wish)?;
+    let link = made(&nmcli(&words.iter().map(String::as_str).collect::<Vec<_>>(), 15)?)?;
+    let password = field(wish, "password");
+    let result = match field(wish, "security") {
+        "none" => Ok(()),
+        "company" => keep_secrets(&link, &[("802-1x.password", password)]),
+        _ => keep_secrets(&link, &[("802-11-wireless-security.psk", password)]),
+    };
+    // A hidden network is only found when it is called by its name.
+    let result = result.and_then(|()| {
+        let _ = nmcli(&["device", "wifi", "rescan", "ssid", field(wish, "name")], 10);
+        nmcli(&["--wait", "45", "connection", "up", "uuid", &link], 60).map_err(plain)
+    });
+    if let Err(reason) = result {
+        let _ = nmcli(&["connection", "delete", "uuid", &link], 15);
+        return Err(reason);
+    }
+    nmcli(&["connection", "modify", "uuid", &link, "connection.autoconnect", "yes"], 15)?;
+    Ok(json!({ "id": link }))
+}
+
+/// The internet of a SIM card. The words that the phone company gives, and the PIN of the card.
+pub fn mobile(wish: &Value) -> Answer<Value> {
+    let (point, user) = (field(wish, "point").trim(), field(wish, "user").trim());
+    let good = |text: &str| text.len() <= 100 && !text.starts_with('-') && text.bytes().all(|byte| byte.is_ascii_graphic());
+    if !good(point) || !good(user) {
+        return Err("This is not what a phone company gives".into());
+    }
+    let mut args = vec!["connection", "add", "type", "gsm", "con-name", "Mobile internet", "ifname", "*", "connection.metered", "yes"];
+    // Without a name, ModemManager knows the right one for most companies.
+    if point.is_empty() { args.extend(["gsm.auto-config", "yes"]) } else { args.extend(["gsm.apn", point]) }
+    if !user.is_empty() {
+        args.extend(["gsm.username", user]);
+    }
+    let link = made(&nmcli(&args, 15)?)?;
+    let secrets: Vec<(&str, &str)> = [("gsm.pin", field(wish, "pin")), ("gsm.password", field(wish, "password"))].into_iter().filter(|(_, secret)| !secret.is_empty()).collect();
+    let result = if secrets.is_empty() { Ok(()) } else { keep_secrets(&link, &secrets) };
+    let result = result.and_then(|()| nmcli(&["--wait", "60", "connection", "up", "uuid", &link], 75));
+    if let Err(reason) = result {
+        // Another try with a wrong PIN could lock the card.
+        let _ = nmcli(&["connection", "delete", "uuid", &link], 15);
+        return Err(reason);
+    }
+    Ok(json!({ "id": link }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_wish_becomes_words_without_the_password() {
+        let words = |wish: Value| words(&wish).map(|words| words[10..].join(" "));
+        assert_eq!(words(json!({ "name": "Home: 1", "security": "wpa", "hidden": true, "password": "secret" })).unwrap(), "802-11-wireless.hidden yes 802-11-wireless-security.key-mgmt wpa-psk");
+        let company = words(json!({ "name": "Uni", "security": "company", "user": "mona", "server": "radius.example.org", "password": "secret" })).unwrap();
+        assert!(company.contains("802-1x.eap peap") && company.contains("802-1x.domain-suffix-match radius.example.org") && !company.contains("secret"));
+        for bad in [json!({ "name": "", "security": "wpa" }), json!({ "name": "--x", "security": "wpa" }), json!({ "name": "a", "security": "x" }), json!({ "name": "a", "security": "company" }), json!({ "name": "a", "security": "company", "user": "a", "server": "a b" })] {
+            assert!(words(bad.clone()).is_err(), "{bad}");
+        }
+    }
+}

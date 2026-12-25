@@ -17,9 +17,10 @@ pub use convert::is_locked;
 use crate::files::{self, home, why};
 use crate::recovery_key::{looks_like_one, Key};
 use crate::run::Answer;
-use crate::{notices, owner, recent};
+use crate::{app_lock, notices, owner, recent};
 use cipher::{all_open, is_open, Fail, How, BUSY};
-use convert::{keep, parts, set_mode, Found, Ground, Keys};
+pub use convert::{keep, set_mode};
+use convert::{parts, Found, Ground, Keys};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fs::File;
@@ -30,8 +31,8 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 pub const CLOSED: &str = "This folder is locked. Unlock it with its password first";
-const WRONG_PASSWORD: &str = "This is not the password of this folder";
-const WRONG_KEY: &str = "This is not the recovery key of this folder";
+pub const WRONG_PASSWORD: &str = "This is not the password of this folder";
+pub const WRONG_KEY: &str = "This is not the recovery key of this folder";
 const SHORTEST: usize = 8;
 const LONGEST: usize = 128;
 /// Folders that apps write to by themselves all the time.
@@ -40,7 +41,7 @@ const OF_THE_SYSTEM: [&str; 6] = ["Desktop", "Documents", "Downloads", "Music", 
 type Tell = Box<dyn Fn(Value) + Send + Sync>;
 static TELL: OnceLock<Tell> = OnceLock::new();
 
-fn tell(value: Value) {
+pub fn tell(value: Value) {
     if let Some(tell) = TELL.get() {
         tell(value);
     }
@@ -203,12 +204,12 @@ fn wait_for(guesses: &Guesses, now: Instant) -> u64 {
 }
 
 /// Tries a password. One try at a time, and slower after each wrong one.
-fn attempt<T>(folder: &Path, is_key: bool, work: impl FnOnce() -> Result<T, Fail>) -> Answer<T> {
+pub fn attempt<T>(folder: &Path, is_key: bool, work: impl FnOnce() -> Result<T, Fail>) -> Answer<T> {
     let with = |change: &mut dyn FnMut(&mut Guesses) -> Answer<()>| {
         change(GUESSES.lock().unwrap().get_or_insert_with(HashMap::new).entry(folder.into()).or_default())
     };
     with(&mut |guesses| match wait_for(guesses, Instant::now()) {
-        _ if guesses.is_trying => Err("This folder is just being opened".into()),
+        _ if guesses.is_trying => Err("The last try is not over yet".into()),
         0 => {
             guesses.is_trying = true;
             Ok(())
@@ -232,13 +233,13 @@ fn attempt<T>(folder: &Path, is_key: bool, work: impl FnOnce() -> Result<T, Fail
 }
 
 /// What opens a folder: { password } or { key }.
-struct Secret {
-    text: String,
-    is_key: bool,
+pub struct Secret {
+    pub text: String,
+    pub is_key: bool,
 }
 
 impl Secret {
-    fn read(about: &Value) -> Answer<Self> {
+    pub fn read(about: &Value) -> Answer<Self> {
         if let Some(key) = about["key"].as_str() {
             return Ok(Secret { text: Key::read(key)?.passphrase().to_owned(), is_key: true });
         }
@@ -252,7 +253,7 @@ impl Secret {
 }
 
 /// The rules for a new password. The page explains them while somebody types.
-fn check_new(password: &str) -> Answer<&str> {
+pub fn check_new(password: &str) -> Answer<&str> {
     let letters = password.chars().count();
     if letters < SHORTEST {
         return Err(format!("The password needs at least {SHORTEST} letters"));
@@ -489,6 +490,52 @@ fn free(path: &str, about: &Value) -> Answer<Value> {
     result.map(|()| Value::Null)
 }
 
+/* ---------- The data of an app with a password, for app_lock.rs ---------- */
+
+/// These folders are not in the list of the user, and they close with their app.
+fn is_app_data(full: &Path) -> bool {
+    home().canonicalize().is_ok_and(|home| full.starts_with(home.join(".var/app")))
+}
+
+pub fn lock_data(full: &Path, password: &str, recovery: &str) -> Answer<()> {
+    let turn = Turn::begin(full, "lock")?;
+    convert::lock(&ground(), full, &Keys { password, recovery }, &STOP, &|part| turn.progress(part)).map_err(said)
+}
+
+pub fn open_data(full: &Path, password: &str) -> Answer<()> {
+    if is_open(full) {
+        return Ok(());
+    }
+    mount(full, &Secret { text: password.into(), is_key: false }, Stay::Close).map_err(said)?;
+    watch();
+    Ok(())
+}
+
+pub fn close_data(full: &Path) -> Answer<()> {
+    close(full, false)
+}
+
+pub fn free_data(full: &Path, password: &str) -> Answer<()> {
+    free_data_as(full, password, false)
+}
+
+/// For the day when the files of app_lock.rs are lost.
+#[cfg(test)]
+pub fn free_data_with_key(full: &Path, key: &str) -> Answer<()> {
+    free_data_as(full, key, true)
+}
+
+fn free_data_as(full: &Path, password: &str, is_key: bool) -> Answer<()> {
+    close(full, false)?;
+    let turn = Turn::begin(full, "free")?;
+    convert::free_again(&ground(), full, password, is_key, &STOP, &|part| turn.progress(part)).map_err(said)
+}
+
+pub fn new_data_key(full: &Path, password: &str, new: &str) -> Answer<()> {
+    let parts = parts(full);
+    cipher::rewrap(&parts.files, &parts.config, password, &parts.recovery, new).map_err(said)
+}
+
 /* ---------- What Files asks ---------- */
 
 /// "locked" or "open" for a folder with a password, and nothing for any other one.
@@ -589,11 +636,12 @@ pub fn dress(full: &Path, change: impl FnOnce() -> Answer<Value>) -> Answer<Valu
 /// The folders that close with the screen.
 fn leaving() -> Vec<PathBuf> {
     let views = ground().views;
-    all_open().into_iter().filter(|open| !open.starts_with(&views) && stay_of(open) != Stay::Close).collect()
+    all_open().into_iter().filter(|open| !open.starts_with(&views) && !is_app_data(open) && stay_of(open) != Stay::Close).collect()
 }
 
 /// Closes what may be closed, before the computer sleeps too. Returns what an app still uses.
 pub fn close_for_lock() -> Vec<PathBuf> {
+    app_lock::close_all();
     let mut busy = leaving();
     let before = busy.len();
     busy.retain(|open| close(open, false).is_err());
@@ -606,6 +654,7 @@ pub fn close_for_lock() -> Vec<PathBuf> {
 /// The screen is locked. A folder that an app still writes to stays open behind the lock, because
 /// closing it could lose what is not saved yet. It is tried again until somebody comes back.
 pub fn screen_locked() {
+    app_lock::close_all();
     if leaving().is_empty() {
         return;
     }
@@ -686,6 +735,11 @@ pub fn prepare(news: impl Fn(Value) + Send + Sync + 'static) {
     for path in known().as_object().into_iter().flatten().map(|(path, _)| home().join(path)) {
         if is_locked(&path) {
             let _ = set_mode(&path, 0o500);
+        }
+    }
+    for app in std::fs::read_dir(home().join(".var/app")).into_iter().flatten().flatten() {
+        if is_locked(&app.path()) {
+            let _ = set_mode(&app.path(), 0o500);
         }
     }
     tell(json!({ "changed": true }));

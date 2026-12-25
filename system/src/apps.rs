@@ -327,13 +327,15 @@ pub fn remove(id: &str, keep: bool) -> Answer<Value> {
         std::thread::sleep(std::time::Duration::from_millis(500));
     }
     let mut args = vec!["uninstall", "--user", "--assumeyes"];
-    if !keep {
+    // Flatpak cannot delete data with a password. That is done below.
+    if !keep && crate::vault::state(&traces::data(id)).is_none() {
         args.push("--delete-data");
     }
     args.push(id);
     flatpak(&args, 300)?;
     if !keep {
         traces::forget(id, &entries);
+        crate::app_lock::let_go(id)?;
         for folder in std::iter::once(traces::data(id)).chain(code_editor::own_data(id)) {
             traces::erase(&folder).map_err(|reason| format!("The app is gone, but not all of its data. {reason}"))?;
         }

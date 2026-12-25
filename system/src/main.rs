@@ -19,6 +19,7 @@ mod android;
 mod android_apk;
 #[allow(dead_code)]
 mod android_facts;
+mod app_lock;
 mod app_updates;
 mod apps;
 mod archives;
@@ -134,6 +135,7 @@ impl System {
         let number = |at: usize| args.get(at).and_then(Value::as_u64).unwrap_or(0);
         let flag = |at: usize| args.get(at).and_then(Value::as_bool).unwrap_or(false);
         let progress = |value: Value| self.browser.event("progress", &value);
+        app_lock::check(name, args)?;
         #[cfg(debug_assertions)]
         if name.starts_with("windows.") || name.starts_with("screen.") {
             eprintln!("asked: {name} {args:?}");
@@ -282,6 +284,7 @@ impl System {
             "files.launcher" => alias::make_launcher(text(0), text(1), text(2)),
 
             _ if name.starts_with("vault.") => vault::call(name, args),
+            _ if name.starts_with("applock.") => app_lock::call(name, args),
             "recent.clear" => recent::clear(),
 
             "defaults.list" => defaults::list(),

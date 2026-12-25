@@ -837,6 +837,7 @@ mod tests {
         assert!(list_trash().unwrap().as_array().unwrap().is_empty());
         assert!(Path::new("/etc/passwd").exists());
         vault::tests::the_whole_way(&home);
+        crate::app_lock::tests::the_whole_way(&home);
         // Other tests run at the same time and may write into this home folder just now.
         let _ = fs::remove_dir_all(home);
     }

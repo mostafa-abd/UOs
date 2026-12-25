@@ -206,7 +206,7 @@ The menu of the start is made by `/etc/grub.d/09_universal-os` alone, and the sc
 - One password is for all apps (`system/src/app_lock.rs`). It opens a random secret, so a new password changes one small file. The file is kept twice.
 - The bridge refuses to start a locked app, whoever asks. The page then shows the question. Apps of the shell show it in their window, and the window of a real app that opened in another way is put away until the password was right.
 - For an app from Flathub, the folder with its data can be a locked folder too. It is open only while the app runs. For all other apps the password is only a question: whoever has the disk can read their files.
-- A locked note is encrypted in the page before it is saved (`data/note-lock.js`). Each note carries the sealed key that its password opens, so no reset and no older version can part them.
+- A locked note is encrypted in the page before it is saved (`data/note-lock.js`). Each note carries the sealed key that its password opens, so no reset and no older version can part them. What was saved before the lock can stay in the store of the browser for a while. An empty note can be locked first, and then only its first line is ever saved as plain text.
 
 ### Recording the screen
 

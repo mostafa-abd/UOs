@@ -38,6 +38,8 @@ const put = (next) =>
     prefs.notes.map((note) => (note.id === next.id ? next : note)),
   );
 const draw = () => renderWindow('notes');
+/** The keyboard goes to the text, or to the question in its place. */
+const focusNote = () => $('#note-text, .app-door input', $('[data-window="notes"]'))?.focus();
 const valueOf = (form, id) => $(`#${id}`, form)?.value ?? '';
 
 /* ---------- Writing ---------- */
@@ -150,11 +152,19 @@ async function lock(id, ring, cipher) {
   } while (find(id)?.text !== words && find(id));
   if (find(id)) put(sealed);
   forgetSaved();
+  // Who locks an empty note wants to write in it now.
+  const isEmpty = !words.trim();
+  if (isEmpty) {
+    opened.set(id, { text: words, saved: words, cipher });
+    wait();
+  }
   draw();
   notify(
     'notes',
     'This note is locked',
-    'Older versions of its text can stay on the disk a while.',
+    isEmpty
+      ? 'What you write now is encrypted before it is saved.'
+      : 'Its text from before can stay on the disk a while. For a secret, lock an empty note first.',
   );
 }
 
@@ -171,7 +181,7 @@ export async function askLock(id) {
       data: `data-note="${id}"`,
     });
   const open = opened.get(other.id);
-  if (open) return lock(id, other.locked.ring, open.cipher);
+  if (open) return lock(id, other.locked.ring, open.cipher).then(focusNote);
   openForm('note-lock', {
     title: 'Lock this note',
     text: WHAT,
@@ -200,18 +210,21 @@ async function submitKey(form) {
   const problem = problemWithLastGroup(plan.key, valueOf(form, 'last-group'));
   if (problem) return refuse(form, problem);
   const { id, password, key } = plan;
-  await send(form, 'One moment…', async () => {
+  const done = await send(form, 'One moment…', async () => {
     const { ring, cipher } = await makeRing(password, key);
     await lock(id, ring, cipher);
   });
+  if (done) focusNote();
 }
 
-const submitLock = (form) =>
-  send(form, 'One moment…', async () => {
+async function submitLock(form) {
+  const done = await send(form, 'One moment…', async () => {
     const { ring } = lockedNotes()[0].locked;
     const cipher = await openRing(ring, { password: valueOf(form, 'vault-now') });
     await lock(Number(form.dataset.note), ring, cipher);
   });
+  if (done) focusNote();
+}
 
 /** Only for a note that is open, so its text is known. */
 async function unlock(id) {
@@ -312,7 +325,7 @@ export function initNoteLocks() {
   registerActions({
     'notes:lock': (id) => askLock(Number(id)),
     'notes:unlock': (id) => unlock(Number(id)),
-    'notes:close': closeAll,
+    'notes:close': () => closeAll().then(focusNote),
     'notes:password': askChange,
     'notes:recover': askRecover,
   });

@@ -31,24 +31,23 @@ Menus show the rest, and **System Settings › Keyboard › Shortcuts** lists th
 
 On Universal OS itself, these also work above every app, where `⌃` `↑` and its neighbors belong to the app:
 
-| Keys                         | Action                                            |
-| ---------------------------- | ------------------------------------------------- |
-| `⌃⌥` `A`                     | Apps                                              |
-| `⌃⌥` `N`                     | Notification Center                               |
-| `⌃⌥` `↑`, `⌃⌥` `↓`           | Mission Control, windows of one app               |
-| `⌃⌥` `D`                     | Show the desktop                                  |
-| `⌃⌥` `←`, `⌃⌥` `→`           | Move between desktops                             |
-| `⌥⇧`                         | Next input source                                 |
-| `⌃⌘` `Q`                     | Lock the screen                                   |
-| `⇧⌘` `3`, `⇧⌘` `4`, `⇧⌘` `5` | Picture of the screen, of a part, and all options |
-
-| `⇧⌘` `T`, `⇧⌘` `C` | Copy text or a QR code, or a color, from the screen |
-| `⌃⌘` `Space` | Emoji and symbols |
-| `⌃⌥⌘` `V` | Paste as plain text |
-| `⌥` `Tab`, `⌥` `` ` `` | Next app, next window of the app |
-| `⌥` `Space` | Menu of the window |
-| `⌃⌘` `C`, `⌃⌘` `T` | Window in the middle, always on top |
-| `Ctrl` `Alt` `Del` | Lock, sleep, restart, shut down |
+| Keys                         | Action                                              |
+| ---------------------------- | --------------------------------------------------- |
+| `⌃⌥` `A`                     | Apps                                                |
+| `⌃⌥` `N`                     | Notification Center                                 |
+| `⌃⌥` `↑`, `⌃⌥` `↓`           | Mission Control, windows of one app                 |
+| `⌃⌥` `D`                     | Show the desktop                                    |
+| `⌃⌥` `←`, `⌃⌥` `→`           | Move between desktops                               |
+| `⌥⇧`                         | Next input source                                   |
+| `⌃⌘` `Q`                     | Lock the screen                                     |
+| `⇧⌘` `3`, `⇧⌘` `4`, `⇧⌘` `5` | Picture of the screen, of a part, and all options   |
+| `⇧⌘` `T`, `⇧⌘` `C`           | Copy text or a QR code, or a color, from the screen |
+| `⌃⌘` `Space`                 | Emoji and symbols                                   |
+| `⌃⌥⌘` `V`                    | Paste as plain text                                 |
+| `⌥` `Tab`, `⌥` `` ` ``       | Next app, next window of the app                    |
+| `⌥` `Space`                  | Menu of the window                                  |
+| `⌃⌘` `C`, `⌃⌘` `T`           | Window in the middle, always on top                 |
+| `Ctrl` `Alt` `Del`           | Lock, sleep, restart, shut down                     |
 
 In the **Windows style**, which is the first one, these keys do what people know from Windows. In the **Mac style** they belong to the apps, and windows move with `⌃⌘` and an arrow.
 

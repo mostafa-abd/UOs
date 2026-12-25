@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { prefs } from '../shell/src/core/prefs.js';
 import {
   carryLooks,
   columnTracks,
@@ -12,6 +13,9 @@ import {
   toggleColumn,
   withLook,
 } from '../shell/src/data/file-order.js';
+
+// The country decides how dates and numbers are written.
+prefs.region = 'EG';
 
 const at = (text) => new Date(text);
 const now = at('2026-12-25T15:00:00');

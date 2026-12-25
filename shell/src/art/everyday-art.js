@@ -207,7 +207,35 @@ const tips = (c) => {
   );
 };
 
+const maps = (c) => {
+  const sheet = (path, face, more) =>
+    solid(path, {
+      face,
+      side: '#8ea39a',
+      thick: 1.4,
+      soft: 1.2,
+      strong: 0.28,
+      color: c.shade,
+      more,
+    });
+  const pin = ball('#ff9d8f', '#f0433a', '#b31724', { at: '.38 .3', size: 0.8 });
+  return (
+    sheet('M11 19.500l14-4.500v33.500l-14 4.500z', ['#f4fbe9', '#d3ecc4']) +
+    sheet('M25 15l14 4.500V53l-14-4.500z', ['#ffffff', '#e6efe4']) +
+    sheet('M39 19.500L53 15v33.500L39 53z', ['#d6eeff', '#a9d6f7']) +
+    '<path d="M13.500 45c5-1 7-4.500 11.500-5.500s8 3.500 14 2.500" fill="none" stroke="#ffc83d" stroke-width="3" stroke-linecap="round"/><path d="M11 30l14-6 14 7 14-5" fill="none" stroke="#fff" stroke-width="2.400" stroke-linejoin="round"/>' +
+    gradient(pin, (fill) =>
+      solid(
+        'M38 10a9.500 9.500 0 0 1 9.500 9.500c0 6.500-6.500 11.500-9.500 18-3-6.500-9.500-11.500-9.500-18A9.500 9.500 0 0 1 38 10z',
+        { face: fill, side: '#8d0f1b', thick: 1.1, soft: 1.6, strong: 0.4, color: '#000' },
+      ),
+    ) +
+    '<circle cx="38" cy="19.300" r="3.700" fill="#fff"/>'
+  );
+};
+
 export const everydayArt = {
+  maps,
   camera,
   voice,
   clock,
@@ -229,4 +257,5 @@ export const everydayTiles = {
   scanner: ['#9ee7dc', '#1d9d95'],
   dictionary: ['#ffffff', '#ece9e4'],
   tips: ['#ffcf70', '#f59317'],
+  maps: ['#a6e88f', '#35ad5c'],
 };

@@ -86,6 +86,7 @@ const liveSettings = new Set([
 /** Settings that belong to one app, which redraws itself. */
 const silentSettings = new Set([
   'notes',
+  'mapView',
   'editorWrap',
   'editorSize',
   'desktopPlaces',

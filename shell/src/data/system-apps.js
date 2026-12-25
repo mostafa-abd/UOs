@@ -73,7 +73,7 @@ export const systemApps = {
   },
   fonts: {
     name: 'Fonts',
-    colors: ['#ffffff', '#e9ecf2'],
+    colors: ['#8d97ae', '#4a5268'],
     size: [1000, 620],
     words: 'font book typeface letters ttf otf install',
   },
@@ -120,6 +120,12 @@ export const systemApps = {
     words: 'zip rar 7z winrar compress extract unpack',
   },
   weather: { name: 'Weather', colors: ['#5ab8f5', '#1c66d2'], size: [940, 620] },
+  maps: {
+    name: 'Maps',
+    colors: ['#a6e88f', '#35ad5c'],
+    size: [1040, 660],
+    words: 'google directions route navigation street city openstreetmap place',
+  },
   music: { name: 'Music', colors: ['#ff6379', '#f0203f'], size: [960, 600] },
   player: {
     name: 'Player',

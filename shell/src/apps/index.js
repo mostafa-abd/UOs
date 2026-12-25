@@ -21,6 +21,7 @@ import { info } from './info.js';
 import { renderInstalledApp } from './installed-app.js';
 import { initInstaller } from './installer.js';
 import { mail } from './mail.js';
+import { maps } from './maps.js';
 import { messages } from './messages.js';
 import { music } from './music.js';
 import { notes } from './notes.js';
@@ -59,6 +60,7 @@ const apps = {
   fonts,
   info,
   mail,
+  maps,
   messages,
   music,
   notes,

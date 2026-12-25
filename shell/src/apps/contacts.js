@@ -591,10 +591,7 @@ export const contacts = {
       'contacts:call': (link) =>
         Promise.resolve(runAction('phone:number', link)).catch(fail('No phone can do this')),
       'contacts:mail': (address) => runAction('mail:write-to', address),
-      'contacts:map': (text) => {
-        const page = `https://www.openstreetmap.org/search?query=${encodeURIComponent(text.replaceAll('\n', ', '))}`;
-        runAction('contacts:link', page);
-      },
+      'contacts:map': (text) => runAction('maps:go', text.replaceAll('\n', ', ')),
       'contacts:link': (text) => {
         const page = /^https?:/i.test(text) ? text : `https://${text}`;
         if (!URL.canParse(page)) return;

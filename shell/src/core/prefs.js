@@ -181,6 +181,9 @@ export const defaults = {
   /** Cities of the Weather window. The one that is shown everywhere is `weatherPlace`. */
   weatherPlaces: [],
   weatherUnit: 'c',
+  /** Places of Maps: { name, more, lat, lon }, and what it showed last. */
+  mapPlaces: [],
+  mapView: { lat: 27, lon: 30, zoom: 4 },
   /** Words that were looked up last, and the languages from and to, where '' finds out. */
   dictionaryRecent: [],
   translateLanguages: ['', 'en'],
@@ -236,6 +239,7 @@ const CONTENT = [
   'notes',
   'noteFolders',
   'stickies',
+  'mapPlaces',
   'reminders',
   'reminderLists',
   'events',

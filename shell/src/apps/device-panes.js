@@ -17,14 +17,15 @@ import { knownAccount } from '../shell/account.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 import { renderWindow } from '../shell/windows.js';
-import { initAccountPane, openAccountPane, updatesPart } from './account-pane.js';
-import { appUpdatesPart, initAppUpdates, openAppUpdates } from './app-updates.js';
+import { initAccountPane, openAccountPane } from './account-pane.js';
+import { initAppUpdates, openAppUpdates } from './app-updates.js';
 import { initDefaultsPane, openDefaultsPane } from './defaults-pane.js';
 import { displaysPane, initDisplaysPane, openDisplaysPane } from './displays-pane.js';
 import { driversPane, initDriversPane, openDriversPane } from './drivers-pane.js';
 import { initPointerPane, openPointerPane, pointerPane } from './pointer-pane.js';
 import { initPowerPane, openPowerPane, powerPane } from './power-pane.js';
 import { initSoundPane, openSoundPane, soundPane } from './sound-pane.js';
+import { initUpdatesPane, loadUpdates, updatesPane, updatesRow } from './updates-pane.js';
 import {
   LOOKING,
   button,
@@ -348,9 +349,8 @@ function generalPane() {
     group(value('Universal OS', esc(nameOfSystem(facts?.version))), ...rows) +
     (facts?.live ? `<p class="setting-note">${LIVE_NOTE}</p>` : '') +
     group(zoneRow()) +
-    updatesPart() +
-    appUpdatesPart() +
     group(
+      updatesRow(),
       row(
         'Reset the settings',
         button('settings:ask-reset', '', 'Reset…'),
@@ -370,7 +370,11 @@ const installedStates = () => [
   knownAccount()?.encrypted === false
     ? state('Disk encryption', 'Off', 'Whoever takes out the disk can read your files')
     : state('Disk encryption', knownAccount() ? 'On' : 'Not known', 'The password opens the disk'),
-  state('Automatic updates', 'On', 'The version from before each update is kept'),
+  row(
+    'Software Update',
+    button('settings:open', 'updates', 'Open…'),
+    'The version from before each update is kept',
+  ),
 ];
 
 const privacyPane = () =>
@@ -412,6 +416,7 @@ export const devicePanes = {
   pointer: pointerPane,
   power: powerPane,
   general: generalPane,
+  updates: updatesPane,
   privacy: privacyPane,
 };
 
@@ -426,13 +431,15 @@ export function openDevicePane(id) {
   if (id === 'sound') openSoundPane();
   if (id === 'pointer') openPointerPane();
   if (id === 'power') openPowerPane();
-  if (id === 'general') openAppUpdates();
+  if (id === 'updates') openAppUpdates();
   openAccountPane(id);
+  if (installed && ['general', 'updates'].includes(id)) loadUpdates();
 }
 
 /** `openPane` tells which pane is on the screen, or null. */
 export function initDevicePanes(openPane) {
   initAccountPane();
+  initUpdatesPane();
   initDefaultsPane();
   initDisplaysPane();
   initDriversPane(() => openPane() === 'drivers');

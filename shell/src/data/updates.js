@@ -14,6 +14,34 @@ const day = (seconds) =>
     minute: '2-digit',
   });
 
+export const sizeOf = (bytes) =>
+  bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`;
+
+/** Why updates do not come by themselves for a while. */
+const waiting = {
+  back: 'You went back to an older version, so updates wait until',
+  failed: 'The last update did not work on this computer, so updates wait until',
+  night: 'The update is installed',
+  later: 'You will be asked again on',
+  pause: 'Updates are paused until',
+};
+
+const held = {
+  battery: 'It waits until the computer is connected to power.',
+  metered: 'It waits, because this connection costs money.',
+};
+
+/** "Version 0.3.0 is ready, 42 MB", or what else would come. */
+export function describeFound({ version, count, bytes }) {
+  const size = bytes ? `, ${sizeOf(bytes)} to download` : '';
+  const what = version
+    ? `Universal OS ${version.split('+')[0]}`
+    : `${count} ${count === 1 ? 'part' : 'parts'} of the system`;
+  return version && count > 1
+    ? `${what} and ${count - 1} other ${count === 2 ? 'part' : 'parts'} of the system${size}`
+    : `${what}${size}`;
+}
+
 /** { text, detail } for the row "Updates of the system". */
 export function describeUpdates(state) {
   if (!state) return { text: 'Looking…', detail: '' };
@@ -21,10 +49,11 @@ export function describeUpdates(state) {
   const checked = state.checked ? `Last looked ${day(state.checked)}.` : 'Not looked yet.';
   // Only one of the two servers worked, ours or the one of Debian.
   const missed = state.missed ? ` ${state.missed}.` : '';
+  if (state.error) return { text: 'Not finished', detail: `${state.error}. ${checked}` };
   if (state.restart)
     return {
       text: 'Restart to finish',
-      detail: `The new version is used after a restart.${missed}`,
+      detail: `The new version is used after a restart. Until then you can go on working.${missed}`,
     };
   if (state.old)
     return {
@@ -32,16 +61,38 @@ export function describeUpdates(state) {
       detail:
         'An older version was chosen at the start. Updates wait until you restart, or go back to it for good.',
     };
-  if (state.waits)
+  const found = state.found ? `${describeFound(state.found)}. ` : '';
+  if (state.undone && !state.waits) return { text: 'Taken back', detail: `${state.undone.text}.` };
+  if (state.waits) {
+    const text = waiting[state.why] ?? waiting.back;
     return {
-      text: 'Paused',
-      detail: `You went back to an older version, so updates wait until ${day(state.waits)}. Update Now ends this.`,
+      text: state.why === 'night' ? 'Tonight' : 'Paused',
+      detail: `${found}${text} ${day(state.waits)}${state.why === 'night' ? ', if the computer is on and connected to power' : ''}. Update Now ends this.`,
     };
-  if (state.error) return { text: 'Not finished', detail: `${state.error}. ${checked}` };
+  }
+  if (state.held)
+    return { text: 'Waiting', detail: `${found}${held[state.held] ?? ''} ${checked}` };
+  if (state.found) return { text: 'Update ready', detail: `${found}${checked}` };
   if (!state.checked)
     return { text: 'Not looked yet', detail: 'The first look comes soon after the start.' };
   if (missed) return { text: 'Partly up to date', detail: `${missed.trim()} ${checked}` };
   return { text: 'Up to date', detail: checked };
+}
+
+const numberOf = (version) => (version ?? '').split('+')[0];
+
+/** One line of the history: { time, text }. */
+export function describeEvent({ time, what, count, from, version, text, to }) {
+  const isNew = version && from !== version;
+  const words = {
+    update: isNew
+      ? `Universal OS ${numberOf(version)} was installed`
+      : `${count} ${count === 1 ? 'part' : 'parts'} of the system ${count === 1 ? 'was' : 'were'} updated`,
+    failed: text,
+    undone: text,
+    back: `You went back to the version ${nameOfVersion(to ?? '').replace('Before', 'before')}`,
+  };
+  return { time: day(time), text: words[what] ?? 'Something changed' };
 }
 
 /** "0.2.0" is a released version. A build in between has more: "0.2.0+git202612231010.5c0d2f5". */

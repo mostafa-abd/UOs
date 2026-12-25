@@ -98,6 +98,8 @@ export const defaults = {
   quality: null,
   /** What Drivers has said already. See newsOf in data/drivers.js. */
   driversTold: [],
+  /** What was said about updates, by kind. See shell/update-news.js. */
+  updateNews: {},
   /** In minutes. The lock follows the display, or is "never". */
   screenOff: 10,
   lockAfter: 5,

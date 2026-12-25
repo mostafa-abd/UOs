@@ -3,6 +3,7 @@
 
 use crate::files::{self, home, why};
 use crate::run::Answer;
+use crate::vault;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fs;
@@ -54,12 +55,30 @@ fn note(own: &mut Own, path: String, time: u64) {
 
 pub fn opened(path: &str) -> Answer<Value> {
     let full = files::existing(path)?;
+    // What is in a folder with a password is noted nowhere outside of it.
+    if vault::around(&full).is_some() {
+        return Ok(Value::Null);
+    }
     let full = full.to_str().ok_or("This name cannot be used")?.to_owned();
     let _one = ONE.lock().unwrap();
     let mut own = read(&place());
     note(&mut own, full, now());
     write(&place(), &own)?;
     Ok(Value::Null)
+}
+
+/// Returns whether there was something to forget.
+fn leave_out(own: &mut Own, folder: &Path) -> bool {
+    let before = own.files.len();
+    own.files.retain(|(path, _)| !Path::new(path).starts_with(folder));
+    own.files.len() < before
+}
+
+/// Forgets the files in a folder that gets a password.
+pub fn forget_below(folder: &Path) -> Answer<()> {
+    let _one = ONE.lock().unwrap();
+    let mut own = read(&place());
+    if leave_out(&mut own, folder) { write(&place(), &own) } else { Ok(()) }
 }
 
 pub fn forget() -> Answer<Value> {
@@ -159,5 +178,15 @@ mod tests {
         assert_eq!((own.files.len(), own.files[0].clone()), (MOST, ("/a/100".into(), 9999)));
         assert_eq!(own.files.iter().filter(|(path, _)| path == "/a/100").count(), 1);
         fs::remove_dir_all(place.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn what_is_in_a_folder_is_forgotten() {
+        let mut own = Own::default();
+        for path in ["/a/Secret/x", "/a/Secret/in/y", "/a/Secret 2/z", "/a/b"] {
+            note(&mut own, path.into(), 1);
+        }
+        assert!(leave_out(&mut own, Path::new("/a/Secret")) && !leave_out(&mut own, Path::new("/a/Secret")));
+        assert_eq!(own.files.iter().map(|(path, _)| path.as_str()).collect::<Vec<_>>(), ["/a/b", "/a/Secret 2/z"]);
     }
 }

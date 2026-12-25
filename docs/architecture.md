@@ -46,6 +46,8 @@ Markup never has inline listeners. A clickable element carries `data-action` and
 
 `core/prefs.js` holds every saved choice. `setPref()` saves and then notifies `main.js`, which redraws what changed. Sliders are the exception: they update a CSS variable and do not rebuild the page while they move.
 
+On the system, every part is also a file in the home folder, with a number for its format. `core/saved.js` chooses the newer one at the start and carries old formats over. See [where data lives](data.md).
+
 ### Windows
 
 `shell/windows.js` owns position, order and focus. It asks an app for a view, `{ title, sidebar, middle, tools, body, footer }`, and draws the frame around it, so every window looks and behaves the same.
@@ -215,6 +217,26 @@ The menu of the start is made by `/etc/grub.d/09_universal-os` alone, and the sc
 - The program knows nothing about right and wrong. It sends the password to the keeper. The typed password is in memory that is never written to a disk, and it is wiped. The keeper alone removes `/run/universal-os/locked`, and as long as that file is there, the screen stays locked, also after a restart of the desktop.
 - It does without a library for windows or text, so it starts quickly and needs little memory. The wallpaper is a small blurred copy that the page wrote before.
 - While the screen is locked, only the keys for sound, brightness and power work. The bridge lets questions about files and apps wait. Before the computer sleeps, it waits a moment until the lock is on the displays.
+- A PIN of 4 to 12 digits can stand in for the password, but only here (`universal-os-keeper/pin.rs`). A try is counted before it is compared. After five wrong ones the PIN does not count until the password was right.
+
+### Folders with a password
+
+- [gocryptfs](https://nuetzlich.net/gocryptfs/) encrypts them (`system/src/vault/`). It works file by file, so a crash touches only the file that was being written, and no size has to be chosen before.
+- The encrypted files lie in the folder itself, in `.locked`. When it is opened, the plain files are mounted over the same folder, so it keeps its path for every app. A closed folder looks empty, and nothing can be written into it.
+- The desktop may not start programs of root, and mounting needs one. So the systemd of the user starts it. The password goes through a pipe.
+- Setting a password makes an encrypted copy, closes it, reads it back and compares it with the originals. Then both folders change places in one step of the kernel, and only then the originals are deleted. After a power cut, `convert.rs` sees from the folders how far it came. When it is not sure, both stay and the user is told.
+- A folder closes with the screen, before sleep, after some time without use, or by hand. One in which an app still has files open stays open, and the user is told, because closing it could lose something.
+- Files that are thrown away in an open folder go into a Trash inside of it, and the text editor keeps unsaved text there too. The lists of recent items and the small pictures forget a folder when it is locked. What was deleted before stays on an SSD, and in older versions of the system, until it is overwritten. Only an encrypted disk hides that.
+- What was kept before a lock stays readable: earlier versions of the home folder in `/home/.versions`, and backups. The page says so when there are versions, and offers to delete them all. Later ones hold only the encrypted files, because the open folder is a mount of its own. A backup that reads the home folder itself, and not a version, finds an open folder empty. While a folder is being encrypted, its plain files lie next to it in `.universal-os-lock-*`, which a backup can leave out: the folder itself is always whole.
+- A folder also opens without Universal OS. `.locked` has a file that says how.
+- Hiding a folder sets the mark `user.universal-os.hidden` on it. That tidies up, and protects nothing.
+
+### Apps and notes with a password
+
+- One password is for all apps (`system/src/app_lock.rs`). It opens a random secret, so a new password changes one small file. The file is kept twice.
+- The bridge refuses to start a locked app, whoever asks. The page then shows the question. Apps of the shell show it in their window, and the window of a real app that opened in another way is put away until the password was right.
+- For an app from Flathub, the folder with its data can be a locked folder too. It is open only while the app runs. For all other apps the password is only a question: whoever has the disk can read their files.
+- A locked note is encrypted in the page before it is saved (`data/note-lock.js`). Each note carries the sealed key that its password opens, so no reset and no older version can part them. What was saved before the lock can stay in the store of the browser for a while. An empty note can be locked first, and then only its first line is ever saved as plain text.
 
 ### Recording the screen
 
@@ -279,9 +301,23 @@ The page keeps the choices and sends all of them at once (`keyboard.set`). The s
 
 An installed system looks for updates of Debian ten minutes after the start and then four times a day. Before it installs any, it keeps a snapshot of the system. The files of the user are not part of it. The three newest snapshots are in the start menu and in System Settings, where one can become the normal system again. Each keeps its own kernel and start image, because an update can replace them. After going back, updates pause for a week, or until somebody presses Update Now.
 
-- A system that does not start any more goes back only when a person chooses that in the start menu.
+- **When** (`when.rs` in the keeper): not on battery below 40%, not over a connection that costs money unless that is allowed, not with too little room, and not during a pause. A person can choose Tonight, Later, or a pause of up to four weeks. The page shows the size, the progress and the history. Nothing restarts by itself.
+- **An update that is cut off** (`trial.rs`): while packages are installed, the start menu is set to the version from before. So after a power cut that one starts, becomes the normal one, and the half update is thrown away.
+- **The first start** after an update is a trial. If the desktop does not ask the keeper within a few minutes, twice, the version from before comes back by itself and says why.
+- **Going back** takes users, networks, printers and the clock along (`carry.rs`). [Where data lives](data.md) has the whole list.
 - Everything we make ourselves is the package `universal-os`, and the image is built from it. It comes from our own signed server, which may bring only packages of that name. The keeper asks both servers in one update with one snapshot, and goes on with one if the other fails.
 - Our defaults lie in `/usr`. A file of the same name in `/etc` wins and is never touched. Nothing is restarted, so new helpers must understand the page of the version before. See [releasing](releasing.md).
+- **What is new** comes from `CHANGELOG.md`, which is in the package. The desktop offers it once after the restart (`shell/update-news.js`).
+
+### Copies, and starting again
+
+`docs/data.md` says what is kept where. The parts:
+
+- **Earlier versions**: the keeper takes a read-only snapshot of `@home` once an hour (`past.rs` in the keeper, `universal-os-files.timer`). The bridge reads them as the user, and puts them together with the ones on the backup disk (`system/src/past.rs`).
+- **Backup** (`system/src/backup/`): the bridge runs restic as the user, with the lowest priority, so root has nothing to do with the disk. A thread sleeps until one is due, and while no backup is set up it never wakes. The password of the backup goes to restic in its environment, never as an argument. For looking, restic shows the backup as a folder (FUSE), which is closed after ten minutes without use and before the disk is ejected. A disk is known by the number of its file system, and a server by its number in Files. A server is connected for the backup and left again afterwards.
+- **Reset**: `reset.rs` in the keeper, at the start and before the desktop.
+
+### Updates of apps
 
 Apps are updated apart from this, by the bridge and as the user (`app_updates.rs`). Once a day it asks Flathub for new versions with the lowest priority for the processor and the disk. It waits for a connection that does not cost money, enough battery and 1.5 GB of free space, and after a failure for three hours. A live system keeps its files in the memory, so nothing is updated there. Like the button in the Store, an update accepts new permissions that an app asks for.
 
@@ -297,7 +333,7 @@ The kernel of Debian holds almost all drivers. What is missing in practice is fi
 - **Secure Boot**: drivers that are built on the computer are signed with a key that is made there. Only a person at the keyboard can add it, so Settings shows the steps and a code for it.
 - **Firmware of the computer** comes through `fwupd`, which is installed when somebody looks for it. Each device needs its own yes.
 
-`image/test-drivers.sh` installs all of this into a small Debian system with written-down computers. It needs root, btrfs and about 10 GB, and downloads about 1.5 GB.
+`image/test-drivers.sh` installs all of this into a small Debian system with written-down computers. It needs root, btrfs and about 10 GB, and downloads about 1.5 GB. The workflow "Updates keep everything" runs it.
 
 ### The Store
 

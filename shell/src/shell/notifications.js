@@ -6,6 +6,7 @@ import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { call, onSystem, screenIsLocked, system } from '../core/system.js';
+import { veiled } from '../data/app-locks.js';
 import { appName, iconFor } from '../data/apps.js';
 import { findApp } from '../data/catalog.js';
 import { systemApps } from '../data/system-apps.js';
@@ -81,13 +82,13 @@ async function show(notice, isChange = false) {
     lastSound = Date.now();
     chime();
   }
-  const drawing = await drawNotice(notice);
+  const drawing = await drawNotice(veiled(notice));
   // It can be over before it is drawn.
   if (!history.includes(notice)) return;
   await showCard(notice.id, prefs.noticePlace, drawing, {
     seconds: secondsOf(notice, prefs),
     close: true,
-    label: `${notice.title}. ${notice.text}`,
+    label: `${veiled(notice).title}. ${veiled(notice).text}`,
     hear: ({ event, name, why }) => {
       if (event === 'click') use(notice, name);
       else if (notice.passing) remove(notice.id, true);
@@ -163,7 +164,7 @@ function icon({ app, isKnown, picture }) {
 }
 
 function card(notice) {
-  const { id, title, text, actions, since } = notice;
+  const { id, title, text, actions, since } = veiled(notice);
   const name = title || notice.appName;
   const buttons = actions
     .filter(([action]) => action !== 'default')

@@ -10,7 +10,7 @@ import { appIcon, symbol } from '../art/icons.js';
 import { kindOf, smallPicture } from '../apps/previews.js';
 import { appName, iconFor } from '../data/apps.js';
 import { askRates } from '../data/currencies.js';
-import { copyPath, readRecents } from '../apps/file-places.js';
+import { readRecents } from '../apps/file-places.js';
 import { findFiles } from '../data/find-files.js';
 import { addPlace, fillPlace, folders, pathOf, refOf, wayOf } from '../data/folders.js';
 import { findOwn } from '../data/own-things.js';
@@ -250,7 +250,7 @@ export function initFinds(draw) {
     'finds:open': (ref) => (closeLayer(), runAction('files:open-one', ref)),
     'finds:show': (ref) => (closeLayer(), runAction('files:show-path', pathOf(ref))),
     'finds:look': (ref) => runAction('files:look', ref),
-    'finds:copy-path': (ref) => (closeLayer(), copyPath(pathOf(ref))),
+    'finds:copy-path': (ref) => (closeLayer(), runAction('files:copy-path', ref)),
     'finds:all': (text) => {
       closeLayer();
       runAction('files:search', text);

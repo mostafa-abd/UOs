@@ -162,19 +162,21 @@ function place(pen, picture, side, { x, y, width, height, full }) {
 /**
  * The whole icon of an app from outside as points: the tile, its picture and the light. Null until
  * it is ready, and for good when its site does not allow it. `read` gets pictures from this
- * computer. `color` makes it one of the icons in the color of the theme.
+ * computer. `color` makes it one of the icons in the color of the theme. A `small` one leaves
+ * room for the tile around it, whatever its shape is.
  */
-export function bakedPicture(key, { url, full, below, above, outline, gray, color, read }) {
+export function bakedPicture(key, { url, full, below, above, outline, gray, color, small, read }) {
   if (refused.get(siteOf(url)) > 1 && siteOf(url)) return null;
   const make = async () => {
     const address = url.startsWith('file:') ? await read(url) : url;
     const picture = await loadFrom(siteOf(url), address);
     const [w, h] = [picture.naturalWidth || SIZE, picture.naturalHeight || SIZE];
-    const [, small] = canvasOf(LOOK);
+    const [, sample] = canvasOf(LOOK);
     const fit = LOOK / Math.max(w, h);
-    small.drawImage(picture, (LOOK - w * fit) / 2, (LOOK - h * fit) / 2, w * fit, h * fit);
-    const box = measure(small.getImageData(0, 0, LOOK, LOOK).data, LOOK);
+    sample.drawImage(picture, (LOOK - w * fit) / 2, (LOOK - h * fit) / 2, w * fit, h * fit);
+    const box = measure(sample.getImageData(0, 0, LOOK, LOOK).data, LOOK);
     if (!box) throw new Error('This picture is empty');
+    if (small) box.full = false;
 
     const [layer, art] = canvasOf(side());
     const unit = layer.width / 64;

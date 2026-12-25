@@ -1,0 +1,252 @@
+/** Settings > Software Update: what waits, when it comes, what is new, and the way back. */
+import { registerActions, runAction } from '../core/actions.js';
+import { $, esc, on } from '../core/dom.js';
+import { call, installed, system } from '../core/system.js';
+import { newsBetween, readNews, wordsOf } from '../data/news.js';
+import { describeEvent, describeUpdates, nameOfSystem, nameOfVersion } from '../data/updates.js';
+import { attempt } from '../shell/device.js';
+import { notify } from '../shell/notifications.js';
+import { openLayer } from '../shell/overlays.js';
+import { renderWindow, windows } from '../shell/windows.js';
+import { appUpdatesPart } from './app-updates.js';
+import { openForm, secret, send } from './password-dialog.js';
+import { button, group, heading, intro, menuRow, row, switchRow, value } from './settings-rows.js';
+
+let updates = null;
+let timer;
+
+const draw = () => renderWindow('settings');
+const buttons = (...list) => `<span class="setting-buttons">${list.join('')}</span>`;
+
+export async function loadUpdates() {
+  clearTimeout(timer);
+  updates = await call('updates.state').catch(() => updates);
+  if (!windows.has('settings')) return;
+  draw();
+  if (updates?.running) timer = setTimeout(loadUpdates, 1500);
+}
+
+/** The row in Settings > General that leads here. */
+export const updatesRow = () =>
+  row(
+    'Software Update',
+    buttons(
+      `<span class="value">${installed ? describeUpdates(updates).text : 'After installing'}</span>`,
+      button('settings:open', 'updates', 'Open…'),
+    ),
+  );
+
+/* ---------- Now ---------- */
+
+function bar({ running, step, percent }) {
+  if (!running) return '';
+  // Looking has no length that anybody knows.
+  const known = step !== 'check' && percent !== null && percent !== undefined;
+  return known
+    ? `<div class="job-bar" role="progressbar" aria-label="Update" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100"><i style="width:${percent}%"></i></div>`
+    : '<div class="job-bar busy" role="progressbar" aria-label="Update"><i></i></div>';
+}
+
+function nowPart() {
+  const { text, detail } = describeUpdates(updates);
+  const { running, restart, old, found, why } = updates ?? {};
+  const isReady = found && !running && !restart && !old;
+  const actions = [
+    isReady && why !== 'night' ? button('updates:wait', 'night', 'Tonight') : '',
+    isReady && !updates.waits ? button('updates:wait', 'later', 'Later') : '',
+    restart && !running
+      ? `<button class="text-button" ${on('power:ask-restart')}>Restart…</button>`
+      : button('updates:start', '', 'Update Now', running || old || !updates),
+  ];
+  return group(
+    row(text, running ? '' : buttons(...actions), `${esc(detail)}${bar(updates ?? {})}`),
+    row(
+      esc(nameOfSystem(updates?.version)),
+      button('updates:news', '', 'What Is New…', !updates),
+      updates?.ours === false
+        ? 'Updates come from Debian. The desktop itself still needs a new image.'
+        : '',
+    ),
+  );
+}
+
+/* ---------- When ---------- */
+
+const PAUSES = [
+  ['', 'Not paused'],
+  ['1', 'For a day'],
+  ['7', 'For a week'],
+  ['14', 'For 2 weeks'],
+  ['28', 'For 4 weeks'],
+];
+
+const whenPart = ({ automatic, metered, waits, why }) =>
+  heading('When') +
+  group(
+    switchRow(
+      'Install updates by themselves',
+      automatic,
+      on('updates:automatic'),
+      'In the background, while you work. Nothing restarts by itself',
+    ),
+    switchRow(
+      'Also over a connection that costs money',
+      metered,
+      on('updates:metered'),
+      'Such as the hotspot of a phone',
+    ),
+    menuRow(
+      'data-updates-pause',
+      'Pause',
+      waits && why === 'pause' ? [['now', 'Paused'], ...PAUSES] : PAUSES,
+      waits && why === 'pause' ? 'now' : '',
+      'Updates also bring protection against attacks, so a pause ends by itself',
+    ),
+  ) +
+  '<p class="setting-note">On battery, an update waits until the charge is above 40%.</p>';
+
+/* ---------- Back ---------- */
+
+const versionsPart = ({ versions = [], running }) =>
+  versions.length
+    ? heading('Go back') +
+      group(
+        ...versions.map((name) =>
+          row(esc(nameOfVersion(name)), button('updates:back', name, 'Go Back…', running)),
+        ),
+      ) +
+      '<p class="setting-note">Your files, apps, settings, networks and passwords stay as they are now. If the computer does not reach the desktop after an update, the version from before starts by itself. You can also press Esc right after turning it on and choose one there.</p>'
+    : '';
+
+const historyPart = ({ history }) =>
+  history?.length
+    ? heading('History') +
+      group(
+        ...history
+          .slice(-12)
+          .reverse()
+          .map((event) => {
+            const { time, text } = describeEvent(event);
+            return row(esc(text), `<span class="value">${esc(time)}</span>`);
+          }),
+      )
+    : '';
+
+export function updatesPane() {
+  const head = intro('updates', 'New versions of the system and of your apps.');
+  if (!installed)
+    return (
+      head +
+      group(
+        value('Updates of the system', 'After installing'),
+        row(
+          system
+            ? 'A live system stays as it is. Once it is installed on a disk, it updates itself.'
+            : 'An installed system updates itself.',
+          '',
+        ),
+      )
+    );
+  if (!updates) return head + nowPart();
+  return (
+    head +
+    nowPart() +
+    whenPart(updates) +
+    heading('Apps') +
+    appUpdatesPart() +
+    versionsPart(updates) +
+    historyPart(updates)
+  );
+}
+
+/* ---------- What is new ---------- */
+
+const say = (text) =>
+  wordsOf(text)
+    .map((part) => (part.strong ? `<b>${esc(part.text)}</b>` : esc(part.text)))
+    .join('');
+
+const describeDate = (date) =>
+  new Date(`${date}T12:00`).toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+
+const chapter = ({ version, date, groups }) =>
+  `<section><h3>${/^\d/.test(version) ? `Version ${esc(version)}` : 'Newest build'}${date ? ` <small>${esc(describeDate(date))}</small>` : ''}</h3>${groups
+    .filter(({ items }) => items.length)
+    .map(
+      ({ name, items }) =>
+        `<h4>${esc(name)}</h4><ul>${items.map((item) => `<li>${say(item)}</li>`).join('')}</ul>`,
+    )
+    .join('')}</section>`;
+
+/** Reads the list that came with the version on the disk, also before the restart. */
+export async function openNews() {
+  const [state, text] = await Promise.all([
+    call('updates.state').catch(() => updates),
+    call('updates.news').catch(() => ''),
+  ]);
+  const last = state?.history?.findLast(
+    ({ what, from, version }) => what === 'update' && from !== version,
+  );
+  const news = newsBetween(readNews(text), last?.from ?? '', state?.version ?? '');
+  openLayer(
+    `<div class="dialog news-dialog glass thick" role="dialog" aria-label="What is new"><h2>What is new</h2><article class="news" tabindex="0">${
+      news.map(chapter).join('') || '<p>This version came without a list.</p>'
+    }</article><div><button class="primary" ${on('layer:close')}>Done</button></div></div>`,
+    { dim: true },
+  );
+  $('.news-dialog .news').focus();
+}
+
+/* ---------- Choices ---------- */
+
+const change = async (name, ...args) => {
+  await attempt('This was not changed', name, ...args);
+  loadUpdates();
+};
+
+function askBack(version) {
+  openForm('go-back', {
+    title: 'Go back?',
+    text: `The system becomes the one from ${esc(nameOfVersion(version).replace('Before', 'before'))}. Your files, apps and settings stay, and you can return from there. Updates pause for a week. Enter your password.`,
+    fields: secret('back-password', 'Password'),
+    go: 'Go Back',
+    data: `data-version="${esc(version)}"`,
+  });
+}
+
+async function submitBack(form) {
+  const { version } = form.dataset;
+  const password = $('input', form).value;
+  const done = await send(form, 'One moment…', () => call('updates.back', version, password));
+  if (done)
+    notify('settings', 'Older version', 'It is used after a restart.', {
+      actions: [['restart', 'Restart…']],
+      act: (name) => name === 'restart' && runAction('power:ask-restart'),
+    });
+  loadUpdates();
+}
+
+export function initUpdatesPane() {
+  if (!installed) return;
+  registerActions({
+    'updates:start': async () => {
+      if (await attempt('The update did not start', 'updates.start')) setTimeout(loadUpdates, 800);
+    },
+    'updates:wait': (choice) => change('updates.wait', choice),
+    'updates:automatic': () => change('updates.set', 'automatic', !updates.automatic),
+    'updates:metered': () => change('updates.set', 'metered', !updates.metered),
+    'updates:news': openNews,
+    'updates:back': askBack,
+  });
+  document.addEventListener('submit', ({ target }) => {
+    if (target.dataset.form === 'go-back') submitBack(target);
+  });
+  document.addEventListener('change', ({ target }) => {
+    if ('updatesPause' in target.dataset && target.value !== 'now')
+      change('updates.wait', target.value);
+  });
+}

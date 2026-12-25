@@ -102,10 +102,11 @@ export const startOwnWallpaper = () =>
   loadOwnWallpaper()
     .then((found) => {
       if (prefs.wallpaper !== 'own') return;
-      if (!found) throw new Error('The picture is gone');
-      showOwnWallpaper();
+      if (found) showOwnWallpaper();
+      else setPref('wallpaper', 'dunes');
     })
-    .catch(() => prefs.wallpaper === 'own' && setPref('wallpaper', 'dunes'));
+    // The choice stays, because the picture may be there at the next start.
+    .catch(() => prefs.wallpaper === 'own' && showOwnWallpaper());
 
 /** Makes a picture from the home folder the wallpaper. The page cannot read files itself. */
 export async function useAsWallpaper(path) {

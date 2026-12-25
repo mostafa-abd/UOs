@@ -3,7 +3,7 @@
 use crate::code_editor;
 use crate::defaults;
 use crate::engine;
-use crate::files::home;
+use crate::files::{full_path, home};
 use crate::frames;
 use crate::icons;
 use crate::office;
@@ -327,13 +327,15 @@ pub fn remove(id: &str, keep: bool) -> Answer<Value> {
         std::thread::sleep(std::time::Duration::from_millis(500));
     }
     let mut args = vec!["uninstall", "--user", "--assumeyes"];
-    if !keep {
+    // Flatpak cannot delete data with a password. That is done below.
+    if !keep && crate::vault::state(&traces::data(id)).is_none() {
         args.push("--delete-data");
     }
     args.push(id);
     flatpak(&args, 300)?;
     if !keep {
         traces::forget(id, &entries);
+        crate::app_lock::let_go(id)?;
         for folder in std::iter::once(traces::data(id)).chain(code_editor::own_data(id)) {
             traces::erase(&folder).map_err(|reason| format!("The app is gone, but not all of its data. {reason}"))?;
         }
@@ -384,6 +386,19 @@ pub fn launch(id: &str) -> Answer<Value> {
         "player" => return crate::player::show(),
         _ if office::program(id).is_some() => return office::launch(id, None),
         _ => start("flatpak", &["run", "--user", good_id(id)?])?,
+    }
+    Ok(Value::Null)
+}
+
+/// Opens the terminal in a folder of the user.
+pub fn terminal_in(path: &str) -> Answer<Value> {
+    let folder = full_path(path)?;
+    if !Path::new(&folder).is_dir() {
+        return Err("This is not a folder".into());
+    }
+    match defaults::terminal() {
+        Some(entry) => start("env", &[&format!("--chdir={folder}"), "gio", "launch", &entry])?,
+        None => start("foot", &[&format!("--working-directory={folder}")])?,
     }
     Ok(Value::Null)
 }

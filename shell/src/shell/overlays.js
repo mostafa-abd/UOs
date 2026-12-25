@@ -88,6 +88,13 @@ export const letWindowInFront = () => $('#layer').setAttribute('data-behind', ''
 
 export const layerIsOpen = () => !$('#layer').hidden;
 
+/** Enter answers a question with the blue button, unless another button or a field has the focus. */
+export function answerWithEnter(event) {
+  if (event.key !== 'Enter' || event.repeat || !event.target.matches?.('.dialog')) return;
+  event.preventDefault();
+  event.target.querySelector('.primary')?.click();
+}
+
 export function initOverlays() {
   onBeforeAction((event, element) => {
     if (element?.closest(menus.join())) {
@@ -97,4 +104,5 @@ export function initOverlays() {
     if (event.target.id === 'layer' || event.target.dataset.backdrop === 'true') closeLayer();
   });
   registerActions({ 'layer:close': closeLayer });
+  document.addEventListener('keydown', answerWithEnter);
 }

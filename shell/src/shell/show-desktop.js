@@ -1,6 +1,13 @@
 import { registerActions } from '../core/actions.js';
 import { isSmallScreen } from '../core/dom.js';
-import { onWindowsChange, poses, repose, visibleWindows } from './windows.js';
+import {
+  focusWindow,
+  getActive,
+  onWindowsChange,
+  poses,
+  repose,
+  visibleWindows,
+} from './windows.js';
 
 /** Show Desktop: every window slides past the nearest edge and leaves a thin slice. */
 const SLICE = 14;
@@ -19,9 +26,12 @@ poses.push((_id, win, box) => {
 
 function setShown(value) {
   if (shown === value) return;
+  // The keys belong to what can be seen: the desktop, and then the window that was in front.
+  if (value && getActive()) focusWindow(null);
   shown = value;
   document.body.classList.toggle('desktop-shown', shown);
   repose();
+  if (!shown && !getActive() && visibleWindows().length) focusWindow(visibleWindows()[0][0]);
 }
 
 /** Mission Control needs the windows on the screen. */
@@ -40,9 +50,11 @@ export function initShowDesktop() {
   document.addEventListener(
     'pointerdown',
     (event) => {
-      if (!shown || !event.target.closest('#windows > .window')) return;
+      const slice = event.target.closest('#windows > .window');
+      if (!shown || !slice) return;
       event.stopPropagation();
       setShown(false);
+      focusWindow(slice.dataset.window);
     },
     true,
   );

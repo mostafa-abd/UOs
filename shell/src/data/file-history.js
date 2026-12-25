@@ -40,6 +40,11 @@ export async function forgetHistory() {
   if (system) await call('files.forget');
 }
 
+/** What lies in a folder with a password is forgotten when it closes. The computer does the same. */
+export function forgetOpened(top) {
+  for (const path of times.keys()) if (path.startsWith(`${top}/`)) times.delete(path);
+}
+
 /** A file that was renamed or moved stays in the list. */
 export function followHistory(from, to) {
   if (!times.has(from)) return;

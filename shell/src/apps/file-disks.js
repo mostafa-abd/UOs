@@ -2,12 +2,15 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { call, onSystem } from '../core/system.js';
-import { diskIcon, symbol } from '../art/icons.js';
+import { symbol } from '../art/icons.js';
+import { diskName, setDiskLook, SYSTEM_DISK } from '../data/app-looks.js';
 import { diskPath, findDisk, listDisks, setDisks } from '../data/disks.js';
 import { setDiskPlaces } from '../data/folders.js';
 import { item as menuItem, line } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, layerIsOpen, openLayer } from '../shell/overlays.js';
+import { askName } from './file-ask.js';
+import { diskIconRow, diskPicture } from './file-icons.js';
 
 /** Numbers of the disks that are being ejected. Their button rests that long. */
 const leaving = new Set();
@@ -44,15 +47,55 @@ export const diskRows = (current) =>
   });
 
 export const diskButton = (disk) =>
-  `<button data-disk="${disk.id}" ${on(...target(disk))}>${diskIcon(disk.disc ? 'disc' : disk.server ? 'server' : 'outside')}<span>${esc(disk.name)}</span></button>`;
+  `<button data-disk="${disk.id}" ${on(...target(disk))}>${diskPicture(disk)}<span>${esc(disk.name)}</span></button>`;
+
+/* ---------- The disk of the system ---------- */
+
+const FIRST_NAME = 'System Disk';
+const systemDiskName = () => diskName(SYSTEM_DISK) || FIRST_NAME;
+export const systemDiskButton = () =>
+  `<button data-disk="${SYSTEM_DISK}" ${on('files:go', 'home')}>${diskPicture()}<span>${systemDiskName()}</span></button>`;
+const systemDiskMenu = () =>
+  menuItem('Open', 'files:go', 'home') +
+  menuItem('Open in New Tab', 'files:open-tab', 'home') +
+  line +
+  menuItem('Rename…', 'disks:rename', SYSTEM_DISK, { icon: 'pen' }) +
+  diskIconRow(SYSTEM_DISK);
+
+async function rename(id) {
+  const isSystem = id === SYSTEM_DISK;
+  const disk = isSystem ? { name: systemDiskName() } : findDisk(id);
+  if (!disk) return;
+  const isOther = isSystem && disk.name !== FIRST_NAME;
+  const name = await askName({
+    title: `Rename “${disk.name}”`,
+    text: isSystem
+      ? 'You see this name on the desktop.'
+      : 'The disk keeps this name, also on other computers. It is closed for a moment, so close its files first.',
+    value: disk.name,
+    reset: isOther ? 'Use the First Name Again' : '',
+    longest: 32,
+  });
+  if (name === null || name === disk.name) return;
+  if (isSystem) return setDiskLook(SYSTEM_DISK, { name: name === FIRST_NAME ? '' : name });
+  onLeave(diskPath(disk.id));
+  try {
+    await call('disks.rename', disk.id, name);
+  } catch ({ message }) {
+    notify('files', disk.name, message);
+  }
+}
 
 export function diskMenu(id) {
+  if (id === SYSTEM_DISK) return systemDiskMenu();
   const disk = findDisk(id);
   if (!disk) return null;
   return (
     menuItem('Open', ...target(disk)) +
     (isReady(disk) ? menuItem('Open in New Tab', 'files:open-tab', placeOfDisk(id)) : '') +
     line +
+    menuItem('Rename…', 'disks:rename', String(id), { icon: 'pen', disabled: !disk.canRename }) +
+    diskIconRow(id, disk) +
     menuItem(`${ejecting(disk)} “${esc(disk.name)}”`, 'disks:eject', String(id), {
       icon: 'eject',
       disabled: leaving.has(disk.id),
@@ -189,7 +232,7 @@ export const showDisk = (id) => load().then(() => show(id));
 export function initDisks({ changed, leave }) {
   onChange = changed;
   onLeave = leave;
-  registerActions({ 'disks:open': open, 'disks:eject': eject });
+  registerActions({ 'disks:open': open, 'disks:eject': eject, 'disks:rename': rename });
   document.addEventListener('submit', (event) => {
     if (event.target.dataset.form !== 'disk-password') return;
     event.preventDefault();

@@ -35,7 +35,8 @@ let job = 1e9;
 const running = new Set();
 
 const keyOf = (item) => `${item.path}|${Number(item.modified)}`;
-const pictureOf = (path) => fileUrl(path);
+/** Pages of a file in a folder with a password come themselves, because they are kept nowhere. */
+const pictureOf = (path) => (path.startsWith('data:') ? path : fileUrl(path));
 
 async function inside(path) {
   const own = ++job;

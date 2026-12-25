@@ -1,0 +1,17 @@
+# "Reset this computer" in System Settings leaves a note. Here it is done, before anything of the user runs.
+[Unit]
+Description=Reset the computer
+ConditionPathExists=/var/lib/universal-os/reset.json
+RequiresMountsFor=/home /var/lib/universal-os /boot
+Before=universal-os.service waydroid-container.service NetworkManager.service bluetooth.service cups.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/universal-os/keeper --reset
+TimeoutStartSec=30min
+RuntimeDirectory=universal-os-reset
+RuntimeDirectoryMode=0700
+PrivateMounts=yes
+
+[Install]
+WantedBy=multi-user.target

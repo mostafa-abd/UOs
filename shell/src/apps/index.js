@@ -1,4 +1,6 @@
 import { $ } from '../core/dom.js';
+import { isAppLocked } from '../data/app-locks.js';
+import { lockedView } from '../shell/app-lock.js';
 import { setAppMenus } from '../shell/menus.js';
 import { hasTabs, withTabs } from '../shell/tabs.js';
 import { about } from './about.js';
@@ -19,6 +21,7 @@ import { mail } from './mail.js';
 import { messages } from './messages.js';
 import { music } from './music.js';
 import { notes } from './notes.js';
+import { past } from './past.js';
 import { phone } from './phone.js';
 import { officeHome, officeProgram } from './office.js';
 import { photos } from './photos.js';
@@ -52,6 +55,7 @@ const apps = {
   notes,
   phone,
   office: officeHome,
+  past,
   pdf: officeProgram('pdf'),
   photos,
   player,
@@ -68,6 +72,7 @@ const apps = {
 };
 
 export function renderApp(id) {
+  if (isAppLocked(id)) return lockedView(id);
   if (!apps[id]) return renderInstalledApp(id);
   return hasTabs(id) ? withTabs(id, apps[id].render) : apps[id].render();
 }
@@ -82,7 +87,7 @@ const forms = {
 };
 
 export function initApps() {
-  setAppMenus((id) => apps[id]?.menus?.() ?? {});
+  setAppMenus((id) => (isAppLocked(id) ? {} : (apps[id]?.menus?.() ?? {})));
   initInstaller();
   initRemoval();
   initWindowsPrograms();

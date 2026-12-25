@@ -39,6 +39,7 @@ import {
   initMailCompose,
   isComposing,
   leaveCompose,
+  MOST_BYTES,
   renderCompose,
 } from './mail-compose.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
@@ -286,6 +287,15 @@ export async function composeTo(link) {
   openWindow('mail');
   if (!state.accounts) await (starting ??= loadAccounts());
   write(draftFromLink(link));
+}
+
+/** A new letter with files of the computer: [{ path, name, size }]. */
+async function composeWith(files) {
+  if (files.reduce((sum, { size }) => sum + size, 0) > MOST_BYTES)
+    return notify('mail', 'The files are too large', 'All files together can have 25 MB.');
+  openWindow('mail');
+  if (!state.accounts) await (starting ??= loadAccounts());
+  write(newDraft({ files }));
 }
 
 function write(draft = newDraft()) {
@@ -693,6 +703,7 @@ export const mail = {
       'mail:more': loadMore,
       'mail:find': () => $('#mail-find')?.focus(),
       'mail:compose': () => write(),
+      'mail:with-files': (list) => composeWith(JSON.parse(list)),
       'mail:reply': () => answer(false),
       'mail:reply-all': () => answer(true),
       'mail:forward': () => {

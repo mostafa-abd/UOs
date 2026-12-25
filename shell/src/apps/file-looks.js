@@ -5,6 +5,7 @@ import { carryLooks, lookOf, sortFiles, withLook } from '../data/file-order.js';
 import { familyOf, families } from '../data/file-families.js';
 import { openedAt } from '../data/file-history.js';
 import { sizeOfFolder } from '../data/folder-sizes.js';
+import { vaultAround } from '../data/vaults.js';
 import { kindOf } from './previews.js';
 
 /** Places that begin with another order than by name. */
@@ -21,6 +22,9 @@ function keyOf(place) {
     return `:${folder.look ?? place}`;
   const path = folderPath(place);
   const disk = diskOf(place);
+  // The names in a folder with a password stay in it, so all of it has one look.
+  const around = vaultAround(path);
+  if (around) return around.path;
   return disk ? path.replace(/^\/disk:\d+/, () => `/disk:${disk.name}`) : path;
 }
 

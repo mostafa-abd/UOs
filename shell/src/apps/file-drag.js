@@ -85,8 +85,9 @@ function drawPlaces(ghost, nodes, { clientX, clientY }) {
  * `current()` is the open folder, `together(ref)` returns everything that goes along with an item,
  * `drop(refs, place, kind, event)` does the work, and `keep(refs)` hears what the dock will hold.
  * `enter(place, node)` opens a folder on which the files rest.
+ * `dress(ref, picture)` gives an item the icon that was dropped on the one in Get Info.
  */
-export function initFileDrag({ current: open, together, drop, keep, enter }) {
+export function initFileDrag({ current: open, together, drop, keep, enter, dress }) {
   current = open;
   // The browser would drag the picture itself.
   document.addEventListener('dragstart', (event) => {
@@ -140,6 +141,12 @@ export function initFileDrag({ current: open, together, drop, keep, enter }) {
         ? { ...found, kind }
         : null;
     };
+    /** A picture can become the icon of the item in Get Info. */
+    const well = (e) => {
+      if (refs.length !== 1 || findItem(ref)?.kind !== 'picture') return null;
+      const node = document.elementFromPoint(e.clientX, e.clientY)?.closest('.own-icon');
+      return node && node.dataset.value !== ref ? { node, well: node.dataset.value } : null;
+    };
     const look = (e) => {
       const isTrash = document
         .elementFromPoint(e.clientX, e.clientY)
@@ -154,10 +161,10 @@ export function initFileDrag({ current: open, together, drop, keep, enter }) {
           e,
           refs.every((one) => canBeFavourite(findItem(one))),
         );
-      aim(inDock ? { dock: true } : beside ? { beside } : useful(e, targetAt(e)));
+      aim(inDock ? { dock: true } : beside ? { beside } : (well(e) ?? useful(e, targetAt(e))));
       if (isFile)
         spring.over(e, target?.place !== 'trash' && target?.node && target.place ? target : null);
-      const kind = target?.kind ?? '';
+      const kind = target?.dock ? '' : (target?.kind ?? '');
       ghost.classList.toggle('copying', kind === 'copy');
       ghost.classList.toggle('linking', kind === 'alias');
     };
@@ -208,6 +215,7 @@ export function initFileDrag({ current: open, together, drop, keep, enter }) {
         return;
       }
       leaveDock();
+      if (goal?.well) return dress(goal.well, ref);
       if (goal?.kind === 'place')
         desktop.move(icons, e.clientX - event.clientX, e.clientY - event.clientY);
       else if (goal) drop(refs, goal.place, goal.kind, goal.node ? null : e);

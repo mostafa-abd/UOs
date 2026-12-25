@@ -82,7 +82,8 @@ export function aliasItems(ref, refs, { isFixed }) {
  */
 export function initAliases({ targets, change, changeAll, reveal, place }) {
   const addApp = async (id, to, point) => {
-    const ref = await change(() => makeLauncher(id, plainName(id), to), appName(id));
+    const make = (batch) => makeLauncher(id, plainName(id), to, batch);
+    const ref = await change(make, appName(id), 'Alias');
     if (ref && to === 'desktop' && point) place([ref], point);
     return ref;
   };
@@ -98,9 +99,9 @@ export function initAliases({ targets, change, changeAll, reveal, place }) {
 
   registerActions({
     'files:alias': (ref) =>
-      changeAll(targets(ref), (one, batch) => makeAlias(one, holderOf(one), batch)),
+      changeAll(targets(ref), (one, batch) => makeAlias(one, holderOf(one), batch), '', 'Alias'),
     'files:to-desktop': (ref) =>
-      changeAll(targets(ref), (one, batch) => makeAlias(one, 'desktop', batch)),
+      changeAll(targets(ref), (one, batch) => makeAlias(one, 'desktop', batch), '', 'Alias'),
     'files:original': showOriginal,
     'files:trash-alias': (ref) => (closeLayer(), runAction('files:trash', ref)),
     'files:add-app': (id) => (closeLayer(), addApp(id, 'desktop')),

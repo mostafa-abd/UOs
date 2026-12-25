@@ -380,6 +380,14 @@
   gap: 7px;
   margin-bottom: 16px;
 }
+.password-dialog > .select {
+  display: grid;
+  margin-bottom: 14px;
+}
+.password-dialog > .select select {
+  min-width: 0;
+  height: 30px;
+}
 
 /* Install Universal OS */
 .setup .body {
@@ -613,4 +621,45 @@
 .test-screen .test-picture {
   height: 100%;
   border-radius: 0;
+}
+
+/* What is new in a version */
+.news-dialog.glass {
+  width: min(620px, 92vw);
+  /* A long text needs a calm ground. */
+  background: var(--surface);
+}
+.news-dialog .news {
+  max-height: min(56vh, 520px);
+  margin: 4px 0 14px;
+  padding: 2px 6px 2px 2px;
+  overflow: auto;
+  outline: none;
+  scrollbar-color: light-dark(#0003, #fff3) transparent;
+  scrollbar-width: thin;
+  text-align: start;
+}
+.setting small .job-bar {
+  width: min(300px, 40vw);
+}
+.news-dialog h3 {
+  margin: 10px 0 2px;
+  font-size: 15px;
+}
+.news-dialog h3 small,
+.news-dialog h4 {
+  color: var(--text-soft);
+  font-weight: 500;
+}
+.news-dialog h4 {
+  margin: 10px 0 4px;
+  font-size: 12px;
+}
+.news-dialog ul {
+  margin: 0;
+  padding-inline-start: 18px;
+}
+.news-dialog li {
+  margin: 0 0 6px;
+  line-height: 1.45;
 }

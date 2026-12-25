@@ -11,9 +11,11 @@ import { fileUrl } from '../data/home-files.js';
 import { shellId } from '../data/store-ids.js';
 import { systemApps } from '../data/system-apps.js';
 import { findApp } from '../data/catalog.js';
+import { throughDoor } from '../shell/app-lock.js';
 import { item as menuItem, line, submenu } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
+import { foldout } from './foldout.js';
 import { openInShell } from './openers.js';
 import { openQuickLook } from './quick-look.js';
 
@@ -30,7 +32,7 @@ export function pictureOf({ app, icon }) {
 
 /** Opens a file with the app that is set for its kind, or with the one that was chosen. */
 export async function openPath(path, id = '') {
-  const answer = await call('files.open', path, id);
+  const answer = await throughDoor(() => call('files.open', path, id));
   noteOpened(path);
   if (answer?.own) openInShell(answer.own, path);
 }
@@ -158,11 +160,14 @@ export function infoPart(ref, draw) {
   );
   const chosen = apps.find(({ id }) => id === (shown.chosen ?? app?.id));
   const isNew = shown.chosen && shown.chosen !== app?.id;
-  return `<details open><summary>Open with</summary><div class="info-apps">${
-    options.length
-      ? `<span class="default-app">${chosen ? pictureOf(chosen) : ''}<label class="select"><select data-info-app aria-label="App">${options.join('')}</select>${symbol('select', 2.2)}</label></span><p>Use this app for every file of this kind (${esc(about)}).</p><button class="text-button" ${isNew ? on('info:change-all') : 'disabled'}>Change All…</button>`
-      : '<p>No app here can open it.</p>'
-  }</div></details>`;
+  return foldout(
+    'Open with',
+    `<div class="info-apps">${
+      options.length
+        ? `<span class="default-app">${chosen ? pictureOf(chosen) : ''}<label class="select"><select data-info-app aria-label="App">${options.join('')}</select>${symbol('select', 2.2)}</label></span><p>Use this app for every file of this kind (${esc(about)}).</p><button class="text-button" ${isNew ? on('info:change-all') : 'disabled'}>Change All…</button>`
+        : '<p>No app here can open it.</p>'
+    }</div>`,
+  );
 }
 
 function askChangeAll() {

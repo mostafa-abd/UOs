@@ -49,8 +49,3 @@ export function writtenPath(path) {
   const rest = path.slice(diskPath(disk.id).length);
   return disk.root ? disk.root.replace(/\/$/, '') + rest : `${disk.name}${rest}`;
 }
-/** The whole path, for another program. */
-export const fullPath = (path) => {
-  const written = writtenPath(path);
-  return homePath() ? written.replace(/^~/, () => homePath()) : written;
-};

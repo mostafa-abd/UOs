@@ -1,0 +1,51 @@
+//! Writes a file so that a power cut leaves the old one or the new one, never half of one.
+
+use std::fs::{self, File, OpenOptions};
+use std::io::{Result, Write};
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::Path;
+
+/// The new text arrives on the disk first, and only then takes the name of the old one. `mode` counts
+/// for the new file, whatever the old one had.
+pub fn write(file: &Path, bytes: &[u8], mode: u32) -> Result<()> {
+    let mut name = file.file_name().unwrap_or_default().to_owned();
+    name.push(".new");
+    let new = file.with_file_name(name);
+    let _ = fs::remove_file(&new);
+    let made = OpenOptions::new().write(true).create_new(true).mode(mode).open(&new);
+    let done = made.and_then(|mut out| out.write_all(bytes).and_then(|()| out.sync_all())).and_then(|()| fs::rename(&new, file));
+    if done.is_err() {
+        let _ = fs::remove_file(&new);
+        return done;
+    }
+    settle(file.parent().unwrap_or(file));
+    Ok(())
+}
+
+/// Waits until the disk knows the names in a folder.
+pub fn settle(folder: &Path) {
+    let _ = File::open(folder).and_then(|folder| folder.sync_all());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn a_file_is_replaced_as_a_whole() {
+        let folder = std::env::temp_dir().join(format!("uos-safe-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("a.json");
+        // What a power cut has left here before.
+        fs::write(folder.join("a.json.new"), "half").unwrap();
+        write(&file, b"one", 0o600).unwrap();
+        write(&file, b"two", 0o600).unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "two");
+        assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+        // The old one stays when the new one cannot be written.
+        assert!(write(&folder.join("missing/b"), b"x", 0o600).is_err());
+        fs::remove_dir_all(folder).unwrap();
+    }
+}

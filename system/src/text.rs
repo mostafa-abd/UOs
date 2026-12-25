@@ -87,7 +87,7 @@ pub fn open(path: &str) -> Answer<Value> {
 }
 
 /// Writes a new file into a folder and returns its place. Nothing else has this name.
-fn write_beside(folder: &Path, text: &str, mode: u32) -> std::io::Result<(PathBuf, File)> {
+fn write_beside(folder: &Path, text: impl AsRef<[u8]>, mode: u32) -> std::io::Result<(PathBuf, File)> {
     static LAST: AtomicU32 = AtomicU32::new(0);
     loop {
         let number = LAST.fetch_add(1, Ordering::Relaxed);
@@ -96,7 +96,7 @@ fn write_beside(folder: &Path, text: &str, mode: u32) -> std::io::Result<(PathBu
             Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
             Err(error) => return Err(error),
             Ok(mut file) => {
-                return match file.write_all(text.as_bytes()).and_then(|()| file.sync_all()) {
+                return match file.write_all(text.as_ref()).and_then(|()| file.sync_all()) {
                     Ok(()) => Ok((path, file)),
                     Err(error) => Err(drop(fs::remove_file(&path))).or(Err(error)),
                 };
@@ -111,7 +111,7 @@ fn settle(folder: &Path) {
 }
 
 /// Tags and other notes that a disk keeps next to a file. A disk without them has none to copy.
-fn copy_notes(from: &Path, to: &File) {
+pub fn copy_notes(from: &Path, to: &File) {
     let path = CString::new(from.as_os_str().as_bytes()).unwrap_or_default();
     let mut names = vec![0u8; 1 << 16];
     let size = unsafe { libc::listxattr(path.as_ptr(), names.as_mut_ptr().cast(), names.len()) };
@@ -167,6 +167,19 @@ pub fn save(path: &str, text: &str, mark: &str) -> Answer<Value> {
     done
 }
 
+/// Puts something else into a file, which keeps its name, its rights and its notes.
+pub fn renew(full: &Path, bytes: &[u8]) -> Answer<()> {
+    check_writable(full)?;
+    let folder = full.parent().ok_or("This item has no folder")?;
+    let (new, file) = write_beside(folder, bytes, 0o600).map_err(why)?;
+    let done = dress(full, &file).and_then(|()| fs::rename(&new, full).map_err(why));
+    if done.is_err() {
+        let _ = fs::remove_file(&new);
+    }
+    settle(folder);
+    done
+}
+
 /// Makes a new file and returns its name. It never takes the place of another one: when the name
 /// is taken, it gets a number.
 pub fn create(folder: &str, name: &str, text: &str) -> Answer<Value> {
@@ -184,9 +197,19 @@ fn kept_folder() -> PathBuf {
     place.join(".local/share/universal-os/text-editor")
 }
 
+/// Text of a file in a folder with a password is kept in that folder, never outside of it.
+fn kept_in(folder: &Path) -> PathBuf {
+    folder.join(".universal-os/text-editor")
+}
+
+fn kept_folders() -> impl Iterator<Item = PathBuf> {
+    std::iter::once(kept_folder()).chain(crate::vault::cipher::all_open().iter().map(|folder| kept_in(folder)).collect::<Vec<_>>())
+}
+
 /// Keeps what the user has not saved, for the case that the computer or the desktop stops.
 pub fn keep(number: u64, document: &Value) -> Answer<Value> {
-    let folder = kept_folder();
+    let around = document["path"].as_str().and_then(|path| full_path(path).ok()).and_then(|full| crate::vault::around(Path::new(&full)));
+    let folder = around.map_or_else(kept_folder, |folder| kept_in(&folder));
     fs::DirBuilder::new().recursive(true).mode(0o700).create(&folder).map_err(why)?;
     let (new, _) = write_beside(&folder, &document.to_string(), 0o600).map_err(why)?;
     fs::rename(&new, folder.join(format!("{number}.json"))).inspect_err(|_| drop(fs::remove_file(&new))).map_err(why)?;
@@ -194,7 +217,7 @@ pub fn keep(number: u64, document: &Value) -> Answer<Value> {
 }
 
 pub fn kept() -> Answer<Value> {
-    let entries = fs::read_dir(kept_folder()).into_iter().flatten().flatten();
+    let entries = kept_folders().flat_map(|folder| fs::read_dir(folder).into_iter().flatten().flatten());
     let mut files: Vec<PathBuf> = entries.map(|entry| entry.path()).filter(|path| path.extension().is_some_and(|end| end == "json")).collect();
     files.sort();
     let read = |path: PathBuf| serde_json::from_slice(&fs::read(path).ok()?).ok();
@@ -202,10 +225,13 @@ pub fn kept() -> Answer<Value> {
 }
 
 pub fn forget(number: u64) -> Answer<Value> {
-    match fs::remove_file(kept_folder().join(format!("{number}.json"))) {
-        Err(error) if error.kind() != ErrorKind::NotFound => Err(why(error)),
-        _ => Ok(Value::Null),
+    for folder in kept_folders() {
+        match fs::remove_file(folder.join(format!("{number}.json"))) {
+            Err(error) if error.kind() != ErrorKind::NotFound => return Err(why(error)),
+            _ => {}
+        }
     }
+    Ok(Value::Null)
 }
 
 #[cfg(test)]

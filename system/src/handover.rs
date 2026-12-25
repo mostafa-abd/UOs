@@ -28,7 +28,7 @@ fn socket() -> PathBuf {
 /* ---------- The program that another one started ---------- */
 
 /// "file:///home/a/My%20plan.txt" is what some programs give instead of a path.
-fn path_of(link: &str) -> Option<PathBuf> {
+pub fn path_of(link: &str) -> Option<PathBuf> {
     let rest = link.strip_prefix("file://")?;
     let rest = rest.strip_prefix("localhost").unwrap_or(rest);
     let mut bytes = Vec::new();

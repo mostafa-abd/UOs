@@ -939,7 +939,7 @@ mod tests {
             say("  list", &files::list(&top, false));
             say("  folder", &files::make_folder(&top, "New folder"));
             say("  rename", &files::rename(&format!("{top}/New folder"), "Old"));
-            say("  move", &files::move_into(&format!("{top}/big.bin"), &format!("{top}/Old")));
+            say("  move", &files::move_into(&format!("{top}/big.bin"), &format!("{top}/Old"), ""));
             println!("LAB   log: {}", fs::read_to_string(passing().join(format!("{id}.log"))).unwrap_or_default());
             say("  text", &files::read_text(&format!("{top}/hello.txt")));
             assert_eq!(files::throw_away(&format!("{top}/Old")).unwrap(), json!({ "noTrash": true }));
@@ -980,7 +980,7 @@ mod tests {
         say("sftp again", &connect(&sftp));
         let web = try_out("webdav", &json!({ "address": "http://127.0.0.1:8099/", "user": "mona", "password": "right" }));
         let start = Instant::now();
-        say("move from here", &files::copy("lab-files/big.bin", "lab-files").and_then(|name| files::move_into(&format!("lab-files/{}", name.as_str().unwrap()), &format!("/disk:{web}"))));
+        say("move from here", &files::copy("lab-files/big.bin", "lab-files").and_then(|name| files::move_into(&format!("lab-files/{}", name.as_str().unwrap()), &format!("/disk:{web}"), "")));
         println!("LAB   after {:?}, on the way: {:?}", start.elapsed(), on_the_way(&cache(web)));
         say("eject", &disks::eject(web));
         println!("LAB on the server: {}", words_of("ls", &["-la", "/tmp/dav", "/srv/films"], 5));

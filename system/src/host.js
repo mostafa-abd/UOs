@@ -30,8 +30,16 @@
     if (!listeners.has(name)) listeners.set(name, new Set());
     listeners.get(name).add(listener);
   };
+  // What saved.rs has read, for core/saved.js. It is needed once.
+  let saved = SAVED;
+  const takeSaved = () => {
+    const all = saved;
+    saved = null;
+    return all;
+  };
   const host = {
     system: true,
+    takeSaved,
     call,
     on,
     powerOff: () => call('power.off'),

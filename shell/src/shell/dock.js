@@ -5,6 +5,7 @@ import { patch } from '../core/patch.js';
 import { prefs, reducedMotion, setPref } from '../core/prefs.js';
 import { symbol, trashIcon } from '../art/icons.js';
 import { addLens } from '../art/refraction.js';
+import { pathRows } from '../apps/file-rows.js';
 import { smallPicture } from '../apps/previews.js';
 import { appName, iconFor } from '../data/apps.js';
 import { findApp } from '../data/catalog.js';
@@ -21,6 +22,8 @@ import {
 } from '../data/folders.js';
 import { dockApps, systemApps } from '../data/system-apps.js';
 import { dockIsHeld, initDockDrag, shiftIcons } from './dock-drag.js';
+import { hideAppItem } from '../apps/hiding.js';
+import { lockItem } from './app-lock.js';
 import { item, line } from './menu.js';
 import { closePopovers, togglePopover } from './overlays.js';
 import { notify } from './notifications.js';
@@ -378,7 +381,10 @@ function showMenu(event) {
     const win = windows.get(id) ?? (openApps().includes(id) ? { real: true } : undefined);
     if (win) items = item(appName(id), 'window:open', id, { checked: id === getActive() }) + line;
     if (hasTabs(id)) items += item('New Tab', 'tabs:new', id) + line;
-    if (!FIXED.includes(id)) items += pinItem(id) + desktopItem(id) + removeItem(id) + line;
+    if (!FIXED.includes(id))
+      items +=
+        pinItem(id) + desktopItem(id) + lockItem(id) + hideAppItem(id) + removeItem(id) + line;
+    items += lookItems(id) + line;
     if (win)
       items +=
         (win.real ? '' : item('Show All Windows', 'mission-control:app', id)) +
@@ -389,12 +395,7 @@ function showMenu(event) {
     else items += item('Open', 'dock:open', id);
     items += line;
   } else if (button.dataset.action === 'dock:file') {
-    items =
-      item('Open', 'files:open-path', id) +
-      item('Show in Files', 'files:show-path', id) +
-      line +
-      item('Remove from Dock', 'dock:remove-file', id) +
-      line;
+    items = pathRows(id) + line + item('Remove from Dock', 'dock:remove-file', id) + line;
   } else if (button.dataset.key === 'trash') {
     items = item('Open', 'files:go', 'trash');
     if (folders.trash.items.length) items += item('Empty Trash…', 'files:empty-ask');
@@ -415,9 +416,22 @@ function showMenu(event) {
   $('#tooltip').hidden = true;
 }
 
+/** Another name and icon for an app. The first ones can always come back. */
+const lookItems = (id) =>
+  item('Rename…', 'app:rename', id, { icon: 'pen' }) +
+  item('Change Icon…', 'app:icon', id, { icon: 'album' });
+
 /** What can be done with an app where it is not open, such as in the list of all apps. */
 export const appMenu = (id) =>
-  item('Open', 'launch', id) + line + pinItem(id) + desktopItem(id) + removeItem(id, line);
+  item('Open', 'launch', id) +
+  line +
+  lookItems(id) +
+  line +
+  pinItem(id) +
+  desktopItem(id) +
+  lockItem(id) +
+  hideAppItem(id) +
+  removeItem(id, line);
 
 /** Files and the list of all apps stay in the dock, as the way back to everything else. */
 export function pinItem(id) {

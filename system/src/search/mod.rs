@@ -12,6 +12,7 @@ pub mod zip;
 use crate::disks;
 use crate::files;
 use crate::run::Answer;
+use crate::vault;
 use fold::Fold;
 use query::{Query, Verdict};
 use serde_json::{json, Value};
@@ -29,11 +30,16 @@ const PAUSE: Duration = Duration::from_millis(120);
 /// More files than this are not opened in one search.
 const MOST_OPENED: usize = 60_000;
 
-static RUNNING: Mutex<Option<HashMap<u64, Arc<AtomicBool>>>> = Mutex::new(None);
+struct Running {
+    stop: Arc<AtomicBool>,
+    places: Vec<PathBuf>,
+}
+
+static RUNNING: Mutex<Option<HashMap<u64, Running>>> = Mutex::new(None);
 
 pub fn stop(id: u64) -> Answer<Value> {
-    if let Some(stop) = RUNNING.lock().unwrap().get_or_insert_default().remove(&id) {
-        stop.store(true, Ordering::Relaxed);
+    if let Some(one) = RUNNING.lock().unwrap().get_or_insert_default().remove(&id) {
+        one.stop.store(true, Ordering::Relaxed);
     }
     Ok(Value::Null)
 }
@@ -47,7 +53,11 @@ struct Start {
 /// The folder that is asked for, or everything: the home folder and the disks that are plugged in.
 fn starts(folder: &Value) -> Answer<Vec<Start>> {
     if let Some(page) = folder.as_str() {
-        return Ok(vec![Start { path: files::listable(page)?, page: page.to_owned() }]);
+        let path = files::listable(page)?;
+        if vault::is_locked(&path) {
+            return Err(vault::CLOSED.into());
+        }
+        return Ok(vec![Start { path, page: page.to_owned() }]);
     }
     let mut all = vec![Start { path: files::listable("")?, page: String::new() }];
     // Phones and servers are far away. They are searched when one looks in them.
@@ -105,10 +115,13 @@ struct Candidate {
     time: SystemTime,
 }
 
-/// Folders that hold copies and thrown away things.
+/// Folders that hold copies and thrown away things, and those with a password. A closed one only
+/// has encrypted files, and an open one looks like another disk, so it is searched when one looks
+/// in it.
 fn is_left_out(folder: &Path) -> bool {
     [".cache", "Trash", ".Trash", "node_modules", ".git"].iter().any(|name| folder.file_name().is_some_and(|own| own == *name))
         || files::is_private(folder)
+        || vault::is_locked(folder)
 }
 
 /// Looks at all names below a place, folder after folder, the near ones first.
@@ -125,6 +138,9 @@ fn walk(start: &Start, query: &Query, fold: &Fold, skip: &[&str], stop: &AtomicB
                 continue;
             }
             let path = entry.path();
+            if kind.is_dir() && !query.hidden && vault::hide::is_hidden(&path) {
+                continue;
+            }
             let own = if page.is_empty() { name.clone() } else { format!("{page}/{name}") };
             let verdict = query.judge(&name, kind.is_dir(), fold);
             if verdict != Verdict::No {
@@ -181,7 +197,7 @@ fn open_all(files: &[Candidate], query: &Query, fold: &Fold, stop: &AtomicBool, 
 /// The words of documents that were read just now. Somebody who types reads the same files again
 /// with every letter. They are only kept in the memory, and only for a short time.
 mod kept {
-    use super::{words, Candidate, Duration, Fold, HashMap, Instant, Mutex, PathBuf, SystemTime};
+    use super::{words, Candidate, Duration, Fold, HashMap, Instant, Mutex, Path, PathBuf, SystemTime};
     use miniz_oxide::{deflate::compress_to_vec, inflate::decompress_to_vec};
     use std::sync::atomic::AtomicBool;
 
@@ -217,17 +233,23 @@ mod kept {
             return String::from_utf8(decompress_to_vec(&packed?).ok()?).ok();
         }
         let text = words::read(&file.path, file.size, reader, fold, stop);
-        if !stop.load(std::sync::atomic::Ordering::Relaxed) {
-            keep(file, text.as_deref());
-        }
+        keep(file, text.as_deref(), stop);
         text
     }
 
-    fn keep(file: &Candidate, text: Option<&str>) {
+    fn room_of(packed: &Option<Vec<u8>>) -> usize {
+        packed.as_ref().map_or(0, Vec::len) + 200
+    }
+
+    fn keep(file: &Candidate, text: Option<&str>, stop: &AtomicBool) {
         let packed = text.map(|text| compress_to_vec(text.as_bytes(), 1));
         let mut all = ALL.lock().unwrap();
+        // Looked at now, so that nothing comes after its folder has closed.
+        if stop.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
         let all = all.get_or_insert_default();
-        let room = packed.as_ref().map_or(0, Vec::len) + 200;
+        let room = room_of(&packed);
         if all.room + room > MOST {
             return;
         }
@@ -255,11 +277,38 @@ mod kept {
         }
     }
 
+    pub fn forget_below(folder: &Path) {
+        if let Some(all) = ALL.lock().unwrap().as_mut() {
+            all.texts.retain(|path, _| !path.starts_with(folder));
+            all.room = all.texts.values().map(|text| room_of(&text.packed)).sum();
+        }
+    }
+
+    #[cfg(test)]
+    pub fn is_known(file: &Path) -> bool {
+        ALL.lock().unwrap().as_ref().is_some_and(|all| all.texts.contains_key(file))
+    }
+
     pub fn is_used_now() {
         if let Some(all) = ALL.lock().unwrap().as_mut() {
             all.used = Some(Instant::now());
         }
     }
+}
+
+/// Ends every search in a folder with a password, because it would keep the folder from closing.
+pub fn stop_below(folder: &Path) {
+    for one in RUNNING.lock().unwrap().get_or_insert_default().values() {
+        if one.places.iter().any(|place| place.starts_with(folder)) {
+            one.stop.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+/// Forgets what was in the files of a folder with a password when it has closed.
+pub fn forget_below(folder: &Path) {
+    stop_below(folder);
+    kept::forget_below(folder);
 }
 
 /// Searches until everything was looked at, and tells what it finds on the way.
@@ -268,7 +317,8 @@ pub fn start(id: u64, spec: &Value, tell: &(dyn Fn(Value) + Sync)) -> Answer<Val
     let query = Query::read(spec, &fold)?;
     let starts = starts(&spec["in"])?;
     let stopped = Arc::new(AtomicBool::new(false));
-    RUNNING.lock().unwrap().get_or_insert_default().insert(id, Arc::clone(&stopped));
+    let places = starts.iter().map(|start| start.path.clone()).collect();
+    RUNNING.lock().unwrap().get_or_insert_default().insert(id, Running { stop: Arc::clone(&stopped), places });
     give_way();
     kept::is_used_now();
 
@@ -283,17 +333,36 @@ pub fn start(id: u64, spec: &Value, tell: &(dyn Fn(Value) + Sync)) -> Answer<Val
         later.sort_by_key(|file| std::cmp::Reverse(file.time));
         is_all = open_all(&later, &query, &fold, &stopped, &Mutex::new(&mut found));
     }
-    RUNNING.lock().unwrap().get_or_insert_default().remove(&id);
-    if !stopped.load(Ordering::Relaxed) {
-        tell(json!({ "id": id, "items": found.waiting, "end": true, "more": !is_all }));
+    // The page has stopped it when it is not there any more, and waits for nothing then.
+    if RUNNING.lock().unwrap().get_or_insert_default().remove(&id).is_some() {
+        let items = if stopped.load(Ordering::Relaxed) { Vec::new() } else { found.waiting };
+        tell(json!({ "id": id, "items": items, "end": true, "more": !is_all }));
     }
     Ok(Value::Null)
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use std::os::unix::fs::symlink;
+    use std::sync::atomic::AtomicU64;
+
+    /// What the page finds in a place of the home folder. The tests of vault/ use it too.
+    pub fn paths(place: &str, mut spec: Value) -> Vec<String> {
+        static NEXT: AtomicU64 = AtomicU64::new(1 << 40);
+        (spec["by"], spec["in"]) = ("all".into(), place.into());
+        let told = Mutex::new(Vec::new());
+        let tell = |value: Value| told.lock().unwrap().extend(value["items"].as_array().unwrap().iter().map(|item| item["path"].as_str().unwrap().to_owned()));
+        start(NEXT.fetch_add(1, Ordering::Relaxed), &spec, &tell).unwrap();
+        let mut paths = told.into_inner().unwrap();
+        paths.sort();
+        paths
+    }
+
+    /// Whether the words of a file are still in the memory.
+    pub fn is_kept(file: &Path) -> bool {
+        kept::is_known(file)
+    }
 
     /// All paths that a search in a folder finds.
     fn search(folder: &Path, mut spec: Value) -> (Vec<String>, bool) {

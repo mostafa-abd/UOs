@@ -9,6 +9,7 @@ use crate::disks;
 use crate::files::{self, home, why};
 use crate::run::Answer;
 use crate::search::zip;
+use crate::vault;
 use serde_json::Value;
 use std::fs;
 use std::io::{Read, Write};
@@ -255,6 +256,7 @@ fn is_far(path: &str) -> bool {
 
 /// Makes a small picture of a file, or finds the one that is kept. The answer is its path for the
 /// page. `large` ones have up to 512 points at each side, photos of phones 1024, the others 256.
+/// The picture of a file in a folder with a password is kept nowhere, so the answer is the picture.
 pub fn thumb(path: &str, large: bool) -> Answer<Value> {
     const NONE: &str = "There is no picture of this file";
     let full = files::existing(path)?;
@@ -267,10 +269,11 @@ pub fn thumb(path: &str, large: bool) -> Answer<Value> {
         true => ("x-large", 512),
         false => ("large", 256),
     };
+    let is_secret = vault::around(&full).is_some();
     let address = address(&full);
     let short = format!(".cache/thumbnails/{name}/{}.png", md5(address.as_bytes()));
     let place = home().join(&short);
-    if is_new(&place, about.mtime()) {
+    if !is_secret && is_new(&place, about.mtime()) {
         return Ok(short.into());
     }
     let most = if is_far(path) { LARGEST_FAR } else if way == Way::Film { u64::MAX } else { LARGEST_PICTURE };
@@ -283,6 +286,9 @@ pub fn thumb(path: &str, large: bool) -> Answer<Value> {
         std::thread::spawn(|| ["large", "x-large", "xx-large"].iter().for_each(|name| tidy(&home().join(".cache/thumbnails").join(name), MOST_KEPT)));
     });
     let picture = make(&full, way, size).ok_or(NONE)?;
+    if is_secret {
+        return Ok(files::data_address("image/png", &picture));
+    }
     keep(&place, &sign(&picture, &address, about.mtime()).ok_or(NONE)?)?;
     Ok(short.into())
 }

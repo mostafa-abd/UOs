@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fullPath, pageAddress, typedPath, writtenPath } from '../shell/src/data/typed-path.js';
+import { pageAddress, typedPath, writtenPath } from '../shell/src/data/typed-path.js';
 import {
   carryEntries,
   entryFor,
@@ -24,7 +24,6 @@ test('reads a path as people write it', () => {
 test('writes a path as people read it', () => {
   assert.equal(writtenPath(''), '~');
   assert.equal(writtenPath('Documents/plan.txt'), '~/Documents/plan.txt');
-  assert.equal(fullPath('Documents/plan.txt'), '~/Documents/plan.txt');
 });
 
 test('knows the address of a server', () => {

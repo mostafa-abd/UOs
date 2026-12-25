@@ -125,10 +125,9 @@ fn saved() -> Value {
 fn save(key: &str, choice: &Choice) -> std::io::Result<()> {
     let mut all = saved();
     all[key] = choice.write();
-    let new = file().with_extension("new");
-    fs::create_dir_all(new.parent().unwrap_or(&new))?;
-    fs::write(&new, all.to_string())?;
-    fs::rename(new, file())
+    let file = file();
+    fs::create_dir_all(file.parent().unwrap_or(&file))?;
+    crate::safe::write(&file, all.to_string().as_bytes(), 0o644)
 }
 
 impl Displays {

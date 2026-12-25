@@ -156,7 +156,7 @@ fn run_program() -> bool {
 
 /* ---------- The wallpaper behind the lock ---------- */
 
-fn from_base64(text: &str) -> Option<Vec<u8>> {
+pub fn from_base64(text: &str) -> Option<Vec<u8>> {
     let mut bytes = Vec::with_capacity(text.len() / 4 * 3);
     let (mut bits, mut count) = (0u32, 0);
     for letter in text.trim_end_matches('=').bytes() {
@@ -192,10 +192,8 @@ fn write_picture(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if fs::read(path).is_ok_and(|old| old == bytes) {
         return Ok(());
     }
-    let new = path.with_extension("new");
     fs::create_dir_all(path.parent().unwrap_or(path))?;
-    fs::write(&new, bytes)?;
-    fs::rename(new, path)
+    crate::safe::write(path, bytes, 0o644)
 }
 
 #[cfg(test)]

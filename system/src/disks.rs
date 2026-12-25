@@ -4,6 +4,7 @@
 //! not the disks inside the computer. The kernel tells about every new disk, so nothing here
 //! looks again and again, and udisks2 does not even start before the first disk is plugged in.
 
+use crate::labels;
 use crate::owner;
 use crate::phone::places;
 use crate::run::{run, run_with, Answer};
@@ -73,6 +74,13 @@ fn bytes(value: &Value) -> Vec<u8> {
 
 fn path(value: &Value) -> PathBuf {
     PathBuf::from(std::ffi::OsStr::from_bytes(&bytes(value)))
+}
+
+impl Found {
+    /// What this disk is known by the next time: the number that its format gave it.
+    fn mark(&self) -> &str {
+        self.key.rsplit(' ').next().unwrap_or_default()
+    }
 }
 
 struct Objects<'a>(&'a Value);
@@ -283,6 +291,13 @@ struct Disk {
     note: Option<String>,
 }
 
+impl Disk {
+    fn can_rename(&self) -> bool {
+        let writes = self.root.as_ref().is_some_and(|root| !root.read_only);
+        self.state == State::Ready && writes && !self.found.disc && labels::can_change(&self.found.format)
+    }
+}
+
 #[derive(Default)]
 struct All {
     disks: Vec<Disk>,
@@ -372,6 +387,8 @@ impl All {
                     "id": disk.id, "name": disk.found.name, "size": disk.found.size, "state": state, "note": disk.note,
                     "disc": disk.found.disc, "root": disk.root.as_ref().map(|root| root.path.to_string_lossy()),
                     "readOnly": disk.root.as_ref().is_some_and(|root| root.read_only),
+                    // Its name and its icon belong to this disk, wherever it is plugged in.
+                    "key": disk.found.mark(), "canRename": disk.can_rename(),
                 })
             })
             .collect()
@@ -421,6 +438,13 @@ pub fn root(id: &str) -> Answer<PathBuf> {
 
 /// From this number on, a disk is a phone or a server, and slow.
 pub const FAR: u32 = places::FIRST as u32;
+
+/// The name of a disk, for people.
+pub fn name_of(id: &str) -> Option<String> {
+    let number: u64 = id.parse().ok()?;
+    let disks = with(|all| all.view());
+    Some(disks.as_array()?.iter().find(|disk| disk["id"] == number)?["name"].as_str()?.to_owned())
+}
 
 /// The open disks: number and place.
 pub fn roots() -> Vec<(u32, PathBuf)> {
@@ -535,6 +559,7 @@ fn users(device: u64) -> Vec<String> {
 
 fn unmount(disk: &Disk) -> Answer<()> {
     let Some(root) = &disk.root else { return Ok(()) };
+    crate::vault::close_below(&root.path)?;
     // A preview that was just closed needs a moment.
     for wait in [250, 500, 750, 1500, 0] {
         let Err(reason) = call(&disk.found.block, "Filesystem", "Unmount", &NO_OPTIONS, 3600) else { return Ok(()) };
@@ -603,6 +628,29 @@ pub fn eject(id: u64) -> Answer<Value> {
     with(|all| all.leaving.remove(&drive));
     announce();
     result.map(|()| json!({ "disc": found.disc }))
+}
+
+/// Gives a disk another name. Most formats only take one while nothing uses the disk, so it is
+/// closed for a moment. Nobody looks at the disks meanwhile, so for the page it never goes away.
+pub fn rename(id: u64, name: &str) -> Answer<Value> {
+    if id >= places::FIRST {
+        return Err("The name of this device can only be changed on the device itself".into());
+    }
+    let disk = with(|all| all.find(id).cloned())?;
+    if !disk.can_rename() {
+        return Err("The name of this disk cannot be changed here".into());
+    }
+    let label = labels::fit(name, &disk.found.format)?;
+    let result = {
+        let _one = LOOKING.lock().unwrap();
+        unmount(&disk).map_err(|reason| reason.replace("was not ejected", "is in use").replace("eject again", "try again"))?;
+        let set = call(&disk.found.block, "Filesystem", "SetLabel", &["sa{sv}", &label, "0"], 60);
+        let opened = open_now(disk.id);
+        set.map_err(|_| "The disk did not take this name".to_owned()).and(opened)
+    };
+    look();
+    announce();
+    result.map(|()| label.into())
 }
 
 /// Closes all disks that nobody uses and leaves them alone, so that the installer can have them.
@@ -917,14 +965,14 @@ pub mod tests {
         assert_eq!(files::read_text(&at("Work/ملفات/a b.txt")).unwrap(), "hello");
         println!("LAB rename: {:?} {:?}", files::rename(&at("Work 2"), "Other"), files::rename(&at("Other"), "OTHER"));
         println!("LAB odd names: {:?}", files::rename(&at("OTHER"), "a:b?"));
-        println!("LAB move there: {:?}", files::move_into("Documents/Work", &at("Work")));
+        println!("LAB move there: {:?}", files::move_into("Documents/Work", &at("Work"), ""));
         assert!(!old.exists() && files::read_text(&at("Work/Work/ملفات/a b.txt")).unwrap() == "hello");
-        println!("LAB move back: {:?}", files::move_into(&at("Work/Work"), "Documents"));
+        println!("LAB move back: {:?}", files::move_into(&at("Work/Work"), "Documents", ""));
         assert!(fs::read(old.join("big.bin")).unwrap().len() == 400 << 10 && files::list(&at("Work/Work"), false).is_err());
         println!("LAB tag: {:?}", files::set_tag(&at("Work"), "red"));
         println!("LAB full: {:?}", { fs::write(old.join("huge.bin"), vec![1u8; 60 << 20]).unwrap(); files::copy("Documents/Work", &top) });
         fs::remove_file(old.join("huge.bin")).unwrap();
-        println!("LAB move of what is too large: {:?}", { fs::write(home.join("huge"), vec![1u8; 60 << 20]).unwrap(); files::move_into("huge", &top) });
+        println!("LAB move of what is too large: {:?}", { fs::write(home.join("huge"), vec![1u8; 60 << 20]).unwrap(); files::move_into("huge", &top, "") });
         assert_eq!(home.join("huge").metadata().unwrap().len(), 60 << 20);
         println!("LAB trash: {:?}", files::throw_away(&at("Work")));
         println!("LAB in the Trash: {}", files::list_trash().unwrap());
@@ -933,6 +981,7 @@ pub mod tests {
         println!("LAB erase: {:?}", files::list(&top, false).unwrap().as_array().unwrap().iter().filter(|item| item["name"] != "good.txt")
             .map(|item| files::erase(&at(item["name"].as_str().unwrap()))).collect::<Vec<_>>());
         println!("LAB list: {}", files::list(&top, false).unwrap());
+        println!("LAB name: {:?} {:?}", rename(id, "Photos 24"), files::list(&top, false).is_ok());
         assert_eq!(fs::read_to_string(home.join("victim")).unwrap(), "untouched");
         fs::remove_dir_all(old).unwrap();
         let held = fs::File::create(PathBuf::from(root(&id.to_string()).unwrap()).join("held")).unwrap();

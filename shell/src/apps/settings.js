@@ -17,11 +17,14 @@ import { usersPane } from './account-pane.js';
 import { defaultsPane } from './defaults-pane.js';
 import { capturePane } from './capture-pane.js';
 import { devicePanes, initDevicePanes, openDevicePane } from './device-panes.js';
+import { updatesPane } from './updates-pane.js';
+import { backupPane } from './backup-pane.js';
 import { menuBarPane } from './menu-bar-pane.js';
 import { driversPane } from './drivers-pane.js';
 import { filesPane, initFindingPanes, searchPane } from './finding-panes.js';
 import { drawSample, initNotificationsPane, notificationsPane } from './notifications-pane.js';
 import { initPhonePane, phonePane } from './phone-pane.js';
+import { initLocksPart, locksPart } from './privacy-locks.js';
 import { initKeyboardPane, keyboardPanes, openKeyboardPane } from './keyboard-pane.js';
 import { keycaps } from './keys-recorder.js';
 import { initMouseButtons, openMouseButtons } from './mouse-buttons.js';
@@ -275,12 +278,15 @@ const panes = {
       : ''),
   defaults: defaultsPane,
   users: usersPane,
+  updates: updatesPane,
+  backup: backupPane,
   drivers: driversPane,
   phone: phonePane,
   pointer: pointerPane,
   power: powerPane,
   privacy: () =>
     intro('privacy', 'Control what apps can reach. These are planned defaults.') +
+    locksPart() +
     group(
       toggle('isolateWindowsApps', 'Isolate Windows apps', 'Each app gets its own private space'),
       toggle('askBeforeAccess', 'Ask before access', 'Camera, microphone, location and files'),
@@ -373,6 +379,7 @@ export const settings = {
     if (installed) loadAccount().then(() => windows.has('settings') && renderWindow('settings'));
     initDevice();
     initFindingPanes();
+    initLocksPart();
     initNotificationsPane();
     initPhonePane();
     initKeyboardPane();

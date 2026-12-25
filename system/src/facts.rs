@@ -1,11 +1,13 @@
 //! What Files shows beside the names: files of many folders in one list, the size of a folder with
 //! all that is in it, and how much room a disk has.
 
-use crate::files::{self, c_path, why};
+use crate::files::{self, why};
 use crate::run::Answer;
 use serde_json::{json, Value};
 use std::collections::HashSet;
+use std::ffi::CString;
 use std::fs;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::time::{Duration, Instant};
 
@@ -56,7 +58,7 @@ pub fn size(path: &str) -> Answer<Value> {
 
 /// The room on the disk that a folder is on.
 pub fn space(path: &str) -> Answer<Value> {
-    let full = c_path(&files::listable(path)?);
+    let full = CString::new(files::listable(path)?.as_os_str().as_bytes()).unwrap_or_default();
     let mut about = unsafe { std::mem::zeroed::<libc::statvfs>() };
     if unsafe { libc::statvfs(full.as_ptr(), &mut about) } != 0 {
         return Err(why(std::io::Error::last_os_error()));

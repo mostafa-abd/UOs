@@ -9,6 +9,7 @@ import { dropKind } from './apps/file-drag.js';
 import { addApp, onFilesChange } from './apps/files.js';
 import { onMusicChange } from './apps/music.js';
 import { initOpeners } from './apps/openers.js';
+import { initAppLock } from './shell/app-lock.js';
 import { folderAt, initAppDrag } from './shell/app-drag.js';
 import { initAppSwitcher } from './shell/app-switcher.js';
 import {
@@ -46,6 +47,7 @@ import { initReset } from './shell/reset.js';
 import { initScreenSharing } from './shell/screen-sharing.js';
 import { initSwipe } from './shell/swipe.js';
 import { initTabs } from './shell/tabs.js';
+import { initUpdateNews } from './shell/update-news.js';
 import { initWidgets } from './shell/widgets.js';
 import {
   initWindows,
@@ -179,10 +181,12 @@ initKeyCapture();
 initAppDrag({ addApp: (...args) => addApp(...args) });
 initOpeners();
 initRealWindows();
+initAppLock();
 initCapture();
 initRealMenus();
 initScreenSharing();
 initReset();
+initUpdateNews();
 onRealWindows(() => {
   addRecent(frontApp());
   renderDock();

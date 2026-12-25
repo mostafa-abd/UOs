@@ -63,6 +63,10 @@ waydroid
 udisks2
 # Opens the drawer of a disc drive
 eject
+# Makes the backups, and opens them as a folder. It is in the image, because a new computer has to get
+# everything back without the internet.
+restic
+fuse3
 
 # Opens and makes archives. The part for RAR files is in "non-free": it may be given on, but not be
 # used to make a program that packs RAR files.
@@ -76,6 +80,9 @@ poppler-utils
 # Small pictures of the photos of iPhones (HEIC). 3.5 MB.
 heif-thumbnailer
 libheif-plugin-libde265
+# Folders with a password. It runs only while one is open.
+gocryptfs
+fuse3
 # Phones: files and messages over Bluetooth, files over a cable (Android, iPhone) and over Wi-Fi
 bluez-obexd
 jmtpfs

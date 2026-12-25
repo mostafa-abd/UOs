@@ -1,13 +1,16 @@
 /** Pictures of files, small as an icon and large as a preview. */
 import { esc } from '../core/dom.js';
 import { fileIcon, folderIcon } from '../art/icons.js';
+import { appLook, fileLook, folderLook } from '../art/look-icons.js';
+import { symbols } from '../art/symbols.js';
 import { thumbnail } from '../art/wallpapers.js';
-import { appName, iconFor } from '../data/apps.js';
+import { appName, firstIcon, iconFor } from '../data/apps.js';
 import { findApp } from '../data/catalog.js';
 import { familyOf } from '../data/file-families.js';
 import { diskOf, folders, isLoaded, tags, textOf, titleOf } from '../data/folders.js';
 import { endOf, fileUrl } from '../data/home-files.js';
 import { thumbOf, waitForThumb } from '../data/thumbs.js';
+import { drawable, readLook } from '../data/looks.js';
 
 /** What people call these files. */
 const words = {
@@ -41,7 +44,12 @@ const kinds = {
 };
 
 /** What a file is, in words. The end of its name is plain letters and digits. */
-export const kindOf = (item) => (item.alias ? 'Alias' : kinds[item.kind](endOf(item.name)));
+export const kindOf = (item) =>
+  item.alias
+    ? 'Alias'
+    : item.lock
+      ? `Folder with a password${item.lock === 'open' ? ', unlocked' : ''}`
+      : kinds[item.kind](endOf(item.name));
 
 /** Colors of file icons, by the end of the name or the kind. */
 const colors = {
@@ -83,17 +91,44 @@ const isApk = ({ name }) => endOf(name) === 'APK';
 const arrow =
   '<g><rect x="2.500" y="41.500" width="20" height="20" rx="6" fill="#fff" stroke="#000" stroke-opacity=".22" stroke-width=".8"/><path d="M8 57.500c0-5 2.600-7.700 8-7.700m-3.600-4L16.600 49.800l-4.200 4" fill="none" stroke="#2b2d33" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/></g>';
 
-function withArrow(picture) {
-  if (picture.startsWith('<svg')) return picture.replace(/<\/svg>\s*$/, `${arrow}</svg>`);
+const withArrow = (picture) => withSign(picture, arrow);
+function withSign(picture, sign) {
+  if (picture.startsWith('<svg')) return picture.replace(/<\/svg>\s*$/, `${sign}</svg>`);
   const source = /\ssrc="([^"]*)"/.exec(picture)?.[1];
-  return `<svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><image href="${source}" width="64" height="64"/>${arrow}</svg>`;
+  return `<svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><image href="${source}" width="64" height="64"/>${sign}</svg>`;
+}
+
+/** The sign of a folder with a password, at the lower right corner. An open one has an open lock. */
+const locks = {
+  locked: ['#2b2d33', 'M48.300 51v-2.300a3.700 3.700 0 0 1 7.400 0V51'],
+  open: ['#1f8f45', 'M48.300 51v-3.300a3.700 3.700 0 0 1 7.200-1.200'],
+};
+export function withLock(picture, state) {
+  const [color, bow] = locks[state] ?? locks.locked;
+  const sign = `<g><circle cx="52" cy="51" r="10.500" fill="#fff" stroke="#000" stroke-opacity=".22" stroke-width=".8"/><rect x="46.300" y="50.500" width="11.400" height="7.600" rx="2" fill="${color}"/><path d="${bow}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round"/></g>`;
+  return withSign(picture, sign);
 }
 
 /** An alias looks like its original, with an arrow. So does an app that lies in a folder. */
-export const smallPicture = (item) =>
-  item.alias || item.kind === 'launcher' ? withArrow(plainPicture(item)) : plainPicture(item);
+export function smallPicture(item) {
+  const picture = plainPicture(item);
+  if (item.alias || item.kind === 'launcher') return withArrow(picture);
+  return item.lock ? withLock(picture, item.lock) : picture;
+}
 
+/** The icon that the user gave to the item, or its first one. */
 function plainPicture(item) {
+  const look = readLook(item.look);
+  if (!look) return firstPicture(item);
+  const first = () => firstPicture(item);
+  if (item.kind === 'folder')
+    return folderLook(drawable(look), first, symbols[markOf(item.target)]);
+  if (item.kind === 'launcher')
+    return appLook(drawable(look), (color) => firstIcon(item.target, color));
+  return fileLook(drawable(look), first, item.label?.slice(0, 4));
+}
+
+export function firstPicture(item) {
   if (item.kind === 'launcher') return iconFor(item.target);
   if (item.kind === 'folder') return folderIcon(markOf(item.target));
   if (item.kind === 'app') return iconFor(item.target);

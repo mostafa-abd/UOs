@@ -53,11 +53,16 @@ export const homePath = () => home;
 const addressOf = (top, path) =>
   `file://${join(top.replace(/\/$/, ''), path).split('/').map(encodeURIComponent).join('/')}`;
 
+/** Pictures that were turned. Without a new address the page would show them as they were. */
+const turned = new Map();
+
 /** The address of a file for the page. Every special character in a name is encoded. */
 export function fileUrl(path) {
   const disk = diskAt(path);
-  if (disk) return disk.root ? addressOf(disk.root, path.slice(diskPath(disk.id).length + 1)) : '';
-  return home === null ? '' : addressOf(home, path);
+  const end = turned.has(path) ? `?${turned.get(path)}` : '';
+  if (disk)
+    return disk.root ? addressOf(disk.root, path.slice(diskPath(disk.id).length + 1)) + end : '';
+  return home === null ? '' : addressOf(home, path) + end;
 }
 
 /** Names in the Trash can be there twice, from the home folder and from a disk. */
@@ -106,17 +111,40 @@ export function homeFiles() {
     const known = [...folder.items, ...folder.hidden];
     const before = new Map(known.map((item) => [keyIn(folder, item), item]));
     const all = found.map((entry) => {
-      const { name, kind, bytes, modified, created, tag, disk } = entry;
+      const { name, kind, bytes, modified, created, tag, look, disk, lock } = entry;
       const key = keyIn(folder, entry);
       const path = entry.path ?? join(folder.path, name);
-      const mark = [kind, bytes, modified, tag, entry.original, entry.gone, entry.app].join();
+      const { original, gone, app } = entry;
+      const mark = [
+        kind,
+        bytes,
+        modified,
+        tag,
+        look,
+        original,
+        gone,
+        app,
+        lock,
+        entry.hidden,
+      ].join();
       const old = before.get(key);
       if (old?.mark === mark) return old;
       if (!folder.ids.has(key)) folder.ids.set(key, nextId++);
-      const item = { id: folder.ids.get(key), name, kind, path, mark, tag: tag || null, disk };
+      const item = {
+        id: folder.ids.get(key),
+        name,
+        kind,
+        path,
+        mark,
+        tag: tag || null,
+        look,
+        disk,
+      };
       Object.assign(item, { created: new Date(created), modified: new Date(modified) });
       Object.assign(item, standsFor(entry));
       if (entry.hidden) item.hidden = true;
+      // A folder with a password is "locked" or "open".
+      if (lock) item.lock = lock;
       if (kind === 'launcher')
         return Object.assign(item, { target: shellId(entry.app), size: '--' });
       if (kind === 'folder') {
@@ -206,14 +234,21 @@ export function homeFiles() {
 
   const virtual = () => Object.keys(folders).filter((id) => folders[id].virtual);
 
-  /** Forgets every folder on a disk that is gone. */
-  function dropDisk(id) {
-    const top = diskPath(id);
+  /** Forgets every folder that lies in another one. */
+  function dropBelow(top) {
     for (const [place, { path }] of Object.entries(folders)) {
-      if (path !== top && !path?.startsWith(`${top}/`)) continue;
+      if (!path?.startsWith(`${top}/`)) continue;
       byPath.delete(path);
       delete folders[place];
     }
+  }
+
+  /** Forgets every folder on a disk that is gone. */
+  function dropDisk(id) {
+    const top = diskPath(id);
+    dropBelow(top);
+    byPath.delete(top);
+    delete folders[`disk-${id}`];
   }
 
   const refByName = (place, name) => {
@@ -230,6 +265,8 @@ export function homeFiles() {
     batch.names.push([place, name]);
     return null;
   };
+  /** What file-undo.js needs to take a change back. */
+  const note = (batch, step) => void batch?.steps.push(step);
 
   const texts = new WeakMap();
 
@@ -237,6 +274,7 @@ export function homeFiles() {
     folders,
     refresh,
     reach,
+    dropBelow,
     onChange: (listener) => listeners.push(listener),
     onMove: (listener) => movers.push(listener),
 
@@ -265,27 +303,49 @@ export function homeFiles() {
       for (const place of shown)
         if (!open.some(({ id }) => place === `disk-${id}`)) dropDisk(place.slice(5));
       for (const { id, name } of open)
-        if (!folders[`disk-${id}`]) addFolder(`disk-${id}`, name, diskPath(id), null);
+        if (folders[`disk-${id}`]) folders[`disk-${id}`].name = name;
+        else addFolder(`disk-${id}`, name, diskPath(id), null);
       changed();
       // Every disk brings a Trash along.
       return refresh('trash');
     },
 
-    async createFolder(place, name) {
+    async createFolder(place, name, batch) {
       const made = await call('files.folder', folders[place].path, name);
-      await refresh(place);
-      return refByName(place, made);
+      note(batch, { kind: 'made', path: join(folders[place].path, made) });
+      await after(batch, place);
+      return madeIn(batch, place, made);
     },
 
-    async rename(place, item, name) {
+    /** `kind` can also be work that makes the file in a folder and answers with its name. */
+    async createFile(place, kind, template, batch) {
+      const { path } = folders[place];
+      const made = await (kind === 'template'
+        ? call('files.fromTemplate', path, template)
+        : typeof kind === 'function'
+          ? kind(path)
+          : call('files.new', path, kind));
+      note(batch, { kind: 'made', path: join(path, made) });
+      await after(batch, place);
+      return madeIn(batch, place, made);
+    },
+
+    async rename(place, item, name, batch) {
       const made = await call('files.rename', item.path, name);
-      const { ids, path } = folders[place];
-      ids.set(made, item.id);
-      ids.delete(item.name);
-      const from = item.path;
-      if (item.kind === 'folder' && !item.alias) moveFolder(from, join(path, made), place);
-      tellMoved(from, join(path, made));
-      await after(null, place);
+      const folder = folders[place];
+      const [from, to] = [item.path, join(folder.path, made)];
+      note(batch, { kind: 'moved', from, to });
+      // What was chosen in a search or in Recents has another number in its folder.
+      const own = [...folder.items, ...folder.hidden].find(({ path }) => path === from);
+      if (own) folder.ids.set(made, own.id);
+      if (made !== item.name) folder.ids.delete(item.name);
+      // The next change of a batch comes before the folder is read again.
+      const next = { ...own, name: made, path: to, mark: '' };
+      for (const list of ['items', 'hidden'])
+        folder[list] = folder[list].map((other) => (other === own ? next : other));
+      if (item.kind === 'folder' && !item.alias) moveFolder(from, to, place);
+      tellMoved(from, to);
+      await after(batch, place);
     },
 
     /** Reads everything that a batch changed, once, and returns the references of what is new. */
@@ -294,20 +354,45 @@ export function homeFiles() {
       return names.map(([place, name]) => madeIn(null, place, name)).filter(Boolean);
     },
 
-    async duplicate(place, item, batch) {
-      const made = await call('files.duplicate', item.path);
-      await after(batch, place);
-      return madeIn(batch, place, made);
-    },
-
     async copyTo(item, to, batch) {
       const made = await call('files.copy', item.path, folders[to].path);
+      note(batch, { kind: 'made', path: join(folders[to].path, made) });
       await after(batch, to);
       return madeIn(batch, to, made);
     },
 
+    /** How much a move or a copy is, and which names are taken. See system/src/transfer.rs. */
+    plan: (kind, items, to, job) =>
+      call('files.plan', { job, kind, paths: items.map(({ path }) => path), to: folders[to].path }),
+
+    /** Does it. What could not be done is in `problems`, and it does not stop the rest. */
+    async transfer(kind, items, to, choices, job, batch) {
+      const paths = items.map(({ path }) => path);
+      const wish = { job, kind, paths, to: folders[to].path, choices };
+      const holderOf = (path) => byPath.get(path.slice(0, Math.max(0, path.lastIndexOf('/'))));
+      let done;
+      try {
+        done = await call('files.transfer', wish);
+      } finally {
+        for (const place of [to, ...paths.map(holderOf)]) if (place) batch.places.add(place);
+      }
+      for (const step of done.steps) {
+        note(batch, step);
+        for (const path of [step.path, step.from, step.to])
+          if (path && holderOf(path)) batch.places.add(holderOf(path));
+        if (step.kind === 'trashed') batch.places.add('trash');
+        if (step.kind !== 'moved') continue;
+        if (byPath.has(step.from))
+          moveFolder(step.from, step.to, reach(step.to.slice(0, step.to.lastIndexOf('/'))));
+        tellMoved(step.from, step.to);
+      }
+      for (const name of done.made) madeIn(batch, to, name);
+      return done;
+    },
+
     async makeAlias(item, to, batch) {
       const made = await call('files.alias', item.path, folders[to].path);
+      note(batch, { kind: 'made', path: join(folders[to].path, made) });
       await after(batch, to);
       return madeIn(batch, to, made);
     },
@@ -315,45 +400,58 @@ export function homeFiles() {
     /** Puts an app into a folder: a file that names it, so other programs know it too. */
     async makeLauncher(app, name, to, batch) {
       const made = await call('files.launcher', storeId(app), name, folders[to].path);
+      note(batch, { kind: 'made', path: join(folders[to].path, made) });
       await after(batch, to);
       return madeIn(batch, to, made);
     },
 
-    async moveTo(place, item, to, batch) {
-      const made = await call('files.move', item.path, folders[to].path).catch(async (error) => {
+    async moveTo(place, item, to, batch, name = '') {
+      const folder = folders[to].path;
+      const made = await call('files.move', item.path, folder, name).catch(async (error) => {
         // Between two disks, a copy can be there although the original could not be deleted.
         await after(batch, place, to);
         throw error;
       });
-      const from = item.path;
-      if (item.kind === 'folder' && !item.alias) moveFolder(from, join(folders[to].path, made), to);
-      tellMoved(from, join(folders[to].path, made));
+      const [from, now] = [item.path, join(folder, made)];
+      note(batch, { kind: 'moved', from, to: now });
+      if (item.kind === 'folder' && !item.alias) moveFolder(from, now, to);
+      tellMoved(from, now);
       await after(batch, place, to);
       return madeIn(batch, to, made);
     },
 
     /** Returns false when the disk has no place for a Trash. Then nothing has happened. */
     async trash(place, item, batch) {
-      const answer = await call('files.trash', item.path);
+      const { noTrash, name, disk } = (await call('files.trash', item.path)) ?? {};
+      if (name) note(batch, { kind: 'trashed', path: item.path, kept: { name, disk } });
       await after(batch, place, 'trash');
-      return !answer?.noTrash;
+      return !noTrash;
     },
 
-    /** Deletes an item on a disk for good. */
+    /** Deletes an item for good. It goes through the Trash, unless its disk has none. */
     async erase(place, item, batch) {
-      await call('files.erase', item.path).finally(() => after(batch, place));
+      const isTrashed = place === 'trash';
+      const kept = isTrashed ? item : ((await call('files.trash', item.path)) ?? {});
+      await (
+        kept.noTrash
+          ? call('files.erase', item.path)
+          : call('files.eraseTrashed', kept.name, kept.disk ?? null)
+      ).finally(() => after(batch, place, 'trash'));
     },
 
     async putBack(item, batch) {
-      await call('files.putBack', item.name, item.disk ?? null);
+      const path = await call('files.putBack', item.name, item.disk ?? null);
+      if (path) note(batch, { kind: 'made', path });
       await after(batch, 'trash', ...Object.keys(folders).filter((id) => folders[id].loaded));
     },
 
     /** What could not be deleted is still in the list afterwards. */
     emptyTrash: () => call('files.emptyTrash').finally(() => refresh('trash')),
 
-    async setTag(place, item, tag, batch) {
-      await call('files.tag', item.path, tag ?? '');
+    /** `what` is a tag, or something else that has a call of its own. */
+    async setMark(place, item, what, value, batch) {
+      await call(`files.${what}`, item.path, value ?? '');
+      if (what === 'turn') turned.set(item.path, Date.now());
       await after(batch, place);
     },
 

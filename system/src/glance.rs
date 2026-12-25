@@ -3,12 +3,14 @@
 //! archives/room.rs.
 
 use crate::archives::room::{Input, Room};
-use crate::files::{base64, existing, home, why};
+use crate::files::{base64, data_address, existing, home, why};
 use crate::run::Answer;
 use crate::search::words;
 use crate::thumbs;
+use crate::vault;
 use serde_json::{json, Value};
 use std::os::unix::fs::MetadataExt;
+use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 
 /// So many points wide is a page.
@@ -17,6 +19,18 @@ const WIDTH: &str = "1400";
 const MOST_PAGES: usize = 120;
 const MOST_WORDS: usize = 200_000;
 const LARGEST_FONT: u64 = 30 << 20;
+
+fn pages() -> PathBuf {
+    home().join(".cache/universal-os/pages")
+}
+
+/// Nobody can say of a kept page which file it is from, so all of them go.
+pub fn forget_pages() -> std::io::Result<()> {
+    match std::fs::remove_dir_all(pages()) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
 
 /// What "pdfinfo" says: how many pages there are, and how high they are for their width.
 fn facts(text: &str) -> Option<(u64, f64)> {
@@ -29,7 +43,8 @@ fn facts(text: &str) -> Option<(u64, f64)> {
     Some((field("Pages:")?.parse().ok()?, if shape.is_finite() { shape.clamp(0.05, 20.0) } else { 1.414 }))
 }
 
-/// A page of a PDF file as a picture. With the first one comes how many there are.
+/// A page of a PDF file as a picture. With the first one comes how many there are. The pages of a
+/// file in a folder with a password are kept nowhere, so the answer has the picture itself.
 pub fn page(path: &str, number: u64) -> Answer<Value> {
     let full = existing(path)?;
     let about = full.metadata().map_err(why)?;
@@ -46,15 +61,20 @@ pub fn page(path: &str, number: u64) -> Answer<Value> {
         let (pages, shape) = facts(&String::from_utf8_lossy(&done.text)).ok_or("This file is damaged, or it is no PDF file")?;
         answer = json!({ "pages": pages, "shape": shape });
     }
+    let is_secret = vault::around(&full).is_some();
     let short = format!(".cache/universal-os/pages/{}.jpg", thumbs::md5(format!("{}|{}|{}|{number}", full.display(), about.mtime(), about.len()).as_bytes()));
     let place = home().join(&short);
-    if !place.exists() {
+    if is_secret || !place.exists() {
         let _turn = thumbs::Turn::wait();
         let number = number.to_string();
         // Without a name for the result, the tool writes the picture itself.
         let args = ["-q", "-jpeg", "-jpegopt", "quality=88", "-cropbox", "-scale-to-x", WIDTH, "-scale-to-y", "-1", "-f", &number, "-l", &number, "-singlefile", "/in/file"];
         let picture = thumbs::ask(shown().command("/usr/bin/pdftoppm", args), Input::Nothing).map(|done| done.text);
         let picture = picture.filter(|bytes| bytes.starts_with(b"\xff\xd8")).ok_or("This page cannot be shown")?;
+        if is_secret {
+            answer["picture"] = data_address("image/jpeg", &picture);
+            return Ok(answer);
+        }
         thumbs::keep(&place, &picture)?;
         thumbs::tidy(place.parent().unwrap_or(&place), MOST_PAGES);
     }

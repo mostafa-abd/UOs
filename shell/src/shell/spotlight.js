@@ -4,6 +4,7 @@ import { patch } from '../core/patch.js';
 import { prefs } from '../core/prefs.js';
 import { iconFor, appName } from '../data/apps.js';
 import { catalog, findApp } from '../data/catalog.js';
+import { isAppHidden } from '../data/hidden.js';
 import { allApps, builtIn, kindsOf, search, step, storesFor, wordsOf } from '../data/launcher.js';
 import { settingsPanes } from '../data/settings-panes.js';
 import { systemApps } from '../data/system-apps.js';
@@ -153,7 +154,8 @@ function findResults(query) {
       action: installed ? 'launch' : 'store:find',
       value: app.id,
       icon: installed ? iconFor(app.id) : get(iconFor(app.id)),
-      title: app.name,
+      title: installed ? appName(app.id) : app.name,
+      words: installed ? wordsOf(app.id) : undefined,
       detail: installed ? 'App' : `${app.about} · Store`,
     });
   }
@@ -179,6 +181,7 @@ function findResults(query) {
   const rank = (title) => (title.toLowerCase().startsWith(query) ? 0 : 1);
   return results
     .filter((r) => hasWords(r.words ?? r.title, words))
+    .filter((r) => r.action !== 'launch' || !isAppHidden(r.value))
     .sort((a, b) => rank(a.title) - rank(b.title));
 }
 
@@ -274,6 +277,8 @@ export function initSpotlight() {
       $('#results .selected')?.scrollIntoView({ block: 'nearest' });
     }
     if (event.key !== 'Enter') return;
+    // A dialog that opens now must not get the same key.
+    event.preventDefault();
     if (mode === 'search') rememberSearch(event.target.value);
     $('.spotlight .selected')?.click();
   });

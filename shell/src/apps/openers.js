@@ -10,6 +10,7 @@ import { appName, plainName } from '../data/apps.js';
 import { eventsFrom } from '../data/event-files.js';
 import { systemApps } from '../data/system-apps.js';
 import { isWindowsProgram, shellId } from '../data/store-ids.js';
+import { throughDoor } from '../shell/app-lock.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 import { openWindow } from '../shell/windows.js';
@@ -49,7 +50,7 @@ const files = {
 
 /** A Windows program works on a copy, and what it saves comes back into the file. */
 async function openInWindows(id, path) {
-  const { running, name } = await call('wine.open', id, path);
+  const { running, name } = await throughDoor(() => call('wine.open', id, path));
   if (!running) return;
   const place = `“${name}” is in the folder Documents of this program. Open it there.`;
   notify(id, `${plainName(id)} is running already`, place);

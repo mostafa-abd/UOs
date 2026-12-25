@@ -7,11 +7,23 @@ use crate::files::why;
 use crate::run::Answer;
 use std::ffi::CString;
 use std::fs::{self, File, FileTimes};
-use std::io::{self, ErrorKind};
+use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::path::{Component, Path};
+
+/// What a copy answers with when the user ended it.
+pub const STOPPED: &str = "Stopped";
+
+/// How something is copied.
+pub struct Way<'a> {
+    /// Hears how many bytes went over. When it answers with false, the work ends.
+    pub passed: &'a dyn Fn(u64) -> bool,
+    /// The copy stays among the files of the user, so links may point anywhere, and all rights
+    /// and notes are kept.
+    pub stays: bool,
+}
 
 /// Deeper than people make folders. A damaged disk can hold a folder that contains itself.
 const DEEPEST: usize = 64;
@@ -65,7 +77,7 @@ fn about(path: &Path, reason: impl Into<String>) -> String {
 }
 
 /// Why something could not be made on the other disk.
-fn not_made(path: &Path, error: io::Error) -> String {
+pub fn not_made(path: &Path, error: io::Error) -> String {
     let odd_name = matches!(error.raw_os_error(), Some(libc::EINVAL | libc::ENAMETOOLONG | libc::EILSEQ));
     about(path, if odd_name { "The disk cannot hold an item with this name".into() } else { why(error) })
 }
@@ -94,40 +106,44 @@ fn stays_inside(target: &Path, depth: usize) -> bool {
 
 /// Copies an item under a name that is not taken yet. When this fails, nothing of it stays.
 pub fn copy_new(from: &Path, to: &Path) -> Answer<()> {
+    copy_by(from, to, &Way { passed: &|_| true, stays: false })
+}
+
+pub fn copy_by(from: &Path, to: &Path, way: &Way) -> Answer<()> {
     if to.starts_with(from) {
         return Err("A folder cannot be put into itself".into());
     }
     let fat = to.parent().is_some_and(is_fat);
-    copy(from, to, 0, fat)
+    copy(from, to, 0, fat, way)
 }
 
-fn copy(from: &Path, to: &Path, depth: usize, fat: bool) -> Answer<()> {
+fn copy(from: &Path, to: &Path, depth: usize, fat: bool, way: &Way) -> Answer<()> {
     let old = from.symlink_metadata().map_err(|error| about(from, why(error)))?;
     let kind = old.file_type();
-    if depth > DEEPEST {
+    let deepest = if way.stays { 1000 } else { DEEPEST };
+    if depth > deepest {
         return Err(about(from, "There are too many folders inside each other"));
     }
     if kind.is_dir() {
         fs::create_dir(to).map_err(|error| not_made(from, error))?;
-        return fill(from, to, &old, depth, fat).inspect_err(|_| drop(fs::remove_dir_all(to)));
+        return fill(from, to, &old, depth, fat, way).inspect_err(|_| drop(fs::remove_dir_all(to)));
     }
     if kind.is_file() {
         if fat && old.len() > LARGEST_ON_FAT {
             return Err(about(from, why(ErrorKind::FileTooLarge.into())));
         }
-        let mut source = File::open(from).map_err(|error| about(from, why(error)))?;
-        let mut target = File::create_new(to).map_err(|error| not_made(from, error))?;
-        let done = io::copy(&mut source, &mut target).map_err(|error| about(from, why(error))).and_then(|size| {
-            // A damaged disk can end a file too early without calling it a mistake.
-            if size < old.len() { Err(about(from, "It could not be read to its end")) } else { Ok(()) }
-        });
-        done.inspect_err(|_| drop(fs::remove_file(to)))?;
-        dress(from, &target, &old);
+        let source = File::open(from).map_err(|error| about(from, why(error)))?;
+        let target = File::create_new(to).map_err(|error| not_made(from, error))?;
+        pour(from, &source, &target, &old, way).inspect_err(|_| drop(fs::remove_file(to)))?;
+        dress(from, &target, &old, way);
         return Ok(());
     }
     if kind.is_symlink() {
         // Another place on this computer is another file there, or one that nobody should reach.
         let target = fs::read_link(from).map_err(|error| about(from, why(error)))?;
+        if way.stays {
+            return std::os::unix::fs::symlink(target, to).map_err(|error| not_made(from, error));
+        }
         if depth == 0 || !stays_inside(&target, depth) {
             return Err(about(from, "This item only points to another place, so it cannot be copied to another disk"));
         }
@@ -138,32 +154,87 @@ fn copy(from: &Path, to: &Path, depth: usize, fat: bool) -> Answer<()> {
             _ => not_made(from, error),
         });
     }
+    if way.stays && (kind.is_fifo() || kind.is_socket()) {
+        let made = unsafe { libc::mknod(c_path(to).as_ptr(), old.mode(), 0) };
+        return if made == 0 { Ok(()) } else { Err(not_made(from, io::Error::last_os_error())) };
+    }
     Err(about(from, "This is not a file and cannot be copied"))
 }
 
-fn fill(from: &Path, to: &Path, old: &fs::Metadata, depth: usize, fat: bool) -> Answer<()> {
+/// So much can wait for a slow disk before we wait too. Else the end would seem near long before
+/// it is.
+const WAITING: u64 = 32 << 20;
+
+/// Copies what is in a file.
+fn pour(from: &Path, mut source: &File, mut target: &File, old: &fs::Metadata, way: &Way) -> Answer<()> {
+    const FICLONE: u32 = 0x4004_9409;
+    let failed = |error: io::Error| about(from, why(error));
+    // Some disks, such as that of the system, let two files share what is in them. That takes no
+    // time and no room.
+    if unsafe { libc::ioctl(target.as_raw_fd(), FICLONE as _, source.as_raw_fd()) } == 0 {
+        return if (way.passed)(old.len()) { Ok(()) } else { Err(STOPPED.into()) };
+    }
+    // The empty parts of a large file, such as the disk of a virtual computer, stay empty.
+    let has_holes = old.blocks() * 512 < old.len();
+    let mut part = vec![0u8; old.len().clamp(4096, 1 << 20) as usize];
+    let (mut size, mut waiting) = (0, 0);
+    loop {
+        let read = match source.read(&mut part) {
+            Ok(0) => break,
+            Ok(read) => read,
+            Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+            Err(error) => return Err(failed(error)),
+        };
+        if has_holes && part[..read].iter().all(|byte| *byte == 0) {
+            target.seek(SeekFrom::Current(read as i64)).map(drop).map_err(failed)?;
+        } else {
+            target.write_all(&part[..read]).map_err(failed)?;
+        }
+        size += read as u64;
+        waiting += read as u64;
+        if !way.stays && waiting >= WAITING {
+            target.sync_data().map_err(failed)?;
+            waiting = 0;
+        }
+        if !(way.passed)(read as u64) {
+            return Err(STOPPED.into());
+        }
+    }
+    if has_holes {
+        target.set_len(size).map_err(failed)?;
+    }
+    // A damaged disk can end a file too early without calling it a mistake.
+    if size < old.len() { Err(about(from, "It could not be read to its end")) } else { Ok(()) }
+}
+
+fn fill(from: &Path, to: &Path, old: &fs::Metadata, depth: usize, fat: bool, way: &Way) -> Answer<()> {
     for entry in fs::read_dir(from).map_err(|error| about(from, why(error)))? {
         // An entry that cannot be read is a reason to stop. It must not just be missing.
         let name = entry.map_err(|error| about(from, why(error)))?.file_name();
-        copy(&from.join(&name), &to.join(&name), depth + 1, fat)?;
+        copy(&from.join(&name), &to.join(&name), depth + 1, fat, way)?;
     }
     if let Ok(folder) = File::open(to) {
-        dress(from, &folder, old);
+        dress(from, &folder, old, way);
+    }
+    if !(way.passed)(0) {
+        return Err(STOPPED.into());
     }
     Ok(())
 }
 
-/// Dates, rights and the tag, as far as the disk knows them. The content does not depend on them.
-fn dress(from: &Path, to: &File, old: &fs::Metadata) {
+/// Dates, rights and notes such as the tag, as far as the disk knows them. The content does not
+/// depend on them.
+fn dress(from: &Path, to: &File, old: &fs::Metadata, way: &Way) {
     // Files on a disk can belong to somebody else. The copy belongs to the user.
     let least = if old.is_dir() { 0o700 } else { 0o600 };
-    let _ = to.set_permissions(fs::Permissions::from_mode(old.permissions().mode() & 0o755 | least));
-    let name = CString::new(crate::files::TAG).unwrap_or_default();
-    let mut tag = [0u8; 16];
-    let size = unsafe { libc::getxattr(c_path(from).as_ptr(), name.as_ptr(), tag.as_mut_ptr().cast(), tag.len()) };
-    if size > 0 {
-        unsafe { libc::fsetxattr(to.as_raw_fd(), name.as_ptr(), tag.as_ptr().cast(), size as usize, 0) };
+    let mode = old.permissions().mode();
+    let mode = if way.stays { mode & 0o7777 } else { mode & 0o755 | least };
+    if way.stays {
+        crate::text::copy_notes(from, to);
+    } else {
+        crate::attributes::copy(from, to);
     }
+    let _ = to.set_permissions(fs::Permissions::from_mode(mode));
     if let (Ok(read), Ok(changed)) = (old.accessed(), old.modified()) {
         let _ = to.set_times(FileTimes::new().set_accessed(read).set_modified(changed));
     }
@@ -183,6 +254,10 @@ pub fn settle(path: &Path) -> Answer<()> {
 pub fn remove_copied(from: &Path, copy: &Path) -> io::Result<()> {
     let (old, new) = (from.symlink_metadata()?, copy.symlink_metadata()?);
     if old.is_dir() && new.is_dir() {
+        // A closed folder with a password may not be written, see vault/.
+        if from.join(".locked/about.json").is_file() {
+            fs::set_permissions(from, fs::Permissions::from_mode(0o700))?;
+        }
         for entry in fs::read_dir(from)? {
             let name = entry?.file_name();
             remove_copied(&from.join(&name), &copy.join(&name))?;

@@ -2,6 +2,7 @@
 
 use super::fold::Fold;
 use super::words;
+use crate::attributes;
 use crate::files;
 use crate::run::Answer;
 use serde_json::Value;
@@ -114,7 +115,7 @@ impl Query {
             && self.until.is_none_or(|until| time < until)
             && self.from.is_none_or(|from| size >= from)
             && self.to.is_none_or(|to| size < to)
-            && (self.tag.is_empty() || files::tag_of(path).is_some_and(|tag| tag == self.tag))
+            && (self.tag.is_empty() || attributes::read(path, files::TAG).is_some_and(|tag| tag == self.tag))
     }
 
     /// Whether the words are in the text of a file, or some of them in its name.

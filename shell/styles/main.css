@@ -10,6 +10,7 @@
 @import './store.css';
 @import './files.css';
 @import './finding.css';
+@import './filing.css';
 @import './player.css';
 @import './mail.css';
 @import './phone.css';
@@ -18,7 +19,9 @@
 @import './settings.css';
 @import './keyboard.css';
 @import './cleaner.css';
+@import './past.css';
 @import './archives.css';
+@import './vault.css';
 @import './monitor.css';
 @import './defaults.css';
 @import './screenshot.css';

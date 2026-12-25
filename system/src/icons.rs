@@ -29,7 +29,7 @@ fn good_name(id: &str) -> Answer<&str> {
 }
 
 /// How the name of a picture ends, by what is in it. None for all that is no picture.
-fn kind(bytes: &[u8]) -> Option<&'static str> {
+pub fn kind(bytes: &[u8]) -> Option<&'static str> {
     let side = |at: usize| Some(u32::from_be_bytes(bytes.get(at..at + 4)?.try_into().ok()?));
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         // An honest size, because the shell makes room for all of it.

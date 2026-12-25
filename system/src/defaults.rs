@@ -475,6 +475,7 @@ fn start_with(entry: &Entry, target: &str) -> Answer<Value> {
     if let Some(own) = entry.by_shell() {
         return Ok(json!({ "own": own }));
     }
+    crate::app_lock::may_start(&entry.app().unwrap_or_default())?;
     // It fills in the line of the entry, also for apps that are started through D-Bus.
     start("gio", &["launch", &entry.file.to_string_lossy(), target])?;
     Ok(Value::Null)
@@ -501,11 +502,16 @@ pub fn open_page(url: &str) -> Answer<bool> {
     start_with(entry, url).map(|_| true)
 }
 
+/// The terminal that was chosen, unless it is the one of the system.
+pub fn terminal() -> Option<String> {
+    let book = Book::open();
+    book.terminal().filter(|entry| entry.id != "foot.desktop").map(|entry| entry.file.to_string_lossy().into_owned())
+}
+
 /// Starts the terminal that was chosen. Returns false for the one of the system.
 pub fn open_terminal() -> Answer<bool> {
-    let book = Book::open();
-    let Some(entry) = book.terminal().filter(|entry| entry.id != "foot.desktop") else { return Ok(false) };
-    start("gio", &["launch", &entry.file.to_string_lossy()]).map(|()| true)
+    let Some(entry) = terminal() else { return Ok(false) };
+    start("gio", &["launch", &entry]).map(|()| true)
 }
 
 /// The app of the shell that knows a file, whatever the default is.

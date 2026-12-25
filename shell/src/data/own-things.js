@@ -37,15 +37,16 @@ function events(now) {
 }
 
 const notes = () =>
-  list('notes').map(({ id, text }) => {
+  list('notes').map(({ id, text, locked }) => {
     const lines = text.split('\n').filter((line) => line.trim());
     return {
       app: 'notes',
       title: (lines[0] ?? 'New Note').slice(0, 120),
-      detail: `Note${lines[1] ? ` · ${lines[1].slice(0, 80)}` : ''}`,
+      detail: locked ? 'Locked note' : `Note${lines[1] ? ` · ${lines[1].slice(0, 80)}` : ''}`,
       action: 'notes:open',
       value: String(id),
-      words: text,
+      // Only the first line of a locked note can be read by everybody.
+      words: locked ? (lines[0] ?? '') : text,
     };
   });
 

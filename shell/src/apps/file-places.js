@@ -1,5 +1,4 @@
 /** Recents, and what the window of Files looks up when it was drawn: sizes, dates and pictures. */
-import { registerActions } from '../core/actions.js';
 import { $ } from '../core/dom.js';
 import { call, system } from '../core/system.js';
 import { followHistory, loadHistory, recentPaths } from '../data/file-history.js';
@@ -7,15 +6,12 @@ import { onFolderSize, wantSizes } from '../data/folder-sizes.js';
 import {
   addPlace,
   fillPlace,
-  folderPath,
   folders,
   isListing,
   onFileMove,
   refreshFolders,
 } from '../data/folders.js';
 import { onFreeSpace } from '../data/free-space.js';
-import { fullPath } from '../data/typed-path.js';
-import { notify } from '../shell/notifications.js';
 import { followLook, lookFor } from './file-looks.js';
 
 let redraw = () => {};
@@ -75,16 +71,6 @@ export function afterDrawing() {
   if (look.view === 'list' && look.sizes && needsSizes) wantSizes(folders[place].items);
 }
 
-export async function copyPath(path) {
-  const full = fullPath(path);
-  try {
-    await navigator.clipboard.writeText(full);
-    notify('files', 'The path was copied', full);
-  } catch {
-    notify('files', 'The path could not be copied', full);
-  }
-}
-
 /** `current()` is the open folder and `redraw()` shows the window again. */
 export function initPlaces(hooks) {
   ({ redraw, current } = hooks);
@@ -94,8 +80,5 @@ export function initPlaces(hooks) {
   onFileMove((from, to) => {
     followLook(from, to);
     followHistory(from, to);
-  });
-  registerActions({
-    'files:copy-path': (place) => copyPath(folderPath(place)),
   });
 }

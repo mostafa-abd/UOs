@@ -140,6 +140,7 @@ fn without(text: &str, entries: &[String]) -> String {
 pub fn replace(file: &Path, text: &str) -> std::io::Result<()> {
     let new = file.with_extension("universal-os-new");
     fs::write(&new, text)?;
+    fs::File::open(&new)?.sync_all()?;
     if let Ok(about) = file.metadata() {
         fs::set_permissions(&new, about.permissions())?;
     }

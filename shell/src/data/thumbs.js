@@ -58,9 +58,18 @@ export async function askThumb(item, large = false) {
   if (!known.has(key)) {
     const path = await call('files.thumb', item.path, large).catch(() => null);
     if (known.size > MOST_KNOWN) known.clear();
-    known.set(key, path && `${fileUrl(path)}?${Number(item.modified)}`);
+    // The picture of a file in a folder with a password comes itself, because it is kept nowhere.
+    known.set(
+      key,
+      path?.startsWith('data:') ? path : path && `${fileUrl(path)}?${Number(item.modified)}`,
+    );
   }
   return known.get(key);
+}
+
+/** Forgets the pictures of everything in a folder that closes. */
+export function forgetThumbs(top) {
+  for (const key of known.keys()) if (key.startsWith(`${top}/`)) known.delete(key);
 }
 
 /* ---------- Files that can be seen ---------- */

@@ -565,8 +565,7 @@ fn save(space: &Space, found: Vec<Program>) -> Answer<Vec<Program>> {
         }
     }
     let about = json!({ "programs": programs.iter().map(Program::write).collect::<Vec<_>>() });
-    let (new, file) = (space.folder().join("about.new"), space.folder().join("about.json"));
-    fs::write(&new, about.to_string()).and_then(|()| fs::rename(new, file)).map_err(|error| error.to_string())?;
+    crate::safe::write(&space.folder().join("about.json"), about.to_string().as_bytes(), 0o644).map_err(|error| error.to_string())?;
     Ok(programs)
 }
 

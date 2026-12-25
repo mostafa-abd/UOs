@@ -19,9 +19,12 @@ mod android;
 mod android_apk;
 #[allow(dead_code)]
 mod android_facts;
+mod app_lock;
 mod app_updates;
 mod apps;
 mod archives;
+mod attributes;
+mod backup;
 mod browser;
 mod bus;
 mod buttons;
@@ -48,6 +51,7 @@ mod facts;
 mod files;
 mod font_look;
 mod frames;
+mod fresh;
 mod glance;
 mod handover;
 #[allow(dead_code)]
@@ -57,19 +61,30 @@ mod icons;
 mod idle;
 mod keyboard;
 mod keys;
+mod labels;
 mod lock;
+mod looks;
 mod mail;
 mod monitor;
 mod notices;
 mod office;
 mod overlay;
 mod owner;
+mod past;
+mod paste;
 mod phone;
+mod picture_work;
 mod player;
 mod playing;
 mod pointer;
 mod processes;
+mod profile;
+mod properties;
+mod recent;
+mod recovery_key;
 mod run;
+mod safe;
+mod saved;
 mod search;
 mod servers;
 mod session;
@@ -83,6 +98,8 @@ mod text;
 mod thumbs;
 mod tone;
 mod traces;
+mod transfer;
+mod vault;
 mod virtual_keyboard;
 mod wayland;
 mod web;
@@ -139,6 +156,7 @@ impl System {
         let number = |at: usize| args.get(at).and_then(Value::as_u64).unwrap_or(0);
         let flag = |at: usize| args.get(at).and_then(Value::as_bool).unwrap_or(false);
         let progress = |value: Value| self.browser.event("progress", &value);
+        app_lock::check(name, args)?;
         #[cfg(debug_assertions)]
         if name.starts_with("windows.") || name.starts_with("screen.") {
             eprintln!("asked: {name} {args:?}");
@@ -160,6 +178,13 @@ impl System {
             "session.lock" => owner::lock(),
             "session.wallpaper" => lock::keep_picture(text(0)),
             "screen.picture" => session::picture(),
+            "saved.write" => saved::write(text(0), text(1)),
+            "saved.aside" => saved::aside(text(0), text(1)),
+            "saved.list" => saved::list(),
+            "saved.open" => saved::open(text(0), number(1)),
+            "saved.sealNote" => saved::seal_note(text(0)),
+            "saved.wallpaper" => saved::wallpaper(),
+            "saved.keepWallpaper" => saved::keep_wallpaper(text(0)),
             "sharing.answer" => sharing::answer(args.first().unwrap_or(&Value::Null)),
             "sharing.stop" => {
                 self.browser.event("sharing", &false.into());
@@ -252,6 +277,8 @@ impl System {
             "install.watch" => owner::watch_install(|step| self.browser.event("install", &step)),
             "account.state" => owner::account(),
             "account.password" => owner::change_password(text(0), text(1)),
+            "account.pin" => owner::set_pin(text(0), text(1)),
+            "account.noPin" => owner::remove_pin(),
             "account.recover" => owner::recover(text(0), text(1)),
             "account.newKey" => owner::new_key(),
             "account.useKey" => owner::use_key(text(0), text(1)),
@@ -264,6 +291,9 @@ impl System {
             "drivers.firmware" => driver_calls::firmware(text(0)),
             "updates.state" => owner::updates(),
             "updates.start" => owner::update(),
+            "updates.wait" => owner::wait_with_updates(text(0)),
+            "updates.set" => owner::set_updates(text(0), flag(1)),
+            "updates.news" => owner::news(),
             "updates.back" => owner::go_back(text(0), text(1)),
 
             "files.list" => files::list(text(0), flag(1)),
@@ -279,24 +309,77 @@ impl System {
             "files.forget" => history::forget(),
             "search.start" => search::start(number(0), args.get(1).unwrap_or(&Value::Null), &|value| self.browser.event("search", &value)),
             "search.stop" => search::stop(number(0)),
+            "backup.state" => Ok(backup::state()),
+            "backup.found" => backup::found(text(0)),
+            "backup.times" => backup::times(text(0), text(1), text(2)),
+            "backup.start" => backup::start(text(0), text(1), text(2)),
+            "backup.now" => backup::now_please(),
+            "backup.stop" => backup::stop(),
+            "backup.set" => backup::set(text(0), args.get(1).unwrap_or(&Value::Null)),
+            "backup.leave" => backup::leave(),
+            "backup.look" => backup::look(),
+            "backup.bring" => backup::bring(text(0), text(1), text(2), number(3), flag(4), flag(5)),
+            "backup.appsDone" => backup::forget_apps(),
+            "reset.state" => owner::reset_state(),
+            "reset.ask" => owner::reset(text(0), text(1)),
+            "past.state" => past::state(),
+            "past.set" => past::set(flag(0)),
+            "past.keep" => past::keep(),
+            "past.forget" => past::forget(text(0)),
+            "past.of" => past::of(text(0)),
+            "past.list" => past::list(number(0), text(1)),
+            "past.look" => past::look(number(0), text(1)),
+            "past.restore" => past::restore(number(0), text(1), text(2)),
             "files.collect" => files::collect(text(0), text(1)),
             "files.text" => files::read_text(text(0)),
             "files.picture" => files::read_picture(text(0)),
             "files.path" => files::full_path(text(0)).map(Value::from),
             "files.folder" => files::make_folder(text(0), text(1)),
+            "files.new" => fresh::make(text(0), text(1)),
+            "files.templates" => fresh::list(),
+            "files.templatesFolder" => fresh::folder(),
+            "files.fromTemplate" => fresh::from_template(text(0), text(1)),
             "files.rename" => files::rename(text(0), text(1)),
             "files.duplicate" => files::duplicate(text(0)),
             "files.copy" => files::copy(text(0), text(1)),
-            "files.move" => files::move_into(text(0), text(1)),
+            "files.move" => files::move_into(text(0), text(1), text(2)),
+            "files.plan" => transfer::plan(args.first().unwrap_or(&Value::Null), &|value| self.browser.event("transfer", &value)),
+            "files.transfer" => transfer::run(args.first().unwrap_or(&Value::Null), &|value| self.browser.event("transfer", &value)),
+            "files.pause" => transfer::pause(number(0), flag(1)),
+            "files.stop" => transfer::stop(number(0)),
+            "files.same" => transfer::same(text(0), text(1)),
+            "files.copyPaths" => paste::copy_paths(args.first().unwrap_or(&Value::Null)),
+            "files.toClipboard" => paste::copy_files(args.first().unwrap_or(&Value::Null)),
+            "files.fromClipboard" => paste::look(),
+            "files.paste" => paste::make(text(0)),
+            "files.turn" => picture_work::turn(text(0), text(1)),
+            "files.convert" => picture_work::convert(text(0), text(1), text(2)),
+            "files.pdf" => picture_work::make_pdf(args.first().unwrap_or(&Value::Null), text(1)),
+            "files.terminal" => apps::terminal_in(text(0)),
+            "files.measure" => properties::measure(number(0), args.get(1).unwrap_or(&Value::Null), &|value| self.browser.event("measured", &value)),
+            "files.sums" => properties::sums(number(0), text(1), &|value| self.browser.event("measured", &value)),
+            "files.properties" => properties::about(text(0)),
+            "files.media" => properties::media(text(0)),
+            "files.comment" => properties::set_comment(text(0), text(1)),
+            "files.readOnly" => properties::set_read_only(text(0), text(1) == "on"),
+            "files.rights" => properties::set_rights(text(0), text(1)),
+            "files.spreadRights" => properties::spread_rights(text(0)),
             "files.tag" => files::set_tag(text(0), text(1)),
+            "files.look" => looks::set(text(0), text(1)),
+            "looks.keep" => looks::keep(text(0)),
             "files.trash" => files::throw_away(text(0)),
             "files.trashed" => files::list_trash(),
             "files.putBack" => files::put_back(text(0), args.get(1).and_then(Value::as_u64)),
             "files.erase" => files::erase(text(0)),
+            "files.eraseTrashed" => files::erase_trashed(text(0), args.get(1).and_then(Value::as_u64)),
             "files.emptyTrash" => files::empty_trash(),
             "files.open" => defaults::open(text(0), text(1)),
             "files.alias" => alias::make(text(0), text(1)),
             "files.launcher" => alias::make_launcher(text(0), text(1), text(2)),
+
+            _ if name.starts_with("vault.") => vault::call(name, args),
+            _ if name.starts_with("applock.") => app_lock::call(name, args),
+            "recent.clear" => recent::clear(),
 
             "defaults.list" => defaults::list(),
             "defaults.apps" => defaults::apps(text(0)),
@@ -318,7 +401,11 @@ impl System {
             "disks.list" => Ok(disks::list()),
             "disks.open" => disks::open(number(0)),
             "disks.unlock" => disks::unlock(number(0), text(1)),
-            "disks.eject" => disks::eject(number(0)),
+            "disks.eject" => {
+                backup::let_go(number(0));
+                disks::eject(number(0))
+            }
+            "disks.rename" => disks::rename(number(0), text(1)),
 
             "servers.list" => Ok(servers::list()),
             "servers.look" => Ok(servers::look_around()),
@@ -497,6 +584,7 @@ fn sleep() -> Answer<Value> {
     if owner::is_installed() {
         owner::lock_for_sleep()?;
     }
+    vault::close_for_lock();
     device::power("sleep")
 }
 
@@ -582,6 +670,7 @@ fn main() {
         exit(2);
     };
     files::prepare();
+    backup::settle();
     archives::prepare();
     engine::prepare();
     frames::prepare();
@@ -600,7 +689,9 @@ fn main() {
         }
     };
 
-    let (browser, mut child, answers) = match Browser::start(page, program, args.collect()) {
+    let options: Vec<_> = args.collect();
+    profile::prepare(&options);
+    let (browser, mut child, answers) = match Browser::start(page, program, options.clone()) {
         Ok(parts) => parts,
         Err(error) => {
             eprintln!("The browser did not start: {error}");
@@ -638,12 +729,14 @@ fn main() {
         Err(error) => eprintln!("The windows of apps are not known: {error}"),
     }
     watch(&system);
+    std::thread::spawn(move || profile::watch(&options));
     let news = Arc::clone(&system);
     apps::listen(move || news.browser.event("apps", &json!({ "changed": true })));
     let news = Arc::clone(&system);
     owner::listen(move |locked| {
         if locked {
             overlay::clear();
+            vault::screen_locked();
         }
         news.browser.event("locked", &locked.into());
     });
@@ -653,6 +746,8 @@ fn main() {
     capture::listen(move |value| news.browser.event("recorded", &value));
     let news = Arc::clone(&system);
     std::thread::spawn(move || notices::listen(move |event, value| news.browser.event(event, &value)));
+    let news = Arc::clone(&system);
+    std::thread::spawn(move || vault::prepare(move |value| news.browser.event("vault", &value)));
     let news = Arc::clone(&system);
     std::thread::spawn(move || disks::listen(move |value| news.browser.event("disks", &value)));
     std::thread::spawn(servers::start);
@@ -664,6 +759,8 @@ fn main() {
     std::thread::spawn(web_apps::clear);
     let news = Arc::clone(&system);
     std::thread::spawn(move || app_updates::keep_new(|value| news.browser.event("updated", &value)));
+    let news = Arc::clone(&system);
+    std::thread::spawn(move || backup::keep(move |value| news.browser.event("backup", &value)));
     let news = Arc::clone(&system);
     std::thread::spawn(move || player::listen(|value| news.browser.event("player", &value)));
     let news = Arc::clone(&system);

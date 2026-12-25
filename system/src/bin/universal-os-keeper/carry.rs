@@ -1,0 +1,313 @@
+//! What belongs to the computer and its people, whatever version of the system runs: users and
+//! passwords, networks, paired devices, printers, the clock and the keyboard. Files of the home
+//! folder are in a subvolume of their own and need none of this. Whoever goes back to an older
+//! version takes these along. The full list is in docs/data.md.
+
+use crate::run::{run, Answer};
+use crate::{safe, update};
+use std::fs;
+use std::io::ErrorKind;
+use std::os::unix::fs::{chown, MetadataExt, PermissionsExt};
+use std::path::Path;
+
+/// Files, and folders as a whole.
+const CARRIED: [&str; 14] = [
+    "etc/NetworkManager/system-connections",
+    "var/lib/bluetooth",
+    "etc/default/keyboard",
+    "etc/default/locale",
+    "etc/locale.conf",
+    "etc/localtime",
+    "etc/timezone",
+    "etc/adjtime",
+    "etc/hostname",
+    "etc/hosts",
+    "etc/cups/printers.conf",
+    "etc/cups/classes.conf",
+    "etc/cups/ppd",
+    // Or a PIN that was taken away would open the screen again.
+    "var/lib/universal-os/pin.json",
+];
+
+/// Takes the settings of `from` to another version. Both are the root folders of a system.
+pub fn carry(from: &Path, to: &Path) -> Answer<()> {
+    for path in CARRIED {
+        take(&from.join(path), &to.join(path)).map_err(|reason| format!("{path}: {reason}"))?;
+    }
+    carry_people(from, to)
+}
+
+fn is_there(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok()
+}
+
+fn take(from: &Path, to: &Path) -> Answer<()> {
+    // Without its folder, the other version has no program for it.
+    if !is_there(from) || !to.parent().is_some_and(is_there) {
+        return Ok(());
+    }
+    let new = to.with_file_name("universal-os.new");
+    let remove = |path: &Path| match fs::symlink_metadata(path) {
+        Ok(about) if about.is_dir() => fs::remove_dir_all(path),
+        Ok(_) => fs::remove_file(path),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    };
+    let say = |error: std::io::Error| error.to_string();
+    remove(&new).map_err(say)?;
+    run("cp", &["--archive", "-T", &from.to_string_lossy(), &new.to_string_lossy()], 60)?;
+    // What was deleted since then has to be gone there too, so nothing is mixed.
+    remove(to).map_err(say)?;
+    fs::rename(&new, to).map_err(say)
+}
+
+/* ---------- People ---------- */
+
+fn name_of(line: &str) -> &str {
+    line.split(':').next().unwrap_or_default()
+}
+
+fn field(line: &str, at: usize) -> &str {
+    line.split(':').nth(at).unwrap_or_default()
+}
+
+/// The numbers that Debian gives to people and their groups. All others belong to programs.
+fn is_of_people(line: &str) -> bool {
+    field(line, 2).parse::<u32>().is_ok_and(|number| (1000..60000).contains(&number))
+}
+
+fn people(lines: &str) -> Vec<&str> {
+    lines.lines().filter(|line| is_of_people(line)).map(name_of).collect()
+}
+
+/// `old` with the lines of `names` as they are in `new`. Who is not there any more is taken out.
+fn with_lines(old: &str, new: &str, names: &[&str]) -> String {
+    let line_of = |name: &str| new.lines().find(|line| name_of(line) == name);
+    let mut lines: Vec<&str> = Vec::new();
+    for line in old.lines() {
+        let name = name_of(line);
+        lines.extend(if names.contains(&name) { line_of(name) } else { Some(line) });
+    }
+    let added = names.iter().filter(|name| !old.lines().any(|line| name_of(line) == **name)).filter_map(|name| line_of(name));
+    lines.extend(added.collect::<Vec<_>>());
+    lines.iter().map(|line| format!("{line}\n")).collect()
+}
+
+/// The groups of programs stay as the version has them, but with the people of now in them. In both
+/// files the members are the fourth part of a line.
+fn with_members(groups: &str, new: &str, before: &[&str], now: &[&str]) -> String {
+    let with = |line: &str| {
+        let Some(other) = new.lines().find(|other| name_of(other) == name_of(line)) else { return line.to_owned() };
+        let of = |line: &str| -> Vec<String> { field(line, 3).split(',').filter(|name| !name.is_empty()).map(str::to_owned).collect() };
+        let mut members = of(line);
+        members.retain(|name| !before.contains(&name.as_str()) && !now.contains(&name.as_str()));
+        members.extend(of(other).into_iter().filter(|name| now.contains(&name.as_str())));
+        let head: Vec<&str> = line.split(':').take(3).collect();
+        format!("{}:{}", head.join(":"), members.join(","))
+    };
+    groups.lines().map(|line| with(line) + "\n").collect()
+}
+
+/// The six files about users and groups, in the order of `PEOPLE`.
+type Files = [String; 6];
+const PEOPLE: [&str; 6] = ["passwd", "shadow", "group", "gshadow", "subuid", "subgid"];
+
+fn merge(old: &Files, new: &Files) -> Files {
+    let (before, now) = (people(&old[0]), people(&new[0]));
+    let both = |one: &[&'static str], a: &[&str], b: &[&str]| -> Vec<String> {
+        let mut all: Vec<String> = Vec::new();
+        for name in a.iter().chain(b).chain(one) {
+            if !all.iter().any(|known| known == name) {
+                all.push((*name).to_owned());
+            }
+        }
+        all
+    };
+    let users = both(&[], &before, &now);
+    let users: Vec<&str> = users.iter().map(String::as_str).collect();
+    let secrets = both(&["root"], &before, &now);
+    let secrets: Vec<&str> = secrets.iter().map(String::as_str).collect();
+    let groups = both(&[], &people(&old[2]), &people(&new[2]));
+    let groups: Vec<&str> = groups.iter().map(String::as_str).collect();
+    let group = |at: usize| with_members(&with_lines(&old[at], &new[at], &groups), &new[at], &before, &now);
+    [
+        with_lines(&old[0], &new[0], &users),
+        with_lines(&old[1], &new[1], &secrets),
+        group(2),
+        group(3),
+        with_lines(&old[4], &new[4], &users),
+        with_lines(&old[5], &new[5], &users),
+    ]
+}
+
+fn carry_people(from: &Path, to: &Path) -> Answer<()> {
+    let read = |root: &Path| PEOPLE.map(|name| fs::read_to_string(root.join("etc").join(name)).unwrap_or_default());
+    let (old, new) = (read(to), read(from));
+    // Never write files about users that nobody can sign in with.
+    if people(&new[0]).is_empty() || new[1].is_empty() || old[0].is_empty() || old[1].is_empty() {
+        return Err("The users could not be read".into());
+    }
+    for ((name, text), old) in PEOPLE.iter().zip(merge(&old, &new)).zip(&old) {
+        let file = to.join("etc").join(name);
+        if text == *old {
+            continue;
+        }
+        let Ok(about) = fs::symlink_metadata(&file) else { continue };
+        safe::write(&file, text.as_bytes(), 0o600)
+            .and_then(|()| chown(&file, Some(about.uid()), Some(about.gid())))
+            .and_then(|()| fs::set_permissions(&file, fs::Permissions::from_mode(about.mode() & 0o7777)))
+            .map_err(|error| format!("{name}: {error}"))?;
+    }
+    Ok(())
+}
+
+/* ---------- Until the restart ---------- */
+
+const UNIT: &str = "universal-os-carry.service";
+
+/// After going back, the version of now runs until the restart, and somebody may still add a
+/// network or change a password. The service takes the last state along when the computer turns off.
+pub fn watch() {
+    if let Err(reason) = run("systemctl", &["start", UNIT], 20) {
+        eprintln!("What changes until the restart is not taken along: {reason}");
+    }
+}
+
+/// The work of that service, while the computer turns off.
+pub fn last() -> bool {
+    let work = || -> Answer<()> {
+        let top = update::Top::open()?;
+        carry(Path::new("/"), &top.folder.join("@"))
+    };
+    if !update::on_old_version() {
+        return true;
+    }
+    let result = work();
+    if let Err(reason) = &result {
+        eprintln!("The last settings were not taken along: {reason}");
+    }
+    result.is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn files(all: [&str; 6]) -> Files {
+        all.map(|text| text.trim_start().lines().map(|line| format!("{}\n", line.trim())).collect())
+    }
+
+    /// Mona was there from the beginning. Ali came and Old left, and an update brought "newd".
+    fn before() -> Files {
+        files([
+            "root:x:0:0:root:/root:/bin/bash
+             lp:x:7:7::/:/x
+             mona:x:1000:1000:Mona:/home/mona:/bin/bash
+             old:x:1001:1001:Old:/home/old:/bin/bash
+             nobody:x:65534:65534::/:/x",
+            "root:!:1::
+             lp:*:1::
+             mona:$old$:1::
+             old:$old$:1::",
+            "root:x:0:
+             video:x:44:mona,old
+             kvm:x:104:lp
+             mona:x:1000:
+             old:x:1001:",
+            "video:*::mona,old
+             kvm:!::lp
+             mona:!::",
+            "mona:100000:65536
+             old:165536:65536",
+            "mona:100000:65536",
+        ])
+    }
+
+    fn now() -> Files {
+        files([
+            "root:x:0:0:root:/root:/bin/bash
+             lp:x:7:7::/:/x
+             mona:x:1000:1000:Mona Adel:/home/mona:/bin/bash
+             newd:x:990:990::/:/x
+             ali:x:1002:1002:Ali:/home/ali:/bin/bash
+             nobody:x:65534:65534::/:/x",
+            "root:!:1::
+             lp:*:1::
+             mona:$new$:2::
+             newd:!:2::
+             ali:$ali$:2::",
+            "root:x:0:
+             video:x:44:mona,ali
+             kvm:x:104:mona
+             newd:x:990:mona
+             mona:x:1000:
+             ali:x:1002:",
+            "video:*::mona,ali
+             kvm:!::mona
+             mona:!::
+             ali:!::",
+            "mona:100000:65536
+             ali:231072:65536",
+            "mona:100000:65536
+             ali:231072:65536",
+        ])
+    }
+
+    #[test]
+    fn people_come_along_and_programs_stay() {
+        let [passwd, shadow, group, gshadow, subuid, subgid] = merge(&before(), &now());
+        let names = |text: &str| text.lines().map(|line| name_of(line).to_owned()).collect::<Vec<_>>();
+        assert_eq!(names(&passwd), ["root", "lp", "mona", "nobody", "ali"]);
+        assert!(passwd.contains(":Mona Adel:"));
+        assert_eq!(names(&shadow), ["root", "lp", "mona", "ali"]);
+        assert!(shadow.contains("mona:$new$:2::\n") && !shadow.contains("$old$"));
+        assert_eq!(group, "root:x:0:\nvideo:x:44:mona,ali\nkvm:x:104:lp,mona\nmona:x:1000:\nali:x:1002:\n");
+        assert_eq!(gshadow, "video:*::mona,ali\nkvm:!::lp,mona\nmona:!::\nali:!::\n");
+        assert_eq!(names(&subuid), ["mona", "ali"]);
+        assert_eq!(names(&subgid), ["mona", "ali"]);
+        // The same people: nothing changes.
+        assert_eq!(merge(&now(), &now()), now());
+    }
+
+    #[test]
+    fn settings_take_the_place_of_the_old_ones() {
+        let base = std::env::temp_dir().join(format!("uos-carry-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let (from, to) = (base.join("now"), base.join("then"));
+        for (root, files) in [(&from, now()), (&to, before())] {
+            for folder in ["etc/NetworkManager/system-connections", "etc/default", "var/lib"] {
+                fs::create_dir_all(root.join(folder)).unwrap();
+            }
+            for (name, text) in PEOPLE.iter().zip(files) {
+                fs::write(root.join("etc").join(name), text).unwrap();
+            }
+        }
+        let network = "etc/NetworkManager/system-connections";
+        fs::write(from.join(network).join("Home"), "new").unwrap();
+        fs::set_permissions(from.join(network).join("Home"), fs::Permissions::from_mode(0o600)).unwrap();
+        fs::write(to.join(network).join("Home"), "old").unwrap();
+        fs::write(to.join(network).join("Forgotten"), "old").unwrap();
+        std::os::unix::fs::symlink("/usr/share/zoneinfo/Africa/Cairo", from.join("etc/localtime")).unwrap();
+        std::os::unix::fs::symlink("/usr/share/zoneinfo/Etc/UTC", to.join("etc/localtime")).unwrap();
+        fs::create_dir_all(from.join("etc/cups/ppd")).unwrap();
+        fs::write(from.join("etc/cups/printers.conf"), "x").unwrap();
+        fs::write(to.join("etc/hostname"), "stays").unwrap();
+        fs::set_permissions(to.join("etc/shadow"), fs::Permissions::from_mode(0o640)).unwrap();
+
+        carry(&from, &to).unwrap();
+        // Twice, as when the computer turns off after going back.
+        carry(&from, &to).unwrap();
+        assert_eq!(fs::read_to_string(to.join(network).join("Home")).unwrap(), "new");
+        assert_eq!(fs::metadata(to.join(network).join("Home")).unwrap().mode() & 0o777, 0o600);
+        assert_eq!(fs::read_dir(to.join(network)).unwrap().count(), 1);
+        assert_eq!(fs::read_link(to.join("etc/localtime")).unwrap(), Path::new("/usr/share/zoneinfo/Africa/Cairo"));
+        // This version has no program for printers.
+        assert!(!to.join("etc/cups").exists());
+        assert_eq!(fs::read_to_string(to.join("etc/hostname")).unwrap(), "stays");
+        assert!(fs::read_to_string(to.join("etc/shadow")).unwrap().contains("ali:$ali$"));
+        assert_eq!(fs::metadata(to.join("etc/shadow")).unwrap().mode() & 0o777, 0o640);
+        fs::write(from.join("etc/passwd"), "").unwrap();
+        assert!(carry(&from, &to).is_err());
+        fs::remove_dir_all(base).unwrap();
+    }
+}

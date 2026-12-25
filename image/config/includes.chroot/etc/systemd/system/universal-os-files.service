@@ -1,0 +1,13 @@
+# Keeps an earlier version of everybody's files. It takes a moment, and room only for what changes.
+[Unit]
+Description=Keep a version of the files
+ConditionPathExists=/etc/universal-os/installed.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/universal-os/keeper --files
+PrivateMounts=yes
+PrivateNetwork=yes
+Nice=19
+CPUWeight=5
+IOSchedulingClass=idle

@@ -2,12 +2,15 @@
 //! plugged in: "/disk:3/Pictures" is a folder on the disk with the number 3, see disks.rs.
 
 use crate::alias;
+use crate::attributes;
 use crate::carry::{self, move_new};
 use crate::disks;
+use crate::looks;
+use crate::properties::{is_read_only, refuse_read_only};
 use crate::run::{run, Answer};
 use crate::traces;
+use crate::vault;
 use serde_json::{json, Value};
-use std::ffi::CString;
 use std::fs;
 use std::io::Read;
 use std::os::unix::ffi::OsStrExt;
@@ -53,7 +56,9 @@ const PRIVATE: &str = ".config/universal-os/mail";
 const PRIVATE_KEY: &str = ".config/universal-os/phone";
 /// The passwords of servers. See servers/mod.rs.
 const PRIVATE_SERVERS: &str = ".config/universal-os/servers";
-const ALL_PRIVATE: [&str; 3] = [PRIVATE, PRIVATE_KEY, PRIVATE_SERVERS];
+/// The password of the backup.
+const PRIVATE_BACKUP: &str = ".config/universal-os/backup";
+const ALL_PRIVATE: [&str; 4] = [PRIVATE, PRIVATE_KEY, PRIVATE_SERVERS, PRIVATE_BACKUP];
 
 /// Whether something in a list is a private folder. Lists and searches leave those out.
 pub fn is_private(path: &Path) -> bool {
@@ -154,6 +159,13 @@ pub fn page_path(full: &Path) -> Option<String> {
     })
 }
 
+/// The same for an item that can be an alias, which is itself then and not what it stands for.
+pub fn page_path_of(full: &Path) -> Option<String> {
+    let folder = page_path(full.parent()?)?;
+    let name = full.file_name()?.to_str()?;
+    Some(if folder.is_empty() { name.to_owned() } else { format!("{folder}/{name}") })
+}
+
 /// The same for something that is moved or deleted. A disk itself is not an item.
 pub fn item(path: &str) -> Answer<PathBuf> {
     let full = inside(path)?;
@@ -208,37 +220,12 @@ pub fn kind_of(path: &Path, is_folder: bool) -> &'static str {
     }
 }
 
-pub fn c_path(path: &Path) -> CString {
-    CString::new(path.as_os_str().as_bytes()).unwrap_or_default()
-}
-
-pub fn tag_of(path: &Path) -> Option<String> {
-    let (path, name) = (c_path(path), CString::new(TAG).unwrap());
-    let mut value = [0u8; 16];
-    let size = unsafe { libc::getxattr(path.as_ptr(), name.as_ptr(), value.as_mut_ptr().cast(), value.len()) };
-    (size > 0).then(|| String::from_utf8_lossy(&value[..size as usize]).into_owned())
-}
-
 pub fn set_tag(path: &str, tag: &str) -> Answer<Value> {
     let full = existing(path)?;
     if tag.len() > 15 || !tag.bytes().all(|letter| letter.is_ascii_lowercase()) {
         return Err("Unknown tag".into());
     }
-    let (path, name) = (c_path(&full), CString::new(TAG).unwrap());
-    let result = unsafe {
-        if tag.is_empty() {
-            libc::removexattr(path.as_ptr(), name.as_ptr())
-        } else {
-            libc::setxattr(path.as_ptr(), name.as_ptr(), tag.as_ptr().cast(), tag.len(), 0)
-        }
-    };
-    match std::io::Error::last_os_error() {
-        _ if result == 0 => Ok(Value::Null),
-        // Taking away a tag that is not there.
-        error if error.raw_os_error() == Some(libc::ENODATA) => Ok(Value::Null),
-        error if error.raw_os_error() == Some(libc::EOPNOTSUPP) => Err("The format of this disk has no place for tags".into()),
-        error => Err(why(error)),
-    }
+    vault::dress(&full, || attributes::write(&full, TAG, tag).map(|()| Value::Null))
 }
 
 pub fn describe(path: &Path) -> Option<Value> {
@@ -253,9 +240,20 @@ pub fn describe(path: &Path) -> Option<Value> {
     let mut item = json!({
         "name": name, "kind": kind_of(&original, about.is_dir()), "bytes": about.len(),
         "modified": time(about.modified()), "created": time(about.created()).or(time(about.modified())),
-        "tag": tag_of(path),
+        "tag": attributes::read(path, TAG).filter(|tag| tag.len() < 16), "look": looks::of(path, &own),
     });
+    if is_read_only(path) {
+        item["readOnly"] = true.into();
+    }
     alias::describe(path, &own, &mut item);
+    if own.is_dir() {
+        if let Some(state) = vault::state(path) {
+            item["lock"] = state.into();
+        }
+        if vault::hide::is_hidden(path) {
+            item["hidden"] = true.into();
+        }
+    }
     Some(item)
 }
 
@@ -303,7 +301,14 @@ const OF_SYSTEMS: [&str; 3] = ["System Volume Information", "$RECYCLE.BIN", "los
 /// What is in a folder. The names that begin with a dot are only in the list when they are asked for.
 pub fn list(path: &str, hidden: bool) -> Answer<Value> {
     let on_disk = path.starts_with(DISK);
-    let mut items = describe_all(&listable(path)?, on_disk, hidden).map_err(why)?;
+    let full = listable(path)?;
+    if vault::is_locked(&full) {
+        return Err(vault::CLOSED.into());
+    }
+    let mut items = describe_all(&full, on_disk, hidden).map_err(why)?;
+    if !hidden {
+        items.retain(|item| item["hidden"] != true);
+    }
     if on_disk && !path[DISK.len()..].contains('/') {
         items.retain(|item| !OF_SYSTEMS.iter().any(|name| item["name"] == *name));
     }
@@ -324,7 +329,7 @@ pub fn collect(path: &str, kind: &str) -> Answer<Value> {
             }
             let full = entry.path();
             if about.is_dir() {
-                if depth < 6 {
+                if depth < 6 && !vault::hide::is_hidden(&full) {
                     folders.push((full, depth + 1));
                 }
             } else if kind_of(&full, false) == kind {
@@ -352,6 +357,13 @@ pub fn name_of(path: &Path) -> Value {
 /// Moves an item, also to another disk. There it is copied first, and deleted here only when
 /// everything has arrived.
 fn move_to(from: &Path, to: &Path) -> Answer<()> {
+    let moving = vault::before_move(from)?;
+    move_away(from, to)?;
+    moving.arrived(to);
+    Ok(())
+}
+
+fn move_away(from: &Path, to: &Path) -> Answer<()> {
     match move_new(from, to) {
         Err(error) if error.raw_os_error() == Some(libc::EXDEV) => {
             carry::copy_new(from, to)?;
@@ -373,11 +385,17 @@ fn changes_only_letters(full: &Path, new: &Path) -> bool {
 
 pub fn rename(path: &str, name: &str) -> Answer<Value> {
     let full = item(path)?;
+    refuse_read_only(&full)?;
     crate::servers::settle(&full)?;
     let folder = full.parent().ok_or("This item has no folder")?;
-    let wanted = folder.join(good_name(name)?);
+    // A dot hides an item. Get Info puts one in front, and hidden items keep theirs.
+    let old = full.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+    let shown = name.trim().strip_prefix('.').filter(|rest| *rest == old || old.starts_with('.'));
+    good_name(shown.unwrap_or(name))?;
+    let wanted = folder.join(name.trim());
     if changes_only_letters(&full, &wanted) {
         let between = free(folder, ".universal-os-rename");
+        vault::close_below(&full)?;
         move_new(&full, &between).map_err(why)?;
         return match move_new(&between, &wanted) {
             Ok(()) => Ok(name_of(&wanted)),
@@ -391,7 +409,7 @@ pub fn rename(path: &str, name: &str) -> Answer<Value> {
 
 /// What a copy is made of. The copy of an alias is another alias. On a disk links are not
 /// followed, so what goes there is the file itself.
-fn source(path: &str, with_disk: bool) -> Answer<PathBuf> {
+pub fn source(path: &str, with_disk: bool) -> Answer<PathBuf> {
     let full = item(path)?;
     let is_link = full.symlink_metadata().is_ok_and(|about| about.is_symlink());
     if is_link && !with_disk { Ok(full) } else { existing(path) }
@@ -411,22 +429,13 @@ pub fn duplicate(path: &str) -> Answer<Value> {
 
 /// Copies a file or a whole folder with its dates and tags. Half a copy is removed again.
 fn copy_to(from: &Path, to: &Path, with_disk: bool) -> Answer<()> {
-    if to.starts_with(from) {
-        return Err("A folder cannot be put into itself".into());
-    }
+    // The copy of an open folder with a password would be a plain one.
+    vault::close_below(from)?;
+    carry::copy_by(from, to, &carry::Way { passed: &|_| true, stays: !with_disk })?;
     if with_disk {
-        carry::copy_new(from, to)?;
         return crate::servers::settle(to);
     }
-    let (old, new) = (from.to_string_lossy(), to.to_string_lossy());
-    run("cp", &["--archive", "--no-target-directory", "--", &old, &new], 3600).map(drop).map_err(|reason| {
-        let _ = if to.is_dir() { fs::remove_dir_all(to) } else { fs::remove_file(to) };
-        match reason {
-            reason if reason.ends_with("No space left on device") => "The disk is full".into(),
-            reason if reason.ends_with("Permission denied") => "You are not allowed to copy this item".into(),
-            reason => reason,
-        }
-    })
+    Ok(())
 }
 
 /// Puts a copy of an item into another folder and returns its name there.
@@ -456,17 +465,20 @@ pub fn take_in(from: &Path, folder: &str, name: &str) -> Answer<Value> {
     Ok(name_of(&new))
 }
 
-/// Moves an item into another folder and returns its name there.
-pub fn move_into(path: &str, folder: &str) -> Answer<Value> {
+/// Moves an item into another folder and returns its name there. `name` can be another one, or
+/// empty.
+pub fn move_into(path: &str, folder: &str, name: &str) -> Answer<Value> {
     let full = item(path)?;
     let folder = existing(folder)?;
-    let name = full.file_name().and_then(|name| name.to_str()).ok_or("This name cannot be used")?;
+    let old = full.file_name().and_then(|name| name.to_str()).ok_or("This name cannot be used")?;
+    let name = if name.is_empty() { old } else { good_name(name)? };
     if folder.starts_with(&full) {
         return Err("A folder cannot be put into itself".into());
     }
     if full.parent() == Some(&*folder) {
         return Ok(name.into());
     }
+    refuse_read_only(&full)?;
     let new = free(&folder, name);
     crate::servers::settle(&full)?;
     move_to(&full, &new)?;
@@ -500,12 +512,15 @@ fn decode(text: &str) -> PathBuf {
 }
 
 /// The Trash of the home folder, or the one that a disk brings along, so that nothing has to be
-/// copied to be thrown away.
+/// copied to be thrown away. A folder with a password has one too: its files never leave it.
 struct Bin {
     folder: PathBuf,
     /// Number and top folder of the disk.
     disk: Option<(u32, PathBuf)>,
 }
+
+/// Disks and phones have smaller numbers than the folders with a password.
+const FIRST_FOLDER: u32 = 1 << 31;
 
 impl Bin {
     fn of_home() -> Self {
@@ -516,9 +531,24 @@ impl Bin {
         Bin { folder: top.join(format!(".Trash-{}", unsafe { libc::getuid() })), disk: Some((id, top)) }
     }
 
+    fn of_folder(top: PathBuf) -> Self {
+        let sum = top.as_os_str().as_bytes().iter().fold(7u32, |sum, byte| sum.wrapping_mul(31).wrapping_add(u32::from(*byte)));
+        Self::of_disk(FIRST_FOLDER | sum, top)
+    }
+
     fn all() -> Vec<Self> {
-        let disks = disks::roots().into_iter().map(|(id, top)| Self::of_disk(id, top)).filter(Self::is_there);
-        std::iter::once(Self::of_home()).chain(disks).collect()
+        let disks = disks::roots().into_iter().map(|(id, top)| Self::of_disk(id, top));
+        let folders = vault::cipher::all_open().into_iter().filter(|top| page_path(top).is_some()).map(Self::of_folder);
+        std::iter::once(Self::of_home()).chain(disks.chain(folders).filter(Self::is_there)).collect()
+    }
+
+    /// How the page calls the folder with the items.
+    fn page_place(&self) -> Option<String> {
+        let (id, top) = self.disk.as_ref()?;
+        if *id >= FIRST_FOLDER {
+            return page_path(&self.files());
+        }
+        Some(format!("{DISK}{id}/{}", self.files().strip_prefix(top).ok()?.display()))
     }
 
     fn find(disk: Option<u64>) -> Answer<Self> {
@@ -582,6 +612,16 @@ impl Bin {
     }
 }
 
+/// Whether what is in a folder can go into a Trash.
+pub fn has_trash(path: &str) -> bool {
+    let id = path.strip_prefix(DISK).and_then(|rest| rest.split('/').next()?.parse().ok());
+    id.is_none_or(|id| root_of(path).is_ok_and(|(root, _)| Bin::of_disk(id, root.path).make().is_ok()))
+}
+
+pub fn is_on_disk(path: &str) -> bool {
+    path.starts_with(DISK)
+}
+
 /// Puts an item into the Trash. Where a disk has no place for one, nothing happens and the
 /// answer says so, because then the page has to ask before the item is deleted.
 pub fn throw_away(path: &str) -> Answer<Value> {
@@ -590,6 +630,7 @@ pub fn throw_away(path: &str) -> Answer<Value> {
     if full.symlink_metadata().is_err() {
         return Err("This item is not there any more".into());
     }
+    refuse_read_only(&full)?;
     let id = path.strip_prefix(DISK).and_then(|rest| rest.split('/').next()?.parse::<u32>().ok());
     // The Trash does not look at phones and servers, so nothing may disappear in one there.
     if id.is_some_and(|id| id >= disks::FAR) {
@@ -597,7 +638,7 @@ pub fn throw_away(path: &str) -> Answer<Value> {
     }
     let bin = match id {
         Some(id) => Bin::of_disk(id, root_of(path)?.0.path),
-        None => Bin::of_home(),
+        None => vault::around(&full).map_or_else(Bin::of_home, Bin::of_folder),
     };
     if full.starts_with(&bin.folder) {
         return Err("This item is in the Trash already".into());
@@ -615,23 +656,39 @@ pub fn throw_away(path: &str) -> Answer<Value> {
         let _ = fs::remove_file(note);
         return Err(reason);
     }
-    Ok(Value::Null)
+    // With this it can be put back again.
+    Ok(json!({ "name": name_of(&target), "disk": bin.id() }))
 }
 
 /// Deletes an item of a disk for good. Items in the home folder always go through the Trash.
 pub fn erase(path: &str) -> Answer<Value> {
     let full = item(path)?;
-    if !path.starts_with(DISK) {
+    let in_folder = vault::around(&full).is_some_and(|top| full.starts_with(Bin::of_folder(top).folder));
+    if !path.starts_with(DISK) && !in_folder {
         return Err("This item has to go into the Trash first".into());
     }
+    refuse_read_only(&full)?;
     crate::servers::settle(&full)?;
     remove(&full).map_err(why)?;
     Ok(Value::Null)
 }
 
+/// Deletes one item for good that is in the Trash.
+pub fn erase_trashed(name: &str, disk: Option<u64>) -> Answer<Value> {
+    let bin = Bin::find(disk)?;
+    remove(&bin.files().join(good_trash_name(name)?)).map_err(why)?;
+    let _ = fs::remove_file(bin.info().join(format!("{name}.trashinfo")));
+    Ok(Value::Null)
+}
+
 /// Links are deleted themselves, never what they point to.
-fn remove(path: &Path) -> std::io::Result<()> {
-    if path.symlink_metadata()?.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) }
+pub fn remove(path: &Path) -> std::io::Result<()> {
+    if !path.symlink_metadata()?.is_dir() {
+        return fs::remove_file(path);
+    }
+    vault::close_below(path).map_err(std::io::Error::other)?;
+    // A closed folder with a password may not be written, not even by us.
+    fs::remove_dir_all(path).or_else(|_| vault::twin::remove(path).map_err(std::io::Error::other))
 }
 
 /// Everything in the Trash. An item on a disk says on which one, and its path for the page.
@@ -641,10 +698,9 @@ pub fn list_trash() -> Answer<Value> {
         for mut item in describe_all(&bin.files(), bin.disk.is_some(), true).unwrap_or_default() {
             // Whatever was thrown away can be seen here, or it could never be put back.
             item.as_object_mut().and_then(|item| item.remove("hidden"));
-            if let Some((id, top)) = &bin.disk {
-                let place = bin.files().strip_prefix(top).map(Path::to_path_buf).unwrap_or_default();
-                item["disk"] = (*id).into();
-                item["path"] = format!("{DISK}{id}/{}/{}", place.display(), item["name"].as_str().unwrap_or_default()).into();
+            if let (Some(id), Some(place)) = (bin.id(), bin.page_place()) {
+                item["disk"] = id.into();
+                item["path"] = format!("{place}/{}", item["name"].as_str().unwrap_or_default()).into();
             }
             items.push(item);
         }
@@ -670,9 +726,10 @@ pub fn put_back(name: &str, disk: Option<u64>) -> Answer<Value> {
     let folder = top.join(&old).parent().and_then(|folder| folder.canonicalize().ok());
     let folder = folder.filter(|folder| folder.starts_with(&top)).unwrap_or(top);
     let old_name = old.file_name().and_then(|name| name.to_str()).unwrap_or(name);
-    move_to(&from, &free(&folder, old_name))?;
+    let new = free(&folder, old_name);
+    move_to(&from, &new)?;
     let _ = fs::remove_file(note);
-    Ok(Value::Null)
+    Ok(page_path_of(&new).into())
 }
 
 fn good_trash_name(name: &str) -> Answer<&str> {
@@ -732,6 +789,11 @@ pub fn base64(bytes: &[u8]) -> String {
     text
 }
 
+/// The address of a picture that carries the picture itself.
+pub fn data_address(kind: &str, bytes: &[u8]) -> Value {
+    format!("data:{kind};base64,{}", base64(bytes)).into()
+}
+
 pub fn full_path(path: &str) -> Answer<String> {
     existing(path)?.into_os_string().into_string().map_err(|_| "This name cannot be used".into())
 }
@@ -779,7 +841,7 @@ mod tests {
             let is_seen = [".config", ".config/universal-os", "settings/universal-os"].contains(&path);
             assert!(read_text(path).is_err() && list(path, true).is_ok() == is_seen, "{path} was opened");
             assert!(rename(path, "x").is_err(), "{path} was renamed");
-            assert!(move_into(path, "Documents").is_err(), "{path} was moved");
+            assert!(move_into(path, "Documents", "").is_err(), "{path} was moved");
             assert!(copy(path, "Documents").is_err() && duplicate(path).is_err(), "{path} was copied");
             assert!(throw_away(path).is_err(), "{path} was thrown away");
             assert!(make_folder(path, "x").is_err() && full_path(path).is_err(), "{path} was used");
@@ -806,12 +868,15 @@ mod tests {
         assert_eq!(duplicate("Documents/New").unwrap(), "New copy");
         assert_eq!(read_text("Documents/New copy/-in.txt").unwrap(), "in");
         assert!(copy("Documents/New", "Documents/New").is_err());
-        assert!(move_into("Documents/New", "Documents/New").is_err());
+        assert!(move_into("Documents/New", "Documents/New", "").is_err());
         assert!(copy("Documents/New", "../").is_err());
-        assert!(move_into("Documents/New", "way-out").is_err());
+        assert!(move_into("Documents/New", "way-out", "").is_err());
         assert_eq!(copy("Documents/New/-in.txt", "Documents").unwrap(), "-in.txt");
-        assert_eq!(move_into("Documents/-in.txt", "Documents/New").unwrap(), "-in 2.txt");
-        assert_eq!(move_into("Documents/New copy", "").unwrap(), "New copy");
+        assert_eq!(move_into("Documents/-in.txt", "Documents/New", "").unwrap(), "-in 2.txt");
+        assert_eq!(move_into("Documents/New copy", "", "").unwrap(), "New copy");
+        assert_eq!(move_into("New copy", "Documents", "Other").unwrap(), "Other");
+        assert_eq!(move_into("Documents/Other", "", "New copy").unwrap(), "New copy");
+        assert!(move_into("New copy", "Documents", "../x").is_err() && move_into("New copy", "Documents", ".x").is_err());
         assert_eq!(read_text("New copy/-in.txt").unwrap(), "in");
 
         // An alias is a thing of its own: it is copied, moved and thrown away without its original.
@@ -845,14 +910,26 @@ mod tests {
             fs::remove_file(home.join(name)).unwrap();
         }
 
-        throw_away("Documents/b.txt").unwrap();
+        assert_eq!(throw_away("Documents/b.txt").unwrap(), json!({ "name": "b.txt", "disk": null }));
         assert_eq!(list("Documents", false).unwrap().as_array().unwrap().len(), 3);
-        put_back("b.txt", None).unwrap();
+        assert_eq!(put_back("b.txt", None).unwrap(), "Documents/b.txt");
         assert_eq!(read_text("Documents/b.txt").unwrap(), "hello");
         throw_away("Documents/b.txt").unwrap();
+        make_folder("Documents", "Gone").unwrap();
+        throw_away("Documents/Gone").unwrap();
+        erase_trashed("Gone", None).unwrap();
+        for bad in ["Gone", "../Trash", "..", ""] {
+            assert!(erase_trashed(bad, None).is_err(), "{bad}");
+        }
+        let left = list_trash().unwrap();
+        let has = |name: &str| left.as_array().unwrap().iter().any(|item| item["name"] == name);
+        assert!(has("b.txt") && !has("Gone"));
         empty_trash().unwrap();
         assert!(list_trash().unwrap().as_array().unwrap().is_empty());
         assert!(Path::new("/etc/passwd").exists());
+        vault::tests::the_whole_way(&home);
+        vault::hide::tests::the_whole_way(&home);
+        crate::app_lock::tests::the_whole_way(&home);
         // Other tests run at the same time and may write into this home folder just now.
         let _ = fs::remove_dir_all(home);
     }
@@ -881,7 +958,7 @@ mod tests {
         for path in ["/disk:0/a.txt", "/disk:/a.txt", "/disk:+1/a.txt", "/disk:99999999999999999999999", "/disk:1x", "/disk"] {
             assert!(read_text(path).is_err() && list(path, false).is_err() && throw_away(path).is_err(), "{path} was opened");
         }
-        for result in [rename(&top, "x"), move_into(&top, &top), throw_away(&top), erase(&top), copy(&top, &top), erase("Documents")] {
+        for result in [rename(&top, "x"), move_into(&top, &top, ""), throw_away(&top), erase(&top), copy(&top, &top), erase("Documents")] {
             assert!(result.is_err(), "the disk itself is not an item");
         }
         // A link is shown as what it is. Nobody follows it, not even for its size.

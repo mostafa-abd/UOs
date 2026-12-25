@@ -1,8 +1,9 @@
 /** What the list of apps shows. Nothing here touches the page. */
 import { prefs } from '../core/prefs.js';
 import { appArt } from '../art/app-art.js';
-import { appName } from './apps.js';
+import { appName, firstName } from './apps.js';
 import { findApp, sources, storeOf } from './catalog.js';
+import { isAppHidden } from './hidden.js';
 import { systemApps } from './system-apps.js';
 
 export const builtIn = () =>
@@ -11,11 +12,12 @@ export const builtIn = () =>
 /** Every app that can be opened now, each one once, by name. */
 export const allApps = () =>
   [...new Set([...builtIn(), ...prefs.installed])]
-    .filter((id) => systemApps[id] || findApp(id))
+    .filter((id) => (systemApps[id] || findApp(id)) && !isAppHidden(id))
     .sort((a, b) => appName(a).localeCompare(appName(b)));
 
-/** The name of an app, with the words that people from other systems know it by. */
-export const wordsOf = (id) => `${appName(id)} ${systemApps[id]?.words ?? ''}`.toLowerCase();
+/** The names of an app, with the words that people from other systems know it by. */
+export const wordsOf = (id) =>
+  [...new Set([appName(id), firstName(id)]), systemApps[id]?.words ?? ''].join(' ').toLowerCase();
 
 export const kindOf = (id) => (systemApps[id] ? 'system' : findApp(id).source);
 

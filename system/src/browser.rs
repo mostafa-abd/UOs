@@ -35,6 +35,12 @@ fn pipe() -> std::io::Result<(OwnedFd, OwnedFd)> {
     Ok(unsafe { (OwnedFd::from_raw_fd(ends[0]), OwnedFd::from_raw_fd(ends[1])) })
 }
 
+/// What was saved comes last, because it can hold any text.
+fn host_for(address: &str, saved: &Value) -> String {
+    let saved = format!("JSON.parse({})", json!(saved.to_string()));
+    HOST.replacen("PAGE", &json!(address).to_string(), 1).replacen("SAVED", &saved, 1)
+}
+
 impl Browser {
     pub fn start(page: String, program: OsString, args: Vec<OsString>) -> std::io::Result<(Self, Child, BufReader<File>)> {
         let (commands_out, commands_in) = pipe()?;
@@ -194,8 +200,20 @@ impl Browser {
         self.send("Emulation.setDefaultBackgroundColorOverride", black);
         let last = self.send(
             "Page.addScriptToEvaluateOnNewDocument",
-            json!({ "source": HOST.replace("PAGE", &json!(address).to_string()) }),
+            json!({ "source": host_for(address, &crate::saved::read()) }),
         );
         self.prepared.store(last, Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_page_gets_what_was_saved_as_it_is() {
+        let saved = json!({ "notes": { "number": 1, "data": { "notes": ["PAGE SAVED \"</script>\" ملف"] } } });
+        let script = host_for("file:///a.html", &saved);
+        assert!(script.contains("startsWith(\"file:///a.html\")") && script.contains(&format!("let saved = JSON.parse({});", json!(saved.to_string()))));
     }
 }

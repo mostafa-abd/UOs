@@ -167,7 +167,7 @@ const pages = {
       ? 'Restart the computer, and take out the medium as soon as the screen is black.'
       : 'Nothing was installed and nothing was changed.',
     html: system
-      ? `<p class="setup-text">${answers.encrypt ? 'Your password is asked before the system starts. If you forget it, type the recovery key there.' : 'Your password is asked when the desktop appears.'} Files that you saved in this live system are not copied.</p>`
+      ? `<p class="setup-text">${answers.encrypt ? 'Your password is asked before the system starts. If you forget it, type the recovery key there.' : 'Your password is asked when the desktop appears.'} Files that you saved in this live system are not copied. If you have a backup, connect its disk after the start, and choose Restore in System Settings, Backup.</p>`
       : '',
     next: system ? 'Restart…' : 'Start Again',
   }),

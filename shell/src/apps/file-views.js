@@ -19,8 +19,10 @@ import {
 } from '../data/folders.js';
 import { formatBytes } from '../data/home-files.js';
 import { drawsThumbsAt } from '../data/thumbs.js';
+import { CLOSED } from '../data/vaults.js';
 import { about, shownItems } from './file-looks.js';
 import { kindOf, largePreview, tagDot } from './previews.js';
+import { closedView } from './vault.js';
 
 let fileButton = () => '';
 let findItem = () => null;
@@ -50,8 +52,8 @@ function groupsOf({ place, look, open }) {
     }),
   );
 }
-export const canUnfold = ({ kind, alias, target }) =>
-  kind === 'folder' && !alias && Boolean(target);
+export const canUnfold = ({ kind, alias, target, lock }) =>
+  kind === 'folder' && !alias && Boolean(target) && lock !== 'locked';
 
 /** The references of everything that a pane shows, in its order. */
 export const orderOf = (pane) =>
@@ -182,13 +184,27 @@ const views = { icons, list, columns: columnView, gallery };
 
 /** What stands there when a folder has nothing to list. */
 function emptyText(place) {
-  const { error, virtual, empty } = folders[place];
+  const { error, virtual, empty, path } = folders[place];
+  if (error === CLOSED) return closedView(path);
   if (error) return esc(error);
   if (virtual) return esc(empty ?? 'Nothing here');
   return isLoaded(place) ? 'No items' : 'Opening…';
 }
 
+let drawn = null;
+/** The pane whose files are drawn at this moment, or null when it is not the window of Files. */
+export const drawnPane = () => drawn;
+
 export function drawView(pane) {
+  drawn = pane;
+  try {
+    return drawFiles(pane);
+  } finally {
+    drawn = null;
+  }
+}
+
+function drawFiles(pane) {
   const { place, look } = pane;
   // Some places draw themselves, such as Network.
   if (folders[place].draw) return folders[place].draw();

@@ -38,13 +38,13 @@ function show(html) {
 }
 
 /** `buttons` holds [answer, label] pairs. The last one is the suggested one. */
-export function ask(title, text, buttons, more = '') {
+export function ask(title, text, buttons, more = '', icon = 'archives') {
   const row = buttons.map(
     ([value, label], i) =>
       `<button type="button" ${i === buttons.length - 1 ? 'class="primary" autofocus' : ''} ${on('archives:answer', value)}>${label}</button>`,
   );
   return show(
-    `<div class="dialog archive-dialog glass thick" role="alertdialog" aria-label="${esc(title)}">${iconFor('archives')}<h2 dir="auto">${esc(title)}</h2><p>${esc(text)}</p>${more}<div ${buttons.length > 2 ? 'class="many"' : ''}>${row.join('')}</div></div>`,
+    `<div class="dialog archive-dialog glass thick" role="alertdialog" aria-label="${esc(title)}">${iconFor(icon)}<h2 dir="auto">${esc(title)}</h2><p>${esc(text)}</p>${more}<div ${buttons.length > 2 ? 'class="many"' : ''}>${row.join('')}</div></div>`,
   );
 }
 
@@ -108,6 +108,7 @@ export const chooseFolder = (folder, go = 'Extract Here') =>
     null,
     `<button type="button" class="primary" ${on('archives:here')}>${go}</button>`,
   );
+export const chooseFile = openPanel;
 export const chooseArchive = (folder) => openPanel(folder, 'Open an archive', isArchive);
 export const chooseKey = (folder) =>
   openPanel(folder, 'Choose the key for RAR', (name) => /\.key$/i.test(name));

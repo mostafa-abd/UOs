@@ -478,3 +478,137 @@
 .pile .actions {
   display: none;
 }
+
+/* Networks, battery and sound under their signs */
+#bar-panel:is(.of-network, .of-battery, .of-sound) {
+  display: grid;
+  gap: 4px;
+  width: 300px;
+}
+#bar-panel[hidden] {
+  display: none;
+}
+#bar-panel h3 {
+  padding: 8px 8px 2px;
+  color: var(--text-soft);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+#bar-panel p {
+  padding: 6px 8px;
+  color: var(--text-soft);
+  font-size: 12px;
+}
+#bar-panel p[role='alert'] {
+  color: light-dark(#c41e14, #ff8a80);
+}
+.quick-line,
+.quick-row,
+#bar-panel .output {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 8px;
+  border-radius: 10px;
+}
+.quick-line > span,
+.quick-row > span {
+  flex: 1;
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quick-line small,
+.quick-row small {
+  color: var(--text-soft);
+  font-size: 11px;
+}
+:is(.quick-line, .quick-row) span small {
+  display: block;
+}
+.quick-line > .icon,
+.quick-line > .activity-kind {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+.quick-list {
+  overflow: auto;
+  max-height: 270px;
+  scrollbar-width: thin;
+}
+.quick-row:is(:hover, :focus-visible),
+#bar-panel .output:is(:hover, :focus-visible) {
+  background: var(--control);
+}
+.quick-row > i,
+#bar-panel .output i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--control-strong);
+}
+.quick-row[aria-pressed='true'] > i,
+#bar-panel .output[aria-pressed='true'] i {
+  background: var(--accent);
+  color: #fff;
+  opacity: 1 !important;
+}
+#bar-panel :is(.quick-row, .output) .symbol {
+  width: 15px;
+}
+#bar-panel .quick-row > .symbol {
+  width: 12px;
+  opacity: 0.6;
+}
+.quick-modes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  margin: 2px 4px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--control);
+}
+.quick-modes button {
+  min-height: 34px;
+  padding: 3px 5px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  line-height: 1.15;
+  text-align: center;
+}
+.quick-modes [aria-pressed='true'] {
+  background: var(--control-strong);
+  font-weight: 600;
+}
+.quick-volume {
+  display: grid;
+  gap: 6px;
+  padding: 4px 8px 8px;
+}
+#bar-panel .group.charge {
+  margin: 0;
+  background: none;
+  box-shadow: none;
+}
+#bar-panel footer {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+#bar-panel footer button {
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  border-radius: 10px;
+}
+#bar-panel footer button:is(:hover, :focus-visible) {
+  background: var(--control);
+}

@@ -305,6 +305,8 @@ A request is one line of JSON, and news and the answer come back as lines. The b
 1. The disk is chosen by a name that stays the same, its size, and a mark of its partition table. All three are checked again right before the first change. If anything differs, nothing is written.
 2. The plan is worked out first, as plain data in `plan.rs`, with tests. Only `install.rs` starts programs that write.
 3. The files come from the compressed system on the medium. Then the copy gets its own user, name, keys and start menu.
+4. The networks that were joined in the live system are copied too, with their passwords and only readable for root (`networks.rs`). Hotspots and networks of programs are left out.
+5. When the new system can start, updates and free drivers come into it, if there is a network and the user wants them (`updates.rs`). The installer may not use the network, because it has read the password. So a unit of its own enters the new system and starts the keeper there (`keeper --first`), which does the same update as later: the same servers, keys and pins, a snapshot before it, and a first start that is a trial. A network that breaks off or a press on Skip ends the download, and the timer of the installed system tries it again. When the power goes, the version without the updates starts.
 
 | Partition | Size     | What                                                                |
 | --------- | -------- | ------------------------------------------------------------------- |
@@ -316,6 +318,8 @@ A request is one line of JSON, and news and the answer come back as lines. The b
 `/boot` is open, so GRUB never needs the password, and it can be asked with the picture of the start. One guess of the password needs 256 MB of memory. That is little enough for a computer with 1 GB.
 
 The menu of the start is made by `/etc/grub.d/09_universal-os` alone, and the scripts of Debian beside it are turned off (`setup.d/2035-start-menu`). With Secure Boot GRUB takes only programs and fonts that Debian signed, but any picture. So `scripts/start-menu.mjs` draws the names of the first page as pictures, and the second page uses the font of GRUB.
+
+Before the questions about the disk, the installer says whether the computer fits (`fit.rs`, also in System Settings). What counts is a table, `system/data/fit.json`: of each part, the first rule that is true. `migration/windows/Check-Computer.cmd` is the same for Windows, one file that carries a copy of the table (`scripts/fit-check.mjs` puts it there). Both are tested with the same made-up computers, `system/data/fit-cases.json`.
 
 ### Password and lock
 
@@ -498,6 +502,12 @@ The map is made of the pictures of openstreetmap.org. A page from the disk may n
 
 `data/tips.js` holds what people want to do, the way here, and the way on Windows and on a Mac, which the search also finds. A tip names a shortcut by its id, so it shows the keys that the user has now. `needs` names a shortcut, a page of Settings, an app or an action, and the tip only appears in a version that has it. A test checks that every button leads somewhere.
 
+### Reports of problems
+
+When a program of the desktop stops by itself, it leaves one line in `~/.local/state/universal-os/crashes`: which program, when, and where in its code (`crash.rs`, in the bridge, Mail, Phone, the player, the lock and what lies above all windows). It opens that file at its start, so a program that gave up its rights for files can still write there. For the services of the system, systemd writes down how they end. The keeper reads that for people who manage the computer (`trouble.rs`), and in the live system the bridge reads it itself. `shell/trouble-news.js` asks soon after the start and once an hour, and names each program at most once a day.
+
+`report.rs` writes the report: the version, the model of the computer, and the last lines of that program. `clean.rs` first takes out names of people, computers and networks that this computer knows, then paths, names of files, addresses, everything in quotes, what follows a word such as "password", and long numbers. When in doubt, a word goes. The app `report` shows all of it, the person can change it, and chooses a way: the page for new issues on GitHub with the text in its address, a file, or the clipboard. Nothing is sent without that. A letter becomes a fourth way when `REPORT_MAIL` in `data/report.js` has an address.
+
 ### Scanner
 
 The window asks the bridge for `scan.list`, `scan.start` and `scan.stop`, and gets `scan` events while a page comes in. `data/scanning.js` turns the numbers of a scanner into words and leaves out what it cannot do. A scan goes to the folder for scans. A bridge that knows nothing of scanners is named as such in the window.
@@ -576,6 +586,17 @@ An installed system looks for updates of Debian ten minutes after the start and 
 - Everything we make ourselves is the package `universal-os`, and the image is built from it. It comes from our own signed server, which may bring only packages of that name. The keeper asks both servers in one update with one snapshot, and goes on with one if the other fails.
 - Our defaults lie in `/usr`. A file of the same name in `/etc` wins and is never touched. Nothing is restarted, so new helpers must understand the page of the version before. See [releasing](releasing.md).
 - **What is new** comes from `CHANGELOG.md`, which is in the package. The desktop offers it once after the restart (`shell/update-news.js`).
+
+### The next big version of Debian
+
+When Debian 14 is there, Software Update can bring it (`base.rs` in the keeper). One step at a time, and only after a release of ours has said that it is ready: the field `Universal-OS-Bases` of the package is in the list that our key signs.
+
+1. **Check and download**, while the desktop goes on. The keeper makes settings of apt for the new version in `/home/.next-base`, and the real ones stay. Only the servers of Debian follow. Those of others are left as they are, and the page names them. It asks apt what would happen, and stops when a part of ours would be removed, when there is too little room, or without power from outside. The page names the programs that would go.
+2. **The upgrade** runs in a start of its own, without the desktop and without a network (`system-update.target` of systemd, `universal-os-base-offline.service`). The version from before is kept first, and the start menu is set to it until the last file is there. So a power cut leads to the old version, as with every update. The start screen shows how far it is.
+3. **The first start** is a trial, as after an update. If no desktop comes, the version from before does.
+4. **The way back**: that version stays for 28 days next to the three newest ones, unless the disk gets full. The newest kept version stays in any case.
+
+`image/test-base.py` does all of this in a virtual computer, with Debian testing as the next version: the way there, the way back by hand, a power cut in the middle, and a new version that shows no desktop.
 
 ### Copies, and starting again
 

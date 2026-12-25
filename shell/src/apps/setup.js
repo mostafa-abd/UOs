@@ -8,16 +8,19 @@ import { $, esc, on } from '../core/dom.js';
 import { isTurned, t } from '../core/language.js';
 import { defaults, prefs, setPref } from '../core/prefs.js';
 import { country } from '../core/region.js';
-import { call, installed, onSystem, system } from '../core/system.js';
+import { call, installed, onStatus, onSystem, status, system } from '../core/system.js';
 import { iconFor } from '../data/apps.js';
 import {
   describeDisk,
+  describeNetwork,
   problemWith,
   requestFor,
   sampleDisks,
+  sampleNetworks,
   sizeOf,
   stepsFor,
   suggestUser,
+  updateNews,
   warningFor,
   work,
 } from '../data/setup.js';
@@ -31,8 +34,10 @@ import { symbol } from '../art/icons.js';
 import { chosenLayouts, layoutName, toggleLayout } from '../shell/input.js';
 import { notify } from '../shell/notifications.js';
 import { renderWindow, windows } from '../shell/windows.js';
+import { loadNetworks, wifiPart } from './device-panes.js';
+import { fitAnswer, loadFit } from './fit-part.js';
 import { keyView } from './recovery-key.js';
-import { group, heading, menuRow, row, switchRow, value } from './settings-rows.js';
+import { button, group, heading, menuRow, row, switchRow, value } from './settings-rows.js';
 import { demoNote } from './ui.js';
 
 /** Keyboards that can type every password. The installer has the same list. */
@@ -50,12 +55,24 @@ const fresh = () => ({
   /** The recovery key, and what the user typed from the paper. */
   key: '',
   lastGroup: '',
+  /** Load updates and drivers before the first start. Null until somebody decides. */
+  updates: null,
   zone: currentZone(),
   host: 'universal-os',
 });
 let answers = fresh();
 /** `step` is one of `stepsFor`, or 'progress', 'done' or 'failed'. */
-const state = { step: 'language', disks: null, problem: '', work: 'check', percent: 0 };
+const state = {
+  step: 'language',
+  disks: null,
+  problem: '',
+  work: 'check',
+  percent: 0,
+  sample: null,
+  news: '',
+  metered: false,
+  skips: false,
+};
 
 const draw = () => renderWindow('setup');
 const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
@@ -115,6 +132,35 @@ const pages = {
     ),
     next: 'Continue',
   }),
+
+  fit: () => ({
+    ...fitAnswer(),
+    next: 'Continue',
+  }),
+
+  network: () => {
+    const network = networkNow();
+    const { state: how, online } = describeNetwork(network);
+    return {
+      title: 'Connect to the Internet',
+      text: 'It is not needed to install. The new system knows the networks that you join here.',
+      html:
+        group(
+          value('Internet', esc(how)),
+          online
+            ? switchRow(
+                'Load updates and drivers too',
+                wantsUpdates(),
+                on('setup:updates'),
+                state.metered
+                  ? 'This connection can cost money. Without this, they come after the first start'
+                  : 'The first desktop is then up to date. It can be some hundred megabytes, and it can be skipped at any time',
+              )
+            : '',
+        ) + wifiChoice(network),
+      next: online ? 'Continue' : 'Skip',
+    };
+  },
 
   disk: () => ({
     title: 'Where to Install',
@@ -199,7 +245,9 @@ const pages = {
   progress: () => ({
     title: system ? 'Installing Universal OS' : 'Installing (Demo)',
     text: `${work[state.work] ?? 'Working'}…`,
-    html: `<div class="setup-bar" role="progressbar" aria-label="Installation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${state.percent}"><i style="width:${state.percent}%"></i></div><p class="setup-text">This takes a while. Leave the computer on, and leave the medium in it. You can use other apps meanwhile.</p>`,
+    html: `<div class="setup-bar" role="progressbar" aria-label="Installation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${state.percent}"><i style="width:${state.percent}%"></i></div><p class="setup-text">${state.work === 'updates' ? 'The system is installed. If the network is slow, skip this, and the updates come after the first start.' : 'This takes a while. Leave the computer on, and leave the medium in it. You can use other apps meanwhile.'}</p>`,
+    next: state.work === 'updates' ? 'Skip the Updates' : undefined,
+    ready: !state.skips,
   }),
 
   done: () => ({
@@ -208,7 +256,7 @@ const pages = {
       ? 'Restart the computer, and take out the medium as soon as the screen is black.'
       : 'Nothing was installed and nothing was changed.',
     html: system
-      ? `<p class="setup-text">${answers.encrypt ? 'Your password is asked before the system starts. If you forget it, type the recovery key there.' : 'Your password is asked when the desktop appears.'} Files that you saved in this live system are not copied. If you have a backup, connect its disk after the start, and choose Restore in System Settings, Backup.</p>`
+      ? `<p class="setup-text">${answers.encrypt ? 'Your password is asked before the system starts. If you forget it, type the recovery key there.' : 'Your password is asked when the desktop appears.'} Files that you saved in this live system are not copied. ${updateNews[state.news] ?? ''} If you have a backup, connect its disk after the start, and choose Restore in System Settings, Backup.</p>`
       : '',
     next: system ? 'Restart…' : 'Start Again',
   }),
@@ -254,6 +302,39 @@ function zoneRow() {
     'Time zone',
     `<label class="select"><select class="setup-zone" data-setup="zone" aria-label="Time zone">${options.join('')}</select>${symbol('select', 2.2)}</label>`,
   );
+}
+
+/** Nobody pays for a download that they did not choose. */
+const wantsUpdates = () => answers.updates ?? !state.metered;
+
+async function lookAtCost() {
+  if (!system) return;
+  const used = (await call('net.list').catch(() => [])).filter((link) => link.on);
+  const all = await Promise.all(used.map(({ id }) => call('net.details', id).catch(() => null)));
+  state.metered = all.some((link) => link?.now?.metered?.startsWith('yes'));
+  if (state.step === 'network') draw();
+}
+
+/** In the demo, joining only changes a word on the page. */
+const networkNow = () => (system ? status()?.network : { wifi: true, name: state.sample });
+
+function wifiChoice(network) {
+  if (!system)
+    return (
+      heading('Networks') +
+      group(
+        ...sampleNetworks.map(({ name, secured }) =>
+          row(
+            name,
+            button('setup:sample', name, name === state.sample ? 'Disconnect' : 'Connect'),
+            secured ? '' : 'no password, so others can listen',
+          ),
+        ),
+      )
+    );
+  if (!network) return '';
+  if (network.adapter) return wifiPart(network.wifi, true);
+  return '<p class="setting-note">No Wi-Fi was found, or there is no driver for it yet. Plug in a network cable, or share the internet of a phone with its USB cable.</p>';
 }
 
 function diskRow(disk) {
@@ -335,6 +416,11 @@ function goTo(step) {
   answers.confirmed = false;
   draw();
   if (step === 'disk' && !state.disks) loadDisks();
+  if (step === 'fit') loadFit();
+  if (step === 'network') {
+    if (status()?.network?.wifi) loadNetworks(true);
+    lookAtCost();
+  }
   // Nothing is erased by pressing Enter too often.
   if (step === 'summary') $('.setup-cancel')?.focus();
   if (step === 'user') $('[data-setup=name]')?.focus();
@@ -374,8 +460,8 @@ function onWork({ step, percent }) {
   draw();
 }
 
-function finish(problem = '') {
-  Object.assign(state, { step: problem ? 'failed' : 'done', problem, disks: null });
+function finish(problem = '', news = '') {
+  Object.assign(state, { step: problem ? 'failed' : 'done', problem, news, disks: null });
   Object.assign(answers, { password: '', again: '', key: '', lastGroup: '', confirmed: false });
   draw();
   if (!windows.has('setup') && system)
@@ -397,14 +483,17 @@ async function start() {
       language: prefs.language,
       region: country(),
       helps: helpsIn(prefs, defaults),
+      updates: wantsUpdates(),
+      online: describeNetwork(networkNow()).online,
     },
     chosenDisk(),
     keyboards(),
   );
+  state.skips = false;
   onWork({ step: 'check', percent: 0 });
   try {
-    await (system ? call('install.start', request) : playDemo());
-    finish();
+    const result = await (system ? call('install.start', request) : playDemo());
+    finish('', result?.updates);
   } catch (error) {
     finish(error.message);
   }
@@ -413,8 +502,8 @@ async function start() {
 /** The desktop can start again while the installation goes on. */
 async function follow() {
   try {
-    const { state: result } = await call('install.watch');
-    if (result === 'done') finish();
+    const { state: result, updates } = await call('install.watch');
+    if (result === 'done') finish('', updates);
   } catch (error) {
     // An error before any step only says that there is no installer here.
     if (state.step === 'progress') finish(error.message);
@@ -431,6 +520,12 @@ function next() {
       state.problem = problem;
       return draw();
     }
+  }
+  if (state.step === 'progress') {
+    state.skips = true;
+    draw();
+    if (system) call('install.skip').catch(() => {});
+    return;
   }
   if (state.step === 'summary') return answers.confirmed && start();
   if (state.step === 'failed') {
@@ -495,6 +590,14 @@ export const setup = {
         answers.mode = 'whole';
         draw();
       },
+      'setup:updates': () => {
+        answers.updates = !wantsUpdates();
+        draw();
+      },
+      'setup:sample': (name) => {
+        state.sample = state.sample === name ? null : name;
+        draw();
+      },
       'setup:mode': (mode) => {
         answers.mode = mode;
         draw();
@@ -507,6 +610,11 @@ export const setup = {
     document.addEventListener('input', onInput);
     if (!system || installed) return;
     onSystem('install', onWork);
+    onStatus(() => {
+      if (state.step !== 'network') return;
+      draw();
+      lookAtCost();
+    });
     follow();
   },
 };

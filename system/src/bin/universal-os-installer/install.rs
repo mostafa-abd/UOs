@@ -3,10 +3,11 @@
 
 use crate::disks::{self, Disk};
 use crate::luks;
+use crate::networks;
 use crate::plan::{self, Command, Efi, Ids, NewPart, Role};
 use crate::request::{Mode, Request};
 use crate::run::{run, run_with, Answer};
-use crate::target;
+use crate::{target, updates};
 use serde_json::Value;
 use std::fs;
 use std::io::{BufRead, BufReader};
@@ -230,7 +231,7 @@ fn mount_all(device: &str, paths: &Paths) -> Answer<()> {
 /* ---------- The system ---------- */
 
 const COPY_FROM: u8 = 9;
-const COPY_TO: u8 = 72;
+const COPY_TO: u8 = 58;
 
 fn copy(squashfs: &str, tell: Tell) -> Answer<()> {
     let problem = "The system could not be copied";
@@ -291,6 +292,12 @@ fn configure(plan: &Plan, request: &Request) -> Answer<()> {
     remove("etc/localtime")?;
     symlink(format!("/usr/share/zoneinfo/{}", request.zone), format!("{TARGET}/etc/localtime"))
         .map_err(why("The settings could not be written"))?;
+    // A network that is not known there can be joined again. That is no reason to stop.
+    for (name, text) in networks::known(&Path::new("/").join(networks::FOLDER)) {
+        if let Err(reason) = write(&format!("{}/{name}", networks::FOLDER), &text, 0o600) {
+            eprintln!("A network was not kept: {reason}");
+        }
+    }
     keep_kernels()
 }
 
@@ -343,7 +350,7 @@ fn set_up(request: &Request, tell: Tell) -> Answer<()> {
     }
     write(INITRAMFS_CONF, &normal, 0o644)?;
     inside(&vec!["chpasswd".to_owned()], Some(&target::password_line(request)), 2, "The password was not accepted")?;
-    tell("start", 78);
+    tell("start", 62);
     let build = ["update-initramfs", "-c", "-k", "all"].map(str::to_owned).to_vec();
     inside(&build, None, 40, "The start image could not be built").map(drop)
 }
@@ -386,7 +393,7 @@ fn clean_up() {
     }
 }
 
-fn change(plan: &Plan, request: &Request, tell: Tell) -> Answer<()> {
+fn change(plan: &Plan, request: &Request, tell: Tell) -> Answer<&'static str> {
     tell("divide", 2);
     let paths = divide(plan, request.mode)?;
     let device = format(plan, &paths, request, tell)?;
@@ -397,11 +404,14 @@ fn change(plan: &Plan, request: &Request, tell: Tell) -> Answer<()> {
     configure(plan, request)?;
     enter()?;
     set_up(request, tell)?;
-    tell("start", 92);
+    tell("start", 70);
     make_startable(plan, &paths, request.mode)?;
-    tell("finish", 97);
     unsafe { libc::sync() };
-    Ok(())
+    // From here on, the new system starts, whatever happens to the network or the power.
+    let news = if request.updates { updates::bring(TARGET, tell) } else { "off" };
+    tell("finish", 98);
+    unsafe { libc::sync() };
+    Ok(news)
 }
 
 /// Keeps the computer awake and on for as long as this is not dropped.
@@ -431,7 +441,8 @@ impl Drop for Awake {
     }
 }
 
-pub fn install(request: &Request, tell: Tell) -> Answer<()> {
+/// Answers what became of the updates.
+pub fn install(request: &Request, tell: Tell) -> Answer<&'static str> {
     let _awake = Awake::start();
     tell("check", 0);
     let plan = check(request).map_err(|reason| format!("{reason}. Nothing was changed on the disk"))?;

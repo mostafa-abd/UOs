@@ -34,6 +34,8 @@ pub struct Request {
     pub region: String,
     /// What makes the computer easier to use, from `HELPS`.
     pub helps: Vec<String>,
+    /// Whether updates and drivers are loaded before the first start.
+    pub updates: bool,
 }
 
 /// Layouts that can write the letters of a password, and those that cannot.
@@ -154,6 +156,7 @@ impl Request {
             language: text("language"),
             region: text("region"),
             helps: value["helps"].as_array().into_iter().flatten().filter_map(|name| name.as_str().map(str::to_owned)).collect(),
+            updates: flag("updates").unwrap_or(false),
         };
         if request.disk.is_empty() || request.size == 0 || request.state.is_empty() {
             return Err("No disk was chosen".into());
@@ -288,6 +291,8 @@ pub mod tests {
         }
         assert!(with("helps", json!(["large-text", "rm"])).is_err());
         assert!(with("helps", Value::Null).ok().unwrap().helps.is_empty());
+        assert!(with("updates", true.into()).ok().unwrap().updates);
+        assert!(!with("updates", Value::Null).ok().unwrap().updates);
     }
 
     #[test]

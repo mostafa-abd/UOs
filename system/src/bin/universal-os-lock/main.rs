@@ -25,6 +25,8 @@
 //! locked screen has the same one, so both are in one program.
 
 mod board;
+#[path = "../../crash.rs"]
+mod crash;
 mod crowd;
 mod forgot;
 mod keyboard;
@@ -824,6 +826,7 @@ impl Inbox {
 }
 
 fn main() {
+    crash::watch("lock");
     unsafe {
         // Other programs of the user cannot look into its memory, and a crash leaves no picture of it.
         libc::prctl(libc::PR_SET_DUMPABLE, 0);

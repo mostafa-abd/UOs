@@ -55,6 +55,11 @@ pub fn watch_install(on_step: impl FnMut(Value)) -> Answer<Value> {
     ask(INSTALLER, &json!({ "ask": "watch" }), on_step)
 }
 
+/// The updates come after the first start instead.
+pub fn skip_updates() -> Answer<Value> {
+    ask(INSTALLER, &json!({ "ask": "skip" }), |_| ())
+}
+
 /* ---------- Starting again ---------- */
 
 pub fn reset_state() -> Answer<Value> {
@@ -302,6 +307,23 @@ pub fn use_key(key: &str, password: &str) -> Answer<Value> {
 
 pub fn updates() -> Answer<Value> {
     ask(KEEPER, &json!({ "ask": "updates" }), |_| ())
+}
+
+/// The next big version of Debian: what is known, and "load", "start" or "cancel".
+pub fn base(what: &str) -> Answer<Value> {
+    let asks = [("", "base"), ("load", "base-load"), ("start", "base-start"), ("cancel", "base-cancel")];
+    let (_, asked) = asks.iter().find(|(word, _)| *word == what).ok_or("Unknown request")?;
+    ask(KEEPER, &json!({ "ask": asked }), |_| ())
+}
+
+/// The services of the system that stopped by themselves. Only for who manages this computer.
+pub fn trouble() -> Answer<Value> {
+    ask(KEEPER, &json!({ "ask": "trouble" }), |_| ())
+}
+
+/// What one of them wrote last, before it stopped at `until`.
+pub fn trouble_log(unit: &str, until: Option<u64>) -> Answer<Value> {
+    ask(KEEPER, &json!({ "ask": "trouble-log", "unit": unit, "until": until }), |_| ())
 }
 
 pub fn update() -> Answer<Value> {

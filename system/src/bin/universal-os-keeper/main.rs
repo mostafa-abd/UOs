@@ -14,6 +14,12 @@
 //! { "ask": "wake", "seconds" }              wakes the computer from sleep in so many seconds
 //! { "ask": "updates" }                      what is known about updates and older versions
 //! { "ask": "update" }                       starts one now
+//! { "ask": "trouble" }                      which services stopped by themselves, see trouble.rs
+//! { "ask": "trouble-log", "unit", "until" } what one of them wrote last
+//! { "ask": "base" }                         whether the next big Debian is ready, see base.rs
+//! { "ask": "base-load" }                    checks this computer and downloads it
+//! { "ask": "base-start" }                   the next start of the computer upgrades
+//! { "ask": "base-cancel" }                  forgets the download and that start
 //! { "ask": "back", "version", "password" }  makes an older version the normal one
 //! { "ask": "updates-wait", "for" }          "night", "later", days, or "" to end the waiting
 //! { "ask": "updates-set", "automatic", "metered" }  whether they come by themselves
@@ -52,6 +58,9 @@
 //! the PIN is set before the desktop opens. "check" takes a "user" too.
 //!
 //! universal-os-keeper --update: the work of the update service
+//! universal-os-keeper --first: updates and drivers while the system is being installed
+//! universal-os-keeper --base: checks and downloads the next big Debian
+//! universal-os-keeper --base-offline: puts it in, in a start that does nothing else
 //! universal-os-keeper --drivers: the work of the driver service
 //! universal-os-keeper --trial: watches the first start after a change
 //! universal-os-keeper --carry: takes the last settings along after going back
@@ -65,6 +74,7 @@
 mod account;
 #[path = "../../base64.rs"]
 mod base64;
+mod base;
 mod carry;
 #[path = "../../driver_tables.rs"]
 mod driver_tables;
@@ -103,6 +113,8 @@ mod slow_keys;
 #[path = "../../socket.rs"]
 mod socket;
 mod trial;
+#[path = "../../trouble.rs"]
+mod trouble;
 mod update;
 mod when;
 mod wake;
@@ -134,9 +146,9 @@ fn parse_facts(text: &str) -> Option<Facts> {
 }
 
 /// Changes the computer for everybody.
-const FOR_ADMINS: [&str; 13] = [
-    "key", "use-key", "back", "fix-drivers", "drivers-automatic", "driver-code", "firmware", "family", "family-set", "family-more",
-    "updates-set", "files-set", "files-forget",
+const FOR_ADMINS: [&str; 18] = [
+    "base-load", "base-start", "base-cancel", "key", "use-key", "back", "fix-drivers", "drivers-automatic", "driver-code", "firmware", "family", "family-set", "family-more",
+    "updates-set", "files-set", "files-forget", "trouble", "trouble-log",
 ];
 
 pub fn is_encrypted() -> bool {
@@ -199,6 +211,7 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
         "wake" => wake::set(request["seconds"].as_u64().ok_or("Unknown request")?).map(done),
         "updates" => Ok(update::state()),
         "drivers" => Ok(repair::state()),
+        "base" => Ok(base::state()),
         "files" => Ok(past::state()),
         // For a backup, which goes on behind the locked screen. Everybody still sees only the own files there.
         "homes" => past::show_homes(request["on"] == true).map(done),
@@ -260,6 +273,11 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
             }
             Ok(Value::Null)
         }
+        "trouble" => trouble::services(14),
+        "trouble-log" => trouble::lines(text("unit"), request["until"].as_u64()),
+        "base-load" => base::load().map(done),
+        "base-start" => base::start().map(done),
+        "base-cancel" => base::cancel().map(done),
         "files-set" => past::set(request["on"] == true).map(done),
         "files-keep" => {
             let _one = CHANGES.lock().unwrap();
@@ -310,9 +328,12 @@ fn main() {
     match task.as_deref() {
         Some("--update") => {
             let is_good = update::run_update(&facts);
-            repair::run_automatic();
+            repair::run_automatic(false);
             exit(if is_good { 0 } else { 1 });
         }
+        Some("--first") => exit(if update::run_first(&facts) { 0 } else { 1 }),
+        Some("--base") => exit(if base::run_load() { 0 } else { 1 }),
+        Some("--base-offline") => exit(if base::run_offline(&facts) { 0 } else { 1 }),
         Some("--drivers") => exit(if repair::run_repair() { 0 } else { 1 }),
         Some("--files") => {
             reset::clean();

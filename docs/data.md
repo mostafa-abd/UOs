@@ -85,10 +85,12 @@ Each part has a number that goes up with every change. At the start, the higher 
 | Android apps and their data                                                     | `/home/.universal-os-android/`                                                                   |
 | Choices for the backup, and its password                                        | `~/.config/universal-os/backup/`, readable only for the user and never shown in Files            |
 | When the last backup was made                                                   | `~/.local/state/universal-os/backup.json`                                                        |
+| Which programs stopped by themselves, for a report. Never sent by itself        | `~/.local/state/universal-os/crashes`. A new file begins when it is larger than 64 KB            |
 | What is brought back from a backup at the next start                            | `~/.local/share/universal-os/bringing/`                                                          |
 | The apps that belong to a backup, and those that are missing                    | `~/.local/share/universal-os/{backup-apps,wanted-apps}.json`                                     |
 | Earlier versions of all home folders                                            | `/home/.versions/<seconds>/`                                                                     |
 | What a reset has put aside, for 30 days                                         | `/home/.before-reset/<user>/`, only for root                                                     |
+| The next big version of Debian while it waits. It can be downloaded again       | `/home/.next-base/`, deleted after the upgrade                                                   |
 | Trash                                                                           | `~/.local/share/Trash/`, and `.Trash-1000` on other disks                                        |
 | The program for servers on the internet, downloaded at first use                | `~/.local/share/universal-os/rclone/`                                                            |
 | Small pictures of files, and pages of PDF files that Quick Look has shown       | `~/.cache/thumbnails/`, `~/.cache/universal-os/pages/`                                           |
@@ -139,7 +141,7 @@ These belong to one version, and change with it:
 | Drivers                                                                                             | The version, because they belong to its kernel. What did not work is remembered in `/boot` for all of them      |
 | The system for Android                                                                              | `/var/lib/waydroid`. It is downloaded again when it is missing. The apps and their data are in the home folders |
 
-And these are about the versions themselves: `/var/lib/universal-os/update.json` with the choices and the history of updates, `/boot/universal-os/` with the kernel of each version that is kept, and `/boot/universal-os/trial` with the notes for an update that has not proved itself yet. The password of the disk is in the disk itself (LUKS), and no version can change it by accident.
+And these are about the versions themselves: `/var/lib/universal-os/update.json` with the choices and the history of updates, `base.json` beside it with what is known about the next Debian, `/boot/universal-os/` with the kernel of each version that is kept, and `/boot/universal-os/trial` with the notes for an update that has not proved itself yet. The password of the disk is in the disk itself (LUKS), and no version can change it by accident.
 
 ## Starting again
 

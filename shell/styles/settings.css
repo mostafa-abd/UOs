@@ -551,7 +551,7 @@
   width: 26px;
   height: 26px;
 }
-.part > span:nth-child(2) {
+.part > span:not(.setting-buttons) {
   flex: 1;
   min-width: 0;
 }
@@ -648,6 +648,13 @@
 }
 
 /* What is new in a version */
+.base-notes {
+  margin: 0 0 16px;
+  padding-inline-start: 18px;
+  text-align: start;
+  font-size: 13px;
+}
+
 .news-dialog.glass {
   width: min(620px, 92vw);
   /* A long text needs a calm ground. */

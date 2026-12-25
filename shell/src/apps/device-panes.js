@@ -45,8 +45,9 @@ import { lookForSignIn } from './wifi-dialogs.js';
 const listeners = [];
 /** Tells when the networks look different. The list under the sign for Wi-Fi shows them too. */
 export const onNetworks = (listener) => listeners.push(listener);
+/** The installer shows the networks too. */
 const draw = () => {
-  renderWindow('settings');
+  ['settings', 'setup'].forEach(renderWindow);
   listeners.forEach((listener) => listener());
 };
 const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
@@ -74,7 +75,7 @@ export async function loadNetworks(search = false) {
 
 export const strengthOf = (signal) => (signal >= 65 ? 'Strong' : signal >= 40 ? 'Good' : 'Weak');
 
-function networkRow({ name, signal, used, secured, known, company }) {
+function networkRow({ name, signal, used, secured, known, company }, short) {
   const id = esc(name);
   const marks = `<span class="value" title="${strengthOf(signal)} signal">${secured ? symbol('lock', 2) : ''}<span style="opacity:${0.35 + signal / 154}">${symbol('wifi', 2)}</span></span>`;
   const about = [
@@ -86,7 +87,7 @@ function networkRow({ name, signal, used, secured, known, company }) {
   const busy = Boolean(wifi.busy);
   const link = connections().find((other) => other.kind === 'wifi' && other.name === name);
   const actions = [
-    link ? button('link:open', link.id, 'Details…', busy) : '',
+    link && !short ? button('link:open', link.id, 'Details…', busy) : '',
     used
       ? button('wifi:leave', name, 'Disconnect', busy)
       : button(company && !known ? 'wifi:company' : 'wifi:join', name, 'Connect', busy),
@@ -106,14 +107,20 @@ function wifiPane() {
         'This computer has no Wi-Fi adapter, or the system has no driver for it. A network cable works without one.',
       )
     );
-  const power = group(switchRow('Wi-Fi', network.wifi, on('device:wifi')));
-  if (!network.wifi) return head + power;
+  return head + wifiPart(network.wifi);
+}
+
+/** The switch and the networks that are near. `short` leaves out the ways into Settings. */
+export function wifiPart(isOn, short = false) {
+  const power = group(switchRow('Wi-Fi', isOn, on('device:wifi')));
+  if (!isOn) return power;
   const list = wifi.list ?? [];
   const rows = list.length
-    ? list.map(networkRow)
+    ? list.map((network) => networkRow(network, short))
     : [wifi.searching ? LOOKING : value('No networks found', '')];
   const again = wifi.searching ? 'Searching…' : 'Search Again';
-  return `${head}${power}${problem(wifi.error)}${heading('Networks')}${group(...rows)}<div class="setting-end"><span class="setting-buttons">${button('settings:open', 'known-networks', 'My Networks…')}${button('wifi:other', '', 'Other Network…')}${button('wifi:search', '', again, wifi.searching)}</span></div>`;
+  const mine = short ? '' : button('settings:open', 'known-networks', 'My Networks…');
+  return `${power}${problem(wifi.error)}${heading('Networks')}${group(...rows)}<div class="setting-end"><span class="setting-buttons">${mine}${button('wifi:other', '', 'Other Network…')}${button('wifi:search', '', again, wifi.searching)}</span></div>`;
 }
 
 function askPassword(name, reason = '') {
@@ -290,6 +297,13 @@ function generalPane() {
     intro('general', 'About this computer and its system.') +
     group(value('Universal OS', esc(nameOfSystem(facts?.version))), ...rows) +
     (facts?.live ? `<p class="setting-note">${LIVE_NOTE}</p>` : '') +
+    group(
+      row(
+        'Does this computer fit?',
+        button('settings:open', 'fit', 'Look…'),
+        'What works on it, what works with limits, and why',
+      ),
+    ) +
     group(
       row('Date and time', button('settings:open', 'time', 'Date &amp; Time…')),
       row('Language and region', button('settings:open', 'language', 'Language &amp; Region…')),

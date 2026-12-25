@@ -1,6 +1,16 @@
 /** The questions of the installer and what follows from the answers. Nothing here changes a disk. */
 
-const allSteps = ['language', 'keyboard', 'access', 'disk', 'user', 'key', 'summary'];
+const allSteps = [
+  'language',
+  'keyboard',
+  'access',
+  'fit',
+  'network',
+  'disk',
+  'user',
+  'key',
+  'summary',
+];
 /** The recovery key opens an encrypted disk, so without encryption there is none. */
 export const stepsFor = ({ encrypt }) => allSteps.filter((step) => encrypt || step !== 'key');
 
@@ -17,6 +27,8 @@ export const work = {
   copy: 'Copying the system',
   settle: 'Setting up your account',
   start: 'Preparing the start of the computer',
+  updates: 'Looking for updates and drivers, and downloading them',
+  renew: 'Putting in the updates and drivers',
   finish: 'Finishing',
 };
 
@@ -105,8 +117,30 @@ export const requestFor = (answers, disk, layouts) => ({
   language: answers.language,
   region: answers.region,
   helps: answers.helps,
+  // Without a network there is nothing to load.
+  updates: Boolean(answers.updates && answers.online),
   host: answers.host,
 });
+
+/** How the computer is connected right now, for the page about the network. */
+export function describeNetwork(network) {
+  if (!network) return { state: 'Looking…', online: false };
+  if (network.wired) return { state: 'Connected with a cable', online: true };
+  if (network.name) return { state: `Connected to “${network.name}”`, online: true };
+  return { state: 'Not connected', online: false };
+}
+
+/** What became of the updates, for the last page. */
+export const updateNews = {
+  new: 'The newest updates and drivers are in it already.',
+  none: 'There were no newer updates.',
+  later: 'The updates were not loaded. They come by themselves after the start.',
+};
+
+export const sampleNetworks = [
+  { name: 'Sample Home', signal: 82, secured: true },
+  { name: 'Sample Café', signal: 47, secured: false },
+];
 
 /** Disks for the browser and the test app, where nothing can be installed. */
 export const sampleDisks = [

@@ -5,11 +5,13 @@ like a person, updates it, goes back and forth, cuts the power in the middle, an
 Usage: ./test-keep.py old.iso this.deb next.deb folder-for-the-results [parts...]
 Parts are back, begins, unpacked, set-up, after, backup and reset. Each begins with the update, so they
 can run on several computers at the same time. Without a name, all of them run.
+Three more run only by name: base, base-cut and base-fails, the upgrade to the next Debian. See test-base.py.
 The folder "site" in the folder for the results is what the update server of the computer shows, and
 the program "publish" there puts a package into it: see .github/workflows/keep.yml.
 Needs qemu-system-x86, ovmf and python3-pil.
 """
 import base64
+import glob
 import http.server
 import importlib.util
 import io
@@ -30,6 +32,10 @@ here = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location('screens', f'{here}/test-screens.py')
 screens = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(screens)
+
+spec = importlib.util.spec_from_file_location('base', f'{here}/test-base.py')
+base = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(base)
 
 PORT = 8141
 SIZE = 20 << 30
@@ -793,7 +799,7 @@ def back_and_forth(machine, before, old, new):
 
 def main():
     parts = sys.argv[5:] or [*PARTS]
-    if len(sys.argv) < 5 or not set(parts) <= set(PARTS):
+    if len(sys.argv) < 5 or not set(parts) <= {*PARTS, *base.PARTS}:
         raise SystemExit(__doc__)
     iso, this, following, results = (os.path.abspath(path) for path in sys.argv[1:5])
     work = os.environ.get('WORK', '/var/tmp/universal-os-keep')
@@ -852,7 +858,10 @@ def main():
     both = (new, version_of(following))
     for part in parts:
         try:
-            if part in MOMENTS:
+            if part in base.PARTS:
+                publish(glob.glob(f'{results}/base/*.deb')[0])
+                base.PARTS[part](sys.modules['__main__'], work, pictures)
+            elif part in MOMENTS:
                 cut_power(work, pictures, *MOMENTS[part], before, both)
             elif part != 'back':
                 (back_up if part == 'backup' else start_again)(work, pictures)

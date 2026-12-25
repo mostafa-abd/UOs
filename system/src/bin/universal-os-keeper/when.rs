@@ -8,6 +8,7 @@ use std::fs;
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const DAY: u64 = 24 * 3600;
 /// Nobody can turn off updates for ever by pressing "Pause" once, also not with a wrong clock.
@@ -61,7 +62,7 @@ fn was_put_off(state: &Value) -> bool {
 }
 
 pub fn plan_now(state: &Value) -> Plan {
-    plan(state, now(), battery(Path::new("/sys/class/power_supply")), is_metered())
+    plan(state, now(), on_battery(), is_metered())
 }
 
 /// The charge in percent, if the computer runs from it now.
@@ -73,6 +74,11 @@ fn battery(folder: &Path) -> Option<u8> {
         return None;
     }
     read(battery.join("capacity")).parse().ok()
+}
+
+/// The charge in percent, if the computer does not get power from outside.
+pub fn on_battery() -> Option<u8> {
+    battery(Path::new("/sys/class/power_supply"))
 }
 
 fn is_metered() -> bool {
@@ -126,8 +132,14 @@ pub fn try_again_soon() {
 
 /* ---------- Progress ---------- */
 
+/// While the system is being installed, the installer reads the progress from the output.
+pub static ALOUD: AtomicBool = AtomicBool::new(false);
+
 /// "download 45", for the page.
 pub fn tell_progress(step: &str, percent: u8) {
+    if ALOUD.load(Ordering::Relaxed) {
+        println!("{step} {percent}");
+    }
     let _ = fs::write(PROGRESS, format!("{step} {percent}"));
 }
 
@@ -150,6 +162,11 @@ fn percent_of(line: &str) -> Option<u8> {
 
 /// Runs apt with these arguments, and tells how far it is.
 pub fn watch_apt(args: &[&str], step: &str, seconds: u64) -> Answer<()> {
+    watch_apt_with(args, step, seconds, &|_| ())
+}
+
+/// `tell` hears each new percent too.
+pub fn watch_apt_with(args: &[&str], step: &str, seconds: u64, tell: &dyn Fn(u8)) -> Answer<()> {
     let limit = seconds.to_string();
     let mut child = Command::new("timeout")
         .args(["--kill-after=60", &limit])
@@ -177,6 +194,7 @@ pub fn watch_apt(args: &[&str], step: &str, seconds: u64) -> Answer<()> {
                 Some(percent) if last != Some(percent) => {
                     last = Some(percent);
                     tell_progress(step, percent);
+                    tell(percent);
                 }
                 Some(_) => {}
                 None if !line.trim().is_empty() => said = line.trim().to_owned(),

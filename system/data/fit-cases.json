@@ -1,0 +1,152 @@
+[
+  {
+    "computer": "A laptop of 2017 with an SSD",
+    "facts": {
+      "bits": 64,
+      "cpu": ["GenuineIntel", 6, 142],
+      "firmware": 64,
+      "secureBoot": true,
+      "memory": 7850,
+      "disk": 256000000000,
+      "kind": "ssd",
+      "health": "good",
+      "graphics": "free",
+      "wifi": "works",
+      "battery": 71
+    },
+    "answer": "works",
+    "marked": {}
+  },
+  {
+    "computer": "A laptop of 2011 with a hard disk and 2 GB, started with a BIOS",
+    "facts": {
+      "bits": 64,
+      "cpu": ["GenuineIntel", 6, 42],
+      "firmware": null,
+      "secureBoot": false,
+      "memory": 1890,
+      "disk": 500000000000,
+      "kind": "disk",
+      "health": null,
+      "graphics": "free",
+      "wifi": "closed",
+      "battery": 31
+    },
+    "answer": "limits",
+    "marked": { "memory": "limits", "disk": "limits", "wifi": "limits", "battery": "limits" }
+  },
+  {
+    "computer": "A desktop computer of 2008 with a card of NVIDIA",
+    "facts": {
+      "bits": 64,
+      "cpu": ["GenuineIntel", 6, 23],
+      "firmware": null,
+      "secureBoot": null,
+      "memory": 3960,
+      "disk": 120000000000,
+      "kind": "ssd",
+      "health": "good",
+      "graphics": "nvidia",
+      "wifi": "missing",
+      "battery": null
+    },
+    "answer": "limits",
+    "marked": { "processor": "limits", "graphics": "limits" }
+  },
+  {
+    "computer": "A small laptop with an Atom of 2009 and 1 GB",
+    "facts": {
+      "bits": 32,
+      "cpu": ["GenuineIntel", 6, 28],
+      "firmware": null,
+      "secureBoot": null,
+      "memory": 1000,
+      "disk": 8000000000,
+      "kind": "ssd",
+      "health": "good",
+      "graphics": "free",
+      "wifi": "works",
+      "battery": 90
+    },
+    "answer": "no",
+    "marked": { "processor": "no", "memory": "no", "disk": "no" }
+  },
+  {
+    "computer": "One of the first Athlon 64",
+    "facts": {
+      "bits": 64,
+      "cpu": ["AuthenticAMD", 15, 5],
+      "firmware": null,
+      "secureBoot": null,
+      "memory": 1990,
+      "disk": 80000000000,
+      "kind": "disk",
+      "health": "bad",
+      "graphics": null,
+      "wifi": "none",
+      "battery": null
+    },
+    "answer": "no",
+    "marked": {
+      "processor": "no",
+      "memory": "limits",
+      "disk": "no",
+      "graphics": "limits",
+      "wifi": "limits"
+    }
+  },
+  {
+    "computer": "A tablet with a 32-bit UEFI",
+    "facts": {
+      "bits": 64,
+      "cpu": ["GenuineIntel", 6, 55],
+      "firmware": 32,
+      "secureBoot": true,
+      "memory": 1950,
+      "disk": 31000000000,
+      "kind": "ssd",
+      "health": null,
+      "graphics": "free",
+      "wifi": "unknown",
+      "battery": 88
+    },
+    "answer": "no",
+    "marked": { "start": "no", "memory": "limits", "disk": "limits", "wifi": "limits" }
+  },
+  {
+    "computer": "A new computer with a disk that wears out",
+    "facts": {
+      "bits": 64,
+      "cpu": ["AuthenticAMD", 26, 68],
+      "firmware": 64,
+      "secureBoot": false,
+      "memory": 31900,
+      "disk": 2000000000000,
+      "kind": "ssd",
+      "health": "worn",
+      "graphics": "closed",
+      "wifi": "newer",
+      "battery": null
+    },
+    "answer": "limits",
+    "marked": { "disk": "limits", "wifi": "limits" }
+  },
+  {
+    "computer": "No disk at all, and nothing is known about the processor",
+    "facts": {
+      "bits": 64,
+      "cpu": null,
+      "firmware": 64,
+      "secureBoot": null,
+      "memory": 4000,
+      "disk": null,
+      "kind": null,
+      "health": null,
+      "graphics": "free",
+      "wifi": "file",
+      "battery": null
+    },
+    "answer": "no",
+    "marked": { "disk": "no", "wifi": "limits" }
+  }
+]

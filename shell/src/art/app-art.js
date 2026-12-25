@@ -646,6 +646,34 @@ const about = (c) => {
   );
 };
 
+/** A speech bubble with a mark in it. */
+const report = (c) => {
+  const mark = (path) =>
+    solid(path, {
+      face: ['#ffb14a', '#ee6412'],
+      side: '#a8420a',
+      thick: 0.8,
+      soft: 0.6,
+      strong: 0.34,
+      rim: 0.6,
+    });
+  return (
+    solid(
+      'M20 14h24a8 8 0 0 1 8 8v13a8 8 0 0 1-8 8H33l-9.500 8c-.900.800-2.300.100-2.300-1.100V43H20a8 8 0 0 1-8-8V22a8 8 0 0 1 8-8z',
+      {
+        face: c.isDark ? c.face : ['#ffffff', '#ffe9d2'],
+        side: '#c9803f',
+        thick: 1.5,
+        soft: 1.5,
+        strong: 0.34,
+        color: c.shade,
+      },
+    ) +
+    mark(rounded(29.4, 19, 5.2, 12, 2.6)) +
+    mark(circle(32, 36.4, 2.9))
+  );
+};
+
 const apps = () =>
   [
     ['#ff938a', '#f8382e', '#b0150e'],
@@ -851,6 +879,7 @@ export const appArt = {
   setup,
   info,
   about,
+  report,
   apps,
   phone,
   office,
@@ -875,6 +904,7 @@ export const tiles = {
   settings: ['#c6cad2', '#6c717c'],
   info: ['#f5f6f9', '#d5d9e1'],
   about: ['#c6cad2', '#6c717c'],
+  report: ['#ffc069', '#ef6a18'],
   phone: ['#a2f5cf', '#0fa578'],
   office: ['#ffffff', '#e6eaf2'],
   screenshot: ['#a3abc0', '#4a5166'],

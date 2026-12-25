@@ -4,6 +4,8 @@
 name: Updates keep everything
 
 on:
+  push:
+    branches: ['work/keep-together']
   workflow_call:
   workflow_dispatch:
     inputs:

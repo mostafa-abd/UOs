@@ -165,7 +165,7 @@ function card(person) {
   const groups = person.groups.filter((group) => group !== STAR);
   if (groups.length) lines.push(detail('Groups', groups.join(', ')));
   const [phone, mail] = [person.phones[0]?.value ?? '', person.mails[0]?.value ?? ''];
-  return `<article class="contact-card" data-key="${esc(person.id)}"><header>${face(person)}<h2 dir="auto">${esc(name)}</h2>${about ? `<p dir="auto">${esc(about)}</p>` : ''}<div class="contact-ways">${round('contacts:call', phone && `sms:${phone}`, 'bubble', 'Message')}${round('contacts:call', phone && `tel:${phone}`, 'call', 'Call')}${round('contacts:mail', mail, 'inbox', 'Mail')}${round('contacts:map', person.places[0] ? placeText(person.places[0]) : '', 'nearby', 'Map')}</div></header><section>${lines.join('') || '<p class="quiet-note">No numbers or addresses yet.</p>'}</section></article>`;
+  return `<article class="contact-card" data-key="${esc(person.id)}"><header>${face(person)}<h2 dir="auto">${esc(name)}</h2>${about ? `<p dir="auto">${esc(about)}</p>` : ''}<div class="contact-ways">${round('contacts:call', phone && `sms:${phone}`, 'bubble', 'Message')}${round('contacts:call', phone && `tel:${phone}`, 'call', 'Call')}${round('contacts:mail', mail, 'inbox', 'Mail')}${round('contacts:map', person.places[0] ? placeText(person.places[0]) : '', 'place', 'Map')}</div></header><section>${lines.join('') || '<p class="quiet-note">No numbers or addresses yet.</p>'}</section></article>`;
 }
 
 /* ---------- Changing a card ---------- */

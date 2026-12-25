@@ -209,7 +209,7 @@ function wayCard(way) {
     'maps:mode',
     Object.entries(modes).map(([id, [name]]) => [id, name]),
     mode,
-  )}${result ? `<p class="map-sum"><b>${duration(result.seconds)}</b> ${distance(result.meters)}</p><p class="map-hint">Without the traffic of today.</p>` : `<button class="text-button primary" ${on('maps:way-go')} ${busy ? 'disabled' : ''}>${busy ? 'Looking…' : 'Show the Way'}</button>`}</section>${steps ? `<ol class="map-steps">${steps}</ol>` : ''}`;
+  )}${result ? `<p class="map-sum"><b>${duration(result.seconds)}</b> ${distance(result.meters)}</p>${mode === 'car' ? '<p class="map-hint">Without the traffic of today.</p>' : ''}` : `<button class="text-button primary" ${on('maps:way-go')} ${busy ? 'disabled' : ''}>${busy ? 'Looking…' : 'Show the Way'}</button>`}</section>${steps ? `<ol class="map-steps">${steps}</ol>` : ''}`;
 }
 
 function sidebar() {

@@ -39,20 +39,24 @@ pub fn move_new(from: &Path, to: &Path) -> io::Result<()> {
 /// Takes the new name first, which fails when there is something. What the move replaces after
 /// that is only our own empty item.
 fn move_reserved(from: &Path, to: &Path) -> io::Result<()> {
+    // Some servers neither replace an empty item nor forget it at once. Nobody else works there
+    // under the same name in this moment, or only with very bad luck.
+    if crate::servers::is_far(to) {
+        return match to.symlink_metadata() {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => fs::rename(from, to),
+            Err(error) => Err(error),
+            Ok(_) => Err(io::Error::from_raw_os_error(libc::EEXIST)),
+        };
+    }
     let is_folder = from.symlink_metadata()?.is_dir();
     if is_folder {
         fs::create_dir(to)?;
     } else {
         File::create_new(to)?;
     }
-    let Err(error) = fs::rename(from, to) else { return Ok(()) };
-    let _ = if is_folder { fs::remove_dir(to) } else { fs::remove_file(to) };
-    // Folders of a server do not even replace an empty one. The name was free a moment ago.
-    let is_taken = matches!(error.raw_os_error(), Some(libc::EEXIST | libc::ENOTEMPTY));
-    if is_taken && to.symlink_metadata().is_err_and(|error| error.kind() == io::ErrorKind::NotFound) {
-        return fs::rename(from, to);
-    }
-    Err(error)
+    fs::rename(from, to).inspect_err(|_| {
+        let _ = if is_folder { fs::remove_dir(to) } else { fs::remove_file(to) };
+    })
 }
 
 /// The reason, with the name of the item inside a folder that it is about.

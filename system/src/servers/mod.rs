@@ -325,11 +325,18 @@ fn on_the_way(notes: &Path) -> (usize, u64) {
     all
 }
 
+/// The server of a path, when rclone connects it.
+fn far(path: &Path) -> Option<Server> {
+    with(|all| all.servers.iter().find(|one| one.address.kind.needs_tool() && one.device.is_some() && path.starts_with(one.place())).cloned())
+}
+pub fn is_far(path: &Path) -> bool {
+    far(path).is_some()
+}
+
 /// Waits until a server has everything that was written there. An original is only deleted after
 /// that, and a file only gets another name after that. Other disks know this by themselves.
 pub fn settle(path: &Path) -> Answer<()> {
-    let server = with(|all| all.servers.iter().find(|one| one.address.kind.needs_tool() && one.device.is_some() && path.starts_with(one.place())).cloned());
-    let Some(server) = server else { return Ok(()) };
+    let Some(server) = far(path) else { return Ok(()) };
     let notes = cache(server.id).join("vfsMeta");
     // Slower than 50 KB in a second is as good as broken.
     let mut end = None;
@@ -912,6 +919,7 @@ mod tests {
             let start = Instant::now();
             say("  copy", &files::copy("lab-files/big.bin", &top));
             println!("LAB   50 MB after {:?}", start.elapsed());
+            say("  list", &files::list(&top, false));
             say("  folder", &files::make_folder(&top, "New folder"));
             say("  rename", &files::rename(&format!("{top}/New folder"), "Old"));
             say("  move", &files::move_into(&format!("{top}/big.bin"), &format!("{top}/Old")));
@@ -969,7 +977,10 @@ mod tests {
             });
             say(kind, &answer);
         }
-        println!("LAB around: {}", look_around());
+        println!("LAB plugs: {:?}", crate::dnssd::plugs());
+        println!("LAB around, by Bonjour: {}", look_around());
+        let _ = run("sudo", &["systemctl", "stop", "avahi-daemon.socket", "avahi-daemon"], 20);
+        println!("LAB around, as Windows does it: {}", look_around());
         println!("LAB files: {}", words_of("sh", &["-c", &format!("cd {} && ls -la . run; cat servers.json", folder().display())], 5));
         for server in list()["servers"].as_array().unwrap() {
             say("forget", &forget(server["id"].as_u64().unwrap()));

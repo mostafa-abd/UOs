@@ -1,26 +1,52 @@
 //! Earlier versions of files. The keeper makes them once an hour (universal-os-keeper/past.rs), and
-//! they lie in /home/.versions/<seconds>/<user>, where nobody can change them. The page names a
-//! version by its time and a file by its path in the home folder, as everywhere else.
+//! they lie in /home/.versions/<seconds>/<user>, where nobody can change them. Those of the backup
+//! come in between while its disk is open (backup/shelf.rs). The page names a version by its time and
+//! a file by its path in the home folder, as everywhere else.
 
+use crate::backup::shelf;
 use crate::files::{self, why};
 use crate::owner::KEEPER;
 use crate::run::{run, Answer};
 use crate::socket::ask;
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
 const FOLDER: &str = "/home/.versions";
 
-/// The versions, and the home folder whose versions they are.
+/// The home folder, and how it was at some times, the newest first.
 struct Past {
-    base: PathBuf,
+    versions: Vec<(u64, PathBuf)>,
     home: PathBuf,
 }
 
+/// The versions on this computer.
+fn here(base: &Path, home: &Path) -> Vec<(u64, PathBuf)> {
+    let entries = fs::read_dir(base).into_iter().flatten().flatten();
+    let one = |entry: fs::DirEntry| {
+        let time = entry.file_name().to_str()?.parse().ok()?;
+        Some((time, entry.path().join(home.file_name()?).canonicalize().ok()?))
+    };
+    entries.filter_map(one).collect()
+}
+
+/// `first` counts where both have the same time, because it is quicker.
+fn together(first: Vec<(u64, PathBuf)>, second: Vec<(u64, PathBuf)>) -> Vec<(u64, PathBuf)> {
+    let mut all: BTreeMap<u64, PathBuf> = second.into_iter().collect();
+    all.extend(first);
+    all.into_iter().rev().collect()
+}
+
 fn past() -> Past {
-    Past { base: FOLDER.into(), home: files::home() }
+    let home = files::home();
+    Past { versions: together(here(Path::new(FOLDER), &home), shelf::versions()), home }
+}
+
+/// The newest version on this computer: its time and its place.
+pub fn newest() -> Option<(u64, PathBuf)> {
+    here(Path::new(FOLDER), &files::home()).into_iter().max()
 }
 
 /// A plain path inside the home folder. Hidden folders are not shown, so they cannot be asked for.
@@ -38,18 +64,12 @@ fn mark(path: &Path) -> Option<(i64, i64, u64)> {
 impl Past {
     /// The home folder as it was at that time.
     fn home_at(&self, time: u64) -> Answer<PathBuf> {
-        let gone = "This version is not there any more";
-        let name = self.home.file_name().ok_or(gone)?;
-        self.base.join(time.to_string()).join(name).canonicalize().map_err(|_| gone.into())
+        let found = self.versions.iter().find(|(one, _)| *one == time);
+        found.map(|(_, home)| home.clone()).ok_or("This version is not there any more".into())
     }
 
-    /// The times of all versions, the newest first.
     fn times(&self) -> Vec<u64> {
-        let entries = fs::read_dir(&self.base).into_iter().flatten().flatten();
-        let mut all: Vec<u64> = entries.filter_map(|entry| entry.file_name().to_str()?.parse().ok()).collect();
-        all.retain(|time| self.home_at(*time).is_ok());
-        all.sort_unstable_by_key(|time| std::cmp::Reverse(*time));
-        all
+        self.versions.iter().map(|(time, _)| *time).collect()
     }
 
     /// The full path of something at that time. Links that lead out of the version are refused.
@@ -106,6 +126,11 @@ impl Past {
         items.sort_by_key(|item| item["name"].as_str().unwrap_or_default().to_lowercase());
         Ok(items)
     }
+}
+
+/// Whether the keeper makes versions by itself.
+pub fn is_on() -> bool {
+    ask(KEEPER, &json!({ "ask": "files" }), |_| ()).is_ok_and(|state| state["possible"] == true && state["on"] == true)
 }
 
 pub fn state() -> Answer<Value> {
@@ -207,19 +232,20 @@ mod tests {
         let top = std::env::temp_dir().join(format!("uos-past-{}", std::process::id()));
         let _ = fs::remove_dir_all(&top);
         let top = { fs::create_dir_all(&top).unwrap(); top.canonicalize().unwrap() };
-        let past = Past { base: top.join("versions"), home: top.join("mona") };
-        let then = |time: u64, path: &str| past.base.join(time.to_string()).join("mona").join(path);
+        let (base, home) = (top.join("versions"), top.join("mona"));
+        let then = |time: u64, path: &str| base.join(time.to_string()).join("mona").join(path);
         write(then(100, "Documents/Plan.txt"), "one", 50);
         write(then(200, "Documents/Plan.txt"), "one", 50);
         write(then(300, "Documents/Plan.txt"), "two", 250);
         write(then(300, "Documents/Old.txt"), "old", 20);
         write(then(300, "Documents/Same.txt"), "same", 30);
         write(then(300, "Documents/.hidden"), "x", 30);
-        write(past.home.join("Documents/Plan.txt"), "three", 350);
-        write(past.home.join("Documents/Same.txt"), "same", 30);
+        write(home.join("Documents/Plan.txt"), "three", 350);
+        write(home.join("Documents/Same.txt"), "same", 30);
         // Somebody else was there before.
-        fs::create_dir_all(past.base.join("50/ali")).unwrap();
-        fs::write(past.base.join("settings.json"), "{}").unwrap();
+        fs::create_dir_all(base.join("50/ali")).unwrap();
+        fs::write(base.join("settings.json"), "{}").unwrap();
+        let past = Past { versions: together(here(&base, &home), Vec::new()), home };
         assert_eq!(past.times(), [300, 200, 100]);
 
         let times = |path: &str| past.of(path).unwrap().iter().map(|item| item["time"].as_u64().unwrap()).collect::<Vec<_>>();
@@ -240,6 +266,13 @@ mod tests {
         }
         assert!(past.list(400, "").is_err());
         fs::remove_dir_all(top).unwrap();
+    }
+
+    #[test]
+    fn the_backup_fills_the_gaps() {
+        let list = |list: &[(u64, &str)]| list.iter().map(|(time, place)| (*time, PathBuf::from(place))).collect::<Vec<_>>();
+        let all = together(list(&[(7, "here"), (5, "here")]), list(&[(5, "disk"), (6, "disk"), (1, "disk")]));
+        assert_eq!(all, list(&[(7, "here"), (6, "disk"), (5, "here"), (1, "disk")]));
     }
 
     #[test]

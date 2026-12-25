@@ -28,6 +28,15 @@ jobs:
         with:
           path: out/cargo
           key: cargo-${{ hashFiles('system/Cargo.lock') }}
+      - name: A real backup
+        run: |
+          cd system
+          program=$(CARGO_TARGET_DIR=../out/tests cargo test --bin universal-os-bridge --no-run --message-format=json | jq -r 'select(.executable != null and .profile.test) | .executable' | tail -n 1)
+          cp "$program" ../out/bridge-tests
+          docker run --rm --device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor=unconfined -v "$PWD/../out:/out:ro" debian:13 bash -euc '
+            apt-get update -q > /dev/null; apt-get install -qy --no-install-recommends restic fuse3 > /dev/null
+            restic version; restic features
+            mkdir -p /trial/mona; HOME=/trial/mona XDG_RUNTIME_DIR=/tmp /out/bridge-tests --ignored --nocapture a_real_backup'
       - run: ./image/package.sh out
       - run: |
           sudo apt-get update

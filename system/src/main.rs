@@ -22,6 +22,7 @@ mod android_facts;
 mod app_updates;
 mod apps;
 mod archives;
+mod backup;
 mod browser;
 mod bus;
 mod buttons;
@@ -271,6 +272,17 @@ impl System {
             "updates.news" => owner::news(),
             "updates.back" => owner::go_back(text(0), text(1)),
 
+            "backup.state" => Ok(backup::state()),
+            "backup.found" => backup::found(text(0)),
+            "backup.times" => backup::times(text(0), text(1), text(2)),
+            "backup.start" => backup::start(text(0), text(1), text(2)),
+            "backup.now" => backup::now_please(),
+            "backup.stop" => backup::stop(),
+            "backup.set" => backup::set(text(0), args.get(1).unwrap_or(&Value::Null)),
+            "backup.leave" => backup::leave(),
+            "backup.look" => backup::look(),
+            "backup.bring" => backup::bring(text(0), text(1), text(2), number(3), flag(4), flag(5)),
+            "backup.appsDone" => backup::forget_apps(),
             "past.state" => past::state(),
             "past.set" => past::set(flag(0)),
             "past.keep" => past::keep(),
@@ -319,7 +331,10 @@ impl System {
             "disks.list" => Ok(disks::list()),
             "disks.open" => disks::open(number(0)),
             "disks.unlock" => disks::unlock(number(0), text(1)),
-            "disks.eject" => disks::eject(number(0)),
+            "disks.eject" => {
+                backup::let_go(number(0));
+                disks::eject(number(0))
+            }
 
             "web.fetch" => web::fetch(text(0), args.get(1).unwrap_or(&Value::Null)),
             "web.open" => apps::open_page(text(0)),
@@ -574,6 +589,7 @@ fn main() {
         exit(2);
     };
     files::prepare();
+    backup::settle();
     archives::prepare();
     engine::prepare();
     frames::prepare();
@@ -658,6 +674,8 @@ fn main() {
     std::thread::spawn(web_apps::clear);
     let news = Arc::clone(&system);
     std::thread::spawn(move || app_updates::keep_new(|value| news.browser.event("updated", &value)));
+    let news = Arc::clone(&system);
+    std::thread::spawn(move || backup::keep(move |value| news.browser.event("backup", &value)));
     let news = Arc::clone(&system);
     std::thread::spawn(move || player::listen(|value| news.browser.event("player", &value)));
     let news = Arc::clone(&system);

@@ -47,11 +47,13 @@ pub fn why(error: std::io::Error) -> String {
 const PRIVATE: &str = ".config/universal-os/mail";
 /// The key by which linked phones know this computer. See phone/.
 const PRIVATE_KEY: &str = ".config/universal-os/phone";
+/// The password of the backup.
+const PRIVATE_BACKUP: &str = ".config/universal-os/backup";
 
 /// Refuses the private folder, what is in it, and the folders around it: whoever could move or
 /// copy one of those would take it along. The files next to it can still be used.
 fn refuse_private(home: &Path, full: &Path) -> Answer<()> {
-    for private in [home.join(PRIVATE), home.join(PRIVATE_KEY)] {
+    for private in [home.join(PRIVATE), home.join(PRIVATE_KEY), home.join(PRIVATE_BACKUP)] {
         if full.starts_with(&private) || (full != home && private.starts_with(full)) {
             return Err("This place cannot be opened".into());
         }

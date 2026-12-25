@@ -308,6 +308,14 @@ export const settingsPanes = [
       'password folder app lock vault encrypt encryption hide recent clear generator keychain bitlocker safe virus malware scanner secure boot camera microphone location',
   },
   {
+    id: 'passwords',
+    name: 'Passwords',
+    glyph: 'key',
+    color: '#8e8e93',
+    group: 4,
+    words: 'saved keychain wi-fi website login brave browser credentials show forgot',
+  },
+  {
     id: 'permissions',
     name: 'App Permissions',
     glyph: 'apps',

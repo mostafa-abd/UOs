@@ -299,6 +299,11 @@ const README: &str = "This is a backup that Universal OS has made.\n\n\
     restic --repo data snapshots\n    restic --repo data restore latest --target <a folder>\n\n\
     A backup without a password also needs the option --insecure-no-password.\n";
 
+/// The password of the backup in use, for the person who chose it.
+pub fn password() -> Option<String> {
+    fs::read_to_string(folder().join("password")).ok().filter(|password| !password.is_empty())
+}
+
 /// Begins a backup on a disk, or goes on with the one in `name`. Without a password, everybody who
 /// has the disk can read it.
 pub fn start(disk: &str, name: &str, password: &str) -> Answer<Value> {

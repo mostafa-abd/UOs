@@ -35,6 +35,6 @@
   "alternate_error_pages": {
     "enabled": false
   },
-  "credentials_enable_service": false,
+  "credentials_enable_service": true,
   "credentials_enable_autosignin": false
 }

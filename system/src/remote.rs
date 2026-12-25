@@ -45,6 +45,11 @@ fn read() -> Value {
     fs::read_to_string(folder().join("choices.json")).ok().and_then(|text| serde_json::from_str(&text).ok()).filter(Value::is_object).unwrap_or_else(|| json!({}))
 }
 
+/// The password for others, for the person who chose it.
+pub fn password() -> Option<String> {
+    read()["secret"].as_str().map(str::to_owned)
+}
+
 /// Keys and passwords are in it. It must never be readable by others, not even for a moment.
 fn make_folder() -> Answer<()> {
     fs::DirBuilder::new().recursive(true).mode(0o700).create(folder()).map_err(why)?;

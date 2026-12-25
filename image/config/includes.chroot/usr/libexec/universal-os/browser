@@ -18,11 +18,14 @@ export CHROME_WRAPPER="$0" CHROME_DESKTOP=brave-browser.desktop
 # --profile-directory: each web app has a profile of its own. Everything else opens in the profile
 #   of the user, not in the one that was used last. The bridge names the profile of a web app after
 #   this one, and the last name counts.
+# --password-store: the key of passwords and sign-ins is in the store of the bridge, which answers as
+#   org.freedesktop.secrets (system/src/secrets). With this switch Brave also never deletes a
+#   password that it cannot read just now.
 # --disable-breakpad: nobody would get the reports about crashes, so none are written.
 exec /opt/brave.com/brave/brave \
   --profile-directory=Default \
   --no-first-run \
   --no-default-browser-check \
   --disable-breakpad \
-  --password-store=basic \
+  --password-store=gnome-libsecret \
   "$@"

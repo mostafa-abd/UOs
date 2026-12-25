@@ -7,6 +7,7 @@ import { runAction } from '../core/actions.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 import { choice, openForm, secret, send } from './password-dialog.js';
+import { withProof } from './proof.js';
 
 const field = (id, label, more = '') =>
   `<input id="${id}" placeholder="${label}" aria-label="${label}" autocomplete="off" spellcheck="false" ${more}>`;
@@ -62,7 +63,8 @@ async function submitOther(form) {
 async function share(id) {
   let found;
   try {
-    found = await call('net.secret', id);
+    found = await withProof(() => call('net.secret', id));
+    if (!found) return;
   } catch ({ message }) {
     return notify('settings', 'The password cannot be shown', message);
   }

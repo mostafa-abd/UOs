@@ -92,6 +92,7 @@ mod overlay;
 mod owner;
 mod past;
 mod paste;
+mod passwords;
 mod pdf;
 #[allow(dead_code)]
 mod people;
@@ -120,6 +121,9 @@ mod servers;
 mod save_places;
 mod safety;
 mod scanning;
+#[allow(dead_code)]
+mod sealed;
+mod secrets;
 mod screen_keyboard;
 mod screen_text;
 mod session;
@@ -279,6 +283,7 @@ impl System {
                 self.browser.allow(is_wanted && flag(0), is_wanted && flag(1));
                 Ok(Value::Null)
             }
+            _ if name.starts_with("passwords.") => passwords::call(name, args),
             _ if name.starts_with("takes.") => takes::call(name, args),
             _ if name.starts_with("contacts.") => contacts::call(name, args),
             _ if name.starts_with("maps.") => maps::call(name, args),
@@ -869,6 +874,10 @@ fn main() {
     engine::prepare();
     frames::prepare();
     owner::prepare();
+    if !owner::is_locked() {
+        secrets::move_old();
+    }
+    std::thread::spawn(secrets::service::listen);
     share_display();
     std::thread::spawn(code_editor::prepare_all);
     // Before the browser, so the desktop opens with the right size on the right display.
@@ -931,10 +940,14 @@ fn main() {
     let news = Arc::clone(&system);
     owner::listen(move |locked| {
         if locked {
+            passwords::close();
             overlay::clear();
             vault::screen_locked();
         }
         news.browser.event("locked", &locked.into());
+        if !locked {
+            std::thread::spawn(secrets::move_old);
+        }
     });
     let news = Arc::clone(&system);
     clipboard::listen(move || news.browser.event("clipboard", &Value::Null));

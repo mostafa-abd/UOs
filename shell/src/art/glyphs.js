@@ -63,5 +63,6 @@ export const glyphs = {
       `<path d="${d}" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`,
     ]),
   ),
+  key: '<circle cx="22" cy="32" r="9" fill="none" stroke="#fff" stroke-width="5"/><path d="M31 32h21v9M43 32v7" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>',
   lock: '<rect x="17" y="29" width="30" height="22" rx="6" fill="#fff"/><path d="M23 30v-6a9 9 0 0 1 18 0v6" fill="none" stroke="#fff" stroke-width="4.500"/>',
 };

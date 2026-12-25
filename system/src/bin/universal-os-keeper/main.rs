@@ -94,6 +94,9 @@ mod reset;
 mod run;
 #[path = "../../safe.rs"]
 mod safe;
+#[path = "../../sealed.rs"]
+mod sealed;
+mod secrets;
 mod sessions;
 mod slow_keys;
 #[allow(dead_code)]
@@ -135,6 +138,10 @@ const FOR_ADMINS: [&str; 13] = [
     "key", "use-key", "back", "fix-drivers", "drivers-automatic", "driver-code", "firmware", "family", "family-set", "family-more",
     "updates-set", "files-set", "files-forget",
 ];
+
+pub fn is_encrypted() -> bool {
+    std::fs::read_to_string(INSTALLED).ok().and_then(|text| parse_facts(&text)).is_some_and(|facts| facts.luks.is_some())
+}
 
 /// The person that was chosen on the locked screen.
 fn named(asker: &Person, request: &Value) -> Answer<Person> {
@@ -233,6 +240,10 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
             account::verify(&asker.user, text("password"))?;
             pin::Pins::here().set(&asker.user, text("pin")).map(done)
         }
+        // Before saved passwords are shown. Here the PIN is enough too.
+        "prove" => account::verify_or_pin(&asker, text("password")).map(done),
+        "secret-key" => secrets::give(&asker, request),
+        "secret-key-old" => secrets::open_with(&asker, request),
         "no-pin" => pin::Pins::here().remove(&asker.user).map(done),
         "key" => recovery_key::Key::new().map(|key| key.shown().into()),
         // The password has to open the disk, and only that of the first account always does.

@@ -1,4 +1,5 @@
-//! A PIN: a short number that opens the locked screen in place of the password. It opens nothing else, not the disk and no change of the system, and it needs the
+//! A PIN: a short number that opens the locked screen and shows saved passwords in place of the
+//! password. It opens nothing else, not the disk and no change of the system, and it needs the
 //! password once after each start. A number is quickly guessed, so after a few wrong ones only the
 //! password works, until it was right once.
 

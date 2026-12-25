@@ -285,6 +285,15 @@ The menu of the start is made by `/etc/grub.d/09_universal-os` alone, and the sc
 - For an app from Flathub, the folder with its data can be a locked folder too. It is open only while the app runs. For all other apps the password is only a question: whoever has the disk can read their files.
 - A locked note is encrypted in the page before it is saved (`data/note-lock.js`). Each note carries the sealed key that its password opens, so no reset and no older version can part them. What was saved before the lock can stay in the store of the browser for a while. An empty note can be locked first, and then only its first line is ever saved as plain text.
 
+### Saved passwords
+
+- Apps find a place for passwords under the name `org.freedesktop.secrets` (`system/src/secrets/service.rs`). The bridge answers there itself, so no further program runs. It has one collection, and everything in it is one closed file, `~/.local/share/universal-os/secrets/items.json`.
+- The key of this file is with the keeper (`universal-os-keeper/secrets.rs`), closed with the password of the account. The keeper opens it when the password is typed on the locked screen, so nobody is asked twice. On an encrypted disk, and on a computer that starts without a question, no password is typed then. There the key also lies in a file that only root can read.
+- A new password closes the key anew. The home folder has a copy of the closed key, so a backup is complete. On another computer the password from before opens it, and System Settings › Passwords asks for that once.
+- While the key is not there, apps hear that the store does not answer. They never get a new empty one in its place, and a damaged file is never written over.
+- The key of Brave is given only to the program in `/opt/brave.com/`. Every other secret can be read by every program of the same person that may use the bus, as with other stores of this kind.
+- System Settings › Passwords gets only names (`system/src/passwords.rs`). The logins of Brave are read from its own files with a small reader for SQLite, and never written there, except to change their key once. A password is shown after the password or the PIN of the account, which then counts for two minutes or until the screen is locked. A copied one stays out of the history of the clipboard.
+
 ### Accounts
 
 - The first account has the desktop that starts with the computer. Everybody else has `universal-os-user@.service`, on a console of their own. The keeper starts it after the right password, shows that console and locks the others (`sessions.rs`). A second open desktop needs about as much memory as the first, so one that nobody has used yet ends at once. When a desktop cannot start, systemd gives up after five times and `universal-os-back@.service` shows the first one again, locked.

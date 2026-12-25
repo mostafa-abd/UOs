@@ -11,7 +11,7 @@ use std::os::unix::fs::{chown, MetadataExt, PermissionsExt};
 use std::path::Path;
 
 /// Files, and folders as a whole.
-const CARRIED: [&str; 15] = [
+const CARRIED: [&str; 16] = [
     "etc/NetworkManager/system-connections",
     "var/lib/bluetooth",
     "etc/default/keyboard",
@@ -29,6 +29,8 @@ const CARRIED: [&str; 15] = [
     "var/lib/samba/private/passdb.tdb",
     // Or a PIN that was taken away would open the screen again.
     "var/lib/universal-os/pin.json",
+    // The keys of saved passwords. Without them the files in the home folders stay closed.
+    "var/lib/universal-os/secrets.json",
 ];
 
 /// What the warden wrote. For these it also counts when there is nothing: the usual firewall has no

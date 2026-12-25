@@ -19,6 +19,7 @@ import { initModePane, modePane, openModePane } from './mode-pane.js';
 import { checkPane, initNetworkCheck, openCheckPane } from './network-check.js';
 import { initNetworkPane, networkPane, openNetworkPane } from './network-pane.js';
 import { initPrintersPane, openPrintersPane, printerPane, printersPane } from './printers-pane.js';
+import { initPasswordsPane, openPasswordsPane, passwordsPane } from './passwords-pane.js';
 import { initPrivacyPane, openPrivacyPane, privacyPane } from './privacy-pane.js';
 import { initSharingPane, openSharingPane, sharingPane } from './sharing-pane.js';
 import { initStartupPane, openStartupPane, startupPane } from './startup-pane.js';
@@ -41,6 +42,7 @@ export const morePanes = {
   disks: disksPane,
   sharing: sharingPane,
   privacy: privacyPane,
+  passwords: passwordsPane,
   permissions: permissionsPane,
   mode: modePane,
   permission: permissionPane,
@@ -63,6 +65,7 @@ const open = {
   disks: openDisksPane,
   sharing: openSharingPane,
   privacy: openPrivacyPane,
+  passwords: openPasswordsPane,
   mode: openModePane,
   permission: openPermissionsPane,
 };
@@ -86,6 +89,7 @@ export function initMorePanes(paneOf) {
   initDisksPane();
   initSharingPane();
   initPrivacyPane();
+  initPasswordsPane();
   initModePane();
   initPermissionsPane();
   initPrintersPane(() => ['printers', 'printer'].includes(paneOf()));

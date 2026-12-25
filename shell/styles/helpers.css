@@ -1,0 +1,40 @@
+/* The small helpers of every day. See helpers.js. */
+
+/* The menu of a window, and "Move & Resize" */
+.menu .tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+.menu .tiles button {
+  justify-content: center;
+  height: 34px;
+  padding: 0;
+}
+.menu .tiles svg {
+  width: 26px;
+}
+
+/* Run */
+.run-dialog {
+  position: absolute;
+  bottom: 110px;
+  left: 16px;
+  width: min(360px, calc(100vw - 32px));
+}
+.run-dialog p {
+  margin-bottom: 10px;
+}
+.run-dialog input {
+  width: 100%;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: var(--control);
+  box-shadow: inset 0 0 0 0.5px var(--line);
+}
+.run-dialog small {
+  display: block;
+  min-height: 16px;
+  margin: 5px 2px 9px;
+  color: var(--text-soft);
+}

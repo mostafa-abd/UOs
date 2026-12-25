@@ -41,6 +41,8 @@ function onKey(event) {
     if (!event.repeat) runAction(...direct);
     return;
   }
+  // Whoever types deletes a word or a line with these, and never a message or a file.
+  if (typing() && /[⌫⌦]$/.test(exact)) return;
   // In Files the same keys pick a view, and its menu says so.
   const place = keys?.match(/^⌘([1-9])$/)?.[1];
   if (place && ['browser', 'terminal'].includes(getActive())) {

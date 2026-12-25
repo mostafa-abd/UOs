@@ -259,6 +259,12 @@ All people are one file of vCards, `~/.local/share/universal-os/contacts.vcf`, a
 
 `data/reminders.js` holds the rules: what repeats when, what is late, and which day and time a sentence such as "Call Mom tomorrow at 5" means. A reminder keeps its day as `YYYY-MM-DD` and its time as minutes after midnight, so it stays right when the time zone changes. `shell/reminder-service.js` tells about them, also when the app is closed. It has one timer, and only while something is still to be told. Each reminder remembers the moment it was told for, so a restart does not tell it twice.
 
+### Notes
+
+A note stays one text, with few signs much like Markdown, so nothing is locked in a format of its own. `core/note-text.js` turns the text into the page that is written on and back. Notes from before have no `format`: their signs are shown exactly as they were typed, and only the next change writes them in the new way. `apps/note-editor.js` keeps the page itself outside of what the window redraws, so the caret and Undo stay. Folders are a list in the settings, and deleted notes stay for 30 days.
+
+Pictures lie in `~/.local/share/universal-os/notes`, each named after a number made from its bytes (`notes.rs`). They are made at most 1600 pixels large first. The last note that shows a picture takes it along when it is deleted for good.
+
 ### Photos
 
 Photos shows what is in the Pictures folder. Albums and favorites are lists of paths in the settings, so no picture is copied for them. `core/picture-edit.js` keeps an edit as numbers (light, filter, cut, turn, marks) and `apps/photo-editor.js` draws them on a canvas, so every step can be undone until the picture is saved. `system/src/pictures.rs` writes the file: it keeps the time, the place and the camera that a photo tells about, and before the first change it puts the first version into `~/.local/share/universal-os/originals`, from where "Revert" takes it back. Pictures can be written as JPEG, PNG and WebP, and as a PDF that `core/picture-pdf.js` puts together. A picture of any other kind is saved beside the old one as PNG.

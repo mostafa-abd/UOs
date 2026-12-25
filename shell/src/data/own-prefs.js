@@ -14,5 +14,5 @@ export const ownPrefs = {
   },
   ...{ alarms: 'clock', timers: 'clock', worldClocks: 'clock', stopwatch: 'clock' },
   ...{ photoAlbums: 'photos', slideSeconds: 'photos', signature: 'photos' },
-  ...{ stickies: 'stickies', noteFolders: 'notes' },
+  noteFolders: 'notes',
 };

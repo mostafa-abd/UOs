@@ -178,6 +178,8 @@ export const defaults = {
   ]),
   /** Own lists of Reminders: { id, name, color }. A reminder without a list is in the first one. */
   reminderLists: [],
+  /** Folders of Notes: { id, name }. */
+  noteFolders: [],
   notes: samples([
     {
       id: 1,
@@ -224,6 +226,7 @@ export const onPrefChange = (listener) => listeners.push(listener);
 /** What the user made or installed. It is saved with the settings, but it is none. */
 const CONTENT = [
   'notes',
+  'noteFolders',
   'reminders',
   'reminderLists',
   'events',

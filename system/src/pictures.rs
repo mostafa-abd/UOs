@@ -38,7 +38,7 @@ fn end_of(path: &Path) -> String {
     if end == "jpeg" { "jpg".into() } else { end }
 }
 
-fn read(data: &str) -> Answer<(Vec<u8>, &'static str)> {
+pub fn read(data: &str) -> Answer<(Vec<u8>, &'static str)> {
     let bytes = decode(data).filter(|bytes| bytes.len() <= LARGEST).ok_or("This picture is too large")?;
     let format = format_of(&bytes).ok_or("This is not a picture")?;
     Ok((bytes, format))
@@ -97,9 +97,14 @@ fn store() -> PathBuf {
     home().join(".local/share/universal-os/originals")
 }
 
-/// The folder of one picture: a number made from its path, the same in every version of the system.
+/// A number made from bytes, the same in every version of the system (FNV-1a).
+pub fn number_of(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |all, byte| (all ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3))
+}
+
+/// The folder of one picture: a number made from its path.
 fn drawer(full: &Path) -> PathBuf {
-    let number = full.as_os_str().as_bytes().iter().fold(0xcbf2_9ce4_8422_2325_u64, |all, byte| (all ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3));
+    let number = number_of(full.as_os_str().as_bytes());
     store().join(format!("{number:016x}"))
 }
 

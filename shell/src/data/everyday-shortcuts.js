@@ -2,9 +2,26 @@
 const menu = (id, name, keys, ...run) => ({ id, name, keys: [keys], run, inside: [] });
 
 export const everydayShortcuts = {
-  name: 'Camera, Voice Recorder, Clock, Contacts and Calculator',
+  name: 'More for Notes, Reminders, Camera, Voice Recorder, Clock, Contacts and Calculator',
   local: true,
   list: [
+    menu('notes-folder', 'Notes: new folder', '⇧⌘N', 'notes:folder-new'),
+    menu('notes-delete', 'Notes: delete note', '⌘⌫', 'notes:delete'),
+    menu('notes-find', 'Notes: find in all notes', '⌥⌘F', 'notes:find'),
+    ...[
+      ['head', 'heading', '⇧⌘H'],
+      ['subhead', 'subheading', '⇧⌘J'],
+      ['body', 'body', '⇧⌘B'],
+      ['bold', 'bold', '⌘B'],
+      ['italic', 'italic', '⌘I'],
+      ['underline', 'underline', '⌘U'],
+      ['strike', 'strikethrough', '⇧⌘X'],
+      ['check', 'checklist', '⇧⌘L'],
+      ['bullet', 'bulleted list', '⇧⌘7'],
+      ['number', 'numbered list', '⇧⌘9'],
+    ].map(([style, name, keys]) =>
+      menu(`notes-${style}`, `Notes: ${name}`, keys, 'notes:format', style),
+    ),
     menu('reminders-list', 'Reminders: new list', '⇧⌘N', 'reminders:list-new'),
     ...['Today', 'Scheduled', 'All', 'Flagged', 'Completed'].map((name, i) =>
       menu(

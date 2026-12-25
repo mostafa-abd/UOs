@@ -705,40 +705,6 @@
   white-space: pre-line;
 }
 
-/* Notes */
-.notes .column-list button {
-  display: grid;
-}
-.notes .column-list :is(b, small) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.notes .column-list small {
-  color: var(--text-soft);
-  font-size: 12px;
-}
-.notes .sidebar nav button > .symbol {
-  color: light-dark(#b98500, #ffcf33);
-}
-.notes:not(.inactive) .column-list [aria-current] {
-  background: light-dark(#fbd55f, #8f6d10);
-}
-.note-text {
-  min-height: 100%;
-  outline: 0;
-  padding: 6px 32px;
-  font-size: 15px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-  user-select: text;
-}
-.note-text::first-line {
-  font-size: 23px;
-  font-weight: 700;
-}
-
 /* Photos */
 .photos .body {
   padding: 0;

@@ -122,6 +122,19 @@ jobs:
               grep -q "1 passed" /tmp/log'
           done
 
+  # Drivers use the same trial at the first start and the same way back.
+  drivers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal
+      - run: |
+          (cd system && cargo build --release --bin universal-os-keeper)
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends debootstrap debian-archive-keyring btrfs-progs > /dev/null
+          sudo ./image/test-drivers.sh "$(find system/target -name universal-os-keeper -type f -perm -u+x | head -n 1)"
+
   trial:
     needs: [old, this]
     runs-on: ubuntu-latest

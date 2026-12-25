@@ -114,5 +114,5 @@ And these are about the versions themselves: `/var/lib/universal-os/update.json`
 
 - `tests/saved.test.js` and `tests/prefs.test.js`: the storage and the files, with states of older versions.
 - `image/test-updates.sh`: a small Debian with btrfs is updated, stopped in the middle, taken back and forth.
-- `reset.rs` and `backup/` have tests of their own. One of them makes a real backup with restic, damages things, and brings everything back.
-- `image/test-keep.py`: a virtual computer gets the image of the last version and is filled like by a person. It is updated to the new version, compared, taken back, compared again, and loses its power at four moments of an update. Then it is reset in both ways. The workflow "Updates keep everything" runs it, and every release waits for it.
+- `reset.rs` and `backup/` have tests of their own. One of them makes a real backup with restic, damages things, and brings everything back: on a disk, on a shared folder of Windows, and over SFTP.
+- `image/test-keep.py`: a virtual computer gets the image of the last version and is filled like by a person. It is updated to the new version, compared, taken back, compared again, and loses its power at four moments of an update. Another one makes a backup on a USB disk with keyboard and mouse and gets everything back from it, and a third is reset in both ways. The workflow "Updates keep everything" runs it, and every release waits for it.

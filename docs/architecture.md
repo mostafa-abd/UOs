@@ -267,7 +267,7 @@ An installed system looks for updates of Debian ten minutes after the start and 
 `docs/data.md` says what is kept where. The parts:
 
 - **Earlier versions**: the keeper takes a read-only snapshot of `@home` once an hour (`past.rs` in the keeper, `universal-os-files.timer`). The bridge reads them as the user, and puts them together with the ones on the backup disk (`system/src/past.rs`).
-- **Backup** (`system/src/backup/`): the bridge runs restic as the user, with the lowest priority, so root has nothing to do with the disk. A thread sleeps until one is due, and while no backup is set up it never wakes. The password of the backup goes to restic in its environment, never as an argument. For looking, restic shows the backup as a folder (FUSE), which is closed after ten minutes without use and before the disk is ejected.
+- **Backup** (`system/src/backup/`): the bridge runs restic as the user, with the lowest priority, so root has nothing to do with the disk. A thread sleeps until one is due, and while no backup is set up it never wakes. The password of the backup goes to restic in its environment, never as an argument. For looking, restic shows the backup as a folder (FUSE), which is closed after ten minutes without use and before the disk is ejected. A disk is known by the number of its file system, and a server by its number in Files. A server is connected for the backup and left again afterwards.
 - **Reset**: `reset.rs` in the keeper, at the start and before the desktop.
 
 ### Updates of apps
@@ -286,7 +286,7 @@ The kernel of Debian holds almost all drivers. What is missing in practice is fi
 - **Secure Boot**: drivers that are built on the computer are signed with a key that is made there. Only a person at the keyboard can add it, so Settings shows the steps and a code for it.
 - **Firmware of the computer** comes through `fwupd`, which is installed when somebody looks for it. Each device needs its own yes.
 
-`image/test-drivers.sh` installs all of this into a small Debian system with written-down computers. It needs root, btrfs and about 10 GB, and downloads about 1.5 GB.
+`image/test-drivers.sh` installs all of this into a small Debian system with written-down computers. It needs root, btrfs and about 10 GB, and downloads about 1.5 GB. The workflow "Updates keep everything" runs it.
 
 ### The Store
 

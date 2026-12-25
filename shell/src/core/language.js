@@ -1,0 +1,250 @@
+/**
+ * Shows the shell in another language. The code stays in English: every text that comes onto the
+ * page is looked up before it is painted, and what has no translation stays as it is. In English
+ * nothing of this runs.
+ */
+import { languages } from '../data/languages.js';
+import { turnStyles } from './mirror.js';
+import { onPrefChange, prefs, setPref } from './prefs.js';
+import { call, system } from './system.js';
+
+/** A copy of the file, so the first picture after a start is in the right language already. */
+const KEPT = 'uos-language';
+/** Names of files, letters and all else that people wrote themselves. */
+const NOT_OURS = '[translate="no"], [dir="auto"], [contenteditable], textarea, code, pre, style';
+const ATTRIBUTES = ['aria-label', 'title', 'placeholder'];
+const MOST_KEPT = 2000;
+
+/* ---------- Finding a translation ---------- */
+
+const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const HOLE = /\{t?\}/;
+
+/**
+ * With one word of its own, such as "{} items" or "Open {}", a text fits too much. Before the word
+ * there has to be a number, and after it no sentence that goes on in English.
+ */
+function guard(text) {
+  const own = text.replaceAll(/\{t?\}/g, '').match(/[\p{L}\p{N}]+/gu) ?? [];
+  if (own.length > 1) return {};
+  return { fits: text.startsWith('{') ? /\d|^[^a-z]*$/i : /^(?![a-z]+ )/ };
+}
+
+/**
+ * "{}" in a text is a hole, such as a number or a name, and "{t}" one that is translated too. In the
+ * translation they are {1}, {2} and so on, when the order is another one. A text that counts can
+ * have one translation for each kind of number, named as in Intl.PluralRules.
+ */
+export function makeDictionary(id, words) {
+  const whole = new Map();
+  const byFirst = new Map();
+  const others = [];
+  for (const [text, translation] of Object.entries(words)) {
+    if (!HOLE.test(text)) {
+      whole.set(text, translation);
+      continue;
+    }
+    const pattern = {
+      shape: new RegExp(`^${text.split(HOLE).map(escaped).join('(.+?)')}$`, 's'),
+      turns: [...text.matchAll(/\{(t?)\}/g)].map(([, turn]) => Boolean(turn)),
+      translation,
+      weight: text.length,
+      ...guard(text),
+    };
+    const first = text.match(/^([^\s{]+) /)?.[1];
+    if (!first) others.push(pattern);
+    else if (byFirst.has(first)) byFirst.get(first).push(pattern);
+    else byFirst.set(first, [pattern]);
+  }
+  // The one with the most words of its own fits best.
+  const byWeight = (one, other) => other.weight - one.weight;
+  for (const list of [others, ...byFirst.values()]) list.sort(byWeight);
+  const plural = new Intl.PluralRules(id);
+
+  function fill({ translation, turns }, found) {
+    const parts = found.map((part, at) => (turns[at] ? (look(part) ?? part) : part));
+    let text = translation;
+    if (typeof text === 'object') {
+      const number = Number(parts.find((part) => /^[\d.,]+$/.test(part))?.replaceAll(',', ''));
+      text = text[plural.select(number || 0)] ?? text.other;
+    }
+    let next = 0;
+    return text.replace(/\{(\d?)\}/g, (_, at) => parts[at ? at - 1 : next++] ?? '');
+  }
+
+  const kept = new Map();
+  function search(text) {
+    if (whole.has(text)) return whole.get(text);
+    for (const list of [byFirst.get(text.split(' ', 1)[0]) ?? [], others])
+      for (const pattern of list) {
+        const found = text.match(pattern.shape);
+        if (found && (pattern.fits?.test(found[1]) ?? true)) return fill(pattern, found.slice(1));
+      }
+    if (!text.includes(' · ')) return null;
+    const parts = text.split(' · ');
+    const news = parts.map((part) => look(part) ?? part);
+    return news.some((part, at) => part !== parts[at]) ? news.join(' · ') : null;
+  }
+  /** The translation, or null. */
+  function look(text) {
+    if (!/[A-Za-z]/.test(text)) return null;
+    if (kept.has(text)) return kept.get(text);
+    if (kept.size > MOST_KEPT) kept.clear();
+    const found = search(text);
+    kept.set(text, found);
+    return found;
+  }
+  return look;
+}
+
+/* ---------- The page ---------- */
+
+let look = null;
+let dir = 'ltr';
+/** Everything begins at the right side. */
+export const isTurned = () => dir === 'rtl';
+
+/** For what is not on the page, such as drawings and lists that are searched. */
+export const t = (text) => look?.(text) ?? text;
+
+/** What stood there in English, and what stands there now. */
+const texts = new WeakMap();
+const attributes = new WeakMap();
+
+function turnText(node) {
+  if (texts.get(node)?.now === node.data) return;
+  const source = node.data;
+  const text = source.trim();
+  const found = text && look(text.replace(/\s+/g, ' '));
+  if (!found || node.parentElement?.closest(NOT_OURS)) return;
+  const now = source.replace(text, () => found);
+  texts.set(node, { source, now });
+  node.data = now;
+}
+
+function turnAttribute(element, name) {
+  const source = element.getAttribute(name);
+  if (!source || attributes.get(element)?.[name]?.now === source) return;
+  const now = look(source);
+  if (!now || element.closest('[translate="no"]')) return;
+  attributes.set(element, { ...attributes.get(element), [name]: { source, now } });
+  element.setAttribute(name, now);
+}
+
+function each(root, onText, onElement) {
+  if (root.nodeType === Node.TEXT_NODE) return onText(root);
+  if (root.nodeType !== Node.ELEMENT_NODE) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  for (let node = root; node; node = walker.nextNode())
+    if (node.nodeType === Node.TEXT_NODE) onText(node);
+    else onElement(node);
+}
+
+const turnAll = (root) =>
+  each(root, turnText, (element) => ATTRIBUTES.forEach((name) => turnAttribute(element, name)));
+
+function onChanges(records) {
+  for (const { type, target, addedNodes, attributeName } of records)
+    if (type === 'childList') addedNodes.forEach(turnAll);
+    else if (type === 'attributes') turnAttribute(target, attributeName);
+    else turnText(target);
+  // These are our own.
+  observer.takeRecords();
+}
+const observer = globalThis.MutationObserver && new MutationObserver(onChanges);
+
+/** Before something new is measured: its words have another length in another language. */
+export function turnNow() {
+  if (look) onChanges(observer.takeRecords());
+}
+
+function turnBack() {
+  observer.disconnect();
+  each(
+    document.documentElement,
+    (node) => {
+      const text = texts.get(node);
+      if (text?.now === node.data) node.data = text.source;
+    },
+    (element) => {
+      for (const [name, { source, now }] of Object.entries(attributes.get(element) ?? {}))
+        if (element.getAttribute(name) === now) element.setAttribute(name, source);
+    },
+  );
+}
+
+function use(id, words) {
+  if (look) turnBack();
+  look = words && makeDictionary(id, words);
+  const root = document.documentElement;
+  const next = (words && languages[id].dir) || 'ltr';
+  if (next !== dir) turnStyles();
+  dir = root.dir = next;
+  root.lang = words ? id : 'en';
+  if (!look) return;
+  turnAll(root);
+  observer.observe(root, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributeFilter: ATTRIBUTES,
+  });
+}
+
+/* ---------- Choosing one ---------- */
+
+/** The system turns the frames of real apps around too. For English it has no file. */
+const read = (id) =>
+  system
+    ? call('region.language', id)
+    : id === 'en'
+      ? null
+      : fetch(`languages/${id}.json`).then((answer) => answer.json());
+
+function kept() {
+  try {
+    return JSON.parse(localStorage.getItem(KEPT));
+  } catch {
+    return null;
+  }
+}
+
+function keep(copy) {
+  try {
+    if (copy) localStorage.setItem(KEPT, copy);
+    else localStorage.removeItem(KEPT);
+  } catch {
+    // Without a copy the first moment after a start is in English.
+  }
+}
+
+/** Says whether something has changed. */
+async function load() {
+  const id = prefs.language;
+  const file = await read(id);
+  // Somebody was faster, and chose another one.
+  if (prefs.language !== id) return false;
+  const now = file && JSON.stringify({ id, words: file.words });
+  if (now === localStorage.getItem(KEPT)) return false;
+  keep(now);
+  use(id, file?.words);
+  return true;
+}
+
+/** Runs before anything is drawn. `redraw` is called later, when the language has changed. */
+export function initLanguage(redraw, onProblem) {
+  const follow = () =>
+    load().then(
+      (isNew) => isNew && redraw(),
+      (error) => {
+        if (look) return;
+        setPref('language', 'en');
+        onProblem(error);
+      },
+    );
+  const { id, words } = kept() ?? {};
+  if (id && id === prefs.language) use(id, words);
+  // An update of the system can bring a better file.
+  if (id || prefs.language !== 'en') follow();
+  onPrefChange((key) => key === 'language' && follow());
+}

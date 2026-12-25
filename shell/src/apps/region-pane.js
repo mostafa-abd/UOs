@@ -20,6 +20,7 @@ import {
   timeText,
 } from '../core/region.js';
 import { call, system } from '../core/system.js';
+import { languages } from '../data/languages.js';
 import { countries, currencies } from '../data/regions.js';
 import { renderWindow, windows } from '../shell/windows.js';
 import {
@@ -142,12 +143,23 @@ export async function openRegionPane() {
 }
 
 export const regionPane = () =>
-  intro('language', 'How this computer writes dates, times, numbers and measures.') +
+  intro(
+    'language',
+    'The language of this computer, and how it writes dates, numbers and measures.',
+  ) +
   group(
+    select(
+      'language',
+      'Language',
+      Object.entries(languages).map(([id, { name }]) => [id, name]),
+      prefs.language === 'en'
+        ? ''
+        : 'What has no translation yet is in English. Apps follow when they are opened the next time.',
+    ),
     menuRow(
       'id="region-country"',
       'Region',
-      countries(),
+      countries(prefs.language),
       country(),
       'All below follows it, until you choose something else',
     ),
@@ -179,7 +191,7 @@ export const regionPane = () =>
       'Currency',
       currencies().map((code) => [
         code,
-        `${code}, ${new Intl.DisplayNames(['en'], { type: 'currency' }).of(code)}`,
+        `${code}, ${new Intl.DisplayNames([prefs.language], { type: 'currency' }).of(code)}`,
       ]),
       currency,
     ),

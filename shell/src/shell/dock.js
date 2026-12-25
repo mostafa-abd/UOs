@@ -1,5 +1,6 @@
 import { onBeforeAction, registerActions, runAction } from '../core/actions.js';
 import { $, $$, esc, isSmallScreen, on } from '../core/dom.js';
+import { turnNow } from '../core/language.js';
 import { SpringValue, timings } from '../core/motion.js';
 import { patch } from '../core/patch.js';
 import { prefs, reducedMotion, setPref } from '../core/prefs.js';
@@ -409,6 +410,7 @@ function showMenu(event) {
     item(`Turn Magnification ${prefs.dockMagnify ? 'Off' : 'On'}`, 'dock:toggle-magnify') +
     line +
     item('Dock Settings…', 'settings:open', 'dock');
+  turnNow();
   const box = button.getBoundingClientRect();
   menu.style.left = `${Math.max(8, Math.min(box.left + box.width / 2 - menu.offsetWidth / 2, innerWidth - menu.offsetWidth - 8))}px`;
   menu.style.bottom = `${innerHeight - box.top + 14}px`;

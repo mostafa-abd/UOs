@@ -1,4 +1,5 @@
 import { $ } from '../core/dom.js';
+import { isTurned, turnNow } from '../core/language.js';
 
 /**
  * The menu that opens beside a row marked with `data-sub`. Its items wait in the <template>
@@ -34,7 +35,10 @@ export function openSubmenu(row, { focus = false } = {}) {
     menu.replaceChildren(row.nextElementSibling.content.cloneNode(true));
     menu.hidden = false;
     const box = row.getBoundingClientRect();
-    const right = box.right + menu.offsetWidth + 6 < innerWidth;
+    turnNow();
+    const right = isTurned()
+      ? box.left - menu.offsetWidth < 6
+      : box.right + menu.offsetWidth + 6 < innerWidth;
     menu.style.left = `${right ? box.right + 3 : box.left - menu.offsetWidth - 3}px`;
     menu.style.top = `${Math.max(30, Math.min(box.top - 5, innerHeight - menu.offsetHeight - 6))}px`;
   }

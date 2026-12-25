@@ -1,5 +1,6 @@
 /** Draws the tools for pictures and recordings of the screen, and the menu with their options. */
 import { isDark, prefs } from '../core/prefs.js';
+import { t } from '../core/language.js';
 import { box, fontOf, loadFont, makePaper, measureWith, write } from './paper.js';
 
 const HEIGHT = 58;
@@ -65,11 +66,11 @@ export async function drawTools(mode, menuIsOpen) {
   await loadFont();
   const colors = look();
   const wide = measureWith(13.5, 600);
-  const go = modes[mode].film ? 'Record' : 'Capture';
+  const go = t(modes[mode].film ? 'Record' : 'Capture');
   // The button does not jump when its word changes.
-  const goWidth = Math.ceil(Math.max(wide('Record'), wide('Capture'))) + 32;
-  const HINT = 'Click a window';
-  const optionsWidth = Math.ceil(measureWith(13.5, 400)('Options')) + 38;
+  const goWidth = Math.ceil(Math.max(wide(t('Record')), wide(t('Capture')))) + 32;
+  const HINT = t('Click a window');
+  const optionsWidth = Math.ceil(measureWith(13.5, 400)(t('Options'))) + 38;
   const width = PAD * 2 + SIDE * 6 + 8 * 5 + optionsWidth + goWidth + 3 * 13;
   const paper = makePaper(width, HEIGHT);
   const { ink } = paper;
@@ -98,7 +99,7 @@ export async function drawTools(mode, menuIsOpen) {
   line();
   const options = [x, middle - 16, optionsWidth, 32];
   if (menuIsOpen) box(ink, options, 11, colors.chosen);
-  write(ink, 'Options', [x + 11, middle + 0.5, 100], { size: 13.5, color: colors.text });
+  write(ink, t('Options'), [x + 11, middle + 0.5, 100], { size: 13.5, color: colors.text });
   ink.strokeStyle = colors.soft;
   ink.lineWidth = 1.8;
   ink.lineCap = ink.lineJoin = 'round';
@@ -180,7 +181,7 @@ export async function drawOptions(film) {
   for (const [label, name, chosen] of rows) {
     if (!name) {
       if (y > 6) box(ink, [16, y + 3, WIDTH - 32, 1], 0, colors.line);
-      write(ink, label, [16, y + 18, 200], { size: 11.5, weight: 600, color: colors.soft });
+      write(ink, t(label), [16, y + 18, 200], { size: 11.5, weight: 600, color: colors.soft });
       y += HEAD;
       continue;
     }
@@ -191,7 +192,7 @@ export async function drawOptions(film) {
       ink.lineCap = ink.lineJoin = 'round';
       ink.stroke(new Path2D(`M17 ${y + 13.5}l3.5 3.5 6.5-8`));
     }
-    write(ink, label, [36, y + ROW / 2 + 0.5, WIDTH - 50], { size: 13.5, color: colors.text });
+    write(ink, t(label), [36, y + ROW / 2 + 0.5, WIDTH - 50], { size: 13.5, color: colors.text });
     hot.push([6, y, WIDTH - 12, ROW, 9, name]);
     y += ROW;
   }

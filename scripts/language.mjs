@@ -1,0 +1,80 @@
+/**
+ * Compares a language with the texts of the shell:
+ *   node scripts/language.mjs ar            how much is there, and texts that are gone
+ *   node scripts/language.mjs ar missing    every text without a translation, by file
+ * It guesses from the source what is a text for people, so the list also has a few other words.
+ */
+import { readFile, readdir } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { parse } from 'espree';
+
+const root = fileURLToPath(new URL('../shell/', import.meta.url));
+const options = { ecmaVersion: 'latest', sourceType: 'module' };
+/** What people read in a tag, not only between tags. */
+const ATTRIBUTES = /\b(?:aria-label|title|placeholder|alt)="([^"]*)"/g;
+const LETTERS = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&nbsp;': ' ' };
+
+const plain = (text) =>
+  text
+    .replace(/&\w+;/g, (sign) => LETTERS[sign] ?? sign)
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** A sentence or a name: begins with a capital letter or a hole, and has a word. */
+const isText = (text) =>
+  /^[A-Z“{‘]/.test(text) &&
+  /[a-z]{2}/.test(text.replace(/\{\}/g, '')) &&
+  !/^[A-Z][a-zA-Z]*[A-Z_]\w*$|^[\w{}-]+[/:.=]\S*$|[<>=]|^\W*$|;$|px|--|var\(|^M\d/.test(text) &&
+  !/^(Arrow|Key|Digit|Numpad)\w+$/.test(text);
+
+function textsOf(text) {
+  const inTags = [...text.matchAll(ATTRIBUTES)].map(([, value]) => value);
+  return [...text.replace(/<[^<>]*>/g, '\n').split('\n'), ...inTags].map(plain).filter(isText);
+}
+
+function* literals(node) {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const each of node) yield* literals(each);
+    return;
+  }
+  if (/^(Import|Export(All|Named).*Source)/.test(node.type)) return;
+  if (node.type === 'Literal' && typeof node.value === 'string') yield node.value;
+  if (node.type === 'TemplateLiteral')
+    yield node.quasis.map(({ value }) => value.cooked).join('{}');
+  for (const [key, value] of Object.entries(node))
+    if (value && typeof value === 'object' && key !== 'source') yield* literals(value);
+}
+
+/** Every text of the shell, with the file where it is. */
+export async function textsOfShell() {
+  const found = new Map();
+  const files = (await readdir(`${root}src`, { recursive: true }))
+    .map((file) => file.replaceAll('\\', '/'))
+    .filter((file) => file.endsWith('.js') && !/^art\/|languages/.test(file))
+    .sort();
+  const add = (text, file) =>
+    textsOf(text).forEach((one) => found.has(one) || found.set(one, file));
+  for (const text of textsOf(await readFile(`${root}index.html`, 'utf8'))) add(text, 'index.html');
+  for (const file of files)
+    for (const text of literals(parse(await readFile(`${root}src/${file}`, 'utf8'), options)))
+      add(text, file);
+  return found;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [id, what] = process.argv.slice(2);
+  const texts = await textsOfShell();
+  const { words } = await readFile(`${root}languages/${id}.json`, 'utf8').then(JSON.parse, () => ({
+    words: {},
+  }));
+  const bare = (text) => text.replace(/\{\w*\}/g, '{}');
+  const known = new Set(Object.keys(words).map(bare));
+  const missing = [...texts].filter(([text]) => !known.has(text));
+  if (what === 'missing') for (const [text, file] of missing) console.log(`${file}\t${text}`);
+  else {
+    const gone = Object.keys(words).filter((text) => !texts.has(bare(text)));
+    if (gone.length) console.log(`Not found in the shell any more:\n  ${gone.join('\n  ')}`);
+    console.log(`${id}: ${texts.size - missing.length} of ${texts.size} texts`);
+  }
+}

@@ -1,4 +1,5 @@
 import { listenForActions } from './core/actions.js';
+import { initLanguage } from './core/language.js';
 import { publishTimings } from './core/motion.js';
 import { onPrefChange, prefs, setPref } from './core/prefs.js';
 import { resetSnapshots } from './core/snapshot.js';
@@ -34,7 +35,7 @@ import { initMenuBar, renderMenuBar, updateClock } from './shell/menu-bar.js';
 import { addRecent } from './shell/menus.js';
 import { initMissionControl } from './shell/mission-control.js';
 import { initMonitor } from './shell/monitor.js';
-import { initNotifications } from './shell/notifications.js';
+import { initNotifications, notify } from './shell/notifications.js';
 import { closeLayer, closePopovers, initOverlays } from './shell/overlays.js';
 import { initPower } from './shell/power.js';
 import { initRealMenus } from './shell/real-menus.js';
@@ -144,6 +145,7 @@ function dockTarget(event) {
 }
 
 publishTimings(document.documentElement.style);
+initLanguage(refresh, ({ message }) => notify('settings', 'Still in English', message));
 setAppRenderer(renderApp);
 setLauncher(openLauncher);
 setOutside({ folderAt: dockTarget, addApp: (...args) => addApp(...args) });

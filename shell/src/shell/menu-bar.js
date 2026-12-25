@@ -1,5 +1,6 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { $, $$, isSmallScreen, on } from '../core/dom.js';
+import { isTurned, turnNow } from '../core/language.js';
 import { isDark, prefs, setPref } from '../core/prefs.js';
 import { dateText, secondDate, timeText } from '../core/region.js';
 import { status, system } from '../core/system.js';
@@ -21,7 +22,10 @@ function openMenu(name, button) {
   if (!togglePopover('#menu', button)) return;
   const menu = $('#menu');
   menu.innerHTML = menusOf(inFront())[name];
-  menu.style.left = `${Math.max(6, Math.min(button.getBoundingClientRect().left, innerWidth - menu.offsetWidth - 6))}px`;
+  turnNow();
+  const { left, right } = button.getBoundingClientRect();
+  const start = isTurned() ? right - menu.offsetWidth : left;
+  menu.style.left = `${Math.max(6, Math.min(start, innerWidth - menu.offsetWidth - 6))}px`;
 }
 
 /** The titles right of the app's name. Each app has its own. */
@@ -154,7 +158,7 @@ export function initMenuBar() {
     else if (clientY > 80 && $('#menu').hidden) classList.remove('menu-peek');
   });
   document.addEventListener('keydown', (event) => {
-    const side = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    const side = { ArrowLeft: -1, ArrowRight: 1 }[event.key] * (isTurned() ? -1 : 1);
     if ($('#menu').hidden || event.ctrlKey || event.altKey || event.metaKey) return;
     const inside = submenuIsOpen() && document.activeElement?.closest('#submenu');
     const buttons = $$(`${inside ? '#submenu' : '#menu'} > button:enabled`);

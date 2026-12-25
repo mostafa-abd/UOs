@@ -5,9 +5,13 @@
 use crate::extras::{self, FORMATS};
 use crate::files::{home, why};
 use crate::run::{run, set_words, Answer};
+use crate::session;
 use serde_json::{json, Map, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
+
+/// One file for each language of the shell except English. See shell/src/core/language.js.
+const LANGUAGES: &str = "/usr/share/universal-os/languages";
 
 /// LANG is the language, and the others are what a region has its own way for.
 pub const KINDS: [&str; 6] = ["LANG", "LC_TIME", "LC_NUMERIC", "LC_MONETARY", "LC_PAPER", "LC_MEASUREMENT"];
@@ -58,9 +62,30 @@ pub fn prepare() {
 pub fn call(name: &str, args: &[Value]) -> Answer<Value> {
     match name {
         "region.state" => Ok(json!({ "ready": !words(&chosen(), &made()).is_empty() })),
+        "region.language" => language(args.first().and_then(Value::as_str).unwrap_or_default()),
         "region.set" => set(args.first().unwrap_or(&Value::Null)),
         _ => Err(format!("Unknown request: {name}")),
     }
+}
+
+fn is_language(id: &str) -> bool {
+    (2..=8).contains(&id.len()) && id.bytes().all(|letter| letter.is_ascii_lowercase() || letter == b'-')
+}
+
+/// The texts of the shell. The frames of windows follow the direction of the language.
+fn language(id: &str) -> Answer<Value> {
+    if !is_language(id) {
+        return Err("Unknown language".into());
+    }
+    let texts = match id {
+        "en" => Value::Null,
+        _ => {
+            let file = fs::read(Path::new(LANGUAGES).join(format!("{id}.json"))).map_err(|_| "This version of the system does not have the language")?;
+            serde_json::from_slice(&file).map_err(|error| error.to_string())?
+        }
+    };
+    session::set_turned(texts["dir"] == "rtl")?;
+    Ok(texts)
 }
 
 /// `{ LANG: ["en_US"], LC_TIME: ["ar_EG", "en_GB"], …, clock: "12h" }`. Of each list, the first one
@@ -130,6 +155,15 @@ fn tell_others(chosen: &Map<String, Value>, words: &[(String, String)], clock: O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_files_of_languages_are_read() {
+        assert!(is_language("ar") && is_language("pt-br"));
+        for id in ["", "a", "../ar", "ar/x", "AR", "ar.json"] {
+            assert!(!is_language(id), "{id}");
+        }
+        assert!(language("../../../etc/passwd").is_err());
+    }
 
     #[test]
     fn only_names_of_languages_and_countries_are_taken() {

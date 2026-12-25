@@ -1,4 +1,5 @@
 import { $ } from '../core/dom.js';
+import { isTurned, turnNow } from '../core/language.js';
 import { closePopovers, togglePopover } from './overlays.js';
 
 const providers = [];
@@ -12,7 +13,8 @@ export function showContextMenu(x, y, html) {
   togglePopover('#context-menu');
   const menu = $('#context-menu');
   menu.innerHTML = html;
-  const right = x + menu.offsetWidth > innerWidth - 6;
+  turnNow();
+  const right = isTurned() ? x - menu.offsetWidth > 6 : x + menu.offsetWidth > innerWidth - 6;
   const below = y + menu.offsetHeight > innerHeight - 6;
   menu.style.left = `${right ? Math.max(6, x - menu.offsetWidth) : x}px`;
   menu.style.top = `${below ? Math.max(30, y - menu.offsetHeight) : y}px`;

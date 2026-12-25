@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
+import { test } from 'node:test';
+import { makeDictionary } from '../shell/src/core/language.js';
+import {
+  negative,
+  partsOf,
+  turnedBox,
+  turnedMove,
+  turnedOrigin,
+} from '../shell/src/core/mirror.js';
+import { languages } from '../shell/src/data/languages.js';
+
+const folder = new URL('../shell/languages/', import.meta.url);
+
+test('a text is found whole, with holes, and in parts', () => {
+  const look = makeDictionary('ar', {
+    Open: 'فتح',
+    Files: 'الملفات',
+    'Quit {t}': 'إنهاء {}',
+    'Move {} to {}': 'نقل إلى {2}: {1}',
+    '{} left': 'بقي {}',
+    'Quit {} now': 'إنهاء {} الآن',
+  });
+  assert.equal(look('Open'), 'فتح');
+  assert.equal(look('Opened'), null);
+  assert.equal(look('Quit Files'), 'إنهاء الملفات');
+  assert.equal(look('Quit Krita'), 'إنهاء Krita');
+  assert.equal(look('Quit Files now'), 'إنهاء Files الآن');
+  assert.equal(look('Move a.txt to b'), 'نقل إلى b: a.txt');
+  assert.equal(look('3 min left'), 'بقي 3 min');
+  assert.equal(look('Open · 12 KB'), 'فتح · 12 KB');
+  assert.equal(look('12 KB · 13 KB'), null);
+  assert.equal(look('مرحبا'), null);
+});
+
+test('half a sentence is not translated', () => {
+  const look = makeDictionary('ar', { '{} items': '{} عنصر', 'Install {}': 'تثبيت {}' });
+  assert.equal(look('No items'), null);
+  assert.equal(look('12 items'), '12 عنصر');
+  assert.equal(look('Install the app now'), null);
+  assert.equal(look('Install Krita'), 'تثبيت Krita');
+  assert.equal(look('Install gimp'), 'تثبيت gimp');
+});
+
+test('Arabic has six kinds of numbers', () => {
+  const look = makeDictionary('ar', {
+    '{} files': { one: 'ملف واحد', two: 'ملفان', few: '{} ملفات', other: '{} ملف' },
+  });
+  assert.equal(look('1 files'), 'ملف واحد');
+  assert.equal(look('2 files'), 'ملفان');
+  assert.equal(look('7 files'), '7 ملفات');
+  assert.equal(look('1,200 files'), '1,200 ملف');
+});
+
+test('styles are turned around, and twice is the beginning', () => {
+  assert.deepEqual(partsOf('calc(1px + 2px)  0 var(--a, 3px) 4px'), [
+    'calc(1px + 2px)',
+    '0',
+    'var(--a, 3px)',
+    '4px',
+  ]);
+  assert.equal(turnedBox('1px 2px 3px 4px'), '1px 4px 3px 2px');
+  assert.equal(turnedBox('1px 2px'), '1px 2px');
+  assert.equal(turnedMove('translateX(-50%) scale(2)'), 'translateX(50%) scale(2)');
+  assert.equal(turnedMove('translate(0, 4px)'), 'translate(0, 4px)');
+  assert.equal(turnedMove('translate(-50%, -50%)'), 'translate(50%, -50%)');
+  assert.equal(turnedOrigin('85% 0'), '15% 0');
+  assert.equal(turnedOrigin('left top'), 'right top');
+  for (const value of ['var(--pull, 0)', '3px', '-3px', '0'])
+    assert.equal(negative(negative(value)), value);
+  for (const value of ['30px 0', '20% 100%', 'center top'])
+    assert.equal(turnedOrigin(turnedOrigin(value)), value);
+});
+
+test('every language has its file, and each translation has the holes of its text', async () => {
+  const files = (await readdir(folder)).map((file) => file.replace('.json', ''));
+  assert.deepEqual(
+    files.sort(),
+    Object.keys(languages)
+      .filter((id) => id !== 'en')
+      .sort(),
+  );
+  for (const id of files) {
+    const { dir, words } = JSON.parse(await readFile(new URL(`${id}.json`, folder), 'utf8'));
+    assert.equal(dir, languages[id].dir);
+    for (const [text, translation] of Object.entries(words)) {
+      const most = text.match(/\{t?\}/g)?.length ?? 0;
+      for (const one of typeof translation === 'string'
+        ? [translation]
+        : Object.values(translation)) {
+        assert.ok(one.trim(), text);
+        const used = [...one.matchAll(/\{(\d?)\}/g)].map(([, at]) => Number(at));
+        assert.ok(used.length <= most && used.every((at) => at <= most), `${id}: ${text}`);
+        if (typeof translation === 'string') assert.equal(used.length, most, `${id}: ${text}`);
+      }
+    }
+  }
+});

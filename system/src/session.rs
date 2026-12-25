@@ -40,10 +40,12 @@ struct Look {
     input: Option<Written>,
     /// The zoom and the pointer.
     access: Option<access::Written>,
+    /// The language of the shell is written from right to left, so the buttons of windows are there.
+    turned: bool,
 }
 
 static LOOK: Mutex<Look> =
-    Mutex::new(Look { top: 28, bottom: 76, dark: false, display: None, pointer: None, input: None, access: None });
+    Mutex::new(Look { top: 28, bottom: 76, dark: false, display: None, pointer: None, input: None, access: None, turned: false });
 
 /// The folder of this session in memory. Only this user can read it.
 pub fn folder() -> PathBuf {
@@ -74,6 +76,7 @@ fn settings(template: &str, look: &Look) -> String {
         text if text.starts_with("<repeatDelay>") => input.map_or(line.to_owned(), |input| format!("    <repeatDelay>{}</repeatDelay>", input.delay)),
         text if text.starts_with("<repeatRate>") => input.map_or(line.to_owned(), |input| format!("    <repeatRate>{}</repeatRate>", input.rate)),
         text if text.starts_with("<magnifier>") => look.access.as_ref().map_or(line.to_owned(), |access| access.magnifier.clone()),
+        text if look.turned && text.starts_with("<layout>") => "      <layout>:max,iconify,close</layout>".into(),
         text if text.starts_with("<margin ") => format!("  {margin}"),
         text if text.starts_with("<libinput />") => pointer.clone().unwrap_or_else(|| line.to_owned()),
         text if text.contains(NO_DISPLAY) => match &look.display {
@@ -152,6 +155,15 @@ pub fn know_access(access: access::Written) {
     LOOK.lock().unwrap().access = Some(access);
 }
 
+pub fn set_turned(turned: bool) -> Answer<Value> {
+    let mut look = LOOK.lock().unwrap();
+    if look.turned == turned {
+        return Ok(Value::Null);
+    }
+    look.turned = turned;
+    apply(&look)
+}
+
 /// Speed, direction and buttons of the mouse and the touchpad.
 pub fn set_pointer(pointer: Pointer) -> Answer<Value> {
     let mut look = LOOK.lock().unwrap();
@@ -228,7 +240,7 @@ mod tests {
 
     #[test]
     fn only_the_marked_lines_change() {
-        let look = Look { top: 28, bottom: 90, dark: true, display: None, pointer: None, input: None, access: None };
+        let look = Look { top: 28, bottom: 90, dark: true, display: None, pointer: None, input: None, access: None, turned: false };
         let text = "<a>\n  <margin top=\"1\" />\n  <theme>\n    <name>Universal-OS</name>\n    <name>Noto</name>\n";
         assert_eq!(
             settings(text, &look),
@@ -239,9 +251,12 @@ mod tests {
     #[test]
     fn the_real_template_takes_every_change() {
         let template = include_str!("../../image/config/includes.chroot/etc/xdg/labwc/rc.xml");
-        let mut look = Look { top: 28, bottom: 90, dark: false, display: None, pointer: None, input: None, access: None };
+        let mut look = Look { top: 28, bottom: 90, dark: false, display: None, pointer: None, input: None, access: None, turned: false };
         let plain = settings(template, &look);
         assert!(plain.contains(NO_DISPLAY) && plain.contains("<libinput />"));
+        assert!(plain.contains("<layout>close,iconify,max:</layout>"));
+        look.turned = true;
+        assert!(settings(template, &look).contains("<layout>:max,iconify,close</layout>"));
         look.display = Some(MainDisplay { name: "HDMI-A-1".into(), has_neighbours: true });
         look.pointer = Some(Pointer::default());
         let changed = settings(template, &look);

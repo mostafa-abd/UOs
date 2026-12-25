@@ -26,13 +26,13 @@ export async function loadPeople() {
 /** What belongs to the user. */
 export function ownRows(account) {
   return group(
-    `<div class="setting person"><button class="face-button" ${on('people:face')} title="Change the picture" aria-label="Change the picture">${ownFace()}</button><span><b dir="auto">${esc(account.name)}</b><small>${esc(account.user)} · ${account.admin === false ? 'Standard' : 'Manages this computer'}</small></span><span class="setting-buttons">${button('people:face', '', 'Picture…')}${button('people:rename', account.user, 'Name…')}</span></div>`,
+    `<div class="setting person"><button class="face-button" ${on('people:face')} title="Change the picture" aria-label="Change the picture">${ownFace()}</button><span><b dir="auto">${esc(account.name)}</b><small>${esc(account.user)} · ${account.admin === false ? 'Standard account' : 'Manages this computer'}</small></span><span class="setting-buttons">${button('people:face', '', 'Picture…')}${button('people:rename', account.user, 'Name…')}</span></div>`,
   );
 }
 
 const about = ({ admin, on: isOn, disk }, encrypted) =>
   [
-    admin ? 'Manages this computer' : 'Standard',
+    admin ? 'Manages this computer' : 'Standard account',
     encrypted && !disk && 'cannot start it',
     isOn && 'signed in',
   ]

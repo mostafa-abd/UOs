@@ -130,3 +130,35 @@
 .password-dialog > label {
   text-align: start;
 }
+
+/* Languages from right to left. core/mirror.js turns all other styles around. */
+[dir='rtl'] .symbol.along {
+  scale: -1 1;
+}
+/* These have the same order in every language. */
+[dir='rtl']
+  :is(
+    #dock-zone,
+    #stack,
+    #switcher,
+    #desktop-icons,
+    .calculator .body,
+    .player-bar,
+    .cinema-controls,
+    .phone-keys,
+    .recovery-key,
+    .keycaps,
+    .editor-text,
+    .keyboard-picture,
+    kbd,
+    pre,
+    code
+  ) {
+  direction: ltr;
+}
+/* Letters of Arabic are joined, and space between them tears them apart. */
+[lang='ar'] *,
+[lang='ar'] *::before,
+[lang='ar'] *::after {
+  letter-spacing: 0 !important;
+}

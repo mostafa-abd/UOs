@@ -4,6 +4,7 @@
  */
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { t } from '../core/language.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { call, onSystem, screenIsLocked, system } from '../core/system.js';
 import { appName, iconFor } from '../data/apps.js';
@@ -57,7 +58,15 @@ function complete(notice) {
  * a label for buttons, and `act` hears which one was used, or "default" for a click elsewhere.
  */
 export const notify = (app, title, text, { actions = [], act } = {}) =>
-  receive(complete({ app, title, text, actions, act }));
+  receive(
+    complete({
+      app,
+      title: t(title),
+      text: text && t(text),
+      actions: actions.map(([id, label]) => [id, t(label)]),
+      act,
+    }),
+  );
 
 const centerIsOpen = () => !$('#notification-center').hidden;
 const isLocked = () => screenIsLocked() || document.body.classList.contains('locked');

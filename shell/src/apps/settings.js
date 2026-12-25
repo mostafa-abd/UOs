@@ -1,5 +1,6 @@
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { t } from '../core/language.js';
 import { defaults, prefs, setPref } from '../core/prefs.js';
 import { keysFor } from '../core/shortcuts.js';
 import { installed, system } from '../core/system.js';
@@ -300,7 +301,8 @@ function sidebarItems() {
   const query = state.query.toLowerCase();
   const list = settingsPanes.filter(
     (pane) =>
-      `${pane.name} ${pane.words ?? ''}`.toLowerCase().includes(query) && (query || !pane.parent),
+      `${pane.name} ${t(pane.name)} ${pane.words ?? ''}`.toLowerCase().includes(query) &&
+      (query || !pane.parent),
   );
   const { parent } = settingsPanes.find((pane) => pane.id === state.pane);
   const isOpen = ({ id }) => id === state.pane || (!query && id === parent);

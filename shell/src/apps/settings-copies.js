@@ -1,0 +1,128 @@
+/** Settings > Backup: older copies of settings and notes, and all settings as one file. */
+import { registerActions } from '../core/actions.js';
+import { esc } from '../core/dom.js';
+import { partsNow, saveNow, takeOver } from '../core/prefs.js';
+import { call } from '../core/system.js';
+import { nameOf, momentOf } from '../data/past.js';
+import {
+  isSettingsFile,
+  nameForSettings,
+  partNames,
+  readSettingsFile,
+  writeSettingsFile,
+} from '../data/settings-file.js';
+import { createFile, openFile } from '../data/text-files.js';
+import { setOwnWallpaper } from '../art/wallpapers.js';
+import { notify } from '../shell/notifications.js';
+import { ask as askWith, chooseFile, chooseFolder } from './archive-dialogs.js';
+import { button, group, heading, row } from './settings-rows.js';
+
+/** [{ part, time }], how the parts were on days before. */
+let copies = [];
+let isOpen = false;
+let draw = () => {};
+const ask = (title, text, buttons) => askWith(title, text, buttons, '', 'settings');
+
+export async function loadCopies() {
+  copies = await call('saved.list').catch(() => copies);
+}
+
+export function copiesPart() {
+  const list = [...copies].sort((one, other) => other.time - one.time);
+  return (
+    heading('Settings') +
+    group(
+      row(
+        'All settings in one file',
+        `<span class="setting-buttons">${button('copies:open', '', 'Open…')}${button('copies:save', '', 'Save…')}</span>`,
+        'To keep how it is now, or to take it to another computer. Without passwords',
+      ),
+      ...(list.length
+        ? [
+            row(
+              'How settings, notes and events were',
+              button('copies:show', '', isOpen ? 'Hide' : 'Show'),
+              'A copy of each is kept on the days when it changes',
+            ),
+          ]
+        : []),
+      ...(isOpen
+        ? list.map(({ part, time }) =>
+            row(
+              partNames[part],
+              button('copies:back', `${part} ${time}`, 'Restore…'),
+              esc(momentOf(time)),
+            ),
+          )
+        : []),
+    )
+  );
+}
+
+async function save() {
+  const folder = await chooseFolder('Documents', 'Save Here');
+  if (folder === null) return;
+  try {
+    const picture = await call('saved.wallpaper').catch(() => null);
+    const text = writeSettingsFile(partsNow(), picture && `data:image/jpeg;base64,${picture}`);
+    const { path } = await createFile(folder, nameForSettings(), text);
+    notify('settings', 'All settings are in one file', `“${nameOf(path)}”`);
+  } catch ({ message }) {
+    notify('settings', 'The settings were not saved', message);
+  }
+}
+
+async function open() {
+  const path = await chooseFile('Documents', 'Open settings', isSettingsFile);
+  if (!path) return;
+  try {
+    const { parts, wallpaper } = readSettingsFile((await openFile(path)).text);
+    const choice = await ask(
+      `Use “${nameOf(path)}”?`,
+      'The settings of now are kept as an older copy. Notes, reminders and events can come along too, in the place of the ones of now.',
+      [
+        ['', 'Cancel'],
+        ['all', 'Settings, Notes and Events'],
+        ['settings', 'Only Settings'],
+      ],
+    );
+    if (!choice) return;
+    if (wallpaper) await setOwnWallpaper(wallpaper);
+    // The list of apps belongs to the computer where they are installed.
+    const { settings, notes, reminders, calendar } = parts;
+    await takeOver(choice === 'all' ? { settings, notes, reminders, calendar } : { settings });
+  } catch ({ message }) {
+    notify('settings', 'The settings were not used', message);
+  }
+}
+
+async function back(value) {
+  const [part, time] = value.split(' ');
+  const sure = await ask(
+    `Restore ${partNames[part].toLowerCase()} from ${momentOf(Number(time))}?`,
+    'What is there now is kept as an older copy.',
+    [
+      ['', 'Cancel'],
+      ['yes', 'Restore'],
+    ],
+  );
+  if (!sure) return;
+  try {
+    await takeOver({ [part]: await call('saved.open', part, Number(time)) });
+  } catch ({ message }) {
+    notify('settings', 'It was not brought back', message);
+  }
+}
+
+export function initSettingsCopies(redraw) {
+  draw = redraw;
+  registerActions({
+    'copies:save': () => saveNow()?.then(save) ?? save(),
+    'copies:open': open,
+    'copies:show': () => {
+      isOpen = !isOpen;
+      draw();
+    },
+    'copies:back': back,
+  });
+}

@@ -1,0 +1,436 @@
+//! "Reset this computer". The user asks for it with the password, and it is done at the next start,
+//! before the desktop: then no program has the files open. After a power cut it goes on. After a
+//! mistake it does not, because by the next start there are new files.
+//!
+//! "settings"    Files stay. Settings, apps from the Store and what apps have saved are put aside, for
+//!               a month. Notes, reminders and events are no settings, so they stay too.
+//! "undo"        Brings back what the reset has put aside. "forget" deletes it, at once.
+//! "everything"  Also the files go, with all their earlier versions, and the networks, paired devices
+//!               and printers of this computer. The user and the password stay.
+
+use crate::run::{run, Answer};
+use crate::update::{self, now};
+use crate::{account, past, safe, trial, Facts};
+use serde_json::{json, Value};
+use std::fs::{self, DirBuilder};
+use std::os::unix::fs::{chown, DirBuilderExt};
+use std::path::{Path, PathBuf};
+
+const HOME: &str = "/home";
+/// In here is what was put aside, for each user. Only root can open it.
+const BEFORE: &str = ".before-reset";
+const ANDROID: &str = ".universal-os-android";
+const MONTH: u64 = 30 * 24 * 3600;
+/// Whoever does not restart soon after asking may have changed their mind.
+const FRESH: u64 = 3600;
+const TRIES: u64 = 3;
+/// Hidden, but made by the user, so it counts as files. Whoever keeps such things at a new place
+/// adds it here.
+const MADE: [&str; 10] = [
+    ".local/share/Trash",
+    ".local/share/universal-os/desktop/notes.json",
+    ".local/share/universal-os/desktop/reminders.json",
+    ".local/share/universal-os/desktop/calendar.json",
+    ".local/share/universal-os/contacts.vcf",
+    // Texts that were not saved yet, and the notes about folders that are being locked.
+    ".local/share/universal-os/text-editor",
+    ".local/share/universal-os/locked-folders",
+    ".config/universal-os/locked-folders.json",
+    // Pictures as they were before the first change, and recordings that a power cut has left.
+    ".local/share/universal-os/originals",
+    ".local/share/universal-os/takes",
+];
+const OF_THE_COMPUTER: [&str; 7] = [
+    "/etc/NetworkManager/system-connections",
+    "/var/lib/NetworkManager",
+    "/var/lib/bluetooth",
+    "/etc/cups/ppd",
+    "/etc/cups/printers.conf",
+    "/etc/cups/classes.conf",
+    // Pictures of the Android apps that were here.
+    "/var/lib/universal-os/android/icons",
+];
+
+fn note() -> PathBuf {
+    "/var/lib/universal-os/reset.json".into()
+}
+
+fn failed() -> PathBuf {
+    "/var/lib/universal-os/reset-failed".into()
+}
+
+fn say(error: std::io::Error) -> String {
+    error.to_string()
+}
+
+/// One line of /etc/passwd.
+#[derive(Clone, Debug, PartialEq)]
+struct Person {
+    name: String,
+    user: u32,
+    group: u32,
+}
+
+/// The people whose home folders are in the usual place. Programs have other numbers.
+fn people(passwd: &str) -> Vec<Person> {
+    let one = |line: &str| {
+        let parts: Vec<&str> = line.split(':').collect();
+        let (name, user, group) = (*parts.first()?, parts.get(2)?.parse().ok()?, parts.get(3)?.parse().ok()?);
+        let is_person = (1000..60000).contains(&user) && parts.get(5) == Some(&format!("{HOME}/{name}").as_str()) && !name.starts_with('.');
+        is_person.then(|| Person { name: name.to_owned(), user, group })
+    };
+    passwd.lines().filter_map(one).collect()
+}
+
+fn person(name: &str) -> Answer<Person> {
+    let passwd = fs::read_to_string("/etc/passwd").map_err(say)?;
+    people(&passwd).into_iter().find(|person| person.name == name).ok_or("This user is not known".into())
+}
+
+/* ---------- Asking ---------- */
+
+/// { "waits": what comes at the next start, "undo": until when a reset can be taken back, in seconds,
+///   "failed": why the last one was not finished }
+pub fn state(facts: &Facts) -> Value {
+    let time = when_put_aside(&Path::new(HOME).join(BEFORE).join(&facts.user));
+    let undo = time.map(|time| time + MONTH).filter(|end| *end > now());
+    json!({ "waits": request().filter(is_fresh).map(|one| one["what"].clone()), "undo": undo, "failed": fs::read_to_string(failed()).ok() })
+}
+
+fn request() -> Option<Value> {
+    serde_json::from_slice(&fs::read(note()).ok()?).ok()
+}
+
+/// What was begun is always finished.
+fn is_fresh(request: &Value) -> bool {
+    request["tries"] != 0 || request["asked"].as_u64().is_some_and(|time| now().abs_diff(time) <= FRESH)
+}
+
+fn when_put_aside(place: &Path) -> Option<u64> {
+    fs::read_to_string(place.join("time")).ok()?.trim().parse().ok()
+}
+
+/// With nothing, what was asked for does not happen.
+pub fn ask(facts: &Facts, password: &str, what: &str) -> Answer<()> {
+    if what.is_empty() {
+        return remove(&note());
+    }
+    if !["settings", "everything", "undo", "forget"].contains(&what) {
+        return Err("Unknown request".into());
+    }
+    account::verify(&facts.user, password)?;
+    if what == "forget" {
+        return remove(&Path::new(HOME).join(BEFORE).join(&facts.user));
+    }
+    if update::is_running() {
+        return Err("An update is being installed. Try it again afterwards".into());
+    }
+    // Until the first start after an update went well, the version from before has to stay.
+    if what == "everything" && trial::pending().is_some() {
+        return Err("The computer has changed since the last start. Restart first, and then reset".into());
+    }
+    if update::on_old_version() {
+        return Err("An older version of the system is running. Restart first, and then reset".into());
+    }
+    if what == "undo" && state(facts)["undo"].is_null() {
+        return Err("There is nothing to bring back any more".into());
+    }
+    if what == "settings" {
+        // One more way back, also for single files. Not every computer has it.
+        let _ = past::keep();
+    }
+    let _ = fs::remove_file(failed());
+    safe::write(&note(), json!({ "what": what, "asked": now(), "tries": 0 }).to_string().as_bytes(), 0o600).map_err(say)
+}
+
+/* ---------- Doing ---------- */
+
+fn remove(path: &Path) -> Answer<()> {
+    let gone = match fs::symlink_metadata(path) {
+        Ok(about) if about.is_dir() => fs::remove_dir_all(path),
+        Ok(_) => fs::remove_file(path),
+        Err(error) => Err(error),
+    };
+    match gone {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(format!("{}: {error}", path.display())),
+        _ => Ok(()),
+    }
+}
+
+fn items(folder: &Path) -> Vec<(String, PathBuf)> {
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+    entries.filter_map(|entry| Some((entry.file_name().into_string().ok()?, entry.path()))).collect()
+}
+
+/// What each new user begins with.
+fn begin_anew(home: &Path, person: &Person, start: &Path) -> Answer<()> {
+    for (name, path) in items(start) {
+        let to = home.join(&name);
+        if to.symlink_metadata().is_err() {
+            run("cp", &["--archive", "--", &path.to_string_lossy(), &to.to_string_lossy()], 60)?;
+            let owner = format!("{}:{}", person.user, person.group);
+            run("chown", &["--recursive", "--no-dereference", &owner, "--", &to.to_string_lossy()], 60)?;
+        }
+    }
+    Ok(())
+}
+
+/// Makes the folder with those above it, and gives the new ones to the user.
+fn folders(top: &Path, inside: &Path, person: &Person) -> Answer<()> {
+    let mut path = top.to_path_buf();
+    for part in inside.components() {
+        path.push(part);
+        match DirBuilder::new().mode(0o700).create(&path) {
+            Ok(()) => chown(&path, Some(person.user), Some(person.group)).map_err(say)?,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(say(error)),
+        }
+    }
+    Ok(())
+}
+
+/// Moves what somebody made in the hidden folder `top` from one of the two places to the other, unless
+/// there is one already.
+fn move_made(from: &Path, to: &Path, person: &Person, top: &str) -> Answer<()> {
+    for name in MADE.map(Path::new).into_iter().filter(|name| name.starts_with(top)) {
+        if from.join(name).symlink_metadata().is_ok() && to.join(name).symlink_metadata().is_err() {
+            folders(to, name.parent().unwrap_or(name), person)?;
+            fs::rename(from.join(name), to.join(name)).map_err(|error| format!("{}: {error}", name.display()))?;
+        }
+    }
+    Ok(())
+}
+
+/// Puts everything aside whose name begins with a point. `top` is the place of all home folders.
+fn put_aside(top: &Path, person: &Person, start: &Path, is_first: bool) -> Answer<()> {
+    let (home, place) = (top.join(&person.name), top.join(BEFORE).join(&person.name));
+    if is_first {
+        remove(&place)?;
+    }
+    DirBuilder::new().recursive(true).mode(0o700).create(place.join("home")).map_err(say)?;
+    if when_put_aside(&place).is_none() {
+        safe::write(&place.join("time"), now().to_string().as_bytes(), 0o600).map_err(say)?;
+    }
+    for (name, path) in items(&home).into_iter().filter(|(name, _)| name.starts_with('.')) {
+        let to = place.join("home").join(&name);
+        // After a power cut, what is there already is the one from before.
+        if to.symlink_metadata().is_err() {
+            fs::rename(&path, &to).map_err(|error| format!("{name}: {error}"))?;
+        }
+    }
+    let (android, aside) = (top.join(ANDROID), place.join("android"));
+    if android.exists() && !aside.exists() {
+        fs::rename(android, aside).map_err(say)?;
+    }
+    begin_anew(&home, person, start)?;
+    move_made(&place.join("home"), &home, person, ".local")?;
+    move_made(&place.join("home"), &home, person, ".config")
+}
+
+/// What was put aside takes its place again. What has come since then goes, but not what was made.
+fn take_back(top: &Path, person: &Person) -> Answer<()> {
+    let (home, place) = (top.join(&person.name), top.join(BEFORE).join(&person.name));
+    // After a power cut, some have their place already, and with it what was made in them.
+    for (name, path) in items(&place.join("home")) {
+        move_made(&home, &place.join("home"), person, &name)?;
+        remove(&home.join(&name))?;
+        fs::rename(path, home.join(&name)).map_err(|error| format!("{name}: {error}"))?;
+    }
+    if place.join("android").exists() {
+        remove(&top.join(ANDROID))?;
+        fs::rename(place.join("android"), top.join(ANDROID)).map_err(say)?;
+    }
+    remove(&place)
+}
+
+/// Goes on after a mistake, and tells the first one. Everybody has a home folder in the end,
+/// because nobody can sign in without one.
+fn erase(top: &Path, people: &[Person], start: &Path) -> Answer<()> {
+    let mut result = Ok(());
+    for (name, path) in items(top) {
+        if name != "lost+found" {
+            result = result.and(remove(&path));
+        }
+    }
+    for person in people {
+        folders(top, Path::new(&person.name), person)?;
+        begin_anew(&top.join(&person.name), person, start)?;
+    }
+    result
+}
+
+fn erase_computer() -> Answer<()> {
+    // Older versions of the system have the networks too.
+    let mut result = update::forget_versions();
+    for place in OF_THE_COMPUTER.map(Path::new) {
+        if place.is_dir() {
+            for (_, path) in items(place) {
+                result = result.and(remove(&path));
+            }
+        } else {
+            result = result.and(remove(place));
+        }
+    }
+    let _ = run("journalctl", &["--rotate", "--vacuum-time=1s"], 60);
+    // So a disk without moving parts forgets the content as well.
+    let _ = run("fstrim", &[HOME], 600);
+    result
+}
+
+/// The work of the reset service, at the start of the computer.
+pub fn run_reset(facts: &Facts) -> bool {
+    let request = request().unwrap_or(Value::Null);
+    let (what, tries) = (request["what"].as_str().unwrap_or_default(), request["tries"].as_u64().unwrap_or(TRIES));
+    if !is_fresh(&request) || tries >= TRIES {
+        let _ = fs::remove_file(note());
+        return true;
+    }
+    let mut next = request.clone();
+    next["tries"] = (tries + 1).into();
+    if safe::write(&note(), next.to_string().as_bytes(), 0o600).is_err() {
+        return false;
+    }
+    let (top, start) = (Path::new(HOME), Path::new("/etc/skel"));
+    let done = match what {
+        "settings" => person(&facts.user).and_then(|person| put_aside(top, &person, start, tries == 0)),
+        "undo" => person(&facts.user).and_then(|person| take_back(top, &person)),
+        "everything" => fs::read_to_string("/etc/passwd").map_err(say).and_then(|passwd| {
+            let earlier = past::forget_all_now();
+            let files = erase(top, &people(&passwd), start);
+            let computer = erase_computer();
+            earlier.and(files).and(computer)
+        }),
+        _ => Err("Unknown request".into()),
+    };
+    if let Err(reason) = &done {
+        eprintln!("The reset is not finished: {reason}");
+        let _ = safe::write(&failed(), reason.as_bytes(), 0o600);
+    }
+    let _ = fs::remove_file(note());
+    done.is_ok()
+}
+
+/// Once an hour, together with the versions of the files.
+pub fn clean() {
+    for (_, place) in items(&Path::new(HOME).join(BEFORE)) {
+        if when_put_aside(&place).is_none_or(|time| now().saturating_sub(time) > MONTH) {
+            let _ = remove(&place);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::MetadataExt;
+
+    #[test]
+    fn only_people_have_a_home() {
+        let passwd = "root:x:0:0:root:/root:/bin/bash\nmona:x:1000:1000:Mona:/home/mona:/bin/bash\n\
+            odd:x:1001:1001::/var/odd:/bin/sh\nnobody:x:65534:65534::/:/x\nali:x:1002:1003:Ali:/home/ali:/bin/bash\n";
+        let names: Vec<_> = people(passwd).into_iter().map(|one| (one.name, one.user, one.group)).collect();
+        assert_eq!(names, [("mona".into(), 1000, 1000), ("ali".into(), 1002, 1003)]);
+    }
+
+    #[test]
+    fn who_does_not_restart_changed_their_mind() {
+        assert!(is_fresh(&json!({ "asked": now(), "tries": 0 })));
+        assert!(!is_fresh(&json!({ "asked": now() - 2 * FRESH, "tries": 0 })));
+        assert!(!is_fresh(&json!({ "tries": 0 })));
+        // It has begun, and the power went.
+        assert!(is_fresh(&json!({ "asked": now() - 2 * FRESH, "tries": 1 })));
+    }
+
+    #[test]
+    fn a_reset_keeps_files_and_can_be_taken_back() {
+        const NOTES: &str = "mona/.local/share/universal-os/desktop/notes.json";
+        let top = std::env::temp_dir().join(format!("uos-reset-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&top);
+        let write = |path: &str, text: &str| {
+            fs::create_dir_all(top.join(path).parent().unwrap()).unwrap();
+            fs::write(top.join(path), text).unwrap();
+        };
+        let read = |path: &str| fs::read_to_string(top.join(path)).ok();
+        write("mona/Documents/Plan.txt", "plan");
+        write("mona/.config/app", "then");
+        write("mona/.bashrc", "mine");
+        write("mona/.local/share/universal-os/desktop/settings.json", "dark");
+        write(NOTES, "note");
+        write("mona/.local/share/Trash/files/Old.txt", "old");
+        write("mona/.config/universal-os/locked-folders.json", "locked");
+        write(".universal-os-android/data", "android");
+        write("skel/.bashrc", "new");
+        let about = top.metadata().unwrap();
+        let mona = Person { name: "mona".into(), user: about.uid(), group: about.gid() };
+        let start = top.join("skel");
+
+        put_aside(&top, &mona, &start, true).unwrap();
+        // The power went before the note was gone, so it is done once more.
+        write("mona/.config/half", "half");
+        put_aside(&top, &mona, &start, false).unwrap();
+        assert_eq!(read("mona/Documents/Plan.txt").as_deref(), Some("plan"));
+        assert_eq!(read("mona/.bashrc").as_deref(), Some("new"));
+        assert_eq!(read("mona/.config/app"), None);
+        assert_eq!(read("mona/.local/share/universal-os/desktop/settings.json"), None);
+        assert_eq!(read(NOTES).as_deref(), Some("note"));
+        assert_eq!(read("mona/.config/universal-os/locked-folders.json").as_deref(), Some("locked"));
+        assert_eq!(read("mona/.local/share/Trash/files/Old.txt").as_deref(), Some("old"));
+        assert!(!top.join(ANDROID).exists());
+        assert!(when_put_aside(&top.join(BEFORE).join("mona")).is_some());
+
+        write(NOTES, "a later note");
+        take_back(&top, &mona).unwrap();
+        assert_eq!(read("mona/.config/app").as_deref(), Some("then"));
+        assert_eq!(read("mona/.bashrc").as_deref(), Some("mine"));
+        assert_eq!(read("mona/.local/share/universal-os/desktop/settings.json").as_deref(), Some("dark"));
+        assert_eq!(read(NOTES).as_deref(), Some("a later note"));
+        assert_eq!(read("mona/.local/share/Trash/files/Old.txt").as_deref(), Some("old"));
+        assert_eq!(read(".universal-os-android/data").as_deref(), Some("android"));
+        assert!(!top.join(BEFORE).join("mona").exists());
+        fs::remove_dir_all(top).unwrap();
+    }
+
+    #[test]
+    fn everything_goes_and_the_home_folder_is_there() {
+        let top = std::env::temp_dir().join(format!("uos-reset-all-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&top);
+        for path in ["home/mona/Documents", "home/mona/.config", "home/ali", "home/.before-reset/mona/home", "skel"] {
+            fs::create_dir_all(top.join(path)).unwrap();
+        }
+        fs::write(top.join("home/mona/Documents/Plan.txt"), "plan").unwrap();
+        fs::write(top.join("skel/.bashrc"), "new").unwrap();
+        let about = top.metadata().unwrap();
+        let mona = Person { name: "mona".into(), user: about.uid(), group: about.gid() };
+        erase(&top.join("home"), &[mona], &top.join("skel")).unwrap();
+        let names = |folder: &str| items(&top.join(folder)).into_iter().map(|(name, _)| name).collect::<Vec<_>>();
+        assert_eq!((names("home"), names("home/mona")), (vec!["mona".to_owned()], vec![".bashrc".to_owned()]));
+        assert_eq!(top.join("home/mona").metadata().unwrap().mode() & 0o777, 0o700);
+        fs::remove_dir_all(top).unwrap();
+    }
+
+    #[test]
+    fn a_power_cut_while_taking_back_loses_nothing() {
+        const NOTES: &str = ".local/share/universal-os/desktop/notes.json";
+        let top = std::env::temp_dir().join(format!("uos-reset-cut-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&top);
+        let (home, aside) = (top.join("mona"), top.join(BEFORE).join("mona/home"));
+        let write = |path: PathBuf, text: &str| {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        // ".local" has its place again, ".var" not yet.
+        write(home.join(NOTES), "a later note");
+        write(home.join(".local/share/flatpak/app"), "app");
+        write(home.join(".config/universal-os/locked-folders.json"), "locked");
+        write(home.join(".config/app"), "app");
+        write(home.join(".var/new"), "new");
+        write(aside.join(".var/old"), "old");
+        let about = top.metadata().unwrap();
+        take_back(&top, &Person { name: "mona".into(), user: about.uid(), group: about.gid() }).unwrap();
+        assert_eq!(fs::read_to_string(home.join(NOTES)).unwrap(), "a later note");
+        assert!(home.join(".local/share/flatpak/app").exists());
+        assert!(home.join(".config/app").exists() && home.join(".config/universal-os/locked-folders.json").exists());
+        assert!(home.join(".var/old").exists() && !home.join(".var/new").exists());
+        fs::remove_dir_all(top).unwrap();
+    }
+}

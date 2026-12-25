@@ -1,3 +1,4 @@
+import { call, system } from '../core/system.js';
 import { drawFolds } from './folds.js';
 
 const paint = (context, colors, x0, y0, x1, y1) => {
@@ -114,9 +115,13 @@ const thumbnails = new Map();
 /* ---------- A picture of the user ---------- */
 
 const OWN_KEY = 'universal-os-wallpaper';
+/** Whether the file has this picture too. */
+const KEPT_KEY = 'universal-os-wallpaper-kept';
 /** The widest screen that the wallpaper is drawn for. */
 const LARGEST = 1920;
 let own = null;
+/** The picture could not be read this time. */
+let isMissing = false;
 
 /** Fills the canvas and cuts off what is too much, from the middle. */
 function drawPicture(canvas, width, height, picture) {
@@ -134,7 +139,10 @@ function drawPicture(canvas, width, height, picture) {
 const ownWallpaper = {
   name: 'Your Picture',
   own: true,
-  draw: (canvas, width, height) => drawPicture(canvas, width, height, own),
+  draw: (canvas, width, height, dark) =>
+    isMissing
+      ? wallpapers.dunes.draw(canvas, width, height, dark)
+      : drawPicture(canvas, width, height, own),
 };
 
 export const getWallpaper = (id) =>
@@ -146,14 +154,49 @@ async function open(address) {
   picture.src = address;
   await picture.decode();
   own = picture;
+  isMissing = false;
   thumbnails.delete('own-false');
+}
+
+/** The picture as a file of the user, like everything else that is kept: core/saved.js. */
+const keepFile = (address) =>
+  call('saved.keepWallpaper', address.split(',')[1]).then(
+    () => localStorage.setItem(KEPT_KEY, 'yes'),
+    () => localStorage.removeItem(KEPT_KEY),
+  );
+
+/** The first versions of the system look for it only here, so it is there after going back. */
+function keepInBrowser(address) {
+  try {
+    localStorage.setItem(OWN_KEY, address);
+    localStorage.setItem(KEPT_KEY, 'yes');
+  } catch {
+    // There is too little room in the storage. The file is enough for this version.
+    localStorage.removeItem(OWN_KEY);
+  }
 }
 
 /** Opens the picture that was chosen earlier, and says whether there is one. */
 export async function loadOwnWallpaper() {
-  const address = localStorage.getItem(OWN_KEY);
-  if (address) await open(address);
+  try {
+    await findOwnWallpaper();
+  } catch (error) {
+    isMissing = true;
+    throw error;
+  }
   return hasOwnWallpaper();
+}
+
+async function findOwnWallpaper() {
+  let address = localStorage.getItem(OWN_KEY);
+  if (!address && system) {
+    const picture = await call('saved.wallpaper');
+    if (picture) {
+      address = `data:image/jpeg;base64,${picture}`;
+      keepInBrowser(address);
+    }
+  } else if (address && system && !localStorage.getItem(KEPT_KEY)) keepFile(address);
+  if (address) await open(address);
 }
 
 /** Keeps a copy in the size of a screen, so the file itself can be moved or deleted. */
@@ -166,7 +209,14 @@ export async function setOwnWallpaper(address) {
   const canvas = document.createElement('canvas');
   drawPicture(canvas, Math.round(width * scale), Math.round(height * scale), picture);
   const copy = canvas.toDataURL('image/jpeg', 0.88);
-  localStorage.setItem(OWN_KEY, copy);
+  if (system) keepFile(copy);
+  try {
+    localStorage.setItem(OWN_KEY, copy);
+  } catch (error) {
+    // The file is enough, and an old picture may not come back in its place.
+    localStorage.removeItem(OWN_KEY);
+    if (!system) throw error;
+  }
   await open(copy);
 }
 

@@ -1,0 +1,14 @@
+# After going back to an older version, the one of now runs until the restart. When it stops, this
+# takes the last changes along: networks, passwords, printers. Started only by the keeper.
+[Unit]
+Description=Take the settings to the older version
+ConditionPathExists=/etc/universal-os/installed.json
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true
+ExecStop=/usr/libexec/universal-os/keeper --carry
+RuntimeDirectory=universal-os-carry
+RuntimeDirectoryMode=0700
+PrivateMounts=yes

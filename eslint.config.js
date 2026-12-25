@@ -5,10 +5,10 @@ export default [
   { ignores: ['dist/', 'desktop/node_modules/'] },
   js.configs.recommended,
   { files: ['shell/src/**/*.js'], languageOptions: { globals: globals.browser } },
-  // PAGE is filled in by the program that puts this script into the page.
+  // PAGE and SAVED are filled in by the program that puts this script into the page.
   {
     files: ['system/src/host.js'],
-    languageOptions: { globals: { ...globals.browser, PAGE: 'readonly' } },
+    languageOptions: { globals: { ...globals.browser, PAGE: 'readonly', SAVED: 'readonly' } },
   },
   {
     files: ['scripts/**', 'tests/**', 'desktop/**', 'migration/**', 'stores/**', '*.config.js'],

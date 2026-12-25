@@ -1,6 +1,6 @@
-# The first start with new drivers. When no desktop comes, the version from before starts.
+# The first start after updates or with new drivers. When no desktop comes, the version from before starts.
 [Unit]
-Description=Watch the first start with new drivers
+Description=Watch the first start after a change
 ConditionPathExists=/boot/universal-os/trial
 
 [Service]

@@ -11,6 +11,14 @@
 //! { "ask": "updates" }                      what is known about updates and older versions
 //! { "ask": "update" }                       starts one now
 //! { "ask": "back", "version", "password" }  makes an older version the normal one
+//! { "ask": "updates-wait", "for" }          "night", "later", days, or "" to end the waiting
+//! { "ask": "updates-set", "automatic", "metered" }  whether they come by themselves
+//! { "ask": "files" }                        what is known about earlier versions of files
+//! { "ask": "files-set", "on" }              whether they are kept
+//! { "ask": "files-keep" }                   keeps one of now
+//! { "ask": "files-forget", "password" }     deletes them all
+//! { "ask": "start-over-state" }             whether a reset can be taken back
+//! { "ask": "start-over", "what", "password" }  "settings", "everything" or "undo" at the next start, see reset.rs
 //! { "ask": "drivers" }                      what is known about drivers that were installed
 //! { "ask": "fix-drivers", "fix": [words] }  installs what helps this computer, see repair.rs
 //! { "ask": "drivers-automatic", "on" }      whether free drivers come by themselves
@@ -19,10 +27,14 @@
 //!
 //! universal-os-keeper --update: the work of the update service
 //! universal-os-keeper --drivers: the work of the driver service
-//! universal-os-keeper --trial: watches the first start with new drivers
+//! universal-os-keeper --trial: watches the first start after a change
+//! universal-os-keeper --carry: takes the last settings along after going back
+//! universal-os-keeper --files: keeps a version of everybody's files, once an hour
+//! universal-os-keeper --reset: does the reset that was asked for, before the desktop starts
 //! universal-os-keeper --hardware: writes down what the kernel said about drivers
 
 mod account;
+mod carry;
 #[path = "../../driver_tables.rs"]
 mod driver_tables;
 #[allow(dead_code)]
@@ -35,14 +47,20 @@ mod hardware;
 mod luks;
 #[path = "../../recovery_key.rs"]
 mod recovery_key;
+mod past;
 mod repair;
+mod reset;
 #[allow(dead_code)]
 #[path = "../../run.rs"]
 mod run;
+#[path = "../../safe.rs"]
+mod safe;
 #[allow(dead_code)]
 #[path = "../../socket.rs"]
 mod socket;
+mod trial;
 mod update;
+mod when;
 
 use run::Answer;
 use serde_json::{json, Value};
@@ -76,7 +94,7 @@ fn answer(facts: &Facts, request: &Value) -> Answer<Value> {
     let done = |()| Value::Null;
     match request["ask"].as_str().unwrap_or_default() {
         "state" => {
-            repair::desktop_is_there();
+            trial::desktop_is_there();
             Ok(json!({
                 "user": facts.user, "name": facts.name, "encrypted": facts.luks.is_some(),
                 "locked": account::is_locked(), "wait": account::wait(), "key": account::recovery(facts),
@@ -90,6 +108,7 @@ fn answer(facts: &Facts, request: &Value) -> Answer<Value> {
         }
         "updates" => Ok(update::state()),
         "drivers" => Ok(repair::state()),
+        "files" => Ok(past::state()),
         // Nothing else works while the screen is locked.
         _ if account::is_locked() => Err("The screen is locked".into()),
         "password" => {
@@ -102,6 +121,27 @@ fn answer(facts: &Facts, request: &Value) -> Answer<Value> {
             account::use_key(facts, text("key"), text("password")).map(done)
         }
         "update" => update::start().map(done),
+        "updates-wait" => when::wait_until(text("for")),
+        "updates-set" => {
+            for key in ["automatic", "metered"].into_iter().filter(|key| request[key].is_boolean()) {
+                update::note(json!({ key: request[key] }));
+            }
+            Ok(Value::Null)
+        }
+        "files-set" => past::set(request["on"] == true).map(done),
+        "files-keep" => {
+            let _one = CHANGES.lock().unwrap();
+            past::keep().map(done)
+        }
+        "files-forget" => {
+            let _one = CHANGES.lock().unwrap();
+            past::forget_all(facts, text("password")).map(done)
+        }
+        "start-over-state" => Ok(reset::state(facts)),
+        "start-over" => {
+            let _one = CHANGES.lock().unwrap();
+            reset::ask(facts, text("password"), text("what")).map(done)
+        }
         "fix-drivers" => repair::fix(&request["fix"]).map(done),
         "drivers-automatic" => {
             repair::set_automatic(request["on"] == true);
@@ -136,7 +176,13 @@ fn main() {
             exit(if is_good { 0 } else { 1 });
         }
         Some("--drivers") => exit(if repair::run_repair() { 0 } else { 1 }),
-        Some("--trial") => return repair::watch_trial(),
+        Some("--files") => {
+            reset::clean();
+            exit(if past::run_keep() { 0 } else { 1 });
+        }
+        Some("--reset") => exit(if reset::run_reset(&facts) { 0 } else { 1 }),
+        Some("--trial") => return trial::watch(),
+        Some("--carry") => exit(if carry::last() { 0 } else { 1 }),
         _ => {}
     }
     let served = socket::serve(

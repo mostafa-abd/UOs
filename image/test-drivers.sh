@@ -70,6 +70,9 @@ computer() {
   mkdir -p "$root/etc/universal-os" "$root/usr/lib/modules/6.0-test" "$root/usr/libexec/universal-os" "$root/usr/local/sbin"
   touch "$root/boot/vmlinuz-6.0-test" "$root/boot/initrd.img-6.0-test" "$root/kernel.log"
   echo '{"user":"mona","name":"Mona","encrypted":false,"luks":"","efi":null}' > "$root/etc/universal-os/installed.json"
+  # Whoever goes back takes the people along, so there has to be one.
+  chroot "$root" useradd --uid 1000 --create-home mona
+  echo 'mona:one' | chroot "$root" chpasswd
   install "$keeper" "$root/usr/libexec/universal-os/keeper"
   # The kernel log of the played computer, and no real start menu.
   printf '#!/bin/sh\ncat /kernel.log\n' > "$root/usr/bin/journalctl"

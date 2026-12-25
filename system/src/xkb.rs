@@ -220,9 +220,7 @@ fn write(folder: &Path, text: &str) -> Answer<()> {
     let failed = |error: std::io::Error| format!("The keyboard was not changed: {error}");
     fs::create_dir_all(folder).map_err(failed)?;
     // The compositor must never find half a file.
-    let new = folder.join(format!(".{OWN_RULES}.new"));
-    fs::write(&new, text).map_err(failed)?;
-    fs::rename(&new, folder.join(OWN_RULES)).map_err(failed)
+    crate::safe::write(&folder.join(OWN_RULES), text.as_bytes(), 0o644).map_err(failed)
 }
 
 /// Whether the first layout has the letters of English, which shortcuts and passwords need.

@@ -414,6 +414,13 @@ pub fn root(id: &str) -> Answer<PathBuf> {
     if root.path.metadata().is_ok_and(|about| about.dev() == root.device) { Ok(root.path) } else { Err(GONE.into()) }
 }
 
+/// The name of a disk, for people.
+pub fn name_of(id: &str) -> Option<String> {
+    let number: u64 = id.parse().ok()?;
+    let disks = with(|all| all.view());
+    Some(disks.as_array()?.iter().find(|disk| disk["id"] == number)?["name"].as_str()?.to_owned())
+}
+
 /// The open disks: number and place.
 pub fn roots() -> Vec<(u32, PathBuf)> {
     let ids: Vec<u32> = with(|all| all.disks.iter().filter(|disk| disk.root.is_some()).map(|disk| disk.id).collect());

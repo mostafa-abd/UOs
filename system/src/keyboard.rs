@@ -412,11 +412,8 @@ fn file() -> PathBuf {
 }
 
 fn save(raw: &Value) -> std::io::Result<()> {
-    let folder = home().join(".config/universal-os");
-    fs::create_dir_all(&folder)?;
-    let new = folder.join(".input.new");
-    fs::write(&new, raw.to_string())?;
-    fs::rename(new, file())
+    fs::create_dir_all(home().join(".config/universal-os"))?;
+    crate::safe::write(&file(), raw.to_string().as_bytes(), 0o644)
 }
 
 fn load() -> Option<(Input, Value)> {

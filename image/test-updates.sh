@@ -24,6 +24,14 @@ mkdir -p root keys parts ours debian brave
 chmod 700 keys
 export GNUPGHOME="$work/keys" KEY_PASSWORD='only a test'
 
+start_with() {
+  umount --recursive "$root" 2> /dev/null || true
+  mount -o "compress=zstd:1,subvol=$1" disk "$root"
+  mount --rbind --make-rslave /dev "$root/dev"
+  mount -t proc proc "$root/proc"
+  mount --bind boot "$root/boot"
+}
+
 finish() {
   kill $(jobs -p) 2> /dev/null || true
   gpgconf --kill all 2> /dev/null || true
@@ -125,7 +133,7 @@ if [ ! -f disk ]; then
   btrfs -q subvolume create "$root/@"
   btrfs -q subvolume create "$root/@snapshots"
   btrfs -q subvolume create "$root/fresh"
-  debootstrap --variant=minbase --include=btrfs-progs,mount \
+  debootstrap --variant=minbase --include=btrfs-progs,mount,grub-common \
     --keyring=/usr/share/keyrings/debian-archive-keyring.gpg trixie "$root/fresh" http://deb.debian.org/debian > debootstrap.log
   umount "$root"
 fi
@@ -133,11 +141,11 @@ mount -o compress=zstd:1 disk "$root"
 btrfs -q subvolume delete "$root/@" "$root"/@snapshots/*/ > /dev/null 2>&1 || true
 btrfs -q subvolume snapshot "$root/fresh" "$root/@" > /dev/null
 umount "$root"
-mount -o compress=zstd:1,subvol=@ disk "$root"
-mount --rbind --make-rslave /dev "$root/dev"
-mount -t proc proc "$root/proc"
+rm -rf boot
+mkdir -p boot/grub
+start_with @
 
-mkdir -p "$root/etc/universal-os" "$root/usr/lib/modules/6.0-test" "$root/boot"
+mkdir -p "$root/etc/universal-os" "$root/usr/lib/modules/6.0-test"
 touch "$root/boot/vmlinuz-6.0-test" "$root/boot/initrd.img-6.0-test"
 echo '{"user":"mona","name":"Mona","encrypted":false,"luks":"","efi":null}' > "$root/etc/universal-os/installed.json"
 printf '#!/bin/sh\necho "$0 $*" >> /called\n' | tee "$root/usr/sbin/update-grub" > "$root/usr/sbin/update-initramfs"
@@ -277,6 +285,73 @@ look_for_updates 'All is well again'
 check 'ours arrived' has universal-os 90.5
 check 'the setting is still there' grep -q mine "$root/etc/xdg/labwc/rc.xml"
 check 'nothing was missed' note_has '"missed":null'
+
+# ---------- An update that cannot be finished ----------
+
+menu_says() { grep -q "^$1\$" boot/grub/grubenv; }
+# As if the computer had been started again since the update.
+another_start() { sed -i 's/"boot":"[^"]*"/"boot":"another"/' boot/universal-os/trial; }
+look_for_drivers() {
+  mkdir -p "$root/run/universal-os-drivers"
+  inside RUNTIME_DIRECTORY=/run/universal-os-drivers unshare --mount /usr/libexec/universal-os/keeper --drivers > log 2>&1 || true
+  sed 's/^/          | /' log
+}
+isnt() { ! "$@"; }
+
+echo 'After the update, the next start is watched'
+check 'the menu counts two starts' menu_says uos_trial=0
+before="$(sed -n 's/^uos_before=//p' boot/grub/grubenv)"
+check 'it knows the version from before' grep -q "^$before " boot/universal-os/versions
+check 'that is one from before all of these updates' test "$(wc -l < boot/universal-os/versions)" = 1
+# The desktop was there.
+rm boot/universal-os/trial
+inside grub-editenv /boot/grub/grubenv unset uos_trial uos_before
+
+inside useradd --uid 1000 --create-home mona
+echo 'mona:one' | inside chpasswd
+we_bring 90.6
+debian_brings 9
+# This one ends dpkg in the middle, as a power cut would.
+mkdir -p parts/empty/DEBIAN
+printf 'Package: uos-new-part\nVersion: 9:2\nArchitecture: amd64\nMaintainer: Test <test@test>\nDescription: Test\n' > parts/empty/DEBIAN/control
+printf '#!/bin/sh\n[ -e /good ] || kill -9 $PPID\n' > parts/empty/DEBIAN/postinst
+chmod 755 parts/empty/DEBIAN/postinst
+dpkg-deb --root-owner-group -Zgzip --build parts/empty debian/pool/uos-new-part_2.deb > /dev/null
+sign debian debian@test
+look_for_updates 'An update stops in the middle'
+check 'it says so' note_has 'the version from before runs again'
+check 'the menu takes the version from before' menu_says uos_trial=2
+before="$(sed -n 's/^uos_before=//p' boot/grub/grubenv)"
+
+another_start
+start_with "@snapshots/$before"
+check 'that version is whole' test -z "$(inside dpkg --audit)"
+echo 'mona:two' | inside chpasswd
+echo 'written meanwhile' > "$root/home/mona/note"
+look_for_drivers
+check 'the menu forgets it' isnt grep -q '^uos_' boot/grub/grubenv
+check 'the user hears about it' note_has 'The last update was interrupted'
+check 'updates go on' isnt grep -q '"wait":[0-9]' "$root/var/lib/universal-os/update.json"
+check 'nothing of the half is left' isnt grep -q "$before" boot/universal-os/versions
+start_with @
+check 'it is the normal version without a restart' has universal-os 90.5
+check 'what was done meanwhile is there' test "$(cat "$root/home/mona/note")" = 'written meanwhile'
+touch "$root/good"
+look_for_updates 'It is tried again'
+check 'ours arrived' has universal-os 90.6
+check 'the other one arrived' has uos-new-part 9:2
+check 'nothing is half installed' test -z "$(inside dpkg --audit)"
+
+echo 'It does not show the desktop'
+before="$(sed -n 's/^uos_before=//p' boot/grub/grubenv)"
+another_start
+start_with "@snapshots/$before"
+look_for_drivers
+start_with @
+check 'the version from before is the normal one' has universal-os 90.5
+check 'and updates wait' grep -q '"why":"failed"' "$root/var/lib/universal-os/update.json"
+look_for_updates 'The timer comes'
+check 'nothing happened' has universal-os 90.5
 
 [ "$bad" = 0 ] || { echo "$bad checks failed." >&2; exit 1; }
 echo 'All checks passed.'

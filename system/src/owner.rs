@@ -44,6 +44,17 @@ pub fn watch_install(on_step: impl FnMut(Value)) -> Answer<Value> {
     ask(INSTALLER, &json!({ "ask": "watch" }), on_step)
 }
 
+/* ---------- Starting again ---------- */
+
+pub fn reset_state() -> Answer<Value> {
+    ask(KEEPER, &json!({ "ask": "start-over-state" }), |_| ())
+}
+
+/// It is done at the next start of the computer.
+pub fn reset(what: &str, password: &str) -> Answer<Value> {
+    ask(KEEPER, &json!({ "ask": "start-over", "what": what, "password": password }), |_| ())
+}
+
 /* ---------- Lock ---------- */
 
 static LOCKED: Mutex<bool> = Mutex::new(false);
@@ -128,6 +139,8 @@ pub fn gate(name: &str) -> Gate {
         _ if name.starts_with("power.") => Gate::Open,
         "session.lock" | "session.margins" | "session.dark" | "session.wallpaper" => Gate::Open,
         _ if name.starts_with("keyboard.") => Gate::Open,
+        // Nothing waits: a power cut can come on a locked screen too.
+        _ if name.starts_with("saved.") => Gate::Open,
         // Apps go on telling something, and the page keeps it for later.
         _ if name.starts_with("notices.") => Gate::Open,
         "cards.hide" | "capture.end" | "capture.stop" | "capture.state" => Gate::Open,
@@ -237,6 +250,23 @@ pub fn updates() -> Answer<Value> {
 
 pub fn update() -> Answer<Value> {
     ask(KEEPER, &json!({ "ask": "update" }), |_| ())
+}
+
+/// "night", "later", a number of days, or "" to go on.
+pub fn wait_with_updates(choice: &str) -> Answer<Value> {
+    ask(KEEPER, &json!({ "ask": "updates-wait", "for": choice }), |_| ())
+}
+
+pub fn set_updates(what: &str, on: bool) -> Answer<Value> {
+    if !["automatic", "metered"].contains(&what) {
+        return Err("Unknown request".into());
+    }
+    ask(KEEPER, &json!({ "ask": "updates-set", what: on }), |_| ())
+}
+
+/// The list of changes that came with the version on the disk.
+pub fn news() -> Answer<Value> {
+    fs::read_to_string("/usr/share/universal-os/changelog.md").map(Value::from).map_err(|_| "This version has no list of changes".into())
 }
 
 pub fn go_back(version: &str, password: &str) -> Answer<Value> {

@@ -46,6 +46,8 @@ Markup never has inline listeners. A clickable element carries `data-action` and
 
 `core/prefs.js` holds every saved choice. `setPref()` saves and then notifies `main.js`, which redraws what changed. Sliders are the exception: they update a CSS variable and do not rebuild the page while they move.
 
+On the system, every part is also a file in the home folder, with a number for its format. `core/saved.js` chooses the newer one at the start and carries old formats over. See [where data lives](data.md).
+
 ### Windows
 
 `shell/windows.js` owns position, order and focus. It asks an app for a view, `{ title, sidebar, middle, tools, body, footer }`, and draws the frame around it, so every window looks and behaves the same.
@@ -252,9 +254,23 @@ The page keeps the choices and sends all of them at once (`keyboard.set`). The s
 
 An installed system looks for updates of Debian ten minutes after the start and then four times a day. Before it installs any, it keeps a snapshot of the system. The files of the user are not part of it. The three newest snapshots are in the start menu and in System Settings, where one can become the normal system again. Each keeps its own kernel and start image, because an update can replace them. After going back, updates pause for a week, or until somebody presses Update Now.
 
-- A system that does not start any more goes back only when a person chooses that in the start menu.
+- **When** (`when.rs` in the keeper): not on battery below 40%, not over a connection that costs money unless that is allowed, not with too little room, and not during a pause. A person can choose Tonight, Later, or a pause of up to four weeks. The page shows the size, the progress and the history. Nothing restarts by itself.
+- **An update that is cut off** (`trial.rs`): while packages are installed, the start menu is set to the version from before. So after a power cut that one starts, becomes the normal one, and the half update is thrown away.
+- **The first start** after an update is a trial. If the desktop does not ask the keeper within a few minutes, twice, the version from before comes back by itself and says why.
+- **Going back** takes users, networks, printers and the clock along (`carry.rs`). [Where data lives](data.md) has the whole list.
 - Everything we make ourselves is the package `universal-os`, and the image is built from it. It comes from our own signed server, which may bring only packages of that name. The keeper asks both servers in one update with one snapshot, and goes on with one if the other fails.
 - Our defaults lie in `/usr`. A file of the same name in `/etc` wins and is never touched. Nothing is restarted, so new helpers must understand the page of the version before. See [releasing](releasing.md).
+- **What is new** comes from `CHANGELOG.md`, which is in the package. The desktop offers it once after the restart (`shell/update-news.js`).
+
+### Copies, and starting again
+
+`docs/data.md` says what is kept where. The parts:
+
+- **Earlier versions**: the keeper takes a read-only snapshot of `@home` once an hour (`past.rs` in the keeper, `universal-os-files.timer`). The bridge reads them as the user, and puts them together with the ones on the backup disk (`system/src/past.rs`).
+- **Backup** (`system/src/backup/`): the bridge runs restic as the user, with the lowest priority, so root has nothing to do with the disk. A thread sleeps until one is due, and while no backup is set up it never wakes. The password of the backup goes to restic in its environment, never as an argument. For looking, restic shows the backup as a folder (FUSE), which is closed after ten minutes without use and before the disk is ejected. A disk is known by the number of its file system, and a server by its number in Files. A server is connected for the backup and left again afterwards.
+- **Reset**: `reset.rs` in the keeper, at the start and before the desktop.
+
+### Updates of apps
 
 Apps are updated apart from this, by the bridge and as the user (`app_updates.rs`). Once a day it asks Flathub for new versions with the lowest priority for the processor and the disk. It waits for a connection that does not cost money, enough battery and 1.5 GB of free space, and after a failure for three hours. A live system keeps its files in the memory, so nothing is updated there. Like the button in the Store, an update accepts new permissions that an app asks for.
 
@@ -270,7 +286,7 @@ The kernel of Debian holds almost all drivers. What is missing in practice is fi
 - **Secure Boot**: drivers that are built on the computer are signed with a key that is made there. Only a person at the keyboard can add it, so Settings shows the steps and a code for it.
 - **Firmware of the computer** comes through `fwupd`, which is installed when somebody looks for it. Each device needs its own yes.
 
-`image/test-drivers.sh` installs all of this into a small Debian system with written-down computers. It needs root, btrfs and about 10 GB, and downloads about 1.5 GB.
+`image/test-drivers.sh` installs all of this into a small Debian system with written-down computers. It needs root, btrfs and about 10 GB, and downloads about 1.5 GB. The workflow "Updates keep everything" runs it.
 
 ### The Store
 

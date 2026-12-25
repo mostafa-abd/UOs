@@ -50,10 +50,15 @@ jobs:
           path: out/*.deb
           if-no-files-found: error
 
+  # A virtual computer with the last version gets this one, and must not lose anything.
+  keep:
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/keep.yml
+
   # Only this job sees the key, after the owner has allowed it. It runs no code but repository.sh.
   sign:
-    if: ${{ !cancelled() && (needs.package.result == 'success' || (github.ref == 'refs/heads/main' && vars.UPDATES == 'on')) }}
-    needs: package
+    if: ${{ !cancelled() && ((needs.package.result == 'success' && needs.keep.result == 'success') || (github.ref == 'refs/heads/main' && vars.UPDATES == 'on')) }}
+    needs: [package, keep]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: updates

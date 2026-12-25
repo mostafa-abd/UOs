@@ -1,0 +1,169 @@
+# Proves that an update loses nothing. A virtual computer gets the image of the last version, is filled like
+# by a person, updated to this commit, taken back and forth, and loses its power in the middle of an
+# update. See image/test-keep.py. Every release waits for this.
+name: Updates keep everything
+
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: The version to begin with (a tag or a commit). Empty is the last release
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keep-${{ github.ref }}
+
+jobs:
+  old:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # The first version that could update itself, until there is a release that can.
+      - id: from
+        env:
+          ASKED: ${{ inputs.from }}
+          FIRST: 79029f6
+        run: |
+          from="$ASKED"
+          if [ -z "$from" ]; then
+            for tag in $(git tag --merged HEAD --sort=-version:refname 'v*'); do
+              if [ "$(git rev-parse "$tag^{commit}")" != "$(git rev-parse HEAD)" ] && git cat-file -e "$tag:image/package.sh" 2> /dev/null; then
+                from="$tag"
+                break
+              fi
+            done
+          fi
+          echo "commit=$(git rev-parse "${from:-$FIRST}^{commit}")" | tee -a "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache@v5
+        with:
+          path: old
+          key: keep-old-${{ steps.from.outputs.commit }}-${{ hashFiles('image/keep-prepare.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - if: steps.cache.outputs.cache-hit != 'true'
+        name: Build the image of that version
+        run: |
+          mkdir old
+          ./image/keep-prepare.sh keys old/keys
+          ./image/keep-prepare.sh old "${{ steps.from.outputs.commit }}" old/keys "$RUNNER_TEMP/old"
+          cd "$RUNNER_TEMP/old"
+          npm ci
+          npm run build
+          mkdir "$RUNNER_TEMP/work"
+          docker run --rm --privileged -v "$PWD:/repo" -v "$RUNNER_TEMP/work:/work" -w /repo/image debian:13 bash -euc '
+            apt-get update -q
+            apt-get install -qy --no-install-recommends live-build debootstrap debian-archive-keyring gpgv rsync \
+              rustup gcc libc6-dev git ca-certificates curl cpio dosfstools mtools xorriso squashfs-tools > /dev/null
+            rustup toolchain install stable --profile minimal
+            WORK=/work/build ./build.sh' > "$RUNNER_TEMP/build.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/build.log"; exit 1; }
+          sudo mv image/out/*.iso "$GITHUB_WORKSPACE/old/old.iso"
+          sudo chown -R "$USER" "$GITHUB_WORKSPACE/old"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: keep-old
+          path: old
+          include-hidden-files: true
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  this:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build
+      - run: rustup toolchain install stable --profile minimal
+      - run: ./image/package.sh out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: keep-this
+          path: out/*.deb
+          retention-days: 1
+          if-no-files-found: error
+
+  # Makes a backup with the real program, damages things, and brings everything back: on a disk, on a
+  # shared folder of Windows, and over SFTP.
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal
+      - run: |
+          mkdir out
+          cd system
+          program=$(CARGO_TARGET_DIR=../out/tests cargo test --bin universal-os-bridge --no-run --message-format=json | jq -r 'select(.executable != null and .profile.test) | .executable' | tail -n 1)
+          cp "$program" ../out/bridge-tests
+          sudo modprobe cifs || { sudo apt-get update -q; sudo apt-get install -qy "linux-modules-extra-$(uname -r)"; sudo modprobe cifs; }
+          for place in disk windows sftp; do
+            docker run --rm --privileged -v "$PWD/../out:/out:ro" -v "$PWD/../image/keep-server.sh:/server.sh:ro" -e "PLACE=$place" debian:13 bash -euc '
+              apt-get update -q > /dev/null; apt-get install -qy --no-install-recommends restic fuse3 > /dev/null
+              mkdir -p /trial/mona /trial/disk
+              if [ "$PLACE" != disk ]; then bash -eu /server.sh "$PLACE" /trial/disk; fi
+              HOME=/trial/mona XDG_RUNTIME_DIR=/tmp /out/bridge-tests --ignored --nocapture a_real_backup | tee /tmp/log
+              grep -q "1 passed" /tmp/log'
+          done
+
+  # Drivers use the same trial at the first start and the same way back.
+  drivers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal
+      - run: |
+          (cd system && cargo build --release --bin universal-os-keeper)
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends debootstrap debian-archive-keyring btrfs-progs > /dev/null
+          sudo ./image/test-drivers.sh "$(find system/target -name universal-os-keeper -type f -perm -u+x | head -n 1)"
+
+  trial:
+    needs: [old, this]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # Each of them installs, fills and updates its own computer first.
+    strategy:
+      fail-fast: false
+      matrix:
+        parts: [back, begins unpacked, set-up after, backup, reset]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: keep-old
+          path: old
+      - uses: actions/download-artifact@v8
+        with:
+          name: keep-this
+          path: out
+      - run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends qemu-system-x86 ovmf python3-pil apt-utils exfatprogs gpg gpgv > /dev/null
+          sudo chmod 666 /dev/kvm
+          sudo install -d -o "$USER" /var/tmp/universal-os-keep
+          df -h /
+          chmod 700 old/keys
+          ./image/keep-prepare.sh packages out/universal-os_*.deb old/keys results
+      - run: python3 -u image/test-keep.py old/old.iso results/this/*.deb results/next/universal-os_*.deb results ${{ matrix.parts }}
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: keep-pictures-${{ strategy.job-index }}
+          path: results/pictures
+          retention-days: 5

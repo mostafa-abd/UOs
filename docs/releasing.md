@@ -63,7 +63,9 @@ Images that were built before this file existed get no updates of Universal OS. 
 2. Try the update: `./image/package.sh /tmp/out && sudo ./image/test-updates.sh /tmp/out/universal-os_*.deb`
 3. Build an image and try it: [image](../image/README.md).
 4. `git tag v0.2.0 && git push origin v0.2.0`
-5. The workflow "Release" tests, makes the package and waits. Look at the run, then approve it.
+5. The workflow "Release" tests, makes the package, and proves on a virtual computer that an update from the last version loses nothing ([where data lives](data.md)). This takes about an hour. Then it waits. Look at the run, and approve it.
+
+The same proof can be started at any time: **Actions → Updates keep everything → Run workflow**, also with an older version to begin with.
 
 A computer that is on has the new version within six hours, and uses it after the next restart.
 

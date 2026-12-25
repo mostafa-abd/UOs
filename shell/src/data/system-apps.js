@@ -105,6 +105,13 @@ export const systemApps = {
     size: [540, 660],
     words: 'performance speed disk space storage memory',
   },
+  past: {
+    name: 'Earlier Versions',
+    colors: ['#8f7bff', '#4a35c9'],
+    size: [860, 600],
+    hidden: !installed,
+    words: 'time machine file history previous versions restore recover undelete backup',
+  },
   screenshot: {
     name: 'Screenshot',
     colors: ['#8e97a8', '#4a5262'],

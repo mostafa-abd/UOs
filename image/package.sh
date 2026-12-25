@@ -83,6 +83,8 @@ main() {
   install -D "$here/measure.sh" "$root/usr/bin/universal-os-measure"
   install -D "$repo/LICENSE" "$root/usr/share/doc/universal-os/copyright"
   echo "$version" > "$root/usr/share/universal-os/version"
+  # "What is new" in System Settings reads it.
+  install -D "$repo/CHANGELOG.md" "$root/usr/share/universal-os/changelog.md"
   if [ -f "$keys" ]; then
     install -D "$keys" "$root/usr/share/keyrings/universal-os.asc"
     install "$here/package/update.sources" "$root/usr/share/universal-os/"

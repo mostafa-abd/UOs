@@ -92,6 +92,8 @@ quickjs
 
 # Networks, Bluetooth and sound
 network-manager
+# WireGuard is part of it. This adds the other kind of VPN file that providers give.
+network-manager-openvpn
 wpasupplicant
 wireless-regdb
 bluez
@@ -129,6 +131,9 @@ cryptsetup
 cryptsetup-initramfs
 btrfs-progs
 dosfstools
+# Sticks and disks of Windows: their formats are made, named and repaired too, and not only read.
+exfatprogs
+ntfs-3g
 e2fsprogs
 fdisk
 squashfs-tools

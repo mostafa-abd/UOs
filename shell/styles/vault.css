@@ -102,6 +102,10 @@
 #key-sheet {
   display: none;
 }
+/* Without edges the browser has no room for its own lines, such as the address of the page. */
+@page key-sheet {
+  margin: 0;
+}
 @media print {
   body.prints-key {
     background: #fff !important;
@@ -110,6 +114,7 @@
     display: none !important;
   }
   #key-sheet {
+    page: key-sheet;
     display: block;
     padding: 24mm 18mm;
     background: #fff;

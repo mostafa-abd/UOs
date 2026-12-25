@@ -3017,6 +3017,7 @@
 }
 .scan-sheet p {
   display: flex;
+  align-items: center;
   gap: 10px;
 }
 .scanner .empty-library > .symbol {

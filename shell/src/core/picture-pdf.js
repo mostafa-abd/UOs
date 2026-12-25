@@ -12,7 +12,10 @@ export function pageFor(width, height) {
   return { page, size, at: [(page[0] - size[0]) / 2, (page[1] - size[1]) / 2] };
 }
 
-/** `pictures` is a list of { bytes, width, height }. Returns the bytes of the file. */
+/**
+ * `pictures` is a list of { bytes, width, height }, with a `sheet` like the one of pageFor when a
+ * page has a size of its own. Returns the bytes of the file.
+ */
 export function pdfOf(pictures) {
   const parts = [];
   const places = [];
@@ -33,9 +36,9 @@ export function pdfOf(pictures) {
   object(1, '<< /Type /Catalog /Pages 2 0 R >>');
   const pages = pictures.map((_, at) => `${3 + at * 3} 0 R`);
   object(2, `<< /Type /Pages /Count ${pictures.length} /Kids [${pages.join(' ')}] >>`);
-  pictures.forEach(({ bytes, width, height }, at) => {
+  pictures.forEach(({ bytes, width, height, sheet }, at) => {
     const first = 3 + at * 3;
-    const { page, size, at: place } = pageFor(width, height);
+    const { page, size, at: place } = sheet ?? pageFor(width, height);
     const [wide, high, x, y] = [...size, ...place].map((number) => number.toFixed(2));
     const lines = `q ${wide} 0 0 ${high} ${x} ${y} cm /P Do Q`;
     object(

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { papersFor, qualities, settle, wishFor } from '../shell/src/data/scanning.js';
+import { pdfOf } from '../shell/src/core/picture-pdf.js';
+import { papersFor, qualities, settle, sheetFor, wishFor } from '../shell/src/data/scanning.js';
 
 const glass = {
   ...{ id: 'escl http://1.2.3.4/eSCL', name: 'Canon', width: 216, height: 297 },
@@ -56,4 +57,13 @@ test('the bridge gets only what the scanner names', () => {
     format: 'pdf',
     folder: 'Documents/Scans',
   });
+});
+
+test('a scanned page is as large as the paper', () => {
+  const sheet = sheetFor(2480, 3508, 300);
+  assert.deepEqual(sheet.page.map(Math.round), [595, 842]);
+  const picture = { bytes: Uint8Array.of(255, 216, 255, 217), width: 2480, height: 3508, sheet };
+  const text = new TextDecoder('latin1').decode(pdfOf([picture, picture]));
+  assert.match(text, /\/Count 2 /);
+  assert.match(text, /q 595\.20 0 0 841\.92 0\.00 0\.00 cm/);
 });

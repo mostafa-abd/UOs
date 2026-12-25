@@ -1,6 +1,8 @@
 /** What a scanner can do, in the words of people, and what to ask the bridge for. */
+import { pdfOf } from '../core/picture-pdf.js';
 import { call, system } from '../core/system.js';
 import { findHome } from './home-files.js';
+import { addPicture, baseOf, bytesOf } from './picture-files.js';
 import { placeOfKind } from './places.js';
 
 /** Paper by its size in millimeters. The glass is often a little larger. */
@@ -90,6 +92,29 @@ export async function oldScans() {
     .filter(({ name }) => ENDINGS.test(name))
     .map((item) => ({ ...item, path: item.path ?? `${place}/${item.name}` }))
     .sort((a, b) => b.modified - a.modified);
+}
+
+/** A scanned page as large as the paper was. PDF counts 72 points to the inch. */
+export function sheetFor(width, height, dpi) {
+  const size = [width, height].map((dots) => (dots * 72) / (dpi || 300));
+  return { page: size, size, at: [0, 0] };
+}
+
+/** Binds pages from the glass into one PDF beside them. `pages` are { path, dpi }. */
+export async function bind(pages) {
+  const sheets = [];
+  for (const { path, dpi } of pages) {
+    const bytes = bytesOf(await call('files.picture', path));
+    const picture = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
+    const { width, height } = picture;
+    picture.close();
+    sheets.push({ bytes, width, height, sheet: sheetFor(width, height, dpi) });
+  }
+  const [{ path }] = pages;
+  const file = await addPicture(path, baseOf(path), new Blob([pdfOf(sheets)]));
+  // They are in the PDF now, and the Trash still has them.
+  for (const page of pages) await call('files.trash', page.path).catch(() => {});
+  return file;
 }
 
 /** Whether the bridge of this version knows nothing of scanners. */

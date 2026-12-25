@@ -7,6 +7,7 @@ import { symbol } from '../art/icons.js';
 import { fileUrl } from '../data/home-files.js';
 import { placeName, placeOfKind } from '../data/places.js';
 import {
+  bind,
   formats,
   isUnknown,
   oldScans,
@@ -20,7 +21,7 @@ import { addContextMenu } from '../shell/context-menu.js';
 import { item, line } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { getActive, onWindowsChange, renderWindow, windows } from '../shell/windows.js';
-import { button, group, menuRow, row } from './settings-rows.js';
+import { button, group, menuRow, row, switchRow } from './settings-rows.js';
 import { navItem, segmented, sidebarNav, toolGroup } from './ui.js';
 
 const APP = 'scanner';
@@ -37,6 +38,9 @@ const state = {
   old: [],
   /** The file that is shown large. */
   shown: '',
+  /** Whether several pages from the glass become one PDF, and those that are there: { path, dpi }. */
+  many: false,
+  pages: [],
 };
 
 const draw = () => windows.has(APP) && renderWindow(APP);
@@ -63,18 +67,26 @@ async function look() {
   draw();
 }
 
+/** A feeder makes one PDF of all its pages by itself. */
+const isMany = (device) => {
+  const { format, source } = settle(device, prefs.scanChoice);
+  return state.many && format === 'pdf' && !device.sources.find(({ id }) => id === source)?.pages;
+};
+
 async function scan() {
   const device = scanner();
   if (!device || state.work) return;
-  Object.assign(state, { work: { page: 1, percent: null }, problem: '', shown: '' });
+  const before = state.pages.length ? state.shown : '';
+  Object.assign(state, { work: { page: 1, percent: null }, problem: '', shown: before });
   draw();
   try {
-    const { files } = await call(
-      'scan.start',
-      device.id,
-      wishFor(device, prefs.scanChoice, state.name),
-    );
-    Object.assign(state, { name: '', shown: files[0] ?? '' });
+    const wish = wishFor(device, prefs.scanChoice, state.name);
+    const many = isMany(device);
+    if (many) wish.format = 'jpeg';
+    const { files } = await call('scan.start', device.id, wish);
+    if (many) state.pages.push(...files.map((path) => ({ path, dpi: wish.resolution })));
+    else state.name = '';
+    state.shown = files[0] ?? '';
     if (getActive() !== APP)
       notify(
         APP,
@@ -88,6 +100,24 @@ async function scan() {
   } catch ({ message }) {
     // Whoever pressed Stop knows that it was stopped.
     state.problem = message === 'The scan was stopped' ? '' : message;
+  }
+  state.work = null;
+  await refreshOld();
+}
+
+async function finish() {
+  if (state.work || !state.pages.length) return;
+  state.work = { page: 1, percent: null };
+  draw();
+  try {
+    state.shown = await bind(state.pages);
+    Object.assign(state, { pages: [], name: '' });
+  } catch ({ message }) {
+    notify(
+      APP,
+      'The pages were not put together',
+      `${message}. They are pictures in the folder for scans.`,
+    );
   }
   state.work = null;
   await refreshOld();
@@ -133,6 +163,9 @@ function form(device) {
       now.source,
       source?.pages ? 'All pages, one after the other' : '',
     ),
+    now.format === 'pdf' && !source?.pages
+      ? switchRow('Several pages', state.many, on('scanner:many'), 'One PDF, page after page')
+      : '',
     pick('mode', 'Colors', named(device.modes), now.mode),
     pick('resolution', 'Quality', qualities(device.resolutions), now.resolution),
     pick(
@@ -157,8 +190,18 @@ function form(device) {
   }</div></div>`;
 }
 
+/** The buttons below what was scanned. */
+function ways(path) {
+  const count = state.pages.length;
+  if (state.work)
+    return `<span role="status">Working…</span><button class="text-button" ${on('scanner:stop')}>Stop</button>`;
+  if (count)
+    return `<button class="text-button" ${on('scanner:scan')}>Scan the Next Page</button><button class="text-button primary" ${on('scanner:finish')}>Finish, ${count} Page${count > 1 ? 's' : ''}</button>`;
+  return `<button class="text-button" ${on('scanner:another')}>Scan Another</button><button class="text-button" ${on('files:show-path', path)}>Show in Files</button><button class="text-button primary" ${on('files:open-path', path)}>Open</button>`;
+}
+
 const large = (path) =>
-  `<div class="scan-sheet"><button ${on('files:open-path', path)} title="Open" aria-label="Open ${esc(nameOf(path))}">${isPicture(path) ? `<img src="${esc(fileUrl(path))}" alt="">` : `<span>${symbol('documents', 1.3)}<b dir="auto">${esc(nameOf(path))}</b></span>`}</button><p><button class="text-button" ${on('scanner:another')}>Scan Another</button><button class="text-button" ${on('files:show-path', path)}>Show in Files</button><button class="text-button primary" ${on('files:open-path', path)}>Open</button></p></div>`;
+  `<div class="scan-sheet"><button ${on('files:open-path', path)} title="Open" aria-label="Open ${esc(nameOf(path))}">${isPicture(path) ? `<img src="${esc(fileUrl(path))}" alt="">` : `<span>${symbol('documents', 1.3)}<b dir="auto">${esc(nameOf(path))}</b></span>`}</button><p>${ways(path)}</p></div>`;
 
 function render() {
   const device = scanner();
@@ -193,7 +236,7 @@ function render() {
     ]),
     page: state.shown,
     body: state.shown
-      ? large(state.shown)
+      ? `${trouble}${large(state.shown)}`
       : `${trouble}${device ? form(device) : `<div class="empty-library">${symbol('scan', 1.3)}<h2>${title}</h2><p>${text}</p>${more}</div>`}`,
   };
 }
@@ -229,6 +272,11 @@ export const scannerApp = {
     registerActions({
       'scanner:look': look,
       'scanner:scan': scan,
+      'scanner:finish': finish,
+      'scanner:many'() {
+        state.many = !state.many;
+        draw();
+      },
       'scanner:stop': () => state.work && call('scan.stop').catch(() => {}),
       'scanner:format': (id) => choose('format', id),
       'scanner:pick'(id) {

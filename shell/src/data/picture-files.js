@@ -20,7 +20,7 @@ export function formatOf(path) {
 
 const types = { svg: 'image/svg+xml', gif: 'image/gif', bmp: 'image/bmp', avif: 'image/avif' };
 
-const bytesOf = (text) => Uint8Array.from(atob(text), (letter) => letter.charCodeAt(0));
+export const bytesOf = (text) => Uint8Array.from(atob(text), (letter) => letter.charCodeAt(0));
 
 /** The picture, standing upright, ready to be drawn. */
 export async function readPicture(path) {

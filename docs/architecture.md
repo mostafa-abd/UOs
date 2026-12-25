@@ -176,7 +176,7 @@ A request is one line of JSON, and news and the answer come back as lines. The b
 
 ### Printing and scanning
 
-`printing/` makes a PDF of everything that is printed. Brave draws it without scripts and without a network, so our apps can print and save a PDF also when printing was never added. CUPS then takes the PDF. `scanning/` speaks eSCL with scanners of the last ten years, and uses SANE for older ones. `dnssd.rs` asks the devices in the network what they offer, only while a list of them is open.
+`printing/` makes a PDF of everything that is printed. Brave draws it without scripts and without a network, so our apps can print and save a PDF also when printing was never added. The bridge asks it over a private pipe (`drawing.rs`): its own switch `--print-to-pdf` never ends in Brave. CUPS then takes the PDF. `scanning/` speaks eSCL with scanners of the last ten years, and uses SANE for older ones. `dnssd.rs` asks the devices in the network what they offer, only while a list of them is open.
 
 ### Storage
 

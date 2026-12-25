@@ -73,6 +73,7 @@ mod printing;
 mod processes;
 mod remote;
 mod run;
+mod safety;
 mod scanning;
 mod session;
 mod sharing;
@@ -244,6 +245,8 @@ impl System {
 
             _ if name.starts_with("net.") => network::call(name, args, |step| self.browser.event("network", &step)),
             _ if name.starts_with("print.") => printing::call(name, args),
+            "safety.state" => Ok(safety::state()),
+            "safety.fingerprint" => safety::fingerprint(text(0)),
             "remote.state" => Ok(remote::state()),
             "remote.start" => remote::start(args.first().unwrap_or(&Value::Null)),
             "remote.stop" => remote::stop(),

@@ -110,7 +110,7 @@ def is_like(picture, other, most=0.03):
     from PIL import Image, ImageChops
 
     one, two = (Image.open(path).convert('L').resize((160, 100)) for path in (picture, other))
-    different = sum(1 for value in ImageChops.difference(one, two).getdata() if value > 24)
+    different = sum(ImageChops.difference(one, two).histogram()[25:])
     return different <= most * 160 * 100
 
 
@@ -205,10 +205,13 @@ def measure(machine, level):
     open_apps(machine)
     reference = f'{machine.folder}/{level}-front.png'
     machine.shot(f'{level}-front')
-    # Another desktop: nobody sees the apps any more.
-    machine.keys('ctrl', 'alt', 'right')
-    time.sleep(3)
-    machine.shot(f'{level}-hidden')
+    # Another desktop: nobody sees the apps any more. A fresh system has only one, so it is made.
+    for keys in (('ctrl', 'alt', 'right'), ('ctrl', 'meta_l', 'd')):
+        machine.keys(*keys)
+        time.sleep(3)
+        machine.shot(f'{level}-hidden')
+        if not is_like(f'{machine.folder}/{level}-hidden.png', reference):
+            break
     keep.check('the apps are hidden', not is_like(f'{machine.folder}/{level}-hidden.png', reference), f'see {level}-hidden.png')
     time.sleep(SLEEPS_AFTER[level])
     first = machine.look()

@@ -45,7 +45,14 @@ fn move_reserved(from: &Path, to: &Path) -> io::Result<()> {
     } else {
         File::create_new(to)?;
     }
-    fs::rename(from, to).inspect_err(|_| drop(if is_folder { fs::remove_dir(to) } else { fs::remove_file(to) }))
+    let Err(error) = fs::rename(from, to) else { return Ok(()) };
+    let _ = if is_folder { fs::remove_dir(to) } else { fs::remove_file(to) };
+    // Folders of a server do not even replace an empty one. The name was free a moment ago.
+    let is_taken = matches!(error.raw_os_error(), Some(libc::EEXIST | libc::ENOTEMPTY));
+    if is_taken && to.symlink_metadata().is_err_and(|error| error.kind() == io::ErrorKind::NotFound) {
+        return fs::rename(from, to);
+    }
+    Err(error)
 }
 
 /// The reason, with the name of the item inside a folder that it is about.

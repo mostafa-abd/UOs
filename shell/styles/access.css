@@ -33,6 +33,9 @@
 .more-contrast .symbol {
   stroke-width: 2.6;
 }
+.widget {
+  --text-scale: var(--text-scale-tight);
+}
 .pointer-large,
 .pointer-large * {
   cursor: var(--large-pointer) !important;

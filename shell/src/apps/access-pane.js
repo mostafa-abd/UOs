@@ -13,6 +13,8 @@ import { button, group, heading, intro, row, select, slider, toggle } from './se
 
 const note = (text) => `<p class="setting-note">${text}</p>`;
 const keysOf = (id) => mainKeys(id).map(keycaps).join('') || 'Off';
+/** The same inside of a sentence. */
+const press = (id) => mainKeys(id)[0] ?? '';
 const way = (id, name, detail) =>
   `<button class="setting way" ${on('settings:open', id)}><span>${name}<small>${detail}</small></span>${symbol('forward', 2.2)}</button>`;
 /** With the keys of Windows, ⌘ is the Windows key, and it has some shortcuts of its own. */
@@ -52,7 +54,7 @@ const see = () =>
     row(
       'Enlarge the whole screen',
       button('access:zoom', '', 'On or Off'),
-      `${keysOf('zoom')} on and off, ${keysOf('zoom-in')} ${keysOf('zoom-out')} in steps. ${isWindows() ? 'Or hold the Windows key and turn the wheel, or press + and −.' : 'Or hold ⌃ and turn the wheel.'} It also works on the locked screen.`,
+      `${press('zoom')} on and off, ${press('zoom-in')} and ${press('zoom-out')} in steps. ${isWindows() ? 'Or hold the Windows key and turn the wheel, or press + and −.' : 'Or hold ⌃ and turn the wheel.'} It also works on the locked screen.`,
     ),
     slider('zoomStart', 'How much at first', '1.25×', '5×', 125, 500),
     toggle('zoomLens', 'Only a lens around the pointer'),
@@ -95,7 +97,7 @@ const see = () =>
     toggle(
       'shakePointer',
       'Shake to find it',
-      `It grows for a moment over the desktop and the apps of Universal OS. ${keysOf('find-pointer')} does it everywhere.`,
+      `It grows for a moment over the desktop and the apps of Universal OS. ${press('find-pointer')} does it everywhere.`,
     ),
   );
 
@@ -123,7 +125,7 @@ const speak = () =>
     toggle(
       'reader',
       'Read what has the focus',
-      `Names what the keyboard or the pointer reaches, on the desktop and in the apps of Universal OS. ${keysOf('reader')} turns it on and off.`,
+      `Names what the keyboard or the pointer reaches, on the desktop and in the apps of Universal OS. ${press('reader')} turns it on and off.`,
     ),
   ) +
   heading('Voice') +
@@ -172,7 +174,7 @@ const hands = () =>
       'screenKeyboard',
       'Keyboard on the screen',
       can.keyboard
-        ? `Types into any app with the pointer or a finger. ${keysOf('screen-keyboard')}`
+        ? `Types into any app with the pointer or a finger. ${press('screen-keyboard')}`
         : 'This version of the system does not have it.',
     ),
     way('keyboard', 'How keys repeat', 'In Keyboard'),

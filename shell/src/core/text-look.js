@@ -48,6 +48,8 @@ export function setTextLook({ size, bold }, { sheets, root } = {}) {
   sheets ??= document.styleSheets;
   root ??= document.documentElement;
   root.style.setProperty('--text-scale', size / 100);
+  // For places that cannot grow.
+  root.style.setProperty('--text-scale-tight', Math.min(size, 110) / 100);
   const wanted = `${size === 100 ? '' : 'sized'} ${bold ? 'bold' : ''}`;
   if (wanted === now) return;
   now = wanted;

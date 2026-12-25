@@ -51,12 +51,13 @@ The numbers come from [a test that really opens the apps](docs/app-tests.md) eve
 ![Mission Control with windows of the system and of installed apps](docs/images/mission-control.jpg)
 
 - **Windows:** Mission Control, several desktops, Stage Manager, tiling at the edges, full screen, tabs, and an app switcher
-- **Files:** tags, Trash, drag and drop, and several files at once. ZIP, RAR and 7z archives, with a password if you like. USB sticks, external disks and discs appear by themselves, with an eject button. FAT32, exFAT, NTFS, ext4 and encrypted (LUKS) disks were tried in a virtual computer
+- **Files:** tags, Trash, drag and drop, several files at once, undo, own icons for folders, and copies that show their progress and can pause. ZIP, RAR and 7z archives, with a password if you like. USB sticks, external disks and discs appear by themselves, with an eject button. FAT32, exFAT, NTFS, ext4 and encrypted (LUKS) disks were tried in a virtual computer
 - **Office:** documents, tables, slides and PDF that open and save the files of Word, Excel and PowerPoint, also in Arabic. [What works and what is missing](docs/office.md) is written down, and a program asks before it would lose a part of your file. The four programs are not published yet, so an image that you build yourself offers LibreOffice in their place
 - **Code:** [Universal Code](docs/code-editor.md) looks and works like VS Code, shows Arabic in code correctly, and used about a third of the memory of VS Code when we measured both. It is ready, and comes to the Store with the first release.
 - **Finding things:** search for apps, the Store and quick sums from anywhere, an Apps view, Quick Look with the space bar
 - **Pictures and recordings** of the screen, a window or an area, with tools to draw on them
 - **Phones and other computers:** files, messages, calls, notifications and a shared clipboard, over Wi-Fi, Bluetooth or a cable. Written, and waiting for a test with a real phone
+- **Backup and earlier versions:** to a USB disk by the hour or the day, a page that goes back in time for one file or a folder, and updates that can be taken back
 - **Clean removal:** an app leaves with its data, its settings and the parts that only it needed. You see the sizes first, and choose what stays
 - **Cleaner:** one button for temporary files, with real numbers, and a list of the apps that use the most memory
 - **Dock and menu bar:** keep any app, file or folder in the dock, full menus for the built-in apps, Control Center, widgets, messages where you want them, and a monitor for processor, memory and temperature
@@ -75,6 +76,7 @@ Files, Archives, Browser (Brave), Office, Mail, Calendar, Photos, Music, Player,
 ### Security and privacy
 
 - Disk encryption with one password for the disk and the screen lock, and a recovery key for the day you forget it
+- [Folders, apps and notes with a password](docs/features/vault.md). Folders and notes are really encrypted, with a recovery key for the day you forget it
 - A browser that blocks ads and trackers from the start
 - Linux apps in sandboxes, and a private space for each Windows installer
 - A firewall that refuses connections from outside, AppArmor on, and no remote login
@@ -93,7 +95,7 @@ _Universal OS after it was installed on an encrypted virtual disk and started fr
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Tried in virtual computers**     | Start with a BIOS and with UEFI, Store with Linux and web apps, small Windows programs, Files, Photos, Browser, Terminal, Weather, installing on a whole disk with and without encryption, a BIOS, UEFI and Secure Boot, installing next to Windows, Android without Google, the recovery key, an update and going back to the version before it, USB sticks, the screen lock, recording the screen after a question |
 | **Written, not tried on hardware** | Wi-Fi, Bluetooth, sound, brightness, battery, sleep, several displays, Night Light, mouse and touchpad settings, NVIDIA and other drivers, linking a phone                                                                                                                                                                                                                                                           |
-| **Written, not tried yet**         | Signing in to Google Play, Mail with a real provider                                                                                                                                                                                                                                                                                                                                                                 |
+| **Written, not tried yet**         | Signing in to Google Play, Mail with a real provider, backup to a real USB disk                                                                                                                                                                                                                                                                                                                                      |
 | **Not working yet**                | Apps from your phone or Mac, Arabic and right-to-left layout, ARM computers                                                                                                                                                                                                                                                                                                                                          |
 
 The [full list](image/README.md#what-works) is kept up to date.

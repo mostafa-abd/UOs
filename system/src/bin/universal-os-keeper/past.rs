@@ -76,6 +76,12 @@ fn least(size: u64) -> u64 {
     (size / 10).min(10 * GB)
 }
 
+/// Shows all home folders in /run/homes without what is mounted in them, or takes that view away.
+/// The rights are the same there. While a backup still reads it, it stays.
+pub fn show_homes(on: bool) -> Answer<()> {
+    run("systemctl", &[if on { "start" } else { "stop" }, "run-homes.mount"], 30).map(drop)
+}
+
 fn forget(time: u64) -> Answer<()> {
     run("btrfs", &["subvolume", "delete", &place(time).to_string_lossy()], 300).map(drop)
 }

@@ -15,6 +15,7 @@ pub use bring::{bring, forget_apps, settle};
 
 use crate::files::{self, home, why};
 use crate::run::Answer;
+use crate::socket::ask;
 use crate::{device, disks, notices, owner, past, safe, vault};
 use serde_json::{json, Value};
 use std::fs;
@@ -485,7 +486,7 @@ pub fn keep(news: impl Fn(Value) + Send + Sync + 'static) {
         let (every, notes, now) = (choices["every"].as_str().unwrap_or_default().to_owned(), notes(), now());
         let last = notes["last"].as_u64();
         let rested = failed.is_none_or(|time| time.elapsed() >= REST);
-        if !asked && !(rested && is_due(&every, last, now) && enough_power() && (is_late(&every, last, now) || is_quiet() && (past::is_on() || vault::open_here().is_empty()))) {
+        if !asked && !(rested && is_due(&every, last, now) && enough_power() && (is_late(&every, last, now) || is_quiet())) {
             continue;
         }
         // A server that is somewhere else is not asked all the time.
@@ -558,7 +559,7 @@ fn write(choices: &Value) -> Answer<()> {
         }
     }
     bring::list_apps();
-    let (time, from) = source();
+    let (time, from, _open) = source();
     if from == home() {
         refuse_open()?;
     }
@@ -593,22 +594,48 @@ fn write(choices: &Value) -> Answer<()> {
 }
 
 /// A backup does not look behind an open folder with a password, and would hold an empty one. In a
-/// version of this computer it is always closed.
+/// version of this computer and in the plain view it is always closed.
 fn refuse_open() -> Answer<()> {
     let Some(open) = vault::open_here().into_iter().next() else { return Ok(()) };
     let name = open.file_name().unwrap_or_default().to_string_lossy();
     Err(format!("“{name}” is open, and only a locked folder can be in the backup. Lock it, and make the backup again"))
 }
 
+/// The home folder of now without what is mounted in it, so an open folder with a password shows its
+/// encrypted files. It goes away again when nobody uses it.
+struct Plain(Option<fs::File>);
+
+const PLAIN: &str = "/run/homes";
+
+impl Plain {
+    fn open() -> Option<(PathBuf, Self)> {
+        let place = Path::new(PLAIN).join(home().strip_prefix("/home").ok()?);
+        ask(owner::KEEPER, &json!({ "ask": "homes", "on": true }), |_| ()).ok()?;
+        // As long as this is open, the backup of somebody else cannot take the view away.
+        let held = Self(fs::File::open(&place).ok());
+        held.0.is_some().then_some((place, held))
+    }
+}
+
+impl Drop for Plain {
+    fn drop(&mut self) {
+        self.0 = None;
+        let _ = ask(owner::KEEPER, &json!({ "ask": "homes", "on": false }), |_| ());
+    }
+}
+
 /// A version of this moment, so no file changes while it is copied. Without one, the home folder.
-fn source() -> (u64, PathBuf) {
+fn source() -> (u64, PathBuf, Option<Plain>) {
     if past::is_on() {
         let _ = past::keep();
-        if let Some(newest) = past::newest().filter(|(time, _)| now().abs_diff(*time) < 10 * 60) {
-            return newest;
+        if let Some((time, place)) = past::newest().filter(|(time, _)| now().abs_diff(*time) < 10 * 60) {
+            return (time, place, None);
         }
     }
-    (now(), home())
+    match Plain::open() {
+        Some((place, open)) => (now(), place, Some(open)),
+        None => (now(), home(), None),
+    }
 }
 
 /// The list for restic, with full paths.

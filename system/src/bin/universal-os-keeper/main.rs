@@ -20,6 +20,7 @@
 //! { "ask": "files-set", "on" }              whether they are kept
 //! { "ask": "files-keep" }                   keeps one of now
 //! { "ask": "files-forget", "password" }     deletes them all
+//! { "ask": "homes", "on" }                  /run/homes: all home folders without what is mounted in them
 //! { "ask": "start-over-state" }             whether a reset can be taken back
 //! { "ask": "start-over", "what", "password" }  "settings", "everything" or "undo" at the next start, see reset.rs
 //! { "ask": "drivers" }                      what is known about drivers that were installed
@@ -177,6 +178,8 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
         "updates" => Ok(update::state()),
         "drivers" => Ok(repair::state()),
         "files" => Ok(past::state()),
+        // For a backup, which goes on behind the locked screen. Everybody still sees only the own files there.
+        "homes" => past::show_homes(request["on"] == true).map(done),
         // Nothing else works while the screen is locked.
         _ if sessions::is_locked(uid) => Err("The screen is locked".into()),
         "people" => Ok(household::list(facts)),

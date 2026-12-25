@@ -79,7 +79,7 @@
   gap: 12px;
   padding-block: 8px;
 }
-.setting.person > span:not(.avatar, .setting-buttons) {
+.setting.person > span:not(.avatar, .setting-buttons, .value) {
   flex: 1;
   min-width: 0;
 }
@@ -129,6 +129,72 @@
 }
 .password-dialog > label {
   text-align: start;
+}
+
+/* Time for the screen */
+.use-chart {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  height: 128px;
+  padding: 12px 10px 8px;
+}
+.use-chart button {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: end;
+  justify-items: center;
+  border-radius: 9px;
+}
+.use-chart i {
+  width: min(26px, 70%);
+  min-height: 3px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent), transparent 55%);
+}
+.use-chart button[aria-pressed='true'] i {
+  background: var(--accent);
+}
+.use-chart small {
+  color: var(--text-soft);
+  font-size: 11px;
+}
+.use-chart button[aria-pressed='true'] small {
+  color: var(--text);
+  font-weight: 600;
+}
+.setting.use-app {
+  justify-content: flex-start;
+  gap: 11px;
+}
+.use-app .icon {
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
+.use-app > span:not(.value) {
+  flex: 1;
+  min-width: 0;
+}
+.use-app i {
+  display: block;
+  height: 4px;
+  margin-top: 5px;
+  border-radius: 2px;
+  background: linear-gradient(var(--accent) 0 0) 0 0 / var(--part) 100% no-repeat var(--control);
+}
+.setting.site-list {
+  align-items: flex-start;
+}
+.site-list textarea {
+  width: min(230px, 50%);
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--control);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
 }
 
 /* Languages from right to left. core/mirror.js turns all other styles around. */

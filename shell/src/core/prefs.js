@@ -85,6 +85,8 @@ export const defaults = {
   dwellClick: false,
   dwellTime: 1000,
   screenKeyboard: false,
+  /** Whether "My time" counts which app is in front. */
+  screenTime: false,
   menuAccess: false,
   wifi: true,
   bluetooth: true,

@@ -82,6 +82,14 @@ export const settingsPanes = [
   { id: 'capture', name: 'Screenshots', glyph: 'shot', color: '#5b6472', group: 3 },
   { id: 'sound', name: 'Sound', glyph: 'snd', color: '#ff2d55', group: 3 },
   { id: 'focus', name: 'Focus', glyph: 'moon', color: '#5e5ce6', group: 3 },
+  {
+    id: 'screen-time',
+    name: 'Screen Time',
+    glyph: 'sand',
+    color: '#5e5ce6',
+    group: 3,
+    words: 'family safety children child parental controls limit bedtime usage apps sites',
+  },
   { id: 'keyboard', name: 'Keyboard', glyph: 'keys', color: '#8e8e93', group: 4 },
   {
     id: 'shortcuts',

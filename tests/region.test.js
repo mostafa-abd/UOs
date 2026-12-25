@@ -6,6 +6,7 @@ import {
   appLocales,
   country,
   currency,
+  dateShape,
   dateText,
   degrees,
   distanceText,
@@ -137,4 +138,20 @@ test('real apps get names that the C library knows', () => {
           list,
         );
   }
+});
+
+test('the locked screen gets the parts of a date', () => {
+  setPref('region', 'EG');
+  const options = { weekday: 'short', month: 'short', day: 'numeric' };
+  assert.equal(dateShape(options).shape, '{w} {d} {m}');
+  setPref('region', 'US');
+  const { shape, weekdays, months } = dateShape(options);
+  assert.equal(shape, '{w} {m} {d}');
+  assert.deepEqual([weekdays[0], weekdays[5], months[11]], ['Sun', 'Fri', 'Dec']);
+  setPref('language', 'ar');
+  const own = dateShape(options);
+  assert.match(own.shape, /^\{w\}.*\{d\}.*\{m\}$/);
+  assert.deepEqual([own.weekdays[5], own.months[11]], ['الجمعة', 'ديسمبر']);
+  setPref('language', 'en');
+  setPref('region', null);
 });

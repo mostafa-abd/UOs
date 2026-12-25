@@ -169,6 +169,7 @@ impl System {
             }
             "session.lock" => owner::lock(),
             "session.wallpaper" => lock::keep_picture(text(0)),
+            "session.words" => lock::keep_words(args.first().unwrap_or(&Value::Null)),
             "screen.picture" => session::picture(),
             "sharing.answer" => sharing::answer(args.first().unwrap_or(&Value::Null)),
             "sharing.stop" => {

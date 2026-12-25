@@ -72,6 +72,30 @@ const dateFormat = (locale, options) =>
 /** With names, such as Fri 25 Dec. `options` are the ones of Intl.DateTimeFormat. */
 export const dateText = (date, options) => dateFormat(dateLocale(), options).format(date);
 
+/**
+ * The same for a program that puts in the day by itself: "{w} {d} {m}", and the names of all days
+ * and months in the forms that belong there. The first day is Sunday.
+ */
+export function dateShape(options) {
+  const holes = { weekday: '{w}', day: '{d}', month: '{m}' };
+  // Signs that nobody sees only say in which direction the text goes.
+  const partsOf = (date) =>
+    dateFormat(dateLocale(), options)
+      .formatToParts(date)
+      .map(({ type, value }) => ({ type, value: value.replace(/[\u200e\u200f\u061c]/g, '') }));
+  const nameOf = (type, date) => partsOf(date).find((part) => part.type === type).value;
+  return {
+    shape: partsOf(new Date(2026, 1, 1, 12))
+      .map(({ type, value }) => holes[type] ?? value)
+      .join('')
+      .replace(',', ''),
+    weekdays: Array.from({ length: 7 }, (_, at) =>
+      nameOf('weekday', new Date(2026, 1, 1 + at, 12)),
+    ),
+    months: Array.from({ length: 12 }, (_, at) => nameOf('month', new Date(2026, at, 1, 12))),
+  };
+}
+
 /** In digits, such as 25/12/2026. */
 export function shortDate(date) {
   const day = String(date.getDate()).padStart(2, '0');

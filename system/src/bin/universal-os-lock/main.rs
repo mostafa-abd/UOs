@@ -1,7 +1,8 @@
 //! Locks the screen of an installed system. The bridge starts it and starts it again when it ends
 //! too early. See docs/architecture.md, "Password and lock".
 //!
-//! universal-os-lock <picture>: the wallpaper as the shell has written it, see look.rs
+//! universal-os-lock <picture> <words>: the wallpaper as the shell has written it, see look.rs, and
+//! what stands here in the language of the user, see words.rs
 //!
 //! It asks the compositor to lock (ext-session-lock-v1). From then on the compositor shows only
 //! the surfaces of this program and gives keys only to them. It goes on hiding everything when
@@ -10,7 +11,7 @@
 //!
 //! For the bridge it writes "locked" as soon as the compositor hides the desktop, and "shown" when all displays
 //! show the lock. It ends with 0 only after unlocking. The bridge writes how many messages wait, a
-//! line with a number each time.
+//! line with a number each time, and "words" when the file with the words is new.
 //!
 //! When the computer has several accounts, their people stand above the form. The password then goes
 //! to the keeper with the name of the chosen one, and the keeper shows the desktop of that person.
@@ -34,6 +35,7 @@ mod secret;
 #[allow(dead_code)]
 #[path = "../../wayland.rs"]
 mod wayland;
+mod words;
 
 use board::{Board, Place, BACKSPACE};
 use crowd::{Crowd, Face};
@@ -52,6 +54,7 @@ use std::process::exit;
 use std::time::{Duration, Instant};
 use wayland::Arg::{New, Number};
 use wayland::{number, read_text, Wayland, REGISTRY};
+use words::Words;
 
 const KEEPER: &str = "/run/universal-os-keeper.sock";
 /// The keeper itself waits up to 20 seconds for the program that compares passwords.
@@ -77,6 +80,7 @@ struct Lock {
     screens: Vec<Screen>,
     picture: Option<Buffer>,
     fonts: Fonts,
+    words: Words,
     lock: u32,
     is_locked: bool,
     is_shown: bool,
@@ -184,17 +188,20 @@ impl Lock {
 
     /// Shows who the computer belongs to.
     fn greet(&mut self, state: &Value) {
-        let fonts = &mut self.fonts;
+        let (fonts, words) = (&mut self.fonts, &self.words);
         self.crowd = Crowd::read(state, |about| {
             let text = |key: &str| about[key].as_str().unwrap_or_default();
             let is_written = |fonts: &mut Fonts, text: &str| fonts.line(text, letters::Style::Bold, 15.0, 0.0).is_some();
-            let name = letters::arrange(text("name")).filter(|name| is_written(fonts, name));
-            let initials = letters::arrange(&letters::initials(text("name"))).filter(|name| is_written(fonts, name));
+            let uid = about["uid"].as_u64().unwrap_or(u64::from(people::FIRST)) as u32;
+            // Only the guest has a name that is a word.
+            let name = if uid == people::GUEST { words.say(text("name")) } else { text("name").to_owned() };
+            let initials = letters::arrange(&letters::initials(&name)).filter(|name| is_written(fonts, name));
+            let name = letters::arrange(&name).filter(|name| is_written(fonts, name));
             Face::new(
                 text("user"),
                 name.unwrap_or_else(|| text("user").to_owned()),
                 initials.unwrap_or_else(|| letters::initials(text("user"))),
-                about["uid"].as_u64().unwrap_or(u64::from(people::FIRST)) as u32,
+                uid,
             )
         });
         self.people_changed();
@@ -541,7 +548,10 @@ impl Lock {
     }
 
     fn draw(&mut self) {
-        if self.is_open {
+        let is_old = |screen: &Screen| {
+            [screen.clock.stale, screen.people.stale, screen.form.stale, screen.board.stale, screen.button.stale].contains(&true)
+        };
+        if self.is_open || !self.screens.iter().any(is_old) {
             return;
         }
         let caps = self.mods & keymap::LOCK != 0;
@@ -553,13 +563,16 @@ impl Lock {
         let names = &self.keymap.names;
         let layout = if names.len() > 1 { names[self.layout % names.len()].as_str() } else { "" };
         let chosen = self.crowd.chosen();
+        let message = turned(&self.words, &mut self.fonts, &message);
+        let layout = turned(&self.words, &mut self.fonts, layout);
+        let placeholder = turned(&self.words, &mut self.fonts, if chosen.is_guest() { "Press Enter" } else { "Enter Password" });
         let form = Form {
             face: chosen,
-            placeholder: if chosen.is_guest() { "Press Enter" } else { "Enter Password" },
+            placeholder: &placeholder,
             letters: self.secret.len(),
             busy: self.question.as_ref().is_some_and(|question| question.is_password),
             message: &message,
-            layout,
+            layout: &layout,
         };
         for screen in &mut self.screens {
             if screen.size[0] == 0 {
@@ -567,12 +580,14 @@ impl Lock {
             }
             let (factor, width) = (screen.factor(), screen.size[0]);
             if screen.clock.stale {
-                let (time, day) = now();
+                let (time, day) = now(&self.words);
+                let day = letters::arrange(&day).unwrap_or(day);
                 let news = match self.messages {
                     0 => String::new(),
                     1 => "1 new message".to_owned(),
                     count => format!("{count} new messages"),
                 };
+                let news = turned(&self.words, &mut self.fonts, &news);
                 let paint = |canvas: &mut paint::Canvas| look::draw_clock(canvas, &mut self.fonts, factor, width, [&time, &day, &news]);
                 screen.clock.draw(&self.wayland, self.offers.shm, factor, paint);
             }
@@ -607,12 +622,26 @@ fn point(args: &[u8], at: usize) -> [f32; 2] {
     [at, at + 4].map(|at| number(args, at) as i32 as f32 / 256.0)
 }
 
-/// The last number that the bridge has written. Nothing when it is gone.
-fn read_count() -> Option<u32> {
+/// In the language of the user, and in the order of the screen. It stays in English when no font
+/// has the letters.
+fn turned(words: &Words, fonts: &mut Fonts, text: &str) -> String {
+    let own = letters::arrange(&words.say(text));
+    own.filter(|own| fonts.line(own, letters::Style::Regular, 12.0, 0.0).is_some()).unwrap_or_else(|| text.to_owned())
+}
+
+fn read_words() -> Words {
+    let file = std::env::args_os().nth(2).and_then(|path| std::fs::read(path).ok());
+    Words::read(&file.unwrap_or_default())
+}
+
+/// What the bridge has written: the last number, and whether the words are new. Nothing when it is
+/// gone.
+fn read_news() -> Option<(Option<u32>, bool)> {
     let mut bytes = [0u8; 256];
     let size = unsafe { libc::read(0, bytes.as_mut_ptr().cast(), bytes.len()) };
     let bytes = usize::try_from(size).ok().filter(|size| *size > 0).map(|size| &bytes[..size])?;
-    std::str::from_utf8(bytes).ok()?.lines().last()?.trim().parse().ok()
+    let text = std::str::from_utf8(bytes).ok()?;
+    Some((text.lines().rev().find_map(|line| line.parse().ok()), text.lines().any(|line| line == "words")))
 }
 
 /// The answer of the keeper is one line, as in socket.rs.
@@ -712,7 +741,7 @@ fn main() {
     let sync = wayland.send(DISPLAY, 0, &[New]);
     let mut lock = Lock {
         wayland, sync, offers: Offers::default(), outputs: Vec::new(), screens: Vec::new(), picture: None, fonts: Fonts::new(),
-        lock: 0, is_locked: false, is_shown: false, is_open: false, keyboard: 0, pointer: 0, keymap: Keymap::default(), mods: 0,
+        words: read_words(), lock: 0, is_locked: false, is_shown: false, is_open: false, keyboard: 0, pointer: 0, keymap: Keymap::default(), mods: 0,
         layout: 0, messages: 0, repeat: None, next_repeat: None, secret: Secret::new(), question: None, crowd: Crowd::default(),
         message: String::new(), shape: 0, under: None, touch: 0, board: Board::of_lock(),
         // The bridge says whether it was there on the desktop.
@@ -736,9 +765,13 @@ fn main() {
             lock.screens.iter_mut().for_each(|screen| screen.clock.stale = true);
         }
         if news {
-            match read_count() {
-                Some(count) => {
-                    lock.messages = count;
+            match read_news() {
+                Some((count, has_words)) => {
+                    lock.messages = count.unwrap_or(lock.messages);
+                    if has_words {
+                        lock.words = read_words();
+                        lock.form_changed();
+                    }
                     lock.screens.iter_mut().for_each(|screen| screen.clock.stale = true);
                 }
                 None => bridge = -1,

@@ -249,7 +249,8 @@ pub fn arrange(text: &str) -> Option<String> {
     let letters = join(text);
     // Signs and spaces go with the letters before and after them, if those agree.
     let strong = |letter: &char| (is_from_right(*letter) || letter.is_alphanumeric()).then(|| is_from_right(*letter));
-    let base = letters.iter().find_map(strong).unwrap_or(false);
+    // A number at the beginning does not say where the line begins.
+    let base = letters.iter().filter(|letter| !letter.is_numeric()).find_map(strong).unwrap_or(false);
     let mut runs: Vec<(bool, Vec<char>)> = Vec::new();
     for (at, letter) in letters.iter().enumerate() {
         let side = strong(letter).unwrap_or_else(|| {
@@ -265,6 +266,13 @@ pub fn arrange(text: &str) -> Option<String> {
     for (from_right, run) in &mut runs {
         if *from_right {
             run.reverse();
+            for letter in run {
+                *letter = match *letter {
+                    '(' => ')',
+                    ')' => '(',
+                    other => other,
+                };
+            }
         }
     }
     if base {
@@ -320,6 +328,9 @@ mod tests {
         assert_eq!(arrange("אבג דה").unwrap(), "הד גבא");
         assert_eq!(arrange("אב Ann Lee").unwrap(), "Ann Lee בא");
         assert_eq!(arrange("Ann אב גד").unwrap(), "Ann דג בא");
+        assert_eq!(arrange("12 אב").unwrap(), "בא 12");
+        assert_eq!(arrange("אב (גד)").unwrap(), "(דג) בא");
+        assert_eq!(arrange("אב 25 גד").unwrap(), "דג 25 בא");
         assert_eq!(arrange("मोना"), None);
         assert_eq!(arrange("").unwrap(), "");
     }

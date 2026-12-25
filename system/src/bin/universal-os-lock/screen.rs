@@ -5,6 +5,7 @@ use crate::{board, crowd, look};
 use crate::paint::Canvas;
 use crate::wayland::Arg::{New, Number};
 use crate::wayland::Wayland;
+use crate::words::Words;
 use std::fs::File;
 use std::os::fd::{AsRawFd, FromRawFd};
 
@@ -323,15 +324,20 @@ impl Minutes {
 }
 
 /// The time and the day here, such as "9:41" and "Wed Dec 23".
-pub fn now() -> (String, String) {
+pub fn now(words: &Words) -> (String, String) {
     const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
     const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     unsafe {
         let now = libc::time(std::ptr::null_mut());
         // Reads the time zone again each time, and only this thread uses it.
         let Some(time) = libc::localtime(&now).as_ref() else { return Default::default() };
-        let hour = (time.tm_hour + 11) % 12 + 1;
-        let day = format!("{} {} {}", DAYS[time.tm_wday as usize % 7], MONTHS[time.tm_mon as usize % 12], time.tm_mday);
-        (format!("{hour}:{:02}", time.tm_min), day)
+        let (weekday, month) = (time.tm_wday as usize % 7, time.tm_mon as usize % 12);
+        let day = words.date(weekday, time.tm_mday, month);
+        let day = day.unwrap_or_else(|| format!("{} {} {}", DAYS[weekday], MONTHS[month], time.tm_mday));
+        let minute = time.tm_min;
+        if words.has_24_hours() {
+            return (format!("{:02}:{minute:02}", time.tm_hour), day);
+        }
+        (format!("{}:{minute:02}", (time.tm_hour + 11) % 12 + 1), day)
     }
 }

@@ -34,6 +34,7 @@ import { initHotCorners } from './shell/hot-corners.js';
 import { initInput } from './shell/input.js';
 import { initKeyCapture } from './shell/key-capture.js';
 import { initLockScreen, lock } from './shell/lock-screen.js';
+import { initLockWords, sendLockWords } from './shell/lock-words.js';
 import { initMenuBar, renderMenuBar, updateClock } from './shell/menu-bar.js';
 import { addRecent } from './shell/menus.js';
 import { initMissionControl } from './shell/mission-control.js';
@@ -116,6 +117,12 @@ function refresh() {
   updateClock();
 }
 
+/** After another language came. */
+function refreshAll() {
+  refresh();
+  sendLockWords();
+}
+
 function onSettingChange(key) {
   if (silentSettings.has(key)) return;
   if (!liveSettings.has(key)) return refresh();
@@ -150,7 +157,7 @@ function dockTarget(event) {
 }
 
 publishTimings(document.documentElement.style);
-initLanguage(refresh, ({ message }) => notify('settings', 'Still in English', message));
+initLanguage(refreshAll, ({ message }) => notify('settings', 'Still in English', message));
 setAppRenderer(renderApp);
 setLauncher(openLauncher);
 setOutside({ folderAt: dockTarget, addApp: (...args) => addApp(...args) });
@@ -175,6 +182,7 @@ initTabs();
 initSwipe();
 initForceQuit();
 initLockScreen();
+initLockWords();
 initApps();
 initContextMenus();
 initShortcuts();

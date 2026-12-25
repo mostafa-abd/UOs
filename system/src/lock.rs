@@ -114,8 +114,13 @@ pub fn count_messages(count: u64) {
     say_messages(&mut messages);
 }
 
-fn say_messages((count, program): &mut (u64, Option<ChildStdin>)) {
-    if program.as_mut().is_some_and(|program| writeln!(program, "{count}").is_err()) {
+fn say_messages(messages: &mut (u64, Option<ChildStdin>)) {
+    let count = messages.0.to_string();
+    tell(&mut messages.1, &count);
+}
+
+fn tell(program: &mut Option<ChildStdin>, line: &str) {
+    if program.as_mut().is_some_and(|program| writeln!(program, "{line}").is_err()) {
         *program = None;
     }
 }
@@ -146,11 +151,15 @@ fn picture() -> PathBuf {
     home().join(".config/universal-os/lock-picture")
 }
 
+fn words() -> PathBuf {
+    home().join(".config/universal-os/lock-words")
+}
+
 /// Returns true when it ended because the screen was unlocked.
 fn run_program() -> bool {
     // The message about a wrong layout names the keys that change it.
     let mut command = Command::new(PROGRAM);
-    command.arg(picture()).env("UNIVERSAL_OS_SWITCH", crate::keyboard::switch_words()).stdin(Stdio::piped()).stdout(Stdio::piped());
+    command.arg(picture()).arg(words()).env("UNIVERSAL_OS_SWITCH", crate::keyboard::switch_words()).stdin(Stdio::piped()).stdout(Stdio::piped());
     if crate::access::has_keyboard() {
         command.env("UNIVERSAL_OS_KEYBOARD", "1");
     }
@@ -193,11 +202,24 @@ pub fn keep_picture(text: &str) -> Answer<Value> {
     let bytes = Some(text).filter(|text| text.len() < 1024 * 1024).and_then(from_base64);
     let side = |bytes: &[u8], at: usize| usize::from(u16::from_le_bytes([bytes[at], bytes[at + 1]]));
     let bytes = bytes.filter(|bytes| bytes.len() > 4 && bytes.len() == 4 + side(bytes, 0) * side(bytes, 2) * 3);
-    write_picture(&picture(), &bytes.ok_or("Unknown request")?).map_err(|error| error.to_string())?;
+    write(&picture(), &bytes.ok_or("Unknown request")?).map_err(|error| error.to_string())?;
     Ok(Value::Null)
 }
 
-fn write_picture(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+/// What the lock says in the language of the user, and how the time and the date are written. The
+/// program checks it by itself, see bin/universal-os-lock/words.rs.
+pub fn keep_words(own: &Value) -> Answer<Value> {
+    let text = own.to_string();
+    if !own.is_object() || text.len() > 16 * 1024 {
+        return Err("Unknown request".into());
+    }
+    write(&words(), text.as_bytes()).map_err(|error| error.to_string())?;
+    // After a start it can be there before the shell.
+    tell(&mut MESSAGES.lock().unwrap().1, "words");
+    Ok(Value::Null)
+}
+
+fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if fs::read(path).is_ok_and(|old| old == bytes) {
         return Ok(());
     }
@@ -230,6 +252,12 @@ mod tests {
     }
 
     #[test]
+    fn only_a_short_list_of_words_is_kept() {
+        assert!(keep_words(&Value::Null).is_err() && keep_words(&"words".into()).is_err());
+        assert!(keep_words(&serde_json::json!({ "words": { "a": "b".repeat(20_000) } })).is_err());
+    }
+
+    #[test]
     fn pictures_are_read_from_text() {
         for (text, bytes) in [("Zm9vYg==", &b"foob"[..]), ("Zm9v", b"foo"), ("+/8=", &[0xfb, 0xff]), ("", b"")] {
             assert_eq!(from_base64(text).unwrap(), bytes);
@@ -245,7 +273,7 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("uos-lock-{}", std::process::id()));
         let path = folder.join("deep/lock-picture");
         for bytes in [&b"one"[..], b"two", b"two"] {
-            write_picture(&path, bytes).unwrap();
+            write(&path, bytes).unwrap();
             assert_eq!(fs::read(&path).unwrap(), bytes);
         }
         assert_eq!(fs::read_dir(folder.join("deep")).unwrap().count(), 1);

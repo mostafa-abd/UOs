@@ -42,6 +42,7 @@ import { initShowDesktop } from './shell/show-desktop.js';
 import { initShortcuts } from './shell/shortcuts.js';
 import { initStageManager } from './shell/stage-manager.js';
 import { initSpotlight, openLauncher } from './shell/spotlight.js';
+import { initComputer } from './shell/computer.js';
 import { initReset } from './shell/reset.js';
 import { initScreenSharing } from './shell/screen-sharing.js';
 import { initSwipe } from './shell/swipe.js';
@@ -172,6 +173,7 @@ initCapture();
 initRealMenus();
 initScreenSharing();
 initReset();
+initComputer();
 onRealWindows(() => {
   addRecent(frontApp());
   renderDock();

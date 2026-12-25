@@ -35,7 +35,6 @@ import {
   problem,
   row,
   switchRow,
-  toggle,
   value,
 } from './settings-rows.js';
 import { lookForSignIn } from './wifi-dialogs.js';
@@ -246,30 +245,6 @@ const bluetoothActions = {
   },
 };
 
-/* ---------- Battery ---------- */
-
-const batteryStates = {
-  Charging: 'Charging',
-  Discharging: 'On battery',
-  Full: 'Charged',
-  'Not charging': 'Plugged in, not charging',
-};
-
-function batteryPane() {
-  const head = intro('battery', 'How much is left, and where it shows.');
-  if (!status()) return head + group(LOOKING);
-  const { battery } = status();
-  if (!battery) return head + group(value('Battery', 'This computer has none'));
-  return (
-    head +
-    group(
-      value('Charge', battery.charge == null ? 'Not known' : `${battery.charge}%`),
-      value('State', batteryStates[battery.state] ?? 'Not known'),
-      toggle('menuBattery', 'Show in menu bar'),
-    )
-  );
-}
-
 /* ---------- General ---------- */
 
 const gigabytes = (bytes) => `${(bytes / 1e9).toFixed(bytes < 1e10 ? 1 : 0)} GB`;
@@ -382,7 +357,6 @@ const privacyPane = () =>
 export const devicePanes = {
   wifi: wifiPane,
   bluetooth: bluetoothPane,
-  battery: batteryPane,
   sound: soundPane,
   displays: displaysPane,
   drivers: driversPane,

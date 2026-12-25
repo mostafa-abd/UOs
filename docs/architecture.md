@@ -191,7 +191,7 @@ The menu of the start is made by `/etc/grub.d/09_universal-os` alone, and the sc
 
 ### Accounts
 
-- The first account has the desktop that starts with the computer. Everybody else has `universal-os-user@.service`, on a console of their own. The keeper starts it after the right password, shows that console and locks the others (`sessions.rs`). A second open desktop needs about as much memory as the first, so one that nobody has used yet ends at once.
+- The first account has the desktop that starts with the computer. Everybody else has `universal-os-user@.service`, on a console of their own. The keeper starts it after the right password, shows that console and locks the others (`sessions.rs`). A second open desktop needs about as much memory as the first, so one that nobody has used yet ends at once. When a desktop cannot start, systemd gives up after five times and `universal-os-back@.service` shows the first one again, locked.
 - The locked screen shows everybody when there is more than one account. It only passes on the name and the password.
 - Accounts are made, changed and removed by `household.rs`. Each request that touches somebody else needs the password of a person who manages the computer, and the lists of names and groups come from fixed words only.
 - On an encrypted disk each person can have a slot of their own (`luks.rs`), so nobody has to share a password. A mark in the header says whose slot it is.

@@ -40,6 +40,7 @@
 //! universal-os-keeper --update: the work of the update service
 //! universal-os-keeper --drivers: the work of the driver service
 //! universal-os-keeper --family: counts a minute for everybody with limits whose desktop is open
+//! universal-os-keeper --back <user>: shows the first desktop, because the one of this user does not start
 //! universal-os-keeper --keys: leaves out keys that were hit by mistake
 //! universal-os-keeper --trial: watches the first start with new drivers
 //! universal-os-keeper --hardware: writes down what the kernel said about drivers
@@ -231,6 +232,7 @@ fn main() {
         Some("--drivers") => exit(if repair::run_repair() { 0 } else { 1 }),
         Some("--trial") => return repair::watch_trial(),
         Some("--family") => return family::tick(),
+        Some("--back") => return sessions::come_back(&std::env::args().nth(2).unwrap_or_default()),
         Some("--keys") => exit(slow_keys::main()),
         _ => {}
     }

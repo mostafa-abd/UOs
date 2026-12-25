@@ -130,8 +130,9 @@ impl Rules {
             "block" => drop(add("URLBlocklist", json!(self.sites))),
             "only" => {
                 add("URLBlocklist", json!(["*"]));
-                // The desktop itself is a page, too.
-                let own = ["file:///usr/share/universal-os/*".to_owned()];
+                // The desktop itself is a page, too, and does not start without this. A star works
+                // only for a whole scheme: in a path it is a letter like any other.
+                let own = ["file://*".to_owned()];
                 add("URLAllowlist", json!([&self.sites[..], &own].concat()));
             }
             _ => {}
@@ -558,7 +559,7 @@ mod tests {
     fn brave_gets_a_policy() {
         let policy = rules().policy();
         assert_eq!(policy["URLBlocklist"], json!(["*"]));
-        assert_eq!(policy["URLAllowlist"], json!(["example.com", "file:///usr/share/universal-os/*"]));
+        assert_eq!(policy["URLAllowlist"], json!(["example.com", "file://*"]));
         assert_eq!((&policy["TorDisabled"], &policy["ForceYouTubeRestrict"]), (&json!(true), &json!(1)));
         assert_eq!(Rules::default().policy(), json!({}));
         let block = Rules { mode: "block".into(), sites: vec!["example.com".into()], ..Rules::default() };

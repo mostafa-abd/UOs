@@ -6,6 +6,7 @@ Wants=dbus.socket systemd-logind.service
 After=dbus.socket systemd-logind.service systemd-user-sessions.service
 StartLimitIntervalSec=60
 StartLimitBurst=5
+OnFailure=universal-os-back@%i.service
 
 [Service]
 User=%i

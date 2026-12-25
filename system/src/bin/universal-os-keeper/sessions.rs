@@ -197,6 +197,18 @@ pub fn leave(person: &Person) -> Answer<()> {
     end(person)
 }
 
+/// The desktop of this person does not start, and systemd has given up. Nobody is left in front of
+/// a black display.
+pub fn come_back(user: &str) {
+    let Some(person) = people::all().into_iter().find(|person| person.user == user) else { return };
+    eprintln!("The desktop of number {} did not start", person.uid);
+    if person.uid != FIRST && is_shown(person.uid) {
+        if let Err(reason) = leave(&person) {
+            eprintln!("The desktop of the first account is not shown: {reason}");
+        }
+    }
+}
+
 /// Ends the desktop of a person, wherever it is shown.
 pub fn end(person: &Person) -> Answer<()> {
     run("systemctl", &["stop", &unit(person)], 100).map(drop)?;
@@ -237,6 +249,7 @@ mod tests {
         let units = Path::new(env!("CARGO_MANIFEST_DIR")).join("../image/config/includes.chroot/etc/systemd/system");
         let ours = fs::read_to_string(units.join("universal-os-user@.service")).unwrap();
         assert!(ours.contains("\nUser=%i\n"));
+        assert!(ours.contains("\nOnFailure=universal-os-back@%i.service\n") && units.join("universal-os-back@.service").exists());
         let mount = fs::read_to_string(units.join("home-guest.mount")).unwrap();
         assert!(mount.contains(&format!("uid={GUEST},gid={GUEST}")));
         // Both start the desktop in the same way.

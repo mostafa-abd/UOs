@@ -38,7 +38,7 @@ function run(place) {
     return hooks.redraw();
   }
   Object.assign(folder, { empty: 'Searching…', isBusy: true, more: false, isNew: true });
-  const spec = specOf(folder.query, { hidden: prefs.filesHidden });
+  const spec = specOf(folder.query, { hidden: prefs.filesHidden, skip: prefs.searchSkips });
   const stop = findFiles(spec, ({ items, isDone, more, problem }) => {
     if (!folders[place]) return;
     if (isDone) stops.delete(place);

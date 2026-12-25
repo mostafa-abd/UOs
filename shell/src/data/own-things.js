@@ -1,0 +1,75 @@
+/**
+ * What the search finds in the apps that keep things of the user: events, reminders, notes and
+ * contacts. Every row is { app, title, detail, action, value }.
+ */
+import { prefs } from '../core/prefs.js';
+import { fold } from './searches.js';
+
+const list = (key) => (Array.isArray(prefs[key]) ? prefs[key] : []);
+const dayName = (date) =>
+  new Date(`${date}T12:00`).toLocaleDateString('en', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+const today = (now) =>
+  [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+    .map((part) => String(part).padStart(2, '0'))
+    .join('-');
+
+/** Coming events first, the next one at the top, then the ones that are over. */
+function events(now) {
+  const start = today(now);
+  const all = list('events').filter(({ title, date }) => title && date);
+  const isOver = ({ date, repeat }) => date < start && (!repeat || repeat === 'never');
+  return [
+    ...all.filter((one) => !isOver(one)).sort((a, b) => a.date.localeCompare(b.date)),
+    ...all.filter(isOver).sort((a, b) => b.date.localeCompare(a.date)),
+  ].map(({ id, title, date }) => ({
+    app: 'calendar',
+    title,
+    detail: `Event · ${dayName(date)}`,
+    action: 'calendar:edit',
+    value: String(id),
+    words: title,
+  }));
+}
+
+const notes = () =>
+  list('notes').map(({ id, text }) => {
+    const lines = text.split('\n').filter((line) => line.trim());
+    return {
+      app: 'notes',
+      title: (lines[0] ?? 'New Note').slice(0, 120),
+      detail: `Note${lines[1] ? ` · ${lines[1].slice(0, 80)}` : ''}`,
+      action: 'notes:open',
+      value: String(id),
+      words: text,
+    };
+  });
+
+const reminders = () =>
+  list('reminders').map(({ text = '', done }) => ({
+    app: 'reminders',
+    title: text,
+    detail: done ? 'Reminder · Completed' : 'Reminder',
+    action: 'reminders:list',
+    value: done ? 'done' : 'open',
+    words: text,
+  }));
+
+/** Things that have all the words, those with the words in their title first. */
+export function findOwn(words, now = new Date(), most = 4) {
+  const wanted = words.map(fold).filter(Boolean);
+  if (!wanted.length) return [];
+  const has = (text) => {
+    const folded = fold(text);
+    return wanted.every((word) => folded.includes(word));
+  };
+  const found = [...events(now), ...reminders(), ...notes()].filter((one) => has(one.words));
+  return [
+    ...found.filter((one) => has(one.title)),
+    ...found.filter((one) => !has(one.title)),
+  ].slice(0, most);
+}

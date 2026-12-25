@@ -111,7 +111,7 @@ fn is_left_out(folder: &Path) -> bool {
 }
 
 /// Looks at all names below a place, folder after folder, the near ones first.
-fn walk(start: &Start, query: &Query, fold: &Fold, stop: &AtomicBool, found: &mut Found, later: &mut Vec<Candidate>) -> bool {
+fn walk(start: &Start, query: &Query, fold: &Fold, skip: &[&str], stop: &AtomicBool, found: &mut Found, later: &mut Vec<Candidate>) -> bool {
     let Ok(disk) = start.path.metadata().map(|about| about.dev()) else { return true };
     let mut folders = VecDeque::from([(start.path.clone(), start.page.clone())]);
     while let Some((folder, page)) = folders.pop_front() {
@@ -141,7 +141,7 @@ fn walk(start: &Start, query: &Query, fold: &Fold, stop: &AtomicBool, found: &mu
                 }
             }
             // Another disk inside this one is a place of its own.
-            if kind.is_dir() && !is_left_out(&path) && entry.metadata().is_ok_and(|about| about.dev() == disk) {
+            if kind.is_dir() && !is_left_out(&path) && !skip.contains(&own.as_str()) && entry.metadata().is_ok_and(|about| about.dev() == disk) {
                 folders.push_back((path, own));
             }
         }
@@ -274,7 +274,9 @@ pub fn start(id: u64, spec: &Value, tell: &(dyn Fn(Value) + Sync)) -> Answer<Val
     let most = spec["most"].as_u64().unwrap_or(500).clamp(1, 5000) as usize;
     let mut found = Found { id, most, count: 0, waiting: Vec::new(), told: Instant::now(), tell };
     let mut later = Vec::new();
-    let mut is_all = starts.iter().all(|start| walk(start, &query, &fold, &stopped, &mut found, &mut later));
+    // Folders that the user leaves out of a search of everything.
+    let skip: Vec<&str> = spec["skip"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    let mut is_all = starts.iter().all(|start| walk(start, &query, &fold, &skip, &stopped, &mut found, &mut later));
     if is_all && !later.is_empty() {
         found.flush(true);
         later.sort_by_key(|file| std::cmp::Reverse(file.time));
@@ -303,7 +305,7 @@ mod tests {
         let mut found = Found { id: 1, most, count: 0, waiting: Vec::new(), told: Instant::now(), tell: &tell };
         let mut later = Vec::new();
         let start = Start { page: String::new(), path: folder.to_owned() };
-        let is_all = walk(&start, &query, &fold, &stop, &mut found, &mut later) && open_all(&later, &query, &fold, &stop, &Mutex::new(&mut found));
+        let is_all = walk(&start, &query, &fold, &[], &stop, &mut found, &mut later) && open_all(&later, &query, &fold, &stop, &Mutex::new(&mut found));
         found.flush(true);
         let mut paths = told.into_inner().unwrap();
         paths.sort();

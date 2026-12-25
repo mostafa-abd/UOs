@@ -158,6 +158,17 @@ export const defaults = {
   recentFolders: [],
   /** { id, name, query }, see data/searches.js. */
   savedSearches: [],
+  /** What Search looks through, see shell/search-finds.js. */
+  searchFiles: true,
+  searchInside: true,
+  searchRecent: true,
+  searchOwn: true,
+  searchWeb: true,
+  /** Paths of folders that a search of everything leaves out. */
+  searchSkips: [],
+  /** Exchange rates come from the internet, and only after a yes. */
+  askRates: false,
+  currencyRates: null,
   /** Whether Mail shows a message as its sender made it, and not only its text. */
   mailFormatted: false,
   editorWrap: true,

@@ -111,7 +111,7 @@ export function readText(text) {
 }
 
 /** What the computer gets. Everything in it is plain data that it checks again. */
-export function specOf(query, { hidden = false, now = new Date() } = {}) {
+export function specOf(query, { hidden = false, skip = [], now = new Date() } = {}) {
   const typed = readText(query.text);
   const date = typed.date ?? query.date;
   const [since, until] = date ? dateFilters[date][1](now) : [];
@@ -129,6 +129,7 @@ export function specOf(query, { hidden = false, now = new Date() } = {}) {
     from: from ?? null,
     to: to ?? null,
     hidden,
+    skip: query.where === 'here' ? [] : skip,
   };
 }
 

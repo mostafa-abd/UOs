@@ -87,6 +87,72 @@
   color: #ffffffd9;
 }
 
+/* Search: kinds above the results, and parts with a name */
+.spotlight.search .chips {
+  padding-bottom: 10px;
+}
+.finder-field:has(+ #search-kinds) {
+  margin-bottom: -2px;
+}
+#results h3 {
+  margin: 0;
+  padding: 10px 12px 5px;
+  color: var(--text-soft);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+#results h3:first-child {
+  padding-top: 4px;
+}
+#results button > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#results button small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#results .answer {
+  min-height: 62px;
+}
+#results .answer > span {
+  font-size: 20px;
+  letter-spacing: -0.015em;
+}
+#results .answer small {
+  font-size: 12.5px;
+  letter-spacing: 0;
+}
+.find-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+}
+.find-icon > :is(img, svg) {
+  max-width: 36px;
+  max-height: 36px;
+  border-radius: 5px;
+}
+.find-icon > .file-thumb {
+  max-height: 32px;
+  border-radius: 3px;
+}
+.find-icon.mark {
+  border-radius: 10px;
+  background: var(--control);
+}
+.find-icon.mark .symbol {
+  width: 19px;
+  height: 19px;
+}
+#results .selected .find-icon.mark {
+  background: #ffffff38;
+}
+
 /* The list of apps */
 .chips {
   display: flex;

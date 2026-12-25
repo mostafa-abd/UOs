@@ -1,0 +1,99 @@
+/** System Settings › Files and › Search. */
+import { registerActions } from '../core/actions.js';
+import { esc, on } from '../core/dom.js';
+import { onPrefChange, prefs, setPref } from '../core/prefs.js';
+import { keysFor } from '../core/shortcuts.js';
+import { system } from '../core/system.js';
+import { knowsRates, ratesFrom } from '../data/currencies.js';
+import { renderWindow, windows } from '../shell/windows.js';
+import { chooseFolder } from './archive-dialogs.js';
+import { hides } from './file-sidebar.js';
+import { keycaps } from './keys-recorder.js';
+import { button, group, heading, intro, row, switchRow, toggle, value } from './settings-rows.js';
+
+/** Through the menu of Files, so that both do the same. */
+const view = (key, name, detail) => switchRow(name, prefs[key], on('files:toggle', key), detail);
+const place = (id, name) => switchRow(name, !hides(id), on('files:hide-row', id));
+
+export const filesPane = () =>
+  intro('files', 'How the window of Files looks and what it shows.') +
+  heading('Items') +
+  group(
+    view('filesFoldersFirst', 'Folders first', 'Before the files, whatever the order is'),
+    view('filesRelativeDates', 'Say “Today” and “Yesterday”', 'In lists, instead of the date'),
+    view('filesEndings', 'File name endings', 'Show “.pdf”, “.jpg” and all others'),
+    view('filesHidden', 'Hidden files', 'Their names begin with a dot. Most belong to apps'),
+  ) +
+  heading('Window') +
+  group(
+    view('filesSidebar', 'Sidebar'),
+    view('filesPath', 'Path bar', 'The way to the open folder, below the files'),
+    view('filesStatus', 'Status bar', 'How many items, their size and the free space'),
+    view('filesPreview', 'Preview', 'What is chosen, large, beside the files'),
+  ) +
+  heading('In the Sidebar') +
+  group(
+    place('recents', 'Recents'),
+    place('home', 'Home'),
+    ...(system ? [place('network', 'Network')] : []),
+    place('tags', 'Tags'),
+    place('trash', 'Trash'),
+  ) +
+  group(
+    row(
+      'Favourites',
+      button('files:first-favourites', '', 'Restore'),
+      'Drag folders into the sidebar to add them, and up or down to sort them',
+    ),
+    row('Recents', button('files:forget', '', 'Clear'), 'Forget which files were opened'),
+  );
+
+const skipRow = (path) =>
+  row(
+    `<span dir="auto">${esc(path.slice(path.lastIndexOf('/') + 1))}</span>`,
+    button('search:unskip', path, 'Remove'),
+    path.includes('/') ? esc(path.replaceAll('/', ' › ')) : 'Home',
+  );
+
+export const searchPane = () =>
+  intro('search', 'Finds apps, files, settings and more, and works out sums, units and times.') +
+  group(value('Open Search', keysFor('search').map(keycaps).join('') || 'Off')) +
+  heading('What It Finds') +
+  group(
+    toggle('searchFiles', 'Files and folders'),
+    toggle('searchInside', 'What is written in files', 'Text, PDF and office documents'),
+    toggle('searchRecent', 'Recent files', 'Before you type'),
+    toggle('searchOwn', 'Events, reminders and notes'),
+    toggle('searchWeb', 'Search the web', 'Only opens your browser. Nothing is sent as you type'),
+    toggle(
+      'askRates',
+      'Exchange rates',
+      `From open.er-api.com, once a day when you ask for one${prefs.askRates && knowsRates() ? `. The last are of ${ratesFrom()}` : ''}`,
+    ),
+  ) +
+  heading('Folders It Leaves Out') +
+  group(
+    ...prefs.searchSkips.map(skipRow),
+    row(prefs.searchSkips.length ? '' : 'None', button('search:skip', '', 'Add…')),
+  ) +
+  '<p class="setting-note">There is no index: the computer looks when you search, and does nothing in between.</p>';
+
+export function initFindingPanes() {
+  registerActions({
+    'search:skip': async () => {
+      const path = await chooseFolder(system ? '' : 'home', 'Leave Out');
+      if (path && !prefs.searchSkips.includes(path))
+        setPref('searchSkips', [...prefs.searchSkips, path]);
+    },
+    'search:unskip': (path) =>
+      setPref(
+        'searchSkips',
+        prefs.searchSkips.filter((one) => one !== path),
+      ),
+  });
+  // The menus of Files change the same switches while Settings is open.
+  onPrefChange((key) => {
+    if (/^(files|sidebar|search|askRates|currency)/.test(key) && windows.has('settings'))
+      renderWindow('settings');
+  });
+}

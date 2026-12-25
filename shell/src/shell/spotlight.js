@@ -1,6 +1,6 @@
 import { registerActions, runAction } from '../core/actions.js';
-import { evaluate, formatNumber } from '../core/arithmetic.js';
 import { $, $$, esc, isSmallScreen, on } from '../core/dom.js';
+import { patch } from '../core/patch.js';
 import { prefs } from '../core/prefs.js';
 import { iconFor, appName } from '../data/apps.js';
 import { catalog, findApp } from '../data/catalog.js';
@@ -12,11 +12,28 @@ import { appOfRow } from './app-drag.js';
 import { addContextMenu } from './context-menu.js';
 import { appMenu } from './dock.js';
 import { closeLayer, closePopovers, layerIsOpen, openLayer } from './overlays.js';
+import {
+  earlierSearch,
+  findAll,
+  hasWords,
+  initFinds,
+  isLooking,
+  isStepping,
+  kindChips,
+  loadRecent,
+  rememberSearch,
+  rowMarkup,
+  searchKinds,
+  stopStepping,
+  wordsOf as typedWords,
+} from './search-finds.js';
 
 let mode = null;
 /** The chosen result or app. -1 is none, and the keyboard is still in the search field. */
 let selected = 0;
 let category = 'all';
+/** What Search shows: all, or only files, apps, actions or settings. */
+let kind = 'all';
 
 /** One panel of glass. Its first row is the search field, and what it finds is below. */
 const panel = (kind, title, hint, icon, list) =>
@@ -26,10 +43,13 @@ function openSearch() {
   closePopovers();
   mode = 'search';
   selected = 0;
+  kind = 'all';
   openLayer(
-    `${panel('search', 'Search', 'Search', 'search', 'results')}<div id="results" hidden></div></div></div>`,
+    `${panel('search', 'Search', 'Search', 'search', 'results')}<div class="chips" id="search-kinds"></div><div id="results" hidden></div></div></div>`,
   );
+  renderResults();
   $('#spotlight-input').focus();
+  loadRecent();
 }
 
 export function openLauncher() {
@@ -117,19 +137,7 @@ function moveInGrid(event) {
 /* ---------- Search ---------- */
 
 function findResults(query) {
-  const answer = evaluate(query);
-  const results =
-    answer === null
-      ? []
-      : [
-          {
-            action: 'launch',
-            value: 'calculator',
-            icon: iconFor('calculator'),
-            title: formatNumber(answer),
-            detail: `${query} =`,
-          },
-        ];
+  const results = [];
   for (const id of builtIn())
     results.push({
       action: 'launch',
@@ -167,32 +175,68 @@ function findResults(query) {
       words: `${pane.name} ${pane.words ?? ''}`.toLowerCase(),
     });
   }
+  const words = typedWords(query);
   const rank = (title) => (title.toLowerCase().startsWith(query) ? 0 : 1);
   return results
-    .filter((r) => r.detail.endsWith('=') || (r.words ?? r.title.toLowerCase()).includes(query))
-    .sort(
-      (a, b) =>
-        Number(b.detail.endsWith('=')) - Number(a.detail.endsWith('=')) ||
-        rank(a.title) - rank(b.title),
-    )
-    .slice(0, 7);
+    .filter((r) => hasWords(r.words ?? r.title, words))
+    .sort((a, b) => rank(a.title) - rank(b.title));
 }
 
-function renderResults() {
-  const query = $('#spotlight-input').value.trim().toLowerCase();
+/** Files are found while one waits. The row that was chosen stays chosen then. */
+function renderResults(isLater = false) {
   const list = $('#results');
-  list.hidden = !query;
-  if (!query) return;
-  const results = findResults(query);
-  selected = Math.max(0, Math.min(selected, results.length - 1));
-  list.innerHTML = results.length
-    ? results
-        .map(
-          (r, i) =>
-            `<button ${on(r.action, r.value)} class="${i === selected ? 'selected' : ''}">${r.icon}<span>${esc(r.title)}<small>${esc(r.detail)}</small></span></button>`,
-        )
-        .join('')
-    : '<p class="empty">No results</p>';
+  if (!list) return;
+  const text = $('#spotlight-input').value;
+  const parts = findAll(text, kind, findResults(text.trim().toLowerCase()));
+  const rows = parts.flatMap((part) => part.rows);
+  const { action, value } = (isLater && $('#results .selected')?.dataset) || {};
+  const same = selected ? rows.findIndex((r) => r.action === action && r.value === value) : -1;
+  selected = Math.max(0, Math.min(same < 0 ? selected : same, rows.length - 1));
+  $('#search-kinds').innerHTML = kindChips(kind);
+  list.hidden = !rows.length && !text.trim() && kind === 'all';
+  const html = parts
+    .filter((part) => part.rows.length)
+    .map(
+      (part) =>
+        (part.name ? `<h3>${part.name}</h3>` : '') +
+        part.rows.map((r) => rowMarkup(r, rows.indexOf(r) === selected)).join(''),
+    )
+    .join('');
+  patch(list, html || `<p class="empty">${isLooking() ? 'Searching…' : 'No results'}</p>`);
+}
+
+/** ⌘1 to ⌘5 choose what is shown. */
+function setKind(id) {
+  kind = id;
+  selected = 0;
+  renderResults();
+  $('#spotlight-input').focus();
+}
+
+/** Keys of the search field that need ⌘, Ctrl or an empty field. Returns whether it was one. */
+function searchKey(event) {
+  const { key, target } = event;
+  const hasCommand = event.ctrlKey || event.altKey || event.metaKey;
+  const id = hasCommand && searchKinds[Number(key) - 1]?.[0];
+  if (id) setKind(id);
+  else if (hasCommand && key === 'Enter') {
+    const row = $('#results .selected');
+    if (row?.dataset.action !== 'finds:open') return false;
+    rememberSearch(target.value);
+    runAction('finds:show', row.dataset.value);
+  } else if (key === 'ArrowUp' && selected === 0 && (!target.value || isStepping())) older(1);
+  else if (key === 'ArrowDown' && isStepping()) older(-1);
+  else return false;
+  event.preventDefault();
+  return true;
+}
+function older(way) {
+  const text = earlierSearch(way);
+  if (text === null) return;
+  const field = $('#spotlight-input');
+  field.value = text;
+  field.select();
+  renderResults();
 }
 
 export function initSpotlight() {
@@ -201,7 +245,9 @@ export function initSpotlight() {
   );
   addContextMenu('#results button[data-action="launch"]', ({ dataset }) => appMenu(dataset.value));
   addContextMenu('.store-row', (row) => (appOfRow(row) ? appMenu(appOfRow(row)) : null));
+  initFinds(() => renderResults(true));
   registerActions({
+    'finds:kind': setKind,
     search: () => (mode === 'search' && layerIsOpen() ? closeLayer() : openSearch()),
     launcher: openLauncher,
     launch: (id) => (closeLayer(), runAction('dock:open', id)),
@@ -210,10 +256,12 @@ export function initSpotlight() {
   document.addEventListener('input', (event) => {
     if (event.target.id !== 'spotlight-input') return;
     selected = 0;
-    if (mode === 'apps') renderLauncher();
-    else renderResults();
+    if (mode === 'apps') return renderLauncher();
+    stopStepping();
+    renderResults();
   });
   document.addEventListener('keydown', (event) => {
+    if (mode === 'search' && event.target.id === 'spotlight-input' && searchKey(event)) return;
     if (!event.target.closest?.('.spotlight') || event.ctrlKey || event.altKey || event.metaKey)
       return;
     if (mode === 'apps' && ARROWS.includes(event.key)) return moveInGrid(event);
@@ -225,7 +273,9 @@ export function initSpotlight() {
       renderResults();
       $('#results .selected')?.scrollIntoView({ block: 'nearest' });
     }
-    if (event.key === 'Enter') $('.spotlight .selected')?.click();
+    if (event.key !== 'Enter') return;
+    if (mode === 'search') rememberSearch(event.target.value);
+    $('.spotlight .selected')?.click();
   });
   // The icons are ready before the list opens for the first time.
   (globalThis.requestIdleCallback ?? setTimeout)(() => allApps().forEach(iconFor));

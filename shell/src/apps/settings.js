@@ -19,6 +19,7 @@ import { capturePane } from './capture-pane.js';
 import { devicePanes, initDevicePanes, openDevicePane } from './device-panes.js';
 import { menuBarPane } from './menu-bar-pane.js';
 import { driversPane } from './drivers-pane.js';
+import { filesPane, initFindingPanes, searchPane } from './finding-panes.js';
 import { drawSample, initNotificationsPane, notificationsPane } from './notifications-pane.js';
 import { initPhonePane, phonePane } from './phone-pane.js';
 import { initKeyboardPane, keyboardPanes, openKeyboardPane } from './keyboard-pane.js';
@@ -235,9 +236,8 @@ const panes = {
       value('Resolution', `${innerWidth} × ${innerHeight}`),
     ),
   'menu-bar': menuBarPane,
-  search: () =>
-    intro('search', 'Find apps and settings, and do quick sums.') +
-    group(value('Open Search', keysFor('search').map(keycaps).join('') || 'Off')),
+  files: filesPane,
+  search: searchPane,
   wallpaper: () =>
     `<div class="wallpaper-now"><img src="${thumbnail(prefs.wallpaper)}" alt=""><div><h2>${getWallpaper(prefs.wallpaper).name}</h2><p>${prefs.wallpaper === 'own' ? 'The same by day and by night.' : 'Changes with light and dark appearance.'}</p></div></div>` +
     (system
@@ -372,6 +372,7 @@ export const settings = {
     // The window can be drawn before the computer has said who uses it.
     if (installed) loadAccount().then(() => windows.has('settings') && renderWindow('settings'));
     initDevice();
+    initFindingPanes();
     initNotificationsPane();
     initPhonePane();
     initKeyboardPane();

@@ -10,6 +10,7 @@ import {
   folders,
   isListing,
   onFileMove,
+  refreshFolders,
 } from '../data/folders.js';
 import { onFreeSpace } from '../data/free-space.js';
 import { fullPath } from '../data/typed-path.js';
@@ -35,6 +36,9 @@ function addRecents() {
   });
 }
 
+/** Reads again which files were opened last. */
+export const readRecents = async () => (system ? refreshFolders('recents') : fillSamples());
+
 function fillSamples() {
   if (system) return;
   const ids = Object.keys(folders).filter((id) => !isListing(id) && id !== 'applications');
@@ -59,6 +63,16 @@ export function afterDrawing() {
   if (look.view === 'list' && look.sizes && needsSizes) wantSizes(folders[place].items);
 }
 
+export async function copyPath(path) {
+  const full = fullPath(path);
+  try {
+    await navigator.clipboard.writeText(full);
+    notify('files', 'The path was copied', full);
+  } catch {
+    notify('files', 'The path could not be copied', full);
+  }
+}
+
 /** `current()` is the open folder and `redraw()` shows the window again. */
 export function initPlaces(hooks) {
   ({ redraw, current } = hooks);
@@ -70,14 +84,6 @@ export function initPlaces(hooks) {
     followHistory(from, to);
   });
   registerActions({
-    'files:copy-path': async (place) => {
-      const path = fullPath(folderPath(place));
-      try {
-        await navigator.clipboard.writeText(path);
-        notify('files', 'The path was copied', path);
-      } catch {
-        notify('files', 'The path could not be copied', path);
-      }
-    },
+    'files:copy-path': (place) => copyPath(folderPath(place)),
   });
 }

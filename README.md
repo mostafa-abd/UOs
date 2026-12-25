@@ -51,34 +51,40 @@ The numbers come from [a test that really opens the apps](docs/app-tests.md) eve
 ![Mission Control with windows of the system and of installed apps](docs/images/mission-control.jpg)
 
 - **Windows:** Mission Control, several desktops, Stage Manager, tiling at the edges, full screen, tabs, and an app switcher
-- **Files:** tags, Trash, drag and drop, several files at once, undo, own icons for folders, and copies that show their progress and can pause. ZIP, RAR and 7z archives, with a password if you like. USB sticks, external disks and discs appear by themselves, with an eject button. FAT32, exFAT, NTFS, ext4 and encrypted (LUKS) disks were tried in a virtual computer
+- **Files:** tabs and several windows, tags, Trash, drag and drop between apps, undo, own icons for folders, and copies that show their progress and can pause. ZIP, RAR and 7z archives, with a password if you like. USB sticks, external disks, discs and ISO files open by themselves, with an eject button. FAT32, exFAT, NTFS, ext4 and encrypted (LUKS) disks were tried in a virtual computer
 - **Office:** documents, tables, slides and PDF that open and save the files of Word, Excel and PowerPoint, also in Arabic. [What works and what is missing](docs/office.md) is written down, and a program asks before it would lose a part of your file. The four programs are not published yet, so an image that you build yourself offers LibreOffice in their place
 - **Code:** [ucode](docs/code-editor.md) looks and works like VS Code, shows Arabic in code correctly, and used about a third of the memory of VS Code when we measured both. It is ready, and comes to the Store with the first release.
-- **Finding things:** search for apps, the Store and quick sums from anywhere, an Apps view, Quick Look with the space bar
+- **Finding things:** one search for apps, the Store, settings, and the names and words inside your files. It also answers sums, units and currencies. An Apps view, and Quick Look with the space bar
 - **Pictures and recordings** of the screen, a window or an area, with tools to draw on them
+- **Your day:** calendars with invitations and reminders, contacts, mail, and notes with pictures and checklists. Accounts with CalDAV and CardDAV servers keep calendars and contacts the same on your other devices
+- **Drawing and music:** paint with brushes, shapes, text and layers, and play your songs by album, artist, genre or playlist
+- **Automations:** several steps with one press, or at a time, in a Wi-Fi network or with a low battery
 - **Phones and other computers:** files, messages, calls, notifications and a shared clipboard, over Wi-Fi, Bluetooth or a cable. Written, and waiting for a test with a real phone
 - **Backup and earlier versions:** to a USB disk by the hour or the day, a page that goes back in time for one file or a folder, and updates that can be taken back
 - **Clean removal:** an app leaves with its data, its settings and the parts that only it needed. You see the sizes first, and choose what stays
 - **Cleaner:** one button for temporary files, with real numbers, and a list of the apps that use the most memory
+- **Resource Saver:** apps that you do not see sleep and give back memory, and wake up when you need them
 - **Dock and menu bar:** keep any app, file or folder in the dock, full menus for the built-in apps, Control Center, widgets, messages where you want them, and a monitor for processor, memory and temperature
-- **Your look:** light and dark, any theme color, glass from clear to tinted, icon styles, and your own picture as the wallpaper
+- **Your look:** light and dark, any theme color, glass from clear to tinted, icon styles, 3D emoji, and your own picture as the wallpaper
+- **Arabic everywhere,** from right to left, also while installing and on the locked screen, with a correction for words while you write
 - **Familiar keys:** [shortcuts](docs/shortcuts.md) like on a Mac or like on Windows, and every shortcut, key and extra mouse button can be changed
 - **Drivers:** one page shows every part of the computer, finds what is missing and fixes it. If a new driver breaks the start, the old one comes back
 
-Stage Manager, tiling and tabs work with the built-in apps today. Windows of installed apps are in the dock, the app switcher, the menu bar and, as cards with their icon, in Mission Control. Search does not look inside your folders yet.
+Stage Manager and tabs work with the built-in apps today. Windows of installed apps are in the dock, the app switcher, the menu bar and, as cards with their icon, in Mission Control.
 
 ![Dark appearance with System Settings and Control Center](docs/images/desktop-dark.jpg)
 
 ### Apps that come with it
 
-Files, Archives, Browser (Brave), Office, Mail, Calendar, Photos, Music, Player, Phone, Notes, Text Editor, Reminders, Weather, Calculator, Screenshot, Terminal, Activity, Cleaner, Store and System Settings.
+Files, Archives, Browser (Brave), Office, Mail, Calendar, Contacts, Reminders, Notes, Sticky Notes, Photos, Camera, Drawing, Music, Player, Voice Recorder, Phone, Messages, Text Editor, Dictionary, Maps, Weather, Clock, Calculator, Fonts, Scanner, Screenshot, Automations, Terminal, Activity, Cleaner, Earlier Versions, Tips, Store and System Settings.
 
 ### Security and privacy
 
 - Disk encryption with one password for the disk and the screen lock, and a recovery key for the day you forget it
 - [Folders, apps and notes with a password](docs/features/vault.md). Folders and notes are really encrypted, with a recovery key for the day you forget it
 - A browser that blocks ads and trackers from the start
-- Linux apps in sandboxes, and a private space for each Windows installer
+- Linux apps in sandboxes, and a private space for each Windows installer. You choose which folders an app may reach
+- One page for all saved passwords, behind your password or PIN
 - A firewall that refuses connections from outside, AppArmor on, and no remote login
 - System updates that install by themselves and keep earlier versions to go back to. Signed updates of Universal OS itself are built and tried on a small test system, and start with the first release
 - No telemetry
@@ -94,9 +100,9 @@ _Universal OS after it was installed on an encrypted virtual disk and started fr
 | State                              | What                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Tried in virtual computers**     | Start with a BIOS and with UEFI, Store with Linux and web apps, small Windows programs, Files, Photos, Browser, Terminal, Weather, installing on a whole disk with and without encryption, a BIOS, UEFI and Secure Boot, installing next to Windows, Android without Google, the recovery key, an update and going back to the version before it, USB sticks, the screen lock, recording the screen after a question |
-| **Written, not tried on hardware** | Wi-Fi, Bluetooth, sound, brightness, battery, sleep, several displays, Night Light, mouse and touchpad settings, NVIDIA and other drivers, linking a phone                                                                                                                                                                                                                                                           |
-| **Written, not tried yet**         | Signing in to Google Play, Mail, calendars and contacts with a real provider, backup to a real USB disk                                                                                                                                                                                                                                                                                                              |
-| **Not working yet**                | Apps from your phone or Mac, Arabic and right-to-left layout, ARM computers                                                                                                                                                                                                                                                                                                                                          |
+| **Written, not tried on hardware** | Wi-Fi, Bluetooth, sound, brightness, battery, sleep, several displays, Night Light, mouse and touchpad settings and gestures, airplane mode, NVIDIA and other drivers, linking a phone                                                                                                                                                                                                                               |
+| **Written, not tried yet**         | Signing in to Google Play, mail, calendars and contacts with a real provider, backup to a real USB disk                                                                                                                                                                                                                                                                                                              |
+| **Not working yet**                | Apps from your phone or Mac, calendars and contacts from Google and Microsoft, ARM computers                                                                                                                                                                                                                                                                                                                         |
 
 The [full list](image/README.md#what-works) is kept up to date.
 

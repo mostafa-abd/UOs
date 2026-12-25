@@ -642,6 +642,25 @@
   }
 }
 
+/* In a narrow window the four views are in the menu of the button beside them. */
+.window[data-window='files'] .pane {
+  container-type: inline-size;
+}
+@container (max-width: 480px) {
+  .files .bar .tool-group:has([data-action='files:view']) {
+    display: none;
+  }
+}
+@container (max-width: 540px) {
+  .files .bar:has(.files-find) .tool-group:has([data-action='files:view']) {
+    display: none;
+  }
+  .files .bar .files-find {
+    flex: 1;
+    min-width: 90px;
+  }
+}
+
 /* The place "Network": servers that are saved, that were found, and disks on the internet. */
 .network-place {
   max-width: 720px;
@@ -1035,7 +1054,9 @@
   min-height: 100%;
   text-align: center;
 }
-.look-font h2 {
+#quick-look .look-font h2 {
+  /* A block would take the look that the first line of a text has. */
+  display: inline-block;
   margin: 0 0 12px;
   font-family: inherit;
   font-size: 84px;
@@ -1048,9 +1069,7 @@
   line-height: 1.45;
 }
 .look-font .look-line {
-  overflow: hidden;
   text-align: start;
-  white-space: nowrap;
 }
 .look-inside {
   width: 100%;
@@ -1170,4 +1189,14 @@
 #quick-look.wide {
   border: 0;
   box-shadow: none;
+}
+
+/* Files rest on something that is about to open. */
+.rested-on {
+  animation: rested-on 0.11s 0.42s 4 alternate;
+}
+@keyframes rested-on {
+  to {
+    opacity: 0.45;
+  }
 }

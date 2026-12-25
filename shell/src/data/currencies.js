@@ -90,7 +90,10 @@ export function exchange({ number, from, to }, rates = prefs.currencyRates?.rate
   return Number.isFinite(value) ? `${niceNumber(Number(value.toFixed(2)))} ${to}` : null;
 }
 export const ratesFrom = () =>
-  new Date(prefs.currencyRates.at).toLocaleDateString('en', { day: 'numeric', month: 'short' });
+  new Date(prefs.currencyRates.since || prefs.currencyRates.at).toLocaleDateString('en', {
+    day: 'numeric',
+    month: 'short',
+  });
 
 let asking = null;
 /** Fetches the rates when they are older than a day. The promise says whether there are some. */

@@ -65,7 +65,7 @@ export function answerTo(text) {
       return {
         kind: 'money',
         title,
-        detail: `${from} = · Rates of ${ratesFrom()} by Exchange Rate API`,
+        detail: `${from} · Rates of ${ratesFrom()} by Exchange Rate API`,
         copy: title.replace(/,/g, ''),
       };
   }

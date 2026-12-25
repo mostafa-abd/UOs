@@ -305,7 +305,10 @@ export function initArrange(hooks) {
       showContextMenu(
         left,
         bottom + 6,
-        arrangeItems() + line + menuItem('View Options…', 'files:options', '', { keys: '⌘J' }),
+        (button.parentElement.previousElementSibling?.offsetWidth ? '' : viewRows() + line) +
+          arrangeItems() +
+          line +
+          menuItem('View Options…', 'files:options', '', { keys: '⌘J' }),
       );
     },
     'files:sort-by': (sort) => change({ sort, down: startsDown(sort) }),

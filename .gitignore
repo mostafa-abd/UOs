@@ -10,3 +10,4 @@ Thumbs.db
 .env.*
 .vscode/
 .idea/
+__pycache__/

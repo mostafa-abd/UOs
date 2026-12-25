@@ -1,8 +1,16 @@
 diff --git a/apps/gridcraft/src/main.rs b/apps/gridcraft/src/main.rs
-index 48bebc6..2ecf9eb 100644
+index 48bebc6..16c188e 100644
 --- a/apps/gridcraft/src/main.rs
 +++ b/apps/gridcraft/src/main.rs
-@@ -97,6 +97,7 @@ impl eframe::App for App {
+@@ -81,6 +81,7 @@ impl eframe::App for App {
+     }
+     /// Forwards raw input to the shared app, then opens every non-empty dropped file path as a workbook.
+     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
++        gridcraft_ui_egui::document_tabs::take_keys(raw);
+         self.app.raw_input_hook(ctx, raw);
+         self.app.before_input(ctx);
+         // Files dropped on the window open as workbooks.
+@@ -97,6 +98,7 @@ impl eframe::App for App {
      }
      fn on_exit(&mut self) {
          print::finish_pending_jobs();
@@ -10,7 +18,15 @@ index 48bebc6..2ecf9eb 100644
          save_prefs(&self.app);
          // A ready update installs once the process has exited. The macOS exit below skips
          // dropping the app, so the helper is started here. A nightly has no updater at all.
-@@ -698,6 +699,12 @@ fn main() -> eframe::Result<()> {
+@@ -680,6 +682,7 @@ fn main() -> eframe::Result<()> {
+     // Load the saved region and then the explicit override before a sample, blank workbook
+     // or command-line file can perform its first recalculation.
+     load_prefs(&mut app);
++    one_window::name_person(&mut app.session.prefs.user_name, "GridCraft User");
+     // The desktop answers later, and the first picture would be light until then.
+     let start = one_window::start();
+     if app.ui.system_theme
+@@ -698,6 +701,12 @@ fn main() -> eframe::Result<()> {
      {
          log::warn!("sample {s}: {e}");
      }
@@ -448,3 +464,28 @@ index 0000000..dd73c75
 +        let _ = std::fs::remove_dir_all(&folder);
 +    }
 +}
+diff --git a/crates/ui-egui/src/ribbon/title_bar.rs b/crates/ui-egui/src/ribbon/title_bar.rs
+index ac7d23c..d3f9562 100644
+--- a/crates/ui-egui/src/ribbon/title_bar.rs
++++ b/crates/ui-egui/src/ribbon/title_bar.rs
+@@ -47,6 +47,9 @@ pub fn title_bar(app: &mut SheetApp, ui: &mut Ui) {
+         }
+         ui.horizontal_centered(|ui| {
+             ui.add_space(TITLE_LEFT_PAD);
++            // In Universal OS the house leads to the page of Office.
++            let dark = ui.ctx().theme() == egui::Theme::Dark;
++            let has_house = crate::document_tabs::home_button(ui, dark).is_some();
+             // AutoSave toggle (saves after each change when the workbook has a file).
+             ui.label(egui::RichText::new(app.ui.language.tr("AutoSave")).font(theme::ui_font(12.5)).color(t.text_dim));
+             let on = app.ui.autosave;
+@@ -59,9 +62,7 @@ pub fn title_bar(app: &mut SheetApp, ui: &mut Ui) {
+                 app.toggle_autosave();
+             }
+             ui.add_space(6.0);
+-            // In Universal OS the house leads to the page of Office.
+-            let dark = ui.ctx().theme() == egui::Theme::Dark;
+-            if crate::document_tabs::home_button(ui, dark).is_none() {
++            if !has_house {
+                 let __k = icon_button(ui, Icon::Home, t.text_dim, "Home", vec2(26.0, ch));
+                 control_keytip(app, ui, &__k, "start");
+                 if __k.clicked() {

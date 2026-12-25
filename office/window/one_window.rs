@@ -203,6 +203,29 @@ pub fn home_and_leave() {
     }
 }
 
+/* ---------- Who writes ---------- */
+
+/// The full name of the account with this home folder, or its short one.
+fn person_in(accounts: &str, home: &str) -> Option<String> {
+    let mut lines = accounts.lines().map(|line| line.split(':').collect::<Vec<_>>());
+    let account = lines.find(|account| account.get(5) == Some(&home))?;
+    let full = account[4].split(',').next().unwrap_or_default().trim();
+    let name = if full.is_empty() { account[0] } else { full };
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
+/// Comments and changes have the name of the person, where a program only has one of its own.
+pub fn name_person(name: &mut String, of_program: &str) {
+    if name != of_program || !has_home() {
+        return;
+    }
+    let accounts = std::fs::read_to_string("/etc/passwd").unwrap_or_default();
+    let home = std::env::var("HOME").unwrap_or_default();
+    if let Some(person) = person_in(&accounts, &home) {
+        *name = person;
+    }
+}
+
 fn run_bridge(words: &[&str]) {
     let _ = Command::new(BRIDGE).args(words).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
 }
@@ -235,6 +258,14 @@ mod tests {
     fn the_shell_gets_whole_numbers() {
         assert_eq!(home_words([1180.4, 647.6], Some([20.0, 10.0])), ["--open-app", "office", "1180", "648", "20", "10"]);
         assert_eq!(home_words([1180.0, 648.0], None)[4..], ["0", "0"]);
+    }
+
+    #[test]
+    fn the_person_has_the_name_of_the_account() {
+        let accounts = "root:x:0:0:root:/root:/bin/bash\nmona:x:1000:1000:Mona Ali,,,:/home/mona:/bin/bash\nsam:x:1001:1001::/home/sam:/bin/sh\nbad";
+        assert_eq!(person_in(accounts, "/home/mona").as_deref(), Some("Mona Ali"));
+        assert_eq!(person_in(accounts, "/home/sam").as_deref(), Some("sam"));
+        assert_eq!(person_in(accounts, "/home/nobody"), None);
     }
 
     #[test]

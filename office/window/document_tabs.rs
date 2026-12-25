@@ -1,8 +1,10 @@
 //! The open documents as tabs in one window, and the button that leads to the page of Office. They
 //! look the same in all programs. `office/fetch.sh` of Universal OS copies this file into them.
 
+use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering::Relaxed};
+
 use egui::text::{LayoutJob, TextWrapping};
-use egui::{Color32, CornerRadius, CursorIcon, FontId, Key, Modifiers, PointerButton, Pos2, Rect, Response, Role, Sense, Stroke, TextStyle, Ui, WidgetInfo, pos2, vec2};
+use egui::{Color32, CornerRadius, CursorIcon, Event, FontId, Key, PointerButton, Pos2, Rect, Response, Role, Sense, Stroke, TextStyle, Ui, WidgetInfo, pos2, vec2};
 
 use crate::one_window;
 
@@ -12,6 +14,14 @@ const NARROWEST: f32 = 64.0;
 /// The room of the button for a new document.
 const NEW: f32 = 34.0;
 const CROSS: f32 = 18.0;
+
+/// How many tabs the last picture had.
+static DRAWN: AtomicUsize = AtomicUsize::new(0);
+/// The key that was pressed for another tab.
+static STEP: AtomicU8 = AtomicU8::new(NO_STEP);
+const NO_STEP: u8 = 0;
+const FORWARD: u8 = 1;
+const BACK: u8 = 2;
 
 /// One open document. `key` is what the program knows it by.
 pub struct Tab {
@@ -58,8 +68,25 @@ const fn look(dark: bool) -> &'static Look {
     if dark { &DARK } else { &LIGHT }
 }
 
+/// Takes ⌃Tab and ⌃⇧Tab before anything else hears them, or they would write a tab into the
+/// document as well. To call first with all that is new. With one document the keys stay its own.
+pub fn take_keys(raw: &mut egui::RawInput) {
+    if DRAWN.load(Relaxed) < 2 {
+        return;
+    }
+    raw.events.retain(|event| {
+        let Event::Key { key: Key::Tab, pressed, modifiers, .. } = event else { return true };
+        let is_ours = modifiers.ctrl && !modifiers.alt;
+        if is_ours && *pressed {
+            STEP.store(if modifiers.shift { BACK } else { FORWARD }, Relaxed);
+        }
+        !is_ours
+    });
+}
+
 /// Tells [`one_window`] about the window that is drawn now. To call once in each picture.
 pub fn seen(ui: &Ui) {
+    DRAWN.store(0, Relaxed);
     let scale = ui.ctx().zoom_factor();
     let (size, pointer, is_used) = ui.ctx().input(|input| (input.viewport_rect().size(), input.pointer.latest_pos(), input.focused));
     one_window::seen([size.x * scale, size.y * scale], pointer.map(|at| [at.x * scale, at.y * scale]), is_used);
@@ -109,6 +136,7 @@ fn neighbour(tabs: &[Tab], shown: u64, steps: usize) -> Option<u64> {
 
 /// The tabs, over the full width. They only belong there when there are two or more documents.
 pub fn show(ui: &mut Ui, dark: bool, tabs: &[Tab], shown: u64) -> Option<Asked> {
+    DRAWN.store(tabs.len(), Relaxed);
     let look = look(dark);
     let (strip, _) = ui.allocate_exact_size(vec2(ui.available_width(), HEIGHT), Sense::hover());
     ui.painter().rect_filled(strip, 0.0, look.strip);
@@ -126,15 +154,12 @@ pub fn show(ui: &mut Ui, dark: bool, tabs: &[Tab], shown: u64) -> Option<Asked> 
     if small_button(ui, look, new, "new document", "New", false) {
         asked = Some(Asked::New);
     }
-    let (back, forward) = ui.input_mut(|input| {
-        let back = input.consume_key(Modifiers::CTRL | Modifiers::SHIFT, Key::Tab);
-        (back, input.consume_key(Modifiers::CTRL, Key::Tab))
-    });
-    let steps = if back { tabs.len().saturating_sub(1) } else { 1 };
-    if back || forward {
-        asked = neighbour(tabs, shown, steps).map(Asked::Show).or(asked);
-    }
-    asked
+    let steps = match STEP.swap(NO_STEP, Relaxed) {
+        FORWARD => 1,
+        BACK => tabs.len().saturating_sub(1),
+        _ => return asked,
+    };
+    neighbour(tabs, shown, steps).map(Asked::Show).or(asked)
 }
 
 fn one(ui: &Ui, look: &Look, rect: Rect, tab: &Tab, is_shown: bool) -> Option<Asked> {
@@ -201,6 +226,20 @@ mod tests {
         assert_eq!(neighbour(&tabs, 3, 2), Some(9));
         assert_eq!(neighbour(&tabs[..1], 3, 1), None);
         assert_eq!(neighbour(&tabs, 4, 1), None);
+    }
+
+    #[test]
+    fn the_document_does_not_hear_the_keys_of_the_tabs() {
+        let press = |key, modifiers| Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
+        let all = || vec![press(Key::Tab, egui::Modifiers::CTRL), press(Key::Tab, egui::Modifiers::NONE), press(Key::A, egui::Modifiers::CTRL)];
+        let mut raw = egui::RawInput { events: all(), ..Default::default() };
+        take_keys(&mut raw);
+        assert_eq!(raw.events.len(), 3);
+        DRAWN.store(2, Relaxed);
+        take_keys(&mut raw);
+        assert_eq!(raw.events, all()[1..]);
+        assert_eq!(STEP.swap(NO_STEP, Relaxed), FORWARD);
+        DRAWN.store(0, Relaxed);
     }
 
     #[test]

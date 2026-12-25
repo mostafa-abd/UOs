@@ -68,6 +68,7 @@ import {
 } from '../shell/windows.js';
 import { isArchive } from '../data/archives.js';
 import { archiveItems, initArchiveMenu } from './archive-menu.js';
+import { automationItems } from './automations.js';
 import { pastItem } from './past.js';
 import { aliasItems, announceFiles, followFile, initAliases, openStandIn } from './file-alias.js';
 import { initArrange, viewButtons, viewItems } from './file-arrange.js';
@@ -117,6 +118,7 @@ import { openFile, openWithMenu } from './open-with.js';
 import { initOutsideFiles } from './outside-files.js';
 import { enterNetwork, initServers } from './servers.js';
 import { shareMenu } from './share.js';
+import { playlistMenu } from './music.js';
 import { markOf, smallPicture, tagDot } from './previews.js';
 import {
   closeQuickLook,
@@ -1062,12 +1064,15 @@ function fileMenu(ref) {
     line +
     gatherRow(ref, refs, fixed || folders[placeOf(ref)].virtual) +
     archiveItems(refs) +
+    automationItems(refs) +
     quickMenu(ref, refs, { fixed, closed: isClosed(holderOf(ref)) }) +
     shareMenu(refs.map(findItem)) +
     (one && item.path && item.kind === 'picture'
       ? menuItem('Edit Picture', 'photos:edit-file', item.path) +
+        menuItem('Draw on Picture', 'drawing:open', item.path) +
         menuItem('Set as Wallpaper', 'photos:wallpaper', item.path)
       : '') +
+    (refs.every((each) => findItem(each)?.kind === 'audio') ? playlistMenu(refs.map(pathOf)) : '') +
     // What is in a folder with a password is not for the network.
     (one && item.path && item.kind === 'folder' && !item.lock
       ? menuItem('Share in the Network…', 'share:folder', item.path)

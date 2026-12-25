@@ -122,6 +122,62 @@ test('subtitles have names that people know', function()
   same(subs.track_name({ id = 3 }), 'Track 3')
 end)
 
+--- A list as mpv keeps it, so far as the engine asks for it.
+local function pretend(paths, at)
+  local list = {}
+  for place, path in ipairs(paths) do list[place] = path end
+  local calls = {}
+  mp.get_property_number = function(name) return name == 'playlist-count' and #list or name == 'playlist-pos' and at or nil end
+  mp.get_property = function(name) return list[tonumber(name:match('^playlist/(%d+)/filename$')) + 1] end
+  mp.commandv = function(name, a, b)
+    calls[#calls + 1] = name
+    if name == 'stop' then list, at = {}, -1
+    elseif name == 'loadfile' then list[#list + 1] = a
+    elseif name == 'playlist-shuffle' then
+      local mixed = {}
+      for place = #list, 1, -1 do mixed[#mixed + 1] = list[place] end
+      list = mixed
+    elseif name == 'playlist-play-index' then at = a
+    elseif name == 'playlist-remove' then table.remove(list, a + 1)
+    elseif name == 'playlist-move' then
+      local path = table.remove(list, a + 1)
+      table.insert(list, (b > a and b - 1 or b) + 1, path)
+    end
+  end
+  return function() return table.concat(list, ' '), at, calls end
+end
+
+test('songs come next, last, or mixed with the chosen one first', function()
+  local app, engine = require 'app', require 'engine'
+  local look = pretend({ 'a', 'b', 'c' }, 0)
+  engine.open({ 'x', 'y' }, { add = true, next = true, only = true })
+  same((look()), 'a x y b c')
+  engine.open({ 'z' }, { add = true, only = true })
+  same((look()), 'a x y b c z')
+  look = pretend({ 'a' }, 0)
+  engine.open({ 'x', 'y' }, { add = true, next = true, only = true })
+  same((look()), 'a x y')
+  engine.open({ 'a', 'b', 'c', 'd' }, { at = 2, only = true, shuffle = true })
+  local list, at = look()
+  same(list, 'b d c a')
+  same(at, 0)
+  engine.open({ 'a', 'b', 'c' }, { at = 3, only = true, shuffle = false })
+  list, at = look()
+  same(list, 'a b c')
+  same(at, 2)
+  app.state.playlist = { 1, 2, 3 }
+  engine.list('move', 0, 2)
+  same((look()), 'b c a')
+  engine.list('move', 2, 0)
+  same((look()), 'a b c')
+  engine.list('remove', 1)
+  same((look()), 'a c')
+  engine.list('remove', 7)
+  same((look()), 'a c')
+  app.state.playlist = {}
+  for _, name in ipairs({ 'get_property_number', 'get_property', 'commandv' }) do mp[name] = nil end
+end)
+
 test('no key belongs to two actions', function()
   local app = require 'app'
   require 'actions'

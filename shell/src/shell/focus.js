@@ -77,13 +77,13 @@ function update() {
   listeners.forEach((listener) => listener());
 }
 
-function start(id, until = 0) {
+export function startFocus(id, until = 0) {
   prefs.focusMode = id;
   prefs.focusUntil = until;
   setPref('focus', true);
 }
 
-function stop() {
+export function stopFocus() {
   prefs.focus = false;
   // Also a time below the mode that was chosen waits for its next one.
   prefs.focusSkipped = focusNow(prefs, {})?.until ?? prefs.focusSkipped;
@@ -121,10 +121,10 @@ export const focusTile = () =>
 
 export function initFocus() {
   registerActions({
-    'focus:toggle': (id) => (now?.mode.id === id ? stop() : start(id)),
+    'focus:toggle': (id) => (now?.mode.id === id ? stopFocus() : startFocus(id)),
     // For the mode that is on, or the one that was used last.
-    'focus:for': (until) => start(now?.mode.id ?? prefs.focusMode, Number(until)),
-    'focus:off': stop,
+    'focus:for': (until) => startFocus(now?.mode.id ?? prefs.focusMode, Number(until)),
+    'focus:off': stopFocus,
     'focus:menu': (_, element) => {
       const { left, bottom } = element.getBoundingClientRect();
       showContextMenu(left, bottom + 6, menu());

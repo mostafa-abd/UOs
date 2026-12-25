@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const PARTS: [&str; 5] = ["settings", "notes", "reminders", "calendar", "apps"];
+const PARTS: [&str; 7] = ["settings", "notes", "reminders", "calendar", "music", "automations", "apps"];
 const LARGEST: usize = 64 << 20;
 const LARGEST_PICTURE: usize = 24 << 20;
 /// So many older ones of each part stay, and a new one is put aside once a day.

@@ -175,7 +175,7 @@ The apps of the shell have entries as well, `universal-os-*.desktop`. They start
 
 - `main.lua` puts the parts together. `lib/` draws and knows no film, `parts/` changes what mpv does, and `views/` is what can be seen. `actions.lua` lists everything the player can do, with its keys. The keys, its menus and the menu bar of the shell all use that list.
 - `system/src/player.rs` starts mpv and talks to it on a socket in the folder of the session. The page can ask for files of the user, for an action by its name, for a time and for a volume, and never for a command of mpv.
-- **Music** in the shell is the library. Its songs play in the same program, without a window, and go on when Music is closed. The button beside the song opens the window with the cover, the lyrics and the equalizer. Ten minutes after the last sound the program ends.
+- **Music** in the shell is the library (see below). Its songs play in the same program, without a window, and go on when Music is closed. The button beside the song opens the window with the cover, the lyrics and the equalizer. Ten minutes after the last sound the program ends.
 - `playing.rs` hears over D-Bus (MPRIS) what plays in the browser and other apps. Control Center and the keys for music go to our player first, then to the app that played last.
 - Where the graphics card cannot help, mpv hands its pictures to the compositor without OpenGL (`wlshm`), and colors, sharpness and HDR become filters of FFmpeg.
 - On top and in the corner are matters of labwc. The player presses keys that no keyboard has, and `rc.xml` answers them for its window only.
@@ -502,6 +502,20 @@ Photos shows what is in the Pictures folder. Albums and favorites are lists of p
 
 A disk with a folder called `DCIM` shows up in the sidebar as a camera. Importing copies by day into Pictures and Videos, leaves out what is here already, and deletes nothing on the card.
 
+### Music
+
+`songs.rs` lists the songs of the Music folder and asks `ffprobe` what each says about itself, with low priority and for at most a second and a half at a time, so the page can stop when its window closes. The answers are in a cache with the size and time of each file. Everything still works without it, and a broken one is thrown away.
+
+`data/tracks.js` makes albums, artists and genres of that, and names of files and folders fill what is missing. `data/playlists.js` has all that lists do, without the page and the bridge. A list by hand keeps the path of each song with its name, artist, length and size. So a song that moved is found again by the same file name and size, or by the same name, artist and nearly the same length, and only when exactly one song fits. A move in Files is followed at once. A smart list keeps only its rules. A play counts after half of the song or four minutes.
+
+What plays next is the list of mpv itself. The page shows a window of it and asks for changes, so it is right also when the window of Music was closed.
+
+### Drawing
+
+Drawing has one picture with up to eight layers, fewer on a small computer or for a large picture. `core/drawing.js` has everything that needs no page: smooth strokes, filling, shapes along a ruler, and the steps back. `core/drawing-picture.js` keeps the layers on canvases that stay with the processor. A stroke is painted on a sheet of its own first, and only the part of the window that changed is painted again. A step back keeps the squares of 128 dots that changed, packed, and the oldest steps go when all of them need more than 48 MB (on 2 GB), 96 MB or 200 MB.
+
+`system/src/drawing.rs` keeps a drawing that is not saved, with a PNG file for each layer, and only the layers that changed are written again. It is gone when the drawing is saved or thrown away. Files are read and written with `system/src/pictures.rs`, so the first version of a picture is kept here too. A saved file has no layers.
+
 ### Displays, pointer and time without use
 
 The bridge speaks a few Wayland protocols of wlroots by itself (`system/src/wayland.rs`), so no other tool has to run for them.
@@ -527,6 +541,16 @@ The page keeps the choices and sends all of them at once (`keyboard.set`). The s
 - New keys are on trial for 15 seconds. The bridge counts, so they also go back when nobody can type or see the question.
 - The bridge has a virtual keyboard (`virtual_keyboard.rs`). It presses the keys for a button of the mouse, and hears which layout is on. That is what the menu bar shows.
 - One layout must have English letters, for passwords and shortcuts. If none has, the bridge adds English.
+
+### Automations
+
+An automation is a list of steps in the settings of the person (`data/automations.js`, with tests and without the page). `automation-run.js` does one step after the other, and `automation-steps.js` says what each does. A step uses the same requests as the button for it, so limits for children, passwords of apps and the rights of an account count here too. No step runs a command. Before anything begins, every step is looked at for what is missing. A step that fails ends the automation, and a message names it.
+
+For pictures, smaller copies are made beside the files. Renamed files can be undone in Files. A later step for files gets what the one before has made.
+
+It can start at a time, after signing in, with one more display, in a Wi-Fi network or when the battery gets low. The page looks at the clock only while an automation has a time, and hears the rest from the bridge. Behind a locked screen it waits for the unlocking, for up to an hour. The same one does not start by itself twice within a minute.
+
+`automation-3` can stand where the id of an app stands: in the Dock, on the desktop and in Control Center (`data/automation-apps.js`).
 
 ### Updates
 

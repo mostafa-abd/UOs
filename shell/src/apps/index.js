@@ -9,6 +9,7 @@ import { activity } from './activity.js';
 import { initAndroidApps } from './android-apps.js';
 import { archiveForms } from './archive-dialogs.js';
 import { archives } from './archives.js';
+import { automations } from './automations.js';
 import { browser } from './browser.js';
 import { calculator } from './calculator.js';
 import { calendar, calendarForm } from './calendar.js';
@@ -18,6 +19,7 @@ import { clock } from './clock.js';
 import { contacts } from './contacts.js';
 import { cleaner } from './cleaner.js';
 import { dictionary } from './dictionary.js';
+import { drawing } from './drawing.js';
 import { editor } from './editor.js';
 import { files } from './files.js';
 import { fonts } from './fonts.js';
@@ -58,6 +60,7 @@ const apps = {
   about,
   activity,
   archives,
+  automations,
   browser,
   calculator,
   calendar,
@@ -66,6 +69,7 @@ const apps = {
   contacts,
   cleaner,
   dictionary,
+  drawing,
   editor,
   files,
   fonts,
@@ -108,12 +112,15 @@ export function renderApp(id) {
 const forms = {
   address: browser,
   ...archiveForms,
+  'drawing-color': drawing,
+  'drawing-size': drawing,
   event: calendar,
   calendar: calendarForm,
   'calendar-import': importForm,
   'event-send': sendForm,
   reminder: reminders,
   'reminder-edit': editForm,
+  'music-rules': music,
   'reminder-list': listForm,
   terminal,
 };

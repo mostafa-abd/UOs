@@ -19,7 +19,7 @@ export const keycaps = (keys) =>
     .map((key) => `<kbd>${esc(key)}</kbd>`)
     .join('')}</span>`;
 
-const draw = () => renderWindow('settings');
+const draw = () => ['settings', 'automations'].forEach(renderWindow);
 
 /** Which of ⌃⌥⇧⌘ a key is, by its place. */
 function signOfHeld(code) {

@@ -1,4 +1,5 @@
 /** User preferences, saved in localStorage and observable by the shell. */
+import { firstOnes } from '../data/automations.js';
 import { pictureDefaults } from '../data/picture.js';
 import { asFile, carry, decide, FORMAT, makeWriter, partOf, takePart } from './saved.js';
 
@@ -192,6 +193,14 @@ export const defaults = {
   /** Albums of Photos, see data/albums.js, and the seconds for one picture of a slideshow. */
   photoAlbums: [],
   slideSeconds: 4,
+  /** Music: lists of songs, and what is known about songs that were played or have a heart. */
+  playlists: [],
+  songMarks: {},
+  /** See data/automations.js. */
+  automations: firstOnes(),
+  musicShuffle: false,
+  /** "off", "all" or "one". */
+  musicRepeat: 'off',
   /** A signature for pictures: lines of points from 0 to 1, and width : height. */
   signature: null,
   volume: 60,
@@ -317,6 +326,11 @@ export const defaults = {
   currencyRates: null,
   /** Whether Mail shows a message as its sender made it, and not only its text. */
   mailFormatted: false,
+  /** Drawing: the last tool with its sizes, colors of one's own, and what is shown. */
+  drawingDesk: null,
+  drawingColors: [],
+  drawingLayers: true,
+  drawingGrid: 0,
   editorWrap: true,
   editorSize: 14,
   /** Language & Region. "auto" is what is usual in the country, see core/region.js. */
@@ -475,6 +489,8 @@ const CONTENT = [
   'favourites',
   'favoritePhotos',
   'photoAlbums',
+  'playlists',
+  'songMarks',
   'playRegistered',
   'savedSearches',
   'alarms',

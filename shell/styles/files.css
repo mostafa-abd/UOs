@@ -61,37 +61,6 @@
   margin-bottom: 12px;
   color: var(--text-soft);
 }
-.song {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  height: 34px;
-  padding: 0 10px;
-  border-radius: 7px;
-}
-.song:nth-child(even) {
-  background: var(--control);
-}
-.song .symbol {
-  flex: none;
-  width: 14px;
-  color: var(--text-soft);
-}
-.song > span {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.song small {
-  color: var(--text-soft);
-}
-.song.playing,
-.song.playing .symbol {
-  color: light-dark(#e0203c, #ff5268);
-  font-weight: 600;
-}
 .player-bar > span:not(.cover) {
   grid-template-columns: 1fr auto;
   align-items: baseline;

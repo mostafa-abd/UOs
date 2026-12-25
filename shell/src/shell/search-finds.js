@@ -9,6 +9,7 @@ import { call, system } from '../core/system.js';
 import { appIcon, symbol } from '../art/icons.js';
 import { kindOf, smallPicture } from '../apps/previews.js';
 import { appName, iconFor } from '../data/apps.js';
+import { placeIdOf } from '../data/automation-apps.js';
 import { askRates } from '../data/currencies.js';
 import { readRecents } from '../apps/file-places.js';
 import { findFiles } from '../data/find-files.js';
@@ -119,13 +120,25 @@ export function hasWords(text, words) {
 
 export const wordsOf = (text) => fold(text).split(/\s+/).filter(Boolean);
 
+/** The automations of the user, which Return starts. */
+const findAutomations = (words) =>
+  prefs.automations
+    .filter(({ name, steps }) => steps.length && hasWords(name, words))
+    .map((one) => ({
+      action: 'finds:do',
+      value: `automations:run  ${one.id}`,
+      icon: iconFor(placeIdOf(one)),
+      title: one.name,
+      detail: 'Automation',
+    }));
+
 function findActions(words) {
   const has = ({ name, words: more }) => hasWords(`${name} ${more}`, words);
   const start = ({ name }) => (name.toLowerCase().startsWith(words[0] ?? '') ? 0 : 1);
-  return quickActions()
+  const actions = quickActions()
     .filter(has)
-    .sort((a, b) => start(a) - start(b))
-    .map(actionRow);
+    .sort((a, b) => start(a) - start(b));
+  return [...findAutomations(words), ...actions.map(actionRow)];
 }
 
 const ownRow = ({ app, title, detail, action, value }) => ({

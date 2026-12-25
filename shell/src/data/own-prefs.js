@@ -16,5 +16,9 @@ export const ownPrefs = {
   ...{ photoAlbums: 'photos', slideSeconds: 'photos', signature: 'photos' },
   ...{ dictionaryRecent: 'dictionary', translateLanguages: 'dictionary' },
   ...{ mapPlaces: 'maps', tipsFrom: 'tips', scanChoice: 'scanner' },
+  ...{ drawingDesk: 'drawing', drawingColors: 'drawing' },
+  ...{ drawingLayers: 'drawing', drawingGrid: 'drawing' },
+  ...{ playlists: 'music', songMarks: 'music', musicShuffle: 'music', musicRepeat: 'music' },
+  automations: 'automations',
   ...{ stickies: 'stickies', noteFolders: 'notes' },
 };

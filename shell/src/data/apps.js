@@ -1,14 +1,23 @@
+import { esc } from '../core/dom.js';
 import { appIcon, imageIcon, letterIcon, ownIcon } from '../art/icons.js';
 import { appLook } from '../art/look-icons.js';
 import { ownLook, ownName } from './app-looks.js';
 import { colorOf, pictureFailed, pictureOf } from './app-pictures.js';
+import { automationOf } from './automation-apps.js';
 import { findApp, findSample } from './catalog.js';
+import { isOurName } from './automations.js';
 import { ANDROID, ANDROID_WINDOW, WINDOWS_WINDOW, WINE } from './live-apps.js';
 import { drawable, readLook } from './looks.js';
 import { appOf, systemApps } from './system-apps.js';
 
 /** One lookup for built-in and installed apps, so the shell treats them the same. */
-export const firstName = (id) => systemApps[id]?.name ?? findApp(id)?.name ?? 'App';
+export const firstName = (id) =>
+  systemApps[id]?.name ?? automationName(id) ?? findApp(id)?.name ?? 'App';
+/** Its name comes from a person, so it is made safe like the names from the stores. */
+const automationName = (id) => {
+  const automation = automationOf(id);
+  return automation && (isOurName(automation.name) ? automation.name : esc(automation.name));
+};
 /** The name that the user gave it, or its own. Every window of an app has the name of the app. */
 export const appName = (id) => ownName(appOf(id)) || firstName(appOf(id));
 
@@ -27,6 +36,11 @@ export const plainName = (id) =>
 /** Its own picture first, then a drawing, and at last its first letter. Never the sign of a kind. */
 export function iconFor(window) {
   const id = appOf(window);
+  const automation = automationOf(id);
+  if (automation) {
+    const { look: sign, color } = automation;
+    return appLook(drawable({ color, symbol: sign }), () => appIcon('automations'));
+  }
   const look = readLook(ownLook(id));
   return look ? appLook(drawable(look), (color) => firstIcon(id, color)) : firstIcon(id);
 }

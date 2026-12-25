@@ -1,4 +1,4 @@
-/** Questions of the Text Editor. */
+/** Questions of the Text Editor, Drawing and others. */
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { iconFor } from '../data/apps.js';

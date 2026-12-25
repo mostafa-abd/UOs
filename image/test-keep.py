@@ -439,6 +439,7 @@ def fill(machine):
         '.local/share/universal-os/sync/' + 'a' * 24 + '/' + 'b' * 24 + '.json': json.dumps({'what': 'calendar', 'url': 'https://dav.invalid/c/', 'name': 'Home', 'items': {'/c/1.ics': {'mark': None, 'text': 'BEGIN:VCALENDAR', 'change': 'put', 'turn': 1}}}),
         '.local/share/universal-os/notes/1f.webp': 'a picture in a note',
         '.local/share/universal-os/originals/2f.jpg': 'a picture before it was changed',
+        '.local/share/universal-os/drawing/7/1-1.png': 'a layer of a drawing',
         '.local/share/fonts/Mine.ttf': 'a font',
         '.local/share/universal-os/opened.json': json.dumps({'files': [[f'{HOME}/Documents/Plan.md', 1798000000000]], 'since': 0}),
     }
@@ -673,6 +674,11 @@ def start_again(work, pictures):
     take_updated(work)
     with Machine(work, pictures) as machine:
         wait_for_desktop(machine, 'reset-1')
+        write_page(machine, '''
+          const all = JSON.parse(localStorage.getItem('universal-os'));
+          all.playlists = [{ id: 1, name: 'Road', songs: [{ path: 'Music/a.mp3', name: 'A', artist: '', seconds: 9, size: 9 }] }];
+          all.automations = [{ id: 7, name: 'Tea', look: 'cup', color: '#30b158', steps: [{ do: 'wait', seconds: 9 }], when: { on: 'hand' } }];
+          localStorage.setItem('universal-os', JSON.stringify(all));''', 'reset-1b')
         before = look(machine)
         is_hidden = lambda path: path.startswith('.')
         made = {path: about for path, about in before['files'].items() if not is_hidden(path)}
@@ -681,11 +687,11 @@ def start_again(work, pictures):
         now = look(machine)
         gone = [path for path, about in made.items() if now['files'].get(path) != about]
         check(f'after a reset the {len(made)} files are there', made and not gone, gone)
-        check('notes, reminders and events too', all(now['page'].get(key) == before['page'][key] for key in ('notes', 'reminders', 'events') if key in before['page']))
+        check('notes, reminders, events, playlists and automations too', all(now['page'].get(key) == before['page'][key] for key in ('notes', 'reminders', 'events', 'playlists', 'automations') if key in before['page']))
         check('the settings are new', now['page'].get('dock') != before['page'].get('dock') or now['wallpaper'] != before['wallpaper'])
         servers = '.config/universal-os/servers/servers.json'
         check('saved servers are there', now['files'].get(servers) == before['files'][servers])
-        own = ['.local/share/universal-os/contacts.vcf', '.local/share/universal-os/sync/' + 'a' * 24 + '/' + 'b' * 24 + '.json', '.local/share/universal-os/notes/1f.webp', '.local/share/universal-os/originals/2f.jpg', '.local/share/fonts/Mine.ttf']
+        own = ['.local/share/universal-os/contacts.vcf', '.local/share/universal-os/sync/' + 'a' * 24 + '/' + 'b' * 24 + '.json', '.local/share/universal-os/notes/1f.webp', '.local/share/universal-os/originals/2f.jpg', '.local/share/universal-os/drawing/7/1-1.png', '.local/share/fonts/Mine.ttf']
         check('contacts, pictures in notes and own fonts are there', all(now['files'].get(path) == before['files'][path] for path in own))
         check('accounts and apps are put aside', '.config/universal-os/mail/accounts.json' not in now['files'] and 'org.vim.Vim' not in now['system']['linux app'])
         check('it can be taken back', machine.keeper('start-over-state')['undo'])

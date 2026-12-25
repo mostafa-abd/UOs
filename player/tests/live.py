@@ -94,13 +94,40 @@ for name in names:
 tell('run', 'speed-normal')
 until(f'it goes on after {len(names)} actions', lambda: state()['open'])
 
-play(songs, at=2, window=False)
+# The keys above may have left the list mixed, so it is said here, as Music does.
+play(songs, at=2, window=False, shuffle=False, repeat='off')
 until('a list of songs plays without a window', lambda: state()['kind'] == 'music' and state()['at'] == 2 and state()['window'] is False)
 until('the name of the song is known', lambda: state()['title'] == 'Song 2')
 if state()['paused']:
     tell('run', 'play-pause')
 tell('run', 'next')
 until('the next song plays', lambda: state()['title'] == 'Song 10')
+
+
+def order():
+    return [os.path.basename(path).split()[0] for path in state()['list']]
+
+
+play(songs, at=1, window=False, shuffle=False, repeat='all')
+until('it repeats all', lambda: state()['repeat'] == 'all' and state()['title'] == 'Song 1' and order() == ['1', '2', '10'])
+tell('list', 'move', '2', '0')
+until('a song moves to the start', lambda: order() == ['10', '1', '2'] and state()['at'] == 2)
+tell('list', 'move', '0', '2')
+until('a song moves to the end', lambda: order() == ['1', '2', '10'] and state()['at'] == 1)
+tell('list', 'remove', '1')
+until('a song leaves the list', lambda: order() == ['1', '10'])
+play([songs[1]], add=True, next=True)
+until('a song plays next', lambda: order() == ['1', '2', '10'] and state()['title'] == 'Song 1')
+play([songs[0]], add=True)
+until('a song plays last', lambda: order() == ['1', '2', '10', '1'])
+tell('list', 'play', '2')
+until('a song of the list is chosen', lambda: state()['title'] == 'Song 10' and state()['at'] == 3)
+tell('repeat', 'one')
+until('it repeats one', lambda: state()['repeat'] == 'one')
+play(songs, at=3, window=False, shuffle=True, repeat='off')
+until('the chosen song comes first in a mixed list', lambda: state()['title'] == 'Song 10' and state()['at'] == 1 and state()['shuffle'] and sorted(order()) == ['1', '10', '2'])
+play(songs, at=2, window=False, shuffle=False)
+until('and it is in order again', lambda: order() == ['1', '2', '10'] and not state()['shuffle'])
 play([songs[0]], window=True)
 until('one file brings the others of its folder', lambda: len(state()['list']) >= 3 and state()['title'] == 'Song 1')
 

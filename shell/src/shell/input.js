@@ -199,7 +199,7 @@ export async function answerTrial(keep) {
 /* ---------- Doing what keys ask for ---------- */
 
 /** Opens a file or folder like a double click in Files. Folders are only known once they are listed. */
-async function openPath(path) {
+export async function openPath(path) {
   const [, disk, rest] = path.match(/^(?:\/disk:(\d+)\/?)?(.*)$/);
   let place = disk ? `disk-${disk}` : 'home';
   const names = rest.split('/').filter(Boolean);
@@ -217,6 +217,7 @@ async function openPath(path) {
 }
 
 const openers = {
+  automation: (id) => runAction('automations:run', id),
   app: (id) => runAction('launch', id),
   file: openPath,
   web: (page) => (system ? call('web.open', page) : window.open(page, '_blank', 'noopener')),

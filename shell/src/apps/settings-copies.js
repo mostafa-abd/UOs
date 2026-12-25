@@ -92,8 +92,12 @@ async function open() {
     if (!choice) return;
     if (wallpaper) await setOwnWallpaper(wallpaper);
     // The list of apps belongs to the computer where they are installed.
-    const { settings, notes, reminders, calendar } = parts;
-    await takeOver(choice === 'all' ? { settings, notes, reminders, calendar } : { settings });
+    const { settings, notes, reminders, calendar, music, automations } = parts;
+    await takeOver(
+      choice === 'all'
+        ? { settings, notes, reminders, calendar, music, automations }
+        : { settings },
+    );
   } catch ({ message }) {
     notify('settings', 'The settings were not used', message);
   }

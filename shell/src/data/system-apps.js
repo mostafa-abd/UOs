@@ -32,6 +32,12 @@ export const systemApps = {
   },
   mail: { name: 'Mail', colors: ['#3fb2ff', '#0a6ff5'], size: [1040, 600] },
   photos: { name: 'Photos', colors: ['#8ad4ff', '#4f78f2'], size: [960, 600] },
+  drawing: {
+    name: 'Drawing',
+    colors: ['#ffffff', '#eceaf4'],
+    size: [1040, 660],
+    words: 'paint draw sketch brush pencil mspaint picture image canvas',
+  },
   camera: {
     name: 'Camera',
     colors: ['#ffe58a', '#ffb515'],
@@ -119,6 +125,12 @@ export const systemApps = {
     colors: ['#ffc65c', '#f08c12'],
     size: [780, 500],
     words: 'zip rar 7z winrar compress extract unpack',
+  },
+  automations: {
+    name: 'Automations',
+    colors: ['#8f8bff', '#4b3fd8'],
+    size: [900, 640],
+    words: 'shortcuts macro workflow routine steps schedule automator',
   },
   weather: { name: 'Weather', colors: ['#5ab8f5', '#1c66d2'], size: [940, 620] },
   maps: {

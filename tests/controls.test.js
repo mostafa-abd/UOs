@@ -7,12 +7,16 @@ import { byApp } from '../shell/src/shell/mixer.js';
 test('the tiles keep the order of the user', () => {
   const first = chosenTiles();
   assert.equal(first[0], 'wifi');
-  assert.equal(new Set([...first, ...otherTiles()]).size, Object.keys(tiles).length);
+  const all = Object.keys(tiles).length + prefs.automations.length;
+  assert.equal(new Set([...first, ...otherTiles()]).size, all);
   saveTiles(['volume', 'wifi']);
   assert.deepEqual(chosenTiles(), ['volume', 'wifi']);
   // A tile of another version, and one that is there twice.
   prefs.controls = ['volume', 'teleport', 'volume'];
   assert.deepEqual(chosenTiles(), ['volume']);
+  // One of an automation goes with it.
+  prefs.controls = ['automation-1', 'volume', 'automation-99'];
+  assert.deepEqual(chosenTiles(), ['automation-1', 'volume']);
   saveTiles(first);
   assert.equal(prefs.controls, null);
 });

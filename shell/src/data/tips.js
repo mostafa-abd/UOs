@@ -222,6 +222,13 @@ export const allTips = [
     ['Show Open Apps', 'force-quit', ''],
   ),
   tip(
+    ...['windows', 'automations', 'Do several things with one press'],
+    'Open Automations and choose the steps, such as opening two apps, putting them side by side and turning on Focus. Start it from the app, Control Center, the Dock, the desktop, Search or with keys.',
+    'Power Automate',
+    'Shortcuts',
+    ['Open Automations', 'window:open', 'automations'],
+  ),
+  tip(
     ...['windows', 'desktop', 'See the desktop'],
     'Press {key:show-desktop}. The same keys bring the windows back.',
     'Windows + D',
@@ -279,11 +286,25 @@ export const allTips = [
     ['Open Photos', 'window:open', 'photos'],
   ),
   tip(
+    ...['pictures', 'draw', 'Draw and paint'],
+    'Open Drawing. Each tool has a letter, such as B for the brush, and the right button uses the second color. A pen for the display presses thin and wide lines.',
+    'Paint',
+    'Markup in Preview',
+    ['Open Drawing', 'window:open', 'drawing'],
+  ),
+  tip(
     ...['pictures', 'import', 'Get the photos of a camera or card'],
     'Put in the card and open Photos. The card is at the left, and Import All copies what is new. Cameras on a cable work when they show up as a disk.',
     'Photos › Import',
     'Photos › Import, or Image Capture',
     ['Open Photos', 'window:open', 'photos'],
+  ),
+  tip(
+    ...['pictures', 'playlists', 'Make a playlist'],
+    'Open Music and press the plus beside Playlists. Drag songs into it, also from Files. A smart playlist fills itself by rules, such as an artist or a year.',
+    'Media Player',
+    'Music › New Playlist',
+    ['Open Music', 'window:open', 'music'],
   ),
   tip(
     ...['pictures', 'sound', 'Choose the speakers or the microphone'],

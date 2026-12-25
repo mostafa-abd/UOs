@@ -40,6 +40,12 @@ export const startFolders = () =>
         { path: 'home', name: 'Home', icon: 'home' },
       ];
 
+export const picturesFolder = () => ({
+  path: system ? 'Pictures' : 'pictures',
+  name: 'Pictures',
+  icon: 'pictures',
+});
+
 const isDisk = (path) => /^\/disk:\d+$/.test(path);
 
 /** The folder that holds a folder, or null at the top. */

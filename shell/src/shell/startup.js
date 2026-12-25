@@ -16,9 +16,14 @@ const SETTLE = 6000;
 
 const exists = (id) => Boolean(systemApps[id]) || prefs.installed.includes(id);
 
+const beginners = [];
+/** Hears that somebody has just signed in. */
+export const onBegin = (listener) => beginners.push(listener);
+
 /** Waits for the first unlocking. The computer says whether somebody just signed in. */
 async function begin() {
   if (!(await call('startup.begin').catch(() => false))) return;
+  beginners.forEach((listener) => listener());
   openingOf(prefs, exists).forEach(({ id, delay }, i) =>
     setTimeout(() => !windowsOf(id).length && openWindow(id), delay * 1000 + i * EACH),
   );

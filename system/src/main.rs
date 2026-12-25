@@ -55,6 +55,7 @@ mod displays;
 mod displays_plan;
 mod downloads;
 mod drag;
+mod drawing;
 mod driver_calls;
 mod driver_tables;
 #[allow(dead_code)]
@@ -143,6 +144,7 @@ mod socket;
 mod sound;
 mod startup;
 mod storage;
+mod songs;
 mod speech;
 mod store;
 mod takes;
@@ -301,6 +303,8 @@ impl System {
             _ if name.starts_with("contacts.") => contacts::call(name, args),
             _ if name.starts_with("maps.") => maps::call(name, args),
             _ if name.starts_with("fonts.") => fonts::call(name, args),
+            _ if name.starts_with("songs.") => songs::call(name, args),
+            _ if name.starts_with("drawing.") => drawing::call(name, args),
             _ if name.starts_with("pictures.") => pictures::call(name, args),
             _ if name.starts_with("notes.") => notes::call(name, args),
             "clock.next" => waking::set(number(0)),
@@ -613,7 +617,10 @@ impl System {
             "apps.end" => apps::end(text(0)),
 
             "player.show" => player::show(),
-            "player.queue" => player::queue(args.first().unwrap_or(&Value::Null), number(1), flag(2)),
+            "player.queue" => player::queue(args.first().unwrap_or(&Value::Null), number(1), flag(2), args.get(3).unwrap_or(&Value::Null)),
+            "player.repeat" => player::repeat(text(0)),
+            "player.add" => player::add(args.first().unwrap_or(&Value::Null), flag(1)),
+            "player.list" => player::change_list(text(0), number(1), number(2)),
             "player.run" => player::act(text(0)),
             "player.seek" => player::seek(args.first().and_then(Value::as_f64).unwrap_or(f64::NAN)),
             "player.volume" => player::volume(number(0)),

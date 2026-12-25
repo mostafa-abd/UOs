@@ -18,6 +18,7 @@ import { onScreenLock } from '../shell/lock-screen.js';
 import { item, line } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { onWindowsChange, renderWindow, windows } from '../shell/windows.js';
+import { earlierButton, hasEarlier, stillReadable } from './earlier.js';
 import { afterForm, openForm, refuse, secret, send } from './password-dialog.js';
 import { keyView, lastGroup } from './recovery-key.js';
 
@@ -159,23 +160,29 @@ async function lock(id, ring, cipher) {
     wait();
   }
   draw();
-  notify(
-    'notes',
-    'This note is locked',
-    isEmpty
-      ? 'What you write now is encrypted before it is saved.'
-      : 'Its text from before can stay on the disk a while. For a secret, lock an empty note first.',
+  sayLocked(isEmpty);
+}
+
+async function sayLocked(isEmpty) {
+  const say = (text, buttons) => notify('notes', 'This note is locked', text, buttons);
+  if (isEmpty) return say('What you write now is encrypted before it is saved.');
+  const earlier = await hasEarlier();
+  const places = earlier ? 'on the disk a while, and in earlier versions' : 'on the disk a while';
+  say(
+    `Its text from before can stay ${places}. For a secret, lock an empty note first.`,
+    earlier ? earlierButton : {},
   );
 }
 
 export async function askLock(id) {
   const note = find(id);
   if (!note || note.locked) return;
+  const about = note.text.trim() && (await hasEarlier()) ? WHAT + stillReadable('the note') : WHAT;
   const other = lockedNotes()[0];
   if (!other)
     return openForm('note-first', {
       title: 'Lock this note',
-      text: `${WHAT} Choose the password. It is the same for all locked notes.`,
+      text: `${about} Choose the password. It is the same for all locked notes.`,
       fields: `${secret('vault-new', 'Password')}${secret('vault-again', 'Password again')}${showField}`,
       go: 'Continue',
       data: `data-note="${id}"`,
@@ -184,7 +191,7 @@ export async function askLock(id) {
   if (open) return lock(id, other.locked.ring, open.cipher).then(focusNote);
   openForm('note-lock', {
     title: 'Lock this note',
-    text: WHAT,
+    text: about,
     fields: secret('vault-now', 'Password for locked notes') + showField,
     go: 'Lock Note',
     data: `data-note="${id}"`,

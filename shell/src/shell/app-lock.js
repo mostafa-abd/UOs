@@ -5,6 +5,7 @@
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { call, onSystem, system } from '../core/system.js';
+import { earlierButton, hasEarlier, stillReadable } from '../apps/earlier.js';
 import { afterForm, formIsOpen, openForm, refuse, secret, send } from '../apps/password-dialog.js';
 import { keyView, lastGroup } from '../apps/recovery-key.js';
 import {
@@ -206,20 +207,22 @@ const whatItDoes = (id) =>
     ? 'The app asks for the password before it opens. With encrypted data, nobody can read what is in it while it is closed.'
     : 'The app asks for the password before it opens. This keeps others at this computer out of the app. Its files are not encrypted.';
 
-function askLock(id) {
+async function askLock(id) {
   if (isPreview(id)) return;
   const name = esc(appName(id));
+  const earlier = canEncryptApp(id) && (await hasEarlier());
+  const text = whatItDoes(id) + (earlier ? stillReadable('its data') : '');
   if (!appLocks().set)
     return openForm('app-lock-first', {
       title: `Lock ${name}`,
-      text: `${whatItDoes(id)} Choose the password. It is the same for all locked apps.`,
+      text: `${text} Choose the password. It is the same for all locked apps.`,
       fields: `${secret('vault-new', 'Password')}${secret('vault-again', 'Password again')}${showField}${encryptField(id)}`,
       go: 'Continue',
       data: `data-app="${esc(id)}"`,
     });
   openForm('app-lock', {
     title: `Lock ${name}`,
-    text: whatItDoes(id),
+    text,
     fields: `${secret('vault-now', 'Password for locked apps')}${encryptField(id)}`,
     go: 'Lock App',
     data: `data-app="${esc(id)}"`,
@@ -262,7 +265,7 @@ async function submitKey(form) {
     plan = null;
     await call('applock.add', storeId(app), { password, encrypt });
   };
-  if (await send(form, encrypt ? 'Encrypting…' : 'One moment…', start)) sayLocked(app);
+  if (await send(form, encrypt ? 'Encrypting…' : 'One moment…', start)) sayLocked(app, encrypt);
   loadAppLocks();
 }
 
@@ -270,12 +273,21 @@ async function submitLock(form) {
   const { app } = form.dataset;
   const about = { password: valueOf(form, 'vault-now'), encrypt: wantsData(form) };
   const busy = about.encrypt ? 'Encrypting…' : 'One moment…';
-  if (await send(form, busy, () => call('applock.add', storeId(app), about))) sayLocked(app);
+  if (await send(form, busy, () => call('applock.add', storeId(app), about)))
+    sayLocked(app, about.encrypt);
   loadAppLocks();
 }
 
-const sayLocked = (id) =>
-  notify('settings', `${appName(id)} is locked`, 'It asks for the password from now on.');
+async function sayLocked(id, encrypted) {
+  const [title, text] = [`${appName(id)} is locked`, 'It asks for the password from now on.'];
+  if (!encrypted || !(await hasEarlier())) return notify('settings', title, text);
+  notify(
+    'settings',
+    title,
+    `${text} Earlier versions of its data can still be read.`,
+    earlierButton,
+  );
+}
 
 /* ---------- Taking it away, and another password ---------- */
 

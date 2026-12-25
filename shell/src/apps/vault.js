@@ -24,6 +24,7 @@ import { onScreenLock } from '../shell/lock-screen.js';
 import { item as row, line, submenu } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
+import { earlierButton, hasEarlier, initEarlier, stillReadable } from './earlier.js';
 import { afterForm, openForm, refuse, secret, send } from './password-dialog.js';
 import { withLock } from './previews.js';
 import { keyView, lastGroup } from './recovery-key.js';
@@ -150,12 +151,13 @@ async function askLock(path) {
   } catch ({ message }) {
     return notify(APP, nameOf(path), message);
   }
+  const earlier = about.files > 0 && (await hasEarlier());
   const size = about.files
     ? `${about.files === 1 ? 'Its file is' : `Its ${about.files.toLocaleString('en-US')} files (${formatBytes(about.bytes)}) are`} encrypted.`
     : 'Everything you put into it is encrypted.';
   openForm('vault-lock', {
     title: `Lock ${quoted(path)}`,
-    text: `${size} Without the password, nobody can read ${about.files > 1 ? 'them' : 'it'}, on this computer or on another one.`,
+    text: `${size} Without the password, nobody can read ${about.files > 1 ? 'them' : 'it'}, on this computer or on another one.${earlier ? stillReadable('the folder') : ''}`,
     fields: newFields() + stayField('lock'),
     go: 'Continue',
     data: `data-path="${esc(path)}"`,
@@ -197,10 +199,13 @@ async function submitKey(form) {
   showWork({ path, kind: 'lock', part: 0 });
   try {
     await call('vault.lock', path, { password, stay, key });
+    const trash = 'Files that you deleted from it before can still be in the Trash';
+    const earlier = await hasEarlier();
     notify(
       APP,
       `“${nameOf(path)}” is locked`,
-      'Files that you deleted from it before can still be in the Trash.',
+      earlier ? `${trash}, and earlier versions of it can still be read.` : `${trash}.`,
+      earlier ? earlierButton : {},
     );
   } catch ({ message }) {
     notify(APP, `“${nameOf(path)}” was not locked`, message);
@@ -417,6 +422,7 @@ const forms = {
 /** `leave(path)` lets go of everything that the page shows from a folder. */
 export function initVaults({ leave: letGo, changed }) {
   leave = letGo;
+  initEarlier();
   const real = (work) => (path) => isPreview(nameOf(path)) || work(path);
   registerActions({
     'vault:lock': askLock,

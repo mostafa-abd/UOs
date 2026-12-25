@@ -296,6 +296,7 @@ pub fn call(name: &str, args: &[Value]) -> Answer<Value> {
         "vault.free" => free(path, about),
         "vault.hide" => hide::set(path, about == true),
         "vault.hidden" => hide::list(),
+        "vault.earlier" => Ok(has_earlier(Path::new("/home/.versions")).into()),
         // Without a password for the computer the page covers the screen by itself.
         "vault.covered" => {
             screen_locked();
@@ -345,6 +346,13 @@ fn may_lock(path: &str) -> Answer<PathBuf> {
 }
 
 /// What the page can say before it asks for a password.
+/// Whether earlier versions of the files are kept on this computer, each in a folder with its time
+/// as the name. What was readable in them stays readable, whatever gets a password later.
+fn has_earlier(versions: &Path) -> bool {
+    let is_time = |name: &str| !name.is_empty() && name.bytes().all(|letter| letter.is_ascii_digit());
+    std::fs::read_dir(versions).into_iter().flatten().flatten().any(|entry| entry.file_name().to_str().is_some_and(is_time))
+}
+
 fn look(path: &str) -> Answer<Value> {
     let full = may_lock(path)?;
     let size = twin::measure(&full)?;
@@ -891,6 +899,18 @@ pub mod tests {
             assert_eq!(attempt::<()>(Path::new("/other"), false, || Err(Fail::Other("x".into()))), Err("x".into()));
         }
         assert_eq!(attempt(Path::new("/other"), true, || Err::<(), _>(Fail::Password)), Err(WRONG_KEY.into()));
+    }
+
+    #[test]
+    fn earlier_versions_have_a_time_as_their_name() {
+        let base = std::env::temp_dir().join(format!("uos-earlier-{}", std::process::id()));
+        assert!(!has_earlier(&base));
+        std::fs::create_dir_all(base.join("new")).unwrap();
+        std::fs::write(base.join("settings.json"), "{}").unwrap();
+        assert!(!has_earlier(&base));
+        std::fs::create_dir(base.join("1766628000")).unwrap();
+        assert!(has_earlier(&base));
+        std::fs::remove_dir_all(base).unwrap();
     }
 
     #[test]

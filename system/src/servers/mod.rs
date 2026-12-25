@@ -890,7 +890,8 @@ mod tests {
         println!("LAB list: {}", list());
         let smb = |share: &str, password: &str| json!({ "address": format!("smb://127.0.0.1/{share}"), "user": "mona", "password": password, "keep": true });
         if !tool().is_file() {
-            assert_eq!(connect(&smb("films", "right")).unwrap(), json!({ "needs": "tool" }));
+            assert_eq!(connect(&json!({ "address": "ftp://127.0.0.1:2121/" })).unwrap(), json!({ "needs": "tool" }));
+            assert_eq!(connect(&json!({ "address": "smb://127.0.0.1" })).unwrap(), json!({ "needs": "tool" }));
             let start = Instant::now();
             get(&|news| println!("LAB fetch: {news}")).unwrap();
             println!("LAB fetched after {:?}", start.elapsed());

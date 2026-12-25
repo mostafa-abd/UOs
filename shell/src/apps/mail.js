@@ -717,6 +717,7 @@ export const mail = {
       'mail:compose': () => write(),
       'mail:with-files': (list) => composeWith(JSON.parse(list)),
       'mail:write-to': (address) => composeTo(`mailto:${encodeURIComponent(address)}`),
+      'mail:write-text': (text) => composeTo(`mailto:?body=${encodeURIComponent(text)}`),
       'mail:reply': () => answer(false),
       'mail:reply-all': () => answer(true),
       'mail:forward': () => {

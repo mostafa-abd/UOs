@@ -119,8 +119,9 @@ function show(id) {
   if (!prefs.reduceMotion) sheet.animate({ scale: [1, 1.04, 1] }, 260);
 }
 
-function add(where) {
+function add(where, text = '') {
   const { notes, note } = withNew(prefs.stickies, area(), where === 'here' ? menuAt : null);
+  note.text = text;
   save(notes);
   show(note.id);
 }
@@ -169,7 +170,8 @@ export function stickyMenu(id) {
 
 export function initStickies() {
   registerActions({
-    'stickies:new': add,
+    'stickies:new': (where) => add(where),
+    'stickies:new-with': (text) => add('', text),
     'stickies:show': show,
     'stickies:delete': remove,
     'stickies:to-notes': toNotes,

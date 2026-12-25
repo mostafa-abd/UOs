@@ -44,6 +44,8 @@ Markup never has inline listeners. A clickable element carries `data-action` and
 
 **Back and forward.** A button of the bar says `way: 'back'` or `'forward'`. `shell/ways.js` presses it for two fingers that move sideways (`core/pull.js` tells them from scrolling, and a list that can scroll to that side comes first) and for the side buttons of a mouse. On web pages the browser does it. Its start script turns that off as long as `~/.config/universal-os/no-swipe` is there.
 
+**Services.** `shell/services.js` fills the menu for the text that was marked when the menu opened, and an app adds rows for its files (`services` in `menus()`). Another app only tells its marked text after a service was chosen, through the primary selection.
+
 ### Preferences
 
 `core/prefs.js` holds every saved choice. `setPref()` saves and then notifies `main.js`, which redraws what changed. Sliders are the exception: they update a CSS variable and do not rebuild the page while they move.

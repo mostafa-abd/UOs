@@ -424,6 +424,8 @@ export const notes = {
       },
       'notes:open': open,
       'notes:new': () => add(),
+      // As it was written, so no sign in it becomes a list or a heading.
+      'notes:new-with': (text) => add({ text, format: undefined }),
       'notes:delete': (id) => remove(id || undefined),
       'notes:recover': (id) => change(id, { deleted: null }),
       'notes:pin': (id) => change(id, { pinned: !find(id).pinned }),

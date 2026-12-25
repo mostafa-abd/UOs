@@ -21,6 +21,12 @@ import {
 const canPack = (item) => item && item.kind !== 'app';
 const isPacked = (item) => canPack(item) && item.kind !== 'folder' && isArchive(item.name);
 
+/** One row for the usual kind of archive. */
+export const packRow = (refs) =>
+  refs.map(findItem).every(canPack) && placeOf(refs[0]) !== 'trash'
+    ? row('Compress', 'archives:compress', `zip=${refs[0]}`, { icon: 'archive' })
+    : '';
+
 /** The rows for the chosen items. `refs` can hold one or many. */
 export function archiveItems(refs) {
   const items = refs.map(findItem);

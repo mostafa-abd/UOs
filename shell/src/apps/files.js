@@ -55,7 +55,7 @@ import { newTab, tabStates, useTabs } from '../shell/tabs.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, layerIsOpen, openLayer } from '../shell/overlays.js';
 import { getActive, onWindowsChange, openWindow, renderWindow, windows } from '../shell/windows.js';
-import { archiveItems, initArchiveMenu } from './archive-menu.js';
+import { archiveItems, initArchiveMenu, packRow } from './archive-menu.js';
 import { pastItem } from './past.js';
 import { aliasItems, announceFiles, followFile, initAliases, openStandIn } from './file-alias.js';
 import { initArrange, viewButtons, viewItems } from './file-arrange.js';
@@ -1040,6 +1040,14 @@ const goItems = () =>
     menuItem('Terminal', 'window:open', 'terminal', { icon: 'terminal' }));
 
 /** The menu bar while Files is in front. Its rows act on what is selected. */
+/** What the menu Services offers for the chosen files. */
+function fileServices(refs) {
+  const [item] = refs.map(findItem);
+  const isFolder = refs.length === 1 && item.kind === 'folder' && item.target;
+  const letter = mailRow(refs, 'New Mail with the Files');
+  return letter + packRow(refs) + terminalRow(isFolder ? item.target : placeOf(refs[0]));
+}
+
 function menus() {
   const ref = leadInFront();
   const item = findItem(ref);
@@ -1048,6 +1056,7 @@ function menus() {
   const fixed = none || targets(ref).some((one) => isFixed(one));
   const closed = isClosed(state.current);
   return {
+    services: none ? '' : fileServices(targets(ref)),
     app: menuItem('Empty Trash…', 'files:empty-ask', '', {
       keys: '⇧⌘⌫',
       icon: 'trash',

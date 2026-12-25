@@ -1,6 +1,7 @@
 //! A page becomes a PDF in a browser without a window. The browser is asked over two pipes that
 //! nobody else has. Its own switch for this, `--print-to-pdf`, never comes to an end in Brave.
 
+use crate::base64;
 use crate::run::Answer;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
@@ -127,29 +128,7 @@ pub fn draw(program: &str, address: &str, data: &Path, more: &[&str]) -> Answer<
         browser.hear()?;
     }
     let made = browser.ask(&session, "Page.printToPDF", json!({ "preferCSSPageSize": true, "printBackground": true }))?;
-    from_base64(made["data"].as_str().unwrap_or_default()).filter(|bytes| bytes.starts_with(b"%PDF-")).ok_or_else(|| "The browser gave no PDF".into())
-}
-
-fn from_base64(text: &str) -> Option<Vec<u8>> {
-    let mut bytes = Vec::with_capacity(text.len() / 4 * 3);
-    let (mut bits, mut count) = (0_u32, 0);
-    for letter in text.trim_end_matches('=').bytes() {
-        let value = match letter {
-            b'A'..=b'Z' => letter - b'A',
-            b'a'..=b'z' => letter - b'a' + 26,
-            b'0'..=b'9' => letter - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            _ => return None,
-        };
-        bits = bits << 6 | u32::from(value);
-        count += 6;
-        if count >= 8 {
-            count -= 8;
-            bytes.push((bits >> count) as u8);
-        }
-    }
-    Some(bytes)
+    base64::read(made["data"].as_str().unwrap_or_default()).filter(|bytes| bytes.starts_with(b"%PDF-")).ok_or_else(|| "The browser gave no PDF".into())
 }
 
 #[cfg(test)]
@@ -159,9 +138,9 @@ mod tests {
     #[test]
     fn what_was_written_as_letters_comes_back() {
         for bytes in [&b""[..], b"a", b"ab", b"abc", &[0, 255, 254, 253, 7]] {
-            assert_eq!(from_base64(&crate::files::base64(bytes)).as_deref(), Some(bytes));
+            assert_eq!(base64::read(&crate::files::base64(bytes)).as_deref(), Some(bytes));
         }
-        assert_eq!(from_base64("ab c"), None);
+        assert_eq!(base64::read("ab c"), None);
     }
 
     #[test]

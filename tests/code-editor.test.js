@@ -21,7 +21,8 @@ test('the system knows both editors by the names of the Store and of the build',
   const { id, dataFolder } = await read('product.json');
   const bridge = await readFile(new URL('../system/src/code_editor.rs', import.meta.url), 'utf8');
   assert.ok(bridge.includes(`const RSCODE: &str = "${from.app}";`));
-  assert.ok(bridge.includes(`("${id}", "${dataFolder}")`));
+  assert.ok(bridge.includes(`const UCODE: &str = "${id}";`));
+  assert.ok(bridge.includes(`(UCODE, "${dataFolder}")`));
 });
 
 test('the entry of our build only waits for its file', async () => {

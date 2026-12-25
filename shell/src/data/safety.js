@@ -36,7 +36,7 @@ export function overview({ installed, account, computer, safety, prefs, screen }
     );
   }
   if (computer) {
-    const { mode, ports } = computer.firewall;
+    const { mode, ports, works } = computer.firewall;
     const opened = ports.length
       ? ` ${ports.length === 1 ? 'One port is' : `${ports.length} ports are`} open for your network`
       : '';
@@ -47,11 +47,13 @@ export function overview({ installed, account, computer, safety, prefs, screen }
             'Off. Others in the network can reach every program that waits for them',
             to('firewall'),
           )
-        : good(
-            'Firewall',
-            `On.${opened || ' Nobody from the internet can connect'}`,
-            to('firewall'),
-          ),
+        : works === false
+          ? warn('Firewall', 'It is chosen, but its rules are missing. Restart the computer')
+          : good(
+              'Firewall',
+              `On.${opened || ' Nobody from the internet can connect'}`,
+              to('firewall'),
+            ),
     );
     const on = computer.extras.parts.filter(
       (part) => part.on && ['folders', 'ssh'].includes(part.id),
@@ -92,7 +94,7 @@ export function overview({ installed, account, computer, safety, prefs, screen }
       rows.push(
         good(
           'App sandbox',
-          'Apps from Flathub, web apps, Windows programs and Android each run in a space of their own',
+          'Apps from Flathub, web apps, Windows programs and Android each run in a space of their own. Programs from Debian and AppImages get one when you limit them in Files',
         ),
       );
   }
@@ -109,3 +111,11 @@ export function summary(rows) {
 
 /** The page that knows what about seventy scanners say to a file. Only its fingerprint goes there. */
 export const lookUpPage = (fingerprint) => `https://www.virustotal.com/gui/file/${fingerprint}`;
+
+/** How old the lists of the scanner are. `hours` is null while they are not there. */
+export function listsText(hours) {
+  if (hours === null || hours === undefined) return '';
+  const days = Math.floor(hours / 24);
+  if (!days) return 'Its lists are from today. ';
+  return days === 1 ? 'Its lists are one day old. ' : `Its lists are ${days} days old. `;
+}

@@ -1,0 +1,11 @@
+# The home folders as they are on the disk, without what is mounted in them. A backup reads them
+# here, so that an open folder with a password is encrypted in it. The keeper starts and stops it.
+[Unit]
+Description=Home folders for the backup
+
+[Mount]
+What=/home
+Where=/run/homes
+Type=none
+# Private: what is mounted in a home folder later does not show here either.
+Options=bind,private,ro,nosuid,nodev,noexec

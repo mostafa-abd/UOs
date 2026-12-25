@@ -4,7 +4,7 @@
 
 use crate::people::Person;
 use crate::pin::{self, Pins};
-use crate::{luks, sessions};
+use crate::{luks, secrets, sessions};
 use crate::recovery_key::{looks_like_one, Key};
 use crate::run::{run, run_with, Answer};
 use crate::Facts;
@@ -63,7 +63,7 @@ pub fn wait() -> u64 {
 }
 
 /// Held during the whole check, so many guesses at the same time wait for each other.
-fn guess(what: &str, is_right: impl FnOnce() -> bool) -> Answer<()> {
+pub fn guess(what: &str, is_right: impl FnOnce() -> bool) -> Answer<()> {
     let mut guesses = GUESSES.lock().unwrap();
     let wait = guesses.wait(Instant::now());
     if wait > 0 {
@@ -81,7 +81,11 @@ fn guess(what: &str, is_right: impl FnOnce() -> bool) -> Answer<()> {
 fn is_password(user: &str, password: &str) -> bool {
     // A zero ends the password for the program, so there can be none inside of it.
     let possible = !password.is_empty() && password.len() <= 128 && !password.contains('\0');
-    possible && run_with(CHECKER, &[user, "nonull"], Some(&format!("{password}\0")), 20).is_ok()
+    let is_right = possible && run_with(CHECKER, &[user, "nonull"], Some(&format!("{password}\0")), 20).is_ok();
+    if is_right {
+        secrets::seen(user, password);
+    }
+    is_right
 }
 
 pub fn verify(user: &str, password: &str) -> Answer<()> {
@@ -98,7 +102,7 @@ pub fn verify_one_of(users: &[&str], password: &str) -> Answer<usize> {
     Ok(found.unwrap_or_default())
 }
 
-/// Only for the locked screen: a PIN opens nothing else, and not the first time after a start. Others
+/// For the locked screen, and before saved passwords are shown: a PIN opens nothing else, and not the first time after a start. Others
 /// who may open the disk could restart the computer again and again, and guess a little each time.
 pub fn verify_or_pin(person: &Person, password: &str) -> Answer<()> {
     let (pins, user) = (Pins::here(), &person.user);
@@ -157,6 +161,7 @@ fn set(facts: &Facts, secret: &str, new: &str) -> Answer<()> {
         Some(disk) => luks::change_password(&disk, secret, new, for_user)?,
         None => for_user()?,
     }
+    secrets::seen(&facts.user, new);
     let _ = fs::remove_file(STARTED_WITH_KEY);
     eprintln!("The password was changed");
     crate::update::carry_password(&facts.user).map_err(|reason| {

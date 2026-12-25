@@ -51,6 +51,7 @@ pub struct Message {
     pub wants_answer: bool,
     pub serial: u32,
     pub answers: u32,
+    pub path: String,
     pub interface: String,
     pub member: String,
     pub sender: String,
@@ -191,6 +192,7 @@ fn parse(bytes: &[u8], body: usize) -> Option<Message> {
         let [Data::Number(code), value] = field.list() else { return None };
         let text = || value.text().unwrap_or_default().to_owned();
         match code {
+            1 => message.path = text(),
             2 => message.interface = text(),
             3 => message.member = text(),
             5 => message.answers = value.number()? as u32,
@@ -214,6 +216,46 @@ pub enum Word<'a> {
     Number(u32),
     Text(&'a str),
     Texts(&'a [&'a str]),
+    Flag(bool),
+    Large(u64),
+    Path(&'a str),
+    Paths(&'a [String]),
+    /// A value that says itself what it is.
+    Any(Box<Word<'a>>),
+    /// Names with values of any kind.
+    Facts(Vec<(&'a str, Word<'a>)>),
+    /// Names with texts.
+    Pairs(&'a [(String, String)]),
+    Secret(Secret<'a>),
+    /// Secrets by the path of what they belong to.
+    Secrets(&'a [(String, Secret<'a>)]),
+}
+
+/// A secret as org.freedesktop.Secret sends it: for which session, and what.
+#[derive(Clone, Copy)]
+pub struct Secret<'a> {
+    pub session: &'a str,
+    pub value: &'a [u8],
+    pub kind: &'a str,
+}
+
+impl Word<'_> {
+    fn kind(&self) -> &'static str {
+        match self {
+            Word::Number(_) => "u",
+            Word::Text(_) => "s",
+            Word::Texts(_) => "as",
+            Word::Flag(_) => "b",
+            Word::Large(_) => "t",
+            Word::Path(_) => "o",
+            Word::Paths(_) => "ao",
+            Word::Any(_) => "v",
+            Word::Facts(_) => "a{sv}",
+            Word::Pairs(_) => "a{ss}",
+            Word::Secret(_) => "(oayays)",
+            Word::Secrets(_) => "a{o(oayays)}",
+        }
+    }
 }
 
 #[derive(Default)]
@@ -227,6 +269,72 @@ impl Writer {
     fn number(&mut self, value: u32) {
         self.align(4);
         self.0.extend(value.to_le_bytes());
+    }
+
+    fn kind(&mut self, kind: &str) {
+        self.0.push(kind.len() as u8);
+        self.0.extend(kind.as_bytes());
+        self.0.push(0);
+    }
+
+    /// The length of a list stands before it, without the room up to its first part.
+    fn list(&mut self, fit: usize, fill: impl FnOnce(&mut Self)) {
+        self.number(0);
+        let place = self.0.len();
+        self.align(fit);
+        let start = self.0.len();
+        fill(self);
+        let length = (self.0.len() - start) as u32;
+        self.0[place - 4..place].copy_from_slice(&length.to_le_bytes());
+    }
+
+    fn secret(&mut self, secret: &Secret) {
+        self.align(8);
+        self.text(secret.session);
+        self.list(1, |_| ());
+        self.list(1, |out| out.0.extend(secret.value));
+        self.text(&clean(secret.kind));
+    }
+
+    fn word(&mut self, word: &Word) {
+        match word {
+            Word::Number(number) => self.number(*number),
+            Word::Text(text) | Word::Path(text) => self.text(&clean(text)),
+            Word::Texts(list) => self.list(4, |out| list.iter().for_each(|text| out.text(&clean(text)))),
+            Word::Paths(list) => self.list(4, |out| list.iter().for_each(|text| out.text(text))),
+            Word::Flag(on) => self.number(u32::from(*on)),
+            Word::Large(number) => {
+                self.align(8);
+                self.0.extend(number.to_le_bytes());
+            }
+            Word::Any(word) => {
+                self.kind(word.kind());
+                self.word(word);
+            }
+            Word::Facts(list) => self.list(8, |out| {
+                for (name, value) in list {
+                    out.align(8);
+                    out.text(name);
+                    out.kind(value.kind());
+                    out.word(value);
+                }
+            }),
+            Word::Pairs(list) => self.list(8, |out| {
+                for (name, value) in *list {
+                    out.align(8);
+                    out.text(&clean(name));
+                    out.text(&clean(value));
+                }
+            }),
+            Word::Secret(secret) => self.secret(secret),
+            Word::Secrets(list) => self.list(8, |out| {
+                for (path, secret) in *list {
+                    out.align(8);
+                    out.text(path);
+                    out.secret(secret);
+                }
+            }),
+        }
     }
 
     fn text(&mut self, text: &str) {
@@ -252,24 +360,8 @@ fn clean(text: &str) -> String {
 fn compose(kind: u8, serial: u32, answers: u32, fields: &[(u8, u8, &str)], words: &[Word]) -> Vec<u8> {
     let (mut kinds, mut body) = (String::new(), Writer::default());
     for word in words {
-        match word {
-            Word::Number(number) => {
-                kinds.push('u');
-                body.number(*number);
-            }
-            Word::Text(text) => {
-                kinds.push('s');
-                body.text(&clean(text));
-            }
-            Word::Texts(list) => {
-                kinds.push_str("as");
-                body.number(0);
-                let start = body.0.len();
-                list.iter().for_each(|text| body.text(text));
-                let length = (body.0.len() - start) as u32;
-                body.0[start - 4..start].copy_from_slice(&length.to_le_bytes());
-            }
-        }
+        kinds.push_str(word.kind());
+        body.word(word);
     }
     // Nobody has to answer this. Only the calls below want one, and their answers are read.
     let mut head = Writer(vec![b'l', kind, 0, 1]);
@@ -284,9 +376,7 @@ fn compose(kind: u8, serial: u32, answers: u32, fields: &[(u8, u8, &str)], words
     }
     if !kinds.is_empty() {
         head.field(8, b'g', |head| {
-            head.0.push(kinds.len() as u8);
-            head.0.extend(kinds.as_bytes());
-            head.0.push(0);
+            head.kind(&kinds);
         });
     }
     let length = (head.0.len() - 16) as u32;
@@ -345,7 +435,11 @@ fn unescape(value: &str) -> String {
 impl Bus {
     /// Connects and takes a name, so that apps find this program under it.
     pub fn connect(name: &str) -> std::io::Result<(Self, BufReader<UnixStream>)> {
-        let mut socket = connect(&std::env::var("DBUS_SESSION_BUS_ADDRESS").unwrap_or_default())?;
+        Self::connect_to(&std::env::var("DBUS_SESSION_BUS_ADDRESS").unwrap_or_default(), name)
+    }
+
+    pub fn connect_to(address: &str, name: &str) -> std::io::Result<(Self, BufReader<UnixStream>)> {
+        let mut socket = connect(address)?;
         let user = unsafe { libc::getuid() }.to_string();
         let code: String = user.bytes().map(|byte| format!("{byte:02x}")).collect();
         socket.write_all(format!("\0AUTH EXTERNAL {code}\r\n").as_bytes())?;
@@ -383,6 +477,11 @@ impl Bus {
     /// Asks the bus itself.
     fn ask(&self, member: &str, words: &[Word]) -> u32 {
         self.send(1, 0, &[(1, b'o', "/org/freedesktop/DBus"), (2, b's', NAME), (3, b's', member), (6, b's', NAME)], words)
+    }
+
+    /// Asks for the process behind a name. The answer comes with the other messages, under this number.
+    pub fn who_is(&self, name: &str) -> u32 {
+        self.ask("GetConnectionUnixProcessID", &[Word::Text(name)])
     }
 
     pub fn answer(&self, to: &Message, words: &[Word]) {

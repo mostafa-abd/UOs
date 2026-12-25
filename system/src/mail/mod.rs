@@ -25,6 +25,15 @@ use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+/// The accounts, as the list of all saved passwords names them.
+pub fn passwords() -> Vec<Value> {
+    accounts::load().into_iter().map(|account| json!({ "kind": "mail", "id": account.address, "name": account.address })).collect()
+}
+
+pub fn password(address: &str) -> Option<String> {
+    accounts::load().into_iter().find(|account| account.address == address).map(|account| account.password)
+}
+
 type Waiting = Arc<Mutex<HashMap<u64, Sender<Answer<Value>>>>>;
 
 struct Service {

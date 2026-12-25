@@ -67,6 +67,26 @@ fn first_settings() -> Value {
     read(&fs::read_to_string(FIRST_SETTINGS).unwrap_or_default())
 }
 
+/// Whether Brave asks after signing in somewhere if it should keep the password.
+pub fn offers_passwords() -> bool {
+    let all = read(&fs::read_to_string(data().join("Default/Preferences")).unwrap_or_default());
+    all["credentials_enable_service"] != false
+}
+
+/// Brave writes its settings when it closes, so it must not be open.
+pub fn offer_passwords(on: bool) -> io::Result<()> {
+    if runs() {
+        return Err(io::Error::other("Close Brave first"));
+    }
+    let profiles = fs::read_dir(data())?.flatten().map(|entry| entry.path().join("Preferences"));
+    for file in profiles.filter(|file| file.is_file()) {
+        let mut all = read(&fs::read_to_string(&file)?);
+        all["credentials_enable_service"] = on.into();
+        replace(&file, &all.to_string())?;
+    }
+    Ok(())
+}
+
 /// Makes the profile of a web app, if there is none.
 pub fn begin_app(profile: &str, name: &str) -> io::Result<()> {
     let folder = data().join(profile);

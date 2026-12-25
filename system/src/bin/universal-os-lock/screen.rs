@@ -244,7 +244,7 @@ impl Screen {
         let (mut people, mut form) = (crowd::place(width, height), look::place_form(width, height));
         if let Some(size) = board {
             self.board.size = size;
-            form[1] = form[1].min(height - size[1] - FOOT - look::FORM[1] + 20);
+            form[1] = form[1].min(height - size[1] - FOOT - look::FORM[1] + 4);
             people[1] = people[1].min(form[1] - crowd::ROW[1] + 8);
         }
         let [wide, high] = self.board.size;

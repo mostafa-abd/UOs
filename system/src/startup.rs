@@ -95,7 +95,19 @@ pub fn change(name: &str, change: &Value) -> Answer<Value> {
     Ok(Value::Null)
 }
 
+/// An app with a limit for files has it here too, whatever its own line says.
+fn with_limit(path: &Path) -> Option<PathBuf> {
+    let text = crate::app_files::limited_start(&fs::read_to_string(path).ok()?)?;
+    let folder = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?).join("universal-os/start");
+    fs::create_dir_all(&folder).ok()?;
+    let file = folder.join(path.file_name()?);
+    fs::write(&file, text).ok()?;
+    Some(file)
+}
+
 fn begin_one(path: &Path) {
+    let limited = with_limit(path);
+    let path = limited.as_deref().unwrap_or(path);
     if let Err(reason) = run("gio", &["launch", &path.to_string_lossy()], 30) {
         eprintln!("{} did not start: {reason}", path.display());
     }

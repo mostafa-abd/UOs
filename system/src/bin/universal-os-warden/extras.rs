@@ -6,7 +6,7 @@
 use crate::choices::{self, write_whole};
 use crate::firewall;
 use crate::printers;
-use crate::run::{run, Answer};
+use crate::run::{run, words_of, Answer};
 use serde_json::{json, Value};
 use std::ffi::CString;
 use std::fs;
@@ -177,6 +177,40 @@ pub fn turn(word: &str, on: bool) -> Answer<()> {
     }
     choices::keep("on", if all.is_empty() { Value::Null } else { all.into() })?;
     firewall::settle()
+}
+
+/// What has to be started by itself while these parts are on.
+fn wanted(choices: &Value, is_there: impl Fn(&Extra) -> bool) -> Vec<&'static str> {
+    let on = EXTRAS.iter().filter(|extra| is_on(choices, extra.word) && is_there(extra)).flat_map(|extra| extra.units);
+    let shared = if is_on(choices, "printing") { for_shared_printers(choices) } else { &[] };
+    let mut units: Vec<&str> = on.chain(shared).copied().collect();
+    units.sort_unstable();
+    units.dedup();
+    units
+}
+
+/// Those that are turned off, by the answer of "systemctl is-enabled" with one line for each. One
+/// that somebody has masked stays as it is.
+fn turned_off<'a>(units: &[&'a str], answer: &str) -> Vec<&'a str> {
+    units.iter().zip(answer.lines()).filter(|(_, state)| *state == "disabled").map(|(unit, _)| *unit).collect()
+}
+
+/// At each start. The choices go along to an older version of the system, but there a part can still
+/// be as it was before it was turned on.
+pub fn go_on(choices: &Value) {
+    let units = wanted(choices, is_there);
+    if units.is_empty() {
+        return;
+    }
+    let off = turned_off(&units, &words_of("systemctl", &[&["is-enabled"], &units[..]].concat(), 20));
+    if off.is_empty() {
+        return;
+    }
+    let_avahi_wake();
+    // This is itself a part of the start, so it does not wait for the others.
+    if let Err(reason) = run("systemctl", &[&["enable", "--now", "--no-block"], &off[..]].concat(), 60) {
+        eprintln!("A part that is on was not started: {reason}");
+    }
 }
 
 /* ---------- Adding and removing ---------- */
@@ -357,6 +391,16 @@ mod tests {
         assert_eq!(progress("pmstatus:libc6:amd64:12.5:x"), None);
         assert_eq!(progress("pmstatus:cups:12.5:Preparing cups (amd64)"), Some(("install", 12)));
         assert_eq!(progress("Reading package lists..."), None);
+    }
+
+    #[test]
+    fn a_part_that_is_on_has_its_services() {
+        let choices = json!({ "on": ["printing", "ssh", "folders", "x"], "printers": true });
+        let units = wanted(&choices, |extra| extra.word != "folders");
+        assert_eq!(units, ["avahi-daemon.service", "avahi-daemon.socket", "cups.path", "cups.service", "cups.socket", "ssh.socket"]);
+        assert_eq!(turned_off(&units, "enabled\ndisabled\nmasked\nstatic\nenabled\ndisabled\n"), ["avahi-daemon.socket", "ssh.socket"]);
+        assert!(turned_off(&units, "").is_empty() && wanted(&json!({}), |_| true).is_empty());
+        assert_eq!(wanted(&json!({ "on": ["ssh"], "printers": true }), |_| true), ["ssh.socket"]);
     }
 
     #[test]

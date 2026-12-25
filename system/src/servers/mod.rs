@@ -18,6 +18,7 @@ use crate::archives::room::Job;
 use crate::extra::{self, Package};
 use crate::files::{home, why};
 use crate::run::{run, run_with, words_of, Answer};
+use crate::secrets::aes::Aes;
 use crate::{disks, owner};
 use address::{Address, Kind};
 use serde_json::{json, Value};
@@ -526,6 +527,33 @@ fn obscure(password: &str) -> Answer<String> {
     run_with(&tool.to_string_lossy(), &["obscure", "-"], Some(password), 10).map(|text| text.trim().to_owned())
 }
 
+/// The way back, for the person whose password it is. rclone has the same key in all copies.
+fn reveal(text: &str) -> Option<String> {
+    const KEY: [u8; 32] = [
+        0x9c, 0x93, 0x5b, 0x48, 0x73, 0x0a, 0x55, 0x4d, 0x6b, 0xfd, 0x7c, 0x63, 0xc8, 0x86, 0xa9, 0x2b,
+        0xd3, 0x90, 0x19, 0x8e, 0xb8, 0x12, 0x8a, 0xfb, 0xf4, 0xde, 0x16, 0x2b, 0x8b, 0x95, 0xf6, 0x38,
+    ];
+    let bytes = crate::base64::read(&text.replace('-', "+").replace('_', "/"))?;
+    let (start, closed) = bytes.split_at_checked(16)?;
+    String::from_utf8(Aes::new(&KEY).stream(start.try_into().ok()?, closed)).ok()
+}
+
+/// The servers whose password is kept on the disk.
+pub fn passwords() -> Vec<(u64, String)> {
+    let kept = |server: &&Server| server.secrets()[0].is_file() && password(server.id).is_some_and(|password| !password.is_empty());
+    let all = with(|all| all.servers.clone());
+    all.iter().filter(kept).map(|server| (server.id, server.name.clone())).collect()
+}
+
+pub fn password(id: u64) -> Option<String> {
+    let server = find(id).ok()?;
+    let text = fs::read_to_string(&server.secrets()[0]).ok()?;
+    match server.address.kind {
+        Kind::Sftp | Kind::Smb => Some(text.trim_end_matches('\n').to_owned()),
+        _ => reveal(text.lines().find_map(|line| line.strip_prefix("pass = "))?),
+    }
+}
+
 fn rclone_file(address: &Address, password: &str) -> String {
     let mut lines = vec![format!("[{IT}]")];
     let mut add = |key: &str, value: &str| {
@@ -827,6 +855,15 @@ mod tests {
 
     fn at(text: &str) -> Address {
         address::read(text).unwrap()
+    }
+
+    #[test]
+    fn passwords_for_rclone_can_be_read_again() {
+        // From the tests of rclone itself.
+        for (closed, text) in [("YWFhYWFhYWFhYWFhYWFhYQ", ""), ("YWFhYWFhYWFhYWFhYWFhYXMaGgIlEQ", "potato"), ("YmJiYmJiYmJiYmJiYmJiYp3gcEWbAw", "potato")] {
+            assert_eq!(reveal(closed).unwrap(), text);
+        }
+        assert!(reveal("abc").is_none() && reveal("???").is_none());
     }
 
     #[test]

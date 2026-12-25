@@ -19,6 +19,14 @@ import { initModePane, modePane, openModePane } from './mode-pane.js';
 import { checkPane, initNetworkCheck, openCheckPane } from './network-check.js';
 import { initNetworkPane, networkPane, openNetworkPane } from './network-pane.js';
 import { initPrintersPane, openPrintersPane, printerPane, printersPane } from './printers-pane.js';
+import { initPasswordsPane, openPasswordsPane, passwordsPane } from './passwords-pane.js';
+import {
+  appFilesPane,
+  appPhotosPane,
+  appReachPane,
+  initAppFilesPane,
+  openAppFilesPane,
+} from './app-files-pane.js';
 import { initPrivacyPane, openPrivacyPane, privacyPane } from './privacy-pane.js';
 import { initRestPane, openRestPane, restPane } from './rest-pane.js';
 import { initSharingPane, openSharingPane, sharingPane } from './sharing-pane.js';
@@ -43,6 +51,10 @@ export const morePanes = {
   disks: disksPane,
   sharing: sharingPane,
   privacy: privacyPane,
+  passwords: passwordsPane,
+  'app-files': appFilesPane,
+  'app-photos': appPhotosPane,
+  'app-reach': appReachPane,
   permissions: permissionsPane,
   mode: modePane,
   permission: permissionPane,
@@ -66,6 +78,10 @@ const open = {
   disks: openDisksPane,
   sharing: openSharingPane,
   privacy: openPrivacyPane,
+  passwords: openPasswordsPane,
+  'app-files': openAppFilesPane,
+  'app-photos': openAppFilesPane,
+  'app-reach': openAppFilesPane,
   mode: openModePane,
   permission: openPermissionsPane,
 };
@@ -90,6 +106,8 @@ export function initMorePanes(paneOf) {
   initDisksPane();
   initSharingPane();
   initPrivacyPane();
+  initPasswordsPane();
+  initAppFilesPane();
   initModePane();
   initPermissionsPane();
   initPrintersPane(() => ['printers', 'printer'].includes(paneOf()));

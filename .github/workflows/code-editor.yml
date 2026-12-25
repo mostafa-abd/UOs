@@ -1,6 +1,6 @@
 name: Code editor
 
-# Builds Universal Code from the source of RSCode and our patches: docs/code-editor.md. The Flatpak is
+# Builds ucode from the source of RSCode and our patches: docs/code-editor.md. The Flatpak is
 # only kept as a file of this run. A release is made by hand.
 on:
   workflow_dispatch:
@@ -94,7 +94,7 @@ jobs:
         run: apps/code/build/flatpak.sh editor out
       - uses: actions/upload-artifact@v7
         with:
-          name: universal-code
+          name: ucode
           path: out/
           if-no-files-found: error
 

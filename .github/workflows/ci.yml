@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal
       # For the tests of the disk encryption, the locked folders, the archives, the search and the keyboard layouts.
-      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends cryptsetup-bin 7zip 7zip-rar libarchive-tools bubblewrap gocryptfs fuse3 poppler-utils libxkbcommon0 xkb-data
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends cryptsetup-bin 7zip 7zip-rar libarchive-tools bubblewrap gocryptfs fuse3 poppler-utils dbus libglib2.0-bin xdg-dbus-proxy libxkbcommon0 xkb-data
       # Ubuntu does not let every program make a closed room, as Debian does.
       - run: sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
       - run: cargo test --locked --manifest-path system/Cargo.toml

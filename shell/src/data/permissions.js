@@ -14,46 +14,10 @@ export function ownerOf(id) {
 export const appsWithRights = () =>
   prefs.installed.filter(ownerOf).sort((a, b) => appName(a).localeCompare(appName(b)));
 
-const places = {
-  home: 'your whole home folder',
-  host: 'all files of the computer',
-  '~': 'your whole home folder',
-  'host-os': 'the programs of the system',
-  'host-etc': 'the settings of the system',
-  'xdg-desktop': 'Desktop',
-  'xdg-documents': 'Documents',
-  'xdg-download': 'Downloads',
-  'xdg-music': 'Music',
-  'xdg-pictures': 'Pictures',
-  'xdg-videos': 'Videos',
-  'xdg-public-share': 'Public',
-  'xdg-templates': 'Templates',
-  '/media': 'USB sticks and other disks',
-  '/run/media': 'USB sticks and other disks',
-  '/mnt': 'other disks',
-};
-
-/** "Downloads, and Pictures to read only" */
-export function placesText(list = []) {
-  const words = list.map((place) => {
-    const [path, way] = place.split(':');
-    const [start, ...rest] = path.split('/');
-    const name =
-      places[path] ??
-      (rest.length && start !== '~' && places[start]
-        ? `${places[start]}/${rest.join('/')}`
-        : path.replace(/^~\//, ''));
-    return `${name}${way === 'ro' ? ' (only reading)' : ''}`;
-  });
-  const text = [...new Set(words)].join(', ');
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
 /** [right, name, detail]. A right that an app never asked for is not in the answer, and not here. */
 const switches = {
   network: ['Internet', 'Also your own network'],
   sound: ['Sound and microphone', 'Linux apps get both together'],
-  files: ['Files', ''],
   devices: ['Cameras and other devices', 'Also game controllers and USB devices'],
   outside: [
     'Programs outside of its own space',
@@ -79,12 +43,7 @@ export function rowsOf(kind, rights) {
     .map(([right, [name, detail]]) => ({
       right,
       name: kind === 'windows' && right === 'sound' ? 'Sound and microphone' : name,
-      detail:
-        right === 'files'
-          ? placesText(rights.places)
-          : kind === 'windows' && right === 'sound'
-            ? ''
-            : detail,
+      detail: kind === 'windows' && right === 'sound' ? '' : detail,
       isOn: rights[right],
     }));
   const asked = Object.entries(questions)

@@ -7,7 +7,7 @@
 
 use crate::choices::{self, drop_file, write_whole};
 use crate::printers;
-use crate::run::{run_with, Answer};
+use crate::run::{run_with, words_of, Answer};
 use serde_json::{json, Value};
 
 const FILE: &str = "/etc/universal-os/firewall.d/choices.nft";
@@ -41,7 +41,12 @@ fn parts_that_are_on(choices: &Value) -> Vec<&str> {
 
 pub fn state(choices: &Value) -> Value {
     let own: Vec<Value> = own_ports(choices).into_iter().map(|(kind, port, name)| json!({ "kind": kind, "port": port, "name": name })).collect();
-    json!({ "mode": mode(choices), "ports": own })
+    json!({ "mode": mode(choices), "ports": own, "works": works(&words_of("/usr/sbin/nft", &["list", "chain", "inet", "filter", "input"], 20)) })
+}
+
+/// Whether the kernel has the rules, whatever was chosen.
+fn works(chain: &str) -> bool {
+    chain.contains("policy drop") && chain.contains("jump shared")
 }
 
 /// The words for nft. They count from the first line on, whatever was there before.
@@ -131,6 +136,12 @@ mod tests {
         assert!(words(&json!({ "firewall": "strict" })).ends_with("shared\n"));
         assert!(words(&json!({ "firewall": "off" })).ends_with("shared accept\n"));
         assert_eq!(mode(&json!({ "firewall": "open; reboot" })), "on");
+    }
+
+    #[test]
+    fn rules_that_are_not_there_do_not_work() {
+        assert!(works("chain input {\n type filter hook input priority filter; policy drop;\n iif \"lo\" accept\n jump shared\n }"));
+        assert!(!works("") && !works("chain input { policy accept; jump shared }"));
     }
 
     #[test]

@@ -9,12 +9,16 @@ use std::sync::atomic::{compiler_fence, Ordering};
 const MOST: usize = 128;
 /// Stands for a letter that no password has.
 const FOREIGN: u8 = 0x7f;
-const START: &[u8] = br#"{"ask":"unlock","password":""#;
+const OPEN: &[u8] = br#"{"ask":"unlock","password":""#;
+const CHECK: &[u8] = br#"{"ask":"check","password":""#;
 const USER: &[u8] = br#"","user":""#;
+const NEW_PIN: &[u8] = br#"","new-pin":""#;
+/// As long as a PIN can be, see pin_rule.rs.
+const LONGEST_PIN: usize = 12;
 /// Names of accounts have small letters, numbers and dashes, see people.rs.
 const LONGEST_USER: usize = 32;
 /// Each letter can need a backslash before it.
-const LONGEST: usize = START.len() + 2 * MOST + USER.len() + LONGEST_USER + 3;
+const LONGEST: usize = OPEN.len() + 2 * MOST + USER.len() + LONGEST_USER + NEW_PIN.len() + LONGEST_PIN + 3;
 
 struct Memory {
     letters: [u8; MOST],
@@ -36,6 +40,12 @@ pub struct Secret {
     accent: Option<Option<u8>>,
 }
 
+impl Default for Secret {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Secret {
     pub fn new() -> Self {
         let memory = Box::new(Memory { letters: [0; MOST], request: [0; LONGEST] });
@@ -50,6 +60,16 @@ impl Secret {
     /// False for a letter that cannot be typed at the start of the computer either.
     pub fn is_possible(&self) -> bool {
         !self.memory.letters[..self.length].contains(&FOREIGN)
+    }
+
+    /// Nothing for a letter that is not ASCII. There is none, see `push`.
+    pub fn text(&self) -> &str {
+        std::str::from_utf8(&self.memory.letters[..self.length]).unwrap_or_default()
+    }
+
+    /// What was typed, at the same place in memory. The field is empty after that.
+    pub fn take(&mut self) -> Self {
+        std::mem::take(self)
     }
 
     pub fn clear(&mut self) {
@@ -84,12 +104,23 @@ impl Secret {
         }
     }
 
-    /// Writes the question for the keeper, and forgets the password. Without a name it is about the
-    /// person whose desktop this is.
-    pub fn send(&mut self, to: &mut impl Write, user: &str) -> io::Result<()> {
+    /// Asks the keeper to open the screen, and forgets the password. Without a name it is about the
+    /// person whose desktop this is. A new PIN is set before that.
+    pub fn send(&mut self, to: &mut impl Write, user: &str, pin: &Secret) -> io::Result<()> {
+        let sent = self.write(to, OPEN, user, pin.text());
+        self.clear();
+        sent
+    }
+
+    /// Only asks whether the password is right, and keeps it.
+    pub fn check(&mut self, to: &mut impl Write, user: &str) -> io::Result<()> {
+        self.write(to, CHECK, user, "")
+    }
+
+    fn write(&mut self, to: &mut impl Write, start: &[u8], user: &str, pin: &str) -> io::Result<()> {
         let request = &mut self.memory.request;
-        request[..START.len()].copy_from_slice(START);
-        let mut end = START.len();
+        request[..start.len()].copy_from_slice(start);
+        let mut end = start.len();
         for letter in &self.memory.letters[..self.length] {
             if matches!(letter, b'"' | b'\\') {
                 request[end] = b'\\';
@@ -99,8 +130,10 @@ impl Secret {
             end += 1;
         }
         let is_name = |letter: u8| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == b'-';
-        if !user.is_empty() && user.len() <= LONGEST_USER && user.bytes().all(is_name) {
-            for part in [USER, user.as_bytes()] {
+        let has_user = !user.is_empty() && user.len() <= LONGEST_USER && user.bytes().all(is_name);
+        let has_pin = !pin.is_empty() && pin.len() <= LONGEST_PIN && pin.bytes().all(|letter| letter.is_ascii_digit());
+        for (is_there, name, text) in [(has_user, USER, user), (has_pin, NEW_PIN, pin)] {
+            for part in [name, text.as_bytes()].into_iter().filter(|_| is_there) {
                 request[end..end + part.len()].copy_from_slice(part);
                 end += part.len();
             }
@@ -108,7 +141,6 @@ impl Secret {
         request[end..end + 3].copy_from_slice(b"\"}\n");
         let sent = to.write_all(&request[..end + 3]);
         wipe(&mut self.memory.request);
-        self.clear();
         sent
     }
 }
@@ -139,21 +171,33 @@ mod tests {
         let text = r#"a: b\"'$#!~ "#;
         let mut secret = typed(&letters(text));
         let mut sent = Vec::new();
-        secret.send(&mut sent, "").unwrap();
+        secret.send(&mut sent, "", &Secret::new()).unwrap();
         assert!(sent.ends_with(b"\n"));
         let request: serde_json::Value = serde_json::from_slice(&sent).unwrap();
         assert_eq!(request, serde_json::json!({ "ask": "unlock", "password": text }));
         let long = "\\".repeat(200);
         let mut sent = Vec::new();
-        typed(&letters(&long)).send(&mut sent, &"a".repeat(LONGEST_USER)).unwrap();
+        typed(&letters(&long)).send(&mut sent, &"a".repeat(LONGEST_USER), &typed(&letters("258025802581"))).unwrap();
         let request: serde_json::Value = serde_json::from_slice(&sent).unwrap();
-        assert_eq!(request["password"].as_str().unwrap().len(), MOST);
+        assert_eq!((request["password"].as_str().unwrap().len(), request["new-pin"].as_str()), (MOST, Some("258025802581")));
         for (user, known) in [("lina-2", Some("lina-2")), ("li\"na", None), ("", None)] {
             let mut sent = Vec::new();
-            typed(&letters("secret 1")).send(&mut sent, user).unwrap();
+            typed(&letters("secret 1")).send(&mut sent, user, &Secret::new()).unwrap();
             let request: serde_json::Value = serde_json::from_slice(&sent).unwrap();
             assert_eq!((request["user"].as_str(), request["password"].as_str()), (known, Some("secret 1")));
         }
+    }
+
+    #[test]
+    fn a_question_alone_keeps_the_password() {
+        let mut secret = typed(&letters("secret 1"));
+        let mut sent = Vec::new();
+        secret.check(&mut sent, "lina").unwrap();
+        let request: serde_json::Value = serde_json::from_slice(&sent).unwrap();
+        assert_eq!(request, serde_json::json!({ "ask": "check", "password": "secret 1", "user": "lina" }));
+        assert!(secret.memory.request.iter().all(|byte| *byte == 0));
+        let taken = secret.take();
+        assert_eq!((secret.len(), taken.text()), (0, "secret 1"));
     }
 
     #[test]
@@ -161,7 +205,7 @@ mod tests {
         let mut secret = typed(&letters("correct horse"));
         secret.press(Sign::Backspace);
         assert_eq!((secret.len(), secret.memory.letters[12]), (12, 0));
-        secret.send(&mut Vec::new(), "lina").unwrap();
+        secret.send(&mut Vec::new(), "lina", &Secret::new()).unwrap();
         assert_eq!(secret.len(), 0);
         assert!(secret.memory.letters.iter().chain(&secret.memory.request).all(|byte| *byte == 0));
         let mut secret = typed(&letters("again"));

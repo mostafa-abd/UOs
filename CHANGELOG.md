@@ -58,7 +58,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The Store looks at the free space before it loads an app, and explains errors in plain words. Apps are opened in a test every week, and the Store shows the result.
 - **Keys and mouse.** Every shortcut can be changed or turned off, and keys of your own open an app, a file, a folder or a website. All keyboard layouts of Linux, with the current one in the menu bar. Single keys and the extra buttons of a mouse can do something else. New keys go back after 15 seconds unless you keep them.
 - **Office**: documents, tables, slides and PDF, four programs of our own that open and save the files of Word, Excel and PowerPoint, with Arabic. They ask before saving would lose a part of a file. Documents are tabs in one window, and unsaved work comes back after a crash. LibreOffice, ONLYOFFICE and the web apps of Microsoft and Google are one click away.
-- **Universal Code**, our changed build of the code editor RSCode: Arabic in code as in VS Code, about a third of its memory, and little work for the processor without a graphics card. It takes over settings, keys, snippets and extensions from VS Code and VSCodium. It is built and tested, but not in the Store yet. RSCode itself is.
+- **ucode**, our changed build of the code editor RSCode: Arabic in code as in VS Code, about a third of its memory, and little work for the processor without a graphics card. It takes over settings, keys, snippets and extensions from VS Code and VSCodium. It is built and tested, but not in the Store yet. RSCode itself is.
 - **Pictures and recordings of the screen**, of a window or of an area, with a timer, tools to draw on them, and sound.
 - **Messages** of all apps appear at the top centre, with their buttons. Place, size, background, time and sound can be changed, also for one app.
 - **Desktop.** Icons stay where you put them, in the size you like. Aliases and app launchers can be anywhere, and any app, file or folder can stay in the dock.
@@ -91,6 +91,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Night Light at your own times, a picture of its own for the locked screen, and eight more wallpapers for day and night.
 - **Resource Saver.** Apps that you do not see sleep and give back memory, and wake up when you need them. System Settings has the levels and exceptions.
 - **Activity** shows the disk, the network and the graphics card for each app, and every core of the processor.
+- **Passwords.** All saved passwords are on one page of System Settings, behind your password or PIN. Brave keeps passwords and sign-ins closed with a key of your account.
+- **Files and photos of apps.** Choose which folders each app may reach. The page says for which kinds of apps this works.
+- Forgot your PIN? Type your password on the locked screen and choose a new one. Pages say what only a person who manages the computer can change.
+- Open locked folders are always in the backup, encrypted. Printing, sharing and other added parts keep running after going back a version. The question about files with the same name shows the full names.
 - Software Update has a page of its own: what is new, the history, a pause, and the way back to the version before. Every release has to pass a test that fills a virtual computer like a person would, updates it, cuts its power in the middle, and looks for everything again.
 
 ### Changed

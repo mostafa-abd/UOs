@@ -166,6 +166,7 @@ A request is one line of JSON, and news and the answer come back as lines. The b
 - **Optional parts** (`extras.rs`). Printing, drivers for older printers and scanners, shared folders, the remote terminal, the shared screen, mobile internet and the scanner for bad files come from Debian when somebody turns them on. What may come is a fixed list. The work goes on in a service of its own when the desktop ends, and it waits for updates and drivers.
 - **Firewall** (`firewall.rs`). Nobody from the internet can connect. Ports that were opened are only open for devices in the same network. The rules are loaded before the network starts.
 - **Shared folders** (`shares.rs`). Samba lets one user in, with a password of its own, and never without one.
+- **Shared printers** (`printers.rs`). CUPS runs all the time and is open to the own network only while they are shared. Its pages for changing something stay closed for others.
 - **Disks** (`sticks.rs`). Whatever is mounted, unlocked or part of a group of disks counts as in use and is refused. An image that was written is read again and compared.
 - **On and off by a plan** (`wake.rs`). The clock on the board knows only one moment, so the next one is set at every start and shutdown.
 

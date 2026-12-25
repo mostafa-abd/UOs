@@ -317,6 +317,21 @@ fn name_of_now() -> Answer<String> {
     run("date", &["+%Y-%m-%d_%H-%M-%S"], 5).map(|text| text.trim().to_owned())
 }
 
+/// Deletes all older versions, with the networks and passwords in them. Not while one of them runs.
+pub fn forget_versions() -> Answer<()> {
+    let all = versions();
+    if all.is_empty() || on_old_version() {
+        return Ok(());
+    }
+    let top = Top::open()?;
+    for version in &all {
+        top.delete(&format!("@snapshots/{}", version.name))?;
+        let _ = fs::remove_dir_all(version.start_folder(Path::new(BOOT)));
+    }
+    write_versions(&[])?;
+    update_menu_in(&top)
+}
+
 /* ---------- Update ---------- */
 
 /// Where updates come from. If one of the servers does not answer, or sends something that apt does

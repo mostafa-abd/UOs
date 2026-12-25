@@ -142,6 +142,10 @@ pub fn set(on: bool) -> Answer<()> {
 /// password.
 pub fn forget_all(facts: &Facts, password: &str) -> Answer<()> {
     account::verify(&facts.user, password)?;
+    forget_all_now()
+}
+
+pub fn forget_all_now() -> Answer<()> {
     times().into_iter().try_for_each(forget)
 }
 

@@ -2,6 +2,7 @@
  * Takes everything back from a backup, on this computer or on a new one: files at once, settings and
  * what apps have saved at the next start, and then the apps of the Store.
  */
+import { symbol } from '../art/icons.js';
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { call } from '../core/system.js';
@@ -78,7 +79,7 @@ async function askWhich() {
   openForm('bring-open', {
     title: 'Which backup?',
     text: 'The password is only needed when the backup has one.',
-    fields: `<label class="select"><select name="which" aria-label="Backup">${options.join('')}</select></label><input name="password" type="password" placeholder="Password" aria-label="Password" autocomplete="off" spellcheck="false" maxlength="128">`,
+    fields: `<label class="select"><select name="which" aria-label="Backup">${options.join('')}</select>${symbol('select', 2.2)}</label><input name="password" type="password" placeholder="Password" aria-label="Password" autocomplete="off" spellcheck="false" maxlength="128">`,
     go: 'Open',
   });
 }
@@ -101,7 +102,7 @@ function askWhat(times) {
   const box = (name, text) =>
     `<label><input type="checkbox" name="${name}" checked> ${text}</label>`;
   openLayer(
-    `<form class="dialog password-dialog glass thick" data-form="bring-back" role="dialog" aria-label="Restore everything"><h2>Restore everything</h2><p role="status">Files with the same name become the ones from the backup. All other files stay, and Earlier Versions keeps how it is now.</p><label class="select"><select name="time" aria-label="From when">${options.join('')}</select></label>${box('files', 'My files')}${box('settings', 'Settings, accounts and what apps have saved')}<div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">Restore</button></div></form>`,
+    `<form class="dialog password-dialog glass thick" data-form="bring-back" role="dialog" aria-label="Restore everything"><h2>Restore everything</h2><p role="status">Files with the same name become the ones from the backup. All other files stay, and Earlier Versions keeps how it is now.</p><label class="select"><select name="time" aria-label="From when">${options.join('')}</select>${symbol('select', 2.2)}</label>${box('files', 'My files')}${box('settings', 'Settings, accounts and what apps have saved')}<div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">Restore</button></div></form>`,
     { dim: true },
   );
   $('.password-dialog select').focus();

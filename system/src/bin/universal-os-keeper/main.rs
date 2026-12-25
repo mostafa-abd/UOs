@@ -17,6 +17,8 @@
 //! { "ask": "files-set", "on" }              whether they are kept
 //! { "ask": "files-keep" }                   keeps one of now
 //! { "ask": "files-forget", "password" }     deletes them all
+//! { "ask": "start-over-state" }             whether a reset can be taken back
+//! { "ask": "start-over", "what", "password" }  "settings", "everything" or "undo" at the next start, or ""
 //! { "ask": "drivers" }                      what is known about drivers that were installed
 //! { "ask": "fix-drivers", "fix": [words] }  installs what helps this computer, see repair.rs
 //! { "ask": "drivers-automatic", "on" }      whether free drivers come by themselves
@@ -28,6 +30,7 @@
 //! universal-os-keeper --trial: watches the first start after a change
 //! universal-os-keeper --carry: takes the last settings along after going back
 //! universal-os-keeper --files: keeps a version of everybody's files, once an hour
+//! universal-os-keeper --reset: does the reset that was asked for, before the desktop starts
 //! universal-os-keeper --hardware: writes down what the kernel said about drivers
 
 mod account;
@@ -46,6 +49,7 @@ mod luks;
 mod recovery_key;
 mod past;
 mod repair;
+mod reset;
 #[allow(dead_code)]
 #[path = "../../run.rs"]
 mod run;
@@ -133,6 +137,11 @@ fn answer(facts: &Facts, request: &Value) -> Answer<Value> {
             let _one = CHANGES.lock().unwrap();
             past::forget_all(facts, text("password")).map(done)
         }
+        "start-over-state" => Ok(reset::state(facts)),
+        "start-over" => {
+            let _one = CHANGES.lock().unwrap();
+            reset::ask(facts, text("password"), text("what")).map(done)
+        }
         "fix-drivers" => repair::fix(&request["fix"]).map(done),
         "drivers-automatic" => {
             repair::set_automatic(request["on"] == true);
@@ -167,7 +176,11 @@ fn main() {
             exit(if is_good { 0 } else { 1 });
         }
         Some("--drivers") => exit(if repair::run_repair() { 0 } else { 1 }),
-        Some("--files") => exit(if past::run_keep() { 0 } else { 1 }),
+        Some("--files") => {
+            reset::clean();
+            exit(if past::run_keep() { 0 } else { 1 });
+        }
+        Some("--reset") => exit(if reset::run_reset(&facts) { 0 } else { 1 }),
         Some("--trial") => return trial::watch(),
         Some("--carry") => exit(if carry::last() { 0 } else { 1 }),
         _ => {}

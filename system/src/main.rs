@@ -283,6 +283,8 @@ impl System {
             "backup.look" => backup::look(),
             "backup.bring" => backup::bring(text(0), text(1), text(2), number(3), flag(4), flag(5)),
             "backup.appsDone" => backup::forget_apps(),
+            "reset.state" => owner::reset_state(),
+            "reset.ask" => owner::reset(text(0), text(1)),
             "past.state" => past::state(),
             "past.set" => past::set(flag(0)),
             "past.keep" => past::keep(),

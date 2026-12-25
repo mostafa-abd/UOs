@@ -31,6 +31,8 @@ const start = () => ({
   chosen: null,
   look: null,
   busy: false,
+  /** While the backup is being opened, whose versions come in between. */
+  waits: false,
   opened: false,
   problem: '',
   /** Where the last step in time went: "back" or "forward". */
@@ -98,6 +100,26 @@ async function open(path = '', isFolder = true) {
   // The first one of a file is often the one of now.
   const first = state.versions.find((one) => !one.now)?.time ?? state.times?.[0];
   if (first) showTime(first);
+  addBackup();
+}
+
+/** The backup opens in the background, because a disk needs a moment. */
+async function addBackup() {
+  const mine = state;
+  mine.waits = true;
+  draw();
+  const isThere = await call('backup.look').catch(() => false);
+  if (mine !== state) return;
+  if (isThere) {
+    if (mine.file) {
+      mine.versions = await call('past.of', mine.file).catch(() => mine.versions);
+      mine.times = mine.versions.map(({ time }) => time);
+    } else mine.times = (await call('past.state').catch(() => mine)).times;
+  }
+  if (mine !== state) return;
+  mine.waits = false;
+  if (!mine.time && mine.times?.length) return showTime(mine.times[0]);
+  draw();
 }
 
 function go(folder) {
@@ -216,7 +238,7 @@ function timeline() {
 }
 
 function render() {
-  const { folder, file, time, times, chosen, items, versions, busy, problem, way } = state;
+  const { folder, file, time, times, chosen, items, versions, busy, problem, way, waits } = state;
   const item = file
     ? versions.find((one) => one.time === time)
     : items?.find(({ name }) => name === chosen);
@@ -255,7 +277,7 @@ function render() {
         disabled: !times || time === times[0],
       },
     ]),
-    sidebar: `<nav data-scroll="sidebar" aria-label="Times"><div class="past-times">${timeline()}</div></nav>`,
+    sidebar: `<nav data-scroll="sidebar" aria-label="Times"><div class="past-times">${timeline()}${waits ? '<p role="status">Looking on the backup disk…</p>' : ''}</div></nav>`,
     body: none
       ? `<p class="empty">${esc(none)}</p>`
       : `<div class="past-stack"><i></i><i></i><section class="past-sheet ${way}" data-key="${time} ${esc(file ?? folder)}">${sheet()}</section></div>`,

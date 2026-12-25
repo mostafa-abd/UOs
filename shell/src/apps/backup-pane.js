@@ -18,10 +18,11 @@ import { symbol } from '../art/icons.js';
 import { attempt } from '../shell/device.js';
 import { notify } from '../shell/notifications.js';
 import { renderWindow } from '../shell/windows.js';
-import { ask, chooseFolder } from './archive-dialogs.js';
+import { ask as askWith, chooseFolder } from './archive-dialogs.js';
 import { bringPart, initBringBack } from './bring-back.js';
 import { openForm, refuse, secret, send } from './password-dialog.js';
 import { copiesPart, initSettingsCopies, loadCopies } from './settings-copies.js';
+import { initStartOver, loadStartOver, startOverPart } from './start-over.js';
 import { button, group, heading, intro, menuRow, row, switchRow } from './settings-rows.js';
 
 let backup = null;
@@ -29,6 +30,7 @@ let backup = null;
 let past = null;
 
 const draw = () => renderWindow('settings');
+const ask = (title, text, buttons) => askWith(title, text, buttons, '', 'settings');
 const buttons = (...list) => `<span class="setting-buttons">${list.join('')}</span>`;
 
 export async function loadBackup() {
@@ -36,6 +38,7 @@ export async function loadBackup() {
     call('backup.state').catch(() => backup),
     call('past.state').catch(() => past),
     loadCopies(),
+    loadStartOver(),
   ]);
   draw();
 }
@@ -170,7 +173,8 @@ export function backupPane() {
     (backup?.on ? choicesPart() : backup ? disksPart() : '') +
     (backup ? bringPart(backup) : '') +
     pastPart() +
-    copiesPart()
+    copiesPart() +
+    startOverPart()
   );
 }
 
@@ -278,6 +282,7 @@ export function initBackupPane() {
   if (!installed) return;
   initBringBack(loadBackup);
   initSettingsCopies(draw);
+  initStartOver(loadBackup);
   registerActions({
     'backup:use': use,
     'backup:now': () => change('The backup did not begin', 'backup.now'),

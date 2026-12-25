@@ -380,6 +380,14 @@
   gap: 7px;
   margin-bottom: 16px;
 }
+.password-dialog > .select {
+  display: grid;
+  margin-bottom: 14px;
+}
+.password-dialog > .select select {
+  min-width: 0;
+  height: 30px;
+}
 
 /* Install Universal OS */
 .setup .body {

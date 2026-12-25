@@ -44,6 +44,17 @@ pub fn watch_install(on_step: impl FnMut(Value)) -> Answer<Value> {
     ask(INSTALLER, &json!({ "ask": "watch" }), on_step)
 }
 
+/* ---------- Starting again ---------- */
+
+pub fn reset_state() -> Answer<Value> {
+    ask(KEEPER, &json!({ "ask": "start-over-state" }), |_| ())
+}
+
+/// It is done at the next start of the computer.
+pub fn reset(what: &str, password: &str) -> Answer<Value> {
+    ask(KEEPER, &json!({ "ask": "start-over", "what": what, "password": password }), |_| ())
+}
+
 /* ---------- Lock ---------- */
 
 static LOCKED: Mutex<bool> = Mutex::new(false);

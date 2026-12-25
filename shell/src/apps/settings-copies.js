@@ -14,13 +14,14 @@ import {
 import { createFile, openFile } from '../data/text-files.js';
 import { setOwnWallpaper } from '../art/wallpapers.js';
 import { notify } from '../shell/notifications.js';
-import { ask, chooseFile, chooseFolder } from './archive-dialogs.js';
+import { ask as askWith, chooseFile, chooseFolder } from './archive-dialogs.js';
 import { button, group, heading, row } from './settings-rows.js';
 
 /** [{ part, time }], how the parts were on days before. */
 let copies = [];
 let isOpen = false;
 let draw = () => {};
+const ask = (title, text, buttons) => askWith(title, text, buttons, '', 'settings');
 
 export async function loadCopies() {
   copies = await call('saved.list').catch(() => copies);

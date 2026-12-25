@@ -42,7 +42,7 @@ import {
 import { formatBytes } from '../data/home-files.js';
 import { forgetHistory, forgetOpened, loadHistory, noteOpened } from '../data/file-history.js';
 import { fold } from '../data/searches.js';
-import { click, keepOnly, nothing, only } from '../data/selection.js';
+import { click, invert, keepOnly, nothing, only } from '../data/selection.js';
 import { entryOf, nameOfEntry, placeOfEntry } from '../data/sidebar-places.js';
 import { paperKind } from '../data/printing.js';
 import { systemApps } from '../data/system-apps.js';
@@ -703,6 +703,11 @@ function selectAll() {
   return Boolean(place);
 }
 
+function invertSelection() {
+  const place = placeInFront();
+  if (place) choose(invert(state.chosen, orderAround(place)));
+}
+
 /* ---------- Changes ---------- */
 
 /** Something may be gone or new. `mine` is the window in which these items are chosen now. */
@@ -1215,6 +1220,12 @@ function menus() {
       keys: '⇧⌘Z',
       disabled: !nextRedo(),
     }),
+    edits: ['selectAll'],
+    selection:
+      menuItem('Select None', 'files:select-none', '', {
+        keys: '⌥⌘A',
+        disabled: !state.chosen.refs.length,
+      }) + menuItem('Invert Selection', 'files:invert', '', { keys: '⇧⌘I' }),
     // The rows above these belong to text. The same keys work for a selected file, see onKey.
     Edit:
       menuItem('Cut Item', 'files:cut', ref ?? '', { disabled: fixed }) +
@@ -1414,6 +1425,8 @@ export const files = {
       'files:look': (ref) =>
         quickLookIsOpen() ? closeQuickLook() : openQuickLook(ref, state.chosen.refs),
       'files:new': (place) => newFolderIn(place || workPlace()),
+      'files:select-none': () => select([]),
+      'files:invert': invertSelection,
       'files:rename': rename,
       'files:undo': () => takeBack(false),
       'files:redo': () => takeBack(true),

@@ -261,6 +261,8 @@ export const shortcutGroups = [
       menu('files-info', 'Get info', '⌘I', 'files:info'),
       menu('files-look', 'Quick Look', '⌘Y', 'files:look'),
       menu('files-duplicate', 'Duplicate', '⌘D', 'files:duplicate'),
+      menu('files-none', 'Select none', '⌥⌘A', 'files:select-none'),
+      menu('files-invert', 'Invert the selection', '⇧⌘I', 'files:invert'),
       menu('files-copy-path', 'Copy the path of a file', '⌥⌘C', 'files:copy-path'),
       menu('files-trash', 'Move to Trash', '⌘⌫', 'files:trash'),
       menu('files-erase', 'Delete forever', '⌥⌘⌫', 'files:erase-ask'),

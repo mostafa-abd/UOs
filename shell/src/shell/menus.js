@@ -82,7 +82,10 @@ function file(id, own) {
   );
 }
 
-/** An app names in `edits` what it does by itself when nobody types, such as "undo". */
+/**
+ * An app names in `edits` what it does by itself when nobody types, such as "undo", and gives rows
+ * that belong below Select All in `selection`.
+ */
 function edit(own) {
   const isTyping = typing();
   const disabled = !isTyping;
@@ -101,6 +104,7 @@ function edit(own) {
     item('Paste as Plain Text', 'paste:plain', '', { keys: '⌃⌥⌘V', disabled }) +
     row('Delete', 'delete', '') +
     row('Select All', 'selectAll', '⌘A') +
+    ((!isTyping && own.selection) || '') +
     line +
     writingRows() +
     (own.Edit ? line + own.Edit : '')

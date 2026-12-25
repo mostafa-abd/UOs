@@ -1,6 +1,6 @@
 //! What Accessibility in Settings changes outside of the page: the zoom of the whole screen, the
-//! pointer, the look of apps, help with the keyboard, sound in one channel, and the keyboard on
-//! the screen. Nothing of it runs while it is off.
+//! pointer, the look of apps, help with the keyboard, and sound in one channel. Nothing of it runs
+//! while it is off. The keyboard on the screen is in screen_keyboard.rs.
 //!
 //! The last choice is kept in a file, so that it holds from the first moment of the next session,
 //! also on the locked screen. The page sends its own each time it starts.
@@ -8,7 +8,7 @@
 use crate::files::{home, why};
 use crate::keys::Style;
 use crate::run::{run, Answer};
-use crate::{hand, keyboard, pointer_look, session};
+use crate::{hand, keyboard, pointer_look, screen_keyboard, session};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::PathBuf;
@@ -26,7 +26,6 @@ const FOUND: u64 = 96;
 const SHOWN: Duration = Duration::from_millis(1600);
 /// The name of our sound output that mixes both sides into one.
 pub const MONO: &str = "universal-os-mono";
-const KEYBOARD: &str = "wvkbd-mobintl";
 
 #[derive(Clone, Debug, PartialEq)]
 struct Choice {
@@ -47,13 +46,15 @@ struct Choice {
     /// The number keys move the pointer.
     numpad: bool,
     mono: bool,
+    /// The keyboard is on the screen. The locked screen shows it, too.
+    keyboard: bool,
 }
 
 impl Default for Choice {
     fn default() -> Self {
         Choice {
             lens: false, zoom: 200, pointer: POINTER, colour: None, text: 100, bold: false, contrast: false, still: false, sticky: false,
-            numpad: false, mono: false,
+            numpad: false, mono: false, keyboard: false,
         }
     }
 }
@@ -85,6 +86,8 @@ impl Choice {
             sticky: flag("sticky")?,
             numpad: flag("numpad")?,
             mono: flag("mono")?,
+            // Older versions did not write it.
+            keyboard: flag("keyboard").unwrap_or(false),
         })
     }
 
@@ -163,12 +166,12 @@ pub fn start() {
 pub fn call(name: &str, args: &[Value]) -> Answer<Value> {
     let flag = |at: usize| args.get(at).and_then(Value::as_bool).unwrap_or(false);
     match name {
-        "access.state" => Ok(json!({ "keyboard": has_keyboard(), "mono": program("pw-loopback") })),
+        "access.state" => Ok(json!({ "keyboard": screen_keyboard::is_there(), "mono": program("pw-loopback") })),
         "access.set" => set(args.first().unwrap_or(&Value::Null)),
         "access.zoom" => run("wtype", &["-k", ZOOM_KEY], 5).map(|_| Value::Null),
         "access.find" => find_pointer(),
         "access.dwell" => hand::wait(args.first().and_then(Value::as_u64), args.get(1).and_then(Value::as_str).unwrap_or("left")),
-        "access.keyboard" => show_keyboard(flag(0), flag(1), args.get(2).unwrap_or(&Value::Null)),
+        "access.keyboard" => screen_keyboard::show(flag(0), flag(1)),
         _ => Err(UNKNOWN.into()),
     }
 }
@@ -239,6 +242,11 @@ fn find_pointer() -> Answer<Value> {
 
 /* ---------- The keyboard ---------- */
 
+/// For lock.rs.
+pub fn has_keyboard() -> bool {
+    now().keyboard
+}
+
 /// For keyboard.rs, which makes the keymap.
 pub fn is_sticky() -> bool {
     now().sticky
@@ -280,68 +288,11 @@ pub fn act(name: &str) -> bool {
     true
 }
 
-/* ---------- The keyboard on the screen ---------- */
-
-static SHOWN_KEYBOARD: Mutex<Option<Child>> = Mutex::new(None);
+/* ---------- Sound in one channel ---------- */
 
 fn program(name: &str) -> bool {
     std::path::Path::new("/usr/bin").join(name).exists()
 }
-
-fn has_keyboard() -> bool {
-    program(KEYBOARD)
-}
-
-/// The rows of letters for a layout of the keyboard. Latin letters are always there.
-fn letters(layout: &str) -> Option<&'static str> {
-    let name = layout.split('(').next().unwrap_or_default();
-    Some(match name {
-        "ara" | "eg" | "iq" | "sy" | "ma" | "dz" => "arabic",
-        "ir" | "af" => "persian",
-        "ru" | "ua" | "by" | "bg" | "rs" | "mk" | "kz" | "kg" | "mn" | "tj" => "cyrillic",
-        "gr" => "greek",
-        "ge" => "georgian",
-        "il" => "hebrew",
-        _ => return None,
-    })
-}
-
-/// `dark` follows the look of the desktop, and `layouts` are those of the real keyboard.
-fn show_keyboard(show: bool, dark: bool, layouts: &Value) -> Answer<Value> {
-    let mut shown = SHOWN_KEYBOARD.lock().unwrap();
-    if let Some(mut child) = shown.take() {
-        let _ = child.kill();
-        let _ = child.wait();
-    }
-    if !show {
-        return Ok(Value::Null);
-    }
-    if !has_keyboard() {
-        return Err("The keyboard on the screen is not in this version of the system".into());
-    }
-    let mut rows = vec!["fullwide"];
-    for layout in layouts.as_array().into_iter().flatten().filter_map(Value::as_str) {
-        rows.extend(letters(layout).filter(|name| !rows.contains(name)));
-    }
-    rows.extend(["special", "emoji"]);
-    let rows = rows.join(",");
-    let colours = if dark {
-        ["1c1c1ff2", "48484d", "2f2f33", "f2f2f4", "0a7aff"]
-    } else {
-        ["d9dadef2", "ffffff", "bfc1c7", "1d1d1f", "0a7aff"]
-    };
-    let [ground, key, special, text, pressed] = colours;
-    let args = [
-        "-L", "280", "-H", "280", "-R", "8", "--fn", "Noto Sans 16", "-l", &rows, "--landscape-layers", &rows, "--bg", ground, "--fg", key,
-        "--fg-sp", special, "--text", text, "--text-sp", text, "--press", pressed, "--press-sp", pressed,
-    ];
-    let mut command = Command::new(KEYBOARD);
-    command.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    *shown = Some(command.spawn().map_err(why)?);
-    Ok(Value::Null)
-}
-
-/* ---------- Sound in one channel ---------- */
 
 /// WirePlumber puts a "smart" filter between every app and the output that is in use, whichever
 /// that is, and takes it out again when it ends.
@@ -381,6 +332,8 @@ mod tests {
     fn only_good_choices_are_read() {
         let choice = Choice::read(&asked()).unwrap();
         assert_eq!((choice.colour, choice.pointer, choice.zoom), (Some([255, 59, 48]), 48, 250));
+        // The file of an older version says nothing about the keyboard on the screen.
+        assert!(!choice.keyboard);
         for (key, bad) in [
             ("zoom", json!(9000)), ("pointer", json!(500)), ("colour", json!("red")), ("colour", json!("#ff3b3")), ("text", json!(10)),
             ("lens", json!("yes")), ("mono", Value::Null), ("colour", json!("#\"/><x>")),
@@ -398,10 +351,5 @@ mod tests {
         assert_eq!(written.environment, "XCURSOR_THEME=Universal-Pointer\nXCURSOR_SIZE=48\n");
         let plain = Choice::default().written();
         assert!(plain.magnifier.contains("<width>-1</width>") && plain.environment.contains("XCURSOR_THEME=Adwaita"));
-    }
-
-    #[test]
-    fn letters_follow_the_keyboard() {
-        assert_eq!((letters("ara(mac)"), letters("eg"), letters("us")), (Some("arabic"), Some("arabic"), None));
     }
 }

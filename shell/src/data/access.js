@@ -13,6 +13,8 @@ export const requestFor = (prefs) => ({
   sticky: prefs.stickyKeys,
   numpad: prefs.numpadPointer,
   mono: prefs.monoSound,
+  // The locked screen shows it, too.
+  keyboard: prefs.screenKeyboard,
 });
 
 export const pointerColors = [

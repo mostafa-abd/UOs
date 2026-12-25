@@ -119,5 +119,6 @@ test('the bridge gets numbers and flags, and nothing is missing', () => {
     sticky: false,
     numpad: false,
     mono: false,
+    keyboard: false,
   });
 });

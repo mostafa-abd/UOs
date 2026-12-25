@@ -150,6 +150,19 @@ impl OutlineBuilder for Pen {
     }
 }
 
+/// Fills a shape with straight sides, such as an arrow.
+pub fn shape(mask: &mut Mask, corners: &[[f32; 2]]) {
+    let least = |at: usize| corners.iter().map(|corner| corner[at]).fold(f32::MAX, f32::min).floor() - 1.0;
+    let most = |at: usize| corners.iter().map(|corner| corner[at]).fold(f32::MIN, f32::max).ceil() + 1.0;
+    let (left, top) = (least(0), least(1));
+    let mut raster = Rasterizer::new((most(0) - left) as usize, (most(1) - top) as usize);
+    let at = |[x, y]: [f32; 2]| point(x - left, y - top);
+    for (from, to) in corners.iter().zip(corners.iter().cycle().skip(1)) {
+        raster.draw_line(at(*from), at(*to));
+    }
+    raster.for_each_pixel_2d(|column, row, cover| mask.add(left as i32 + column as i32, top as i32 + row as i32, cover));
+}
+
 /* ---------- Arabic and Hebrew ---------- */
 
 /// How many shapes each letter has, from U+0621 and from U+0641. The shapes follow each other in

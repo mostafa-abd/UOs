@@ -149,8 +149,12 @@ fn picture() -> PathBuf {
 /// Returns true when it ended because the screen was unlocked.
 fn run_program() -> bool {
     // The message about a wrong layout names the keys that change it.
-    let child = Command::new(PROGRAM).arg(picture()).env("UNIVERSAL_OS_SWITCH", crate::keyboard::switch_words()).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn();
-    let mut child = match child {
+    let mut command = Command::new(PROGRAM);
+    command.arg(picture()).env("UNIVERSAL_OS_SWITCH", crate::keyboard::switch_words()).stdin(Stdio::piped()).stdout(Stdio::piped());
+    if crate::access::has_keyboard() {
+        command.env("UNIVERSAL_OS_KEYBOARD", "1");
+    }
+    let mut child = match command.spawn() {
         Ok(child) => child,
         Err(error) => {
             eprintln!("The lock of the screen did not start: {error}");

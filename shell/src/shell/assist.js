@@ -7,11 +7,10 @@ import { $, on } from '../core/dom.js';
 import { limited } from '../core/limited.js';
 import { isDark, onPrefChange, prefs, setPref } from '../core/prefs.js';
 import { mainKeys } from '../core/shortcuts.js';
-import { call, system } from '../core/system.js';
+import { call, onSystem, system } from '../core/system.js';
 import { setTextLook } from '../core/text-look.js';
 import { filterMatrix, requestFor, shakeWatcher } from '../data/access.js';
 import { showContextMenu } from './context-menu.js';
-import { chosenLayouts } from './input.js';
 import { item, line } from './menu.js';
 import { notify } from './notifications.js';
 import { closeLayer, openLayer } from './overlays.js';
@@ -93,6 +92,7 @@ const TOLD = new Set([
   'stickyKeys',
   'numpadPointer',
   'monoSound',
+  'screenKeyboard',
 ]);
 
 function showKeyboard() {
@@ -101,7 +101,7 @@ function showKeyboard() {
       notify('settings', 'Not in a browser', 'The keyboard appears on Universal OS itself.');
     return;
   }
-  call('access.keyboard', prefs.screenKeyboard, isDark(), chosenLayouts()).catch(({ message }) => {
+  call('access.keyboard', prefs.screenKeyboard, isDark()).catch(({ message }) => {
     setPref('screenKeyboard', false);
     notify('settings', 'The keyboard was not shown', message);
   });
@@ -234,6 +234,8 @@ export function initAssist() {
   watchPointer();
   drawButton();
   if (!system) return;
+  // It has a button of its own to close it.
+  onSystem('screen-keyboard', () => setPref('screenKeyboard', false));
   send();
   if (prefs.dwellClick) rest();
   if (prefs.screenKeyboard) showKeyboard();

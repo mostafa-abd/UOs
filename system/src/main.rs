@@ -3,6 +3,7 @@
 //! universal-os-bridge <page> <browser> [options of the browser]
 //! universal-os-bridge --prepare: writes what was chosen for the keyboard, before the compositor starts
 //! universal-os-bridge --keymap [names]: writes what each key of the keyboard gives
+//! universal-os-bridge --labels: writes what stands on each key of a keymap that comes in
 //! universal-os-bridge --key <name>: tells the running one about a key
 //! universal-os-bridge --share-screen: asks whether an app may film the screen
 //! universal-os-bridge --open <files or links>: opens them in the app of the shell that knows them
@@ -76,6 +77,7 @@ mod pointer_look;
 mod processes;
 mod region;
 mod run;
+mod screen_keyboard;
 mod session;
 mod sharing;
 mod shortcut;
@@ -161,7 +163,10 @@ impl System {
             }
 
             "session.margins" => session::set_margins(number(0), number(1)),
-            "session.dark" => session::set_dark(flag(0)),
+            "session.dark" => {
+                screen_keyboard::set_dark(flag(0));
+                session::set_dark(flag(0))
+            }
             "session.lock" => owner::lock(),
             "session.wallpaper" => lock::keep_picture(text(0)),
             "screen.picture" => session::picture(),
@@ -556,6 +561,9 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("--keymap") {
         exit(xkb::main(&std::env::args().skip(2).collect::<Vec<_>>()).is_err().into());
     }
+    if std::env::args().nth(1).as_deref() == Some("--labels") {
+        exit(screen_keyboard::main().is_err().into());
+    }
     if std::env::args().nth(1).as_deref() == Some("--share-screen") {
         exit(sharing::ask().is_err().into());
     }
@@ -674,6 +682,8 @@ fn main() {
         android::listen(has_window, |value| news.browser.event("android", &value));
     });
     access::start();
+    let news = Arc::clone(&system);
+    screen_keyboard::start(move || news.browser.event("screen-keyboard", &Value::Null));
     let news = Arc::clone(&system);
     keyboard::start(move |event, value| news.browser.event(event, &value));
     let keys = Arc::clone(&system);

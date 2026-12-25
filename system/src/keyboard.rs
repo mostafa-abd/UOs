@@ -10,6 +10,7 @@ use crate::access;
 use crate::files::home;
 use crate::keys::{self, Chord, Style};
 use crate::run::Answer;
+use crate::screen_keyboard;
 use crate::session;
 use crate::virtual_keyboard::{self, News};
 use crate::xkb::{self, Gives};
@@ -422,6 +423,27 @@ fn tell(event: &str, value: Value) {
 
 fn announce() {
     tell("keyboard", with(|state| state.view()));
+    screen_keyboard::changed();
+}
+
+/// What the keyboard on the screen has to show and to press.
+pub struct OnScreen {
+    pub keymap: String,
+    /// The layout that is on, by its place in the keymap, and by its name.
+    pub group: usize,
+    pub layout: String,
+    pub count: usize,
+    pub style: Style,
+}
+
+pub fn for_screen() -> OnScreen {
+    with(|state| {
+        let current = state.current();
+        let (keymap, group) = (state.wanted.clone(), state.group);
+        let input = state.input();
+        let layout = input.layouts.get(current).map(Layout::id).unwrap_or_default();
+        OnScreen { keymap, group, layout, count: input.layouts.len(), style: input.style }
+    })
 }
 
 fn file() -> PathBuf {

@@ -74,6 +74,7 @@ mod shortcut;
 mod socket;
 mod sound;
 mod store;
+mod takes;
 mod text;
 mod tone;
 mod traces;
@@ -192,6 +193,12 @@ impl System {
             "places.old" => Ok(save_places::count_old()),
             "places.moveOld" => save_places::move_old(),
             "places.sort" => downloads::set(flag(0)),
+            "takes.allow" | "takes.close" => {
+                let is_wanted = name == "takes.allow";
+                self.browser.allow(is_wanted && flag(0), is_wanted && flag(1));
+                Ok(Value::Null)
+            }
+            _ if name.starts_with("takes.") => takes::call(name, args),
 
             "display.brightness" => device::set_brightness(number(0)),
             "display.tone" => self.displays()?.set_tone(args.first().unwrap_or(&Value::Null)),

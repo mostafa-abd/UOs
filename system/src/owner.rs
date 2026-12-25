@@ -132,6 +132,9 @@ pub fn gate(name: &str) -> Gate {
         _ if name.starts_with("notices.") => Gate::Open,
         "cards.hide" | "capture.end" | "capture.stop" | "capture.state" => Gate::Open,
         _ if name.starts_with("cards.") || name.starts_with("capture.") => Gate::Never,
+        // A recording that was going on can still end. A new one waits for nobody behind the lock.
+        "takes.part" | "takes.end" | "takes.close" => Gate::Open,
+        "takes.allow" | "takes.start" | "takes.picture" => Gate::Never,
         "sharing.stop" | "pointer.set" | "idle.set" | "buttons.set" | "display.tone" => Gate::Open,
         "paste" | "screen.picture" => Gate::Never,
         _ if name.starts_with("windows.") => Gate::Never,

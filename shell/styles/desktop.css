@@ -91,7 +91,8 @@
   font-weight: 600;
 }
 /* While the screen is being recorded. */
-#menu-recording {
+#menu-recording,
+#menu-voice {
   gap: 6px;
   margin-right: 6px;
   background: #d92c23;
@@ -99,10 +100,12 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-#menu-recording:hover {
+#menu-recording:hover,
+#menu-voice:hover {
   background: #b9231b;
 }
-#menu-recording i {
+#menu-recording i,
+#menu-voice i {
   width: 9px;
   height: 9px;
   border-radius: 2.5px;

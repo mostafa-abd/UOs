@@ -247,7 +247,7 @@ pub fn stop() -> Answer<Value> {
     Ok(Value::Null)
 }
 
-fn free_room(path: &Path) -> u64 {
+pub fn free_room(path: &Path) -> u64 {
     let mut about: libc::statvfs = unsafe { std::mem::zeroed() };
     let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else { return 0 };
     if unsafe { libc::statvfs(path.as_ptr(), &mut about) } != 0 {

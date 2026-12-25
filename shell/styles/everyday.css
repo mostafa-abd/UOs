@@ -1,0 +1,475 @@
+/* Camera: always dark, so that the picture counts. */
+.camera {
+  color-scheme: dark;
+  color: #fff;
+}
+.camera .pane {
+  background: #101012;
+}
+.camera .body {
+  position: relative;
+  overflow: hidden;
+  padding: 0;
+}
+.camera .select {
+  max-width: 220px;
+}
+.camera .select select {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cam-view {
+  position: absolute;
+  inset: 0;
+  margin: 0 12px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #000;
+}
+.window.full .cam-view {
+  margin: 0;
+  border-radius: 0;
+}
+.cam-view > video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.cam-view.mirror > video,
+.mirror ~ .lens-looks video {
+  transform: scaleX(-1);
+}
+.lens-flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+.lens-count {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.lens-count strong {
+  font: 600 150px/1 var(--font-display);
+  text-shadow: 0 4px 30px #000a;
+  animation: lens-count 1s var(--ease-out) both;
+}
+@keyframes lens-count {
+  0% {
+    opacity: 0;
+    scale: 1.5;
+  }
+  25%,
+  70% {
+    opacity: 1;
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+    scale: 0.85;
+  }
+}
+.lens-hint {
+  position: absolute;
+  inset: auto 0 14px;
+  color: #fffc;
+  text-align: center;
+  text-shadow: 0 1px 4px #000;
+}
+.lens-note {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  height: 100%;
+  padding: 20px;
+  text-align: center;
+}
+.lens-note .symbol {
+  width: 60px;
+  height: 60px;
+  color: #ffffff80;
+}
+.lens-note p {
+  max-width: 320px;
+  margin-bottom: 8px;
+  color: #ffffffa8;
+}
+.lens-time {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 24px;
+  padding: 0 11px;
+  border-radius: 12px;
+  background: #d92c23;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.lens-time.quiet {
+  background: #ffffff26;
+  font-weight: 400;
+}
+.lens-time i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff;
+  animation: lens-blink 1.4s ease-in-out infinite;
+}
+@keyframes lens-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+.lens-tools {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  height: 88px;
+  padding: 0 18px;
+}
+.lens-modes {
+  display: flex;
+  justify-self: start;
+  padding: 3px;
+  border-radius: 18px;
+  background: #ffffff1f;
+}
+.lens-modes button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 13px;
+  border-radius: 15px;
+}
+.lens-modes [aria-pressed='true'] {
+  background: #ffffff38;
+}
+.lens-shutter {
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 4px #fff;
+}
+.lens-shutter i {
+  width: 48px;
+  height: 48px;
+  border-radius: 24px;
+  background: #fff;
+  transition:
+    width 0.22s var(--ease-out),
+    height 0.22s var(--ease-out),
+    border-radius 0.22s var(--ease-out),
+    scale 0.12s;
+}
+.lens-shutter.film i {
+  background: #ff3b30;
+}
+.lens-shutter.on i {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+.lens-shutter:active i {
+  scale: 0.9;
+}
+.lens-side {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: 12px;
+}
+.lens-timer {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 18px;
+}
+.lens-timer:hover,
+.lens-timer[aria-pressed='true'] {
+  background: #ffffff1f;
+}
+.lens-last {
+  position: relative;
+  width: 48px;
+  height: 48px;
+}
+.lens-last :is(img, video) {
+  width: 100%;
+  height: 100%;
+  border-radius: 11px;
+  box-shadow: 0 0 0 1px #ffffff40;
+  object-fit: cover;
+}
+.lens-last i {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 1px 3px #000);
+}
+.lens-looks {
+  position: absolute;
+  inset: auto 24px 12px;
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  overflow-x: auto;
+  border-radius: 18px;
+  background: #1c1c1fd9;
+  scrollbar-width: none;
+}
+.lens-looks button {
+  flex: 1 0 78px;
+  text-align: center;
+}
+.lens-looks video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 10px;
+  object-fit: cover;
+}
+.lens-looks span {
+  display: block;
+  padding-top: 5px;
+  color: #ffffffa8;
+  font-size: 11px;
+}
+.lens-looks [aria-pressed='true'] video {
+  box-shadow: 0 0 0 2.5px #ffc62e;
+}
+.lens-looks [aria-pressed='true'] span {
+  color: #fff;
+}
+
+/* Voice Recorder */
+.voice .sidebar {
+  width: 236px;
+}
+.voice .body {
+  overflow: hidden;
+}
+.voice-list {
+  flex: 1;
+}
+.sidebar .voice-list .voice-row {
+  display: grid;
+  gap: 2px;
+  height: auto;
+  padding: 8px 12px;
+  border-radius: 11px;
+}
+.voice-row b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.voice-row small {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+.voice-foot {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 12px 0 14px;
+  border-top: 0.5px solid var(--line);
+  color: var(--text-soft);
+}
+.voice-record {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 3px light-dark(#c9c9ce, #77777c);
+}
+.voice-record i {
+  width: 42px;
+  height: 42px;
+  border-radius: 21px;
+  background: #ff3b30;
+  transition:
+    width 0.22s var(--ease-out),
+    height 0.22s var(--ease-out),
+    border-radius 0.22s var(--ease-out);
+}
+.voice-record.on i {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+.voice-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  padding: 10px 28px 22px;
+}
+.voice-stage h2 {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.voice-stage > small {
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.voice-wave,
+#voice-live {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  min-height: 90px;
+  max-height: 210px;
+  margin: auto 0 0;
+  border-radius: 16px;
+  background: var(--surface-group);
+}
+#voice-live {
+  color: #ff3b30;
+}
+.voice-wave svg {
+  position: absolute;
+  inset: 10px 0;
+  width: 100%;
+  height: calc(100% - 20px);
+  overflow: visible;
+  fill: none;
+  stroke: light-dark(#a9a9b0, #6e6e75);
+  stroke-linecap: round;
+  stroke-width: 2.5;
+}
+.voice-wave path {
+  vector-effect: non-scaling-stroke;
+}
+.voice-done {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 calc(100% - var(--at)) 0 0);
+}
+.voice-done svg {
+  stroke: #ff3b30;
+}
+.voice-wave > i {
+  position: absolute;
+  inset: 0 auto 0 var(--at);
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--text);
+}
+.voice-part {
+  position: absolute;
+  inset: 0;
+  border-block: 3px solid #ffc62e;
+  background: #ffc62e1f;
+}
+.voice-grip {
+  position: absolute;
+  inset: 0 auto;
+  z-index: 1;
+  width: 14px;
+  margin-left: -14px;
+  border-radius: 8px 0 0 8px;
+  background: #ffc62e;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.voice-grip::after {
+  position: absolute;
+  inset: calc(50% - 9px) 6px;
+  border-radius: 1px;
+  background: #0007;
+  content: '';
+}
+.voice-grip[data-grip='to'] {
+  margin-left: 0;
+  border-radius: 0 8px 8px 0;
+}
+.voice-wave.cutting {
+  width: calc(100% - 28px);
+  border-radius: 0;
+}
+.voice-times {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  margin-bottom: auto;
+  padding: 7px 2px 0;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+.voice-time {
+  margin-top: 4px;
+  font: 300 52px/1.2 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.voice-play {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding-top: 14px;
+}
+.voice-round {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--control);
+  font-size: 13px;
+}
+.voice-round:hover {
+  background: var(--control-strong);
+}
+.voice-round.big {
+  width: 54px;
+  height: 54px;
+}
+.voice-round.big .symbol {
+  width: 26px;
+  height: 26px;
+}
+.voice-cut {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding-top: 14px;
+}
+.voice-cut p {
+  color: var(--text-soft);
+}
+.voice-cut span {
+  display: flex;
+  gap: 8px;
+}
+.text-button.primary {
+  background: color-mix(in srgb, var(--accent), black 8%);
+  color: #fff;
+}
+.ask-text input {
+  width: 100%;
+  height: 32px;
+  margin: 12px 0 16px;
+  padding: 0 11px;
+  border-radius: 10px;
+  background: var(--control);
+}

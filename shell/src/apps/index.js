@@ -9,6 +9,7 @@ import { archives } from './archives.js';
 import { browser } from './browser.js';
 import { calculator } from './calculator.js';
 import { calendar } from './calendar.js';
+import { camera } from './camera.js';
 import { cleaner } from './cleaner.js';
 import { editor } from './editor.js';
 import { files } from './files.js';
@@ -31,6 +32,7 @@ import { settings } from './settings.js';
 import { setup } from './setup.js';
 import { store } from './store.js';
 import { terminal } from './terminal.js';
+import { voice } from './voice.js';
 import { weather } from './weather.js';
 import { initWindowsPrograms } from './windows-programs.js';
 
@@ -42,6 +44,7 @@ const apps = {
   browser,
   calculator,
   calendar,
+  camera,
   cleaner,
   editor,
   files,
@@ -63,6 +66,7 @@ const apps = {
   store,
   tables: officeProgram('tables'),
   terminal,
+  voice,
   weather,
   writer: officeProgram('writer'),
 };

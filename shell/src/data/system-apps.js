@@ -32,6 +32,18 @@ export const systemApps = {
   },
   mail: { name: 'Mail', colors: ['#3fb2ff', '#0a6ff5'], size: [1040, 600] },
   photos: { name: 'Photos', colors: ['#8ad4ff', '#4f78f2'], size: [960, 600] },
+  camera: {
+    name: 'Camera',
+    colors: ['#ffe58a', '#ffb515'],
+    size: [800, 600],
+    words: 'photo booth webcam selfie picture video film',
+  },
+  voice: {
+    name: 'Voice Recorder',
+    colors: ['#ff9a70', '#ea4326'],
+    size: [820, 540],
+    words: 'voice memos sound record microphone audio dictaphone',
+  },
   calendar: { name: 'Calendar', colors: ['#ffffff', '#f3f3f5'], size: [1040, 620] },
   reminders: { name: 'Reminders', colors: ['#ffffff', '#f1f1f4'], size: [780, 560] },
   notes: { name: 'Notes', colors: ['#ffffff', '#f1f1f4'], size: [940, 580] },

@@ -13,6 +13,8 @@
  *
  * In a `local` group, the first word of an id is the app that the shortcut belongs to.
  */
+import { everydayShortcuts } from './everyday-shortcuts.js';
+
 const above = (id, name, keys, run, inside = []) => ({ id, name, keys, run, inside, above: true });
 const menu = (id, name, keys, ...run) => ({ id, name, keys: [keys], run, inside: [] });
 
@@ -223,6 +225,7 @@ export const shortcutGroups = [
       menu('phone-clipboard', 'Phone: send the clipboard', '⇧⌘V', 'phone:clip'),
     ],
   },
+  everydayShortcuts,
 ];
 
 export const shortcuts = shortcutGroups.flatMap(({ list, local }) =>

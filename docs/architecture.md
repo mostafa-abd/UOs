@@ -231,6 +231,14 @@ Each kind of thing has a folder of its own, as `system/src/save_places.rs` and `
 - Older versions put screenshots on the desktop. They are counted by their exact names, and moved only when the user says so.
 - Downloads can be sorted by kind (`downloads.rs`). It is off at first. While it is on, the kernel tells about new files, and one that is empty or still growing waits.
 
+### Camera and microphone
+
+Camera and Voice Recorder are part of the page (`apps/camera.js`, `apps/voice.js`), so nothing starts for them before they are opened. Brave shows the camera and records.
+
+- The page may use the camera and the microphone only while one of the two apps needs them: `takes.allow` asks the bridge, which gives Brave the permission through its pipe, and `takes.close` takes it back. Behind the lock nothing new can be recorded.
+- A recording goes to the bridge each second (`takes.rs`) and is written to `~/.local/share/universal-os/takes`. At the end ffmpeg packs it as MP4 or M4A in the folder for its kind. The picture stays as Brave made it, only the sound becomes AAC. What a power cut leaves there is finished when the app opens the next time.
+- The camera is off while its window is hidden, minimized or behind the lock. A voice recording goes on, and the menu bar shows it.
+
 ### Displays, pointer and time without use
 
 The bridge speaks a few Wayland protocols of wlroots by itself (`system/src/wayland.rs`), so no other tool has to run for them.

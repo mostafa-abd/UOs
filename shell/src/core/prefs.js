@@ -89,6 +89,11 @@ export const defaults = {
   captureClick: true,
   captureMode: 'screen',
   captureArea: null,
+  /** Camera: how it shows and saves, the seconds it counts down, and the camera that was chosen. */
+  cameraMirror: true,
+  cameraFlip: false,
+  cameraTimer: 0,
+  cameraDevice: '',
   volume: 60,
   inputVolume: 60,
   brightness: 100,

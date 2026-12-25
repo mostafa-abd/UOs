@@ -3,6 +3,7 @@
  * Universal OS. Each drawing gets the colors that fit its tile: `face` and `side` of white things,
  * `shade` for shadows, `ink` for marks, `line` for text that is only hinted at.
  */
+import { everydayArt, everydayTiles } from './everyday-art.js';
 import { digits, letters } from './letters.js';
 import {
   ball,
@@ -844,6 +845,7 @@ export const appArt = {
   drivers,
   archives,
   ...stores,
+  ...everydayArt,
 };
 
 /** Tiles that belong to the art. Other apps bring the colors of their tile along. */
@@ -871,4 +873,5 @@ export const tiles = {
   'store-apple': ['#a9b0bd', '#4d5463'],
   'store-linux': ['#ffc56b', '#ee7a12'],
   'store-web': ['#d3a0ff', '#8a36dd'],
+  ...everydayTiles,
 };

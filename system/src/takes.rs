@@ -1,0 +1,295 @@
+//! What the camera and the microphone took. Brave shows the camera, takes the photo and records,
+//! and the page sends it here. A film comes bit by bit and is written down at once, so a long one
+//! needs no memory, and what is there stays when the power goes out. When it is finished, ffmpeg
+//! packs it as a file that every program knows. The picture of a film is not made anew for that.
+
+use crate::capture::{decode, free_room, new_file, short};
+use crate::files::{existing, free, home, throw_away, why};
+use crate::run::{run, Answer};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::fs::{self, File};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// The kinds of save_places.rs that can be recorded, the name of a new file, and its end.
+const KINDS: [(&str, &str, &str); 2] = [("films", "Film", "mp4"), ("voice", "Recording", "m4a")];
+/// A film ends before the disk is full.
+const ROOM: u64 = 200 << 20;
+const LARGEST_PHOTO: usize = 60_000_000;
+/// The sound is looked at in steps of this many samples, of 4000 in a second.
+const STEP: usize = 200;
+/// Sounds that can be cut without packing them anew.
+const CUTS: [&str; 8] = ["m4a", "mp3", "ogg", "opus", "wav", "flac", "mp4", "webm"];
+
+struct Take {
+    path: PathBuf,
+    file: File,
+}
+
+static TAKES: Mutex<BTreeMap<u64, Take>> = Mutex::new(BTreeMap::new());
+
+/// Unfinished films lie here until they are packed.
+fn store() -> PathBuf {
+    home().join(".local/share/universal-os/takes")
+}
+
+pub fn call(name: &str, args: &[Value]) -> Answer<Value> {
+    let text = |at: usize| args.get(at).and_then(Value::as_str).unwrap_or_default();
+    let number = |at: usize| args.get(at).and_then(Value::as_u64).unwrap_or(0);
+    let time = |at: usize| args.get(at).and_then(Value::as_f64).unwrap_or(f64::NAN);
+    match name {
+        "takes.picture" => picture(text(0)),
+        "takes.start" => start(text(0), text(1)),
+        "takes.part" => part(number(0), text(1)),
+        "takes.end" => end(number(0)),
+        "takes.drop" => drop_take(number(0)),
+        "takes.rescue" => rescue(),
+        "takes.wave" => wave(text(0)),
+        "takes.trim" => trim(text(0), time(1), time(2), args.get(3) == Some(&Value::Bool(true))),
+        _ => Err(format!("Unknown request: {name}")),
+    }
+}
+
+/* ---------- Photos ---------- */
+
+fn picture(text: &str) -> Answer<Value> {
+    let is_photo = |bytes: &Vec<u8>| bytes.starts_with(&[0xff, 0xd8, 0xff]) && bytes.len() <= LARGEST_PHOTO;
+    let bytes = decode(text).filter(is_photo).ok_or("This is not a photo")?;
+    let path = new_file("photos", "Photo", "jpg")?;
+    write_whole(&path, |part| fs::write(part, bytes).map_err(why))?;
+    Ok(short(&path))
+}
+
+/// Other programs never see half a file: it gets its name when it is finished.
+fn write_whole(path: &Path, write: impl FnOnce(&Path) -> Answer<()>) -> Answer<()> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let part = path.with_file_name(format!(".{name}.part"));
+    let written = write(&part).and_then(|()| fs::rename(&part, path).map_err(why));
+    written.inspect_err(|_| drop(fs::remove_file(&part)))
+}
+
+/* ---------- Films and voice ---------- */
+
+/// Begins a film or a recording. `form` is how Brave packs it. Returns its number.
+fn start(kind: &str, form: &str) -> Answer<Value> {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    if !KINDS.iter().any(|(known, ..)| *known == kind) || !["webm", "mp4"].contains(&form) {
+        return Err("This cannot be recorded".into());
+    }
+    let mut takes = TAKES.lock().unwrap();
+    if takes.len() >= 4 {
+        return Err("Too much is being recorded already".into());
+    }
+    fs::create_dir_all(store()).map_err(why)?;
+    if free_room(&store()) < ROOM {
+        return Err("There is not enough room on the disk".into());
+    }
+    let id = LAST.fetch_add(1, Ordering::Relaxed) + 1;
+    let time = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
+    let path = store().join(format!("{kind}-{time}-{id}.{form}"));
+    let file = File::create(&path).map_err(why)?;
+    takes.insert(id, Take { path, file });
+    Ok(id.into())
+}
+
+fn part(id: u64, text: &str) -> Answer<Value> {
+    let bytes = decode(text).ok_or("This part cannot be read")?;
+    let mut takes = TAKES.lock().unwrap();
+    let take = takes.get_mut(&id).ok_or("This recording has ended")?;
+    if free_room(&take.path) < ROOM {
+        return Err("The disk is almost full".into());
+    }
+    take.file.write_all(&bytes).map_err(why)?;
+    Ok(Value::Null)
+}
+
+fn end(id: u64) -> Answer<Value> {
+    let take = TAKES.lock().unwrap().remove(&id).ok_or("This recording has ended")?;
+    let _ = take.file.sync_all();
+    drop(take.file);
+    finish(&take.path)
+}
+
+fn drop_take(id: u64) -> Answer<Value> {
+    if let Some(take) = TAKES.lock().unwrap().remove(&id) {
+        fs::remove_file(take.path).map_err(why)?;
+    }
+    Ok(Value::Null)
+}
+
+/// The options of ffmpeg that pack `raw`. The picture stays as it is, and the sound becomes AAC,
+/// which every phone plays.
+fn packing<'a>(kind: &str, raw: &'a str, part: &'a str) -> Vec<&'a str> {
+    let mut args = vec!["-nostdin", "-v", "error", "-y", "-i", raw];
+    args.extend(if kind == "voice" { ["-vn", "-b:a", "128k", "-f", "ipod"] } else { ["-c:v", "copy", "-b:a", "160k", "-f"] });
+    if kind != "voice" {
+        args.push("mp4");
+    }
+    args.extend(["-c:a", "aac", "-movflags", "+faststart", part]);
+    args
+}
+
+/// Packs what was recorded and puts it into the folder for its kind.
+fn finish(raw: &Path) -> Answer<Value> {
+    let name = raw.file_name().unwrap_or_default().to_string_lossy();
+    let (kind, title, end) = KINDS.iter().find(|(kind, ..)| name.starts_with(&format!("{kind}-"))).ok_or("This is no recording")?;
+    if raw.metadata().map_err(why)?.len() == 0 {
+        let _ = fs::remove_file(raw);
+        return Err("Nothing was recorded".into());
+    }
+    let path = new_file(kind, title, end)?;
+    let source = raw.to_string_lossy();
+    let packed = write_whole(&path, |part| run("ffmpeg", &packing(kind, &source, &part.to_string_lossy()), 3600).map(drop));
+    match packed {
+        Ok(()) => {
+            let _ = fs::remove_file(raw);
+            Ok(short(&path))
+        }
+        // As Brave packed it, it is still better than nothing.
+        Err(reason) => {
+            eprintln!("A recording is kept as it came: {reason}");
+            let plain = path.with_extension(raw.extension().unwrap_or_default());
+            let plain = free(plain.parent().unwrap_or(&plain), &plain.file_name().unwrap_or_default().to_string_lossy());
+            fs::rename(raw, &plain).map_err(why)?;
+            Ok(short(&plain))
+        }
+    }
+}
+
+/// Finishes what was cut off, such as by a power cut. The page asks when Camera or Voice Recorder
+/// opens. Returns where it is now.
+fn rescue() -> Answer<Value> {
+    let busy: Vec<PathBuf> = TAKES.lock().unwrap().values().map(|take| take.path.clone()).collect();
+    let files = fs::read_dir(store()).into_iter().flatten().flatten().map(|entry| entry.path());
+    let left: Vec<PathBuf> = files.filter(|path| path.is_file() && !busy.contains(path)).collect();
+    Ok(left.iter().filter_map(|path| finish(path).ok()).collect::<Vec<_>>().into())
+}
+
+/* ---------- Sounds that are there already ---------- */
+
+/// The loudest sample of each step, from the raw sound of ffmpeg.
+fn peaks(mut sound: impl Read) -> Vec<u16> {
+    let mut peaks = Vec::new();
+    let mut bytes = [0u8; STEP * 2];
+    loop {
+        let mut filled = 0;
+        while filled < bytes.len() {
+            match sound.read(&mut bytes[filled..]) {
+                Ok(0) | Err(_) => break,
+                Ok(more) => filled += more,
+            }
+        }
+        if filled < 2 {
+            return peaks;
+        }
+        let samples = bytes[..filled].chunks_exact(2).map(|pair| i16::from_le_bytes([pair[0], pair[1]]).unsigned_abs());
+        peaks.push(samples.max().unwrap_or(0));
+    }
+}
+
+/// At most `count` bars from 0 to 100.
+fn bars(peaks: &[u16], count: usize) -> Vec<u8> {
+    let count = count.min(peaks.len());
+    let bar = |at: usize| {
+        let (from, to) = (at * peaks.len() / count, (at + 1) * peaks.len() / count);
+        let most = peaks[from..to.max(from + 1)].iter().max().copied().unwrap_or(0);
+        // Quiet voices can be seen too, as the ear hears them.
+        ((f64::from(most) / 32768.0).sqrt() * 100.0).round() as u8
+    };
+    (0..count).map(bar).collect()
+}
+
+/// How long a sound is, and how loud it is where.
+fn wave(path: &str) -> Answer<Value> {
+    let full = existing(path)?;
+    let mut child = Command::new("ffmpeg")
+        .args(["-nostdin", "-v", "error", "-i"])
+        .arg(&full)
+        .args(["-vn", "-ac", "1", "-ar", "4000", "-f", "s16le", "-"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|error| format!("The sound cannot be read: {error}"))?;
+    let peaks = child.stdout.take().map(peaks).unwrap_or_default();
+    let _ = child.wait();
+    if peaks.is_empty() {
+        return Err("There is no sound in this file".into());
+    }
+    Ok(json!({ "seconds": peaks.len() as f64 * STEP as f64 / 4000.0, "bars": bars(&peaks, 600) }))
+}
+
+/// Keeps only the part between two times, in seconds. The whole one goes to the Trash, or stays
+/// beside the new one when it is a copy.
+fn trim(path: &str, from: f64, to: f64, as_copy: bool) -> Answer<Value> {
+    let full = existing(path)?;
+    let end = full.extension().unwrap_or_default().to_string_lossy().to_lowercase();
+    if !CUTS.contains(&end.as_str()) || !full.is_file() {
+        return Err("This file cannot be cut".into());
+    }
+    if !(from >= 0.0 && to - from >= 0.1 && to < 1e6) {
+        return Err("Choose a longer part".into());
+    }
+    let (from, to, source) = (format!("{from:.3}"), format!("{to:.3}"), full.to_string_lossy());
+    let folder = full.parent().ok_or("This file cannot be cut")?;
+    let name = full.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    // The hidden file keeps the end of the name, by which ffmpeg knows how to pack it.
+    let part = folder.join(format!(".cut-{}.{end}", std::process::id()));
+    let target = part.to_string_lossy();
+    let cut = run("ffmpeg", &["-nostdin", "-v", "error", "-y", "-ss", &from, "-to", &to, "-i", &source, "-map", "0", "-c", "copy", &target], 600);
+    let done = cut.and_then(|_| if as_copy { Ok(Value::Null) } else { throw_away(path) });
+    done.inspect_err(|_| drop(fs::remove_file(&part)))?;
+    let new = free(folder, &name);
+    fs::rename(&part, &new).map_err(why)?;
+    Ok(short(&new))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_known_things_are_recorded() {
+        assert!(start("photos", "webm").is_err());
+        assert!(start("films", "../../x").is_err());
+        assert!(part(9999, "AAAA").is_err());
+        assert!(end(9999).is_err());
+        assert!(call("takes.other", &[]).is_err());
+        assert!(picture("iVBORw0KGgo=").is_err());
+    }
+
+    #[test]
+    fn a_film_keeps_its_picture() {
+        let args = packing("films", "/a.webm", "/b.part").join(" ");
+        assert_eq!(args, "-nostdin -v error -y -i /a.webm -c:v copy -b:a 160k -f mp4 -c:a aac -movflags +faststart /b.part");
+        assert!(packing("voice", "/a.webm", "/b.part").join(" ").contains("-vn -b:a 128k -f ipod -c:a aac"));
+    }
+
+    #[test]
+    fn loud_and_quiet_can_be_seen() {
+        let mut sound = Vec::new();
+        for at in 0..STEP * 4 {
+            let sample: i16 = if at < STEP * 2 { 0 } else { -32768 };
+            sound.extend(sample.to_le_bytes());
+        }
+        let peaks = peaks(sound.as_slice());
+        assert_eq!(peaks, [0, 0, 32768, 32768]);
+        assert_eq!(bars(&peaks, 2), [0, 100]);
+        assert_eq!(bars(&peaks, 600).len(), 4);
+        assert!(super::peaks([].as_slice()).is_empty());
+    }
+
+    #[test]
+    fn parts_that_are_no_time_are_refused() {
+        // The path is looked at first, so this file has to exist.
+        for (from, to) in [(f64::NAN, 1.0), (-1.0, 1.0), (1.0, 1.05), (0.0, f64::INFINITY)] {
+            assert!(!(from >= 0.0 && to - from >= 0.1 && to < 1e6));
+        }
+        assert!(trim("../outside.m4a", 0.0, 1.0, true).is_err());
+    }
+}

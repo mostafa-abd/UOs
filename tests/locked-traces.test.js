@@ -2,6 +2,7 @@
 import { answers, calls } from './pretend-home.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { countItems } from '../shell/src/apps/previews.js';
 import { prefs } from '../shell/src/core/prefs.js';
 import {
   forgetOpened,
@@ -74,4 +75,12 @@ test('the search only knows the first line of a locked note', () => {
     ['3', 'Locked note'],
   ]);
   assert.deepEqual(findOwn(['4711']), []);
+});
+
+test('nobody is told that a locked folder is empty', () => {
+  assert.equal(countItems({ kind: 'folder', target: 'documents', lock: 'locked' }), 'Locked');
+  assert.match(
+    countItems({ kind: 'folder', target: 'documents', lock: 'open' }),
+    /^(--|\\d+ items?)$/,
+  );
 });

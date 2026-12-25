@@ -147,7 +147,9 @@ export function firstPicture(item) {
 export const tagDot = (item) =>
   tags[item.tag] ? `<i class="tag" style="--color:${tags[item.tag][1]}"></i>` : '';
 
-export const countItems = (place) => {
+/** How much is in a folder. Nobody knows it of a locked one. */
+export const countItems = ({ target: place, lock }) => {
+  if (lock === 'locked') return 'Locked';
   if (!place || !isLoaded(place)) return '--';
   const count = folders[place].items.length;
   return `${count} item${count === 1 ? '' : 's'}`;
@@ -157,7 +159,7 @@ const THROUGH_WINE = 'Runs through Wine, in a space of its own. Not every progra
 const IN_ANDROID = 'Runs in the Android space of this computer. Not every app works.';
 
 function detailOf(item) {
-  if (item.kind === 'folder') return countItems(item.target);
+  if (item.kind === 'folder') return countItems(item);
   if (item.kind === 'app') return 'Universal OS';
   if (item.kind === 'launcher') return `Opens ${appName(item.target)}`;
   if (item.kind !== 'installer') return item.size;

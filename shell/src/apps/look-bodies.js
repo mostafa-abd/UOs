@@ -28,7 +28,7 @@ function plain(item, note = '') {
   const isFolder = item.kind === 'folder';
   const size = isFolder ? sizeOfFolder(item) : item.bytes;
   const facts = [
-    isFolder && item.target ? countItems(item.target) : '',
+    isFolder && item.target ? countItems(item) : '',
     size == null ? (isFolder && item.path ? 'Counting…' : '') : formatBytes(size),
   ].filter(Boolean);
   const changed = date(item.modified ?? item.created);

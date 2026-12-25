@@ -56,7 +56,7 @@ export const info = {
       };
     if (refs.length > 1)
       return { className: 'info', title: `${refs.length} Items Info`, body: manyBody(refs) };
-    const size = item.kind === 'folder' ? countItems(item.target) : (item.size ?? '--');
+    const size = item.kind === 'folder' ? countItems(item) : (item.size ?? '--');
     const time = (date) => date.toLocaleString('en-US', { dateStyle: 'long', timeStyle: 'short' });
     return {
       className: 'info',

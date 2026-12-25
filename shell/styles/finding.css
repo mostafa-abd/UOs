@@ -231,7 +231,8 @@
 }
 .file-list .rename {
   flex: 1;
-  width: auto;
+  /* The columns stay where they are while a name is typed. */
+  width: 0;
   min-width: 0;
   text-align: left;
 }

@@ -35,6 +35,7 @@ mod device;
 mod disks;
 mod displays;
 mod displays_plan;
+mod dnssd;
 mod driver_calls;
 mod driver_tables;
 #[allow(dead_code)]
@@ -42,6 +43,7 @@ mod drivers;
 mod engine;
 mod entries;
 mod exe;
+mod extra;
 mod facts;
 mod files;
 mod font_look;
@@ -68,6 +70,7 @@ mod pointer;
 mod processes;
 mod run;
 mod search;
+mod servers;
 mod session;
 mod sharing;
 mod shortcut;
@@ -312,6 +315,15 @@ impl System {
             "disks.open" => disks::open(number(0)),
             "disks.unlock" => disks::unlock(number(0), text(1)),
             "disks.eject" => disks::eject(number(0)),
+
+            "servers.list" => Ok(servers::list()),
+            "servers.look" => Ok(servers::look_around()),
+            "servers.connect" => servers::connect(args.first().unwrap_or(&Value::Null)),
+            "servers.change" => servers::change_saved(number(0), args.get(1).unwrap_or(&Value::Null)),
+            "servers.forget" => servers::forget(number(0)),
+            "servers.get" => servers::get(&|value| self.browser.event("servers", &value)),
+            "servers.signIn" => servers::sign_in(text(0), &|value| self.browser.event("servers", &value)),
+            "servers.stop" => Ok(servers::stop()),
 
             "web.fetch" => web::fetch(text(0), args.get(1).unwrap_or(&Value::Null)),
             "web.open" => apps::open_page(text(0)),
@@ -639,6 +651,7 @@ fn main() {
     std::thread::spawn(move || notices::listen(move |event, value| news.browser.event(event, &value)));
     let news = Arc::clone(&system);
     std::thread::spawn(move || disks::listen(move |value| news.browser.event("disks", &value)));
+    std::thread::spawn(servers::start);
     let news = Arc::clone(&system);
     std::thread::spawn(move || wine::listen(|value| news.browser.event("wine", &value)));
     let news = Arc::clone(&system);

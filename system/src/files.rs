@@ -47,16 +47,19 @@ pub fn why(error: std::io::Error) -> String {
 const PRIVATE: &str = ".config/universal-os/mail";
 /// The key by which linked phones know this computer. See phone/.
 const PRIVATE_KEY: &str = ".config/universal-os/phone";
+/// The passwords of servers. See servers/mod.rs.
+const PRIVATE_SERVERS: &str = ".config/universal-os/servers";
+const ALL_PRIVATE: [&str; 3] = [PRIVATE, PRIVATE_KEY, PRIVATE_SERVERS];
 
 /// Whether something in a list is a private folder. Lists and searches leave those out.
 pub fn is_private(path: &Path) -> bool {
-    path.ends_with(PRIVATE) || path.ends_with(PRIVATE_KEY)
+    ALL_PRIVATE.iter().any(|private| path.ends_with(private))
 }
 
 /// Refuses the private folder, what is in it, and the folders around it: whoever could move or
 /// copy one of those would take it along. The files next to it can still be used.
 fn refuse_private(home: &Path, full: &Path) -> Answer<()> {
-    for private in [home.join(PRIVATE), home.join(PRIVATE_KEY)] {
+    for private in ALL_PRIVATE.map(|private| home.join(private)) {
         if full.starts_with(&private) || (full != home && private.starts_with(full)) {
             return Err("This place cannot be opened".into());
         }
@@ -119,7 +122,7 @@ pub fn listable(path: &str) -> Answer<PathBuf> {
             return Err(reason);
         }
         let full = root.path.join(relative).canonicalize().map_err(why)?;
-        let is_inside_private = [PRIVATE, PRIVATE_KEY].iter().any(|private| full.starts_with(root.path.join(private)));
+        let is_inside_private = ALL_PRIVATE.iter().any(|private| full.starts_with(root.path.join(private)));
         if full.starts_with(&root.path) && !is_inside_private { Ok(full) } else { Err(reason) }
     })
 }
@@ -565,6 +568,10 @@ pub fn throw_away(path: &str) -> Answer<Value> {
         return Err("This item is not there any more".into());
     }
     let id = path.strip_prefix(DISK).and_then(|rest| rest.split('/').next()?.parse::<u32>().ok());
+    // The Trash does not look at phones and servers, so nothing may disappear in one there.
+    if id.is_some_and(|id| id >= disks::FAR) {
+        return Ok(json!({ "noTrash": true }));
+    }
     let bin = match id {
         Some(id) => Bin::of_disk(id, root_of(path)?.0.path),
         None => Bin::of_home(),

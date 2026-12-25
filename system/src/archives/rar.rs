@@ -4,27 +4,21 @@
 //! a trial of 40 days. After that it needs a key that the user buys from the makers.
 
 use super::room::{run, Input, Output, Room};
-use super::{write_private, Watch, BSDTAR};
+use super::{write_private, Watch};
+use crate::extra::{self, Package};
 use crate::files::{existing, home, why};
 use crate::run::Answer;
 use serde_json::{json, Value};
-use std::ffi::OsString;
 use std::fs::{self, Permissions};
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const INSIDE: &str = "/rar/rar";
 const TRIAL_DAYS: u64 = 40;
 const DAY: u64 = 24 * 60 * 60;
-
-/// Where Debian keeps it, and the keys that its lists are signed with. The https is only for
-/// privacy, because apt believes nothing without a signature.
-const SOURCE: &str = "Types: deb\nURIs: https://deb.debian.org/debian\nSuites: trixie\nComponents: non-free\nArchitectures: amd64\n\
-    Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg\n";
 
 fn folder() -> PathBuf {
     home().join(".local/share/universal-os/rar")
@@ -75,51 +69,13 @@ pub fn get(watch: &Watch) -> Answer<Value> {
 }
 
 fn fetch(work: &Path, watch: &Watch) -> Answer<()> {
-    for name in ["lists/partial", "archives/partial", "out"] {
-        fs::create_dir_all(work.join(name)).map_err(why)?;
-    }
-    let source = work.join("rar.sources");
-    fs::write(&source, SOURCE).map_err(why)?;
-    let option = |name: &str, path: &Path| [OsString::from("-o"), format!("{name}={}", path.display()).into()];
-    // apt keeps everything in this folder, so it needs no rights and changes nothing of the system.
-    let options: Vec<OsString> = [
-        option("Dir::Etc::SourceList", &source), option("Dir::Etc::SourceParts", Path::new("/dev/null")),
-        option("Dir::State", work), option("Dir::State::status", Path::new("/var/lib/dpkg/status")), option("Dir::Cache", work),
-        ["-o".into(), "Acquire::Languages=none".into()], ["-o".into(), "Acquire::Retries=2".into()],
-        ["-o".into(), "Acquire::IndexTargets::deb::Contents-deb::DefaultEnabled=false".into()], ["-o".into(), "APT::Sandbox::User=".into()],
-    ].concat();
-    let apt = |args: &[&str]| -> Answer<()> {
-        let mut command = Command::new("apt-get");
-        command.args(&options).args(args).env("LC_ALL", "C.UTF-8").current_dir(work);
-        let done = run(Input::Nothing, vec![command], Output::Text, &watch.job(0, Some(work)), &|_| ())?;
-        let lost = ["Could not resolve", "Could not connect", "Failed to fetch", "Temporary failure"];
-        match () {
-            _ if lost.iter().any(|words| done.errors.contains(words)) => Err("RAR could not be downloaded. Check the internet connection".into()),
-            _ if !done.is_good() => Err(done.errors.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or("RAR could not be downloaded").to_owned()),
-            _ => Ok(()),
-        }
-    };
-    watch.progress(10.0);
-    apt(&["update"])?;
-    watch.progress(50.0);
-    apt(&["download", "rar"])?;
-    watch.progress(80.0);
-    let is_package = |path: &PathBuf| path.extension().is_some_and(|end| end == "deb");
-    let package = fs::read_dir(work).map_err(why)?.flatten().map(|entry| entry.path()).find(is_package).ok_or("RAR could not be downloaded")?;
-    let commands = vec![
-        Room::new().command(BSDTAR, ["-xOf", "-", "--", "data.tar*"]),
-        Room::new().open(&work.join("out"), "/out").command(BSDTAR, ["-xf", "-", "-C", "/out", "--", "./usr/bin/rar", "./usr/share/doc/rar"]),
-    ];
-    let file = fs::File::open(package).map_err(why)?;
-    let done = run(Input::File(file), commands, Output::Text, &watch.job(0, Some(work)), &|_| ())?;
-    let program = work.join("out/usr/bin/rar");
-    if !done.is_good() || !program.symlink_metadata().is_ok_and(|about| about.is_file()) {
-        return Err("The package of RAR is not as expected".into());
-    }
+    let package = Package { name: "rar", title: "RAR", component: "non-free", files: &["./usr/bin/rar", "./usr/share/doc/rar"] };
+    let out = extra::fetch(&package, work, &|| watch.job(0, Some(work)), &|percent| watch.progress(percent))?;
+    let program = out.join("usr/bin/rar");
     fs::set_permissions(&program, Permissions::from_mode(0o755)).map_err(why)?;
     let folder = folder();
     fs::create_dir_all(&folder).map_err(why)?;
-    let _ = fs::copy(work.join("out/usr/share/doc/rar/copyright"), folder.join("copyright"));
+    let _ = fs::copy(out.join("usr/share/doc/rar/copyright"), folder.join("copyright"));
     // The trial begins once. Getting the program again does not begin it again.
     if !folder.join("since").exists() {
         fs::write(folder.join("since"), now().to_string()).map_err(why)?;

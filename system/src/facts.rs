@@ -61,5 +61,8 @@ pub fn space(path: &str) -> Answer<Value> {
     if unsafe { libc::statvfs(full.as_ptr(), &mut about) } != 0 {
         return Err(why(std::io::Error::last_os_error()));
     }
-    Ok(json!({ "free": about.f_bavail * about.f_frsize, "total": about.f_blocks * about.f_frsize }))
+    // Servers that do not know how much room they have say that it is endless.
+    let total = about.f_blocks * about.f_frsize;
+    let is_known = total > 0 && total < 1 << 50;
+    Ok(if is_known { json!({ "free": about.f_bavail * about.f_frsize, "total": total }) } else { Value::Null })
 }

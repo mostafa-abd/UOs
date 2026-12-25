@@ -7,6 +7,7 @@
 use crate::owner;
 use crate::phone::places;
 use crate::run::{run, run_with, Answer};
+use crate::servers;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
 use std::ffi::CString;
@@ -349,8 +350,9 @@ impl All {
     }
 
     fn view(&self) -> Value {
-        // Phones that are plugged in or linked look like disks, see phone/places.rs.
-        self.view_disks().into_iter().chain(places::view()).collect()
+        // Phones that are plugged in or linked look like disks, see phone/places.rs, and so do
+        // servers, see servers/mod.rs.
+        self.view_disks().into_iter().chain(places::view()).chain(servers::view()).collect()
     }
 
     fn view_disks(&self) -> Vec<Value> {
@@ -406,6 +408,9 @@ fn announce() {
 /// Where the files of an open disk are. `id` comes from the page.
 pub fn root(id: &str) -> Answer<PathBuf> {
     let number = id.bytes().all(|digit| digit.is_ascii_digit()).then(|| id.parse::<u64>().ok()).flatten().ok_or(GONE)?;
+    if number >= servers::FIRST {
+        return servers::root(number);
+    }
     if number >= places::FIRST {
         return places::root(number);
     }
@@ -467,6 +472,9 @@ fn open_now(id: u32) -> Answer<()> {
 
 /// Opens a disk that is not open, because the user wants to see it.
 pub fn open(id: u64) -> Answer<Value> {
+    if id >= servers::FIRST {
+        return servers::open(id);
+    }
     if id >= places::FIRST {
         return places::open(id);
     }
@@ -561,6 +569,9 @@ fn on_drive(drive: &str) -> Vec<Disk> {
 
 /// Ejects the whole drive, with everything on it. When this succeeds, it can be pulled out.
 pub fn eject(id: u64) -> Answer<Value> {
+    if id >= servers::FIRST {
+        return servers::eject(id);
+    }
     if id >= places::FIRST {
         return places::eject(id);
     }

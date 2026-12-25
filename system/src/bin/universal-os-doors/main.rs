@@ -32,6 +32,8 @@ fn ports(door: &str) -> Option<Vec<(&'static str, u16)>> {
         "page" => vec![("tcp", 53318)],
         // Addresses and names for devices that use this computer as their hotspot.
         "hotspot" => vec![("udp", 53), ("tcp", 53), ("udp", 67)],
+        // Answers of printers and scanners that are looked for, see dnssd.rs.
+        "look" => vec![("udp", 5353)],
         _ => return None,
     })
 }

@@ -31,7 +31,7 @@ use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 const SEVEN: &str = "/usr/lib/7zip/7z";
-const BSDTAR: &str = "/usr/bin/bsdtar";
+pub const BSDTAR: &str = "/usr/bin/bsdtar";
 const DAMAGED: &str = "This archive is damaged, or a part of it is missing";
 /// Only an archive that is meant to do harm has more.
 const MOST_ITEMS: usize = 1_000_000;

@@ -165,6 +165,12 @@ export const systemApps = {
     size: [740, 690],
     words: 'control panel preferences',
   },
+  tips: {
+    name: 'Tips',
+    colors: ['#ffcf70', '#f59317'],
+    size: [860, 600],
+    words: 'help how to guide tutorial beginner learn windows mac switch',
+  },
   /** Gone once the system is on a disk. */
   setup: {
     name: 'Install Universal OS',

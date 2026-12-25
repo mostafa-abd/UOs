@@ -2832,3 +2832,83 @@
 .map-view.dark .map-tiles {
   filter: invert(1) hue-rotate(180deg) brightness(1.25) contrast(0.82);
 }
+
+/* Tips */
+.tips .body {
+  padding: 0 28px 28px;
+}
+.tips-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-bottom: 18px;
+}
+.tips-head h2 {
+  font: 700 24px var(--font-display);
+}
+.tips-head > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-soft);
+}
+.tip-list {
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--control);
+}
+.tip + .tip {
+  border-top: 1px solid var(--line);
+}
+.tip > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 16px;
+  text-align: start;
+}
+.tip > button > .symbol {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--accent);
+}
+.tip > button > b {
+  flex: 1;
+  font-weight: 500;
+}
+.tip > button > .symbol:last-child {
+  width: 13px;
+  height: 13px;
+  color: var(--text-soft);
+  transition: rotate 0.2s;
+}
+.tip > button[aria-expanded='true'] > .symbol:last-child {
+  rotate: 90deg;
+}
+.tip-more {
+  padding: 0 16px 16px 46px;
+  line-height: 1.6;
+}
+.tip-more .keycaps {
+  margin: 0 2px;
+  vertical-align: middle;
+}
+.tip-more dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 10px 0 14px;
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.tip-more dt {
+  font-weight: 600;
+}
+.tip-more dd {
+  margin: 0;
+}

@@ -39,6 +39,7 @@ import { stickies } from './stickies.js';
 import { store } from './store.js';
 import { terminal } from './terminal.js';
 import { voice } from './voice.js';
+import { tips } from './tips.js';
 import { weather } from './weather.js';
 import { initWindowsPrograms } from './windows-programs.js';
 
@@ -79,6 +80,7 @@ const apps = {
   tables: officeProgram('tables'),
   terminal,
   voice,
+  tips,
   weather,
   writer: officeProgram('writer'),
 };

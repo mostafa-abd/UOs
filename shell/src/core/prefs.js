@@ -181,6 +181,8 @@ export const defaults = {
   /** Cities of the Weather window. The one that is shown everywhere is `weatherPlace`. */
   weatherPlaces: [],
   weatherUnit: 'c',
+  /** Whose ways Tips shows: windows, mac, or both. */
+  tipsFrom: '',
   /** Places of Maps: { name, more, lat, lon }, and what it showed last. */
   mapPlaces: [],
   mapView: { lat: 27, lon: 30, zoom: 4 },

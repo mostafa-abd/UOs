@@ -149,6 +149,7 @@ function windowMenu(id) {
 
 const help = () =>
   item('Search', 'search', '', { keys: '⌘Space' }) +
+  item('What Do You Want to Do?', 'window:open', 'tips') +
   item('Keyboard Shortcuts', 'settings:open', 'keyboard') +
   line +
   (onComputer

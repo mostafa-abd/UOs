@@ -220,6 +220,11 @@ impl Windows {
         Err("This window does not answer".into())
     }
 
+    /// The name by which its app calls itself.
+    pub fn app_of(&self, id: u32) -> String {
+        self.state.lock().unwrap().windows.get(&id).map(|window| window.app.clone()).unwrap_or_default()
+    }
+
     /// Waits until a window has lost the focus, or for a moment.
     pub fn wait_until_resting(&self, id: u32) {
         for _ in 0..60 {

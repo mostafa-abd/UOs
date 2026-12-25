@@ -28,6 +28,7 @@ mod buttons;
 mod capture;
 mod carry;
 mod cleaner;
+mod clipboard;
 mod code_editor;
 mod ddc;
 mod defaults;
@@ -389,6 +390,14 @@ impl System {
             "windows.send" => self.moved(placing::send(self.windows()?, number(0) as u32, number(1) as u32)),
             "windows.desk" => placing::show_desk(number(0) as u32),
             "windows.merge" => self.moved(placing::merge_desk(number(0) as u32, number(1) as u32)),
+            "clipboard.keep" => clipboard::keep(flag(0)),
+            "clipboard.list" => clipboard::list(),
+            "clipboard.paste" => clipboard::paste(number(0) as u32, self.target(number(1)), flag(2)),
+            "clipboard.write" => clipboard::write(text(0), self.windows()?, number(1) as u32),
+            "clipboard.plain" => clipboard::paste_plain(self.target(number(0))),
+            "clipboard.pin" => clipboard::pin(number(0) as u32, flag(1)),
+            "clipboard.remove" => clipboard::remove(number(0) as u32),
+            "clipboard.clear" => clipboard::clear(),
             "windows.press" => Windows::press(text(0)).map(|()| Value::Null),
             "windows.fit" => {
                 self.windows()?.fit();
@@ -411,6 +420,11 @@ impl System {
     fn changed(&self, result: Answer<Value>) -> Answer<Value> {
         self.tell_status();
         result
+    }
+
+    /// The window of a real app that something goes into. Without one it is for the page.
+    fn target(&self, window: u64) -> Option<(&Windows, u32)> {
+        self.windows.get().filter(|_| window != 0).map(|windows| (windows, window as u32))
     }
 
     /// The compositor does not tell which desktop a window is on, or whether it stays on top.
@@ -632,6 +646,8 @@ fn main() {
         }
         news.browser.event("locked", &locked.into());
     });
+    let news = Arc::clone(&system);
+    clipboard::listen(move || news.browser.event("clipboard", &Value::Null));
     let news = Arc::clone(&system);
     overlay::listen(move |value| news.browser.event("card", &value));
     let news = Arc::clone(&system);

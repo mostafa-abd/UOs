@@ -7,6 +7,7 @@ import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { call, onSystem, system } from '../core/system.js';
 import { notify } from '../shell/notifications.js';
+import { closeLayer } from '../shell/overlays.js';
 import { renderWindow, windows } from '../shell/windows.js';
 import { button, row, switchRow } from './settings-rows.js';
 import { openForm, secret, send } from './password-dialog.js';
@@ -37,6 +38,8 @@ let waiting = null;
  * asks for it. Resolves to true, or to false when it did not work or was not wanted.
  */
 export async function askComputer(title, what, values = {}, why = '') {
+  // The dialog that asks for this. The one for the password takes its place, if there is one.
+  const form = $('form.password-dialog');
   try {
     await call('computer.ask', what, values);
   } catch ({ message }) {
@@ -56,6 +59,7 @@ export async function askComputer(title, what, values = {}, why = '') {
       });
     });
   }
+  if (form?.isConnected) closeLayer();
   await loadComputer();
   return true;
 }

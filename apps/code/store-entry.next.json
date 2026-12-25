@@ -1,7 +1,7 @@
 {
   "$schema": "../../stores/uos/schema.json",
-  "id": "universal-code",
-  "name": "Universal Code",
+  "id": "ucode",
+  "name": "ucode",
   "summary": "Works like VS Code and needs less than half of its memory",
   "description": [
     "It looks and works like VS Code, but is written in Rust instead of running in a browser. Git, a terminal, search, debugging and extensions are all there.",
@@ -15,7 +15,7 @@
   "category": "development",
   "from": {
     "type": "bundle",
-    "app": "io.github.mostafa_abd.UniversalCode",
+    "app": "io.github.mostafa_abd.ucode",
     "version": "1.151.0.1",
     "installed": 457600000,
     "runtime": "org.gnome.Sdk/x86_64/50"

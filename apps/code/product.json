@@ -1,8 +1,8 @@
 {
-  "name": "Universal Code",
-  "id": "io.github.mostafa_abd.UniversalCode",
-  "command": "universal-code",
-  "dataFolder": ".universal-code",
+  "name": "ucode",
+  "id": "io.github.mostafa_abd.ucode",
+  "command": "ucode",
+  "dataFolder": ".ucode",
   "release": 1,
   "basedOn": "Based on RSCode by Artur Rok, changed for Universal OS. RSCode is based on Visual Studio Code by Microsoft.",
   "settings": { "editor.cursorBlinking": "blink" },

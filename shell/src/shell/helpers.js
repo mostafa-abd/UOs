@@ -1,6 +1,7 @@
 /** Starts the small helpers of every day, each in a module of its own. */
 import { initFocus } from './focus.js';
 import { initInsertPanel } from './insert-panel.js';
+import { initLastField } from './last-field.js';
 import { initMixer } from './mixer.js';
 import { initReplace } from './replace.js';
 import { initRunDialog } from './run-dialog.js';
@@ -14,6 +15,7 @@ export function initHelpers() {
   initSnap();
   initWindowKeys();
   initFocus();
+  initLastField();
   initMixer();
   initRunDialog();
   initInsertPanel();

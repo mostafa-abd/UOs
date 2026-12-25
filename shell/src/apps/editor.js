@@ -23,6 +23,7 @@ import {
   startFolders,
   throwAway,
 } from '../data/text-files.js';
+import { placeOfKind } from '../data/places.js';
 import { item, line } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, layerIsOpen, openLayer } from '../shell/overlays.js';
@@ -250,7 +251,11 @@ const noteOf = ({ mixed }) =>
     ? 'The lines of this file end in different ways. When you save it, all of them end the same way.'
     : '';
 
-const folderFor = ({ path }) => (path ? folderOf(path) : startFolders()[0].path);
+/** A new document goes where Settings says, see Saved Files. */
+const folderFor = ({ path }) => {
+  if (path) return folderOf(path);
+  return system ? placeOfKind('documents') : startFolders()[0].path;
+};
 
 async function openAsk() {
   const path = await chooseFile(folderFor(state.doc));

@@ -10,6 +10,7 @@
 //! { "ask": "recover", "key", "new" }        the same with the recovery key, and unlocks
 //! { "ask": "key" }                          a new recovery key, which opens nothing yet
 //! { "ask": "use-key", "key", "password" }   makes it the one of the disk
+//! { "ask": "wake", "seconds" }              wakes the computer from sleep in so many seconds
 //! { "ask": "updates" }                      what is known about updates and older versions
 //! { "ask": "update" }                       starts one now
 //! { "ask": "back", "version", "password" }  makes an older version the normal one
@@ -64,6 +65,7 @@ mod socket;
 mod trial;
 mod update;
 mod when;
+mod wake;
 
 use run::Answer;
 use serde_json::{json, Value};
@@ -110,6 +112,8 @@ fn answer(facts: &Facts, request: &Value) -> Answer<Value> {
             let _one = CHANGES.lock().unwrap();
             account::recover(facts, text("key"), text("new")).map(done)
         }
+        // It is asked when the screen is locked already. All it does is end the sleep.
+        "wake" => wake::set(request["seconds"].as_u64().ok_or("Unknown request")?).map(done),
         "updates" => Ok(update::state()),
         "drivers" => Ok(repair::state()),
         "files" => Ok(past::state()),

@@ -1,16 +1,50 @@
 /** Shows the pictures in the Pictures folder of the user. The samples are in photos.js. */
-import { esc, on } from '../core/dom.js';
+import { runAction } from '../core/actions.js';
+import { $, esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
+import { call } from '../core/system.js';
 import { symbol } from '../art/icons.js';
-import { fileUrl, findHome } from '../data/home-files.js';
+import {
+  choose,
+  foldersOf,
+  renamed,
+  withAlbum,
+  withoutPhotos,
+  withPhotos,
+} from '../data/albums.js';
+import { findDisk } from '../data/disks.js';
+import { fileUrl, findHome, formatBytes } from '../data/home-files.js';
 import { library } from '../data/library.js';
+import { fileOf, formatOf, nameOf, packed, readPicture } from '../data/picture-files.js';
 import { useAsWallpaper } from '../shell/appearance.js';
-import { item } from '../shell/menu.js';
+import { addContextMenu, showContextMenu } from '../shell/context-menu.js';
+import { item, line, submenu } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
-import { getActive, openWindow, renderWindow } from '../shell/windows.js';
+import { somethingIsOnTop } from '../shell/overlays.js';
+import { closeWindow, getActive, guardClose, openWindow, renderWindow } from '../shell/windows.js';
+import { ask } from './archive-dialogs.js';
+import { askText } from './ask-text.js';
+import { sendMenu } from './phone-share.js';
+import {
+  close,
+  edit,
+  editorView,
+  initEditor,
+  isEditing,
+  mayLeave,
+  turnPicture,
+  unsaved,
+} from './photo-editor.js';
+import { askExport, initExport } from './photo-export.js';
+import { cardFolder, cards, importItems, news } from './photo-import.js';
+import { showIsOpen, startShow } from './photo-show.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
 
+const APP = 'photos';
 const day = (time) => new Date(time).toLocaleDateString('en-US', { dateStyle: 'full' });
+/** So many pictures are on the page at first. More come when the end of them comes near. */
+const PAGE = 300;
+const many = (count) => `${count} photo${count === 1 ? '' : 's'}`;
 
 /** Groups a list that is sorted by time into days: [['Monday, …', [photo, …]], …]. */
 export function byDay(photos) {
@@ -24,97 +58,319 @@ export function byDay(photos) {
 }
 
 export function homePhotos() {
-  const state = { open: null, section: 'library' };
-  const pictures = library('Pictures', 'picture', () => renderWindow('photos'));
+  const draw = () => renderWindow(APP);
+  const state = {
+    ...{ open: null, section: 'library', query: '', sides: '', busy: '' },
+    ...{ chosen: new Set(), last: null, most: PAGE },
+  };
+  const pictures = library('Pictures', 'picture', draw);
+  /** What is on the card that was chosen: { id, items } */
+  let card = null;
+
   const favorites = () => prefs.favoritePhotos ?? [];
-  const shown = () =>
-    state.section === 'library'
-      ? pictures.state.items
-      : pictures.state.items.filter(({ path }) => favorites().includes(path));
+  const fail = ({ message }) => notify(APP, 'This did not work', message);
+  // A section is "library", "favorites", "album:3", "folder:Holiday" or "card:2".
+  const kindNow = () => state.section.split(':')[0];
+  const valueNow = () => state.section.slice(state.section.indexOf(':') + 1);
+  const albumNow = () =>
+    kindNow() === 'album' ? prefs.photoAlbums.find(({ id }) => id === Number(valueNow())) : null;
 
-  const picture = ({ path, name }) =>
-    `<button ${on('photos:show', path)} aria-label="${esc(name)}"><img src="${esc(fileUrl(path))}" alt="" loading="lazy" decoding="async"></button>`;
+  function inSection() {
+    const { items } = pictures.state;
+    if (state.section === 'favorites')
+      return items.filter(({ path }) => favorites().includes(path));
+    if (kindNow() === 'folder')
+      return items.filter(({ path }) => path.startsWith(`Pictures/${valueNow()}/`));
+    if (kindNow() === 'card') return card?.items ?? [];
+    const album = albumNow();
+    if (!album) return items;
+    const known = new Map(items.map((photo) => [photo.path, photo]));
+    return album.paths.map((path) => known.get(path)).filter(Boolean);
+  }
+  function shown() {
+    const wanted = state.query.trim().toLowerCase();
+    const list = inSection();
+    return wanted ? list.filter(({ path }) => path.toLowerCase().includes(wanted)) : list;
+  }
+  /** What a menu is about: everything chosen, when the picture is one of them. */
+  const targets = (path) => {
+    if (!path) return state.open ? [state.open] : [...state.chosen];
+    return state.chosen.has(path) ? [...state.chosen] : [path];
+  };
+  const isCard = () => kindNow() === 'card';
 
-  function grid() {
+  /* ---------- Markup ---------- */
+
+  const picture = ({ path, name, kind }) =>
+    `<div class="photo" data-photo="${esc(path)}" data-key="${esc(path)}" ${state.chosen.has(path) ? 'data-chosen' : ''}><button ${on('photos:pick', path)} aria-label="${esc(name)}" title="${esc(name)}">${kind === 'video' ? `<span class="photo-film">${symbol('play', 2)}<small>${esc(name)}</small></span>` : `<img src="${esc(fileUrl(path))}" alt="" loading="lazy" decoding="async">`}</button><button class="photo-check" ${on('photos:choose', path)} role="checkbox" aria-checked="${state.chosen.has(path)}" aria-label="Select ${esc(name)}">${symbol('check', 3)}</button></div>`;
+
+  function nothing() {
     const { loaded, error } = pictures.state;
-    const photos = shown();
-    if (photos.length)
-      return byDay(photos)
-        .map(
-          ([name, list]) =>
-            `<h3 class="photo-day">${name}</h3><div class="photo-grid">${list.map(picture).join('')}</div>`,
-        )
-        .join('');
+    if (isCard())
+      return `<p class="empty">${card?.items ? 'Everything on it is here already' : 'Looking for pictures…'}</p>`;
     if (error) return `<p class="empty">${esc(error)}</p>`;
     if (!loaded) return '<p class="empty">Looking for pictures…</p>';
+    if (state.query) return '<p class="empty">No picture has this name</p>';
     if (state.section === 'favorites') return '<p class="empty">No favorites yet</p>';
+    if (albumNow())
+      return `<div class="empty-library">${symbol('images', 1.4)}<h2>This Album Is Empty</h2><p>Right-click a picture and choose “Add to Album”.</p></div>`;
     return `<div class="empty-library">${symbol('pictures', 1.4)}<h2>No Pictures Yet</h2><p>Put pictures into the Pictures folder and they show up here.</p><button class="text-button" ${on('files:go', 'pictures')}>Open the Pictures Folder</button></div>`;
+  }
+
+  function grid() {
+    const all = shown();
+    if (!all.length) return nothing();
+    const photos = all.slice(0, state.most);
+    // An album keeps the order in which its pictures were added.
+    const groups = albumNow() ? [['', photos]] : byDay(photos);
+    return groups
+      .map(
+        ([name, list]) =>
+          `${name ? `<h3 class="photo-day" data-key="day ${name}">${name}</h3>` : ''}<div class="photo-grid" data-key="of ${name}">${list.map(picture).join('')}</div>`,
+      )
+      .join('')
+      .concat(all.length > photos.length ? '<p class="photo-more" data-key="more"></p>' : '');
+  }
+
+  let watcher = null;
+  function followEnd(element) {
+    watcher?.disconnect();
+    const end = $('.photo-more', element);
+    if (!end) return;
+    watcher = new IntersectionObserver(
+      ([{ isIntersecting }]) => {
+        if (!isIntersecting) return;
+        state.most += PAGE;
+        draw();
+      },
+      { root: end.closest('.body'), rootMargin: '800px' },
+    );
+    watcher.observe(end);
+  }
+
+  function sidebar() {
+    const section = (id, name, icon, count) => ({
+      ...{ action: 'photos:section', value: id, name, icon: symbol(icon), count },
+      selected: id === state.section,
+    });
+    const albums = prefs.photoAlbums.map(({ id, name }) => section(`album:${id}`, name, 'images'));
+    const folders = foldersOf(pictures.state.items).map(([name, count]) =>
+      section(`folder:${name}`, name, 'pictures', count),
+    );
+    const found = cards(draw).map(({ id, name }) => section(`card:${id}`, name, 'camera'));
+    return sidebarNav(
+      navGroup('', [
+        section('library', 'Library', 'pictures'),
+        section('favorites', 'Favorites', 'star'),
+      ]) +
+        (found.length ? navGroup('Cameras and Cards', found) : '') +
+        navGroup('Albums', [
+          ...albums,
+          { action: 'photos:album-new', name: 'New Album…', icon: symbol('plus') },
+        ]) +
+        (folders.length ? navGroup('Folders', folders) : ''),
+    );
+  }
+
+  function titleNow() {
+    if (state.section === 'library') return 'Library';
+    if (state.section === 'favorites') return 'Favorites';
+    if (isCard()) return esc(findDisk(valueNow())?.name ?? 'Camera');
+    return esc(albumNow()?.name ?? valueNow());
+  }
+
+  function listView() {
+    const count = shown().length;
+    const chosen = state.chosen.size;
+    const button = (action, text, value = '', disabled = false) =>
+      `<button class="text-button" ${on(action, value)} ${disabled ? 'disabled' : ''}>${text}</button>`;
+    const search = `<label class="search-field">${symbol('search', 2)}<input type="search" data-photo-search value="${esc(state.query)}" placeholder="Search" aria-label="Search by name" autocomplete="off" spellcheck="false" maxlength="80"></label>`;
+    const forChosen = toolGroup([
+      { action: 'photos:album-menu', label: 'Add to Album', icon: 'images' },
+      { action: 'photos:favorite', label: 'Favorite', icon: 'star' },
+      { action: 'photos:export', label: 'Save As…', icon: 'share' },
+      { action: 'photos:trash', label: 'Move to Trash', icon: 'trash' },
+    ]);
+    const forAll = toolGroup([
+      { action: 'photos:slideshow', label: 'Slideshow', icon: 'play', disabled: !count },
+    ]);
+    const importing = isCard()
+      ? button(
+          'photos:import',
+          state.busy || (chosen ? `Import ${chosen}` : 'Import All'),
+          '',
+          Boolean(state.busy) || !count,
+        )
+      : '';
+    return {
+      className: 'photos',
+      sidebar: sidebar(),
+      title: chosen ? `${chosen} Selected` : titleNow(),
+      page: state.section,
+      subtitle: pictures.state.loaded ? (isCard() ? `${count} new` : many(count)) : '',
+      tools: chosen
+        ? `${isCard() ? importing : forChosen}${button('photos:none', 'Done')}`
+        : isCard()
+          ? importing
+          : search + forAll,
+      body: `<div class="photo-list ${chosen ? 'choosing' : ''}">${grid()}</div>`,
+      ready: followEnd,
+    };
+  }
+
+  function pictureView() {
+    const path = state.open;
+    const list = shown();
+    const at = list.findIndex((photo) => photo.path === path);
+    const about = list[at];
+    const facts = about
+      ? [day(about.modified), state.sides, about.bytes ? formatBytes(about.bytes) : '']
+      : [state.sides];
+    return {
+      className: 'photos',
+      sidebar: sidebar(),
+      title: esc(nameOf(path)),
+      subtitle: facts.filter(Boolean).join(' · '),
+      leading: toolGroup([
+        { action: 'photos:show', label: 'All photos', icon: 'back' },
+        { action: 'photos:step', value: '-1', label: 'Previous', icon: 'prev', disabled: at < 1 },
+        {
+          ...{ action: 'photos:step', value: '1', label: 'Next', icon: 'next' },
+          disabled: at < 0 || at === list.length - 1,
+        },
+      ]),
+      tools:
+        toolGroup([
+          {
+            ...{ action: 'photos:favorite', label: 'Favorite', icon: 'star' },
+            ...{ pressed: favorites().includes(path), disabled: at < 0 },
+          },
+          {
+            action: 'photos:rotate',
+            value: 'right',
+            label: 'Rotate Right',
+            icon: 'turnRight',
+            disabled: !formatOf(path),
+          },
+          { action: 'photos:trash', label: 'Move to Trash', icon: 'trash' },
+        ]) + `<button class="text-button" ${on('photos:edit')}>Edit</button>`,
+      body: `<div class="photo-view" data-photo="${esc(path)}"><img src="${esc(fileUrl(path))}" alt="${esc(nameOf(path))}"></div>`,
+      ready(element) {
+        const image = $('.photo-view img', element);
+        const measure = () => {
+          const sides = image.naturalWidth ? `${image.naturalWidth} × ${image.naturalHeight}` : '';
+          if (sides === state.sides || state.open !== path) return;
+          state.sides = sides;
+          draw();
+        };
+        if (image?.complete) measure();
+        else image?.addEventListener('load', measure, { once: true });
+      },
+    };
   }
 
   function render() {
     pictures.need();
-    const section = (id, name, icon) => ({
-      action: 'photos:section',
-      value: id,
-      name,
-      icon: symbol(icon),
-      selected: id === state.section,
-    });
-    const sidebar = sidebarNav(
-      navGroup('', [
-        section('library', 'Library', 'pictures'),
-        section('favorites', 'Favorites', 'star'),
-      ]),
-    );
-    if (state.open) {
-      const path = state.open;
-      const name = path.slice(path.lastIndexOf('/') + 1);
-      const list = shown();
-      const at = list.findIndex((photo) => photo.path === path);
-      return {
-        className: 'photos',
-        sidebar,
-        title: esc(name),
-        subtitle: at < 0 ? '' : day(list[at].modified),
-        leading: toolGroup([
-          { action: 'photos:show', label: 'All photos', icon: 'back' },
-          { action: 'photos:step', value: '-1', label: 'Previous', icon: 'prev', disabled: at < 1 },
-          {
-            action: 'photos:step',
-            value: '1',
-            label: 'Next',
-            icon: 'next',
-            disabled: at < 0 || at === list.length - 1,
-          },
-        ]),
-        tools:
-          toolGroup([
-            {
-              action: 'photos:favorite',
-              label: 'Favorite',
-              icon: 'star',
-              pressed: favorites().includes(path),
-              disabled: at < 0,
-            },
-          ]) +
-          `<button class="text-button" ${on('photos:wallpaper', path)}>Set as Wallpaper</button>`,
-        body: `<div class="photo-view"><img src="${esc(fileUrl(path))}" alt="${esc(name)}"></div>`,
-      };
-    }
-    const count = shown().length;
-    return {
-      className: 'photos',
-      sidebar,
-      title: state.section === 'library' ? 'Library' : 'Favorites',
-      subtitle: pictures.state.loaded ? `${count} photo${count === 1 ? '' : 's'}` : '',
-      body: grid(),
-    };
+    if (isEditing()) return { ...editorView(), sidebar: '' };
+    return state.open ? pictureView() : listView();
   }
 
+  /* ---------- Menus ---------- */
+
+  const albumItems = (paths) =>
+    prefs.photoAlbums
+      .map(({ id, name }) =>
+        item(esc(name), 'photos:album-add', JSON.stringify([id, paths]), { icon: 'images' }),
+      )
+      .join('') +
+    (prefs.photoAlbums.length ? line : '') +
+    item('New Album…', 'photos:album-new', JSON.stringify(paths), { icon: 'plus' });
+
+  function photoMenu(path) {
+    const paths = targets(path);
+    const one = paths.length === 1;
+    if (isCard()) return item(one ? 'Import' : `Import ${paths.length}`, 'photos:import', path);
+    const isFavorite = paths.every((each) => favorites().includes(each));
+    return (
+      (one && !state.open ? item('Open', 'photos:show', path) : '') +
+      item('Edit', 'photos:edit', path, { keys: '⌘E', icon: 'pen', disabled: !one }) +
+      item('Rotate Right', 'photos:rotate', JSON.stringify(['right', path]), {
+        keys: '⌘R',
+        icon: 'turnRight',
+      }) +
+      item('Rotate Left', 'photos:rotate', JSON.stringify(['left', path]), {
+        keys: '⇧⌘R',
+        icon: 'turnLeft',
+      }) +
+      line +
+      item(isFavorite ? 'Remove from Favorites' : 'Add to Favorites', 'photos:favorite', path, {
+        icon: 'star',
+      }) +
+      submenu('Add to Album', albumItems(paths), { icon: 'images' }) +
+      (albumNow() ? item('Remove from This Album', 'photos:album-less', path) : '') +
+      line +
+      item('Copy', 'photos:copy', path, { icon: 'copy', disabled: !one }) +
+      item('Save As…', 'photos:export', path, { keys: '⇧⌘S', icon: 'share' }) +
+      sendMenu(paths) +
+      item('Set as Wallpaper', 'photos:wallpaper', path, { disabled: !one }) +
+      item('Show in Files', 'files:show-path', path, { disabled: !one }) +
+      line +
+      item('Move to Trash', 'photos:trash', path, { keys: '⌘⌫', icon: 'trash' })
+    );
+  }
+
+  const menus = () => {
+    const none = !targets('').length || isCard() || isEditing();
+    const one = targets('').length === 1 && !none;
+    const has = shown().length > 0;
+    return {
+      edits: isEditing()
+        ? ['undo', 'redo']
+        : isCard()
+          ? []
+          : [...(one ? ['copy'] : []), 'selectAll'],
+      File:
+        item('New Album…', 'photos:album-new') +
+        line +
+        item('Save As…', 'photos:export', '', { keys: '⇧⌘S', disabled: none }) +
+        item('Show in Files', 'photos:reveal', '', { disabled: !one }) +
+        line +
+        item('Move to Trash', 'photos:trash', '', { keys: '⌘⌫', icon: 'trash', disabled: none }),
+      beforeView: {
+        Image:
+          item('Edit', 'photos:edit', '', { keys: '⌘E', icon: 'pen', disabled: !one }) +
+          item('Rotate Right', 'photos:rotate', 'right', { keys: '⌘R', disabled: none }) +
+          item('Rotate Left', 'photos:rotate', 'left', { keys: '⇧⌘R', disabled: none }) +
+          line +
+          item(
+            !none && targets('').every((path) => favorites().includes(path))
+              ? 'Remove from Favorites'
+              : 'Add to Favorites',
+            'photos:favorite',
+            '',
+            { icon: 'star', disabled: none },
+          ) +
+          (none ? '' : submenu('Add to Album', albumItems(targets('')), { icon: 'images' })) +
+          item('Set as Wallpaper', 'photos:wallpaper', state.open ?? '', { disabled: !state.open }),
+      },
+      View:
+        item('Library', 'photos:section', 'library', { keys: '⌘1' }) +
+        item('Favorites', 'photos:section', 'favorites', { keys: '⌘2' }) +
+        line +
+        item('Slideshow', 'photos:slideshow', '', {
+          icon: 'play',
+          disabled: !has || isCard() || isEditing(),
+        }),
+    };
+  };
+
+  /* ---------- What the user does ---------- */
+
   function show(path) {
-    state.open = path || null;
-    openWindow('photos');
-    renderWindow('photos');
+    if (isEditing()) return;
+    Object.assign(state, { open: path || null, sides: '', chosen: new Set() });
+    openWindow(APP);
+    draw();
   }
 
   function step(direction) {
@@ -124,61 +380,339 @@ export function homePhotos() {
     if (next) show(next.path);
   }
 
-  function favorite() {
-    if (!state.open) return;
+  function pick(path, isRange = false) {
+    const list = shown().map((photo) => photo.path);
+    state.chosen = choose(list, state.chosen, path, { isRange, last: state.last });
+    state.last = path;
+    draw();
+  }
+  const letGo = () => {
+    state.chosen = new Set();
+    draw();
+  };
+
+  function favorite(path) {
+    const paths = targets(path);
+    if (!paths.length || isEditing()) return;
     const list = favorites();
-    setPref(
-      'favoritePhotos',
-      list.includes(state.open)
-        ? list.filter((path) => path !== state.open)
-        : [...list, state.open],
+    const all = paths.every((each) => list.includes(each));
+    const others = list.filter((each) => !paths.includes(each));
+    setPref('favoritePhotos', all ? others : [...others, ...paths]);
+    draw();
+  }
+
+  async function trash(path) {
+    const paths = targets(path);
+    if (!paths.length || isCard() || isEditing()) return;
+    const list = shown().map((photo) => photo.path);
+    let gone = 0;
+    for (const each of paths)
+      await call('files.trash', each).then(
+        () => gone++,
+        (error) => fail(error),
+      );
+    if (state.open && gone) {
+      const left = list.filter((each) => !paths.includes(each));
+      state.open = left[Math.min(list.indexOf(state.open), left.length - 1)] ?? null;
+      state.sides = '';
+    }
+    state.chosen = new Set();
+    await pictures.refresh();
+    if (gone)
+      notify(
+        APP,
+        gone === 1 ? `${nameOf(paths[0])} is in the Trash` : `${many(gone)} are in the Trash`,
+        'Files can put them back.',
+      );
+    draw();
+  }
+
+  /** The value is a side, and in a menu of a picture also which one: '["left","Pictures/a.jpg"]'. */
+  async function rotate(value) {
+    const [side, path] = value.startsWith('[') ? JSON.parse(value) : [value, ''];
+    if (isEditing()) return runAction('photos:turn', side);
+    const paths = targets(path);
+    for (const path of paths) await turnPicture(path, side !== 'left').catch(fail);
+    state.sides = '';
+    draw();
+  }
+
+  async function copy(path) {
+    const [one] = targets(path);
+    if (!one) return;
+    try {
+      const image = await readPicture(one);
+      const scale = Math.min(1, 4096 / Math.max(image.width, image.height));
+      const canvas = document.createElement('canvas');
+      Object.assign(canvas, { width: image.width * scale, height: image.height * scale });
+      canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+      image.close?.();
+      await call('capture.copy', await packed(await fileOf(canvas, 'png')));
+      notify(APP, 'Copied', 'The picture can be pasted in any app now.');
+    } catch (error) {
+      fail(error);
+    }
+  }
+
+  function startEdit(path) {
+    const [one] = targets(path);
+    if (!one || isCard() || isEditing()) return;
+    state.open = one;
+    openWindow(APP);
+    return edit(one, (saved) => {
+      if (!saved) return;
+      Object.assign(state, { open: saved, sides: '' });
+      pictures.refresh();
+    });
+  }
+
+  async function newAlbum(value) {
+    const paths = value ? JSON.parse(value) : [];
+    const name = await askText({
+      title: 'New Album',
+      label: 'Name',
+      value: 'New Album',
+      done: 'Create',
+    });
+    const albums = withAlbum(prefs.photoAlbums, name, paths);
+    setPref('photoAlbums', albums);
+    if (paths.length) return letGo();
+    Object.assign(state, { section: `album:${albums.at(-1).id}`, open: null });
+    draw();
+  }
+
+  async function deleteAlbum(id) {
+    const album = prefs.photoAlbums.find((one) => one.id === Number(id));
+    const answer = await ask(
+      `Delete the album “${album.name}”?`,
+      'The pictures stay where they are.',
+      [
+        ['', 'Cancel'],
+        ['go', 'Delete'],
+      ],
+      '',
+      APP,
     );
-    renderWindow('photos');
+    if (answer !== 'go') return;
+    setPref(
+      'photoAlbums',
+      prefs.photoAlbums.filter((one) => one !== album),
+    );
+    if (state.section === `album:${id}`) state.section = 'library';
+    draw();
+  }
+
+  async function openCard(id) {
+    card = { id, items: null };
+    const mine = card;
+    try {
+      const [photos, films, ours, oursToo] = await Promise.all([
+        call('files.collect', cardFolder(id), 'picture'),
+        call('files.collect', cardFolder(id), 'video'),
+        call('files.collect', 'Pictures', 'picture'),
+        call('files.collect', 'Videos', 'video'),
+      ]);
+      const all = [...photos, ...films].sort((a, b) => b.modified - a.modified);
+      mine.items = news(all, [...ours, ...oursToo]);
+    } catch (error) {
+      mine.items = [];
+      fail(error);
+    }
+    if (card === mine) draw();
+  }
+
+  async function importNow(path) {
+    if (state.busy) return;
+    const chosen = path || state.chosen.size ? new Set(targets(path)) : null;
+    const items = shown().filter((one) => !chosen || chosen.has(one.path));
+    const tell = (done, all) => {
+      state.busy = `${done} of ${all}`;
+      draw();
+    };
+    tell(0, items.length);
+    const { copied, problem, last } = await importItems(items, tell);
+    state.busy = '';
+    state.chosen = new Set();
+    if (copied)
+      notify(
+        APP,
+        `${copied} of ${items.length} imported`,
+        'They are in Pictures and Videos, by day. The card is as it was.',
+        {
+          actions: [['show', 'Show in Files']],
+          act: () => runAction('files:show-path', last),
+        },
+      );
+    if (problem) notify(APP, 'Not everything was copied', problem);
+    pictures.refresh();
+    openCard(valueNow());
+  }
+
+  function openSection(id) {
+    if (isEditing()) return;
+    Object.assign(state, { section: id, open: null, query: '', chosen: new Set(), last: null });
+    state.most = PAGE;
+    if (isCard()) openCard(valueNow());
+    draw();
   }
 
   pictures.follow();
+  initEditor();
+  initExport();
+  guardClose(APP, () => {
+    if (!isEditing()) return false;
+    if (!unsaved()) {
+      close();
+      return false;
+    }
+    mayLeave().then((may) => {
+      if (!may) return;
+      close();
+      closeWindow(APP);
+    });
+    return true;
+  });
+
+  addContextMenu('.photos [data-photo]', ({ dataset }) =>
+    isEditing() ? null : photoMenu(dataset.photo),
+  );
+  addContextMenu('.photos .sidebar [data-value^="album:"]', ({ dataset }) => {
+    const id = dataset.value.slice(6);
+    return (
+      item('Rename…', 'photos:album-name', id) +
+      item('Slideshow', 'photos:album-play', id) +
+      line +
+      item('Delete Album', 'photos:album-drop', id, { icon: 'trash' })
+    );
+  });
+  document.addEventListener(
+    'click',
+    (event) => {
+      // Shift and ⌘ choose, as in Files.
+      const photo = event.target.closest?.('.photos .photo');
+      if (!photo || !(event.shiftKey || event.metaKey || event.ctrlKey)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      pick(photo.dataset.photo, event.shiftKey);
+    },
+    true,
+  );
+  document.addEventListener('edit', (event) => {
+    if (getActive() !== APP || isEditing() || event.target.matches?.('input, textarea')) return;
+    if (event.detail === 'copy') copy('');
+    else if (event.detail === 'selectAll' && !state.open) {
+      state.chosen = new Set(shown().map(({ path }) => path));
+      draw();
+    } else return;
+    event.preventDefault();
+  });
+  document.addEventListener('input', ({ target }) => {
+    if (!target.matches?.('[data-photo-search]')) return;
+    state.query = target.value;
+    draw();
+  });
   document.addEventListener('keydown', (event) => {
-    if (getActive() !== 'photos' || !state.open || event.defaultPrevented) return;
-    if (event.ctrlKey || event.altKey || event.metaKey || event.target.closest('input')) return;
+    if (
+      getActive() !== APP ||
+      event.defaultPrevented ||
+      isEditing() ||
+      showIsOpen() ||
+      somethingIsOnTop()
+    )
+      return;
+    if (event.ctrlKey || event.altKey || event.metaKey || event.target.closest('input, .dialog'))
+      return;
     const direction = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    if (direction) step(direction);
-    else if (event.key === 'Escape') show(null);
+    if (state.open && direction) step(direction);
+    else if (state.open && event.key === 'Escape') show(null);
+    else if (state.chosen.size && event.key === 'Escape') letGo();
+    else if (event.key === 'Delete' && targets('').length) trash('');
     else return;
     event.preventDefault();
   });
 
   return {
     render,
-    menus: () => ({
-      beforeView: {
-        Image: item(
-          favorites().includes(state.open) ? 'Remove from Favorites' : 'Add to Favorites',
-          'photos:favorite',
-          '',
-          { icon: 'star', disabled: !shown().some(({ path }) => path === state.open) },
-        ),
-      },
-      View:
-        item('Library', 'photos:section', 'library', { keys: '⌘1' }) +
-        item('Favorites', 'photos:section', 'favorites', { keys: '⌘2' }),
-    }),
+    menus,
     actions: {
+      'photos:refresh': pictures.refresh,
       'photos:show': show,
+      'photos:pick': (path) => (state.chosen.size || isCard() ? pick(path) : show(path)),
+      'photos:choose': (path) => pick(path),
+      'photos:none': letGo,
       'photos:step': step,
-      'photos:section': (id) => {
-        Object.assign(state, { section: id, open: null });
-        renderWindow('photos');
-      },
+      'photos:section': openSection,
       'photos:favorite': favorite,
+      'photos:trash': trash,
+      'photos:rotate': rotate,
+      'photos:copy': copy,
+      'photos:edit': startEdit,
+      /** From Files: a picture in any folder. */
+      'photos:edit-file': (path) =>
+        findHome().then(() => {
+          openSection('library');
+          show(path);
+          return startEdit(path);
+        }),
+      'photos:export': (path) => !isEditing() && !isCard() && askExport(targets(path)).catch(fail),
+      'photos:reveal': () => runAction('files:show-path', targets('')[0]),
+      'photos:slideshow'() {
+        if (isEditing() || isCard()) return;
+        const list = shown().map((photo) => photo.path);
+        const paths = state.chosen.size ? list.filter((path) => state.chosen.has(path)) : list;
+        startShow(
+          paths,
+          Math.max(0, paths.indexOf(state.open)),
+          (path) => state.open && show(path),
+        );
+      },
+      'photos:album-new': newAlbum,
+      'photos:album-menu': () => {
+        const button = $('.photos [data-action="photos:album-menu"]');
+        const box = button.getBoundingClientRect();
+        showContextMenu(box.left, box.bottom + 6, albumItems([...state.chosen]));
+      },
+      'photos:album-add'(value) {
+        const [id, paths] = JSON.parse(value);
+        setPref('photoAlbums', withPhotos(prefs.photoAlbums, id, paths));
+        const { name } = prefs.photoAlbums.find((album) => album.id === Number(id));
+        notify(APP, `Added to “${name}”`, many(paths.length));
+        letGo();
+      },
+      'photos:album-less'(path) {
+        setPref('photoAlbums', withoutPhotos(prefs.photoAlbums, valueNow(), targets(path)));
+        state.open = null;
+        letGo();
+      },
+      async 'photos:album-name'(id) {
+        const { name } = prefs.photoAlbums.find((album) => album.id === Number(id));
+        const next = await askText({
+          title: 'Rename the Album',
+          label: 'Name',
+          value: name,
+          done: 'Rename',
+        });
+        setPref('photoAlbums', renamed(prefs.photoAlbums, id, next));
+        draw();
+      },
+      'photos:album-drop': deleteAlbum,
+      'photos:album-play'(id) {
+        openSection(`album:${id}`);
+        runAction('photos:slideshow');
+      },
+      'photos:import': importNow,
       'photos:wallpaper': (path) =>
-        useAsWallpaper(path).catch(({ message }) => notify('photos', 'Wallpaper', message)),
+        useAsWallpaper(path || state.open).catch(({ message }) =>
+          notify(APP, 'Wallpaper', message),
+        ),
       /** A picture from any folder, opened in Files. */
       'photos:open': (path) => findHome().then(() => show(path)),
       /** The disk with this path is leaving. */
       'photos:leave': (path) => {
+        if (isCard() && path.endsWith(`:${valueNow()}`)) openSection('library');
         if (!state.open?.startsWith(`${path}/`)) return;
         state.open = null;
-        renderWindow('photos');
+        draw();
       },
     },
   };

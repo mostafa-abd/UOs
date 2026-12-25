@@ -17,6 +17,7 @@ const samples = [
   sample('browser', 'browser', 'Browser'),
   sample('mail', 'mail', 'Mail'),
   sample('calendar', 'calendar', 'Calendar'),
+  sample('contacts', 'contacts', 'Contacts'),
   sample('photos', 'photos', 'Photos'),
   sample('music', 'music', 'Music'),
   sample('text', 'editor', 'Text Editor'),

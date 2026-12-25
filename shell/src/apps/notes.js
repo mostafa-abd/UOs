@@ -1,128 +1,479 @@
+/** Notes: folders, search, lists to tick off, pictures, and a place for what was deleted. */
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { picturesIn, plainLines } from '../core/note-text.js';
 import { prefs, setPref } from '../core/prefs.js';
+import { call, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
-import { titleIn } from '../data/note-lock.js';
-import { addContextMenu } from '../shell/context-menu.js';
-import { item, line } from '../shell/menu.js';
+import {
+  findNotes,
+  freePictures,
+  grouped,
+  isEmpty,
+  KEPT_DAYS,
+  longDate,
+  newId,
+  notesIn,
+  shortDate,
+  summaryOf,
+  titleOf,
+  withoutOld,
+} from '../data/notes.js';
+import { placeOfKind } from '../data/places.js';
+import { createFile, pathIn, throwAway } from '../data/text-files.js';
+import { addContextMenu, showContextMenu } from '../shell/context-menu.js';
+import { item, line, submenu } from '../shell/menu.js';
+import { notify } from '../shell/notifications.js';
 import { openWindow, renderWindow } from '../shell/windows.js';
 import {
   closedView,
-  forget,
+  forget as forgetOpen,
   initNoteLocks,
   isClosed,
   lockItems,
   lockTool,
-  textOf,
+  readable,
   write,
 } from './note-locks.js';
+import { ask, chooseKind } from './archive-dialogs.js';
+import { askText } from './ask-text.js';
+import { chooseTarget } from './editor-dialogs.js';
+import {
+  addPicture,
+  focusSheet,
+  format,
+  formatNow,
+  pictureUrl,
+  saveNow,
+  showNote,
+  startSheet,
+} from './note-editor.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
 
-let selected = prefs.notes[0]?.id;
+const APP = 'notes';
+const isPicture = (name) => /\.(jpe?g|png|webp|gif|avif|bmp|svg)$/i.test(name);
+const state = { place: 'all', selected: null, query: '' };
 
-const titleOf = (note) => note.text.split('\n').find((line) => line.trim()) ?? 'New Note';
-const summaryOf = (note) =>
-  note.locked
-    ? 'Locked'
-    : (note.text.split('\n').filter((line) => line.trim())[1] ?? 'No additional text');
-const row = (note) =>
-  `<button class="note-row" ${on('notes:open', note.id)} ${note.id === selected ? 'aria-current="page"' : ''}><b>${note.locked ? symbol(isClosed(note) ? 'lock' : 'unlock', 2) : ''}<span>${esc(titleOf(note))}</span></b><small>${esc(summaryOf(note))}</small></button>`;
+const draw = () => renderWindow(APP);
+const folders = () => prefs.noteFolders;
+const find = (id) => prefs.notes.find((note) => note.id === Number(id));
+const folderName = (id) => folders().find((folder) => folder.id === id)?.name ?? 'Notes';
+const placeTitle = () =>
+  state.query
+    ? 'Search'
+    : ({ all: 'All Notes', deleted: 'Recently Deleted' }[state.place] ?? folderName(state.place));
+const shown = () =>
+  state.query
+    ? findNotes(notesIn(prefs.notes, 'all', folders()), state.query)
+    : notesIn(prefs.notes, state.place, folders());
 
-const current = () => prefs.notes.find((note) => note.id === selected) ?? prefs.notes[0];
+function change(id, how) {
+  setPref(
+    'notes',
+    prefs.notes.map((note) => (note.id === Number(id) ? { ...note, ...how } : note)),
+  );
+  draw();
+}
+
+/** The note that is open. When it is not in the list, it is the first one there. */
+function current() {
+  const groups = grouped(shown());
+  const list = groups.flatMap(([, notes]) => notes);
+  const note = list.find(({ id }) => id === state.selected) ?? list[0];
+  state.selected = note?.id ?? null;
+  return { groups, count: list.length, note };
+}
+
+/* ---------- Markup ---------- */
+
+function row(note) {
+  const [picture] = picturesIn(note);
+  const time = shortDate(note.deleted ?? note.changed);
+  const inFolder = state.query || state.place === 'all';
+  return `<button class="note-row" data-key="note-${note.id}" data-id="${note.id}" ${on('notes:open', note.id)} ${note.id === state.selected ? 'aria-current="page"' : ''}><span><b dir="auto">${note.locked ? symbol(isClosed(note) ? 'lock' : 'unlock', 2) : ''}${esc(titleOf(note))}</b><small dir="auto">${time ? `<time>${time}</time>` : ''}${esc(summaryOf(note))}</small>${inFolder ? `<small class="in-folder">${symbol('folder', 2)}<span dir="auto">${esc(folderName(note.folder))}</span></small>` : ''}</span>${picture ? `<img src="${esc(pictureUrl(picture))}" alt="" loading="lazy">` : ''}</button>`;
+}
+
+function sidebar() {
+  const count = (place) => notesIn(prefs.notes, place, folders()).length;
+  const nav = (place, name, icon) => ({
+    ...{ action: 'notes:place', value: place, name, icon: symbol(icon), count: count(place) },
+    selected: !state.query && state.place === place,
+  });
+  return sidebarNav(
+    navGroup('On This Computer', [
+      nav('all', 'All Notes', 'documents'),
+      nav(0, 'Notes', 'folder'),
+      ...folders().map(({ id, name }) => nav(id, name, 'folder')),
+      ...(count('deleted') ? [nav('deleted', 'Recently Deleted', 'trash')] : []),
+      { action: 'notes:folder-new', name: 'New Folder…', icon: symbol('plus') },
+    ]),
+  );
+}
+
+function middle({ groups, count, note }) {
+  const rows = groups.map(
+    ([title, notes]) =>
+      `<h4 data-key="group-${esc(title)}">${title}</h4>${notes.map(row).join('')}`,
+  );
+  const none = state.query ? 'Nothing found' : 'No notes';
+  return `<header class="bar"><div class="title"><b dir="auto">${esc(placeTitle())}</b><small>${count} ${count === 1 ? 'note' : 'notes'}</small></div><span class="grow"></span>${toolGroup([lockTool(note), { action: 'notes:delete', label: 'Delete note', icon: 'trash', disabled: !note || isClosed(note) }])}</header><div class="search-field">${symbol('search', 2)}<input type="search" id="notes-find" value="${esc(state.query)}" placeholder="Search" aria-label="Search notes" autocomplete="off" spellcheck="false" maxlength="80"></div><div class="column-list" data-scroll="notes-${state.query ? 'search' : state.place}">${rows.join('') || `<p class="empty" data-key="none">${none}</p>`}</div>`;
+}
 
 function render() {
-  const note = current();
-  selected = note?.id;
+  const now = current();
+  const { note } = now;
+  const isGone = Boolean(note?.deleted);
+  const compose = toolGroup([{ action: 'notes:new', label: 'New note', icon: 'compose' }]);
+  const closed = isClosed(note);
+  const disabled = !note || closed;
   return {
     className: 'notes three-columns',
-    sidebar: sidebarNav(
-      navGroup('On This Computer', [
-        {
-          action: 'notes:all',
-          value: '',
-          name: 'Notes',
-          icon: symbol('documents'),
-          count: prefs.notes.length,
-          selected: true,
-        },
-      ]),
-    ),
-    middle: `<header class="bar"><div class="title"><b>Notes</b><small>${prefs.notes.length} ${prefs.notes.length === 1 ? 'note' : 'notes'}</small></div><span class="grow"></span>${toolGroup([lockTool(note), { action: 'notes:delete', label: 'Delete note', icon: 'trash', disabled: !note || isClosed(note) }])}</header><div class="column-list" data-scroll="middle">${prefs.notes.map(row).join('')}</div>`,
+    sidebar: sidebar(),
+    middle: middle(now),
+    page: 'note',
     heading: '',
-    tools: toolGroup([{ action: 'notes:new', label: 'New note', icon: 'compose' }]),
-    body: isClosed(note)
+    tools: isGone
+      ? `<button class="text-button" ${on('notes:recover', note.id)}>Recover</button>`
+      : toolGroup([
+          { action: 'notes:format-menu', label: 'Format', icon: 'letters', disabled },
+          {
+            action: 'notes:format',
+            value: 'check',
+            label: 'Checklist',
+            icon: 'checklist',
+            disabled,
+          },
+          { action: 'notes:picture', label: 'Add a picture', icon: 'pictures', disabled },
+        ]) + compose,
+    body: closed
       ? closedView(note)
       : note
-        ? `<div id="note-text" class="note-text" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="Note" spellcheck="false" tabindex="0">${esc(textOf(note))}</div>`
+        ? `<div class="note-sheet"><p class="note-date">${isGone ? `Deleted ${longDate(note.deleted)}. It is kept for ${KEPT_DAYS} days.` : longDate(note.changed)}</p><div class="note-page"></div></div>`
         : '<p class="empty">No note selected</p>',
+    ready: (element) =>
+      note && !closed && showNote($('.note-page', element), readable(note), isGone),
   };
 }
 
-const menus = () => ({
-  File:
-    item('New Note', 'notes:new', '', { keys: '⌘N', icon: 'compose' }) +
-    item('Delete Note', 'notes:delete', '', {
-      icon: 'trash',
-      disabled: !current() || isClosed(current()),
-    }) +
+/* ---------- Menus ---------- */
+
+const formatMenu = () => {
+  const now = formatNow();
+  const one = (style, name, keys) =>
+    item(name, 'notes:format', style, { keys, checked: Boolean(now[style]) });
+  return (
+    one('head', 'Heading', '⇧⌘H') +
+    one('subhead', 'Subheading', '⇧⌘J') +
+    one('body', 'Body', '⇧⌘B') +
     line +
-    lockItems(current()),
-});
+    one('bold', 'Bold', '⌘B') +
+    one('italic', 'Italic', '⌘I') +
+    one('underline', 'Underline', '⌘U') +
+    one('strike', 'Strikethrough', '⇧⌘X') +
+    line +
+    one('check', 'Checklist', '⇧⌘L') +
+    one('bullet', 'Bulleted List', '⇧⌘7') +
+    one('number', 'Numbered List', '⇧⌘9') +
+    line +
+    item('Move Right', 'notes:format', 'indent') +
+    item('Move Left', 'notes:format', 'outdent')
+  );
+};
+
+const moveMenu = (note) =>
+  submenu(
+    'Move to',
+    [{ id: 0, name: 'Notes' }, ...folders()]
+      .map(({ id, name }) =>
+        item(esc(name), 'notes:move', JSON.stringify([note.id, id]), {
+          checked: folderName(note.folder) === name,
+        }),
+      )
+      .join(''),
+  );
+
+const deletedMenu = (note) =>
+  item('Recover', 'notes:recover', note.id) +
+  line +
+  item('Delete Now…', 'notes:delete', note.id, { icon: 'trash', disabled: isClosed(note) });
+
+const noteMenu = (note, keys = {}) =>
+  note.deleted
+    ? deletedMenu(note)
+    : item(note.pinned ? 'Unpin Note' : 'Pin Note', 'notes:pin', note.id, { icon: 'pin' }) +
+      moveMenu(note) +
+      // A copy of a locked note would be one that everybody can read.
+      item('Duplicate', 'notes:copy', note.id, { icon: 'copy', disabled: Boolean(note.locked) }) +
+      item('Save as Text File…', 'notes:export', note.id, { disabled: isClosed(note) }) +
+      line +
+      lockItems(note) +
+      line +
+      item('Delete', 'notes:delete', note.id, { icon: 'trash', ...keys, disabled: isClosed(note) });
+
+function menus() {
+  const note = find(state.selected);
+  return {
+    File:
+      item('New Note', 'notes:new', '', { keys: '⌘N', icon: 'compose' }) +
+      item('New Folder…', 'notes:folder-new', '', { keys: '⇧⌘N', icon: 'newFolder' }) +
+      (note ? line + noteMenu(note, { keys: '⌘⌫' }) : ''),
+    Edit:
+      item('Add a Picture…', 'notes:picture', '', {
+        icon: 'pictures',
+        disabled: !note || Boolean(note.deleted) || isClosed(note),
+      }) + item('Find in All Notes', 'notes:find', '', { keys: '⌥⌘F', icon: 'search' }),
+    beforeView: note && !note.deleted && !isClosed(note) ? { Format: formatMenu() } : {},
+  };
+}
+
+/* ---------- What the user does ---------- */
+
+/** Everything on the sheet is saved, and a note that nobody wrote anything in is not kept. */
+function leave() {
+  saveNow();
+  const kept = prefs.notes.filter((note) => note.id === state.selected || !isEmpty(note));
+  const now = find(state.selected);
+  const isLeft = now && !now.deleted && isEmpty(now);
+  if (isLeft || kept.length < prefs.notes.length)
+    setPref('notes', isLeft ? kept.filter((note) => note !== now) : kept);
+}
+
+function open(id) {
+  if (Number(id) !== state.selected) {
+    leave();
+    state.selected = Number(id);
+    // The search of the system finds notes in every folder.
+    if (!shown().some((note) => note.id === state.selected))
+      Object.assign(state, { place: find(id)?.deleted ? 'deleted' : 'all', query: '' });
+    draw();
+  }
+  $('.app-door input', $('[data-window="notes"]'))?.focus();
+}
+
+function add(note = {}) {
+  leave();
+  if (['all', 'deleted'].includes(state.place) || state.query)
+    Object.assign(state, { place: state.place === 'deleted' ? 'all' : state.place, query: '' });
+  const now = Date.now();
+  state.selected = newId(prefs.notes);
+  const folder = Number(state.place) || 0;
+  setPref('notes', [
+    {
+      ...{ id: state.selected, text: '', format: 1, made: now, changed: now },
+      ...(folder && { folder }),
+      ...note,
+    },
+    ...prefs.notes,
+  ]);
+  openWindow(APP);
+  draw();
+  focusSheet(true);
+}
+
+/** Pictures that no note shows any more go with the last one. */
+function forget(gone) {
+  const names = freePictures(gone, prefs.notes);
+  if (system) names.forEach((name) => call('notes.drop', name).catch(() => {}));
+}
+
+async function remove(id = state.selected) {
+  saveNow();
+  const note = find(id);
+  // Nobody deletes what they cannot read.
+  if (!note || isClosed(note)) return;
+  if (!note.deleted) {
+    if (isEmpty(note)) {
+      setPref(
+        'notes',
+        prefs.notes.filter((one) => one !== note),
+      );
+      return draw();
+    }
+    return change(note.id, { deleted: Date.now(), pinned: false });
+  }
+  const answer = await ask(
+    `Delete “${titleOf(note)}” now?`,
+    'It cannot come back after this.',
+    [
+      ['', 'Cancel'],
+      ['go', 'Delete'],
+    ],
+    '',
+    APP,
+  );
+  if (!answer) return;
+  setPref(
+    'notes',
+    prefs.notes.filter((one) => one.id !== note.id),
+  );
+  forgetOpen(note.id);
+  forget([note]);
+  if (!prefs.notes.some((one) => one.deleted)) state.place = 'all';
+  draw();
+}
+
+async function exportText(id = state.selected) {
+  saveNow();
+  if (!find(id) || isClosed(find(id))) return;
+  const note = readable(find(id));
+  const name = titleOf(note)
+    .replace(/[/\\:*?"<>|]/g, ' ')
+    .trim()
+    .slice(0, 80);
+  const target = await chooseTarget(placeOfKind('documents'), `${name || 'Note'}.txt`);
+  if (!target) return;
+  try {
+    // The dialog has asked already whether the old file is replaced.
+    if (target.replaces) await throwAway(pathIn(target.folder, target.name));
+    const text = `${plainLines(note).join('\n').trimEnd()}\n`;
+    const { path } = await createFile(target.folder, target.name, text);
+    notify(APP, 'The note was saved as a text file', path, {
+      actions: [['show', 'Show in Files']],
+      act: () => runAction('files:show-path', path),
+    });
+  } catch ({ message }) {
+    notify(APP, 'The note was not saved as a file', message);
+  }
+}
+
+async function nameFolder(id) {
+  const folder = folders().find((one) => one.id === Number(id));
+  const name = await askText({
+    title: folder ? 'Rename Folder' : 'New Folder',
+    label: 'Name',
+    value: folder?.name ?? '',
+    done: folder ? 'Rename' : 'Create',
+  });
+  if (folder) {
+    return setPref(
+      'noteFolders',
+      folders().map((one) => (one === folder ? { ...folder, name } : one)),
+    );
+  }
+  const made = { id: newId(folders()), name };
+  leave();
+  Object.assign(state, { place: made.id, query: '' });
+  setPref('noteFolders', [...folders(), made]);
+}
+
+async function deleteFolder(id) {
+  const folder = folders().find((one) => one.id === Number(id));
+  if (!folder) return;
+  saveNow();
+  const all = notesIn(prefs.notes, folder.id, folders());
+  // Nobody deletes what they cannot read, so closed notes only leave the folder.
+  const closed = all.filter(isClosed);
+  const inside = all.filter((note) => !isClosed(note));
+  const stay = closed.length ? ' Locked notes are kept, outside of folders.' : '';
+  const answer =
+    !inside.length ||
+    (await ask(
+      `Delete the folder “${folder.name}”?`,
+      `Its ${inside.length === 1 ? 'note goes' : `${inside.length} notes go`} to Recently Deleted and can come back for ${KEPT_DAYS} days.${stay}`,
+      [
+        ['', 'Cancel'],
+        ['go', 'Delete'],
+      ],
+      '',
+      APP,
+    ));
+  if (!answer) return;
+  const deleted = Date.now();
+  setPref(
+    'notes',
+    prefs.notes.map((note) =>
+      inside.includes(note)
+        ? { ...note, deleted, pinned: false }
+        : closed.includes(note)
+          ? { ...note, folder: 0 }
+          : note,
+    ),
+  );
+  state.place = 'all';
+  setPref(
+    'noteFolders',
+    folders().filter((one) => one !== folder),
+  );
+}
 
 export const notes = {
   render,
   menus,
   init() {
+    const { notes: kept, gone } = withoutOld(prefs.notes);
+    if (gone.length) {
+      setPref('notes', kept);
+      forget(gone);
+    }
+    startSheet((id, text) =>
+      find(id)?.locked ? write(id, text) : change(id, { text, format: 1, changed: Date.now() }),
+    );
     registerActions({
-      'notes:all': () => {},
-      'notes:open': (id) => {
-        selected = Number(id);
-        renderWindow('notes');
-        $('.app-door input', $('[data-window="notes"]'))?.focus();
+      'notes:place'(value) {
+        leave();
+        const place = ['all', 'deleted'].includes(value) ? value : Number(value);
+        Object.assign(state, { place, query: '', selected: null });
+        draw();
       },
-      'notes:new': () => {
-        selected = Math.max(0, ...prefs.notes.map((note) => note.id)) + 1;
-        setPref('notes', [{ id: selected, text: '' }, ...prefs.notes]);
-        openWindow('notes');
-        renderWindow('notes');
-        $('#note-text').focus();
+      'notes:open': open,
+      'notes:new': () => add(),
+      'notes:delete': (id) => remove(id || undefined),
+      'notes:recover': (id) => change(id, { deleted: null }),
+      'notes:pin': (id) => change(id, { pinned: !find(id).pinned }),
+      'notes:copy'(id) {
+        saveNow();
+        const { text, format: signs, folder, locked } = find(id);
+        if (locked) return;
+        add({ text, format: signs, ...(folder && { folder }) });
       },
-      'notes:delete': () => {
-        // Nobody deletes what they cannot read.
-        if (isClosed(current())) return;
-        forget(selected);
-        setPref(
-          'notes',
-          prefs.notes.filter((note) => note.id !== selected),
-        );
-        renderWindow('notes');
+      'notes:move'(value) {
+        const [id, folder] = JSON.parse(value);
+        change(id, { folder });
       },
+      'notes:export': (id) => exportText(id || undefined),
+      'notes:format': format,
+      'notes:format-menu'(_value, button) {
+        const { left, bottom } = button.getBoundingClientRect();
+        showContextMenu(left, bottom + 6, formatMenu());
+      },
+      async 'notes:picture'() {
+        const path = system && (await chooseKind('Pictures', 'Choose a Picture', isPicture));
+        if (path || !system) addPicture(path);
+      },
+      'notes:find'() {
+        openWindow(APP);
+        $('#notes-find').select();
+      },
+      'notes:folder-new': () => {
+        openWindow(APP);
+        nameFolder();
+      },
+      'notes:folder-name': nameFolder,
+      'notes:folder-delete': deleteFolder,
+    });
+    addContextMenu('.notes .note-row', ({ dataset }) => {
+      saveNow();
+      const note = find(dataset.id);
+      return note && noteMenu(note);
+    });
+    addContextMenu('.notes .sidebar [data-action="notes:place"]', ({ dataset }) => {
+      const id = Number(dataset.value);
+      if (!id) return null;
+      return (
+        item('Rename…', 'notes:folder-name', id, { icon: 'pen' }) +
+        line +
+        item('Delete Folder', 'notes:folder-delete', id, { icon: 'trash' })
+      );
+    });
+    // The words stay chosen while a button above them is pressed.
+    document.addEventListener('mousedown', (event) => {
+      if (event.target.closest('.notes [data-action^="notes:format"]')) event.preventDefault();
     });
     document.addEventListener('input', ({ target }) => {
-      if (target.id !== 'note-text') return;
-      const text = target.innerText.replace(/\n$/, '');
-      const shown = $('.note-row[aria-current]');
-      if (current().locked) {
-        $('b span', shown).textContent = titleIn(text) || 'New Note';
-        return write(selected, text);
-      }
-      setPref(
-        'notes',
-        prefs.notes.map((note) => (note.id === selected ? { ...note, text } : note)),
-      );
-      // Update the list row in place, so the text field keeps its caret.
-      const note = prefs.notes.find((n) => n.id === selected);
-      $('b span', shown).textContent = titleOf(note);
-      $('small', shown).textContent = summaryOf(note);
-    });
-    addContextMenu('.note-row', (element) => {
-      if (Number(element.dataset.value) !== selected)
-        runAction('notes:open', element.dataset.value);
-      return (
-        lockItems(current()) +
-        line +
-        item('Delete Note', 'notes:delete', '', { icon: 'trash', disabled: isClosed(current()) })
-      );
+      if (target.id !== 'notes-find') return;
+      saveNow();
+      state.query = target.value.trimStart();
+      draw();
     });
     initNoteLocks();
   },

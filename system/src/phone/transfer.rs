@@ -2,7 +2,7 @@
 //! the same two devices.
 //!
 //! This process sees no files of the user. The bridge puts what is sent into the folder of this
-//! process, and takes what arrived from there to Downloads.
+//! process, and takes what arrived from there to its folder, see save_places.rs.
 
 use super::hub::{Hub, Notice};
 use super::link::Link;
@@ -33,6 +33,8 @@ pub struct Move {
     /// The name of the other device.
     pub device: String,
     pub name: Mutex<String>,
+    /// The folder where it is now, from the home folder on.
+    place: Mutex<String>,
     pub out: bool,
     /// Nothing when the other side did not say it.
     pub size: Option<u64>,
@@ -55,7 +57,7 @@ impl Move {
         };
         json!({
             "id": self.id, "device": self.device, "name": *self.name.lock().unwrap(), "out": self.out, "size": self.size,
-            "done": self.done.load(Ordering::Relaxed), "state": state, "note": *self.note.lock().unwrap(),
+            "done": self.done.load(Ordering::Relaxed), "state": state, "note": *self.note.lock().unwrap(), "place": *self.place.lock().unwrap(),
         })
     }
 
@@ -118,6 +120,11 @@ pub fn outgoing(about: &Value) -> Answer<Vec<Outgoing>> {
     files.filter(|files| !files.is_empty()).ok_or("There is nothing to send".into())
 }
 
+/// "Pictures/Phone" as people read it.
+fn folder_name(place: &str) -> String {
+    if place.is_empty() { "their folders".into() } else { place.replace('/', " › ") }
+}
+
 fn words(error: std::io::Error) -> String {
     use std::io::ErrorKind::{StorageFull, TimedOut, WouldBlock};
     match error.kind() {
@@ -177,7 +184,7 @@ pub fn drop_lent(place: &Path) {
 impl Hub {
     pub fn begin_move(&self, device: &str, name: &str, out: bool, size: Option<u64>) -> Arc<Move> {
         let moved = Arc::new(Move {
-            id: self.number(), device: device.to_owned(), name: Mutex::new(name.to_owned()), out, size, done: AtomicU64::new(0),
+            id: self.number(), device: device.to_owned(), name: Mutex::new(name.to_owned()), place: Mutex::default(), out, size, done: AtomicU64::new(0),
             state: AtomicU8::new(MOVING), note: Mutex::default(), stopped: AtomicBool::new(false),
         });
         let mut moves = self.moves.lock().unwrap();
@@ -213,17 +220,18 @@ impl Hub {
         Ok((name, path, file))
     }
 
-    /// Hands a file that arrived to the bridge, which puts it into Downloads.
+    /// Hands a file that arrived to the bridge, which puts it into its folder.
     pub fn hand_over(&self, moved: &Move, file: &str, from: &str) {
         let name = Some(clean_name(&moved.name.lock().unwrap())).filter(|name| !name.is_empty()).unwrap_or_else(|| "File".into());
         self.desk.event(json!({ "take": { "move": moved.id, "file": file, "name": name, "from": from } }));
     }
 
-    /// The bridge says where a file is now.
-    pub fn taken(&self, id: u64, result: &Answer<String>) -> Answer<Value> {
+    /// The bridge says how a file is called now, and in which folder it is.
+    pub fn taken(&self, id: u64, result: &Answer<(String, String)>) -> Answer<Value> {
         let moved = self.moves.lock().unwrap().iter().find(|moved| moved.id == id).cloned().ok_or("Unknown file")?;
-        if let Ok(name) = result {
+        if let Ok((name, place)) = result {
             moved.name.lock().unwrap().clone_from(name);
+            moved.place.lock().unwrap().clone_from(place);
         }
         moved.end(&result.as_ref().map(drop).map_err(String::clone));
         self.changed();
@@ -233,7 +241,7 @@ impl Hub {
 
     /// One message for all files that a device sends at once.
     pub fn tell_arrived(&self, last: &Move) {
-        static BEFORE: Mutex<Option<(String, usize, Instant)>> = Mutex::new(None);
+        static BEFORE: Mutex<Option<(String, usize, String, Instant)>> = Mutex::new(None);
         let key = format!("files:{}", last.device);
         let name = last.name.lock().unwrap().clone();
         if let Some(reason) = last.problem() {
@@ -242,14 +250,20 @@ impl Hub {
         if last.is_moving() || last.state.load(Ordering::Relaxed) != ARRIVED {
             return;
         }
+        let mut place = last.place.lock().unwrap().clone();
         let count = {
             let mut before = BEFORE.lock().unwrap();
-            let count = before.take().filter(|(device, _, time)| *device == last.device && time.elapsed() < Duration::from_secs(20)).map_or(1, |(_, count, _)| count + 1);
-            *before = Some((last.device.clone(), count, Instant::now()));
+            let same = before.take().filter(|(device, .., time)| *device == last.device && time.elapsed() < Duration::from_secs(20));
+            let count = same.as_ref().map_or(1, |(_, count, ..)| count + 1);
+            // Pictures go to another folder than the rest.
+            if same.is_some_and(|(_, _, before, _)| before != place) {
+                place.clear();
+            }
+            *before = Some((last.device.clone(), count, place.clone(), Instant::now()));
             count
         };
         let text = if count == 1 { name } else { format!("{count} files") };
-        self.desk.tell(Notice::new(key, format!("From {}", last.device), format!("{text} – now in Downloads")).with("open", "Show"));
+        self.desk.tell(Notice::new(key, format!("From {}", last.device), format!("{text} – now in {}", folder_name(&place))).with("open", "Show"));
     }
 
     /* ---------- With linked devices ---------- */

@@ -113,6 +113,24 @@ export function drawStep(ink, step, bounds) {
     ink.beginPath();
     ink.roundRect(x, y, width, height, Math.min(6 * unit, width / 2, height / 2));
     ink.stroke();
+  } else if (tool === 'oval') {
+    const [x, y, width, height] = between(first, last, bounds);
+    ink.beginPath();
+    ink.ellipse(x + width / 2, y + height / 2, width / 2, height / 2, 0, 0, 7);
+    ink.stroke();
+  } else if (tool === 'line') {
+    trace(ink, [first, last]);
+    ink.stroke();
+  } else if (tool === 'sign') {
+    // The lines of a signature go from 0 to 1, and fill the space between the two points.
+    const [x, y] = first;
+    ink.shadowBlur = 0;
+    ink.lineWidth = Math.max(1, (last[0] - x) / 90);
+    for (const one of step.lines) {
+      const dots = one.map(([a, b]) => [x + a * (last[0] - x), y + b * (last[1] - y)]);
+      smooth(ink, dots.length > 1 ? dots : [dots[0], dots[0]]);
+      ink.stroke();
+    }
   } else if (tool === 'pen') {
     smooth(ink, points.length > 1 ? points : [first, first]);
     ink.stroke();

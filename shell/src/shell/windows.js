@@ -659,6 +659,24 @@ export function tileWindow(id, zone) {
   });
 }
 
+/** For a window whose content takes another shape. `least` is the smallest size that works. */
+export function sizeWindow(id, [width, height], least) {
+  const win = windows.get(id);
+  const change = () => {
+    const area = desktopArea();
+    const x = win.x + (win.width - width) / 2;
+    Object.assign(win, {
+      width,
+      height,
+      least,
+      x: Math.max(12, Math.min(x, area.width - width - 12)),
+    });
+    place(win, id);
+  };
+  if (!win.order || win.full || win.tile) change();
+  else resize(win, change);
+}
+
 function centerWindow(id) {
   const win = windows.get(id);
   if (win.full) return;
@@ -771,7 +789,7 @@ function startPointer(event) {
     const dy = e.clientY - start.py;
     if (edge) {
       if (win.tile) return;
-      const [minWidth, minHeight] = id === 'calculator' ? [230, 380] : [440, 280];
+      const [minWidth, minHeight] = win.least ?? [440, 280];
       if (edge.includes('e')) win.width = Math.max(minWidth, start.w + dx);
       if (edge.includes('s')) win.height = Math.max(minHeight, start.h + dy);
       if (edge.includes('w')) {

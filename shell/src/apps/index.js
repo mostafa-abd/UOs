@@ -11,13 +11,19 @@ import { archives } from './archives.js';
 import { browser } from './browser.js';
 import { calculator } from './calculator.js';
 import { calendar } from './calendar.js';
+import { camera } from './camera.js';
+import { clock } from './clock.js';
+import { contacts } from './contacts.js';
 import { cleaner } from './cleaner.js';
+import { dictionary } from './dictionary.js';
 import { editor } from './editor.js';
 import { files } from './files.js';
+import { fonts } from './fonts.js';
 import { info } from './info.js';
 import { renderInstalledApp } from './installed-app.js';
 import { initInstaller } from './installer.js';
 import { mail } from './mail.js';
+import { maps } from './maps.js';
 import { messages } from './messages.js';
 import { music } from './music.js';
 import { notes } from './notes.js';
@@ -27,13 +33,17 @@ import { officeHome, officeProgram } from './office.js';
 import { photos } from './photos.js';
 import { player } from './player.js';
 import { initQuickLook } from './quick-look.js';
-import { reminders } from './reminders.js';
+import { editForm, listForm, reminders } from './reminders.js';
 import { initRemoval } from './removal.js';
+import { scannerApp } from './scanner.js';
 import { screenshot } from './screenshot.js';
 import { settings } from './settings.js';
 import { setup } from './setup.js';
+import { stickies } from './stickies.js';
 import { store } from './store.js';
 import { terminal } from './terminal.js';
+import { voice } from './voice.js';
+import { tips } from './tips.js';
 import { weather } from './weather.js';
 import { initWindowsPrograms } from './windows-programs.js';
 
@@ -45,11 +55,17 @@ const apps = {
   browser,
   calculator,
   calendar,
+  camera,
+  clock,
+  contacts,
   cleaner,
+  dictionary,
   editor,
   files,
+  fonts,
   info,
   mail,
+  maps,
   messages,
   music,
   notes,
@@ -60,13 +76,17 @@ const apps = {
   photos,
   player,
   reminders,
+  scanner: scannerApp,
   screenshot,
   settings,
   setup,
   slides: officeProgram('slides'),
+  stickies,
   store,
   tables: officeProgram('tables'),
   terminal,
+  voice,
+  tips,
   weather,
   writer: officeProgram('writer'),
 };
@@ -83,6 +103,8 @@ const forms = {
   'editor-panel': editor,
   event: calendar,
   reminder: reminders,
+  'reminder-edit': editForm,
+  'reminder-list': listForm,
   terminal,
 };
 

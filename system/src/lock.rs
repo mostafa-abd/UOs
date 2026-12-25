@@ -8,7 +8,7 @@ use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{ChildStdin, Command, Stdio};
-use std::sync::{Condvar, Mutex};
+use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 const PROGRAM: &str = "/usr/libexec/universal-os/lock";
@@ -87,7 +87,24 @@ pub fn count_messages(count: u64) {
     say_messages(&mut messages);
 }
 
+/// While an alarm rings, the lock says that instead of the number. Escape lets it ring later.
+static RINGS: Mutex<bool> = Mutex::new(false);
+static LATER: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+/// More messages are never told, see bin/universal-os-lock.
+const ALARM: u64 = 1000;
+
+pub fn tell_alarm(rings: bool) {
+    *RINGS.lock().unwrap() = rings;
+    say_messages(&mut MESSAGES.lock().unwrap());
+}
+
+/// Hears that Escape was pressed on the lock while an alarm rang.
+pub fn on_later(listener: impl Fn() + Send + Sync + 'static) {
+    let _ = LATER.set(Box::new(listener));
+}
+
 fn say_messages((count, program): &mut (u64, Option<ChildStdin>)) {
+    let count = if *RINGS.lock().unwrap() { ALARM } else { *count };
     if program.as_mut().is_some_and(|program| writeln!(program, "{count}").is_err()) {
         *program = None;
     }
@@ -140,6 +157,7 @@ fn run_program() -> bool {
         match line.as_str() {
             "locked" => reach(Step::Hidden),
             "shown" => reach(Step::Shown),
+            "later" => LATER.get().into_iter().for_each(|tell| tell()),
             _ => {}
         }
     }

@@ -941,7 +941,8 @@ function fileMenu(ref) {
     quickMenu(ref, refs, { fixed, closed: isClosed(holderOf(ref)) }) +
     sendMenu(refs.map((each) => findItem(each)?.path).filter(Boolean), mailRow(refs)) +
     (one && item.path && item.kind === 'picture'
-      ? menuItem('Set as Wallpaper', 'photos:wallpaper', item.path)
+      ? menuItem('Edit Picture', 'photos:edit-file', item.path) +
+        menuItem('Set as Wallpaper', 'photos:wallpaper', item.path)
       : '') +
     (one && item.kind === 'folder' && item.target ? terminalRow(item.target) : '') +
     aliasItems(ref, refs, { isFixed: isClosed(holderOf(ref)) }) +

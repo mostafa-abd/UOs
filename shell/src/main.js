@@ -1,6 +1,7 @@
 import { listenForActions } from './core/actions.js';
 import { publishTimings } from './core/motion.js';
 import { onPrefChange, prefs, setPref } from './core/prefs.js';
+import { ownPrefs } from './data/own-prefs.js';
 import { resetSnapshots } from './core/snapshot.js';
 import { $ } from './core/dom.js';
 import { initApps, renderApp } from './apps/index.js';
@@ -11,6 +12,7 @@ import { onMusicChange } from './apps/music.js';
 import { initOpeners } from './apps/openers.js';
 import { initAppLock } from './shell/app-lock.js';
 import { folderAt, initAppDrag } from './shell/app-drag.js';
+import { startAlarms } from './shell/alarm-service.js';
 import { initAppSwitcher } from './shell/app-switcher.js';
 import {
   applyAppearance,
@@ -24,6 +26,7 @@ import { initCards } from './shell/cards.js';
 import { initContextMenus } from './shell/context-menu.js';
 import { initControlCenter, renderControlCenter } from './shell/control-center.js';
 import { initDesktop, renderDesktop, renderDesktopIcons } from './shell/desktop.js';
+import { initStickies } from './shell/stickies.js';
 import { initDock, renderDock, setLauncher, setOutside } from './shell/dock.js';
 import { initForceQuit } from './shell/force-quit.js';
 import { initHotCorners } from './shell/hot-corners.js';
@@ -44,6 +47,7 @@ import { initShowDesktop } from './shell/show-desktop.js';
 import { initShortcuts } from './shell/shortcuts.js';
 import { initStageManager } from './shell/stage-manager.js';
 import { initSpotlight, openLauncher } from './shell/spotlight.js';
+import { startReminders } from './shell/reminder-service.js';
 import { initReset } from './shell/reset.js';
 import { initScreenSharing } from './shell/screen-sharing.js';
 import { initSwipe } from './shell/swipe.js';
@@ -55,6 +59,7 @@ import {
   onWindowsChange,
   placeAllWindows,
   renderAllWindows,
+  renderWindow,
   setAppRenderer,
 } from './shell/windows.js';
 
@@ -84,6 +89,7 @@ const liveSettings = new Set([
 /** Settings that belong to one app, which redraws itself. */
 const silentSettings = new Set([
   'notes',
+  'mapView',
   'editorWrap',
   'editorSize',
   'desktopPlaces',
@@ -119,6 +125,7 @@ function refresh() {
 
 function onSettingChange(key) {
   if (silentSettings.has(key)) return;
+  if (ownPrefs[key]) return renderWindow(ownPrefs[key]);
   if (!liveSettings.has(key)) return refresh();
   applyLiveSettings();
   if (key === 'dockSize') renderDock();
@@ -167,6 +174,7 @@ initMissionControl();
 initStageManager();
 initShowDesktop();
 initDesktop();
+initStickies();
 initWidgets();
 initHotCorners();
 initInput();
@@ -187,6 +195,8 @@ initOfficeWindow();
 initCapture();
 initRealMenus();
 initScreenSharing();
+startAlarms();
+startReminders();
 initReset();
 initUpdateNews();
 onRealWindows(() => {

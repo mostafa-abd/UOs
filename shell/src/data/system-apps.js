@@ -32,9 +32,51 @@ export const systemApps = {
   },
   mail: { name: 'Mail', colors: ['#3fb2ff', '#0a6ff5'], size: [1040, 600] },
   photos: { name: 'Photos', colors: ['#8ad4ff', '#4f78f2'], size: [960, 600] },
+  camera: {
+    name: 'Camera',
+    colors: ['#ffe58a', '#ffb515'],
+    size: [800, 600],
+    words: 'photo booth webcam selfie picture video film',
+  },
+  voice: {
+    name: 'Voice Recorder',
+    colors: ['#ff9a70', '#ea4326'],
+    size: [820, 540],
+    words: 'voice memos sound record microphone audio dictaphone',
+  },
+  clock: {
+    name: 'Clock',
+    colors: ['#5b6478', '#1d212d'],
+    size: [680, 520],
+    words: 'alarm wake timer countdown stopwatch world clock time zone',
+  },
+  contacts: {
+    name: 'Contacts',
+    colors: ['#e8c79c', '#b4834d'],
+    size: [940, 600],
+    words: 'people address book vcard phone numbers friends',
+  },
   calendar: { name: 'Calendar', colors: ['#ffffff', '#f3f3f5'], size: [1040, 620] },
   reminders: { name: 'Reminders', colors: ['#ffffff', '#f1f1f4'], size: [780, 560] },
   notes: { name: 'Notes', colors: ['#ffffff', '#f1f1f4'], size: [940, 580] },
+  stickies: {
+    name: 'Sticky Notes',
+    colors: ['#ffffff', '#e8ebf2'],
+    size: [560, 420],
+    words: 'stickies post-it memo desktop note',
+  },
+  dictionary: {
+    name: 'Dictionary',
+    colors: ['#ffffff', '#ece9e4'],
+    size: [800, 540],
+    words: 'translate translator translation language meaning word thesaurus wiktionary',
+  },
+  fonts: {
+    name: 'Fonts',
+    colors: ['#8d97ae', '#4a5268'],
+    size: [1000, 620],
+    words: 'font book typeface letters ttf otf install',
+  },
   office: {
     name: 'Office',
     colors: ['#ffffff', '#e6eaf2'],
@@ -79,6 +121,12 @@ export const systemApps = {
     words: 'zip rar 7z winrar compress extract unpack',
   },
   weather: { name: 'Weather', colors: ['#5ab8f5', '#1c66d2'], size: [940, 620] },
+  maps: {
+    name: 'Maps',
+    colors: ['#a6e88f', '#35ad5c'],
+    size: [1040, 660],
+    words: 'google directions route navigation street city openstreetmap place',
+  },
   music: { name: 'Music', colors: ['#ff6379', '#f0203f'], size: [960, 600] },
   player: {
     name: 'Player',
@@ -124,6 +172,18 @@ export const systemApps = {
     colors: ['#b4b8c0', '#6f737b'],
     size: [740, 690],
     words: 'control panel preferences',
+  },
+  scanner: {
+    name: 'Scanner',
+    colors: ['#9ee7dc', '#1d9d95'],
+    size: [760, 600],
+    words: 'scan paper document fax image capture',
+  },
+  tips: {
+    name: 'Tips',
+    colors: ['#ffcf70', '#f59317'],
+    size: [860, 600],
+    words: 'help how to guide tutorial beginner learn windows mac switch',
   },
   /** Gone once the system is on a disk. */
   setup: {

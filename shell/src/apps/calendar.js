@@ -1,4 +1,4 @@
-import { registerActions } from '../core/actions.js';
+import { registerActions, runAction } from '../core/actions.js';
 import { isSameDay, monthGrid } from '../core/calendar.js';
 import { $, esc, on } from '../core/dom.js';
 import {
@@ -13,6 +13,8 @@ import {
 } from '../core/events.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { system } from '../core/system.js';
+import { birthdaysOn, COLOR as BIRTHDAYS } from '../data/birthdays.js';
+import { contacts, loadContacts, onContacts } from '../data/contacts.js';
 import { calendarEvents } from '../data/demo.js';
 import { item, line } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
@@ -33,13 +35,22 @@ const startOfWeek = (date) =>
 const addDays = (date, days) =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 
-const colorOf = (event) => calendars[event.calendar] ?? calendars.Home;
+const colorOf = (event) => event.color ?? calendars[event.calendar] ?? calendars.Home;
 const allEvents = () => (system ? prefs.events : [...calendarEvents, ...prefs.events]);
-const eventsOf = (date) => eventsOn(allEvents(), date);
+const eventsOf = (date) => [...birthdaysOn(contacts(), date), ...eventsOn(allEvents(), date)];
 const px = (minutes) => (minutes / 60) * HOUR_HEIGHT;
 
 const block = ({ event, column, columns }) =>
   `<button class="event" ${on('calendar:edit', event.id)} style="--color:${colorOf(event)};top:${px(event.start)}px;height:${Math.max(18, px(event.end - event.start) - 3)}px;left:calc(${(100 * column) / columns}% + 1px);width:calc(${100 / columns}% - 4px)"><b>${esc(event.title)}</b><small>${timeName(event.start)}</small></button>`;
+
+/** What lasts the whole day stands below the names of the days. */
+function wholeDays(days) {
+  const lists = days.map((day) => eventsOf(day).filter(({ allDay }) => allDay));
+  if (!lists.some((list) => list.length)) return '';
+  const button = (event) =>
+    `<button ${on('calendar:edit', event.id)} title="${esc(event.title)}" style="--color:${colorOf(event)}">${esc(event.title)}</button>`;
+  return `<i></i>${lists.map((list) => `<div class="whole-day">${list.map(button).join('')}</div>`).join('')}`;
+}
 
 function dayColumns(days) {
   const now = new Date();
@@ -52,10 +63,14 @@ function dayColumns(days) {
     )
     .join(
       '',
-    )}</div><div class="week-body"><div class="hour-names">${hours.map((h) => `<span>${timeName(h * 60)}</span>`).join('')}</div>${days
+    )}${wholeDays(days)}</div><div class="week-body"><div class="hour-names">${hours.map((h) => `<span>${timeName(h * 60)}</span>`).join('')}</div>${days
     .map(
       (d) =>
-        `<div class="day" data-day="${dayKey(d)}">${layOut(eventsOf(d)).map(block).join('')}${isSameDay(d, now) ? line : ''}</div>`,
+        `<div class="day" data-day="${dayKey(d)}">${layOut(
+          eventsOf(d).filter(({ allDay }) => !allDay),
+        )
+          .map(block)
+          .join('')}${isSameDay(d, now) ? line : ''}</div>`,
     )
     .join('')}</div></div>`;
 }
@@ -105,7 +120,9 @@ function render() {
     place: date.getTime(),
     sidebar: `<nav data-scroll="sidebar"><h3>Calendars</h3>${Object.entries(calendars)
       .map(([name, color]) => `<p class="calendar-key" style="--color:${color}">${name}</p>`)
-      .join('')}</nav><div class="sidebar-foot">${miniMonth(new Date(), date)}</div>`,
+      .join(
+        '',
+      )}<p class="calendar-key" style="--color:${BIRTHDAYS}">Birthdays</p></nav><div class="sidebar-foot">${miniMonth(new Date(), date)}</div>`,
     heading: `<div class="big-title">${view === 'year' ? `<b>${date.getFullYear()}</b>` : `<b>${month}</b> ${date.getFullYear()}`}</div>`,
     tools:
       toolGroup([{ action: 'calendar:new', label: 'New event', icon: 'plus' }]) +
@@ -192,6 +209,7 @@ function scrollToMorning() {
   const element = windows.get('calendar')?.element ?? null;
   if (element === shown) return;
   shown = element;
+  if (element) loadContacts().catch(() => {});
   // The window is on the page before its size is known.
   requestAnimationFrame(() => {
     const body = element && $('[data-part="body"]', element);
@@ -238,12 +256,14 @@ export const calendar = {
   init() {
     document.addEventListener('dblclick', onDoubleClick);
     onWindowsChange(scrollToMorning);
+    onContacts(() => windows.has('calendar') && renderWindow('calendar'));
     registerActions({
       'calendar:new': () => {
         openWindow('calendar');
         newEvent();
       },
       'calendar:edit': (id) => {
+        if (id.startsWith?.('person ')) return runAction('contacts:show', id.slice(7));
         const event = prefs.events.find((other) => other.id === Number(id));
         if (event) ask(event);
         else notify('calendar', 'This is a sample', 'Your own events can be changed.');

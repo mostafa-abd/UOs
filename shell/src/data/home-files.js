@@ -53,15 +53,16 @@ export const homePath = () => home;
 const addressOf = (top, path) =>
   `file://${join(top.replace(/\/$/, ''), path).split('/').map(encodeURIComponent).join('/')}`;
 
-/** Pictures that were turned. Without a new address the page would show them as they were. */
-const turned = new Map();
+/** Pictures that were changed since the start. The browser would show the old ones it still has. */
+const changes = new Map();
+export const fileChanged = (path) => changes.set(path, Date.now());
 
 /** The address of a file for the page. Every special character in a name is encoded. */
 export function fileUrl(path) {
   const disk = diskAt(path);
-  const end = turned.has(path) ? `?${turned.get(path)}` : '';
-  if (disk)
-    return disk.root ? addressOf(disk.root, path.slice(diskPath(disk.id).length + 1)) + end : '';
+  const end = changes.has(path) ? `?${changes.get(path)}` : '';
+  if (disk && !disk.root) return '';
+  if (disk) return addressOf(disk.root, path.slice(diskPath(disk.id).length + 1)) + end;
   return home === null ? '' : addressOf(home, path) + end;
 }
 
@@ -451,7 +452,7 @@ export function homeFiles() {
     /** `what` is a tag, or something else that has a call of its own. */
     async setMark(place, item, what, value, batch) {
       await call(`files.${what}`, item.path, value ?? '');
-      if (what === 'turn') turned.set(item.path, Date.now());
+      if (what === 'turn') fileChanged(item.path);
       await after(batch, place);
     },
 

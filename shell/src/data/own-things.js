@@ -2,7 +2,9 @@
  * What the search finds in the apps that keep things of the user: events, reminders, notes and
  * contacts. Every row is { app, title, detail, action, value }.
  */
+import { plainLines } from '../core/note-text.js';
 import { prefs } from '../core/prefs.js';
+import { summaryOf, titleOf } from './notes.js';
 import { fold } from './searches.js';
 
 const list = (key) => (Array.isArray(prefs[key]) ? prefs[key] : []);
@@ -37,18 +39,17 @@ function events(now) {
 }
 
 const notes = () =>
-  list('notes').map(({ id, text, locked }) => {
-    const lines = text.split('\n').filter((line) => line.trim());
-    return {
+  list('notes')
+    .filter((note) => !note.deleted)
+    .map((note) => ({
       app: 'notes',
-      title: (lines[0] ?? 'New Note').slice(0, 120),
-      detail: locked ? 'Locked note' : `Note${lines[1] ? ` · ${lines[1].slice(0, 80)}` : ''}`,
+      title: titleOf(note).slice(0, 120),
+      detail: note.locked ? 'Locked note' : `Note · ${summaryOf(note).slice(0, 80)}`,
       action: 'notes:open',
-      value: String(id),
+      value: String(note.id),
       // Only the first line of a locked note can be read by everybody.
-      words: locked ? (lines[0] ?? '') : text,
-    };
-  });
+      words: note.locked ? titleOf(note) : plainLines(note).join('\n'),
+    }));
 
 const reminders = () =>
   list('reminders').map(({ text = '', done }) => ({

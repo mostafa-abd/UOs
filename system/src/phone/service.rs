@@ -68,7 +68,7 @@ pub fn answer(hub: &Arc<Hub>, ask: &str, about: &Value) -> Answer<Value> {
         "phone.stop" => hub.stop_move(about["move"].as_u64().unwrap_or(0)),
         "phone.clear" => hub.clear_moves(),
         "phone.taken" => {
-            let result = about["name"].as_str().map(str::to_owned).ok_or_else(|| text("error").to_owned());
+            let result = about["name"].as_str().map(|name| (name.to_owned(), text("place").to_owned())).ok_or_else(|| text("error").to_owned());
             hub.taken(about["move"].as_u64().unwrap_or(0), &result)
         }
         "phone.threads" => hub.threads(device),

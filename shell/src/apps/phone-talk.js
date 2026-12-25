@@ -2,6 +2,7 @@
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { avatar, symbol } from '../art/icons.js';
+import { withContacts } from '../data/contacts.js';
 import { ask } from '../data/phone-ask.js';
 import {
   clock,
@@ -58,13 +59,13 @@ export async function loadThreads() {
   draw();
 }
 
-/** Contacts can come from either link. */
+/** Contacts can come from either link, and the people of this computer are there too. */
 export async function loadPeople() {
   const { wifi, blue } = current() ?? {};
   const lists = await Promise.all(
     [wifi, blue].filter(Boolean).map(({ id }) => ask('people', { device: id }).catch(() => [])),
   );
-  return lists.sort((a, b) => b.length - a.length)[0] ?? [];
+  return withContacts(lists.sort((a, b) => b.length - a.length)[0] ?? []);
 }
 
 async function openThread(id, { before } = {}) {
@@ -137,8 +138,8 @@ function bubble(message, i, all) {
   const files = message.files
     .map((file) =>
       file.picture
-        ? `<button class="bubble-picture" ${on('phone:attached', `${file.part} ${file.name}`)} title="Save in Downloads"><img src="${esc(file.picture)}" alt="Picture"></button>`
-        : `<button class="bubble-file" ${on('phone:attached', `${file.part} ${file.name}`)} title="Save in Downloads">${symbol('attach')}${esc(file.kind || 'File')}</button>`,
+        ? `<button class="bubble-picture" ${on('phone:attached', `${file.part} ${file.name}`)} title="Save"><img src="${esc(file.picture)}" alt="Picture"></button>`
+        : `<button class="bubble-file" ${on('phone:attached', `${file.part} ${file.name}`)} title="Save">${symbol('attach')}${esc(file.kind || 'File')}</button>`,
     )
     .join('');
   const who =

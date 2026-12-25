@@ -5,6 +5,7 @@
 use crate::lock::{self, Step};
 use crate::run::Answer;
 use crate::socket::ask;
+use crate::waking;
 use serde_json::{json, Value};
 use std::fs;
 use std::io::{BufRead, BufReader};
@@ -145,6 +146,11 @@ pub fn gate(name: &str) -> Gate {
         _ if name.starts_with("notices.") => Gate::Open,
         "cards.hide" | "capture.end" | "capture.stop" | "capture.state" => Gate::Open,
         _ if name.starts_with("cards.") || name.starts_with("capture.") => Gate::Never,
+        // A recording that was going on can still end. A new one waits for nobody behind the lock.
+        "takes.part" | "takes.end" | "takes.close" => Gate::Open,
+        "takes.allow" | "takes.start" | "takes.picture" => Gate::Never,
+        // An alarm rings on a locked screen too.
+        "clock.next" | "clock.ring" => Gate::Open,
         "sharing.stop" | "pointer.set" | "idle.set" | "buttons.set" | "display.tone" => Gate::Open,
         "paste" | "screen.picture" => Gate::Never,
         _ if name.starts_with("windows.") => Gate::Never,
@@ -202,6 +208,7 @@ pub fn lock_before_sleep() {
             if let Some(output) = child.stdout.take() {
                 let mut lines = BufReader::new(output).lines().map_while(Result::ok);
                 if lines.any(|line| is_going_to_sleep(&line)) {
+                    waking::before_sleep();
                     if let Err(reason) = lock_for_sleep() {
                         eprintln!("The screen was not locked before sleeping: {reason}");
                     }

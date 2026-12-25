@@ -3,9 +3,11 @@
  * encrypts the text, so another password does not touch the text. A recovery key opens it as well.
  *
  * Everything that is needed to open a note again lies in the note itself:
- * { id, text: its first line, locked: { iv, box, ring } }. So no reset, copy or older version of
+ * { id, text: its first line, locked: { iv, box, ring, format, pictures } }. `format` is the one of
+ * the encrypted text, and `pictures` are the names of its pictures, so nobody throws them away. So no reset, copy or older version of
  * the system can part them.
  */
+import { linesOf, picturesIn, plainLines, textOf } from '../core/note-text.js';
 import { randomNumber } from './passwords.js';
 
 export const WRONG_PASSWORD = 'This is not the password for locked notes';
@@ -96,18 +98,25 @@ export async function changePassword(ring, way, next) {
 }
 
 /** The first line can be read by everybody. The list of notes would be useless without it. */
-export const titleIn = (words) =>
-  words
-    .split('\n')
-    .find((line) => line.trim())
-    ?.trim() ?? '';
+export const titleIn = (words, format) =>
+  plainLines({ text: words, format })
+    .map((line) => (format ? line.replace(/^ *(?:[•☐☑] |\d+\. )/, '') : line).trim())
+    .find(Boolean) ?? '';
 
 /** A locked note with this text. */
-export const seal = async (cipher, ring, id, words) => ({
-  id,
-  text: titleIn(words),
-  locked: { ...(await close(cipher, `note ${id}`, text.encode(words))), ring },
-});
+export async function seal(cipher, ring, id, words, format) {
+  const pictures = picturesIn({ text: words, format });
+  return {
+    id,
+    text: titleIn(words, format),
+    locked: {
+      ...(await close(cipher, `note ${id}`, text.encode(words))),
+      ring,
+      ...(format && { format }),
+      ...(pictures.length && { pictures }),
+    },
+  };
+}
 
 /** The whole text of a locked note. */
 export async function unseal(cipher, { id, locked }) {
@@ -122,5 +131,8 @@ export async function unseal(cipher, { id, locked }) {
  * The whole text of an opened note. An older version of the system knows no locked notes: it shows
  * the first line, and somebody can write below it there. Those words come to the end.
  */
-export const withLater = (words, shown) =>
-  ['', titleIn(words)].includes(shown.trim()) ? words : `${words}\n\n${shown}`;
+export function withLater(words, shown, format) {
+  if (['', titleIn(words, format)].includes(shown.trim())) return words;
+  // Signs that were typed there are only signs.
+  return `${words}\n\n${format ? textOf(linesOf({ text: shown })) : shown}`;
+}

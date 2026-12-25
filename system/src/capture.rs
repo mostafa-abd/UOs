@@ -2,10 +2,11 @@
 //! overlay.rs lets the user choose what is taken and shows a small picture of it afterwards. The
 //! page only says what it wants: which part, where to save it, with or without sound.
 
-use crate::files::{base64, home, names, why};
+use crate::files::{base64, existing, home, names, why};
 use crate::overlay;
 use crate::owner::is_locked;
 use crate::run::{run, Answer};
+use crate::save_places;
 use crate::session::folder;
 use serde_json::{json, Value};
 use std::fs;
@@ -26,31 +27,22 @@ fn copied() -> PathBuf {
     folder().join("copied.png")
 }
 
-/// Where the user wants pictures and recordings. "clipboard" is no folder.
-fn place(to: &str) -> PathBuf {
-    match to {
-        "desktop" => home().join("Desktop"),
-        "documents" => home().join("Documents"),
-        _ => home().join("Pictures/Screenshots"),
-    }
-}
-
-/// A new name such as "Screenshot 2026-12-24 at 9.41.07.png" in that folder.
-fn new_file(to: &str, name: &str, kind: &str) -> Answer<PathBuf> {
-    let folder = place(to);
-    fs::create_dir_all(&folder).map_err(why)?;
+/// A new name such as "Screenshot 2026-12-24 at 9.41.07.png" in the folder for such things.
+pub fn new_file(place: &str, name: &str, end: &str) -> Answer<PathBuf> {
+    let folder = save_places::folder(place)?;
     let time = run("date", &["+%Y-%m-%d at %H.%M.%S"], 5)?;
-    let name = format!("{name} {}.{kind}", time.trim());
+    let name = format!("{name} {}.{end}", time.trim());
     let path = names(&name).take(100).map(|name| folder.join(name)).find(|path| !path.exists());
     path.ok_or_else(|| "There is already an item with this name".into())
 }
 
 /// How the page names a file: from the home folder on.
-fn short(path: &Path) -> Value {
+pub fn short(path: &Path) -> Value {
     if path == copied() {
         return COPIED.into();
     }
-    path.strip_prefix(home()).unwrap_or(path).to_string_lossy().into()
+    let real = home().canonicalize().unwrap_or_else(|_| home());
+    path.strip_prefix(real).or_else(|_| path.strip_prefix(home())).unwrap_or(path).to_string_lossy().into()
 }
 
 fn good_display(name: &str) -> bool {
@@ -86,8 +78,7 @@ pub fn take(wish: &Value, displays: Vec<String>) -> Answer<Value> {
     if is_locked() {
         return Err("The screen is locked".into());
     }
-    let to = wish["to"].as_str().unwrap_or_default();
-    let is_copy = to == "clipboard";
+    let is_copy = wish["to"] == "clipboard";
     let wanted = wish["display"].as_str().filter(|name| good_display(name));
     let mut displays: Vec<String> = match wanted {
         Some(name) => vec![name.to_owned()],
@@ -99,7 +90,7 @@ pub fn take(wish: &Value, displays: Vec<String>) -> Answer<Value> {
     }
     let mut files = Vec::new();
     for (number, display) in displays.iter().enumerate() {
-        let path = if is_copy { copied() } else { new_file(to, "Screenshot", "png")? };
+        let path = if is_copy { copied() } else { new_file("screenshots", "Screenshot", "png")? };
         // One small picture is enough.
         let card = if number == 0 { wish["card"].clone() } else { Value::Null };
         match take_one(wish, display, &path, card) {
@@ -168,14 +159,15 @@ fn copy_file(path: &Path) -> Answer<Value> {
 
 /* ---------- Changing a picture ---------- */
 
-/// Only pictures that lie where this program saves them, or the copied one.
+/// Only pictures that lie where this program saves them, now or in older versions, or the copied one.
 fn own(path: &str) -> Answer<PathBuf> {
     if path == COPIED {
         return Ok(copied());
     }
     let full = PathBuf::from(crate::files::full_path(path)?);
     let real = full.canonicalize().map_err(why)?;
-    let is_own = ["desktop", "documents", ""].iter().any(|to| place(to).canonicalize().is_ok_and(|folder| real.parent() == Some(&folder)));
+    let now = save_places::path("screenshots")?;
+    let is_own = [now.as_str(), "Desktop", "Documents", "Pictures/Screenshots"].iter().any(|place| existing(place).is_ok_and(|folder| real.parent() == Some(&folder)));
     let is_picture = real.extension().is_some_and(|kind| kind.eq_ignore_ascii_case("png"));
     if is_own && is_picture && real.is_file() { Ok(real) } else { Err("This is not a picture of the screen".into()) }
 }
@@ -255,7 +247,7 @@ pub fn stop() -> Answer<Value> {
     Ok(Value::Null)
 }
 
-fn free_room(path: &Path) -> u64 {
+pub fn free_room(path: &Path) -> u64 {
     let mut about: libc::statvfs = unsafe { std::mem::zeroed() };
     let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else { return 0 };
     if unsafe { libc::statvfs(path.as_ptr(), &mut about) } != 0 {
@@ -410,8 +402,7 @@ pub fn record(wish: &Value) -> Answer<Value> {
 
 fn start(wish: &Value) -> Answer<(Child, PathBuf, Vec<String>)> {
     clear_screen();
-    let to = wish["to"].as_str().unwrap_or_default();
-    let path = new_file(to, "Screen Recording", "mp4")?;
+    let path = new_file("recordings", "Screen Recording", "mp4")?;
     if free_room(path.parent().unwrap_or(&path)) < 2 * ROOM {
         return Err("There is not enough free space on the disk".into());
     }

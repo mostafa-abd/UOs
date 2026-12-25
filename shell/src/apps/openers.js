@@ -14,6 +14,7 @@ import { throughDoor } from '../shell/app-lock.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 import { openWindow } from '../shell/windows.js';
+import { importFile } from './contacts.js';
 import { composeTo } from './mail.js';
 
 const nameOf = (path) => path.slice(path.lastIndexOf('/') + 1);
@@ -46,6 +47,7 @@ function importEvents() {
 const files = {
   files: (path) => runAction('files:open-path', path),
   calendar: askForEvents,
+  contacts: importFile,
 };
 
 /** A Windows program works on a copy, and what it saves comes back into the file. */
@@ -70,23 +72,7 @@ const links = {
   mail: composeTo,
   phone: (link) => runAction('phone:number', link),
   android: (link) => call('android.link', link),
-  /** "geo:30.05,31.23?z=12", or with a question: "geo:0,0?q=Cairo". */
-  maps(link) {
-    const [, place, query = ''] = /^geo:([^?;]*)[^?]*\??(.*)$/i.exec(link) ?? [];
-    const [north, east] = (place ?? '').split(',').map(Number);
-    const more = new URLSearchParams(query);
-    const page = new URL('https://www.openstreetmap.org/');
-    if (more.get('q')) {
-      page.pathname = '/search';
-      page.searchParams.set('query', more.get('q'));
-    } else if (Number.isFinite(north) && Number.isFinite(east)) {
-      page.searchParams.set('mlat', north);
-      page.searchParams.set('mlon', east);
-      const zoom = Math.min(19, Math.max(1, Number(more.get('z')) || 15));
-      page.hash = `map=${zoom}/${north}/${east}`;
-    } else throw new Error('This link names no place.');
-    return call('web.open', page.href);
-  },
+  maps: (link) => runAction('maps:go', link),
 };
 
 async function openLink(app, link) {

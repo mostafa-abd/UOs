@@ -30,6 +30,7 @@ mod tests;
 
 use crate::files;
 use crate::run::Answer;
+use crate::save_places;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
@@ -169,13 +170,18 @@ fn tidy() {
     }
 }
 
-/// Puts a file that arrived into Downloads.
+/// Puts a file that arrived into the folder for such files.
 fn take_in(about: &Value) {
     let file = about["file"].as_str().filter(|file| file.starts_with("in-") && !file.contains('/')).unwrap_or("in-");
-    let taken = files::take_in(&folder().join(file), "Downloads", about["name"].as_str().unwrap_or("File"));
+    let wanted = about["name"].as_str().unwrap_or("File");
+    let place = save_places::kind_from_phone(wanted);
+    let taken = save_places::folder(place).and_then(|_| {
+        let place = save_places::path(place)?;
+        Ok((files::take_in(&folder().join(file), &place, wanted)?, place))
+    });
     let mut answer = json!({ "move": about["move"] });
     match taken {
-        Ok(name) => answer["name"] = name,
+        Ok((name, place)) => (answer["name"], answer["place"]) = (name, place.into()),
         Err(reason) => {
             let _ = std::fs::remove_file(folder().join(file));
             answer["error"] = reason.into();

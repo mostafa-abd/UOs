@@ -6,6 +6,7 @@ export const kinds = [
   ['browser', 'Web browser'],
   ['mail', 'Mail'],
   ['calendar', 'Calendar files'],
+  ['contacts', 'Contact files'],
   ['phone', 'Phone links'],
   ['maps', 'Map links'],
   ['music', 'Music'],
@@ -17,15 +18,27 @@ export const kinds = [
   ['tables', 'Tables'],
   ['slides', 'Slides'],
   ['archives', 'Archives'],
+  ['fonts', 'Fonts'],
   ['terminal', 'Terminal'],
 ];
 
 /** The kinds in two parts: links and tools, and files. */
 export const parts = [
-  ['Links and tools', ['browser', 'mail', 'calendar', 'phone', 'maps', 'terminal']],
+  ['Links and tools', ['browser', 'mail', 'calendar', 'contacts', 'phone', 'maps', 'terminal']],
   [
     'Files',
-    ['photos', 'music', 'video', 'text', 'pdf', 'documents', 'tables', 'slides', 'archives'],
+    [
+      'photos',
+      'music',
+      'video',
+      'text',
+      'pdf',
+      'documents',
+      'tables',
+      'slides',
+      'archives',
+      'fonts',
+    ],
   ],
 ];
 

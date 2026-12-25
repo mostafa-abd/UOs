@@ -32,6 +32,7 @@ mod capture;
 mod carry;
 mod cleaner;
 mod code_editor;
+mod contacts;
 mod ddc;
 mod defaults;
 mod device;
@@ -39,6 +40,7 @@ mod disks;
 mod displays;
 mod displays_plan;
 mod dnssd;
+mod downloads;
 mod driver_calls;
 mod driver_tables;
 #[allow(dead_code)]
@@ -50,6 +52,7 @@ mod extra;
 mod facts;
 mod files;
 mod font_look;
+mod fonts;
 mod frames;
 mod fresh;
 mod glance;
@@ -65,7 +68,9 @@ mod labels;
 mod lock;
 mod looks;
 mod mail;
+mod maps;
 mod monitor;
+mod notes;
 mod notices;
 mod office;
 mod office_place;
@@ -75,6 +80,7 @@ mod past;
 mod paste;
 mod phone;
 mod picture_work;
+mod pictures;
 mod player;
 mod playing;
 mod pointer;
@@ -88,6 +94,7 @@ mod safe;
 mod saved;
 mod search;
 mod servers;
+mod save_places;
 mod session;
 mod sharing;
 mod shortcut;
@@ -95,6 +102,7 @@ mod shortcut;
 mod socket;
 mod sound;
 mod store;
+mod takes;
 mod text;
 mod thumbs;
 mod tone;
@@ -102,6 +110,7 @@ mod traces;
 mod transfer;
 mod vault;
 mod virtual_keyboard;
+mod waking;
 mod wayland;
 mod web;
 mod web_apps;
@@ -166,7 +175,10 @@ impl System {
         match name {
             "about" => device::about(),
             "status" => Ok(device::status()),
-            "power.off" => device::power("off"),
+            "power.off" => {
+                waking::forget();
+                device::power("off")
+            }
             "power.restart" => device::power("restart"),
             "power.sleep" => sleep(),
             "paste" => {
@@ -219,6 +231,31 @@ impl System {
             "capture.read" => capture::read(text(0)),
             "capture.save" => capture::save(text(0), text(1)),
             "capture.copy" => capture::copy(text(0)),
+            "places.set" => save_places::set(args.first().unwrap_or(&Value::Null)),
+            "places.list" => Ok(save_places::state()),
+            "places.old" => Ok(save_places::count_old()),
+            "places.moveOld" => save_places::move_old(),
+            "places.sort" => downloads::set(flag(0)),
+            "takes.allow" | "takes.close" => {
+                let is_wanted = name == "takes.allow";
+                self.browser.allow(is_wanted && flag(0), is_wanted && flag(1));
+                Ok(Value::Null)
+            }
+            _ if name.starts_with("takes.") => takes::call(name, args),
+            _ if name.starts_with("contacts.") => contacts::call(name, args),
+            _ if name.starts_with("maps.") => maps::call(name, args),
+            _ if name.starts_with("fonts.") => fonts::call(name, args),
+            _ if name.starts_with("pictures.") => pictures::call(name, args),
+            _ if name.starts_with("notes.") => notes::call(name, args),
+            "clock.next" => waking::set(number(0)),
+            "clock.ring" => {
+                waking::ring(flag(0));
+                lock::tell_alarm(flag(0));
+                if let Some(idle) = self.idle.get().filter(|_| flag(0)) {
+                    idle.wake();
+                }
+                Ok(Value::Null)
+            }
 
             "display.brightness" => device::set_brightness(number(0)),
             "display.tone" => self.displays()?.set_tone(args.first().unwrap_or(&Value::Null)),
@@ -684,6 +721,7 @@ fn main() {
     };
     files::prepare();
     backup::settle();
+    save_places::prepare();
     archives::prepare();
     engine::prepare();
     frames::prepare();
@@ -712,6 +750,8 @@ fn main() {
         }
     };
     let system = Arc::new(System { browser, windows: OnceLock::new(), displays, idle: OnceLock::new() });
+    let later = Arc::clone(&system);
+    lock::on_later(move || later.browser.event("key", &"alarm-later".into()));
     if let Some(displays) = &system.displays {
         let system = Arc::clone(&system);
         displays.listen(move |view| system.browser.event("displays", &view));

@@ -949,6 +949,12 @@ impl App {
             draw_play(&mut words, scale);
         }
         let mut card = card.clone();
+        // A button that shows the file in its folder.
+        if card["folder"] == true {
+            let place = [size[0] - 32.0, size[1] - 32.0, 26.0, 26.0];
+            draw_folder(&mut words, place, scale);
+            card["hot"] = json!([[place[0], place[1], place[2], place[3], 13.0, "folder"]]);
+        }
         card["place"] = "corner".into();
         (card["width"], card["height"]) = (size[0].into(), size[1].into());
         card["radius"] = 10.into();
@@ -1046,6 +1052,19 @@ fn draw_play(picture: &mut Picture, scale: f32) {
         }
     }
     canvas.fill(&mask, |_| paint::white(0.95));
+}
+
+/// A small folder in a circle.
+fn draw_folder(picture: &mut Picture, place: [f32; 4], scale: f32) {
+    let (width, height) = (picture.width, picture.height);
+    let mut canvas = paint::Canvas { width, height, pixels: &mut picture.pixels };
+    let [x, y, side, _] = place.map(|side| side * scale);
+    let mut part = |[left, top, wide, high]: [f32; 4], radius: f32, line: Option<f32>, color: paint::Color| {
+        canvas.round([x + left * side, y + top * side, wide * side, high * side], radius * side, line, |_| color);
+    };
+    part([0.0, 0.0, 1.0, 1.0], 0.5, None, [0.0, 0.0, 0.0, 0.55]);
+    part([0.25, 0.28, 0.24, 0.16], 0.05, None, paint::white(0.95));
+    part([0.25, 0.35, 0.5, 0.36], 0.06, None, paint::white(0.95));
 }
 
 /// The address of a file as apps exchange it.

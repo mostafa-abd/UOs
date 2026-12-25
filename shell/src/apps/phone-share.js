@@ -10,6 +10,7 @@ import { qrCode, wifiText } from '../art/qr.js';
 import { formatBytes } from '../data/home-files.js';
 import { ask } from '../data/phone-ask.js';
 import { linkFor, progress } from '../data/phone.js';
+import { placeName, placeOfKind } from '../data/places.js';
 import { item, line, submenu } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
@@ -139,12 +140,12 @@ export const moveRows = (moves) =>
       const about = isMoving
         ? `${formatBytes(done)}${size ? ` of ${formatBytes(size)}` : ''}`
         : now === 'done'
-          ? `${size ? `${formatBytes(size)} · ` : ''}${out ? 'Sent' : 'In Downloads'}`
+          ? `${size ? `${formatBytes(size)} · ` : ''}${out ? 'Sent' : `In ${esc(placeName(move.place || 'Downloads'))}`}`
           : esc(note || 'Did not arrive');
       const end = isMoving
         ? `<button class="move-stop" ${on('phone:stop', id)} aria-label="Stop" title="Stop">${symbol('close', 2.4)}</button>`
         : now === 'done' && !out
-          ? button('phone:downloads', '', 'Show')
+          ? button('phone:downloads', `${move.place || 'Downloads'}/${name}`, 'Show')
           : '';
       return `<div class="setting move ${now}" data-key="move-${id}">${symbol(out ? 'send' : 'downloads', 1.7)}<span><b dir="auto">${esc(name)}</b><small>${about}</small>${isMoving ? `<progress max="100" value="${progress(move)}"></progress>` : ''}</span>${end}</div>`;
     })
@@ -225,7 +226,7 @@ export function linkPage() {
   const files = page.files.length
     ? `${heading('On the page')}${group(...page.files.slice(0, 8).map(({ name, size }) => row(esc(name), `<span class="value">${formatBytes(size)}</span>`)))}${page.files.length > 8 ? `<p class="setting-note">And ${page.files.length - 8} more</p>` : ''}`
     : '';
-  return `<div class="phone-page"><div class="phone-code">${qrCode(page.address, 'Code for the camera of the other device')}<h2>${page.visited ? 'A device opened the page' : 'Point the camera of the other device at this code'}</h2><p>Or type this address into its browser:</p><code>${esc(page.address)}</code><p>${page.files.length ? 'It can take the files below, and send you others.' : 'What it sends lands in Downloads.'} The page is not encrypted.</p>${button('phone:unshare', '', 'Close the Page')}</div>${files}${allMoves()}</div>`;
+  return `<div class="phone-page"><div class="phone-code">${qrCode(page.address, 'Code for the camera of the other device')}<h2>${page.visited ? 'A device opened the page' : 'Point the camera of the other device at this code'}</h2><p>Or type this address into its browser:</p><code>${esc(page.address)}</code><p>${page.files.length ? 'It can take the files below, and send you others.' : `What it sends lands in ${esc(placeName(placeOfKind('phone')))}, and pictures in ${esc(placeName(placeOfKind('phonePictures')))}.`} The page is not encrypted.</p>${button('phone:unshare', '', 'Close the Page')}</div>${files}${allMoves()}</div>`;
 }
 
 /* ---------- The hotspot ---------- */

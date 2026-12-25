@@ -154,6 +154,10 @@ test('damaged data does not stop the start', () => {
 
 test('every kind of content has a file of its own', () => {
   assert.equal(partOf('notes'), 'notes');
+  // A reset that keeps the notes keeps their folders too.
+  assert.equal(partOf('noteFolders'), 'notes');
+  assert.equal(partOf('stickies'), 'notes');
+  assert.equal(partOf('reminderLists'), 'reminders');
   assert.equal(partOf('events'), 'calendar');
   assert.equal(partOf('liveApps'), 'apps');
   assert.equal(partOf('something new'), 'settings');

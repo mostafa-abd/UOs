@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Contacts
+Comment=Keeps the people you know
+Icon=x-office-address-book
+Exec=/usr/libexec/universal-os/bridge --open-with contacts %F
+MimeType=text/vcard;
+Categories=Office;ContactManagement;
+StartupNotify=false
+NoDisplay=true
+X-Universal-OS-App=contacts

@@ -15,6 +15,7 @@
       <main id="desktop">
         <div id="widgets"></div>
         <div id="desktop-icons"></div>
+        <div id="stickies"></div>
       </main>
     </div>
     <div id="selection" hidden></div>
@@ -64,6 +65,15 @@
         data-action="capture:stop"
         aria-label="Stop recording the screen"
         title="Stop recording the screen"
+        hidden
+      >
+        <i></i><span></span>
+      </button>
+      <button
+        id="menu-voice"
+        data-action="voice:show"
+        aria-label="Voice Recorder is recording"
+        title="Voice Recorder is recording"
         hidden
       >
         <i></i><span></span>

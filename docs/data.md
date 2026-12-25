@@ -40,7 +40,7 @@ Each part has a number that goes up with every change. At the start, the higher 
 
 | What                                                                            | Where                                                                                         |
 | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Settings, notes, reminders, events, the dock, places of icons                   | `~/.local/share/universal-os/desktop/`                                                        |
+| Settings, notes, sticky notes, reminders, events, the dock, places of icons     | `~/.local/share/universal-os/desktop/`                                                        |
 | Keyboard, mouse, shortcuts                                                      | `~/.config/universal-os/input.json`, `~/.config/xkb/`                                         |
 | Displays, color profile                                                         | `~/.config/universal-os/displays.json`, `display.icc`                                         |
 | Mail accounts with their passwords, readable only for the user                  | `~/.config/universal-os/mail/accounts.json`                                                   |
@@ -48,6 +48,13 @@ Each part has a number that goes up with every change. At the start, the higher 
 | Picture of the lock screen                                                      | `~/.config/universal-os/lock-picture`                                                         |
 | Servers that were saved in Files, and their passwords                           | `~/.config/universal-os/servers/`, readable only for the user and never shown in Files        |
 | Which files were opened last, for Recents                                       | `~/.local/share/universal-os/opened.json`. Files in a folder with a password are never in it  |
+| Contacts, and the list as it was before the last change                         | `~/.local/share/universal-os/contacts.vcf`, `contacts.vcf.before`                             |
+| Pictures in notes. Those of a locked note are not encrypted                     | `~/.local/share/universal-os/notes/`                                                          |
+| Pictures as they were before the first change                                   | `~/.local/share/universal-os/originals/`                                                      |
+| Photos, films and recordings that are being made                                | `~/.local/share/universal-os/takes/`                                                          |
+| Which folders screenshots, recordings, photos and documents go to               | `~/.config/universal-os/places.json`, `~/.config/user-dirs.dirs`                              |
+| Fonts that somebody added                                                       | `~/.local/share/fonts/`                                                                       |
+| Parts of maps that were looked at                                               | `~/.cache/universal-os/maps/`                                                                 |
 | Default apps                                                                    | `~/.config/mimeapps.list`, `~/.config/xdg-terminals.list`                                     |
 | Letters                                                                         | `~/.config/fontconfig/conf.d/90-universal-os.conf`                                            |
 | Folders with a password: how long they stay open, and work that was interrupted | `~/.config/universal-os/locked-folders.json`, `~/.local/share/universal-os/locked-folders/`   |

@@ -5,7 +5,7 @@ import { prefs } from '../core/prefs.js';
 import { actionFor } from '../core/shortcuts.js';
 import { system } from '../core/system.js';
 import { flashTitle } from './menu-bar.js';
-import { menusOf } from './menus.js';
+import { menusOf, typing } from './menus.js';
 import { layerIsOpen } from './overlays.js';
 import { getActive } from './windows.js';
 
@@ -25,8 +25,10 @@ function findRow(keys) {
 function findWindowsRow(keys) {
   if (prefs.keyStyle !== 'windows' || !/^⌃⇧?[^⌥⌘]+$/.test(keys)) return null;
   const found = findRow(keys.replace('⌃', '').replace(/^⇧?/, '$&⌘'));
-  const isPlain = found && !['system', 'app'].includes(found.name);
-  return isPlain && found.row.dataset.action !== 'edit' ? found : null;
+  if (!found || ['system', 'app'].includes(found.name)) return null;
+  // Some apps have an undo or a copy of their own, which works when nobody types.
+  if (found.row.dataset.action === 'edit' && (typing() || found.row.disabled)) return null;
+  return found;
 }
 
 function onKey(event) {
@@ -40,6 +42,8 @@ function onKey(event) {
     if (!event.repeat) runAction(...direct);
     return;
   }
+  // Whoever types deletes a word or a line with these, and never a message or a file.
+  if (typing() && /[⌫⌦]$/.test(exact)) return;
   // In Files the same keys pick a view, and its menu says so.
   const place = keys?.match(/^⌘([1-9])$/)?.[1];
   if (place && ['browser', 'terminal'].includes(getActive())) {

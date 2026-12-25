@@ -670,40 +670,6 @@
   white-space: pre-line;
 }
 
-/* Notes */
-.notes .column-list button {
-  display: grid;
-}
-.notes .column-list :is(b, small) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.notes .column-list small {
-  color: var(--text-soft);
-  font-size: 12px;
-}
-.notes .sidebar nav button > .symbol {
-  color: light-dark(#b98500, #ffcf33);
-}
-.notes:not(.inactive) .column-list [aria-current] {
-  background: light-dark(#fbd55f, #8f6d10);
-}
-.note-text {
-  min-height: 100%;
-  outline: 0;
-  padding: 6px 32px;
-  font-size: 15px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-  user-select: text;
-}
-.note-text::first-line {
-  font-size: 23px;
-  font-weight: 700;
-}
-
 /* Photos */
 .photos .body {
   padding: 0;
@@ -783,6 +749,25 @@
 }
 .week-head span {
   padding: 6px 0 9px;
+}
+/* What lasts the whole day, below the name of the day. */
+.week-head .whole-day {
+  min-width: 0;
+  padding: 0 2px 4px;
+}
+.whole-day button {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  margin-top: 2px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--color) 20%, var(--surface));
+  color: var(--text);
+  font-size: 11px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .week-head b {
   display: inline-grid;
@@ -971,36 +956,6 @@
 .reminder-title h2 {
   font-size: inherit;
 }
-.reminder {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  min-height: 38px;
-  border-bottom: 1px solid var(--line);
-}
-.reminder :is([type='checkbox'], i) {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  appearance: none;
-  border: 1.5px solid var(--text-faint);
-  border-radius: 50%;
-}
-.reminder i {
-  opacity: 0.5;
-}
-.reminder :checked {
-  border-color: var(--accent);
-  background: radial-gradient(circle, var(--accent) 5px, transparent 5.8px);
-}
-.reminder :checked + span {
-  color: var(--text-soft);
-}
-.reminder input:not([type]) {
-  flex: 1;
-}
-
 /* Weather */
 .weather .pane {
   background: linear-gradient(light-dark(#2a78c8, #0b2145), light-dark(#86bdea, #24528c));
@@ -1154,58 +1109,6 @@
 .player-bar > span:not(.cover) {
   display: grid;
   flex: 1;
-}
-
-/* Calculator: always dark, like a small device. */
-.calculator {
-  color-scheme: dark;
-  color: #fff;
-}
-.calculator .pane {
-  background:
-    linear-gradient(#2a2a2ce6 0 0),
-    var(--frost) 0 0 / var(--frost-size, 100vw 100vh);
-}
-.calculator .body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  overflow: hidden;
-  padding: 0 14px 14px;
-}
-.calculator output {
-  flex: 1;
-  align-content: end;
-  overflow: hidden;
-  font: 300 42px/1.1 var(--font-display);
-  text-align: right;
-}
-.keys {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-}
-.keys button {
-  aspect-ratio: 1;
-  max-height: 72px;
-  border-radius: 40px;
-  background: #ffffff24;
-  font-size: 21px;
-  text-align: center;
-}
-.keys button:active {
-  filter: brightness(1.5);
-}
-.keys .function {
-  background: #ffffff47;
-}
-.keys .operator {
-  background: #ff9500;
-  color: #fff;
-}
-.keys .waiting {
-  background: #fff;
-  color: #c96f00;
 }
 
 /* Terminal */

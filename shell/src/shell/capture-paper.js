@@ -1,5 +1,6 @@
 /** Draws the tools for pictures and recordings of the screen, and the menu with their options. */
 import { isDark, prefs } from '../core/prefs.js';
+import { placeName, placeOfKind, usualPlace } from '../data/places.js';
 import { box, fontOf, loadFont, makePaper, measureWith, write } from './paper.js';
 
 const HEIGHT = 58;
@@ -131,12 +132,18 @@ const accent = () =>
 
 /* ---------- Options ---------- */
 
-const places = [
-  ['desktop', 'Desktop'],
-  ['documents', 'Documents'],
-  ['pictures', 'Pictures › Screenshots'],
-  ['clipboard', 'Clipboard'],
-];
+/** The folders to choose from, and the one that was chosen in Settings. */
+function placeRows(film) {
+  const kind = film ? 'recordings' : 'screenshots';
+  const now = placeOfKind(kind);
+  const isFolder = film || prefs.captureTo !== 'clipboard';
+  const paths = [...new Set([usualPlace(kind), 'Desktop', 'Documents', now])];
+  return [
+    ...paths.map((path) => [placeName(path), `saveTo:${path}`, isFolder && path === now]),
+    ...(film ? [] : [['Clipboard', 'captureTo:clipboard', !isFolder]]),
+    ['Another Folder…', 'saveTo:other', false],
+  ];
+}
 const timers = [
   [0, 'None'],
   [5, '5 seconds'],
@@ -146,9 +153,7 @@ const timers = [
 /** The rows of the menu. A recording cannot be pasted, so it needs a folder. */
 export const optionRows = (film) => [
   ['Save to'],
-  ...places
-    .filter(([id]) => !film || id !== 'clipboard')
-    .map(([id, name]) => [name, `captureTo:${id}`, prefs.captureTo === id]),
+  ...placeRows(film),
   ['Timer'],
   ...timers.map(([time, name]) => [
     name,

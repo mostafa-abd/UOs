@@ -77,8 +77,11 @@ export const defaults = {
   noticeApps: {},
   /** The names of the apps that sent something. */
   noticeSeen: {},
-  /** Pictures and recordings of the screen. */
-  captureTo: 'desktop',
+  /** Folders that the user chose for kinds of things: kind → path. See data/places.js. */
+  savePlaces: {},
+  sortDownloads: false,
+  /** Pictures and recordings of the screen. "folder" is the one for them, or "clipboard". */
+  captureTo: 'folder',
   captureTimer: 0,
   capturePointer: false,
   captureMicrophone: false,
@@ -87,6 +90,31 @@ export const defaults = {
   captureClick: true,
   captureMode: 'screen',
   captureArea: null,
+  /** Camera: how it shows and saves, the seconds it counts down, and the camera that was chosen. */
+  cameraMirror: true,
+  cameraFlip: false,
+  cameraTimer: 0,
+  cameraDevice: '',
+  /** Clock, see data/alarms.js. */
+  alarms: [],
+  timers: [],
+  worldClocks: [],
+  stopwatch: null,
+  /** Calculator: its kind, what it converts, what was worked out, and the rates of a day. */
+  calcMode: 'basic',
+  calcRadians: false,
+  calcProgram: { base: 10, bits: 64, signed: true },
+  calcConvert: { measure: 'length', units: {} },
+  calcHistory: [],
+  calcHistoryShown: false,
+  calcRates: null,
+  /** Only in the browser and in the test app, see data/contacts.js. */
+  contacts: '',
+  /** Albums of Photos, see data/albums.js, and the seconds for one picture of a slideshow. */
+  photoAlbums: [],
+  slideSeconds: 4,
+  /** A signature for pictures: lines of points from 0 to 1, and width : height. */
+  signature: null,
   volume: 60,
   inputVolume: 60,
   brightness: 100,
@@ -188,6 +216,25 @@ export const defaults = {
     { text: 'Test the Store on a 2 GB computer', done: false },
     { text: 'Write the first release notes', done: false },
   ]),
+  /** Own lists of Reminders: { id, name, color }. A reminder without a list is in the first one. */
+  reminderLists: [],
+  /** Cities of the Weather window. The one that is shown everywhere is `weatherPlace`. */
+  weatherPlaces: [],
+  weatherUnit: 'c',
+  /** How something was scanned last. Each scanner takes what it can do. */
+  scanChoice: { format: 'pdf', mode: 'color', resolution: 300, paper: 'whole', source: '' },
+  /** Whose ways Tips shows: windows, mac, or both. */
+  tipsFrom: '',
+  /** Places of Maps: { name, more, lat, lon }, and what it showed last. */
+  mapPlaces: [],
+  mapView: { lat: 27, lon: 30, zoom: 4 },
+  /** Words that were looked up last, and the languages from and to, where '' finds out. */
+  dictionaryRecent: [],
+  translateLanguages: ['', 'en'],
+  /** Notes on the desktop, see data/stickies.js. */
+  stickies: [],
+  /** Folders of Notes: { id, name }. */
+  noteFolders: [],
   notes: samples([
     {
       id: 1,
@@ -275,7 +322,11 @@ export const onPrefChange = (listener) => listeners.push(listener);
 /** What the user made or installed. It is saved with the settings, but it is none. */
 const CONTENT = [
   'notes',
+  'noteFolders',
+  'stickies',
+  'mapPlaces',
   'reminders',
+  'reminderLists',
   'events',
   'installed',
   'liveApps',
@@ -283,8 +334,17 @@ const CONTENT = [
   'diskLooks',
   'connected',
   'favourites',
+  'favoritePhotos',
+  'photoAlbums',
   'playRegistered',
   'savedSearches',
+  'alarms',
+  'timers',
+  'worldClocks',
+  'stopwatch',
+  'calcHistory',
+  'signature',
+  'contacts',
 ];
 
 /** Puts back the settings and nothing else. */

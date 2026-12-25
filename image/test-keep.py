@@ -434,6 +434,10 @@ def fill(machine):
         '.local/share/universal-os/windows/tool/wine/drive_c/data.ini': '[tool]\nused=yes\n',
         '.config/universal-os/servers/servers.json': json.dumps({'last': 2000001, 'servers': [{'id': 2000001, 'name': 'Films', 'keep': False, 'auto': False,
                                                                                                'address': {'kind': 'smb', 'host': 'nas.example.org', 'path': 'films'}}]}),
+        '.local/share/universal-os/contacts.vcf': 'BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Lina\r\nEND:VCARD\r\n',
+        '.local/share/universal-os/notes/1f.webp': 'a picture in a note',
+        '.local/share/universal-os/originals/2f.jpg': 'a picture before it was changed',
+        '.local/share/fonts/Mine.ttf': 'a font',
         '.local/share/universal-os/opened.json': json.dumps({'files': [[f'{HOME}/Documents/Plan.md', 1798000000000]], 'since': 0}),
     }
     for path, content in documents.items():
@@ -667,6 +671,8 @@ def start_again(work, pictures):
         check('the settings are new', now['page'].get('dock') != before['page'].get('dock') or now['wallpaper'] != before['wallpaper'])
         servers = '.config/universal-os/servers/servers.json'
         check('saved servers are there', now['files'].get(servers) == before['files'][servers])
+        own = ['.local/share/universal-os/contacts.vcf', '.local/share/universal-os/notes/1f.webp', '.local/share/universal-os/originals/2f.jpg', '.local/share/fonts/Mine.ttf']
+        check('contacts, pictures in notes and own fonts are there', all(now['files'].get(path) == before['files'][path] for path in own))
         check('accounts and apps are put aside', '.config/universal-os/mail/accounts.json' not in now['files'] and 'org.vim.Vim' not in now['system']['linux app'])
         check('it can be taken back', machine.keeper('start-over-state')['undo'])
         machine.put(f'{HOME}/Documents/New.txt', b'new\n', mode='644')

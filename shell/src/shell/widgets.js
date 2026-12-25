@@ -6,6 +6,7 @@ import { status, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { skyIcon } from '../art/sky.js';
 import { isAppLocked, locksAreKnown, onAppLocksChange } from '../data/app-locks.js';
+import { byTime } from '../data/reminders.js';
 import { currentWeather } from '../data/weather.js';
 import { closePopovers } from './overlays.js';
 
@@ -39,7 +40,7 @@ export function remindersWidget() {
   const locked = isAppLocked('reminders');
   if (locked || !locksAreKnown())
     return `<button class="widget reminders-widget wide" ${on('window:open', 'reminders')} aria-label="Reminders"><span class="count"><strong>${locked ? symbol('lock') : ''}</strong><b>Reminders</b></span><span class="items"><span class="none">${locked ? 'Locked' : ''}</span></span></button>`;
-  const open = prefs.reminders.filter((item) => !item.done);
+  const open = byTime(prefs.reminders.filter((item) => !item.done));
   return `<button class="widget reminders-widget wide" ${on('window:open', 'reminders')} aria-label="Reminders"><span class="count"><strong>${open.length}</strong><b>Reminders</b></span><span class="items">${
     open
       .slice(0, 4)
@@ -58,7 +59,7 @@ function clockWidget() {
     const angle = ((i + 1) * Math.PI) / 6;
     return `<span style="left:${50 + 39 * Math.sin(angle)}%;top:${50 - 39 * Math.cos(angle)}%">${i + 1}</span>`;
   }).join('');
-  return `<button class="widget clock-widget" ${on('window:open', 'calendar')} aria-label="Clock"><span class="dial">${numbers}${hand('hour', 43200)}${hand('minute', 3600)}${hand('second', 60)}</span></button>`;
+  return `<button class="widget clock-widget" ${on('window:open', 'clock')} aria-label="Clock"><span class="dial">${numbers}${hand('hour', 43200)}${hand('minute', 3600)}${hand('second', 60)}</span></button>`;
 }
 
 function batteryWidget() {

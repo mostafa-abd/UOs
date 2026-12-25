@@ -23,6 +23,7 @@ import {
   splitLinks,
 } from '../data/mail.js';
 import { ask } from '../data/mail-ask.js';
+import { placeName, placeOfKind } from '../data/places.js';
 import { pageOf } from '../data/mail-page.js';
 import { addContextMenu } from '../shell/context-menu.js';
 import { setBadge } from '../shell/dock.js';
@@ -31,6 +32,7 @@ import { notify } from '../shell/notifications.js';
 import { closeLayer, closePopovers, openLayer } from '../shell/overlays.js';
 import { openWindow, focusWindow, renderWindow, windows } from '../shell/windows.js';
 import { initMailAccounts } from './mail-accounts.js';
+import { initMailPeople } from './mail-people.js';
 import {
   compose,
   composePage,
@@ -309,8 +311,11 @@ async function saveFile(part) {
   file.busy = true;
   draw();
   try {
-    const name = await ask('save', { ...here(), part });
-    notify('mail', 'Saved in Downloads', name);
+    const { name, place } = await ask('save', { ...here(), part });
+    notify('mail', `Saved in ${placeName(place)}`, name, {
+      actions: [['show', 'Show in Files']],
+      act: () => runAction('files:show-path', `${place}/${name}`),
+    });
   } catch (error) {
     fail('The file was not saved')(error);
   }
@@ -498,7 +503,7 @@ function notes({ html }, { formatted, pictures, made }) {
 }
 
 const fileButton = ({ part, name, size, busy }) =>
-  `<button class="mail-file" ${on('mail:save', part)} ${busy ? 'disabled' : ''} title="Save in Downloads">${symbol('attach')}<span>${esc(name)}</span><small>${busy ? 'Saving…' : formatBytes(size)}</small>${symbol('downloads', 2)}</button>`;
+  `<button class="mail-file" ${on('mail:save', part)} ${busy ? 'disabled' : ''} title="Save in ${esc(placeName(placeOfKind('mail')))}">${symbol('attach')}<span>${esc(name)}</span><small>${busy ? 'Saving…' : formatBytes(size)}</small>${symbol('downloads', 2)}</button>`;
 
 function letterBody() {
   const { letter, view, letterProblem, uid } = state;
@@ -514,7 +519,7 @@ function letterBody() {
   const files = letter.files.filter(({ id }) => !(id && view.made?.wanted.includes(id)));
   const name = nameOf(from);
   const address = from.name && from.address ? `<small>${esc(from.address)}</small>` : '';
-  return `<article class="letter ${view.formatted ? 'formatted' : ''}"><header>${avatar(esc(initialsOf(name)), hueOf(from.address || name))}<div><b dir="auto">${esc(name)} ${address}</b><span dir="auto">${esc(subject || 'No subject')}</span>${people('To', to)}${people('Cc', cc)}</div><time title="${esc(longTime(time))}">${shortTime(time)}</time></header>${notes(letter, view)}${files.length ? `<div class="mail-files">${files.map(fileButton).join('')}</div>` : ''}${view.formatted ? '<div class="letter-frame"></div>' : `<p dir="auto">${textWithLinks(text)}</p>`}</article>`;
+  return `<article class="letter ${view.formatted ? 'formatted' : ''}"><header data-from="${esc(JSON.stringify(from))}">${avatar(esc(initialsOf(name)), hueOf(from.address || name))}<div><b dir="auto">${esc(name)} ${address}</b><span dir="auto">${esc(subject || 'No subject')}</span>${people('To', to)}${people('Cc', cc)}</div><time title="${esc(longTime(time))}">${shortTime(time)}</time></header>${notes(letter, view)}${files.length ? `<div class="mail-files">${files.map(fileButton).join('')}</div>` : ''}${view.formatted ? '<div class="letter-frame"></div>' : `<p dir="auto">${textWithLinks(text)}</p>`}</article>`;
 }
 
 function letterTools() {
@@ -673,6 +678,7 @@ export const mail = {
   render,
   menus,
   init() {
+    initMailPeople();
     initMailAccounts(accounts, async (added) => {
       if (added) delete state.boxes[added];
       if (added && state.place?.account === added) state.place = null;
@@ -704,6 +710,7 @@ export const mail = {
       'mail:find': () => $('#mail-find')?.focus(),
       'mail:compose': () => write(),
       'mail:with-files': (list) => composeWith(JSON.parse(list)),
+      'mail:write-to': (address) => composeTo(`mailto:${encodeURIComponent(address)}`),
       'mail:reply': () => answer(false),
       'mail:reply-all': () => answer(true),
       'mail:forward': () => {

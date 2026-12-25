@@ -12,6 +12,8 @@ export function registerActions(map) {
   }
 }
 
+export const hasAction = (name) => handlers.has(name);
+
 export const onBeforeAction = (hook) => beforeAction.push(hook);
 
 export function runAction(name, value, element) {

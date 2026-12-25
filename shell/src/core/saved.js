@@ -10,8 +10,8 @@
 
 /** What lies in which file. All other keys are settings. */
 const CONTENT = {
-  notes: ['notes'],
-  reminders: ['reminders'],
+  notes: ['notes', 'noteFolders', 'stickies'],
+  reminders: ['reminders', 'reminderLists'],
   calendar: ['events'],
   apps: ['installed', 'liveApps', 'connected', 'favourites', 'playRegistered'],
 };

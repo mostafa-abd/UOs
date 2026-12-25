@@ -9,7 +9,8 @@ import { frontApp } from './real-windows.js';
 import { hasTabs, tabBarShows, tabCount } from './tabs.js';
 import { onWindowsChange, windows } from './windows.js';
 
-const typing = () => Boolean(document.activeElement?.matches('input, textarea, [contenteditable]'));
+const TEXT = 'input:not([type=range], [type=checkbox], [type=radio]), textarea, [contenteditable]';
+export const typing = () => Boolean(document.activeElement?.matches(TEXT));
 
 let appMenus = () => ({});
 export const setAppMenus = (provider) => (appMenus = provider);
@@ -75,12 +76,17 @@ function file(id, own) {
   );
 }
 
+/** An app names in `edits` what it does by itself when nobody types, such as "undo". */
 function edit(own) {
-  const disabled = !typing();
-  const row = (label, command, keys) => item(label, 'edit', command, { keys, disabled });
+  const isTyping = typing();
+  const row = (label, command, keys) =>
+    item(label, 'edit', command, {
+      keys,
+      disabled: !isTyping && !own.edits?.includes(command),
+    });
   return (
-    ((disabled && own.undo) || row('Undo', 'undo', '⌘Z')) +
-    ((disabled && own.redo) || row('Redo', 'redo', '⇧⌘Z')) +
+    ((!isTyping && own.undo) || row('Undo', 'undo', '⌘Z')) +
+    ((!isTyping && own.redo) || row('Redo', 'redo', '⇧⌘Z')) +
     line +
     row('Cut', 'cut', '⌘X') +
     row('Copy', 'copy', '⌘C') +
@@ -144,6 +150,7 @@ function windowMenu(id) {
 
 const help = () =>
   item('Search', 'search', '', { keys: '⌘Space' }) +
+  item('What Do You Want to Do?', 'window:open', 'tips') +
   item('Keyboard Shortcuts', 'settings:open', 'keyboard') +
   line +
   (onComputer

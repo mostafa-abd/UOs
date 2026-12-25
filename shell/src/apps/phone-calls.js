@@ -15,6 +15,7 @@ import {
   shortTime,
   talkTime,
 } from '../data/phone.js';
+import { nameForNumber } from '../data/contacts.js';
 import { app, button, current, draw, emptyPage, phoneOf, tellPhone } from './phone-state.js';
 import { loadPeople } from './phone-talk.js';
 import { segmented } from './ui.js';
@@ -103,7 +104,7 @@ export function phonePanel() {
   if (!all.length) return '';
   return all
     .map((call) => {
-      const name = call.name || call.number || 'Unknown number';
+      const name = call.name || nameForNumber(call.number) || call.number || 'Unknown number';
       const time = state.since[call.id];
       const about = time ? talkTime(Math.floor((Date.now() - time) / 1000)) : words[call.state];
       const phone = phoneOf(call.device);

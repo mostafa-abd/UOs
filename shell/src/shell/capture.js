@@ -8,6 +8,7 @@ import { $ } from '../core/dom.js';
 import { isDark, onPrefChange, prefs, reducedMotion, setPref } from '../core/prefs.js';
 import { call, onSystem, system } from '../core/system.js';
 import { throughDoor } from './app-lock.js';
+import { choosePlace, placeName } from '../data/places.js';
 import { expectCard, hideCard, newCard, onCardNews, showCard } from './cards.js';
 import { drawOptions, drawTools, modes } from './capture-paper.js';
 import { chime, click, tick } from './chimes.js';
@@ -111,8 +112,21 @@ function onTool({ event, name }) {
 function onOption({ event, name }) {
   if (event !== 'click' || !tools || name === 'default') return;
   const [key, value] = name.split(':');
+  if (key === 'saveTo') return saveTo(value);
   if (value == null) setPref(key, !prefs[key]);
   else setPref(key, key === 'captureTimer' ? Number(value) : value);
+}
+
+/** A folder from the menu, for pictures or for films. */
+async function saveTo(path) {
+  if (path === 'other') {
+    await close();
+    return runAction('settings:open', 'places');
+  }
+  const { film: isFilm } = modes[mode()];
+  if (!isFilm) setPref('captureTo', 'folder');
+  await choosePlace(isFilm ? 'recordings' : 'screenshots', path).catch(fail);
+  drawMenu();
 }
 
 /* ---------- Taking a picture ---------- */
@@ -159,22 +173,45 @@ function giveUp() {
   waiting = null;
 }
 
-/** The small picture afterwards. The system draws it, because it has the picture already. */
-function smallCard(open) {
+/**
+ * The small picture afterwards. The system draws it, because it has the picture already. A click
+ * opens it, and the button with a folder shows where it is.
+ */
+function smallCard(open, pathNow) {
   if (!prefs.captureSmall) return null;
   const id = newCard();
-  expectCard(id, 'corner', ({ event }) => {
+  expectCard(id, 'corner', ({ event, name }) => {
     if (event !== 'click') return;
     hideCard(id);
-    open();
+    if (name === 'folder') showInFiles(pathNow());
+    else open();
   });
-  return { id, seconds: SMALL_SECONDS, close: true, dark: isDark(), calm: reducedMotion() };
+  const looks = { dark: isDark(), calm: reducedMotion() };
+  return {
+    id,
+    seconds: SMALL_SECONDS,
+    close: true,
+    folder: prefs.captureTo !== 'clipboard',
+    ...looks,
+  };
+}
+
+const showInFiles = (path) => path && runAction('files:show-path', path);
+
+/** Without the small picture a message says where it went. */
+function tellPlace(title, path) {
+  notify('screenshot', title, placeName(path.slice(0, path.lastIndexOf('/'))), {
+    actions: [['show', 'Show in Files']],
+    act: (name) =>
+      name === 'show' ? showInFiles(path) : throughDoor(() => call('files.open', path)).catch(fail),
+  });
 }
 
 async function take(wish) {
   let taken = null;
   const wanted = wish.shell ? await windowHere(wish) : { ...wish, window: wish.id };
-  const card = smallCard(() => taken && runAction('screenshot:open', taken));
+  const open = () => taken && runAction('screenshot:open', taken);
+  const card = smallCard(open, () => taken);
   if (prefs.captureClick) click();
   try {
     const answer = await call('capture.take', {
@@ -184,6 +221,7 @@ async function take(wish) {
       card,
     });
     taken = answer.path;
+    if (!card && prefs.captureTo !== 'clipboard') tellPlace('Screenshot saved', taken);
   } catch (error) {
     if (card) hideCard(card.id);
     fail(error);
@@ -215,11 +253,14 @@ let film = null;
 
 async function record(wish) {
   film = null;
-  const card = smallCard(() => film && throughDoor(() => call('files.open', film)).catch(fail));
+  const card = smallCard(
+    () => film && throughDoor(() => call('files.open', film)).catch(fail),
+    () => film,
+  );
+  if (card) card.folder = true;
   try {
     await call('capture.record', {
       ...wish,
-      to: prefs.captureTo === 'clipboard' ? 'pictures' : prefs.captureTo,
       microphone: prefs.captureMicrophone,
       computer: prefs.captureSound,
       card,
@@ -254,6 +295,7 @@ function onRecorded({ path, error }) {
   showTime(null);
   film = path;
   if (error) tell('Screen recording', error);
+  else if (!prefs.captureSmall) tellPlace('Recording saved', path);
 }
 
 /* ---------- Keys ---------- */

@@ -1,7 +1,8 @@
 /** Notes with a password: the question in their place, the dialogs, and what is open now. */
 import { registerActions } from '../core/actions.js';
 import { $, on } from '../core/dom.js';
-import { prefs, saveNow, setPref } from '../core/prefs.js';
+import { picturesIn } from '../core/note-text.js';
+import { prefs, saveNow as saveFile, setPref } from '../core/prefs.js';
 import { call, installed } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import {
@@ -21,23 +22,34 @@ import { notify } from '../shell/notifications.js';
 import { onWindowsChange, renderWindow, windows } from '../shell/windows.js';
 import { earlierButton, hasEarlier, stillReadable } from './earlier.js';
 import { afterForm, openForm, refuse, secret, send } from './password-dialog.js';
+import { clearSheet, saveNow } from './note-editor.js';
 import { keyView, lastGroup } from './recovery-key.js';
 
 /** Open notes close again after so many minutes in which nobody wrote. */
 const MINUTES = 10;
 
-/** id → { text, saved, cipher } of each locked note that is open. It is only in the memory. */
+/** id → { text, format, saved, cipher } of each locked note that is open. It is only in the memory. */
 const opened = new Map();
 
 export const isClosed = (note) => Boolean(note?.locked) && !opened.has(note.id);
-/** What a note says. One that is closed only has its first line. */
-export const textOf = (note) => opened.get(note.id)?.text ?? note.text;
+/** The note with its whole text. One that is closed only has its first line. */
+export function readable(note) {
+  const open = note.locked && opened.get(note.id);
+  return open ? { ...note, text: open.text, format: open.format } : note;
+}
 const find = (id) => prefs.notes.find((note) => note.id === id);
 const lockedNotes = () => prefs.notes.filter((note) => note.locked);
-const put = (next) =>
+/** Another text for a note. Its folder, its dates and whether it is pinned stay. */
+const put = (id, { text, format, locked }) =>
   setPref(
     'notes',
-    prefs.notes.map((note) => (note.id === next.id ? next : note)),
+    prefs.notes.map((note) => {
+      if (note.id !== id) return note;
+      const next = { ...note, text };
+      delete next.format;
+      delete next.locked;
+      return Object.assign(next, format && { format }, locked && { locked, changed: Date.now() });
+    }),
   );
 const draw = () => renderWindow('notes');
 /** The keyboard goes to the text, or to the question in its place. */
@@ -52,18 +64,20 @@ let saving = Promise.resolve();
 /** Encrypts what was written and saves it. Nothing readable is saved on the way. */
 export function write(id, text) {
   if (!opened.has(id)) return;
-  opened.get(id).text = text;
+  Object.assign(opened.get(id), { text, format: 1 });
   wait();
   saving = saving
     .then(async () => {
       const open = opened.get(id);
       const note = find(id);
       if (!open || !note?.locked || open.saved === open.text) return;
-      const words = open.text;
-      const sealed = await seal(open.cipher, note.locked.ring, id, words);
-      if (!find(id)) return;
-      put(sealed);
+      const { text: words, format } = open;
+      const sealed = await seal(open.cipher, note.locked.ring, id, words, format);
+      // The lock can be gone meanwhile, and then the text is saved already.
+      if (!find(id)?.locked) return;
+      put(id, sealed);
       open.saved = words;
+      if (windows.has('notes')) draw();
     })
     .catch(() => notify('notes', 'This note was not saved', 'Copy its text to another place.'));
 }
@@ -81,8 +95,12 @@ function forgetSaved() {
 async function closeAll() {
   clearTimeout(timer);
   if (!opened.size) return;
+  saveNow();
   await saving;
+  // What was written while the last words were on their way.
+  saveNow();
   forgetSaved();
+  clearSheet();
   if (windows.has('notes')) draw();
 }
 
@@ -96,7 +114,7 @@ function wait() {
 
 /** In the place of the text while a note is closed. */
 export const closedView = (note) =>
-  `<form class="app-door" data-form="note-door" data-note="${note.id}"><span class="note-lock-sign">${symbol('lock', 1.6)}</span><h2>This note is locked</h2><p role="status">Enter the password for locked notes.</p><input id="note-door-password" type="password" placeholder="Password" aria-label="Password" autocomplete="off" spellcheck="false" required maxlength="128"><button class="text-button">Unlock</button><button type="button" class="link-button" ${on('notes:recover')}>Forgot the password?</button></form>`;
+  `<form class="app-door" data-form="note-door" data-note="${note.id}"><span class="note-lock-sign">${symbol('lock', 1.6)}</span><h2>This note is locked</h2><p role="status">Enter the password for locked notes.</p><input id="note-door-password" type="password" placeholder="Password" aria-label="Password" autocomplete="off" spellcheck="false" required maxlength="128"><button class="text-button">Unlock</button><button type="button" class="link-button" ${on('notes:forgot')}>Forgot the password?</button></form>`;
 
 /** One password opens all of them, so the others do not ask again. */
 async function openNotes(ring, way) {
@@ -106,8 +124,9 @@ async function openNotes(ring, way) {
     if (opened.has(note.id)) continue;
     try {
       const saved = await unseal(cipher, note);
-      const text = withLater(saved, note.text);
-      opened.set(note.id, { text, saved, cipher });
+      const { format } = note.locked;
+      const text = withLater(saved, note.text, format);
+      opened.set(note.id, { text, format, saved, cipher });
       if (text !== saved) write(note.id, text);
     } catch ({ message }) {
       problems.push([note.id, message]);
@@ -148,7 +167,7 @@ let plan = null;
  */
 async function sealOlder(note) {
   if (!installed) return;
-  await saveNow();
+  await saveFile();
   await call('saved.sealNote', JSON.stringify(note)).catch(() =>
     notify(
       'notes',
@@ -162,21 +181,25 @@ async function lock(id, ring, cipher) {
   // A text that is still on its way to the disk comes first.
   await saving;
   let words;
+  let format;
   let sealed;
   // Whatever is written in this moment counts too.
   do {
-    words = find(id).text;
-    sealed = await seal(cipher, ring, id, words);
-  } while (find(id)?.text !== words && find(id));
-  if (find(id)) {
-    put(sealed);
-    sealOlder(sealed);
-  }
+    saveNow();
+    if (!find(id)) return;
+    ({ text: words, format } = find(id));
+    sealed = await seal(cipher, ring, id, words, format);
+    saveNow();
+  } while (find(id) && find(id).text !== words);
+  if (!find(id)) return;
+  put(id, sealed);
+  sealOlder(find(id));
   forgetSaved();
+  clearSheet();
   // Who locks an empty note wants to write in it now.
   const isEmpty = !words.trim();
   if (isEmpty) {
-    opened.set(id, { text: words, saved: words, cipher });
+    opened.set(id, { text: words, format, saved: words, cipher });
     wait();
   }
   draw();
@@ -196,8 +219,9 @@ async function sayLocked(isEmpty) {
 
 export async function askLock(id) {
   const note = find(id);
-  if (!note || note.locked) return;
-  const about = note.text.trim() && (await hasEarlier()) ? WHAT + stillReadable('the note') : WHAT;
+  if (!note || note.locked || note.deleted) return;
+  const what = picturesIn(note).length ? `${WHAT} Pictures in it are not encrypted.` : WHAT;
+  const about = note.text.trim() && (await hasEarlier()) ? what + stillReadable('the note') : what;
   const other = lockedNotes()[0];
   if (!other)
     return openForm('note-first', {
@@ -256,8 +280,10 @@ async function submitLock(form) {
 /** Only for a note that is open, so its text is known. */
 async function unlock(id) {
   if (!opened.has(id)) return;
+  saveNow();
   await saving;
-  put({ id, text: opened.get(id).text });
+  if (!opened.has(id)) return;
+  put(id, { text: opened.get(id).text, format: opened.get(id).format });
   opened.delete(id);
   draw();
 }
@@ -336,7 +362,7 @@ export function lockTool(note) {
     value: note?.id,
     label: 'Lock note',
     icon: 'lock',
-    disabled: !note,
+    disabled: !note || Boolean(note.deleted),
   };
 }
 
@@ -354,7 +380,7 @@ export function initNoteLocks() {
     'notes:unlock': (id) => unlock(Number(id)),
     'notes:close': () => closeAll().then(focusNote),
     'notes:password': askChange,
-    'notes:recover': askRecover,
+    'notes:forgot': askRecover,
   });
   document.addEventListener('submit', ({ target }) => forms[target.dataset.form]?.(target));
   onScreenLock((locked) => locked && closeAll());

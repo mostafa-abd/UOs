@@ -16,6 +16,7 @@ import { initialsOf, knownAccount, loadAccount } from '../shell/account.js';
 import { usersPane } from './account-pane.js';
 import { defaultsPane } from './defaults-pane.js';
 import { capturePane } from './capture-pane.js';
+import { initPlaces, openPlacesPane, placesPane } from './places-pane.js';
 import { devicePanes, initDevicePanes, openDevicePane } from './device-panes.js';
 import { updatesPane } from './updates-pane.js';
 import { backupPane } from './backup-pane.js';
@@ -258,6 +259,7 @@ const panes = {
       .join('')}</div>`,
   notifications: notificationsPane,
   capture: capturePane,
+  places: placesPane,
   sound: () =>
     intro('sound', 'Output volume. The prototype plays no sound.') +
     group(slider('volume', 'Output volume', 'Quiet', 'Loud')),
@@ -361,6 +363,7 @@ function show(id) {
 function openPane(id) {
   openKeyboardPane(id);
   if (id === 'pointer') openMouseButtons();
+  if (id === 'places') openPlacesPane();
   if (system) openDevicePane(id);
 }
 
@@ -384,6 +387,7 @@ export const settings = {
     initPhonePane();
     initKeyboardPane();
     initMouseButtons();
+    initPlaces();
     if (system) initDevicePanes(() => (windows.has('settings') ? state.pane : null));
     registerActions({
       'settings:open': (id) => {

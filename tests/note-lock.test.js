@@ -13,6 +13,7 @@ import {
   WRONG_KEY,
   WRONG_PASSWORD,
 } from '../shell/src/data/note-lock.js';
+import { freePictures, isEmpty, summaryOf } from '../shell/src/data/notes.js';
 
 /** The real number of rounds would take a second for each test. */
 const FEW = 1000;
@@ -114,4 +115,27 @@ test('words from an older version of the system are kept', async () => {
   }
   const words = 'Door codes\n4711';
   assert.equal(withLater(words, 'Door codes\nshed 99'), `${words}\n\nDoor codes\nshed 99`);
+});
+
+test('a note with headings and pictures says in the list what a person reads', async () => {
+  const { ring, cipher } = await makeRing('sea and sand', makeKey(), FEW);
+  const words = '## **Trip**\n- [ ] secret plan\n![](1f.webp)';
+  const note = await seal(cipher, ring, 7, words, 1);
+  assert.equal(note.text, 'Trip');
+  assert.deepEqual([note.locked.format, note.locked.pictures], [1, ['1f.webp']]);
+  assert.doesNotMatch(JSON.stringify(note), /secret/);
+  assert.equal(withLater(await unseal(cipher, note), note.text, 1), words);
+  // A sign that somebody typed on an older system is only a sign.
+  assert.equal(withLater(words, 'Trip\n- [ ] x', 1), `${words}\n\nTrip\n\\- [ ] x`);
+});
+
+test('a locked note without a title is not empty, and keeps its pictures', async () => {
+  const { ring, cipher } = await makeRing('sea and sand', makeKey(), FEW);
+  const note = await seal(cipher, ring, 7, '![](1f.webp)', 1);
+  assert.equal(note.text, '');
+  assert.equal(isEmpty(note), false);
+  assert.equal(summaryOf(note), 'Locked');
+  const copy = { id: 8, format: 1, text: '![](1f.webp)' };
+  assert.deepEqual(freePictures([copy], [note]), []);
+  assert.deepEqual(freePictures([note], []), ['1f.webp']);
 });

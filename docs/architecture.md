@@ -281,6 +281,79 @@ On a locked screen nothing of a message is shown. If the user wants it, the lock
 - The menu bar shows a red button with the time for as long as it records. A recording ends as soon as the screen is locked, and none starts on a locked screen.
 - The app Screenshot draws on a picture. Its steps can be taken back until it is saved. What the tool for hiding covers is gone from the saved file.
 
+### Where things are kept
+
+Each kind of thing has a folder of its own, as `system/src/save_places.rs` and `shell/data/places.js` list them: screenshots in Pictures › Screenshots, recordings of the screen in Videos › Screen Recordings, what the camera, the microphone and the scanner make, and what a phone sends. A folder is made when the first file comes.
+
+- Settings › Saved Files changes each of them. The choice is a preference of the page, which tells it to the bridge at the start. The bridge writes it to `~/.config/universal-os/places.json` too, because a phone can send something before the page is there. It takes only folders inside the home folder, and a chosen one that is gone does not count.
+- `~/.config/user-dirs.dirs` tells real apps where Pictures, Downloads and the others are. The bridge writes it once and then reads it, so a change there counts for both.
+- Older versions put screenshots on the desktop. They are counted by their exact names, and moved only when the user says so.
+- Downloads can be sorted by kind (`downloads.rs`). It is off at first. While it is on, the kernel tells about new files, and one that is empty or still growing waits.
+
+### Camera and microphone
+
+Camera and Voice Recorder are part of the page (`apps/camera.js`, `apps/voice.js`), so nothing starts for them before they are opened. Brave shows the camera and records.
+
+- The page may use the camera and the microphone only while one of the two apps needs them: `takes.allow` asks the bridge, which gives Brave the permission through its pipe, and `takes.close` takes it back. Behind the lock nothing new can be recorded.
+- A recording goes to the bridge each second (`takes.rs`) and is written to `~/.local/share/universal-os/takes`. At the end ffmpeg packs it as MP4 or M4A in the folder for its kind. The picture stays as Brave made it, only the sound becomes AAC. What a power cut leaves there is finished when the app opens the next time.
+- The camera is off while its window is hidden, minimized or behind the lock. A voice recording goes on, and the menu bar shows it.
+
+### Clock
+
+Alarms, timers, the stopwatch and the cities are preferences, so an update and a reset keep them. `data/alarms.js` works out when something rings, and `shell/alarm-service.js` waits for it, also while the app is closed. Without an alarm or a timer nothing runs.
+
+- `clock.next` tells the bridge the next moment (`waking.rs`). Only when the computer goes to sleep does the bridge ask the keeper to set the alarm of the clock on the board (`/sys/class/rtc/rtc0/wakealarm`), some seconds before. The keeper takes a number of seconds and nothing else. Turning off takes the time back, so an alarm never starts a computer. A system that is not installed has no keeper, and Clock says that an alarm does not wake it.
+- While something rings, `clock.ring` turns the displays on and keeps the computer awake, also with a closed lid, for ten minutes at most. The sound comes from the page. A volume below 30% is raised and put back afterwards.
+- The locked screen says that an alarm is ringing, but not its name. Escape or a key for the volume silences it: an alarm comes back after nine minutes, a timer does not. Nobody has to be there for ever: an alarm rings three times and is then told in a message.
+
+### Contacts
+
+All people are one file of vCards, `~/.local/share/universal-os/contacts.vcf`, and the version before it stays beside it as `contacts.vcf.before`. The bridge writes the file whole and keeps it private (`contacts.rs`). `data/vcard.js` reads the versions 2.1, 3.0 and 4.0 and writes 3.0. Lines that Contacts does not show are kept, so a card from another address book leaves as it came. `data/contacts.js` reads the file when somebody needs a name first: Contacts, a new letter in Mail, or the calls in Phone. Calendar reads the birthdays from there while it is open (`data/birthdays.js`) and keeps no copy.
+
+### Calculator
+
+`core/formula.js` reads a whole formula with its own small parser, `core/programmer.js` counts with whole numbers of 8 to 64 bits, and `data/units.js` knows the units. None of them uses `eval`. Money is changed with a free public list of rates that is asked at most every six hours, and only while the money page is open. The rates stay in the settings, so the page also works without the internet and says from which day they are.
+
+### Reminders
+
+`data/reminders.js` holds the rules: what repeats when, what is late, and which day and time a sentence such as "Call Mom tomorrow at 5" means. A reminder keeps its day as `YYYY-MM-DD` and its time as minutes after midnight, so it stays right when the time zone changes. `shell/reminder-service.js` tells about them, also when the app is closed. It has one timer, and only while something is still to be told. Each reminder remembers the moment it was told for, so a restart does not tell it twice.
+
+### Notes
+
+A note stays one text, with few signs much like Markdown, so nothing is locked in a format of its own. `core/note-text.js` turns the text into the page that is written on and back. Notes from before have no `format`: their signs are shown exactly as they were typed, and only the next change writes them in the new way. `apps/note-editor.js` keeps the page itself outside of what the window redraws, so the caret and Undo stay. Folders are a list in the settings, and deleted notes stay for 30 days.
+
+Pictures lie in `~/.local/share/universal-os/notes`, each named after a number made from its bytes (`notes.rs`). They are made at most 1600 pixels large first. The last note that shows a picture takes it along when it is deleted for good.
+
+### Sticky notes
+
+They lie in a layer of the desktop, below all windows (`shell/stickies.js`), and are a list in the settings. A note keeps its own place, and on a smaller screen it is only shown where it can still be taken. The window of the app lists all of them.
+
+### Dictionary and Weather
+
+Both ask services on the internet that need no account, through `web.fetch`, and name them in the window. The meanings of words come from Wiktionary, the translations from the machine of MyMemory, and the weather from MET Norway. A text is only sent when the user presses Translate, in pieces of at most 450 bytes. Everything that comes back is treated as text and never as a page.
+
+### Fonts
+
+`fonts.rs` lists the fonts by family with `fc-list` and copies a new one to `~/.local/share/fonts`, where all apps look. Only files that say of themselves that they are TrueType or OpenType are taken. A removed font goes to the Trash. The engine of the page sees a new font only after its next start, so the window gets the letters of fonts that the user added from the bridge.
+
+### Maps
+
+The map is made of the pictures of openstreetmap.org. A page from the disk may not ask for them itself, so `maps.rs` does: only for a zoom step, a column and a row, never for an address. They stay in `~/.cache/universal-os/maps` for two weeks to two months and never take more than 150 MB. Places come from Nominatim and ways from the servers of FOSSGIS. Both are asked when someone presses Enter or a button, not while typing. `geo:` links and the addresses of contacts open here.
+
+### Tips
+
+`data/tips.js` holds what people want to do, the way here, and the way on Windows and on a Mac, which the search also finds. A tip names a shortcut by its id, so it shows the keys that the user has now. `needs` names a shortcut, a page of Settings, an app or an action, and the tip only appears in a version that has it. A test checks that every button leads somewhere.
+
+### Scanner
+
+The window asks the bridge for `scan.list`, `scan.start` and `scan.stop`, and gets `scan` events while a page comes in. `data/scanning.js` turns the numbers of a scanner into words and leaves out what it cannot do. A scan goes to the folder for scans. A bridge that knows nothing of scanners is named as such in the window.
+
+### Photos
+
+Photos shows what is in the Pictures folder. Albums and favorites are lists of paths in the settings, so no picture is copied for them. `core/picture-edit.js` keeps an edit as numbers (light, filter, cut, turn, marks) and `apps/photo-editor.js` draws them on a canvas, so every step can be undone until the picture is saved. `system/src/pictures.rs` writes the file: it keeps the time, the place and the camera that a photo tells about, and before the first change it puts the first version into `~/.local/share/universal-os/originals`, from where "Revert" takes it back. Pictures can be written as JPEG, PNG and WebP, and as a PDF that `core/picture-pdf.js` puts together. A picture of any other kind is saved beside the old one as PNG.
+
+A disk with a folder called `DCIM` shows up in the sidebar as a camera. Importing copies by day into Pictures and Videos, leaves out what is here already, and deletes nothing on the card.
+
 ### Displays, pointer and time without use
 
 The bridge speaks a few Wayland protocols of wlroots by itself (`system/src/wayland.rs`), so no other tool has to run for them.

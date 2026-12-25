@@ -318,13 +318,14 @@ pub fn list(path: &str, hidden: bool) -> Answer<Value> {
 
 /// Pictures or music in a folder and in the folders below it, newest first.
 pub fn collect(path: &str, kind: &str) -> Answer<Value> {
+    const MOST: usize = 10_000;
     let root = existing(path)?;
     let mut found = Vec::new();
     let mut folders = vec![(root.clone(), 0)];
     while let Some((folder, depth)) = folders.pop() {
         for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
             let Ok(about) = entry.file_type() else { continue };
-            if entry.file_name().as_bytes().starts_with(b".") || about.is_symlink() || found.len() >= 2000 {
+            if entry.file_name().as_bytes().starts_with(b".") || about.is_symlink() || found.len() >= MOST {
                 continue;
             }
             let full = entry.path();

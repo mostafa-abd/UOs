@@ -94,7 +94,7 @@ impl Computer {
         let bytes = std::fs::read(&path).unwrap();
         std::fs::remove_file(path).unwrap();
         let name = take["name"].as_str().unwrap().to_owned();
-        self.hub.taken(take["move"].as_u64().unwrap(), &Ok(name.clone())).unwrap();
+        self.hub.taken(take["move"].as_u64().unwrap(), &Ok((name.clone(), "Downloads".into()))).unwrap();
         (name, bytes)
     }
 }

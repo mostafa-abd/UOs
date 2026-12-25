@@ -13,6 +13,8 @@
  *
  * In a `local` group, the first word of an id is the app that the shortcut belongs to.
  */
+import { everydayShortcuts } from './everyday-shortcuts.js';
+
 const above = (id, name, keys, run, inside = []) => ({ id, name, keys, run, inside, above: true });
 const menu = (id, name, keys, ...run) => ({ id, name, keys: [keys], run, inside: [] });
 
@@ -214,6 +216,11 @@ export const shortcutGroups = [
       menu('music-last', 'Previous song', '⌘←', 'music:step', '-1'),
       menu('photos-library', 'Library', '⌘1', 'photos:section', 'library'),
       menu('photos-favorites', 'Favorites', '⌘2', 'photos:section', 'favorites'),
+      menu('photos-edit', 'Photos: edit', '⌘E', 'photos:edit'),
+      menu('photos-right', 'Photos: rotate right', '⌘R', 'photos:rotate', 'right'),
+      menu('photos-left', 'Photos: rotate left', '⇧⌘R', 'photos:rotate', 'left'),
+      menu('photos-export', 'Photos: save as', '⇧⌘S', 'photos:export', ''),
+      menu('photos-trash', 'Photos: move to Trash', '⌘⌫', 'photos:trash', ''),
     ],
   },
   {
@@ -242,6 +249,7 @@ export const shortcutGroups = [
       menu('phone-clipboard', 'Phone: send the clipboard', '⇧⌘V', 'phone:clip'),
     ],
   },
+  everydayShortcuts,
 ];
 
 export const shortcuts = shortcutGroups.flatMap(({ list, local }) =>

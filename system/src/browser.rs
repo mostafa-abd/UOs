@@ -118,6 +118,17 @@ impl Browser {
         self.send("Input.dispatchKeyEvent", key("keyUp"));
     }
 
+    /// Lets the page use the camera and the microphone. An app of the shell asks for them when it
+    /// opens and gives them back when it closes. In between, the page cannot use them at all.
+    pub fn allow(&self, camera: bool, microphone: bool) {
+        let wanted: Vec<&str> = [(camera, "videoCapture"), (microphone, "audioCapture")].into_iter().filter(|(wanted, _)| *wanted).map(|(_, name)| name).collect();
+        if wanted.is_empty() {
+            self.send_to("", "Browser.resetPermissions", json!({}));
+        } else {
+            self.send_to("", "Browser.grantPermissions", json!({ "permissions": wanted }));
+        }
+    }
+
     /// Reads messages until the browser ends. Calls of the page go to `on_call`.
     pub fn listen(&self, mut answers: BufReader<File>, mut on_call: impl FnMut(u64, String, Vec<Value>)) {
         let mut bytes = Vec::new();

@@ -635,7 +635,7 @@ def back_up(work, pictures):
             machine.press(True, 'wheel-down')
             machine.press(False, 'wheel-down')
         # "Restore…", the backup of this computer, the newest version.
-        for step in ['wait:1', 'shot:backup-8', 'click:1055,136', 'wait:4', 'shot:backup-9', 'key:ret', 'wait:10', 'shot:backup-10', 'click:702,521', 'wait:2']:
+        for step in ['wait:1', 'shot:backup-8', 'click:1055,118', 'wait:4', 'shot:backup-9', 'key:ret', 'wait:10', 'shot:backup-10', 'click:702,521', 'wait:2']:
             machine.step(step)
         machine.run(f'for i in $(seq 200); do [ -e {HOME}/.local/share/universal-os/bringing/ready ] && exit; sleep 1; done; exit 1', 230)
         time.sleep(3)

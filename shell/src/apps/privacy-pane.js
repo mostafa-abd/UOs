@@ -184,6 +184,6 @@ export const initPrivacyPane = () =>
     'safety:ask': askLookUp,
     'safety:look-up': lookUp,
     'scan:choose': () =>
-      choose({ title: 'Choose a file or folder', any: true, then: look, go: 'Scan' }),
+      choose({ title: 'Choose a file or folder', any: true, then: look, go: 'Check' }),
     'scan:trash': trash,
   });

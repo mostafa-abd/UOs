@@ -57,6 +57,7 @@ import { iconRow, initIcons } from './file-icons.js';
 import {
   fromOthers,
   initMore,
+  mailRow,
   moreRows,
   pasteAsFile,
   shareFiles,
@@ -782,7 +783,7 @@ function fileMenu(ref) {
     gatherRow(ref, refs, fixed) +
     archiveItems(refs) +
     quickMenu(ref, refs, { fixed, closed: isClosed(placeOf(ref)) }) +
-    sendMenu(refs.map((each) => findItem(each)?.path).filter(Boolean)) +
+    sendMenu(refs.map((each) => findItem(each)?.path).filter(Boolean), mailRow(refs)) +
     (one && item.path && item.kind === 'picture'
       ? menuItem('Set as Wallpaper', 'photos:wallpaper', item.path)
       : '') +

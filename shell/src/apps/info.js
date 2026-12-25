@@ -47,7 +47,12 @@ export const info = {
     refs = refs.filter(findItem);
     const [ref] = refs;
     const item = findItem(ref);
-    if (!item) return { className: 'info', title: 'Info', body: '<p class="empty">Not found</p>' };
+    if (!item)
+      return {
+        className: 'info',
+        title: 'Info',
+        body: '<p class="empty">This item is not here any more.</p>',
+      };
     if (refs.length > 1)
       return { className: 'info', title: `${refs.length} Items Info`, body: manyBody(refs) };
     const size = item.kind === 'folder' ? countItems(item.target) : (item.size ?? '--');

@@ -101,3 +101,16 @@ test('what is deleted forever goes through the Trash, and only it leaves the Tra
   assert.equal(trash.size, 0);
   assert.equal(calls.filter(([name]) => name === 'files.erase').length, 0);
 });
+
+test('files go along with a letter, folders do not', async () => {
+  const { mailRow } = await import('../shell/src/apps/file-more.js');
+  const ref = refTo('documents', 'Plan.odt');
+  const row = mailRow([ref]);
+  assert.match(row, /data-action="mail:with-files"/);
+  const [file, ...others] = JSON.parse(
+    row.match(/data-value="([^"]*)"/)[1].replaceAll('&#34;', '"'),
+  );
+  assert.deepEqual([file.name, others.length], ['Plan.odt', 0]);
+  assert.ok(file.path.endsWith('Documents/Plan.odt') && file.size > 0);
+  assert.equal(mailRow([ref, refTo('documents', 'Work')]), '');
+});

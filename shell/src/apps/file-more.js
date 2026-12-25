@@ -56,6 +56,15 @@ export function moreRows(ref, refs, fixed) {
   );
 }
 
+/** Files can go along with a letter. Folders have to be compressed first. */
+export function mailRow(refs) {
+  const items = refs.map(findItem);
+  if (!items.every((item) => item?.path && item.bytes !== undefined && item.kind !== 'folder'))
+    return '';
+  const files = items.map(({ path, name, bytes }) => ({ path, name, size: bytes }));
+  return line + menuItem('Mail', 'mail:with-files', JSON.stringify(files), { icon: 'compose' });
+}
+
 /** For a folder, or for the place where the menu was opened. */
 export const terminalRow = (place) =>
   folders[place]?.path === undefined && system

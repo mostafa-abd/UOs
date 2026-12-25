@@ -11,7 +11,7 @@ import { formatBytes } from '../data/home-files.js';
 import { ask } from '../data/phone-ask.js';
 import { linkFor, progress } from '../data/phone.js';
 import { placeName, placeOfKind } from '../data/places.js';
-import { item, line, submenu } from '../shell/menu.js';
+import { item, line } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 import {
@@ -103,9 +103,8 @@ async function openLink(files) {
   draw();
 }
 
-/** For the menu of files: where they can go. */
-export function sendMenu(paths, more = '') {
-  if (!system || !paths.length) return '';
+/** For the Share menu: linked devices, others nearby, and a link. */
+export function sendRows(paths) {
   const value = (to) => JSON.stringify({ to, files: paths });
   const near = phones().filter((phone) => linkFor(phone, 'files'));
   const devices = near.map((phone) => {
@@ -117,14 +116,12 @@ export function sendMenu(paths, more = '') {
       { icon: phone.kind === 'phone' ? 'phone' : 'laptop' },
     );
   });
-  return submenu(
-    'Send to',
+  return (
     devices.join('') +
-      (devices.length ? line : '') +
-      item('Nearby…', 'phone:send', value('nearby'), { icon: 'nearby' }) +
-      item('Link for Any Device', 'phone:send', value('link'), { icon: 'web' }) +
-      item('Bluetooth Device…', 'phone:guide', 'bluetooth', { icon: 'bluetooth' }) +
-      more,
+    (devices.length ? line : '') +
+    item('Nearby…', 'phone:send', value('nearby'), { icon: 'nearby' }) +
+    item('Link for Any Device', 'phone:send', value('link'), { icon: 'web' }) +
+    item('Bluetooth Device…', 'phone:guide', 'bluetooth', { icon: 'bluetooth' })
   );
 }
 
@@ -226,7 +223,7 @@ export function linkPage() {
   const files = page.files.length
     ? `${heading('On the page')}${group(...page.files.slice(0, 8).map(({ name, size }) => row(esc(name), `<span class="value">${formatBytes(size)}</span>`)))}${page.files.length > 8 ? `<p class="setting-note">And ${page.files.length - 8} more</p>` : ''}`
     : '';
-  return `<div class="phone-page"><div class="phone-code">${qrCode(page.address, 'Code for the camera of the other device')}<h2>${page.visited ? 'A device opened the page' : 'Point the camera of the other device at this code'}</h2><p>Or type this address into its browser:</p><code>${esc(page.address)}</code><p>${page.files.length ? 'It can take the files below, and send you others.' : `What it sends lands in ${esc(placeName(placeOfKind('phone')))}, and pictures in ${esc(placeName(placeOfKind('phonePictures')))}.`} The page is not encrypted.</p>${button('phone:unshare', '', 'Close the Page')}</div>${files}${allMoves()}</div>`;
+  return `<div class="phone-page"><div class="phone-code">${qrCode(page.address, 'Code for the camera of the other device')}<h2>${page.visited ? 'A device opened the page' : 'Point the camera of the other device at this code'}</h2><p>Or type this address into its browser:</p><code>${esc(page.address)}</code><p>${page.files.length ? 'It can take the files below, and send you others.' : `What it sends lands in ${esc(placeName(placeOfKind('phone')))}, and pictures in ${esc(placeName(placeOfKind('phonePictures')))}.`} The page is not encrypted.</p><div class="setting-buttons">${button('phone:copy-link', page.address, 'Copy Link')}${button('phone:unshare', '', 'Close the Page')}</div></div>${files}${allMoves()}</div>`;
 }
 
 /* ---------- The hotspot ---------- */
@@ -315,6 +312,11 @@ export function initPhoneShare() {
     'phone:nearby': (value) => tellPhone('This did not work', 'nearby', { on: value === 'on' }),
     'phone:link-files': () => pick(openLink),
     'phone:link-open': () => openLink([]),
+    'phone:copy-link': (address) =>
+      navigator.clipboard.writeText(address).then(
+        () => notify('phone', 'Copied', 'The link was copied. It works in this network.'),
+        () => notify('phone', 'Not copied', 'The link could not be copied.'),
+      ),
     'phone:unshare': () => tellPhone('This did not work', 'unshare'),
     'phone:hotspot': (value) => turnHotspot(value === 'on'),
     'phone:trust': (network) => tellPhone('This did not work', 'trust', { network, on: true }),

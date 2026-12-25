@@ -25,7 +25,7 @@ import { somethingIsOnTop } from '../shell/overlays.js';
 import { closeWindow, getActive, guardClose, openWindow, renderWindow } from '../shell/windows.js';
 import { ask } from './archive-dialogs.js';
 import { askText } from './ask-text.js';
-import { sendMenu } from './phone-share.js';
+import { shareMenu } from './share.js';
 import {
   close,
   edit,
@@ -94,6 +94,11 @@ export function homePhotos() {
     const list = inSection();
     return wanted ? list.filter(({ path }) => path.toLowerCase().includes(wanted)) : list;
   }
+  /** A picture from outside of the library is not known here, and its size is found out later. */
+  const aboutOf = (path) =>
+    pictures.state.items.find((photo) => photo.path === path) ?? {
+      ...{ path, name: nameOf(path), kind: 'picture', bytes: 0 },
+    };
   /** What a menu is about: everything chosen, when the picture is one of them. */
   const targets = (path) => {
     if (!path) return state.open ? [state.open] : [...state.chosen];
@@ -313,7 +318,7 @@ export function homePhotos() {
       line +
       item('Copy', 'photos:copy', path, { icon: 'copy', disabled: !one }) +
       item('Save As…', 'photos:export', path, { keys: '⇧⌘S', icon: 'share' }) +
-      sendMenu(paths) +
+      shareMenu(paths.map(aboutOf)) +
       item('Set as Wallpaper', 'photos:wallpaper', path, { disabled: !one }) +
       item('Show in Files', 'files:show-path', path, { disabled: !one }) +
       line +

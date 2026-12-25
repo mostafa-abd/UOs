@@ -92,7 +92,6 @@ import { iconRow, initIcons } from './file-icons.js';
 import {
   fromOthers,
   initMore,
-  mailRow,
   moreRows,
   pasteAsFile,
   shareFiles,
@@ -113,7 +112,7 @@ import {
 import { initStart, START, startRefs } from './file-start.js';
 import { openFile, openWithMenu } from './open-with.js';
 import { enterNetwork, initServers } from './servers.js';
-import { sendMenu } from './phone-share.js';
+import { shareMenu } from './share.js';
 import { markOf, smallPicture, tagDot } from './previews.js';
 import {
   closeQuickLook,
@@ -1061,7 +1060,7 @@ function fileMenu(ref) {
     gatherRow(ref, refs, fixed || folders[placeOf(ref)].virtual) +
     archiveItems(refs) +
     quickMenu(ref, refs, { fixed, closed: isClosed(holderOf(ref)) }) +
-    sendMenu(refs.map((each) => findItem(each)?.path).filter(Boolean), mailRow(refs)) +
+    shareMenu(refs.map(findItem)) +
     (one && item.path && item.kind === 'picture'
       ? menuItem('Edit Picture', 'photos:edit-file', item.path) +
         menuItem('Set as Wallpaper', 'photos:wallpaper', item.path)
@@ -1300,6 +1299,8 @@ function onKey(event) {
     return;
   }
   if (quickLookIsOpen()) {
+    // The menu of its Share button closes first.
+    if (event.key === 'Escape' && !$('#context-menu').hidden) return;
     if (quickLookKey(event)) event.preventDefault();
     return;
   }

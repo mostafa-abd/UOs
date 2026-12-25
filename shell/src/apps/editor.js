@@ -26,6 +26,7 @@ import {
 } from '../data/text-files.js';
 import { placeOfKind } from '../data/places.js';
 import { item, line } from '../shell/menu.js';
+import { shareMenu } from './share.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, layerIsOpen, openLayer } from '../shell/overlays.js';
 import { closeTab, newTab, pickTab, tabStates, useTabs } from '../shell/tabs.js';
@@ -92,6 +93,10 @@ const state = { doc: blank() };
 /** Words of a language, and no code: these get the lines of the spelling and the replacements. */
 const isProse = (name) => !/\.\w+$/.test(name) || /\.(txt|text|md)$/i.test(name);
 const isEdited = (doc) => doc.saved !== doc.text;
+const aboutFile = ({ path, name, saved }) => ({
+  ...{ path, name, kind: 'text' },
+  bytes: new Blob([saved]).size,
+});
 const isBlank = (doc) => !doc.path && !doc.text && !isEdited(doc);
 const redraw = () => renderWindow(APP);
 const field = () => $('#editor-text');
@@ -474,6 +479,8 @@ const menus = () => {
       row('Save As…', 'editor:save-as', '⇧⌘S') +
       row('Rename…', 'editor:rename', '', { disabled: !doc.path }) +
       row('Revert to Saved…', 'editor:revert', '', { disabled: !doc.path || !isEdited(doc) }) +
+      // What others get is the file as it was saved.
+      (isOpen && doc.path && !isEdited(doc) ? shareMenu([aboutFile(doc)]) : '') +
       line +
       row('Print…', 'editor:print', '⌘P', { icon: 'printer' }),
     Edit:

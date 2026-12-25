@@ -295,8 +295,15 @@ def wait_for_desktop(machine, name, password=PASSWORD):
     time.sleep(12)
     if machine.run('[ -e /run/universal-os/locked ] && echo yes || true').strip():
         machine.shot(f'{name}-locked')
-        machine.keeper('unlock', password=password)
-        time.sleep(4)
+        machine.step(f'type:{password}')
+        machine.step('key:ret')
+        time.sleep(5)
+        # After a pause the first letter only wakes the display.
+        if machine.run('[ -e /run/universal-os/locked ] && echo yes || true').strip():
+            machine.step(f'type:{password}')
+            machine.step('key:ret')
+            time.sleep(5)
+        check('the password opens the screen', not machine.run('[ -e /run/universal-os/locked ] && echo yes || true').strip())
     machine.shot(name)
     check('the desktop is there', not screens.is_dark(f'{machine.folder}/{name}.png'), f'see {name}.png')
 
@@ -320,12 +327,21 @@ document.getElementById('all').textContent = btoa(unescape(encodeURIComponent(JS
 </script>'''
 
 
+def browse(machine, profile, page):
+    """The page as the browser of the system has it after its scripts. The helpers of the browser live on for
+    a while and would hold a pipe open, so it writes to a file."""
+    machine.run('install -d -o mona -g mona /tmp/read')
+    machine.as_user(f'timeout -k 5 80 {BROWSER} --user-data-dir={profile} --dump-dom file://{page} > /tmp/read/out 2> /tmp/read/err < /dev/null || true', 100)
+    text = machine.run('cat /tmp/read/out')
+    return text or machine.run('echo "Nothing came back"; tail -n 20 /tmp/read/err')
+
+
 def read_page(machine):
     """What the page has in the storage of its browser. A copy, so the desktop goes on."""
     time.sleep(8)
     machine.put('/tmp/read/read.html', READ, mode='644')
     machine.run(f'rm -rf /tmp/copy; cp -a {HOME}/.config/universal-os/shell /tmp/copy; rm -f /tmp/copy/Singleton*')
-    text = machine.as_user(f'{BROWSER} --user-data-dir=/tmp/copy --dump-dom file:///tmp/read/read.html 2>/dev/null', 90)
+    text = browse(machine, '/tmp/copy', '/tmp/read/read.html')
     found = re.search(r'<pre id="all">([A-Za-z0-9+/=]+)</pre>', text)
     if not found:
         raise RuntimeError(f'The page was not read: {text[-500:]}')
@@ -337,7 +353,7 @@ def write_page(machine, change):
     """Changes what the page keeps, with the browser of the system itself. `change` is JavaScript."""
     machine.run('systemctl stop universal-os.service', 90)
     machine.put('/tmp/read/write.html', f'<meta charset="utf-8"><script>{change}</script><p>written</p>'.encode(), mode='644')
-    text = machine.as_user(f'{BROWSER} --user-data-dir={HOME}/.config/universal-os/shell --dump-dom file:///tmp/read/write.html 2>/dev/null', 90)
+    text = browse(machine, f'{HOME}/.config/universal-os/shell', '/tmp/read/write.html')
     assert 'written' in text, text[-500:]
     machine.run('systemctl reset-failed universal-os.service; systemctl start universal-os.service')
     wait_for_desktop(machine, 'filled')
@@ -563,6 +579,16 @@ def main():
         saved = machine.run(f'ls -l {HOME}/.local/share/universal-os/desktop', may_fail=True)
         check('the second home is there', all(part in saved for part in ('notes.json', 'settings.json', 'calendar.json', 'wallpaper.jpg')), saved)
 
+        say('An earlier version of a file')
+        machine.as_user('echo one > Documents/Past.txt')
+        machine.run('systemctl is-active universal-os-files.timer; systemctl start universal-os-files.service', 90)
+        machine.as_user('echo two > Documents/Past.txt')
+        earlier = f'/home/.versions/*{HOME.removeprefix("/home")}/Documents/Past.txt'
+        check('it is kept', machine.run(f'cat {earlier}', may_fail=True) == 'one\n', machine.run('ls -lR /home/.versions | head -n 30', may_fail=True))
+        machine.as_user(f'echo three > {earlier} || true')
+        check('nobody can change it', machine.run(f'cat {earlier}', may_fail=True) == 'one\n')
+        check('the keeper knows it', len(machine.keeper('files')['times']) == 1)
+
         say('A profile of the browser that is broken')
         machine.run(f'systemctl stop universal-os.service; find {HOME}/.config/universal-os/shell -name "*.ldb" -o -name "*.log" -o -name "MANIFEST*" | while read -r file; do head -c 5000 /dev/urandom > "$file"; done; systemctl start universal-os.service')
         wait_for_desktop(machine, 'broken-profile')
@@ -580,6 +606,7 @@ def main():
         names = machine.run('nmcli -g NAME connection show')
         check('networks from the new version are there', 'Cafe' in names, names)
         check('also one that was added after going back', 'Late' in names, names)
+        check('the earlier version of the file is still there', machine.run(f'cat {earlier}', may_fail=True) == 'one\n')
 
         say('A note is written in the old version, and then the user goes forward')
         write_page(machine, '''

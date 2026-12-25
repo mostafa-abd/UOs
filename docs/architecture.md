@@ -78,7 +78,7 @@ In the image, the page is shown by [Brave](brave.md), and `system/` is the progr
 
 A folder is listed once by `files.list`, and the shell sorts, groups and draws it. `data/folders.js` keeps how each folder looks in one pref with a limit, so a folder without its own look follows the general one. The two panes are the same code with another place. New parts are in modules of their own: `file-views.js` (icons, list, columns, gallery), `file-arrange.js` (sorting and groups), `file-layout.js` (path bar, status bar, preview), `file-sidebar.js`, `file-search.js` and `file-path.js`.
 
-Small pictures are where all desktops keep them, in `~/.cache/thumbnails`, so the ones of other programs count too. `thumbs.rs` makes them one at a time, only for what is on the screen: ffmpeg for photos, films and covers of music, poppler for PDF files, and libheif for photos of iPhones. Documents of LibreOffice bring their own picture. A large picture for Quick Look is made when it is asked for. The programs work in the closed room of the [archives](#archives), because the files come from anybody.
+Small pictures are where all desktops keep them, in `~/.cache/thumbnails`, so the ones of other programs count too. `thumbs.rs` makes at most two at a time, and only for what is on the screen: ffmpeg for photos, films and covers of music, poppler for PDF files, and libheif for photos of iPhones. Documents of LibreOffice bring their own picture. A large picture for Quick Look is made when it is asked for. The programs work in the closed room of the [archives](#archives), because the files come from anybody.
 
 ### Searching
 

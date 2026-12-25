@@ -21,6 +21,10 @@ test('a full screen window gets a space next to the current one', () => {
   );
   assert.equal(row.isDesktop(full), false);
   assert.equal(row.spaceName(row.spaces[2], String), 'Desktop 2');
+  row.nameSpace(second, '  Work ');
+  assert.equal(row.spaceName(row.spaces[2], String), 'Work');
+  row.nameSpace(second, ' ');
+  assert.equal(row.spaceName(row.spaces[2], String), 'Desktop 2');
 
   row.enterSpace(second);
   assert.equal(row.removeSpace(second), 1, 'the desktop before it takes over');

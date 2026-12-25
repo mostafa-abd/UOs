@@ -29,7 +29,14 @@ export function removeSpace(id) {
   return heir.id;
 }
 
+/** An empty name brings back the usual one. */
+export function nameSpace(id, name) {
+  const space = spaces.find((other) => other.id === id && !other.app);
+  if (space) space.name = name.trim().slice(0, 30);
+}
+
 export function spaceName(space, appName) {
   if (space.app) return appName(space.app);
+  if (space.name) return space.name;
   return `Desktop ${spaces.filter((other) => !other.app).indexOf(space) + 1}`;
 }

@@ -529,6 +529,28 @@
   outline: 3px solid #fff;
   outline-offset: 2px;
 }
+.space .name {
+  max-width: 148px;
+  overflow: hidden;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  text-align: center;
+  text-overflow: ellipsis;
+  text-shadow: inherit;
+  white-space: nowrap;
+}
+.space button.name:hover {
+  background: #ffffff30;
+}
+.space .rename {
+  width: 148px;
+  font-size: 11px;
+}
 .space .remove {
   position: absolute;
   top: -5px;

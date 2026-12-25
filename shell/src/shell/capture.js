@@ -10,6 +10,8 @@ import { call, onSystem, system } from '../core/system.js';
 import { expectCard, hideCard, newCard, onCardNews, showCard } from './cards.js';
 import { drawOptions, drawTools, modes } from './capture-paper.js';
 import { chime, click, tick } from './chimes.js';
+import { frontApp, realWindows } from './real-windows.js';
+import { getActive, windows } from './windows.js';
 import { drawCount } from './notice-paper.js';
 import { notify } from './notifications.js';
 
@@ -282,6 +284,17 @@ const area = async () => {
   if (!system) return start({});
   call('capture.choose', 'quick', null).catch(fail);
 };
+/** The window in front, of a real app or of the shell. Without one it is the whole screen. */
+async function windowInFront() {
+  if (!system) return start({});
+  const real = frontApp() && realWindows().at(-1);
+  if (real) return take({ what: 'window', id: real.id });
+  const own = windows.get(getActive());
+  if (!own || own.minimized) return picture();
+  const { x, y, width, height } = own.element.getBoundingClientRect();
+  const round = Number.parseFloat(getComputedStyle(own.element).borderTopLeftRadius) || 0;
+  take({ what: 'area', area: [x, y, width, height].map(Math.round), round });
+}
 /** Starts with what was recorded last, and ends a recording that runs. */
 function toggleRecording() {
   if (since) return stop();
@@ -293,6 +306,7 @@ export function initCapture() {
   registerActions({
     'capture:picture': picture,
     'capture:area': area,
+    'capture:window': windowInFront,
     'capture:tools': open,
     'capture:record': toggleRecording,
     'capture:stop': stop,

@@ -8,9 +8,11 @@ import { initSaver } from './saver.js';
 import { initScreenTools } from './screen-tools.js';
 import { initSnap } from './snap.js';
 import { initWallpaperTime } from './wallpaper-time.js';
+import { initWindowKeys } from './window-keys.js';
 
 export function initHelpers() {
   initSnap();
+  initWindowKeys();
   initFocus();
   initMixer();
   initRunDialog();

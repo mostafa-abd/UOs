@@ -58,13 +58,28 @@
     <keybind key="W-l"><action name="Execute" command="/usr/libexec/universal-os/bridge --key lock" /></keybind>
     <keybind key="A-W-Escape"><action name="Execute" command="/usr/libexec/universal-os/bridge --key force-quit" /></keybind>
     <keybind key="C-S-Escape"><action name="Execute" command="/usr/libexec/universal-os/bridge --key open-activity" /></keybind>
+    <keybind key="C-A-Delete"><action name="Execute" command="/usr/libexec/universal-os/bridge --key leave" /></keybind>
+    <keybind key="W-p"><action name="Execute" command="/usr/libexec/universal-os/bridge --key open-displays" /></keybind>
+    <keybind key="W-u"><action name="Execute" command="/usr/libexec/universal-os/bridge --key open-accessibility" /></keybind>
+    <keybind key="W-1"><action name="Execute" command="/usr/libexec/universal-os/bridge --key dock-1" /></keybind>
+    <keybind key="W-2"><action name="Execute" command="/usr/libexec/universal-os/bridge --key dock-2" /></keybind>
+    <keybind key="W-3"><action name="Execute" command="/usr/libexec/universal-os/bridge --key dock-3" /></keybind>
+    <keybind key="W-4"><action name="Execute" command="/usr/libexec/universal-os/bridge --key dock-4" /></keybind>
+    <keybind key="W-5"><action name="Execute" command="/usr/libexec/universal-os/bridge --key dock-5" /></keybind>
+    <keybind key="W-6"><action name="Execute" command="/usr/libexec/universal-os/bridge --key dock-6" /></keybind>
+    <keybind key="W-7"><action name="Execute" command="/usr/libexec/universal-os/bridge --key dock-7" /></keybind>
+    <keybind key="W-8"><action name="Execute" command="/usr/libexec/universal-os/bridge --key dock-8" /></keybind>
+    <keybind key="W-9"><action name="Execute" command="/usr/libexec/universal-os/bridge --key dock-9" /></keybind>
     <keybind key="A-Tab"><action name="Execute" command="/usr/libexec/universal-os/bridge --key next-app" /></keybind>
     <keybind key="W-S-Tab"><action name="Execute" command="/usr/libexec/universal-os/bridge --key last-app" /></keybind>
     <keybind key="A-S-Tab"><action name="Execute" command="/usr/libexec/universal-os/bridge --key last-app" /></keybind>
     <keybind key="W-q"><action name="Execute" command="/usr/libexec/universal-os/bridge --key close" /></keybind>
     <keybind key="A-F4"><action name="Execute" command="/usr/libexec/universal-os/bridge --key close" /></keybind>
-    <keybind key="W-m"><action name="Execute" command="/usr/libexec/universal-os/bridge --key minimize" /></keybind>
     <keybind key="W-h"><action name="Execute" command="/usr/libexec/universal-os/bridge --key minimize" /></keybind>
+    <keybind key="A-W-m"><action name="Execute" command="/usr/libexec/universal-os/bridge --key minimize-all" /></keybind>
+    <keybind key="W-m"><action name="Execute" command="/usr/libexec/universal-os/bridge --key minimize-all" /></keybind>
+    <keybind key="W-S-m"><action name="Execute" command="/usr/libexec/universal-os/bridge --key restore-all" /></keybind>
+    <keybind key="A-grave"><action name="Execute" command="/usr/libexec/universal-os/bridge --key next-own" /></keybind>
     <keybind key="C-W-f"><action name="Execute" command="/usr/libexec/universal-os/bridge --key full-screen" /></keybind>
     <keybind key="A-space"><action name="Execute" command="/usr/libexec/universal-os/bridge --key window-menu" /></keybind>
     <keybind key="C-W-space"><action name="Execute" command="/usr/libexec/universal-os/bridge --key insert-emoji" /></keybind>
@@ -97,9 +112,10 @@
     <keybind key="W-S-4"><action name="Execute" command="/usr/libexec/universal-os/bridge --key picture-area" /></keybind>
     <keybind key="W-S-s"><action name="Execute" command="/usr/libexec/universal-os/bridge --key picture-area" /></keybind>
     <keybind key="W-S-5"><action name="Execute" command="/usr/libexec/universal-os/bridge --key picture-tools" /></keybind>
+    <keybind key="A-Print"><action name="Execute" command="/usr/libexec/universal-os/bridge --key picture-window" /></keybind>
+    <keybind key="A-W-r"><action name="Execute" command="/usr/libexec/universal-os/bridge --key record" /></keybind>
     <keybind key="W-S-t"><action name="Execute" command="/usr/libexec/universal-os/bridge --key screen-text" /></keybind>
     <keybind key="W-S-c"><action name="Execute" command="/usr/libexec/universal-os/bridge --key screen-color" /></keybind>
-    <keybind key="W-S-m"><action name="Execute" command="/usr/libexec/universal-os/bridge --key screen-ruler" /></keybind>
     <keybind key="XF86AudioRaiseVolume" allowWhenLocked="yes"><action name="Execute" command="/usr/libexec/universal-os/bridge --key louder" /></keybind>
     <keybind key="XF86AudioLowerVolume" allowWhenLocked="yes"><action name="Execute" command="/usr/libexec/universal-os/bridge --key quieter" /></keybind>
     <keybind key="XF86AudioMute" allowWhenLocked="yes"><action name="Execute" command="/usr/libexec/universal-os/bridge --key mute" /></keybind>

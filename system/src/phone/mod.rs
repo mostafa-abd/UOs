@@ -5,7 +5,7 @@
 mod bluetooth;
 mod bus;
 mod calls;
-mod clipboard;
+pub mod clipboard;
 mod desk;
 mod doors;
 mod http;

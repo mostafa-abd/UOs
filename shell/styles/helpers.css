@@ -283,6 +283,32 @@
   color: #fff;
 }
 
+/* Lock, sleep or shut down, see shell/window-keys.js */
+.leave-dialog section {
+  display: grid;
+  grid-template-columns: repeat(3, 92px);
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.leave-dialog section button {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 10px 4px;
+  border-radius: 14px;
+}
+.leave-dialog section button:is(:hover, :focus-visible) {
+  background: var(--control);
+}
+.leave-dialog i {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--control);
+}
+
 /* Fields and small choices in Settings */
 .setting-field {
   min-width: 0;

@@ -41,7 +41,24 @@ export const shortcutGroups = [
       usual(['⌘L'], [], above('lock', 'Lock the screen', ['⌃⌘Q'], ['lock'])),
       above('force-quit', 'Force quit', ['⌥⌘⎋'], ['force-quit']),
       above('open-activity', 'Activity', ['⌃⇧⎋'], ['window:open', 'activity']),
+      above('leave', 'Lock, sleep or shut down', ['⌃⌥⌦'], ['leave:open']),
+      usual(['⌘P'], [], above('open-displays', 'Displays', [], ['settings:open', 'displays'])),
+      usual(
+        ['⌘U'],
+        [],
+        above('open-accessibility', 'Accessibility', [], ['settings:open', 'accessibility']),
+      ),
     ],
+  },
+  {
+    name: 'Apps in the Dock',
+    list: Array.from({ length: 9 }, (_, at) =>
+      usual(
+        [`⌘${at + 1}`],
+        [],
+        above(`dock-${at + 1}`, `App ${at + 1} in the Dock`, [], ['dock:number', `${at + 1}`]),
+      ),
+    ),
   },
   {
     name: 'Input Sources',
@@ -54,9 +71,16 @@ export const shortcutGroups = [
       above('last-app', 'Previous open app', ['⇧⌘⇥', '⌥⇧⇥']),
       { ...above('close', 'Quit the app', ['⌘Q', '⌥F4']), rows: ['window:close'] },
       {
-        ...above('minimize', 'Minimize the window', ['⌘M', '⌘H']),
+        ...usual([], ['⌘M'], above('minimize', 'Minimize the window', ['⌘H'])),
         rows: ['window:minimize', 'window:hide'],
       },
+      usual(
+        ['⌘M'],
+        [],
+        above('minimize-all', 'Minimize all windows', ['⌥⌘M'], ['windows:minimize-all']),
+      ),
+      usual(['⇧⌘M'], [], above('restore-all', 'Bring them back', [], ['windows:restore-all'])),
+      usual([], ['⌘`'], above('next-own', 'Next window of the app', ['⌥`'], ['windows:next-own'])),
       menu('hide-others', 'Hide the other apps', '⌥⌘H', 'window:hide-others'),
       menu('close-tab', 'Close the tab', '⌘W', 'tabs:close-front'),
       menu('close-window', 'Close the window, with tabs', '⇧⌘W', 'window:close'),
@@ -144,7 +168,12 @@ export const shortcutGroups = [
         above('picture-area', 'Picture of a part of the screen', ['⇧⌘4'], ['capture:area']),
       ),
       above('picture-tools', 'Screenshot and recording options', ['⇧⌘5'], ['capture:tools']),
-      above('record', 'Start or stop recording the screen', [], ['capture:record']),
+      above('picture-window', 'Picture of the window in front', ['⌥Print'], ['capture:window']),
+      usual(
+        ['⌥⌘R'],
+        [],
+        above('record', 'Start or stop recording the screen', [], ['capture:record']),
+      ),
       usual(
         ['⇧⌘T'],
         [],
@@ -155,7 +184,7 @@ export const shortcutGroups = [
         [],
         above('screen-color', 'Copy a color from the screen', [], ['capture:color']),
       ),
-      usual(['⇧⌘M'], [], above('screen-ruler', 'Measure on the screen', [], ['capture:ruler'])),
+      above('screen-ruler', 'Measure on the screen', [], ['capture:ruler']),
     ],
   },
   {

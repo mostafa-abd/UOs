@@ -11,7 +11,9 @@ import {
   newId,
   readWhen,
   repeats,
+  stepsFrom,
   tick,
+  tickStep,
   whenText,
   withIds,
 } from '../data/reminders.js';
@@ -63,13 +65,18 @@ const change = (id, how) =>
 
 /* ---------- Markup ---------- */
 
+const stepRows = ({ id, steps }) =>
+  steps?.length
+    ? `<ul class="reminder-steps">${steps.map(({ text, done: isDone }, at) => `<li><label><input type="checkbox" data-step="${id} ${at}" ${isDone ? 'checked' : ''}><span dir="auto">${esc(text)}</span></label></li>`).join('')}</ul>`
+    : '';
+
 function row(item, showsList) {
   const facts = [
     item.date && `<span class="${isLate(item) ? 'late' : ''}">${esc(whenText(item))}</span>`,
     showsList && item.list ? `<span>${esc(listOf(item).name)}</span>` : '',
     item.note && `<span dir="auto">${esc(item.note.split('\n')[0])}</span>`,
   ].filter(Boolean);
-  return `<div class="reminder" data-key="${item.id}" data-id="${item.id}" style="--color:${listOf(item).color}"><input type="checkbox" data-reminder="${item.id}" aria-label="Complete ${esc(item.text)}" ${item.done ? 'checked' : ''}><button class="about" ${on('reminders:edit', item.id)}><span dir="auto">${esc(item.text)}</span>${facts.length ? `<small>${facts.join('<i> · </i>')}</small>` : ''}</button>${item.flag ? `<em title="Flagged">${symbol('flag', 2)}</em>` : ''}</div>`;
+  return `<div class="reminder" data-key="${item.id}" data-id="${item.id}" style="--color:${listOf(item).color}"><input type="checkbox" data-reminder="${item.id}" aria-label="Complete ${esc(item.text)}" ${item.done ? 'checked' : ''}><button class="about" ${on('reminders:edit', item.id)}><span dir="auto">${esc(item.text)}</span>${facts.length ? `<small>${facts.join('<i> · </i>')}</small>` : ''}</button>${item.flag ? `<em title="Flagged">${symbol('flag', 2)}</em>` : ''}${stepRows(item)}</div>`;
 }
 
 function sidebar() {
@@ -111,7 +118,11 @@ function render() {
   const list = current();
   const wanted = state.query.trim().toLowerCase();
   const found = wanted
-    ? all().filter((item) => `${item.text}\n${item.note ?? ''}`.toLowerCase().includes(wanted))
+    ? all().filter((item) =>
+        `${item.text}\n${item.note ?? ''}\n${(item.steps ?? []).map((step) => step.text).join('\n')}`
+          .toLowerCase()
+          .includes(wanted),
+      )
     : all().filter(list.has);
   const rows =
     list === done && !wanted
@@ -156,7 +167,7 @@ function openEdit(id) {
   const item = find(id);
   if (!item) return;
   openLayer(
-    `<form class="dialog event-dialog reminder-dialog glass thick" data-form="reminder-edit" data-id="${item.id}" role="dialog" aria-label="Reminder"><input name="text" value="${esc(item.text)}" placeholder="Title" aria-label="Title" dir="auto" maxlength="500" autocomplete="off" required><textarea name="note" placeholder="Notes" aria-label="Notes" dir="auto" rows="3" maxlength="5000">${esc(item.note ?? '')}</textarea><label>Date<input type="date" name="date" value="${item.date ?? ''}"></label><label>Time<input type="time" name="time" value="${item.time == null ? '' : toClock(item.time)}"></label><label>Repeat${select('repeat', Object.entries(repeats), item.repeat ?? 'never')}</label><label>List${select(
+    `<form class="dialog event-dialog reminder-dialog glass thick" data-form="reminder-edit" data-id="${item.id}" role="dialog" aria-label="Reminder"><input name="text" value="${esc(item.text)}" placeholder="Title" aria-label="Title" dir="auto" maxlength="500" autocomplete="off" required><textarea name="note" placeholder="Notes" aria-label="Notes" dir="auto" rows="3" maxlength="5000">${esc(item.note ?? '')}</textarea><textarea name="steps" placeholder="Steps, one on each line" aria-label="Steps, one on each line" dir="auto" rows="3" maxlength="9000">${esc((item.steps ?? []).map((step) => step.text).join('\n'))}</textarea><label>Date<input type="date" name="date" value="${item.date ?? ''}"></label><label>Time<input type="time" name="time" value="${item.time == null ? '' : toClock(item.time)}"></label><label>Repeat${select('repeat', Object.entries(repeats), item.repeat ?? 'never')}</label><label>List${select(
       'list',
       lists().map((list) => [list.id, list.name]),
       listOf(item).id,
@@ -167,12 +178,13 @@ function openEdit(id) {
 
 export const editForm = {
   submit(form) {
-    const { text, note, date, time, repeat, list, flag } = form.elements;
+    const { text, note, steps, date, time, repeat, list, flag } = form.elements;
     const isTimed = Boolean(time.value);
     const when = date.value || (isTimed || repeat.value !== 'never' ? today() : null);
     change(form.dataset.id, {
       text: text.value.trim() || 'Reminder',
       note: note.value.trim(),
+      steps: stepsFrom(steps.value, find(form.dataset.id)?.steps),
       date: when,
       time: isTimed ? fromClock(time.value) : null,
       repeat: repeat.value,
@@ -366,7 +378,11 @@ export const reminders = {
       );
     });
     document.addEventListener('change', ({ target }) => {
-      const { reminder } = target.dataset;
+      const { reminder, step } = target.dataset;
+      if (step != null) {
+        const [id, at] = step.split(' ').map(Number);
+        saveReminders(tickStep(all(), id, at, target.checked));
+      }
       if (reminder == null) return;
       const isDone = target.checked;
       // Leave the tick visible for a moment before the row moves to another list.

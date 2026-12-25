@@ -1933,6 +1933,32 @@
   border-color: var(--color);
   background: radial-gradient(circle, var(--color) 6px, transparent 6.8px);
 }
+.reminder:has(ul) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.reminder-steps {
+  flex: 0 0 100%;
+  margin: 0;
+  padding: 0 0 7px 31px;
+  list-style: none;
+}
+.reminder-steps label {
+  display: flex;
+  gap: 9px;
+  padding: 3px 0;
+}
+.reminder-steps input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 1px 0 0;
+  accent-color: var(--color);
+}
+.reminder-steps :checked + span {
+  color: var(--text-soft);
+  text-decoration: line-through;
+}
 .reminder .about {
   display: grid;
   flex: 1;

@@ -73,6 +73,30 @@ function step(date, repeat, start) {
 
 const doesRepeat = ({ date, repeat }) => Boolean(date && repeat && repeat !== 'never');
 
+const MOST_STEPS = 50;
+/** The steps of a reminder, one on each line. A step that was there before keeps its tick. */
+export function stepsFrom(text, old = []) {
+  const left = [...old];
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(0, MOST_STEPS)
+    .map((line) => {
+      const at = left.findIndex((step) => step.text === line);
+      return { text: line, done: at >= 0 && left.splice(at, 1)[0].done };
+    });
+}
+export const tickStep = (reminders, id, at, done) =>
+  reminders.map((one) =>
+    one.id === id
+      ? { ...one, steps: one.steps?.map((step, i) => (i === at ? { ...step, done } : step)) }
+      : one,
+  );
+/** On the next day of a reminder that repeats, its steps begin again. */
+const freshSteps = ({ steps }) =>
+  steps && { steps: steps.map((step) => ({ ...step, done: false })) };
+
 /**
  * Ticks a reminder off, or takes that back. One that repeats goes on to its next day that is not
  * over, and what was done stays in the list of completed ones.
@@ -90,7 +114,7 @@ export function tick(reminders, id, done, now = Date.now()) {
   while (date < today) date = step(date, item.repeat, start);
   return [
     ...reminders.map((one) =>
-      one === item ? { ...one, date, start, told: null, later: null } : one,
+      one === item ? { ...one, date, start, told: null, later: null, ...freshSteps(one) } : one,
     ),
     {
       ...item,

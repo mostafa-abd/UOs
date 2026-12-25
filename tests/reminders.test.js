@@ -7,7 +7,9 @@ import {
   momentOf,
   nextTell,
   readWhen,
+  stepsFrom,
   tick,
+  tickStep,
   whenText,
   withIds,
 } from '../shell/src/data/reminders.js';
@@ -134,6 +136,27 @@ test('each reminder is told once, whole days in the morning', () => {
   const later = reminders.map((item) => (item.id === 1 ? { ...item, later: at(23, 15) } : item));
   assert.equal(nextTell(later), at(23, 15));
   assert.equal(dueNow(later, at(23, 15)).tell.length, 1);
+});
+
+test('steps keep their tick, and begin again when a reminder repeats', () => {
+  const steps = stepsFrom('Milk\n\n  Bread \nMilk', [{ text: 'Milk', done: true }]);
+  assert.deepEqual(steps, [
+    { text: 'Milk', done: true },
+    { text: 'Bread', done: false },
+    { text: 'Milk', done: false },
+  ]);
+  const list = [{ id: 1, text: 'Shop', done: false, date: '2026-12-23', repeat: 'daily', steps }];
+  const ticked = tickStep(list, 1, 1, true);
+  assert.deepEqual(
+    ticked[0].steps.map(({ done }) => done),
+    [true, true, false],
+  );
+  const [next, old] = tick(ticked, 1, true, now.getTime());
+  assert.equal(
+    next.steps.some(({ done }) => done),
+    false,
+  );
+  assert.equal(old.steps[1].done, true);
 });
 
 test('late, the order and the words for a day', () => {

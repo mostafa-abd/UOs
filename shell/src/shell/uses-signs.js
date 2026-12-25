@@ -3,7 +3,7 @@ import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { call, installed, onSystem, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
-import { usesText } from '../data/access.js';
+import { usesText } from '../data/permissions.js';
 import { groupName } from '../data/activity.js';
 
 const picture = (path) =>

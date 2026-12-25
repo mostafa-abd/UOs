@@ -5,7 +5,12 @@ import {
   knownPane,
   openConnectionPane,
 } from './connection-pane.js';
-import { accessOnePane, accessPane, initAccessPane, openAccessPane } from './access-pane.js';
+import {
+  permissionPane,
+  permissionsPane,
+  initPermissionsPane,
+  openPermissionsPane,
+} from './permissions-pane.js';
 import { initChooseFile } from './choose-file.js';
 import { disksPane, initDisksPane, openDisksPane } from './disks-pane.js';
 import { energyPane, initEnergyPane, openEnergyPane } from './energy-pane.js';
@@ -36,9 +41,9 @@ export const morePanes = {
   disks: disksPane,
   sharing: sharingPane,
   privacy: privacyPane,
-  access: accessPane,
+  permissions: permissionsPane,
   mode: modePane,
-  'access-app': accessOnePane,
+  permission: permissionPane,
 };
 
 /** These take over the name of a pane with samples. */
@@ -59,7 +64,7 @@ const open = {
   sharing: openSharingPane,
   privacy: openPrivacyPane,
   mode: openModePane,
-  'access-app': openAccessPane,
+  permission: openPermissionsPane,
 };
 
 /** Gets what a pane needs when it opens. */
@@ -82,6 +87,6 @@ export function initMorePanes(paneOf) {
   initSharingPane();
   initPrivacyPane();
   initModePane();
-  initAccessPane();
+  initPermissionsPane();
   initPrintersPane(() => ['printers', 'printer'].includes(paneOf()));
 }

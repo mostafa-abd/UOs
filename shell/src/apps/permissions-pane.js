@@ -2,7 +2,7 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
 import { call, system } from '../core/system.js';
-import { appsWithRights, facts, ownerOf, rowsOf } from '../data/access.js';
+import { appsWithRights, facts, ownerOf, rowsOf } from '../data/permissions.js';
 import { appName, iconFor } from '../data/apps.js';
 import { notify } from '../shell/notifications.js';
 import { renderWindow } from '../shell/windows.js';
@@ -26,11 +26,14 @@ const draw = () => renderWindow('settings');
 
 const kinds = { linux: 'Linux', web: 'Web app', windows: 'Windows', android: 'Android' };
 
-export function accessPane() {
-  const head = intro('access', 'What each app may see and use. Apps of the system are not listed.');
+export function permissionsPane() {
+  const head = intro(
+    'permissions',
+    'What each app may see and use. Apps of the system are not listed.',
+  );
   const rows = appsWithRights().map(
     (id) =>
-      `<button class="setting start-app" ${on('access:open', id)}>${iconFor(id)}<span dir="auto">${esc(appName(id))}<small>${kinds[ownerOf(id)[0]]}</small></span><span class="value">›</span></button>`,
+      `<button class="setting start-app" ${on('permissions:open', id)}>${iconFor(id)}<span dir="auto">${esc(appName(id))}<small>${kinds[ownerOf(id)[0]]}</small></span><span class="value">›</span></button>`,
   );
   return `${head}${group(...(rows.length ? rows : [value('No app was added yet', '')]))}${group(
     row(
@@ -46,19 +49,19 @@ export function accessPane() {
   )}`;
 }
 
-export function accessOnePane() {
-  if (!app || !ownerOf(app)) return accessPane();
+export function permissionPane() {
+  if (!app || !ownerOf(app)) return permissionsPane();
   const [kind] = ownerOf(app);
   const head = `<div class="group intro">${iconFor(app)}<h2 dir="auto">${esc(appName(app))}</h2><p>${facts[kind]}</p></div>`;
   if (kind === 'android')
-    return `${head}${problem(error)}${group(row('Its permissions', button('access:android', app, 'Open in Android…'), 'Camera, microphone, contacts and more'))}`;
+    return `${head}${problem(error)}${group(row('Its permissions', button('permissions:android', app, 'Open in Android…'), 'Camera, microphone, contacts and more'))}`;
   if (!system) return head + group(value('Permissions', 'Shown on a real computer'));
   if (error) return `${head}${problem(error)}`;
   if (!rights) return head + group(LOOKING);
   const rows = rowsOf(kind, rights).map(({ right, name, detail, isOn, answer }) =>
     answer
       ? menuRow(
-          `data-access="${right}"`,
+          `data-permission="${right}"`,
           name,
           [
             ['ask', 'Ask'],
@@ -68,7 +71,7 @@ export function accessOnePane() {
           answer,
           detail,
         )
-      : switchRow(name, isOn, on('access:switch', right), esc(detail)),
+      : switchRow(name, isOn, on('permissions:switch', right), esc(detail)),
   );
   return `${head}${group(...(rows.length ? rows : [value('It asks for nothing', '')]))}<p class="setting-note">A change counts from the next start of the app. An app that misses something may not work any more, and turning it on again brings it back.</p>`;
 }
@@ -86,8 +89,8 @@ async function set(right, answer) {
   draw();
 }
 
-export async function openAccessPane(id) {
-  if (id !== 'access-app' || !app || !system) return;
+export async function openPermissionsPane(id) {
+  if (id !== 'permission' || !app || !system) return;
   const mine = app;
   const [kind] = ownerOf(app);
   rights = null;
@@ -102,20 +105,20 @@ export async function openAccessPane(id) {
   draw();
 }
 
-export function initAccessPane() {
+export function initPermissionsPane() {
   registerActions({
-    'access:open': (id) => {
+    'permissions:open': (id) => {
       app = id;
-      runAction('settings:open', 'access-app');
+      runAction('settings:open', 'permission');
     },
-    'access:switch': (right) => set(right, !rights[right]),
-    'access:android': (id) =>
+    'permissions:switch': (right) => set(right, !rights[right]),
+    'permissions:android': (id) =>
       call('rights.of', ...ownerOf(id)).catch(({ message }) => {
         error = message;
         draw();
       }),
   });
   document.addEventListener('change', ({ target }) => {
-    if (target.dataset.access) set(target.dataset.access, target.value);
+    if (target.dataset.permission) set(target.dataset.permission, target.value);
   });
 }

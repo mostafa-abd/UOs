@@ -54,7 +54,7 @@ export function privacyPane() {
   return `${head}<div class="group safe-top">${mark(state)}<b>${text}</b></div>${group(...(rows.length ? rows.map(line) : [LOOKING]))}${heading('Apps')}${group(
     row(
       'App permissions',
-      button('settings:open', 'access', 'Open…'),
+      button('settings:open', 'permissions', 'Open…'),
       'Internet, files, camera, microphone and more, for each app',
     ),
     row(

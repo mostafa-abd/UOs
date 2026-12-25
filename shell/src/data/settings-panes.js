@@ -168,7 +168,7 @@ export const settingsPanes = [
     words: 'safe virus malware scanner encryption secure boot camera microphone location',
   },
   {
-    id: 'access',
+    id: 'permissions',
     name: 'App Permissions',
     glyph: 'apps',
     color: '#0a84ff',
@@ -177,11 +177,11 @@ export const settingsPanes = [
     words: 'rights camera microphone location files internet allow',
   },
   {
-    id: 'access-app',
+    id: 'permission',
     name: 'Permissions',
     glyph: 'apps',
     color: '#0a84ff',
     group: 4,
-    parent: 'access',
+    parent: 'permissions',
   },
 ];

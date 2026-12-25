@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ownerOf, placesText, rowsOf, usesText } from '../shell/src/data/access.js';
+import { ownerOf, placesText, rowsOf, usesText } from '../shell/src/data/permissions.js';
 import { overview, summary } from '../shell/src/data/safety.js';
 
 test('every kind of app is known by the name that the computer uses', () => {

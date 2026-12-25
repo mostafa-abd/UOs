@@ -28,7 +28,13 @@ import { initMorePanes, morePanes, openMorePane, realPanes } from './more-panes.
 import { driversPane } from './drivers-pane.js';
 import { filesPane, initFindingPanes, searchPane } from './finding-panes.js';
 import { focusPane, initFocusPane } from './focus-pane.js';
-import { initLookPane, saverPane, themeTimes, wallpaperChange } from './look-pane.js';
+import {
+  initLookPane,
+  lockPictureRows,
+  saverPane,
+  themeTimes,
+  wallpaperChange,
+} from './look-pane.js';
 import { initTextPane, textPane } from './text-pane.js';
 import { drawSample, initNotificationsPane, notificationsPane } from './notifications-pane.js';
 import { initPhonePane, phonePane } from './phone-pane.js';
@@ -262,7 +268,8 @@ const panes = {
           `<button ${on('pref:set', `wallpaper=${id}`)} aria-pressed="${prefs.wallpaper === id}"><img src="${thumbnail(id)}" alt=""><span>${w.name}</span></button>`,
       )
       .join('')}</div>` +
-    wallpaperChange(),
+    wallpaperChange() +
+    lockPictureRows(),
   saver: saverPane,
   notifications: notificationsPane,
   capture: capturePane,

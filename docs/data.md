@@ -27,7 +27,7 @@ Everything that a person makes or chooses, where it is kept, and what an update,
 The desktop is a page in the browser. What it keeps has two homes:
 
 - **The storage of the browser**, in the profile `~/.config/universal-os/shell`. It is quick, but nobody promises that a new browser can read an old profile.
-- **Files** in `~/.local/share/universal-os/desktop`, one for each part: `settings.json`, `notes.json`, `reminders.json`, `calendar.json` and `apps.json`, and `wallpaper.jpg` for a picture of one's own. The bridge writes them (`saved.rs`).
+- **Files** in `~/.local/share/universal-os/desktop`, one for each part: `settings.json`, `notes.json`, `reminders.json`, `calendar.json` and `apps.json`, and `wallpaper.jpg` and `lock.jpg` for pictures of one's own, behind the desktop and on the locked screen. The bridge writes them (`saved.rs`).
 
 Each part has a number that goes up with every change. At the start, the higher number wins, for each part on its own (`core/saved.js`). So the desktop is complete again when the profile is empty, broken or from another browser. In `older/` are the last seven older ones of each part, usually one a day, one more when a file suddenly became much smaller, and a copy from before each new format. A file that cannot be read is put aside with `.broken` in its name and never deleted.
 

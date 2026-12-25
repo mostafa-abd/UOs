@@ -206,22 +206,39 @@ pub fn open(part: &str, time: u64) -> Answer<Value> {
     parse(&text).ok_or_else(|| "This file is broken".into())
 }
 
-/* ---------- The own wallpaper ---------- */
+/* ---------- The own pictures ---------- */
 
 fn is_picture(bytes: &[u8]) -> bool {
     bytes.starts_with(&[0xff, 0xd8, 0xff]) || bytes.starts_with(b"\x89PNG\r\n\x1a\n")
 }
 
 pub fn keep_wallpaper(picture: &str) -> Answer<Value> {
+    keep_picture("wallpaper.jpg", picture)
+}
+
+pub fn wallpaper() -> Answer<Value> {
+    read_picture("wallpaper.jpg")
+}
+
+/// The one that was chosen for the locked screen. What the lock shows is made of it.
+pub fn keep_lock_picture(picture: &str) -> Answer<Value> {
+    keep_picture("lock.jpg", picture)
+}
+
+pub fn lock_picture() -> Answer<Value> {
+    read_picture("lock.jpg")
+}
+
+fn keep_picture(name: &str, picture: &str) -> Answer<Value> {
     let bytes = decode(picture).filter(|bytes| is_picture(bytes) && bytes.len() <= LARGEST_PICTURE).ok_or("This is not a picture")?;
     let _one = ONE.lock().unwrap();
-    make_folders(&folder()).and_then(|()| safe::write(&folder().join("wallpaper.jpg"), &bytes, 0o600)).map_err(why)?;
+    make_folders(&folder()).and_then(|()| safe::write(&folder().join(name), &bytes, 0o600)).map_err(why)?;
     Ok(Value::Null)
 }
 
 /// The picture, or null when there is none.
-pub fn wallpaper() -> Answer<Value> {
-    match fs::read(folder().join("wallpaper.jpg")) {
+fn read_picture(name: &str) -> Answer<Value> {
+    match fs::read(folder().join(name)) {
         Ok(bytes) if is_picture(&bytes) => Ok(base64(&bytes).into()),
         Ok(_) => Ok(Value::Null),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Value::Null),
@@ -320,7 +337,7 @@ mod tests {
         assert!(write("../notes", &text(1, 1, json!({}))).is_err());
         assert!(aside("wallpaper", &text(1, 1, json!({}))).is_err());
         assert!(open("notes/..", 1).is_err());
-        assert!(keep_wallpaper("aGVsbG8=").is_err());
+        assert!(keep_wallpaper("aGVsbG8=").is_err() && keep_lock_picture("aGVsbG8=").is_err());
         assert!(is_picture(&[0xff, 0xd8, 0xff, 0xe0]) && !is_picture(b"GIF89a"));
     }
 }

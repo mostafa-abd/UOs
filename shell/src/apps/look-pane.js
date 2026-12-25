@@ -1,14 +1,16 @@
 /** When the desktop is dark, wallpapers that change, and the screen saver. */
 import { registerActions } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
-import { onPrefChange, prefs, setPref } from '../core/prefs.js';
+import { isDark, onPrefChange, prefs, setPref } from '../core/prefs.js';
 import { call, installed, system } from '../core/system.js';
+import { thumbnail } from '../art/wallpapers.js';
 import { sunTimes, wallpaperTimes } from '../data/look.js';
 import { cornerActions } from '../shell/hot-corners.js';
+import { initLockPicture, lockPictures, ownLockPicture } from '../shell/lock-picture.js';
 import { saverArt, savers } from '../shell/saver.js';
 import { attempt } from '../shell/device.js';
 import { renderWindow } from '../shell/windows.js';
-import { chooseAnything } from './editor-dialogs.js';
+import { chooseAnything, chooseFile } from './editor-dialogs.js';
 import { button, group, heading, intro, row, select, timeField, toggle } from './settings-rows.js';
 
 const clock = (date) => date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -95,6 +97,21 @@ export const saverPane = () =>
   ) +
   (saverNote() ? `<p class="setting-note">${esc(saverNote())}</p>` : '');
 
+/** The picture of the locked screen, for the pane of the wallpaper. */
+export function lockPictureRows() {
+  const id = prefs.lockWallpaper;
+  const small = id === 'own' ? ownLockPicture() : thumbnail(id || prefs.wallpaper, isDark());
+  return (
+    heading('Locked screen') +
+    `<div class="wallpaper-now">${small ? `<img class="${id ? '' : 'blurred'}" src="${small}" alt="">` : ''}<div>${group(
+      select('lockWallpaper', 'Picture', lockPictures()),
+      ...(system
+        ? [row('From your files', button('lock:picture', '', 'Choose Picture…'), 'A copy is kept')]
+        : []),
+    )}</div></div>`
+  );
+}
+
 /** What can be read on the locked screen. Only there is a lock with a password. */
 export const lockNoteRow = () =>
   installed
@@ -106,6 +123,7 @@ export const lockNoteRow = () =>
     : '';
 
 export function initLookPane() {
+  initLockPicture(() => chooseFile('Pictures'));
   registerActions({
     'wallpaper:from': async (from) => {
       const folder = from || (await chooseAnything('Pictures'));

@@ -19,6 +19,8 @@ export const defaults = {
   accentHue: 255,
   accentShade: 75,
   wallpaper: 'dunes',
+  /** Of the locked screen: '' is the wallpaper, 'own' a picture of the user. */
+  lockWallpaper: '',
   /** In minutes. 0 keeps it. The next one comes from "all" of ours, or a folder of the user. */
   wallpaperEvery: 0,
   wallpaperFrom: 'all',

@@ -137,14 +137,18 @@ pub fn draw_form(canvas: &mut Canvas, fonts: &mut Fonts, scale: f32, form: &Form
 
 /* ---------- Behind it ---------- */
 
-/// The wallpaper, small and blurred, as the shell has written it: width and height with two
-/// bytes each, then red, green and blue of each dot. The compositor makes it as large as the
-/// screen, which costs hardly any memory.
+/// Each side of the picture, and all of its dots.
+const SIDES: std::ops::RangeInclusive<usize> = 16..=4000;
+const MOST_DOTS_BEHIND: usize = 1_000_000;
+
+/// The picture as the shell has written it: width and height with two bytes each, then red, green
+/// and blue of each dot. The wallpaper is small and blurred, an own picture is sharp. The compositor
+/// makes it as large as the screen, which costs little memory.
 pub fn read_picture(bytes: &[u8]) -> Option<(usize, usize, Vec<u32>)> {
     let side = |at: usize| Some(usize::from(u16::from_le_bytes([*bytes.get(at)?, *bytes.get(at + 1)?])));
     let (width, height) = (side(0)?, side(2)?);
     let dots = &bytes[4..];
-    if !(16..=480).contains(&width) || !(16..=480).contains(&height) || dots.len() != width * height * 3 {
+    if !SIDES.contains(&width) || !SIDES.contains(&height) || width * height > MOST_DOTS_BEHIND || dots.len() != width * height * 3 {
         return None;
     }
     let dot = |dot: &[u8]| 0xff00_0000 | u32::from(dot[0]) << 16 | u32::from(dot[1]) << 8 | u32::from(dot[2]);
@@ -182,9 +186,10 @@ mod tests {
         };
         let (width, height, dots) = picture(20, 16, 320).unwrap();
         assert_eq!((width, height, dots.len(), dots[0]), (20, 16, 320, 0xffff_8000));
-        for (width, height, dots) in [(20, 16, 319), (20, 16, 321), (0, 0, 0), (65535, 65535, 4), (15, 16, 240)] {
+        for (width, height, dots) in [(20, 16, 319), (20, 16, 321), (0, 0, 0), (65535, 65535, 4), (15, 16, 240), (1001, 1000, 1_001_000)] {
             assert!(picture(width, height, dots).is_none());
         }
+        assert!(picture(1333, 750, 999_750).is_some());
         assert!(read_picture(b"").is_none() && read_picture(b"abc").is_none());
         let (width, height, dots) = plain_picture();
         assert_eq!(width * height, dots.len());

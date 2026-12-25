@@ -1,9 +1,10 @@
 import { $ } from '../core/dom.js';
 import { colorFrom, sidebarCover, tintAmount } from '../core/color.js';
 import { isDark, prefs, setPref } from '../core/prefs.js';
-import { call, installed, status } from '../core/system.js';
+import { call, status } from '../core/system.js';
 import { folderColors } from '../art/icons.js';
 import { getWallpaper, loadOwnWallpaper, setOwnWallpaper } from '../art/wallpapers.js';
+import { updateLockPicture } from './lock-picture.js';
 import { canChangePicture } from './picture.js';
 
 export const accents = {
@@ -43,24 +44,6 @@ function frostWallpaper() {
   root.style.setProperty('--frost', `url(${canvas.toDataURL('image/jpeg', 0.9)})`);
 }
 
-/**
- * The locked screen of an installed system is drawn by a program of its own, which cannot see
- * this page. It gets a small blurred copy: the width and the height in 16 bits each, then red,
- * green and blue of every point.
- */
-function sendLockPicture() {
-  if (!installed) return;
-  const canvas = document.createElement('canvas');
-  [canvas.width, canvas.height] = [240, 135];
-  const context = canvas.getContext('2d', { willReadFrequently: true });
-  context.filter = 'blur(3px)';
-  context.drawImage($('#wallpaper'), -11, -6, 262, 147);
-  const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
-  const bytes = [canvas.width, 0, canvas.height, 0, ...data.filter((_, at) => at % 4 < 3)];
-  const letters = bytes.map((byte) => String.fromCharCode(byte)).join('');
-  call('session.wallpaper', btoa(letters)).catch(() => {});
-}
-
 function drawThumb() {
   const canvas = document.createElement('canvas');
   canvas.width = 296;
@@ -88,7 +71,7 @@ export function paintWallpaper() {
   );
   frostWallpaper();
   drawThumb();
-  sendLockPicture();
+  updateLockPicture();
 }
 
 /** Also when it is the wallpaper already, because every small preview has to change with it. */

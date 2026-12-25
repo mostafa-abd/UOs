@@ -238,6 +238,8 @@ impl System {
             "saved.open" => saved::open(text(0), number(1)),
             "saved.sealNote" => saved::seal_note(text(0)),
             "saved.wallpaper" => saved::wallpaper(),
+            "saved.lockPicture" => saved::lock_picture(),
+            "saved.keepLockPicture" => saved::keep_lock_picture(text(0)),
             "saved.keepWallpaper" => saved::keep_wallpaper(text(0)),
             "sharing.answer" => sharing::answer(args.first().unwrap_or(&Value::Null)),
             "sharing.stop" => {

@@ -2,7 +2,9 @@
 """Proves that an update loses nothing: installs the image of an earlier version on a virtual disk, fills it
 like a person, updates it, goes back and forth, cuts the power in the middle, and compares after each step.
 
-Usage: ./test-keep.py old.iso this.deb next.deb folder-for-the-results
+Usage: ./test-keep.py old.iso this.deb next.deb folder-for-the-results [parts...]
+Parts are back, begins, unpacked, set-up, after, backup and reset. Each begins with the update, so they
+can run on several computers at the same time. Without a name, all of them run.
 The folder "site" in the folder for the results is what the update server of the computer shows, and
 the program "publish" there puts a package into it: see .github/workflows/keep.yml.
 Needs qemu-system-x86, ovmf and python3-pil.
@@ -394,13 +396,13 @@ def read_page(machine):
     return json.loads(all_keys['universal-os']), all_keys.get('universal-os-wallpaper')
 
 
-def write_page(machine, change):
+def write_page(machine, change, name='filled'):
     """Changes what the page keeps. `change` is JavaScript."""
     machine.run('systemctl stop universal-os.service', 90)
     answer = browse(machine, f'{HOME}/.config/universal-os/shell', f'{change}; "written"')
     assert answer == 'written', answer
     machine.run('systemctl reset-failed universal-os.service; systemctl start universal-os.service')
-    wait_for_desktop(machine, 'filled')
+    wait_for_desktop(machine, name)
 
 
 def picture():
@@ -547,6 +549,16 @@ def take_updated(work):
     subprocess.run(['cp', '--sparse=always', f'{work}/updated.raw', f'{work}/disk.raw'], check=True)
 
 
+# When the power goes.
+MOMENTS = {
+    'begins': ('when it begins', lambda state: state['step'] == 'install'),
+    'unpacked': ('while files are unpacked', lambda state: state['step'] == 'install' and (state['percent'] or 0) >= 20),
+    'set-up': ('while packages are set up', lambda state: state['step'] == 'install' and (state['percent'] or 0) >= 60),
+    'after': ('right after it', lambda state: not state['running'] and state['restart']),
+}
+PARTS = ['back', *MOMENTS, 'backup', 'reset']
+
+
 def cut_power(work, pictures, name, is_moment, before, versions):
     """Starts an update, takes the power away at a moment, and starts again."""
     say(f'The power goes: {name}')
@@ -593,10 +605,14 @@ def back_up(work, pictures):
     machine = Machine(work, pictures)
     machine.options += ['-drive', f'file={work}/usb.raw,format=raw,if=none,id=u', '-device', 'usb-storage,drive=u,removable=on']
     with machine:
-        wait_for_desktop(machine, 'backup-1')
+        wait_for_desktop(machine, 'backup-0')
+        # The dock is part of what decides where the window is.
+        write_page(machine, '''
+          const all = JSON.parse(localStorage.getItem('universal-os'));
+          localStorage.setItem('universal-os', JSON.stringify({ ...all, dockHide: false }));''', 'backup-1')
         before = look(machine)
         # Search, "Backup", "Use…", a password two times.
-        steps = ['key:ctrl-spc', 'wait:2', 'type:Backup', 'wait:2', 'shot:backup-2', 'key:ret', 'wait:4', 'shot:backup-3', 'click:1066,368', 'wait:4',
+        steps = ['click:1076,14', 'wait:2', 'type:Backup', 'wait:2', 'shot:backup-2', 'key:ret', 'wait:4', 'shot:backup-3', 'click:1066,368', 'wait:4',
                  'shot:backup-4', 'type:blue sky', 'key:tab', 'type:blue sky', 'shot:backup-5', 'key:ret', 'wait:8', 'shot:backup-6']
         for step in steps:
             machine.step(step)
@@ -654,17 +670,69 @@ def start_again(work, pictures):
         now = look(machine)
         compare('after taking the reset back', before, now)
         check('a file from after the reset is there', 'Documents/New.txt' in now['files'])
-        machine.keeper('start-over', what='everything', password=PASSWORD)
+        machine.keeper('start-over', what='settings', password=PASSWORD)
         restart(machine, 'reset-4')
+        check('it is put aside again', machine.keeper('start-over-state')['undo'])
+        machine.keeper('start-over', what='forget', password=PASSWORD)
+        aside = machine.run('for i in $(seq 60); do [ -z "$(ls -A /home/.before-reset 2> /dev/null)" ] && exit; sleep 1; done; find /home/.before-reset | head', 90, may_fail=True)
+        check('what is put aside can be deleted', not machine.keeper('start-over-state')['undo'] and not aside.strip(), aside)
+        machine.keeper('start-over', what='everything', password=PASSWORD)
+        restart(machine, 'reset-5')
         left = machine.run(f"find /home -name 'Plan.md' -o -name accounts.json -o -name 'Past.txt'; nmcli -g NAME connection show | grep -x Home; ls /var/lib/bluetooth; ls /home/.versions 2> /dev/null", may_fail=True)
         check('nothing of the user is left', not left.strip(), left)
         check('no older version of the system is left', not machine.keeper('updates')['versions'])
 
 
+def back_and_forth(machine, before, old, new):
+    """Breaks what can break, goes back to the old version and forward again, and writes in both."""
+    say('An earlier version of a file')
+    machine.as_user('echo one > Documents/Past.txt')
+    machine.run('systemctl is-active universal-os-files.timer; systemctl start universal-os-files.service', 90)
+    machine.as_user('echo two > Documents/Past.txt')
+    earlier = f'/home/.versions/*{HOME.removeprefix("/home")}/Documents/Past.txt'
+    check('it is kept', machine.run(f'cat {earlier}', may_fail=True) == 'one\n', machine.run('ls -lR /home/.versions | head -n 30', may_fail=True))
+    machine.as_user(f'echo three > {earlier} || true')
+    check('nobody can change it', machine.run(f'cat {earlier}', may_fail=True) == 'one\n')
+    check('the keeper knows it', len(machine.keeper('files')['times']) == 1)
+
+    say('A profile of the browser that is broken')
+    machine.run(f'systemctl stop universal-os.service; find {HOME}/.config/universal-os/shell -name "*.ldb" -o -name "*.log" -o -name "MANIFEST*" | while read -r file; do head -c 5000 /dev/urandom > "$file"; done; systemctl start universal-os.service')
+    wait_for_desktop(machine, 'broken-profile')
+    compare('with a broken profile', before, look(machine), new)
+
+    say('Something is written in the new version, and then the user goes back')
+    machine.put(f'{HOME}/Documents/Later.txt', b'later\n', mode='644')
+    machine.run("nmcli connection add type wifi ifname '*' con-name Cafe ssid Cafe")
+    before = look(machine)
+    versions = machine.keeper('updates')['versions']
+    machine.keeper('back', version=versions[0], password=PASSWORD)
+    machine.run("nmcli connection add type wifi ifname '*' con-name Late ssid Late")
+    restart(machine, 'back')
+    compare('after going back', before, look(machine), old)
+    names = machine.run('nmcli -g NAME connection show')
+    check('networks from the new version are there', 'Cafe' in names, names)
+    check('also one that was added after going back', 'Late' in names, names)
+    check('the earlier version of the file is still there', machine.run(f'cat {earlier}', may_fail=True) == 'one\n')
+
+    say('A note is written in the old version, and then the user goes forward')
+    write_page(machine, '''
+      const all = JSON.parse(localStorage.getItem('universal-os'));
+      all.notes = [{ id: 77, text: 'Written in the old version' }, ...all.notes];
+      localStorage.setItem('universal-os', JSON.stringify(all));''')
+    before = look(machine)
+    check('the note is there', before['page']['notes'][0]['id'] == 77)
+    versions = machine.keeper('updates')['versions']
+    machine.keeper('back', version=versions[0], password=PASSWORD)
+    restart(machine, 'forward')
+    compare('after going forward', before, look(machine), new)
+    return before
+
+
 def main():
-    if len(sys.argv) != 5:
+    parts = sys.argv[5:] or [*PARTS]
+    if len(sys.argv) < 5 or not set(parts) <= set(PARTS):
         raise SystemExit(__doc__)
-    iso, this, following, results = (os.path.abspath(path) for path in sys.argv[1:])
+    iso, this, following, results = (os.path.abspath(path) for path in sys.argv[1:5])
     work = os.environ.get('WORK', '/var/tmp/universal-os-keep')
     pictures = f'{results}/pictures'
     os.makedirs(work, exist_ok=True)
@@ -708,46 +776,10 @@ def main():
         saved = machine.run(f'ls -l {HOME}/.local/share/universal-os/desktop', may_fail=True)
         check('the second home is there', all(part in saved for part in ('notes.json', 'settings.json', 'calendar.json', 'wallpaper.jpg')), saved)
 
-        say('An earlier version of a file')
-        machine.as_user('echo one > Documents/Past.txt')
-        machine.run('systemctl is-active universal-os-files.timer; systemctl start universal-os-files.service', 90)
-        machine.as_user('echo two > Documents/Past.txt')
-        earlier = f'/home/.versions/*{HOME.removeprefix("/home")}/Documents/Past.txt'
-        check('it is kept', machine.run(f'cat {earlier}', may_fail=True) == 'one\n', machine.run('ls -lR /home/.versions | head -n 30', may_fail=True))
-        machine.as_user(f'echo three > {earlier} || true')
-        check('nobody can change it', machine.run(f'cat {earlier}', may_fail=True) == 'one\n')
-        check('the keeper knows it', len(machine.keeper('files')['times']) == 1)
-
-        say('A profile of the browser that is broken')
-        machine.run(f'systemctl stop universal-os.service; find {HOME}/.config/universal-os/shell -name "*.ldb" -o -name "*.log" -o -name "MANIFEST*" | while read -r file; do head -c 5000 /dev/urandom > "$file"; done; systemctl start universal-os.service')
-        wait_for_desktop(machine, 'broken-profile')
-        compare('with a broken profile', before, look(machine), new)
-
-        say('Something is written in the new version, and then the user goes back')
-        machine.put(f'{HOME}/Documents/Later.txt', b'later\n', mode='644')
-        machine.run("nmcli connection add type wifi ifname '*' con-name Cafe ssid Cafe")
-        before = look(machine)
-        versions = machine.keeper('updates')['versions']
-        machine.keeper('back', version=versions[0], password=PASSWORD)
-        machine.run("nmcli connection add type wifi ifname '*' con-name Late ssid Late")
-        restart(machine, 'back')
-        compare('after going back', before, look(machine), old)
-        names = machine.run('nmcli -g NAME connection show')
-        check('networks from the new version are there', 'Cafe' in names, names)
-        check('also one that was added after going back', 'Late' in names, names)
-        check('the earlier version of the file is still there', machine.run(f'cat {earlier}', may_fail=True) == 'one\n')
-
-        say('A note is written in the old version, and then the user goes forward')
-        write_page(machine, '''
-          const all = JSON.parse(localStorage.getItem('universal-os'));
-          all.notes = [{ id: 77, text: 'Written in the old version' }, ...all.notes];
-          localStorage.setItem('universal-os', JSON.stringify(all));''')
-        before = look(machine)
-        check('the note is there', before['page']['notes'][0]['id'] == 77)
-        versions = machine.keeper('updates')['versions']
-        machine.keeper('back', version=versions[0], password=PASSWORD)
-        restart(machine, 'forward')
-        compare('after going forward', before, look(machine), new)
+        if 'back' in parts:
+            before = back_and_forth(machine, before, old, new)
+        else:
+            before = now
         machine.run('for i in $(seq 30); do [ -e /boot/universal-os/trial ] || exit 0; sleep 2; done; exit 1', 90)
         machine.run('systemctl poweroff', may_fail=True)
         machine.process.wait(120)
@@ -755,22 +787,14 @@ def main():
 
     publish(following)
     both = (new, version_of(following))
-    moments = {
-        'when it begins': lambda state: state['step'] == 'install',
-        'while files are unpacked': lambda state: state['step'] == 'install' and (state['percent'] or 0) >= 20,
-        'while packages are set up': lambda state: state['step'] == 'install' and (state['percent'] or 0) >= 60,
-        'right after it': lambda state: not state['running'] and state['restart'],
-    }
-    for name, is_moment in moments.items():
+    for part in parts:
         try:
-            cut_power(work, pictures, name, is_moment, before, both)
+            if part in MOMENTS:
+                cut_power(work, pictures, *MOMENTS[part], before, both)
+            elif part != 'back':
+                (back_up if part == 'backup' else start_again)(work, pictures)
         except Exception as error:
-            check(name, False, f'{type(error).__name__}: {error}')
-    for part in (back_up, start_again):
-        try:
-            part(work, pictures)
-        except Exception as error:
-            check(part.__doc__, False, f'{type(error).__name__}: {error}')
+            check(part, False, f'{type(error).__name__}: {error}')
 
     print()
     if bad:

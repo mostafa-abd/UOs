@@ -120,7 +120,12 @@ jobs:
   trial:
     needs: [old, this]
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 90
+    # Each of them installs, fills and updates its own computer first.
+    strategy:
+      fail-fast: false
+      matrix:
+        parts: [back, begins unpacked, set-up after, backup, reset]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -140,10 +145,10 @@ jobs:
           df -h /
           chmod 700 old/keys
           ./image/keep-prepare.sh packages out/universal-os_*.deb old/keys results
-      - run: python3 -u image/test-keep.py old/old.iso results/this/*.deb results/next/universal-os_*.deb results
+      - run: python3 -u image/test-keep.py old/old.iso results/this/*.deb results/next/universal-os_*.deb results ${{ matrix.parts }}
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: keep-pictures
+          name: keep-pictures-${{ strategy.job-index }}
           path: results/pictures
           retention-days: 5

@@ -1,6 +1,7 @@
 /** The controls of Drawing: tools, what the tool can do, colors, layers and the questions. */
 import { $, $$, esc, on } from '../core/dom.js';
 import { fromHue, layersFor, LONGEST, readColor, toHue, whyNoSize } from '../core/drawing.js';
+import { t } from '../core/language.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { numberText } from '../core/region.js';
 import { symbol } from '../art/icons.js';
@@ -17,6 +18,8 @@ import {
 import { view } from './drawing-view.js';
 
 export const APP = 'drawing';
+/** A name that the user gave stays as it is. */
+export const layerName = (name) => (/^Layer \d+$/.test(name) ? t(name) : name);
 const MOST_OWN = 20;
 
 export const palette = [
@@ -105,7 +108,7 @@ function optionsOf(tool) {
     if (!desk.chosen) return '';
     const [, , wide, high] = desk.chosen.part;
     return (
-      `<span class="draw-size-text" data-key="sides">${numberText(wide)} × ${numberText(high)}</span>` +
+      `<span class="draw-size-text" data-key="sides"><bdi dir="ltr">${numberText(wide)} × ${numberText(high)}</bdi></span>` +
       press('drawing:crop', '', 'Crop', 'crop') +
       toggle('drawing:turn', 'left', 'Turn left', 'turnLeft', false) +
       toggle('drawing:turn', 'right', 'Turn right', 'turnRight', false) +
@@ -169,7 +172,7 @@ export function layerPanel(room) {
   const at = layers.findIndex(({ id }) => id === active);
   const chosen = layers[at];
   const row = ({ id, name, isShown }) =>
-    `<li data-key="${id}" ${id === active ? 'aria-current="true"' : ''}><button class="draw-eye" ${on('drawing:layer-show', id)} aria-pressed="${isShown}" aria-label="${isShown ? 'Hide' : 'Show'} ${esc(name)}" title="${isShown ? 'Hide' : 'Show'}">${symbol(isShown ? 'eye' : 'eyeOff', 1.8)}</button><button class="draw-layer" ${on('drawing:layer', id)} title="Double click for another name"><canvas width="44" height="32" data-thumb="${id}"></canvas><span dir="auto">${esc(name)}</span></button></li>`;
+    `<li data-key="${id}" ${id === active ? 'aria-current="true"' : ''}><button class="draw-eye" ${on('drawing:layer-show', id)} aria-pressed="${isShown}" aria-label="${isShown ? 'Hide' : 'Show'} ${esc(name)}" title="${isShown ? 'Hide' : 'Show'}">${symbol(isShown ? 'eye' : 'eyeOff', 1.8)}</button><button class="draw-layer" ${on('drawing:layer', id)} title="Double click for another name"><canvas width="44" height="32" data-thumb="${id}"></canvas><span dir="auto">${esc(layerName(name))}</span></button></li>`;
   const most = layersFor(picture.width, picture.height, room);
   const isFull = layers.length >= most;
   return `<aside class="draw-layers" data-key="layers" aria-label="Layers"><header><b>Layers</b>${button('drawing:layer-add', '', isFull ? `A picture of this size can have ${most} layers` : 'New layer', 'plus', { disabled: isFull })}</header><ul>${layers.map(row).reverse().join('')}</ul><label class="draw-slider"><span>Opacity</span><input type="range" min="0" max="100" value="${Math.round(chosen.opacity * 100)}" data-layer-opacity aria-label="Opacity of the layer" style="--value:${chosen.opacity * 100}%"></label><footer>${button('drawing:layer-move', '1', 'Move up', 'up', { disabled: at === layers.length - 1 })}${button('drawing:layer-move', '-1', 'Move down', 'down', { disabled: !at })}${button('drawing:layer-copy', '', 'Duplicate', 'copy', { disabled: isFull })}${button('drawing:layer-merge', '', 'Merge with the one below', 'merge', { disabled: !at || !chosen.isShown || !layers[at - 1].isShown })}${button('drawing:layer-drop', '', 'Delete layer', 'trash', { disabled: layers.length < 2 })}</footer></aside>`;

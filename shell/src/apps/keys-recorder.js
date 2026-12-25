@@ -3,6 +3,7 @@ import { esc, on } from '../core/dom.js';
 import { exactKeysOf } from '../core/keys.js';
 import { ordered, partsOf } from '../core/shortcuts.js';
 import { call, system } from '../core/system.js';
+import { wordOf } from '../data/keys.js';
 import { chosenKeys } from '../shell/input.js';
 import { renderWindow } from '../shell/windows.js';
 
@@ -16,7 +17,7 @@ export const recordingOf = (id) => (now?.id === id ? now : null);
 /** Draws ⇧⌘N as three keys. */
 export const keycaps = (keys) =>
   `<span class="keycaps">${partsOf(keys)
-    .map((key) => `<kbd>${esc(key)}</kbd>`)
+    .map((key) => `<kbd>${esc(/[a-z][A-Z]|^Print$/.test(key) ? wordOf(key) : key)}</kbd>`)
     .join('')}</span>`;
 
 const draw = () => ['settings', 'automations'].forEach(renderWindow);

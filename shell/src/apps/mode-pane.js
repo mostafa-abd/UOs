@@ -32,7 +32,7 @@ const changes = {
 
 export function modePane() {
   const choices = Object.entries(modes).map(([id, { name, about, memory }]) => {
-    const small = prefs.memory < memory ? ` Best with ${memory} GB.` : '';
+    const small = prefs.memory < memory ? ` <bdi>Best with ${memory} GB.</bdi>` : '';
     const isNow = prefs.mode === id;
     return `<button class="setting mode" ${on('mode:set', id)} aria-pressed="${isNow}"><span>${name}<small>${about}${small}</small></span>${isNow ? symbol('check', 2.6) : ''}</button>`;
   });

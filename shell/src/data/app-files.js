@@ -26,12 +26,12 @@ export const ways = [
   ['none', 'Only what you open with it'],
 ];
 
-/** For the list: "Pictures, Documents" */
-export function reachText({ reach, places = [] }) {
-  if (reach === 'all') return 'All files';
-  if (reach === 'none') return 'Only what you open with it';
-  const some = places.map(placeName);
-  return some.length > 3 ? `${some.slice(0, 2).join(', ')} and more` : some.join(', ');
+/** For the list: "Pictures, Documents". `t` puts our own words into another language. */
+export function reachText({ reach, places = [] }, t = (text) => text) {
+  if (reach === 'all') return t('All files');
+  if (reach === 'none') return t('Only what you open with it');
+  const some = places.map((place) => (isOwnFolder(place) ? placeName(place) : t(placeName(place))));
+  return some.length > 3 ? t(`${some.slice(0, 2).join(', ')} and more`) : some.join(', ');
 }
 
 const isPicture = (place) => place === 'pictures' || place.startsWith('~/Pictures/');

@@ -7,6 +7,7 @@ import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { whyNoSize } from '../core/drawing.js';
 import { isSolid, makeSheet, Picture, settleInk, versionOf } from '../core/drawing-picture.js';
+import { t } from '../core/language.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { numberText } from '../core/region.js';
 import { call, system } from '../core/system.js';
@@ -54,6 +55,7 @@ import {
   toolBox,
   useMixed,
   wantsThumbs,
+  layerName,
 } from './drawing-panels.js';
 import {
   begin,
@@ -100,6 +102,7 @@ import { askUser } from './editor-dialogs.js';
 import { chooseFile, chooseTarget } from './file-dialog.js';
 import { toolGroup } from './ui.js';
 
+const UNTITLED = 'Untitled';
 const NEW = [1280, 800];
 const KINDS = ['png', 'jpg', 'webp'].map((end) => [`.${end}`, null, formats[end][0]]);
 const GRIDS = [0, 8, 16, 32, 64];
@@ -114,7 +117,7 @@ let lastFolder = null;
 const blank = (picture, values) => ({
   number: Date.now(),
   path: null,
-  name: 'Untitled',
+  name: UNTITLED,
   picture,
   saved: picture.past.mark,
   work: Promise.resolve(),
@@ -494,7 +497,7 @@ function render() {
   return {
     className: 'drawing',
     title: 'Drawing',
-    heading: `<div class="title"><b dir="auto">${esc(doc.name)}</b><small>${esc(about.filter(Boolean).join(' — '))}</small></div>`,
+    heading: `<div class="title"><b dir="auto">${esc(doc.name === UNTITLED ? t(UNTITLED) : doc.name)}</b><small>${esc(about.filter(Boolean).join(' — '))}</small></div>`,
     page: 'drawing',
     tools:
       toolGroup([
@@ -527,7 +530,7 @@ function render() {
         },
       ]),
     body: `<div class="draw" data-key="draw">${toolBox()}<section data-key="middle">${optionBar(hint())}<div class="draw-stage" data-key="stage" dir="ltr" data-tool="${desk.tool}"><div class="draw-room" data-key="room"><div class="draw-size" style="${boxStyle()}"></div></div></div>${colorBar()}</section>${prefs.drawingLayers ? layerPanel(picture.room) : ''}</div>`,
-    footer: `<div class="status draw-status"><span>${numberText(width)} × ${numberText(height)}</span><button ${on('drawing:grid-next')} aria-pressed="${Boolean(prefs.drawingGrid)}">${prefs.drawingGrid ? `Grid ${prefs.drawingGrid}` : 'Grid'}</button><button ${on('drawing:ruler')} aria-pressed="${Boolean(desk.ruler)}">Ruler</button><span class="grow"></span><button ${on('drawing:zoom', '-1')} aria-label="Zoom out" title="Zoom out">−</button><button ${on('drawing:zoom', 'whole')} data-zoom title="Show all of the picture">${zoomText()}</button><button ${on('drawing:zoom', '1')} aria-label="Zoom in" title="Zoom in">+</button></div>`,
+    footer: `<div class="status draw-status"><bdi dir="ltr">${numberText(width)} × ${numberText(height)}</bdi><button ${on('drawing:grid-next')} aria-pressed="${Boolean(prefs.drawingGrid)}">${prefs.drawingGrid ? `Grid ${prefs.drawingGrid}` : 'Grid'}</button><button ${on('drawing:ruler')} aria-pressed="${Boolean(desk.ruler)}">Ruler</button><span class="grow"></span><button ${on('drawing:zoom', '-1')} aria-label="Zoom out" title="Zoom out">−</button><button ${on('drawing:zoom', 'whole')} data-zoom title="Show all of the picture">${zoomText()}</button><button ${on('drawing:zoom', '1')} aria-label="Zoom in" title="Zoom in">+</button></div>`,
     ready(element) {
       element.toggleAttribute('data-edited', edited);
       attach(element);
@@ -1042,7 +1045,7 @@ function renameLayer(id) {
   const label = $(`.draw-layer[data-value="${id}"] span`);
   if (!layer || !label) return;
   const field = Object.assign(document.createElement('input'), {
-    ...{ value: layer.name, maxLength: 40, className: 'draw-rename', dir: 'auto' },
+    ...{ value: layerName(layer.name), maxLength: 40, className: 'draw-rename', dir: 'auto' },
   });
   field.setAttribute('aria-label', 'Name of the layer');
   field.dataset.extra = 'name';
@@ -1052,7 +1055,7 @@ function renameLayer(id) {
     isDone = true;
     const name = field.value.trim();
     field.remove();
-    if (keeps && name && name !== layer.name)
+    if (keeps && name && name !== layerName(layer.name))
       change((picture) => picture.changeLayer(id, { name }));
   };
   field.addEventListener('blur', () => done(true));

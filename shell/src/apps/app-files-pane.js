@@ -1,6 +1,7 @@
 /** Files and Photos in Privacy & Security: which app reaches which files of the person. */
 import { registerActions, runAction } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
+import { t } from '../core/language.js';
 import { call, system } from '../core/system.js';
 import { imageIcon, letterIcon } from '../art/icons.js';
 import {
@@ -92,7 +93,7 @@ export function appFilesPane() {
   if (!known) return head;
   const rows = all().map(
     (app) =>
-      `<button class="setting start-app" ${on('app-files:open', app.key)}>${nameOf(app)}<span class="value">${esc(reachText(app))} ›</span></button>`,
+      `<button class="setting start-app" ${on('app-files:open', app.key)}>${nameOf(app)}<span class="value">${esc(reachText(app, t))} ›</span></button>`,
   );
   return `${head}${group(...(rows.length ? rows : [value('No app was added yet', '')]))}<p class="setting-note">Apps that are part of the system, such as Files, Photos and Brave, are not listed. They reach all files.</p>`;
 }
@@ -132,7 +133,7 @@ export function appReachPane() {
   if (!known) return start('app-files', 'Which files this app may see and change.');
   const app = find(open);
   if (!app) return appFilesPane();
-  const head = `<div class="group intro">${app.icon}<h2 dir="auto">${esc(app.name)}</h2><p>${esc(reachText(app))}</p></div>`;
+  const head = `<div class="group intro">${app.icon}<h2 dir="auto">${esc(app.name)}</h2><p>${esc(reachText(app, t))}</p></div>`;
   if (app.problem)
     return `${head}${group(row(app.kind === 'program' ? 'This app cannot have a limit' : 'This cannot be changed', '', esc(app.problem)))}`;
   const { reach, places } = app;

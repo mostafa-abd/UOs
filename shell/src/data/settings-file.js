@@ -17,7 +17,13 @@ export function writeSettingsFile(parts, wallpaper, now = new Date()) {
   const text = (more) =>
     JSON.stringify({ what: WHAT, made: now.toISOString(), format: FORMAT, parts, ...more });
   const whole = text(wallpaper ? { wallpaper } : {});
-  return whole.length <= MOST ? whole : text({});
+  if (whole.length <= MOST) return whole;
+  const plain = text({});
+  if (plain.length <= MOST || !parts.music) return plain;
+  // Whoever has heard thousands of songs still gets a file that can be opened.
+  const data = { ...parts.music.data };
+  delete data.songMarks;
+  return text({ parts: { ...parts, music: { ...parts.music, data } } });
 }
 
 /** Markup has no place in a choice, and such a file can come from anybody. */
@@ -34,7 +40,7 @@ export function readSettingsFile(text) {
   if (file?.what !== WHAT || typeof file.parts !== 'object' || !file.parts)
     throw new Error('This is not a file with settings of Universal OS.');
   const parts = {};
-  for (const part of ['settings', 'notes', 'reminders', 'calendar', 'apps']) {
+  for (const part of ['settings', 'notes', 'reminders', 'calendar', 'music', 'apps']) {
     const { data } = file.parts[part] ?? {};
     if (!data || typeof data !== 'object' || Array.isArray(data)) continue;
     const good = Object.entries(data).filter(([, value]) => isPlain(value));
@@ -51,5 +57,6 @@ export const partNames = {
   notes: 'Notes',
   reminders: 'Reminders',
   calendar: 'Calendar',
+  music: 'Playlists',
   apps: 'List of apps',
 };

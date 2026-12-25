@@ -141,7 +141,7 @@ The apps of the shell have entries as well, `universal-os-*.desktop`. They start
 
 - `main.lua` puts the parts together. `lib/` draws and knows no film, `parts/` changes what mpv does, and `views/` is what can be seen. `actions.lua` lists everything the player can do, with its keys. The keys, its menus and the menu bar of the shell all use that list.
 - `system/src/player.rs` starts mpv and talks to it on a socket in the folder of the session. The page can ask for files of the user, for an action by its name, for a time and for a volume, and never for a command of mpv.
-- **Music** in the shell is the library. Its songs play in the same program, without a window, and go on when Music is closed. The button beside the song opens the window with the cover, the lyrics and the equalizer. Ten minutes after the last sound the program ends.
+- **Music** in the shell is the library (see below). Its songs play in the same program, without a window, and go on when Music is closed. The button beside the song opens the window with the cover, the lyrics and the equalizer. Ten minutes after the last sound the program ends.
 - `playing.rs` hears over D-Bus (MPRIS) what plays in the browser and other apps. Control Center and the keys for music go to our player first, then to the app that played last.
 - Where the graphics card cannot help, mpv hands its pictures to the compositor without OpenGL (`wlshm`), and colors, sharpness and HDR become filters of FFmpeg.
 - On top and in the corner are matters of labwc. The player presses keys that no keyboard has, and `rc.xml` answers them for its window only.
@@ -419,6 +419,14 @@ The window asks the bridge for `scan.list`, `scan.start` and `scan.stop`, and ge
 Photos shows what is in the Pictures folder. Albums and favorites are lists of paths in the settings, so no picture is copied for them. `core/picture-edit.js` keeps an edit as numbers (light, filter, cut, turn, marks) and `apps/photo-editor.js` draws them on a canvas, so every step can be undone until the picture is saved. `system/src/pictures.rs` writes the file: it keeps the time, the place and the camera that a photo tells about, and before the first change it puts the first version into `~/.local/share/universal-os/originals`, from where "Revert" takes it back. Pictures can be written as JPEG, PNG and WebP, and as a PDF that `core/picture-pdf.js` puts together. A picture of any other kind is saved beside the old one as PNG.
 
 A disk with a folder called `DCIM` shows up in the sidebar as a camera. Importing copies by day into Pictures and Videos, leaves out what is here already, and deletes nothing on the card.
+
+### Music
+
+`songs.rs` lists the songs of the Music folder and asks `ffprobe` what each says about itself, with low priority and for at most a second and a half at a time, so the page can stop when its window closes. The answers are in a cache with the size and time of each file. Everything still works without it, and a broken one is thrown away.
+
+`data/tracks.js` makes albums, artists and genres of that, and names of files and folders fill what is missing. `data/playlists.js` has all that lists do, without the page and the bridge. A list by hand keeps the path of each song with its name, artist, length and size. So a song that moved is found again by the same file name and size, or by the same name, artist and nearly the same length, and only when exactly one song fits. A move in Files is followed at once. A smart list keeps only its rules. A play counts after half of the song or four minutes.
+
+What plays next is the list of mpv itself. The page shows a window of it and asks for changes, so it is right also when the window of Music was closed.
 
 ### Drawing
 

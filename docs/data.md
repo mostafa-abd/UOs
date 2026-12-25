@@ -27,7 +27,7 @@ Everything that a person makes or chooses, where it is kept, and what an update,
 The desktop is a page in the browser. What it keeps has two homes:
 
 - **The storage of the browser**, in the profile `~/.config/universal-os/shell`. It is quick, but nobody promises that a new browser can read an old profile.
-- **Files** in `~/.local/share/universal-os/desktop`, one for each part: `settings.json`, `notes.json`, `reminders.json`, `calendar.json` and `apps.json`, and `wallpaper.jpg` for a picture of one's own. The bridge writes them (`saved.rs`).
+- **Files** in `~/.local/share/universal-os/desktop`, one for each part: `settings.json`, `notes.json`, `reminders.json`, `calendar.json`, `music.json` and `apps.json`, and `wallpaper.jpg` for a picture of one's own. The bridge writes them (`saved.rs`).
 
 Each part has a number that goes up with every change. At the start, the higher number wins, for each part on its own (`core/saved.js`). So the desktop is complete again when the profile is empty, broken or from another browser. In `older/` are the last seven older ones of each part, usually one a day, one more when a file suddenly became much smaller, and a copy from before each new format. A file that cannot be read is put aside with `.broken` in its name and never deleted.
 
@@ -59,6 +59,8 @@ Each part has a number that goes up with every change. At the start, the higher 
 | Photos, films and recordings that are being made                                | `~/.local/share/universal-os/takes/`                                                             |
 | Which folders screenshots, recordings, photos and documents go to               | `~/.config/universal-os/places.json`, `~/.config/user-dirs.dirs`                                 |
 | Fonts that somebody added                                                       | `~/.local/share/fonts/`                                                                          |
+| Playlists, favorite songs, and how often each was played                        | `music.json` in `~/.local/share/universal-os/desktop/`                                           |
+| What songs say about themselves. It is read again when it is gone               | `~/.cache/universal-os/songs.json`. Songs in a folder with a password are never in it            |
 | Parts of maps that were looked at                                               | `~/.cache/universal-os/maps/`                                                                    |
 | Sharing of the screen and the terminal: its keys and password                   | `~/.local/share/universal-os/remote/`                                                            |
 | What each Windows app may reach                                                 | `rights.json` beside its drive in `~/.local/share/universal-os/windows/`                         |

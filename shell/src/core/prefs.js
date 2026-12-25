@@ -187,6 +187,12 @@ export const defaults = {
   /** Albums of Photos, see data/albums.js, and the seconds for one picture of a slideshow. */
   photoAlbums: [],
   slideSeconds: 4,
+  /** Music: lists of songs, and what is known about songs that were played or have a heart. */
+  playlists: [],
+  songMarks: {},
+  musicShuffle: false,
+  /** "off", "all" or "one". */
+  musicRepeat: 'off',
   /** A signature for pictures: lines of points from 0 to 1, and width : height. */
   signature: null,
   volume: 60,
@@ -459,6 +465,8 @@ const CONTENT = [
   'favourites',
   'favoritePhotos',
   'photoAlbums',
+  'playlists',
+  'songMarks',
   'playRegistered',
   'savedSearches',
   'alarms',

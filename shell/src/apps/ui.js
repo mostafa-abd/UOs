@@ -20,8 +20,9 @@ export const segmented = (action, options, selected) =>
     .join('')}</div>`;
 
 /** `side` is a small button of its own at the end of the row: { action, value, label, icon }. */
-export function navItem({ action, value, name, icon, count, selected, side }) {
-  const row = `<button ${on(action, value)} ${selected ? 'aria-current="page"' : ''}>${icon ?? ''}<span>${esc(name)}</span>${count == null ? '' : `<small>${count}</small>`}</button>`;
+/** `isOwn` says that a person gave the name, so it is not translated. */
+export function navItem({ action, value, name, icon, count, selected, side, isOwn }) {
+  const row = `<button ${on(action, value)} ${selected ? 'aria-current="page"' : ''}>${icon ?? ''}<span${isOwn ? ' dir="auto"' : ''}>${esc(name)}</span>${count == null ? '' : `<small>${count}</small>`}</button>`;
   return side
     ? `<div class="nav-row">${row}<button class="nav-side" ${on(side.action, side.value)} aria-label="${esc(side.label)}" title="${esc(side.label)}">${symbol(side.icon, 2)}</button></div>`
     : row;

@@ -24,6 +24,11 @@ let current = () => 'home';
 /** What the desktop does itself: `move(nodes, dx, dy)` gives icons another place. */
 let desktop = { move() {} };
 export const setDesktop = (hooks) => (desktop = hooks);
+/**
+ * Other apps that take files: `look(event, items)` returns what would happen at this point, or null,
+ * `leave()` takes away what it showed, and `take(goal, items)` does it. Items are { path, kind }.
+ */
+export const takers = [];
 
 /** The folder under the pointer, and the element that shows it: { place, node }. */
 export function targetAt({ clientX: x, clientY: y }) {
@@ -147,6 +152,17 @@ export function initFileDrag({ current: open, together, drop, keep, enter, dress
       const node = document.elementFromPoint(e.clientX, e.clientY)?.closest('.own-icon');
       return node && node.dataset.value !== ref ? { node, well: node.dataset.value } : null;
     };
+    const items = () => refs.map((one) => ({ path: pathOf(one), kind: findItem(one)?.kind }));
+    /** Another app under the pointer that wants the files. */
+    const taken = (e) => {
+      if (!isFile) return null;
+      for (const taker of takers) {
+        const goal = taker.look(e, items());
+        if (goal) return { taker, goal };
+        taker.leave();
+      }
+      return null;
+    };
     const look = (e) => {
       const isTrash = document
         .elementFromPoint(e.clientX, e.clientY)
@@ -161,7 +177,13 @@ export function initFileDrag({ current: open, together, drop, keep, enter, dress
           e,
           refs.every((one) => canBeFavourite(findItem(one))),
         );
-      aim(inDock ? { dock: true } : beside ? { beside } : (well(e) ?? useful(e, targetAt(e))));
+      aim(
+        inDock
+          ? { dock: true }
+          : beside
+            ? { beside }
+            : (taken(e) ?? well(e) ?? useful(e, targetAt(e))),
+      );
       if (isFile)
         spring.over(e, target?.place !== 'trash' && target?.node && target.place ? target : null);
       const kind = target?.dock ? '' : (target?.kind ?? '');
@@ -209,12 +231,14 @@ export function initFileDrag({ current: open, together, drop, keep, enter, dress
       swallowClick();
       if (goal?.beside) return dropFavourites(refs.map(pathOf), goal.beside.at);
       favouriteAt(e, false);
+      takers.forEach((taker) => taker.leave());
       if (goal?.dock) {
         keep(refs);
         dropInDock(refs.map(pathOf));
         return;
       }
       leaveDock();
+      if (goal?.taker) return goal.taker.take(goal.goal, items());
       if (goal?.well) return dress(goal.well, ref);
       if (goal?.kind === 'place')
         desktop.move(icons, e.clientX - event.clientX, e.clientY - event.clientY);

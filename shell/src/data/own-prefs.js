@@ -18,5 +18,6 @@ export const ownPrefs = {
   ...{ mapPlaces: 'maps', tipsFrom: 'tips', scanChoice: 'scanner' },
   ...{ drawingDesk: 'drawing', drawingColors: 'drawing' },
   ...{ drawingLayers: 'drawing', drawingGrid: 'drawing' },
+  ...{ playlists: 'music', songMarks: 'music', musicShuffle: 'music', musicRepeat: 'music' },
   ...{ stickies: 'stickies', noteFolders: 'notes' },
 };

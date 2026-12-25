@@ -102,6 +102,7 @@ import {
 } from './file-rename.js';
 import { openFile, openWithMenu } from './open-with.js';
 import { enterNetwork, initServers } from './servers.js';
+import { playlistMenu } from './music.js';
 import { sendMenu } from './phone-share.js';
 import { markOf, smallPicture, tagDot } from './previews.js';
 import {
@@ -952,6 +953,7 @@ function fileMenu(ref) {
         menuItem('Draw on Picture', 'drawing:open', item.path) +
         menuItem('Set as Wallpaper', 'photos:wallpaper', item.path)
       : '') +
+    (refs.every((each) => findItem(each)?.kind === 'audio') ? playlistMenu(refs.map(pathOf)) : '') +
     // What is in a folder with a password is not for the network.
     (one && item.path && item.kind === 'folder' && !item.lock
       ? menuItem('Share in the Network…', 'share:folder', item.path)

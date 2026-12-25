@@ -28,11 +28,13 @@ const FRESH: u64 = 3600;
 const TRIES: u64 = 3;
 /// Hidden, but made by the user, so it counts as files. Whoever keeps such things at a new place
 /// adds it here.
-const MADE: [&str; 20] = [
+const MADE: [&str; 21] = [
     ".local/share/Trash",
     ".local/share/universal-os/desktop/notes.json",
     ".local/share/universal-os/desktop/reminders.json",
     ".local/share/universal-os/desktop/calendar.json",
+    // Playlists, and the songs with a heart.
+    ".local/share/universal-os/desktop/music.json",
     ".local/share/universal-os/contacts.vcf",
     ".local/share/universal-os/contacts.vcf.before",
     // Pictures in notes, and fonts that somebody added.

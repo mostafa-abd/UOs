@@ -108,6 +108,7 @@ const forms = {
   event: calendar,
   reminder: reminders,
   'reminder-edit': editForm,
+  'music-rules': music,
   'reminder-list': listForm,
   terminal,
 };

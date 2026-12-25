@@ -24,34 +24,52 @@ export const forecast = {
   ],
 };
 
-export const albums = [
-  {
-    id: 'first-light',
-    name: 'First Light',
-    artist: 'Demo Ensemble',
-    colors: ['#ffb56b', '#e8486f'],
-  },
-  { id: 'low-power', name: 'Low Power', artist: 'The Kernels', colors: ['#6bd0ff', '#2b45c9'] },
-  {
-    id: 'night-build',
-    name: 'Night Build',
-    artist: 'Compile Crew',
-    colors: ['#8a6bff', '#1c1448'],
-  },
-  {
-    id: 'green-fields',
-    name: 'Green Fields',
-    artist: 'Demo Ensemble',
-    colors: ['#c5ec6b', '#1f8f5a'],
-  },
-  { id: 'warm-boot', name: 'Warm Boot', artist: 'The Kernels', colors: ['#ffd98a', '#a8572a'] },
-  {
-    id: 'open-source',
-    name: 'Open Source',
-    artist: 'Various Artists',
-    colors: ['#f7f7f9', '#8b93a5'],
-  },
+/** Songs for the prototype, as the bridge would list them: album, artist, genre, year and names. */
+const sampleAlbums = [
+  [
+    'First Light',
+    'Demo Ensemble',
+    'Classical',
+    2019,
+    'Window Seat',
+    'Tea at Six',
+    'Slow Bus',
+    'Home',
+  ],
+  [
+    'Low Power',
+    'The Kernels',
+    'Electronic',
+    2021,
+    'Two Gigabytes',
+    'Idle',
+    'Fan Noise',
+    'Lid Closed',
+  ],
+  ['Night Build', 'Compile Crew', 'Electronic', 2023, 'Warnings Only', 'Green Bar', 'Ship It'],
+  ['Green Fields', 'Demo Ensemble', 'Folk', 2016, 'Gate', 'Rain on Tin', 'Long Road', 'Harvest'],
+  ['Warm Boot', 'The Kernels', 'Rock', 2018, 'Post', 'Loader', 'Login', 'Good Morning'],
+  ['Open Source', 'Various Artists', 'Rock', 2024, 'Fork', 'Merge', 'Thank You'],
 ];
+const lengthOf = (album, song) => 95 + ((album * 47 + song * 61) % 260);
+export const sampleSongs = sampleAlbums.flatMap(([album, artist, genre, year, ...names], a) =>
+  names.map((title, i) => ({
+    path: `Music/${artist}/${album}/${String(i + 1).padStart(2, '0')} ${title}.mp3`,
+    bytes: 3_000_000 + a * 100_000 + i * 1000,
+    created: Date.now() - (a * 9 + i) * 86_400_000,
+    tags: {
+      title,
+      artist,
+      album,
+      genre,
+      date: String(year),
+      track: String(i + 1),
+      seconds: lengthOf(a, i),
+    },
+  })),
+);
+export const sampleSeconds = (path) =>
+  sampleSongs.find((song) => song.path === path)?.tags.seconds ?? 180;
 
 export const calendarEvents = [
   { id: -1, date: '2026-01-05', start: 600, end: 660, title: 'Planning', calendar: 'Home' },

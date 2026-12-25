@@ -293,6 +293,13 @@ export const allTips = [
     ['Open Photos', 'window:open', 'photos'],
   ),
   tip(
+    ...['pictures', 'playlists', 'Make a playlist'],
+    'Open Music and press the plus beside Playlists. Drag songs into it, also from Files. A smart playlist fills itself by rules, such as an artist or a year.',
+    'Media Player',
+    'Music › New Playlist',
+    ['Open Music', 'window:open', 'music'],
+  ),
+  tip(
     ...['pictures', 'sound', 'Choose the speakers or the microphone'],
     'Click the speaker in the menu bar, or open Sound in Settings.',
     'The speaker in the taskbar',

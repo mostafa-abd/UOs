@@ -22,14 +22,21 @@ const file = (part, all, number = 1, format = FORMAT) =>
   JSON.parse(asFile(format, number, takePart(all, part)));
 const filesOf = (all, number = 1) =>
   Object.fromEntries(
-    ['settings', 'notes', 'reminders', 'calendar', 'apps'].map((part) => [
+    ['settings', 'notes', 'reminders', 'calendar', 'music', 'apps'].map((part) => [
       part,
       file(part, all, number),
     ]),
   );
 const marks = (number, format = FORMAT) => ({
   format,
-  numbers: { settings: number, notes: number, reminders: number, calendar: number, apps: number },
+  numbers: {
+    settings: number,
+    notes: number,
+    reminders: number,
+    calendar: number,
+    music: number,
+    apps: number,
+  },
 });
 
 test('nothing of any earlier version is lost', () => {
@@ -46,7 +53,7 @@ test('nothing of any earlier version is lost', () => {
     assert.deepEqual(again.late, [], name);
     assert.equal(again.isBehind, true, name);
     // Every value has a form that this version can read.
-    assert.deepEqual(Object.values(again.unread), [{}, {}, {}, {}, {}], name);
+    assert.deepEqual(Object.values(again.unread), [{}, {}, {}, {}, {}, {}], name);
   }
 });
 
@@ -112,9 +119,12 @@ test('each format is reached by small steps, and a copy stays readable', () => {
   assert.equal(late.length, 4);
   // Files of format 1 are written anew in the new form, and those of format 3 are not.
   const early = Object.fromEntries(Object.keys(defaults).map((key) => [key, state[key]]));
-  assert.equal(decide(null, filesOf(early), defaults, 3, steps).late.length, 5);
+  assert.equal(decide(null, filesOf(early), defaults, 3, steps).late.length, 6);
   const now = Object.fromEntries(
-    ['settings', 'notes', 'reminders', 'calendar', 'apps'].map((p) => [p, file(p, data, 1, 3)]),
+    ['settings', 'notes', 'reminders', 'calendar', 'music', 'apps'].map((p) => [
+      p,
+      file(p, data, 1, 3),
+    ]),
   );
   assert.deepEqual(decide(null, now, defaults, 3, steps).late, []);
 });
@@ -160,6 +170,7 @@ test('every kind of content has a file of its own', () => {
   assert.equal(partOf('reminderLists'), 'reminders');
   assert.equal(partOf('events'), 'calendar');
   assert.equal(partOf('liveApps'), 'apps');
+  assert.equal(partOf('playlists'), 'music');
   assert.equal(partOf('something new'), 'settings');
 });
 

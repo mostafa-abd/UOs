@@ -54,7 +54,7 @@ fn arguments(graphics: Option<&str>, home: &Path, socket: &Path, window: bool) -
 }
 
 /// "file:///home/me/A%20Film.mkv" becomes a path. Addresses of the network stay.
-fn place(text: &str) -> Option<String> {
+pub fn place(text: &str) -> Option<String> {
     if let Some(rest) = text.strip_prefix("file://") {
         let path = &rest[rest.find('/')?..];
         let mut bytes = Vec::new();
@@ -115,7 +115,8 @@ fn wake(window: bool) -> Answer<()> {
     Ok(())
 }
 
-fn open(paths: &[String], at: Option<u64>, window: bool) -> Answer<()> {
+/// `more` is what only some of the requests say.
+fn open(paths: &[String], at: Option<u64>, window: bool, more: Value) -> Answer<()> {
     if !is_open() {
         // With a film the window comes when its size is known.
         wake(window && paths.is_empty())?;
@@ -123,7 +124,11 @@ fn open(paths: &[String], at: Option<u64>, window: bool) -> Answer<()> {
     if paths.is_empty() {
         return ask(&["show"]);
     }
-    ask(&["open", &json!({ "paths": paths, "at": at, "window": window }).to_string()])
+    let mut wish = json!({ "paths": paths, "at": at, "window": window });
+    for (name, value) in more.as_object().into_iter().flatten() {
+        wish[name] = value.clone();
+    }
+    ask(&["open", &wish.to_string()])
 }
 
 /// "bridge --play <files or addresses>", for other programs and for a double click.
@@ -132,16 +137,16 @@ pub fn main(texts: &[String]) -> Answer<()> {
     if places.is_empty() && !texts.is_empty() {
         return Err("This cannot be played".into());
     }
-    open(&places, None, true)
+    open(&places, None, true, Value::Null)
 }
 
 /// Opens the window, empty or with what plays now.
 pub fn show() -> Answer<Value> {
-    open(&[], None, true).map(|()| Value::Null)
+    open(&[], None, true, Value::Null).map(|()| Value::Null)
 }
 
-/// Plays files of the user. `at` is the first one to play, beginning with 0.
-pub fn queue(list: &Value, at: u64, window: bool) -> Answer<Value> {
+/// Files of the user with the names that the page has for them, and the place of the one at `at`.
+fn files_of(list: &Value, at: u64) -> Answer<(Vec<(String, String)>, usize)> {
     let names: Vec<&str> = list.as_array().into_iter().flatten().filter_map(Value::as_str).take(2000).collect();
     let mut places = Vec::new();
     let mut first = 0;
@@ -158,13 +163,48 @@ pub fn queue(list: &Value, at: u64, window: bool) -> Answer<Value> {
             Err(_) => {}
         }
     }
-    if places.is_empty() {
-        return Err("There is nothing to play".into());
-    }
+    if places.is_empty() { Err("There is nothing to play".into()) } else { Ok((places, first)) }
+}
+
+/// Plays files of the user. `at` is the first one to play, beginning with 0. `more` can
+/// say { shuffle: whether the others are mixed, repeat: "off", "all" or "one" }.
+pub fn queue(list: &Value, at: u64, window: bool, more: &Value) -> Answer<Value> {
+    let (places, first) = files_of(list, at)?;
     let paths: Vec<String> = places.iter().map(|(path, _)| path.clone()).collect();
     *NAMES.lock().unwrap() = places;
-    open(&paths, Some(first as u64 + 1), window)?;
+    open(&paths, Some(first as u64 + 1), window, json!({ "shuffle": more["shuffle"].as_bool(), "repeat": repeat_of(more["repeat"].as_str()) }))?;
     Ok(Value::Null)
+}
+
+/// Puts files into the list that plays: right after the one of now, or at the end.
+pub fn add(list: &Value, next: bool) -> Answer<Value> {
+    if !has_something() {
+        return queue(list, 0, false, &Value::Null);
+    }
+    let (places, _) = files_of(list, 0)?;
+    let paths: Vec<String> = places.iter().map(|(path, _)| path.clone()).collect();
+    let mut names = NAMES.lock().unwrap();
+    names.retain(|(path, _)| !paths.contains(path));
+    names.extend(places);
+    drop(names);
+    ask(&["open", &json!({ "paths": paths, "add": true, "next": next }).to_string()]).map(|()| Value::Null)
+}
+
+fn repeat_of(how: Option<&str>) -> Option<&'static str> {
+    ["off", "all", "one"].into_iter().find(|known| Some(*known) == how)
+}
+
+pub fn repeat(how: &str) -> Answer<Value> {
+    let how = repeat_of(Some(how)).ok_or("The player does not know this")?;
+    ask(&["repeat", how]).map(|()| Value::Null)
+}
+
+/// Changes the list that plays: "play", "move" or "remove". The places begin with 0.
+pub fn change_list(what: &str, from: u64, to: u64) -> Answer<Value> {
+    if !["play", "move", "remove"].contains(&what) {
+        return Err("The player does not know this".into());
+    }
+    ask(&["list", what, &from.to_string(), &to.to_string()]).map(|()| Value::Null)
 }
 
 /// One of the actions of the player, such as "play-pause". The player knows their names.
@@ -281,6 +321,7 @@ mod tests {
         for bad in ["", "Play", "play pause", "quit;x", "../x", "a\nb"] {
             assert_eq!(act(bad).unwrap_err(), "The player does not know this", "{bad}");
         }
+        assert!(repeat("two").is_err() && change_list("clear", 0, 0).is_err());
         assert!(seek(f64::NAN).is_err() && seek(-1.0).is_err());
     }
 

@@ -18,7 +18,7 @@ What macOS and Windows offer around the people who use a computer, and what Univ
 | Account in the cloud of the maker         | Apple account               | Microsoft account             | No, and none is planned: nothing here needs one                                     |
 | **Language and region**                   |                             |                               |                                                                                     |
 | Interface in other languages              | Yes                         | Yes                           | Partly: English, and Arabic without some names                                      |
-| Interface from right to left              | Yes                         | Yes                           | Yes, except the locked screen                                                       |
+| Interface from right to left              | Yes                         | Yes                           | Yes, except the question of an encrypted disk                                       |
 | Another language for one app              | Yes                         | No                            | No                                                                                  |
 | Region with its formats                   | Yes                         | Yes                           | Yes                                                                                 |
 | First day of the week, order of a date    | Yes                         | Yes                           | Yes                                                                                 |

@@ -186,7 +186,7 @@ The menu of the start is made by `/etc/grub.d/09_universal-os` alone, and the sc
 - With an encrypted disk the desktop opens right after the start, because the password was just typed. Without encryption it starts locked.
 - The compositor does the locking (`ext-session-lock-v1`). A small program, `universal-os-lock`, asks for it and draws the clock and the field on every display. Meanwhile the compositor shows no other window and gives keys to none. It goes on hiding everything when the program dies, and the bridge starts it again (`lock.rs`).
 - The program knows nothing about right and wrong. It sends the password to the keeper. The typed password is in memory that is never written to a disk, and it is wiped. The keeper alone removes `/run/universal-os/locked`, and as long as that file is there, the screen stays locked, also after a restart of the desktop.
-- It does without a library for windows or text, so it starts quickly and needs little memory. The wallpaper is a small blurred copy that the page wrote before.
+- It does without a library for windows or text, so it starts quickly and needs little memory. The page wrote a small blurred copy of the wallpaper before, and also the words in another language and the way the date is written (`lock-words.js`); without them it speaks English.
 - While the screen is locked, only the keys for sound, brightness and power work. The bridge lets questions about files and apps wait. Before the computer sleeps, it waits a moment until the lock is on the displays.
 
 ### Accounts

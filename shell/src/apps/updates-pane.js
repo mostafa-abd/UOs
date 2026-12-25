@@ -166,8 +166,15 @@ const say = (text) =>
     .map((part) => (part.strong ? `<b>${esc(part.text)}</b>` : esc(part.text)))
     .join('');
 
+const describeDate = (date) =>
+  new Date(`${date}T12:00`).toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+
 const chapter = ({ version, date, groups }) =>
-  `<section><h3>${/^\d/.test(version) ? `Version ${esc(version)}` : 'Newest build'}${date ? ` <small>${esc(date)}</small>` : ''}</h3>${groups
+  `<section><h3>${/^\d/.test(version) ? `Version ${esc(version)}` : 'Newest build'}${date ? ` <small>${esc(describeDate(date))}</small>` : ''}</h3>${groups
     .filter(({ items }) => items.length)
     .map(
       ({ name, items }) =>
@@ -186,9 +193,9 @@ export async function openNews() {
   );
   const news = newsBetween(readNews(text), last?.from ?? '', state?.version ?? '');
   openLayer(
-    `<div class="dialog news-dialog glass thick" role="dialog" aria-label="What is new"><h2>What is new</h2><div class="news" tabindex="0">${
+    `<div class="dialog news-dialog glass thick" role="dialog" aria-label="What is new"><h2>What is new</h2><article class="news" tabindex="0">${
       news.map(chapter).join('') || '<p>This version came without a list.</p>'
-    }</div><div><button class="primary" ${on('layer:close')}>Done</button></div></div>`,
+    }</article><div><button class="primary" ${on('layer:close')}>Done</button></div></div>`,
     { dim: true },
   );
   $('.news-dialog .news').focus();

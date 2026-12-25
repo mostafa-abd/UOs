@@ -4,8 +4,9 @@ import { modifiersOf } from '../core/keys.js';
 import { appName, iconFor } from '../data/apps.js';
 import { findApp } from '../data/catalog.js';
 import { systemApps } from '../data/system-apps.js';
+import { quitApp } from './office-window.js';
 import { frontApp, onKeyFromSystem, openApps } from './real-windows.js';
-import { closeWindow, openWindow, windows } from './windows.js';
+import { openWindow, windows } from './windows.js';
 
 /**
  * Hold ⌘ and press Tab, or `, to step through open apps, and release to switch. A quick press
@@ -61,7 +62,7 @@ function pick() {
 function start() {
   const own = [...windows].sort((a, b) => b[1].order - a[1].order).map(([id]) => id);
   const real = openApps().filter((id) => systemApps[id] || findApp(id));
-  order = frontApp() ? [...real, ...own] : [...own, ...real];
+  order = [...new Set(frontApp() ? [...real, ...own] : [...own, ...real])];
   index = 0;
   open = true;
   render();
@@ -80,7 +81,7 @@ function onKey(event) {
   else if (event.key === 'ArrowLeft') select(index - 1);
   else if (event.key === 'Escape') close();
   else if (event.code === 'KeyQ') {
-    closeWindow(order[index]);
+    quitApp(order[index]);
     order.splice(index, 1);
     if (!order.length) close();
     else {

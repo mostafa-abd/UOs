@@ -97,9 +97,10 @@ async function openLink(app, link) {
 }
 
 /** What other programs hand over. The bridge has checked the paths, the links and the name. */
-function onHandedOver({ start, app, items = [], problem }) {
+function onHandedOver({ start, at, app, items = [], problem }) {
   if (problem) return notify('files', 'This was not opened', problem);
   const id = shellId(start ?? app ?? '');
+  if (start === 'office' && at) return runAction('office:home', at);
   if (start) {
     if (systemApps[id] || prefs.installed.includes(id)) return runAction('dock:open', id);
     return notify(

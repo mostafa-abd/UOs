@@ -59,6 +59,7 @@ mod mixer;
 mod monitor;
 mod notices;
 mod office;
+mod office_place;
 mod overlay;
 mod owner;
 mod phone;
@@ -299,6 +300,7 @@ impl System {
             "office.status" => office::status(),
             "office.open" => office::launch(text(0), args.get(1).and_then(Value::as_str)),
             "office.recent" => office::recent(),
+            "office.place" => session::set_document_place(office_place::read(args)?),
 
             "text.open" => text::open(text(0)),
             "text.save" => text::save(text(0), text(1), text(2)),

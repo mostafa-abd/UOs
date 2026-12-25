@@ -22,7 +22,7 @@ import { addContextMenu } from '../shell/context-menu.js';
 import { item, line } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, layerIsOpen, openLayer } from '../shell/overlays.js';
-import { openApps } from '../shell/real-windows.js';
+import { isOpen } from '../shell/real-windows.js';
 import {
   closeWindow,
   getActive,
@@ -212,7 +212,7 @@ function totals() {
 
 /* ---------- Ending ---------- */
 
-const hasWindow = (row) => isGroup(row) && openApps().includes(appOf(row.group));
+const hasWindow = (row) => isGroup(row) && isOpen(appOf(row.group));
 
 /** The row that the question on the screen is about. */
 let asked = null;

@@ -8,6 +8,7 @@ import { appName } from '../data/apps.js';
 import { pinItem } from './dock.js';
 import { writingRows } from './insert-panel.js';
 import { item, line } from './menu.js';
+import { newDocumentRows } from './office-window.js';
 import { playerMenus } from './player-menus.js';
 import { endPeek } from './real-full.js';
 import { isFull } from './real-windows.js';
@@ -55,6 +56,16 @@ const own = {
       press('Reopen Last Closed Tab', 'reopen-tab', '⇧⌃T'),
     Bookmarks:
       press('Add Bookmark…', 'bookmark', '⌃D') + press('Show Bookmarks', 'bookmarks', '⇧⌃O'),
+  }),
+  office: () => ({
+    File:
+      newDocumentRows() +
+      line +
+      item('Office Home', 'office:home') +
+      line +
+      press('Save', 'save', '⌃S') +
+      press('Print…', 'print', '⌃P'),
+    Edit: edit(),
   }),
   terminal: () => ({
     File: press('New Window', 'terminal-new-window', '⇧⌃N'),

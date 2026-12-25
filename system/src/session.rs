@@ -2,6 +2,7 @@
 //! and the picture behind menus.
 
 use crate::keyboard::Written;
+use crate::office_place::{self, Place};
 use crate::placing;
 use crate::pointer::Pointer;
 use crate::run::{run, Answer};
@@ -20,6 +21,8 @@ const KEYS_START: &str = "<!-- Standard keys -->";
 const KEYS_END: &str = "<!-- End of the standard keys -->";
 /// Stands where the extra buttons of the mouse belong.
 const NO_BUTTONS: &str = "<!-- Extra buttons";
+/// Our own rules come last. For what more than one says, the last one counts.
+const RULES_END: &str = "</windowRules>";
 
 /// The display with the menu bar and the dock, when there are several.
 #[derive(Clone, PartialEq)]
@@ -27,6 +30,8 @@ pub struct MainDisplay {
     pub name: String,
     /// The others show more of the desktop, not the same.
     pub has_neighbours: bool,
+    /// Where it begins in the row of displays.
+    pub left: u32,
 }
 
 /// What the shell changes in the settings of the compositor.
@@ -38,10 +43,12 @@ struct Look {
     pointer: Option<Pointer>,
     /// Shortcuts, buttons of the mouse and the keymap. Without it those of the image are used.
     input: Option<Written>,
+    /// Where the next document of Office opens.
+    document: Option<Place>,
 }
 
 static LOOK: Mutex<Look> =
-    Mutex::new(Look { top: 28, bottom: 76, dark: false, display: None, pointer: None, input: None });
+    Mutex::new(Look { top: 28, bottom: 76, dark: false, display: None, pointer: None, input: None, document: None });
 
 /// The folder of this session in memory. Only this user can read it.
 pub fn folder() -> PathBuf {
@@ -79,6 +86,10 @@ fn settings(template: &str, look: &Look) -> String {
             Some(display) => line.replace(NO_DISPLAY, &format!(r#"output="{}""#, display.name)),
             None => line.to_owned(),
         },
+        text if text.starts_with(RULES_END) => {
+            let left = look.display.as_ref().map_or(0, |display| display.left);
+            look.document.map(|place| place.rules(left)).unwrap_or_default() + line
+        }
         text if text.starts_with("<name>Universal-OS") => format!("    <name>{theme}</name>"),
         _ => line.to_owned(),
     };
@@ -88,6 +99,7 @@ fn settings(template: &str, look: &Look) -> String {
 fn apply(look: &Look) -> Answer<Value> {
     let template = fs::read_to_string(TEMPLATE).map_err(|error| error.to_string())?;
     fs::write(folder().join("rc.xml"), settings(&template, look)).map_err(|error| error.to_string())?;
+    fs::write(folder().join(office_place::FILE), office_place::note(look.dark, look.document)).map_err(|error| error.to_string())?;
     if let Some(input) = &look.input {
         fs::write(folder().join("environment"), &input.environment).map_err(|error| error.to_string())?;
     }
@@ -117,6 +129,16 @@ pub fn set_dark(dark: bool) -> Answer<Value> {
         return Ok(Value::Null);
     }
     look.dark = dark;
+    apply(&look)
+}
+
+/// Where the next document of Office opens, or wherever its program wants.
+pub fn set_document_place(place: Option<Place>) -> Answer<Value> {
+    let mut look = LOOK.lock().unwrap();
+    if look.document == place {
+        return Ok(Value::Null);
+    }
+    look.document = place;
     apply(&look)
 }
 
@@ -216,7 +238,7 @@ mod tests {
 
     #[test]
     fn only_the_marked_lines_change() {
-        let look = Look { top: 28, bottom: 90, dark: true, display: None, pointer: None, input: None };
+        let look = Look { top: 28, bottom: 90, dark: true, display: None, pointer: None, input: None, document: None };
         let text = "<a>\n  <margin top=\"1\" />\n  <theme>\n    <name>Universal-OS</name>\n    <name>Noto</name>\n";
         assert_eq!(
             settings(text, &look),
@@ -227,10 +249,10 @@ mod tests {
     #[test]
     fn the_real_template_takes_every_change() {
         let template = include_str!("../../image/config/includes.chroot/etc/xdg/labwc/rc.xml");
-        let mut look = Look { top: 28, bottom: 90, dark: false, display: None, pointer: None, input: None };
+        let mut look = Look { top: 28, bottom: 90, dark: false, display: None, pointer: None, input: None, document: None };
         let plain = settings(template, &look);
         assert!(plain.contains(NO_DISPLAY) && plain.contains("<libinput />"));
-        look.display = Some(MainDisplay { name: "HDMI-A-1".into(), has_neighbours: true });
+        look.display = Some(MainDisplay { name: "HDMI-A-1".into(), has_neighbours: true, left: 1920 });
         look.pointer = Some(Pointer::default());
         let changed = settings(template, &look);
         assert!(!changed.contains(NO_DISPLAY));
@@ -245,6 +267,11 @@ mod tests {
         assert!(is_placed(&plain) && is_placed(&changed));
         let keys = placing.matches("<keybind ").count();
         assert_eq!(changed.matches("<keybind ").count(), template.matches("<keybind ").count() + keys);
+        look.document = office_place::read(&[0, 28, 900, 600].map(Value::from)).unwrap();
+        let placed = settings(template, &look);
+        assert_eq!(placed.matches("<windowRule ").count(), template.matches("<windowRule ").count() + 4);
+        assert!(placed.contains(r#"<action name="MoveTo" x="1920" y="28" />"#));
+        look.document = None;
 
         let written = Written {
             keybinds: "    <keybind key=\"W-x\"><action name=\"None\" /></keybind>\n".into(),
@@ -263,6 +290,6 @@ mod tests {
         assert!(changed.contains("<repeatDelay>300<") && changed.contains("<repeatRate>40<"));
         // One is for the overlay.
         assert_eq!(changed.matches("<context name=\"All\">").count(), 2);
-        assert!(set_main_display(Some(MainDisplay { name: "a\" /><x".into(), has_neighbours: true })).is_err());
+        assert!(set_main_display(Some(MainDisplay { name: "a\" /><x".into(), has_neighbours: true, left: 0 })).is_err());
     }
 }

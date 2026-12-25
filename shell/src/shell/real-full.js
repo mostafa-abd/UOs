@@ -51,13 +51,13 @@ export function drawStandIns(list) {
   const isOwn = (id) => own.some((win) => win.id === id);
   for (const element of $$('.stand-in')) if (!isOwn(Number(element.dataset.id))) element.remove();
   for (const id of [...pictures.keys()]) if (!isOwn(id)) pictures.delete(id);
-  for (const { id, key, space } of own) {
+  for (const { id, program, space } of own) {
     let element = standIn(id);
     if (!element) {
       element = document.createElement('div');
       element.className = 'stand-in';
       element.dataset.id = id;
-      element.innerHTML = iconFor(key);
+      element.innerHTML = iconFor(program);
       $('#windows').prepend(element);
     }
     element.dataset.space = space;
@@ -78,7 +78,7 @@ let shownTitle = '';
 
 /** It belongs to the window in front, and is only seen together with the menu bar. */
 export function drawTitleBar(win) {
-  const title = win && esc(win.title || appName(win.key));
+  const title = win && esc(win.title || appName(win.program));
   const html = win ? `${trafficLights(win.id, 'real')}<b dir="auto">${title}</b>` : '';
   if (html !== shownTitle) $('#real-title').innerHTML = shownTitle = html;
 }

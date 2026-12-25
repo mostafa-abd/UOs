@@ -9,6 +9,7 @@ import { $, $$ } from '../core/dom.js';
 import { call, onSystem, screenIsLocked, status, system } from '../core/system.js';
 import { timings } from '../core/motion.js';
 import { onPrefChange, prefs, reducedMotion, setPref } from '../core/prefs.js';
+import { ownerOf as appOf } from '../data/office.js';
 import { isReal, openApp } from '../data/real-apps.js';
 import { isWindowsProgram } from '../data/store-ids.js';
 import { idOfWindow } from '../data/window-owner.js';
@@ -28,6 +29,7 @@ import { returnWindows } from './show-desktop.js';
 import { currentSpace, isDesktop, spaces } from './spaces.js';
 import {
   desktopArea,
+  dropWindow,
   finishSpaceSlide,
   nearestDesktop,
   onWindowsChange,
@@ -38,7 +40,8 @@ import {
 
 /**
  * From the back to the front: { id, app, title, active, minimized, full, elsewhere }, and `key`,
- * the app's id. real-spaces.js adds `space`, `own` and `home`.
+ * the app's id. `program` is the same, except that Office is four programs. real-spaces.js adds
+ * `space`, `own` and `home`.
  */
 let list = [];
 /** True while the apps are in front of the shell. */
@@ -56,6 +59,9 @@ let wanted = null;
 const listeners = [];
 
 export const onRealWindows = (listener) => listeners.push(listener);
+/** Hears about each window that is on the screen now and was not before. */
+const arrivals = [];
+export const onRealArrival = (listener) => arrivals.push(listener);
 const announce = () => {
   document.body.classList.toggle('real-front', Boolean(frontApp()));
   drawEdges();
@@ -64,8 +70,8 @@ const announce = () => {
 
 /** The windows that can be seen in the space on the screen. */
 const visible = () => list.filter((win) => isIn(win));
-const lastOf = (key) =>
-  visible().findLast((win) => win.key === key) ?? list.findLast((win) => win.key === key);
+const windowsOf = (id) => list.filter((win) => win.key === id || win.program === id);
+const lastOf = (id) => windowsOf(id).findLast((win) => isIn(win)) ?? windowsOf(id).at(-1);
 /** The app in full screen that has the space on the screen for itself. */
 const owner = () => ownerOf(list);
 
@@ -86,15 +92,24 @@ export const openApps = () => [...new Set(list.toReversed().map((win) => win.key
 export const frontApp = () =>
   ((above || covered || arriving !== null) && visible().at(-1)?.key) || null;
 /** The windows that can be seen, from the back to the front. */
-export const realWindows = () =>
-  visible().map(({ id, key, title, own }) => ({ id, key, title, own }));
-/** Also those of other desktops, and those that are put away. */
+export const realWindows = () => visible().map(about);
+export const allWindows = () => list.map(about);
+const about = ({ id, key, program, title, own, minimized }) => ({
+  id,
+  key,
+  program,
+  title,
+  own,
+  minimized,
+});
+/** Whether an app has a window, or one of the programs of Office. */
+export const isOpen = (id) => windowsOf(id).length > 0;
+/** Also those of other desktops, and those that are put away, with all that is known. */
 export const allRealWindows = () => list;
 export const isFull = (key) => Boolean(lastOf(key)?.full);
-/** The window with this space for itself: { id, key, title }, or nothing. */
+/** The window with this space for itself: { id, key, program, title }, or nothing. */
 export const fullWindowOf = (space) => ownerOf(list, space);
-export const isMinimized = (key) =>
-  list.some((win) => win.key === key) && list.every((win) => win.key !== key || win.minimized);
+export const isMinimized = (key) => isOpen(key) && windowsOf(key).every((win) => win.minimized);
 
 const fail = (key) => (error) =>
   error.running ? runAction('app:running', key) : notify(key, 'This did not work', error.message);
@@ -102,7 +117,7 @@ const act = (win, what) => call('windows.act', win.id, what).catch(() => {});
 
 function show(key) {
   returnWindows();
-  const own = list.filter((win) => win.key === key);
+  const own = windowsOf(key);
   if (!own.length) {
     if (starting.has(key)) return;
     starting.add(key);
@@ -123,8 +138,20 @@ function show(key) {
   leaveShell();
 }
 
+export const closeAll = (key) => windowsOf(key).forEach((win) => act(win, 'close'));
+
 /** Brings one window forward, with the others behind it as they were. */
 export function showRealWindow(id) {
+  const win = list.find((win) => win.id === id);
+  if (!win) return;
+  if (!win.minimized && !isIn(win)) {
+    wanted = win.key;
+    return switchSpace(win.space, null);
+  }
+  if (win.minimized) {
+    act(win, 'show');
+    return leaveShell();
+  }
   const others = visible().filter((win) => win.id !== id);
   call('windows.back', [...others.map((win) => win.id), id]).catch(() => {});
   leaveShell();
@@ -313,7 +340,7 @@ let shownRow = '1';
 let following = false;
 
 /** A window over an app in full screen belongs there if the app opened it, such as a dialog. */
-const stays = (win) => win.key === owner()?.key || !isReal(win.key);
+const stays = (win) => win.program === owner()?.program || !isReal(win.program);
 
 function followSpace(before) {
   const goal = assignSpaces(list, before, { desktop: nearestDesktop, stays });
@@ -333,12 +360,20 @@ function followSpace(before) {
   following = false;
 }
 
+function withApp(win) {
+  const program = idOfWindow(win);
+  return { ...win, program, key: appOf(program) };
+}
+
 function onList(next) {
   const before = list;
   const had = list.length;
   const known = new Set(list.map((win) => win.id));
-  list = next.map((win) => ({ ...win, key: idOfWindow(win) }));
+  const seen = new Set(list.filter((win) => !win.minimized).map((win) => win.id));
+  list = next.map(withApp);
   followSpace(before);
+  for (const win of list)
+    if (!win.minimized && !seen.has(win.id)) arrivals.forEach((listener) => listener(win));
   const active = visible().find((win) => win.active);
   if (active) {
     const isNew = !known.has(active.id);
@@ -411,9 +446,14 @@ export function initRealWindows() {
     if (win) act(win, what);
   };
   setRealApps({
-    isReal,
+    // The page of Office is a window of the shell, and its documents are not.
+    isReal: (id) => isReal(id) || (isOpen(id) && (!windows.has(id) || frontApp() === id)),
     open: show,
-    close: (key) => list.filter((win) => win.key === key).forEach((win) => change(win, 'close')),
+    close: (key) => {
+      endPeek();
+      closeAll(key);
+      dropWindow(key);
+    },
     minimize: (key) => change(lastOf(key), 'minimize'),
     toggleFull: (key) => change(lastOf(key), isFull(key) ? 'window' : 'full'),
     move: (from, to) => list.forEach((win) => win.space === from && (win.space = to)),
@@ -459,7 +499,7 @@ export function initRealWindows() {
     if (key === 'dockHide' || key === 'dockSize') setTimeout(sendMargins, 400);
     if (key === 'dockHide') drawEdges();
     // A window can be there before the list of apps that says whose it is.
-    if (key === 'installed') list = list.map((win) => ({ ...win, key: idOfWindow(win) }));
+    if (key === 'installed') list = list.map(withApp);
   });
   sendMargins();
   call('windows.list').then(onList, () => {});

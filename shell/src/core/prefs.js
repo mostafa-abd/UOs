@@ -76,8 +76,11 @@ export const defaults = {
   noticeApps: {},
   /** The names of the apps that sent something. */
   noticeSeen: {},
-  /** Pictures and recordings of the screen. */
-  captureTo: 'desktop',
+  /** Folders that the user chose for kinds of things: kind → path. See data/places.js. */
+  savePlaces: {},
+  sortDownloads: false,
+  /** Pictures and recordings of the screen. "folder" is the one for them, or "clipboard". */
+  captureTo: 'folder',
   captureTimer: 0,
   capturePointer: false,
   captureMicrophone: false,

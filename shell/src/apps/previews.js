@@ -7,6 +7,7 @@ import { isArchive } from '../data/archives.js';
 import { findApp } from '../data/catalog.js';
 import { diskOf, folders, isLoaded, tags, textOf, titleOf } from '../data/folders.js';
 import { endOf, fileUrl } from '../data/home-files.js';
+import { markOfPath } from '../data/places.js';
 
 const kinds = {
   launcher: () => 'App shortcut',
@@ -75,7 +76,7 @@ export const smallPicture = (item) =>
 
 function plainPicture(item) {
   if (item.kind === 'launcher') return iconFor(item.target);
-  if (item.kind === 'folder') return folderIcon(markOf(item.target));
+  if (item.kind === 'folder') return folderIcon(markOfPath(item.path) ?? markOf(item.target));
   if (item.kind === 'app') return iconFor(item.target);
   if (item.kind === 'installer')
     return isApk(item) ? fileIcon('APK', '#2f9e62') : fileIcon('EXE', '#0a6ae0');

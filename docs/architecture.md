@@ -222,6 +222,15 @@ On a locked screen nothing of a message is shown. If the user wants it, the lock
 - The menu bar shows a red button with the time for as long as it records. A recording ends as soon as the screen is locked, and none starts on a locked screen.
 - The app Screenshot draws on a picture. Its steps can be taken back until it is saved. What the tool for hiding covers is gone from the saved file.
 
+### Where things are kept
+
+Each kind of thing has a folder of its own, as `system/src/save_places.rs` and `shell/data/places.js` list them: screenshots in Pictures › Screenshots, recordings of the screen in Videos › Screen Recordings, what the camera, the microphone and the scanner make, and what a phone sends. A folder is made when the first file comes.
+
+- Settings › Saved Files changes each of them. The choice is a preference of the page, which tells it to the bridge at the start. The bridge writes it to `~/.config/universal-os/places.json` too, because a phone can send something before the page is there. It takes only folders inside the home folder, and a chosen one that is gone does not count.
+- `~/.config/user-dirs.dirs` tells real apps where Pictures, Downloads and the others are. The bridge writes it once and then reads it, so a change there counts for both.
+- Older versions put screenshots on the desktop. They are counted by their exact names, and moved only when the user says so.
+- Downloads can be sorted by kind (`downloads.rs`). It is off at first. While it is on, the kernel tells about new files, and one that is empty or still growing waits.
+
 ### Displays, pointer and time without use
 
 The bridge speaks a few Wayland protocols of wlroots by itself (`system/src/wayland.rs`), so no other tool has to run for them.

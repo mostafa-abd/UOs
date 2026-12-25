@@ -14,6 +14,7 @@ mod tests;
 
 use crate::files;
 use crate::run::Answer;
+use crate::save_places;
 use accounts::folder;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -144,7 +145,10 @@ pub fn call(name: &str, about: &Value) -> Answer<Value> {
             let (Some(file), Some(name)) = (saved["file"].as_str().filter(|file| file.starts_with("in-") && !file.contains('/')), saved["name"].as_str()) else {
                 return Err("The file was not saved".into());
             };
-            files::take_in(&folder().join(file), "Downloads", &letter::clean_name(name))
+            save_places::folder("mail")?;
+            let place = save_places::path("mail")?;
+            let name = files::take_in(&folder().join(file), &place, &letter::clean_name(name))?;
+            Ok(json!({ "name": name, "place": place }))
         }
         "mail.send" | "mail.draft" => {
             let mut about = about.clone();

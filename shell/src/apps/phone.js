@@ -358,9 +358,15 @@ function offerPage({ device, name, address }) {
   );
 }
 
+/** The newest file that arrived, or nothing. */
+function lastArrived() {
+  const last = app.data?.moves.findLast(({ out, state: now }) => !out && now === 'done');
+  return last?.place ? `${last.place}/${last.name}` : '';
+}
+
 /** Somebody clicked a message of the system. */
 function openFrom({ what, device }) {
-  if (what === 'files') return runAction('phone:downloads');
+  if (what === 'files') return runAction('phone:downloads', lastArrived());
   if (what === 'share' && pages.has(device)) return openPage(pages.get(device));
   const tab = { note: 'notices', sms: 'messages', call: 'calls', missed: 'calls', hands: 'calls' }[
     what
@@ -476,7 +482,8 @@ export const phone = {
           tellPhone('Not unlinked', 'unlink', { device: link.id });
       },
       'phone:open-page': openPage,
-      'phone:downloads'() {
+      'phone:downloads'(path) {
+        if (path) return runAction('files:show-path', path);
         runAction('window:open', 'files');
         runAction('files:go', 'downloads');
       },

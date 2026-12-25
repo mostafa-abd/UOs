@@ -137,8 +137,8 @@ function bubble(message, i, all) {
   const files = message.files
     .map((file) =>
       file.picture
-        ? `<button class="bubble-picture" ${on('phone:attached', `${file.part} ${file.name}`)} title="Save in Downloads"><img src="${esc(file.picture)}" alt="Picture"></button>`
-        : `<button class="bubble-file" ${on('phone:attached', `${file.part} ${file.name}`)} title="Save in Downloads">${symbol('attach')}${esc(file.kind || 'File')}</button>`,
+        ? `<button class="bubble-picture" ${on('phone:attached', `${file.part} ${file.name}`)} title="Save"><img src="${esc(file.picture)}" alt="Picture"></button>`
+        : `<button class="bubble-file" ${on('phone:attached', `${file.part} ${file.name}`)} title="Save">${symbol('attach')}${esc(file.kind || 'File')}</button>`,
     )
     .join('');
   const who =

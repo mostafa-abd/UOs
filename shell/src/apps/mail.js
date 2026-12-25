@@ -23,6 +23,7 @@ import {
   splitLinks,
 } from '../data/mail.js';
 import { ask } from '../data/mail-ask.js';
+import { placeName, placeOfKind } from '../data/places.js';
 import { pageOf } from '../data/mail-page.js';
 import { addContextMenu } from '../shell/context-menu.js';
 import { setBadge } from '../shell/dock.js';
@@ -299,8 +300,11 @@ async function saveFile(part) {
   file.busy = true;
   draw();
   try {
-    const name = await ask('save', { ...here(), part });
-    notify('mail', 'Saved in Downloads', name);
+    const { name, place } = await ask('save', { ...here(), part });
+    notify('mail', `Saved in ${placeName(place)}`, name, {
+      actions: [['show', 'Show in Files']],
+      act: () => runAction('files:show-path', `${place}/${name}`),
+    });
   } catch (error) {
     fail('The file was not saved')(error);
   }
@@ -488,7 +492,7 @@ function notes({ html }, { formatted, pictures, made }) {
 }
 
 const fileButton = ({ part, name, size, busy }) =>
-  `<button class="mail-file" ${on('mail:save', part)} ${busy ? 'disabled' : ''} title="Save in Downloads">${symbol('attach')}<span>${esc(name)}</span><small>${busy ? 'Saving…' : formatBytes(size)}</small>${symbol('downloads', 2)}</button>`;
+  `<button class="mail-file" ${on('mail:save', part)} ${busy ? 'disabled' : ''} title="Save in ${esc(placeName(placeOfKind('mail')))}">${symbol('attach')}<span>${esc(name)}</span><small>${busy ? 'Saving…' : formatBytes(size)}</small>${symbol('downloads', 2)}</button>`;
 
 function letterBody() {
   const { letter, view, letterProblem, uid } = state;

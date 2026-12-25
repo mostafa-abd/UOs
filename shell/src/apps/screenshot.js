@@ -11,6 +11,7 @@ import { call, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { thumbnail } from '../art/wallpapers.js';
 import { fileUrl, findHome } from '../data/home-files.js';
+import { placeOfKind } from '../data/places.js';
 import { item, line } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import {
@@ -26,7 +27,6 @@ import { askUser } from './editor-dialogs.js';
 import { toolGroup } from './ui.js';
 
 const APP = 'screenshot';
-const FOLDER = 'Pictures/Screenshots';
 /** The name the bridge has for a picture that is only in the clipboard. */
 const COPIED = ':copied';
 const SAMPLE = ':sample';
@@ -165,14 +165,15 @@ function holdWindow() {
 }
 
 async function look() {
+  const folder = placeOfKind('screenshots');
   try {
     if (!system) throw new Error('There are no files');
-    const [list] = await Promise.all([call('files.list', FOLDER), findHome()]);
+    const [list] = await Promise.all([call('files.list', folder), findHome()]);
     recent = list
       .filter(({ name }) => /\.png$/i.test(name))
       .toSorted((a, b) => (b.modified ?? 0) - (a.modified ?? 0))
       .slice(0, MOST_RECENT)
-      .map(({ name }) => `${FOLDER}/${name}`);
+      .map(({ name }) => `${folder}/${name}`);
   } catch {
     // The folder comes with the first picture.
     recent = system ? [] : [SAMPLE];

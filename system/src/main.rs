@@ -35,6 +35,7 @@ mod device;
 mod disks;
 mod displays;
 mod displays_plan;
+mod downloads;
 mod driver_calls;
 mod driver_tables;
 #[allow(dead_code)]
@@ -65,6 +66,7 @@ mod playing;
 mod pointer;
 mod processes;
 mod run;
+mod save_places;
 mod session;
 mod sharing;
 mod shortcut;
@@ -185,6 +187,11 @@ impl System {
             "capture.read" => capture::read(text(0)),
             "capture.save" => capture::save(text(0), text(1)),
             "capture.copy" => capture::copy(text(0)),
+            "places.set" => save_places::set(args.first().unwrap_or(&Value::Null)),
+            "places.list" => Ok(save_places::state()),
+            "places.old" => Ok(save_places::count_old()),
+            "places.moveOld" => save_places::move_old(),
+            "places.sort" => downloads::set(flag(0)),
 
             "display.brightness" => device::set_brightness(number(0)),
             "display.tone" => self.displays()?.set_tone(args.first().unwrap_or(&Value::Null)),
@@ -553,6 +560,7 @@ fn main() {
         exit(2);
     };
     files::prepare();
+    save_places::prepare();
     archives::prepare();
     engine::prepare();
     frames::prepare();

@@ -1,16 +1,17 @@
 /** Screenshots: where pictures and recordings of the screen go, and what is on them. */
+import { esc } from '../core/dom.js';
 import { system } from '../core/system.js';
+import { placeName, placeOfKind } from '../data/places.js';
 import { button, group, heading, intro, row, select, toggle } from './settings-rows.js';
 
 export const capturePane = () =>
   intro('capture', 'Pictures and recordings of the screen, a window or an area.') +
   group(
-    select('captureTo', 'Save to', [
-      ['desktop', 'Desktop'],
-      ['documents', 'Documents'],
-      ['pictures', 'Pictures › Screenshots'],
+    select('captureTo', 'Pictures go to', [
+      ['folder', esc(placeName(placeOfKind('screenshots')))],
       ['clipboard', 'Clipboard'],
     ]),
+    row('Folders', button('settings:open', 'places', 'Change…'), 'For pictures and recordings'),
     select(
       'captureTimer',
       'Timer',

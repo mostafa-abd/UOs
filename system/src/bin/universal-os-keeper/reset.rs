@@ -26,7 +26,7 @@ const FRESH: u64 = 3600;
 const TRIES: u64 = 3;
 /// Hidden, but made by the user, so it counts as files. Whoever keeps such things at a new place
 /// adds it here.
-const MADE: [&str; 7] = [
+const MADE: [&str; 10] = [
     ".local/share/Trash",
     ".local/share/universal-os/desktop/notes.json",
     ".local/share/universal-os/desktop/reminders.json",
@@ -35,6 +35,10 @@ const MADE: [&str; 7] = [
     // Texts that were not saved yet, and the notes about folders that are being locked.
     ".local/share/universal-os/text-editor",
     ".local/share/universal-os/locked-folders",
+    ".config/universal-os/locked-folders.json",
+    // Pictures as they were before the first change, and recordings that a power cut has left.
+    ".local/share/universal-os/originals",
+    ".local/share/universal-os/takes",
 ];
 const OF_THE_COMPUTER: [&str; 7] = [
     "/etc/NetworkManager/system-connections",
@@ -185,9 +189,10 @@ fn folders(top: &Path, inside: &Path, person: &Person) -> Answer<()> {
     Ok(())
 }
 
-/// Moves what somebody made from one of the two places to the other, unless there is one already.
-fn move_made(from: &Path, to: &Path, person: &Person) -> Answer<()> {
-    for name in MADE.map(Path::new) {
+/// Moves what somebody made in the hidden folder `top` from one of the two places to the other, unless
+/// there is one already.
+fn move_made(from: &Path, to: &Path, person: &Person, top: &str) -> Answer<()> {
+    for name in MADE.map(Path::new).into_iter().filter(|name| name.starts_with(top)) {
         if from.join(name).symlink_metadata().is_ok() && to.join(name).symlink_metadata().is_err() {
             folders(to, name.parent().unwrap_or(name), person)?;
             fs::rename(from.join(name), to.join(name)).map_err(|error| format!("{}: {error}", name.display()))?;
@@ -218,17 +223,16 @@ fn put_aside(top: &Path, person: &Person, start: &Path, is_first: bool) -> Answe
         fs::rename(android, aside).map_err(say)?;
     }
     begin_anew(&home, person, start)?;
-    move_made(&place.join("home"), &home, person)
+    move_made(&place.join("home"), &home, person, ".local")?;
+    move_made(&place.join("home"), &home, person, ".config")
 }
 
 /// What was put aside takes its place again. What has come since then goes, but not what was made.
 fn take_back(top: &Path, person: &Person) -> Answer<()> {
     let (home, place) = (top.join(&person.name), top.join(BEFORE).join(&person.name));
-    // After a power cut, this one may have its place already, and with it what was made.
-    if place.join("home/.local").exists() {
-        move_made(&home, &place.join("home"), person)?;
-    }
+    // After a power cut, some have their place already, and with it what was made in them.
     for (name, path) in items(&place.join("home")) {
+        move_made(&home, &place.join("home"), person, &name)?;
         remove(&home.join(&name))?;
         fs::rename(path, home.join(&name)).map_err(|error| format!("{name}: {error}"))?;
     }
@@ -353,6 +357,7 @@ mod tests {
         write("mona/.local/share/universal-os/desktop/settings.json", "dark");
         write(NOTES, "note");
         write("mona/.local/share/Trash/files/Old.txt", "old");
+        write("mona/.config/universal-os/locked-folders.json", "locked");
         write(".universal-os-android/data", "android");
         write("skel/.bashrc", "new");
         let about = top.metadata().unwrap();
@@ -368,6 +373,7 @@ mod tests {
         assert_eq!(read("mona/.config/app"), None);
         assert_eq!(read("mona/.local/share/universal-os/desktop/settings.json"), None);
         assert_eq!(read(NOTES).as_deref(), Some("note"));
+        assert_eq!(read("mona/.config/universal-os/locked-folders.json").as_deref(), Some("locked"));
         assert_eq!(read("mona/.local/share/Trash/files/Old.txt").as_deref(), Some("old"));
         assert!(!top.join(ANDROID).exists());
         assert!(when_put_aside(&top.join(BEFORE).join("mona")).is_some());
@@ -415,12 +421,15 @@ mod tests {
         // ".local" has its place again, ".var" not yet.
         write(home.join(NOTES), "a later note");
         write(home.join(".local/share/flatpak/app"), "app");
+        write(home.join(".config/universal-os/locked-folders.json"), "locked");
+        write(home.join(".config/app"), "app");
         write(home.join(".var/new"), "new");
         write(aside.join(".var/old"), "old");
         let about = top.metadata().unwrap();
         take_back(&top, &Person { name: "mona".into(), user: about.uid(), group: about.gid() }).unwrap();
         assert_eq!(fs::read_to_string(home.join(NOTES)).unwrap(), "a later note");
         assert!(home.join(".local/share/flatpak/app").exists());
+        assert!(home.join(".config/app").exists() && home.join(".config/universal-os/locked-folders.json").exists());
         assert!(home.join(".var/old").exists() && !home.join(".var/new").exists());
         fs::remove_dir_all(top).unwrap();
     }

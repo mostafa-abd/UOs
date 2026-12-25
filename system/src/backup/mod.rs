@@ -39,10 +39,11 @@ const PATIENCE: u64 = 10 * DAY;
 const LEAST_LETTERS: usize = 8;
 
 /// What can be had again, or is of no use anywhere else. Settings shows the same list in words.
-const LEFT_OUT: [&str; 25] = [
+const LEFT_OUT: [&str; 26] = [
     ".cache", ".local/share/Trash", ".local/share/flatpak", ".local/state/universal-os/backup.json",
     ".local/share/universal-os/bringing", ".local/share/universal-os/rar", ".local/share/universal-os/player",
-    ".local/share/universal-os/store", ".local/share/waydroid", ".var/app/*/cache", ".var/app/*/.cache", ".config/universal-os/shell.old",
+    ".local/share/universal-os/store", ".local/share/universal-os/rclone", ".local/share/waydroid",
+    ".var/app/*/cache", ".var/app/*/.cache", ".config/universal-os/shell.old",
     ".config/**/Cache", ".config/**/Code Cache", ".config/**/GPUCache", ".config/**/ShaderCache", ".config/**/GrShaderCache",
     ".config/**/GraphiteDawnCache", ".config/**/DawnWebGPUCache", ".config/**/DawnGraphiteCache", ".config/**/CacheStorage",
     ".config/**/component_crx_cache", ".config/**/Crash Reports", "**/*.crdownload", "**/*.part",

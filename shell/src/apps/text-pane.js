@@ -57,7 +57,7 @@ const ruleRows = () => {
   const everywhere = toggle(
     'replaceEverywhere',
     'Also in other apps',
-    'Works in apps that tell the system what is written. Passwords are never read',
+    'Works in apps that tell the system what is written, so not in web pages or Terminal. Passwords are never read',
   );
   const list = rows.length ? group(...rows.map(ruleRow)) : '';
   return (

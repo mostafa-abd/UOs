@@ -94,6 +94,11 @@ export const defaults = {
   cameraFlip: false,
   cameraTimer: 0,
   cameraDevice: '',
+  /** Clock, see data/alarms.js. */
+  alarms: [],
+  timers: [],
+  worldClocks: [],
+  stopwatch: null,
   volume: 60,
   inputVolume: 60,
   brightness: 100,
@@ -209,6 +214,10 @@ const CONTENT = [
   'connected',
   'favourites',
   'playRegistered',
+  'alarms',
+  'timers',
+  'worldClocks',
+  'stopwatch',
 ];
 
 /** Puts back the settings and nothing else. */

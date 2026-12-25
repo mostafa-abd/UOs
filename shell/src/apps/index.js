@@ -10,6 +10,7 @@ import { browser } from './browser.js';
 import { calculator } from './calculator.js';
 import { calendar } from './calendar.js';
 import { camera } from './camera.js';
+import { clock } from './clock.js';
 import { cleaner } from './cleaner.js';
 import { editor } from './editor.js';
 import { files } from './files.js';
@@ -45,6 +46,7 @@ const apps = {
   calculator,
   calendar,
   camera,
+  clock,
   cleaner,
   editor,
   files,

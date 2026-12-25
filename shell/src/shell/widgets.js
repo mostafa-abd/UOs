@@ -54,7 +54,7 @@ function clockWidget() {
     const angle = ((i + 1) * Math.PI) / 6;
     return `<span style="left:${50 + 39 * Math.sin(angle)}%;top:${50 - 39 * Math.cos(angle)}%">${i + 1}</span>`;
   }).join('');
-  return `<button class="widget clock-widget" ${on('window:open', 'calendar')} aria-label="Clock"><span class="dial">${numbers}${hand('hour', 43200)}${hand('minute', 3600)}${hand('second', 60)}</span></button>`;
+  return `<button class="widget clock-widget" ${on('window:open', 'clock')} aria-label="Clock"><span class="dial">${numbers}${hand('hour', 43200)}${hand('minute', 3600)}${hand('second', 60)}</span></button>`;
 }
 
 function batteryWidget() {

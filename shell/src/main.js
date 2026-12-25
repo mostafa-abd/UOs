@@ -10,6 +10,7 @@ import { addApp, onFilesChange } from './apps/files.js';
 import { onMusicChange } from './apps/music.js';
 import { initOpeners } from './apps/openers.js';
 import { folderAt, initAppDrag } from './shell/app-drag.js';
+import { startAlarms } from './shell/alarm-service.js';
 import { initAppSwitcher } from './shell/app-switcher.js';
 import {
   applyAppearance,
@@ -171,6 +172,7 @@ initRealWindows();
 initCapture();
 initRealMenus();
 initScreenSharing();
+startAlarms();
 initReset();
 onRealWindows(() => {
   addRecent(frontApp());

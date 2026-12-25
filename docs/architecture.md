@@ -239,6 +239,14 @@ Camera and Voice Recorder are part of the page (`apps/camera.js`, `apps/voice.js
 - A recording goes to the bridge each second (`takes.rs`) and is written to `~/.local/share/universal-os/takes`. At the end ffmpeg packs it as MP4 or M4A in the folder for its kind. The picture stays as Brave made it, only the sound becomes AAC. What a power cut leaves there is finished when the app opens the next time.
 - The camera is off while its window is hidden, minimized or behind the lock. A voice recording goes on, and the menu bar shows it.
 
+### Clock
+
+Alarms, timers, the stopwatch and the cities are preferences, so an update and a reset keep them. `data/alarms.js` works out when something rings, and `shell/alarm-service.js` waits for it, also while the app is closed. Without an alarm or a timer nothing runs.
+
+- `clock.next` tells the bridge the next moment (`waking.rs`). Only when the computer goes to sleep does the bridge ask the keeper to set the alarm of the clock on the board (`/sys/class/rtc/rtc0/wakealarm`), some seconds before. The keeper takes a number of seconds and nothing else. Turning off takes the time back, so an alarm never starts a computer. A system that is not installed has no keeper, and Clock says that an alarm does not wake it.
+- While something rings, `clock.ring` turns the displays on and keeps the computer awake, also with a closed lid, for ten minutes at most. The sound comes from the page. A volume below 30% is raised and put back afterwards.
+- The locked screen says that an alarm is ringing, but not its name. Escape or a key for the volume silences it: an alarm comes back after nine minutes, a timer does not. Nobody has to be there for ever: an alarm rings three times and is then told in a message.
+
 ### Displays, pointer and time without use
 
 The bridge speaks a few Wayland protocols of wlroots by itself (`system/src/wayland.rs`), so no other tool has to run for them.

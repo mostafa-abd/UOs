@@ -44,6 +44,12 @@ export const systemApps = {
     size: [820, 540],
     words: 'voice memos sound record microphone audio dictaphone',
   },
+  clock: {
+    name: 'Clock',
+    colors: ['#5b6478', '#1d212d'],
+    size: [680, 520],
+    words: 'alarm wake timer countdown stopwatch world clock time zone',
+  },
   calendar: { name: 'Calendar', colors: ['#ffffff', '#f3f3f5'], size: [1040, 620] },
   reminders: { name: 'Reminders', colors: ['#ffffff', '#f1f1f4'], size: [780, 560] },
   notes: { name: 'Notes', colors: ['#ffffff', '#f1f1f4'], size: [940, 580] },

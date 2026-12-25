@@ -9,5 +9,10 @@ export const everydayShortcuts = {
     menu('camera-film', 'Camera: film', '⌘2', 'camera:mode', 'film'),
     menu('voice-record', 'Voice Recorder: record or stop', '⌘N', 'voice:record'),
     menu('voice-trash', 'Voice Recorder: move to Trash', '⌘⌫', 'voice:trash'),
+    menu('clock-alarm', 'Clock: new alarm', '⌘N', 'clock:alarm', ''),
+    menu('clock-world', 'Clock: world clock', '⌘1', 'clock:tab', 'world'),
+    menu('clock-alarms', 'Clock: alarms', '⌘2', 'clock:tab', 'alarms'),
+    menu('clock-stopwatch', 'Clock: stopwatch', '⌘3', 'clock:tab', 'stopwatch'),
+    menu('clock-timers', 'Clock: timers', '⌘4', 'clock:tab', 'timers'),
   ],
 };

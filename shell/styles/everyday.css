@@ -473,3 +473,438 @@
   border-radius: 10px;
   background: var(--control);
 }
+
+/* Clock */
+.clock .body {
+  padding: 0;
+}
+.clock-cities,
+.clock-alarms,
+.clock-timers {
+  height: 100%;
+  overflow: auto;
+  padding: 8px 20px 20px;
+}
+.clock-cities {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(146px, 1fr));
+  align-content: start;
+  gap: 12px;
+}
+.clock-city {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 16px 10px 14px;
+  border-radius: 18px;
+  background: var(--control);
+  text-align: center;
+}
+.clock-city b {
+  max-width: 100%;
+  margin-top: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.clock-city strong {
+  font: 500 22px/1.35 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.clock-city strong small {
+  margin-left: 3px;
+  font-size: 12px;
+}
+.clock-city > small {
+  color: var(--text-soft);
+}
+.clock-city.add {
+  justify-content: center;
+  gap: 8px;
+  min-height: 176px;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  color: var(--text-soft);
+}
+.clock-city.add svg {
+  width: 26px;
+  height: 26px;
+}
+.clock-city.add:hover {
+  background: var(--control);
+}
+.clock-dial {
+  overflow: visible;
+  width: 84px;
+  height: 84px;
+}
+.clock-dial.by-day {
+  --face: #fff;
+  --hands: #1d1d1f;
+}
+.clock-dial.by-night {
+  --face: #1c1c22;
+  --hands: #f5f5f7;
+}
+.clock-dial > circle:first-child {
+  fill: var(--face);
+  stroke: #8886;
+}
+.clock-dial path {
+  stroke: var(--hands);
+  stroke-linecap: round;
+}
+.clock-dial .marks path {
+  stroke-width: 2;
+  opacity: 0.45;
+}
+.clock-dial .hour {
+  stroke-width: 5;
+}
+.clock-dial .minute {
+  stroke-width: 3.4;
+}
+.clock-dial .pin {
+  fill: #ff7a1a;
+}
+.clock-drop {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--control-strong);
+  opacity: 0;
+}
+.clock-drop svg {
+  width: 11px;
+  height: 11px;
+}
+.clock-city:hover .clock-drop,
+.clock-drop:focus-visible {
+  opacity: 1;
+}
+.clock-find {
+  width: 380px;
+}
+.clock-find h2 {
+  margin-bottom: 10px;
+}
+.clock-find input {
+  width: 100%;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 16px;
+  background: var(--control-strong);
+}
+.dialog .clock-found {
+  display: block;
+  height: 280px;
+  margin: 10px 0 14px;
+  overflow: auto;
+}
+.dialog .clock-found button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: none;
+  text-align: left;
+}
+.dialog .clock-found button:hover {
+  background: var(--control);
+}
+.clock-found small {
+  flex: 1;
+  color: var(--text-soft);
+}
+.clock-found b {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.quiet-note {
+  margin: 14px 4px 0;
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.clock-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 100%;
+  padding-bottom: 40px;
+  color: var(--text-soft);
+}
+.clock-empty > svg {
+  width: 46px;
+  height: 46px;
+}
+.clock-empty h2 {
+  color: var(--text);
+}
+.clock-empty button {
+  margin-top: 8px;
+}
+.clock-alarm {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 8px;
+  padding-right: 18px;
+  border-radius: 16px;
+  background: var(--control);
+}
+.clock-alarm .open {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 150px 1fr;
+  align-items: center;
+  min-width: 0;
+  padding: 11px 18px;
+  text-align: left;
+}
+.clock-alarm strong {
+  grid-row: span 2;
+  font: 400 34px/1.2 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.clock-alarm strong small {
+  margin-left: 4px;
+  font-size: 15px;
+}
+.clock-alarm span {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.clock-alarm .next {
+  color: var(--text-soft);
+}
+.clock-alarm.off :is(strong, span) {
+  color: var(--text-soft);
+}
+.dialog.alarm-dialog > input {
+  height: 52px;
+  font-size: 30px;
+  font-weight: 500;
+  text-align: center;
+}
+.alarm-dialog fieldset {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+}
+.alarm-dialog fieldset input {
+  position: absolute;
+  opacity: 0;
+}
+.alarm-dialog fieldset i {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--control-strong);
+  font-style: normal;
+  font-weight: 600;
+}
+.alarm-dialog fieldset input:checked + i {
+  background: var(--accent);
+  color: #fff;
+}
+.alarm-dialog fieldset input:focus-visible + i {
+  outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent);
+}
+.clock-watch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  padding: 26px 20px 0;
+}
+.clock-watch > strong {
+  font: 300 76px/1.1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.clock-buttons {
+  display: flex;
+  gap: 22px;
+  margin: 20px 0;
+}
+.clock-buttons button,
+.clock-new > button {
+  text-align: center;
+}
+.clock-buttons button {
+  width: 92px;
+  height: 36px;
+  border-radius: 18px;
+  background: var(--control-strong);
+  font-weight: 600;
+}
+.clock-buttons .go {
+  background: #28a745;
+  color: #fff;
+}
+.clock-buttons .stop {
+  background: #e5383b;
+  color: #fff;
+}
+.clock-watch ol {
+  flex: 1;
+  width: min(420px, 100%);
+  margin: 0;
+  overflow: auto;
+  padding: 0 0 16px;
+  list-style: none;
+}
+.clock-watch li {
+  display: flex;
+  gap: 8px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.clock-watch li span {
+  flex: 1;
+}
+.clock-watch li b {
+  font-weight: 500;
+}
+.clock-watch .best {
+  color: light-dark(#1d8a3a, #4cd964);
+}
+.clock-watch .worst {
+  color: light-dark(#d02f32, #ff6b6b);
+}
+.clock-running {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 12px;
+  margin-bottom: 22px;
+}
+.clock-timer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 14px 10px 12px;
+  border-radius: 18px;
+  background: var(--control);
+}
+.clock-timer svg:not(button svg) {
+  width: 132px;
+  height: 132px;
+  rotate: -90deg;
+  fill: none;
+  stroke: var(--control-strong);
+  stroke-width: 5;
+}
+.clock-timer .left {
+  stroke: #ff8a1f;
+  stroke-linecap: round;
+}
+.clock-timer.held .left {
+  stroke: var(--text-soft);
+}
+.clock-timer strong {
+  position: absolute;
+  top: 60px;
+  font: 400 28px/1.4 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.clock-timer > span {
+  max-width: 100%;
+  margin: 8px 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.clock-new {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0 20px;
+}
+.clock-new > button {
+  min-width: 110px;
+}
+.clock-fields {
+  display: flex;
+  gap: 10px;
+}
+.clock-fields i {
+  font: 300 44px/58px var(--font-display);
+  color: var(--text-soft);
+}
+.clock-fields label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-soft);
+}
+.clock-fields input {
+  width: 92px;
+  height: 60px;
+  border-radius: 14px;
+  background: var(--control);
+  color: var(--text);
+  font: 400 40px/1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  appearance: textfield;
+}
+.clock-fields input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.clock-usual {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.clock-usual button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: var(--control);
+}
+.clock-usual button:hover {
+  background: var(--control-strong);
+}
+.clock-usual b {
+  font: 500 19px/1.1 var(--font-display);
+}
+.clock-usual small {
+  color: var(--text-soft);
+}
+/* The tabs stay in the middle, with or without a button beside them. */
+.clock .bar .segmented {
+  position: absolute;
+  left: 50%;
+  translate: -50%;
+}
+.clock .bar .segmented button {
+  white-space: nowrap;
+}

@@ -1,0 +1,58 @@
+{
+  "theme": "dark",
+  "accent": "custom",
+  "wallpaper": "own",
+  "glass": 70,
+  "iconStyle": "default",
+  "folderColor": "auto",
+  "highlight": "auto",
+  "dockSize": 64,
+  "dockMagnify": true,
+  "dockHide": true,
+  "dock": ["files", "browser", "calendar", "notes", "store", "org.videolan.VLC"],
+  "minimizeEffect": "genie",
+  "minimizeToIcon": false,
+  "stageManager": false,
+  "cornerTopLeft": "mission",
+  "cornerTopRight": "none",
+  "cornerBottomLeft": "none",
+  "cornerBottomRight": "none",
+  "widgets": ["weather"],
+  "menuBattery": true,
+  "menuWifi": true,
+  "captureKeys": true,
+  "reduceGlass": false,
+  "reduceMotion": false,
+  "wifi": true,
+  "bluetooth": true,
+  "focus": false,
+  "volume": 60,
+  "brightness": 100,
+  "isolateWindowsApps": true,
+  "autoUpdates": true,
+  "askBeforeAccess": true,
+  "mode": "essential",
+  "memory": 2,
+  "installed": ["org.videolan.VLC"],
+  "filesView": "icons",
+  "reminders": [
+    {
+      "text": "Call the doctor",
+      "done": false
+    },
+    {
+      "text": "Old one",
+      "done": true
+    }
+  ],
+  "notes": [
+    {
+      "id": 3,
+      "text": "Shopping\n\nخبز، milk & <eggs>"
+    },
+    {
+      "id": 1,
+      "text": "Second"
+    }
+  ]
+}

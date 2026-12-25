@@ -1,5 +1,6 @@
 /** User preferences, saved in localStorage and observable by the shell. */
 import { pictureDefaults } from '../data/picture.js';
+import { asFile, decide, FORMAT, makeWriter, partOf, takePart } from './saved.js';
 
 const KEY = 'universal-os';
 
@@ -160,14 +161,21 @@ export const defaults = {
   ]),
 };
 
-export const prefs = { ...structuredClone(defaults), ...read() };
+/** The bridge, which writes the files. Without it there is only localStorage. */
+const { host } = globalThis;
+const files = host?.takeSaved?.();
+const before = read();
+const { numbers, unread, late, aside, isBehind, data } = decide(before, files, defaults);
+
+export const prefs = { ...structuredClone(defaults), ...data };
 const listeners = [];
 
 function read() {
   try {
-    return JSON.parse(localStorage.getItem(KEY)) ?? {};
+    const all = JSON.parse(localStorage.getItem(KEY));
+    return all && typeof all === 'object' && !Array.isArray(all) ? all : null;
   } catch {
-    return {};
+    return null;
   }
 }
 
@@ -176,17 +184,51 @@ let onFailure = () => {};
 /** Hears once when a change could not be saved, and again only after one was. */
 export const onSaveFailure = (listener) => (onFailure = listener);
 
+function tellResult(isGood) {
+  if (isSaved && !isGood) setTimeout(onFailure);
+  isSaved = isGood;
+}
+
+const store = (all) =>
+  localStorage.setItem(KEY, JSON.stringify({ ...all, saved: { format: FORMAT, numbers, unread } }));
+const fileOf = (part, all = prefs) =>
+  asFile(FORMAT, numbers[part], takePart(all, part), unread[part]);
+const writer = files
+  ? makeWriter((part) => host.call('saved.write', part, fileOf(part)), { onResult: tellResult })
+  : null;
+/** Before the computer turns off. */
+export const saveNow = () => writer?.flush();
+
 export function setPref(key, value) {
   prefs[key] = value;
+  const part = partOf(key);
+  numbers[part] += 1;
   try {
-    localStorage.setItem(KEY, JSON.stringify(prefs));
-    isSaved = true;
+    store(prefs);
+    if (!writer) tellResult(true);
   } catch {
     // The disk can be full, and private windows can refuse storage. The session works without it.
-    if (isSaved) setTimeout(onFailure);
-    isSaved = false;
+    if (!writer) tellResult(false);
   }
+  writer?.soon(part);
   listeners.forEach((listener) => listener(key, value));
+}
+
+if (writer) {
+  // Both homes are the same again from here on.
+  for (const part of aside)
+    host
+      .call('saved.aside', part, asFile(FORMAT, numbers[part], takePart(before, part)))
+      .catch(() => {});
+  for (const part of late) {
+    numbers[part] += 1;
+    writer.soon(part);
+  }
+  try {
+    if (late.length || isBehind) store(prefs);
+  } catch {
+    // The files are enough.
+  }
 }
 
 export const onPrefChange = (listener) => listeners.push(listener);
@@ -205,9 +247,13 @@ const CONTENT = [
 
 /** Puts back the settings and nothing else. */
 export function resetPrefs() {
-  const kept = CONTENT.filter((key) => key in prefs).map((key) => [key, prefs[key]]);
+  const kept = Object.fromEntries(
+    CONTENT.filter((key) => key in prefs).map((key) => [key, prefs[key]]),
+  );
+  numbers.settings += 1;
   try {
-    localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(kept)));
+    store(kept);
+    if (writer) host.call('saved.write', 'settings', fileOf('settings', kept)).catch(() => {});
   } catch {
     // Better all stays as it was than that notes are lost.
   }

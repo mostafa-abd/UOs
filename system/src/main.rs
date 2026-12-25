@@ -64,7 +64,10 @@ mod player;
 mod playing;
 mod pointer;
 mod processes;
+mod profile;
 mod run;
+mod safe;
+mod saved;
 mod session;
 mod sharing;
 mod shortcut;
@@ -152,6 +155,12 @@ impl System {
             "session.lock" => owner::lock(),
             "session.wallpaper" => lock::keep_picture(text(0)),
             "screen.picture" => session::picture(),
+            "saved.write" => saved::write(text(0), text(1)),
+            "saved.aside" => saved::aside(text(0), text(1)),
+            "saved.list" => saved::list(),
+            "saved.open" => saved::open(text(0), number(1)),
+            "saved.wallpaper" => saved::wallpaper(),
+            "saved.keepWallpaper" => saved::keep_wallpaper(text(0)),
             "sharing.answer" => sharing::answer(args.first().unwrap_or(&Value::Null)),
             "sharing.stop" => {
                 self.browser.event("sharing", &false.into());
@@ -571,7 +580,9 @@ fn main() {
         }
     };
 
-    let (browser, mut child, answers) = match Browser::start(page, program, args.collect()) {
+    let options: Vec<_> = args.collect();
+    profile::prepare(&options);
+    let (browser, mut child, answers) = match Browser::start(page, program, options.clone()) {
         Ok(parts) => parts,
         Err(error) => {
             eprintln!("The browser did not start: {error}");
@@ -609,6 +620,7 @@ fn main() {
         Err(error) => eprintln!("The windows of apps are not known: {error}"),
     }
     watch(&system);
+    std::thread::spawn(move || profile::watch(&options));
     let news = Arc::clone(&system);
     apps::listen(move || news.browser.event("apps", &json!({ "changed": true })));
     let news = Arc::clone(&system);

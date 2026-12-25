@@ -75,3 +75,37 @@ test('a change that cannot be saved is told once', async () => {
   await pause();
   assert.equal(told, 2);
 });
+
+test('on the system the files are the second home', async (t) => {
+  const store = new Map();
+  const asked = [];
+  const file = (data, number) => ({ format: 1, number, data });
+  globalThis.host = {
+    system: true,
+    takeSaved: () => ({
+      notes: file({ notes: [{ id: 2, text: 'From the file' }] }, 7),
+      settings: file({ theme: 'dark', dockSize: 70 }, 3),
+    }),
+    call: async (...request) => void asked.push(request),
+    on() {},
+  };
+  t.after(() => delete globalThis.host);
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: {
+      getItem: (key) => store.get(key) ?? null,
+      setItem: (key, text) => store.set(key, text),
+    },
+    configurable: true,
+  });
+  // The profile of the browser is a new one.
+  const { prefs, setPref, saveNow } = await import('../shell/src/core/prefs.js?files');
+  assert.equal(prefs.theme, 'dark');
+  assert.equal(prefs.notes[0].text, 'From the file');
+  assert.equal(JSON.parse(store.get('universal-os')).dockSize, 70);
+  setPref('notes', []);
+  await saveNow();
+  const [, part, text] = asked.find(([name]) => name === 'saved.write');
+  assert.equal(part, 'notes');
+  assert.deepEqual(JSON.parse(text), { format: 1, number: 8, data: { notes: [] } });
+  assert.equal(JSON.parse(store.get('universal-os')).saved.numbers.notes, 8);
+});

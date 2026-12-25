@@ -1,0 +1,178 @@
+{
+  "theme": "dark",
+  "accent": "custom",
+  "accentHue": 120,
+  "accentShade": 40,
+  "wallpaper": "own",
+  "glass": 70,
+  "sidebarGlass": 50,
+  "windowTint": 0,
+  "iconStyle": "default",
+  "folderColor": "auto",
+  "highlight": "auto",
+  "dockSize": 64,
+  "dockMagnify": true,
+  "dockHide": true,
+  "dock": ["files", "browser", "calendar", "notes", "store", "org.videolan.VLC"],
+  "dockFiles": [
+    {
+      "path": "Documents/Plan.odt"
+    }
+  ],
+  "dockTerminal": true,
+  "desktopPlaces": {
+    "1280x800": {
+      "Notes.txt": [40, 60]
+    }
+  },
+  "desktopSort": "name",
+  "desktopSnap": true,
+  "desktopIconSize": 72,
+  "desktopDisks": true,
+  "minimizeEffect": "genie",
+  "minimizeToIcon": false,
+  "stageManager": false,
+  "cornerTopLeft": "mission",
+  "cornerTopRight": "none",
+  "cornerBottomLeft": "none",
+  "cornerBottomRight": "none",
+  "widgets": ["weather"],
+  "menuBattery": true,
+  "menuWifi": true,
+  "menuInput": true,
+  "monitor": true,
+  "monitorShows": ["memory"],
+  "monitorOrder": [],
+  "monitorStyle": "number",
+  "monitorEvery": "5",
+  "captureKeys": true,
+  "reduceGlass": false,
+  "reduceMotion": false,
+  "wifi": true,
+  "bluetooth": true,
+  "focus": false,
+  "notices": true,
+  "noticePlace": "right",
+  "noticeSize": "medium",
+  "noticeLook": "glass",
+  "noticeColor": "#0a4fb4",
+  "noticeClear": 40,
+  "noticeSeconds": 5,
+  "noticeSound": true,
+  "noticeLocked": true,
+  "noticeApps": {
+    "mail": "quiet"
+  },
+  "noticeSeen": {},
+  "captureTo": "desktop",
+  "captureTimer": 0,
+  "capturePointer": false,
+  "captureMicrophone": false,
+  "captureSound": true,
+  "captureSmall": true,
+  "captureClick": true,
+  "captureMode": "screen",
+  "captureArea": null,
+  "volume": 60,
+  "inputVolume": 60,
+  "brightness": 100,
+  "nightLight": "on",
+  "nightWarmth": 50,
+  "extraBrightness": false,
+  "screenContrast": 100,
+  "screenMiddle": 100,
+  "screenTint": 0,
+  "screenProfile": "",
+  "textLook": "balanced",
+  "textOrder": "rgb",
+  "quality": null,
+  "driversTold": [],
+  "screenOff": 5,
+  "lockAfter": 5,
+  "powerButton": "off",
+  "lidClose": "sleep",
+  "leftHanded": false,
+  "mouseSpeed": 20,
+  "mouseScroll": 100,
+  "mouseNatural": false,
+  "touchpadSpeed": 0,
+  "touchpadScroll": 100,
+  "touchpadNatural": false,
+  "touchpadTap": true,
+  "shortcuts": {
+    "search": ["W-s"]
+  },
+  "ownShortcuts": [
+    {
+      "id": "own-1",
+      "name": "Files",
+      "keys": "W-e",
+      "kind": "app",
+      "target": "files"
+    }
+  ],
+  "mouseButtons": {
+    "8": "back"
+  },
+  "keyRemap": {
+    "CapsLock": "Escape"
+  },
+  "keyStyle": "windows",
+  "keyDelay": 500,
+  "keyRate": 25,
+  "isolateWindowsApps": true,
+  "autoUpdates": true,
+  "askBeforeAccess": true,
+  "mode": "essential",
+  "memory": 2,
+  "installed": ["org.videolan.VLC"],
+  "liveApps": {
+    "org.videolan.VLC": {
+      "id": "org.videolan.VLC",
+      "name": "VLC"
+    }
+  },
+  "favourites": {
+    "x": {
+      "id": "x",
+      "name": "X"
+    }
+  },
+  "playRegistered": false,
+  "connected": ["android"],
+  "filesView": "icons",
+  "mailFormatted": true,
+  "editorWrap": true,
+  "editorSize": 17,
+  "events": [
+    {
+      "id": 1,
+      "title": "Exam",
+      "date": "2027-01-10",
+      "start": 540,
+      "end": 660,
+      "color": "red",
+      "repeat": "never"
+    }
+  ],
+  "reminders": [
+    {
+      "text": "Call the doctor",
+      "done": false
+    },
+    {
+      "text": "Old one",
+      "done": true
+    }
+  ],
+  "notes": [
+    {
+      "id": 3,
+      "text": "Shopping\n\nخبز، milk & <eggs>"
+    },
+    {
+      "id": 1,
+      "text": "Second"
+    }
+  ]
+}

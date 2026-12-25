@@ -128,6 +128,8 @@ pub fn gate(name: &str) -> Gate {
         _ if name.starts_with("power.") => Gate::Open,
         "session.lock" | "session.margins" | "session.dark" | "session.wallpaper" => Gate::Open,
         _ if name.starts_with("keyboard.") => Gate::Open,
+        // Nothing waits: a power cut can come on a locked screen too.
+        _ if name.starts_with("saved.") => Gate::Open,
         // Apps go on telling something, and the page keeps it for later.
         _ if name.starts_with("notices.") => Gate::Open,
         "cards.hide" | "capture.end" | "capture.stop" | "capture.state" => Gate::Open,

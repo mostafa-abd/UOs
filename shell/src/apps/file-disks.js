@@ -51,6 +51,7 @@ export function diskMenu(id) {
     menuItem('Open', ...target(disk)) +
     (isReady(disk) ? menuItem('Open in New Tab', 'files:open-tab', placeOfDisk(id)) : '') +
     line +
+    (disk.disc ? '' : menuItem('Erase…', 'disks:erase', String(id))) +
     menuItem(`Eject “${esc(disk.name)}”`, 'disks:eject', String(id), {
       icon: 'eject',
       disabled: leaving.has(disk.id),

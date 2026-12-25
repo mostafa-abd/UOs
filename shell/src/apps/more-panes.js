@@ -6,11 +6,13 @@ import {
   openConnectionPane,
 } from './connection-pane.js';
 import { initChooseFile } from './choose-file.js';
+import { disksPane, initDisksPane, openDisksPane } from './disks-pane.js';
 import { energyPane, initEnergyPane, openEnergyPane } from './energy-pane.js';
 import { firewallPane, initFirewallPane, openFirewallPane } from './firewall-pane.js';
 import { checkPane, initNetworkCheck, openCheckPane } from './network-check.js';
 import { initNetworkPane, networkPane, openNetworkPane } from './network-pane.js';
 import { initPrintersPane, openPrintersPane, printerPane, printersPane } from './printers-pane.js';
+import { initStoragePane, openStoragePane, storagePane } from './storage-pane.js';
 import { initVpnPane, openVpnPane, vpnPane } from './vpn-pane.js';
 import { initWarden } from './warden.js';
 import { initWifiDialogs } from './wifi-dialogs.js';
@@ -24,6 +26,8 @@ export const morePanes = {
   'network-check': checkPane,
   printers: printersPane,
   printer: printerPane,
+  storage: storagePane,
+  disks: disksPane,
 };
 
 /** These take over the name of a pane with samples. */
@@ -38,6 +42,8 @@ const open = {
   'network-check': openCheckPane,
   printers: openPrintersPane,
   battery: openEnergyPane,
+  storage: openStoragePane,
+  disks: openDisksPane,
 };
 
 /** Gets what a pane needs when it opens. */
@@ -54,5 +60,7 @@ export function initMorePanes(paneOf) {
   initFirewallPane();
   initNetworkCheck();
   initEnergyPane();
+  initStoragePane();
+  initDisksPane();
   initPrintersPane(() => ['printers', 'printer'].includes(paneOf()));
 }

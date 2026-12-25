@@ -75,3 +75,35 @@
   margin-inline-end: 5px;
   border-radius: 2px;
 }
+
+/* ---------- Storage ---------- */
+.group.storage {
+  padding: 13px 14px 15px;
+}
+.storage p {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 9px;
+}
+.storage p span {
+  color: var(--text-soft);
+}
+.storage-bar {
+  display: flex;
+  gap: 1.5px;
+  overflow: hidden;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--control-strong);
+}
+.storage-bar i {
+  min-width: 2px;
+}
+.storage-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-inline-end: 8px;
+  border-radius: 50%;
+}

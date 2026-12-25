@@ -648,6 +648,9 @@ function fileMenu(ref) {
     (one && item.path && paperKind(item)
       ? menuItem('Print…', 'print:file', ref, { keys: '⌘P', icon: 'printer' })
       : '') +
+    (one && item.path && /\.(iso|img)$/i.test(item.path)
+      ? menuItem('Write to a USB Stick…', 'disk:write-file', item.path)
+      : '') +
     aliasItems(ref, refs, { isFixed: isClosed(placeOf(ref)) }) +
     line +
     menuItem('Cut', 'files:cut', ref, { keys: '⌘X', disabled: fixed }) +

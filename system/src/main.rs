@@ -59,12 +59,14 @@ mod notices;
 mod office;
 mod overlay;
 mod owner;
+mod pdf;
 mod phone;
 mod player;
 mod playing;
 mod pointer;
 mod processes;
 mod run;
+mod scanning;
 mod session;
 mod sharing;
 mod shortcut;
@@ -217,6 +219,9 @@ impl System {
             }
             "buttons.list" => Ok(buttons::connected()),
             "buttons.set" => buttons::set(text(0), text(1)),
+            "scan.list" => scanning::list(),
+            "scan.start" => scanning::start(text(0), args.get(1).unwrap_or(&Value::Null), |step| self.browser.event("scan", &step)),
+            "scan.stop" => scanning::stop(),
             "sound.volume" => sound::set_volume(number(0)),
             "sound.list" => sound::list(),
             "sound.use" => self.changed(sound::choose(text(0))),

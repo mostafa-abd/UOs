@@ -181,6 +181,9 @@ export const defaults = {
   /** Cities of the Weather window. The one that is shown everywhere is `weatherPlace`. */
   weatherPlaces: [],
   weatherUnit: 'c',
+  /** Words that were looked up last, and the languages from and to, where '' finds out. */
+  dictionaryRecent: [],
+  translateLanguages: ['', 'en'],
   /** Notes on the desktop, see data/stickies.js. */
   stickies: [],
   /** Folders of Notes: { id, name }. */

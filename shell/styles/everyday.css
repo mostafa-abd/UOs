@@ -2379,3 +2379,141 @@
 .weather .sun-card p {
   margin-top: 6px;
 }
+
+/* Dictionary */
+.dictionary .bar .segmented,
+.dictionary .bar .segmented button {
+  min-width: 96px;
+}
+.dictionary .body {
+  padding: 4px 28px 24px;
+}
+.word h1 {
+  margin-bottom: 4px;
+  font: 700 30px/1.2 var(--font-display);
+}
+.word h2 {
+  margin: 18px 0 2px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-soft);
+  font-size: 13px;
+  font-weight: 600;
+}
+.word h3 {
+  margin: 12px 0 4px;
+  color: light-dark(#a8481c, #ff9f6b);
+  font-size: 14px;
+  font-style: italic;
+  font-weight: 600;
+}
+.word ol {
+  padding-inline-start: 24px;
+  list-style: decimal;
+}
+.word li {
+  padding: 3px 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.word li::marker {
+  color: var(--text-soft);
+}
+.word q {
+  display: block;
+  color: var(--text-soft);
+  font-style: italic;
+}
+.word,
+.translate-answer {
+  user-select: text;
+}
+.word-from,
+.translate-note {
+  margin-top: 22px;
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.word-from a {
+  color: var(--accent);
+}
+.word-none {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 0 60px;
+  color: var(--text-soft);
+  text-align: center;
+}
+.dictionary.translate .body {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 20px 16px;
+}
+.translate-pair {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 1fr 36px 1fr;
+  gap: 8px;
+  min-height: 0;
+}
+.translate-side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: 16px;
+  background: light-dark(#f3f3f6, #ffffff12);
+}
+.translate-side :is(header, footer) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+}
+.translate-side header .select {
+  max-width: 100%;
+}
+.translate-side footer {
+  min-height: 48px;
+}
+.translate-side footer small {
+  color: var(--text-soft);
+}
+.translate-side textarea,
+.translate-answer {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  padding: 4px 16px;
+  resize: none;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font-size: 17px;
+  line-height: 1.45;
+}
+.translate-answer p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.translate-answer .busy {
+  opacity: 0.5;
+}
+.translate-answer .translate-problem {
+  color: var(--text-soft);
+  font-size: 14px;
+}
+.translate-swap {
+  display: grid;
+  place-self: center;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--control-strong);
+}
+.translate-note {
+  margin-top: 12px;
+  text-align: center;
+}

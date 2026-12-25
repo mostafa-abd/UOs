@@ -13,6 +13,7 @@ import { camera } from './camera.js';
 import { clock } from './clock.js';
 import { contacts } from './contacts.js';
 import { cleaner } from './cleaner.js';
+import { dictionary } from './dictionary.js';
 import { editor } from './editor.js';
 import { files } from './files.js';
 import { info } from './info.js';
@@ -51,6 +52,7 @@ const apps = {
   clock,
   contacts,
   cleaner,
+  dictionary,
   editor,
   files,
   info,

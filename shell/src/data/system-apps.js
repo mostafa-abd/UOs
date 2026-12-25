@@ -65,6 +65,12 @@ export const systemApps = {
     size: [560, 420],
     words: 'stickies post-it memo desktop note',
   },
+  dictionary: {
+    name: 'Dictionary',
+    colors: ['#ffffff', '#ece9e4'],
+    size: [800, 540],
+    words: 'translate translator translation language meaning word thesaurus wiktionary',
+  },
   office: {
     name: 'Office',
     colors: ['#ffffff', '#e6eaf2'],

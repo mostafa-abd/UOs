@@ -38,6 +38,8 @@ wl-clipboard
 libnotify-bin
 # Presses keys for the menus of apps in the menu bar
 wtype
+# The keyboard on the screen
+wvkbd
 # Light or dark for apps, and opening files with the right one
 dconf-gsettings-backend
 gsettings-desktop-schemas

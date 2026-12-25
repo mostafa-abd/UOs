@@ -10,7 +10,8 @@
 //!
 //! For the bridge it writes "locked" as soon as the compositor hides the desktop, and "shown" when all displays
 //! show the lock. It ends with 0 only after unlocking. The bridge writes how many messages wait, a
-//! line with a number each time.
+//! line with a number each time. 1000 is no number: an alarm rings, and "later" is written when Escape
+//! was pressed then.
 
 mod keymap;
 mod letters;
@@ -86,6 +87,9 @@ struct Lock {
     initials: String,
     message: String,
 }
+
+/// What the bridge writes instead of a number while an alarm rings.
+const ALARM: u32 = 1000;
 
 /// Tells the bridge. If it is gone, nobody has to know.
 fn tell(word: &str) {
@@ -202,7 +206,12 @@ impl Lock {
                 self.message.clear();
                 self.ask(true);
             }
-            Sign::Escape => self.secret.clear(),
+            Sign::Escape => {
+                if self.messages == ALARM {
+                    tell("later");
+                }
+                self.secret.clear();
+            }
             sign => {
                 self.message.clear();
                 self.secret.press(sign);
@@ -415,6 +424,7 @@ impl Lock {
                 let news = match self.messages {
                     0 => String::new(),
                     1 => "1 new message".to_owned(),
+                    ALARM => "An alarm is ringing. Press Esc to silence it".to_owned(),
                     count => format!("{count} new messages"),
                 };
                 let paint = |canvas: &mut paint::Canvas| look::draw_clock(canvas, &mut self.fonts, factor, width, [&time, &day, &news]);

@@ -79,6 +79,7 @@ mod text;
 mod tone;
 mod traces;
 mod virtual_keyboard;
+mod waking;
 mod wayland;
 mod web;
 mod web_apps;
@@ -142,7 +143,10 @@ impl System {
         match name {
             "about" => device::about(),
             "status" => Ok(device::status()),
-            "power.off" => device::power("off"),
+            "power.off" => {
+                waking::forget();
+                device::power("off")
+            }
             "power.restart" => device::power("restart"),
             "power.sleep" => sleep(),
             "paste" => {
@@ -199,6 +203,15 @@ impl System {
                 Ok(Value::Null)
             }
             _ if name.starts_with("takes.") => takes::call(name, args),
+            "clock.next" => waking::set(number(0)),
+            "clock.ring" => {
+                waking::ring(flag(0));
+                lock::tell_alarm(flag(0));
+                if let Some(idle) = self.idle.get().filter(|_| flag(0)) {
+                    idle.wake();
+                }
+                Ok(Value::Null)
+            }
 
             "display.brightness" => device::set_brightness(number(0)),
             "display.tone" => self.displays()?.set_tone(args.first().unwrap_or(&Value::Null)),
@@ -594,6 +607,8 @@ fn main() {
         }
     };
     let system = Arc::new(System { browser, windows: OnceLock::new(), displays, idle: OnceLock::new() });
+    let later = Arc::clone(&system);
+    lock::on_later(move || later.browser.event("key", &"alarm-later".into()));
     if let Some(displays) = &system.displays {
         let system = Arc::clone(&system);
         displays.listen(move |view| system.browser.event("displays", &view));

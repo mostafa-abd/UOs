@@ -96,6 +96,22 @@ impl Idle {
         Ok(Value::Null)
     }
 
+    /// Something wants to be seen, such as an alarm. Later the displays turn off as usual.
+    pub fn wake(&self) {
+        let mut state = self.state.lock().unwrap();
+        state.signs += 1;
+        for (id, timer) in std::mem::take(&mut state.timers) {
+            self.wayland.send(id, 0, &[]);
+            self.start(&mut state, timer);
+        }
+        let was_off = std::mem::take(&mut state.off);
+        drop(state);
+        if was_off {
+            self.room.power(true);
+            self.room.paint(false);
+        }
+    }
+
     fn start(&self, state: &mut State, timer: Timer) {
         let args = [New, Number(timer.seconds * 1000), Number(state.seat)];
         let id = self.wayland.send(state.notifier, 1, &args);

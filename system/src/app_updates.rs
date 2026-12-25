@@ -70,6 +70,12 @@ fn good_network(state: Option<u32>, metered: Option<u32>) -> bool {
     state == Some(70) && !matches!(metered, Some(1 | 3))
 }
 
+/// Whether the internet costs something by its use. None when there is none.
+pub fn network() -> Option<bool> {
+    let is_there = network_says("State") == Some(70);
+    is_there.then(|| matches!(network_says("Metered"), Some(1 | 3)))
+}
+
 fn enough_power(battery: &Value) -> bool {
     battery["state"] != "Discharging" || battery["charge"].as_u64().is_some_and(|charge| charge >= 40)
 }

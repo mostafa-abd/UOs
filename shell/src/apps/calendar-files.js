@@ -1,11 +1,19 @@
 /** Events that come out of a file, and that go into one. */
 import { registerActions, runAction } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
-import { prefs } from '../core/prefs.js';
 import { dateText } from '../core/region.js';
 import { apart, freshId, joined } from '../core/series.js';
 import { call, system } from '../core/system.js';
-import { allCalendars, calendarOf, keepEvents, saveCalendar, withUids } from '../data/calendars.js';
+import {
+  allCalendars,
+  calendarOf,
+  isReadOnly,
+  keepEvents,
+  openCalendars,
+  ownEvents,
+  saveCalendar,
+  withUids,
+} from '../data/calendars.js';
 import { eventsFrom, readCalendar, writeCalendar } from '../data/event-files.js';
 import { placeOfKind } from '../data/places.js';
 import { createFile, pathIn, startFolders, throwAway } from '../data/text-files.js';
@@ -25,7 +33,7 @@ const dayName = (date) =>
 /** Events that are in the calendar already come from the same file, or from an older one of it. */
 function sameOnes(events) {
   const uids = new Set(events.map(({ uid }) => uid).filter(Boolean));
-  return prefs.events.filter(({ uid }) => uid && uids.has(uid));
+  return ownEvents().filter((event) => event.uid && uids.has(event.uid) && !isReadOnly(event));
 }
 
 /** Asks whether the events of a text come into the calendar, and into which one. */
@@ -42,7 +50,7 @@ export function askForEvents(text) {
   const more = shown.length > 5 ? `<li>and ${shown.length - 5} more</li>` : '';
   const what = shown.length > 1 ? `${shown.length} events` : 'this event';
   const isNew = name && !allCalendars().some((one) => one.name === name);
-  const options = allCalendars().map(
+  const options = openCalendars().map(
     (one) =>
       `<option value="${esc(one.id)}" dir="auto" ${one.name === name ? 'selected' : ''}>${esc(one.name)}</option>`,
   );
@@ -74,10 +82,10 @@ export function idsFrom(events) {
 /** Puts events into a calendar. Those with a `uid` that is there already take their place. */
 export function takeIn(events, calendar) {
   const gone = new Set(sameOnes(events));
-  const kept = prefs.events.filter((event) => !gone.has(event));
+  const kept = ownEvents().filter((event) => !gone.has(event));
   const news = joined(
     events.map((event) => ({ ...event, calendar })),
-    idsFrom(prefs.events),
+    idsFrom(ownEvents()),
   );
   keepEvents([...kept, ...news]);
   return news;
@@ -136,8 +144,9 @@ async function save(events, name, about = {}) {
 
 /** The events with the names that they keep in every file. */
 function ready() {
-  const events = withUids(prefs.events);
-  if (events.some((event, i) => event !== prefs.events[i])) keepEvents(events);
+  const before = ownEvents();
+  const events = withUids(before);
+  if (events.some((event, i) => event !== before[i])) keepEvents(events);
   return apart(events);
 }
 

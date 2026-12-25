@@ -1,9 +1,17 @@
 /** Inviting people to events by Mail, and the answers in both directions. */
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
-import { prefs } from '../core/prefs.js';
 import { doesRepeat } from '../core/repeats.js';
-import { allCalendars, eventWith, isHidden, keepEvents, withUids } from '../data/calendars.js';
+import {
+  calendarOf,
+  eventWith,
+  isHidden,
+  isReadOnly,
+  keepEvents,
+  openCalendars,
+  ownEvents,
+  withUids,
+} from '../data/calendars.js';
 import { eventsFrom, readCalendar } from '../data/event-files.js';
 import {
   accepted,
@@ -22,6 +30,7 @@ import {
 } from '../data/invitations.js';
 import { nameOf, newDraft, written } from '../data/mail.js';
 import { ask } from '../data/mail-ask.js';
+import { syncedCalendars } from '../data/synced.js';
 import { symbol } from '../art/icons.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
@@ -30,7 +39,9 @@ import { idsFrom, takeIn } from './calendar-files.js';
 
 /** The accounts of Mail, which say who we are: [{ id, name, address }] */
 let accounts = null;
-const own = () => (accounts ?? []).map(({ address }) => address);
+const own = () => [
+  ...new Set([...(accounts ?? []), ...syncedCalendars()].map(({ address }) => address)),
+];
 
 export async function loadAccounts({ again = false } = {}) {
   if (!accounts || again) accounts = await ask('accounts').catch(() => null);
@@ -65,7 +76,15 @@ function questionFor({ method, isNew }) {
 export async function tellPeople(before, after) {
   if (![...before, ...after].some(({ people }) => people?.length)) return;
   const list = await loadAccounts();
-  askToSend(messagesAfter(before, after, own()), list);
+  const messages = messagesAfter(before, after, own());
+  // Some servers tell the people themselves, and nobody wants two letters.
+  const isTold = ({ events }) => calendarOf(events[0]).invites;
+  if (messages.some(isTold))
+    notify('calendar', 'The people are told', 'The server of this calendar sends the letters.');
+  askToSend(
+    messages.filter((message) => !isTold(message)),
+    list,
+  );
 }
 
 function askToSend(messages, list) {
@@ -96,7 +115,7 @@ function askToSend(messages, list) {
 /** Writes the organizer and the number of the change into the events, once they were sent. */
 function markSent(key, organizer, isNew) {
   keepEvents(
-    prefs.events.map((event) =>
+    ownEvents().map((event) =>
       (event.of ?? event.id) === key
         ? {
             ...event,
@@ -111,8 +130,8 @@ function markSent(key, organizer, isNew) {
 async function send(message, account) {
   const { method, key, people, isNew } = message;
   const organizer = { name: account.name, address: account.address };
-  if (method === 'REQUEST') keepEvents(withUids(prefs.events));
-  const now = method === 'REQUEST' ? familyOf(prefs.events, key) : message.events;
+  if (method === 'REQUEST') keepEvents(withUids(ownEvents()));
+  const now = method === 'REQUEST' ? familyOf(ownEvents(), key) : message.events;
   if (!now.length) return;
   const next = isNew ? 0 : 1;
   const events = now.map((event) => ({
@@ -149,7 +168,7 @@ async function sendAgain(id) {
   closeLayer();
   if (!event?.people?.length) return;
   const key = event.of ?? event.id;
-  const events = familyOf(prefs.events, key);
+  const events = familyOf(ownEvents(), key);
   const isNew = !events.some(({ organizer }) => organizer);
   askToSend(
     [{ method: 'REQUEST', key, events, people: event.people, isNew }],
@@ -159,22 +178,26 @@ async function sendAgain(id) {
 
 /* ---------- Answering ---------- */
 
-const known = (uid) => prefs.events.filter((event) => uid && event.uid === uid);
-const openCalendar = () => (allCalendars().find(({ id }) => !isHidden(id)) ?? allCalendars()[0]).id;
+const known = (uid) =>
+  ownEvents().filter((event) => uid && event.uid === uid && !isReadOnly(event));
+const openCalendar = () =>
+  (openCalendars().find(({ id }) => !isHidden(id)) ?? openCalendars()[0]).id;
 
 /** Keeps an invitation with our answer, and tells the organizer. */
 async function reply(events, answer, account) {
   const [event] = events;
   const had = known(event.uid);
   const me = meIn(event, own()) ?? { name: account.name, address: account.address };
-  const others = prefs.events.filter((one) => !had.includes(one));
+  const others = ownEvents().filter((one) => !had.includes(one));
   const calendar = had[0]?.calendar ?? openCalendar();
   const next =
     answer === 'no'
       ? afterCancel(events, had)
-      : accepted(events, had, { me, answer, calendar, nextId: idsFrom(prefs.events) });
+      : accepted(events, had, { me, answer, calendar, nextId: idsFrom(ownEvents()) });
   keepEvents([...others, ...next]);
   redraw();
+  // A server tells the organizer, but only about events that it knows.
+  if (calendarOf({ calendar }).invites && (had.length || next.length)) return;
   const { subject, text, invite } = answerLetter(events, me, answer);
   const to = written(event.organizer);
   await ask('send', { account: account.id, ...newDraft({ to, subject, text }), invite });
@@ -185,7 +208,7 @@ export async function answerInvitation(event, answer) {
   const list = await loadAccounts();
   const me = meIn(event, own());
   const account = list.find(({ address }) => isMine([address], me?.address)) ?? list[0];
-  const family = familyOf(prefs.events, event.of ?? event.id);
+  const family = familyOf(ownEvents(), event.of ?? event.id);
   if (!account || !family.length) return;
   // The whole row is answered, as it was invited to.
   await reply(family, answer, account).catch(({ message }) =>
@@ -204,7 +227,7 @@ export async function inviteIn(letter, account) {
   const sender = letter.from.address;
   const about = { method: method || 'PUBLISH', events, text: letter.calendar, account, sender };
   if (method === 'REPLY') {
-    const next = afterAnswer(prefs.events, events, sender);
+    const next = afterAnswer(ownEvents(), events, sender);
     if (next) {
       keepEvents(next);
       redraw();
@@ -288,7 +311,7 @@ export function initInviteCard(current, draw) {
     'mail:invite-remove': () =>
       work(({ events }) => {
         const had = known(events[0].uid);
-        const others = prefs.events.filter((event) => !had.includes(event));
+        const others = ownEvents().filter((event) => !had.includes(event));
         keepEvents([...others, ...afterCancel(events, had)]);
       }),
   });

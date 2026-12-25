@@ -24,6 +24,7 @@ import {
   splitLinks,
 } from '../data/mail.js';
 import { ask } from '../data/mail-ask.js';
+import { onAccounts } from '../data/online.js';
 import { placeName, placeOfKind } from '../data/places.js';
 import { pageOf } from '../data/mail-page.js';
 import { addContextMenu } from '../shell/context-menu.js';
@@ -38,7 +39,7 @@ import {
   inviteIn,
   loadAccounts as knowAccounts,
 } from './invitations.js';
-import { initMailAccounts } from './mail-accounts.js';
+import { initOnlineAccounts } from './online-accounts.js';
 import { initMailPeople } from './mail-people.js';
 import {
   compose,
@@ -457,7 +458,7 @@ function accountGroup({ id, address }) {
     return box.role === 'inbox' ? [own, entry('Flagged', 'flag', 0, true)] : [own];
   });
   const problem = state.problems[id]
-    ? `<button class="mail-warning" ${on('mail:sign-in', id)} title="${esc(state.problems[id])}">${symbol('info')}<span>Does not connect</span></button>`
+    ? `<button class="mail-warning" ${on('accounts:sign-in', id)} title="${esc(state.problems[id])}">${symbol('info')}<span>Does not connect</span></button>`
     : '';
   const title = accounts().length > 1 ? esc(address) : 'Mailboxes';
   return navGroup(title, entries) + problem;
@@ -570,7 +571,7 @@ function letterTools() {
 }
 
 const welcome = () =>
-  `<div class="mail-welcome">${symbol('inbox', 1.4)}<h2>${state.problem ? 'Mail did not start' : 'Add your mail account'}</h2><p>${state.problem ? esc(state.problem) : 'Mail works with every provider that offers IMAP. Your password stays on this computer.'}</p><button class="text-button" ${state.problem ? on('mail:start') : on('mail:add')}>${state.problem ? 'Try Again' : 'Add Account…'}</button></div>`;
+  `<div class="mail-welcome">${symbol('inbox', 1.4)}<h2>${state.problem ? 'Mail did not start' : 'Add your mail account'}</h2><p>${state.problem ? esc(state.problem) : 'Mail works with every provider that offers IMAP. Calendar and Contacts can use the same account. Your password stays on this computer.'}</p><button class="text-button" ${state.problem ? on('mail:start') : on('accounts:add')}>${state.problem ? 'Try Again' : 'Add Account…'}</button></div>`;
 
 function render() {
   starting ??= loadAccounts();
@@ -642,11 +643,11 @@ function menus() {
   const boxes = boxesOf(account).slice(0, 9);
   return {
     app:
-      item('Add Account…', 'mail:add', '', { icon: 'plus' }) +
+      item('Add Account…', 'accounts:add', '', { icon: 'plus' }) +
       submenu(
         'Remove Account',
         accounts()
-          .map(({ id }) => item(`${esc(id)}…`, 'mail:remove-ask', id))
+          .map(({ id }) => item(`${esc(id)}…`, 'accounts:remove-ask', id))
           .join(''),
         { disabled: none },
       ),
@@ -697,13 +698,16 @@ export const mail = {
   init() {
     initMailPeople();
     initInviteCard(() => state.invite, draw);
-    initMailAccounts(accounts, async (added) => {
+    initOnlineAccounts();
+    onAccounts(async (added) => {
+      knowAccounts({ again: true });
+      // Mail was not needed yet, and asks when it is.
+      if (!state.accounts && !starting) return;
       if (added) delete state.boxes[added];
       if (added && state.place?.account === added) state.place = null;
       closeLetter();
       Object.assign(state, { items: [], count: 0, more: false, problem: '' });
       await loadAccounts();
-      knowAccounts({ again: true });
       const inbox = added && boxFor(added, 'inbox');
       if (inbox && state.place?.account !== added) show({ account: added, box: inbox.name });
     });

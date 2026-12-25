@@ -29,13 +29,18 @@ import {
   eventWith,
   isHidden,
   keepEvents,
+  isReadOnly,
   localCalendars,
+  onNotKept,
+  openCalendars,
+  ownEvents,
   saveCalendar,
   shownEvents,
   toggleCalendar,
 } from '../data/calendars.js';
 import { contacts, loadContacts, onContacts } from '../data/contacts.js';
 import { settled } from '../data/event-files.js';
+import { onSynced, startSynced } from '../data/synced.js';
 import { symbol } from '../art/icons.js';
 import { addContextMenu } from '../shell/context-menu.js';
 import { item, line } from '../shell/menu.js';
@@ -152,6 +157,18 @@ const yearView = () =>
 const calendarRow = ({ id, name, color }) =>
   `<button class="calendar-key" role="checkbox" aria-checked="${!isHidden(id)}" ${on('calendar:toggle', id)} style="--color:${esc(color)}"><span ${id === birthdays.id ? '' : 'dir="auto"'}>${esc(name)}</span></button>`;
 
+/** The calendars of each account under its address. */
+function accountCalendars() {
+  const list = allCalendars().filter(({ account }) => account);
+  const accounts = [...new Set(list.map(({ account }) => account))];
+  return accounts
+    .map((account) => {
+      const own = list.filter((one) => one.account === account);
+      return `<h3 dir="auto">${esc(own[0].address)}</h3>${own.map(calendarRow).join('')}`;
+    })
+    .join('');
+}
+
 function render() {
   const { view, date } = state;
   const week = Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(date), i));
@@ -168,7 +185,7 @@ function render() {
     // Days, weeks and months lie in a row, so they slide.
     row: view,
     place: date.getTime(),
-    sidebar: `<nav data-scroll="sidebar"><h3>Calendars</h3>${[...allCalendars(), birthdays].map(calendarRow).join('')}<button class="calendar-add" ${on('calendar:new-calendar')}>${symbol('plus', 2)}<span>Add Calendar…</span></button></nav><div class="sidebar-foot">${miniMonth(new Date(), date)}</div>`,
+    sidebar: `<nav data-scroll="sidebar"><h3>Calendars</h3>${[...localCalendars(), birthdays].map(calendarRow).join('')}<button class="calendar-add" ${on('calendar:new-calendar')}>${symbol('plus', 2)}<span>Add Calendar…</span></button>${accountCalendars()}</nav><div class="sidebar-foot">${miniMonth(new Date(), date)}</div>`,
     heading: `<div class="big-title">${view === 'year' ? `<b>${date.getFullYear()}</b>` : `<b>${month}</b> ${date.getFullYear()}`}</div>`,
     tools:
       toolGroup([{ action: 'calendar:new', label: 'New event', icon: 'plus' }]) +
@@ -194,17 +211,17 @@ function render() {
 function newEvent(date = dayKey(state.date), start = null) {
   const next = Math.min(22, new Date().getHours() + 1) * 60;
   const from = start ?? next;
-  const calendar = allCalendars().find(({ id }) => !isHidden(id)) ?? allCalendars()[0];
+  const calendar = openCalendars().find(({ id }) => !isHidden(id)) ?? openCalendars()[0];
   const event = { title: '', date, start: from, end: from + 60, repeat: 'never' };
   askEvent(
     { ...event, calendar: calendar.id },
-    { save: (fields) => finish(addEvent(prefs.events, { ...fields, id: freshId(prefs.events) })) },
+    { save: (fields) => finish(addEvent(ownEvents(), { ...fields, id: freshId(ownEvents()) })) },
   );
 }
 
 /** Keeps the new list, shows the day of the change, and asks whether to tell invited people. */
 function finish(events, day = null) {
-  const before = prefs.events;
+  const before = ownEvents();
   keepEvents(events);
   if (day) state.date = new Date(`${day}T12:00`);
   else {
@@ -226,20 +243,21 @@ async function edit(value) {
   const at = isRow ? (day ?? found.date) : null;
   const event = isRow ? oneOf(found, at) : settled(found);
   const isFirst = at === found.date;
+  if (isReadOnly(found)) return askEvent(event, { isFixed: true });
   askEvent(event, {
     isGuest: isGuestOf(found),
     mine: myAnswerTo(found),
     save(fields) {
       if (!isRow)
-        return finish(changeSingle(prefs.events, found.id, { zone: event.zone, ...fields }));
+        return finish(changeSingle(ownEvents(), found.id, { zone: event.zone, ...fields }));
       // A guest has only an own calendar and own reminders, and those are for the whole row.
-      if (isGuestOf(found)) return finish(changeSingle(prefs.events, found.id, fields), at);
+      if (isGuestOf(found)) return finish(changeSingle(ownEvents(), found.id, fields), at);
       const next = { ...event, ...fields };
       const changes = { one: changeOne, following: changeFollowing, all: changeAll };
       askScope(
         'Change which events?',
         'This event repeats.',
-        (scope) => finish(changes[scope](prefs.events, found.id, at, next), next.date),
+        (scope) => finish(changes[scope](ownEvents(), found.id, at, next), next.date),
         { isFirst },
       );
     },
@@ -249,7 +267,7 @@ async function edit(value) {
       askScope(
         'Delete which events?',
         'This event repeats.',
-        (scope) => finish(ways[scope](prefs.events, found.id, at), at),
+        (scope) => finish(ways[scope](ownEvents(), found.id, at), at),
         { isFirst },
       );
     },
@@ -267,7 +285,7 @@ async function askDelete(event) {
     '',
     'calendar',
   );
-  if (answer === 'yes') finish(deleteAll(prefs.events, event.id), event.date);
+  if (answer === 'yes') finish(deleteAll(ownEvents(), event.id), event.date);
 }
 
 /* ---------- Calendars ---------- */
@@ -318,6 +336,13 @@ async function askDeleteCalendar(id) {
 function calendarMenu({ dataset }) {
   const id = dataset.value;
   if (id === birthdays.id) return '';
+  // The name and the color of the others come from their servers.
+  if (allCalendars().find((one) => one.id === id)?.account)
+    return (
+      item('Export…', 'calendar:export-calendar', id, { icon: 'share' }) +
+      line +
+      item('Internet Accounts…', 'settings:open', 'accounts')
+    );
   return (
     item('Name and Color…', 'calendar:change-calendar', id, { icon: 'pencil' }) +
     item('Export…', 'calendar:export-calendar', id, { icon: 'share' }) +
@@ -367,7 +392,7 @@ export function announceEvents(now = new Date()) {
   const from = Math.max(toldUntil, minute - LONGEST);
   toldUntil = minute;
   const told = new Set();
-  for (const { event } of system ? alertsBetween(prefs.events, from, minute) : []) {
+  for (const { event } of system ? alertsBetween(ownEvents(), from, minute) : []) {
     // Two reminders that were both missed are told once.
     const key = valueOf(event);
     if (told.has(key)) continue;
@@ -447,7 +472,15 @@ export const calendar = {
     addContextMenu('.calendar-key', calendarMenu);
     document.addEventListener('dblclick', onDoubleClick);
     onWindowsChange(scrollToMorning);
-    onContacts(() => windows.has('calendar') && renderWindow('calendar'));
+    const redraw = () => windows.has('calendar') && renderWindow('calendar');
+    onContacts(redraw);
+    onSynced(redraw);
+    onNotKept((title, calendar, { message }) => {
+      redraw();
+      if (title) notify('calendar', `“${title}” is in “${calendar}” now`, message);
+      else notify('calendar', 'The change was not saved', message);
+    });
+    startSynced();
     registerActions({
       'calendar:new': () => {
         openWindow('calendar');

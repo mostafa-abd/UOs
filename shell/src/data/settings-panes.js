@@ -299,6 +299,15 @@ export const settingsPanes = [
     words: 'pin lock screen account recovery key',
   },
   {
+    id: 'accounts',
+    name: 'Internet Accounts',
+    glyph: 'cloud',
+    color: '#0a84ff',
+    group: 4,
+    words:
+      'mail calendar contacts google gmail icloud apple microsoft outlook yahoo fastmail nextcloud caldav carddav sync',
+  },
+  {
     id: 'privacy',
     name: 'Privacy & Security',
     glyph: 'lock',

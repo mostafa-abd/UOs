@@ -435,6 +435,8 @@ def fill(machine):
         '.config/universal-os/servers/servers.json': json.dumps({'last': 2000001, 'servers': [{'id': 2000001, 'name': 'Films', 'keep': False, 'auto': False,
                                                                                                'address': {'kind': 'smb', 'host': 'nas.example.org', 'path': 'films'}}]}),
         '.local/share/universal-os/contacts.vcf': 'BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Lina\r\nEND:VCARD\r\n',
+        '.config/universal-os/accounts/accounts.json': json.dumps([{'id': 'mona on dav.invalid', 'kind': 'other', 'user': 'mona', 'password': 'not real', 'uses': ['calendar'], 'calendar': {'server': 'https://dav.invalid/', 'homes': []}}]),
+        '.local/share/universal-os/sync/' + 'a' * 24 + '/' + 'b' * 24 + '.json': json.dumps({'what': 'calendar', 'url': 'https://dav.invalid/c/', 'name': 'Home', 'items': {'/c/1.ics': {'mark': None, 'text': 'BEGIN:VCALENDAR', 'change': 'put', 'turn': 1}}}),
         '.local/share/universal-os/notes/1f.webp': 'a picture in a note',
         '.local/share/universal-os/originals/2f.jpg': 'a picture before it was changed',
         '.local/share/fonts/Mine.ttf': 'a font',
@@ -671,7 +673,7 @@ def start_again(work, pictures):
         check('the settings are new', now['page'].get('dock') != before['page'].get('dock') or now['wallpaper'] != before['wallpaper'])
         servers = '.config/universal-os/servers/servers.json'
         check('saved servers are there', now['files'].get(servers) == before['files'][servers])
-        own = ['.local/share/universal-os/contacts.vcf', '.local/share/universal-os/notes/1f.webp', '.local/share/universal-os/originals/2f.jpg', '.local/share/fonts/Mine.ttf']
+        own = ['.local/share/universal-os/contacts.vcf', '.local/share/universal-os/sync/' + 'a' * 24 + '/' + 'b' * 24 + '.json', '.local/share/universal-os/notes/1f.webp', '.local/share/universal-os/originals/2f.jpg', '.local/share/fonts/Mine.ttf']
         check('contacts, pictures in notes and own fonts are there', all(now['files'].get(path) == before['files'][path] for path in own))
         check('accounts and apps are put aside', '.config/universal-os/mail/accounts.json' not in now['files'] and 'org.vim.Vim' not in now['system']['linux app'])
         check('it can be taken back', machine.keeper('start-over-state')['undo'])

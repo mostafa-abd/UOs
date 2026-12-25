@@ -328,3 +328,19 @@
   font: 600 calc(var(--dock-icon) * 0.42) / calc(var(--dock-icon) * 0.6) var(--font);
   text-align: center;
 }
+
+/* The providers that an account can be of. */
+.dialog .account-kinds {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  justify-content: stretch;
+  margin-block: 12px;
+}
+.dialog .account-kinds button {
+  width: 100%;
+  margin: 0;
+}
+.dialog .account-kinds button:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}

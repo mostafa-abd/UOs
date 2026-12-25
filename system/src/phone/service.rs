@@ -108,7 +108,7 @@ pub fn answer(hub: &Arc<Hub>, ask: &str, about: &Value) -> Answer<Value> {
 pub fn main() {
     let folder = folder();
     let (name, laptop) = (host_name(), is_laptop());
-    if let Err(reason) = super::keys::prepare(&folder).and_then(|()| confine(&folder, Vec::new())) {
+    if let Err(reason) = super::keys::prepare(&folder).and_then(|()| confine(std::slice::from_ref(&folder), Vec::new())) {
         eprintln!("Phone runs without its limits for files: {reason}");
     }
     let session = Bus::of_session().map_err(|reason| eprintln!("{reason}")).ok();

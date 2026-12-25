@@ -530,6 +530,19 @@ An app in full screen covers the whole display and gets everything that the poin
 
 How a hostile letter is kept away from the computer, and where the passwords are, is in [SECURITY.md](../SECURITY.md#mail).
 
+### Internet accounts
+
+An account is added once, in System Settings › Internet Accounts, and Mail, Calendar and Contacts use it, each with a switch. `system/src/online/` does this in the process of Mail, which has the passwords already. The bridge itself only finds servers by their names, opens the browser for signing in, and says when it is time.
+
+- **The file** of the accounts is new (`online/accounts.rs`). The one of Mail stays as it was and says what Mail uses, so an older version of the system still finds its accounts, and what it changes there counts. An account that is only signed in to on a website has no password, so only the new file has it.
+- **Finding**: known providers, entries of the domain (SRV, RFC 6764) and `.well-known`. The password goes only to servers that were shown to the person or are in the same domain, only over TLS, and only after the server asked for one.
+- **Calendars** (CalDAV) and **address books** (CardDAV) are asked in one look whether something changed. Then only the changes come (RFC 6578), or the marks of all things where a server does not know that way. `online/dav.rs` has the requests, `online/http.rs` a small client over the connections of Mail.
+- **Without a network** everything can be read and changed. Each calendar and address book is one file (`online/store.rs`) with the texts as the server has them, and with the changes that wait. Unknown lines stay when something is changed.
+- **Conflicts**: a change is only taken when the server still has what was changed here. Otherwise both stay: the one of the server in its place and ours as a new one. What was deleted here and changed there comes back.
+- **When**: 25 seconds after the start, then every 15 minutes, every two hours where the internet costs by its use, right after a change from here, and not while the display is off. A wrong password is not tried again by itself.
+- **Websites** (`online/oauth.rs`): Google and Microsoft let in only programs that they know. Their numbers go into `online/clients.json`. While it is empty, this way is not offered, Google works for Mail with an app password, and Microsoft does not work. The browser shows the page, and the answer comes back to a door on this computer, with PKCE. Short tokens are only in the memory.
+- In the shell, `data/synced.js` makes events out of the files and finds out which ones have to be written after a change, and `data/contacts.js` does the same for people. `data/online-samples.js` answers in the prototype.
+
 ### Android apps
 
 Waydroid has a service that runs as root and a part that runs as the user. The bridge (`system/src/android.rs`) runs the second one, opens apps, and stops everything when no window of Android is left. `universal-os-android` does the rest: the download, the settings, starting, waking and stopping Android, `pm install` inside it, copies of the icons, and removing it. Its nine requests carry no names, paths or commands. An app that waits to be installed lies at one fixed place.

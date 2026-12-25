@@ -1,5 +1,5 @@
-//! The process that talks to mail servers and reads letters. It runs only while there is an
-//! account. A letter that breaks a parser ends this process and not the desktop, and the system
+//! The process that talks to mail servers and reads letters, and to servers with calendars and
+//! contacts (online/service.rs). It runs only while there is an account. A letter that breaks a parser ends this process and not the desktop, and the system
 //! lets it reach no files but its own.
 //!
 //! It gets requests as lines of JSON, { id, ask, about }, and answers with { id, answer } or
@@ -8,6 +8,7 @@
 use super::accounts::{self, folder, line_of, Account};
 use super::imap::{Imap, Item, Message, Part, Selected, REFUSED};
 use super::{letter, smtp};
+use crate::online::{self, service::Online};
 use crate::run::Answer;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -114,10 +115,7 @@ impl Service {
     pub fn answer(&self, ask: &str, about: &Value) -> Answer<Value> {
         match ask {
             "mail.add" => return self.add(about),
-            "mail.remove" => {
-                self.end(about["account"].as_str().unwrap_or_default());
-                return self.save().map(|()| Value::Null);
-            }
+            "mail.remove" => return self.remove(about["account"].as_str().unwrap_or_default()).map(|()| Value::Null),
             _ => {}
         }
         let id = about["account"].as_str().unwrap_or_default();
@@ -191,12 +189,26 @@ impl Service {
     /// An account is saved only after both servers took the password.
     fn add(&self, about: &Value) -> Answer<Value> {
         let account = Account::read(about)?;
-        Imap::open(&account)?;
-        smtp::check(&account)?;
+        Service::check(&account)?;
+        self.keep(account)?;
+        Ok(Value::Null)
+    }
+
+    pub fn check(account: &Account) -> Answer<()> {
+        Imap::open(account)?;
+        smtp::check(account)
+    }
+
+    /// Takes an account whose password is known to work.
+    pub fn keep(&self, account: Account) -> Answer<()> {
         self.end(&account.address);
         self.begin(account);
-        self.save()?;
-        Ok(Value::Null)
+        self.save()
+    }
+
+    pub fn remove(&self, address: &str) -> Answer<()> {
+        self.end(address);
+        self.save()
     }
 }
 
@@ -515,8 +527,8 @@ fn readable() -> Vec<PathBuf> {
     [Some("/etc".into()), Some("/run/systemd/resolve".into()), names.filter(|folder| folder != Path::new("/"))].into_iter().flatten().collect()
 }
 
-/// Takes away what a process does not need, before it hears from anybody. It keeps its own folder.
-pub fn confine(own: &Path, readable: Vec<PathBuf>) -> Answer<()> {
+/// Takes away what a process does not need, before it hears from anybody. It keeps its own folders.
+pub fn confine(own: &[PathBuf], readable: Vec<PathBuf>) -> Answer<()> {
     #[repr(C, packed)]
     struct Below {
         allowed: u64,
@@ -541,7 +553,7 @@ pub fn confine(own: &Path, readable: Vec<PathBuf>) -> Answer<()> {
         if rules < 0 {
             return Err("this kernel has no Landlock".into());
         }
-        for (path, allowed) in readable.into_iter().map(|path| (path, READ)).chain([(own.to_owned(), ALL & !1)]) {
+        for (path, allowed) in readable.into_iter().map(|path| (path, READ)).chain(own.iter().map(|path| (path.clone(), ALL & !1))) {
             if let Ok(folder) = std::fs::File::open(path) {
                 let below = Below { allowed, folder: std::os::fd::AsRawFd::as_raw_fd(&folder) };
                 libc::syscall(libc::SYS_landlock_add_rule, rules, PATH_BENEATH, &below, 0);
@@ -555,9 +567,13 @@ pub fn confine(own: &Path, readable: Vec<PathBuf>) -> Answer<()> {
 
 /// Runs until the bridge closes the door, or until there is no account any more.
 pub fn main() {
+    let own = [folder(), online::accounts::folder(), online::store::folder()];
     let _ = accounts::prepare_folder();
-    let accounts = accounts::load();
-    if let Err(reason) = confine(&folder(), readable()) {
+    for folder in &own[1..] {
+        let _ = online::store::prepare(folder);
+    }
+    let accounts = online::accounts::load();
+    if let Err(reason) = confine(&own, readable()) {
         eprintln!("Mail runs without its limits for files: {reason}");
     }
     let door = Mutex::new(std::io::stdout());
@@ -566,19 +582,25 @@ pub fn main() {
         let _ = door.write_all(format!("{message}\n").as_bytes()).and_then(|()| door.flush());
     });
     let tell = Arc::clone(&out);
-    let service = Service::start(accounts, Arc::new(move |event| tell(json!({ "event": event }))));
+    let news: Out = Arc::new(move |event| tell(json!({ "event": event })));
+    let letters = accounts.iter().filter(|account| account.is_on("mail")).filter_map(online::accounts::Account::for_mail).collect();
+    // The accounts are there before Mail asks for their tokens.
+    let online = Online::start(accounts, Arc::clone(&news));
+    let service = Service::start(letters, news);
+    online.join(&service);
     let busy = Arc::new(AtomicUsize::new(0));
     for line in std::io::stdin().lock().lines().map_while(Result::ok) {
         let Ok(mut request) = serde_json::from_str::<Value>(&line) else { continue };
         busy.fetch_add(1, Ordering::SeqCst);
-        let (service, out, busy) = (Arc::clone(&service), Arc::clone(&out), Arc::clone(&busy));
+        let (service, online, out, busy) = (Arc::clone(&service), Arc::clone(&online), Arc::clone(&out), Arc::clone(&busy));
         std::thread::spawn(move || {
-            let result = service.answer(request["ask"].as_str().unwrap_or_default(), &request["about"]);
+            let ask = request["ask"].as_str().unwrap_or_default();
+            let result = if ask.starts_with("online.") { online.answer(ask, &request["about"]) } else { service.answer(ask, &request["about"]) };
             out(match result {
                 Ok(value) => json!({ "id": request["id"].take(), "answer": value }),
                 Err(reason) => json!({ "id": request["id"].take(), "error": reason }),
             });
-            if busy.fetch_sub(1, Ordering::SeqCst) == 1 && service.is_empty() {
+            if busy.fetch_sub(1, Ordering::SeqCst) == 1 && service.is_empty() && online.is_empty() {
                 std::process::exit(0);
             }
         });

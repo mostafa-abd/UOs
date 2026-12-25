@@ -21,7 +21,12 @@ fn authorities() -> Answer<RootCertStore> {
     let file = CertificateDer::pem_file_iter(AUTHORITIES).map_err(|_| "This computer has no list of trusted certificates")?;
     trusted.add_parsable_certificates(file.flatten());
     #[cfg(test)]
-    trusted.add(super::tests::authority()).unwrap();
+    {
+        trusted.add(super::tests::authority()).unwrap();
+        if let Some(file) = std::env::var_os("UOS_DAV_CA") {
+            trusted.add_parsable_certificates(CertificateDer::pem_file_iter(file).unwrap().flatten());
+        }
+    }
     Ok(trusted)
 }
 

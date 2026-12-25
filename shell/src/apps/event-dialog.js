@@ -6,7 +6,7 @@ import { ownZone } from '../core/event-zones.js';
 import { dateText, firstDay } from '../core/region.js';
 import { addDays, doesRepeat, numberOfDay, weekdayOfKey } from '../core/repeats.js';
 import { call } from '../core/system.js';
-import { allCalendars, calendarOf } from '../data/calendars.js';
+import { calendarOf, openCalendars } from '../data/calendars.js';
 import { addressList } from '../data/mail.js';
 import { cityOf } from '../data/zones.js';
 import { symbol } from '../art/icons.js';
@@ -103,7 +103,8 @@ function repeatChoice(event) {
 const row = (label, content, more = '') =>
   `<div class="event-row" ${more}><span>${label}</span><span>${content}</span></div>`;
 
-function draw(event, { isNew, isGuest, isPart }) {
+function draw(event, { isNew, isGuest, isPart, isFixed }) {
+  const isLocked = isGuest || isFixed;
   const isRow = doesRepeat(event);
   const choice = repeatChoice(event);
   const choices = [
@@ -120,7 +121,7 @@ function draw(event, { isNew, isGuest, isPart }) {
   const until = event.until ?? addDays(event.date, 90);
   const ends = event.until ? 'date' : event.count ? 'count' : 'never';
   const place = event.zone && event.zone !== ownZone() && !event.allDay ? event.zone : '';
-  const names = allCalendars().map(({ id, name }) => [id, esc(name)]);
+  const names = openCalendars().map(({ id, name }) => [id, esc(name)]);
   const when = `<label class="event-row"><span>All Day</span><input type="checkbox" role="switch" name="allDay" ${event.allDay ? 'checked' : ''}></label>${row('Starts', `<input type="date" name="date" aria-label="First day" value="${event.date}" required><input type="time" name="start" aria-label="Starts" value="${toClock(event.start % 1440)}">`)}${row('Ends', `<input type="date" name="last" aria-label="Last day" value="${last}" required><input type="time" name="end" aria-label="Ends" value="${toClock(event.end % 1440)}">`)}${place ? `<p class="event-note">These are times of ${esc(cityOf(place))}.</p>` : ''}`;
   const repeat = isPart
     ? ''
@@ -137,15 +138,19 @@ function draw(event, { isNew, isGuest, isPart }) {
           'aria-label="End Repeat"',
         ),
       )}${row('Last Day', `<input type="date" name="until" aria-label="Last Day" value="${until}">`, 'data-for="date"')}${row('Times', `<input type="number" name="count" aria-label="Times" min="1" max="999" value="${event.count ?? 10}">`, 'data-for="count"')}</div>`;
-  const people = isGuest
-    ? `<p class="event-note">Invited by <span dir="auto">${esc(event.organizer.name || event.organizer.address)}</span></p>`
+  const { organizer } = event;
+  const people = isLocked
+    ? organizer?.address &&
+      `<p class="event-note">Invited by <span dir="auto">${esc(organizer.name || organizer.address)}</span></p>`
     : `<input name="invite" value="" placeholder="Invite people by name or address" aria-label="Invite people" autocomplete="off" spellcheck="false" maxlength="2000">`;
   const go = event.link && goodPage(event.link);
-  const buttons = isNew
-    ? `<button type="button" ${on('layer:close')}>Cancel</button>`
-    : `<button type="button" ${on('calendar:delete')}>Delete…</button><button type="button" ${on('layer:close')}>Cancel</button>`;
+  const buttons = isFixed
+    ? `<button type="button" class="primary" ${on('layer:close')}>Close</button>`
+    : isNew
+      ? `<button type="button" ${on('layer:close')}>Cancel</button>`
+      : `<button type="button" ${on('calendar:delete')}>Delete…</button><button type="button" ${on('layer:close')}>Cancel</button>`;
   openLayer(
-    `<form class="dialog event-form glass thick" data-form="event" role="dialog" aria-label="Event" ${isGuest ? 'data-guest' : ''}><section data-scroll="event"><fieldset ${isGuest ? 'disabled' : ''}><input class="event-title" name="title" dir="auto" value="${esc(event.title)}" placeholder="New Event" aria-label="Title" maxlength="200" autocomplete="off"><input name="place" dir="auto" value="${esc(event.place ?? '')}" placeholder="Place" aria-label="Place" maxlength="500" autocomplete="off">${when}${repeat}</fieldset>${isGuest ? answerRow() : ''}<div class="event-row"><span>Reminder</span><span class="event-alerts">${alertRows()}</span></div>${row('Calendar', select('calendar', names, calendarOf(event).id, `aria-label="Calendar" ${isPart ? 'disabled' : ''}`))}<fieldset ${isGuest ? 'disabled' : ''}>${people}<ul class="event-people">${peopleRows(isGuest)}</ul><input name="link" value="${esc(event.link ?? '')}" placeholder="Link" aria-label="Link" maxlength="2000" autocomplete="off" spellcheck="false"><textarea name="notes" rows="3" dir="auto" placeholder="Notes" aria-label="Notes" maxlength="20000">\n${esc(event.notes ?? '')}</textarea></fieldset>${go ? `<button type="button" class="link" ${on('calendar:link', go)}>Open the Link</button>` : ''}${isNew ? '' : `${open.people.length && !isGuest ? `<button type="button" class="link" ${on('calendar:send-again', event.id)}>${event.organizer ? 'Send Again…' : 'Send the Invitation…'}</button>` : ''}<button type="button" class="link" ${on('calendar:export-one', event.id)}>Export…</button>`}</section><p class="problem" role="alert"></p><div>${buttons}<button class="primary">${isNew ? 'Add' : 'Save'}</button></div></form>`,
+    `<form class="dialog event-form glass thick" data-form="event" role="dialog" aria-label="Event" ${isLocked ? 'data-guest' : ''}><section data-scroll="event"><fieldset ${isLocked ? 'disabled' : ''}><input class="event-title" name="title" dir="auto" value="${esc(event.title)}" placeholder="New Event" aria-label="Title" maxlength="200" autocomplete="off"><input name="place" dir="auto" value="${esc(event.place ?? '')}" placeholder="Place" aria-label="Place" maxlength="500" autocomplete="off">${when}${repeat}</fieldset>${isGuest ? answerRow() : ''}${isFixed ? row('Calendar', `<span dir="auto">${esc(calendarOf(event).name)}</span>`) : `<div class="event-row"><span>Reminder</span><span class="event-alerts">${alertRows()}</span></div>${row('Calendar', select('calendar', names, calendarOf(event).id, `aria-label="Calendar" ${isPart ? 'disabled' : ''}`))}`}<fieldset ${isLocked ? 'disabled' : ''}>${people || ''}<ul class="event-people">${peopleRows(isLocked)}</ul><input name="link" value="${esc(event.link ?? '')}" placeholder="Link" aria-label="Link" maxlength="2000" autocomplete="off" spellcheck="false"><textarea name="notes" rows="3" dir="auto" placeholder="Notes" aria-label="Notes" maxlength="20000">\n${esc(event.notes ?? '')}</textarea></fieldset>${go ? `<button type="button" class="link" ${on('calendar:link', go)}>Open the Link</button>` : ''}${isNew ? '' : `${open.people.length && !isLocked && !calendarOf(event).invites ? `<button type="button" class="link" ${on('calendar:send-again', event.id)}>${event.organizer ? 'Send Again…' : 'Send the Invitation…'}</button>` : ''}<button type="button" class="link" ${on('calendar:export-one', event.id)}>Export…</button>`}</section><p class="problem" role="alert"></p><div>${buttons}${isFixed ? '' : `<button class="primary">${isNew ? 'Add' : 'Save'}</button>`}</div></form>`,
     { dim: true },
   );
   fit();
@@ -187,14 +192,15 @@ const redrawPeople = () => ($('.event-people').innerHTML = peopleRows(false));
 
 /**
  * Opens the dialog. `save(next)` gets all fields, and `remove()` is called when the event is to go. A
- * guest can only answer (`mine` is the answer until now) and choose the own reminders.
+ * guest can only answer (`mine` is the answer until now) and choose the own reminders. An event that
+ * `isFixed` can only be looked at.
  */
-export function askEvent(event, { isGuest = false, mine = '', save, remove = null }) {
+export function askEvent(event, { isGuest = false, isFixed = false, mine = '', save, remove }) {
   const isPart = event.of != null;
   open = { event, save, remove, isGuest, isPart, mine };
   open.alerts = [...alertsOf(event)];
   open.people = [...(event.people ?? [])];
-  draw(event, { isNew: event.id == null, isGuest, isPart });
+  draw(event, { isNew: event.id == null, isGuest, isPart, isFixed });
 }
 
 /* ---------- Reading ---------- */
@@ -267,7 +273,7 @@ function readAlerts(next) {
 }
 
 export function submitEvent(form) {
-  if (!open) return;
+  if (!open?.save) return;
   const { save, isGuest, event } = open;
   let next;
   if (isGuest) next = { calendar: form.elements.calendar.value, allDay: event.allDay };

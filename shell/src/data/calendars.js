@@ -4,6 +4,7 @@ import { freshUid } from '../core/series.js';
 import { system } from '../core/system.js';
 import { COLOR } from './birthdays.js';
 import { calendarEvents } from './demo.js';
+import { isOnline, keepSynced, syncedCalendars, syncedEvents } from './synced.js';
 
 /** The first three have their names as ids, because the events of all versions say so. */
 export const usualCalendars = [
@@ -18,7 +19,10 @@ export const calendarColors = [
 ];
 
 export const localCalendars = () => (prefs.calendars?.length ? prefs.calendars : usualCalendars);
-export const allCalendars = () => localCalendars();
+export const allCalendars = () => [...localCalendars(), ...syncedCalendars()];
+/** Those that take new events. Some calendars on servers can only be read. */
+export const openCalendars = () => allCalendars().filter(({ readOnly }) => !readOnly);
+export const isReadOnly = (event) => Boolean(calendarOf(event).readOnly);
 
 /** An event whose calendar is gone is in the first one, as it always was. */
 export const calendarOf = ({ calendar }) =>
@@ -36,15 +40,43 @@ export const toggleCalendar = (id) =>
       : [...prefs.hiddenCalendars, id],
   );
 
-export const allEvents = () => (system ? prefs.events : [...calendarEvents, ...prefs.events]);
+/** The events of this computer and those of the accounts. */
+export const ownEvents = () => {
+  const synced = syncedEvents();
+  return synced.length ? [...prefs.events, ...synced] : prefs.events;
+};
+export const allEvents = () => (system ? ownEvents() : [...calendarEvents, ...ownEvents()]);
 export const shownEvents = () => {
   const all = allEvents();
   return prefs.hiddenCalendars.length
     ? all.filter((event) => !isHidden(calendarOf(event).id))
     : all;
 };
-export const eventWith = (id) => prefs.events.find((event) => String(event.id) === String(id));
-export const keepEvents = (events) => setPref('events', events);
+export const eventWith = (id) => ownEvents().find((event) => String(event.id) === String(id));
+
+let onFailure = () => {};
+/** Hears of events that a server did not take: (title, calendar, error). */
+export const onNotKept = (listener) => (onFailure = listener);
+
+/**
+ * Keeps the whole list, each event where its calendar is. What cannot go to a server comes into the
+ * first calendar of this computer.
+ */
+export function keepEvents(events) {
+  const isAway = ({ calendar }) => isOnline(calendar);
+  const local = events.filter((event) => !isAway(event));
+  if (local.length !== prefs.events.length || local.some((event, i) => event !== prefs.events[i]))
+    setPref('events', local);
+  if (!syncedCalendars().length) return;
+  keepSynced(withUids(events.filter(isAway)), (lost, error) => {
+    const { id: calendar, name } = localCalendars()[0];
+    const ids = new Set(lost.map(({ id }) => id));
+    const others = prefs.events.filter(({ id }) => !ids.has(id));
+    if (lost.length)
+      setPref('events', [...others, ...lost.map((event) => ({ ...event, calendar }))]);
+    onFailure(lost[0]?.title, name, error);
+  });
+}
 
 /* ---------- Changing ---------- */
 
@@ -60,13 +92,16 @@ export function saveCalendar({ id = `calendar-${Date.now()}`, name, color }) {
   return id;
 }
 
-export const eventsIn = (id) => prefs.events.filter((event) => calendarOf(event).id === id);
+export const eventsIn = (id) => ownEvents().filter((event) => calendarOf(event).id === id);
 
 export function deleteCalendar(id) {
   const gone = new Set(eventsIn(id));
   const list = localCalendars().filter((one) => one.id !== id);
   if (!list.length) return;
-  keepEvents(prefs.events.filter((event) => !gone.has(event)));
+  setPref(
+    'events',
+    prefs.events.filter((event) => !gone.has(event)),
+  );
   setPref('calendars', list);
 }
 

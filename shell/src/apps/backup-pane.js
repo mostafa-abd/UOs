@@ -301,8 +301,11 @@ export function initBackupPane() {
     'backup:forget': askForget,
   });
   onSystem('backup', (state) => {
+    // A backup also keeps a version on this computer.
+    const isOver = backup?.running && !state.running;
     backup = state;
     draw();
+    if (isOver) loadBackup();
   });
   onSystem('disks', () => setTimeout(draw));
   document.addEventListener('submit', ({ target }) => {

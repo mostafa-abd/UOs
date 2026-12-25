@@ -289,6 +289,10 @@ A real app does not share its menus. The rows in the menu bar press the keys tha
 
 While a window of the shell itself is chosen, all real apps are behind the shell. The native shell removes this limit.
 
+The compositor knows nothing of the row of desktops, so the page keeps which window is on which desktop (`shell/real-spaces.js`), and only brings those of the one on the screen forward. A real app in full screen has a space of its own, whoever asked for it: the app, its green button, `⌃⌘F` or its menu. A new window of another app opens on the desktop then, and a dialog of the same app stays above it.
+
+An app in full screen covers the whole display and gets everything that the pointer does. So the overlay puts a line at the top and at the bottom that is one point high and cannot be seen (`windows.edges`). When the pointer stays there, the page comes to the front with the menu bar and a title bar, or with the dock (`shell/real-full.js`). The same line brings back a dock that hides. While the spaces slide, and in Mission Control, the last picture of the app stands in for it.
+
 ### Windows programs
 
 `system/src/wine.rs` runs Wine from Flathub with `flatpak run --sandbox`, which takes every right away, and then gives back the network, the screen, the sound and one folder. That folder is the space of the program: `~/.local/share/universal-os/windows/<name>/wine`. The list of its programs and their icons lie next to it, where the program cannot change them.

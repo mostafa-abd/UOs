@@ -365,10 +365,17 @@ mod tests {
         let mode = |path: &Path| path.metadata().unwrap().mode() & 0o777;
         assert_eq!((mode(&kept_folder()), mode(&kept_folder().join("7.json"))), (0o700, 0o600));
         fs::write(kept_folder().join("9.json"), "{ half a").unwrap();
-        assert_eq!(kept().unwrap(), json!([{ "id": 7, "text": "later" }, { "id": 8, "text": "b" }]));
+        // Another test, of locked folders, keeps a text at the same time.
+        let mine = || -> Vec<Value> {
+            let all = kept().unwrap();
+            all.as_array().unwrap().iter().filter(|one| [7, 8, 9].contains(&one["id"].as_u64().unwrap())).cloned().collect()
+        };
+        assert_eq!(json!(mine()), json!([{ "id": 7, "text": "later" }, { "id": 8, "text": "b" }]));
         forget(7).unwrap();
         forget(7).unwrap();
-        assert_eq!(kept().unwrap().as_array().unwrap().len(), 1);
-        fs::remove_dir_all(kept_folder()).unwrap();
+        assert_eq!(mine().len(), 1);
+        for id in [8, 9] {
+            forget(id).unwrap();
+        }
     }
 }

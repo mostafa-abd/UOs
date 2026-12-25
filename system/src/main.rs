@@ -20,11 +20,13 @@ mod android_apk;
 #[allow(dead_code)]
 mod android_facts;
 mod app_lock;
+mod app_rights;
 mod app_updates;
 mod apps;
 mod archives;
 mod attributes;
 mod backup;
+mod battery;
 mod browser;
 mod bus;
 mod buttons;
@@ -36,10 +38,11 @@ mod contacts;
 mod ddc;
 mod defaults;
 mod device;
+mod disk_tools;
 mod disks;
+mod dnssd;
 mod displays;
 mod displays_plan;
-mod dnssd;
 mod downloads;
 mod driver_calls;
 mod driver_tables;
@@ -71,6 +74,7 @@ mod mail;
 mod maps;
 mod monitor;
 mod notes;
+mod network;
 mod notices;
 mod office;
 mod office_place;
@@ -78,29 +82,36 @@ mod overlay;
 mod owner;
 mod past;
 mod paste;
+mod pdf;
 mod phone;
 mod picture_work;
 mod pictures;
 mod player;
 mod playing;
 mod pointer;
+mod printing;
 mod processes;
 mod profile;
 mod properties;
 mod recent;
 mod recovery_key;
+mod remote;
 mod run;
 mod safe;
 mod saved;
 mod search;
 mod servers;
 mod save_places;
+mod safety;
+mod scanning;
 mod session;
 mod sharing;
 mod shortcut;
 #[allow(dead_code)]
 mod socket;
 mod sound;
+mod startup;
+mod storage;
 mod store;
 mod takes;
 mod text;
@@ -109,8 +120,10 @@ mod tone;
 mod traces;
 mod transfer;
 mod vault;
+mod uses;
 mod virtual_keyboard;
 mod waking;
+mod warden;
 mod wayland;
 mod web;
 mod web_apps;
@@ -122,7 +135,7 @@ mod xkb;
 use browser::Browser;
 use buttons::PowerButton;
 use displays::Displays;
-use idle::Idle;
+use idle::{Idle, Times};
 use run::Answer;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader};
@@ -283,16 +296,55 @@ impl System {
             "keyboard.switch" => keyboard::switch(args.first().and_then(Value::as_u64).map(|to| to as usize)),
             "idle.set" => {
                 // Without a password there is nothing that a lock could protect.
-                let lock = args.get(1).and_then(Value::as_u64).filter(|_| owner::is_installed());
-                self.idle.get().ok_or("The displays cannot turn off by themselves here")?.set(number(0), lock)
+                let times = |at: usize| {
+                    let seconds = |key: &str| args.get(at).and_then(|times| times[key].as_u64());
+                    Times { off: seconds("off").unwrap_or(0), lock: seconds("lock").filter(|_| owner::is_installed()), sleep: seconds("sleep").unwrap_or(0) }
+                };
+                self.idle.get().ok_or("The displays cannot turn off by themselves here")?.set([times(0), times(1)])
             }
             "buttons.list" => Ok(buttons::connected()),
             "buttons.set" => buttons::set(text(0), text(1)),
+            "scan.list" => scanning::list(),
+            "scan.start" => scanning::start(text(0), args.get(1).unwrap_or(&Value::Null), |step| self.browser.event("scan", &step)),
+            "scan.stop" => scanning::stop(),
             "sound.volume" => sound::set_volume(number(0)),
             "sound.list" => sound::list(),
             "sound.use" => self.changed(sound::choose(text(0))),
             "sound.input" => sound::set_input(number(0)),
             "time.zone" => device::set_zone(text(0)),
+
+            _ if name.starts_with("net.") => network::call(name, args, |step| self.browser.event("network", &step)),
+            _ if name.starts_with("print.") => printing::call(name, args),
+            "safety.state" => Ok(safety::state()),
+            "safety.fingerprint" => safety::fingerprint(text(0)),
+            "safety.origin" => safety::origin(text(0)),
+            "safety.scan" => safety::scan(text(0)),
+            "remote.state" => Ok(remote::state()),
+            "remote.start" => remote::start(args.first().unwrap_or(&Value::Null)),
+            "remote.stop" => remote::stop(),
+            "remote.begin" => Ok(remote::begin()),
+            "uses.now" => Ok(uses::now()),
+            "rights.of" => app_rights::of(text(0), text(1)),
+            "rights.set" => app_rights::set(text(0), text(1), text(2), args.get(3).unwrap_or(&Value::Null)),
+            "storage.look" => storage::look(),
+            // The user asked for it in Settings, with 7 to 365 days.
+            "storage.tidy" => match number(0) {
+                days @ 7..=365 => run::run("date", &["--date", &format!("{days} days ago"), "+%Y-%m-%d"], 5).map(|day| files::empty_before(day.trim()).into()),
+                _ => Err("Unknown request".into()),
+            },
+            "storage.twins" => storage::twins(|step| self.browser.event("storage", &step)),
+            "storage.stop" => {
+                storage::stop();
+                Ok(Value::Null)
+            }
+            "storage.disks" => disk_tools::list(),
+            "storage.work" => disk_tools::work(text(0), args.get(1).unwrap_or(&Value::Null), |step| self.browser.event("disk", &step)),
+            "battery.list" => Ok(battery::list()),
+            "startup.list" => Ok(startup::list()),
+            "startup.change" => startup::change(text(0), args.get(1).unwrap_or(&Value::Null)),
+            "startup.begin" => Ok(startup::begin()),
+            "computer.state" => warden::state(),
+            "computer.ask" => warden::call(text(0), args.get(1).unwrap_or(&Value::Null), |step| self.browser.event("computer", &step)),
 
             "wifi.on" => self.changed(device::set_wifi(flag(0))),
             "wifi.list" => device::list_networks(flag(0)),
@@ -592,6 +644,10 @@ impl idle::Room for Room {
         list.as_array().is_some_and(|list| list.iter().any(is_full)) && sound::is_playing()
     }
 
+    fn is_playing(&self) -> bool {
+        sound::is_playing()
+    }
+
     fn paint(&self, black: bool) {
         self.0.browser.event("black", &black.into());
     }
@@ -609,6 +665,12 @@ impl idle::Room for Room {
         }
         if let Err(reason) = owner::lock() {
             eprintln!("The screen was not locked: {reason}");
+        }
+    }
+
+    fn sleep(&self) {
+        if let Err(reason) = device::power("sleep") {
+            eprintln!("The computer did not sleep: {reason}");
         }
     }
 }
@@ -722,6 +784,8 @@ fn main() {
     files::prepare();
     backup::settle();
     save_places::prepare();
+    network::for_this_program();
+    printing::prepare();
     archives::prepare();
     engine::prepare();
     frames::prepare();
@@ -818,6 +882,10 @@ fn main() {
     std::thread::spawn(move || player::listen(|value| news.browser.event("player", &value)));
     let news = Arc::clone(&system);
     std::thread::spawn(move || playing::listen(|value| news.browser.event("playing", &value)));
+    let news = Arc::clone(&system);
+    let screen = Arc::clone(&system);
+    remote::listen(move |value| screen.browser.event("remote", &value));
+    std::thread::spawn(move || uses::listen(|value| news.browser.event("uses", &value)));
     let letters = Arc::clone(&system);
     std::thread::spawn(move || mail::listen(|value| letters.browser.event("mail", &value)));
     let devices = Arc::clone(&system);

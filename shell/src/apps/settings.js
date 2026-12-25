@@ -5,7 +5,7 @@ import { keysFor } from '../core/shortcuts.js';
 import { installed, system } from '../core/system.js';
 import { avatar, folderColors, symbol } from '../art/icons.js';
 import { getWallpaper, hasOwnWallpaper, thumbnail, wallpapers } from '../art/wallpapers.js';
-import { deviceNames, memoryOptions, modes, rate, findApp } from '../data/catalog.js';
+import { deviceNames, memoryOptions } from '../data/catalog.js';
 import { iconFor } from '../data/apps.js';
 import { settingsPanes } from '../data/settings-panes.js';
 import { accents } from '../shell/appearance.js';
@@ -21,11 +21,12 @@ import { devicePanes, initDevicePanes, openDevicePane } from './device-panes.js'
 import { updatesPane } from './updates-pane.js';
 import { backupPane } from './backup-pane.js';
 import { menuBarPane } from './menu-bar-pane.js';
+import { initMorePanes, morePanes, openMorePane, realPanes } from './more-panes.js';
 import { driversPane } from './drivers-pane.js';
 import { filesPane, initFindingPanes, searchPane } from './finding-panes.js';
 import { drawSample, initNotificationsPane, notificationsPane } from './notifications-pane.js';
 import { initPhonePane, phonePane } from './phone-pane.js';
-import { initLocksPart, locksPart } from './privacy-locks.js';
+import { initLocksPart } from './privacy-locks.js';
 import { initKeyboardPane, keyboardPanes, openKeyboardPane } from './keyboard-pane.js';
 import { keycaps } from './keys-recorder.js';
 import { initMouseButtons, openMouseButtons } from './mouse-buttons.js';
@@ -266,18 +267,6 @@ const panes = {
   focus: () =>
     intro('focus', 'Keep banners away while you work.') + group(toggle('focus', 'Focus')),
   ...keyboardPanes,
-  mode: () =>
-    intro('mode', 'One light system. Each mode only adds the tools you need.') +
-    `<div class="group">${Object.entries(modes)
-      .map(([id, mode]) => {
-        const small = prefs.memory < mode.memory;
-        return `<button class="setting mode" ${on('mode:set', id)} aria-pressed="${prefs.mode === id}"><span>${mode.name}<small>${mode.about}${small ? ` Best with ${mode.memory} GB.` : ''}</small></span>${prefs.mode === id ? symbol('check', 2.6) : ''}</button>`;
-      })
-      .join('')}</div>` +
-    (modes[prefs.mode].apps.length
-      ? heading('Suggested apps') +
-        `<div class="group">${modes[prefs.mode].apps.map((id) => row(findApp(id).name, `<button class="text-button" ${on('store:find', id)}>View in Store</button>`, rate(findApp(id)).label)).join('')}</div>`
-      : ''),
   defaults: defaultsPane,
   users: usersPane,
   updates: updatesPane,
@@ -286,20 +275,10 @@ const panes = {
   phone: phonePane,
   pointer: pointerPane,
   power: powerPane,
-  privacy: () =>
-    intro('privacy', 'Control what apps can reach. These are planned defaults.') +
-    locksPart() +
-    group(
-      toggle('isolateWindowsApps', 'Isolate Windows apps', 'Each app gets its own private space'),
-      toggle('askBeforeAccess', 'Ask before access', 'Camera, microphone, location and files'),
-    ) +
-    group(
-      value('Disk encryption', 'Offered while installing'),
-      value('App confinement', 'AppArmor'),
-    ),
 };
 
-if (system) Object.assign(panes, devicePanes);
+if (system) Object.assign(panes, devicePanes, realPanes);
+Object.assign(panes, morePanes);
 
 /* ---------- Window ---------- */
 
@@ -365,6 +344,7 @@ function openPane(id) {
   if (id === 'pointer') openMouseButtons();
   if (id === 'places') openPlacesPane();
   if (system) openDevicePane(id);
+  openMorePane(id);
 }
 
 function step(from, to) {
@@ -388,6 +368,7 @@ export const settings = {
     initKeyboardPane();
     initMouseButtons();
     initPlaces();
+    initMorePanes(() => (windows.has('settings') ? state.pane : null));
     if (system) initDevicePanes(() => (windows.has('settings') ? state.pane : null));
     registerActions({
       'settings:open': (id) => {

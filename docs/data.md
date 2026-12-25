@@ -55,6 +55,9 @@ Each part has a number that goes up with every change. At the start, the higher 
 | Which folders screenshots, recordings, photos and documents go to               | `~/.config/universal-os/places.json`, `~/.config/user-dirs.dirs`                              |
 | Fonts that somebody added                                                       | `~/.local/share/fonts/`                                                                       |
 | Parts of maps that were looked at                                               | `~/.cache/universal-os/maps/`                                                                 |
+| Sharing of the screen and the terminal: its keys and password                   | `~/.local/share/universal-os/remote/`                                                         |
+| What each Windows app may reach                                                 | `rights.json` beside its drive in `~/.local/share/universal-os/windows/`                      |
+| What each app from Flathub may reach                                            | `~/.local/share/flatpak/overrides/`                                                           |
 | Default apps                                                                    | `~/.config/mimeapps.list`, `~/.config/xdg-terminals.list`                                     |
 | Letters                                                                         | `~/.config/fontconfig/conf.d/90-universal-os.conf`                                            |
 | Folders with a password: how long they stay open, and work that was interrupted | `~/.config/universal-os/locked-folders.json`, `~/.local/share/universal-os/locked-folders/`   |
@@ -101,23 +104,24 @@ Not in the backup: the Trash, caches, apps from the Store (a list of them is kep
 
 These go along when somebody goes back to an older version, and when an update is taken back (`carry.rs` in the keeper). It copies them at every shutdown of the version that is left, so what was changed last counts.
 
-| What                                                                          | Where                                                                                                                |
-| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Users, their names and passwords                                              | `/etc/passwd`, `shadow`, `group`, `gshadow`, `subuid`, `subgid`: only the people and root, not the users of services |
-| The PIN for the screen, mixed like a password                                 | `/var/lib/universal-os/pin.json`                                                                                     |
-| Wi-Fi and other networks                                                      | `/etc/NetworkManager/system-connections/`                                                                            |
-| Bluetooth devices                                                             | `/var/lib/bluetooth/`                                                                                                |
-| Printers                                                                      | `/etc/cups/printers.conf`, `classes.conf`, `ppd/`                                                                    |
-| Language, keyboard before the sign-in, time zone, clock, name of the computer | `/etc/default/{keyboard,locale}`, `locale.conf`, `localtime`, `timezone`, `adjtime`, `hostname`, `hosts`             |
+| What                                                                                                         | Where                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| Users, their names and passwords                                                                             | `/etc/passwd`, `shadow`, `group`, `gshadow`, `subuid`, `subgid`: only the people and root, not the users of services |
+| The PIN for the screen, mixed like a password                                                                | `/var/lib/universal-os/pin.json`                                                                                     |
+| Wi-Fi and other networks                                                                                     | `/etc/NetworkManager/system-connections/`                                                                            |
+| Bluetooth devices                                                                                            | `/var/lib/bluetooth/`                                                                                                |
+| Printers                                                                                                     | `/etc/cups/printers.conf`, `classes.conf`, `ppd/`                                                                    |
+| Firewall, private DNS, proxy, energy, shared folders and the parts that are on. What was closed stays closed | `/var/lib/universal-os/choices.json`, `/etc/universal-os/firewall.d/choices.nft`, `/etc/samba/smb.conf`              |
+| Language, keyboard before the sign-in, time zone, clock, name of the computer                                | `/etc/default/{keyboard,locale}`, `locale.conf`, `localtime`, `timezone`, `adjtime`, `hostname`, `hosts`             |
 
 These belong to one version, and change with it:
 
-| What                                                                         | Where                                                                                                           |
-| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Packages of Debian that were added in the Terminal, and `/opt`, `/usr/local` | The version                                                                                                     |
-| Files in `/etc` that were changed by hand                                    | The version. An update never overwrites them                                                                    |
-| Drivers                                                                      | The version, because they belong to its kernel. What did not work is remembered in `/boot` for all of them      |
-| The system for Android                                                       | `/var/lib/waydroid`. It is downloaded again when it is missing. The apps and their data are in the home folders |
+| What                                                                                                | Where                                                                                                           |
+| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Packages of Debian that were added in the Terminal or as an optional part, and `/opt`, `/usr/local` | The version                                                                                                     |
+| Files in `/etc` that were changed by hand                                                           | The version. An update never overwrites them                                                                    |
+| Drivers                                                                                             | The version, because they belong to its kernel. What did not work is remembered in `/boot` for all of them      |
+| The system for Android                                                                              | `/var/lib/waydroid`. It is downloaded again when it is missing. The apps and their data are in the home folders |
 
 And these are about the versions themselves: `/var/lib/universal-os/update.json` with the choices and the history of updates, `/boot/universal-os/` with the kernel of each version that is kept, and `/boot/universal-os/trial` with the notes for an update that has not proved itself yet. The password of the disk is in the disk itself (LUKS), and no version can change it by accident.
 

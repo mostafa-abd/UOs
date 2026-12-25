@@ -11,6 +11,7 @@ import {
   draftFromLink,
   forwardOf,
   goodLink,
+  printed,
   hueOf,
   initialsOf,
   longTime,
@@ -44,6 +45,7 @@ import {
   MOST_BYTES,
   renderCompose,
 } from './mail-compose.js';
+import { printText } from './print-dialog.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
 
 /** Pictures inside of a letter, which are asked for one by one. */
@@ -638,7 +640,9 @@ function menus() {
     File:
       item('New Message', 'mail:compose', '', { keys: '⌘N', icon: 'compose', disabled: none }) +
       item('Save as Draft', 'mail:save-draft', '', { keys: '⌘S', disabled: !writes }) +
-      item('Attach File…', 'mail:attach', '', { keys: '⇧⌘A', icon: 'attach', disabled: !writes }),
+      item('Attach File…', 'mail:attach', '', { keys: '⇧⌘A', icon: 'attach', disabled: !writes }) +
+      line +
+      item('Print…', 'mail:print', '', { keys: '⌘P', icon: 'printer', disabled }),
     Edit: item('Find…', 'mail:find', '', { keys: '⌥⌘F', icon: 'search', disabled: none }),
     View: item('Show Messages Formatted', 'mail:always', '', { checked: prefs.mailFormatted }),
     afterView: {
@@ -695,6 +699,8 @@ export const mail = {
       if (isShown(account, box.name)) reload({ keepOlder: true });
     });
     registerActions({
+      'mail:print': () =>
+        state.letter && printText('mail', state.letter.subject || 'Letter', printed(state.letter)),
       'mail:start': () => {
         state.problem = '';
         starting = loadAccounts();

@@ -44,6 +44,7 @@ import { forgetHistory, forgetOpened, loadHistory, noteOpened } from '../data/fi
 import { fold } from '../data/searches.js';
 import { click, keepOnly, nothing, only } from '../data/selection.js';
 import { entryOf, nameOfEntry, placeOfEntry } from '../data/sidebar-places.js';
+import { paperKind } from '../data/printing.js';
 import { systemApps } from '../data/system-apps.js';
 import { isAppHidden } from '../data/hidden.js';
 import { forgetThumbs } from '../data/thumbs.js';
@@ -924,6 +925,12 @@ function fileMenu(ref) {
     vaultItems(refs) +
     (one && item.kind === 'folder' && !item.alias ? hideFolderItem(item) : '') +
     menuItem('Quick Look', 'files:look', ref, { keys: 'Space', icon: 'eye' }) +
+    (one && item.path && paperKind(item)
+      ? menuItem('Print…', 'print:file', ref, { keys: '⌘P', icon: 'printer' })
+      : '') +
+    (one && item.path && /\.(iso|img)$/i.test(item.path)
+      ? menuItem('Write to a USB Stick…', 'disk:write-file', item.path)
+      : '') +
     pastItem(item, one) +
     line +
     menuItem('Cut', 'files:cut', ref, { keys: '⌘X', disabled: fixed }) +
@@ -943,6 +950,10 @@ function fileMenu(ref) {
     (one && item.path && item.kind === 'picture'
       ? menuItem('Edit Picture', 'photos:edit-file', item.path) +
         menuItem('Set as Wallpaper', 'photos:wallpaper', item.path)
+      : '') +
+    // What is in a folder with a password is not for the network.
+    (one && item.path && item.kind === 'folder' && !item.lock
+      ? menuItem('Share in the Network…', 'share:folder', item.path)
       : '') +
     (one && item.kind === 'folder' && item.target ? terminalRow(item.target) : '') +
     aliasItems(ref, refs, { isFixed: isClosed(holderOf(ref)) }) +
@@ -1060,6 +1071,11 @@ function menus() {
         keys: '⌘Y',
         icon: 'eye',
         disabled: none,
+      }) +
+      menuItem('Print…', 'print:file', ref ?? '', {
+        keys: '⌘P',
+        icon: 'printer',
+        disabled: none || many || !item.path || !paperKind(item),
       }) +
       menuItem('Make Alias', 'files:alias', ref ?? '', { keys: '⌃⌘A', disabled: fixed }) +
       menuItem('Show Original', 'files:original', ref ?? '', {

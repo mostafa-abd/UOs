@@ -13,18 +13,17 @@ import {
   switchBluetooth,
   switchWifi,
 } from '../shell/device.js';
-import { knownAccount } from '../shell/account.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 import { renderWindow } from '../shell/windows.js';
 import { initAccountPane, openAccountPane } from './account-pane.js';
 import { initAppUpdates, openAppUpdates } from './app-updates.js';
+import { connections, loadConnections } from './connection-pane.js';
 import { initDefaultsPane, openDefaultsPane } from './defaults-pane.js';
 import { displaysPane, initDisplaysPane, openDisplaysPane } from './displays-pane.js';
 import { driversPane, initDriversPane, openDriversPane } from './drivers-pane.js';
 import { initPointerPane, openPointerPane, pointerPane } from './pointer-pane.js';
 import { initPowerPane, openPowerPane, powerPane } from './power-pane.js';
-import { locksPart } from './privacy-locks.js';
 import { initSoundPane, openSoundPane, soundPane } from './sound-pane.js';
 import { backupPane, backupRow, initBackupPane, loadBackup } from './backup-pane.js';
 import { initUpdatesPane, loadUpdates, updatesPane, updatesRow } from './updates-pane.js';
@@ -37,9 +36,9 @@ import {
   problem,
   row,
   switchRow,
-  toggle,
   value,
 } from './settings-rows.js';
+import { lookForSignIn } from './wifi-dialogs.js';
 
 const draw = () => renderWindow('settings');
 const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
@@ -60,7 +59,7 @@ async function loadNetworks(search = false) {
     wifi.error = error.message;
   }
   wifi.searching = false;
-  draw();
+  loadConnections();
 }
 
 const strengthOf = (signal) => (signal >= 65 ? 'Strong' : signal >= 40 ? 'Good' : 'Weak');
@@ -72,15 +71,15 @@ function networkRow({ name, signal, used, secured, known, company }) {
     used ? 'Connected' : wifi.busy === name ? 'Connecting…' : '',
     `${strengthOf(signal)} signal`,
     secured ? '' : 'no password, so others can listen',
-    company ? 'networks with a user name are not supported yet' : '',
+    company && !known ? 'asks for your own user name' : '',
   ];
+  const busy = Boolean(wifi.busy);
+  const link = connections().find((other) => other.kind === 'wifi' && other.name === name);
   const actions = [
-    known || used ? button('wifi:forget', name, 'Forget', Boolean(wifi.busy)) : '',
+    link ? button('link:open', link.id, 'Details…', busy) : '',
     used
-      ? button('wifi:leave', name, 'Disconnect', Boolean(wifi.busy))
-      : company
-        ? ''
-        : button('wifi:join', name, 'Connect', Boolean(wifi.busy)),
+      ? button('wifi:leave', name, 'Disconnect', busy)
+      : button(company && !known ? 'wifi:company' : 'wifi:join', name, 'Connect', busy),
   ];
   return row(id, buttons(marks, ...actions), about.filter(Boolean).join(' · '));
 }
@@ -104,7 +103,7 @@ function wifiPane() {
     ? list.map(networkRow)
     : [wifi.searching ? LOOKING : value('No networks found', '')];
   const again = wifi.searching ? 'Searching…' : 'Search Again';
-  return `${head}${power}${problem(wifi.error)}${heading('Networks')}${group(...rows)}<div class="setting-end">${button('wifi:search', '', again, wifi.searching)}</div>`;
+  return `${head}${power}${problem(wifi.error)}${heading('Networks')}${group(...rows)}<div class="setting-end"><span class="setting-buttons">${button('settings:open', 'known-networks', 'My Networks…')}${button('wifi:other', '', 'Other Network…')}${button('wifi:search', '', again, wifi.searching)}</span></div>`;
 }
 
 function askPassword(name, reason = '') {
@@ -126,6 +125,7 @@ async function joinNetwork(name, password = '') {
   await loadNetworks();
   wifi.error = reason && `${name}: ${reason}`;
   draw();
+  if (!reason) lookForSignIn();
   return reason;
 }
 
@@ -163,10 +163,6 @@ const wifiActions = {
   },
   'wifi:leave': async (name) => {
     await attempt(name, 'wifi.leave', name);
-    loadNetworks();
-  },
-  'wifi:forget': async (name) => {
-    await attempt(name, 'wifi.forget', name);
     loadNetworks();
   },
 };
@@ -250,51 +246,6 @@ const bluetoothActions = {
   },
 };
 
-/* ---------- Network, battery ---------- */
-
-function networkPane() {
-  const head = intro('network', 'Everything that connects this computer to others.');
-  const { network } = status() ?? {};
-  if (!network) return head + group(LOOKING);
-  const wireless = !network.adapter
-    ? 'No adapter'
-    : !network.wifi
-      ? 'Off'
-      : network.name
-        ? `Connected to ${esc(network.name)}`
-        : 'Not connected';
-  return (
-    head +
-    group(
-      value('Network cable', network.wired ? 'Connected' : 'Not connected'),
-      value('Wi-Fi', wireless),
-    ) +
-    group(row('Firewall', '<span class="value">On</span>', 'Nothing can connect from outside'))
-  );
-}
-
-const batteryStates = {
-  Charging: 'Charging',
-  Discharging: 'On battery',
-  Full: 'Charged',
-  'Not charging': 'Plugged in, not charging',
-};
-
-function batteryPane() {
-  const head = intro('battery', 'How much is left, and where it shows.');
-  if (!status()) return head + group(LOOKING);
-  const { battery } = status();
-  if (!battery) return head + group(value('Battery', 'This computer has none'));
-  return (
-    head +
-    group(
-      value('Charge', battery.charge == null ? 'Not known' : `${battery.charge}%`),
-      value('State', batteryStates[battery.state] ?? 'Not known'),
-      toggle('menuBattery', 'Show in menu bar'),
-    )
-  );
-}
-
 /* ---------- General ---------- */
 
 const gigabytes = (bytes) => `${(bytes / 1e9).toFixed(bytes < 1e10 ? 1 : 0)} GB`;
@@ -363,57 +314,11 @@ function generalPane() {
   );
 }
 
-/* ---------- Privacy ---------- */
-
-const state = (name, text, detail) => row(name, `<span class="value">${text}</span>`, detail);
-
-/** What an installed system has more than the live system. */
-const installedStates = () => [
-  state('Password and screen lock', 'On', 'The screen is also locked before the computer sleeps'),
-  knownAccount()?.encrypted === false
-    ? state('Disk encryption', 'Off', 'Whoever takes out the disk can read your files')
-    : state('Disk encryption', knownAccount() ? 'On' : 'Not known', 'The password opens the disk'),
-  row(
-    'Software Update',
-    button('settings:open', 'updates', 'Open…'),
-    'The version from before each update is kept',
-  ),
-];
-
-const privacyPane = () =>
-  intro('privacy', 'What protects this computer today, and what is still missing.') +
-  locksPart() +
-  heading('Active') +
-  group(
-    ...(installed ? installedStates() : []),
-    state('Firewall', 'On', 'Nothing can connect from outside'),
-    state('Apps from Flathub', 'Separated', 'With the access that the maker of each app chose'),
-    state(
-      'Location',
-      'Not used',
-      'The desktop never looks for it. The weather uses the city you choose',
-    ),
-  ) +
-  heading('Not ready yet') +
-  group(
-    ...(installed
-      ? []
-      : [
-          state('Password and screen lock', 'Missing', 'They come with the installation on a disk'),
-          state('Disk encryption', 'Missing', 'It comes with the installation on a disk'),
-          state('Automatic updates', 'Missing', 'They come with the installation on a disk'),
-        ]),
-    state('Ask before access', 'Missing', 'For the camera, microphone and files of each app'),
-    state('Private space for Windows apps', 'Missing', 'Install only Windows apps you trust'),
-  );
-
 /* ---------- All panes ---------- */
 
 export const devicePanes = {
   wifi: wifiPane,
   bluetooth: bluetoothPane,
-  network: networkPane,
-  battery: batteryPane,
   sound: soundPane,
   displays: displaysPane,
   drivers: driversPane,
@@ -422,7 +327,6 @@ export const devicePanes = {
   general: generalPane,
   updates: updatesPane,
   backup: backupPane,
-  privacy: privacyPane,
 };
 
 /** Gets what a pane needs when it opens. */

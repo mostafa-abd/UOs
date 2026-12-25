@@ -241,6 +241,17 @@ fn squeezed() -> Option<u64> {
     fs::read_to_string("/sys/block/zram0/mm_stat").ok()?.split_whitespace().nth(2)?.parse().ok()
 }
 
+/// The groups that these processes belong to. The desktop's own ones are "desktop".
+pub fn groups(numbers: &[u32]) -> HashSet<String> {
+    if numbers.is_empty() {
+        return HashSet::new();
+    }
+    let place = Place::real();
+    let mut all = place.processes();
+    place.sort(&mut all, KNOWN.lock().unwrap().get_or_insert_with(HashMap::new));
+    all.into_iter().filter(|one| numbers.contains(&one.number)).map(|one| one.group).collect()
+}
+
 /// Everything at this moment. Times and bytes only grow, so the page compares two looks.
 pub fn list() -> Answer<Value> {
     let place = Place::real();

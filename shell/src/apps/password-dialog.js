@@ -1,10 +1,15 @@
 /** Dialogs that ask for a password and stay open until the system has accepted it. */
-import { $, on } from '../core/dom.js';
+import { $, esc, on } from '../core/dom.js';
+import { symbol } from '../art/icons.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 
 export const secret = (id, label) =>
   `<input id="${id}" type="password" placeholder="${label}" aria-label="${label}" autocomplete="off" spellcheck="false" required maxlength="128">`;
+
+/** A menu among the fields. */
+export const choice = (id, label, options, now = '') =>
+  `<label class="select"><select id="${id}" aria-label="${label}">${options.map(([value, name]) => `<option value="${esc(value)}" ${value === now ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select>${symbol('select', 2.2)}</label>`;
 
 /** The first field gets the keyboard. */
 export function openForm(name, { title, text, fields, go, data = '' }) {
@@ -12,7 +17,16 @@ export function openForm(name, { title, text, fields, go, data = '' }) {
     `<form class="dialog password-dialog glass thick" data-form="${name}" ${data} role="dialog" aria-label="${title}"><h2>${title}</h2><p role="status">${text}</p>${fields}<div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">${go}</button></div></form>`,
     { dim: true },
   );
-  $('.password-dialog input').focus();
+  $('.password-dialog :is(input, select, .primary)').focus();
+}
+
+/** A dialog that only says something. */
+export function say(title, text) {
+  openLayer(
+    `<div class="dialog password-dialog glass thick" role="alertdialog" aria-label="${title}"><h2>${title}</h2><p>${text}</p><div><button class="primary" ${on('layer:close')}>OK</button></div></div>`,
+    { dim: true },
+  );
+  $('.password-dialog .primary').focus();
 }
 
 /** Whether this dialog is open. One that fades out is not in the layer any more. */

@@ -20,6 +20,7 @@ import {
   refreshFolders,
   titleOf,
 } from '../data/folders.js';
+import { startsAlone } from '../data/startup.js';
 import { dockApps, systemApps } from '../data/system-apps.js';
 import { dockIsHeld, initDockDrag, shiftIcons } from './dock-drag.js';
 import { hideAppItem } from '../apps/hiding.js';
@@ -385,7 +386,13 @@ function showMenu(event) {
     if (hasTabs(id)) items += item('New Tab', 'tabs:new', id) + line;
     if (!FIXED.includes(id))
       items +=
-        pinItem(id) + desktopItem(id) + lockItem(id) + hideAppItem(id) + removeItem(id) + line;
+        pinItem(id) +
+        startItem(id) +
+        desktopItem(id) +
+        lockItem(id) +
+        hideAppItem(id) +
+        removeItem(id) +
+        line;
     items += lookItems(id) + line;
     if (win)
       items +=
@@ -430,6 +437,7 @@ export const appMenu = (id) =>
   lookItems(id) +
   line +
   pinItem(id) +
+  startItem(id) +
   desktopItem(id) +
   lockItem(id) +
   hideAppItem(id) +
@@ -440,6 +448,10 @@ export function pinItem(id) {
   if (FIXED.includes(id)) return '';
   return item(pinnedApps().includes(id) ? 'Remove from Dock' : 'Keep in Dock', 'dock:pin', id);
 }
+const startItem = (id) =>
+  FIXED.includes(id)
+    ? ''
+    : item('Open at Start', 'startup:toggle', id, { checked: startsAlone(prefs.startApps, id) });
 const desktopItem = (id) => item('Add to Desktop', 'files:add-app', id);
 const removeItem = (id, before = '') =>
   prefs.installed.includes(id) ? before + item('Remove App…', 'uninstall:ask', id) : '';

@@ -131,6 +131,23 @@ export const defaults = {
   /** In minutes. The lock follows the display, or is "never". */
   screenOff: 10,
   lockAfter: 5,
+  /** "half" of the time above, or minutes. Sleep counts from the last touch, and 0 is never. */
+  screenOffBattery: 'half',
+  sleepAfter: 0,
+  sleepBattery: 30,
+  /** Saves energy by itself below 20 percent. The other one is the mode from before. */
+  saverAlone: true,
+  saverBefore: null,
+  /** At 3 percent: "sleep", "off" or "nothing". */
+  batteryLast: 'sleep',
+  /** Days after which something in the Trash is deleted for good. 0 is never. */
+  trashAfter: '0',
+  /** Apps that open after signing in: [{ id, delay, on }], and the ones that were open last. */
+  startApps: [],
+  reopenApps: false,
+  lastApps: [],
+  /** Shuts down, restarts or sleeps by itself: { what, time: "23:30", days: [0 to 6], on }. */
+  offPlan: null,
   powerButton: 'off',
   lidClose: 'sleep',
   leftHanded: false,
@@ -154,9 +171,7 @@ export const defaults = {
   /** In milliseconds, and in letters per second. */
   keyDelay: 500,
   keyRate: 25,
-  isolateWindowsApps: true,
   autoUpdates: true,
-  askBeforeAccess: true,
   mode: 'essential',
   memory: 2,
   installed: [],

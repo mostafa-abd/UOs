@@ -1,0 +1,13 @@
+# The door between the desktop and the helper that changes what belongs to the whole computer.
+# Only for the user of the desktop.
+[Unit]
+Description=Universal OS warden
+
+[Socket]
+ListenStream=/run/universal-os-warden.sock
+SocketUser=1000
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

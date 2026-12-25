@@ -219,9 +219,7 @@ function openInstaller(id) {
   }
   const place = system
     ? 'It runs in its own sandbox and gets only the rights its makers asked for.'
-    : prefs.isolateWindowsApps
-      ? 'It will run in its own private space and cannot read your files until you allow it.'
-      : 'Isolation is off, so it will be able to read your files.';
+    : 'It will run in its own private space and cannot read your files until you allow it.';
   dialog(
     id,
     `Install ${app.name}?`,

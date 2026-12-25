@@ -103,6 +103,10 @@ export const shortcutGroups = [
       { ...menu('copy', 'Copy', '⌘C', 'edit', 'copy'), also: 'files:copy' },
       { ...menu('paste', 'Paste', '⌘V', 'edit', 'paste'), also: 'files:paste' },
       menu('select-all', 'Select all', '⌘A', 'edit', 'selectAll'),
+      {
+        ...menu('print', 'Print', '⌘P', 'print:file'),
+        rows: ['print:file', 'editor:print', 'notes:print', 'photos:print', 'mail:print'],
+      },
     ],
   },
   {

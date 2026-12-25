@@ -29,12 +29,40 @@ const CARRIED: [&str; 14] = [
     "var/lib/universal-os/pin.json",
 ];
 
+/// What the warden wrote. For these it also counts when there is nothing: the usual firewall has no
+/// file, so an older one with an open door would come back.
+const OF_THE_WARDEN: [&str; 5] = [
+    "var/lib/universal-os/choices.json",
+    "etc/universal-os/firewall.d/choices.nft",
+    "etc/samba/smb.conf",
+    "etc/systemd/resolved.conf.d/universal-os-private.conf",
+    "etc/apt/apt.conf.d/70universal-os-proxy",
+];
+const WARDEN: &str = "usr/libexec/universal-os/warden";
+
 /// Takes the settings of `from` to another version. Both are the root folders of a system.
 pub fn carry(from: &Path, to: &Path) -> Answer<()> {
     for path in CARRIED {
         take(&from.join(path), &to.join(path)).map_err(|reason| format!("{path}: {reason}"))?;
     }
+    // A version without a warden cannot say that something was closed.
+    if is_there(&from.join(WARDEN)) {
+        for path in OF_THE_WARDEN {
+            let (old, new) = (from.join(path), to.join(path));
+            let done = if is_there(&old) { take(&old, &new) } else { remove(&new).map_err(|error| error.to_string()) };
+            done.map_err(|reason| format!("{path}: {reason}"))?;
+        }
+    }
     carry_people(from, to)
+}
+
+fn remove(path: &Path) -> std::io::Result<()> {
+    match fs::symlink_metadata(path) {
+        Ok(about) if about.is_dir() => fs::remove_dir_all(path),
+        Ok(_) => fs::remove_file(path),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
 }
 
 fn is_there(path: &Path) -> bool {
@@ -47,12 +75,6 @@ fn take(from: &Path, to: &Path) -> Answer<()> {
         return Ok(());
     }
     let new = to.with_file_name("universal-os.new");
-    let remove = |path: &Path| match fs::symlink_metadata(path) {
-        Ok(about) if about.is_dir() => fs::remove_dir_all(path),
-        Ok(_) => fs::remove_file(path),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error),
-    };
     let say = |error: std::io::Error| error.to_string();
     remove(&new).map_err(say)?;
     run("cp", &["--archive", "-T", &from.to_string_lossy(), &new.to_string_lossy()], 60)?;
@@ -306,6 +328,21 @@ mod tests {
         assert_eq!(fs::read_to_string(to.join("etc/hostname")).unwrap(), "stays");
         assert!(fs::read_to_string(to.join("etc/shadow")).unwrap().contains("ali:$ali$"));
         assert_eq!(fs::metadata(to.join("etc/shadow")).unwrap().mode() & 0o777, 0o640);
+
+        // A door that is open there and closed here is closed there too, and choices come along.
+        let (doors, choices) = ("etc/universal-os/firewall.d/choices.nft", "var/lib/universal-os/choices.json");
+        for root in [&from, &to] {
+            fs::create_dir_all(root.join("etc/universal-os/firewall.d")).unwrap();
+            fs::create_dir_all(root.join("var/lib/universal-os")).unwrap();
+        }
+        fs::write(to.join(doors), "open").unwrap();
+        fs::write(from.join(choices), "{}").unwrap();
+        carry(&from, &to).unwrap();
+        assert!(to.join(doors).exists() && !to.join(choices).exists(), "a version without a warden says nothing");
+        fs::create_dir_all(from.join(WARDEN)).unwrap();
+        carry(&from, &to).unwrap();
+        assert!(!to.join(doors).exists() && to.join(choices).exists());
+
         fs::write(from.join("etc/passwd"), "").unwrap();
         assert!(carry(&from, &to).is_err());
         fs::remove_dir_all(base).unwrap();

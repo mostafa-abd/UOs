@@ -17,6 +17,24 @@ table inet filter {
 		flags timeout
 	}
 
+	# Open as long as the user wants it, in System Settings: for shared folders, a chosen port and
+	# so on. Written by universal-os-warden, see the last line of this file.
+	set open {
+		type inet_proto . inet_service
+	}
+
+	# Devices in the same network, and nobody from the internet.
+	chain near {
+		ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 } iifname . meta l4proto . th dport @doors accept
+		ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 } meta l4proto . th dport @open accept
+		ip6 saddr { fe80::/10, fc00::/7 } meta l4proto . th dport @open accept
+	}
+
+	# The user can close all of it, or open everything.
+	chain shared {
+		jump near
+	}
+
 	chain input {
 		type filter hook input priority filter; policy drop;
 
@@ -34,7 +52,7 @@ table inet filter {
 
 		# A device that joins the hotspot has no address yet.
 		iifname @hotspots udp sport 68 udp dport 67 accept
-		ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 } iifname . meta l4proto . th dport @doors accept
+		jump shared
 	}
 
 	chain forward {
@@ -58,3 +76,6 @@ table ip android {
 		ip saddr 192.168.240.0/24 ip daddr != 192.168.240.0/24 masquerade
 	}
 }
+
+# What the user chose in System Settings.
+include "/etc/universal-os/firewall.d/*.nft"

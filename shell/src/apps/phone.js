@@ -89,11 +89,7 @@ function look() {
 function accept(data) {
   const isFirst = !app.data;
   Object.assign(app, { data, problem: '' });
-  if (app.page === 'device' && !phoneOf(app.device)) app.page = '';
-  if (!app.page) {
-    const best = phones().find(({ near }) => near) ?? phones()[0];
-    Object.assign(app, best ? { page: 'device', device: best.id } : { page: 'add' });
-  }
+  choosePage();
   setBadge('phone', waiting(data));
   heardCalls(data);
   if (isFirst) loadTab();
@@ -266,6 +262,14 @@ function body(phone) {
   return overview(phone);
 }
 
+/** When the device on the page is gone, or there was none yet. */
+function choosePage() {
+  if (app.page === 'device' && !phoneOf(app.device)) app.page = '';
+  if (app.page) return;
+  const best = phones().find(({ near }) => near) ?? phones()[0];
+  Object.assign(app, best ? { page: 'device', device: best.id } : { page: 'add' });
+}
+
 function render() {
   if (!looking && isOpen()) {
     looking = setInterval(look, 25_000);
@@ -286,6 +290,8 @@ function render() {
           )
         : '<p class="empty">Loading…</p>',
     };
+  // System Settings can have fetched the devices before this window was open.
+  choosePage();
   const phone = current();
   const isPhone = phone && (['phone', 'tablet'].includes(phone.kind) || phone.blue);
   const middle =

@@ -96,6 +96,7 @@ export function diskMenu(id) {
     line +
     menuItem('Rename…', 'disks:rename', String(id), { icon: 'pen', disabled: !disk.canRename }) +
     diskIconRow(id, disk) +
+    (disk.disc ? '' : menuItem('Erase…', 'disks:erase', String(id))) +
     menuItem(`${ejecting(disk)} “${esc(disk.name)}”`, 'disks:eject', String(id), {
       icon: 'eject',
       disabled: leaving.has(disk.id),

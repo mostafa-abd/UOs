@@ -109,7 +109,7 @@ fn layouts(names: &str, variants: &str) -> String {
 }
 
 /// nmcli writes "a:b\:c", where a colon that belongs to the text has a backslash.
-fn fields(line: &str) -> Vec<String> {
+pub fn fields(line: &str) -> Vec<String> {
     let mut parts = vec![String::new()];
     let mut letters = line.chars();
     while let Some(letter) = letters.next() {
@@ -150,6 +150,7 @@ fn network() -> Value {
             _ => {}
         }
     }
+    result["vpn"] = crate::network::vpns().into();
     result["wifi"] = nmcli(&["radio", "wifi"], 5).is_ok_and(|text| text.trim() == "enabled").into();
     result
 }
@@ -179,16 +180,10 @@ pub fn join_network(name: &str, password: &str) -> Answer<Value> {
     if name.is_empty() || name.starts_with('-') || name.len() > 64 {
         return Err("This network cannot be joined".into());
     }
-    let result = if password.is_empty() {
-        nmcli(&["device", "wifi", "connect", name], 60)
-    } else {
-        nmcli(&["device", "wifi", "connect", name, "password", password], 60)
-    };
-    if result.is_err() && !password.is_empty() {
-        // Without this, the wrong password would be used again next time.
-        let _ = nmcli(&["connection", "delete", "id", name], 10);
+    if !password.is_empty() {
+        return crate::network::join_with(name, password).map(|_| Value::Null);
     }
-    result.map(|_| Value::Null)
+    nmcli(&["device", "wifi", "connect", name], 60).map(|_| Value::Null)
 }
 
 pub fn leave_network(name: &str) -> Answer<Value> {

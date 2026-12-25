@@ -2,6 +2,16 @@
 # Opens Brave for the user: from the dock, from links in other apps, and for web apps.
 set -eu
 
+# The proxy of System Settings, one switch in each line. Only these switches count, whatever is there.
+proxy="$HOME/.config/universal-os/proxy"
+if [ -s "$proxy" ]; then
+  while IFS= read -r line; do
+    case "$line" in
+      --proxy-server=* | --proxy-bypass-list=* | --proxy-pac-url=*) set -- "$line" "$@" ;;
+    esac
+  done < "$proxy"
+fi
+
 # What the start script of Brave tells it about itself. That script also stays in memory.
 export CHROME_WRAPPER="$0" CHROME_DESKTOP=brave-browser.desktop
 

@@ -52,6 +52,7 @@ import {
   refreshFindSoon,
   scrollMarks,
 } from './editor-find.js';
+import { printText } from './print-dialog.js';
 import { toolGroup } from './ui.js';
 
 const APP = 'editor';
@@ -469,7 +470,9 @@ const menus = () => {
       row('Save', 'editor:save', '⌘S') +
       row('Save As…', 'editor:save-as', '⇧⌘S') +
       row('Rename…', 'editor:rename', '', { disabled: !doc.path }) +
-      row('Revert to Saved…', 'editor:revert', '', { disabled: !doc.path || !isEdited(doc) }),
+      row('Revert to Saved…', 'editor:revert', '', { disabled: !doc.path || !isEdited(doc) }) +
+      line +
+      row('Print…', 'editor:print', '⌘P', { icon: 'printer' }),
     Edit:
       row('Find…', 'editor:find', '⌘F') +
       row('Find and Replace…', 'editor:find-replace', '⌥⌘F') +
@@ -494,6 +497,7 @@ const controlKeys = {
   KeyF: ['editor:find'],
   KeyH: ['editor:find-replace'],
   KeyG: ['editor:next', 'editor:next'],
+  KeyP: ['editor:print'],
 };
 
 function onKey(event) {
@@ -618,6 +622,7 @@ export const editor = {
         const { doc } = state;
         inTurn(doc, () => storeAs(doc));
       },
+      'editor:print': () => printText(APP, state.doc.name, state.doc.text, true),
       'editor:rename': () => rename(state.doc),
       'editor:revert': () => revert(state.doc),
       'editor:wrap': () => {

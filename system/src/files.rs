@@ -692,6 +692,29 @@ pub fn remove(path: &Path) -> std::io::Result<()> {
     fs::remove_dir_all(path).or_else(|_| vault::twin::remove(path).map_err(std::io::Error::other))
 }
 
+/// Deletes what was thrown away before `day`, such as "2026-11-25", and says how many items that
+/// were. Only in the home folder: other disks may belong to somebody else.
+pub fn empty_before(day: &str) -> u64 {
+    let bin = Bin::of_home();
+    let mut gone = 0;
+    for entry in fs::read_dir(bin.info()).into_iter().flatten().flatten() {
+        let Some(name) = entry.file_name().to_str().and_then(|name| name.strip_suffix(".trashinfo")).map(str::to_owned) else { continue };
+        let is_old = read_note(&entry.path()).is_ok_and(|note| was_before(&note, day));
+        if is_old && good_trash_name(&name).is_ok() && remove(&bin.files().join(&name)).is_ok() {
+            let _ = fs::remove_file(entry.path());
+            gone += 1;
+        }
+    }
+    gone
+}
+
+/// Dates in a note are written so that they can be compared as text. One without a date stays.
+fn was_before(note: &str, day: &str) -> bool {
+    let date = note.lines().find_map(|line| line.strip_prefix("DeletionDate=")).unwrap_or_default();
+    let is_date = |text: &str| text.len() == 10 && text.bytes().enumerate().all(|(at, letter)| if [4, 7].contains(&at) { letter == b'-' } else { letter.is_ascii_digit() });
+    date.get(..10).is_some_and(|date| is_date(date) && is_date(day) && date < day)
+}
+
 /// Everything in the Trash. An item on a disk says on which one, and its path for the page.
 pub fn list_trash() -> Answer<Value> {
     let mut items = Vec::new();
@@ -994,6 +1017,16 @@ mod tests {
         fs::remove_dir_all(&disk).unwrap();
         assert!(list(&top, false).is_err(), "the disk is gone");
         fs::remove_dir_all(own).unwrap();
+    }
+
+    #[test]
+    fn only_old_items_with_a_date_are_deleted_by_themselves() {
+        let note = |date: &str| format!("[Trash Info]\nPath=a\nDeletionDate={date}\n");
+        assert!(was_before(&note("2026-11-24T23:59:59"), "2026-11-25"));
+        for date in ["2026-11-25T00:00:00", "2027-01-01T10:00:00", "", "soon", "0"] {
+            assert!(!was_before(&note(date), "2026-11-25"), "{date}");
+        }
+        assert!(!was_before(&note("2026-11-24T23:59:59"), "x"));
     }
 
     #[test]

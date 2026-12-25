@@ -48,6 +48,7 @@ import {
   showNote,
   startSheet,
 } from './note-editor.js';
+import { printText } from './print-dialog.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
 
 const APP = 'notes';
@@ -216,7 +217,13 @@ function menus() {
     File:
       item('New Note', 'notes:new', '', { keys: '⌘N', icon: 'compose' }) +
       item('New Folder…', 'notes:folder-new', '', { keys: '⇧⌘N', icon: 'newFolder' }) +
-      (note ? line + noteMenu(note, { keys: '⌘⌫' }) : ''),
+      (note ? line + noteMenu(note, { keys: '⌘⌫' }) : '') +
+      line +
+      item('Print…', 'notes:print', '', {
+        keys: '⌘P',
+        icon: 'printer',
+        disabled: !note || isClosed(note),
+      }),
     Edit:
       item('Add a Picture…', 'notes:picture', '', {
         icon: 'pictures',
@@ -429,6 +436,13 @@ export const notes = {
       'notes:move'(value) {
         const [id, folder] = JSON.parse(value);
         change(id, { folder });
+      },
+      'notes:print'() {
+        saveNow();
+        const note = find(state.selected);
+        if (!note || isClosed(note)) return;
+        const whole = readable(note);
+        printText(APP, titleOf(whole), plainLines(whole).join('\n'));
       },
       'notes:export': (id) => exportText(id || undefined),
       'notes:format': format,

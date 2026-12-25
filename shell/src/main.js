@@ -48,6 +48,7 @@ import { initShortcuts } from './shell/shortcuts.js';
 import { initStageManager } from './shell/stage-manager.js';
 import { initSpotlight, openLauncher } from './shell/spotlight.js';
 import { startReminders } from './shell/reminder-service.js';
+import { initComputer } from './shell/computer.js';
 import { initReset } from './shell/reset.js';
 import { initScreenSharing } from './shell/screen-sharing.js';
 import { initSwipe } from './shell/swipe.js';
@@ -199,6 +200,7 @@ startAlarms();
 startReminders();
 initReset();
 initUpdateNews();
+initComputer();
 onRealWindows(() => {
   addRecent(frontApp());
   renderDock();

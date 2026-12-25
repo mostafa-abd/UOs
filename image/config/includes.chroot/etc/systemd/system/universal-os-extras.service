@@ -1,0 +1,12 @@
+# Adds or removes a part of the system that was chosen in System Settings, such as printing. A
+# service of its own, so that it goes on when the desktop ends.
+[Unit]
+Description=Universal OS extras
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/universal-os/warden --extras
+TimeoutStartSec=2h
+TimeoutStopSec=30min
+Nice=5
+UMask=0022

@@ -157,7 +157,7 @@ fn packages(remedy: &Remedy, computer: &Computer) -> Vec<String> {
         ]
         .concat(),
         Remedy::Camera => vec!["libcamera-ipa", "libspa-0.2-libcamera"],
-        Remedy::Printing => vec!["cups", "cups-client", "cups-filters", "ipp-usb", "avahi-daemon"],
+        Remedy::Printing => vec!["cups", "cups-client", "cups-filters", "ipp-usb", "avahi-daemon", "libnss-mdns"],
         Remedy::WifiOn | Remedy::BluetoothOn => vec![],
     };
     fixed.into_iter().map(str::to_owned).collect()

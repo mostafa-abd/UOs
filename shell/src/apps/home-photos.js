@@ -38,6 +38,7 @@ import {
 import { askExport, initExport } from './photo-export.js';
 import { cardFolder, cards, importItems, news } from './photo-import.js';
 import { showIsOpen, startShow } from './photo-show.js';
+import { printFile } from './print-dialog.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
 
 const APP = 'photos';
@@ -334,6 +335,11 @@ export function homePhotos() {
         line +
         item('Save As…', 'photos:export', '', { keys: '⇧⌘S', disabled: none }) +
         item('Show in Files', 'photos:reveal', '', { disabled: !one }) +
+        item('Print…', 'photos:print', '', {
+          keys: '⌘P',
+          icon: 'printer',
+          disabled: !state.open || isCard() || isEditing(),
+        }) +
         line +
         item('Move to Trash', 'photos:trash', '', { keys: '⌘⌫', icon: 'trash', disabled: none }),
       beforeView: {
@@ -701,6 +707,13 @@ export function homePhotos() {
         runAction('photos:slideshow');
       },
       'photos:import': importNow,
+      'photos:print': () =>
+        state.open &&
+        printFile('photos', {
+          path: state.open,
+          name: state.open.split('/').at(-1),
+          kind: 'picture',
+        }),
       'photos:wallpaper': (path) =>
         useAsWallpaper(path || state.open).catch(({ message }) =>
           notify(APP, 'Wallpaper', message),

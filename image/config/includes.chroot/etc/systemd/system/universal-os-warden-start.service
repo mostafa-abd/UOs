@@ -1,0 +1,18 @@
+# What the user chose and the computer forgets when it is turned off: how fast it is, how full the
+# battery gets, and when it turns itself on.
+[Unit]
+Description=Universal OS warden, choices for the computer
+ConditionPathExists=|/var/lib/universal-os/choices.json
+ConditionPathExists=|/usr/sbin/policy-rc.d
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/universal-os/warden --begin
+ExecStop=/usr/libexec/universal-os/warden --end
+IPAddressDeny=any
+ProtectHome=yes
+UMask=0022
+
+[Install]
+WantedBy=multi-user.target

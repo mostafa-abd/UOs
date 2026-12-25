@@ -2,10 +2,11 @@
 import { runAction } from '../core/actions.js';
 import { onPrefChange, prefs } from '../core/prefs.js';
 import { call, installed, system } from '../core/system.js';
+import { idleTimes } from '../data/energy.js';
 import { attempt } from '../shell/device.js';
 import { onKeyFromSystem } from '../shell/real-windows.js';
 import { renderWindow } from '../shell/windows.js';
-import { group, intro, row, select } from './settings-rows.js';
+import { button, group, heading, intro, row, select } from './settings-rows.js';
 
 /** The prototype shows everything. */
 let connected = { lid: !system, battery: !system };
@@ -26,13 +27,28 @@ function lockRow() {
   );
 }
 
+const never = ['0', 'Never'];
+const times = [['half', 'Half the time on power'], ...minutes, never];
+const sleeps = [...minutes.slice(1), [60, '1 hour'], [120, '2 hours'], never];
+
 export const powerPane = () =>
   intro('power', 'What happens when nobody is here, and what the buttons do.') +
+  heading('Display') +
   group(
-    select('screenOff', 'Turn the display off after', [...minutes, ['0', 'Never']]),
+    select(
+      'screenOff',
+      connected.battery ? 'Turn off after, on power' : 'Turn the display off after',
+      [...minutes, never],
+    ),
+    ...(connected.battery ? [select('screenOffBattery', 'Turn off after, on battery', times)] : []),
     lockRow(),
   ) +
-  `<p class="setting-note">${connected.battery ? 'On battery the display turns off in half the time. ' : ''}Videos keep it on.</p>` +
+  heading('Sleep') +
+  group(
+    select('sleepAfter', connected.battery ? 'Sleep after, on power' : 'Sleep after', sleeps),
+    ...(connected.battery ? [select('sleepBattery', 'Sleep after, on battery', sleeps)] : []),
+  ) +
+  '<p class="setting-note">Videos keep the display on, and music keeps the computer awake. Hibernation, where the computer is fully off and still remembers what was open, does not exist here.</p>' +
   group(
     select('powerButton', 'Power button', [
       ['off', 'Shuts down'],
@@ -47,13 +63,23 @@ export const powerPane = () =>
           ]),
         ]
       : []),
+  ) +
+  group(
+    row(
+      'Energy and speed',
+      button('settings:open', 'battery', 'Open…'),
+      'A mode for long battery life, or for the fastest work',
+    ),
+    row(
+      'On and off by a plan',
+      button('settings:open', 'startup', 'Open…'),
+      'Turn on, sleep or shut down at a set time',
+    ),
   );
 
-const idle = () => [
-  Number(prefs.screenOff),
-  prefs.lockAfter === 'never' ? null : Number(prefs.lockAfter),
-];
 const buttons = () => [prefs.powerButton, prefs.lidClose];
+
+const TIMES = ['screenOff', 'screenOffBattery', 'lockAfter', 'sleepAfter', 'sleepBattery'];
 
 export async function openPowerPane() {
   connected = await call('buttons.list').catch(() => connected);
@@ -62,12 +88,11 @@ export async function openPowerPane() {
 
 export function initPowerPane() {
   onPrefChange((key) => {
-    if (key === 'screenOff' || key === 'lockAfter')
-      attempt('The time was not changed', 'idle.set', ...idle());
+    if (TIMES.includes(key)) attempt('The time was not changed', 'idle.set', ...idleTimes(prefs));
     if (key === 'powerButton' || key === 'lidClose')
       attempt('The button was not changed', 'buttons.set', ...buttons());
   });
   onKeyFromSystem('power', () => runAction('power:ask-off'));
-  call('idle.set', ...idle()).catch(() => {});
+  call('idle.set', ...idleTimes(prefs)).catch(() => {});
   call('buttons.set', ...buttons()).catch(() => {});
 }

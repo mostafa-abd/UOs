@@ -1,0 +1,296 @@
+/* The panes about the computer itself: energy, storage, disks, rights of apps, and security. */
+.settings .intro p {
+  text-wrap: balance;
+}
+.charge {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 14px 16px;
+}
+.charge > b {
+  min-width: 78px;
+  font-size: 34px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.charge > b small {
+  margin-inline-start: 1px;
+  color: var(--text-soft);
+  font-size: 17px;
+}
+.charge > span {
+  display: grid;
+  flex: 1;
+  gap: 7px;
+  color: var(--text-soft);
+}
+.charge i {
+  overflow: hidden;
+  height: 9px;
+  border-radius: 5px;
+  background: var(--control-strong);
+}
+.charge u {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #34c759;
+}
+.charge.low u {
+  background: #ff453a;
+}
+.charge-chart {
+  padding: 14px 16px 10px;
+}
+.charge-chart > div {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 74px;
+  border-bottom: 1px solid var(--line);
+}
+.charge-chart i {
+  flex: 1;
+  border-radius: 2px 2px 0 0;
+  background: #34c759;
+}
+.charge-chart i.plugged,
+.charge-chart b.plugged {
+  background: #7fd99a;
+}
+.charge-chart i.none {
+  height: 2px;
+  background: var(--line);
+}
+.charge-chart p {
+  display: flex;
+  justify-content: space-between;
+  margin: 6px 0 0;
+  color: var(--text-soft);
+  font-size: 11px;
+}
+.charge-chart b {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-inline-end: 5px;
+  border-radius: 2px;
+}
+
+/* ---------- Storage ---------- */
+.group.storage {
+  padding: 13px 14px 15px;
+}
+.storage p {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 9px;
+}
+.storage p b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.storage p span {
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+.storage-bar {
+  display: flex;
+  gap: 1.5px;
+  overflow: hidden;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--control-strong);
+}
+.storage-bar i {
+  min-width: 2px;
+}
+.storage-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-inline-end: 8px;
+  border-radius: 50%;
+}
+
+/* ---------- Ink ---------- */
+.ink-dot {
+  box-shadow: 0 0 0 1px #8886;
+}
+.ink-level {
+  overflow: hidden;
+  width: 120px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--control-strong);
+  box-shadow: 0 0 0 1px #8883;
+}
+.ink-level i {
+  display: block;
+  height: 100%;
+}
+.ink-level + .value {
+  min-width: 72px;
+  text-align: end;
+}
+.ink-low {
+  color: var(--warn);
+}
+
+/* ---------- Startup ---------- */
+.setting.start-app {
+  justify-content: start;
+  gap: 11px;
+}
+.start-app > .icon {
+  flex: none;
+  width: 30px;
+}
+.start-app > span:nth-last-child(2) {
+  flex: 1;
+}
+.days {
+  display: flex;
+  gap: 4px;
+}
+.days button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: var(--control);
+  font-size: 11px;
+  font-weight: 600;
+}
+.days button[aria-pressed='true'] {
+  background: var(--accent);
+  color: #fff;
+}
+.setting input.time {
+  height: 27px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--control);
+  color: inherit;
+  font: inherit;
+}
+
+/* Privacy & Security */
+.safe-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #8e8e93;
+  color: #fff;
+}
+.safe-mark .symbol {
+  width: 13px;
+  height: 13px;
+}
+.safe-mark.is-good {
+  background: #2f9e44;
+}
+.safe-mark.is-warn {
+  background: #e8590c;
+}
+.safe-row {
+  gap: 12px;
+}
+.safe-row > span {
+  flex: 1;
+}
+.setting > .value.short {
+  white-space: nowrap;
+}
+.group.safe-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  font-size: 15px;
+}
+.safe-top .safe-mark {
+  width: 30px;
+  height: 30px;
+}
+.safe-top .safe-mark .symbol {
+  width: 17px;
+  height: 17px;
+}
+/* The menu bar: who listens, who films, and that others see this screen. */
+#menu-bar :is(#menu-camera, #menu-microphone) {
+  height: 20px;
+  margin: 0 3px;
+  padding: 0 7px;
+  border-radius: 10px;
+  background: #1d7a35;
+  color: #fff;
+}
+#menu-bar #menu-microphone {
+  background: #b35c00;
+}
+#menu-remote {
+  gap: 6px;
+  margin-right: 6px;
+  background: #b35c00;
+  color: #fff;
+  font-weight: 600;
+}
+#menu-remote.seen {
+  background: #c0392b;
+}
+:is(.dialog > p, .print-note) > .link {
+  padding: 0;
+  min-height: 0;
+  line-height: inherit;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+}
+#menu-vpn .tick {
+  display: none;
+}
+#menu-vpn.on .shield {
+  fill: currentColor;
+}
+#menu-vpn.on .tick {
+  display: inline;
+  stroke: var(--menu-bar-ink, #1c1c1e);
+}
+.file-picker.found-bad section {
+  height: auto;
+  min-height: 0;
+}
+.found-bad .pick-row .text-button {
+  flex: none;
+  width: auto;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--control);
+}
+.found-bad .pick-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+}
+.found-bad .pick-row > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.found-bad small {
+  display: block;
+  opacity: 0.7;
+}

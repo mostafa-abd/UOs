@@ -1,0 +1,17 @@
+# Firewall, name of the computer, private DNS, energy, printers, shared folders and disks. It runs
+# only while System Settings asks for something.
+[Unit]
+Description=Universal OS warden
+After=nftables.service
+
+[Service]
+ExecStart=/usr/libexec/universal-os/warden
+# A stick that is being written is not left half done when the desktop ends.
+TimeoutStopSec=10min
+# It reads passwords, so no picture of its memory goes on a disk. Its only connections are to
+# programs of this computer. AF_ALG is how cryptsetup asks the kernel to encrypt.
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_ALG AF_INET AF_INET6
+LimitCORE=0
+UMask=0022

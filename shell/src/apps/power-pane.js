@@ -50,7 +50,7 @@ export const powerPane = () =>
   );
 
 const idle = () => [
-  Number(prefs.screenOff),
+  prefs.keepAwake ? 0 : Number(prefs.screenOff),
   prefs.lockAfter === 'never' ? null : Number(prefs.lockAfter),
 ];
 const buttons = () => [prefs.powerButton, prefs.lidClose];
@@ -62,7 +62,7 @@ export async function openPowerPane() {
 
 export function initPowerPane() {
   onPrefChange((key) => {
-    if (key === 'screenOff' || key === 'lockAfter')
+    if (key === 'screenOff' || key === 'lockAfter' || key === 'keepAwake')
       attempt('The time was not changed', 'idle.set', ...idle());
     if (key === 'powerButton' || key === 'lidClose')
       attempt('The button was not changed', 'buttons.set', ...buttons());

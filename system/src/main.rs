@@ -55,6 +55,7 @@ mod keyboard;
 mod keys;
 mod lock;
 mod mail;
+mod mixer;
 mod monitor;
 mod notices;
 mod office;
@@ -223,6 +224,8 @@ impl System {
             "sound.list" => sound::list(),
             "sound.use" => self.changed(sound::choose(text(0))),
             "sound.input" => sound::set_input(number(0)),
+            "sound.apps" => mixer::list(),
+            "sound.app" => mixer::set(number(0), number(1)),
             "time.zone" => device::set_zone(text(0)),
 
             "wifi.on" => self.changed(device::set_wifi(flag(0))),

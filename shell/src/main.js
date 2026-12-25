@@ -94,6 +94,8 @@ const silentSettings = new Set([
   'noticeSeen',
   'windowPlaces',
   'recentSigns',
+  'controls',
+  'keepAwake',
   'focus',
   'focusMode',
   'focusUntil',

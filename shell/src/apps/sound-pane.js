@@ -5,6 +5,7 @@ import { limited } from '../core/limited.js';
 import { onPrefChange, prefs, setPref } from '../core/prefs.js';
 import { call, refreshStatus, status } from '../core/system.js';
 import { attempt } from '../shell/device.js';
+import { appSliders, loadMixer, onMixer } from '../shell/mixer.js';
 import { renderWindow } from '../shell/windows.js';
 import {
   LOOKING,
@@ -65,6 +66,7 @@ export function soundPane() {
   const head = intro('sound', 'Where sound comes from, and how loud it is.') + problem(error);
   if (!sound) return error ? head : head + group(LOOKING);
   const { outputs, inputs, input } = sound;
+  const apps = appSliders();
   return (
     head +
     heading('Output') +
@@ -75,6 +77,8 @@ export function soundPane() {
           row('Test', button('sound:test', '', 'Play a Sound')),
         )
       : group(value('Output', 'No sound output was found'))) +
+    heading('Apps') +
+    group(...(apps.length ? apps : [value('Volume of each app', 'Nothing plays now')])) +
     heading('Input') +
     (inputs.length
       ? group(
@@ -122,12 +126,13 @@ export function openSoundPane() {
   if (!isOpen()) return;
   const again = () => (timer = setTimeout(openSoundPane, LOOK_AGAIN));
   if (document.hidden) again();
-  else load().then(again);
+  else Promise.all([load(), loadMixer({ onlyApps: true })]).then(again);
 }
 
 /** `open` tells whether this pane is on the screen. */
 export function initSoundPane(open) {
   isOpen = open;
+  onMixer(() => isOpen() && renderWindow('settings'));
   registerActions({
     'sound:test': playTest,
     'sound:mute-input': () => setPref('inputVolume', sound?.input?.muted ? loud : 0),

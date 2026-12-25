@@ -20,7 +20,14 @@ export const settingsPanes = [
   { id: 'wallpaper', name: 'Wallpaper', glyph: 'photos', color: '#22b8dc', group: 2 },
   { id: 'notifications', name: 'Notifications', glyph: 'bell', color: '#ff3b30', group: 3 },
   { id: 'capture', name: 'Screenshots', glyph: 'shot', color: '#5b6472', group: 3 },
-  { id: 'sound', name: 'Sound', glyph: 'snd', color: '#ff2d55', group: 3 },
+  {
+    id: 'sound',
+    name: 'Sound',
+    glyph: 'snd',
+    color: '#ff2d55',
+    group: 3,
+    words: 'volume mixer apps output speakers headphones microphone',
+  },
   {
     id: 'focus',
     name: 'Focus',

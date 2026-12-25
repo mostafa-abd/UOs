@@ -1,0 +1,185 @@
+/* The pages of Control Center, and the volume of each app. The tiles are in overlays.css. */
+#control-center {
+  top: 26px;
+  right: 0;
+  max-height: calc(100vh - 36px);
+  /* Room for what stands out while a tile moves or can be removed. */
+  padding: 10px;
+  overflow: auto;
+  scrollbar-width: none;
+}
+#control-center .slider .name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#control-center .slider .name button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin: -3px -8px -3px 0;
+  border-radius: 50%;
+}
+#control-center .slider .name button:hover {
+  background: #ffffff26;
+}
+#control-center .slider .name .symbol {
+  width: 13px;
+}
+.edit-controls {
+  grid-column: 1 / -1;
+  justify-self: center;
+  color-scheme: dark;
+  height: 28px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, #3a332e calc(var(--glass-amount) * 0.7 + 22%), transparent);
+  color: #fff;
+}
+
+#control-center .page {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 2px;
+  padding: 12px;
+  border-radius: 26px;
+  background: color-mix(in srgb, #3a332e calc(var(--glass-amount) * 0.7 + 30%), transparent);
+  color: #fff;
+  color-scheme: dark;
+}
+#control-center .page header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#control-center .page header b {
+  flex: 1;
+}
+#control-center .page header button:not(.text-button) {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+}
+#control-center .page h3,
+#control-center .page p {
+  margin: 8px 6px 4px;
+  color: #ffffffb3;
+  font-size: 12px;
+  font-weight: 600;
+}
+#control-center .page p {
+  font-weight: 400;
+}
+#control-center .page > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 4px 8px;
+  border-radius: 12px;
+  text-align: left;
+}
+#control-center .others {
+  grid-template-columns: 1fr 1fr;
+}
+#control-center .others h3 {
+  grid-column: 1 / -1;
+}
+#control-center .page button:hover {
+  background: #ffffff26;
+}
+#control-center .page .symbol {
+  width: 16px;
+  height: 16px;
+}
+#control-center .output i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #ffffff2e;
+}
+#control-center .output[aria-pressed='true'] i {
+  background: #fff;
+  color: var(--accent);
+}
+#control-center .output small {
+  display: block;
+}
+
+.mixer-app {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 46px;
+  padding: 6px 8px;
+}
+.group > .mixer-app {
+  padding: 8px 13px;
+}
+.mixer-app > :is(.icon, .no-icon) {
+  flex: none;
+  width: 28px;
+}
+.mixer-app .no-icon {
+  display: grid;
+  place-items: center;
+}
+.mixer-app label {
+  flex: 1;
+  min-width: 0;
+}
+.mixer-app label span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mixer-app input {
+  width: 100%;
+}
+
+/* Changing the tiles */
+.place {
+  position: relative;
+  border-radius: 32px;
+  touch-action: none;
+}
+.place > div {
+  display: grid;
+}
+.place[data-size='2'] {
+  grid-column: span 2;
+}
+.place[data-size='4'] {
+  grid-column: 1 / -1;
+}
+.place:has(.player) {
+  grid-row: span 2;
+}
+.place.lifted {
+  z-index: 1;
+  opacity: 0.75;
+  scale: 1.05;
+}
+.place .badge {
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #e9e9ec;
+  color: #1d1d1f;
+}
+.place .badge .symbol {
+  width: 11px;
+  height: 11px;
+}

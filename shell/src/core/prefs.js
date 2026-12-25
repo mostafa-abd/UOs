@@ -112,6 +112,10 @@ export const defaults = {
   driversTold: [],
   /** In minutes. The lock follows the display, or is "never". */
   screenOff: 10,
+  /** The display stays on until the user turns this off. */
+  keepAwake: false,
+  /** The tiles of Control Center, see shell/control-tiles.js. null means the first ones. */
+  controls: null,
   lockAfter: 5,
   powerButton: 'off',
   lidClose: 'sleep',

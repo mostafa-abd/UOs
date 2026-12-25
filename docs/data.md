@@ -38,53 +38,54 @@ Each part has a number that goes up with every change. At the start, the higher 
 
 ## In the home folder
 
-| What                                                                            | Where                                                                                         |
-| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Settings, notes, sticky notes, reminders, events, the dock, places of icons     | `~/.local/share/universal-os/desktop/`                                                        |
-| Keyboard, mouse, shortcuts                                                      | `~/.config/universal-os/input.json`, `~/.config/xkb/`                                         |
-| Country, measures, accessibility, and the words on the locked screen            | `~/.config/universal-os/{region.json,access.json,lock-words}`                                 |
-| Formats of the country for other apps, more fonts, voices                       | `~/.local/share/universal-os/{locale,extras}`                                                 |
-| Pointer in another size or color                                                | `~/.local/share/icons/Universal-Pointer/`                                                     |
-| Displays, color profile                                                         | `~/.config/universal-os/displays.json`, `display.icc`                                         |
-| Mail accounts with their passwords, readable only for the user                  | `~/.config/universal-os/mail/accounts.json`                                                   |
-| Phones that were connected, and the key of this computer                        | `~/.config/universal-os/phone/`                                                               |
-| Picture and message of the lock screen                                          | `~/.config/universal-os/lock-picture`, `lock-note`                                            |
-| Servers that were saved in Files, and their passwords                           | `~/.config/universal-os/servers/`, readable only for the user and never shown in Files        |
-| Which files were opened last, for Recents                                       | `~/.local/share/universal-os/opened.json`. Files in a folder with a password are never in it  |
-| What was pinned in the clipboard. All else of it is only in the memory          | `~/.local/share/universal-os/clipboard/`                                                      |
-| Contacts, and the list as it was before the last change                         | `~/.local/share/universal-os/contacts.vcf`, `contacts.vcf.before`                             |
-| Pictures in notes. Those of a locked note are not encrypted                     | `~/.local/share/universal-os/notes/`                                                          |
-| Pictures as they were before the first change                                   | `~/.local/share/universal-os/originals/`                                                      |
-| Photos, films and recordings that are being made                                | `~/.local/share/universal-os/takes/`                                                          |
-| Which folders screenshots, recordings, photos and documents go to               | `~/.config/universal-os/places.json`, `~/.config/user-dirs.dirs`                              |
-| Fonts that somebody added                                                       | `~/.local/share/fonts/`                                                                       |
-| Parts of maps that were looked at                                               | `~/.cache/universal-os/maps/`                                                                 |
-| Sharing of the screen and the terminal: its keys and password                   | `~/.local/share/universal-os/remote/`                                                         |
-| What each Windows app may reach                                                 | `rights.json` beside its drive in `~/.local/share/universal-os/windows/`                      |
-| What each app from Flathub may reach                                            | `~/.local/share/flatpak/overrides/`                                                           |
-| Default apps                                                                    | `~/.config/mimeapps.list`, `~/.config/xdg-terminals.list`                                     |
-| Letters                                                                         | `~/.config/fontconfig/conf.d/90-universal-os.conf`                                            |
-| Folders with a password: how long they stay open, and work that was interrupted | `~/.config/universal-os/locked-folders.json`, `~/.local/share/universal-os/locked-folders/`   |
-| The password for apps, only as a sealed secret                                  | `~/.config/universal-os/app-lock.json`, and a second copy in `~/.local/share/universal-os/`   |
-| Tags                                                                            | Extended attributes `user.*` of the files themselves                                          |
-| Icons that were changed, web apps, launchers                                    | `~/.local/share/universal-os/icons/`, `~/.local/share/applications/`, `~/.local/share/icons/` |
-| Icons of files, folders, aliases and disks                                      | `~/.local/share/universal-os/looks/`, `~/.local/share/universal-os/alias-icons.json`          |
-| The browser, with what web apps keep                                            | `~/.config/BraveSoftware/Brave-Browser/`                                                      |
-| Apps from the Store, and their data                                             | `~/.local/share/flatpak/`, `~/.var/app/`                                                      |
-| Windows apps, each with its own drive                                           | `~/.local/share/universal-os/windows/`                                                        |
-| Helpers that are downloaded at first use                                        | `~/.local/share/universal-os/{rar,player,store,screen-text}/`                                 |
-| Android apps and their data                                                     | `/home/.universal-os-android/`                                                                |
-| Choices for the backup, and its password                                        | `~/.config/universal-os/backup/`, readable only for the user and never shown in Files         |
-| When the last backup was made                                                   | `~/.local/state/universal-os/backup.json`                                                     |
-| What is brought back from a backup at the next start                            | `~/.local/share/universal-os/bringing/`                                                       |
-| The apps that belong to a backup, and those that are missing                    | `~/.local/share/universal-os/{backup-apps,wanted-apps}.json`                                  |
-| Earlier versions of all home folders                                            | `/home/.versions/<seconds>/`                                                                  |
-| What a reset has put aside, for 30 days                                         | `/home/.before-reset/<user>/`, only for root                                                  |
-| Trash                                                                           | `~/.local/share/Trash/`, and `.Trash-1000` on other disks                                     |
-| The program for servers on the internet, downloaded at first use                | `~/.local/share/universal-os/rclone/`                                                         |
-| Small pictures of files, and pages of PDF files that Quick Look has shown       | `~/.cache/thumbnails/`, `~/.cache/universal-os/pages/`                                        |
-| Files on their way to a server on the internet                                  | `~/.cache/universal-os/servers/`. Do not delete it while something is still sent              |
-| Only for speed, can be deleted                                                  | `~/.cache/`                                                                                   |
+| What                                                                            | Where                                                                                            |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Settings, notes, sticky notes, reminders, events, the dock, places of icons     | `~/.local/share/universal-os/desktop/`                                                           |
+| Keyboard, mouse, shortcuts                                                      | `~/.config/universal-os/input.json`, `~/.config/xkb/`                                            |
+| Country, measures, accessibility, and the words on the locked screen            | `~/.config/universal-os/{region.json,access.json,lock-words}`                                    |
+| Formats of the country for other apps, more fonts, voices                       | `~/.local/share/universal-os/{locale,extras}`                                                    |
+| Pointer in another size or color                                                | `~/.local/share/icons/Universal-Pointer/`                                                        |
+| Displays, color profile                                                         | `~/.config/universal-os/displays.json`, `display.icc`                                            |
+| Mail accounts with their passwords, readable only for the user                  | `~/.config/universal-os/mail/accounts.json`                                                      |
+| Phones that were connected, and the key of this computer                        | `~/.config/universal-os/phone/`                                                                  |
+| Picture and message of the lock screen                                          | `~/.config/universal-os/lock-picture`, `lock-note`                                               |
+| Servers that were saved in Files, and their passwords                           | `~/.config/universal-os/servers/`, readable only for the user and never shown in Files           |
+| Which files were opened last, for Recents                                       | `~/.local/share/universal-os/opened.json`. Files in a folder with a password are never in it     |
+| What was pinned in the clipboard. All else of it is only in the memory          | `~/.local/share/universal-os/clipboard/`                                                         |
+| Contacts, and the list as it was before the last change                         | `~/.local/share/universal-os/contacts.vcf`, `contacts.vcf.before`                                |
+| Pictures in notes. Those of a locked note are not encrypted                     | `~/.local/share/universal-os/notes/`                                                             |
+| Pictures as they were before the first change                                   | `~/.local/share/universal-os/originals/`                                                         |
+| A drawing that was not saved yet                                                | `~/.local/share/universal-os/drawing/`. Of a picture in a folder with a password: in that folder |
+| Photos, films and recordings that are being made                                | `~/.local/share/universal-os/takes/`                                                             |
+| Which folders screenshots, recordings, photos and documents go to               | `~/.config/universal-os/places.json`, `~/.config/user-dirs.dirs`                                 |
+| Fonts that somebody added                                                       | `~/.local/share/fonts/`                                                                          |
+| Parts of maps that were looked at                                               | `~/.cache/universal-os/maps/`                                                                    |
+| Sharing of the screen and the terminal: its keys and password                   | `~/.local/share/universal-os/remote/`                                                            |
+| What each Windows app may reach                                                 | `rights.json` beside its drive in `~/.local/share/universal-os/windows/`                         |
+| What each app from Flathub may reach                                            | `~/.local/share/flatpak/overrides/`                                                              |
+| Default apps                                                                    | `~/.config/mimeapps.list`, `~/.config/xdg-terminals.list`                                        |
+| Letters                                                                         | `~/.config/fontconfig/conf.d/90-universal-os.conf`                                               |
+| Folders with a password: how long they stay open, and work that was interrupted | `~/.config/universal-os/locked-folders.json`, `~/.local/share/universal-os/locked-folders/`      |
+| The password for apps, only as a sealed secret                                  | `~/.config/universal-os/app-lock.json`, and a second copy in `~/.local/share/universal-os/`      |
+| Tags                                                                            | Extended attributes `user.*` of the files themselves                                             |
+| Icons that were changed, web apps, launchers                                    | `~/.local/share/universal-os/icons/`, `~/.local/share/applications/`, `~/.local/share/icons/`    |
+| Icons of files, folders, aliases and disks                                      | `~/.local/share/universal-os/looks/`, `~/.local/share/universal-os/alias-icons.json`             |
+| The browser, with what web apps keep                                            | `~/.config/BraveSoftware/Brave-Browser/`                                                         |
+| Apps from the Store, and their data                                             | `~/.local/share/flatpak/`, `~/.var/app/`                                                         |
+| Windows apps, each with its own drive                                           | `~/.local/share/universal-os/windows/`                                                           |
+| Helpers that are downloaded at first use                                        | `~/.local/share/universal-os/{rar,player,store,screen-text}/`                                    |
+| Android apps and their data                                                     | `/home/.universal-os-android/`                                                                   |
+| Choices for the backup, and its password                                        | `~/.config/universal-os/backup/`, readable only for the user and never shown in Files            |
+| When the last backup was made                                                   | `~/.local/state/universal-os/backup.json`                                                        |
+| What is brought back from a backup at the next start                            | `~/.local/share/universal-os/bringing/`                                                          |
+| The apps that belong to a backup, and those that are missing                    | `~/.local/share/universal-os/{backup-apps,wanted-apps}.json`                                     |
+| Earlier versions of all home folders                                            | `/home/.versions/<seconds>/`                                                                     |
+| What a reset has put aside, for 30 days                                         | `/home/.before-reset/<user>/`, only for root                                                     |
+| Trash                                                                           | `~/.local/share/Trash/`, and `.Trash-1000` on other disks                                        |
+| The program for servers on the internet, downloaded at first use                | `~/.local/share/universal-os/rclone/`                                                            |
+| Small pictures of files, and pages of PDF files that Quick Look has shown       | `~/.cache/thumbnails/`, `~/.cache/universal-os/pages/`                                           |
+| Files on their way to a server on the internet                                  | `~/.cache/universal-os/servers/`. Do not delete it while something is still sent                 |
+| Only for speed, can be deleted                                                  | `~/.cache/`                                                                                      |
 
 A program that is added later and keeps something in a hidden folder that a person would call "my file" has to name that place in `MADE` in `reset.rs` of the keeper. Otherwise "Keep My Files" puts it aside.
 

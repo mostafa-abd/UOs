@@ -16,6 +16,7 @@ import { clock } from './clock.js';
 import { contacts } from './contacts.js';
 import { cleaner } from './cleaner.js';
 import { dictionary } from './dictionary.js';
+import { drawing } from './drawing.js';
 import { editor } from './editor.js';
 import { files } from './files.js';
 import { fonts } from './fonts.js';
@@ -60,6 +61,7 @@ const apps = {
   contacts,
   cleaner,
   dictionary,
+  drawing,
   editor,
   files,
   fonts,
@@ -100,6 +102,8 @@ export function renderApp(id) {
 const forms = {
   address: browser,
   ...archiveForms,
+  'drawing-color': drawing,
+  'drawing-size': drawing,
   'editor-panel': editor,
   event: calendar,
   reminder: reminders,

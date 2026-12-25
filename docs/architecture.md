@@ -420,6 +420,12 @@ Photos shows what is in the Pictures folder. Albums and favorites are lists of p
 
 A disk with a folder called `DCIM` shows up in the sidebar as a camera. Importing copies by day into Pictures and Videos, leaves out what is here already, and deletes nothing on the card.
 
+### Drawing
+
+Drawing has one picture with up to eight layers, fewer on a small computer or for a large picture. `core/drawing.js` has everything that needs no page: smooth strokes, filling, shapes along a ruler, and the steps back. `core/drawing-picture.js` keeps the layers on canvases that stay with the processor. A stroke is painted on a sheet of its own first, and only the part of the window that changed is painted again. A step back keeps the squares of 128 dots that changed, packed, and the oldest steps go when all of them need more than 48 MB (on 2 GB), 96 MB or 200 MB.
+
+`system/src/drawing.rs` keeps a drawing that is not saved, with a PNG file for each layer, and only the layers that changed are written again. It is gone when the drawing is saved or thrown away. Files are read and written with `system/src/pictures.rs`, so the first version of a picture is kept here too. A saved file has no layers.
+
 ### Displays, pointer and time without use
 
 The bridge speaks a few Wayland protocols of wlroots by itself (`system/src/wayland.rs`), so no other tool has to run for them.

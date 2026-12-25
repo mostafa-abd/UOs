@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Drawing
+Comment=Draws and paints pictures
+Icon=applications-graphics
+Exec=/usr/libexec/universal-os/bridge --open-with drawing %F
+MimeType=image/jpeg;image/png;image/webp;image/bmp;image/gif;image/avif;image/svg+xml;
+Categories=Graphics;2DGraphics;RasterGraphics;
+StartupNotify=false
+NoDisplay=true
+X-Universal-OS-App=drawing

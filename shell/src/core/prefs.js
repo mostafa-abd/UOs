@@ -301,6 +301,11 @@ export const defaults = {
   currencyRates: null,
   /** Whether Mail shows a message as its sender made it, and not only its text. */
   mailFormatted: false,
+  /** Drawing: the last tool with its sizes, colors of one's own, and what is shown. */
+  drawingDesk: null,
+  drawingColors: [],
+  drawingLayers: true,
+  drawingGrid: 0,
   editorWrap: true,
   editorSize: 14,
   /** Language & Region. "auto" is what is usual in the country, see core/region.js. */

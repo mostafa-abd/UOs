@@ -31,6 +31,12 @@ export const startFolders = () =>
         { path: 'home', name: 'Home', icon: 'home' },
       ];
 
+export const picturesFolder = () => ({
+  path: system ? 'Pictures' : 'pictures',
+  name: 'Pictures',
+  icon: 'pictures',
+});
+
 const isDisk = (path) => /^\/disk:\d+$/.test(path);
 
 /** The folder that holds a folder, or null at the top. */
@@ -43,7 +49,7 @@ export const folderName = (path) =>
   startFolders().find((one) => one.path === path)?.name ??
   (system ? nameOf(path) : folders[path]?.name);
 
-/** What is in a folder: { name, path, kind, bytes }. Folders come first. */
+/** What is in a folder: { name, path, kind, bytes, isPicture }. Folders come first. */
 export async function listFolder(path) {
   const found = system
     ? await call('files.list', path)
@@ -52,6 +58,7 @@ export async function listFolder(path) {
     name,
     path: system || kind !== 'folder' ? pathIn(path, name) : target,
     bytes,
+    isPicture: kind === 'picture',
     kind:
       kind === 'folder'
         ? 'folder'
@@ -63,7 +70,7 @@ export async function listFolder(path) {
 }
 
 /** Files and the desktop show what changed. */
-const showChange = (folder) =>
+export const showChange = (folder) =>
   refreshFolders(...Object.keys(folders).filter((id) => folders[id].path === folder));
 
 /* ---------- Samples ---------- */

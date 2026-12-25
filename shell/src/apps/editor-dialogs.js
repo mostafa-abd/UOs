@@ -1,11 +1,19 @@
-/** Questions of the Text Editor, and the panel that finds a file or a place for one. */
+/** Questions of the Text Editor and Drawing, and the panel that finds a file or a place for one. */
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { patch } from '../core/patch.js';
 import { iconFor } from '../data/apps.js';
 import { formatBytes } from '../data/home-files.js';
-import { folderAbove, folderName, listFolder, pathIn, startFolders } from '../data/text-files.js';
+import {
+  folderAbove,
+  folderName,
+  listFolder,
+  pathIn,
+  picturesFolder,
+  startFolders,
+} from '../data/text-files.js';
 import { withEnd } from '../core/text.js';
+import { withPictureEnd } from '../data/picture-files.js';
 import { folderIcon, symbol } from '../art/icons.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 
@@ -51,12 +59,13 @@ export function askUser(title, text, buttons, app = 'editor') {
 
 let panel = null;
 
-const row = ({ name, path, kind, bytes }) => {
+const row = ({ name, path, kind, bytes, isPicture }) => {
   const isFolder = kind === 'folder';
   const action = isFolder ? 'editor:folder' : 'editor:pick';
   // To save, every file counts, because its name is taken. To open, only text does.
-  const disabled = kind === 'other' && !panel.saves && !panel.takesAll;
-  return `<button type="button" ${on(action, path)} ${disabled ? 'disabled' : ''}>${isFolder ? folderIcon() : symbol('documents')}<span dir="auto">${esc(name)}</span><small>${isFolder || bytes == null ? '' : formatBytes(bytes)}</small></button>`;
+  const fits = panel.pictures ? isPicture : kind !== 'other';
+  const disabled = !isFolder && !fits && !panel.saves && !panel.takesAll;
+  return `<button type="button" ${on(action, path)} ${disabled ? 'disabled' : ''}>${isFolder ? folderIcon() : symbol(isPicture ? 'pictures' : 'documents')}<span dir="auto">${esc(name)}</span><small>${isFolder || bytes == null ? '' : formatBytes(bytes)}</small></button>`;
 };
 
 function draw() {
@@ -64,7 +73,7 @@ function draw() {
   if (!dialog) return;
   const { folder, items, problem, saves, replaces } = panel;
   const above = folderAbove(folder);
-  const starts = startFolders();
+  const starts = [...(panel.pictures ? [picturesFolder()] : []), ...startFolders()];
   const place = (one) =>
     `<button type="button" ${on('editor:folder', one.path)} aria-pressed="${one.path === folder}">${symbol(one.icon)}<span>${esc(one.name)}</span></button>`;
   patch(
@@ -92,8 +101,8 @@ async function openFolder(folder) {
   $('section', $('.file-panel'))?.scrollTo(0, 0);
 }
 
-function openPanel(folder, saves, title, content, buttons) {
-  panel = { folder, saves, items: null, problem: '', replaces: '' };
+function openPanel(folder, saves, title, content, buttons, pictures = false) {
+  panel = { folder, saves, pictures, items: null, problem: '', replaces: '' };
   const answered = show(
     `<form class="dialog file-picker file-panel glass thick" data-form="editor-panel" role="dialog" aria-label="${title}" novalidate>${content}<header></header><section></section><p class="problem" role="alert"></p><div>${buttons}</div></form>`,
   );
@@ -103,8 +112,9 @@ function openPanel(folder, saves, title, content, buttons) {
 
 const cancel = `<button type="button" ${on('layer:close')}>Cancel</button>`;
 
-/** Answers with the path of a file, or null. */
-export const chooseFile = (folder) => openPanel(folder, false, 'Open', '', cancel);
+/** Answers with the path of a file, or null. `pictures` offers those instead of text. */
+export const chooseFile = (folder, { pictures = false } = {}) =>
+  openPanel(folder, false, 'Open', '', cancel, pictures);
 
 /** Answers with the path of any file or folder, or null. The home folder is ''. */
 export function chooseAnything(folder) {
@@ -114,14 +124,18 @@ export function chooseAnything(folder) {
   return answered;
 }
 
-/** Answers with { folder, name, replaces }, or null. `replaces` says that the file is there. */
-export function chooseTarget(folder, name) {
+/**
+ * Answers with { folder, name, replaces }, or null. `replaces` says that the file is there. A picture
+ * can only have one of the ends that Drawing writes.
+ */
+export function chooseTarget(folder, name, { pictures = false } = {}) {
   const answered = openPanel(
     folder,
     true,
     'Save',
     `<label>Save As:<input name="name" value="${esc(name)}" dir="auto" autocomplete="off" spellcheck="false" maxlength="200"></label>`,
     `${cancel}<button class="primary">Save</button>`,
+    pictures,
   );
   const field = $('.file-panel [name="name"]');
   field.focus();
@@ -135,7 +149,7 @@ export function submitPanel(form) {
   if (!panel?.saves || !panel.items) return;
   const { folder, items } = panel;
   const typed = form.elements.name.value.trim();
-  const name = typed && withEnd(typed);
+  const name = typed && (panel.pictures ? withPictureEnd(typed) : withEnd(typed));
   const there = items.find((item) => item.name === name);
   const refuse = (problem, replaces = '') => (Object.assign(panel, { problem, replaces }), draw());
   if (!name) return refuse('Write a name first.');

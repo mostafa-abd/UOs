@@ -949,6 +949,7 @@ function fileMenu(ref) {
     sendMenu(refs.map((each) => findItem(each)?.path).filter(Boolean), mailRow(refs)) +
     (one && item.path && item.kind === 'picture'
       ? menuItem('Edit Picture', 'photos:edit-file', item.path) +
+        menuItem('Draw on Picture', 'drawing:open', item.path) +
         menuItem('Set as Wallpaper', 'photos:wallpaper', item.path)
       : '') +
     // What is in a folder with a password is not for the network.

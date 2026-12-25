@@ -32,6 +32,12 @@ export const systemApps = {
   },
   mail: { name: 'Mail', colors: ['#3fb2ff', '#0a6ff5'], size: [1040, 600] },
   photos: { name: 'Photos', colors: ['#8ad4ff', '#4f78f2'], size: [960, 600] },
+  drawing: {
+    name: 'Drawing',
+    colors: ['#ffffff', '#eceaf4'],
+    size: [1040, 660],
+    words: 'paint draw sketch brush pencil mspaint picture image canvas',
+  },
   camera: {
     name: 'Camera',
     colors: ['#ffe58a', '#ffb515'],

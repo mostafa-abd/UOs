@@ -296,6 +296,7 @@ export function homePhotos() {
     return (
       (one && !state.open ? item('Open', 'photos:show', path) : '') +
       item('Edit', 'photos:edit', path, { keys: '⌘E', icon: 'pen', disabled: !one }) +
+      item('Open in Drawing', 'photos:draw', path, { icon: 'brush', disabled: !one }) +
       item('Rotate Right', 'photos:rotate', JSON.stringify(['right', path]), {
         keys: '⌘R',
         icon: 'turnRight',
@@ -346,6 +347,7 @@ export function homePhotos() {
       beforeView: {
         Image:
           item('Edit', 'photos:edit', '', { keys: '⌘E', icon: 'pen', disabled: !one }) +
+          item('Open in Drawing', 'photos:draw', '', { icon: 'brush', disabled: !one }) +
           item('Rotate Right', 'photos:rotate', 'right', { keys: '⌘R', disabled: none }) +
           item('Rotate Left', 'photos:rotate', 'left', { keys: '⇧⌘R', disabled: none }) +
           line +
@@ -654,6 +656,10 @@ export function homePhotos() {
       'photos:rotate': rotate,
       'photos:copy': copy,
       'photos:edit': startEdit,
+      'photos:draw': (path) => {
+        const [one] = targets(path);
+        if (one && !isCard() && !isEditing()) runAction('drawing:open', one);
+      },
       /** From Files: a picture in any folder. */
       'photos:edit-file': (path) =>
         findHome().then(() => {

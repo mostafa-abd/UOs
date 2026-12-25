@@ -50,6 +50,7 @@ mod dnssd;
 mod displays;
 mod displays_plan;
 mod downloads;
+mod drawing;
 mod driver_calls;
 mod driver_tables;
 #[allow(dead_code)]
@@ -283,6 +284,7 @@ impl System {
             _ if name.starts_with("contacts.") => contacts::call(name, args),
             _ if name.starts_with("maps.") => maps::call(name, args),
             _ if name.starts_with("fonts.") => fonts::call(name, args),
+            _ if name.starts_with("drawing.") => drawing::call(name, args),
             _ if name.starts_with("pictures.") => pictures::call(name, args),
             _ if name.starts_with("notes.") => notes::call(name, args),
             "clock.next" => waking::set(number(0)),

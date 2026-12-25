@@ -279,6 +279,13 @@ export const allTips = [
     ['Open Photos', 'window:open', 'photos'],
   ),
   tip(
+    ...['pictures', 'draw', 'Draw and paint'],
+    'Open Drawing. Each tool has a letter, such as B for the brush, and the right button uses the second color. A pen for the display presses thin and wide lines.',
+    'Paint',
+    'Markup in Preview',
+    ['Open Drawing', 'window:open', 'drawing'],
+  ),
+  tip(
     ...['pictures', 'import', 'Get the photos of a camera or card'],
     'Put in the card and open Photos. The card is at the left, and Import All copies what is new. Cameras on a cable work when they show up as a disk.',
     'Photos › Import',

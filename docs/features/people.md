@@ -17,7 +17,7 @@ What macOS and Windows offer around the people who use a computer, and what Univ
 | Fingerprint or face                       | Touch ID                    | Windows Hello                 | No                                                                                  |
 | Account in the cloud of the maker         | Apple account               | Microsoft account             | No, and none is planned: nothing here needs one                                     |
 | **Language and region**                   |                             |                               |                                                                                     |
-| Interface in other languages              | Yes                         | Yes                           | Partly: English, and Arabic for three quarters of it                                |
+| Interface in other languages              | Yes                         | Yes                           | Partly: English, and Arabic without some names                                      |
 | Interface from right to left              | Yes                         | Yes                           | Yes, except the locked screen                                                       |
 | Another language for one app              | Yes                         | No                            | No                                                                                  |
 | Region with its formats                   | Yes                         | Yes                           | Yes                                                                                 |

@@ -74,9 +74,35 @@ In the image, the page is shown by [Brave](brave.md), and `system/` is the progr
 
 `system/src/disks.rs` hears from the kernel about new disks and asks udisks2 to mount them, never while the screen is locked. Only disks that can be pulled out are shown, and never a drive that the system uses. No program starts from such a disk, and links on it lead nowhere. The page names files on them as `/disk:3/folder/file`. The number is never used again, and every path is checked after its links were followed. `carry.rs` copies between disks: nothing is replaced, half a copy is removed, and an original is deleted only after its copy was written.
 
+### Views in Files
+
+A folder is listed once by `files.list`, and the shell sorts, groups and draws it. `data/folders.js` keeps how each folder looks in one pref with a limit, so a folder without its own look follows the general one. The two panes are the same code with another place. New parts are in modules of their own: `file-views.js` (icons, list, columns, gallery), `file-arrange.js` (sorting and groups), `file-layout.js` (path bar, status bar, preview), `file-sidebar.js`, `file-search.js` and `file-path.js`.
+
+Small pictures are where all desktops keep them, in `~/.cache/thumbnails`, so the ones of other programs count too. `thumbs.rs` makes them one at a time, only for what is on the screen: ffmpeg for photos, films and covers of music, poppler for PDF files, and libheif for photos of iPhones. Documents of LibreOffice bring their own picture. A large picture for Quick Look is made when it is asked for. The programs work in the closed room of the [archives](#archives), because the files come from anybody.
+
+### Searching
+
+There is no index and no program in the background. `system/src/search/` walks the folders when somebody asks, with the lowest priority for the processor and the disk. It looks at all names first and then opens the files that can have words, the newest first. It reads text, web pages, RTF, Word, Excel, PowerPoint, LibreOffice and e-books itself, and PDF files with `pdftotext` in the closed room. Capital letters, accents and the forms of Arabic letters make no difference.
+
+We measured it with 220,000 files on a virtual computer with two processors and a cold disk:
+
+| Search                                           | First result | All results | Again        | Most memory |
+| ------------------------------------------------ | ------------ | ----------- | ------------ | ----------- |
+| A name                                           | 0.4 s        | 1.8 s       | 0.2 s        | 8 MB        |
+| A kind and a date                                | 0.2 s        | 1.8 s       | Not measured | 8 MB        |
+| Words in 10,500 documents, 500 of them PDF files | 2.1 s        | 14 s        | 3 s          | 49 MB       |
+
+In another run the same virtual computer needed 4.8 seconds for the name and 20 for the words.
+
+An index would answer the last one faster, but it would cost memory and work all day. A home folder with far more documents, or on an old hard disk, is slower than this.
+
 ### Phones and other computers
 
 `system/src/phone/` finds and links other devices, and carries files, messages and calls. All of it runs in a second process, which starts when a device is linked or the app Phone is open, and which can reach only its own folder. Doors in the firewall are opened by a helper, two minutes at a time. [phone.md](phone.md) has the details.
+
+### Servers
+
+`system/src/servers/` connects shared folders of Windows and network disks, SFTP, WebDAV, FTP and the disks of companies. A connected one is a disk like the others and is named `/disk:2000001/folder/file`. Its number stays the same for ever. [servers.md](servers.md) has the details.
 
 ### Text files
 
@@ -146,7 +172,7 @@ Long work sends the event `archive` with a percentage, and `archives.stop` ends 
 
 ### Helpers with more rights
 
-The desktop, the bridge and all apps run as the user, without any way to become root. Four small programs do what needs root. systemd starts each one when the bridge opens its socket, which only the user of the desktop may open.
+The desktop, the bridge and all apps run as the user, without any way to become root. Five small programs do what needs root. systemd starts each one when the bridge opens its socket, which only the user of the desktop may open.
 
 | Program                  | Where                | What it does                                                                                                 |
 | ------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------ |
@@ -154,6 +180,7 @@ The desktop, the bridge and all apps run as the user, without any way to become 
 | `universal-os-keeper`    | Only installed       | Checks and changes the password and the recovery key, locks the screen, updates, goes back, installs drivers |
 | `universal-os-android`   | Both                 | Sets up Android, starts, stops and removes it, and installs its apps                                         |
 | `universal-os-doors`     | Both                 | Opens named doors of the firewall for two minutes, for linked devices                                        |
+| `universal-os-shares`    | Both                 | Connects shared folders of other computers, always below its own folder in `/run`                            |
 
 A request is one line of JSON, and news and the answer come back as lines. The bridge only passes them on, and the helper checks everything again. A password goes only through these sockets and through the input of other programs. It is never in a command, a file on a disk or a log.
 

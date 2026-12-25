@@ -57,6 +57,15 @@ The passwords of mail accounts are in `~/.config/universal-os/mail/accounts.json
 
 Letters are not stored on the computer. Mail asks the server each time.
 
+## Servers in Files
+
+- The passwords of servers are in `~/.config/universal-os/servers`, one file each that only the user may read, for the same reasons as those of [Mail](#mail). For WebDAV, FTP and the disks of companies they are in the form of rclone, which only hides them from a glance and is no encryption. For Google Drive, OneDrive and Dropbox it is a key and not the password, and it can be taken back on the page of the company. Without **Remember this password** it lies in memory until the computer turns off.
+- The page never gets a password back, and none is in a log, an error or a command.
+- Shared folders of Windows are connected by the kernel, which only listens to root. `universal-os-shares` does this and nothing else. It checks the server, the folder, the name and the password, takes no options and no place, and may only mount. systemd takes every other right from it.
+- Nothing on a server runs with more rights, and links that lead out of it are not followed. Files that come from there are read in the same closed room as all others.
+- Whoever holds the network of `http://` or `ftp://` can read the password. The window says so.
+- Network looks for other computers only while it is open. It tells the network that somebody looks for shared folders, and nothing else.
+
 ## Reporting a vulnerability
 
 Please do not describe a vulnerability in a public issue. Open the repository's **Security** tab and choose **Report a vulnerability**. If that option is missing, open an issue that only asks for a private contact, without any details.

@@ -136,6 +136,16 @@ Links are not followed on other disks, and FAT and exFAT cannot hold any. There 
 
 The places of icons on the desktop are kept for each size of the screen (`shell/src/data/desktop-places.js`). An icon that would be outside of the screen comes back into view, and its old place counts again when the old screen is back.
 
+### Dragging between apps
+
+Inside the shell, files follow the pointer by themselves (`file-drag.js`), which works with keys, springs and the dock. Real apps only take part in a drag of the compositor. The browser can begin one, but only with a new press of the button, and a page can neither offer files nor see where dropped ones are. `shell/outside-drag.js` and `system/src/drag.rs` fill these gaps:
+
+- **Out.** When a drag begins, the bridge puts the files into the hidden field `#drag-files` through the DevTools pipe. Files of such a field leave the browser as `text/uri-list`, and through the document portal for apps in a closed room. When the pointer leaves the windows of the shell where apps can be seen, or rests on the icon of an open app in the dock, the virtual pointer of the bridge (`hand.rs`) lets go and presses again. That press lands on `#drag-out`, whose `dragstart` carries the files on, always as copies. If the button was let go by hand in between, the page notices and the bridge lets go as well.
+- **In.** `apps/outside-files.js` hears `dragover` and `drop`. The page keeps the dropped files, and the bridge asks the browser for the path of each. Files of the user are copied as usual, with undo. Files from elsewhere are copied by the bridge, which knows them by their number only. Pictures out of a web page have no place, so their bytes are written, up to 32 MB. A text becomes a text file.
+- **Our own apps.** `apps/drop-apps.js` lists the windows that take files: a letter in Mail, an open note, Text Editor. Photos stands for the Pictures folder.
+
+Old apps for X11, and with them Windows programs, get files from here, but the compositor cannot carry a drag out of them. Copy and paste works there.
+
 ### Default apps
 
 `system/src/defaults.rs` decides which app opens a file or a link, by the same rules as GLib and `xdg-open`: first `mimeapps.list` of the user, then the one of the system, then any app whose entry names the type. Choices are written to `~/.config/mimeapps.list`, so all other programs follow them too. `xdg-open` is a small script of ours in `/usr/local/bin` that hands over to `gio open`, because the one of Debian finds no type without more packages and then opens files in the browser. The terminal is kept in `~/.config/xdg-terminals.list`.

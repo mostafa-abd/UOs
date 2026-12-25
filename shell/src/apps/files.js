@@ -114,6 +114,7 @@ import {
 } from './file-rename.js';
 import { initStart, START, startRefs } from './file-start.js';
 import { openFile, openWithMenu } from './open-with.js';
+import { initOutsideFiles } from './outside-files.js';
 import { enterNetwork, initServers } from './servers.js';
 import { shareMenu } from './share.js';
 import { markOf, smallPicture, tagDot } from './previews.js';
@@ -1529,18 +1530,20 @@ export const files = {
       },
     });
     initSlowClick({ isAlone: (ref) => targets(ref).length === 1 && leadInFront() === ref, rename });
+    const enter = (place, node) => {
+      const id = node.closest(`[data-of="${APP}"]`)?.dataset.window;
+      if (id && id !== getActive()) showWindow(id);
+      const { side } = node.closest('.file-pane')?.dataset ?? {};
+      if (side) usePane(Number(side));
+      goTo(place);
+    };
+    initOutsideFiles({ put, change, enter, place: (refs, point) => placeOnDesktop(refs, point) });
     initFileDrag({
       current: (id) => (states.get(id) ?? state).current,
       together: targets,
       drop,
       keep: announceFiles,
-      enter: (place, node) => {
-        const id = node.closest(`[data-of="${APP}"]`)?.dataset.window;
-        if (id && id !== getActive()) showWindow(id);
-        const { side } = node.closest('.file-pane')?.dataset ?? {};
-        if (side) usePane(Number(side));
-        goTo(place);
-      },
+      enter,
       dress: takePicture,
     });
     ({ addApp } = initAliases({

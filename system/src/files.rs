@@ -459,6 +459,19 @@ pub fn copy_out(path: &str, to: &Path) -> Answer<()> {
     fs::copy(full, to).map(drop).map_err(why)
 }
 
+/// Copies something that another app brought from outside of the files of the user.
+pub fn copy_in(from: &Path, folder: &str) -> Answer<Value> {
+    let from = from.canonicalize().map_err(why)?;
+    // What the page cannot see at home stays unseen, whatever way it comes.
+    if home().canonicalize().is_ok_and(|home| from.starts_with(home)) {
+        return Err("This file belongs to the settings of an app. Save it from that app instead".into());
+    }
+    let name = from.file_name().and_then(|name| name.to_str()).ok_or("This name cannot be used")?;
+    let new = free(&existing(folder)?, name);
+    copy_to(&from, &new, folder.starts_with(DISK))?;
+    Ok(name_of(&new))
+}
+
 /// Moves a file that Mail made to the files of the user and returns its name there.
 pub fn take_in(from: &Path, folder: &str, name: &str) -> Answer<Value> {
     let new = free(&existing(folder)?, good_name(name)?);

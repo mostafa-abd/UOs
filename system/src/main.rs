@@ -50,6 +50,7 @@ mod dnssd;
 mod displays;
 mod displays_plan;
 mod downloads;
+mod drag;
 mod driver_calls;
 mod driver_tables;
 #[allow(dead_code)]
@@ -521,6 +522,12 @@ impl System {
 
             "text.open" => text::open(text(0)),
             "text.save" => text::save(text(0), text(1), text(2)),
+            "drag.ready" => drag::ready(&self.browser, args.first().unwrap_or(&Value::Null)),
+            "drag.again" => hand::again(if flag(0) { 1.0 } else { -1.0 }),
+            "drag.let" => hand::let_go(),
+            "drag.dropped" => drag::dropped(&self.browser, number(0)),
+            "drag.take" => drag::take(number(0), text(1)),
+            "drag.write" => drag::write(text(0), text(1), text(2)),
             "text.create" => text::create(text(0), text(1), text(2)),
             "text.keep" => text::keep(number(0), args.get(1).unwrap_or(&Value::Null)),
             "text.kept" => text::kept(),

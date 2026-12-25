@@ -186,6 +186,7 @@ async function print() {
   const { source, printer, options, copies, pages, landscape, both, perSheet } = job;
   const wish = {
     title: source.title,
+    name: pdfName(source.title),
     path: source.path,
     html: source.path ? undefined : source.html,
     printer,
@@ -205,7 +206,10 @@ async function print() {
   try {
     const made = await call('print.start', wish);
     if (shown.isConnected) closeLayer();
-    if (made?.path) notify(source.app, 'Saved as PDF', `${pdfName(source.title)} is in Documents`);
+    if (made?.path)
+      notify(source.app, 'Saved as PDF', `${made.path.split('/').pop()} is in Documents`, {
+        act: () => runAction('files:open-path', made.path),
+      });
   } catch ({ message }) {
     if (!shown.isConnected) return notify(source.app, 'Not printed', message);
     status.textContent = message;

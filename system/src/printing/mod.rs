@@ -303,7 +303,7 @@ fn start(wish: &Value) -> Answer<Value> {
     let words = if name.is_empty() { Vec::new() } else { words(wish, name)? };
     let file = paper::pdf(wish)?;
     if name.is_empty() {
-        let place = save(&file.path, &title(wish), wish["folder"].as_str().unwrap_or("Documents"))?;
+        let place = save(&file.path, &title(&json!({ "title": wish["name"].as_str().or(wish["title"].as_str()) })), wish["folder"].as_str().unwrap_or("Documents"))?;
         return Ok(json!({ "path": files::page_path(&place) }));
     }
     let path = file.path.to_string_lossy().into_owned();

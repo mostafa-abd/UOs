@@ -28,6 +28,10 @@ pub fn why(error: std::io::Error) -> String {
     use std::io::ErrorKind::*;
     match error.raw_os_error() {
         Some(libc::EIO | libc::ENXIO | libc::ENODEV) => return "The disk cannot be read. It is damaged, or it was pulled out".into(),
+        Some(
+            libc::EHOSTDOWN | libc::EHOSTUNREACH | libc::ENETDOWN | libc::ENETUNREACH | libc::ENOTCONN | libc::ETIMEDOUT | libc::ECONNREFUSED
+            | libc::ECONNRESET | libc::ECONNABORTED | libc::ESTALE,
+        ) => return "The server does not answer. Look at the network, or connect again".into(),
         Some(libc::EINVAL | libc::ENAMETOOLONG | libc::EILSEQ) => return "This name cannot be used here".into(),
         Some(libc::ELOOP) => return "This item only points to another place, and that is not followed on a disk".into(),
         _ => {}

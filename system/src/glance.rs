@@ -120,6 +120,36 @@ mod tests {
         assert!(facts("Syntax Error: no trailer").is_none());
     }
 
+    /// Looks at real files, in the folder "Lab" of the home folder: try-finding.yml made them.
+    #[test]
+    #[ignore]
+    fn lab() {
+        let mut names: Vec<_> = std::fs::read_dir(home().join("Lab")).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
+        names.sort();
+        for name in names {
+            let path = format!("Lab/{name}");
+            let start = std::time::Instant::now();
+            let small = thumbs::thumb(&path, false);
+            println!("LAB {name}: small picture {small:?} in {} ms", start.elapsed().as_millis());
+            if let Ok(Value::String(place)) = small {
+                std::fs::copy(home().join(place), format!("/tmp/pictures/{name}.png")).unwrap();
+            }
+            if name.ends_with(".pdf") {
+                let start = std::time::Instant::now();
+                let first = page(&path, 1);
+                println!("LAB   page 1 {first:?} in {} ms, page 2 {:?}", start.elapsed().as_millis(), page(&path, 2));
+                if let Ok(first) = first {
+                    std::fs::copy(home().join(first["picture"].as_str().unwrap()), format!("/tmp/pictures/{name}.jpg")).unwrap();
+                }
+            }
+            let start = std::time::Instant::now();
+            match words(&path) {
+                Ok(all) => println!("LAB   words in {} ms, more: {}: {:?}", start.elapsed().as_millis(), all["more"], all["text"].as_str().unwrap().chars().take(160).collect::<String>()),
+                Err(error) => println!("LAB   {error}"),
+            }
+        }
+    }
+
     #[test]
     fn words_come_in_neat_lines() {
         assert_eq!(neat(" \n\n Hello   you \n\n\n \n last\u{a0} one\n\n"), "Hello you\n\nlast one");

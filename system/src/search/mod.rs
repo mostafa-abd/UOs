@@ -339,4 +339,38 @@ mod tests {
         assert_eq!((some.len(), is_all), (2, false));
         fs::remove_dir_all(top).unwrap();
     }
+
+    /// Searches a home folder with very many files, and tells how long it took.
+    #[test]
+    #[ignore]
+    fn lab() {
+        let memory = || {
+            let all = fs::read_to_string("/proc/self/status").unwrap();
+            all.lines().filter(|line| line.starts_with("VmRSS") || line.starts_with("VmHWM")).map(|line| line.split_whitespace().nth(1).unwrap().parse::<u64>().unwrap() / 1024).collect::<Vec<_>>()
+        };
+        for (what, spec) in [
+            ("a name", json!({ "words": ["zebra"], "by": "name" })),
+            ("a name again", json!({ "words": ["zebra"], "by": "name" })),
+            ("a kind and a date", json!({ "words": [], "ends": ["pdf"], "since": 0 })),
+            ("the words in all files", json!({ "words": ["giraffe"], "by": "all" })),
+            ("the words again", json!({ "words": ["giraff"], "by": "all" })),
+        ] {
+            if !what.ends_with("again") {
+                let _ = std::process::Command::new("sudo").args(["sh", "-c", "sync; echo 3 > /proc/sys/vm/drop_caches"]).status();
+            }
+            let (begin, first, count) = (Instant::now(), Mutex::new(None), AtomicUsize::new(0));
+            start(7, &spec, &|value| {
+                let found = value["items"].as_array().unwrap().len();
+                count.fetch_add(found, Ordering::Relaxed);
+                if found > 0 {
+                    first.lock().unwrap().get_or_insert(begin.elapsed().as_millis());
+                }
+            })
+            .unwrap();
+            println!(
+                "LAB {what}: {} found, the first after {:?} ms, all after {} ms, memory now and at most {:?} MB",
+                count.load(Ordering::Relaxed), first.lock().unwrap(), begin.elapsed().as_millis(), memory()
+            );
+        }
+    }
 }

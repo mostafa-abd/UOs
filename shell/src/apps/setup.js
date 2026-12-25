@@ -5,6 +5,8 @@
  */
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { defaults, prefs, setPref } from '../core/prefs.js';
+import { country } from '../core/region.js';
 import { call, installed, onSystem, system } from '../core/system.js';
 import { iconFor } from '../data/apps.js';
 import {
@@ -18,15 +20,18 @@ import {
   warningFor,
   work,
 } from '../data/setup.js';
+import { helps, helpsIn } from '../data/first-start.js';
+import { languages } from '../data/languages.js';
 import { commonLayouts } from '../data/layouts.js';
 import { problemWithLastGroup, sampleKey } from '../data/recovery-key.js';
-import { allZones, currentZone } from '../data/zones.js';
+import { countries, zonesOf } from '../data/regions.js';
+import { allZones, currentZone, systemName } from '../data/zones.js';
 import { symbol } from '../art/icons.js';
 import { chosenLayouts, layoutName, toggleLayout } from '../shell/input.js';
 import { notify } from '../shell/notifications.js';
 import { renderWindow, windows } from '../shell/windows.js';
 import { keyView } from './recovery-key.js';
-import { group, heading, row, switchRow, value } from './settings-rows.js';
+import { group, heading, menuRow, row, switchRow, value } from './settings-rows.js';
 import { demoNote } from './ui.js';
 
 /** Keyboards that can type every password. The installer has the same list. */
@@ -49,7 +54,7 @@ const fresh = () => ({
 });
 let answers = fresh();
 /** `step` is one of `stepsFor`, or 'progress', 'done' or 'failed'. */
-const state = { step: 'keyboard', disks: null, problem: '', work: 'check', percent: 0 };
+const state = { step: 'language', disks: null, problem: '', work: 'check', percent: 0 };
 
 const draw = () => renderWindow('setup');
 const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
@@ -68,18 +73,45 @@ function keyboards() {
 /* ---------- The questions ---------- */
 
 const pages = {
-  keyboard: () => ({
-    title: 'Language and Keyboard',
-    text: 'Choose every keyboard you use. You can change this later.',
+  language: () => ({
+    title: 'Welcome',
+    text: 'Choose your language and where you live. All of this can be changed later.',
     html:
-      group(value('Language', 'English')) +
-      heading('Keyboards') +
+      group(...Object.entries(languages).map(languageRow)) +
+      group(
+        menuRow(
+          'data-setup="region"',
+          'Region',
+          countries(prefs.language),
+          country(),
+          'How dates, numbers and prices are written',
+        ),
+        zoneRow(),
+      ),
+    next: 'Continue',
+  }),
+
+  keyboard: () => ({
+    title: 'Your Keyboard',
+    text: 'Choose every keyboard you use.',
+    html:
       group(
         ...[...new Set([...Object.keys(commonLayouts), ...chosenLayouts()])].map((id) =>
           switchRow(esc(layoutName(id)), chosenLayouts().includes(id), on('setup:layout', id)),
         ),
       ) +
       `<p class="setting-note">The password at the start of the computer is typed with the keyboard for ${esc(layoutName(keyboards()[0]))}. Press Alt and Shift together to change between keyboards.</p>`,
+    next: 'Continue',
+  }),
+
+  access: () => ({
+    title: 'Make It Easier to Use',
+    text: 'Choose what helps you, or just go on. It works at once, and there is more in System Settings.',
+    html: group(
+      ...helps.map(([id, key, , name, detail]) =>
+        switchRow(name, prefs[key] !== defaults[key], on('setup:help', id), detail),
+      ),
+    ),
     next: 'Continue',
   }),
 
@@ -113,7 +145,6 @@ const pages = {
       ) +
       group(
         field('host', 'Computer name', { maxlength: 63, detail: 'How others see it in a network' }),
-        zoneRow(),
       ),
     next: 'Continue',
   }),
@@ -146,6 +177,7 @@ const pages = {
         group(
           value('Account', `${esc(answers.name.trim())} (${esc(answers.user)})`),
           value('Disk encryption', answers.encrypt ? 'On, with a recovery key' : 'Off'),
+          value('Language', languages[prefs.language].name),
           value('Keyboards', esc(keyboards().map(layoutName).join(', '))),
           value('Time zone', esc(answers.zone.replaceAll('_', ' '))),
         ),
@@ -183,6 +215,25 @@ const pages = {
 function field(key, name, { type = 'text', maxlength, detail = '' }) {
   const input = `<input class="setup-field" data-setup="${key}" type="${type}" value="${esc(answers[key])}" aria-label="${name}" maxlength="${maxlength}" autocomplete="off" autocapitalize="off" spellcheck="false">`;
   return row(name, input, detail);
+}
+
+const languageRow = ([id, { name }]) =>
+  `<button class="setting setup-disk" ${on('setup:language', id)} aria-pressed="${id === prefs.language}"><span lang="${id}" dir="auto">${name}</span>${id === prefs.language ? symbol('check', 2.6) : ''}</button>`;
+
+/** The shell speaks it at once. Its keyboard comes along, because nobody writes without one. */
+function useLanguage(id) {
+  const { layout } = languages[id];
+  if (layout && !chosenLayouts().includes(layout)) toggleLayout(layout);
+  setPref('language', id);
+  draw();
+}
+
+/** A country with one time zone leaves nothing to ask. */
+function useRegion(code) {
+  setPref('region', code);
+  const zones = zonesOf(code);
+  if (zones.length === 1) answers.zone = systemName(zones[0]);
+  draw();
 }
 
 function zoneRow() {
@@ -329,7 +380,16 @@ async function playDemo() {
 }
 
 async function start() {
-  const request = requestFor(answers, chosenDisk(), keyboards());
+  const request = requestFor(
+    {
+      ...answers,
+      language: prefs.language,
+      region: country(),
+      helps: helpsIn(prefs, defaults),
+    },
+    chosenDisk(),
+    keyboards(),
+  );
   onWork({ step: 'check', percent: 0 });
   try {
     await (system ? call('install.start', request) : playDemo());
@@ -369,7 +429,7 @@ function next() {
   if (state.step === 'done') {
     if (system) return runAction('power:ask-restart');
     answers = fresh();
-    return goTo('keyboard');
+    return goTo('language');
   }
   move(1);
 }
@@ -387,6 +447,7 @@ function onInput({ target }) {
     answers.confirmed = target.checked;
     return draw();
   }
+  if (key === 'region') return useRegion(target.value);
   const wasSuggested = answers.user === suggestUser(answers.name);
   answers[key] = target.value;
   if (key === 'name' && wasSuggested) {
@@ -403,10 +464,16 @@ export const setup = {
       'setup:back': () => move(-1),
       'setup:cancel': () => {
         answers = fresh();
-        goTo('keyboard');
+        goTo('language');
         runAction('window:close', 'setup');
       },
       'setup:look': loadDisks,
+      'setup:language': useLanguage,
+      'setup:help': (id) => {
+        const [, key, wanted] = helps.find(([help]) => help === id);
+        setPref(key, prefs[key] === defaults[key] ? wanted : defaults[key]);
+        draw();
+      },
       'setup:layout': (id) => {
         toggleLayout(id);
         draw();

@@ -123,7 +123,7 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
                 "user": asker.user, "name": asker.name, "encrypted": facts.luks.is_some(),
                 "locked": sessions::is_locked(uid), "wait": account::wait(), "key": account::recovery(facts),
                 "uid": uid, "first": uid == FIRST, "guest": uid == GUEST, "admin": household::is_admin(&asker),
-                "people": household::choices(),
+                "people": household::choices(), "start": first_choices(),
             }))
         }
         "lock" => sessions::lock(uid).map(done),
@@ -181,6 +181,12 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
         }
         _ => Err("Unknown request".into()),
     }
+}
+
+/// The language, the region and the help that were chosen while installing. New accounts begin with them.
+fn first_choices() -> Value {
+    let text = std::fs::read_to_string(INSTALLED).unwrap_or_default();
+    serde_json::from_str::<Value>(&text).map_or(Value::Null, |mut facts| facts["start"].take())
 }
 
 fn main() {

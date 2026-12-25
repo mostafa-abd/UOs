@@ -19,7 +19,7 @@ const renamed = {
   'Pacific/Ponape': 'Pacific/Pohnpei',
   'Pacific/Truk': 'Pacific/Chuuk',
 };
-const systemName = (zone) => renamed[zone] ?? zone;
+export const systemName = (zone) => renamed[zone] ?? zone;
 
 export const currentZone = () => systemName(Intl.DateTimeFormat().resolvedOptions().timeZone);
 

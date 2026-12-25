@@ -172,6 +172,8 @@ export const defaults = {
   editorSize: 14,
   /** Language & Region. "auto" is what is usual in the country, see core/region.js. */
   language: 'en',
+  /** Whether the choices from the installation were taken over. */
+  hasStarted: false,
   /** Two letters, such as EG. null is the country of the time zone. */
   region: null,
   firstDay: 'auto',

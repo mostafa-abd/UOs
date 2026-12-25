@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { prefs } from '../shell/src/core/prefs.js';
+import { defaults, prefs } from '../shell/src/core/prefs.js';
+import { helps, helpsIn, settingsFrom } from '../shell/src/data/first-start.js';
+import { languages } from '../shell/src/data/languages.js';
 import { dayOf, problemWithLastGroup, sampleKey } from '../shell/src/data/recovery-key.js';
 import {
   describeDisk,
@@ -93,6 +96,34 @@ test('the installer gets the disk as it was shown', () => {
   assert.equal(request.confirmed, true);
   assert.deepEqual(request.layouts, ['us', 'ara']);
   assert.ok(!('again' in request));
+  const chosen = { language: 'ar', region: 'EG', helps: ['reader'] };
+  const { language, region, helps } = requestFor({ ...answers, ...chosen }, windows, ['us']);
+  assert.deepEqual({ language, region, helps }, chosen);
+});
+
+test('language and help are asked first, and the new system begins with them', () => {
+  assert.deepEqual(stepsFor(answers).slice(0, 3), ['language', 'keyboard', 'access']);
+  const chosen = helpsIn({ ...defaults, textSize: 125, reader: true }, defaults);
+  assert.deepEqual(chosen, ['large-text', 'reader']);
+  assert.deepEqual(helpsIn(defaults, defaults), []);
+  assert.deepEqual(settingsFrom({ language: 'ar', region: 'EG', helps: chosen }, languages), {
+    language: 'ar',
+    region: 'EG',
+    textSize: 125,
+    reader: true,
+  });
+  // A system that was installed before knows nothing of it.
+  assert.deepEqual(settingsFrom(undefined, languages), {});
+  assert.deepEqual(settingsFrom({ language: 'xx', region: 'x', helps: ['rm'] }, languages), {});
+});
+
+test('the installer and the page know the same names', async () => {
+  const text = await readFile('system/src/bin/universal-os-installer/request.rs', 'utf8');
+  const [, list] = text.match(/const HELPS: .*? = \[(.*?)\];/);
+  assert.deepEqual(
+    JSON.parse(`[${list}]`),
+    helps.map(([id]) => id),
+  );
 });
 
 test('the summary is the last question, after the recovery key of an encrypted disk', () => {

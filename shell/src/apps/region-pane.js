@@ -201,7 +201,17 @@ export const regionPane = () =>
   ) +
   appRows();
 
+/** The formats need the internet once, and right after the installation there may be none yet. */
+async function finishLater() {
+  if (!system || !prefs.regionInApps || (!prefs.region && prefs.language === 'en')) return;
+  const state = await call('region.state').catch(() => null);
+  if (!state || state.ready) return;
+  if (navigator.onLine) tellApps();
+  else window.addEventListener('online', tellApps, { once: true });
+}
+
 export function initRegionPane() {
+  setTimeout(finishLater, 30_000);
   registerActions({ 'region:again': tellApps });
   document.addEventListener('change', ({ target }) => {
     if (target.id === 'region-country') setPref('region', target.value);

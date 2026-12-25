@@ -26,6 +26,7 @@ import { initContextMenus } from './shell/context-menu.js';
 import { initControlCenter, renderControlCenter } from './shell/control-center.js';
 import { initDesktop, renderDesktop, renderDesktopIcons } from './shell/desktop.js';
 import { initDock, renderDock, setLauncher, setOutside } from './shell/dock.js';
+import { initFirstStart } from './shell/first-start.js';
 import { initForceQuit } from './shell/force-quit.js';
 import { initHotCorners } from './shell/hot-corners.js';
 import { initInput } from './shell/input.js';
@@ -181,6 +182,7 @@ initCapture();
 initRealMenus();
 initScreenSharing();
 initAssist();
+initFirstStart();
 initReset();
 onRealWindows(() => {
   addRecent(frontApp());

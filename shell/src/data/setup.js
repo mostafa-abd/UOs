@@ -1,6 +1,6 @@
 /** The questions of the installer and what follows from the answers. Nothing here changes a disk. */
 
-const allSteps = ['keyboard', 'disk', 'user', 'key', 'summary'];
+const allSteps = ['language', 'keyboard', 'access', 'disk', 'user', 'key', 'summary'];
 /** The recovery key opens an encrypted disk, so without encryption there is none. */
 export const stepsFor = ({ encrypt }) => allSteps.filter((step) => encrypt || step !== 'key');
 
@@ -102,7 +102,9 @@ export const requestFor = (answers, disk, layouts) => ({
   key: answers.encrypt ? answers.key : null,
   zone: answers.zone,
   layouts,
-  language: 'en',
+  language: answers.language,
+  region: answers.region,
+  helps: answers.helps,
   host: answers.host,
 });
 

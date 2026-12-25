@@ -3,7 +3,6 @@ import { registerActions, runAction } from '../core/actions.js';
 import { $, esc } from '../core/dom.js';
 import { saveNow } from '../core/prefs.js';
 import { call } from '../core/system.js';
-import { dayOf } from '../data/past.js';
 import { attempt } from '../shell/device.js';
 import { ask } from './archive-dialogs.js';
 import { openForm, secret, send } from './password-dialog.js';
@@ -14,6 +13,8 @@ import { button, group, heading, row } from './settings-rows.js';
  *   failed: why the last one stopped }
  */
 let state = {};
+const dayName = (seconds) =>
+  new Date(seconds * 1000).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
 let refresh = () => {};
 
 /** What each of them does, before the password. */
@@ -68,7 +69,7 @@ export function startOverPart() {
             row(
               'Settings and apps from before the reset',
               button('start-over:choose', 'undo', 'Bring Back…'),
-              `They are kept until ${esc(dayOf(undo, 0))}`,
+              `They are kept until ${esc(dayName(undo))}`,
             ),
           ]
         : []),

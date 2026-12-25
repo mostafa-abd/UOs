@@ -19,6 +19,16 @@ struct Window {
     minimized: bool,
     active: bool,
     full: bool,
+    /// The displays it is on.
+    outputs: Vec<u32>,
+}
+
+/// Displays that were offered, and the number of the newest object of this connection. Numbers have
+/// to follow each other, so the displays come after the rest.
+#[derive(Default)]
+struct Outputs {
+    waiting: Vec<u32>,
+    last: u32,
 }
 
 #[derive(Default)]
@@ -33,11 +43,12 @@ pub struct Windows {
     state: Arc<Mutex<State>>,
     /// The name of the window that holds the shell.
     shell: Mutex<Option<u32>>,
+    outputs: Mutex<Outputs>,
 }
 
 impl Windows {
     pub fn connect() -> std::io::Result<Self> {
-        Ok(Windows { socket: Mutex::new(open()?), state: Arc::default(), shell: Mutex::new(None) })
+        Ok(Windows { socket: Mutex::new(open()?), state: Arc::default(), shell: Mutex::new(None), outputs: Mutex::default() })
     }
 
     fn send(&self, object: u32, opcode: u16, args: &[u8]) {
@@ -71,11 +82,24 @@ impl Windows {
     }
 
     fn offered(&self, name: u32, interface: &str) {
-        let (id, version) = match interface {
-            "wl_seat" => (SEAT, 1u32),
-            "zwlr_foreign_toplevel_manager_v1" => (MANAGER, 2),
+        let mut outputs = self.outputs.lock().unwrap();
+        match interface {
+            "wl_seat" => self.bind(name, interface, 1, SEAT),
+            "zwlr_foreign_toplevel_manager_v1" => {
+                self.bind(name, interface, 2, MANAGER);
+                outputs.last = MANAGER;
+            }
+            "wl_output" => outputs.waiting.push(name),
             _ => return,
-        };
+        }
+        while outputs.last >= MANAGER && !outputs.waiting.is_empty() {
+            outputs.last += 1;
+            let name = outputs.waiting.remove(0);
+            self.bind(name, "wl_output", 1, outputs.last);
+        }
+    }
+
+    fn bind(&self, name: u32, interface: &str, version: u32, id: u32) {
         let mut args = name.to_ne_bytes().to_vec();
         args.extend(text(interface));
         args.extend(version.to_ne_bytes());
@@ -97,6 +121,8 @@ impl Windows {
         match opcode {
             0 => window.title = read_text(args, 0),
             1 => window.app = read_text(args, 0),
+            2 => window.outputs.push(number(args, 0)),
+            3 => window.outputs.retain(|output| *output != number(args, 0)),
             4 => {
                 let has = |state: u32| (4..args.len()).step_by(4).any(|at| number(args, at) == state);
                 window.maximized = has(0);
@@ -127,6 +153,7 @@ impl Windows {
         let shell = *self.shell.lock().unwrap();
         let state = self.state.lock().unwrap();
         let known = state.order.iter().filter(|id| Some(**id) != shell);
+        let here = shell.and_then(|id| state.windows.get(&id)).map(|window| window.outputs.clone()).unwrap_or_default();
         known
             .filter_map(|id| state.windows.get(id).map(|window| (id, window)))
             .filter(|(_, window)| !window.app.is_empty() || !window.title.is_empty())
@@ -136,7 +163,7 @@ impl Windows {
                 json!({
                     "id": id, "app": window.app, "title": window.title, "active": window.active,
                     "minimized": window.minimized, "maximized": window.maximized, "full": window.full,
-                    "desk": crate::placing::desk_of(*id, window.active && !window.minimized), "top": crate::placing::is_on_top(*id),
+                    "elsewhere": is_elsewhere(&window.outputs, &here), "top": crate::placing::is_on_top(*id),
                 })
             })
             .collect()
@@ -196,6 +223,9 @@ impl Windows {
             }
             "minimize" => self.send(id, 2, &[]),
             "close" => self.send(id, 5, &[]),
+            // On the display it is on.
+            "full" => self.send(id, 8, &[0; 4]),
+            "window" => self.send(id, 9, &[]),
             _ => return Err("Unknown request".into()),
         }
         Ok(())
@@ -225,16 +255,6 @@ impl Windows {
         self.state.lock().unwrap().windows.get(&id).map(|window| window.app.clone()).unwrap_or_default()
     }
 
-    /// Waits until a window has lost the focus, or for a moment.
-    pub fn wait_until_resting(&self, id: u32) {
-        for _ in 0..60 {
-            if !self.state.lock().unwrap().windows.get(&id).is_some_and(|window| window.active) {
-                return;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-    }
-
     pub fn is_maximized(&self, id: u32) -> bool {
         self.state.lock().unwrap().windows.get(&id).is_some_and(|window| window.maximized)
     }
@@ -255,13 +275,101 @@ impl Windows {
         }
     }
 
-    /// Puts the apps in front of the shell again, in the order they had.
-    pub fn back(&self, order: &[u32]) {
+    /// Puts the apps in front of the shell again, in the order they had. `alone` leaves all others
+    /// behind the shell, those of another desktop.
+    pub fn back(&self, order: &[u32], alone: bool) {
+        if alone {
+            self.front();
+        }
         for id in order {
-            // The compositor would go to the desktop of a window on another one.
-            if crate::placing::is_shown(*id) && self.state.lock().unwrap().windows.get(id).is_some_and(|window| !window.minimized) {
+            if self.state.lock().unwrap().windows.get(id).is_some_and(|window| !window.minimized) {
                 self.activate(*id);
             }
         }
+    }
+}
+
+/// On another display than the shell, whose desktops do not change what is seen there.
+fn is_elsewhere(outputs: &[u32], here: &[u32]) -> bool {
+    !outputs.is_empty() && !here.is_empty() && !outputs.iter().any(|output| here.contains(output))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Read;
+
+    /// What the compositor gets, and a connection that can be told news.
+    fn windows() -> (Windows, UnixStream) {
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        theirs.set_nonblocking(true).unwrap();
+        (Windows { socket: Mutex::new(ours), state: Arc::default(), shell: Mutex::new(None), outputs: Mutex::default() }, theirs)
+    }
+
+    fn asked(socket: &mut UnixStream) -> Vec<(u32, u16, Vec<u8>)> {
+        let (mut bytes, mut list, mut at) = (Vec::new(), Vec::new(), 0);
+        let _ = socket.read_to_end(&mut bytes);
+        while at < bytes.len() {
+            let word = number(&bytes, at + 4);
+            list.push((number(&bytes, at), word as u16, bytes[at + 8..at + (word >> 16) as usize].to_vec()));
+            at += (word >> 16) as usize;
+        }
+        list
+    }
+
+    fn open(windows: &Windows, id: u32, app: &str, output: u32) {
+        windows.handle(MANAGER, 0, &id.to_ne_bytes());
+        windows.handle(id, 1, &text(app));
+        windows.handle(id, 2, &output.to_ne_bytes());
+        windows.handle(id, 5, &[]);
+    }
+
+    fn offer(windows: &Windows, name: u32, interface: &str) {
+        let mut args = name.to_ne_bytes().to_vec();
+        args.extend(text(interface));
+        windows.handle(REGISTRY, 0, &args);
+    }
+
+    #[test]
+    fn displays_get_the_numbers_after_the_rest() {
+        let (windows, mut socket) = windows();
+        for (name, interface) in [(1, "wl_output"), (2, "wl_seat"), (3, "zwlr_foreign_toplevel_manager_v1"), (4, "wl_output"), (5, "wl_shm")] {
+            offer(&windows, name, interface);
+        }
+        let ids: Vec<u32> = asked(&mut socket).iter().map(|(_, _, args)| number(args, args.len() - 4)).collect();
+        assert_eq!(ids, [SEAT, MANAGER, MANAGER + 1, MANAGER + 2]);
+    }
+
+    #[test]
+    fn a_window_knows_its_display_and_fills_it() {
+        let (windows, mut socket) = windows();
+        open(&windows, 100, "shell", 5);
+        open(&windows, 101, "foot", 5);
+        open(&windows, 102, "foot", 6);
+        let list = windows.list();
+        assert_eq!([&list[0]["elsewhere"], &list[1]["elsewhere"]], [false, true]);
+        windows.handle(102, 3, &6u32.to_ne_bytes());
+        windows.handle(102, 2, &5u32.to_ne_bytes());
+        assert_eq!(windows.list()[1]["elsewhere"], false);
+
+        windows.act(101, "full").unwrap();
+        windows.act(101, "window").unwrap();
+        assert_eq!(asked(&mut socket), [(101, 8, vec![0; 4]), (101, 9, vec![])]);
+        assert!(windows.act(100, "full").is_err(), "the shell stays as it is");
+        assert!(windows.act(101, "resize").is_err());
+        windows.handle(101, 4, &[4u32, 3].map(u32::to_ne_bytes).concat());
+        assert_eq!(windows.list()[0]["full"], true);
+    }
+
+    #[test]
+    fn windows_of_another_desktop_stay_behind_the_shell() {
+        let (windows, mut socket) = windows();
+        open(&windows, 100, "shell", 5);
+        open(&windows, 101, "foot", 5);
+        let seat = SEAT.to_ne_bytes().to_vec();
+        windows.back(&[101], false);
+        assert_eq!(asked(&mut socket), [(101, 4, seat.clone())]);
+        windows.back(&[101, 999], true);
+        assert_eq!(asked(&mut socket), [(100, 4, seat.clone()), (101, 4, seat)]);
     }
 }

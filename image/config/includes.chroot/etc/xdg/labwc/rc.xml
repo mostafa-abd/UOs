@@ -29,7 +29,7 @@
     <overlay><enabled>yes</enabled><delay inner="300" outer="80" /></overlay>
     <topMaximize>yes</topMaximize>
   </snapping>
-  <!-- Zones of the screen and desktops, written by the bridge: see system/src/placing.rs. -->
+  <!-- Zones of the screen, written by the bridge: see system/src/placing.rs. -->
   <!-- The mouse and the touchpad, as chosen in Settings. -->
   <libinput />
   <!-- These keys work in every app. The shell decides what they do. Only with a key here does
@@ -65,6 +65,7 @@
     <keybind key="A-F4"><action name="Execute" command="/usr/libexec/universal-os/bridge --key close" /></keybind>
     <keybind key="W-m"><action name="Execute" command="/usr/libexec/universal-os/bridge --key minimize" /></keybind>
     <keybind key="W-h"><action name="Execute" command="/usr/libexec/universal-os/bridge --key minimize" /></keybind>
+    <keybind key="C-W-f"><action name="Execute" command="/usr/libexec/universal-os/bridge --key full-screen" /></keybind>
     <keybind key="A-space"><action name="Execute" command="/usr/libexec/universal-os/bridge --key window-menu" /></keybind>
     <keybind key="C-W-space"><action name="Execute" command="/usr/libexec/universal-os/bridge --key insert-emoji" /></keybind>
     <keybind key="W-period"><action name="Execute" command="/usr/libexec/universal-os/bridge --key insert-emoji" /></keybind>
@@ -164,6 +165,10 @@
         </action>
       </mousebind>
     </context>
+    <!-- The green button fills the screen, as in the windows of the shell. -->
+    <context name="Maximize">
+      <mousebind button="Left" action="Click"><action name="ToggleFullscreen" /></mousebind>
+    </context>
     <!-- A click on the desktop, the menu bar or the dock must not cover the open apps. -->
     <context name="Client">
       <mousebind button="Left" action="Press">
@@ -193,8 +198,6 @@
     <!-- Brave asks to come to the front with every click. For the shell that would hide the
          open apps, so only the bridge brings it forward. -->
     <windowRule identifier="*title_universal_os_*" ignoreFocusRequest="yes">
-      <!-- The apps stay on their desktops, the shell goes along to each. -->
-      <action name="ToggleOmnipresent" />
       <action name="MoveToOutput" output="none" />
     </windowRule>
     <!-- Windows programs ask for the corner of the screen when they have no wish. -->

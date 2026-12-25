@@ -6,7 +6,14 @@ import { symbol } from '../art/icons.js';
 import { appName, iconFor } from '../data/apps.js';
 import { wallpaperThumb } from './appearance.js';
 import { closeLayer, closePopovers } from './overlays.js';
-import { frontApp, onRealWindows, realWindows, showRealWindow } from './real-windows.js';
+import { pictureOf } from './real-full.js';
+import {
+  frontApp,
+  fullWindowOf,
+  onRealWindows,
+  realWindows,
+  showRealWindow,
+} from './real-windows.js';
 import { holdGlass } from './transitions.js';
 import { returnWindows } from './show-desktop.js';
 import { addSpace, currentSpace, isDesktop, MAX_SPACES, spaceName, spaces } from './spaces.js';
@@ -97,7 +104,13 @@ function fillThumbs() {
       Object.assign(copy.style, { left, top, width, height: tall, zIndex });
       stage.append(copy);
     }
-    $('.thumb', button).replaceChildren(stage);
+    // An app in full screen: its last picture, or else its icon.
+    const real = fullWindowOf(Number(button.dataset.space));
+    const thumb = $('.thumb', button);
+    if (real) {
+      thumb.innerHTML = `<span class="real">${iconFor(real.key)}</span>`;
+      $('.real', thumb).append(pictureOf(real.id) ?? '');
+    } else thumb.replaceChildren(stage);
   }
 }
 
@@ -115,7 +128,12 @@ const realCard = ({ id, key, title }, { x, y, scale }, top) => {
 let shownCards = '';
 function drawCards(html) {
   // The same cards stay as they are, so they do not appear a second time.
-  if (html !== shownCards) $('#overview-apps').innerHTML = shownCards = html;
+  if (html === shownCards) return;
+  $('#overview-apps').innerHTML = shownCards = html;
+  for (const card of $$('#overview-apps [data-real]')) {
+    const picture = pictureOf(Number(card.dataset.real));
+    if (picture) card.append(picture);
+  }
 }
 
 function openReal(card) {

@@ -6,9 +6,11 @@ import { registerActions } from '../core/actions.js';
 import { call } from '../core/system.js';
 import { appName } from '../data/apps.js';
 import { pinItem } from './dock.js';
-import { item, line } from './menu.js';
 import { writingRows } from './insert-panel.js';
+import { item, line } from './menu.js';
 import { playerMenus } from './player-menus.js';
+import { endPeek } from './real-full.js';
+import { isFull } from './real-windows.js';
 import { placeFrontRows } from './snap.js';
 
 const press = (label, name, keys) => item(label, 'real:press', name, { keys });
@@ -76,6 +78,9 @@ export const realMenus = (id) => ({
   Window:
     item('Minimize', 'window:minimize', id, { keys: '⌘M' }) +
     placeFrontRows() +
+    item(isFull(id) ? 'Exit Full Screen' : 'Enter Full Screen', 'window:zoom', id, {
+      keys: '⌃⌘F',
+    }) +
     line +
     item('Close', 'window:close', id),
 });
@@ -83,6 +88,8 @@ export const realMenus = (id) => ({
 export const initRealMenus = () =>
   registerActions({
     // The menu closes first and the app gets the keyboard back. Then the keys reach it.
-    'real:press': (name) =>
-      setTimeout(() => call('windows.press', name).catch((error) => console.error(error)), 350),
+    'real:press': (name) => {
+      endPeek();
+      setTimeout(() => call('windows.press', name).catch((error) => console.error(error)), 350);
+    },
   });

@@ -71,10 +71,11 @@ export function desktopArea() {
 
 /* ---------- Drawing ---------- */
 
-const trafficLights = (id) => `<div class="lights">
-  <button class="close" ${on('window:close', id)} aria-label="Close"><svg viewBox="0 0 12 12"><path d="m3.300 3.300 5.400 5.400m0-5.400-5.400 5.400"/></svg></button>
-  <button class="minimize" ${on('window:minimize', id)} aria-label="Minimize"><svg viewBox="0 0 12 12"><path d="M2.600 6h6.800"/></svg></button>
-  <button class="zoom" ${on('window:zoom', id)} aria-label="Full screen"><svg viewBox="0 0 12 12"><path class="solid" d="M3.200 7.200V3.200h4zM8.800 4.800v4h-4z"/></svg></button>
+/** `whose` names the actions: "window" for windows of the shell, "real" for those of real apps. */
+export const trafficLights = (id, whose = 'window') => `<div class="lights">
+  <button class="close" ${on(`${whose}:close`, id)} aria-label="Close"><svg viewBox="0 0 12 12"><path d="m3.300 3.300 5.400 5.400m0-5.400-5.400 5.400"/></svg></button>
+  <button class="minimize" ${on(`${whose}:minimize`, id)} aria-label="Minimize"><svg viewBox="0 0 12 12"><path d="M2.600 6h6.800"/></svg></button>
+  <button class="zoom" ${on(`${whose}:zoom`, id)} aria-label="Full screen"><svg viewBox="0 0 12 12"><path class="solid" d="M3.200 7.200V3.200h4zM8.800 4.800v4h-4z"/></svg></button>
 </div>`;
 
 /** The empty frame of a window. The parts are filled in by `renderWindow`. */
@@ -224,9 +225,14 @@ const position = new SpringValue(0, springs.space, drawSpaces, settleSpaces);
 const offsetOf = (win) => (win.pinned ? 0 : spaceIndex(win.space) - position.value);
 const isShown = (win) => !isOut(win) && Math.abs(offsetOf(win)) < 0.999;
 
+/** Whatever else moves with the row of spaces: gets the place in the row, and the width of a space. */
+const spaceDrawers = [];
+export const onDrawSpaces = (draw) => spaceDrawers.push(draw);
+
 /** Draws the row of spaces at any point, also halfway between two of them. */
 function drawSpaces(value) {
   drawScene(value);
+  spaceDrawers.forEach((draw) => draw(value, stride()));
   for (const win of windows.values()) {
     const offset = offsetOf(win);
     win.element.hidden = !isShown(win);
@@ -280,7 +286,7 @@ export function dropSpaces(step) {
 }
 
 /** New windows open on a desktop, never on top of a full screen app. */
-function nearestDesktop() {
+export function nearestDesktop() {
   for (let i = spaceIndex(currentSpace()); i >= 0; i--) if (!spaces[i].app) return spaces[i].id;
   return spaces.find((space) => !space.app).id;
 }
@@ -290,6 +296,7 @@ export function deleteSpace(id) {
   const heir = removeSpace(id);
   if (!heir) return;
   windows.forEach((win) => win.space === id && (win.space = heir));
+  real.move?.(id, heir);
   position.stop(spaceIndex(currentSpace()));
   if (wasCurrent) focusWindow(topWindowOf(heir));
 }
@@ -574,6 +581,7 @@ function leaveSpace(win) {
 }
 
 function toggleFull(id) {
+  if (real.isReal(id)) return real.toggleFull(id);
   const win = windows.get(id);
   if (!win || win.leaving || isSmallScreen()) return;
   resize(win, () => {

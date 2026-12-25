@@ -387,9 +387,6 @@ impl System {
             "windows.act" => self.windows()?.act(number(0) as u32, text(1)).map(|()| Value::Null),
             "windows.zone" => placing::zone(self.windows()?, number(0) as u32),
             "windows.place" => self.moved(placing::place(self.windows()?, number(0) as u32, text(1))),
-            "windows.send" => self.moved(placing::send(self.windows()?, number(0) as u32, number(1) as u32)),
-            "windows.desk" => placing::show_desk(number(0) as u32),
-            "windows.merge" => self.moved(placing::merge_desk(number(0) as u32, number(1) as u32)),
             "clipboard.keep" => clipboard::keep(flag(0)),
             "clipboard.list" => clipboard::list(),
             "clipboard.paste" => clipboard::paste(number(0) as u32, self.target(number(1)), flag(2)),
@@ -410,7 +407,18 @@ impl System {
             "windows.back" => {
                 let order: Vec<u32> = args.first().and_then(Value::as_array).into_iter().flatten()
                     .filter_map(|id| id.as_u64().map(|id| id as u32)).collect();
-                self.windows()?.back(&order);
+                self.windows()?.back(&order, flag(1));
+                Ok(Value::Null)
+            }
+            // The edges of the display where a full screen app hides the menu bar and the dock.
+            "windows.edges" => {
+                let sides: Vec<&str> = [(flag(0), "top"), (flag(1), "bottom")].into_iter().filter_map(|(on, side)| on.then_some(side)).collect();
+                let request = json!({ "do": "edges", "sides": sides, "wait": number(2), "display": self.display_names().first() });
+                if sides.is_empty() {
+                    overlay::send_if_running(&request);
+                } else {
+                    overlay::send(&request, &[])?;
+                }
                 Ok(Value::Null)
             }
             _ => Err(format!("Unknown request: {name}")),
@@ -427,7 +435,7 @@ impl System {
         self.windows.get().filter(|_| window != 0).map(|windows| (windows, window as u32))
     }
 
-    /// The compositor does not tell which desktop a window is on, or whether it stays on top.
+    /// The compositor does not tell whether a window stays on top.
     fn moved(&self, result: Answer<Value>) -> Answer<Value> {
         if let Some(windows) = self.windows.get() {
             self.browser.event("windows", &windows.list());

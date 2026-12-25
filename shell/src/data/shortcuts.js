@@ -61,7 +61,7 @@ export const shortcutGroups = [
       menu('close-tab', 'Close the tab', '⌘W', 'tabs:close-front'),
       menu('close-window', 'Close the window, with tabs', '⇧⌘W', 'window:close'),
       menu('close-only', 'Close the window, without tabs', '⌘W', 'window:close'),
-      menu('full-screen', 'Full screen', '⌃⌘F', 'window:zoom'),
+      { ...above('full-screen', 'Full screen', ['⌃⌘F']), rows: ['window:zoom'] },
       above('window-menu', 'Menu of the window', ['⌥Space'], ['snap:menu']),
     ],
   },

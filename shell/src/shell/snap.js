@@ -9,17 +9,24 @@ import { prefs, setPref } from '../core/prefs.js';
 import { call, onSystem, system } from '../core/system.js';
 import { appName } from '../data/apps.js';
 import { showContextMenu } from './context-menu.js';
-import { desktops, initDesks, moveBy, sendWindow } from './desks.js';
 import { item, line, submenu } from './menu.js';
 import { notify } from './notifications.js';
-import { allRealWindows, frontApp, onRealWindows, realWindows } from './real-windows.js';
+import {
+  allRealWindows,
+  frontApp,
+  onRealWindows,
+  realWindows,
+  sendRealWindow,
+} from './real-windows.js';
 import { addSpace, currentSpace, isDesktop, MAX_SPACES, spaceName, spaces } from './spaces.js';
 import { layouts, nextZone } from './tiling.js';
 import {
+  deleteSpace,
   desktopArea,
   focusWindow,
   getActive,
   memory,
+  switchSpace,
   tilePicture,
   tileWindow,
   visibleWindows,
@@ -33,6 +40,7 @@ const realFront = () => {
 };
 const realById = (id) => allRealWindows().find((win) => win.id === Number(id));
 const isRealId = (id) => /^\d+$/.test(id);
+const desktops = () => spaces.filter((space) => !space.app);
 
 /* ---------- One window ---------- */
 
@@ -62,6 +70,8 @@ function step(way) {
     const id = frontId();
     if (!id) return;
     if (isRealId(id)) {
+      if (realById(id)?.full)
+        return way === 'down' && call('windows.act', Number(id), 'window').catch(() => {});
       const zone = await call('windows.zone', Number(id)).catch(() => 'none');
       return put(id, nextZone(zone, way));
     }
@@ -141,8 +151,8 @@ const grid = (id) => `<div class="tiles">
 </div>`;
 
 export const deskItems = (id) => {
-  const here = isRealId(id) ? realById(id)?.desk : null;
-  const isHere = (space) => (here ? space.desk === here : space.id === windows.get(id)?.space);
+  const win = isRealId(id) ? realById(id) : windows.get(id);
+  const isHere = ({ id: space }) => Boolean(win?.top) || space === win?.space;
   return (
     desktops()
       .map((space) =>
@@ -153,7 +163,9 @@ export const deskItems = (id) => {
       )
       .join('') +
     line +
-    item('New Desktop', 'snap:send', `${id}=new`, { disabled: spaces.length >= MAX_SPACES })
+    item('New Desktop', 'snap:send', `${id}=new`, {
+      disabled: Boolean(win?.top) || spaces.length >= MAX_SPACES,
+    })
   );
 };
 
@@ -229,10 +241,10 @@ const pair = (value) => {
   return [value.slice(0, at), value.slice(at + 1)];
 };
 
-async function send(id, to) {
+function send(id, to) {
   const space = to === 'new' ? addSpace() : Number(to);
   if (!space || !isDesktop(space)) return;
-  if (isRealId(id)) return sendWindow(Number(id), space).catch(() => {});
+  if (isRealId(id)) return sendRealWindow(Number(id), space);
   const win = windows.get(id);
   if (!win || win.full) return;
   win.space = space;
@@ -240,19 +252,16 @@ async function send(id, to) {
 }
 
 /** To the desktop beside this one, and along with it, as nobody would find it otherwise. */
-async function sendAside(way) {
+function sendAside(way) {
   const id = frontId();
-  if (!id) return;
-  if (isRealId(id)) {
-    const to = await moveBy(realById(id), way);
-    if (to) call('windows.act', Number(id), 'show').catch(() => {});
-    return;
-  }
+  const win = isRealId(id) ? realById(id) : windows.get(id);
+  if (!win || win.full || win.top) return;
   const row = desktops();
   const to = row[row.findIndex((space) => space.id === currentSpace()) + way];
-  if (!to || windows.get(id).full) return;
-  windows.get(id).space = to.id;
-  focusWindow(id);
+  if (!to) return;
+  win.space = to.id;
+  if (isRealId(id)) switchSpace(to.id, null);
+  else focusWindow(id);
 }
 
 /* ---------- Where windows were ---------- */
@@ -299,8 +308,12 @@ export function readPlace(place, area) {
 }
 
 export function initSnap() {
-  initDesks();
   registerActions({
+    'desks:new': () => {
+      const id = addSpace();
+      if (id) switchSpace(id);
+    },
+    'desks:close': () => isDesktop(currentSpace()) && deleteSpace(currentSpace()),
     'snap:step': step,
     'snap:act': (what) => act(what),
     'snap:put': (value) => {

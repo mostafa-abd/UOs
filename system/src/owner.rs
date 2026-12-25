@@ -241,6 +241,23 @@ pub fn update() -> Answer<Value> {
     ask(KEEPER, &json!({ "ask": "update" }), |_| ())
 }
 
+/// "night", "later", a number of days, or "" to go on.
+pub fn wait_with_updates(choice: &str) -> Answer<Value> {
+    ask(KEEPER, &json!({ "ask": "updates-wait", "for": choice }), |_| ())
+}
+
+pub fn set_updates(what: &str, on: bool) -> Answer<Value> {
+    if !["automatic", "metered"].contains(&what) {
+        return Err("Unknown request".into());
+    }
+    ask(KEEPER, &json!({ "ask": "updates-set", what: on }), |_| ())
+}
+
+/// The list of changes that came with the version on the disk.
+pub fn news() -> Answer<Value> {
+    fs::read_to_string("/usr/share/universal-os/changelog.md").map(Value::from).map_err(|_| "This version has no list of changes".into())
+}
+
 pub fn go_back(version: &str, password: &str) -> Answer<Value> {
     ask(KEEPER, &json!({ "ask": "back", "version": version, "password": password }), |_| ())
 }

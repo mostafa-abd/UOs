@@ -265,6 +265,9 @@ impl System {
             "drivers.firmware" => driver_calls::firmware(text(0)),
             "updates.state" => owner::updates(),
             "updates.start" => owner::update(),
+            "updates.wait" => owner::wait_with_updates(text(0)),
+            "updates.set" => owner::set_updates(text(0), flag(1)),
+            "updates.news" => owner::news(),
             "updates.back" => owner::go_back(text(0), text(1)),
 
             "files.list" => files::list(text(0)),

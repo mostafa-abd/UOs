@@ -636,10 +636,10 @@ pub fn dress(full: &Path, change: impl FnOnce() -> Answer<Value>) -> Answer<Valu
 
 /* ---------- Closing by themselves ---------- */
 
-/// The folders that close with the screen.
+/// The folders that close with the screen. The kernel also knows the ones of other people, and the
+/// view of a folder that is being prepared. Only what is in this home folder counts.
 fn leaving() -> Vec<PathBuf> {
-    let views = ground().views;
-    all_open().into_iter().filter(|open| !open.starts_with(&views) && !is_app_data(open) && stay_of(open) != Stay::Close).collect()
+    all_open().into_iter().filter(|open| short(open).is_some() && !is_app_data(open) && stay_of(open) != Stay::Close).collect()
 }
 
 /// Closes what may be closed, before the computer sleeps too. Returns what an app still uses.

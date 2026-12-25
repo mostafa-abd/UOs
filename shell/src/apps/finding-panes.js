@@ -8,7 +8,7 @@ import { knowsRates, ratesFrom } from '../data/currencies.js';
 import { folders, placeAt } from '../data/folders.js';
 import { entryOf, nameOfEntry } from '../data/sidebar-places.js';
 import { renderWindow, windows } from '../shell/windows.js';
-import { chooseFolder } from './archive-dialogs.js';
+import { chooseFolder } from './file-dialog.js';
 import { hides } from './file-sidebar.js';
 import { keycaps } from './keys-recorder.js';
 import {

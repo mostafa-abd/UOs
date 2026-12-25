@@ -124,6 +124,10 @@ An index would answer the last one faster, but it would cost memory and work all
 
 `system/src/text.rs` opens and saves text for Text Editor, with the same checks for paths as Files. A file is never written in place: the new text goes to a file beside it, which gets the owner, rights and attributes of the old one and then takes its name. The page gets a mark of the content with each file and sends it back when it saves. If the file has another mark by then, nothing is written and the app asks. Unsaved text is kept in `~/.local/share/universal-os/text-editor` until it is saved or thrown away.
 
+### Opening and saving
+
+`apps/file-dialog.js` is the one window in which all apps of the shell choose files. `chooseFile`, `chooseFiles`, `chooseFolder`, `chooseAnything` and `chooseTarget` open it and answer with the path, or with null when it was closed. It asks by itself before a file is replaced, and the app then moves the old one to the Trash before it writes. Apps that are installed bring their own window or that of the system.
+
 ### Aliases and launchers
 
 An alias is a symbolic link and an app on the desktop is a `.desktop` file, both made by `system/src/alias.rs`, so other programs understand them. The shell never runs the command in a `.desktop` file. It reads which app the file stands for, and opens that app itself when it is installed. A file that no installed app belongs to is shown as a plain file.

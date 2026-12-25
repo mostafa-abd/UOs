@@ -37,9 +37,9 @@ import {
   readable,
   write,
 } from './note-locks.js';
-import { ask, chooseKind } from './archive-dialogs.js';
+import { ask } from './archive-dialogs.js';
 import { askText } from './ask-text.js';
-import { chooseTarget } from './editor-dialogs.js';
+import { chooseFile, chooseTarget } from './file-dialog.js';
 import {
   addPicture,
   keepPicture,
@@ -55,7 +55,7 @@ import { printText } from './print-dialog.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
 
 const APP = 'notes';
-const isPicture = (name) => /\.(jpe?g|png|webp|gif|avif|bmp|svg)$/i.test(name);
+const PICTURES = /\.(jpe?g|png|webp|gif|avif|bmp|svg)$/i;
 const state = { place: 'all', selected: null, query: '' };
 
 const draw = () => renderWindow(APP);
@@ -345,7 +345,9 @@ async function exportText(id = state.selected) {
     .replace(/[/\\:*?"<>|]/g, ' ')
     .trim()
     .slice(0, 80);
-  const target = await chooseTarget(placeOfKind('documents'), `${name || 'Note'}.txt`);
+  const target = await chooseTarget(placeOfKind('documents'), `${name || 'Note'}.txt`, [
+    ['.txt', null, 'Text'],
+  ]);
   if (!target) return;
   try {
     // The dialog has asked already whether the old file is replaced.
@@ -476,7 +478,7 @@ export const notes = {
         showContextMenu(left, bottom + 6, formatMenu());
       },
       async 'notes:picture'() {
-        const path = system && (await chooseKind('Pictures', 'Choose a Picture', isPicture));
+        const path = system && (await chooseFile('Pictures', 'Choose a Picture', PICTURES, 'Add'));
         if (path || !system) addPicture(path);
       },
       'notes:find'() {

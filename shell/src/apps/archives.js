@@ -24,7 +24,8 @@ import {
   renderWindow,
   windows,
 } from '../shell/windows.js';
-import { chooseArchive, chooseFolder, initArchiveDialogs } from './archive-dialogs.js';
+import { initArchiveDialogs } from './archive-dialogs.js';
+import { chooseFile, chooseFolder } from './file-dialog.js';
 import { initArchiveJobs, runJob, STOPPED } from './archive-jobs.js';
 import {
   closeArchive,
@@ -181,7 +182,7 @@ async function extract(to, paths = chosenPaths(state.doc)) {
 
 async function extractTo() {
   const { doc } = state;
-  const to = await chooseFolder(system ? placeBeside(doc) : 'home');
+  const to = await chooseFolder(system ? placeBeside(doc) : 'home', 'Extract Here');
   if (to !== null && doc === state.doc) extract(to);
 }
 
@@ -484,7 +485,11 @@ export const archives = {
     registerActions({
       'archives:open': open,
       'archives:choose': async () => {
-        const path = await chooseArchive(system ? 'Downloads' : 'home');
+        const path = await chooseFile(
+          system ? 'Downloads' : 'home',
+          'Open an archive',
+          ({ name }) => isArchive(name),
+        );
         if (path) open(path);
       },
       'archives:pick': pick,

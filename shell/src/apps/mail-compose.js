@@ -1,14 +1,14 @@
 /** Writing a letter. It takes the place of the open letter in the window of Mail. */
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
-import { call, system } from '../core/system.js';
+import { system } from '../core/system.js';
 import { formatBytes } from '../data/home-files.js';
 import { isChanged, openedDraft } from '../data/mail.js';
 import { ask } from '../data/mail-ask.js';
-import { folderIcon, symbol } from '../art/icons.js';
+import { symbol } from '../art/icons.js';
 import { notify } from '../shell/notifications.js';
-import { closeLayer, openLayer } from '../shell/overlays.js';
 import { openWindow, renderWindow } from '../shell/windows.js';
+import { chooseFiles } from './file-dialog.js';
 import { toolGroup } from './ui.js';
 
 /** What a server usually takes. The bridge checks it again. */
@@ -106,39 +106,24 @@ async function send() {
 
 /* ---------- Files ---------- */
 
-let folder = '';
-let entries = [];
-
-function drawPicker(problem = '') {
-  const up = folder.split('/').slice(0, -1).join('/');
-  const row = ({ name, kind, bytes }) => {
-    const path = folder ? `${folder}/${name}` : name;
-    const isFolder = kind === 'folder';
-    return `<button ${on(isFolder ? 'mail:folder' : 'mail:attach-file', path)}>${isFolder ? folderIcon() : symbol('documents')}<span>${esc(name)}</span><small>${isFolder ? '' : formatBytes(bytes)}</small></button>`;
-  };
-  const list = entries.map(row).join('') || '<p class="empty">Nothing here</p>';
-  openLayer(
-    `<div class="dialog file-picker glass thick" role="dialog" aria-label="Attach a file"><header><button ${on('mail:folder', up)} aria-label="Folder above" ${folder ? '' : 'disabled'}>${symbol('back', 2)}</button><h2>${esc(folder.split('/').at(-1) || 'Home')}</h2></header><section>${problem ? `<p class="empty">${esc(problem)}</p>` : list}</section><div><button ${on('layer:close')}>Cancel</button></div></div>`,
-    { dim: true },
-  );
+async function attach() {
+  const letter = current;
+  const files = await chooseFiles('', 'Attach files', { go: 'Attach' });
+  if (files) addFiles(letter, files);
 }
 
-async function openFolder(path) {
-  folder = path;
-  let problem = '';
-  entries = await call('files.list', path).catch(({ message }) => ((problem = message), []));
-  drawPicker(problem);
-}
-
-function attach(path) {
-  closeLayer();
-  const { name, bytes } = entries.find((one) => path.endsWith(one.name)) ?? {};
-  if (!current || !name) return;
-  const { files } = current.draft;
-  const total = files.reduce((sum, file) => sum + (file.size ?? 0), bytes);
-  current.problem =
-    total > MOST_BYTES ? `“${name}” is too large. All files together can have 25 MB.` : '';
-  if (!current.problem) files.push({ path, name, size: bytes });
+function addFiles(letter, files) {
+  if (!letter || current !== letter || letter.busy) return;
+  let total = letter.draft.files.reduce((sum, file) => sum + (file.size ?? 0), 0);
+  letter.problem = '';
+  for (const { path, name, bytes = 0, size = bytes } of files) {
+    total += size;
+    if (total > MOST_BYTES) {
+      letter.problem = `“${name}” is too large. All files together can have 25 MB.`;
+      break;
+    }
+    letter.draft.files.push({ path, name, size });
+  }
   redraw();
 }
 
@@ -178,9 +163,8 @@ export function initMailCompose(allAccounts, changed) {
   onChange = changed;
   registerActions({
     'mail:send': send,
-    'mail:attach': () => openFolder(''),
-    'mail:folder': openFolder,
-    'mail:attach-file': attach,
+    'mail:attach': attach,
+    'mail:add-files': (list) => addFiles(current, JSON.parse(list)),
     'mail:detach': (i) => {
       current.draft.files.splice(Number(i), 1);
       redraw();

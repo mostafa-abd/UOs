@@ -1,6 +1,8 @@
 /** Which folders the sidebar of Files shows, and in which order. */
+import { prefs, setPref } from '../core/prefs.js';
 import { listDisks, diskAt, diskPath } from './disks.js';
 import { folders, placeAt } from './folders.js';
+import { vaultAround } from './vaults.js';
 
 export const firstFavourites = [
   'applications',
@@ -46,6 +48,17 @@ export const nameOfEntry = (entry) => {
   const place = placeOfEntry(entry);
   return place ? folders[place].name : entry.slice(entry.lastIndexOf('/') + 1);
 };
+
+/** Folders that were open last. The main ones are in every list anyway. */
+export function rememberFolder(place) {
+  const entry = folders[place] && !folders[place].virtual && entryOf(place);
+  if (!entry || !/[/:]/.test(entry)) return;
+  // The names in a folder with a password stay in it.
+  const { path } = folders[place];
+  if ((vaultAround(path) ?? { path }).path !== path) return;
+  const others = prefs.recentFolders.filter((one) => one !== entry);
+  setPref('recentFolders', [entry, ...others].slice(0, 10));
+}
 
 /** Puts entries at a place in the list. Those that are there already move. */
 export function putEntries(list, entries, at = list.length) {

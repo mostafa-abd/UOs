@@ -8,7 +8,7 @@ import { cornerActions } from '../shell/hot-corners.js';
 import { saverArt, savers } from '../shell/saver.js';
 import { attempt } from '../shell/device.js';
 import { renderWindow } from '../shell/windows.js';
-import { chooseAnything } from './editor-dialogs.js';
+import { chooseAnything } from './file-dialog.js';
 import { button, group, heading, intro, row, select, toggle } from './settings-rows.js';
 
 const timeField = (key, name) =>

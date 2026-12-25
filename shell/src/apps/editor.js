@@ -39,13 +39,8 @@ import {
   renderWindow,
   windows,
 } from '../shell/windows.js';
-import {
-  askUser,
-  chooseFile,
-  chooseTarget,
-  initEditorDialogs,
-  submitPanel,
-} from './editor-dialogs.js';
+import { askUser, initEditorDialogs } from './editor-dialogs.js';
+import { chooseFile, chooseTarget } from './file-dialog.js';
 import {
   findBar,
   findIsOpen,
@@ -266,9 +261,21 @@ const folderFor = ({ path }) => {
   return system ? placeOfKind('documents') : startFolders()[0].path;
 };
 
+/** What a new text can be. Any other end can be typed. */
+const KINDS = [
+  ['.txt', null, 'Text'],
+  ['.md', null, 'Markdown'],
+  ['.csv', null, 'Table (CSV)'],
+  ['.html', null, 'Web page'],
+];
+
 async function openAsk() {
-  const path = await chooseFile(folderFor(state.doc));
+  const path = await chooseFile(folderFor(state.doc), 'Open', [
+    ['', ({ kind }) => kind === 'text', 'Text'],
+    ['', null, 'All files'],
+  ]);
   if (path) open(path);
+  else setTimeout(focusText);
 }
 
 /* ---------- Saving ---------- */
@@ -341,7 +348,8 @@ async function store(doc) {
 }
 
 async function storeAs(doc) {
-  const target = await chooseTarget(folderFor(doc), withEnd(doc.name));
+  const target = await chooseTarget(folderFor(doc), withEnd(doc.name), KINDS);
+  setTimeout(focusText);
   if (!target) return false;
   const { folder, name, path, replaces } = target;
   if (path === doc.path && !doc.readOnly) return store(doc);
@@ -579,7 +587,7 @@ export const editor = {
   render,
   menus,
   async submit(form) {
-    if (!form.matches('.editor-rename')) return submitPanel(form);
+    if (!form.matches('.editor-rename')) return;
     const { doc } = state;
     const name = form.elements.name.value.trim();
     closeLayer();

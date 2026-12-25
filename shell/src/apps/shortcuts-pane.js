@@ -18,7 +18,7 @@ import { findShortcut, shortcutGroups, shortcuts } from '../data/shortcuts.js';
 import { systemApps } from '../data/system-apps.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 import { renderWindow } from '../shell/windows.js';
-import { chooseAnything } from './editor-dialogs.js';
+import { chooseAnything } from './file-dialog.js';
 import { keycaps, keysButton, record, recorderNote, recordingOf } from './keys-recorder.js';
 import { button, group, heading, intro, row } from './settings-rows.js';
 

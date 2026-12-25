@@ -11,7 +11,6 @@ import {
   initPermissionsPane,
   openPermissionsPane,
 } from './permissions-pane.js';
-import { initChooseFile } from './choose-file.js';
 import { disksPane, initDisksPane, openDisksPane } from './disks-pane.js';
 import { energyPane, initEnergyPane, openEnergyPane } from './energy-pane.js';
 import { firewallPane, initFirewallPane, openFirewallPane } from './firewall-pane.js';
@@ -73,7 +72,6 @@ export const openMorePane = (id) => open[id]?.(id);
 /** `paneOf` says which pane is open, or null. */
 export function initMorePanes(paneOf) {
   initWarden();
-  initChooseFile();
   initWifiDialogs();
   initConnectionPane();
   initNetworkPane();

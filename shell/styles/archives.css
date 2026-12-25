@@ -104,9 +104,6 @@
 }
 
 /* Dialogs */
-.archive-panel section span {
-  text-align: left;
-}
 .dialog.archive-dialog {
   width: min(330px, calc(100vw - 32px));
 }

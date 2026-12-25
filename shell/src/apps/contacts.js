@@ -30,7 +30,9 @@ import { item, line } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { layerIsOpen } from '../shell/overlays.js';
 import { getActive, guardClose, openWindow, renderWindow, windows } from '../shell/windows.js';
-import { chooseFolder, chooseKind } from './archive-dialogs.js';
+import { throwAway } from '../data/text-files.js';
+import { placeOfKind } from '../data/places.js';
+import { chooseFile, chooseTarget } from './file-dialog.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
 
 const state = {
@@ -348,8 +350,8 @@ async function choosePhoto() {
   const { draft } = state;
   if (!system)
     return notify('contacts', 'Not in this demo', 'Pictures are chosen from your files.');
-  const isPicture = (name) => /\.(jpe?g|png|webp|gif|avif|bmp)$/i.test(name);
-  const path = await chooseKind('Pictures', 'Choose a Picture', isPicture);
+  const pictures = /\.(jpe?g|png|webp|gif|avif|bmp)$/i;
+  const path = await chooseFile('Pictures', 'Choose a Picture', pictures, 'Choose');
   if (!path) return;
   try {
     draft.photo = await photoFrom(path);
@@ -390,19 +392,24 @@ export async function importFile(path) {
 async function chooseImport() {
   if (!system)
     return notify('contacts', 'Not in this demo', 'Contacts come from a file with vCards.');
-  const path = await chooseKind('Downloads', 'Choose a File with Contacts', (name) =>
-    /\.(vcf|vcard)$/i.test(name),
-  );
+  const path = await chooseFile('Downloads', 'Choose a File with Contacts', /\.(vcf|vcard)$/i);
   if (path) importFile(path).catch(fail('The contacts did not come in'));
 }
 
 async function exportCards(list, name) {
   if (!list.length) return;
   if (!system) return notify('contacts', 'Not in this demo', 'The contacts become a file here.');
-  const folder = await chooseFolder('Documents', 'Save Here');
-  if (folder == null) return;
   const safe = name.replace(/[/\0]/g, '-').replace(/^\.+/, '').slice(0, 80) || 'Contacts';
-  call('contacts.export', folder, safe, writeCards(list)).then(
+  const kinds = [['.vcf', null, 'Contacts']];
+  const target = await chooseTarget(placeOfKind('documents'), `${safe}.vcf`, kinds, {
+    isExact: true,
+  });
+  if (!target) return;
+  const write = async () => {
+    if (target.replaces) await throwAway(target.path);
+    return call('contacts.export', target.folder, target.name.slice(0, -4), writeCards(list));
+  };
+  write().then(
     (path) =>
       notify('contacts', `${countText(list.length)} saved`, path, {
         actions: [['show', 'Show in Files']],

@@ -75,6 +75,6 @@ export async function revertPicture(path) {
   fileChanged(path);
 }
 
-/** Writes a new file beside `path` and returns its path. */
+/** Writes a new file into a folder, or beside a file, and returns its path. */
 export const addPicture = async (path, name, file) =>
   call('pictures.add', path, name, await packed(file));

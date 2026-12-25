@@ -7,7 +7,8 @@ import { formatBytes } from '../data/home-files.js';
 import { chosenLayouts } from '../shell/input.js';
 import { notify } from '../shell/notifications.js';
 import { letWindowInFront } from '../shell/overlays.js';
-import { ask, askForKey, askForRar, askPassword, chooseKey } from './archive-dialogs.js';
+import { ask, askForKey, askForRar, askPassword } from './archive-dialogs.js';
+import { chooseFile } from './file-dialog.js';
 import { runJob, STOPPED } from './archive-jobs.js';
 
 const APP = 'archives';
@@ -85,7 +86,8 @@ async function readyForRar() {
     const wish = await askForKey();
     if (wish === '7z') return false;
     if (wish !== 'key') stop();
-    const path = (await chooseKey('Downloads')) ?? stop();
+    const path =
+      (await chooseFile('Downloads', 'Choose the key for RAR', /\.key$/i, 'Choose')) ?? stop();
     try {
       state = await call('archives.rarKey', path);
       notify(APP, 'RAR', 'The key works. Thank you for paying the makers.');

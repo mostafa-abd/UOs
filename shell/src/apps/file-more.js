@@ -22,7 +22,7 @@ import {
 import { writtenPath } from '../data/typed-path.js';
 import { item as menuItem, line, submenu } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
-import { chooseFolder } from './archive-dialogs.js';
+import { chooseFolder } from './file-dialog.js';
 import { markOf } from './previews.js';
 
 /* ---------- Rows ---------- */

@@ -5,7 +5,7 @@ import { call, system } from '../core/system.js';
 import { attempt } from '../shell/device.js';
 import { notify } from '../shell/notifications.js';
 import { renderWindow } from '../shell/windows.js';
-import { choose } from './choose-file.js';
+import { chooseFile } from './file-dialog.js';
 import { connections, loadConnections } from './connection-pane.js';
 import { openForm, secret, send } from './password-dialog.js';
 import { button, group, heading, intro, row, value } from './settings-rows.js';
@@ -71,14 +71,11 @@ export const openVpnPane = () => system && loadConnections();
 export function initVpnPane() {
   registerActions({
     'vpn:turn': turn,
-    'vpn:add': () =>
-      choose({
-        title: 'Choose the file of the VPN',
-        go: 'Add',
-        ends: /\.(conf|ovpn)$/i,
-        empty: 'No file for a VPN in here',
-        then: importFile,
-      }),
+    'vpn:add': async () => {
+      const ends = /\.(conf|ovpn)$/i;
+      const path = await chooseFile('Downloads', 'Choose the file of the VPN', ends, 'Add');
+      if (path) importFile(path);
+    },
     'vpn:paste': () =>
       openForm('vpn-text', {
         title: 'Paste a VPN',

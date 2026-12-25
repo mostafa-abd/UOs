@@ -38,7 +38,7 @@ What macOS and Windows offer around the computer itself, and what Universal OS h
 | Print from every app                                  | Yes                          | Yes                          | Yes for our apps, Brave and Linux apps. Windows programs were not tried       |
 | Pages, copies, both sides, color, paper               | Yes                          | Yes                          | Yes                                                                           |
 | Preview before printing                               | Yes                          | Yes                          | Yes                                                                           |
-| Save as PDF                                           | Yes                          | Yes                          | Yes, also without a printer                                                   |
+| Save as PDF                                           | Yes                          | Yes                          | Yes, also without a printer, and you choose where                             |
 | What waits, stop it, go on                            | Yes                          | Yes                          | Yes                                                                           |
 | Ink and toner                                         | Yes                          | With an app of the maker     | Yes, when the printer tells it                                                |
 | Give the own printer to others                        | Yes                          | Yes                          | Yes                                                                           |

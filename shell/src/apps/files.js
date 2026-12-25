@@ -44,12 +44,12 @@ import { formatBytes } from '../data/home-files.js';
 import { forgetHistory, forgetOpened, loadHistory, noteOpened } from '../data/file-history.js';
 import { fold } from '../data/searches.js';
 import { click, invert, keepOnly, nothing, only } from '../data/selection.js';
-import { entryOf, nameOfEntry, placeOfEntry } from '../data/sidebar-places.js';
+import { nameOfEntry, placeOfEntry, rememberFolder } from '../data/sidebar-places.js';
 import { paperKind } from '../data/printing.js';
 import { systemApps } from '../data/system-apps.js';
 import { isAppHidden } from '../data/hidden.js';
 import { forgetThumbs } from '../data/thumbs.js';
-import { CLOSED, vaultAround } from '../data/vaults.js';
+import { CLOSED } from '../data/vaults.js';
 import { addContextMenu } from '../shell/context-menu.js';
 import { item as menuItem, line, submenu } from '../shell/menu.js';
 import { dropTabs, newTab, tabStates, useTabs } from '../shell/tabs.js';
@@ -99,6 +99,7 @@ import {
   shareFiles,
   terminalRow,
 } from './file-more.js';
+import { initFileDialog } from './file-dialog.js';
 import { gatherRow, initNewFiles, newFileMenu } from './file-new.js';
 import { initQuick, quickMenu } from './file-quick.js';
 import { initFileRows, openRows } from './file-rows.js';
@@ -1244,16 +1245,7 @@ function menus() {
   };
 }
 
-/** Folders that were open last, for the menu Go. The main ones are in it anyway. */
-function rememberFolder(id) {
-  const entry = folders[id] && !folders[id].virtual && entryOf(id);
-  if (!entry || !/[/:]/.test(entry)) return;
-  // The names in a folder with a password stay in it.
-  const { path } = folders[id];
-  if ((vaultAround(path) ?? { path }).path !== path) return;
-  const others = prefs.recentFolders.filter((one) => one !== entry);
-  setPref('recentFolders', [entry, ...others].slice(0, 10));
-}
+/** Folders that were open last, for the menu Go. */
 const recentFolderItems = () =>
   prefs.recentFolders
     .map((entry) => menuItem(esc(nameOfEntry(entry)), 'files:go-entry', entry, { icon: 'folder' }))
@@ -1517,6 +1509,7 @@ export const files = {
     });
     initArchiveMenu({ targets, select });
     initRename();
+    initFileDialog();
     initCopies();
     initMore({ targets, put, place: () => state.current });
     initFileRows({ canRename, giveName });

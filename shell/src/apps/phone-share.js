@@ -3,9 +3,9 @@
  * any browser with a link that works once, and the hotspot for places without a Wi-Fi.
  */
 import { registerActions } from '../core/actions.js';
-import { $, esc, on } from '../core/dom.js';
-import { call, system } from '../core/system.js';
-import { folderIcon, symbol } from '../art/icons.js';
+import { esc, on } from '../core/dom.js';
+import { system } from '../core/system.js';
+import { symbol } from '../art/icons.js';
 import { qrCode, wifiText } from '../art/qr.js';
 import { formatBytes } from '../data/home-files.js';
 import { ask } from '../data/phone-ask.js';
@@ -13,7 +13,7 @@ import { linkFor, progress } from '../data/phone.js';
 import { placeName, placeOfKind } from '../data/places.js';
 import { item, line } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
-import { closeLayer, openLayer } from '../shell/overlays.js';
+import { chooseFiles } from './file-dialog.js';
 import {
   app,
   button,
@@ -39,37 +39,11 @@ const countOf = (files) => (files.length === 1 ? `“${nameOf(files[0])}”` : `
 
 /* ---------- Choosing files ---------- */
 
-const picker = { folder: '', entries: [], chosen: new Set(), then: null, problem: '' };
-
-function drawPicker() {
-  const { folder, entries, chosen, problem } = picker;
-  const rows = entries.map((entry) => {
-    const path = folder ? `${folder}/${entry.name}` : entry.name;
-    const isFolder = entry.kind === 'folder';
-    const box = `<button class="pick" ${on('phone:choose', path)} role="checkbox" aria-checked="${chosen.has(path)}" aria-label="${esc(entry.name)}">${symbol('check', 3)}</button>`;
-    return `<div class="pick-row">${box}<button ${on(isFolder ? 'phone:folder' : 'phone:choose', path)}>${isFolder ? folderIcon() : symbol('documents')}<span>${esc(entry.name)}</span><small>${isFolder ? '' : formatBytes(entry.bytes)}</small></button></div>`;
-  });
-  const up = folder.split('/').slice(0, -1).join('/');
-  const list = problem || rows.join('') || 'Nothing here';
-  openLayer(
-    `<div class="dialog file-picker phone-picker glass thick" role="dialog" aria-label="Choose files"><header><button ${on('phone:folder', up)} aria-label="Folder above" ${folder ? '' : 'disabled'}>${symbol('back', 2)}</button><h2>${esc(folder ? nameOf(folder) : 'Home')}</h2></header><section>${rows.length && !problem ? list : `<p class="empty">${esc(list)}</p>`}</section><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('phone:picked')} ${chosen.size ? '' : 'disabled'}>${chosen.size ? `Send ${chosen.size === 1 ? '1 Item' : `${chosen.size} Items`}` : 'Send'}</button></div></div>`,
-    { dim: true },
-  );
-}
-
-async function openFolder(folder) {
-  Object.assign(picker, { folder, problem: '' });
-  picker.entries = await call('files.list', folder).catch(
-    ({ message }) => ((picker.problem = message), []),
-  );
-  drawPicker();
-}
-
 /** Lets the user choose files and folders, and then does `then(paths)`. */
-function pick(then) {
+async function pick(then) {
   if (!system) return notify('phone', 'Files', 'Files can only be sent on Universal OS itself.');
-  Object.assign(picker, { then, chosen: new Set() });
-  openFolder('');
+  const files = await chooseFiles('', 'Choose files', { folders: true, go: 'Send' });
+  if (files) then(files.map(({ path }) => path));
 }
 
 /* ---------- Sending ---------- */
@@ -285,17 +259,6 @@ export function hotspotPage() {
 export function initPhoneShare() {
   registerActions({
     'phone:pick': (id) => pick((files) => sendTo(id, files)),
-    'phone:folder': openFolder,
-    'phone:choose'(path) {
-      if (!picker.chosen.delete(path)) picker.chosen.add(path);
-      const top = $('.phone-picker section').scrollTop;
-      drawPicker();
-      $('.phone-picker section').scrollTop = top;
-    },
-    'phone:picked'() {
-      closeLayer();
-      picker.then?.([...picker.chosen]);
-    },
     'phone:send'(value) {
       const { to, files } = JSON.parse(value);
       if (to.startsWith('device ')) return sendTo(to.slice(7), files);

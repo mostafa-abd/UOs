@@ -106,7 +106,6 @@ export function renderApp(id) {
 const forms = {
   address: browser,
   ...archiveForms,
-  'editor-panel': editor,
   event: calendar,
   reminder: reminders,
   'reminder-edit': editForm,

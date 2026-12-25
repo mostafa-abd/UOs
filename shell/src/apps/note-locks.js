@@ -4,7 +4,15 @@ import { $, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { onSystem } from '../core/system.js';
 import { symbol } from '../art/icons.js';
-import { changePassword, makeKey, makeRing, openRing, seal, unseal } from '../data/note-lock.js';
+import {
+  changePassword,
+  makeKey,
+  makeRing,
+  openRing,
+  seal,
+  unseal,
+  withLater,
+} from '../data/note-lock.js';
 import { problemWithLastGroup } from '../data/recovery-key.js';
 import { problemWithNew } from '../data/vaults.js';
 import { item, line } from '../shell/menu.js';
@@ -93,8 +101,10 @@ async function openNotes(ring, way) {
   for (const note of lockedNotes()) {
     if (opened.has(note.id)) continue;
     try {
-      const text = await unseal(cipher, note);
-      opened.set(note.id, { text, saved: text, cipher });
+      const saved = await unseal(cipher, note);
+      const text = withLater(saved, note.text);
+      opened.set(note.id, { text, saved, cipher });
+      if (text !== saved) write(note.id, text);
     } catch ({ message }) {
       problems.push([note.id, message]);
     }

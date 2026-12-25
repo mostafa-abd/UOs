@@ -117,3 +117,10 @@ export async function unseal(cipher, { id, locked }) {
     throw new Error(DAMAGED);
   }
 }
+
+/**
+ * The whole text of an opened note. An older version of the system knows no locked notes: it shows
+ * the first line, and somebody can write below it there. Those words come to the end.
+ */
+export const withLater = (words, shown) =>
+  ['', titleIn(words)].includes(shown.trim()) ? words : `${words}\n\n${shown}`;

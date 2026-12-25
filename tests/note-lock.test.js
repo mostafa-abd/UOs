@@ -9,6 +9,7 @@ import {
   seal,
   titleIn,
   unseal,
+  withLater,
   WRONG_KEY,
   WRONG_PASSWORD,
 } from '../shell/src/data/note-lock.js';
@@ -103,4 +104,14 @@ test('a very long note comes back whole', async () => {
   const { ring, cipher } = await makeRing('sea and sand', makeKey(), FEW);
   const note = await seal(cipher, ring, 7, words);
   assert.equal(await unseal(cipher, note), words);
+});
+
+test('words from an older version of the system are kept', async () => {
+  const { ring, cipher } = await makeRing('sea and sand', makeKey(), FEW);
+  for (const words of ['Door codes\n4711', '\n  Door codes \n', '', 'x'.repeat(500)]) {
+    const note = await seal(cipher, ring, 3, words);
+    assert.equal(withLater(await unseal(cipher, note), note.text), words);
+  }
+  const words = 'Door codes\n4711';
+  assert.equal(withLater(words, 'Door codes\nshed 99'), `${words}\n\nDoor codes\nshed 99`);
 });

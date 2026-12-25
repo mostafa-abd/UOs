@@ -5,6 +5,7 @@ import { call, installed, system } from '../core/system.js';
 import { attempt } from '../shell/device.js';
 import { onKeyFromSystem } from '../shell/real-windows.js';
 import { renderWindow } from '../shell/windows.js';
+import { lockNoteRow } from './look-pane.js';
 import { group, intro, row, select } from './settings-rows.js';
 
 /** The prototype shows everything. */
@@ -31,6 +32,7 @@ export const powerPane = () =>
   group(
     select('screenOff', 'Turn the display off after', [...minutes, ['0', 'Never']]),
     lockRow(),
+    lockNoteRow(),
   ) +
   `<p class="setting-note">${connected.battery ? 'On battery the display turns off in half the time. ' : ''}Videos keep it on.</p>` +
   group(
@@ -52,6 +54,7 @@ export const powerPane = () =>
 const idle = () => [
   prefs.keepAwake ? 0 : Number(prefs.screenOff),
   prefs.lockAfter === 'never' ? null : Number(prefs.lockAfter),
+  prefs.keepAwake ? 0 : Number(prefs.saverAfter),
 ];
 const buttons = () => [prefs.powerButton, prefs.lidClose];
 
@@ -62,7 +65,7 @@ export async function openPowerPane() {
 
 export function initPowerPane() {
   onPrefChange((key) => {
-    if (key === 'screenOff' || key === 'lockAfter' || key === 'keepAwake')
+    if (key === 'screenOff' || key === 'lockAfter' || key === 'keepAwake' || key === 'saverAfter')
       attempt('The time was not changed', 'idle.set', ...idle());
     if (key === 'powerButton' || key === 'lidClose')
       attempt('The button was not changed', 'buttons.set', ...buttons());

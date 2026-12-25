@@ -4,7 +4,8 @@ import { isDark, onPrefChange, prefs } from '../core/prefs.js';
 import { limited } from '../core/limited.js';
 import { call, onStatus, refreshStatus, status, system } from '../core/system.js';
 import { memoryOptions } from '../data/catalog.js';
-import { brightnessFrom, FULL, isNight } from '../data/picture.js';
+import { darkTimes, isDarkTime } from '../data/look.js';
+import { brightnessFrom, FULL } from '../data/picture.js';
 import { applyLiveSettings } from './appearance.js';
 import { renderControlCenter } from './control-center.js';
 import { startInput } from './input.js';
@@ -54,7 +55,7 @@ function sendLook() {
 /** On the system, "Auto" follows the time of the day, as there is nothing else to follow. */
 function followTime() {
   const { dataset } = document.documentElement;
-  const look = isNight(new Date().getHours()) ? 'dark' : 'light';
+  const look = isDarkTime(darkTimes(prefs)) ? 'dark' : 'light';
   if (dataset.theme !== look) dataset.theme = look;
   sendLook();
 }
@@ -68,6 +69,7 @@ const sendBrightness = limited((percent) => call('display.brightness', percent))
 
 function onPref(key, value) {
   if (key === 'theme') sendLook();
+  if (key.startsWith('look') || key === 'weatherPlace') followTime();
   if (key !== 'volume' && key !== 'brightness') return;
   touched = performance.now();
   const { sound, brightness } = status() ?? {};

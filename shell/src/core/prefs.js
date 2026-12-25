@@ -18,6 +18,21 @@ export const defaults = {
   accentHue: 255,
   accentShade: 75,
   wallpaper: 'dunes',
+  /** In minutes. 0 keeps it. The next one comes from "all" of ours, or a folder of the user. */
+  wallpaperEvery: 0,
+  wallpaperFrom: 'all',
+  wallpaperLast: 0,
+  /** When "auto" is dark: "evening" is from 7 PM to 6 AM, "sun" from sunset, "own" from its times. */
+  lookWhen: 'evening',
+  lookFrom: '19:00',
+  lookTo: '06:00',
+  /** In minutes, 0 for never. The names are those in shell/saver.js. */
+  saverAfter: 0,
+  saver: 'clock',
+  saverClock: true,
+  saverLocks: false,
+  /** What can be read on the locked screen. */
+  lockNote: '',
   glass: 40,
   sidebarGlass: 50,
   windowTint: 0,

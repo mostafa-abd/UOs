@@ -18,6 +18,7 @@ export const settingsPanes = [
   { id: 'menu-bar', name: 'Menu Bar', glyph: 'bars', color: '#8e8e93', group: 2 },
   { id: 'search', name: 'Search', glyph: 'look', color: '#8e8e93', group: 2 },
   { id: 'wallpaper', name: 'Wallpaper', glyph: 'photos', color: '#22b8dc', group: 2 },
+  { id: 'saver', name: 'Screen Saver', glyph: 'moon', color: '#3a3f8f', group: 2 },
   { id: 'notifications', name: 'Notifications', glyph: 'bell', color: '#ff3b30', group: 3 },
   { id: 'capture', name: 'Screenshots', glyph: 'shot', color: '#5b6472', group: 3 },
   {

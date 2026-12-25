@@ -119,10 +119,27 @@ fn picture() -> PathBuf {
     home().join(".config/universal-os/lock-picture")
 }
 
+/// What the user wants to be read on the lock, such as whom to call when the computer is found.
+fn note() -> PathBuf {
+    home().join(".config/universal-os/lock-note")
+}
+
+const LONGEST_NOTE: usize = 120;
+
+pub fn keep_note(text: &str) -> Answer<Value> {
+    let text: String = text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(LONGEST_NOTE).collect();
+    let path = note();
+    let done = match text.is_empty() {
+        true => fs::remove_file(&path).or_else(|error| if path.exists() { Err(error) } else { Ok(()) }),
+        false => fs::create_dir_all(path.parent().unwrap_or(&path)).and_then(|()| fs::write(&path, &text)),
+    };
+    done.map(|()| Value::Null).map_err(|error| format!("The message was not saved: {error}"))
+}
+
 /// Returns true when it ended because the screen was unlocked.
 fn run_program() -> bool {
     // The message about a wrong layout names the keys that change it.
-    let child = Command::new(PROGRAM).arg(picture()).env("UNIVERSAL_OS_SWITCH", crate::keyboard::switch_words()).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn();
+    let child = Command::new(PROGRAM).arg(picture()).env("UNIVERSAL_OS_SWITCH", crate::keyboard::switch_words()).env("UNIVERSAL_OS_NOTE", fs::read_to_string(note()).unwrap_or_default()).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn();
     let mut child = match child {
         Ok(child) => child,
         Err(error) => {

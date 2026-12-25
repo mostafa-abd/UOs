@@ -20,6 +20,7 @@ import { devicePanes, initDevicePanes, openDevicePane } from './device-panes.js'
 import { menuBarPane } from './menu-bar-pane.js';
 import { driversPane } from './drivers-pane.js';
 import { focusPane, initFocusPane } from './focus-pane.js';
+import { initLookPane, saverPane, themeTimes, wallpaperChange } from './look-pane.js';
 import { drawSample, initNotificationsPane, notificationsPane } from './notifications-pane.js';
 import { initPhonePane, phonePane } from './phone-pane.js';
 import { initKeyboardPane, keyboardPanes, openKeyboardPane } from './keyboard-pane.js';
@@ -151,7 +152,7 @@ const panes = {
       ['light', 'Light', themeArt('light')],
       ['dark', 'Dark', themeArt('dark')],
     ]) +
-    (system ? '<p class="setting-note">Auto is dark from 7 PM to 6 AM.</p>' : '') +
+    themeTimes() +
     group(
       slider('glass', 'Liquid glass', 'Clear', 'Tinted'),
       slider('sidebarGlass', 'Sidebar transparency', 'Solid', 'Clear'),
@@ -253,7 +254,9 @@ const panes = {
         ([id, w]) =>
           `<button ${on('pref:set', `wallpaper=${id}`)} aria-pressed="${prefs.wallpaper === id}"><img src="${thumbnail(id)}" alt=""><span>${w.name}</span></button>`,
       )
-      .join('')}</div>`,
+      .join('')}</div>` +
+    wallpaperChange(),
+  saver: saverPane,
   notifications: notificationsPane,
   capture: capturePane,
   sound: () =>
@@ -374,6 +377,7 @@ export const settings = {
     initDevice();
     initNotificationsPane();
     initFocusPane();
+    initLookPane();
     initPhonePane();
     initKeyboardPane();
     initMouseButtons();

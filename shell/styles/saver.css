@@ -1,0 +1,79 @@
+/* The screen saver covers everything, see shell/saver.js. Only a transform moves here. */
+#saver {
+  position: fixed;
+  inset: 0;
+  z-index: 58;
+  overflow: hidden;
+  background: #000;
+  color: #fff;
+  cursor: none;
+  animation: fade-in 0.9s both;
+}
+#saver * {
+  cursor: none;
+}
+#saver > canvas,
+#saver .pictures,
+#saver .pictures > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#saver .pictures img {
+  object-fit: cover;
+  animation:
+    fade-in 1.5s both,
+    saver-drift 14s linear both;
+}
+#saver .drifts {
+  animation: saver-drift 60s ease-in-out infinite alternate both;
+}
+@keyframes saver-drift {
+  from {
+    transform: scale(1.02);
+  }
+  to {
+    transform: scale(1.14) translate(1.6%, -1.2%);
+  }
+}
+#saver .clock {
+  position: absolute;
+  bottom: 8%;
+  left: 6%;
+  text-shadow: 0 2px 22px #0008;
+}
+#saver .clock time {
+  display: block;
+  font: 650 clamp(72px, 9vw, 150px) / 1 var(--font-display);
+  letter-spacing: -0.035em;
+}
+#saver .clock p {
+  margin-top: 8px;
+  font-size: clamp(16px, 1.6vw, 26px);
+  font-weight: 500;
+}
+#saver[data-kind='clock'] .clock {
+  bottom: auto;
+  color: #ffffffb8;
+  text-align: center;
+  text-shadow: none;
+  translate: -50% -50%;
+}
+
+.saver-choice {
+  flex-wrap: wrap;
+}
+.saver-art {
+  display: grid;
+  place-items: center;
+  width: 86px;
+  height: 54px;
+  border-radius: 9px;
+  color: #ffffffb8;
+  font: 600 20px var(--font-display);
+}
+.saver-choice [aria-pressed='true'] .saver-art {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}

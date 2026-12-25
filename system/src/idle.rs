@@ -17,6 +17,8 @@ const MOST_MINUTES: u64 = 240;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Step {
+    /// The page shows something that moves.
+    Saver,
     Off,
     Lock,
 }
@@ -29,9 +31,13 @@ struct Timer {
     battery: bool,
 }
 
-/// `lock` counts from the moment the displays turn off. A battery halves the first time.
-fn timers(off: u64, lock: Option<u64>) -> Vec<Timer> {
+/// `lock` counts from the moment the displays turn off. A battery halves the first time. The screen
+/// saver comes before that or not at all.
+fn timers(off: u64, lock: Option<u64>, saver: u64) -> Vec<Timer> {
     let mut timers = Vec::new();
+    if saver != 0 {
+        timers.push(Timer { seconds: saver as u32 * 60, step: Step::Saver, battery: false });
+    }
     if off == 0 {
         return timers;
     }
@@ -50,6 +56,8 @@ pub trait Room: Send + Sync {
     fn is_watching(&self) -> bool;
     /// Black on or off.
     fn paint(&self, black: bool);
+    /// The screen saver on or off.
+    fn save(&self, on: bool);
     fn power(&self, on: bool);
     fn lock(&self);
 }
@@ -60,6 +68,7 @@ struct State {
     seat: u32,
     timers: BTreeMap<u32, Timer>,
     off: bool,
+    saves: bool,
     /// Grows with every sign of life.
     signs: u64,
 }
@@ -78,9 +87,10 @@ impl Idle {
         Ok(idle)
     }
 
-    /// In minutes. 0 never turns the displays off, and without `lock` the screen stays open.
-    pub fn set(&self, off: u64, lock: Option<u64>) -> Answer<Value> {
-        if off > MOST_MINUTES || lock.is_some_and(|lock| lock > MOST_MINUTES) {
+    /// In minutes. 0 never turns the displays off, and without `lock` the screen stays open. A
+    /// `saver` of 0 is none.
+    pub fn set(&self, off: u64, lock: Option<u64>, saver: u64) -> Answer<Value> {
+        if off > MOST_MINUTES || saver > MOST_MINUTES || lock.is_some_and(|lock| lock > MOST_MINUTES) {
             return Err("Unknown request".into());
         }
         let mut state = self.state.lock().unwrap();
@@ -90,7 +100,7 @@ impl Idle {
         for id in std::mem::take(&mut state.timers).into_keys() {
             self.wayland.send(id, 0, &[]);
         }
-        for timer in timers(off, lock) {
+        for timer in timers(off, lock, saver) {
             self.start(&mut state, timer);
         }
         Ok(Value::Null)
@@ -121,10 +131,16 @@ impl Idle {
             return;
         }
         state.signs += 1;
-        if std::mem::take(&mut state.off) {
+        let (off, saves) = (std::mem::take(&mut state.off), std::mem::take(&mut state.saves));
+        if off || saves {
             std::thread::spawn(move || {
-                idle.room.power(true);
-                idle.room.paint(false);
+                if off {
+                    idle.room.power(true);
+                    idle.room.paint(false);
+                }
+                if saves {
+                    idle.room.save(false);
+                }
             });
         }
     }
@@ -146,6 +162,14 @@ impl Idle {
         match timer.step {
             Step::Lock if is_quiet(&self.state.lock().unwrap()) => self.room.lock(),
             Step::Lock => {}
+            Step::Saver => {
+                let mut state = self.state.lock().unwrap();
+                if is_quiet(&state) && !state.off {
+                    state.saves = true;
+                    drop(state);
+                    self.room.save(true);
+                }
+            }
             Step::Off => {
                 if self.state.lock().unwrap().off {
                     return;
@@ -170,12 +194,13 @@ mod tests {
 
     #[test]
     fn the_lock_follows_the_displays_and_a_battery_is_faster() {
-        let times: Vec<_> = timers(10, Some(5)).iter().map(|timer| (timer.seconds, timer.step, timer.battery)).collect();
+        let times: Vec<_> = timers(10, Some(5), 0).iter().map(|timer| (timer.seconds, timer.step, timer.battery)).collect();
         assert_eq!(
             times,
             [(600, Step::Off, false), (900, Step::Lock, false), (300, Step::Off, true), (600, Step::Lock, true)]
         );
-        assert!(timers(2, None).iter().all(|timer| timer.step == Step::Off));
-        assert!(timers(0, Some(5)).is_empty());
+        assert!(timers(2, None, 0).iter().all(|timer| timer.step == Step::Off));
+        assert!(timers(0, Some(5), 0).is_empty());
+        assert_eq!(timers(0, None, 3), [Timer { seconds: 180, step: Step::Saver, battery: false }]);
     }
 }

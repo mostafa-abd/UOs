@@ -154,6 +154,7 @@ impl System {
             "session.dark" => session::set_dark(flag(0)),
             "session.lock" => owner::lock(),
             "session.wallpaper" => lock::keep_picture(text(0)),
+            "session.note" => lock::keep_note(text(0)),
             "screen.picture" => session::picture(),
             "sharing.answer" => sharing::answer(args.first().unwrap_or(&Value::Null)),
             "sharing.stop" => {
@@ -216,7 +217,7 @@ impl System {
             "idle.set" => {
                 // Without a password there is nothing that a lock could protect.
                 let lock = args.get(1).and_then(Value::as_u64).filter(|_| owner::is_installed());
-                self.idle.get().ok_or("The displays cannot turn off by themselves here")?.set(number(0), lock)
+                self.idle.get().ok_or("The displays cannot turn off by themselves here")?.set(number(0), lock, number(2))
             }
             "buttons.list" => Ok(buttons::connected()),
             "buttons.set" => buttons::set(text(0), text(1)),
@@ -467,6 +468,10 @@ impl idle::Room for Room {
 
     fn paint(&self, black: bool) {
         self.0.browser.event("black", &black.into());
+    }
+
+    fn save(&self, on: bool) {
+        self.0.browser.event("saver", &(on && !owner::is_locked()).into());
     }
 
     fn power(&self, on: bool) {

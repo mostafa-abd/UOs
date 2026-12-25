@@ -103,6 +103,7 @@ const silentSettings = new Set([
   'focusSkipped',
   'focusAuto',
   'skinTone',
+  'wallpaperLast',
 ]);
 
 function refresh() {

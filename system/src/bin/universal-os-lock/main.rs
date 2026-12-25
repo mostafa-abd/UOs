@@ -84,6 +84,8 @@ struct Lock {
     question: Option<Question>,
     name: String,
     initials: String,
+    /// What the user wants to be read here.
+    note: String,
     message: String,
 }
 
@@ -165,6 +167,8 @@ impl Lock {
         self.name = name.unwrap_or_else(|| text("user").to_owned());
         let initials = letters::arrange(&letters::initials(text("name"))).filter(|name| is_written(&mut self.fonts, name));
         self.initials = initials.unwrap_or_else(|| letters::initials(text("user")));
+        let note = std::env::var("UNIVERSAL_OS_NOTE").unwrap_or_default();
+        self.note = letters::arrange(note.trim()).unwrap_or_default();
     }
 
     fn say(&mut self, message: &str) {
@@ -417,7 +421,7 @@ impl Lock {
                     1 => "1 new message".to_owned(),
                     count => format!("{count} new messages"),
                 };
-                let paint = |canvas: &mut paint::Canvas| look::draw_clock(canvas, &mut self.fonts, factor, width, [&time, &day, &news]);
+                let paint = |canvas: &mut paint::Canvas| look::draw_clock(canvas, &mut self.fonts, factor, width, [&time, &day, &news, &self.note]);
                 screen.clock.draw(&self.wayland, self.offers.shm, factor, paint);
             }
             if screen.form.stale {
@@ -538,7 +542,7 @@ fn main() {
         wayland, sync, offers: Offers::default(), outputs: Vec::new(), screens: Vec::new(), picture: None, fonts: Fonts::new(),
         lock: 0, is_locked: false, is_shown: false, is_open: false, keyboard: 0, pointer: 0, keymap: Keymap::default(), mods: 0,
         layout: 0, messages: 0, repeat: None, next_repeat: None, secret: Secret::new(), question: None, name: String::new(),
-        initials: String::new(), message: String::new(),
+        initials: String::new(), note: String::new(), message: String::new(),
     };
     let mut inbox = Inbox::new(socket);
     lock.ask(false);

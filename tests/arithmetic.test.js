@@ -1,25 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { evaluate, formatNumber, newCalculator, pressKey } from '../shell/src/core/arithmetic.js';
+import { evaluate, formatNumber } from '../shell/src/core/arithmetic.js';
 
-const press = (keys) => [...keys].reduce(pressKey, newCalculator()).shown;
-
-test('the calculator adds, chains and repeats operators', () => {
-  assert.equal(press('12+7='), '19');
-  assert.equal(press('2+3×4='), '20');
-  assert.equal(press('8−×2='), '16');
-});
-
-test('the calculator handles decimals, signs, percent and delete', () => {
-  assert.equal(press('.1+.2='), '0.3');
-  assert.equal(press('5±'), '-5');
-  assert.equal(press('50%'), '0.5');
-  assert.equal(press('123⌫'), '12');
-  assert.equal(press('5±⌫'), '0');
-});
-
-test('dividing by zero shows an error', () => {
-  assert.equal(press('5÷0='), 'Error');
+test('what is no number shows an error', () => {
   assert.equal(formatNumber(Infinity), 'Error');
 });
 

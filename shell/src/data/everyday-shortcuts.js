@@ -2,7 +2,7 @@
 const menu = (id, name, keys, ...run) => ({ id, name, keys: [keys], run, inside: [] });
 
 export const everydayShortcuts = {
-  name: 'Camera, Voice Recorder, Clock and Contacts',
+  name: 'Camera, Voice Recorder, Clock, Contacts and Calculator',
   local: true,
   list: [
     menu('camera-photo', 'Camera: photo', '⌘1', 'camera:mode', 'photo'),
@@ -17,5 +17,9 @@ export const everydayShortcuts = {
     menu('clock-alarms', 'Clock: alarms', '⌘2', 'clock:tab', 'alarms'),
     menu('clock-stopwatch', 'Clock: stopwatch', '⌘3', 'clock:tab', 'stopwatch'),
     menu('clock-timers', 'Clock: timers', '⌘4', 'clock:tab', 'timers'),
+    menu('calculator-basic', 'Calculator: basic', '⌘1', 'calculator:mode', 'basic'),
+    menu('calculator-scientific', 'Calculator: scientific', '⌘2', 'calculator:mode', 'scientific'),
+    menu('calculator-program', 'Calculator: programmer', '⌘3', 'calculator:mode', 'program'),
+    menu('calculator-convert', 'Calculator: convert', '⌘4', 'calculator:mode', 'convert'),
   ],
 };

@@ -251,6 +251,10 @@ Alarms, timers, the stopwatch and the cities are preferences, so an update and a
 
 All people are one file of vCards, `~/.local/share/universal-os/contacts.vcf`, and the version before it stays beside it as `contacts.vcf.before`. The bridge writes the file whole and keeps it private (`contacts.rs`). `data/vcard.js` reads the versions 2.1, 3.0 and 4.0 and writes 3.0. Lines that Contacts does not show are kept, so a card from another address book leaves as it came. `data/contacts.js` reads the file when somebody needs a name first: Contacts, a new letter in Mail, or the calls in Phone.
 
+### Calculator
+
+`core/formula.js` reads a whole formula with its own small parser, `core/programmer.js` counts with whole numbers of 8 to 64 bits, and `data/units.js` knows the units. None of them uses `eval`. Money is changed with a free public list of rates that is asked at most every six hours, and only while the money page is open. The rates stay in the settings, so the page also works without the internet and says from which day they are.
+
 ### Displays, pointer and time without use
 
 The bridge speaks a few Wayland protocols of wlroots by itself (`system/src/wayland.rs`), so no other tool has to run for them.

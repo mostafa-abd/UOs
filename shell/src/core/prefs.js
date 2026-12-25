@@ -99,6 +99,14 @@ export const defaults = {
   timers: [],
   worldClocks: [],
   stopwatch: null,
+  /** Calculator: its kind, what it converts, what was worked out, and the rates of a day. */
+  calcMode: 'basic',
+  calcRadians: false,
+  calcProgram: { base: 10, bits: 64, signed: true },
+  calcConvert: { measure: 'length', units: {} },
+  calcHistory: [],
+  calcHistoryShown: false,
+  calcRates: null,
   /** Only in the browser and in the test app, see data/contacts.js. */
   contacts: '',
   volume: 60,
@@ -220,6 +228,7 @@ const CONTENT = [
   'timers',
   'worldClocks',
   'stopwatch',
+  'calcHistory',
   'contacts',
 ];
 

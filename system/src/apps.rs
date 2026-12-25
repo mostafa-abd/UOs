@@ -382,7 +382,8 @@ pub fn launch(id: &str) -> Answer<Value> {
     match id {
         "browser" => start(engine::START, &[])?,
         "terminal" if defaults::open_terminal().unwrap_or(false) => {}
-        "terminal" => start("foot", &[])?,
+        // Its own settings know no key for full screen, and an update does not change them.
+        "terminal" => start("foot", &["-o", "key-bindings.fullscreen=F11"])?,
         "player" => return crate::player::show(),
         _ if office::program(id).is_some() => return office::launch(id, None),
         _ => start("flatpak", &["run", "--user", good_id(id)?])?,

@@ -8,6 +8,7 @@ import { namesOf } from '../data/default-apps.js';
 import { noteOpened } from '../data/file-history.js';
 import { findItem, pathOf } from '../data/folders.js';
 import { fileUrl } from '../data/home-files.js';
+import { beforeOpening } from '../data/office.js';
 import { shellId } from '../data/store-ids.js';
 import { systemApps } from '../data/system-apps.js';
 import { findApp } from '../data/catalog.js';
@@ -32,6 +33,7 @@ export function pictureOf({ app, icon }) {
 
 /** Opens a file with the app that is set for its kind, or with the one that was chosen. */
 export async function openPath(path, id = '') {
+  await beforeOpening(path);
   const answer = await throughDoor(() => call('files.open', path, id));
   noteOpened(path);
   if (answer?.own) openInShell(answer.own, path);

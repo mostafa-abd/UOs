@@ -5,6 +5,7 @@ import { isReal } from '../data/real-apps.js';
 import { systemApps } from '../data/system-apps.js';
 import { item, line, submenu } from './menu.js';
 import { realMenus } from './real-menus.js';
+import { frontApp } from './real-windows.js';
 import { hasTabs, tabBarShows, tabCount } from './tabs.js';
 import { onWindowsChange, windows } from './windows.js';
 
@@ -151,7 +152,9 @@ const help = () =>
 
 /** The menus of the app in front, in order: { File: '<markup>', … }. */
 export function menusOf(id) {
-  if (id && isReal(id)) return { system: system(), ...realMenus(id), Help: help() };
+  // Office has a page here and windows of its own.
+  if (id && (isReal(id) || id === frontApp()))
+    return { system: system(), ...realMenus(id), Help: help() };
   const own = appMenus(id ?? 'files');
   return {
     system: system(),

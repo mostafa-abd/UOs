@@ -54,6 +54,16 @@ On the system, every part is also a file in the home folder, with a number for i
 
 Mission Control, Stage Manager and Show Desktop do not move windows themselves. Each adds a function to `poses` that returns a transform for a window, or nothing. `repose()` then animates every window to its pose, so the features cannot fight over a window.
 
+### Office, one app in one window
+
+The page of Office belongs to the shell, and a document to one of four programs. So one window takes the place of another, and the new one is drawn before the old one goes. `shell/office-window.js` leads this, and `real-windows.js` counts the windows of the four programs as windows of Office.
+
+- **From the page to a document.** `office.place` writes the place, the size and the look of the page down. The bridge makes a rule for the compositor of it, so the document opens there. The programs read the size and the look from the file `office` in the folder of the session, so the first picture is right.
+- **From a document to the page.** The button with the house, and the last document that closes, start `bridge --open-app office` with the size of the window and the place of the pointer in it. No program may know where its window is. The shell finds it out by the pointer, which is at the same place of the page a moment later.
+- **One window for all documents of a kind.** The first start of a program listens at `office-writer`, `office-tables`, `office-slides` or `office-pdf` in the folder of the session. A later start gives its files to it and ends. Then the documents are tabs. The code is in `office/window/`, and without the folder of the session it does nothing.
+
+An older bridge ignores the size, and an older package does not read the file. Both then work as they did before.
+
 ### Desktops
 
 `shell/spaces.js` holds the row of desktops as plain data. A full screen window gets a desktop of its own. During a slide, `shell/scene.js` draws a second wallpaper next to the first, and one spring moves both together with their windows.
@@ -351,6 +361,10 @@ Real apps have their own windows, which labwc draws above the page. `shell/real-
 A real app does not share its menus. The rows in the menu bar press the keys that the app knows for them, from a fixed list in `system/src/windows.rs`.
 
 While a window of the shell itself is chosen, all real apps are behind the shell. The native shell removes this limit.
+
+The compositor knows nothing of the row of desktops, so the page keeps which window is on which desktop (`shell/real-spaces.js`), and only brings those of the one on the screen forward. A real app in full screen has a space of its own, whoever asked for it: the app, its green button, `⌃⌘F` or its menu. A new window of another app opens on the desktop then, and a dialog of the same app stays above it.
+
+An app in full screen covers the whole display and gets everything that the pointer does. So the overlay puts a line at the top and at the bottom that is one point high and cannot be seen (`windows.edges`). When the pointer stays there, the page comes to the front with the menu bar and a title bar, or with the dock (`shell/real-full.js`). The same line brings back a dock that hides. While the spaces slide, and in Mission Control, the last picture of the app stands in for it.
 
 ### Windows programs
 

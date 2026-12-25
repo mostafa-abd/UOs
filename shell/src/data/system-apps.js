@@ -38,7 +38,8 @@ export const systemApps = {
   office: {
     name: 'Office',
     colors: ['#ffffff', '#e6eaf2'],
-    size: [900, 620],
+    // As large as a document needs it, since one takes the place of this page.
+    size: [1180, 760],
     words: 'microsoft 365 word excel powerpoint documents',
   },
   writer: {

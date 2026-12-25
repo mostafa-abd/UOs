@@ -1,0 +1,38 @@
+diff --git a/apps/wordcraft/src/main.rs b/apps/wordcraft/src/main.rs
+index 955518a..495eb5b 100644
+--- a/apps/wordcraft/src/main.rs
++++ b/apps/wordcraft/src/main.rs
+@@ -968,6 +968,7 @@ fn main() -> eframe::Result {
+             spec = spec.windowless_root();
+         }
+         // PLAN: assumed `wordcraft_ui_egui::ui_fonts` re-exports sh.A10's `app::fonts::ui_fonts` (`mod app` is private; app-hub/shell-w11).
++        wordcraft_ui_egui::document_tabs::hear_keys(&ctx);
+         embed::install(&ctx, spec, &wordcraft_ui_egui::ui_fonts(lang)).map_err(|e| format!("the runtime could not be installed: {e}"))?;
+         // The system region picks the new document's paper, the units and the decimal
+         // separator (#838).
+diff --git a/crates/ui-egui/src/app/prefs.rs b/crates/ui-egui/src/app/prefs.rs
+index dd80d5e..68fbc4e 100644
+--- a/crates/ui-egui/src/app/prefs.rs
++++ b/crates/ui-egui/src/app/prefs.rs
+@@ -55,6 +55,7 @@ impl WordApp {
+         {
+             self.session.author = author;
+         }
++        crate::one_window::name_person(&mut self.session.author, "WordCraft User");
+         self.session.initials = std::mem::take(&mut self.ui.initials).chars().take(wordcraft_engine::cmd::options::MAX_INITIALS_CHARS).collect();
+         // A bound custom dictionary file is the source of truth: `load_user_dictionary` reads it
+         // at start-up. Restoring the `ui.json` copy first would let a missing or unreadable file's
+diff --git a/crates/ui-egui/src/prefs.rs b/crates/ui-egui/src/prefs.rs
+index e46e69c..7bda26a 100644
+--- a/crates/ui-egui/src/prefs.rs
++++ b/crates/ui-egui/src/prefs.rs
+@@ -252,7 +252,8 @@ impl Default for Prefs {
+             dictionary: Vec::new(),
+             display_server: DisplayServer::Auto,
+             status_count: StatusCount::default(),
+-            font_download_notice: true,
++            // The status bar says it too, and a box over each new Word file is in the way.
++            font_download_notice: false,
+             scroll_speed: ScrollSpeed::default(),
+             touchpad_scroll_speed: ScrollSpeed::default(),
+             integrations: Integrations::default(),

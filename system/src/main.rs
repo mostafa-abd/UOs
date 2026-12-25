@@ -68,6 +68,7 @@ mod mail;
 mod monitor;
 mod notices;
 mod office;
+mod office_place;
 mod overlay;
 mod owner;
 mod past;
@@ -390,6 +391,7 @@ impl System {
             "office.status" => office::status(),
             "office.open" => office::launch(text(0), args.get(1).and_then(Value::as_str)),
             "office.recent" => office::recent(),
+            "office.place" => session::set_document_place(office_place::read(args)?),
 
             "text.open" => text::open(text(0)),
             "text.save" => text::save(text(0), text(1), text(2)),
@@ -511,7 +513,18 @@ impl System {
             "windows.back" => {
                 let order: Vec<u32> = args.first().and_then(Value::as_array).into_iter().flatten()
                     .filter_map(|id| id.as_u64().map(|id| id as u32)).collect();
-                self.windows()?.back(&order);
+                self.windows()?.back(&order, flag(1));
+                Ok(Value::Null)
+            }
+            // The edges of the display where a full screen app hides the menu bar and the dock.
+            "windows.edges" => {
+                let sides: Vec<&str> = [(flag(0), "top"), (flag(1), "bottom")].into_iter().filter_map(|(on, side)| on.then_some(side)).collect();
+                let request = json!({ "do": "edges", "sides": sides, "wait": number(2), "display": self.display_names().first() });
+                if sides.is_empty() {
+                    overlay::send_if_running(&request);
+                } else {
+                    overlay::send(&request, &[])?;
+                }
                 Ok(Value::Null)
             }
             _ => Err(format!("Unknown request: {name}")),

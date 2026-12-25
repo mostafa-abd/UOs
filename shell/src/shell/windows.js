@@ -71,10 +71,11 @@ export function desktopArea() {
 
 /* ---------- Drawing ---------- */
 
-const trafficLights = (id) => `<div class="lights">
-  <button class="close" ${on('window:close', id)} aria-label="Close"><svg viewBox="0 0 12 12"><path d="m3.300 3.300 5.400 5.400m0-5.400-5.400 5.400"/></svg></button>
-  <button class="minimize" ${on('window:minimize', id)} aria-label="Minimize"><svg viewBox="0 0 12 12"><path d="M2.600 6h6.800"/></svg></button>
-  <button class="zoom" ${on('window:zoom', id)} aria-label="Full screen"><svg viewBox="0 0 12 12"><path class="solid" d="M3.200 7.200V3.200h4zM8.800 4.800v4h-4z"/></svg></button>
+/** `whose` names the actions: "window" for windows of the shell, "real" for those of real apps. */
+export const trafficLights = (id, whose = 'window') => `<div class="lights">
+  <button class="close" ${on(`${whose}:close`, id)} aria-label="Close"><svg viewBox="0 0 12 12"><path d="m3.300 3.300 5.400 5.400m0-5.400-5.400 5.400"/></svg></button>
+  <button class="minimize" ${on(`${whose}:minimize`, id)} aria-label="Minimize"><svg viewBox="0 0 12 12"><path d="M2.600 6h6.800"/></svg></button>
+  <button class="zoom" ${on(`${whose}:zoom`, id)} aria-label="Full screen"><svg viewBox="0 0 12 12"><path class="solid" d="M3.200 7.200V3.200h4zM8.800 4.800v4h-4z"/></svg></button>
 </div>`;
 
 /** The empty frame of a window. The parts are filled in by `renderWindow`. */
@@ -155,6 +156,13 @@ function updateClasses(id) {
 function place(win, id) {
   const { element } = win;
   const area = desktopArea();
+  const poseFor = (box) => {
+    for (const pose of poses) {
+      const transform = pose(id, win, box);
+      if (transform) return transform;
+    }
+    return '';
+  };
   if (win.full || isSmallScreen()) {
     const small = isSmallScreen();
     Object.assign(element.style, {
@@ -163,7 +171,8 @@ function place(win, id) {
       width: '100%',
       height: `${small ? area.height : innerHeight}px`,
       zIndex: win.order,
-      transform: '',
+      // Mission Control makes a window in full screen small too.
+      transform: poseFor(win),
     });
     frost(element, 0, small ? MENU_BAR : 0);
     return;
@@ -175,15 +184,13 @@ function place(win, id) {
     win.x = Math.max(110 - win.width, Math.min(win.x, area.width - 110));
     win.y = Math.max(MENU_BAR, Math.min(win.y, area.height));
   }
-  let transform = null;
-  for (const pose of poses) transform ??= pose(id, win, box);
   Object.assign(element.style, {
     left: `${box.x}px`,
     top: `${box.y}px`,
     width: `${box.width}px`,
     height: `${box.height}px`,
     zIndex: win.order,
-    transform: transform ?? '',
+    transform: poseFor(box),
   });
   if (!win.held) frost(element, box.x, box.y);
 }
@@ -224,9 +231,14 @@ const position = new SpringValue(0, springs.space, drawSpaces, settleSpaces);
 const offsetOf = (win) => (win.pinned ? 0 : spaceIndex(win.space) - position.value);
 const isShown = (win) => !isOut(win) && Math.abs(offsetOf(win)) < 0.999;
 
+/** Whatever else moves with the row of spaces: gets the place in the row, and the width of a space. */
+const spaceDrawers = [];
+export const onDrawSpaces = (draw) => spaceDrawers.push(draw);
+
 /** Draws the row of spaces at any point, also halfway between two of them. */
 function drawSpaces(value) {
   drawScene(value);
+  spaceDrawers.forEach((draw) => draw(value, stride()));
   for (const win of windows.values()) {
     const offset = offsetOf(win);
     win.element.hidden = !isShown(win);
@@ -280,7 +292,7 @@ export function dropSpaces(step) {
 }
 
 /** New windows open on a desktop, never on top of a full screen app. */
-function nearestDesktop() {
+export function nearestDesktop() {
   for (let i = spaceIndex(currentSpace()); i >= 0; i--) if (!spaces[i].app) return spaces[i].id;
   return spaces.find((space) => !space.app).id;
 }
@@ -290,6 +302,7 @@ export function deleteSpace(id) {
   const heir = removeSpace(id);
   if (!heir) return;
   windows.forEach((win) => win.space === id && (win.space = heir));
+  real.move?.(id, heir);
   position.stop(spaceIndex(currentSpace()));
   if (wasCurrent) focusWindow(topWindowOf(heir));
 }
@@ -342,33 +355,45 @@ function restoreWindow(id) {
   });
 }
 
-export function openWindow(id) {
-  if (real.isReal(id)) return real.open(id);
-  const existing = windows.get(id);
-  if (existing) existing.away = false;
-  if (existing) return existing.minimized || existing.leaving ? restoreWindow(id) : focusWindow(id);
+export const openWindow = (id) => (real.isReal(id) ? real.open(id) : openOwnWindow(id));
 
+/** Where the window of an app opens when `others` are open already. */
+export function firstBox(id, others = 0) {
   const area = desktopArea();
   const [idealWidth, idealHeight] = systemApps[id]?.size ?? [560, 420];
   const width = Math.min(idealWidth, area.width - 24);
   const height = Math.min(idealHeight, area.height - 16);
-  const step = windows.size * 24;
   const beside = innerWidth > 1180 && width < 860 ? Math.min(400, area.width - width - 120) : 0;
+  const x = Math.max((area.width - width) / 2, beside);
+  const y = MENU_BAR + Math.max(8, (area.height - height) * 0.32);
+  return stepped({ x, y, width, height }, others);
+}
+
+/** The place of the next window, so that the ones behind it can still be seen. */
+export function stepped({ x, y, width, height }, steps) {
+  const area = desktopArea();
+  return {
+    x: Math.min(x + steps * 24, Math.max(x, area.width - width)),
+    y: Math.min(y + steps * 24, Math.max(y, MENU_BAR + area.height - height)),
+    width,
+    height,
+  };
+}
+
+function openOwnWindow(id) {
+  const existing = windows.get(id);
+  if (existing) existing.away = false;
+  if (existing) return existing.minimized || existing.leaving ? restoreWindow(id) : focusWindow(id);
+
   const element = document.createElement('section');
   element.dataset.window = id;
   element.setAttribute('role', 'dialog');
   element.setAttribute('aria-label', appName(id));
   windows.set(id, {
     element,
-    width,
-    height,
     order: 0,
     space: nearestDesktop(),
-    x: Math.min(Math.max((area.width - width) / 2, beside) + step, area.width - width),
-    y: Math.min(
-      MENU_BAR + Math.max(8, (area.height - height) * 0.32) + step,
-      MENU_BAR + area.height - height,
-    ),
+    ...firstBox(id, windows.size),
   });
   $('#windows').append(element);
   renderWindow(id);
@@ -378,6 +403,47 @@ export function openWindow(id) {
     element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 110 });
     element.animate([{ scale: 0.86 }, { scale: 1 }], timings.window);
   }
+}
+
+/** Where a window is, or null when it fills the screen. */
+export function boxOf({ full, tile, x, y, width, height }) {
+  if (full || isSmallScreen()) return null;
+  return tile ? zoneRect(tile, desktopArea()) : { x, y, width, height };
+}
+
+/** Opens a window at once where another one was: `at` is a box, or "full", or nothing. */
+export function openInPlace(id, at) {
+  if (windows.has(id))
+    Object.assign(windows.get(id), { minimized: false, away: false, leaving: false });
+  else openOwnWindow(id);
+  const win = windows.get(id);
+  win.element.getAnimations().forEach((animation) => animation.cancel());
+  win.element.style.visibility = '';
+  if (at === 'full' && !win.full) takeSpace(win, id);
+  else if (at && at !== 'full' && !win.full) Object.assign(win, at, { tile: null });
+  focusWindow(id);
+  finishSpaceSlide();
+}
+
+export function moveWindow(id, x, y) {
+  const win = windows.get(id);
+  Object.assign(win, { x, y, tile: null });
+  place(win, id);
+}
+
+/** Takes a window away at once, as another one is already in its place. */
+export function dropWindow(id) {
+  const win = windows.get(id);
+  if (!win) return;
+  windows.delete(id);
+  clearTimeout(win.spaceTimer);
+  win.element.remove();
+  if (win.full) {
+    if (currentSpace() === win.space) enterSpace(isDesktop(win.home) ? win.home : nearestDesktop());
+    removeSpace(win.space);
+    finishSpaceSlide();
+  }
+  focusWindow(null);
 }
 
 /** By app: returns true to keep the window open, for example to ask about unsaved text first. */
@@ -569,6 +635,7 @@ function leaveSpace(win) {
 }
 
 function toggleFull(id) {
+  if (real.isReal(id)) return real.toggleFull(id);
   const win = windows.get(id);
   if (!win || win.leaving || isSmallScreen()) return;
   resize(win, () => {

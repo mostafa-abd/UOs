@@ -7,6 +7,7 @@
 //! picture follow it. Each line it writes is news in JSON. See docs/architecture.md.
 
 mod cards;
+mod edges;
 mod glass;
 #[allow(dead_code)]
 #[path = "../universal-os-lock/letters.rs"]
@@ -22,6 +23,7 @@ mod stage;
 mod wayland;
 
 use cards::{Act, Card, Column, Place};
+use edges::Edges;
 use glass::Picture;
 use letters::Fonts;
 use memory::{Buffer, Link, Offers, Output};
@@ -211,6 +213,7 @@ struct App {
     fonts: Fonts,
     columns: Vec<Column>,
     stage: Option<Stage>,
+    edges: Option<Edges>,
     windows: Vec<Window>,
     hand: Hand,
     copy: Option<Glance>,
@@ -364,6 +367,14 @@ impl App {
                 return;
             }
         }
+        if let Some(edges) = self.edges.as_mut().filter(|edges| edges.has(object)) {
+            if opcode == 0 {
+                edges.configured(&self.link, object, first);
+            } else {
+                self.end_edges();
+            }
+            return;
+        }
         if opcode != 0 {
             return;
         }
@@ -442,6 +453,9 @@ impl App {
             1 => {
                 let left = std::mem::take(&mut self.hand.surface);
                 self.columns.iter_mut().filter(|column| column.sheet.surface == left).for_each(|column| drop(column.point(None)));
+                if let Some(edges) = &mut self.edges {
+                    edges.point(0, Instant::now());
+                }
                 return;
             }
             2 => self.hand.place = place(4),
@@ -471,6 +485,12 @@ impl App {
             _ => return,
         }
         let (surface, place) = (self.hand.surface, self.hand.place);
+        if let Some(edges) = &mut self.edges {
+            edges.point(surface, Instant::now());
+            if opcode == 3 {
+                edges.click();
+            }
+        }
         let mut act = Act::None;
         if let Some(column) = self.columns.iter_mut().find(|column| column.sheet.surface == surface) {
             act = column.point(Some(place));
@@ -670,6 +690,7 @@ impl App {
                 tell(&json!({ "event": "dropped", "ask": request["ask"] }));
             }
             "picture" => self.keep_picture(request),
+            "edges" => self.watch_edges(request),
             _ => eprintln!("Unknown request: {request}"),
         }
     }
@@ -740,6 +761,23 @@ impl App {
     fn end_stage(&mut self) {
         if let Some(stage) = self.stage.take() {
             stage.end(&self.link);
+        }
+    }
+
+    fn watch_edges(&mut self, request: &Value) {
+        self.end_edges();
+        let sides: Vec<String> = request["sides"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
+        let wait = Duration::from_millis(request["wait"].as_u64().unwrap_or(0).min(2000));
+        let Some(output) = self.link.output(request["display"].as_str().unwrap_or_default()).filter(|_| !sides.is_empty()) else { return };
+        match Edges::new(&self.link, output, &sides, wait) {
+            Ok(edges) => self.edges = Some(edges),
+            Err(error) => eprintln!("The edges are not watched: {error}"),
+        }
+    }
+
+    fn end_edges(&mut self) {
+        if let Some(edges) = self.edges.take() {
+            edges.end(&self.link);
         }
     }
 
@@ -936,6 +974,13 @@ impl App {
                 stage.draw(&self.link, &mut self.fonts);
             }
             let mut limit = Duration::from_secs(60);
+            if let Some(side) = self.edges.as_ref().and_then(|edges| edges.asked(Instant::now())) {
+                tell(&json!({ "event": "edge", "side": side }));
+                self.end_edges();
+            }
+            if let Some(left) = self.edges.as_ref().and_then(|edges| edges.left(Instant::now())) {
+                limit = limit.min(left + Duration::from_millis(1));
+            }
             for column in &mut self.columns {
                 if let Some(time) = column.check_time() {
                     limit = limit.min(time + Duration::from_millis(5));
@@ -952,7 +997,7 @@ impl App {
             let (gone, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.columns).into_iter().partition(Column::is_empty);
             self.columns = kept;
             gone.into_iter().for_each(|column| column.end(&self.link));
-            if self.columns.is_empty() && self.stage.is_none() && self.drag.is_none() {
+            if self.columns.is_empty() && self.stage.is_none() && self.drag.is_none() && self.edges.is_none() {
                 let since = *self.quiet.get_or_insert_with(Instant::now);
                 if since.elapsed() >= QUIET {
                     // The bridge compares the number with what it has sent, so nothing is lost.
@@ -1026,6 +1071,7 @@ fn main() {
         fonts: Fonts::new(),
         columns: Vec::new(),
         stage: None,
+        edges: None,
         windows: Vec::new(),
         hand: Hand::default(),
         copy: None,

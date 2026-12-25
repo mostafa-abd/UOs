@@ -15,15 +15,19 @@ globalThis.host = {
 };
 
 const {
+  beforeOpening,
   dayOf,
+  documentName,
   documentsOf,
   folderOf,
   isOfficeApp,
   office,
   officeApps,
+  onBeforeDocument,
   online,
   openDocument,
   others,
+  ownerOf,
   readOffice,
 } = await import('../shell/src/data/office.js');
 const { endApp, isReal, openApp } = await import('../shell/src/data/real-apps.js');
@@ -67,6 +71,50 @@ test('Office shows what is there, and says why when it cannot', async () => {
   await readOffice();
   assert.equal(office.problem, 'The disk cannot be read');
   assert.deepEqual(office.apps, ['writer'], 'what was known stays');
+});
+
+test('the four programs are one app, whose documents get a place first', async () => {
+  for (const id of Object.keys(officeApps)) assert.equal(ownerOf(id), 'office');
+  assert.equal(ownerOf('browser'), 'browser');
+
+  const order = [];
+  onBeforeDocument(async () => order.push('place'));
+  await beforeOpening('Pictures/cat.docx.png');
+  await beforeOpening('browser');
+  assert.deepEqual(order, []);
+  for (const what of ['writer', 'Letter.DOCX', 'a/b.csv', 'خطاب.pdf']) await beforeOpening(what);
+  assert.equal(order.length, 4);
+  calls.length = 0;
+  await openDocument('writer');
+  await openApp('tables');
+  assert.equal(order.length, 6);
+  assert.deepEqual(
+    calls.map(([name]) => name),
+    ['office.open', 'apps.launch'],
+  );
+  onBeforeDocument(async () => {});
+});
+
+test('a document is called what it is called, without its program', () => {
+  assert.equal(documentName('Letter.docx - Word Processor', 'Word Processor'), 'Letter.docx');
+  assert.equal(documentName('خطاب.docx — Word Processor', 'Word Processor'), 'خطاب.docx');
+  assert.equal(documentName('Book1', 'Tables'), 'Book1');
+  assert.equal(documentName('Tables', 'Tables'), 'Tables');
+  assert.equal(documentName('Our Tables', 'Tables'), 'Our Tables');
+  assert.equal(documentName('', 'PDF'), 'PDF');
+});
+
+test('Force Quit ends every program of Office that runs', async () => {
+  calls.length = 0;
+  answers['apps.end'] = null;
+  await endApp('office');
+  assert.deepEqual(
+    calls,
+    Object.keys(officeApps).map((id) => ['apps.end', id]),
+  );
+  answers['apps.end'] = new Error('This app is not running any more');
+  await assert.rejects(endApp('office'), /not running/);
+  answers['apps.end'] = null;
 });
 
 test('folders and days are written for people', () => {

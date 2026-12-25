@@ -506,7 +506,7 @@
   content: '';
   pointer-events: auto;
 }
-:is(.dock-hides, .has-full-window):not(.overview) #dock-zone:not(:hover) #dock-float {
+:is(.dock-hides, .has-full-window):not(.overview, .dock-peek) #dock-zone:not(:hover) #dock-float {
   transform: translateY(130%);
   transition: transform 0.28s cubic-bezier(0.5, 0, 0.8, 0.4);
 }
@@ -727,7 +727,7 @@
 #apps-picture {
   position: fixed;
   inset: 0;
-  z-index: 23;
+  z-index: 19;
   width: 100%;
   height: 100%;
   pointer-events: none;
@@ -735,7 +735,7 @@
 #apps-behind {
   position: fixed;
   inset: 0;
-  z-index: 23;
+  z-index: 19;
   overflow: hidden;
   pointer-events: none;
 }

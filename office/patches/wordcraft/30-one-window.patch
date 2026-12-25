@@ -1,0 +1,288 @@
+diff --git a/apps/wordcraft/src/main.rs b/apps/wordcraft/src/main.rs
+index 71d59e0..955518a 100644
+--- a/apps/wordcraft/src/main.rs
++++ b/apps/wordcraft/src/main.rs
+@@ -39,7 +39,7 @@ use craft::automation::control::ControlChannel;
+ use craft::dialogs::service::{FilePanels, FileService};
+ use craft::host::target::{Backend, ShellInfo};
+ use craft::host::{Host, Wake};
+-use craft::platform::appearance::SystemReader;
++use craft::platform::appearance::{SystemReader, Theme};
+ use craft::platform::clipboard::{Clipboard, ClipboardImage, SystemClipboard};
+ use craft::platform::default_app::{DefaultApp, DefaultAppError};
+ use craft::platform::logs::{self, LogNames, crash};
+@@ -53,7 +53,7 @@ use craft::window::restore::{self, Store};
+ use craft::window::system::SystemWindows;
+ use wordcraft_engine::Session;
+ // PLAN: assumed `wordcraft_ui_egui::prefs` is `pub mod prefs` (sh.A12, shell-w13); app-hub's list names the module without its visibility.
+-use wordcraft_ui_egui::{Services, WordApp, prefs::Prefs};
++use wordcraft_ui_egui::{Services, WordApp, one_window, prefs::Prefs};
+ 
+ /// The app, the file dialogs it asked for, what the OS asked of it, the settings it flushes at
+ /// exit, the print spool it waits for at exit and the control server it stops at exit.
+@@ -799,6 +799,12 @@ fn main() -> eframe::Result {
+         complain(format_args!("a WordCraft Nightly window does not start a control server; open documents through ArtCraft Launcher"));
+         std::process::exit(2);
+     }
++    if control.port.is_none() && !sample {
++        let all: Vec<PathBuf> = files.iter().map(PathBuf::from).chain(other_files.iter().cloned()).collect();
++        if one_window::handed_over("writer", &all) {
++            return Ok(());
++        }
++    }
+     let nightly = launch_profile::current().is_nightly();
+     let settings_dir = wordcraft_control_key::settings_dir();
+     // The log file lives in the settings directory, next to the preferences; opened after the
+@@ -945,10 +951,16 @@ fn main() -> eframe::Result {
+                 .lang(lang.craft_lang())
+                 .build(),
+         );
++        one_window::connect(wake.clone());
++        let system = SystemReader::start(wake);
++        // The desktop answers later, and the first picture would be light until then.
++        if let Some(dark) = one_window::start().dark {
++            system.report_theme(if dark { Theme::Dark } else { Theme::Light });
++        }
+         let shell = ShellInfo::current().backend(if x11 { Backend::X11 } else { Backend::from_env() });
+         let mut spec = InstallSpec::new(shell, Arc::new(SystemWindows))
+             .app_id(wordcraft_ui_egui::os_window::app_id())
+-            .system(SystemReader::start(wake))
++            .system(system)
+             .clipboard(Clipboard::new(SystemClipboard::new().decoder(decode_png)))
+             .placement(placement);
+         // The runtime and eframe must agree on the root.
+@@ -1068,7 +1080,8 @@ fn main() -> eframe::Result {
+         // Nothing to open (no files, no sample, no control channel driving the editor): start
+         // on File › Home, as Word does (#766), unless the Start screen option is off. Files
+         // the OS hands over later open on top of it and close it.
+-        if files.is_empty() && other_files.is_empty() && !sample && control.port.is_none() {
++        // The page of Office in Universal OS has all of that already, so there the blank document shows.
++        if files.is_empty() && other_files.is_empty() && !sample && control.port.is_none() && !one_window::has_home() {
+             app.start_screen();
+         }
+         // A Word template named here starts a new document based on it (#3433).
+diff --git a/crates/ui-egui/src/app/files.rs b/crates/ui-egui/src/app/files.rs
+index 90d8142..53bb6b6 100644
+--- a/crates/ui-egui/src/app/files.rs
++++ b/crates/ui-egui/src/app/files.rs
+@@ -672,7 +672,13 @@ impl WordApp {
+             return Err(e.into());
+         }
+         let last = self.session.documents().len() <= 1;
+-        if params.get("quit").and_then(Value::as_bool) == Some(true) {
++        let quit = params.get("quit").and_then(Value::as_bool) == Some(true);
++        // After the last document comes the page of Office, in the place of this window.
++        let to_home = last && !quit && self.windows.tabs();
++        if to_home {
++            crate::one_window::home_and_leave();
++        }
++        if to_home || quit {
+             if last {
+                 // Don't Save: the document stays open until the app exits, but its changes,
+                 // and so its recovery copy, are discarded.
+@@ -696,7 +702,7 @@ impl WordApp {
+         }
+         // The window that stays leaves the File page; another window that came forward keeps
+         // its own.
+-        if last || !self.windows.native() {
++        if last || !self.windows.native() || self.windows.tabs() {
+             self.ui.backstage = false;
+         }
+         Ok(json!({"closed": true}))
+@@ -883,6 +889,20 @@ impl WordApp {
+     /// recipient lists (CSV/TSV, spreadsheets, or a text file asked for as one) load as recipients,
+     /// and a quit request goes through the close guard.
+     pub(crate) fn drain_inbox(&mut self) {
++        // A later start gave its documents to this window, or wants a new one.
++        while !self.modal_open()
++            && let Some(files) = crate::one_window::asked()
++        {
++            if files.is_empty() {
++                let _ = self.run("file.new", json!({}));
++            }
++            for path in files.iter().filter_map(|file| file.to_str()) {
++                if let Err(e) = self.open_from_platform(path, None) {
++                    self.report_open_failure(path, &e);
++                }
++            }
++            self.ui.backstage = false;
++        }
+         let Some(intake) = self.services.intake.as_ref() else { return };
+         for item in intake.take() {
+             match item {
+diff --git a/crates/ui-egui/src/app/frame.rs b/crates/ui-egui/src/app/frame.rs
+index e7cf443..dadbaca 100644
+--- a/crates/ui-egui/src/app/frame.rs
++++ b/crates/ui-egui/src/app/frame.rs
+@@ -75,6 +75,7 @@ impl WordApp {
+     /// handed in as values and read back after, so no body reads a stale copy. Returns the
+     /// shell's regions; a window another command swapped in mid-draw returns none.
+     pub(super) fn paint_window(&mut self, ui: &mut egui::Ui) -> ShellRegions {
++        crate::document_tabs::seen(ui);
+         crate::announce::expose(self, ui.ctx());
+         if self.chrome.ribbon_context_menu {
+             self.chrome.ribbon_context_menu_tick = self.chrome.ribbon_context_menu_tick.wrapping_add(1);
+@@ -102,6 +103,15 @@ impl WordApp {
+             .window_title(self.window_title())
+             .page(self.ui.backstage, crate::backstage::scope(), |_| None, crate::backstage::show)
+             .title_bar_if(mode != craft::ui::shell::ScreenMode::Focus, WordApp::title_bar_slot_version, chrome::title_bar::show)
++            .top(
++                Slot::new("documents").size(SlotSize::Content).visible(documents::has_tabs(self) && mode != craft::ui::shell::ScreenMode::Focus),
++                |_| None,
++                |ui, _cx, app: &mut WordApp| {
++                    if !stale(app) {
++                        documents::tabs(app, ui);
++                    }
++                },
++            )
+             .top(Slot::new("screenBar").screen_bar(), WordApp::screen_bar_slot_version, chrome::screen_bar::show)
+             // The ribbon is a tab strip over a group row: its slots are as tall as it is and stack it. A slot of the
+             // default size is one options bar high and lays its content in one line, which put the groups beside the
+diff --git a/crates/ui-egui/src/chrome/title_bar.rs b/crates/ui-egui/src/chrome/title_bar.rs
+index 3d96351..e2133fd 100644
+--- a/crates/ui-egui/src/chrome/title_bar.rs
++++ b/crates/ui-egui/src/chrome/title_bar.rs
+@@ -95,10 +95,11 @@ const TITLE_FIT_GAP: f32 = 16.0;
+ 
+ /// AutoSave and the Quick Access Toolbar, at the start of the bar; returns the rect they took.
+ fn leading(app: &mut WordApp, ui: &mut Ui) -> Option<egui::Rect> {
++    let home = crate::document_tabs::home_button(ui, app.ui_is_dark());
+     let switch = autosave(app, ui);
+     // Hidden (#1945): neither the buttons nor the … menu; the title centres as before.
+     let toolbar = if app.ui.quick_access_toolbar { quick_access(app, ui) } else { None };
+-    super::union([Some(switch), toolbar].into_iter().flatten())
++    super::union([home, Some(switch), toolbar].into_iter().flatten())
+ }
+ 
+ /// The AutoSave switch: off and with the reason as its tooltip when AutoSave can't cover the document (#196,
+diff --git a/crates/ui-egui/src/documents.rs b/crates/ui-egui/src/documents.rs
+index e50c779..33d91b1 100644
+--- a/crates/ui-egui/src/documents.rs
++++ b/crates/ui-egui/src/documents.rs
+@@ -277,7 +277,7 @@ pub(crate) fn untitled_title(english: &str) -> Option<String> {
+ /// order they were opened, this one marked, unsaved ones with the title bar's dot. Choosing one
+ /// brings that window to the front (in one window, shows the document).
+ pub(crate) fn switch_windows_menu(ui: &mut egui::Ui, app: &mut WordApp) {
+-    let native = app.windows.native();
++    let native = app.windows.native() && !app.windows.tabs();
+     let entries: Vec<(u64, String, bool)> = if native {
+         app.switch_windows_entries()
+     } else {
+@@ -294,6 +294,30 @@ pub(crate) fn switch_windows_menu(ui: &mut egui::Ui, app: &mut WordApp) {
+     }
+ }
+ 
++/// Whether the window shows its documents as tabs. One alone needs none.
++pub(crate) fn has_tabs(app: &WordApp) -> bool {
++    app.windows.tabs() && app.has_document() && app.session.documents().len() > 1
++}
++
++/// The open documents as tabs.
++pub(crate) fn tabs(app: &mut WordApp, ui: &mut egui::Ui) {
++    use crate::document_tabs::{Asked, Tab, show};
++    let documents = app.session.documents();
++    let tabs: Vec<Tab> = documents.iter().map(|d| Tab { key: d.id, name: display_title(d), edited: d.dirty }).collect();
++    let Some(asked) = show(ui, app.ui_is_dark(), &tabs, app.session.document_id()) else { return };
++    let done = match asked {
++        Asked::Show(id) => app.show_document(id),
++        Asked::Close(id) => app.show_document(id).and_then(|()| app.run("file.close", json!({})).map(drop)),
++        Asked::New => app.run("file.new", json!({})).map(drop),
++    };
++    if let Err(e) = done {
++        log::warn!("documents: {e}");
++    }
++    app.canvas.focus_page(ui.ctx());
++    app.canvas.focus_page_after_pass();
++    ui.ctx().request_repaint();
++}
++
+ #[cfg(test)]
+ mod tests {
+     use serde_json::json;
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+index 3850691..19992e5 100644
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -39,6 +39,7 @@ pub mod control;
+ pub mod credits;
+ pub mod crop;
+ pub mod dialogs;
++pub mod document_tabs;
+ pub mod documents;
+ pub mod equation_tab;
+ pub mod file_dialogs;
+@@ -58,6 +59,7 @@ mod open_with;
+ pub mod options;
+ /// The window identity of the channel this build runs as (stable or Nightly).
+ pub mod os_window;
++pub mod one_window;
+ pub mod panes;
+ pub mod paste_picture;
+ pub mod prefs;
+diff --git a/crates/ui-egui/src/windows.rs b/crates/ui-egui/src/windows.rs
+index 43e390a..2089c16 100644
+--- a/crates/ui-egui/src/windows.rs
++++ b/crates/ui-egui/src/windows.rs
+@@ -146,6 +146,11 @@ impl Windows {
+         self.native
+     }
+ 
++    /// Whether the documents are tabs in one window: Office in Universal OS is one app in one window.
++    pub(crate) fn tabs(&self) -> bool {
++        self.native && crate::one_window::has_home()
++    }
++
+     /// One window for every document, as in the web app.
+     #[cfg(test)]
+     pub(crate) fn single(&mut self) {
+@@ -449,7 +454,9 @@ impl WordApp {
+         }
+         let behind = self.windows.list.active();
+         let active = self.session.document_id();
+-        for d in self.session.documents() {
++        // Documents without a window are the other tabs.
++        let alone = if self.windows.tabs() { Vec::new() } else { self.session.documents() };
++        for d in alone {
+             if d.id == active
+                 || Some(d.id) == self.no_document
+                 || d.id == self.shown_document
+@@ -486,6 +493,10 @@ impl WordApp {
+             match other {
+                 Some(key) if self.enter_window(key) => self.focus_window(key),
+                 _ if stand_in => return false,
++                _ if self.windows.tabs() => {
++                    self.ui.backstage = false;
++                    return false;
++                }
+                 _ => self.open_window(id, None),
+             }
+             return true;
+@@ -510,7 +521,7 @@ impl WordApp {
+     /// document when it was the last.
+     pub(crate) fn close_shown_document(&mut self) -> Result<(), String> {
+         let doc = self.session.document_id();
+-        let next = self.windows.next_doc(self.windows.shown());
++        let next = if self.windows.tabs() { None } else { self.windows.next_doc(self.windows.shown()) };
+         self.session.close_document(doc).map_err(|e| e.to_string())?;
+         if let Some(next) = next
+             && self.session.is_open(next)
+@@ -651,7 +662,8 @@ impl WordApp {
+                 self.windows.main_window = Some(id);
+             }
+             let main = windowless && self.windows.main_window == Some(id);
+-            if main {
++            let given = crate::one_window::start().size;
++            if main && given.is_none() {
+                 // Every frame, so the place is saved as the user moves or sizes the window.
+                 window = window.remember(SaveKey::new("wordcraft.main_window"));
+             }
+@@ -661,7 +673,8 @@ impl WordApp {
+                 maximize = maximized;
+             } else if first {
+                 // The first window takes the place the root window had: the saved one, else the default size.
+-                let default = egui::Rect::from_min_size(egui::pos2(80.0, 60.0), egui::vec2(1440.0, 920.0));
++                let size = given.map_or(egui::vec2(1440.0, 920.0), egui::Vec2::from);
++                let default = egui::Rect::from_min_size(egui::pos2(80.0, 60.0), size);
+                 window = window.first_placed(default);
+             }
+             let mut drawn = false;

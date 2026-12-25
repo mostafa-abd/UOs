@@ -49,6 +49,7 @@
     <keybind key="A-F4"><action name="Execute" command="/usr/libexec/universal-os/bridge --key close" /></keybind>
     <keybind key="W-m"><action name="Execute" command="/usr/libexec/universal-os/bridge --key minimize" /></keybind>
     <keybind key="W-h"><action name="Execute" command="/usr/libexec/universal-os/bridge --key minimize" /></keybind>
+    <keybind key="C-W-f"><action name="Execute" command="/usr/libexec/universal-os/bridge --key full-screen" /></keybind>
     <keybind key="C-A-Up"><action name="Execute" command="/usr/libexec/universal-os/bridge --key mission-control" /></keybind>
     <keybind key="C-A-Down"><action name="Execute" command="/usr/libexec/universal-os/bridge --key app-windows" /></keybind>
     <keybind key="C-A-d"><action name="Execute" command="/usr/libexec/universal-os/bridge --key show-desktop" /></keybind>
@@ -115,6 +116,10 @@
           <else><action name="Raise" /></else>
         </action>
       </mousebind>
+    </context>
+    <!-- The green button fills the screen, as in the windows of the shell. -->
+    <context name="Maximize">
+      <mousebind button="Left" action="Click"><action name="ToggleFullscreen" /></mousebind>
     </context>
     <!-- A click on the desktop, the menu bar or the dock must not cover the open apps. -->
     <context name="Client">

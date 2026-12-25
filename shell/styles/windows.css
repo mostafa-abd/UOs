@@ -568,6 +568,68 @@
   width: 26px;
   height: 26px;
 }
+/* A real app in full screen, while the page is in front of it. See real-full.js. */
+.stand-in {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: light-dark(#f6f6f8, #1c1c1f);
+}
+.stand-in .icon {
+  width: 96px;
+}
+.stand-in canvas {
+  width: 100%;
+  height: 100%;
+}
+.overview .stand-in {
+  display: none;
+}
+#real-title {
+  position: fixed;
+  inset: var(--menu-bar) 0 auto;
+  z-index: 29;
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 6px;
+  background: light-dark(#ececf0, #303036);
+  box-shadow: 0 1px 0 light-dark(#0000001f, #000000a0);
+  transform: translateY(calc(-100% - var(--menu-bar)));
+  transition: transform var(--time-panel) var(--ease-out);
+}
+#real-title:empty {
+  display: none;
+}
+.menu-peek #real-title {
+  transform: none;
+}
+#real-title b {
+  flex: 1;
+  overflow: hidden;
+  padding-right: 80px;
+  font-size: 13px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.thumb .real {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: light-dark(#f6f6f8, #242428);
+}
+.thumb .real .icon {
+  width: 32px;
+}
+:is(.thumb .real, #overview-apps) canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
 /* Windows of real apps, as cards: their icon on an empty window. */
 #overview-apps {
   position: fixed;

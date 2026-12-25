@@ -32,6 +32,10 @@ done
 if grep -qs '^pub mod kept;' "$2/crates/engine/src/lib.rs"; then
   cp "$here/kept/kept.rs" "$2/crates/engine/src/kept.rs"
 fi
+# One window for all documents, and the way to the page of Office and back.
+if grep -qs '^pub mod one_window;' "$2/crates/ui-egui/src/lib.rs"; then
+  cp "$here/window/one_window.rs" "$here/window/document_tabs.rs" "$2/crates/ui-egui/src/"
+fi
 
 # Their icons and the marks of ArtCraft stand for the original programs. A changed one has its own.
 icon="$here/package/icons/universal-os-$ours.svg"

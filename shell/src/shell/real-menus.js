@@ -7,7 +7,10 @@ import { call } from '../core/system.js';
 import { appName } from '../data/apps.js';
 import { pinItem } from './dock.js';
 import { item, line } from './menu.js';
+import { newDocumentRows } from './office-window.js';
 import { playerMenus } from './player-menus.js';
+import { endPeek } from './real-full.js';
+import { isFull } from './real-windows.js';
 
 const press = (label, name, keys) => item(label, 'real:press', name, { keys });
 
@@ -49,6 +52,16 @@ const own = {
     Bookmarks:
       press('Add Bookmark…', 'bookmark', '⌃D') + press('Show Bookmarks', 'bookmarks', '⇧⌃O'),
   }),
+  office: () => ({
+    File:
+      newDocumentRows() +
+      line +
+      item('Office Home', 'office:home') +
+      line +
+      press('Save', 'save', '⌃S') +
+      press('Print…', 'print', '⌃P'),
+    Edit: edit(),
+  }),
   terminal: () => ({
     File: press('New Window', 'terminal-new-window', '⇧⌃N'),
     Edit:
@@ -69,12 +82,19 @@ export const realMenus = (id) => ({
     item(`Quit ${appName(id)}`, 'window:close', id, { keys: '⌘Q' }),
   ...(own[id]?.() ?? { Edit: edit() }),
   Window:
-    item('Minimize', 'window:minimize', id, { keys: '⌘M' }) + item('Close', 'window:close', id),
+    item('Minimize', 'window:minimize', id, { keys: '⌘M' }) +
+    item(isFull(id) ? 'Exit Full Screen' : 'Enter Full Screen', 'window:zoom', id, {
+      keys: '⌃⌘F',
+    }) +
+    line +
+    item('Close', 'window:close', id),
 });
 
 export const initRealMenus = () =>
   registerActions({
     // The menu closes first and the app gets the keyboard back. Then the keys reach it.
-    'real:press': (name) =>
-      setTimeout(() => call('windows.press', name).catch((error) => console.error(error)), 350),
+    'real:press': (name) => {
+      endPeek();
+      setTimeout(() => call('windows.press', name).catch((error) => console.error(error)), 350);
+    },
   });

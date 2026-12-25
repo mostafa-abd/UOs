@@ -25,8 +25,10 @@ import {
 } from '../data/office.js';
 import { isWebApp } from '../data/store-ids.js';
 import { throughDoor } from '../shell/app-lock.js';
-import { item } from '../shell/menu.js';
+import { item, line } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
+import { newDocumentRows, openDocuments } from '../shell/office-window.js';
+import { onRealArrival, onRealWindows } from '../shell/real-windows.js';
 import { renderWindow, windows } from '../shell/windows.js';
 import { navGroup, sidebarNav } from './ui.js';
 
@@ -37,6 +39,8 @@ const places = {
   others: { name: 'Other Programs', icon: 'applications' },
 };
 let place = 'home';
+/** What was chosen and is on its way: the value of its button, or null. */
+let starting = null;
 
 async function read() {
   if (await readOffice()) renderWindow(APP);
@@ -57,14 +61,25 @@ function know(id, more) {
 
 const programIcon = (id, extra = '') => `<span class="office-icon ${extra}">${iconFor(id)}</span>`;
 
+const busy = (value) => (value === starting ? 'busy' : '');
+
 const newCard = (id) => {
   const { make, opens } = officeApps[id];
   const title = make ? `New ${make}` : 'Open a PDF';
-  return `<button ${on('office:start', id)}>${programIcon(id)}<b>${title}</b><small>${opens}</small></button>`;
+  return `<button ${on('office:start', id)} class="${busy(id)}">${programIcon(id)}<b>${title}</b><small>${opens}</small></button>`;
 };
 
 const documentRow = ({ name, path, app, modified }) =>
-  `<button class="office-file" ${on('office:open', `${app}:${path}`)} title="${esc(name)}">${programIcon(app, 'small')}<span><b dir="auto">${esc(name)}</b><small dir="auto">${esc(folderOf(path))}</small></span><time>${dayOf(modified)}</time></button>`;
+  `<button class="office-file ${busy(`${app}:${path}`)}" ${on('office:open', `${app}:${path}`)} title="${esc(name)}">${programIcon(app, 'small')}<span><b dir="auto">${esc(name)}</b><small dir="auto">${esc(folderOf(path))}</small></span><time>${dayOf(modified)}</time></button>`;
+
+/** Documents that wait behind this page, as it took the place of one of them. */
+function openList(app) {
+  const open = openDocuments().filter(({ program }) => app === 'home' || program === app);
+  if (!open.length) return '';
+  const row = ({ id, program, name }) =>
+    `<button class="office-file" ${on('office:window', id)}>${programIcon(program, 'small')}<span><b dir="auto">${esc(name)}</b><small>${esc(appName(program))}</small></span></button>`;
+  return `<h3>Open Now</h3><div class="office-files">${open.map(row).join('')}</div>`;
+}
 
 function documentList(app) {
   const files = documentsOf(app);
@@ -92,12 +107,12 @@ const missing = () =>
 
 function homePage() {
   const apps = Object.keys(officeApps).filter((id) => office.apps?.includes(id));
-  return `${office.loaded && !apps.length ? missing() : `<div class="office-new">${apps.map(newCard).join('')}</div>`}<h3>Recent</h3>${office.problem ? `<p class="office-empty">${esc(office.problem)}</p>` : documentList('home')}`;
+  return `${office.loaded && !apps.length ? missing() : `<div class="office-new">${apps.map(newCard).join('')}</div>`}${openList('home')}<h3>Recent</h3>${office.problem ? `<p class="office-empty">${esc(office.problem)}</p>` : documentList('home')}`;
 }
 
 const kindPage = (id) =>
   office.apps?.includes(id)
-    ? `<div class="office-new one">${newCard(id)}</div><h3>Recent</h3>${documentList(id)}`
+    ? `<div class="office-new one">${newCard(id)}</div>${openList(id)}<h3>Recent</h3>${documentList(id)}`
     : missing() + documentList(id);
 
 const onlinePage = () =>
@@ -156,11 +171,23 @@ function render() {
 
 /* ---------- Actions ---------- */
 
+function setStarting(value) {
+  if (value === starting) return;
+  starting = value;
+  renderWindow(APP);
+}
+
 async function start(app, path) {
+  const value = path ? `${app}:${path}` : app;
+  if (value === starting) return;
+  setStarting(value);
+  // The window of the program ends this page, so it is only long when something is wrong.
+  setTimeout(() => value === starting && setStarting(null), 12_000);
   try {
     if (!system) throw new Error('This program only runs on Universal OS itself');
     await throughDoor(() => openDocument(app, path));
   } catch ({ message }) {
+    setStarting(null);
     notify(app, appName(app), message);
   }
 }
@@ -171,13 +198,11 @@ const go = (id) => {
 };
 
 const menus = () => ({
-  File: Object.entries(officeApps)
-    .map(([id, { make }]) =>
-      item(make ? `New ${make}` : 'Open a PDF…', 'office:start', id, {
-        disabled: !office.apps?.includes(id),
-      }),
-    )
-    .join(''),
+  File:
+    newDocumentRows() +
+    openDocuments()
+      .map(({ id, name }, i) => (i ? '' : line) + item(esc(name), 'office:window', id))
+      .join(''),
   View: [
     ...Object.entries(officeApps).map(([id, { docs }]) => [id, docs]),
     ...Object.entries(places).map(([id, { name }]) => [id, name]),
@@ -208,5 +233,7 @@ export const officeHome = {
     });
     // Coming back from a program, there is mostly a new document.
     addEventListener('focus', () => windows.has(APP) && read());
+    onRealWindows(() => windows.has(APP) && renderWindow(APP));
+    onRealArrival(({ key }) => key === APP && (starting = null));
   },
 };

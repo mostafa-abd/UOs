@@ -129,3 +129,13 @@
 .office .sidebar nav .icon {
   width: 20px;
 }
+/* The program is on its way. Its window takes the place of this one */
+.office .busy .office-icon {
+  animation: office-wait 0.6s ease-in-out infinite alternate;
+}
+@keyframes office-wait {
+  to {
+    opacity: 0.5;
+    scale: 0.9;
+  }
+}

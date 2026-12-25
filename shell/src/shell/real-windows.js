@@ -402,7 +402,7 @@ async function cover() {
 }
 
 const PANELS =
-  '#menu, #tile-menu, #dock-menu, #context-menu, #submenu, #stack, #control-center, #notification-center, #layer, #switcher, #power, #widget-gallery, #dock-ghost, #file-ghost';
+  '#menu, #tile-menu, #dock-menu, #context-menu, #submenu, #stack, #control-center, #notification-center, #bar-panel, #layer, #switcher, #power, #widget-gallery, #dock-ghost, #file-ghost';
 const MODES = [
   'overview',
   'locked',

@@ -24,6 +24,8 @@ import {
   watchSystemTheme,
 } from './shell/appearance.js';
 import { prepareThumbnails } from './art/wallpapers.js';
+import { initBarPanel } from './shell/bar-panel.js';
+import { initBarRoom } from './shell/bar-room.js';
 import { initCapture } from './shell/capture.js';
 import { initCards } from './shell/cards.js';
 import { initContextMenus } from './shell/context-menu.js';
@@ -199,6 +201,7 @@ setLauncher(openLauncher);
 setOutside({ folderAt: dockTarget, addApp: (...args) => addApp(...args) });
 initWindows();
 initOverlays();
+initBarPanel();
 initDock();
 initMenuBar();
 initControlCenter();
@@ -243,6 +246,7 @@ initReset();
 initUpdateNews();
 initComputer();
 initHelpers();
+initBarRoom();
 onRealWindows(() => {
   addRecent(frontApp());
   renderDock();

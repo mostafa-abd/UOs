@@ -89,6 +89,27 @@
         </svg>
       </button>
       <button
+        id="menu-rest"
+        data-action="bar:rest"
+        aria-label="More signs"
+        title="More signs"
+        aria-haspopup="true"
+        hidden
+      >
+        <svg
+          class="symbol"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.500"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m6 9.500 6 6 6-6" />
+        </svg>
+      </button>
+      <button
         id="menu-battery"
         data-action="settings:open"
         data-value="battery"
@@ -163,7 +184,7 @@
           />
         </svg>
       </button>
-      <button data-action="search" aria-label="Search">
+      <button id="menu-search" data-action="search" aria-label="Search">
         <svg
           class="symbol"
           viewBox="0 0 24 24"
@@ -226,6 +247,7 @@
       aria-label="Notification Center"
       hidden
     ></section>
+    <section id="bar-panel" class="popover glass thick" hidden></section>
     <div id="banners" role="status"></div>
 
     <div id="dock-zone">

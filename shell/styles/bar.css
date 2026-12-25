@@ -1,0 +1,129 @@
+/* The panel that opens from the menu bar and the dock, and what is in it. */
+#bar-panel {
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 130px);
+  overflow: auto;
+  padding: 12px;
+  border-radius: 22px;
+  color: var(--text);
+  scrollbar-width: none;
+  animation: panel-in var(--time-panel) var(--spring-panel);
+}
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+/* What the dock has no room for */
+.rest {
+  display: grid;
+  grid-template-columns: repeat(5, 78px);
+  gap: 4px;
+}
+.rest button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 8px 4px 9px;
+  border-radius: 14px;
+}
+.rest button:is(:hover, :focus-visible) {
+  background: var(--control);
+}
+.rest .picture {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+}
+.rest .picture img {
+  max-width: 46px;
+  max-height: 46px;
+  border-radius: 5px;
+}
+.rest .name {
+  overflow: hidden;
+  max-width: 100%;
+  font-size: 11.5px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rest .running::after {
+  position: absolute;
+  bottom: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--text-soft);
+  content: '';
+}
+.rest .badge {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #ff3b30;
+  color: #fff;
+  font: 600 11px/18px var(--font);
+  text-align: center;
+}
+#dock .rest-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 78%;
+  height: 78%;
+  margin-bottom: 11%;
+  border-radius: 26%;
+  background: light-dark(#ffffff70, #ffffff24);
+  color: light-dark(#1d1d1f, #fff);
+}
+#dock .rest-icon > .symbol {
+  width: 46%;
+  height: 46%;
+  rotate: -90deg;
+}
+
+/* Signs of the menu bar that had no room */
+#menu-bar .tucked {
+  display: none;
+}
+.bar-signs {
+  display: grid;
+  min-width: 210px;
+}
+.bar-signs button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 34px;
+  padding: 4px 10px;
+  border-radius: 10px;
+}
+.bar-signs button:is(:hover, :focus-visible) {
+  background: var(--control);
+}
+.bar-signs .sign {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+}
+.bar-signs .battery {
+  width: 26px;
+  height: 13px;
+}
+.bar-signs .sign > :not(svg, img) {
+  display: none;
+}
+#menu-rest .symbol {
+  width: 14px;
+}

@@ -42,6 +42,12 @@ index.html
 
 Markup never has inline listeners. A clickable element carries `data-action` and `data-value`, and one listener in `core/actions.js` finds the handler that a module registered under that name.
 
+### Panels of the menu bar and the dock
+
+`shell/bar-panel.js` is one panel for everything that opens from a sign of the menu bar or from the dock. Whoever opens it gives a function that returns its markup, and asks for a new drawing when something changed. So there is one place for its position, for the keys and for closing it.
+
+`data/overflow.js` decides what goes behind an arrow. The dock leaves out what is not open first. `shell/bar-room.js` measures the menu bar only when one of its signs changes its size.
+
 ### Preferences
 
 `core/prefs.js` holds every saved choice. `setPref()` saves and then notifies `main.js`, which redraws what changed. Sliders are the exception: they update a CSS variable and do not rebuild the page while they move.

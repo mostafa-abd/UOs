@@ -106,14 +106,18 @@ function watch() {
 async function work() {
   while (busy < 2 && queue.length) {
     const node = queue.pop();
-    const wanted = waiting.get(Number(node.dataset.thumb));
+    const { thumb } = node.dataset;
+    const wanted = waiting.get(Number(thumb));
     if (!wanted || !node.isConnected) continue;
     busy++;
     askThumb(wanted.item, wanted.large).then((address) => {
       busy--;
-      watcher.unobserve(node);
-      waiting.delete(Number(node.dataset.thumb));
-      if (address && node.isConnected) node.outerHTML = picture(wanted.item, address);
+      waiting.delete(Number(thumb));
+      // The same file can be seen in two windows.
+      for (const same of document.querySelectorAll(`[data-thumb="${thumb}"]`)) {
+        watcher.unobserve(same);
+        if (address) same.outerHTML = picture(wanted.item, address);
+      }
       work();
     });
   }

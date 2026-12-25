@@ -6,11 +6,11 @@ import { folders } from './folders.js';
 const known = new Map();
 const waiting = [];
 let isBusy = false;
-let onNews = () => {};
+const listeners = [];
 /** A size is looked up again after this time. */
 const FRESH = 120_000;
 
-export const onFolderSize = (listener) => (onNews = listener);
+export const onFolderSize = (listener) => listeners.push(listener);
 
 const sampleSize = ({ target }) =>
   folders[target]?.items.reduce(
@@ -32,7 +32,7 @@ async function work() {
     const path = waiting.shift();
     const bytes = await call('files.size', path).catch(() => null);
     known.set(path, { bytes, time: Date.now() });
-    onNews();
+    listeners.forEach((listener) => listener());
   }
   isBusy = false;
 }

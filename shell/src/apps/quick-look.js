@@ -15,6 +15,7 @@ import {
   refreshFolders,
   titleOf,
 } from '../data/folders.js';
+import { onFolderSize } from '../data/folder-sizes.js';
 import { askPage, endGlances } from '../data/glances.js';
 import { bodyOf, forgetBodies, noteFailure, sheetOf } from './look-bodies.js';
 
@@ -299,6 +300,7 @@ export function quickLookKey(event) {
 
 export function initQuickLook() {
   onFoldersChange(update);
+  onFolderSize(update);
   registerActions({
     'look:close': closeQuickLook,
     'look:wide': widen,

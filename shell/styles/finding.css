@@ -1139,3 +1139,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+#quick-look.wide {
+  border: 0;
+  box-shadow: none;
+}

@@ -126,7 +126,60 @@ print(json.dumps({
 }))
 '''
 
-BROWSER = '/opt/brave.com/brave/brave --headless=new --disable-gpu --no-first-run --password-store=basic --disable-background-networking'
+# Speaks with the browser of the system through two pipes, as the bridge does.
+BROWSE = r'''
+import fcntl, json, os, subprocess, sys, time
+os.setgroups([]), os.setgid(1000), os.setuid(1000)
+commands, to = (fcntl.fcntl(end, fcntl.F_DUPFD, 20) for end in os.pipe())
+back, answers = (fcntl.fcntl(end, fcntl.F_DUPFD, 20) for end in os.pipe())
+def ends():
+    os.dup2(commands, 3), os.dup2(answers, 4)
+errors = open('/tmp/read/errors', 'wb')
+browser = subprocess.Popen(
+    ['/opt/brave.com/brave/brave', '--headless=new', '--remote-debugging-pipe', '--disable-gpu', '--no-first-run', '--password-store=basic',
+     '--disable-background-networking', '--disable-component-update', '--disable-extensions', '--disable-breakpad',
+     f'--user-data-dir={sys.argv[1]}', 'about:blank'],
+    preexec_fn=ends, close_fds=False, stdin=subprocess.DEVNULL, stdout=errors, stderr=errors,
+    env={'HOME': '/home/mona', 'XDG_RUNTIME_DIR': '/run/user/1000', 'PATH': '/usr/bin:/bin', 'LC_ALL': 'C.UTF-8'})
+os.close(commands), os.close(answers)
+os.set_blocking(back, False)
+rest, number, end = b'', 0, time.time() + 100
+def ask(method, session=None, **params):
+    global rest, number
+    number += 1
+    message = {'id': number, 'method': method, 'params': params, **({'sessionId': session} if session else {})}
+    data = json.dumps(message).encode() + b'\0'
+    while data:
+        data = data[os.write(to, data):]
+    while time.time() < end:
+        try:
+            part = os.read(back, 1 << 20)
+            if not part:
+                break
+            rest += part
+        except BlockingIOError:
+            time.sleep(0.05)
+        while b'\0' in rest:
+            line, rest = rest.split(b'\0', 1)
+            answer = json.loads(line)
+            if answer.get('id') == number:
+                return answer.get('result', answer)
+    print('No answer to', method, open('/tmp/read/errors', errors='replace').read()[-2000:])
+    sys.exit()
+target = ask('Target.createTarget', url='file:///tmp/read/empty.html')['targetId']
+session = ask('Target.attachToTarget', targetId=target, flatten=True)['sessionId']
+while ask('Runtime.evaluate', session, expression='document.title', returnByValue=True)['result'].get('value') != 'Empty' and time.time() < end:
+    time.sleep(0.2)
+answer = ask('Runtime.evaluate', session, expression=open('/tmp/read/code.js').read(), returnByValue=True)
+print('RESULT ' + json.dumps(answer['result'].get('value', str(answer))))
+sys.stdout.flush()
+time.sleep(1)
+ask('Browser.close')
+try:
+    browser.wait(20)
+except subprocess.TimeoutExpired:
+    browser.kill()
+'''
 
 
 def service():
@@ -322,39 +375,30 @@ def restart(machine, name, password=PASSWORD):
     raise RuntimeError('The computer did not start again')
 
 
-READ = b'''<meta charset="utf-8"><pre id="all"></pre><script>
-document.getElementById('all').textContent = btoa(unescape(encodeURIComponent(JSON.stringify({ ...localStorage }))));
-</script>'''
-
-
-def browse(machine, profile, page):
-    """The page as the browser of the system has it after its scripts. The helpers of the browser live on for
-    a while and would hold a pipe open, so it writes to a file."""
-    machine.run('install -d -o mona -g mona /tmp/read')
-    machine.as_user(f'timeout -k 5 80 {BROWSER} --user-data-dir={profile} --dump-dom file://{page} > /tmp/read/out 2> /tmp/read/err < /dev/null || true', 100)
-    text = machine.run('cat /tmp/read/out')
-    return text or machine.run('echo "Nothing came back"; tail -n 20 /tmp/read/err')
+def browse(machine, profile, code):
+    """Runs JavaScript in an empty local page, with the browser of the system and one of its profiles. All
+    local pages share one storage."""
+    machine.put('/tmp/read/empty.html', b'<!doctype html><title>Empty</title>', mode='644')
+    machine.put('/tmp/read/code.js', code.encode())
+    out = machine.python(BROWSE, profile, seconds=150)
+    if 'RESULT ' not in out:
+        raise RuntimeError(f'The browser did not answer: {out[-3000:]}')
+    return json.loads(out.split('RESULT ', 1)[1].splitlines()[0])
 
 
 def read_page(machine):
     """What the page has in the storage of its browser. A copy, so the desktop goes on."""
     time.sleep(8)
-    machine.put('/tmp/read/read.html', READ, mode='644')
     machine.run(f'rm -rf /tmp/copy; cp -a {HOME}/.config/universal-os/shell /tmp/copy; rm -f /tmp/copy/Singleton*')
-    text = browse(machine, '/tmp/copy', '/tmp/read/read.html')
-    found = re.search(r'<pre id="all">([A-Za-z0-9+/=]+)</pre>', text)
-    if not found:
-        raise RuntimeError(f'The page was not read: {text[-500:]}')
-    all_keys = json.loads(base64.b64decode(found[1]))
+    all_keys = json.loads(browse(machine, '/tmp/copy', 'JSON.stringify({ ...localStorage })'))
     return json.loads(all_keys['universal-os']), all_keys.get('universal-os-wallpaper')
 
 
 def write_page(machine, change):
-    """Changes what the page keeps, with the browser of the system itself. `change` is JavaScript."""
+    """Changes what the page keeps. `change` is JavaScript."""
     machine.run('systemctl stop universal-os.service', 90)
-    machine.put('/tmp/read/write.html', f'<meta charset="utf-8"><script>{change}</script><p>written</p>'.encode(), mode='644')
-    text = browse(machine, f'{HOME}/.config/universal-os/shell', '/tmp/read/write.html')
-    assert 'written' in text, text[-500:]
+    answer = browse(machine, f'{HOME}/.config/universal-os/shell', f'{change}; "written"')
+    assert answer == 'written', answer
     machine.run('systemctl reset-failed universal-os.service; systemctl start universal-os.service')
     wait_for_desktop(machine, 'filled')
 

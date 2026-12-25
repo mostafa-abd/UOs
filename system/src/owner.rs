@@ -185,6 +185,8 @@ pub fn gate(name: &str) -> Gate {
         // A recording that was going on can still end. A new one waits for nobody behind the lock.
         "takes.part" | "takes.end" | "takes.close" => Gate::Open,
         "takes.allow" | "takes.start" | "takes.picture" => Gate::Never,
+        // Shows nothing, and an app may have to be awake behind the lock.
+        _ if name.starts_with("rest.") => Gate::Open,
         // An alarm rings on a locked screen too.
         "clock.next" | "clock.ring" => Gate::Open,
         "sharing.stop" | "pointer.set" | "idle.set" | "buttons.set" | "display.tone" => Gate::Open,
@@ -245,6 +247,7 @@ pub fn lock_before_sleep() {
                 let mut lines = BufReader::new(output).lines().map_while(Result::ok);
                 if lines.any(|line| is_going_to_sleep(&line)) {
                     waking::before_sleep();
+                    crate::rest::hold(Duration::from_secs(60));
                     if let Err(reason) = lock_for_sleep() {
                         eprintln!("The screen was not locked before sleeping: {reason}");
                     }
@@ -338,7 +341,7 @@ mod tests {
 
     #[test]
     fn a_locked_screen_lets_only_harmless_requests_through() {
-        for name in ["status", "session.wallpaper", "session.words", "region.language", "account.recover", "power.sleep", "windows.front", "session.lock", "idle.set", "notices.forget", "capture.stop"] {
+        for name in ["status", "session.wallpaper", "session.words", "region.language", "account.recover", "power.sleep", "windows.front", "session.lock", "idle.set", "rest.windows", "notices.forget", "capture.stop"] {
             assert_eq!(gate(name), Gate::Open, "{name}");
         }
         for name in ["windows.act", "windows.back", "windows.press", "paste", "screen.picture", "capture.take", "capture.record", "cards.show"] {

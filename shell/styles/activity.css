@@ -228,3 +228,19 @@
 .activity-dialog button {
   white-space: nowrap;
 }
+.activity-asleep {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  color: var(--text-soft);
+  font-size: 11px;
+  font-style: normal;
+}
+.activity-asleep svg {
+  width: 11px;
+  height: 11px;
+}
+.activity-row[aria-selected='true'] .activity-asleep {
+  color: inherit;
+}

@@ -6,6 +6,7 @@ import { findApp } from '../data/catalog.js';
 import { systemApps } from '../data/system-apps.js';
 import { quitApp } from './office-window.js';
 import { frontApp, onKeyFromSystem, openApps } from './real-windows.js';
+import { wakeApp } from './rest.js';
 import { openWindow, windows } from './windows.js';
 
 /**
@@ -33,6 +34,8 @@ function select(next) {
   $('.spot', panel).style.translate = `${index * 100}%`;
   const name = $('b', panel);
   name.textContent = appName(order[index]);
+  // It is awake before the key is released.
+  wakeApp(order[index]);
   name.style.left = `calc(20px + var(--size) * ${index + 0.5})`;
 }
 

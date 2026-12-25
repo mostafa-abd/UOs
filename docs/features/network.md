@@ -101,6 +101,8 @@ What macOS and Windows offer around the computer itself, and what Universal OS h
 | Stop charging before it is full                       | Yes                          | In apps of makers            | Yes, where the computer can                                                   |
 | Save energy, or be as fast as possible                | Yes                          | Yes                          | Yes, where the computer can                                                   |
 | Save energy by itself when the battery is low         | No                           | Yes                          | Yes, below 20%                                                                |
+| Apps that nobody sees rest, and are back at once      | Partly: App Nap              | Partly: apps of the Store    | Yes, three levels and exceptions. How much it saves has not been measured yet |
+| Disk, network and graphics card for each app          | Yes                          | Yes                          | Yes. The graphics card with Intel and newer AMD ones                          |
 | Which app uses the most now                           | Yes                          | Yes                          | Yes, by its work. There is no list of past days                               |
 | Turn off the display, sleep, for power and battery    | Yes                          | Yes                          | Yes                                                                           |
 | Hibernate, which needs no power                       | Yes                          | Yes                          | No                                                                            |

@@ -132,6 +132,8 @@ pub fn main(texts: &[String]) -> Answer<()> {
     if places.is_empty() && !texts.is_empty() {
         return Err("This cannot be played".into());
     }
+    // This is a program of its own, and mpv may sleep. See rest/.
+    let _ = session::send_key("wake-player");
     open(&places, None, true)
 }
 

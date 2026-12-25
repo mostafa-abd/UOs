@@ -20,6 +20,7 @@ import { checkPane, initNetworkCheck, openCheckPane } from './network-check.js';
 import { initNetworkPane, networkPane, openNetworkPane } from './network-pane.js';
 import { initPrintersPane, openPrintersPane, printerPane, printersPane } from './printers-pane.js';
 import { initPrivacyPane, openPrivacyPane, privacyPane } from './privacy-pane.js';
+import { initRestPane, openRestPane, restPane } from './rest-pane.js';
 import { initSharingPane, openSharingPane, sharingPane } from './sharing-pane.js';
 import { initStartupPane, openStartupPane, startupPane } from './startup-pane.js';
 import { initStoragePane, openStoragePane, storagePane } from './storage-pane.js';
@@ -36,6 +37,7 @@ export const morePanes = {
   'network-check': checkPane,
   printers: printersPane,
   printer: printerPane,
+  rest: restPane,
   storage: storagePane,
   startup: startupPane,
   disks: disksPane,
@@ -58,6 +60,7 @@ const open = {
   'network-check': openCheckPane,
   printers: openPrintersPane,
   battery: openEnergyPane,
+  rest: openRestPane,
   storage: openStoragePane,
   startup: openStartupPane,
   disks: openDisksPane,
@@ -81,6 +84,7 @@ export function initMorePanes(paneOf) {
   initFirewallPane();
   initNetworkCheck();
   initEnergyPane();
+  initRestPane(() => paneOf() === 'rest');
   initStoragePane();
   initStartupPane();
   initDisksPane();

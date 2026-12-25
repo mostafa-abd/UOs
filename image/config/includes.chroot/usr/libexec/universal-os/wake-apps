@@ -1,0 +1,18 @@
+#!/bin/sh
+# Wakes all apps of a user that the resource saver has put to sleep. systemd starts it after the
+# desktop has ended, whatever the reason was, because then nobody else would do it. It gives the name
+# of the user in USER, and runs this as root for the desktop.
+set -u
+
+user="$(id -u "${USER:-}")" || exit 0
+if [ "$(id -u)" = 0 ] && [ -e /sys/fs/cgroup/lxc.payload.waydroid/cgroup.freeze ]; then
+  echo 0 > /sys/fs/cgroup/lxc.payload.waydroid/cgroup.freeze || true
+fi
+place="${1:-/sys/fs/cgroup/user.slice/user-$user.slice/user@$user.service}"
+[ -d "$place" ] || exit 0
+find "$place" -name cgroup.freeze 2> /dev/null | while IFS= read -r file; do
+  if [ "$(cat "$file" 2> /dev/null)" = 1 ]; then
+    echo 0 > "$file" || true
+  fi
+done
+exit 0

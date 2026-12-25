@@ -91,6 +91,14 @@ export const settingsPanes = [
     group: 1,
     words: 'power mode saver fast performance charge limit health',
   },
+  {
+    id: 'rest',
+    name: 'Resource Saver',
+    glyph: 'moon',
+    color: '#5e5ce6',
+    group: 1,
+    words: 'memory ram processor sleep apps background slow freeze never faster',
+  },
   { id: 'power', name: 'Power & Lock', glyph: 'power', color: '#ff9f0a', group: 1 },
   { id: 'general', name: 'General', glyph: 'settings', color: '#8e8e93', group: 2 },
   {

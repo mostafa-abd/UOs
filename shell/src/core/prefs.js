@@ -214,6 +214,9 @@ export const defaults = {
   sleepAfter: 0,
   sleepBattery: 30,
   /** Saves energy by itself below 20 percent. The other one is the mode from before. */
+  /** The resource saver: 'off', 'balanced' or 'strong', and the apps that never sleep. */
+  appRest: 'balanced',
+  appRestNever: [],
   saverAlone: true,
   saverBefore: null,
   /** At 3 percent: "sleep", "off" or "nothing". */

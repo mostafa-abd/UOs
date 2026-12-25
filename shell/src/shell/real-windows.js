@@ -114,6 +114,12 @@ const about = ({ id, key, program, title, own, minimized }) => ({
   own,
   minimized,
 });
+/**
+ * Whether anything of a window can be seen now. A window of the shell in front hides all of this
+ * display, unless it shares the place with them.
+ */
+export const canBeSeen = (win) =>
+  isIn(win) && (Boolean(win.elsewhere) || above || covered || arriving !== null);
 /** Whether an app has a window, or one of the programs of Office. */
 export const isOpen = (id) => windowsOf(id).length > 0;
 /** Also those of other desktops, and those that are put away, with all that is known. */

@@ -283,7 +283,7 @@ mod tests {
         }
         assert_eq!(rights["places"], json!(["home:ro", "/media"]));
         let text = own.write();
-        assert_eq!(text, "[Context]\nsockets=!wayland;!pulseaudio;\nshared=!network;\ndevices=!all;dri;\nfilesystems=!home;!/media;\n\n[Environment]\nA=1\n\n[Session Bus Policy]\norg.freedesktop.Flatpak=none\n\n");
+        assert_eq!(text, "[Context]\nshared=!network;\nsockets=!wayland;!pulseaudio;\ndevices=!all;dri;\nfilesystems=!home;!/media;\n\n[Environment]\nA=1\n\n[Session Bus Policy]\norg.freedesktop.Flatpak=none\n\n");
         let mut own = Groups::read(&text);
         assert!(["network", "sound", "devices", "files", "outside"].iter().all(|right| wanted(&app, &own)[*right] == false));
         for right in ["network", "sound", "devices", "files", "outside"] {

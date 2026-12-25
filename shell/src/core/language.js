@@ -64,7 +64,9 @@ export function makeDictionary(id, words) {
   const plural = new Intl.PluralRules(id);
 
   function fill({ translation, turns }, found) {
-    const parts = found.map((part, at) => (turns[at] ? (look(part) ?? part) : part));
+    // A size such as "21 GB" is written in the language of the sentence, too.
+    const isTurned = (part, at) => turns[at] || /^[\d.,]+ [A-Za-z]+$/.test(part);
+    const parts = found.map((part, at) => (isTurned(part, at) ? (look(part) ?? part) : part));
     let text = translation;
     if (typeof text === 'object') {
       const number = Number(parts.find((part) => /^[\d.,]+$/.test(part))?.replaceAll(',', ''));

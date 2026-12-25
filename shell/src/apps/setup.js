@@ -5,6 +5,7 @@
  */
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { t } from '../core/language.js';
 import { defaults, prefs, setPref } from '../core/prefs.js';
 import { country } from '../core/region.js';
 import { call, installed, onSystem, system } from '../core/system.js';
@@ -178,7 +179,7 @@ const pages = {
           value('Account', `${esc(answers.name.trim())} (${esc(answers.user)})`),
           value('Disk encryption', answers.encrypt ? 'On, with a recovery key' : 'Off'),
           value('Language', languages[prefs.language].name),
-          value('Keyboards', esc(keyboards().map(layoutName).join(', '))),
+          value('Keyboards', esc(keyboards().map(layoutName).map(t).join(', '))),
           value('Time zone', esc(answers.zone.replaceAll('_', ' '))),
         ),
       next: warning.button,

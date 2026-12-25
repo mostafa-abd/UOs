@@ -266,7 +266,7 @@ async function share(id) {
   const mine = ++question;
   const name = `${id} ${tile}`;
   if (tile && tile !== 'fill' && here.length && !owner()) {
-    if (beside === name && above) return;
+    if (beside === name && above && document.hasFocus()) return;
     const isAlone = isAll();
     if (!isAlone) settling = Infinity;
     const found = await zonesOf(here, isAlone).catch(() => []);

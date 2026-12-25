@@ -73,10 +73,16 @@ pub fn details(link: &str) -> Answer<Value> {
             "gateway": get(&now, "IP4.GATEWAY"), "gateway6": get(&now, "IP6.GATEWAY"),
             "dns": servers, "mac": get(&now, "GENERAL.HWADDR"),
             "speed": get(&now, "CAPABILITIES.SPEED"), "metered": get(&now, "GENERAL.METERED"), "maker": get(&now, "GENERAL.VENDOR"), "model": get(&now, "GENERAL.PRODUCT"),
-            "driver": get(&now, "GENERAL.DRIVER"), "air": if sort == "wifi" { air(&device) } else { Value::Null },
+            "driver": get(&now, "GENERAL.DRIVER"), "come": moved(&device, "rx_bytes"), "gone": moved(&device, "tx_bytes"), "air": if sort == "wifi" { air(&device) } else { Value::Null },
         });
     }
     Ok(answer)
+}
+
+/// So many bytes went through a device since it was turned on.
+fn moved(device: &str, way: &str) -> Option<u64> {
+    let is_name = !device.is_empty() && device != ".." && !device.contains('/');
+    is_name.then(|| std::fs::read_to_string(format!("/sys/class/net/{device}/statistics/{way}")).ok()?.trim().parse().ok())?
 }
 
 /* ---------- Changes ---------- */

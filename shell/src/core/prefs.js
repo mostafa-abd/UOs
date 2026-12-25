@@ -109,6 +109,8 @@ export const defaults = {
   saverBefore: null,
   /** At 3 percent: "sleep", "off" or "nothing". */
   batteryLast: 'sleep',
+  /** Days after which something in the Trash is deleted for good. 0 is never. */
+  trashAfter: '0',
   /** Apps that open after signing in: [{ id, delay, on }], and the ones that were open last. */
   startApps: [],
   reopenApps: false,

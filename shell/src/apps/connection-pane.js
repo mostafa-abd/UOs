@@ -2,6 +2,7 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { call, system } from '../core/system.js';
+import { formatBytes } from '../data/home-files.js';
 import { bandOf, kinds, lastUsed, safetyOf } from '../data/network.js';
 import { attempt } from '../shell/device.js';
 import { notify } from '../shell/notifications.js';
@@ -77,6 +78,12 @@ function nowPart({ now, kind }) {
     group(
       ...airRows(now),
       ...(kind === 'cable' ? fact('Speed', esc(now.speed)) : []),
+      ...(now.come == null
+        ? []
+        : fact(
+            'Since the start',
+            `${formatBytes(now.come)} received, ${formatBytes(now.gone)} sent`,
+          )),
       ...fact(now.addresses.length > 1 ? 'Addresses' : 'Address', lines(now.addresses)),
       ...fact('Router', lines([now.gateway, now.gateway6].filter(Boolean))),
       ...fact('DNS servers', lines(now.dns)),

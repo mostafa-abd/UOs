@@ -15,6 +15,7 @@ import {
   menuRow,
   problem,
   row,
+  select,
   value,
 } from './settings-rows.js';
 
@@ -155,6 +156,17 @@ export function storagePane() {
       'Disks and USB sticks',
       button('settings:open', 'disks', 'Open…'),
       'Erase, name, check, or write a disk image',
+    ),
+    select(
+      'trashAfter',
+      'Empty the Trash by itself',
+      [
+        ['0', 'Never'],
+        ['7', 'After a week'],
+        ['30', 'After 30 days'],
+        ['90', 'After 90 days'],
+      ],
+      'What was thrown away longer ago is deleted for good',
     ),
   )}${system ? big() + twins() : ''}`;
 }

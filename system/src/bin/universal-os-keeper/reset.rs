@@ -322,6 +322,15 @@ mod tests {
     }
 
     #[test]
+    fn who_does_not_restart_changed_their_mind() {
+        assert!(is_fresh(&json!({ "asked": now(), "tries": 0 })));
+        assert!(!is_fresh(&json!({ "asked": now() - 2 * FRESH, "tries": 0 })));
+        assert!(!is_fresh(&json!({ "tries": 0 })));
+        // It has begun, and the power went.
+        assert!(is_fresh(&json!({ "asked": now() - 2 * FRESH, "tries": 1 })));
+    }
+
+    #[test]
     fn a_reset_keeps_files_and_can_be_taken_back() {
         const NOTES: &str = "mona/.local/share/universal-os/desktop/notes.json";
         let top = std::env::temp_dir().join(format!("uos-reset-{}", std::process::id()));

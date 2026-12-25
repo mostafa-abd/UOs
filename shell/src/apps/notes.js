@@ -78,6 +78,7 @@ export const notes = {
       'notes:open': (id) => {
         selected = Number(id);
         renderWindow('notes');
+        $('.app-door input', $('[data-window="notes"]'))?.focus();
       },
       'notes:new': () => {
         selected = Math.max(0, ...prefs.notes.map((note) => note.id)) + 1;

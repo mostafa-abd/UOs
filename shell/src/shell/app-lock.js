@@ -27,7 +27,7 @@ import { shellId, storeId } from '../data/store-ids.js';
 import { problemWithNew, stayFor } from '../data/vaults.js';
 import { item } from './menu.js';
 import { notify } from './notifications.js';
-import { closeLayer } from './overlays.js';
+import { closeLayer, layerIsOpen } from './overlays.js';
 import { frontApp, onRealWindows, openApps, realWindows, setGate } from './real-windows.js';
 import { getActive, onWindowsChange, renderWindow, windows } from './windows.js';
 
@@ -44,6 +44,13 @@ export const lockedView = (id) => ({
   title: appName(id),
   body: `<form class="app-door" data-form="app-door" data-app="${esc(id)}">${iconFor(id)}<h2>${esc(appName(id))} is locked</h2><p role="status">Enter the password for locked apps.</p><input id="app-door-password" type="password" placeholder="Password" aria-label="Password" autocomplete="off" spellcheck="false" required maxlength="128"><button class="text-button">Unlock</button><button type="button" class="link-button" ${on('app-lock:recover')}>Forgot the password?</button></form>`,
 });
+
+/** A question in the front window takes the keyboard, so nobody has to click into it first. */
+function focusDoor() {
+  const front = $(`[data-window="${getActive()}"]`);
+  if (!front || layerIsOpen() || front.contains(document.activeElement)) return;
+  $('.app-door input', front)?.focus();
+}
 
 async function submitDoor(form) {
   const field = $('input', form);
@@ -177,8 +184,8 @@ function onChange() {
   for (const id of windows.keys())
     if (now.has(id) !== before.has(id)) {
       renderWindow(id);
-      if (id === getActive()) $('.app-door input')?.focus();
     }
+  focusDoor();
   before = now;
   watchEnds();
   watchTime();
@@ -371,6 +378,7 @@ export function initAppLock() {
     'app-lock:new-key': askNewKey,
   });
   document.addEventListener('submit', ({ target }) => forms[target.dataset.form]?.(target));
+  onWindowsChange(focusDoor);
   if (!system) return;
   document.addEventListener('change', ({ target }) => {
     if (target.matches('[data-app-again]')) runAgain(target.value);

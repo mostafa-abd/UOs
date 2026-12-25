@@ -2,8 +2,7 @@
 let nextId = 2;
 let current = 1;
 export const MAX_SPACES = 16;
-/** `desk` is the desktop of the compositor, where the windows of real apps are. See desks.js. */
-export const spaces = [{ id: 1, app: null, desk: 1 }];
+export const spaces = [{ id: 1, app: null }];
 
 export const currentSpace = () => current;
 export const spaceIndex = (id) => spaces.findIndex((space) => space.id === id);
@@ -11,11 +10,9 @@ export const isDesktop = (id) => spaces.some((space) => space.id === id && !spac
 export const enterSpace = (id) => (current = id);
 
 /** Adds a desktop at the end, or a full screen space right after the current one. */
-export function addSpace(app = null, desk = 1) {
+export function addSpace(app = null) {
   if (spaces.length >= MAX_SPACES) return null;
-  const taken = new Set(spaces.map((space) => space.desk));
-  while (taken.has(desk)) desk++;
-  const space = { id: nextId++, app, desk: app ? null : desk };
+  const space = { id: nextId++, app };
   if (app) spaces.splice(spaceIndex(current) + 1, 0, space);
   else spaces.push(space);
   return space.id;

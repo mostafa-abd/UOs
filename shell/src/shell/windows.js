@@ -223,13 +223,10 @@ const position = new SpringValue(0, springs.space, drawSpaces, settleSpaces);
 
 const offsetOf = (win) => (win.pinned ? 0 : spaceIndex(win.space) - position.value);
 const isShown = (win) => !isOut(win) && Math.abs(offsetOf(win)) < 0.999;
-/** For what slides along with the row of spaces. `hold` returns true when it goes on by itself. */
-export const slides = { draw: () => {}, end: () => {}, hold: () => false, removed: () => {} };
 
 /** Draws the row of spaces at any point, also halfway between two of them. */
 function drawSpaces(value) {
   drawScene(value);
-  slides.draw(value);
   for (const win of windows.values()) {
     const offset = offsetOf(win);
     win.element.hidden = !isShown(win);
@@ -242,7 +239,6 @@ function settleSpaces() {
   position.jump(spaceIndex(currentSpace()));
   windows.forEach((win) => (win.pinned = false));
   drawSpaces(position.value);
-  slides.end();
 }
 
 /** Ends a slide at once, for example before Mission Control measures the windows. */
@@ -259,7 +255,7 @@ const topWindowOf = (space) =>
     .sort((a, b) => b[1].order - a[1].order)[0]?.[0];
 
 export function switchSpace(space, focus = topWindowOf(space)) {
-  if (spaceIndex(space) < 0 || slides.hold(space, () => switchSpace(space, focus))) return;
+  if (spaceIndex(space) < 0) return;
   enterSpace(space);
   focusWindow(focus);
   slideToCurrent();
@@ -291,10 +287,8 @@ function nearestDesktop() {
 
 export function deleteSpace(id) {
   const wasCurrent = id === currentSpace();
-  const { desk } = spaces[spaceIndex(id)] ?? {};
   const heir = removeSpace(id);
   if (!heir) return;
-  slides.removed(desk, spaces[spaceIndex(heir)].desk);
   windows.forEach((win) => win.space === id && (win.space = heir));
   position.stop(spaceIndex(currentSpace()));
   if (wasCurrent) focusWindow(topWindowOf(heir));

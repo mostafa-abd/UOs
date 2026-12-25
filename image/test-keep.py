@@ -576,6 +576,38 @@ def cut_power(work, pictures, name, is_moment, before, versions):
             compare(f'{name}, and the update again', before, look(machine), versions[1])
 
 
+def start_again(work, pictures):
+    """Resets the computer with the files, takes it back, and then without them."""
+    say('The computer is reset')
+    shutil.copyfile(f'{work}/updated.fd', f'{work}/vars.fd')
+    subprocess.run(['cp', '--sparse=always', f'{work}/updated.raw', f'{work}/disk.raw'], check=True)
+    with Machine(work, pictures) as machine:
+        wait_for_desktop(machine, 'reset-1')
+        before = look(machine)
+        is_hidden = lambda path: path.startswith('.')
+        made = {path: about for path, about in before['files'].items() if not is_hidden(path)}
+        machine.keeper('start-over', what='settings', password=PASSWORD)
+        restart(machine, 'reset-2')
+        now = look(machine)
+        gone = [path for path, about in made.items() if now['files'].get(path) != about]
+        check(f'after a reset the {len(made)} files are there', made and not gone, gone)
+        check('notes, reminders and events too', all(now['page'].get(key) == before['page'][key] for key in ('notes', 'reminders', 'events') if key in before['page']))
+        check('the settings are new', now['page'].get('dock') != before['page'].get('dock') or now['wallpaper'] != before['wallpaper'])
+        check('accounts and apps are put aside', '.config/universal-os/mail/accounts.json' not in now['files'] and 'org.vim.Vim' not in now['system']['linux app'])
+        check('it can be taken back', machine.keeper('start-over-state')['undo'])
+        machine.put(f'{HOME}/Documents/New.txt', b'new\n', mode='644')
+        machine.keeper('start-over', what='undo', password=PASSWORD)
+        restart(machine, 'reset-3')
+        now = look(machine)
+        compare('after taking the reset back', before, now)
+        check('a file from after the reset is there', 'Documents/New.txt' in now['files'])
+        machine.keeper('start-over', what='everything', password=PASSWORD)
+        restart(machine, 'reset-4')
+        left = machine.run(f"find /home -name 'Plan.md' -o -name accounts.json -o -name 'Past.txt'; nmcli -g NAME connection show | grep -x Home; ls /var/lib/bluetooth; ls /home/.versions 2> /dev/null", may_fail=True)
+        check('nothing of the user is left', not left.strip(), left)
+        check('no older version of the system is left', not machine.keeper('updates')['versions'])
+
+
 def main():
     if len(sys.argv) != 5:
         raise SystemExit(__doc__)
@@ -681,6 +713,10 @@ def main():
             cut_power(work, pictures, name, is_moment, before, both)
         except Exception as error:
             check(name, False, f'{type(error).__name__}: {error}')
+    try:
+        start_again(work, pictures)
+    except Exception as error:
+        check('the computer is reset', False, f'{type(error).__name__}: {error}')
 
     print()
     if bad:

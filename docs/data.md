@@ -62,6 +62,8 @@ Each part has a number that goes up with every change. At the start, the higher 
 | Sharing of the screen and the terminal: its keys and password                   | `~/.local/share/universal-os/remote/`                                                         |
 | What each Windows app may reach                                                 | `rights.json` beside its drive in `~/.local/share/universal-os/windows/`                      |
 | What each app from Flathub may reach                                            | `~/.local/share/flatpak/overrides/`                                                           |
+| What programs from Debian and AppImages may reach, and their own entries        | `~/.local/share/universal-os/app-files/`                                                      |
+| The home folder that such a program sees when it has a limit                    | `~/.local/share/universal-os/app-homes/`                                                      |
 | Default apps                                                                    | `~/.config/mimeapps.list`, `~/.config/xdg-terminals.list`                                     |
 | Letters                                                                         | `~/.config/fontconfig/conf.d/90-universal-os.conf`                                            |
 | Folders with a password: how long they stay open, and work that was interrupted | `~/.config/universal-os/locked-folders.json`, `~/.local/share/universal-os/locked-folders/`   |

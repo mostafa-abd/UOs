@@ -56,8 +56,14 @@ export function privacyPane() {
     row(
       'App permissions',
       button('settings:open', 'permissions', 'Open…'),
-      'Internet, files, camera, microphone and more, for each app',
+      'Internet, camera, microphone and more, for each app',
     ),
+    row(
+      'Files',
+      button('settings:open', 'app-files', 'Open…'),
+      'Which folders each app may see and change',
+    ),
+    row('Photos', button('settings:open', 'app-photos', 'Open…'), 'Which apps may see Pictures'),
     row(
       'Camera and microphone now',
       `<span class="value short">${used ? 'In use' : 'Not in use'}</span>`,

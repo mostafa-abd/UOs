@@ -74,10 +74,15 @@ fn base(id: &str, shared: &str) -> String {
     path.filter(|path| is_plain(path)).unwrap_or(usual).to_owned()
 }
 
+/// Where Pictures, Downloads and the others are, by their names in "user-dirs.dirs".
+pub fn of_person(id: &str) -> String {
+    base(id, &fs::read_to_string(shared_note()).unwrap_or_default())
+}
+
 /// The folder that a kind has when the user chose nothing.
 fn usual(kind: &str) -> Option<String> {
     let (_, id, name) = KINDS.iter().find(|(known, ..)| *known == kind)?;
-    let base = base(id, &fs::read_to_string(shared_note()).unwrap_or_default());
+    let base = of_person(id);
     Some(if name.is_empty() { base } else { format!("{base}/{name}") })
 }
 

@@ -22,6 +22,7 @@ mod android;
 mod android_apk;
 #[allow(dead_code)]
 mod android_facts;
+mod app_files;
 mod app_lock;
 mod app_rights;
 mod app_updates;
@@ -366,6 +367,8 @@ impl System {
             "remote.stop" => remote::stop(),
             "remote.begin" => Ok(remote::begin()),
             "uses.now" => Ok(uses::now()),
+            "files.reach" => app_files::list(),
+            "files.set-reach" => app_files::set(text(0), text(1), text(2), args.get(3).unwrap_or(&Value::Null)),
             "rights.of" => app_rights::of(text(0), text(1)),
             "rights.set" => app_rights::set(text(0), text(1), text(2), args.get(3).unwrap_or(&Value::Null)),
             "storage.look" => storage::look(),
@@ -834,6 +837,11 @@ fn main() {
         }
         return;
     }
+    if std::env::args().nth(1).as_deref() == Some("--within") {
+        let Err(reason) = app_files::within::main(&std::env::args_os().skip(2).collect::<Vec<_>>());
+        eprintln!("The app did not start: {reason}");
+        exit(1);
+    }
     if std::env::args().nth(1).as_deref() == Some("--prepare") {
         let has_look = access::prepare();
         let prepared = keyboard::prepare();
@@ -879,6 +887,7 @@ fn main() {
     }
     std::thread::spawn(secrets::service::listen);
     share_display();
+    std::thread::spawn(app_files::prepare);
     std::thread::spawn(code_editor::prepare_all);
     // Before the browser, so the desktop opens with the right size on the right display.
     let displays = match Displays::connect() {

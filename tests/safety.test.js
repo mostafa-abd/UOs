@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ownerOf, placesText, rowsOf, usesText } from '../shell/src/data/permissions.js';
+import { ownerOf, rowsOf, usesText } from '../shell/src/data/permissions.js';
 import { listsText, overview, summary } from '../shell/src/data/safety.js';
 
 test('every kind of app is known by the name that the computer uses', () => {
@@ -14,18 +14,14 @@ test('every kind of app is known by the name that the computer uses', () => {
 test('only what an app asked for is shown, in words', () => {
   const rows = rowsOf('linux', {
     network: true,
-    files: false,
-    places: ['xdg-download', 'xdg-pictures:ro', '~/Games'],
     camera: 'ask',
     notifications: 'yes',
   });
   assert.deepEqual(
     rows.map(({ right }) => right),
-    ['network', 'files', 'camera'],
+    ['network', 'camera'],
   );
-  assert.equal(rows[1].detail, 'Downloads, Pictures (only reading), Games');
-  assert.equal(rows[2].answer, 'ask');
-  assert.equal(placesText([]), '');
+  assert.equal(rows[1].answer, 'ask');
   assert.deepEqual(
     rowsOf('web', { notifications: 'no' }).map(({ right, answer }) => [right, answer]),
     [['notifications', 'no']],

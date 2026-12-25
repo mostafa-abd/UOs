@@ -2,7 +2,7 @@
 
 use std::fs::File;
 use std::io::{Read, Write};
-use std::os::fd::AsRawFd;
+use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::net::UnixStream;
 use std::sync::Mutex;
 
@@ -88,22 +88,31 @@ impl Wayland {
 
     /// The same for a message that also passes an open file.
     pub fn send_file(&self, object: u32, opcode: u16, args: &[Arg], file: &File) -> u32 {
+        self.send_files(object, opcode, args, &[file.as_raw_fd()])
+    }
+
+    /// Not more than two files.
+    pub fn send_files(&self, object: u32, opcode: u16, args: &[Arg], files: &[RawFd]) -> u32 {
         let mut socket = self.socket.lock().unwrap();
         let (bytes, new) = write_args(args, &mut socket.1);
         let bytes = message(object, opcode, &bytes);
         let mut part = libc::iovec { iov_base: bytes.as_ptr() as *mut _, iov_len: bytes.len() };
         let mut space = [0u64; 4];
+        let size = size_of_val(files) as u32;
         unsafe {
             let mut head: libc::msghdr = std::mem::zeroed();
             head.msg_iov = &mut part;
             head.msg_iovlen = 1;
             head.msg_control = space.as_mut_ptr().cast();
-            head.msg_controllen = libc::CMSG_SPACE(4) as _;
+            head.msg_controllen = libc::CMSG_SPACE(size) as _;
+            assert!(head.msg_controllen as usize <= size_of_val(&space));
             let control = libc::CMSG_FIRSTHDR(&head);
             (*control).cmsg_level = libc::SOL_SOCKET;
             (*control).cmsg_type = libc::SCM_RIGHTS;
-            (*control).cmsg_len = libc::CMSG_LEN(4) as _;
-            libc::CMSG_DATA(control).cast::<libc::c_int>().write_unaligned(file.as_raw_fd());
+            (*control).cmsg_len = libc::CMSG_LEN(size) as _;
+            for (at, file) in files.iter().enumerate() {
+                libc::CMSG_DATA(control).cast::<libc::c_int>().add(at).write_unaligned(*file);
+            }
             libc::sendmsg(socket.0.as_raw_fd(), &head, libc::MSG_NOSIGNAL);
         }
         new

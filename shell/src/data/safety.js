@@ -94,7 +94,7 @@ export function overview({ installed, account, computer, safety, prefs, screen }
       rows.push(
         good(
           'App sandbox',
-          'Apps from Flathub, web apps, Windows programs and Android each run in a space of their own',
+          'Apps from Flathub, web apps, Windows programs and Android each run in a space of their own. Programs from Debian and AppImages get one when you limit them in Files',
         ),
       );
   }

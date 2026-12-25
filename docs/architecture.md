@@ -229,6 +229,15 @@ A request is one line of JSON, and news and the answer come back as lines. The b
 
 `app_rights.rs` reads and changes them where each kind of app keeps them: overrides of Flatpak and the list of the portals, the profile of a web app, and `rights.json` in the space of a Windows program. `uses.rs` hears from the kernel when a camera or a microphone is opened, and tells the page who uses it.
 
+### Files of apps
+
+- System Settings › Privacy has a page Files and a page Photos. Each app reaches all files, some folders, or only what is opened with it. Nothing changes until a person chooses something else.
+- For apps from Flathub this is a list of places in their overrides (`app_files/flatpak.rs`). The page says when such an app may start programs outside of its space, because the limit does not hold then.
+- Programs from Debian, AppImages and others have no sandbox. Without a limit they start as in every Linux. With one, `app_files/mod.rs` puts a copy of their entry into `~/.local/share/applications`, which starts them through `universal-os-bridge --within`. All that starts apps looks there first: the dock, files, links and `gio`. The program also gets a D-Bus service file and a command for the terminal that lead there, and what it starts by itself at login goes the same way. Typing the whole path of a program goes past all of this.
+- `app_files/within.rs` makes a room with bubblewrap: the system can be read, and the home folder is an empty one of its own, with its old settings and the chosen folders in their places. It has its own processes. Of D-Bus it gets only the portals and messages, through `xdg-dbus-proxy`, so it cannot ask systemd to start something outside and cannot read saved passwords. The compositor gives it a door for limited programs, without the clipboard in secret, pictures of the screen and pressing keys.
+- A file that is opened with such a program by hand goes through the portal for documents, as with Flathub. So the program gets this one file, and can save it.
+- Windows programs, web apps and Android see only their own space and what they are given. Their pages say so and have no switch.
+
 ### Security
 
 `safety.rs` tells whether Secure Boot is on, makes the fingerprint of a file, reads where a download came from, and looks through files with ClamAV when somebody asks. `remote.rs` starts wayvnc as the user, with keys and a password in `~/.local/share/universal-os/remote`. The warden opens its door in the firewall, and a sign stays in the menu bar as long as it runs.

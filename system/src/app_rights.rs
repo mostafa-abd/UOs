@@ -14,10 +14,10 @@ use std::path::PathBuf;
 
 /// A file with groups in brackets, in the order in which it was written.
 #[derive(Default)]
-struct Groups(Vec<(String, Vec<(String, String)>)>);
+pub struct Groups(Vec<(String, Vec<(String, String)>)>);
 
 impl Groups {
-    fn read(text: &str) -> Self {
+    pub fn read(text: &str) -> Self {
         let mut groups: Vec<(String, Vec<(String, String)>)> = Vec::new();
         for line in text.lines().map(str::trim) {
             if let Some(name) = line.strip_prefix('[').and_then(|rest| rest.strip_suffix(']')) {
@@ -29,16 +29,16 @@ impl Groups {
         Groups(groups)
     }
 
-    fn get(&self, group: &str, key: &str) -> Option<&str> {
+    pub fn get(&self, group: &str, key: &str) -> Option<&str> {
         self.0.iter().find(|(name, _)| name == group)?.1.iter().find(|(name, _)| name == key).map(|(_, value)| value.as_str())
     }
 
-    fn list(&self, key: &str) -> Vec<String> {
+    pub fn list(&self, key: &str) -> Vec<String> {
         self.get("Context", key).unwrap_or_default().split(';').filter(|word| !word.is_empty()).map(str::to_owned).collect()
     }
 
     /// An empty value takes the key away.
-    fn set(&mut self, group: &str, key: &str, value: String) {
+    pub fn set(&mut self, group: &str, key: &str, value: String) {
         if !self.0.iter().any(|(name, _)| name == group) {
             self.0.push((group.into(), Vec::new()));
         }
@@ -49,25 +49,26 @@ impl Groups {
         }
     }
 
-    fn write(&self) -> String {
+    pub fn write(&self) -> String {
         let groups = self.0.iter().filter(|(_, own)| !own.is_empty());
         groups.map(|(name, own)| format!("[{name}]\n{}\n", own.iter().map(|(key, value)| format!("{key}={value}\n")).collect::<String>())).collect()
     }
 }
 
-/// Where in the file each right is, and the word for it. Files have many words.
+/// Where in the file each right is, and the word for it. Files have
+/// many words, see app_files/flatpak.rs.
 const CONTEXT: [(&str, &str, &str); 3] = [("network", "shared", "network"), ("sound", "sockets", "pulseaudio"), ("devices", "devices", "all")];
-const OUTSIDE: (&str, &str) = ("Session Bus Policy", "org.freedesktop.Flatpak");
+pub const OUTSIDE: (&str, &str) = ("Session Bus Policy", "org.freedesktop.Flatpak");
 /// The lists of the portals, which ask when an app wants something for the first time.
 const PORTALS: [(&str, &str, &str); 3] = [("camera", "devices", "camera"), ("background", "background", "background"), ("notifications", "notifications", "notification")];
 
 /// "home:ro" and "~/Games:create" without what comes after the place.
-fn place(word: &str) -> &str {
+pub fn place(word: &str) -> &str {
     word.split_once(':').map_or(word, |(place, _)| place)
 }
 
 /// Adds a denial to the list, or takes it out again.
-fn deny(list: &mut Vec<String>, word: &str, denied: bool) {
+pub fn deny(list: &mut Vec<String>, word: &str, denied: bool) {
     let no = format!("!{}", place(word));
     list.retain(|other| *other != no);
     if denied {
@@ -75,7 +76,7 @@ fn deny(list: &mut Vec<String>, word: &str, denied: bool) {
     }
 }
 
-fn joined(list: &[String]) -> String {
+pub fn joined(list: &[String]) -> String {
     list.iter().map(|word| format!("{word};")).collect()
 }
 
@@ -88,11 +89,6 @@ fn wanted(app: &Groups, own: &Groups) -> Map<String, Value> {
         if app.list(key).iter().any(|other| other == word) {
             rights.insert(right.into(), (!is_denied(key, word)).into());
         }
-    }
-    let places: Vec<String> = app.list("filesystems").into_iter().filter(|word| !word.starts_with('!') && !word.starts_with("xdg-run") && !word.starts_with("xdg-config")).collect();
-    if !places.is_empty() {
-        rights.insert("files".into(), (!places.iter().all(|word| is_denied("filesystems", word))).into());
-        rights.insert("places".into(), places.into());
     }
     if app.get(OUTSIDE.0, OUTSIDE.1) == Some("talk") {
         rights.insert("outside".into(), (own.get(OUTSIDE.0, OUTSIDE.1) != Some("none")).into());
@@ -115,20 +111,13 @@ fn change(app: &Groups, own: &mut Groups, right: &str, on: bool) -> Answer<()> {
         return Ok(());
     }
     match right {
-        "files" => {
-            let mut list = own.list("filesystems");
-            for word in app.list("filesystems").iter().filter(|word| !word.starts_with('!') && !word.starts_with("xdg-run") && !word.starts_with("xdg-config")) {
-                deny(&mut list, word, !on);
-            }
-            own.set("Context", "filesystems", joined(&list));
-        }
         "outside" => own.set(OUTSIDE.0, OUTSIDE.1, if on { String::new() } else { "none".into() }),
         _ => return Err("Unknown request".into()),
     }
     Ok(())
 }
 
-fn overrides(id: &str) -> PathBuf {
+pub fn overrides(id: &str) -> PathBuf {
     home().join(".local/share/flatpak/overrides").join(id)
 }
 
@@ -176,8 +165,21 @@ fn set_flatpak(id: &str, right: &str, value: &Value) -> Answer<()> {
         }
         .map(drop);
     }
+    let on = value.as_bool().ok_or("Unknown request")?;
+    keep(id, |app, own| change(app, own, right, on))
+}
+
+pub fn change_files(id: &str, change: impl FnOnce(&Groups, &mut Groups)) -> Answer<()> {
+    keep(id, |app, own| {
+        change(app, own);
+        Ok(())
+    })
+}
+
+/// Changes the overrides of an app.
+fn keep(id: &str, change: impl FnOnce(&Groups, &mut Groups) -> Answer<()>) -> Answer<()> {
     let (app, mut own) = read_app(id)?;
-    change(&app, &mut own, right, value.as_bool().ok_or("Unknown request")?)?;
+    change(&app, &mut own)?;
     let file = overrides(id);
     let text = own.write();
     if text.is_empty() {
@@ -277,16 +279,15 @@ mod tests {
         let app = Groups::read(APP);
         let mut own = Groups::read("[Context]\nsockets=!wayland;\n\n[Environment]\nA=1\n");
         let rights = wanted(&app, &own);
-        for right in ["network", "sound", "devices", "files", "outside"] {
+        for right in ["network", "sound", "devices", "outside"] {
             assert_eq!(rights[right], true, "{right}");
             change(&app, &mut own, right, false).unwrap();
         }
-        assert_eq!(rights["places"], json!(["home:ro", "/media"]));
         let text = own.write();
-        assert_eq!(text, "[Context]\nshared=!network;\nsockets=!wayland;!pulseaudio;\ndevices=!all;dri;\nfilesystems=!home;!/media;\n\n[Environment]\nA=1\n\n[Session Bus Policy]\norg.freedesktop.Flatpak=none\n\n");
+        assert_eq!(text, "[Context]\nshared=!network;\nsockets=!wayland;!pulseaudio;\ndevices=!all;dri;\n\n[Environment]\nA=1\n\n[Session Bus Policy]\norg.freedesktop.Flatpak=none\n\n");
         let mut own = Groups::read(&text);
-        assert!(["network", "sound", "devices", "files", "outside"].iter().all(|right| wanted(&app, &own)[*right] == false));
-        for right in ["network", "sound", "devices", "files", "outside"] {
+        assert!(["network", "sound", "devices", "outside"].iter().all(|right| wanted(&app, &own)[*right] == false));
+        for right in ["network", "sound", "devices", "outside"] {
             change(&app, &mut own, right, true).unwrap();
         }
         assert_eq!(own.write(), "[Context]\nsockets=!wayland;\n\n[Environment]\nA=1\n\n");

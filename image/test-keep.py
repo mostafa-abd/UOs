@@ -619,7 +619,7 @@ def back_up(work, pictures):
         machine.run(f'for i in $(seq 300); do grep -q last {HOME}/.local/state/universal-os/backup.json && exit; sleep 1; done; exit 1', 330)
         time.sleep(5)
         machine.shot('backup-7')
-        place = machine.run("find /media /run/media /mnt -maxdepth 5 -type d -path '*Universal OS Backups/*/data' 2> /dev/null").strip()
+        place = machine.run("find /media /run/media /mnt -maxdepth 5 -type d -path '*Universal OS Backups/*/data' 2> /dev/null", may_fail=True).strip()
         check('the backup is on the disk', place.endswith('/data'), place)
         restic = f"cd /tmp; RESTIC_PASSWORD='blue sky' restic --no-cache -r '{place}'"
         names = machine.run(f'{restic} ls latest', 120)

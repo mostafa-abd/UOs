@@ -139,6 +139,7 @@ const silentSettings = new Set([
   'skinTone',
   'wallpaperLast',
   'replacements',
+  'ownWords',
 ]);
 
 function refresh() {

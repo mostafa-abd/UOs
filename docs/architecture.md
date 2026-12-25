@@ -420,6 +420,12 @@ Photos shows what is in the Pictures folder. Albums and favorites are lists of p
 
 A disk with a folder called `DCIM` shows up in the sidebar as a camera. Importing copies by day into Pictures and Videos, leaves out what is here already, and deletes nothing on the card.
 
+### Words while writing
+
+- `shell/replace.js` hears what is typed in the apps of the desktop, and `replace.rs` does the same for other apps as an input method: the app tells what stands before the cursor and takes text in return. Fields for passwords, addresses and commands are left alone, and nothing that is typed is kept.
+- **Correction** (`data/correction.js`, `correct.rs`) changes a word when it ends, and only when it is one small step away from a frequent word: another alef, ه for ة or ى for ي at the end, a doubled letter, two letters in the wrong order, or the key beside the right one. What must not be changed although it is so near (other right words, Egyptian Arabic, names, and mistakes with two possible corrections) was found out beforehand and is in `shell/words`. `scripts/words.py` makes these lists, about 1.1 MB for Arabic and 0.1 MB for English. They are only in the memory while the switch is on.
+- Both programs are tested with the same mistakes and right words, in `tests/words`.
+
 ### Displays, pointer and time without use
 
 The bridge speaks a few Wayland protocols of wlroots by itself (`system/src/wayland.rs`), so no other tool has to run for them.

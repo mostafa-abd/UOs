@@ -28,6 +28,7 @@ import { placeOfKind } from '../data/places.js';
 import { item, line } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, layerIsOpen, openLayer } from '../shell/overlays.js';
+import { isReplacing } from '../shell/replace.js';
 import { closeTab, newTab, pickTab, tabStates, useTabs } from '../shell/tabs.js';
 import {
   closeWindow,
@@ -525,7 +526,7 @@ function listen() {
     if (target.id !== 'editor-text') return;
     const { doc } = state;
     const text = target.value;
-    doc.history.add(difference(doc.text, text));
+    doc.history.add(difference(doc.text, text), { alone: isReplacing() });
     changed(doc, text);
     refreshFindSoon();
   });

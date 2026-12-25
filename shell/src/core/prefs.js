@@ -66,6 +66,10 @@ export const defaults = {
   replaceText: true,
   replaceEverywhere: false,
   replacements: [{ from: 'omw', to: 'on my way' }],
+  /** Puts wrong words right when they end, and the words that stay as they are. */
+  correctWords: false,
+  correctLanguages: ['ar', 'en'],
+  ownWords: [],
   minimizeEffect: 'genie',
   minimizeToIcon: false,
   stageManager: false,

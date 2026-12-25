@@ -1,5 +1,6 @@
 import { registerActions } from '../core/actions.js';
 import { isSmallScreen } from '../core/dom.js';
+import { realWindows } from './real-windows.js';
 import { onWindowsChange, poses, repose, visibleWindows } from './windows.js';
 
 /** Show Desktop: every window slides past the nearest edge and leaves a thin slice. */
@@ -29,7 +30,7 @@ export const returnWindows = () => setShown(false);
 
 export function toggleDesktop() {
   if (document.body.classList.contains('overview')) return;
-  if (!shown && (isSmallScreen() || !visibleWindows().length)) return;
+  if (!shown && (isSmallScreen() || !(visibleWindows().length + realWindows().length))) return;
   setShown(!shown);
 }
 

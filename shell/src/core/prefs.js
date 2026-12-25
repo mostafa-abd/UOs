@@ -38,6 +38,8 @@ export const defaults = {
   desktopSnap: true,
   desktopIconSize: 62,
   desktopDisks: true,
+  /** Where windows were when they closed, by app: { x, y, width, height, tile } or { fill }. */
+  windowPlaces: {},
   minimizeEffect: 'genie',
   minimizeToIcon: false,
   stageManager: false,

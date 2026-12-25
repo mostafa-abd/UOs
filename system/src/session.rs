@@ -2,6 +2,7 @@
 //! and the picture behind menus.
 
 use crate::keyboard::Written;
+use crate::placing;
 use crate::pointer::Pointer;
 use crate::run::{run, Answer};
 use serde_json::Value;
@@ -70,6 +71,8 @@ fn settings(template: &str, look: &Look) -> String {
         }),
         text if text.starts_with("<repeatDelay>") => input.map_or(line.to_owned(), |input| format!("    <repeatDelay>{}</repeatDelay>", input.delay)),
         text if text.starts_with("<repeatRate>") => input.map_or(line.to_owned(), |input| format!("    <repeatRate>{}</repeatRate>", input.rate)),
+        text if text.starts_with(placing::KEYS_LINE) => placing::keybinds().trim_end().to_owned(),
+        text if text.starts_with(placing::ZONES_LINE) => placing::zones().trim_end().to_owned(),
         text if text.starts_with("<margin ") => format!("  {margin}"),
         text if text.starts_with("<libinput />") => pointer.clone().unwrap_or_else(|| line.to_owned()),
         text if text.contains(NO_DISPLAY) => match &look.display {
@@ -229,9 +232,14 @@ mod tests {
         assert_eq!(changed.matches(r#"output="HDMI-A-1""#).count(), 3);
         assert_eq!(changed.matches("<libinput>").count(), 1);
         // The keys and the buttons of the image stay.
-        for part in ["<keybind ", "<mousebind ", "<windowRule "] {
+        for part in ["<mousebind ", "<windowRule "] {
             assert_eq!(changed.matches(part).count(), template.matches(part).count(), "{part}");
         }
+        let placing = placing::keybinds();
+        let is_placed = |text: &str| text.contains(&placing) && text.contains(&placing::zones());
+        assert!(is_placed(&plain) && is_placed(&changed));
+        let keys = placing.matches("<keybind ").count();
+        assert_eq!(changed.matches("<keybind ").count(), template.matches("<keybind ").count() + keys);
 
         let written = Written {
             keybinds: "    <keybind key=\"W-x\"><action name=\"None\" /></keybind>\n".into(),
@@ -242,7 +250,7 @@ mod tests {
         let changed = settings(template, &look);
         // The way out of a desktop that hangs, the power button, and those that only programs press.
         let kept = ["C-A-BackSpace", "XF86AudioPause", "XF86AudioStop", "XF86PowerOff", "XF86Launch9", "XF86Launch8", "XF86Launch7", "XF86Launch6", "W-x"];
-        assert_eq!(changed.matches("<keybind ").count(), kept.len(), "{changed}");
+        assert_eq!(changed.matches("<keybind ").count(), kept.len() + keys, "{changed}");
         for key in kept {
             assert!(changed.contains(&format!("key=\"{key}\"")), "{key}");
         }

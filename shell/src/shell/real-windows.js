@@ -33,7 +33,12 @@ const announce = () => {
   listeners.forEach((listener) => listener());
 };
 
-const visible = () => list.filter((win) => !win.minimized);
+/** The desktop of the compositor that is shown, see desks.js. */
+let desk = 1;
+const isHere = (win) => win.top || (win.desk ?? desk) === desk;
+const visible = () => list.filter((win) => !win.minimized && isHere(win));
+/** Every window, also those of other desktops and in the dock. */
+export const allRealWindows = () => list;
 const lastOf = (key) => list.findLast((win) => win.key === key);
 
 /** Ids of apps with a window, the last used first. */
@@ -161,7 +166,7 @@ async function cover() {
     const clipPath = `inset(${y}px 0 ${innerHeight - y - height}px)`;
     image.style.clipPath = $('#apps-behind').style.clipPath = clipPath;
     patchPicture(behind);
-    image.hidden = document.body.classList.contains('overview');
+    image.hidden = document.body.matches('.overview, .desktop-shown');
     await drawn();
     if (!covered) return;
   }
@@ -171,7 +176,7 @@ async function cover() {
 
 const PANELS =
   '#menu, #tile-menu, #dock-menu, #context-menu, #submenu, #stack, #control-center, #notification-center, #layer, #switcher, #power, #widget-gallery, #dock-ghost, #file-ghost';
-const MODES = ['overview', 'locked', 'desktop-shown'];
+const MODES = ['overview', 'locked', 'desktop-shown', 'desks-slide'];
 const needsShell = () =>
   $$(PANELS).some((panel) => !panel.matches('[hidden], [data-leaving], [data-behind]')) ||
   MODES.some((mode) => document.body.classList.contains(mode));
@@ -180,6 +185,22 @@ function follow() {
   const needed = needsShell();
   if (needed && above && visible().length) cover();
   else if (!needed && covered) toBack();
+}
+
+/** Another desktop is shown: from now on its windows are the ones that count. */
+export function showDesk(next) {
+  desk = next;
+  hidePicture();
+  if (visible().length) covered ||= !above;
+  else above = covered = false;
+  announce();
+}
+
+/** Brings the shell to the front with a picture of the apps on it. Returns the picture. */
+export async function coverApps() {
+  if (!above || !visible().length) return null;
+  await cover();
+  return picture().hidden ? null : picture();
 }
 
 /* ---------- News from the compositor ---------- */

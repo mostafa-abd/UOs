@@ -1,5 +1,6 @@
 /** Which keys a shortcut has: the standard ones, or those that the user chose in Settings. */
 import { findShortcut, shortcuts } from '../data/shortcuts.js';
+import { hasAppleKeyboard } from './keys.js';
 import { prefs } from './prefs.js';
 
 const MODIFIERS = '⌃⌥⇧⌘';
@@ -18,8 +19,32 @@ export const partsOf = (keys) => {
 
 export const isChanged = (id) => Object.hasOwn(prefs.shortcuts, id);
 
+const inWindowsStyle = () => prefs.keyStyle === 'windows' && !hasAppleKeyboard;
+
+/** The keys that it has as long as nobody changes them. */
+export const standardKeys = (id) => {
+  const { keys, windows, mac } = findShortcut(id);
+  return [...keys, ...(inWindowsStyle() ? windows : mac)];
+};
+
 /** The keys that Settings changes. */
-export const mainKeys = (id) => (isChanged(id) ? prefs.shortcuts[id] : findShortcut(id).keys);
+export const mainKeys = (id) => (isChanged(id) ? prefs.shortcuts[id] : standardKeys(id));
+
+/**
+ * In the Windows style some keys with the Windows key do in every app what they do in Windows. A
+ * menu row with the same keys then has others, see `shownKeys`.
+ */
+export const isLogoKey = (keys) =>
+  inWindowsStyle() &&
+  shortcuts.some(({ id, windows }) => windows.includes(keys) && mainKeys(id).includes(keys));
+
+/** The keys of a menu row: with Ctrl instead of such a key, or with Alt where Ctrl does something. */
+export function shownKeys(keys) {
+  if (!isLogoKey(keys)) return keys;
+  const { held, key } = split(keys);
+  const instead = (sign) => ordered(held.replace('⌘', sign)) + key;
+  return actionFor(instead('⌃')) ? instead('⌥') : instead('⌃');
+}
 
 /** Whether the user gave these keys to something. That wins over the standard keys inside the shell. */
 const isTaken = (keys) =>
@@ -41,9 +66,10 @@ export function menuKeys(action, value, keys) {
       also === action ||
       (run?.[0] === action && (run.length < 2 || run[1] === String(value))));
   const found = shortcuts.find(fits);
-  if (!found || keysFor(found.id).includes(keys)) return keys;
+  const shown = found?.above ? (one) => one : shownKeys;
+  if (!found || keysFor(found.id).includes(keys)) return shown(keys);
   const place = found.also === action ? 0 : Math.max(0, found.keys.indexOf(keys));
-  return mainKeys(found.id)[place] ?? '';
+  return shown(mainKeys(found.id)[place] ?? '');
 }
 
 /** The action for keys that belong to no menu, or null. */
@@ -90,7 +116,12 @@ const COMMON = {
 /** Who has these keys already: [{ id, name }]. Without an id it is what all apps do with them. */
 export function ownersOf(keys, id) {
   const mine = findShortcut(id);
-  const meets = (other) => !mine?.app || !other.app || mine.app === other.app;
+  // A menu row leaves a key of the Windows key to what works above every app.
+  const isLogo = isLogoKey(keys) || (inWindowsStyle() && mine?.windows.includes(keys));
+  const isAbove = mine ? Boolean(mine.above) : true;
+  const meets = (other) =>
+    (!mine?.app || !other.app || mine.app === other.app) &&
+    !(isLogo && Boolean(other.above) !== isAbove);
   const taken = shortcuts
     .filter((other) => other.id !== id && meets(other) && keysFor(other.id).includes(keys))
     .map(({ id: other, name }) => ({ id: other, name }));
@@ -121,7 +152,7 @@ export function withKeys(id, keys) {
   );
   const standard = findShortcut(id);
   if (standard) {
-    if (standard.keys.join() === keys.join()) delete next.shortcuts[id];
+    if (standardKeys(id).join() === keys.join()) delete next.shortcuts[id];
     else next.shortcuts[id] = keys;
   }
   return next;

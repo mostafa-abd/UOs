@@ -5,6 +5,7 @@ import { isReal } from '../data/real-apps.js';
 import { systemApps } from '../data/system-apps.js';
 import { item, line, submenu } from './menu.js';
 import { realMenus } from './real-menus.js';
+import { deskItems } from './snap.js';
 import { hasTabs, tabBarShows, tabCount } from './tabs.js';
 import { onWindowsChange, windows } from './windows.js';
 
@@ -120,6 +121,10 @@ function windowMenu(id) {
     tile('Bottom Left', 'bottomLeft') +
     tile('Bottom Right', 'bottomRight') +
     line +
+    tile('Left Third', 'leftThird') +
+    tile('Middle Third', 'middleThird') +
+    tile('Right Third', 'rightThird') +
+    line +
     tile('Return to Previous Size', '');
   const list = [...windows]
     .filter(([key]) => !systemApps[key]?.hidden)
@@ -131,6 +136,7 @@ function windowMenu(id) {
     item('Center', 'window:center', id ?? '', { disabled }) +
     line +
     submenu('Move &amp; Resize', move, { disabled }) +
+    submenu('Move to Desktop', id ? deskItems(id) : '', { disabled }) +
     (tabCount(id) > 1
       ? line +
         item('Show Previous Tab', 'tabs:step', '-1', { keys: '⌃⇧⇥' }) +

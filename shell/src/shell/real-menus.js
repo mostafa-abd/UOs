@@ -8,6 +8,7 @@ import { appName } from '../data/apps.js';
 import { pinItem } from './dock.js';
 import { item, line } from './menu.js';
 import { playerMenus } from './player-menus.js';
+import { placeFrontRows } from './snap.js';
 
 const press = (label, name, keys) => item(label, 'real:press', name, { keys });
 
@@ -69,7 +70,10 @@ export const realMenus = (id) => ({
     item(`Quit ${appName(id)}`, 'window:close', id, { keys: '⌘Q' }),
   ...(own[id]?.() ?? { Edit: edit() }),
   Window:
-    item('Minimize', 'window:minimize', id, { keys: '⌘M' }) + item('Close', 'window:close', id),
+    item('Minimize', 'window:minimize', id, { keys: '⌘M' }) +
+    placeFrontRows() +
+    line +
+    item('Close', 'window:close', id),
 });
 
 export const initRealMenus = () =>

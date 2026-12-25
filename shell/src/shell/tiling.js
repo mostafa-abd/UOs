@@ -9,6 +9,11 @@ export const zones = {
   topRight: [0.5, 0, 0.5, 0.5],
   bottomLeft: [0, 0.5, 0.5, 0.5],
   bottomRight: [0.5, 0.5, 0.5, 0.5],
+  leftThird: [0, 0, 0.33, 1],
+  middleThird: [0.33, 0, 0.34, 1],
+  rightThird: [0.67, 0, 0.33, 1],
+  leftTwoThirds: [0, 0, 0.67, 1],
+  rightTwoThirds: [0.33, 0, 0.67, 1],
 };
 
 /** Arrangements that place several windows at once, front window first. */
@@ -17,6 +22,8 @@ export const layouts = {
   halves: ['left', 'right'],
   leftAndQuarters: ['left', 'topRight', 'bottomRight'],
   quarters: ['topLeft', 'topRight', 'bottomLeft', 'bottomRight'],
+  thirds: ['leftThird', 'middleThird', 'rightThird'],
+  wideAndThird: ['leftTwoThirds', 'rightThird'],
 };
 
 export function zoneRect(zone, area, gap = 8) {
@@ -44,3 +51,59 @@ export function zoneAt(px, py, area, reach = 10) {
   }
   return py <= area.y + 2 ? 'fill' : null;
 }
+
+/**
+ * Where the Windows key and an arrow bring a window from its zone, as in Windows. Pressing the same
+ * side again makes the window a third and two thirds wide. Besides zones there are "restore",
+ * "minimize", and null for nothing.
+ */
+const ways = {
+  left: {
+    left: 'leftThird',
+    leftThird: 'leftTwoThirds',
+    middleThird: 'leftThird',
+    right: 'restore',
+    rightThird: 'middleThird',
+    rightTwoThirds: 'restore',
+    top: 'topLeft',
+    bottom: 'bottomLeft',
+    topRight: 'topLeft',
+    bottomRight: 'bottomLeft',
+  },
+  right: {
+    right: 'rightThird',
+    rightThird: 'rightTwoThirds',
+    middleThird: 'rightThird',
+    left: 'restore',
+    leftThird: 'middleThird',
+    leftTwoThirds: 'restore',
+    top: 'topRight',
+    bottom: 'bottomRight',
+    topLeft: 'topRight',
+    bottomLeft: 'bottomRight',
+  },
+  up: {
+    left: 'topLeft',
+    right: 'topRight',
+    bottomLeft: 'left',
+    bottomRight: 'right',
+    fill: null,
+  },
+  down: {
+    fill: 'restore',
+    top: 'restore',
+    left: 'bottomLeft',
+    right: 'bottomRight',
+    topLeft: 'left',
+    topRight: 'right',
+    leftThird: 'restore',
+    middleThird: 'restore',
+    rightThird: 'restore',
+    leftTwoThirds: 'restore',
+    rightTwoThirds: 'restore',
+  },
+};
+const plain = { left: 'left', right: 'right', up: 'fill', down: 'minimize' };
+
+export const nextZone = (zone, way) =>
+  Object.hasOwn(ways[way], zone ?? '') ? ways[way][zone] : plain[way];

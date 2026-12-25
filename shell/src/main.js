@@ -25,6 +25,7 @@ import { initControlCenter, renderControlCenter } from './shell/control-center.j
 import { initDesktop, renderDesktop, renderDesktopIcons } from './shell/desktop.js';
 import { initDock, renderDock, setLauncher, setOutside } from './shell/dock.js';
 import { initForceQuit } from './shell/force-quit.js';
+import { initHelpers } from './shell/helpers.js';
 import { initHotCorners } from './shell/hot-corners.js';
 import { initInput } from './shell/input.js';
 import { initKeyCapture } from './shell/key-capture.js';
@@ -91,6 +92,7 @@ const silentSettings = new Set([
   'captureMode',
   'captureArea',
   'noticeSeen',
+  'windowPlaces',
 ]);
 
 function refresh() {
@@ -172,6 +174,7 @@ initCapture();
 initRealMenus();
 initScreenSharing();
 initReset();
+initHelpers();
 onRealWindows(() => {
   addRecent(frontApp());
   renderDock();

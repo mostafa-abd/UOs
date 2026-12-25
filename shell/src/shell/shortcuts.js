@@ -2,7 +2,7 @@ import { runAction } from '../core/actions.js';
 import { $ } from '../core/dom.js';
 import { exactKeysOf, keysOf } from '../core/keys.js';
 import { prefs } from '../core/prefs.js';
-import { actionFor } from '../core/shortcuts.js';
+import { actionFor, isLogoKey, shownKeys } from '../core/shortcuts.js';
 import { flashTitle } from './menu-bar.js';
 import { menusOf } from './menus.js';
 import { layerIsOpen } from './overlays.js';
@@ -20,9 +20,11 @@ function findRow(keys) {
   return null;
 }
 
+const isPlainControl = (keys) => prefs.keyStyle === 'windows' && /^⌃⇧?[^⌥⌘]+$/.test(keys);
+
 /** Whoever knows Windows presses Ctrl. Text fields do their part of it by themselves. */
 function findWindowsRow(keys) {
-  if (prefs.keyStyle !== 'windows' || !/^⌃⇧?[^⌥⌘]+$/.test(keys)) return null;
+  if (!isPlainControl(keys)) return null;
   const found = findRow(keys.replace('⌃', '').replace(/^⇧?/, '$&⌘'));
   const isPlain = found && !['system', 'app'].includes(found.name);
   return isPlain && found.row.dataset.action !== 'edit' ? found : null;
@@ -33,7 +35,9 @@ function onKey(event) {
   const [exact, keys] = [exactKeysOf(event), keysOf(event)];
   if (!exact) return;
   if (document.body.classList.contains('locked') || !$('#power').hidden) return;
-  const direct = actionFor(exact) ?? (keys && actionFor(keys));
+  // Alt is no Windows key for what only that one does.
+  const isLogo = keys && keys !== exact && isLogoKey(keys);
+  const direct = actionFor(exact) ?? (keys && !isLogo && actionFor(keys));
   if (direct) {
     event.preventDefault();
     if (!event.repeat) runAction(...direct);
@@ -47,14 +51,16 @@ function onKey(event) {
   }
   // Without ⌃, ⌥ or ⌘ it is typing, except for keys such as F5.
   const isTyping = !/[⌃⌥⌘]/.test(exact) && !/^⇧?F\d/.test(exact);
-  const found = (!isTyping && findRow(exact)) || (keys && (findRow(keys) ?? findWindowsRow(exact)));
-  if (!found) return;
+  const found =
+    (!isTyping && findRow(exact)) || (keys && (findRow(shownKeys(keys)) ?? findWindowsRow(exact)));
+  // Text fields do these by themselves.
+  if (!found || (found.row.dataset.action === 'edit' && isPlainControl(exact))) return;
   event.preventDefault();
-  const { name, row } = found;
+  const { name, row: chosen } = found;
   const covered = layerIsOpen() || document.body.classList.contains('overview');
-  if (row.disabled || (covered && name !== 'Edit')) return;
+  if (chosen.disabled || (covered && name !== 'Edit')) return;
   flashTitle(name);
-  runAction(row.dataset.action, row.dataset.value, row);
+  runAction(chosen.dataset.action, chosen.dataset.value, chosen);
 }
 
 export const initShortcuts = () => document.addEventListener('keydown', onKey);

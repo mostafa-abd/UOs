@@ -60,6 +60,7 @@ mod office;
 mod overlay;
 mod owner;
 mod phone;
+mod placing;
 mod player;
 mod playing;
 mod pointer;
@@ -383,6 +384,11 @@ impl System {
 
             "windows.list" => Ok(self.windows()?.list()),
             "windows.act" => self.windows()?.act(number(0) as u32, text(1)).map(|()| Value::Null),
+            "windows.zone" => placing::zone(self.windows()?, number(0) as u32),
+            "windows.place" => self.moved(placing::place(self.windows()?, number(0) as u32, text(1))),
+            "windows.send" => self.moved(placing::send(self.windows()?, number(0) as u32, number(1) as u32)),
+            "windows.desk" => placing::show_desk(number(0) as u32),
+            "windows.merge" => self.moved(placing::merge_desk(number(0) as u32, number(1) as u32)),
             "windows.press" => Windows::press(text(0)).map(|()| Value::Null),
             "windows.fit" => {
                 self.windows()?.fit();
@@ -404,6 +410,14 @@ impl System {
 
     fn changed(&self, result: Answer<Value>) -> Answer<Value> {
         self.tell_status();
+        result
+    }
+
+    /// The compositor does not tell which desktop a window is on, or whether it stays on top.
+    fn moved(&self, result: Answer<Value>) -> Answer<Value> {
+        if let Some(windows) = self.windows.get() {
+            self.browser.event("windows", &windows.list());
+        }
         result
     }
 }
@@ -664,6 +678,8 @@ fn main() {
                 if let Err(reason) = owner::lock() {
                     notices::say("The screen was not locked", &reason);
                 }
+            } else if placing::heard(name) {
+                // Somebody waits for it.
             } else if name == player::HELLO {
                 player::hello();
             } else if let Some(what) = playing::key(name) {

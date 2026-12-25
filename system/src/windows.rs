@@ -89,6 +89,7 @@ impl Windows {
             state.windows.remove(&id);
             state.order.retain(|other| *other != id);
             drop(state);
+            crate::placing::forget(id);
             self.send(id, 7, &[]);
             return true;
         }
@@ -135,6 +136,7 @@ impl Windows {
                 json!({
                     "id": id, "app": window.app, "title": window.title, "active": window.active,
                     "minimized": window.minimized, "maximized": window.maximized, "full": window.full,
+                    "desk": crate::placing::desk_of(*id, window.active && !window.minimized), "top": crate::placing::is_on_top(*id),
                 })
             })
             .collect()
@@ -199,6 +201,39 @@ impl Windows {
         Ok(())
     }
 
+    /// Gives a window the focus and waits until it has it, because keys work on that one.
+    pub fn bring(&self, id: u32) -> Result<(), String> {
+        let is_active = || self.state.lock().unwrap().windows.get(&id).is_some_and(|window| window.active);
+        if !self.known(id) || *self.shell.lock().unwrap() == Some(id) {
+            return Err("This window is not open any more".into());
+        }
+        if is_active() {
+            return Ok(());
+        }
+        self.activate(id);
+        for _ in 0..80 {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            if is_active() {
+                return Ok(());
+            }
+        }
+        Err("This window does not answer".into())
+    }
+
+    /// Waits until a window has lost the focus, or for a moment.
+    pub fn wait_until_resting(&self, id: u32) {
+        for _ in 0..60 {
+            if !self.state.lock().unwrap().windows.get(&id).is_some_and(|window| window.active) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
+    pub fn is_maximized(&self, id: u32) -> bool {
+        self.state.lock().unwrap().windows.get(&id).is_some_and(|window| window.maximized)
+    }
+
     /// Puts the shell in front of all apps, for example to show a menu or a search.
     pub fn front(&self) {
         if let Some(shell) = *self.shell.lock().unwrap() {
@@ -218,7 +253,8 @@ impl Windows {
     /// Puts the apps in front of the shell again, in the order they had.
     pub fn back(&self, order: &[u32]) {
         for id in order {
-            if self.state.lock().unwrap().windows.get(id).is_some_and(|window| !window.minimized) {
+            // The compositor would go to the desktop of a window on another one.
+            if crate::placing::is_shown(*id) && self.state.lock().unwrap().windows.get(id).is_some_and(|window| !window.minimized) {
                 self.activate(*id);
             }
         }

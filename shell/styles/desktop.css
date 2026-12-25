@@ -723,8 +723,9 @@
   color: #fff;
 }
 
-/* A picture of the screen with the windows of real apps. See real-windows.js. */
-#apps-picture {
+/* A picture of the screen with the windows of real apps. See real-windows.js and desks.js. */
+#apps-picture,
+.desk-picture {
   position: fixed;
   inset: 0;
   z-index: 23;

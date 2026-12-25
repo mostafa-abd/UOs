@@ -71,6 +71,8 @@ export const placesPane = () =>
   group(...['photos', 'films', 'voice', 'scans'].map(placeRow)) +
   heading('From a phone or a computer nearby') +
   group(placeRow('phonePictures'), placeRow('phone')) +
+  heading('Documents') +
+  group(placeRow('documents')) +
   heading('Mail and downloads') +
   group(
     placeRow('mail'),

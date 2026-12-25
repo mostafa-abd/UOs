@@ -129,6 +129,9 @@
     <keybind key="XF86AudioPrev" allowWhenLocked="yes"><action name="Execute" command="/usr/libexec/universal-os/bridge --key last-track" /></keybind>
     <keybind key="XF86MonBrightnessUp" allowWhenLocked="yes"><action name="Execute" command="/usr/libexec/universal-os/bridge --key brighter" /></keybind>
     <keybind key="XF86MonBrightnessDown" allowWhenLocked="yes"><action name="Execute" command="/usr/libexec/universal-os/bridge --key darker" /></keybind>
+    <keybind key="XF86RFKill"><action name="Execute" command="/usr/libexec/universal-os/bridge --key airplane" /></keybind>
+    <keybind key="XF86WLAN"><action name="Execute" command="/usr/libexec/universal-os/bridge --key wifi-key" /></keybind>
+    <keybind key="XF86Bluetooth"><action name="Execute" command="/usr/libexec/universal-os/bridge --key bluetooth-key" /></keybind>
     <keybind key="A-W-F5"><action name="Execute" command="/usr/libexec/universal-os/bridge --key access" /></keybind>
     <keybind key="A-W-8" allowWhenLocked="yes"><action name="ToggleMagnify" /></keybind>
     <keybind key="A-W-equal" allowWhenLocked="yes"><action name="ZoomIn" /></keybind>

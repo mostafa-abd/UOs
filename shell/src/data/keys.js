@@ -57,6 +57,9 @@ export const signs = Object.fromEntries([
   ['MediaPlayPause', 'Play'],
   ['MediaTrackNext', 'NextTrack'],
   ['MediaTrackPrevious', 'LastTrack'],
+  ['BluetoothKey', 'BluetoothKey'],
+  ['WiFiKey', 'WiFiKey'],
+  ['AirplaneKey', 'AirplaneKey'],
 ]);
 
 /** Signs that a reader may not know are shown as words. */
@@ -79,6 +82,9 @@ const words = {
   BrightnessDown: 'Brightness Down',
   NextTrack: 'Next Track',
   LastTrack: 'Previous Track',
+  BluetoothKey: 'Bluetooth',
+  WiFiKey: 'Wi-Fi',
+  AirplaneKey: 'Airplane',
   NumEnter: 'Num Enter',
 };
 export const wordOf = (sign) => words[sign] ?? sign.replace(/^Num(?=[^E]$)/, 'Num ');

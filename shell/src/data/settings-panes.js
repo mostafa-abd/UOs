@@ -12,7 +12,8 @@ export const settingsPanes = [
     glyph: 'net',
     color: '#0a84ff',
     group: 1,
-    words: 'internet cable ethernet dns proxy mobile sim computer name hostname',
+    words:
+      'airplane flight mode internet cable ethernet dns proxy mobile sim computer name hostname',
   },
   {
     id: 'known-networks',

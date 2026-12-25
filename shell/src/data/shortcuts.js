@@ -206,6 +206,14 @@ export const shortcutGroups = [
     ],
   },
   {
+    name: 'Wireless',
+    list: [
+      above('airplane', 'Airplane mode', ['AirplaneKey'], ['airplane:toggle']),
+      above('wifi-key', 'Wi-Fi on or off', ['WiFiKey'], ['device:wifi']),
+      above('bluetooth-key', 'Bluetooth on or off', ['BluetoothKey'], ['device:bluetooth']),
+    ],
+  },
+  {
     name: 'Accessibility',
     list: [
       above('access', 'Accessibility options', ['⌥⌘F5'], ['access:show']),

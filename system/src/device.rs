@@ -133,9 +133,12 @@ pub fn nmcli(args: &[&str], seconds: u64) -> Answer<String> {
     })
 }
 
-fn network() -> Value {
-    let devices = nmcli(&["--fields", "TYPE,STATE,CONNECTION", "device"], 5).unwrap_or_default();
-    let mut result = json!({ "wired": false, "adapter": false, "wifi": false, "name": null });
+/// `radios` says whether Wi-Fi and mobile internet may be used, such as "enabled:disabled".
+/// `mobile` is null without a card or stick for it.
+fn read_network(devices: &str, radios: &str) -> Value {
+    let radios = fields(radios.trim());
+    let is_on = |at: usize| radios.get(at).is_some_and(|state| state == "enabled");
+    let mut result = json!({ "wired": false, "adapter": false, "wifi": is_on(0), "name": null, "mobile": null });
     for line in devices.lines().map(fields) {
         let [kind, state, name] = &line[..] else { continue };
         let connected = state.starts_with("connected") && !state.contains("externally");
@@ -147,11 +150,18 @@ fn network() -> Value {
                     result["name"] = name.as_str().into();
                 }
             }
+            "gsm" | "cdma" => result["mobile"] = is_on(1).into(),
             _ => {}
         }
     }
+    result
+}
+
+fn network() -> Value {
+    let devices = nmcli(&["--fields", "TYPE,STATE,CONNECTION", "device"], 5).unwrap_or_default();
+    let radios = nmcli(&["--fields", "WIFI,WWAN", "radio"], 5).unwrap_or_default();
+    let mut result = read_network(&devices, &radios);
     result["vpn"] = crate::network::vpns().into();
-    result["wifi"] = nmcli(&["radio", "wifi"], 5).is_ok_and(|text| text.trim() == "enabled").into();
     result
 }
 
@@ -198,6 +208,10 @@ pub fn set_wifi(on: bool) -> Answer<Value> {
     nmcli(&["radio", "wifi", if on { "on" } else { "off" }], 10).map(|_| Value::Null)
 }
 
+pub fn set_mobile(on: bool) -> Answer<Value> {
+    nmcli(&["radio", "wwan", if on { "on" } else { "off" }], 10).map(|_| Value::Null)
+}
+
 /* ---------- Bluetooth ---------- */
 
 /// "Failed to pair: org.bluez.Error.AuthenticationFailed"
@@ -235,6 +249,9 @@ fn bluetooth() -> Value {
 }
 
 pub fn set_bluetooth(on: bool) -> Answer<Value> {
+    if on {
+        crate::radios::allow_bluetooth();
+    }
     bluetoothctl(&["power", if on { "on" } else { "off" }], 10).map(|_| Value::Null)
 }
 
@@ -333,6 +350,15 @@ mod tests {
         assert!(good_address("--help").is_err());
         assert_eq!(bluetooth_reason("Failed to pair: org.bluez.Error.NotReady"), "Bluetooth is off");
         assert_eq!(bluetooth_reason("Something else"), "Something else");
+    }
+
+    #[test]
+    fn the_state_of_the_networks_is_read() {
+        let state = read_network("wifi:connected:Home\\: 5G\ngsm:disconnected:\nloopback:connected (externally):lo\n", "enabled:disabled\n");
+        assert_eq!(state, json!({ "wired": false, "adapter": true, "wifi": true, "name": "Home: 5G", "mobile": false }));
+        let state = read_network("ethernet:connected:Cable\n", "disabled:enabled");
+        assert_eq!(state, json!({ "wired": true, "adapter": false, "wifi": false, "name": null, "mobile": null }));
+        assert_eq!(read_network("", "")["wifi"], false);
     }
 
     #[test]

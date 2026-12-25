@@ -77,6 +77,8 @@ export const defaults = {
   menuBattery: true,
   menuWifi: true,
   menuSound: false,
+  /** During airplane mode: { before, kept }, see data/airplane.js. */
+  airplane: null,
   menuInput: true,
   /** The monitor in the menu bar. The names are the ones in data/monitor.js. */
   monitor: false,

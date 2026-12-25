@@ -1,11 +1,11 @@
 /** What can be in Control Center, in the order of the user. */
-import { runAction } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
 import { isDark, prefs, setPref } from '../core/prefs.js';
 import { status, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { nowPlaying } from '../data/now-playing.js';
 import { modes } from '../data/catalog.js';
+import { canFly, isFlying } from './airplane.js';
 import { focusTile } from './focus.js';
 import { chosenLayouts, currentLayout, layoutName } from './input.js';
 import { canChangePicture, mostBrightness } from './picture.js';
@@ -52,22 +52,6 @@ function bluetooth() {
   const text = !radio?.adapter ? 'No adapter' : radio.on ? 'On' : 'Off';
   const does = radio?.adapter ? ['device:bluetooth', ''] : ['settings:open', 'bluetooth'];
   return pill(...does, 'Bluetooth', text, 'bluetooth', Boolean(radio?.on));
-}
-
-const radiosOn = () => ({
-  wifi: Boolean(system ? status()?.network?.wifi : prefs.wifi),
-  bluetooth: Boolean(system ? status()?.bluetooth?.on : prefs.bluetooth),
-});
-/** What was on before the flight. */
-let before = null;
-
-function fly() {
-  const now = radiosOn();
-  const isOn = now.wifi || now.bluetooth;
-  const change = isOn ? now : (before ?? { wifi: true, bluetooth: true });
-  before = isOn ? now : null;
-  for (const radio of ['wifi', 'bluetooth'])
-    if (change[radio]) runAction(system ? `device:${radio}` : 'pref:toggle', radio);
 }
 
 /* ---------- All tiles ---------- */
@@ -131,10 +115,10 @@ export const tiles = {
   },
   airplane: {
     name: 'Airplane Mode',
-    draw: () => {
-      const { wifi: air, bluetooth: near } = radiosOn();
-      return round('controls:fly', '', 'Airplane Mode', 'airplane', !air && !near);
-    },
+    size: 2,
+    draw: () =>
+      pill('airplane:toggle', '', 'Airplane', isFlying() ? 'On' : 'Off', 'airplane', isFlying()),
+    isUseful: canFly,
   },
   capture: {
     name: 'Screenshot',
@@ -182,19 +166,21 @@ export const tiles = {
   },
 };
 
-const FIRST = 'wifi player bluetooth mode stage windows dark lock focus brightness volume'.split(
-  ' ',
-);
+const FIRST =
+  'wifi player bluetooth mode stage windows dark lock focus airplane brightness volume'.split(' ');
+
+/** Without a radio there is nothing to turn off, for example. */
+const usual = () => FIRST.filter((id) => tiles[id].isUseful?.() !== false);
 
 /** Those of the user, without what a newer or older version does not know. */
 export function chosenTiles() {
-  const list = (prefs.controls ?? FIRST).filter((id) => tiles[id]);
+  const list = (prefs.controls ?? usual()).filter((id) => tiles[id]);
   return [...new Set(list)];
 }
 export const otherTiles = () => Object.keys(tiles).filter((id) => !chosenTiles().includes(id));
-export const saveTiles = (list) => setPref('controls', list.join() === FIRST.join() ? null : list);
+export const saveTiles = (list) =>
+  setPref('controls', list.join() === usual().join() ? null : list);
 
 export const tileActions = {
   'controls:night': () => setPref('nightLight', isWarm() ? 'off' : 'on'),
-  'controls:fly': fly,
 };

@@ -108,6 +108,7 @@ mod pointer_look;
 mod processes;
 mod profile;
 mod properties;
+mod radios;
 mod recent;
 mod recovery_key;
 mod remote;
@@ -389,6 +390,7 @@ impl System {
             "wifi.join" => self.changed(device::join_network(text(0), text(1))),
             "wifi.leave" => self.changed(device::leave_network(text(0))),
             "wifi.forget" => self.changed(device::forget_network(text(0))),
+            "radios.set" => self.changed(radios::set(args.first().unwrap_or(&Value::Null))),
             "bluetooth.on" => self.changed(device::set_bluetooth(flag(0))),
             "bluetooth.list" => device::list_devices(flag(0)),
             "bluetooth.use" => device::use_device(text(0), text(1)),
@@ -989,6 +991,7 @@ fn main() {
     screen_keyboard::start(move || news.browser.event("screen-keyboard", &Value::Null));
     let news = Arc::clone(&system);
     keyboard::start(move |event, value| news.browser.event(event, &value));
+    radios::take_keys();
     let keys = Arc::clone(&system);
     std::thread::spawn(move || {
         let tell = |name: &str| {
@@ -1003,6 +1006,8 @@ fn main() {
                 // Somebody waits for it.
             } else if name == player::HELLO {
                 player::hello();
+            } else if radios::kernel_did(name) {
+                keys.tell_status();
             } else if let Some(what) = playing::key(name) {
                 // On a locked screen too. Without anything that plays, the key does nothing.
                 std::thread::spawn(move || playing::act(what));

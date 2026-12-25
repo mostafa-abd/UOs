@@ -6,6 +6,7 @@ import { call, onStatus, refreshStatus, status, system } from '../core/system.js
 import { memoryOptions } from '../data/catalog.js';
 import { darkTimes, isDarkTime } from '../data/look.js';
 import { brightnessFrom, FULL } from '../data/picture.js';
+import { noteRadio } from './airplane.js';
 import { applyLiveSettings } from './appearance.js';
 import { renderControlCenter } from './control-center.js';
 import { startInput } from './input.js';
@@ -22,10 +23,14 @@ export const attempt = (title, name, ...args) =>
     ({ message }) => (notify('settings', title, message), false),
   );
 
-export const switchWifi = () =>
-  attempt('Wi-Fi was not changed', 'wifi.on', !status()?.network?.wifi);
+async function turn(name, title, isOn) {
+  const isDone = await attempt(title, `${name}.on`, isOn);
+  if (isDone) noteRadio(name, isOn);
+  return isDone;
+}
+export const switchWifi = () => turn('wifi', 'Wi-Fi was not changed', !status()?.network?.wifi);
 export const switchBluetooth = () =>
-  attempt('Bluetooth was not changed', 'bluetooth.on', !status()?.bluetooth?.on);
+  turn('bluetooth', 'Bluetooth was not changed', !status()?.bluetooth?.on);
 
 /* ---------- About ---------- */
 

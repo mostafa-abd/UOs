@@ -4,7 +4,7 @@
  */
 import { registerActions } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
-import { prefs } from '../core/prefs.js';
+import { onPrefChange, prefs } from '../core/prefs.js';
 import { onStatus, status, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { connections, loadConnections, onConnections } from '../apps/connection-pane.js';
@@ -18,6 +18,7 @@ import {
   openEnergyPane,
 } from '../apps/energy-pane.js';
 import { computer } from '../apps/warden.js';
+import { canFly, isFlying } from './airplane.js';
 import { openPanel, panelIsOpen, redrawPanel } from './bar-panel.js';
 import { loadMixer, mixerPage, onMixer } from './mixer.js';
 import { iconOf } from './monitor.js';
@@ -82,7 +83,8 @@ const cable = () =>
   status()?.network?.wired
     ? '<div class="quick-line"><span>Network cable<small>Connected</small></span></div>'
     : '';
-const networkPanel = () => `${wifiPart()}${cable()}${vpnPart()}${foot('Wi-Fi Settings…', 'wifi')}`;
+const networkPanel = () =>
+  `${canFly() ? power('Airplane Mode', isFlying(), on('airplane:toggle')) : ''}${wifiPart()}${cable()}${vpnPart()}${foot('Wi-Fi Settings…', 'wifi')}`;
 
 function openNetwork(_, sign) {
   if (!openPanel('network', sign, networkPanel, { label: 'Networks' }) || !system) return;
@@ -151,6 +153,7 @@ export function initQuickLists() {
     'quick:sound': openSound,
     'quick:mode': (mode) => system && chooseMode(mode),
   });
+  onPrefChange((key) => key === 'airplane' && redrawPanel('network'));
   onNetworks(() => redrawPanel('network'));
   onConnections(() => redrawPanel('network'));
   onEnergy(() => redrawPanel('battery'));

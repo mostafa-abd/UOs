@@ -50,6 +50,8 @@ Markup never has inline listeners. A clickable element carries `data-action` and
 
 The lists under the signs for Wi-Fi, battery and sound (`shell/quick-lists.js`) draw what the panes of System Settings know. They ask for news only while they are open.
 
+Airplane mode is a setting, `airplane`, with the radios that were on before (`data/airplane.js`). It is written before anything is turned off, so a restart in between loses nothing. `radios.rs` turns them off. NetworkManager keeps its two switches, and the Bluetooth adapter is blocked in the kernel, or it would come on with the next start. The bridge also holds `/dev/rfkill` open and asks the kernel to leave the keys for radios to it.
+
 The menu of an icon asks the bridge only when it opens (`app_menu.rs`). The files come from the list of Recents, and those of Office also from its own list. The actions come from the entry of the app. Their line is read as words, never by a shell, and the page only names an action.
 
 ### Preferences

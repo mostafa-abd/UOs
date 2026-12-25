@@ -453,10 +453,13 @@ def differences(before, now):
     """Nothing may be missing, and nothing that a person made may be different. New files may come."""
     found = []
     for path, about in before['files'].items():
+        # It counts the starts of the browser, and goes when one went well.
+        if path == '.config/universal-os/shell.starts':
+            continue
         if path not in now['files']:
             found.append(f'{path} is gone')
         # The desktop goes on using these itself.
-        elif about != now['files'][path] and not re.match(r'\.(local/share/flatpak/|config/(BraveSoftware|universal-os/(input|displays)|gtk|xsettings))', path):
+        elif about != now['files'][path] and not re.match(r'\.(local/share/flatpak/|config/(BraveSoftware|universal-os/(input|displays|lock-picture)|gtk|xsettings))', path):
             found.append(f'{path} was {about}, and is {now["files"][path]}')
     for part in ('system', 'page'):
         for key, value in before[part].items():
@@ -567,8 +570,8 @@ def cut_power(work, pictures, name, is_moment, before, versions):
     os.remove(log)
     with Machine(work, pictures) as machine:
         wait_for_desktop(machine, f'{short}-2')
-        machine.run('for i in $(seq 60); do [ -e /boot/universal-os/trial ] || exit; sleep 2; done; exit 1', 150)
-        machine.run('for i in $(seq 60); do systemctl is-active --quiet universal-os-drivers.service universal-os-update.service || exit; sleep 2; done', 150)
+        machine.run('for i in $(seq 60); do [ -e /boot/universal-os/trial ] || exit 0; sleep 2; done; exit 1', 150)
+        machine.run('for i in $(seq 60); do systemctl is-active --quiet universal-os-drivers.service universal-os-update.service || exit 0; sleep 2; done', 150)
         now = look(machine)
         compare(name, before, now)
         check(f'{name}: it is one of the two versions', now['version'] in versions, now['version'])
@@ -745,7 +748,7 @@ def main():
         machine.keeper('back', version=versions[0], password=PASSWORD)
         restart(machine, 'forward')
         compare('after going forward', before, look(machine), new)
-        machine.run('for i in $(seq 30); do [ -e /boot/universal-os/trial ] || exit; sleep 2; done; exit 1', 90)
+        machine.run('for i in $(seq 30); do [ -e /boot/universal-os/trial ] || exit 0; sleep 2; done; exit 1', 90)
         machine.run('systemctl poweroff', may_fail=True)
         machine.process.wait(120)
     keep('updated')

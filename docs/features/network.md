@@ -41,7 +41,7 @@ What macOS and Windows offer around the computer itself, and what Universal OS h
 | Save as PDF                                           | Yes                          | Yes                          | Yes, also without a printer                                                   |
 | What waits, stop it, go on                            | Yes                          | Yes                          | Yes                                                                           |
 | Ink and toner                                         | Yes                          | With an app of the maker     | Yes, when the printer tells it                                                |
-| Give the own printer to others                        | Yes                          | Yes                          | No                                                                            |
+| Give the own printer to others                        | Yes                          | Yes                          | Yes                                                                           |
 | Scan from the glass or a stack                        | Yes                          | Yes                          | Yes, as PDF, JPEG or PNG                                                      |
 | Send a fax                                            | With a modem                 | With a modem                 | No                                                                            |
 | **Security**                                          |                              |                              |                                                                               |

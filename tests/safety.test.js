@@ -72,3 +72,16 @@ test('what is off is said, and what is still unknown is left out', () => {
     ['Password'],
   );
 });
+
+test('printers that others can use are named under Sharing', () => {
+  const sharing = (computer) =>
+    overview({ ...facts, computer: { ...facts.computer, ...computer } }).find(
+      ({ name }) => name === 'Sharing',
+    ).text;
+  assert.equal(sharing({}), 'Nothing is shared');
+  assert.equal(sharing({ sharesPrinters: true }), 'Everybody in your network can print here');
+  assert.equal(
+    sharing({ sharesPrinters: true, extras: { parts: [{ id: 'folders', on: true }] } }),
+    'Your network can reach folders with a password. Everybody in your network can print here',
+  );
+});

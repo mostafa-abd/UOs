@@ -69,6 +69,7 @@ import { initGoTo } from './file-path.js';
 import { drawSidebar, initSidebar, isInSidebar } from './file-sidebar.js';
 import { canUnfold, initViews, neighbour, orderOf, placesOf } from './file-views.js';
 import { openFile, openWithMenu } from './open-with.js';
+import { enterNetwork, initServers } from './servers.js';
 import { sendMenu } from './phone-share.js';
 import { markOf, smallPicture, tagDot } from './previews.js';
 import {
@@ -167,7 +168,8 @@ export function fileButton(place, item, extra = '', start = '') {
 
 function statusText() {
   if (working) return working;
-  const { items, hidden = [] } = folders[state.current];
+  const { items, hidden = [], status } = folders[state.current];
+  if (status) return status();
   const total =
     here().view === 'list' && state.open.size
       ? orderOf(paneOf(state)).length
@@ -223,7 +225,7 @@ function render() {
       },
     ]),
     tools:
-      viewButtons(look) +
+      (folders[current].draw ? '' : viewButtons(look)) +
       (inTrash
         ? `<button class="text-button" ${on('files:empty-ask')} ${items.length ? '' : 'disabled'}>Empty</button>`
         : folders[current].virtual
@@ -264,6 +266,7 @@ const draw = () => renderWindow('files');
 /** What happens when a place opens, besides reading it. */
 function entered(id) {
   enterSearch(id);
+  if (id === 'network') enterNetwork();
   if (id === 'recents') loadHistory(true).then(() => refreshFolders('recents'));
   rememberFolder(id);
 }
@@ -1043,6 +1046,7 @@ export const files = {
     initSidebar({ redraw: draw });
     initPlaces({ current: () => state.current, redraw: draw });
     onWindowsChange(() => sweepSearches(tabStates('files').flatMap((tab) => shownIn(tab.state))));
+    initServers({ changed: draw });
     initDisks({
       changed: () => changed(state.chosen),
       leave(path) {

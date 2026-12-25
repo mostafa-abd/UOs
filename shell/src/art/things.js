@@ -85,10 +85,10 @@ export function file(label, color) {
 
 export function disk(kind) {
   if (kind === 'disc') return light + disc();
-  const [top, bottom, front, end, side] =
-    kind === 'outside'
-      ? ['#ffe0a6', '#ffc061', '#ffc163', '#f0922a', '#a85c0a']
-      : ['#f6f8fb', '#d3d8e1', '#eef1f5', '#b3bac7', '#777f8f'];
+  const [top, bottom, front, end, side] = {
+    outside: ['#ffe0a6', '#ffc061', '#ffc163', '#f0922a', '#a85c0a'],
+    server: ['#c9e6ff', '#86c3ff', '#7dbcff', '#2f80e4', '#164a94'],
+  }[kind] ?? ['#f6f8fb', '#d3d8e1', '#eef1f5', '#b3bac7', '#777f8f'];
   const [define, lamp] = fade('#7dffa8', '#1fc254');
   return (
     light +

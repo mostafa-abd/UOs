@@ -16,6 +16,7 @@ let onLeave = () => {};
 
 export const placeOfDisk = (id) => `disk-${id}`;
 const isReady = ({ state }) => state === 'ready';
+const ejecting = ({ server }) => (server ? 'Disconnect' : 'Eject');
 
 /** An open disk is a folder like any other. The others first want a click. */
 const target = (disk) =>
@@ -24,11 +25,12 @@ const target = (disk) =>
 export const diskRows = (current) =>
   listDisks().map((disk) => {
     const [action, value] = target(disk);
-    const icon = disk.state === 'locked' ? 'lock' : disk.disc ? 'disc' : 'disk';
+    const icon =
+      disk.state === 'locked' ? 'lock' : disk.server ? 'server' : disk.disc ? 'disc' : 'disk';
     const side = {
       action: 'disks:eject',
       value: String(disk.id),
-      label: `Eject ${disk.name}`,
+      label: `${ejecting(disk)} ${disk.name}`,
       icon: 'eject',
     };
     return {
@@ -37,12 +39,12 @@ export const diskRows = (current) =>
       name: disk.name,
       icon: symbol(icon),
       selected: value === current,
-      ...(leaving.has(disk.id) ? { count: 'Ejecting…' } : { side }),
+      ...(leaving.has(disk.id) ? { count: disk.server ? 'Leaving…' : 'Ejecting…' } : { side }),
     };
   });
 
 export const diskButton = (disk) =>
-  `<button data-disk="${disk.id}" ${on(...target(disk))}>${diskIcon(disk.disc ? 'disc' : 'outside')}<span>${esc(disk.name)}</span></button>`;
+  `<button data-disk="${disk.id}" ${on(...target(disk))}>${diskIcon(disk.disc ? 'disc' : disk.server ? 'server' : 'outside')}<span>${esc(disk.name)}</span></button>`;
 
 export function diskMenu(id) {
   const disk = findDisk(id);
@@ -51,7 +53,7 @@ export function diskMenu(id) {
     menuItem('Open', ...target(disk)) +
     (isReady(disk) ? menuItem('Open in New Tab', 'files:open-tab', placeOfDisk(id)) : '') +
     line +
-    menuItem(`Eject “${esc(disk.name)}”`, 'disks:eject', String(id), {
+    menuItem(`${ejecting(disk)} “${esc(disk.name)}”`, 'disks:eject', String(id), {
       icon: 'eject',
       disabled: leaving.has(disk.id),
     })
@@ -127,16 +129,25 @@ async function eject(id) {
   onChange();
   // A large file can still be on its way to a slow stick.
   const slow = setTimeout(
-    () => notify('files', disk.name, 'Still writing. Leave it plugged in until this is done.'),
+    () =>
+      notify(
+        'files',
+        disk.name,
+        disk.server
+          ? 'Still sending files to the server.'
+          : 'Still writing. Leave it plugged in until this is done.',
+      ),
     2500,
   );
   try {
     const { disc } = await call('disks.eject', disk.id);
-    notify(
-      'files',
-      disk.name,
-      disc ? 'You can take the disc out now.' : 'You can pull it out now.',
-    );
+    // Leaving a server needs no word: its row disappears.
+    if (!disk.server)
+      notify(
+        'files',
+        disk.name,
+        disc ? 'You can take the disc out now.' : 'You can pull it out now.',
+      );
   } catch ({ message }) {
     notify('files', disk.name, message);
   }
@@ -171,6 +182,8 @@ function accept({ disks, lost = [] }) {
 }
 
 const load = () => call('disks.list').then(accept, () => {});
+/** Opens a disk or server that was just connected. */
+export const showDisk = (id) => load().then(() => show(id));
 
 /** `changed()` draws the rows again, and `leave(path)` closes what is open from a disk. */
 export function initDisks({ changed, leave }) {

@@ -79,6 +79,5 @@ export function initPlaces(hooks) {
         notify('files', 'The path could not be copied', path);
       }
     },
-    'servers:connect': () => {},
   });
 }

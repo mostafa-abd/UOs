@@ -16,9 +16,9 @@ function steps(path) {
   return [top, ...way].filter(Boolean).join('/');
 }
 
-/** A server, such as smb://server/films. */
+/** A server, such as smb://server/films, or \\server\films as Windows writes it. */
 export const pageAddress = (text) =>
-  /^(smb|sftp|ssh|ftps?|davs?|webdavs?):\/\/\S/i.test(text.trim());
+  /^((smb|cifs|sftp|ssh|ftps?|davs?|webdavs?):\/\/|\\\\)[^\s\\]/i.test(text.trim());
 
 /**
  * The path of what was typed, or null when it lies outside of what Files shows. A name without a

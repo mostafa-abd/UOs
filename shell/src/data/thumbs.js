@@ -31,7 +31,7 @@ export const drawsThumbsAt = (size) => (isLarge = size * (globalThis.devicePixel
 
 const keyOf = (item, large) => `${item.path}|${Number(item.modified)}|${large ? 'l' : 's'}`;
 const picture = (item, address) =>
-  `<img class="thumb ${frameOf[endOf(item.name)] ?? 'photo'}" src="${esc(address)}" alt="" loading="lazy" decoding="async" draggable="false">`;
+  `<img class="file-thumb of-${frameOf[endOf(item.name)] ?? 'photo'}" src="${esc(address)}" alt="" loading="lazy" decoding="async" draggable="false">`;
 
 const isDirect = (item) => {
   const end = endOf(item.name);
@@ -84,7 +84,7 @@ export function waitForThumb(item, icon) {
   const id = numbers.get(key);
   waiting.set(id, { item, large: isLarge });
   timer ??= setTimeout(watch, 60);
-  return icon.replace('<svg', `<svg data-thumb="${id}"`);
+  return icon.replace(/^<\w+/, (tag) => `${tag} data-thumb="${id}"`);
 }
 
 function watch() {

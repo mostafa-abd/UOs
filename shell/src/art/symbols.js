@@ -5,6 +5,8 @@ export const symbols = {
   folder: 'M3.500 6h6l2 2.500h9V18.500h-17z',
   tag: 'M4 4h7.500l8.500 8.500-7.500 7.500L4 11.500zM8 8h.01',
   server: 'M4 5h16v6H4zM4 13h16v6H4zM7.500 8h.01M7.500 16h.01',
+  cloud:
+    'M7.500 18.500h9.500a4 4 0 0 0 .8-7.900A6 6 0 0 0 6.300 9.700a4.450 4.450 0 0 0 1.200 8.800Z',
   sort: 'M4 7h16M7 12h10M10 17h4',
   split: 'M4 5h16v14H4zM12 5v14',
   newFolder: 'M20 11V8H12L10 6H4v12h8M17 14v7M13.500 17.500h7',

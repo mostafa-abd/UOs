@@ -30,11 +30,17 @@
   opacity: 0.55;
 }
 /* Small pictures of files stand out from the window like a print on a table. */
-.thumb {
+.file-thumb {
   filter: drop-shadow(0 0 0.6px #0008) drop-shadow(0 1px 1.5px #0003);
 }
-.name-cell > .thumb {
+.name-cell > .file-thumb {
   filter: drop-shadow(0 0 0.6px #0008);
+}
+.stage-name {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: center;
 }
 /* Names beside the icons, as many small rows. */
 .file-grid.beside {
@@ -633,5 +639,198 @@
   }
   .files .nav-fold {
     display: none;
+  }
+}
+
+/* The place "Network": servers that are saved, that were found, and disks on the internet. */
+.network-place {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 8px 24px 28px;
+}
+.network-place h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 18px 2px 7px;
+  font-size: 13px;
+}
+.network-place h3 :is(small, button) {
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 400;
+}
+.network-place h3 button {
+  color: var(--accent);
+}
+.network-place p {
+  margin: 0 2px;
+  color: var(--text-soft);
+  line-height: 1.45;
+}
+.server-list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--control);
+  list-style: none;
+}
+.server-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 54px;
+  padding: 8px 10px 8px 12px;
+}
+.server-row + .server-row {
+  border-top: 1px solid var(--line);
+}
+.server-row > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  margin-inline-start: 4px;
+}
+.server-row :is(b, small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.server-row b {
+  font-weight: 500;
+  white-space: nowrap;
+}
+.server-row small {
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.server-mark {
+  display: grid;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: linear-gradient(#5fb0ff, #1f74e6);
+  color: #fff;
+  place-items: center;
+}
+.server-mark svg {
+  width: 19px;
+}
+:is(.server-row, .network-place > p) > button:not(.server-more) {
+  flex: none;
+  height: 28px;
+  padding: 0 13px;
+  border-radius: 14px;
+  background: var(--control-strong);
+  font-size: 13px;
+}
+.server-row > button.primary {
+  background: var(--accent);
+  color: #fff;
+}
+.server-row > button:disabled {
+  opacity: 0.55;
+}
+.server-more {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--text-soft);
+  place-items: center;
+}
+.server-more:hover {
+  background: var(--control-strong);
+}
+.server-more svg {
+  width: 18px;
+}
+.network-place > p {
+  margin-top: 20px;
+}
+.dialog.server-dialog {
+  width: min(400px, calc(100vw - 32px));
+}
+.server-dialog .server-note:empty {
+  display: none;
+}
+.dialog .server-kinds {
+  display: grid;
+  grid-auto-flow: column;
+  gap: 2px;
+  margin: 12px 0 0;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--control);
+}
+.dialog .server-kinds button {
+  white-space: nowrap;
+  height: 26px;
+  padding: 0 4px;
+  border-radius: 7px;
+  background: none;
+  font-size: 12px;
+}
+.dialog .server-kinds button[aria-pressed='true'] {
+  background: var(--surface-raised, var(--surface));
+  box-shadow: 0 1px 3px #0003;
+}
+.dialog .server-fields {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 10px;
+  align-items: center;
+  margin: 14px 0 10px;
+  text-align: end;
+}
+.server-fields label {
+  color: var(--text-soft);
+}
+.server-fields input {
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: inherit;
+  text-align: start;
+}
+.server-keep {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+}
+.dialog .server-hint {
+  min-height: 2.8em;
+  margin: 10px 0 0;
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.dialog .server-buttons {
+  margin-top: 12px;
+}
+.dialog .server-hint .link-button {
+  display: inline;
+  height: auto;
+  background: none;
+  color: var(--accent-text);
+}
+.file-pane:has(> .network-place) {
+  container-type: inline-size;
+}
+@container (max-width: 420px) {
+  .network-place {
+    padding-inline: 12px;
+  }
+  .server-mark {
+    display: none;
+  }
+  .server-row b {
+    white-space: normal;
   }
 }

@@ -72,7 +72,7 @@ const sizeSlider = (size) =>
 export function drawFooter({ place, item, text, look }) {
   const free = freeOn(place);
   const status = prefs.filesStatus
-    ? `<div class="status-row"><small>${free}</small><span class="status">${text}</span><span class="status-end">${look.view === 'icons' ? sizeSlider(look.size) : ''}</span></div>`
+    ? `<div class="status-row"><small>${free}</small><span class="status">${text}</span><span class="status-end">${look.view === 'icons' && !folders[place].draw ? sizeSlider(look.size) : ''}</span></div>`
     : '';
   const path = prefs.filesPath ? pathBar(place, item) : '';
   return path || status ? `<footer class="files-foot">${path}${status}</footer>` : '';

@@ -190,6 +190,8 @@ function emptyText(place) {
 
 export function drawView(pane) {
   const { place, look } = pane;
+  // Some places draw themselves, such as Network.
+  if (folders[place].draw) return folders[place].draw();
   const isEmpty = !shownItems(place, look).length;
   if (isEmpty && (look.view !== 'columns' || folders[place].error || folders[place].virtual))
     return `<p class="empty">${emptyText(place)}</p>`;

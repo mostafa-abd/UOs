@@ -1071,6 +1071,11 @@ export const files = {
       together: targets,
       drop,
       keep: announceFiles,
+      enter: (place, node) => {
+        const { side } = node.closest('.file-pane')?.dataset ?? {};
+        if (side) usePane(Number(side));
+        goTo(place);
+      },
     });
     ({ addApp } = initAliases({
       targets,

@@ -17,6 +17,7 @@ import {
 } from '../data/folders.js';
 import { aimAtDock, dropInDock, leaveDock } from '../shell/dock-drag.js';
 import { dropFavourites, favouriteAt } from './file-sidebar.js';
+import { makeSpring } from './file-spring.js';
 import { smallPicture } from './previews.js';
 
 let current = () => 'home';
@@ -83,8 +84,9 @@ function drawPlaces(ghost, nodes, { clientX, clientY }) {
 /**
  * `current()` is the open folder, `together(ref)` returns everything that goes along with an item,
  * `drop(refs, place, kind, event)` does the work, and `keep(refs)` hears what the dock will hold.
+ * `enter(place, node)` opens a folder on which the files rest.
  */
-export function initFileDrag({ current: open, together, drop, keep }) {
+export function initFileDrag({ current: open, together, drop, keep, enter }) {
   current = open;
   // The browser would drag the picture itself.
   document.addEventListener('dragstart', (event) => {
@@ -112,6 +114,7 @@ export function initFileDrag({ current: open, together, drop, keep }) {
     let dragging = false;
     let target = null;
     let last = event;
+    const spring = makeSpring({ enter, after: () => dragging && look(last) });
 
     const kindFor = (e, place) =>
       dropKind(e, isFile && diskOf(place)?.id !== diskOf(holderOf(ref))?.id);
@@ -152,6 +155,8 @@ export function initFileDrag({ current: open, together, drop, keep }) {
           refs.every((one) => canBeFavourite(findItem(one))),
         );
       aim(inDock ? { dock: true } : beside ? { beside } : useful(e, targetAt(e)));
+      if (isFile)
+        spring.over(e, target?.place !== 'trash' && target?.node && target.place ? target : null);
       const kind = target?.kind ?? '';
       ghost.classList.toggle('copying', kind === 'copy');
       ghost.classList.toggle('linking', kind === 'alias');
@@ -186,8 +191,9 @@ export function initFileDrag({ current: open, together, drop, keep }) {
       removeEventListener('pointercancel', end);
       removeEventListener('keydown', onKeys, true);
       removeEventListener('keyup', onKeys, true);
+      if (dragging && e.type === 'pointerup') look(e);
+      spring.leave();
       if (!dragging) return;
-      if (e.type === 'pointerup') look(e);
       ghost.hidden = true;
       ghost.innerHTML = '';
       icons.forEach((node) => node.classList.remove('carried'));

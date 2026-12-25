@@ -2,7 +2,7 @@
 //! gives them to every app that starts. What the C library needs for it is made at the first use:
 //! the image only has the plain "C.UTF-8".
 
-use crate::extras::{self, FORMATS};
+use crate::extras::{self, FAR_FONT, FORMATS};
 use crate::files::{home, why};
 use crate::run::{run, set_words, Answer};
 use crate::session;
@@ -61,11 +61,28 @@ pub fn prepare() {
 
 pub fn call(name: &str, args: &[Value]) -> Answer<Value> {
     match name {
-        "region.state" => Ok(json!({ "ready": !words(&chosen(), &made()).is_empty() })),
+        "region.state" => Ok(json!({ "ready": !words(&chosen(), &made()).is_empty(), "font": far_font().is_file() })),
+        "region.font" => get_far_font(),
         "region.language" => language(args.first().and_then(Value::as_str).unwrap_or_default()),
         "region.set" => set(args.first().unwrap_or(&Value::Null)),
         _ => Err(format!("Unknown request: {name}")),
     }
+}
+
+/// Every app looks for fonts there, also those of Flatpak.
+fn far_font() -> PathBuf {
+    home().join(".local/share/fonts/wqy-microhei.ttc")
+}
+
+fn get_far_font() -> Answer<Value> {
+    let font = extras::get(&FAR_FONT)?.join("share/fonts/truetype/wqy/wqy-microhei.ttc");
+    let target = far_font();
+    if !target.is_file() {
+        fs::create_dir_all(home().join(".local/share/fonts")).map_err(why)?;
+        // One file with two names. A link would lead out of what Flatpak shows to apps.
+        fs::hard_link(&font, &target).or_else(|_| fs::copy(&font, &target).map(drop)).map_err(why)?;
+    }
+    Ok(Value::Null)
 }
 
 fn is_language(id: &str) -> bool {

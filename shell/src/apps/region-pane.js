@@ -22,6 +22,7 @@ import {
 import { call, system } from '../core/system.js';
 import { languages } from '../data/languages.js';
 import { countries, currencies } from '../data/regions.js';
+import { notify } from '../shell/notifications.js';
 import { renderWindow, windows } from '../shell/windows.js';
 import {
   button,
@@ -122,6 +123,41 @@ function appRows() {
   );
 }
 
+/** Whether the letters of the Far East are there: null, false, true, or "working". */
+let farFont = null;
+
+function letterRows() {
+  if (!system || farFont === null) return '';
+  const words = {
+    true: 'They are here. What is open shows them after it was opened again',
+    false: 'Left out of the system to keep it small. 1.6 MB from Debian, once',
+    working: 'Downloading…',
+  };
+  return (
+    heading('Letters') +
+    group(
+      row(
+        'Chinese, Japanese and Korean',
+        farFont === true ? '' : button('region:font', '', 'Get Them', farFont === 'working'),
+        words[farFont],
+      ),
+    )
+  );
+}
+
+async function getFarFont() {
+  farFont = 'working';
+  draw();
+  farFont = await call('region.font').then(
+    () => true,
+    ({ message }) => {
+      notify('settings', 'The letters were not downloaded', message);
+      return false;
+    },
+  );
+  draw();
+}
+
 const draw = () => windows.has('settings') && renderWindow('settings');
 
 async function tellApps() {
@@ -136,9 +172,10 @@ async function tellApps() {
 }
 
 export async function openRegionPane() {
-  if (!system || apps !== 'none') return;
+  if (!system) return;
   const state = await call('region.state').catch(() => null);
-  if (state?.ready) apps = 'ready';
+  if (state?.ready && apps === 'none') apps = 'ready';
+  if (farFont !== 'working') farFont = state?.font ?? null;
   draw();
 }
 
@@ -199,6 +236,7 @@ export const regionPane = () =>
     choice('measurement', 'Measures', Object.entries(measures), measurement),
     choice('paper', 'Paper', Object.entries(papers), paper),
   ) +
+  letterRows() +
   appRows();
 
 /** The formats need the internet once, and right after the installation there may be none yet. */
@@ -212,7 +250,7 @@ async function finishLater() {
 
 export function initRegionPane() {
   setTimeout(finishLater, 30_000);
-  registerActions({ 'region:again': tellApps });
+  registerActions({ 'region:again': tellApps, 'region:font': getFarFont });
   document.addEventListener('change', ({ target }) => {
     if (target.id === 'region-country') setPref('region', target.value);
   });

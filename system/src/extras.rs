@@ -33,6 +33,14 @@ pub const SPEECH: Extra = Extra {
     sign: "bin/espeak-ng",
 };
 
+/// Letters of Chinese, Japanese and Korean in one font, which the image leaves out for its size.
+pub const FAR_FONT: Extra = Extra {
+    name: "far-font",
+    packages: &["fonts-wqy-microhei"],
+    parts: &["share/fonts/truetype/wqy/wqy-microhei.ttc", "share/doc/fonts-wqy-microhei/copyright"],
+    sign: "share/fonts/truetype/wqy/wqy-microhei.ttc",
+};
+
 /// https only hides from others what is asked. apt believes nothing without a signature.
 const SOURCE: &str = "Types: deb\nURIs: https://deb.debian.org/debian\nSuites: trixie\nComponents: main\nArchitectures: amd64\n\
     Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg\n";
@@ -128,7 +136,7 @@ mod tests {
 
     #[test]
     fn nothing_leads_out_of_the_folder() {
-        for extra in [&FORMATS, &SPEECH] {
+        for extra in [&FORMATS, &SPEECH, &FAR_FONT] {
             assert!(extra.parts.iter().all(|part| !part.starts_with('/') && !part.contains("..")), "{}", extra.name);
             assert!(extra.parts.iter().any(|part| extra.sign.starts_with(part)), "{}", extra.name);
         }

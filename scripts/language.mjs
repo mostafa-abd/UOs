@@ -70,7 +70,7 @@ export async function textsOfShell() {
         if (!found.has(message)) found.set(message, `system/${file.replaceAll('\\', '/')}`);
   const files = (await readdir(`${root}src`, { recursive: true }))
     .map((file) => file.replaceAll('\\', '/'))
-    .filter((file) => file.endsWith('.js') && !/^art\/|languages/.test(file))
+    .filter((file) => file.endsWith('.js') && !/^art\/|languages|cities|sample/.test(file))
     .sort();
   const add = (text, file) =>
     textsOf(text).forEach((one) => found.has(one) || found.set(one, file));

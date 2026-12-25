@@ -112,6 +112,18 @@ export const chooseFile = openPanel;
 export const chooseArchive = (folder) => openPanel(folder, 'Open an archive', isArchive);
 /** Any file whose name fits. */
 export const chooseKind = openPanel;
+/** A file whose name fits, or the folder that is shown, as `{ path }` or `{ folder }`. */
+export async function chooseKindOrFolder(folder, title, fits, go) {
+  const chosen = await openPanel(
+    folder,
+    title,
+    fits,
+    `<button type="button" class="primary" ${on('archives:here')}>${go}</button>`,
+  );
+  if (chosen == null) return null;
+  const isFile = panel.items?.some(({ path, kind }) => path === chosen && kind !== 'folder');
+  return isFile ? { path: chosen } : { folder: chosen };
+}
 export const chooseKey = (folder) =>
   openPanel(folder, 'Choose the key for RAR', (name) => /\.key$/i.test(name));
 

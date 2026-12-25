@@ -39,19 +39,24 @@ let caret = null;
 
 export const pictureUrl = (name) => fileUrl(`${FOLDER}/${name}`);
 
+/** Keeps a picture for a note and answers with its name. `picture` is a file, or the path of one. */
+export async function keepPicture(picture) {
+  const image =
+    typeof picture === 'string' ? await readPicture(picture) : await createImageBitmap(picture);
+  const scale = Math.min(1, WIDEST / Math.max(image.width, image.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+  return call('notes.keep', await packed(await fileOf(canvas, 'webp', 0.88)));
+}
+
 /** Puts a picture where the caret is. `picture` is a file, or the path of one. */
 export async function addPicture(picture) {
   const { id } = shown;
   if (!system) return notify('notes', 'Not in this demo', 'Pictures are kept on the computer.');
   try {
-    const image =
-      typeof picture === 'string' ? await readPicture(picture) : await createImageBitmap(picture);
-    const scale = Math.min(1, WIDEST / Math.max(image.width, image.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(image.width * scale));
-    canvas.height = Math.max(1, Math.round(image.height * scale));
-    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
-    const name = await call('notes.keep', await packed(await fileOf(canvas, 'webp', 0.88)));
+    const name = await keepPicture(picture);
     if (shown.id !== id) return;
     focusSheet();
     const html = toHtml({ text: `![](${name})`, format: 1 }, pictureUrl);

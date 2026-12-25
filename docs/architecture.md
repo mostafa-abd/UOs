@@ -398,6 +398,8 @@ A note stays one text, with few signs much like Markdown, so nothing is locked i
 
 Pictures lie in `~/.local/share/universal-os/notes`, each named after a number made from its bytes (`notes.rs`). They are made at most 1600 pixels large first. The last note that shows a picture takes it along when it is deleted for good.
 
+`data/note-files.js` writes notes as Markdown, HTML and text and reads Markdown, and `apps/note-files.js` asks for the place and reads web pages. A note with pictures, or several notes, become a folder with the pictures beside them. A file that comes in can only bring pictures from its own folder, and nothing is loaded from the internet. A locked note can only be taken out while it is open.
+
 ### Sticky notes
 
 They lie in a layer of the desktop, below all windows (`shell/stickies.js`), and are a list in the settings. A note keeps its own place, and on a smaller screen it is only shown where it can still be taken. The window of the app lists all of them.

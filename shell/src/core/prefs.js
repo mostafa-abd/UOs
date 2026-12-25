@@ -19,6 +19,8 @@ export const defaults = {
   accentHue: 255,
   accentShade: 75,
   wallpaper: 'dunes',
+  /** Of the locked screen: '' is the wallpaper, 'own' a picture of the user. */
+  lockWallpaper: '',
   /** In minutes. 0 keeps it. The next one comes from "all" of ours, or a folder of the user. */
   wallpaperEvery: 0,
   wallpaperFrom: 'all',
@@ -76,6 +78,9 @@ export const defaults = {
   widgets: ['calendar', 'weather', 'reminders'],
   menuBattery: true,
   menuWifi: true,
+  menuSound: false,
+  /** During airplane mode: { before, kept }, see data/airplane.js. */
+  airplane: null,
   menuInput: true,
   /** The monitor in the menu bar. The names are the ones in data/monitor.js. */
   monitor: false,
@@ -192,8 +197,14 @@ export const defaults = {
   volume: 60,
   inputVolume: 60,
   brightness: 100,
+  /** The light of the keyboard. The computer has the last word about it. */
+  keyLight: 50,
   /** "evening" is from 7 PM to 6 AM. */
   nightLight: 'off',
+  nightFrom: '21:00',
+  nightTo: '07:00',
+  /** Until this moment Night Light is the other way round. */
+  nightTurned: 0,
   nightWarmth: 50,
   ...pictureDefaults,
   /** "best", "balanced" or "save", as it was chosen last in Displays. */

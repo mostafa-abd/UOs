@@ -1,25 +1,16 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { dayOfWeek, isSameDay, monthGrid } from '../core/calendar.js';
 import { $, esc, on } from '../core/dom.js';
-import {
-  dayKey,
-  dueAt,
-  eventsOn,
-  fromClock,
-  layOut,
-  repeats,
-  timeName,
-  toClock,
-} from '../core/events.js';
+import { dayKey, dueAt, fromClock, layOut, repeats, timeName, toClock } from '../core/events.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { dateText, firstDay, isWeekend, secondDate, weekNumber } from '../core/region.js';
 import { system } from '../core/system.js';
-import { birthdaysOn, COLOR as BIRTHDAYS } from '../data/birthdays.js';
-import { contacts, loadContacts, onContacts } from '../data/contacts.js';
-import { calendarEvents } from '../data/demo.js';
+import { COLOR as BIRTHDAYS } from '../data/birthdays.js';
+import { loadContacts, onContacts } from '../data/contacts.js';
+import { calendars, colorOf, eventsOf } from '../data/day-events.js';
 import { item, line } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
-import { closeLayer, openLayer } from '../shell/overlays.js';
+import { closeLayer, closePopovers, openLayer } from '../shell/overlays.js';
 import { onWindowsChange, openWindow, renderWindow, windows } from '../shell/windows.js';
 import { miniMonth } from '../shell/widgets.js';
 import { segmented, toolGroup } from './ui.js';
@@ -27,7 +18,6 @@ import { segmented, toolGroup } from './ui.js';
 const OPENS_AT = 7.5;
 /** Minutes between the message about an event and its start. */
 const AHEAD = 10;
-const calendars = { Home: '#0a84ff', Work: '#bf3fd6', Family: '#ff9500' };
 const HOUR_HEIGHT = 48;
 const state = { view: 'week', date: new Date() };
 
@@ -36,9 +26,6 @@ const startOfWeek = (date) =>
 const addDays = (date, days) =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 
-const colorOf = (event) => event.color ?? calendars[event.calendar] ?? calendars.Home;
-const allEvents = () => (system ? prefs.events : [...calendarEvents, ...prefs.events]);
-const eventsOf = (date) => [...birthdaysOn(contacts(), date), ...eventsOn(allEvents(), date)];
 const px = (minutes) => (minutes / 60) * HOUR_HEIGHT;
 
 const block = ({ event, column, columns }) =>
@@ -286,6 +273,14 @@ export const calendar = {
         renderWindow('calendar');
       },
       'calendar:step': step,
+      /** One day, from the month that the clock shows. */
+      'calendar:go': (day) => {
+        closePopovers();
+        state.date = new Date(`${day}T12:00`);
+        if (state.view === 'year') state.view = 'day';
+        openWindow('calendar');
+        renderWindow('calendar');
+      },
       'calendar:view': (view) => {
         state.view = view;
         renderWindow('calendar');

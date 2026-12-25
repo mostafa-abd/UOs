@@ -22,7 +22,12 @@ pub enum News {
     Keymap(String),
     /// The number of the layout in it.
     Group(usize),
+    /// Whether Ctrl, Alt or the Windows key is held now, also by an app in front.
+    Held(bool),
 }
+
+/// The bits of Ctrl, Alt and the Windows key in a keymap.
+const HELPERS: u32 = 4 | 8 | 64;
 
 struct Keyboard {
     wayland: Wayland,
@@ -119,7 +124,11 @@ pub fn listen(mut tell: impl FnMut(News)) -> std::io::Result<()> {
                         let text = files.pop_front().and_then(|file| text_of(&file, number(args, 4)));
                         tell(News::Keymap(text.unwrap_or_default()));
                     }
-                    4 => tell(News::Group(number(args, 16) as usize)),
+                    // The compositor tells it to every program, not only to the one in front.
+                    4 => {
+                        tell(News::Held((number(args, 4) | number(args, 8)) & HELPERS != 0));
+                        tell(News::Group(number(args, 16) as usize));
+                    }
                     _ => {}
                 }
             }

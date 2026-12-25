@@ -3,6 +3,7 @@ import { $, $$, esc, isSmallScreen, on } from '../core/dom.js';
 import { timings } from '../core/motion.js';
 import { copyOf } from '../core/snapshot.js';
 import { symbol } from '../art/icons.js';
+import { isAppLocked } from '../data/app-locks.js';
 import { appName, iconFor } from '../data/apps.js';
 import { wallpaperThumb } from './appearance.js';
 import { closeLayer, closePopovers } from './overlays.js';
@@ -113,7 +114,7 @@ function fillThumbs() {
     const thumb = $('.thumb', button);
     if (real) {
       thumb.innerHTML = `<span class="real">${iconFor(real.program)}</span>`;
-      $('.real', thumb).append(pictureOf(real.id) ?? '');
+      $('.real', thumb).append((!isAppLocked(real.key) && pictureOf(real.id)) || '');
     } else thumb.replaceChildren(stage);
   }
 }
@@ -123,10 +124,10 @@ function fillThumbs() {
 /** Nobody but the compositor knows their size, and it does not give their picture. */
 const REAL = { width: 860, height: 560 };
 
-const realCard = ({ id, program, title }, { x, y, scale }, top) => {
+const realCard = ({ id, key, program, title }, { x, y, scale }, top) => {
   const [width, height] = [REAL.width * scale, REAL.height * scale];
   const name = esc(appName(program));
-  return `<button data-real="${id}" aria-label="${name}: ${esc(title)}" style="left:${x - width / 2}px;top:${y + top - height / 2}px;width:${width}px;height:${height}px"><span class="real-bar"><i></i><i></i><i></i><b dir="auto">${esc(title)}</b></span>${iconFor(program)}<small>${name}</small></button>`;
+  return `<button data-real="${id}" ${isAppLocked(key) ? 'data-locked' : ''} aria-label="${name}: ${esc(title)}" style="left:${x - width / 2}px;top:${y + top - height / 2}px;width:${width}px;height:${height}px"><span class="real-bar"><i></i><i></i><i></i><b dir="auto">${esc(title)}</b></span>${iconFor(program)}<small>${name}</small></button>`;
 };
 
 let shownCards = '';
@@ -134,7 +135,7 @@ function drawCards(html) {
   // The same cards stay as they are, so they do not appear a second time.
   if (html === shownCards) return;
   $('#overview-apps').innerHTML = shownCards = html;
-  for (const card of $$('#overview-apps [data-real]')) {
+  for (const card of $$('#overview-apps [data-real]:not([data-locked])')) {
     const picture = pictureOf(Number(card.dataset.real));
     if (picture) card.append(picture);
   }

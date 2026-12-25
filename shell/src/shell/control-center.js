@@ -157,6 +157,7 @@ export function initControlCenter() {
   onMixer(() => page === 'sound' && renderControlCenter());
   onFocus(() => page !== 'sound' && renderControlCenter());
   onPrefChange((key) => {
-    if (key !== 'brightness' && key !== 'volume' && page !== 'sound') renderControlCenter();
+    if (!['brightness', 'keyLight', 'volume'].includes(key) && page !== 'sound')
+      renderControlCenter();
   });
 }

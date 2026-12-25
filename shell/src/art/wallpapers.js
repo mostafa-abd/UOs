@@ -1,5 +1,6 @@
 import { call, system } from '../core/system.js';
 import { drawFolds } from './folds.js';
+import { landscapes } from './landscapes.js';
 
 const paint = (context, colors, x0, y0, x1, y1) => {
   const gradient = context.createLinearGradient(x0, y0, x1, y1);
@@ -108,6 +109,7 @@ export const wallpapers = {
       },
     ),
   },
+  ...landscapes,
 };
 
 const thumbnails = new Map();
@@ -124,7 +126,7 @@ let own = null;
 let isMissing = false;
 
 /** Fills the canvas and cuts off what is too much, from the middle. */
-function drawPicture(canvas, width, height, picture) {
+export function drawPicture(canvas, width, height, picture) {
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext('2d', { alpha: false });
@@ -149,11 +151,15 @@ export const getWallpaper = (id) =>
   id === 'own' ? ownWallpaper : (wallpapers[id] ?? wallpapers.dunes);
 export const hasOwnWallpaper = () => Boolean(own);
 
-async function open(address) {
+export async function pictureFrom(address) {
   const picture = new Image();
   picture.src = address;
   await picture.decode();
-  own = picture;
+  return picture;
+}
+
+async function open(address) {
+  own = await pictureFrom(address);
   isMissing = false;
   thumbnails.delete('own-false');
 }
@@ -201,9 +207,7 @@ async function findOwnWallpaper() {
 
 /** Keeps a copy in the size of a screen, so the file itself can be moved or deleted. */
 export async function setOwnWallpaper(address) {
-  const picture = new Image();
-  picture.src = address;
-  await picture.decode();
+  const picture = await pictureFrom(address);
   const { naturalWidth: width, naturalHeight: height } = picture;
   const scale = Math.min(1, LARGEST / Math.min(width, height * 1.6));
   const canvas = document.createElement('canvas');

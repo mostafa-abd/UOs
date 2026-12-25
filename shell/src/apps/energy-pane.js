@@ -24,7 +24,14 @@ let batteries = null;
 /** The apps that use the processor most right now. */
 let busy = null;
 
-const draw = () => renderWindow('settings');
+const listeners = [];
+/** Tells when something here was found out. The panel under the sign of the battery shows it too. */
+export const onEnergy = (listener) => listeners.push(listener);
+const draw = () => {
+  renderWindow('settings');
+  listeners.forEach((listener) => listener());
+};
+export const busyApps = () => busy;
 
 const states = {
   Charging: 'Charging',
@@ -44,7 +51,7 @@ function chart() {
   return `${heading('Last 24 hours')}<div class="group charge-chart" role="img" aria-label="The charge in the last 24 hours"><div>${drawn.join('')}</div><p><span>24 hours ago</span><span><b class="plugged"></b>Plugged in</span><span>Now</span></p></div>`;
 }
 
-function gauge({ charge, state }) {
+export function gauge({ charge, state }) {
   const [one] = batteries ?? [];
   const word = states[state] ?? 'Not known';
   const left = one?.minutes ? timeText(one.minutes) : '';
@@ -149,14 +156,12 @@ function care(energy) {
   );
 }
 
+export const muchOf = (cpu) => (cpu >= 25 ? 'Very much' : cpu >= 8 ? 'Much' : 'Some');
+
 function busyPart() {
   if (!busy) return group(LOOKING);
   if (!busy.length) return group(value('Nothing works hard right now', ''));
-  return group(
-    ...busy.map(({ name, cpu }) =>
-      value(esc(name), cpu >= 25 ? 'Very much' : cpu >= 8 ? 'Much' : 'Some'),
-    ),
-  );
+  return group(...busy.map(({ name, cpu }) => value(esc(name), muchOf(cpu))));
 }
 
 export function energyPane() {
@@ -196,20 +201,22 @@ async function lookWhoWorks() {
 
 export async function openEnergyPane() {
   if (!system) return;
-  loadComputer();
+  loadComputer().then(draw);
   lookWhoWorks();
   batteries = await call('battery.list').catch(() => []);
   draw();
 }
 
+export async function chooseMode(mode) {
+  // Whoever chooses now does not want to go back to an older choice later.
+  if (prefs.saverBefore) setPref('saverBefore', null);
+  await askComputer('The mode was not changed', 'energy', { mode });
+  draw();
+}
+
 export function initEnergyPane() {
   document.addEventListener('change', async ({ target }) => {
-    if ('energy' in target.dataset) {
-      // Whoever chooses now does not want to go back to an older choice later.
-      if (prefs.saverBefore) setPref('saverBefore', null);
-      await askComputer('The mode was not changed', 'energy', { mode: target.value });
-      draw();
-    }
+    if ('energy' in target.dataset) await chooseMode(target.value);
     if ('chargeLimit' in target.dataset) {
       await askComputer('The limit was not changed', 'charge', { most: Number(target.value) });
       draw();

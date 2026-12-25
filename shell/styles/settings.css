@@ -258,6 +258,13 @@
   width: 170px;
   border-radius: 10px;
 }
+.wallpaper-now > div:has(.group) {
+  flex: 1;
+}
+.wallpaper-now .blurred {
+  clip-path: inset(0 round 10px);
+  filter: blur(2px);
+}
 .wallpaper-now p {
   color: var(--text-soft);
 }

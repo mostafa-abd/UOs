@@ -25,7 +25,7 @@ function update() {
   // Nothing is asked of graphics that said no, or before the lamp is known.
   if (!canChangePicture() || !status()) return;
   const tone = toneOf(prefs, {
-    warmth: warmthAt(prefs, new Date().getHours()),
+    warmth: warmthAt(prefs, new Date()),
     hasLamp: status().brightness != null,
   });
   const next = JSON.stringify(tone);
@@ -59,6 +59,9 @@ export function initPicture(listener) {
   call('displays.list').then(onDisplays, () => {});
   onStatus(update);
   onPrefChange((key) => {
+    // Other times begin anew.
+    if (['nightLight', 'nightFrom', 'nightTo'].includes(key) && prefs.nightTurned)
+      setPref('nightTurned', 0);
     if (key === 'extraBrightness' && !prefs.extraBrightness && prefs.brightness > FULL)
       setPref('brightness', FULL);
     if (key === 'brightness' || key.startsWith('night') || key in pictureDefaults) update();

@@ -12,7 +12,8 @@ export const settingsPanes = [
     glyph: 'net',
     color: '#0a84ff',
     group: 1,
-    words: 'internet cable ethernet dns proxy mobile sim computer name hostname',
+    words:
+      'airplane flight mode internet cable ethernet dns proxy mobile sim computer name hostname',
   },
   {
     id: 'known-networks',
@@ -200,7 +201,14 @@ export const settingsPanes = [
   { id: 'appearance', name: 'Appearance', glyph: 'half', color: '#1c1c1e', group: 2 },
   { id: 'dock', name: 'Desktop & Dock', glyph: 'screen', color: '#1c1c1e', group: 2 },
   { id: 'defaults', name: 'Default Apps', glyph: 'apps', color: '#0a84ff', group: 2 },
-  { id: 'displays', name: 'Displays', glyph: 'sun', color: '#0a84ff', group: 2 },
+  {
+    id: 'displays',
+    name: 'Displays',
+    glyph: 'sun',
+    color: '#0a84ff',
+    group: 2,
+    words: 'night light warm blue brightness resolution',
+  },
   { id: 'menu-bar', name: 'Menu Bar', glyph: 'bars', color: '#8e8e93', group: 2 },
   {
     id: 'files',
@@ -218,7 +226,14 @@ export const settingsPanes = [
     group: 2,
     words: 'spotlight find index currency exchange rates',
   },
-  { id: 'wallpaper', name: 'Wallpaper', glyph: 'photos', color: '#22b8dc', group: 2 },
+  {
+    id: 'wallpaper',
+    name: 'Wallpaper',
+    glyph: 'photos',
+    color: '#22b8dc',
+    group: 2,
+    words: 'background picture lock locked screen',
+  },
   { id: 'saver', name: 'Screen Saver', glyph: 'moon', color: '#3a3f8f', group: 2 },
   { id: 'notifications', name: 'Notifications', glyph: 'bell', color: '#ff3b30', group: 3 },
   { id: 'capture', name: 'Screenshots', glyph: 'shot', color: '#5b6472', group: 3 },
@@ -262,7 +277,14 @@ export const settingsPanes = [
     group: 3,
     words: 'family safety children child parental controls limit bedtime usage apps sites',
   },
-  { id: 'keyboard', name: 'Keyboard', glyph: 'keys', color: '#8e8e93', group: 4 },
+  {
+    id: 'keyboard',
+    name: 'Keyboard',
+    glyph: 'keys',
+    color: '#8e8e93',
+    group: 4,
+    words: 'light backlight illumination repeat',
+  },
   {
     id: 'shortcuts',
     name: 'Shortcuts',

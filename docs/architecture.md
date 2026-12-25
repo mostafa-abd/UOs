@@ -42,6 +42,20 @@ index.html
 
 Markup never has inline listeners. A clickable element carries `data-action` and `data-value`, and one listener in `core/actions.js` finds the handler that a module registered under that name.
 
+### Panels of the menu bar and the dock
+
+`shell/bar-panel.js` is one panel for everything that opens from a sign of the menu bar or from the dock. Whoever opens it gives a function that returns its markup, and asks for a new drawing when something changed. So there is one place for its position, for the keys and for closing it.
+
+`data/overflow.js` decides what goes behind an arrow. The dock leaves out what is not open first. `shell/bar-room.js` measures the menu bar only when one of its signs changes its size.
+
+The lists under the signs for Wi-Fi, battery and sound (`shell/quick-lists.js`) draw what the panes of System Settings know. They ask for news only while they are open.
+
+Airplane mode is a setting, `airplane`, with the radios that were on before (`data/airplane.js`). It is written before anything is turned off, so a restart in between loses nothing. `radios.rs` turns them off. NetworkManager keeps its two switches, and the Bluetooth adapter is blocked in the kernel, or it would come on with the next start. The bridge also holds `/dev/rfkill` open and asks the kernel to leave the keys for radios to it.
+
+The light of the keyboard (`key_light.rs`) is a lamp of the kernel, and logind changes it, so nothing here needs more rights. Its keys never reach the page, so they also work on a locked screen.
+
+The menu of an icon asks the bridge only when it opens (`app_menu.rs`). The files come from the list of Recents, and those of Office also from its own list. The actions come from the entry of the app. Their line is read as words, never by a shell, and the page only names an action.
+
 ### Preferences
 
 `core/prefs.js` holds every saved choice. `setPref()` saves and then notifies `main.js`, which redraws what changed. Sliders are the exception: they update a CSS variable and do not rebuild the page while they move.
@@ -262,7 +276,7 @@ The menu of the start is made by `/etc/grub.d/09_universal-os` alone, and the sc
 - With an encrypted disk the desktop opens right after the start, because the password was just typed. Without encryption it starts locked.
 - The compositor does the locking (`ext-session-lock-v1`). A small program, `universal-os-lock`, asks for it and draws the clock and the field on every display. Meanwhile the compositor shows no other window and gives keys to none. It goes on hiding everything when the program dies, and the bridge starts it again (`lock.rs`).
 - The program knows nothing about right and wrong. It sends the password to the keeper. The typed password is in memory that is never written to a disk, and it is wiped. The keeper alone removes `/run/universal-os/locked`, and as long as that file is there, the screen stays locked, also after a restart of the desktop.
-- It does without a library for windows or text, so it starts quickly and needs little memory. The page wrote a small blurred copy of the wallpaper before, and also the words in another language and the way the date is written (`lock-words.js`); without them it speaks English.
+- It does without a library for windows or text, so it starts quickly and needs little memory. The page wrote its picture before, a small blurred copy of the wallpaper or a sharp one that was chosen for the lock (`shell/lock-picture.js`), and also the words in another language and the way the date is written (`lock-words.js`); without them it speaks English.
 - While the screen is locked, only the keys for sound, brightness and power work. The bridge lets questions about files and apps wait. Before the computer sleeps, it waits a moment until the lock is on the displays.
 - A PIN of 4 to 12 digits can stand in for the password, but only here (`universal-os-keeper/pin.rs`). A try is counted before it is compared. After five wrong ones the PIN does not count until the password was right.
 
@@ -425,7 +439,7 @@ A disk with a folder called `DCIM` shows up in the sidebar as a camera. Importin
 The bridge speaks a few Wayland protocols of wlroots by itself (`system/src/wayland.rs`), so no other tool has to run for them.
 
 - **Displays** (`displays.rs`, the rules in `displays_plan.rs`): the choice is kept for each set of connected displays in `~/.config/universal-os/displays.json`, and applied before the browser starts. The bridge counts the 15 seconds of a new picture, so it also goes back when nobody can see the question.
-- **Brighter, warmer and clearer** (`tone.rs`): one table for red, green and blue that the graphics card applies to everything, through the protocol of Night Light. Brightness above 100%, Night Light, contrast, middle tones, color warmth and the calibration of a color profile all go into this one table, so it costs nothing while it is used. Above 100% the lamp is at its brightest and the table lifts dark and middle tones. Black and white stay where they are, so nothing is cut off. `shell/picture.js` sends the numbers.
+- **Brighter, warmer and clearer** (`tone.rs`): one table for red, green and blue that the graphics card applies to everything, through the protocol of Night Light. Brightness above 100%, Night Light, contrast, middle tones, color warmth and the calibration of a color profile all go into this one table, so it costs nothing while it is used. Above 100% the lamp is at its brightest and the table lifts dark and middle tones. Black and white stay where they are, so nothing is cut off. `shell/picture.js` sends the numbers. When Night Light follows the clock, a click in Control Center does not end its times. `nightTurned` keeps until when it is the other way round.
 - Graphics that take no table, as in many virtual computers, are asked once at the start. Settings says so then, and the slider darkens only the desktop.
 - **The lamp of monitors** (`ddc.rs`): DDC/CI over the cable, written and read by the bridge. A udev rule gives the person at the computer the wires of the graphics cards, and no others.
 - **Text** (`font_look.rs`): four looks are written as a file for fontconfig. Programs read it when they start.
@@ -504,6 +518,10 @@ While a window of the shell itself is chosen, all real apps are behind the shell
 The compositor knows nothing of the row of desktops, so the page keeps which window is on which desktop (`shell/real-spaces.js`), and only brings those of the one on the screen forward. A real app in full screen has a space of its own, whoever asked for it: the app, its green button, `⌃⌘F` or its menu. A new window of another app opens on the desktop then, and a dialog of the same app stays above it.
 
 An app in full screen covers the whole display and gets everything that the pointer does. So the overlay puts a line at the top and at the bottom that is one point high and cannot be seen (`windows.edges`). When the pointer stays there, the page comes to the front with the menu bar and a title bar, or with the dock (`shell/real-full.js`). The same line brings back a dock that hides. While the spaces slide, and in Mission Control, the last picture of the app stands in for it.
+
+`shell/window-pictures.js` makes the small pictures of windows for the app switcher and for the preview over the dock (`shell/dock-peek.js`), and only while one of them is open. A window of the shell is a small copy of its elements. labwc 0.8 has no protocol for the picture of a single window, only of whole displays, so real apps are cards with their icon, except for the last picture of one in full screen. An app that is locked shows no picture.
+
+While a real app has the keys, the page does not hear that `⌥` is let go. The compositor tells every program which of these keys are held, so the bridge follows them and says when the app switcher has to switch.
 
 ### Windows programs
 

@@ -45,6 +45,7 @@ export const menuBarPane = () =>
   group(
     toggle('menuWifi', 'Wi-Fi'),
     toggle('menuBattery', 'Battery'),
+    toggle('menuSound', 'Sound'),
     toggle('menuInput', 'Input source', 'With more than one keyboard'),
   ) +
   heading('Monitor') +

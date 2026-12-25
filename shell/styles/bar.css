@@ -1,0 +1,614 @@
+/* The panel that opens from the menu bar and the dock, and what is in it. */
+#bar-panel {
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 130px);
+  overflow: auto;
+  padding: 12px;
+  border-radius: 22px;
+  color: var(--text);
+  scrollbar-width: none;
+  animation: panel-in var(--time-panel) var(--spring-panel);
+}
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+/* What the dock has no room for */
+.rest {
+  display: grid;
+  grid-template-columns: repeat(5, 78px);
+  gap: 4px;
+}
+.rest button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 8px 4px 9px;
+  border-radius: 14px;
+}
+.rest button:is(:hover, :focus-visible) {
+  background: var(--control);
+}
+.rest .picture {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+}
+.rest .picture img {
+  max-width: 46px;
+  max-height: 46px;
+  border-radius: 5px;
+}
+.rest .name {
+  overflow: hidden;
+  max-width: 100%;
+  font-size: 11.5px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rest .running::after {
+  position: absolute;
+  bottom: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--text-soft);
+  content: '';
+}
+.rest .badge {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #ff3b30;
+  color: #fff;
+  font: 600 11px/18px var(--font);
+  text-align: center;
+}
+#dock .rest-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 78%;
+  height: 78%;
+  margin-bottom: 11%;
+  border-radius: 26%;
+  background: light-dark(#ffffff70, #ffffff24);
+  color: light-dark(#1d1d1f, #fff);
+}
+#dock .rest-icon > .symbol {
+  width: 46%;
+  height: 46%;
+  rotate: -90deg;
+}
+
+/* Signs of the menu bar that had no room */
+#menu-bar .tucked {
+  display: none;
+}
+.bar-signs {
+  display: grid;
+  min-width: 210px;
+}
+.bar-signs button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 34px;
+  padding: 4px 10px;
+  border-radius: 10px;
+}
+.bar-signs button:is(:hover, :focus-visible) {
+  background: var(--control);
+}
+.bar-signs .sign {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+}
+.bar-signs .battery {
+  width: 26px;
+  height: 13px;
+}
+.bar-signs .sign > :not(svg, img) {
+  display: none;
+}
+#menu-rest .symbol {
+  width: 14px;
+}
+
+/* Small pictures of windows, over the dock and in the app switcher */
+.window-picture {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 8px;
+  background: light-dark(#f6f6f8, #242428);
+  box-shadow:
+    0 0 0 0.5px light-dark(#00000030, #000000a0),
+    0 3px 10px #00000030;
+}
+.window-picture.drawn {
+  background: none;
+  box-shadow: none;
+}
+.window-picture > .icon {
+  width: auto;
+  height: 52%;
+}
+.window-picture.drawn > .icon {
+  display: none;
+}
+.window-picture > canvas {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 6px;
+}
+.window-picture > em {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #1d1d1fc0;
+  color: #fff;
+}
+.window-picture > em .symbol {
+  width: 12px;
+  height: 12px;
+}
+.window-copy {
+  position: absolute;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.window-copy > * {
+  animation: none !important;
+}
+#dock-windows {
+  display: flex;
+  gap: 4px;
+  max-width: calc(100vw - 16px);
+  overflow: auto hidden;
+  padding: 8px;
+  border-radius: 20px;
+  color: var(--text);
+  scrollbar-width: none;
+  animation: panel-in var(--time-panel) var(--spring-panel);
+}
+#dock-windows[hidden] {
+  display: none;
+}
+#dock-windows > div {
+  position: relative;
+  flex: none;
+}
+#dock-windows > div > button:first-child {
+  display: grid;
+  gap: 6px;
+  width: 200px;
+  padding: 8px 8px 7px;
+  border-radius: 13px;
+}
+#dock-windows > div:hover > button:first-child,
+#dock-windows > div > button:first-child:focus-visible {
+  background: var(--control);
+}
+#dock-windows .window-picture {
+  height: 116px;
+}
+#dock-windows b {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#dock-windows .peek-close {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: light-dark(#fff, #48484a);
+  box-shadow: 0 1px 5px #00000050;
+  opacity: 0;
+}
+#dock-windows > div:hover .peek-close,
+#dock-windows .peek-close:focus-visible {
+  opacity: 1;
+}
+.peek-close .symbol {
+  width: 11px;
+  height: 11px;
+}
+
+/* The menu of an icon, with the files that its app opened last */
+#dock-menu {
+  max-height: calc(100vh - 130px);
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+#dock-menu span {
+  overflow: hidden;
+  max-width: 300px;
+  text-overflow: ellipsis;
+}
+
+/* The month that the clock shows, at the top of Notification Center */
+.month-card {
+  margin-bottom: 14px;
+  padding: 12px 14px 10px;
+  border-radius: 22px;
+}
+#notification-center .month-card header {
+  gap: 4px;
+  padding: 0 0 8px;
+  color: inherit;
+  text-shadow: none;
+}
+#notification-center .month-card header button {
+  width: 26px;
+  height: 26px;
+  background: none;
+}
+#notification-center .month-card header button:hover {
+  background: var(--control);
+}
+#notification-center .month-card header .month-name {
+  display: grid;
+  flex: 1;
+  place-items: start;
+  width: auto;
+  height: auto;
+  padding: 2px 6px;
+  border-radius: 8px;
+}
+.month-name b {
+  font-size: 15px;
+}
+.month-name small {
+  color: var(--text-soft);
+  font-size: 11px;
+}
+#notification-center .month-card header .symbol {
+  width: 14px;
+}
+.month-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  justify-items: center;
+  font-size: 12.5px;
+}
+.numbered .month-days {
+  grid-template-columns: 22px repeat(7, 1fr);
+}
+.month-days > :is(b, small) {
+  align-self: center;
+  color: var(--text-soft);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+.month-days button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 1px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+}
+.month-days button:is(:hover, :focus-visible) {
+  background: var(--control-strong);
+}
+.month-days .weekend {
+  color: var(--text-soft);
+}
+.month-days .outside {
+  opacity: 0.42;
+}
+.month-days .today {
+  background: #f0382e;
+  color: #fff;
+  font-weight: 700;
+}
+.month-days .today:is(:hover, :focus-visible) {
+  background: #d92e25;
+}
+.month-days i {
+  display: flex;
+  gap: 2px;
+  height: 4px;
+}
+.month-days em {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+}
+.month-days .today em {
+  box-shadow: 0 0 0 1px #fff;
+}
+.month-today {
+  display: grid;
+  gap: 2px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.month-today button {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 6px 3px 14px;
+  border-radius: 7px;
+  background: linear-gradient(var(--color), var(--color)) 5px 50% / 3px 60% no-repeat;
+}
+.month-today button:is(:hover, :focus-visible) {
+  background-color: var(--control);
+}
+.month-today .over {
+  opacity: 0.5;
+}
+.month-today b {
+  flex: 1;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.month-today small,
+.month-today .none {
+  color: var(--text-soft);
+  font-size: 11.5px;
+}
+.month-today .none {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 2px 6px;
+}
+.month-today .none .symbol {
+  width: 13px;
+}
+
+/* Several messages of one app in Notification Center */
+.notice-group {
+  position: relative;
+}
+.notice-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 8px;
+  color: #fff;
+  text-shadow: 0 1px 4px #0008;
+}
+.notice-group h3 b {
+  flex: 1;
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notice-group h3 button,
+.pile > .clear {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: #7f7f8566;
+  color: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.notice-group .clear {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  padding: 0;
+}
+.notice-group .clear .symbol {
+  width: 11px;
+}
+.pile {
+  padding-bottom: 14px;
+}
+.pile > .notification {
+  z-index: 1;
+  margin: 0;
+  padding-bottom: 24px;
+}
+/* The edge of the messages below */
+.pile::after {
+  position: absolute;
+  inset: auto 12px 7px;
+  height: 30px;
+  border-radius: 0 0 20px 20px;
+  background: var(--glass-tint);
+  opacity: 0.6;
+  content: '';
+}
+.pile > .more {
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 7px;
+  border-radius: 22px;
+}
+.pile > small {
+  position: absolute;
+  z-index: 1;
+  bottom: 21px;
+  left: 61px;
+  color: var(--text-soft);
+  font-size: 11px;
+}
+.pile > .clear {
+  position: absolute;
+  z-index: 3;
+  top: 20px;
+  right: 14px;
+  opacity: 0;
+}
+.pile:is(:hover, :focus-within) > .clear {
+  opacity: 1;
+}
+.pile .dismiss,
+.pile .open {
+  visibility: hidden;
+}
+.pile .actions {
+  display: none;
+}
+
+/* Networks, battery and sound under their signs */
+#bar-panel:is(.of-network, .of-battery, .of-sound) {
+  display: grid;
+  gap: 4px;
+  width: 300px;
+}
+#bar-panel[hidden] {
+  display: none;
+}
+#bar-panel h3 {
+  padding: 8px 8px 2px;
+  color: var(--text-soft);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+#bar-panel p {
+  padding: 6px 8px;
+  color: var(--text-soft);
+  font-size: 12px;
+}
+#bar-panel p[role='alert'] {
+  color: light-dark(#c41e14, #ff8a80);
+}
+.quick-line,
+.quick-row,
+#bar-panel .output {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 8px;
+  border-radius: 10px;
+}
+.quick-line > span,
+.quick-row > span {
+  flex: 1;
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quick-line small,
+.quick-row small {
+  color: var(--text-soft);
+  font-size: 11px;
+}
+:is(.quick-line, .quick-row) span small {
+  display: block;
+}
+.quick-line > .icon,
+.quick-line > .activity-kind {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+.quick-list {
+  overflow: auto;
+  max-height: 270px;
+  scrollbar-width: thin;
+}
+.quick-row:is(:hover, :focus-visible),
+#bar-panel .output:is(:hover, :focus-visible) {
+  background: var(--control);
+}
+.quick-row > i,
+#bar-panel .output i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--control-strong);
+}
+.quick-row[aria-pressed='true'] > i,
+#bar-panel .output[aria-pressed='true'] i {
+  background: var(--accent);
+  color: #fff;
+  opacity: 1 !important;
+}
+#bar-panel :is(.quick-row, .output) .symbol {
+  width: 15px;
+}
+#bar-panel .quick-row > .symbol {
+  width: 12px;
+  opacity: 0.6;
+}
+.quick-modes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  margin: 2px 4px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--control);
+}
+.quick-modes button {
+  min-height: 34px;
+  padding: 3px 5px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  line-height: 1.15;
+  text-align: center;
+}
+.quick-modes [aria-pressed='true'] {
+  background: var(--control-strong);
+  font-weight: 600;
+}
+.quick-volume {
+  display: grid;
+  gap: 6px;
+  padding: 4px 8px 8px;
+}
+#bar-panel .group.charge {
+  margin: 0;
+  background: none;
+  box-shadow: none;
+}
+#bar-panel footer {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+#bar-panel footer button {
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  border-radius: 10px;
+}
+#bar-panel footer button:is(:hover, :focus-visible) {
+  background: var(--control);
+}

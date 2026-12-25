@@ -21,9 +21,12 @@ import {
   refreshFolders,
   titleOf,
 } from '../data/folders.js';
+import { LEAST_ICON, leftOut, withHidden } from '../data/overflow.js';
 import { startsAlone } from '../data/startup.js';
 import { dockApps, systemApps } from '../data/system-apps.js';
+import { openPanel, panelIsOpen, redrawPanel } from './bar-panel.js';
 import { dockIsHeld, initDockDrag, shiftIcons } from './dock-drag.js';
+import { fillMenu, forgetMenu, ownActionRows } from './dock-more.js';
 import { hideAppItem } from '../apps/hiding.js';
 import { lockItem } from './app-lock.js';
 import { item, line } from './menu.js';
@@ -93,24 +96,97 @@ function lookOf(entry) {
 const fileButton = (entry) =>
   `<button ${on('dock:file', entry.path)} data-key="file-${esc(entry.path)}" aria-label="${esc(titleOf(entry))}"><span class="art">${smallPicture(lookOf(entry))}</span></button>`;
 
+/** What the dock has no room for: { apps, windows, files } as they would stand there. */
+let rest = { apps: [], windows: [], files: [] };
+const count = (list) => list.reduce((sum, id) => sum + (badges.get(id) ?? 0), 0);
+
+/** The arrow in front of the line. What is behind it opens in a small panel. */
+function restButton() {
+  const many = rest.apps.length + rest.windows.length + rest.files.length;
+  if (!many) return '';
+  const news = count(rest.apps);
+  return `<button ${on('dock:rest')} data-key="rest" aria-haspopup="true" aria-label="${many} more${news ? `, ${news} new` : ''}"><span class="art"><span class="rest-icon">${symbol('chevron', 2.4)}${news ? `<em class="badge">${news > 999 ? '999+' : news}</em>` : ''}</span></span></button>`;
+}
+
+const restTile = (action, value, picture, name, more = '') =>
+  `<button ${on(action, value)} data-key="${esc(`${action} ${value}`)}" ${more}><span class="picture">${picture}</span><span class="name" dir="auto">${esc(name)}</span></button>`;
+
+const restPanel = () =>
+  `<div class="rest" data-closes>${[
+    ...rest.apps.map((id) =>
+      restTile(
+        'dock:open',
+        id,
+        iconFor(id) + badge(id),
+        appName(id),
+        windows.has(id) || isOpen(id) ? 'class="running"' : '',
+      ),
+    ),
+    ...rest.windows.map(([id]) => restTile('window:open', id, iconFor(id), appName(id))),
+    ...rest.files.map((entry) =>
+      restTile('dock:file', entry.path, smallPicture(lookOf(entry)), titleOf(entry)),
+    ),
+  ].join('')}</div>`;
+
+const openRest = (_, element) => openPanel('rest', element, restPanel, { label: 'More' });
+
+/** How many icons fit beside each other at this size. */
+const fitting = (size) => Math.floor(((innerWidth - 70) / size - 0.7) / CELL);
+
+/** Leaves out what does not fit. The Trash always stays, and the arrow needs a place too. */
+function makeRoom(pinned, others, shelf, files) {
+  const app = (id) => ({
+    key: id,
+    kind: 'app',
+    isOpen: windows.has(id) || isOpen(id),
+    isFixed: FIXED.includes(id),
+  });
+  const items = [
+    ...[...pinned, ...others].map(app),
+    ...shelf.map(([id]) => ({ key: `window ${id}`, kind: 'window' })),
+    ...files.map(({ path }) => ({ key: `file ${path}`, kind: 'file' })),
+  ];
+  const places = fitting(Math.min(prefs.dockSize, LEAST_ICON)) - 1;
+  const out =
+    isSmallScreen() || items.length <= places ? new Set() : leftOut(items, Math.max(2, places - 1));
+  const isOut = {
+    app: (id) => out.has(id),
+    window: ([id]) => out.has(`window ${id}`),
+    file: ({ path }) => out.has(`file ${path}`),
+  };
+  rest = {
+    apps: [...pinned, ...others].filter(isOut.app),
+    windows: shelf.filter(isOut.window),
+    files: files.filter(isOut.file),
+  };
+  const stays = (test) => (one) => !test(one);
+  return [
+    pinned.filter(stays(isOut.app)),
+    others.filter(stays(isOut.app)),
+    shelf.filter(stays(isOut.window)),
+    files.filter(stays(isOut.file)),
+  ];
+}
+
 let drawnHtml = '';
 let drawnKeys = '';
 
 export function renderDock() {
   if (dockIsHeld()) return;
-  const pinned = pinnedApps();
-  const others = [...new Set([...prefs.installed, ...windows.keys(), ...openApps()])].filter(
-    (id) => !pinned.includes(id) && !systemApps[id]?.hidden && (systemApps[id] || findApp(id)),
+  const allPinned = pinnedApps();
+  const allOthers = [...new Set([...prefs.installed, ...windows.keys(), ...openApps()])].filter(
+    (id) => !allPinned.includes(id) && !systemApps[id]?.hidden && (systemApps[id] || findApp(id)),
   );
-  const shelf = prefs.minimizeToIcon
+  const allShelf = prefs.minimizeToIcon
     ? []
     : [...windows].filter(([, win]) => win.minimized || win.leaving);
-  const files = dockFiles();
-  const html = `${pinned.map(appButton).join('')}${others.length ? `<i data-key="line-apps"></i>${others.map(appButton).join('')}` : ''}<i data-key="line"></i>${shelf.map(windowButton).join('')}${files.map(fileButton).join('')}
+  const [pinned, others, shelf, files] = makeRoom(allPinned, allOthers, allShelf, dockFiles());
+  const arrow = restButton();
+  const html = `${pinned.map(appButton).join('')}${others.length ? `<i data-key="line-apps"></i>${others.map(appButton).join('')}` : ''}${arrow}<i data-key="line"></i>${shelf.map(windowButton).join('')}${files.map(fileButton).join('')}
     <button ${on('files:go', 'trash')} data-key="trash" aria-label="Trash"><span class="art">${trashIcon(folders.trash.items.length > 0)}</span></button>`;
 
-  const count = pinned.length + others.length + shelf.length + files.length + 1;
-  const room = (innerWidth - 70) / (count * CELL + 0.7);
+  const many = pinned.length + others.length + shelf.length + files.length + (arrow ? 2 : 1);
+  const room = (innerWidth - 70) / (many * CELL + 0.7);
   const size = isSmallScreen() ? 50 : Math.min(prefs.dockSize, room);
   const keys = [...html.matchAll(/data-key="([^"]+)"/g)].map(([, key]) => key).join();
   const moves = drawnKeys && keys !== drawnKeys && size === iconSize;
@@ -134,6 +210,7 @@ export function renderDock() {
   }
   known = new Set(buttons.map((button) => button.dataset.key));
   drawDock();
+  redrawPanel('rest');
 }
 
 function drawPicture(id, picture) {
@@ -231,7 +308,12 @@ function drawDock() {
   }
   const at = cells.findIndex((c) => goal >= c.left && goal < c.left + c.width * c.zoom);
   const button = items[at];
-  const free = $('#dock-menu').hidden && $('#stack').hidden && !dockIsHeld();
+  const free =
+    $('#dock-menu').hidden &&
+    $('#stack').hidden &&
+    !panelIsOpen('rest') &&
+    $('#dock-windows').hidden &&
+    !dockIsHeld();
   if (!hovering || !free || !button?.matches('button')) return showLabel(null);
   showLabel(button.getAttribute('aria-label'), centers[at] * iconSize, cells[at].zoom * iconSize);
 }
@@ -379,15 +461,17 @@ export const announceFiles = (refs) =>
 /* ---------- Menu ---------- */
 
 function showMenu(event) {
-  const button = event.target.closest('#dock button');
+  const button = event.target.closest('#dock button, .rest button');
   if (!button) return;
   event.preventDefault();
   const id = button.dataset.value;
+  const box = button.getBoundingClientRect();
   let items = '';
   if (button.dataset.action === 'dock:open') {
     const win = windows.get(id) ?? (isOpen(id) ? { real: true } : undefined);
     if (win) items = item(appName(id), 'window:open', id, { checked: id === getActive() }) + line;
     if (id === 'office') items = officeDockRows();
+    items += ownActionRows(id);
     if (hasTabs(id)) items += item('New Tab', 'tabs:new', id) + line;
     if (!FIXED.includes(id))
       items +=
@@ -425,10 +509,11 @@ function showMenu(event) {
     line +
     item('Dock Settings…', 'settings:open', 'dock');
   turnNow();
-  const box = button.getBoundingClientRect();
   menu.style.left = `${Math.max(8, Math.min(box.left + box.width / 2 - menu.offsetWidth / 2, innerWidth - menu.offsetWidth - 8))}px`;
   menu.style.bottom = `${innerHeight - box.top + 14}px`;
   $('#tooltip').hidden = true;
+  if (button.dataset.action === 'dock:open') fillMenu(id, menu);
+  else forgetMenu();
 }
 
 /** Another name and icon for an app. The first ones can always come back. */
@@ -475,8 +560,11 @@ function keepOrder(side, values) {
   if (side === 'files') {
     const known = [...dropped.splice(0), ...dockFiles()];
     const entry = (path) => known.find((other) => other.path === path);
-    return setPref('dockFiles', [...new Set(values)].map(entry).filter(Boolean));
+    const before = dockFiles().map(({ path }) => path);
+    const all = withHidden(before, [...new Set(values)], new Set(rest.files.map((e) => e.path)));
+    return setPref('dockFiles', all.map(entry).filter(Boolean));
   }
+  values = withHidden(pinnedApps(), values, new Set(rest.apps));
   if (pinnedApps().includes('terminal') !== values.includes('terminal'))
     setPref('dockTerminal', values.includes('terminal'));
   setPref('dock', values);
@@ -489,6 +577,7 @@ export function initDock() {
   whole.addEventListener('pointermove', onMove);
   whole.addEventListener('pointerleave', settle);
   dock.addEventListener('contextmenu', showMenu);
+  $('#bar-panel').addEventListener('contextmenu', showMenu);
   initDockDrag({
     size: () => iconSize,
     calm: () => (settle(), strength.stop(0)),
@@ -507,6 +596,7 @@ export function initDock() {
   });
   registerActions({
     'dock:open': openFromDock,
+    'dock:rest': openRest,
     'dock:file': openFile,
     'dock:keep-file': toggleFile,
     'dock:remove-file': (path) =>

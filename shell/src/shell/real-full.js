@@ -110,7 +110,7 @@ function peek(side) {
   // The pointer can be somewhere else before the page is in front. Then no move comes at all.
   let moved = false;
   addEventListener('pointermove', () => (moved = true), { once: true, capture: true });
-  setTimeout(() => moved || isOpen('#menu, #dock-menu') || endPeek(), 2500);
+  setTimeout(() => moved || isOpen('#menu, #dock-menu, #dock-windows') || endPeek(), 2500);
 }
 
 /** `act(id, what)` does something with one window. */
@@ -119,7 +119,11 @@ export function initRealFull(act) {
   onSystem('card', ({ event, side }) => event === 'edge' && peek(side));
   document.addEventListener('pointermove', ({ clientY }) => {
     const { classList } = document.body;
-    if (!classList.contains('dock-peek') || isOpen('#dock-menu, #stack, #context-menu')) return;
+    if (
+      !classList.contains('dock-peek') ||
+      isOpen('#dock-menu, #dock-windows, #stack, #context-menu')
+    )
+      return;
     if (clientY < innerHeight - $('#dock-zone').offsetHeight - 24) classList.remove('dock-peek');
   });
   registerActions({

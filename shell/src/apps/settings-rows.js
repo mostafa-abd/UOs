@@ -37,6 +37,12 @@ export const menuRow = (attribute, name, options, now, detail) =>
   );
 export const select = (key, name, options, detail) =>
   menuRow(`data-pref="${key}"`, name, options, prefs[key], detail);
+/** A time of the day. An empty field changes nothing. */
+export const timeField = (key, name) =>
+  row(
+    name,
+    `<input class="setting-field" type="time" data-look="${key}" value="${prefs[key]}" aria-label="${name}">`,
+  );
 export const problem = (text) =>
   text ? `<p class="setting-problem" role="alert">${esc(text)}</p>` : '';
 export const LOOKING = row('Looking…', '');

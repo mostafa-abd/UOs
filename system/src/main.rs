@@ -23,6 +23,7 @@ mod android_apk;
 #[allow(dead_code)]
 mod android_facts;
 mod app_lock;
+mod app_menu;
 mod app_rights;
 mod app_updates;
 mod apps;
@@ -74,6 +75,7 @@ mod hardware;
 mod history;
 mod icons;
 mod idle;
+mod key_light;
 mod keyboard;
 mod keys;
 mod labels;
@@ -107,6 +109,7 @@ mod pointer_look;
 mod processes;
 mod profile;
 mod properties;
+mod radios;
 mod recent;
 mod recovery_key;
 mod remote;
@@ -235,6 +238,8 @@ impl System {
             "saved.open" => saved::open(text(0), number(1)),
             "saved.sealNote" => saved::seal_note(text(0)),
             "saved.wallpaper" => saved::wallpaper(),
+            "saved.lockPicture" => saved::lock_picture(),
+            "saved.keepLockPicture" => saved::keep_lock_picture(text(0)),
             "saved.keepWallpaper" => saved::keep_wallpaper(text(0)),
             "sharing.answer" => sharing::answer(args.first().unwrap_or(&Value::Null)),
             "sharing.stop" => {
@@ -383,11 +388,13 @@ impl System {
             "computer.state" => warden::state(),
             "computer.ask" => warden::call(text(0), args.get(1).unwrap_or(&Value::Null), |step| self.browser.event("computer", &step)),
 
+            "key-light.set" => key_light::set(number(0)),
             "wifi.on" => self.changed(device::set_wifi(flag(0))),
             "wifi.list" => device::list_networks(flag(0)),
             "wifi.join" => self.changed(device::join_network(text(0), text(1))),
             "wifi.leave" => self.changed(device::leave_network(text(0))),
             "wifi.forget" => self.changed(device::forget_network(text(0))),
+            "radios.set" => self.changed(radios::set(args.first().unwrap_or(&Value::Null))),
             "bluetooth.on" => self.changed(device::set_bluetooth(flag(0))),
             "bluetooth.list" => device::list_devices(flag(0)),
             "bluetooth.use" => device::use_device(text(0), text(1)),
@@ -565,6 +572,8 @@ impl System {
 
             "apps.list" => apps::list(),
             "apps.launch" => apps::launch(text(0)),
+            "apps.menu" => app_menu::read(text(0), text(1)),
+            "apps.act" => app_menu::act(text(0), text(1)),
             "apps.install" => apps::install(text(0), progress),
             "apps.weigh" => apps::weigh(text(0)),
             "apps.remove" => apps::remove(text(0), flag(1)),
@@ -986,6 +995,7 @@ fn main() {
     screen_keyboard::start(move || news.browser.event("screen-keyboard", &Value::Null));
     let news = Arc::clone(&system);
     keyboard::start(move |event, value| news.browser.event(event, &value));
+    radios::take_keys();
     let keys = Arc::clone(&system);
     std::thread::spawn(move || {
         let tell = |name: &str| {
@@ -1000,6 +1010,8 @@ fn main() {
                 // Somebody waits for it.
             } else if name == player::HELLO {
                 player::hello();
+            } else if key_light::act(name) || radios::kernel_did(name) {
+                keys.tell_status();
             } else if let Some(what) = playing::key(name) {
                 // On a locked screen too. Without anything that plays, the key does nothing.
                 std::thread::spawn(move || playing::act(what));
@@ -1009,6 +1021,9 @@ fn main() {
                 keys.browser.event("sharing", &(filming == "on").into());
             } else if owner::key_works(name) {
                 keys.browser.event("key", &name.into());
+                if matches!(name, "next-app" | "last-app") {
+                    keyboard::follow_switch();
+                }
             }
         };
         if let Err(error) = session::listen_for_keys(tell) {

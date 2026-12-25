@@ -1,4 +1,5 @@
 /** How the picture of the displays is changed: numbers for the one table that the graphics use. */
+import { isBetween, nextChange } from './look.js';
 
 /** What "Restore" puts back, and nothing else. */
 export const pictureDefaults = {
@@ -38,10 +39,31 @@ export function brightnessAfter(now, step, most) {
 /** What the slider shows after the lamp said how bright it is. */
 export const brightnessFrom = (lamp, shown) => (shown > FULL && lamp >= FULL - 1 ? shown : lamp);
 
-export const isNight = (hour) => hour < 6 || hour >= 19;
-export function warmthAt({ nightLight, nightWarmth }, hour) {
-  const isOn = nightLight === 'on' || (nightLight === 'evening' && isNight(hour));
-  return isOn ? nightWarmth : 0;
+/** From when to when Night Light is on, or null when it does not follow the clock. */
+export const nightTimes = ({ nightLight, nightFrom, nightTo }) =>
+  ({ evening: ['19:00', '06:00'], own: [nightFrom, nightTo] })[nightLight] ?? null;
+
+/** `nightTurned` is until when it is the other way round, after a click in Control Center. */
+export function isWarm(prefs, now) {
+  const times = nightTimes(prefs);
+  if (!times) return prefs.nightLight === 'on';
+  return isBetween(...times, now) !== now.getTime() < prefs.nightTurned;
+}
+export const warmthAt = (prefs, now) => (isWarm(prefs, now) ? prefs.nightWarmth : 0);
+
+/** What one click changes. With times, they count again from the next one on. */
+export function turnNight(prefs, now) {
+  const times = nightTimes(prefs);
+  if (!times) return { nightLight: prefs.nightLight === 'on' ? 'off' : 'on' };
+  return { nightTurned: now.getTime() < prefs.nightTurned ? 0 : nextChange(...times, now) };
+}
+
+/** When it changes next: { isOn, at }, where `at` is minutes of the day, or null. */
+export function nightState(prefs, now) {
+  const times = nightTimes(prefs);
+  if (!times) return { isOn: prefs.nightLight === 'on', at: null };
+  const next = new Date(nextChange(...times, now));
+  return { isOn: isWarm(prefs, now), at: next.getHours() * 60 + next.getMinutes() };
 }
 
 export const textLooks = [

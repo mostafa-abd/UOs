@@ -164,6 +164,14 @@ export function closeAll(key) {
   setTimeout(() => list.filter(asks).forEach(({ id }) => showRealWindow(id)), TO_CLOSE);
 }
 
+/** Closes one window. When it asks something first, it comes to the front for that. */
+export function closeRealWindow(id) {
+  const win = list.find((win) => win.id === id);
+  if (!win) return;
+  act(win, 'close');
+  setTimeout(() => list.some((win) => win.id === id) && showRealWindow(id), TO_CLOSE);
+}
+
 /** Brings one window forward, with the others behind it as they were. */
 export function showRealWindow(id) {
   const win = list.find((win) => win.id === id);
@@ -192,6 +200,12 @@ function prepare() {
   // On a locked screen there is only the lock to take a picture of.
   if (!above || !visible().length || screenIsLocked()) return;
   prepared = { time: performance.now(), ...takePicture() };
+}
+
+/** The same for a panel that opens without a press. It may open when this is done. */
+export async function pictureBehind() {
+  prepare();
+  await prepared?.path;
 }
 
 /** With what is behind the cards that are above everything, or they would stay on the picture. */
@@ -402,7 +416,7 @@ async function cover() {
 }
 
 const PANELS =
-  '#menu, #tile-menu, #dock-menu, #context-menu, #submenu, #stack, #control-center, #notification-center, #layer, #switcher, #power, #widget-gallery, #dock-ghost, #file-ghost';
+  '#menu, #tile-menu, #dock-menu, #context-menu, #submenu, #stack, #control-center, #notification-center, #bar-panel, #dock-windows, #layer, #switcher, #power, #widget-gallery, #dock-ghost, #file-ghost';
 const MODES = [
   'overview',
   'locked',

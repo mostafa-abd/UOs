@@ -11,6 +11,7 @@ import { dropKind } from './apps/file-drag.js';
 import { addApp, onFilesChange } from './apps/files.js';
 import { onMusicChange } from './data/now-playing.js';
 import { initOpeners } from './apps/openers.js';
+import { initAirplane } from './shell/airplane.js';
 import { initAppLock } from './shell/app-lock.js';
 import { folderAt, initAppDrag } from './shell/app-drag.js';
 import { startAlarms } from './shell/alarm-service.js';
@@ -24,6 +25,10 @@ import {
   watchSystemTheme,
 } from './shell/appearance.js';
 import { prepareThumbnails } from './art/wallpapers.js';
+import { initBarPanel } from './shell/bar-panel.js';
+import { initDockMore } from './shell/dock-more.js';
+import { initDockPeek } from './shell/dock-peek.js';
+import { initBarRoom } from './shell/bar-room.js';
 import { initCapture } from './shell/capture.js';
 import { initCards } from './shell/cards.js';
 import { initContextMenus } from './shell/context-menu.js';
@@ -44,6 +49,7 @@ import { initMenuBar, renderMenuBar, updateClock } from './shell/menu-bar.js';
 import { addRecent } from './shell/menus.js';
 import { initMissionControl } from './shell/mission-control.js';
 import { initMonitor } from './shell/monitor.js';
+import { initQuickLists } from './shell/quick-lists.js';
 import { initNotifications, notify } from './shell/notifications.js';
 import { closeLayer, closePopovers, initOverlays } from './shell/overlays.js';
 import { initPower } from './shell/power.js';
@@ -80,6 +86,7 @@ const liveSettings = new Set([
   'accentHue',
   'accentShade',
   'brightness',
+  'keyLight',
   'volume',
   'inputVolume',
   'nightWarmth',
@@ -209,10 +216,15 @@ setLauncher(openLauncher);
 setOutside({ folderAt: dockTarget, addApp: (...args) => addApp(...args) });
 initWindows();
 initOverlays();
+initBarPanel();
+initDockPeek();
+initDockMore();
 initDock();
 initMenuBar();
 initControlCenter();
 initMonitor();
+initQuickLists();
+initAirplane();
 initCards();
 initNotifications();
 initSpotlight();
@@ -253,6 +265,7 @@ initReset();
 initUpdateNews();
 initComputer();
 initHelpers();
+initBarRoom();
 onRealWindows(() => {
   addRecent(frontApp());
   renderDock();

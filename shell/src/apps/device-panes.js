@@ -42,7 +42,13 @@ import {
 } from './settings-rows.js';
 import { lookForSignIn } from './wifi-dialogs.js';
 
-const draw = () => renderWindow('settings');
+const listeners = [];
+/** Tells when the networks look different. The list under the sign for Wi-Fi shows them too. */
+export const onNetworks = (listener) => listeners.push(listener);
+const draw = () => {
+  renderWindow('settings');
+  listeners.forEach((listener) => listener());
+};
 const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
 const buttons = (...list) => `<span class="setting-buttons">${list.join('')}</span>`;
 
@@ -50,7 +56,9 @@ const buttons = (...list) => `<span class="setting-buttons">${list.join('')}</sp
 
 const wifi = { list: null, error: '', searching: false, busy: '' };
 
-async function loadNetworks(search = false) {
+/** { list, error, searching, busy }, where `busy` is the name of the one that is being joined. */
+export const networks = () => wifi;
+export async function loadNetworks(search = false) {
   if (wifi.searching) return;
   wifi.searching = true;
   draw();
@@ -64,7 +72,7 @@ async function loadNetworks(search = false) {
   loadConnections();
 }
 
-const strengthOf = (signal) => (signal >= 65 ? 'Strong' : signal >= 40 ? 'Good' : 'Weak');
+export const strengthOf = (signal) => (signal >= 65 ? 'Strong' : signal >= 40 ? 'Good' : 'Weak');
 
 function networkRow({ name, signal, used, secured, known, company }) {
   const id = esc(name);

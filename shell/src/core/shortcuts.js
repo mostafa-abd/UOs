@@ -83,7 +83,7 @@ export function actionFor(keys) {
 /* ---------- Choosing keys ---------- */
 
 const FREE =
-  /^(F\d+|Print|Pause|ScrollLock|Menu|Mute|Play|(Volume|Brightness)(Up|Down)|(Next|Last)Track)$/;
+  /^(F\d+|Print|Pause|ScrollLock|Menu|Mute|Play|(Volume|Brightness)(Up|Down)|(Next|Last)Track|(Airplane|WiFi|Bluetooth)Key|KeyLight(Up|Down)?)$/;
 
 /** Says why these keys cannot be a shortcut, or returns ''. `one` is the shortcut they are for. */
 export function whyNot(keys, one = {}) {

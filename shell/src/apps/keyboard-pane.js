@@ -4,6 +4,7 @@ import { $, esc, on } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
 import { system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
+import { hasKeyLight } from '../data/key-light.js';
 import { commonLayouts, labelOf } from '../data/layouts.js';
 import { findShortcut } from '../data/shortcuts.js';
 import {
@@ -43,6 +44,9 @@ function keyboardPane() {
       way('input-sources', 'Input Sources', esc(chosenLayouts().map(layoutName).join(', '))),
       way('keys', 'Keys', keys ? `${style}, ${keys} changed` : style),
     ) +
+    (hasKeyLight()
+      ? heading('Light') + group(slider('keyLight', 'Light of the keyboard', 'Off', 'Bright'))
+      : '') +
     heading('When a key is held') +
     group(
       slider('keyRate', 'Repeat', 'Slow', 'Fast', 5, 60),

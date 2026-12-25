@@ -15,6 +15,8 @@ export const requestFor = (prefs) => ({
   mono: prefs.monoSound,
   // The locked screen shows it, too.
   keyboard: prefs.screenKeyboard,
+  slow: prefs.slowKeys ? Number(prefs.slowTime) : 0,
+  bounce: prefs.bounceKeys ? Number(prefs.bounceTime) : 0,
 });
 
 export const pointerColors = [

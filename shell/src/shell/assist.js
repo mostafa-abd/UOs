@@ -93,6 +93,10 @@ const TOLD = new Set([
   'numpadPointer',
   'monoSound',
   'screenKeyboard',
+  'slowKeys',
+  'slowTime',
+  'bounceKeys',
+  'bounceTime',
 ]);
 
 function showKeyboard() {
@@ -137,6 +141,8 @@ const QUICK = [
   ['invertColors', 'Invert colors'],
   ['reduceMotion', 'Reduce motion'],
   ['stickyKeys', 'Sticky keys'],
+  ['slowKeys', 'Slow keys'],
+  ['bounceKeys', 'Bounce keys'],
   ['numpadPointer', 'Move the pointer with the number keys'],
   ['dwellClick', 'Click by resting the pointer'],
   ['screenKeyboard', 'Keyboard on the screen', 'screen-keyboard'],

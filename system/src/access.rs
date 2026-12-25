@@ -7,11 +7,13 @@
 
 use crate::files::{home, why};
 use crate::keys::Style;
+use crate::owner::KEEPER;
 use crate::run::{run, Answer};
+use crate::socket::ask;
 use crate::{hand, keyboard, pointer_look, screen_keyboard, session};
 use serde_json::{json, Value};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -48,13 +50,16 @@ struct Choice {
     mono: bool,
     /// The keyboard is on the screen. The locked screen shows it, too.
     keyboard: bool,
+    /// Milliseconds until a key counts, and until it counts again. The keeper sees to it.
+    slow: u64,
+    bounce: u64,
 }
 
 impl Default for Choice {
     fn default() -> Self {
         Choice {
             lens: false, zoom: 200, pointer: POINTER, colour: None, text: 100, bold: false, contrast: false, still: false, sticky: false,
-            numpad: false, mono: false, keyboard: false,
+            numpad: false, mono: false, keyboard: false, slow: 0, bounce: 0,
         }
     }
 }
@@ -88,6 +93,8 @@ impl Choice {
             mono: flag("mono")?,
             // Older versions did not write it.
             keyboard: flag("keyboard").unwrap_or(false),
+            slow: number("slow", 0, 2000).unwrap_or(0),
+            bounce: number("bounce", 0, 2000).unwrap_or(0),
         })
     }
 
@@ -156,6 +163,10 @@ pub fn prepare() -> bool {
 pub fn start() {
     let Some(choice) = load() else { return };
     session::know_access(choice.written());
+    if (choice.slow, choice.bounce) != (0, 0) {
+        let choice = choice.clone();
+        std::thread::spawn(move || use_slow_keys(&choice));
+    }
     let mono = choice.mono;
     *NOW.lock().unwrap() = Some(choice);
     if mono {
@@ -166,7 +177,7 @@ pub fn start() {
 pub fn call(name: &str, args: &[Value]) -> Answer<Value> {
     let flag = |at: usize| args.get(at).and_then(Value::as_bool).unwrap_or(false);
     match name {
-        "access.state" => Ok(json!({ "keyboard": screen_keyboard::is_there(), "mono": program("pw-loopback") })),
+        "access.state" => Ok(json!({ "keyboard": screen_keyboard::is_there(), "mono": program("pw-loopback"), "slow": Path::new(KEEPER).exists() })),
         "access.set" => set(args.first().unwrap_or(&Value::Null)),
         "access.zoom" => run("wtype", &["-k", ZOOM_KEY], 5).map(|_| Value::Null),
         "access.find" => find_pointer(),
@@ -194,6 +205,9 @@ fn set(value: &Value) -> Answer<Value> {
     tell_apps(&before, &choice);
     if choice.mono != before.mono {
         mix(choice.mono)?;
+    }
+    if (choice.slow, choice.bounce) != (before.slow, before.bounce) {
+        use_slow_keys(&choice)?;
     }
     save(value).map_err(|error| format!("The choice was not saved: {error}"))?;
     Ok(Value::Null)
@@ -252,6 +266,10 @@ pub fn is_sticky() -> bool {
     now().sticky
 }
 
+fn use_slow_keys(choice: &Choice) -> Answer<Value> {
+    ask(KEEPER, &json!({ "ask": "keys", "slow": choice.slow, "bounce": choice.bounce }), |_| ())
+}
+
 /// The number keys as a mouse, as in other systems: 5 clicks, + clicks twice, 0 holds and the
 /// point lets go, / and - choose the button. They have two names, with and without Num Lock.
 const HAND: &[(&str, &str)] = &[
@@ -291,7 +309,7 @@ pub fn act(name: &str) -> bool {
 /* ---------- Sound in one channel ---------- */
 
 fn program(name: &str) -> bool {
-    std::path::Path::new("/usr/bin").join(name).exists()
+    Path::new("/usr/bin").join(name).exists()
 }
 
 /// WirePlumber puts a "smart" filter between every app and the output that is in use, whichever
@@ -333,7 +351,7 @@ mod tests {
         let choice = Choice::read(&asked()).unwrap();
         assert_eq!((choice.colour, choice.pointer, choice.zoom), (Some([255, 59, 48]), 48, 250));
         // The file of an older version says nothing about the keyboard on the screen.
-        assert!(!choice.keyboard);
+        assert_eq!((choice.keyboard, choice.slow, choice.bounce), (false, 0, 0));
         for (key, bad) in [
             ("zoom", json!(9000)), ("pointer", json!(500)), ("colour", json!("red")), ("colour", json!("#ff3b3")), ("text", json!(10)),
             ("lens", json!("yes")), ("mono", Value::Null), ("colour", json!("#\"/><x>")),

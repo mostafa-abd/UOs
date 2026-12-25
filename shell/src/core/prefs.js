@@ -86,6 +86,11 @@ export const defaults = {
   /** A voice says the time each so many minutes. */
   sayTime: '',
   stickyKeys: false,
+  /** A key counts after this many milliseconds, or not a second time before they are over. */
+  slowKeys: false,
+  slowTime: 300,
+  bounceKeys: false,
+  bounceTime: 300,
   numpadPointer: false,
   dwellClick: false,
   dwellTime: 1000,

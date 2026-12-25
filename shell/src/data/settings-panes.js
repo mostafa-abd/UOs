@@ -52,7 +52,8 @@ export const settingsPanes = [
     color: '#0a84ff',
     group: 2,
     parent: 'accessibility',
-    words: 'sticky keys mouse keys dwell click on-screen keyboard slow bounce voice control',
+    words:
+      'sticky keys mouse keys dwell click on-screen keyboard slow keys bounce keys filter keys tremor voice control',
   },
   {
     id: 'language',

@@ -27,6 +27,7 @@
 //! { "ask": "automatic", "on", "password" }  whether the first desktop opens without a question
 //! { "ask": "face", "picture" }              the picture of the person who asks
 //! { "ask": "leave" }                        ends the own desktop, and asks who is next
+//! { "ask": "keys", "slow", "bounce" }       milliseconds, see slow_keys.rs
 //!
 //! Limits for accounts that do not manage the computer, see family.rs. Only for who does.
 //! { "ask": "family" }                       everybody with their limits, and how the time was used
@@ -39,6 +40,7 @@
 //! universal-os-keeper --update: the work of the update service
 //! universal-os-keeper --drivers: the work of the driver service
 //! universal-os-keeper --family: counts a minute for everybody with limits whose desktop is open
+//! universal-os-keeper --keys: leaves out keys that were hit by mistake
 //! universal-os-keeper --trial: watches the first start with new drivers
 //! universal-os-keeper --hardware: writes down what the kernel said about drivers
 
@@ -67,6 +69,7 @@ mod repair;
 #[path = "../../run.rs"]
 mod run;
 mod sessions;
+mod slow_keys;
 #[allow(dead_code)]
 #[path = "../../socket.rs"]
 mod socket;
@@ -134,6 +137,8 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
             }))
         }
         "lock" => sessions::lock(uid).map(done),
+        // Also before the password: it is typed with the same hands.
+        "keys" => slow_keys::set(uid, request["slow"].as_u64(), request["bounce"].as_u64()).map(done),
         "unlock" => unlock(&asker, request),
         // The key belongs to the first account, and opens its desktop.
         "recover" if uid != FIRST => Err(format!("This works on the screen of {}", facts.name)),
@@ -226,6 +231,7 @@ fn main() {
         Some("--drivers") => exit(if repair::run_repair() { 0 } else { 1 }),
         Some("--trial") => return repair::watch_trial(),
         Some("--family") => return family::tick(),
+        Some("--keys") => exit(slow_keys::main()),
         _ => {}
     }
     let served = socket::serve(

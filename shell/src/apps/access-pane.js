@@ -33,7 +33,7 @@ const way = (id, name, detail) =>
 const isWindows = () => prefs.keyStyle === 'windows';
 
 /** What the bridge can do here. */
-let can = { keyboard: true, mono: true };
+let can = { keyboard: true, mono: true, slow: true };
 
 const overview = () =>
   intro('accessibility', 'Make this computer easier to see, hear and use.') +
@@ -179,6 +179,15 @@ const TIMES = [
   ['2500', '2.5 seconds'],
 ];
 
+const KEY_TIMES = [
+  ['200', '0.2 seconds'],
+  ['300', '0.3 seconds'],
+  ['500', '0.5 seconds'],
+  ['800', '0.8 seconds'],
+  ['1200', '1.2 seconds'],
+];
+const LATER = 'It works as soon as the system is installed.';
+
 const hands = () =>
   intro('access-hands', 'For hands that find a keyboard or a mouse hard to use.') +
   heading('Keyboard') +
@@ -188,6 +197,20 @@ const hands = () =>
       'Sticky keys',
       'Press ⇧, ⌃, ⌥ and ⌘ one after the other instead of together. Pressed twice, a key stays down until you press it again.',
     ),
+    toggle(
+      'slowKeys',
+      'Slow keys',
+      can.slow
+        ? 'A key counts only when you hold it for a moment. One that you just touch does nothing.'
+        : LATER,
+    ),
+    ...(prefs.slowKeys ? [select('slowTime', 'Hold it for', KEY_TIMES)] : []),
+    toggle(
+      'bounceKeys',
+      'Bounce keys',
+      can.slow ? 'A key that is hit twice in a row by mistake counts once.' : LATER,
+    ),
+    ...(prefs.bounceKeys ? [select('bounceTime', 'Counts again after', KEY_TIMES)] : []),
     toggle(
       'screenKeyboard',
       'Keyboard on the screen',
@@ -211,9 +234,7 @@ const hands = () =>
     ),
     ...(prefs.dwellClick ? [select('dwellTime', 'After', TIMES)] : []),
   ) +
-  note(
-    'Not possible yet: waiting before a key counts, leaving out keys that are hit twice, and commands by voice.',
-  );
+  note('Not possible yet: commands by voice.');
 
 export const accessPanes = {
   accessibility: overview,

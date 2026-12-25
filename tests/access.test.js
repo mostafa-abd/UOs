@@ -120,5 +120,8 @@ test('the bridge gets numbers and flags, and nothing is missing', () => {
     numpad: false,
     mono: false,
     keyboard: false,
+    slow: 0,
+    bounce: 0,
   });
+  assert.equal(requestFor({ ...defaults, slowKeys: true, slowTime: '500' }).slow, 500);
 });

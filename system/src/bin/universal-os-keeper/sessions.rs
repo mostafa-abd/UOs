@@ -2,7 +2,7 @@
 //! systemd runs it. Several can be open at the same time. Only one is shown, and the others are
 //! locked. The first account has "universal-os.service", which also starts with the computer.
 
-use crate::family;
+use crate::{family, slow_keys};
 use crate::people::{self, Person, FIRST, GUEST};
 use crate::run::{run, Answer};
 use std::fs;
@@ -94,6 +94,17 @@ fn show_console(number: u32) -> Answer<()> {
     if done == 0 { Ok(()) } else { Err(format!("The display did not change ({})", std::io::Error::last_os_error())) }
 }
 
+/// Whether the desktop of this person is the one on the displays.
+pub fn is_shown(uid: u32) -> bool {
+    fs::read_to_string("/sys/class/tty/tty0/active").is_ok_and(|name| name.trim() == format!("tty{}", console(uid)))
+}
+
+fn follow_keys(uid: u32) {
+    if let Err(reason) = slow_keys::follow(uid) {
+        eprintln!("The keys are still the ones of somebody else: {reason}");
+    }
+}
+
 /// What the unit of a person says beyond the common one.
 fn settings_of(person: &Person) -> String {
     let number = console(person.uid);
@@ -156,6 +167,7 @@ pub fn enter(person: &Person, from: u32) -> Answer<bool> {
         start(person)?;
     }
     show_console(console(person.uid))?;
+    follow_keys(person.uid);
     for other in unused {
         let _ = run("systemctl", &["stop", "--no-block", &unit(&other)], 20);
     }
@@ -181,6 +193,7 @@ pub fn leave(person: &Person) -> Answer<()> {
         start(&first)?;
     }
     show_console(1)?;
+    follow_keys(FIRST);
     end(person)
 }
 

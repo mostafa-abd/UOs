@@ -7,12 +7,14 @@ use crate::paint::{white, Canvas, Color, Mask};
 
 /// Width and height of the two parts, with room for the shadow of the letters.
 pub const CLOCK: [i32; 2] = [480, 214];
-pub const FORM: [i32; 2] = [360, 200];
+pub const FORM: [i32; 2] = [360, 206];
 /// The empty space above the first line of each part.
 const ABOVE_CLOCK: f32 = 24.0;
 const ABOVE_FORM: f32 = 16.0;
 const FORM_HEIGHT: f32 = 144.0;
 const FIELD: [f32; 4] = [85.0, 105.0, 190.0, 30.0];
+/// The line of the link. It stands below the layout of the keyboard.
+const LINK: [f32; 4] = [80.0, 179.0, 200.0, 21.0];
 const MOST_DOTS: usize = 15;
 const SHADOW: Color = [0.0, 0.0, 0.0, 0.32];
 
@@ -22,7 +24,13 @@ pub fn place_clock(width: i32, height: i32) -> [i32; 2] {
 }
 
 pub fn place_form(width: i32, height: i32) -> [i32; 2] {
-    [(width - FORM[0]) / 2, (height as f32 * 0.94 - FORM_HEIGHT - ABOVE_FORM) as i32]
+    [(width - FORM[0]) / 2, ((height as f32 * 0.94 - FORM_HEIGHT - ABOVE_FORM) as i32).min(height - FORM[1])]
+}
+
+/// Whether this place on the form is the link.
+pub fn is_on_link([x, y]: [f32; 2]) -> bool {
+    let [left, top, width, height] = LINK;
+    (left..left + width).contains(&x) && (top - 3.0..top + height + 3.0).contains(&y)
 }
 
 pub struct Form<'a> {
@@ -35,6 +43,9 @@ pub struct Form<'a> {
     pub message: &'a str,
     /// The keyboard layout, when there are several.
     pub layout: &'a str,
+    /// Words that can be pressed, and whether Enter presses them.
+    pub link: &'a str,
+    pub is_on_link: bool,
 }
 
 /// Writes lines into the middle of a part.
@@ -108,9 +119,18 @@ pub fn draw_form(canvas: &mut Canvas, fonts: &mut Fonts, scale: f32, form: &Form
     write(&mut bright, &form.face.name, Style::Bold, 15.0, 90.5);
     write(&mut bright, form.message, Style::Regular, 12.0, 154.0);
     write(&mut soft, form.layout, Style::Regular, 12.0, 173.0);
+    write(&mut bright, form.link, Style::Bold, 12.0, LINK[1] + 14.5);
     if form.letters == 0 && !form.busy {
         write(&mut placeholder, form.placeholder, Style::Regular, 14.0, FIELD[1] + 20.0);
     }
+    if !form.link.is_empty() {
+        let pill = LINK.map(|side| side * scale);
+        canvas.round(pill, pill[3] / 2.0, None, |_| white(if form.is_on_link { 0.3 } else { 0.1 }));
+        if form.is_on_link {
+            canvas.round(pill, pill[3] / 2.0, Some(1.5 * scale), |_| white(0.95));
+        }
+    }
+
     let mut shadow = empty();
     for mask in [&bright, &soft] {
         shadow.lay(mask, (2.0 * scale) as usize);
@@ -207,7 +227,7 @@ mod tests {
             let long = "A very long name that does not fit into the middle of the screen";
             for (letters, busy) in [(0, false), (3, false), (128, true)] {
                 let face = Face::new("a", long.into(), "AV".into(), 1000);
-                let form = Form { face: &face, placeholder: "Enter Password", letters, busy, message: long, layout: "Arabic" };
+                let form = Form { face: &face, placeholder: "Enter Password", letters, busy, message: long, layout: "Arabic", link: long, is_on_link: busy };
                 draw_form(&mut canvas, &mut fonts, scale, &form);
             }
             // The first and the last column stay empty, so nothing was cut off.

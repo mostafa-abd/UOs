@@ -25,6 +25,8 @@ pub struct Face {
     pub name: String,
     initials: String,
     uid: u32,
+    /// Whether a PIN opens the desktop too.
+    pub has_pin: bool,
     picture: Option<Vec<u32>>,
 }
 
@@ -47,7 +49,7 @@ impl Face {
     pub fn new(user: &str, name: String, initials: String, uid: u32) -> Self {
         let picture = std::fs::read(face_file(user)).ok().and_then(|bytes| read_picture(&bytes));
         let picture = picture.filter(|(width, height, _)| (*width, *height) == (FACE_SIDE, FACE_SIDE)).map(|(_, _, dots)| dots);
-        Face { user: user.to_owned(), name, initials, uid, picture }
+        Face { user: user.to_owned(), name, initials, uid, has_pin: false, picture }
     }
 
     pub fn is_guest(&self) -> bool {

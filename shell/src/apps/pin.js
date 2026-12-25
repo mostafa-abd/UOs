@@ -11,7 +11,7 @@ import { button, row } from './settings-rows.js';
 
 export function pinRow({ pin }) {
   const change = button('pin:set', '', pin ? 'Change…' : 'Set…');
-  const both = `<span class="setting-buttons">${button('pin:remove', '', 'Remove')}${change}</span>`;
+  const both = `<span class="setting-buttons">${button('pin:remove', '', 'Remove')}${button('pin:set', 'forgot', 'Forgot PIN?')}${change}</span>`;
   return row(
     'PIN',
     pin ? both : change,
@@ -26,10 +26,13 @@ const renew = () => loadAccount().then(() => renderWindow('settings'));
 const digits = (id, label) =>
   secret(id, label).replace('maxlength="128"', 'maxlength="12" inputmode="numeric"');
 
-function askPin() {
+/** Nobody has to know the old PIN: the password is always enough for a new one. */
+function askPin(forgot) {
   openForm('pin', {
-    title: knownAccount()?.pin ? 'Change the PIN' : 'Set a PIN',
-    text: 'Four digits or more, for the locked screen. Starting the computer and changing the system still need the password.',
+    title: forgot ? 'Choose a new PIN' : knownAccount()?.pin ? 'Change the PIN' : 'Set a PIN',
+    text: forgot
+      ? 'You do not need the old one. Your password lets you choose a new PIN with four digits or more.'
+      : 'Four digits or more, for the locked screen. Starting the computer and changing the system still need the password.',
     fields:
       secret('pin-password', 'Your password') +
       digits('pin-new', 'New PIN') +
@@ -49,7 +52,7 @@ async function submitPin(form) {
 
 export function initPin() {
   registerActions({
-    'pin:set': askPin,
+    'pin:set': (why) => askPin(why === 'forgot'),
     'pin:remove': async () => {
       await attempt('The PIN is still there', 'account.noPin');
       renew();

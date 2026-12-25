@@ -4,6 +4,7 @@
 //! { "ask": "state" }                        who the user is, and whether the screen is locked
 //! { "ask": "lock" }
 //! { "ask": "unlock", "password" }
+//! { "ask": "check", "password" }           whether it is right. It opens nothing
 //! { "ask": "password", "old", "new" }       for the desktop and for the disk together
 //! { "ask": "pin", "password", "pin" }       a number that opens the locked screen too, see pin.rs
 //! { "ask": "no-pin" }
@@ -47,7 +48,8 @@
 //! { "ask": "family-more", "user", "minutes" }   some more time today
 //!
 //! On the locked screen "unlock" can name another "user", whose desktop is then shown. The guest
-//! needs no password.
+//! needs no password. With "new-pin", for somebody who forgot the PIN, only the password counts, and
+//! the PIN is set before the desktop opens. "check" takes a "user" too.
 //!
 //! universal-os-keeper --update: the work of the update service
 //! universal-os-keeper --drivers: the work of the driver service
@@ -80,6 +82,8 @@ mod luks;
 #[path = "../../people.rs"]
 mod people;
 mod pin;
+#[path = "../../pin_rule.rs"]
+mod pin_rule;
 #[path = "../../recovery_key.rs"]
 mod recovery_key;
 mod past;
@@ -132,11 +136,21 @@ const FOR_ADMINS: [&str; 13] = [
     "updates-set", "files-set", "files-forget",
 ];
 
+/// The person that was chosen on the locked screen.
+fn named(asker: &Person, request: &Value) -> Answer<Person> {
+    let user = request["user"].as_str().unwrap_or(&asker.user);
+    people::all().into_iter().find(|person| person.user == user).ok_or_else(|| "This account is not there any more".into())
+}
+
 /// Opens the desktop of the person that was chosen on the locked screen of `asker`.
 fn unlock(asker: &Person, request: &Value) -> Answer<Value> {
-    let user = request["user"].as_str().unwrap_or(&asker.user);
-    let person = people::all().into_iter().find(|person| person.user == user).ok_or("This account is not there any more")?;
-    family::enter(&person, request["password"].as_str().unwrap_or_default())?;
+    let person = named(asker, request)?;
+    let password = request["password"].as_str().unwrap_or_default();
+    if let Some(pin) = request["new-pin"].as_str().filter(|_| person.uid != GUEST) {
+        account::verify(&person.user, password)?;
+        pin::Pins::here().set(&person.user, pin)?;
+    }
+    family::enter(&person, password)?;
     static ONE: Mutex<()> = Mutex::new(());
     let _one = ONE.lock().unwrap();
     let is_other = sessions::enter(&person, asker.uid)?;
@@ -167,6 +181,7 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
         // Also before the password: it is typed with the same hands.
         "keys" => slow_keys::set(uid, request["slow"].as_u64(), request["bounce"].as_u64()).map(done),
         "unlock" => unlock(&asker, request),
+        "check" => account::verify(&named(&asker, request)?.user, text("password")).map(done),
         // The key belongs to the first account, and opens its desktop.
         "recover" if uid != FIRST => Err(format!("This works on the screen of {}", facts.name)),
         "recover" => {

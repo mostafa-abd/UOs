@@ -264,7 +264,7 @@ The menu of the start is made by `/etc/grub.d/09_universal-os` alone, and the sc
 - The program knows nothing about right and wrong. It sends the password to the keeper. The typed password is in memory that is never written to a disk, and it is wiped. The keeper alone removes `/run/universal-os/locked`, and as long as that file is there, the screen stays locked, also after a restart of the desktop.
 - It does without a library for windows or text, so it starts quickly and needs little memory. The page wrote a small blurred copy of the wallpaper before, and also the words in another language and the way the date is written (`lock-words.js`); without them it speaks English.
 - While the screen is locked, only the keys for sound, brightness and power work. The bridge lets questions about files and apps wait. Before the computer sleeps, it waits a moment until the lock is on the displays.
-- A PIN of 4 to 12 digits can stand in for the password, but only here (`universal-os-keeper/pin.rs`). A try is counted before it is compared. After five wrong ones the PIN does not count until the password was right.
+- A PIN of 4 to 12 digits can stand in for the password, but only here (`universal-os-keeper/pin.rs`). A try is counted before it is compared. After five wrong ones the PIN does not count until the password was right. "Forgot PIN?" below the field asks for the password and then for a new PIN, twice, or opens the screen and leaves that for later. The lock keeps the password for this in the same memory as what is typed, for two minutes at most.
 
 ### Folders with a password
 

@@ -78,7 +78,8 @@ pub fn choices() -> Vec<Value> {
     if all.len() < 2 {
         return Vec::new();
     }
-    all.iter().map(|person| json!({ "user": person.user, "name": person.name, "uid": person.uid })).collect()
+    let pins = Pins::here();
+    all.iter().map(|person| json!({ "user": person.user, "name": person.name, "uid": person.uid, "pin": pins.is_set(&person.user) })).collect()
 }
 
 /* ---------- One more, or one less ---------- */

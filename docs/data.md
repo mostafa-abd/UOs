@@ -76,6 +76,7 @@ Each part has a number that goes up with every change. At the start, the higher 
 | Android apps and their data                                                     | `/home/.universal-os-android/`                                                                |
 | Choices for the backup, and its password                                        | `~/.config/universal-os/backup/`, readable only for the user and never shown in Files         |
 | When the last backup was made                                                   | `~/.local/state/universal-os/backup.json`                                                     |
+| Which programs stopped by themselves, for a report. Never sent by itself        | `~/.local/state/universal-os/crashes`. A new file begins when it is larger than 64 KB         |
 | What is brought back from a backup at the next start                            | `~/.local/share/universal-os/bringing/`                                                       |
 | The apps that belong to a backup, and those that are missing                    | `~/.local/share/universal-os/{backup-apps,wanted-apps}.json`                                  |
 | Earlier versions of all home folders                                            | `/home/.versions/<seconds>/`                                                                  |

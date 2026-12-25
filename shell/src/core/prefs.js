@@ -202,6 +202,8 @@ export const defaults = {
   driversTold: [],
   /** What was said about updates, by kind. See shell/update-news.js. */
   updateNews: {},
+  /** When a program stopped the last time that this was said. See shell/trouble-news.js. */
+  troubleTold: {},
   /** In minutes. The lock follows the display, or is "never". */
   screenOff: 10,
   /** The display stays on until the user turns this off. */

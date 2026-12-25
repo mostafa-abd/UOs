@@ -29,6 +29,7 @@ export const about = {
       <dl>${(system ? facts() : samples()).map(([name, text]) => `<dt>${name}</dt><dd>${text}</dd>`).join('')}</dl>
       ${knownFacts()?.live ? `<p>${LIVE_NOTE}</p>` : ''}
       <button class="text-button" ${on('settings:open', 'general')}>More Info…</button>
+      <button class="text-button" ${on('report:open')}>Report a Problem…</button>
       <small>© 2026 Mostafa Abd. All rights reserved.</small>`,
   }),
 };

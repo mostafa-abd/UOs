@@ -1167,6 +1167,48 @@
   display: block;
   margin-top: 18px;
 }
+.report .body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 6px 24px 18px;
+}
+.report label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.report .report-details {
+  flex: 1;
+  min-height: 120px;
+}
+.report textarea {
+  padding: 8px 11px;
+  resize: none;
+  border-radius: 10px;
+  background: var(--control);
+  line-height: 1.45;
+}
+.report-details textarea {
+  flex: 1;
+  min-height: 0;
+  font:
+    11px/1.5 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+}
+.report :is(p, small) {
+  color: var(--text-soft);
+}
+.report .empty {
+  flex: 1;
+}
+.report footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .laptop {
   width: 176px;
   margin: 4px auto 0;

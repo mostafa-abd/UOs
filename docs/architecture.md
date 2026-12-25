@@ -414,6 +414,12 @@ The map is made of the pictures of openstreetmap.org. A page from the disk may n
 
 `data/tips.js` holds what people want to do, the way here, and the way on Windows and on a Mac, which the search also finds. A tip names a shortcut by its id, so it shows the keys that the user has now. `needs` names a shortcut, a page of Settings, an app or an action, and the tip only appears in a version that has it. A test checks that every button leads somewhere.
 
+### Reports of problems
+
+When a program of the desktop stops by itself, it leaves one line in `~/.local/state/universal-os/crashes`: which program, when, and where in its code (`crash.rs`, in the bridge, Mail, Phone, the player, the lock and what lies above all windows). It opens that file at its start, so a program that gave up its rights for files can still write there. For the services of the system, systemd writes down how they end. The keeper reads that for people who manage the computer (`trouble.rs`), and in the live system the bridge reads it itself. `shell/trouble-news.js` asks soon after the start and once an hour, and names each program at most once a day.
+
+`report.rs` writes the report: the version, the model of the computer, and the last lines of that program. `clean.rs` first takes out names of people, computers and networks that this computer knows, then paths, names of files, addresses, everything in quotes, what follows a word such as "password", and long numbers. When in doubt, a word goes. The app `report` shows all of it, the person can change it, and chooses a way: the page for new issues on GitHub with the text in its address, a file, or the clipboard. Nothing is sent without that. A letter becomes a fourth way when `REPORT_MAIL` in `data/report.js` has an address.
+
 ### Scanner
 
 The window asks the bridge for `scan.list`, `scan.start` and `scan.stop`, and gets `scan` events while a page comes in. `data/scanning.js` turns the numbers of a scanner into words and leaves out what it cannot do. A scan goes to the folder for scans. A bridge that knows nothing of scanners is named as such in the window.

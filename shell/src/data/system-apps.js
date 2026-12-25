@@ -199,6 +199,12 @@ export const systemApps = {
     size: [290, 450],
     hidden: true,
   },
+  report: {
+    name: 'Report a Problem',
+    colors: ['#ffb34d', '#f06a1f'],
+    size: [560, 640],
+    hidden: true,
+  },
 };
 
 export const dockApps = [

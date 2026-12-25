@@ -36,11 +36,13 @@ mod bus;
 mod buttons;
 mod capture;
 mod carry;
+mod clean;
 mod cleaner;
 mod clipboard;
 mod clock;
 mod code_editor;
 mod contacts;
+mod crash;
 mod ddc;
 mod defaults;
 mod device;
@@ -111,6 +113,7 @@ mod properties;
 mod recent;
 mod recovery_key;
 mod remote;
+mod report;
 mod region;
 mod replace;
 mod run;
@@ -138,6 +141,7 @@ mod text;
 mod thumbs;
 mod tone;
 mod traces;
+mod trouble;
 mod transfer;
 mod vault;
 mod uses;
@@ -423,6 +427,8 @@ impl System {
             "updates.start" => owner::update(),
             "updates.wait" => owner::wait_with_updates(text(0)),
             "updates.set" => owner::set_updates(text(0), flag(1)),
+            "report.trouble" => report::trouble(),
+            "report.make" => report::make(text(0), number(1)),
             "base.state" => owner::base(""),
             "base.change" => owner::base(text(0)),
             "updates.news" => owner::news(),
@@ -828,6 +834,7 @@ fn main() {
         exit(sent.is_err().into());
     }
     if std::env::args().nth(1).as_deref() == Some("--play") {
+        crash::watch("player");
         if let Err(reason) = player::main(&std::env::args().skip(2).collect::<Vec<_>>()) {
             eprintln!("Nothing plays: {reason}");
             exit(1);
@@ -855,15 +862,18 @@ fn main() {
         exit(handover::send(&std::env::args().skip(1).collect::<Vec<_>>()).is_err().into());
     }
     if std::env::args().nth(1).as_deref() == Some("--mail") {
+        crash::watch("mail");
         return mail::service::main();
     }
     if std::env::args().nth(1).as_deref() == Some("--phone") {
+        crash::watch("phone");
         return phone::service::main();
     }
     let (Some(page), Some(program)) = (args.next().and_then(|page| page.into_string().ok()), args.next()) else {
         eprintln!("Use: universal-os-bridge <page> <browser> [options]");
         exit(2);
     };
+    crash::watch("desktop");
     region::prepare();
     files::prepare();
     backup::settle();

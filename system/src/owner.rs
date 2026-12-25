@@ -313,6 +313,16 @@ pub fn base(what: &str) -> Answer<Value> {
     ask(KEEPER, &json!({ "ask": asked }), |_| ())
 }
 
+/// The services of the system that stopped by themselves. Only for who manages this computer.
+pub fn trouble() -> Answer<Value> {
+    ask(KEEPER, &json!({ "ask": "trouble" }), |_| ())
+}
+
+/// What one of them wrote last, before it stopped at `until`.
+pub fn trouble_log(unit: &str, until: Option<u64>) -> Answer<Value> {
+    ask(KEEPER, &json!({ "ask": "trouble-log", "unit": unit, "until": until }), |_| ())
+}
+
 pub fn update() -> Answer<Value> {
     ask(KEEPER, &json!({ "ask": "update" }), |_| ())
 }

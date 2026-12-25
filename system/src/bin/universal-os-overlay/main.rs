@@ -7,6 +7,8 @@
 //! picture follow it. Each line it writes is news in JSON. See docs/architecture.md.
 
 mod cards;
+#[path = "../../crash.rs"]
+mod crash;
 mod edges;
 mod glass;
 #[allow(dead_code)]
@@ -1075,6 +1077,7 @@ fn file_address(path: &str) -> String {
 }
 
 fn main() {
+    crash::watch("overlay");
     let wayland = match Wayland::connect() {
         Ok(wayland) => wayland,
         Err(error) => {

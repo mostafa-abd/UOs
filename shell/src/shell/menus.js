@@ -167,7 +167,9 @@ const help = () =>
   line +
   (onComputer
     ? item('Get Apps', 'window:open', 'store')
-    : item('Try Installing a Windows App', 'files:go', 'downloads'));
+    : item('Try Installing a Windows App', 'files:go', 'downloads')) +
+  line +
+  item('Report a Problem…', 'report:open');
 
 /** The menus of the app in front, in order: { File: '<markup>', … }. */
 export function menusOf(id) {

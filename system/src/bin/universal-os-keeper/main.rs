@@ -13,6 +13,8 @@
 //! { "ask": "wake", "seconds" }              wakes the computer from sleep in so many seconds
 //! { "ask": "updates" }                      what is known about updates and older versions
 //! { "ask": "update" }                       starts one now
+//! { "ask": "trouble" }                      which services stopped by themselves, see trouble.rs
+//! { "ask": "trouble-log", "unit", "until" } what one of them wrote last
 //! { "ask": "base" }                         whether the next big Debian is ready, see base.rs
 //! { "ask": "base-load" }                    checks this computer and downloads it
 //! { "ask": "base-start" }                   the next start of the computer upgrades
@@ -103,6 +105,8 @@ mod slow_keys;
 #[path = "../../socket.rs"]
 mod socket;
 mod trial;
+#[path = "../../trouble.rs"]
+mod trouble;
 mod update;
 mod when;
 mod wake;
@@ -134,9 +138,9 @@ fn parse_facts(text: &str) -> Option<Facts> {
 }
 
 /// Changes the computer for everybody.
-const FOR_ADMINS: [&str; 16] = [
+const FOR_ADMINS: [&str; 18] = [
     "base-load", "base-start", "base-cancel", "key", "use-key", "back", "fix-drivers", "drivers-automatic", "driver-code", "firmware", "family", "family-set", "family-more",
-    "updates-set", "files-set", "files-forget",
+    "updates-set", "files-set", "files-forget", "trouble", "trouble-log",
 ];
 
 /// Opens the desktop of the person that was chosen on the locked screen of `asker`.
@@ -240,6 +244,8 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
             }
             Ok(Value::Null)
         }
+        "trouble" => trouble::services(14),
+        "trouble-log" => trouble::lines(text("unit"), request["until"].as_u64()),
         "base-load" => base::load().map(done),
         "base-start" => base::start().map(done),
         "base-cancel" => base::cancel().map(done),

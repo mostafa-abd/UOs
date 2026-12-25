@@ -60,6 +60,7 @@ import { initReset } from './shell/reset.js';
 import { initScreenSharing } from './shell/screen-sharing.js';
 import { initSwipe } from './shell/swipe.js';
 import { initTabs } from './shell/tabs.js';
+import { initTroubleNews } from './shell/trouble-news.js';
 import { initUpdateNews } from './shell/update-news.js';
 import { initUsage } from './shell/usage.js';
 import { initWidgets } from './shell/widgets.js';
@@ -241,6 +242,7 @@ initFamily();
 initUsage();
 initReset();
 initUpdateNews();
+initTroubleNews();
 initComputer();
 initHelpers();
 onRealWindows(() => {

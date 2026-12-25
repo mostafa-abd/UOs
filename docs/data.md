@@ -12,13 +12,15 @@ Everything that a person makes or chooses, where it is kept, and what an update,
 
 ## What happens to it
 
-|                             | Home folders `@home`                                                                 | The computer: users, networks, printers | The system and its programs              |
-| --------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------- | ---------------------------------------- |
-| Update                      | Not touched                                                                          | Stays                                   | New, and the version from before is kept |
-| Power goes during an update | Not touched                                                                          | Stays                                   | The version from before starts by itself |
-| Going back                  | Not touched                                                                          | Goes along                              | The older version                        |
-| "Reset the settings"        | Files, notes, reminders, events and apps stay, the choices go back to the first ones | Stays                                   | Not touched                              |
-| Installing again            | Deleted, so make a backup first                                                      | Deleted                                 | New                                      |
+|                             | Home folders `@home`                                                                                           | The computer: users, networks, printers                                             | The system and its programs                |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------ |
+| Update                      | Not touched                                                                                                    | Stays                                                                               | New, and the version from before is kept   |
+| Power goes during an update | Not touched                                                                                                    | Stays                                                                               | The version from before starts by itself   |
+| Going back                  | Not touched                                                                                                    | Goes along                                                                          | The older version                          |
+| "Reset the settings"        | Files, notes, reminders, events and apps stay, the choices go back to the first ones                           | Stays                                                                               | Not touched                                |
+| Reset, "Keep My Files"      | Files, notes, reminders, events, contacts and the Trash stay. All other hidden files are put aside for 30 days | Stays                                                                               | Not touched                                |
+| Reset, "Remove Everything"  | Deleted for everybody, with all earlier versions                                                               | The people and passwords stay. Networks, Bluetooth devices and printers are deleted | This version stays, older ones are deleted |
+| Installing again            | Deleted, so make a backup first                                                                                | Deleted                                                                             | New                                        |
 
 ## The desktop itself
 
@@ -53,10 +55,30 @@ Each part has a number that goes up with every change. At the start, the higher 
 | Windows apps, each with its own drive                          | `~/.local/share/universal-os/windows/`                                                        |
 | Helpers that are downloaded at first use                       | `~/.local/share/universal-os/{rar,player,store}/`                                             |
 | Android apps and their data                                    | `/home/.universal-os-android/`                                                                |
+| Choices for the backup, and its password                       | `~/.config/universal-os/backup/`, readable only for the user and never shown in Files         |
+| When the last backup was made                                  | `~/.local/state/universal-os/backup.json`                                                     |
+| What is brought back from a backup at the next start           | `~/.local/share/universal-os/bringing/`                                                       |
+| The apps that belong to a backup, and those that are missing   | `~/.local/share/universal-os/{backup-apps,wanted-apps}.json`                                  |
+| Earlier versions of all home folders                           | `/home/.versions/<seconds>/`                                                                  |
+| What a reset has put aside, for 30 days                        | `/home/.before-reset/<user>/`, only for root                                                  |
 | Trash                                                          | `~/.local/share/Trash/`, and `.Trash-1000` on other disks                                     |
 | Only for speed, can be deleted                                 | `~/.cache/`                                                                                   |
 
+A program that is added later and keeps something in a hidden folder that a person would call "my file" has to name that place in `MADE` in `reset.rs` of the keeper. Otherwise "Keep My Files" puts it aside.
+
 Tags stay when a file is moved or copied inside the computer. They are lost on disks with FAT or exFAT and in most mails, because those cannot hold them.
+
+## Copies
+
+There are three kinds, and each helps with something else:
+
+1. **The older copies of settings and notes**, in `~/.local/share/universal-os/desktop/older/`. For a choice or a note that went wrong. System Settings > Backup shows them.
+2. **Earlier versions**, in `/home/.versions/`. Once an hour the keeper takes a read-only btrfs snapshot of all home folders (`past.rs`). It keeps those of the last 24 hours and one for each day of a month, and fewer when the disk gets full. They only take the room of what has changed. A person sees only the own ones, and nobody can change them. They do not help when the disk breaks.
+3. **The backup** on another disk (`system/src/backup/`), made by restic as the user. It takes the files from an earlier version, so nothing changes while it is copied. On the disk it is the folder `Universal OS Backups/<user> on <computer>`, with a `README.txt` that says how to open it on any other computer. Hourly ones stay for a day, daily ones for a month, weekly ones as long as there is room.
+
+Not in the backup: the Trash, caches, apps from the Store (a list of them is kept, with everything that they have saved), Android apps, folders that the user leaves out, and the system itself.
+
+**Restore Everything** writes the files at once. A file that is there already and different becomes the one from the backup, and nothing is deleted. Settings and what apps have saved cannot be replaced while those apps run. They are made ready in `bringing/`, checked, and take their places at the next start before the desktop does. What was there before stays in `bringing/old` for a week.
 
 ## In the system
 
@@ -81,8 +103,16 @@ These belong to one version, and change with it:
 
 And these are about the versions themselves: `/var/lib/universal-os/update.json` with the choices and the history of updates, `/boot/universal-os/` with the kernel of each version that is kept, and `/boot/universal-os/trial` with the notes for an update that has not proved itself yet. The password of the disk is in the disk itself (LUKS), and no version can change it by accident.
 
+## Starting again
+
+"Reset this computer" (`reset.rs` in the keeper) asks for the password, leaves a note in `/var/lib/universal-os/reset.json`, and works at the next start before the desktop, networks and Android (`universal-os-reset.service`). A note that is older than an hour is thrown away. After a power cut it goes on where it was.
+
+- **Keep My Files**: everything in the home folder whose name begins with a point moves to `/home/.before-reset/`. Moving is one step for each folder and needs no room. What the user wrote moves back (`MADE`). "Bring Back" does the same the other way round.
+- **Remove Everything**: also deletes the earlier versions, the files of everybody on this computer, and the older versions of the system, because the networks are in them too. It does not overwrite the disk. On a disk without encryption, special programs may still find something.
+
 ## The proof
 
 - `tests/saved.test.js` and `tests/prefs.test.js`: the storage and the files, with states of older versions.
 - `image/test-updates.sh`: a small Debian with btrfs is updated, stopped in the middle, taken back and forth.
-- `image/test-keep.py`: a virtual computer gets the image of the last version and is filled like by a person. It is updated to the new version, compared, taken back, compared again, and loses its power at four moments of an update. The workflow "Updates keep everything" runs it, and every release waits for it.
+- `reset.rs` and `backup/` have tests of their own. One of them makes a real backup with restic, damages things, and brings everything back.
+- `image/test-keep.py`: a virtual computer gets the image of the last version and is filled like by a person. It is updated to the new version, compared, taken back, compared again, and loses its power at four moments of an update. Then it is reset in both ways. The workflow "Updates keep everything" runs it, and every release waits for it.

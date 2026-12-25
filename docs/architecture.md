@@ -262,6 +262,16 @@ An installed system looks for updates of Debian ten minutes after the start and 
 - Our defaults lie in `/usr`. A file of the same name in `/etc` wins and is never touched. Nothing is restarted, so new helpers must understand the page of the version before. See [releasing](releasing.md).
 - **What is new** comes from `CHANGELOG.md`, which is in the package. The desktop offers it once after the restart (`shell/update-news.js`).
 
+### Copies, and starting again
+
+`docs/data.md` says what is kept where. The parts:
+
+- **Earlier versions**: the keeper takes a read-only snapshot of `@home` once an hour (`past.rs` in the keeper, `universal-os-files.timer`). The bridge reads them as the user, and puts them together with the ones on the backup disk (`system/src/past.rs`).
+- **Backup** (`system/src/backup/`): the bridge runs restic as the user, with the lowest priority, so root has nothing to do with the disk. A thread sleeps until one is due, and only exists while a backup is set up. The password of the backup goes to restic in its environment, never as an argument. For looking, restic shows the backup as a folder (FUSE), which is closed after ten minutes without use and before the disk is ejected.
+- **Reset**: `reset.rs` in the keeper, at the start and before the desktop.
+
+### Updates of apps
+
 Apps are updated apart from this, by the bridge and as the user (`app_updates.rs`). Once a day it asks Flathub for new versions with the lowest priority for the processor and the disk. It waits for a connection that does not cost money, enough battery and 1.5 GB of free space, and after a failure for three hours. A live system keeps its files in the memory, so nothing is updated there. Like the button in the Store, an update accepts new permissions that an app asks for.
 
 ### Drivers

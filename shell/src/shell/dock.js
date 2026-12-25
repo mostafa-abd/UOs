@@ -24,7 +24,8 @@ import { dockIsHeld, initDockDrag, shiftIcons } from './dock-drag.js';
 import { item, line } from './menu.js';
 import { closePopovers, togglePopover } from './overlays.js';
 import { notify } from './notifications.js';
-import { isMinimized, openApps } from './real-windows.js';
+import { officeDockRows } from './office-window.js';
+import { isMinimized, isOpen, openApps } from './real-windows.js';
 import { hasTabs } from './tabs.js';
 import { getActive, isOut, openWindow, windows } from './windows.js';
 
@@ -53,7 +54,7 @@ const badge = (id) =>
   badges.get(id) ? `<em class="badge">${badges.get(id) > 999 ? '999+' : badges.get(id)}</em>` : '';
 
 const appButton = (id) =>
-  `<button ${on('dock:open', id)} data-key="${id}" class="${windows.has(id) || openApps().includes(id) ? 'running' : ''}" aria-label="${appName(id)}${badges.get(id) ? `, ${badges.get(id)} new` : ''}"><span class="art">${iconFor(id)}${badge(id)}</span></button>`;
+  `<button ${on('dock:open', id)} data-key="${id}" class="${windows.has(id) || isOpen(id) ? 'running' : ''}" aria-label="${appName(id)}${badges.get(id) ? `, ${badges.get(id)} new` : ''}"><span class="art">${iconFor(id)}${badge(id)}</span></button>`;
 
 /** A minimized window waits on the right side as a small picture of itself. */
 const windowButton = ([id, win]) =>
@@ -283,7 +284,7 @@ function bounce(id) {
 
 function openFromDock(id) {
   if (id === 'apps') return openLauncher();
-  const isNew = !windows.has(id) && !openApps().includes(id);
+  const isNew = !windows.has(id) && !isOpen(id);
   openWindow(id);
   if (isNew) bounce(id);
 }
@@ -375,8 +376,9 @@ function showMenu(event) {
   const id = button.dataset.value;
   let items = '';
   if (button.dataset.action === 'dock:open') {
-    const win = windows.get(id) ?? (openApps().includes(id) ? { real: true } : undefined);
+    const win = windows.get(id) ?? (isOpen(id) ? { real: true } : undefined);
     if (win) items = item(appName(id), 'window:open', id, { checked: id === getActive() }) + line;
+    if (id === 'office') items = officeDockRows();
     if (hasTabs(id)) items += item('New Tab', 'tabs:new', id) + line;
     if (!FIXED.includes(id)) items += pinItem(id) + desktopItem(id) + removeItem(id) + line;
     if (win)
@@ -385,7 +387,7 @@ function showMenu(event) {
         (win.away || (win.real && isMinimized(id))
           ? item('Show', 'window:open', id)
           : item('Hide', 'window:hide', id, { disabled: isOut(win) })) +
-        (id === 'files' ? '' : item('Quit', 'window:close', id));
+        (id === 'files' ? '' : item('Quit', id === 'office' ? 'office:quit' : 'window:close', id));
     else items += item('Open', 'dock:open', id);
     items += line;
   } else if (button.dataset.action === 'dock:file') {

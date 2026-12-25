@@ -108,7 +108,7 @@ function fillThumbs() {
     const real = fullWindowOf(Number(button.dataset.space));
     const thumb = $('.thumb', button);
     if (real) {
-      thumb.innerHTML = `<span class="real">${iconFor(real.key)}</span>`;
+      thumb.innerHTML = `<span class="real">${iconFor(real.program)}</span>`;
       $('.real', thumb).append(pictureOf(real.id) ?? '');
     } else thumb.replaceChildren(stage);
   }
@@ -119,10 +119,10 @@ function fillThumbs() {
 /** Nobody but the compositor knows their size, and it does not give their picture. */
 const REAL = { width: 860, height: 560 };
 
-const realCard = ({ id, key, title }, { x, y, scale }, top) => {
+const realCard = ({ id, program, title }, { x, y, scale }, top) => {
   const [width, height] = [REAL.width * scale, REAL.height * scale];
-  const name = esc(appName(key));
-  return `<button data-real="${id}" aria-label="${name}: ${esc(title)}" style="left:${x - width / 2}px;top:${y + top - height / 2}px;width:${width}px;height:${height}px"><span class="real-bar"><i></i><i></i><i></i><b dir="auto">${esc(title)}</b></span>${iconFor(key)}<small>${name}</small></button>`;
+  const name = esc(appName(program));
+  return `<button data-real="${id}" aria-label="${name}: ${esc(title)}" style="left:${x - width / 2}px;top:${y + top - height / 2}px;width:${width}px;height:${height}px"><span class="real-bar"><i></i><i></i><i></i><b dir="auto">${esc(title)}</b></span>${iconFor(program)}<small>${name}</small></button>`;
 };
 
 let shownCards = '';

@@ -294,7 +294,8 @@ impl Displays {
                 drop(state);
             }
             let several = heads.len() > 1 && choice.arrangement != Arrangement::One;
-            let main = session::MainDisplay { name: choice.main, has_neighbours: choice.arrangement != Arrangement::Mirror };
+            let left = places.iter().find(|place| place.name == choice.main).map_or(0, |place| place.x);
+            let main = session::MainDisplay { name: choice.main, has_neighbours: choice.arrangement != Arrangement::Mirror, left };
             let changed = session::set_main_display(several.then_some(main))?;
             // Before the shell is there, a rule in rc.xml opens it at the right place.
             if several && (moved || changed) && self.tell.get().is_some() {

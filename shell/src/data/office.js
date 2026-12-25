@@ -9,6 +9,8 @@ export const officeApps = {
   pdf: { docs: 'PDF', make: '', opens: 'Read, sign, fill in, change', color: '#e0352f' },
 };
 export const isOfficeApp = (id) => Object.hasOwn(officeApps, id);
+/** The app that the windows of a program belong to: the four programs are one app, Office. */
+export const ownerOf = (id) => (isOfficeApp(id) ? 'office' : id);
 
 /**
  * Programs on the web, by their ids in stores/web-apps.js. They are the apps of others, so they are
@@ -113,4 +115,25 @@ export function dayOf(time, now = Date.now()) {
   return new Date(time).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year });
 }
 
-export const openDocument = (app, path) => call('office.open', app, ...(path ? [path] : []));
+/** "Letter.docx - Word Processor" is about the letter. `program` is the name of the program. */
+export function documentName(title, program) {
+  const [name, end] = [title.slice(0, -program.length).trimEnd(), title.slice(-program.length)];
+  if (end !== program || !/[-–—|]$/.test(name)) return title.trim() || program;
+  return name.slice(0, -1).trim() || program;
+}
+
+/** Something to do before a program of Office starts, whoever starts it. */
+let prepare = async () => {};
+export const onBeforeDocument = (listener) => (prepare = listener);
+
+/** Files that the four programs open. The same ends are in system/src/office.rs. */
+const ENDS = /\.(doc[xm]?|dot[xm]|odt|rtf|xls[xmb]?|xlt[xm]|ods|csv|tsv|ppt[xm]?|potx|ppsx|pdf)$/i;
+/** To call before a file or an app is opened in another way than below. */
+export const beforeOpening = async (what) => {
+  if (isOfficeApp(what) || ENDS.test(what)) await prepare();
+};
+
+export async function openDocument(app, path) {
+  await prepare();
+  return call('office.open', app, ...(path ? [path] : []));
+}

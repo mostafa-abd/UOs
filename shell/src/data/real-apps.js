@@ -11,7 +11,7 @@ import {
   WINDOWS_WINDOW,
 } from './live-apps.js';
 import { sampleWeight } from './cleaner.js';
-import { isOfficeApp, officeApps } from './office.js';
+import { beforeOpening, isOfficeApp, officeApps } from './office.js';
 import {
   androidId,
   flathubId,
@@ -37,6 +37,7 @@ export const isReal = (id) =>
 /** Starts an app. Fails with a reason that can be shown. */
 export async function openApp(id) {
   if (!system) throw new Error('Apps only start on Universal OS');
+  await beforeOpening(id);
   if (programs.includes(id)) return call('apps.launch', id);
   if (isWebApp(id)) {
     const page = (await realStores).webPage(id);
@@ -95,10 +96,18 @@ export const endsMore = (id) =>
         ? 'The songs of Music stop too.'
         : '';
 
+/** The programs of Office that run. Only when none could be ended, that is worth a word. */
+async function endOffice() {
+  const ends = Object.keys(officeApps).map((id) => call('apps.end', id));
+  const answers = await Promise.allSettled(ends);
+  if (answers.every(({ status }) => status === 'rejected')) throw answers[0].reason;
+}
+
 /** Ends an app that hangs, without asking it. */
 export async function endApp(id) {
   if (id === 'browser' || isWebApp(id)) return call('apps.end', 'browser');
   if (id === 'terminal' || id === 'player' || isOfficeApp(id)) return call('apps.end', id);
+  if (id === 'office') return endOffice();
   if (id === ANDROID_WINDOW || androidId(id)) return stopAndroid();
   if (isWindowsProgram(id)) return stopProgram(id);
   // An installer of a Windows program has no name of its own here. Its card has a button.

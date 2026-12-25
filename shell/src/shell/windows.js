@@ -349,33 +349,45 @@ function restoreWindow(id) {
   });
 }
 
-export function openWindow(id) {
-  if (real.isReal(id)) return real.open(id);
-  const existing = windows.get(id);
-  if (existing) existing.away = false;
-  if (existing) return existing.minimized || existing.leaving ? restoreWindow(id) : focusWindow(id);
+export const openWindow = (id) => (real.isReal(id) ? real.open(id) : openOwnWindow(id));
 
+/** Where the window of an app opens when `others` are open already. */
+export function firstBox(id, others = 0) {
   const area = desktopArea();
   const [idealWidth, idealHeight] = systemApps[id]?.size ?? [560, 420];
   const width = Math.min(idealWidth, area.width - 24);
   const height = Math.min(idealHeight, area.height - 16);
-  const step = windows.size * 24;
   const beside = innerWidth > 1180 && width < 860 ? Math.min(400, area.width - width - 120) : 0;
+  const x = Math.max((area.width - width) / 2, beside);
+  const y = MENU_BAR + Math.max(8, (area.height - height) * 0.32);
+  return stepped({ x, y, width, height }, others);
+}
+
+/** The place of the next window, so that the ones behind it can still be seen. */
+export function stepped({ x, y, width, height }, steps) {
+  const area = desktopArea();
+  return {
+    x: Math.min(x + steps * 24, Math.max(x, area.width - width)),
+    y: Math.min(y + steps * 24, Math.max(y, MENU_BAR + area.height - height)),
+    width,
+    height,
+  };
+}
+
+function openOwnWindow(id) {
+  const existing = windows.get(id);
+  if (existing) existing.away = false;
+  if (existing) return existing.minimized || existing.leaving ? restoreWindow(id) : focusWindow(id);
+
   const element = document.createElement('section');
   element.dataset.window = id;
   element.setAttribute('role', 'dialog');
   element.setAttribute('aria-label', appName(id));
   windows.set(id, {
     element,
-    width,
-    height,
     order: 0,
     space: nearestDesktop(),
-    x: Math.min(Math.max((area.width - width) / 2, beside) + step, area.width - width),
-    y: Math.min(
-      MENU_BAR + Math.max(8, (area.height - height) * 0.32) + step,
-      MENU_BAR + area.height - height,
-    ),
+    ...firstBox(id, windows.size),
   });
   $('#windows').append(element);
   renderWindow(id);
@@ -385,6 +397,41 @@ export function openWindow(id) {
     element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 110 });
     element.animate([{ scale: 0.86 }, { scale: 1 }], timings.window);
   }
+}
+
+/** Where a window is, or null when it fills the screen. */
+export function boxOf({ full, tile, x, y, width, height }) {
+  if (full || isSmallScreen()) return null;
+  return tile ? zoneRect(tile, desktopArea()) : { x, y, width, height };
+}
+
+/** Opens a window at once where another one was: `at` is a box, or "full", or nothing. */
+export function openInPlace(id, at) {
+  if (windows.has(id))
+    Object.assign(windows.get(id), { minimized: false, away: false, leaving: false });
+  else openOwnWindow(id);
+  const win = windows.get(id);
+  win.element.getAnimations().forEach((animation) => animation.cancel());
+  win.element.style.visibility = '';
+  if (at === 'full' && !win.full) takeSpace(win, id);
+  else if (at && at !== 'full' && !win.full) Object.assign(win, at, { tile: null });
+  focusWindow(id);
+  finishSpaceSlide();
+}
+
+/** Takes a window away at once, as another one is already in its place. */
+export function dropWindow(id) {
+  const win = windows.get(id);
+  if (!win) return;
+  windows.delete(id);
+  clearTimeout(win.spaceTimer);
+  win.element.remove();
+  if (win.full) {
+    if (currentSpace() === win.space) enterSpace(isDesktop(win.home) ? win.home : nearestDesktop());
+    removeSpace(win.space);
+    finishSpaceSlide();
+  }
+  focusWindow(null);
 }
 
 /** By app: returns true to keep the window open, for example to ask about unsaved text first. */

@@ -188,6 +188,7 @@ impl Windows {
             "select-all" => (&["ctrl"], "a"),
             "find" => (&["ctrl"], "f"),
             "print" => (&["ctrl"], "p"),
+            "save" => (&["ctrl"], "s"),
             "zoom-in" => (&["ctrl"], "KP_Add"),
             "zoom-out" => (&["ctrl"], "minus"),
             "zoom-reset" => (&["ctrl"], "0"),

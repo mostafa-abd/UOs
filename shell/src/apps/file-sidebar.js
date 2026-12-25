@@ -79,6 +79,7 @@ export function drawSidebar(current) {
   const shownTags = Object.keys(tags).filter((id) => fixed(`tag-${id}`));
   return sidebarNav(
     group('favorites', 'Favorites', [
+      ...(fixed('start') ? [plainRow('start', current)] : []),
       ...(fixed('recents') ? [plainRow('recents', current)] : []),
       ...own,
     ]) +

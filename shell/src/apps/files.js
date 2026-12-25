@@ -2,7 +2,7 @@ import { registerActions, runAction } from '../core/actions.js';
 import { $, $$, esc, on } from '../core/dom.js';
 import { exactKeysOf, keysOf, signOf } from '../core/keys.js';
 import { patch } from '../core/patch.js';
-import { prefs, setPref } from '../core/prefs.js';
+import { onPrefChange, prefs, setPref } from '../core/prefs.js';
 import { keysFor } from '../core/shortcuts.js';
 import { system } from '../core/system.js';
 import { plainName } from '../data/apps.js';
@@ -74,7 +74,7 @@ import { diskMenu, initDisks } from './file-disks.js';
 import { carry, initCopies } from './file-copy.js';
 import { initFileDrag } from './file-drag.js';
 import { drawBody, drawFooter, drawPath } from './file-layout.js';
-import { afterDrawing, initPlaces } from './file-places.js';
+import { afterDrawing, initPlaces, readRecents } from './file-places.js';
 import {
   enterSearch,
   initSearch,
@@ -110,6 +110,7 @@ import {
   nameApp,
   renameAll,
 } from './file-rename.js';
+import { initStart, START, startRefs } from './file-start.js';
 import { openFile, openWithMenu } from './open-with.js';
 import { enterNetwork, initServers } from './servers.js';
 import { sendMenu } from './phone-share.js';
@@ -130,8 +131,14 @@ const APP = 'files';
 /** So many items are opened at once. */
 const MOST = 10;
 
+/** What new windows and tabs begin with. A disk with the chosen folder can be gone. */
+function startPlace() {
+  const { filesStart: chosen } = prefs;
+  return ['start', 'recents'].includes(chosen) ? chosen : (placeOfEntry(chosen) ?? START);
+}
+
 const fresh = () => ({
-  current: 'home',
+  current: startPlace(),
   back: [],
   forward: [],
   chosen: nothing,
@@ -342,6 +349,7 @@ function drawWindow(id) {
 function refreshShown(...more) {
   const shown = [...more, ...placesOf(paneOf(state))];
   if (state.other) shown.push(...placesOf(paneOf(state.other)));
+  if (state.current === START) shown.push('recents');
   for (let place = state.current; place; place = parentOf(place)) shown.push(place);
   return refreshFolders(...shown);
 }
@@ -353,7 +361,7 @@ const drawAll = () => windowsOf(APP).forEach(renderWindow);
 function entered(id) {
   enterSearch(id);
   if (id === 'network') enterNetwork();
-  if (id === 'recents') loadHistory(true).then(() => refreshFolders('recents'));
+  if (['recents', START].includes(id)) loadHistory(true).then(readRecents).then(drawAll);
   rememberFolder(id);
 }
 
@@ -411,7 +419,14 @@ function followWindows(active) {
     if (id === APP) Object.assign(states.get(id), fresh());
     else (states.delete(id), dropTabs(id));
   }
+  const isNew = now.some((id) => !opened.includes(id));
   opened = now;
+  if (isNew && state.current === START) entered(START);
+}
+
+/** While no window is open, the next one follows the settings and the disks. */
+function startAgain() {
+  if (!windowsOf(APP).length) states.get(APP).current = startPlace();
 }
 
 /** A search closes: the window shows the folder from which it began. */
@@ -548,6 +563,7 @@ export const select = (refs) =>
 function orderAround(place) {
   if (activeApp() !== APP || !isShown(place))
     return folders[place].items.map((item) => refOf(place, item));
+  if (state.current === START) return startRefs();
   return orderOf({ ...paneOf(state), ...(here().view === 'columns' && { place }) });
 }
 
@@ -651,6 +667,7 @@ function pickByLetters(letter) {
 /** Whether the window shows this folder. Columns also show the folders around the open one. */
 function isShown(place) {
   if (place === state.current) return true;
+  if (state.current === START) return place === 'recents';
   const { view } = here();
   if (view === 'list') return state.open.has(place);
   if (view !== 'columns') return false;
@@ -676,6 +693,9 @@ function placeInFront() {
   if (inFront !== APP) return null;
   return leadInFront() ? placeOf(lead()) : state.current;
 }
+
+/** Where New Folder, New File and Paste work: the open folder, or the desktop without a window. */
+const workPlace = () => (activeApp() ? state.current : 'desktop');
 
 function selectAll() {
   const place = placeInFront();
@@ -834,7 +854,7 @@ function carryAlong(refs, cut) {
 
 /** What was copied last goes into the folder: files from here, or something from another app. */
 async function paste(target) {
-  const place = target || state.current;
+  const place = target || workPlace();
   if (!canPaste(place)) return;
   const others = await fromOthers();
   if (others?.refs.length) return put(others.refs, place, 'copy');
@@ -1096,9 +1116,13 @@ const placeMenu = () =>
 const goItems = () =>
   menuItem('Back', 'files:back', '', { keys: '⌘[', disabled: !state.back.length }) +
   menuItem('Forward', 'files:forward', '', { keys: '⌘]', disabled: !state.forward.length }) +
-  menuItem('Enclosing Folder', 'files:up', '', { keys: '⌘↑', disabled: state.current === 'home' }) +
+  menuItem('Enclosing Folder', 'files:up', '', {
+    keys: '⌘↑',
+    disabled: ['home', START].includes(state.current),
+  }) +
   line +
   [
+    [START, ''],
     ['recents', '⇧⌘F'],
     ['documents', '⇧⌘O'],
     ['desktop', '⇧⌘D'],
@@ -1129,7 +1153,7 @@ function menus() {
   const none = !item;
   const many = targets(ref).length > 1;
   const fixed = none || targets(ref).some((one) => isFixed(one));
-  const closed = isClosed(state.current);
+  const closed = isClosed(workPlace());
   return {
     app: menuItem('Empty Trash…', 'files:empty-ask', '', {
       keys: '⇧⌘⌫',
@@ -1197,7 +1221,7 @@ function menus() {
       menuItem('Copy Item', 'files:copy', ref ?? '', {
         disabled: none || item.kind === 'app' || placeOf(ref) === 'trash',
       }) +
-      menuItem('Paste Item', 'files:paste', '', { disabled: !canPaste(state.current) }) +
+      menuItem('Paste Item', 'files:paste', '', { disabled: !canPaste(workPlace()) }) +
       menuItem('Copy Path of Item', 'files:copy-path', ref ?? '', {
         keys: '⌥⌘C',
         disabled: none || item.kind === 'app' || placeOf(ref) === 'trash',
@@ -1389,11 +1413,7 @@ export const files = {
       'files:window': openInWindow,
       'files:look': (ref) =>
         quickLookIsOpen() ? closeQuickLook() : openQuickLook(ref, state.chosen.refs),
-      'files:new': (place) => {
-        if (place === 'desktop') return newFolderIn('desktop');
-        openWindow('files');
-        newFolderIn(isClosed(state.current) ? 'home' : state.current);
-      },
+      'files:new': (place) => newFolderIn(place || workPlace()),
       'files:rename': rename,
       'files:undo': () => takeBack(false),
       'files:redo': () => takeBack(true),
@@ -1426,6 +1446,8 @@ export const files = {
       choose(state.chosen.refs.includes(ref) ? { ...state.chosen, lead: ref } : only(ref)),
     );
     initViews({ button: fileButton, find: findItem });
+    initStart({ button: fileButton });
+    onPrefChange((key) => key === 'filesStart' && startAgain());
     initArrange({
       current: () => state.current,
       redraw: drawAll,
@@ -1466,7 +1488,7 @@ export const files = {
       runAction('photos:leave', path);
       runAction('music:leave', path);
     };
-    initDisks({ changed: () => changed(state.chosen), leave });
+    initDisks({ changed: () => (startAgain(), changed(state.chosen)), leave });
     initHiding(openFolder);
     initVaults({
       changed: () => state.renaming || changed(state.chosen),
@@ -1484,7 +1506,7 @@ export const files = {
     initMore({ targets, put, place: () => state.current });
     initFileRows({ canRename, giveName });
     initQuick({ targets, change, changeAll });
-    initNewFiles({ change, targets, select, startRename, place: () => state.current });
+    initNewFiles({ change, targets, select, startRename, place: workPlace });
     const { takePicture } = initIcons({
       targets,
       changeAll,
@@ -1525,7 +1547,7 @@ export const files = {
       diskMenu(dataset.value),
     );
     addContextMenu(
-      '#desktop-icons > [data-action="files:go"], .path-bar [data-action="files:go"]',
+      ':is(#desktop-icons, .path-bar, .start-place) [data-action="files:go"]',
       ({ dataset: { disk, value: place } }) =>
         disk || (diskOf(place) && !parentOf(place))
           ? diskMenu(disk ?? diskOf(place).id)

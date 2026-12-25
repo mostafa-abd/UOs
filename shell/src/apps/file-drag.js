@@ -34,7 +34,7 @@ export function targetAt({ clientX: x, clientY: y }) {
   const item = file && findItem(file.dataset.ref);
   if (item?.kind === 'folder' && item.target) return { place: item.target, node: file };
   const link = under?.closest(
-    ':is(.sidebar, .path-bar) [data-action="files:go"], #dock [data-key="trash"], [data-disk][data-action="files:go"]',
+    ':is(.sidebar, .path-bar, .start-place) [data-action="files:go"], #dock [data-key="trash"], [data-disk][data-action="files:go"]',
   );
   if (link) return { place: link.dataset.value, node: link };
   // In columns every column is a folder of its own, and its files say which one.

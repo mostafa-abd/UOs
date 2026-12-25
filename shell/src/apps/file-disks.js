@@ -23,12 +23,12 @@ const isReady = ({ state }) => state === 'ready';
 const ejecting = ({ server }) => (server ? 'Disconnect' : 'Eject');
 
 /** An open disk is a folder like any other. The others first want a click. */
-const target = (disk) =>
+export const diskTarget = (disk) =>
   isReady(disk) ? ['files:go', placeOfDisk(disk.id)] : ['disks:open', String(disk.id)];
 
 export const diskRows = (current) =>
   listDisks().map((disk) => {
-    const [action, value] = target(disk);
+    const [action, value] = diskTarget(disk);
     const icon =
       disk.state === 'locked' ? 'lock' : disk.server ? 'server' : disk.disc ? 'disc' : 'disk';
     const side = {
@@ -48,12 +48,12 @@ export const diskRows = (current) =>
   });
 
 export const diskButton = (disk) =>
-  `<button data-disk="${disk.id}" ${on(...target(disk))}>${diskPicture(disk)}<span>${esc(disk.name)}</span></button>`;
+  `<button data-disk="${disk.id}" ${on(...diskTarget(disk))}>${diskPicture(disk)}<span>${esc(disk.name)}</span></button>`;
 
 /* ---------- The disk of the system ---------- */
 
 const FIRST_NAME = 'System Disk';
-const systemDiskName = () => diskName(SYSTEM_DISK) || FIRST_NAME;
+export const systemDiskName = () => diskName(SYSTEM_DISK) || FIRST_NAME;
 export const systemDiskButton = () =>
   `<button data-disk="${SYSTEM_DISK}" ${on('files:go', 'home')}>${diskPicture()}<span>${systemDiskName()}</span></button>`;
 const systemDiskMenu = () =>
@@ -92,7 +92,7 @@ export function diskMenu(id) {
   const disk = findDisk(id);
   if (!disk) return null;
   return (
-    menuItem('Open', ...target(disk)) +
+    menuItem('Open', ...diskTarget(disk)) +
     (isReady(disk) ? openRows(placeOfDisk(id)) : '') +
     line +
     menuItem('Rename…', 'disks:rename', String(id), { icon: 'pen', disabled: !disk.canRename }) +

@@ -63,7 +63,7 @@ function showLastColumn(element) {
 export function afterDrawing(element, place) {
   const look = lookFor(place);
   if (look.view === 'columns') requestAnimationFrame(() => showLastColumn(element));
-  if (place === 'recents') fillSamples();
+  if (['recents', 'start'].includes(place)) fillSamples();
   if (usesHistory(look)) loadHistory().then((isNew) => isNew && redraw());
   const needsSizes = look.sizes || look.sort === 'size' || look.group === 'size';
   if (look.view === 'list' && look.sizes && needsSizes) wantSizes(folders[place].items);

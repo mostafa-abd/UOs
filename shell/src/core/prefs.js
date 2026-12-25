@@ -279,6 +279,8 @@ export const defaults = {
   filesStatus: true,
   filesPreview: false,
   filesSidebar: true,
+  /** What a new window begins with: "start" for the start page, or a folder as in the sidebar. */
+  filesStart: 'start',
   /** Folders in the sidebar: names such as "documents", or paths. null means the first ones. */
   sidebarFavourites: null,
   /** What the sidebar leaves out, and which of its groups are folded. */

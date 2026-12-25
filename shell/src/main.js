@@ -121,6 +121,7 @@ const silentSettings = new Set([
   'filesPath',
   'filesStatus',
   'filesPreview',
+  'filesStart',
   'recentFolders',
   'savedSearches',
   'sidebarFavourites',

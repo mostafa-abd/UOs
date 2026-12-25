@@ -192,10 +192,8 @@ fn write_picture(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if fs::read(path).is_ok_and(|old| old == bytes) {
         return Ok(());
     }
-    let new = path.with_extension("new");
     fs::create_dir_all(path.parent().unwrap_or(path))?;
-    fs::write(&new, bytes)?;
-    fs::rename(new, path)
+    crate::safe::write(path, bytes, 0o644)
 }
 
 #[cfg(test)]

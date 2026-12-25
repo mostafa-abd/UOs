@@ -48,7 +48,7 @@ pub fn set(look: &str, order: &str) -> Answer<Value> {
     let (text, gnome) = write(look, order).ok_or("Unknown request")?;
     // The rules of Debian only fill in what is missing, so these win.
     let file = home().join(".config/fontconfig/conf.d/90-universal-os.conf");
-    fs::create_dir_all(file.parent().unwrap()).and_then(|()| fs::write(&file, text)).map_err(|error| error.to_string())?;
+    fs::create_dir_all(file.parent().unwrap()).and_then(|()| crate::safe::write(&file, text.as_bytes(), 0o644)).map_err(|error| error.to_string())?;
     for (key, value) in gnome {
         let _ = run("gsettings", &["set", "org.gnome.desktop.interface", key, &value], 5);
     }

@@ -247,6 +247,8 @@ impl System {
             _ if name.starts_with("print.") => printing::call(name, args),
             "safety.state" => Ok(safety::state()),
             "safety.fingerprint" => safety::fingerprint(text(0)),
+            "safety.origin" => safety::origin(text(0)),
+            "safety.scan" => safety::scan(text(0)),
             "remote.state" => Ok(remote::state()),
             "remote.start" => remote::start(args.first().unwrap_or(&Value::Null)),
             "remote.stop" => remote::stop(),

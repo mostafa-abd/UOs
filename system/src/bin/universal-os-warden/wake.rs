@@ -48,7 +48,9 @@ fn now() -> i64 {
 pub fn state(choices: &Value) -> Value {
     let wake = &choices["wake"];
     let at = wake["time"].as_str().and_then(minutes).and_then(|minutes| next(minutes, &days(&wake["days"]), now()));
-    json!({ "can": Path::new(ALARM).exists(), "time": wake["time"], "days": wake["days"], "next": at })
+    // Some clocks only take a moment within the next day. Then the shutdown before that sets it.
+    let is_set = fs::read_to_string(ALARM).is_ok_and(|text| !text.trim().is_empty());
+    json!({ "can": Path::new(ALARM).exists(), "time": wake["time"], "days": wake["days"], "next": at, "set": is_set })
 }
 
 /// Null in the file means no alarm, and a new one is only taken when the old one is gone.

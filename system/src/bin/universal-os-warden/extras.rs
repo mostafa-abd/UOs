@@ -22,6 +22,7 @@ const NO_START: &str = "/usr/sbin/policy-rc.d";
 const NO_START_TEXT: &str = "#!/bin/sh\n# Written by universal-os-warden while it adds a part.\nexit 101\n";
 const LISTS: &str = "/var/lib/apt/lists";
 const HOUR: u64 = 3600;
+const SCANNER: &str = "scanner";
 
 struct Extra {
     word: &'static str,
@@ -38,7 +39,7 @@ struct Extra {
     begins: bool,
 }
 
-const EXTRAS: [Extra; 7] = [
+const EXTRAS: [Extra; 8] = [
     Extra {
         word: "printing",
         packages: &["cups", "cups-client", "cups-filters", "ipp-usb", "avahi-daemon", "libnss-mdns"],
@@ -70,6 +71,10 @@ const EXTRAS: [Extra; 7] = [
     Extra {
         word: "mobile", packages: &["modemmanager", "usb-modeswitch", "mobile-broadband-provider-info"], units: &["ModemManager.service"], never: &[],
         size: (3, 12), opens: false, begins: true,
+    },
+    Extra {
+        // The larger part is the list of what is bad, which comes from its makers after that.
+        word: SCANNER, packages: &["clamav", "clamav-freshclam"], units: &[], never: &["clamav-freshclam.service"], size: (120, 160), opens: false, begins: true,
     },
 ];
 
@@ -173,7 +178,8 @@ fn begin(what: &str, word: &str) -> Answer<()> {
 }
 
 pub fn add(word: &str) -> Answer<()> {
-    if is_there(find(word)?) {
+    // Adding the scanner again gets the newest lists.
+    if is_there(find(word)?) && word != SCANNER {
         return turn(word, true);
     }
     begin("add", word)
@@ -269,6 +275,10 @@ fn fetch(extra: &Extra) -> Answer<()> {
         apt(&install).map_err(offline)?;
     }
     let _ = run("apt-get", &["clean"], 60);
+    if extra.word == SCANNER {
+        note(json!({ "step": "lists", "percent": 0 }));
+        run("freshclam", &["--quiet"], HOUR).map_err(|_| "The lists of bad files could not be downloaded. Is there an internet connection?")?;
+    }
     Ok(())
 }
 

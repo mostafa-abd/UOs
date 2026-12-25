@@ -98,14 +98,23 @@ export function homeFiles() {
     const folder = folders[place];
     const before = new Map(folder.items.map((item) => [keyOf(item), item]));
     const items = found.map((entry) => {
-      const { name, kind, bytes, modified, created, tag, disk } = entry;
+      const { name, kind, bytes, modified, created, tag, look, disk } = entry;
       const key = keyOf(entry);
       const path = entry.path ?? join(folder.path, name);
-      const mark = [kind, bytes, modified, tag, entry.original, entry.gone, entry.app].join();
+      const mark = [kind, bytes, modified, tag, look, entry.original, entry.gone, entry.app].join();
       const old = before.get(key);
       if (old?.mark === mark) return old;
       if (!folder.ids.has(key)) folder.ids.set(key, nextId++);
-      const item = { id: folder.ids.get(key), name, kind, path, mark, tag: tag || null, disk };
+      const item = {
+        id: folder.ids.get(key),
+        name,
+        kind,
+        path,
+        mark,
+        tag: tag || null,
+        look,
+        disk,
+      };
       Object.assign(item, { created: new Date(created), modified: new Date(modified) });
       Object.assign(item, standsFor(entry));
       if (kind === 'launcher')

@@ -1,5 +1,5 @@
 import { registerActions } from '../core/actions.js';
-import { esc } from '../core/dom.js';
+import { esc, on } from '../core/dom.js';
 import { appName } from '../data/apps.js';
 import {
   findItem,
@@ -28,6 +28,12 @@ function originalLine({ kind, target, alias, original, gone }) {
   return line('Original', gone ? 'Gone' : esc(way ?? 'Outside of your folders'));
 }
 
+/** A click on the icon changes it, and a picture can be dropped on it. */
+const iconButton = (ref, item) =>
+  placeOf(ref) === 'trash'
+    ? smallPicture(item)
+    : `<button class="own-icon" ${on('files:icon', ref)} aria-label="Change icon" title="Change icon">${smallPicture(item)}</button>`;
+
 export const info = {
   render() {
     const item = findItem(ref);
@@ -37,7 +43,7 @@ export const info = {
     return {
       className: 'info',
       title: `${esc(titleOf(item))} Info`,
-      body: `<header>${smallPicture(item)}<div><b>${esc(titleOf(item))}</b><small>${size}</small></div></header>
+      body: `<header>${iconButton(ref, item)}<div><b>${esc(titleOf(item))}</b><small>${size}</small></div></header>
         <details open><summary>General</summary><dl>${line('Kind', kindOf(item))}${line('Size', size)}${line('Where', esc(wayTo(placeOf(ref))))}${line('Created', time(item.created))}${item.modified ? line('Modified', time(item.modified)) : ''}${originalLine(item)}${line('Tag', tags[item.tag]?.[0] ?? 'None')}</dl></details>
         ${infoPart(ref, () => renderWindow('info'))}
         <details open><summary>Preview</summary><div class="preview">${largePreview(item)}</div></details>`,

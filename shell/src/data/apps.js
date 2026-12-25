@@ -1,8 +1,10 @@
 import { appIcon, imageIcon, letterIcon, ownIcon } from '../art/icons.js';
-import { ownName } from './app-looks.js';
+import { appLook } from '../art/look-icons.js';
+import { ownLook, ownName } from './app-looks.js';
 import { colorOf, pictureFailed, pictureOf } from './app-pictures.js';
 import { findApp, findSample } from './catalog.js';
 import { ANDROID, ANDROID_WINDOW, WINDOWS_WINDOW, WINE } from './live-apps.js';
+import { drawable, readLook } from './looks.js';
 import { systemApps } from './system-apps.js';
 
 /** One lookup for built-in and installed apps, so the shell treats them the same. */
@@ -24,15 +26,23 @@ export const plainName = (id) =>
 
 /** Its own picture first, then a drawing, and at last its first letter. Never the sign of a kind. */
 export function iconFor(id) {
+  const look = readLook(ownLook(id));
+  return look ? appLook(drawable(look), (color) => firstIcon(id, color)) : firstIcon(id);
+}
+
+/** The icon that an app brings along, on a tile of another color if there is one. */
+export function firstIcon(id, color) {
   const own = systemApps[id];
   const app = own ?? findApp(id);
   const picture = app && pictureOf({ id, ...app });
-  if (picture) return imageIcon(picture.url, picture.full, id);
-  if (own) return ownIcon(id, own.colors);
-  if (signs[id]) return appIcon(signs[id]);
+  if (picture) return imageIcon(picture.url, color ? false : picture.full, id, color);
+  if (own) return color ? appIcon(id, color, true) : ownIcon(id, own.colors);
+  if (signs[id]) return appIcon(signs[id], color, Boolean(color));
   if (!app) return appIcon('apps', unknown);
   const sample = findSample(id);
-  return sample ? appIcon(sample.glyph, sample.color) : letterIcon(app.name, colorOf(app.name));
+  return sample
+    ? appIcon(sample.glyph, color ?? sample.color, Boolean(color))
+    : letterIcon(app.name, color ?? colorOf(app.name));
 }
 
 /** An address can be gone, or there is no network. Then the icon is drawn without the picture. */

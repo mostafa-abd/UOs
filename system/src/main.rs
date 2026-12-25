@@ -54,8 +54,10 @@ mod keyboard;
 mod keys;
 mod labels;
 mod lock;
+mod looks;
 mod mail;
 mod monitor;
+mod notes;
 mod notices;
 mod office;
 mod overlay;
@@ -270,6 +272,8 @@ impl System {
             "files.copy" => files::copy(text(0), text(1)),
             "files.move" => files::move_into(text(0), text(1), text(2)),
             "files.tag" => files::set_tag(text(0), text(1)),
+            "files.look" => looks::set(text(0), text(1)),
+            "looks.keep" => looks::keep(text(0)),
             "files.trash" => files::throw_away(text(0)),
             "files.trashed" => files::list_trash(),
             "files.putBack" => files::put_back(text(0), args.get(1).and_then(Value::as_u64)),

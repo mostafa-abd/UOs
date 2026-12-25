@@ -2,7 +2,7 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { call, onSystem } from '../core/system.js';
-import { diskIcon, symbol } from '../art/icons.js';
+import { symbol } from '../art/icons.js';
 import { diskName, setDiskLook, SYSTEM_DISK } from '../data/app-looks.js';
 import { diskPath, findDisk, listDisks, setDisks } from '../data/disks.js';
 import { setDiskPlaces } from '../data/folders.js';
@@ -10,6 +10,7 @@ import { item as menuItem, line } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, layerIsOpen, openLayer } from '../shell/overlays.js';
 import { askName } from './file-ask.js';
+import { diskIconRow, diskPicture } from './file-icons.js';
 
 /** Numbers of the disks that are being ejected. Their button rests that long. */
 const leaving = new Set();
@@ -44,19 +45,20 @@ export const diskRows = (current) =>
   });
 
 export const diskButton = (disk) =>
-  `<button data-disk="${disk.id}" ${on(...target(disk))}>${diskIcon(disk.disc ? 'disc' : 'outside')}<span>${esc(disk.name)}</span></button>`;
+  `<button data-disk="${disk.id}" ${on(...target(disk))}>${diskPicture(disk)}<span>${esc(disk.name)}</span></button>`;
 
 /* ---------- The disk of the system ---------- */
 
 const FIRST_NAME = 'System Disk';
 const systemDiskName = () => diskName(SYSTEM_DISK) || FIRST_NAME;
 export const systemDiskButton = () =>
-  `<button data-disk="${SYSTEM_DISK}" ${on('files:go', 'home')}>${diskIcon()}<span>${systemDiskName()}</span></button>`;
+  `<button data-disk="${SYSTEM_DISK}" ${on('files:go', 'home')}>${diskPicture()}<span>${systemDiskName()}</span></button>`;
 const systemDiskMenu = () =>
   menuItem('Open', 'files:go', 'home') +
   menuItem('Open in New Tab', 'files:open-tab', 'home') +
   line +
-  menuItem('Rename…', 'disks:rename', SYSTEM_DISK, { icon: 'pen' });
+  menuItem('Rename…', 'disks:rename', SYSTEM_DISK, { icon: 'pen' }) +
+  diskIconRow(SYSTEM_DISK);
 
 async function rename(id) {
   const isSystem = id === SYSTEM_DISK;
@@ -91,6 +93,7 @@ export function diskMenu(id) {
     (isReady(disk) ? menuItem('Open in New Tab', 'files:open-tab', placeOfDisk(id)) : '') +
     line +
     menuItem('Rename…', 'disks:rename', String(id), { icon: 'pen', disabled: !disk.canRename }) +
+    diskIconRow(id, disk) +
     menuItem(`Eject “${esc(disk.name)}”`, 'disks:eject', String(id), {
       icon: 'eject',
       disabled: leaving.has(disk.id),

@@ -4,10 +4,11 @@
 use crate::alias;
 use crate::carry::{self, move_new};
 use crate::disks;
+use crate::looks;
+use crate::notes;
 use crate::run::{run, Answer};
 use crate::traces;
 use serde_json::{json, Value};
-use std::ffi::CString;
 use std::fs;
 use std::io::Read;
 use std::os::unix::ffi::OsStrExt;
@@ -190,37 +191,12 @@ pub fn kind_of(path: &Path, is_folder: bool) -> &'static str {
     }
 }
 
-fn c_path(path: &Path) -> CString {
-    CString::new(path.as_os_str().as_bytes()).unwrap_or_default()
-}
-
-fn tag_of(path: &Path) -> Option<String> {
-    let (path, name) = (c_path(path), CString::new(TAG).unwrap());
-    let mut value = [0u8; 16];
-    let size = unsafe { libc::getxattr(path.as_ptr(), name.as_ptr(), value.as_mut_ptr().cast(), value.len()) };
-    (size > 0).then(|| String::from_utf8_lossy(&value[..size as usize]).into_owned())
-}
-
 pub fn set_tag(path: &str, tag: &str) -> Answer<Value> {
     let full = existing(path)?;
     if tag.len() > 15 || !tag.bytes().all(|letter| letter.is_ascii_lowercase()) {
         return Err("Unknown tag".into());
     }
-    let (path, name) = (c_path(&full), CString::new(TAG).unwrap());
-    let result = unsafe {
-        if tag.is_empty() {
-            libc::removexattr(path.as_ptr(), name.as_ptr())
-        } else {
-            libc::setxattr(path.as_ptr(), name.as_ptr(), tag.as_ptr().cast(), tag.len(), 0)
-        }
-    };
-    match std::io::Error::last_os_error() {
-        _ if result == 0 => Ok(Value::Null),
-        // Taking away a tag that is not there.
-        error if error.raw_os_error() == Some(libc::ENODATA) => Ok(Value::Null),
-        error if error.raw_os_error() == Some(libc::EOPNOTSUPP) => Err("The format of this disk has no place for tags".into()),
-        error => Err(why(error)),
-    }
+    notes::write(&full, TAG, tag).map(|()| Value::Null)
 }
 
 fn describe(path: &Path) -> Option<Value> {
@@ -235,7 +211,7 @@ fn describe(path: &Path) -> Option<Value> {
     let mut item = json!({
         "name": name, "kind": kind_of(&original, about.is_dir()), "bytes": about.len(),
         "modified": time(about.modified()), "created": time(about.created()).or(time(about.modified())),
-        "tag": tag_of(path),
+        "tag": notes::read(path, TAG).filter(|tag| tag.len() < 16), "look": looks::of(path, &own),
     });
     alias::describe(path, &own, &mut item);
     Some(item)

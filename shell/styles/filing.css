@@ -91,3 +91,186 @@
 .batch-names button:disabled {
   opacity: 0.45;
 }
+
+/* Icons that somebody makes */
+.icon-dialog {
+  width: min(460px, calc(100vw - 32px));
+}
+.icon-dialog header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.icon-dialog figure {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  margin: 0;
+  border-radius: 20px;
+  background: var(--control);
+}
+.icon-dialog figure > :is(.icon, img, svg) {
+  width: 76px;
+  max-height: 76px;
+  margin: 0;
+  object-fit: contain;
+}
+.icon-dialog h2 {
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+.icon-dialog .swatches {
+  display: grid;
+  grid-template-columns: repeat(6, 24px);
+  justify-content: start;
+  gap: 8px 14px;
+}
+.icon-dialog .swatches button {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--color);
+}
+.icon-dialog .swatches [aria-pressed='true'] {
+  outline: 2.5px solid var(--color);
+  outline-offset: 2px;
+}
+.icon-dialog .swatches [aria-pressed='true']::after {
+  content: none;
+}
+.icon-dialog .swatches.resting {
+  opacity: 0.45;
+}
+.icon-dialog .segmented button {
+  height: 26px;
+  background: none;
+  font-weight: 400;
+}
+.icon-dialog .segmented [aria-pressed='true'] {
+  background: var(--raised);
+  font-weight: 600;
+}
+.icon-dialog section {
+  height: 212px;
+  margin-top: 12px;
+  overflow: auto;
+}
+.icon-dialog .signs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+  gap: 4px;
+}
+.icon-dialog .signs button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 40px;
+  border-radius: 11px;
+  background: none;
+  font-size: 22px;
+  line-height: 1;
+}
+.icon-dialog .signs .symbol {
+  width: 23px;
+  height: 23px;
+}
+.icon-dialog section button:hover {
+  background: var(--control);
+}
+.icon-dialog section .signs [aria-pressed='true'] {
+  background: var(--accent);
+  color: #fff;
+}
+.icon-dialog input {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  width: 100%;
+  height: 32px;
+  margin-bottom: 8px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--control);
+  color: var(--text);
+}
+.icon-dialog nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.icon-dialog nav button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+}
+.icon-dialog nav button:disabled,
+.icon-dialog .link-button:disabled {
+  opacity: 0.4;
+}
+.icon-dialog .look-pictures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 6px;
+}
+.icon-dialog .look-pictures button {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  height: auto;
+  min-width: 0;
+  padding: 7px 5px;
+  border-radius: 12px;
+  background: none;
+  font-weight: 400;
+}
+.icon-dialog .look-pictures :is(img, .symbol) {
+  width: 78px;
+  height: 56px;
+  border-radius: 7px;
+  object-fit: cover;
+}
+.icon-dialog .look-pictures .symbol {
+  padding: 8px;
+  color: var(--accent-text);
+}
+.icon-dialog .look-pictures span {
+  overflow: hidden;
+  width: 100%;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.icon-dialog .hint {
+  min-height: 17px;
+  margin: 8px 0 6px;
+  font-size: 12px;
+  text-align: center;
+}
+.icon-dialog .link-button {
+  display: block;
+  height: auto;
+  margin: 0 auto 14px;
+  background: none;
+  color: var(--accent-text);
+  font-weight: 400;
+}
+.info .own-icon {
+  flex: none;
+  border-radius: 12px;
+}
+.info .own-icon > :is(.icon, img, svg) {
+  display: block;
+  width: 48px;
+  max-height: 48px;
+}
+.info .own-icon.drop-target {
+  outline: 3px solid var(--accent);
+}

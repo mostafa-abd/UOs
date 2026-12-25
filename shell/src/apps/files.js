@@ -53,6 +53,7 @@ import { aliasItems, announceFiles, followFile, initAliases, openStandIn } from 
 import { dragBox } from './file-box.js';
 import { diskMenu, diskRows, initDisks } from './file-disks.js';
 import { initFileDrag } from './file-drag.js';
+import { iconRow, initIcons } from './file-icons.js';
 import {
   askEnd,
   askNames,
@@ -721,6 +722,7 @@ function fileMenu(ref) {
     sendMenu(refs.map((each) => findItem(each)?.path).filter(Boolean)) +
     line +
     renameRow(ref, refs) +
+    iconRow(ref, refs) +
     menuItem('Get Info', 'info:show', ref, { icon: 'info', disabled: !one }) +
     line +
     menuItem('Move to Trash', 'files:trash', ref, {
@@ -839,7 +841,7 @@ function menus() {
       }) +
       (none
         ? menuItem('Rename', 'files:rename', '', { icon: 'pen', disabled: true })
-        : renameRow(ref, targets(ref), '')) +
+        : renameRow(ref, targets(ref), '') + iconRow(ref, targets(ref))) +
       menuItem('Duplicate', 'files:duplicate', ref ?? '', {
         keys: '⌘D',
         disabled: fixed,
@@ -1038,12 +1040,18 @@ export const files = {
     });
     initArchiveMenu({ targets, select });
     initRename();
+    const { takePicture } = initIcons({
+      targets,
+      changeAll,
+      after: (refs) => () => select(refs.filter(findItem)),
+    });
     initSlowClick({ isAlone: (ref) => targets(ref).length === 1 && leadInFront() === ref, rename });
     initFileDrag({
       current: () => state.current,
       together: targets,
       drop,
       keep: announceFiles,
+      dress: takePicture,
     });
     ({ addApp } = initAliases({
       targets,

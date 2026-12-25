@@ -358,6 +358,9 @@ export function setTag(ref, tag, batch) {
   if (item) return setMark(ref, 'tag', item.tag === tag ? null : tag, batch);
 }
 
+/** Gives an item another icon, see looks.js. Null brings its first one back. */
+export const setLook = (ref, look, batch) => setMark(ref, 'look', look || null, batch);
+
 /** Gives an item a tag, or what else `what` is. Null takes it away. */
 async function setMark(ref, what, value, batch) {
   const item = findItem(ref);

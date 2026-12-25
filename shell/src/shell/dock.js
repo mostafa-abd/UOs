@@ -416,8 +416,10 @@ function showMenu(event) {
   $('#tooltip').hidden = true;
 }
 
-/** Another name for an app. The first one can always come back. */
-const lookItems = (id) => item('Rename…', 'app:rename', id, { icon: 'pen' });
+/** Another name and icon for an app. The first ones can always come back. */
+const lookItems = (id) =>
+  item('Rename…', 'app:rename', id, { icon: 'pen' }) +
+  item('Change Icon…', 'app:icon', id, { icon: 'album' });
 
 /** What can be done with an app where it is not open, such as in the list of all apps. */
 export const appMenu = (id) =>

@@ -42,7 +42,8 @@ export function folder(color, mark) {
   );
 }
 
-export function file(label, color) {
+/** `paper` are the colors of the page, from the top to the bottom. */
+export function file(label, color, paper = ['#ffffff', '#eceff5']) {
   const text = label.toUpperCase().replace(/[^A-Z0-9]/g, '');
   const page = 'M17 4.500h20.500L52 19v36a5 5 0 0 1-5 5H17a5 5 0 0 1-5-5V9.500a5 5 0 0 1 5-5z';
   const corner = 'M37.500 4.500 52 19H41.500a4 4 0 0 1-4-4z';
@@ -62,7 +63,7 @@ export function file(label, color) {
   return (
     light +
     solid(page, {
-      face: ['#ffffff', '#eceff5'],
+      face: paper,
       side: '#b9c0cd',
       thick: 1.1,
       soft: 1.1,
@@ -83,12 +84,22 @@ export function file(label, color) {
   );
 }
 
-export function disk(kind) {
+/** The colors of a disk: its top, its front and its side. */
+const diskColors = {
+  inside: ['#f6f8fb', '#d3d8e1', '#eef1f5', '#b3bac7', '#777f8f'],
+  outside: ['#ffe0a6', '#ffc061', '#ffc163', '#f0922a', '#a85c0a'],
+};
+const diskIn = (color) => [
+  mix(color, '#ffffff', 0.66),
+  mix(color, '#ffffff', 0.36),
+  mix(color, '#ffffff', 0.34),
+  color,
+  mix(color, '#000000', 0.38),
+];
+
+export function disk(kind, color) {
   if (kind === 'disc') return light + disc();
-  const [top, bottom, front, end, side] =
-    kind === 'outside'
-      ? ['#ffe0a6', '#ffc061', '#ffc163', '#f0922a', '#a85c0a']
-      : ['#f6f8fb', '#d3d8e1', '#eef1f5', '#b3bac7', '#777f8f'];
+  const [top, bottom, front, end, side] = color ? diskIn(color) : diskColors[kind];
   const [define, lamp] = fade('#7dffa8', '#1fc254');
   return (
     light +

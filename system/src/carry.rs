@@ -142,17 +142,12 @@ fn fill(from: &Path, to: &Path, old: &fs::Metadata, depth: usize, fat: bool) -> 
     Ok(())
 }
 
-/// Dates, rights and the tag, as far as the disk knows them. The content does not depend on them.
+/// Dates, rights and notes such as the tag, as far as the disk knows them. The content does not depend on them.
 fn dress(from: &Path, to: &File, old: &fs::Metadata) {
     // Files on a disk can belong to somebody else. The copy belongs to the user.
     let least = if old.is_dir() { 0o700 } else { 0o600 };
     let _ = to.set_permissions(fs::Permissions::from_mode(old.permissions().mode() & 0o755 | least));
-    let name = CString::new(crate::files::TAG).unwrap_or_default();
-    let mut tag = [0u8; 16];
-    let size = unsafe { libc::getxattr(c_path(from).as_ptr(), name.as_ptr(), tag.as_mut_ptr().cast(), tag.len()) };
-    if size > 0 {
-        unsafe { libc::fsetxattr(to.as_raw_fd(), name.as_ptr(), tag.as_ptr().cast(), size as usize, 0) };
-    }
+    crate::notes::copy(from, to);
     if let (Ok(read), Ok(changed)) = (old.accessed(), old.modified()) {
         let _ = to.set_times(FileTimes::new().set_accessed(read).set_modified(changed));
     }

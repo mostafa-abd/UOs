@@ -70,6 +70,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Displays: brightness up to 200%, where everything above 100% is done in the picture, brightness of external monitors, contrast, gamma, warmth, color profiles, and sharpness of text.
 - Windows of installed apps are in Mission Control too, as cards with their icon and title.
 - A monitor in the menu bar for processor, memory, graphics, network, disk, temperature and power.
+- **Files.** Rename with `F2`, a slow click or the menu, also many files at once, apps and disks. Folders, files, disks and apps can have another icon. File work can be undone and done again. New files come from templates. Copies show their progress, can pause, and ask when a name is taken. Get Info shows size, rights, comments and checksums, and can make a file read-only. Pictures can be turned, converted and bound into a PDF from the menu.
+- **Private things.** A folder can have a password. Its files and their names are really encrypted, and a recovery key on paper opens it when the password is forgotten. Apps can ask for a password before they open, notes can be locked, and folders and apps can be hidden. A PIN can unlock the screen.
+- **Nothing gets lost.** Backup to a USB disk by the hour or the day, also with a password. Earlier versions of files, in the right-click menu and on a page that goes back in time. All settings can be saved in a file. The computer can be reset with or without your files. Not tried with a real USB disk yet.
+- Software Update has a page of its own: what is new, the history, a pause, and the way back to the version before. Every release has to pass a test that fills a virtual computer like a person would, updates it, cuts its power in the middle, and looks for everything again.
 
 ### Changed
 
@@ -79,6 +83,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Keys that belong to the browser, such as reload and close, no longer do that to the whole desktop.
 - System Settings does not open by itself any more when the desktop starts.
 - Cleaner counts and removes what a stopped download leaves behind.
 - Programs that do not come from Flathub, such as Tables, are told whether the desktop is light or dark. The portal, which answers such questions, refused them.

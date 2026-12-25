@@ -40,6 +40,8 @@ An archive can come from anybody, and the programs that read archives had many m
 - A very small archive that would become very large asks first. Every extraction stops before the disk is full.
 - The program that makes RAR files is not open source. It comes from Debian only when you ask for it, and works in the same closed room.
 
+A folder with a password is encrypted with gocryptfs, file by file, with the names. The number of files, their sizes and their dates stay visible. While the folder is open, every program that may read your home folder can read it. The password of an app is only a question, except for apps from Flathub, whose data can be encrypted. Earlier versions and backups from before the lock stay readable until they are deleted.
+
 A password for a ZIP file uses AES-256, but the names of the files stay readable. 7z and RAR can hide the names too.
 
 ## Mail

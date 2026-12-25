@@ -73,14 +73,31 @@ fn keybind(number: u32, actions: &str) -> String {
     format!("    <keybind key=\"{}\">{actions}</keybind>\n", sign(number))
 }
 
-/// Tells in which zone the window in front is, with one more key for the bridge.
+/// Tells a zone with one more key for the bridge.
+fn tell(zone: &str) -> String {
+    format!(r#"<action name="Execute" command="/usr/libexec/universal-os/bridge --key zone-{zone}" />"#)
+}
+
+/// Tells in which zone the window in front is.
 fn where_actions() -> String {
-    let tell = |zone: &str| format!(r#"<action name="Execute" command="/usr/libexec/universal-os/bridge --key zone-{zone}" />"#);
     let when = |query: String, zone: &str| format!(r#"<action name="If"><query {query} /><then>{}</then></action>"#, tell(zone));
     let mut actions: String = ZONES.iter().map(|(name, _)| when(format!(r#"tiled_region="{name}""#), name)).collect();
     actions.extend(EDGES.iter().map(|(edge, zone)| when(format!(r#"tiled="{edge}""#), zone)));
     let edges: String = EDGES.iter().map(|(edge, _)| format!(r#"<query tiled="{edge}" />"#)).collect();
     actions + &format!(r#"<action name="If"><query tiled_region="*" />{edges}<else>{}</else></action>"#, tell("none"))
+}
+
+/// The same for every window that is not put away. labwc 0.8 allows no condition inside another,
+/// so it goes through the windows once for each zone.
+fn everywhere_actions() -> String {
+    let each = |query: String, zone: &str| {
+        format!(r#"<action name="ForEach"><query {query} iconified="no" /><then>{}</then></action>"#, tell(zone))
+    };
+    let mut actions: String = ZONES.iter().map(|(name, _)| each(format!(r#"tiled_region="{name}""#), name)).collect();
+    actions.extend(EDGES.iter().map(|(edge, zone)| each(format!(r#"tiled="{edge}""#), zone)));
+    let edges: String = EDGES.iter().map(|(edge, _)| format!(r#"<query tiled="{edge}" />"#)).collect();
+    let known = format!(r#"{IS_SHELL}<query iconified="yes" /><query tiled_region="*" />{edges}"#);
+    actions + &format!(r#"<action name="ForEach">{known}<else>{}</else></action>"#, tell("none"))
 }
 
 pub fn keybinds() -> String {
@@ -91,10 +108,7 @@ pub fn keybinds() -> String {
     for (name, action) in ACTS {
         lines += &keybind(number_of(name).unwrap_or(0), action);
     }
-    let each = |then: &str, other: &str| {
-        format!(r#"<action name="ForEach">{IS_SHELL}{then}<else>{other}</else></action>"#)
-    };
-    lines += &keybind(EVERYWHERE, &each(r#"<query iconified="yes" />"#, &where_actions()));
+    lines += &keybind(EVERYWHERE, &everywhere_actions());
     lines += &keybind(SHELL, &format!(r#"<action name="ForEach">{IS_SHELL}<then><action name="Focus" /></then></action>"#));
     lines
 }
@@ -213,6 +227,16 @@ mod tests {
         assert_eq!((sign(1).as_str(), sign(6).as_str(), sign(255).as_str()), ("braille_dots_1", "braille_dots_23", "braille_dots_12345678"));
         assert_eq!(number_of("where"), Some(1));
         assert!(number_of("left; reboot").is_none());
+    }
+
+    #[test]
+    fn no_condition_is_inside_another() {
+        for line in keybinds().lines() {
+            for branch in line.split("<then>").skip(1).chain(line.split("<else>").skip(1)) {
+                let inside = branch.split("</").next().unwrap();
+                assert!(!inside.contains(r#"name="If""#) && !inside.contains(r#"name="ForEach""#), "{line}");
+            }
+        }
     }
 
     #[test]

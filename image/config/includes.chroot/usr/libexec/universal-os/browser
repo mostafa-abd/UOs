@@ -9,13 +9,10 @@ export CHROME_WRAPPER="$0" CHROME_DESKTOP=brave-browser.desktop
 #   of the user, not in the one that was used last. The bridge names the profile of a web app after
 #   this one, and the last name counts.
 # --disable-breakpad: nobody would get the reports about crashes, so none are written.
-# --enable-wayland-ime: text replacements and input methods, such as for Chinese, work in pages.
 exec /opt/brave.com/brave/brave \
   --profile-directory=Default \
   --no-first-run \
   --no-default-browser-check \
   --disable-breakpad \
-  --enable-wayland-ime \
-  --wayland-text-input-version=3 \
   --password-store=basic \
   "$@"

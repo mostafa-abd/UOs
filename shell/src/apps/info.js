@@ -20,6 +20,7 @@ import {
   row as line,
   sizeText,
 } from './file-facts.js';
+import { turnButtons } from './file-quick.js';
 import { foldout, initFoldouts } from './foldout.js';
 import { infoPart, initOpenWith } from './open-with.js';
 import { countItems, kindOf, largePreview, smallPicture } from './previews.js';
@@ -58,7 +59,7 @@ export const info = {
         ${foldout('General', `<dl>${line('Kind', kindOf(item))}${line('Size', sizeText(refs) ?? size)}${line('Where', esc(wayTo(placeOf(ref))))}${line('Created', time(item.created))}${item.modified ? line('Modified', time(item.modified)) : ''}${originalLine(item)}${line('Tag', tags[item.tag]?.[0] ?? 'None')}${generalRows(ref)}</dl>`)}
         ${factParts(ref)}
         ${infoPart(ref, () => renderWindow('info'))}
-        ${foldout('Preview', `<div class="preview">${largePreview(item)}</div>`)}`,
+        ${foldout('Preview', `<div class="preview">${largePreview(item)}</div>${turnButtons(ref)}`)}`,
     };
   },
   init() {

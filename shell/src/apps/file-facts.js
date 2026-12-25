@@ -143,7 +143,7 @@ export function generalRows(ref) {
 const link = (address) => {
   const isPage = /^https?:\/\//.test(address);
   return isPage
-    ? `<button class="address" ${on('info:page', esc(address))}>${esc(address)}</button>`
+    ? `<button class="address" ${on('info:page', address)}>${esc(address)}</button>`
     : esc(address);
 };
 

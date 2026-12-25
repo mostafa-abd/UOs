@@ -87,7 +87,7 @@ pub fn open(path: &str) -> Answer<Value> {
 }
 
 /// Writes a new file into a folder and returns its place. Nothing else has this name.
-fn write_beside(folder: &Path, text: &str, mode: u32) -> std::io::Result<(PathBuf, File)> {
+fn write_beside(folder: &Path, text: impl AsRef<[u8]>, mode: u32) -> std::io::Result<(PathBuf, File)> {
     static LAST: AtomicU32 = AtomicU32::new(0);
     loop {
         let number = LAST.fetch_add(1, Ordering::Relaxed);
@@ -96,7 +96,7 @@ fn write_beside(folder: &Path, text: &str, mode: u32) -> std::io::Result<(PathBu
             Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
             Err(error) => return Err(error),
             Ok(mut file) => {
-                return match file.write_all(text.as_bytes()).and_then(|()| file.sync_all()) {
+                return match file.write_all(text.as_ref()).and_then(|()| file.sync_all()) {
                     Ok(()) => Ok((path, file)),
                     Err(error) => Err(drop(fs::remove_file(&path))).or(Err(error)),
                 };
@@ -161,6 +161,19 @@ pub fn save(path: &str, text: &str, mark: &str) -> Answer<Value> {
         Ok(json!({ "mark": Mark::of(text.as_bytes()) }))
     });
     if !matches!(&done, Ok(answer) if answer["changed"].is_null()) {
+        let _ = fs::remove_file(&new);
+    }
+    settle(folder);
+    done
+}
+
+/// Puts something else into a file, which keeps its name, its rights and its notes.
+pub fn renew(full: &Path, bytes: &[u8]) -> Answer<()> {
+    check_writable(full)?;
+    let folder = full.parent().ok_or("This item has no folder")?;
+    let (new, file) = write_beside(folder, bytes, 0o600).map_err(why)?;
+    let done = dress(full, &file).and_then(|()| fs::rename(&new, full).map_err(why));
+    if done.is_err() {
         let _ = fs::remove_file(&new);
     }
     settle(folder);

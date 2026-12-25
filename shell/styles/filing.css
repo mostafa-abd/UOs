@@ -435,3 +435,19 @@
 [data-ref].selected:focus-visible {
   outline: none;
 }
+
+.info .turns {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.info .turns button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--control);
+}

@@ -10,6 +10,7 @@ use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 use std::fs;
 use std::io::{Read, Write};
+use std::ops::Range;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -284,31 +285,35 @@ fn sound_and_film(found: &Value) -> Value {
 
 /// The notes that a camera writes into a picture. They are a table of numbered entries, in the
 /// order of bytes that the camera likes.
-struct Notes<'a> {
+pub struct Notes<'a> {
     bytes: &'a [u8],
-    big: bool,
+    pub big: bool,
 }
 
-struct Entry {
-    tag: u16,
-    kind: u16,
+pub struct Entry {
+    pub tag: u16,
+    pub kind: u16,
     count: usize,
     /// Where the value is.
-    at: usize,
+    pub at: usize,
 }
 
-impl Notes<'_> {
-    fn small(&self, at: usize) -> Option<u16> {
+impl<'a> Notes<'a> {
+    pub fn new(bytes: &'a [u8]) -> Self {
+        Notes { bytes, big: bytes.starts_with(b"MM") }
+    }
+
+    pub fn small(&self, at: usize) -> Option<u16> {
         let two = self.bytes.get(at..at.checked_add(2)?)?.try_into().ok()?;
         Some(if self.big { u16::from_be_bytes(two) } else { u16::from_le_bytes(two) })
     }
 
-    fn long(&self, at: usize) -> Option<u32> {
+    pub fn long(&self, at: usize) -> Option<u32> {
         let four = self.bytes.get(at..at.checked_add(4)?)?.try_into().ok()?;
         Some(if self.big { u32::from_be_bytes(four) } else { u32::from_le_bytes(four) })
     }
 
-    fn table(&self, at: usize) -> Vec<Entry> {
+    pub fn table(&self, at: usize) -> Vec<Entry> {
         let count = self.small(at).unwrap_or(0).min(200) as usize;
         let read = |start: usize| {
             let (kind, count) = (self.small(start + 2)?, self.long(start + 4)? as usize);
@@ -344,23 +349,27 @@ impl Notes<'_> {
     }
 }
 
-fn camera(picture: &[u8]) -> Option<Value> {
+/// Where the notes stand in a JPEG. They can be cut off when the picture is.
+pub fn camera_notes(picture: &[u8]) -> Option<Range<usize>> {
     let mut at = 2;
     if !picture.starts_with(&[0xFF, 0xD8]) {
         return None;
     }
-    let bytes = loop {
+    loop {
         let [0xFF, mark, high, low] = *picture.get(at..at + 4)? else { return None };
         let size = usize::from(high) << 8 | usize::from(low);
         let part = picture.get(at + 4..(at + 2 + size).min(picture.len()))?;
         match mark {
-            0xE1 if part.starts_with(b"Exif\0\0") => break &part[6..],
+            0xE1 if part.starts_with(b"Exif\0\0") => return Some(at + 10..at + 4 + part.len()),
             // The picture itself begins.
             0xDA | 0xD9 => return None,
             _ => at += 2 + size,
         }
-    };
-    let notes = Notes { bytes, big: bytes.starts_with(b"MM") };
+    }
+}
+
+fn camera(picture: &[u8]) -> Option<Value> {
+    let notes = Notes::new(&picture[camera_notes(picture)?]);
     let first = notes.table(notes.long(4)? as usize);
     let below = |tag: u16| first.iter().find(|entry| entry.tag == tag).and_then(|entry| notes.long(entry.at)).map(|at| notes.table(at as usize)).unwrap_or_default();
     let (shot, place) = (below(0x8769), below(0x8825));

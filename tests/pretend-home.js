@@ -62,6 +62,8 @@ export const answers = {
   'files.move': (path, to, name) => put(need(to), name || parts(path).at(-1), take(path)),
   'files.copy': (path, to) => put(need(to), parts(path).at(-1), structuredClone(need(path))),
   'files.tag': (path, tag) => void (need(path).tag = tag || null),
+  'files.turn': (path, way) =>
+    void (need(path).turns = [need(path).turns, way].filter(Boolean).join(' ')),
   'files.look': (path, look) => void (need(path).look = look || null),
   'files.trash': (path) => {
     const name = `${parts(path).at(-1)}~${trash.size}`;

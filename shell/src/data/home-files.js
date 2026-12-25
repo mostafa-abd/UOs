@@ -49,11 +49,16 @@ export const findHome = () =>
 const addressOf = (top, path) =>
   `file://${join(top.replace(/\/$/, ''), path).split('/').map(encodeURIComponent).join('/')}`;
 
+/** Pictures that were turned. Without a new address the page would show them as they were. */
+const turned = new Map();
+
 /** The address of a file for the page. Every special character in a name is encoded. */
 export function fileUrl(path) {
   const disk = diskAt(path);
-  if (disk) return disk.root ? addressOf(disk.root, path.slice(diskPath(disk.id).length + 1)) : '';
-  return home === null ? '' : addressOf(home, path);
+  const end = turned.has(path) ? `?${turned.get(path)}` : '';
+  if (disk)
+    return disk.root ? addressOf(disk.root, path.slice(diskPath(disk.id).length + 1)) + end : '';
+  return home === null ? '' : addressOf(home, path) + end;
 }
 
 /** Names in the Trash can be there twice, from the home folder and from a disk. */
@@ -233,12 +238,13 @@ export function homeFiles() {
       return madeIn(batch, place, made);
     },
 
+    /** `kind` can also be work that makes the file in a folder and answers with its name. */
     async createFile(place, kind, template, batch) {
       const { path } = folders[place];
       const made = await (kind === 'template'
         ? call('files.fromTemplate', path, template)
-        : kind === 'paste'
-          ? call('files.paste', path)
+        : typeof kind === 'function'
+          ? kind(path)
           : call('files.new', path, kind));
       note(batch, { kind: 'made', path: join(path, made) });
       await after(batch, place);
@@ -352,6 +358,7 @@ export function homeFiles() {
     /** `what` is a tag, or something else that has a call of its own. */
     async setMark(place, item, what, value, batch) {
       await call(`files.${what}`, item.path, value ?? '');
+      if (what === 'turn') turned.set(item.path, Date.now());
       await after(batch, place);
     },
 

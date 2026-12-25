@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { at, names, trash } from './pretend-home.js';
+import { answers, at, names, trash } from './pretend-home.js';
 
 const files = await import('../shell/src/data/folders.js');
 const { goBack, remember } = await import('../shell/src/data/file-undo.js');
@@ -64,4 +64,26 @@ test('a new file is made where it was wanted', async () => {
   assert.deepEqual(names('Desktop'), ['untitled.txt']);
   await undo();
   assert.deepEqual(names('Desktop'), []);
+});
+
+test('a picture is turned back by undo, and what was made of it goes away', async () => {
+  const { fileUrl } = await import('../shell/src/data/home-files.js');
+  const picture = refTo('documents', 'IMG_1.jpg');
+  const first = fileUrl('Documents/IMG_1.jpg');
+  await doing('Rotate', (batch) => files.giveMark(picture, 'turn', 'left', batch, 'right'));
+  assert.equal(at('Documents/IMG_1.jpg').turns, 'left');
+  // With the old address the page would go on showing the old picture.
+  assert.notEqual(fileUrl('Documents/IMG_1.jpg'), first);
+  await undo();
+  assert.equal(at('Documents/IMG_1.jpg').turns, 'left right');
+
+  const make = async (path) => (
+    assert.equal(path, 'Documents'),
+    answers['files.new'](path, 'text')
+  );
+  await doing('Convert', (batch) => files.createFile('documents', make, batch));
+  assert.ok(names('Documents').includes('untitled.txt'));
+  await undo();
+  assert.ok(!names('Documents').includes('untitled.txt'));
+  trash.clear();
 });

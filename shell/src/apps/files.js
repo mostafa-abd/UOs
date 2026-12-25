@@ -63,6 +63,7 @@ import {
   terminalRow,
 } from './file-more.js';
 import { gatherRow, initNewFiles, newFileMenu } from './file-new.js';
+import { initQuick, quickMenu } from './file-quick.js';
 import { initFileRows } from './file-rows.js';
 import {
   askEnd,
@@ -779,6 +780,7 @@ function fileMenu(ref) {
     line +
     gatherRow(ref, refs, fixed) +
     archiveItems(refs) +
+    quickMenu(ref, refs, { fixed, closed: isClosed(placeOf(ref)) }) +
     sendMenu(refs.map((each) => findItem(each)?.path).filter(Boolean)) +
     (one && item.path && item.kind === 'picture'
       ? menuItem('Set as Wallpaper', 'photos:wallpaper', item.path)
@@ -1097,6 +1099,7 @@ export const files = {
     initCopies();
     initMore({ targets, put, place: () => state.current });
     initFileRows({ canRename, giveName });
+    initQuick({ targets, change, changeAll });
     initNewFiles({ change, targets, select, startRename, place: () => state.current });
     const { takePicture } = initIcons({
       targets,

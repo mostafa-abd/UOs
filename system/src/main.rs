@@ -66,6 +66,7 @@ mod overlay;
 mod owner;
 mod paste;
 mod phone;
+mod pictures;
 mod player;
 mod playing;
 mod pointer;
@@ -288,6 +289,9 @@ impl System {
             "files.toClipboard" => paste::copy_files(args.first().unwrap_or(&Value::Null)),
             "files.fromClipboard" => paste::look(),
             "files.paste" => paste::make(text(0)),
+            "files.turn" => pictures::turn(text(0), text(1)),
+            "files.convert" => pictures::convert(text(0), text(1), text(2)),
+            "files.pdf" => pictures::make_pdf(args.first().unwrap_or(&Value::Null), text(1)),
             "files.terminal" => apps::terminal_in(text(0)),
             "files.measure" => facts::measure(number(0), args.get(1).unwrap_or(&Value::Null), &|value| self.browser.event("measured", &value)),
             "files.sums" => facts::sums(number(0), text(1), &|value| self.browser.event("measured", &value)),

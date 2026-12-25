@@ -83,7 +83,8 @@ export async function fromOthers() {
   return { kind, refs: refs.filter(Boolean) };
 }
 
-export const pasteAsFile = (place, batch) => createFile(place, 'paste', batch);
+export const pasteAsFile = (place, batch) =>
+  createFile(place, (path) => call('files.paste', path), batch);
 
 async function copyPath(refs) {
   try {

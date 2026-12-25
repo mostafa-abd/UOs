@@ -5,6 +5,7 @@ import { prefs, setPref } from '../core/prefs.js';
 import { status, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { skyIcon } from '../art/sky.js';
+import { isAppLocked, locksAreKnown, onAppLocksChange } from '../data/app-locks.js';
 import { currentWeather } from '../data/weather.js';
 import { closePopovers } from './overlays.js';
 
@@ -35,6 +36,9 @@ export function weatherWidget(wide = false) {
 }
 
 export function remindersWidget() {
+  const locked = isAppLocked('reminders');
+  if (locked || !locksAreKnown())
+    return `<button class="widget reminders-widget wide" ${on('window:open', 'reminders')} aria-label="Reminders"><span class="count"><strong>${locked ? symbol('lock') : ''}</strong><b>Reminders</b></span><span class="items"><span class="none">${locked ? 'Locked' : ''}</span></span></button>`;
   const open = prefs.reminders.filter((item) => !item.done);
   return `<button class="widget reminders-widget wide" ${on('window:open', 'reminders')} aria-label="Reminders"><span class="count"><strong>${open.length}</strong><b>Reminders</b></span><span class="items">${
     open
@@ -111,6 +115,7 @@ function setEditing(value) {
 }
 
 export function initWidgets() {
+  onAppLocksChange(renderDesktopWidgets);
   registerActions({
     'widgets:edit': () => (closePopovers(), setEditing(true)),
     'widgets:done': () => setEditing(false),

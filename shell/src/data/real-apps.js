@@ -1,6 +1,7 @@
 /** Apps that are really installed on this computer. Only used on Universal OS itself. */
 import { prefs, setPref } from '../core/prefs.js';
 import { call, onSystem, system } from '../core/system.js';
+import { hasAppLock, loadAppLocks } from './app-locks.js';
 import { findApp } from './catalog.js';
 import {
   ANDROID_WINDOW,
@@ -169,6 +170,7 @@ export async function weighApp(id) {
  */
 export async function removeApp(id, { keep = false, support = false } = {}) {
   const answer = await removeReally(id, keep, support);
+  if (hasAppLock(id)) await call('applock.gone', storeId(id)).then(loadAppLocks, () => {});
   if (prefs.dock?.includes(id))
     setPref(
       'dock',

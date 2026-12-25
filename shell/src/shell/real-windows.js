@@ -49,7 +49,12 @@ const fail = (key) => (error) =>
   error.running ? runAction('app:running', key) : notify(key, 'This did not work', error.message);
 const act = (win, what) => call('windows.act', win.id, what).catch(() => {});
 
+/** An app with a password asks first, and then does what it was asked for. See app-lock.js. */
+let mayOpen = () => true;
+export const setGate = (gate) => (mayOpen = gate);
+
 function show(key) {
+  if (!mayOpen(key, () => show(key))) return;
   const own = list.filter((win) => win.key === key);
   if (!own.length) {
     if (starting.has(key)) return;

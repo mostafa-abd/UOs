@@ -21,6 +21,7 @@ import { menuBarPane } from './menu-bar-pane.js';
 import { driversPane } from './drivers-pane.js';
 import { drawSample, initNotificationsPane, notificationsPane } from './notifications-pane.js';
 import { initPhonePane, phonePane } from './phone-pane.js';
+import { initLocksPart, locksPart } from './privacy-locks.js';
 import { initKeyboardPane, keyboardPanes, openKeyboardPane } from './keyboard-pane.js';
 import { keycaps } from './keys-recorder.js';
 import { initMouseButtons, openMouseButtons } from './mouse-buttons.js';
@@ -281,6 +282,7 @@ const panes = {
   power: powerPane,
   privacy: () =>
     intro('privacy', 'Control what apps can reach. These are planned defaults.') +
+    locksPart() +
     group(
       toggle('isolateWindowsApps', 'Isolate Windows apps', 'Each app gets its own private space'),
       toggle('askBeforeAccess', 'Ask before access', 'Camera, microphone, location and files'),
@@ -372,6 +374,7 @@ export const settings = {
     // The window can be drawn before the computer has said who uses it.
     if (installed) loadAccount().then(() => windows.has('settings') && renderWindow('settings'));
     initDevice();
+    initLocksPart();
     initNotificationsPane();
     initPhonePane();
     initKeyboardPane();

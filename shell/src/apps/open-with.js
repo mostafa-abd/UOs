@@ -10,6 +10,7 @@ import { fileUrl } from '../data/home-files.js';
 import { shellId } from '../data/store-ids.js';
 import { systemApps } from '../data/system-apps.js';
 import { findApp } from '../data/catalog.js';
+import { throughDoor } from '../shell/app-lock.js';
 import { item as menuItem, line, submenu } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
@@ -29,7 +30,7 @@ export function pictureOf({ app, icon }) {
 
 /** Opens a file with the app that is set for its kind, or with the one that was chosen. */
 export async function openPath(path, id = '') {
-  const answer = await call('files.open', path, id);
+  const answer = await throughDoor(() => call('files.open', path, id));
   if (answer?.own) openInShell(answer.own, path);
 }
 

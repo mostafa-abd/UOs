@@ -122,3 +122,94 @@
     outline: 1px solid #000;
   }
 }
+
+/* Apps with a password */
+.app-locked .body {
+  display: grid;
+  place-items: center;
+}
+.app-door {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: min(260px, 100%);
+  padding: 20px;
+  text-align: center;
+}
+.app-door .icon {
+  width: 72px;
+  height: 72px;
+}
+.app-door h2 {
+  font-size: 16px;
+}
+.app-door p {
+  color: var(--text-soft);
+}
+.app-door input {
+  width: 100%;
+  height: 32px;
+  margin: 6px 0 2px;
+  padding: 0 11px;
+  border-radius: 9px;
+  background: var(--control-strong);
+  color: var(--text);
+  text-align: center;
+}
+.app-door input:focus {
+  outline: 3px solid color-mix(in srgb, var(--accent), transparent 50%);
+}
+.app-door .link-button {
+  height: auto;
+  background: none;
+  color: var(--accent-text);
+}
+.app-door.busy {
+  opacity: 0.6;
+  pointer-events: none;
+}
+.password-dialog > .app-encrypt {
+  align-items: flex-start;
+}
+.app-encrypt small {
+  display: block;
+  color: var(--text-soft);
+}
+.lock-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  max-width: 100%;
+}
+.lock-name .icon {
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
+.lock-name b {
+  overflow: hidden;
+  font-weight: inherit;
+  text-overflow: ellipsis;
+}
+.lock-name + small {
+  padding-inline-start: 35px;
+}
+.made-password output {
+  display: block;
+  margin: 4px 0 8px;
+  padding: 13px 10px;
+  border-radius: 12px;
+  background: var(--control);
+  font:
+    600 16px ui-monospace,
+    'DejaVu Sans Mono',
+    monospace;
+  text-align: center;
+  user-select: text;
+}
+.dialog.made-password > .many {
+  flex-direction: column;
+}
+.dialog.made-password > .many button {
+  flex: none;
+}

@@ -21,6 +21,7 @@ import {
 } from '../data/folders.js';
 import { dockApps, systemApps } from '../data/system-apps.js';
 import { dockIsHeld, initDockDrag, shiftIcons } from './dock-drag.js';
+import { lockItem } from './app-lock.js';
 import { item, line } from './menu.js';
 import { closePopovers, togglePopover } from './overlays.js';
 import { notify } from './notifications.js';
@@ -378,7 +379,8 @@ function showMenu(event) {
     const win = windows.get(id) ?? (openApps().includes(id) ? { real: true } : undefined);
     if (win) items = item(appName(id), 'window:open', id, { checked: id === getActive() }) + line;
     if (hasTabs(id)) items += item('New Tab', 'tabs:new', id) + line;
-    if (!FIXED.includes(id)) items += pinItem(id) + desktopItem(id) + removeItem(id) + line;
+    if (!FIXED.includes(id))
+      items += pinItem(id) + desktopItem(id) + lockItem(id) + removeItem(id) + line;
     if (win)
       items +=
         (win.real ? '' : item('Show All Windows', 'mission-control:app', id)) +
@@ -417,7 +419,12 @@ function showMenu(event) {
 
 /** What can be done with an app where it is not open, such as in the list of all apps. */
 export const appMenu = (id) =>
-  item('Open', 'launch', id) + line + pinItem(id) + desktopItem(id) + removeItem(id, line);
+  item('Open', 'launch', id) +
+  line +
+  pinItem(id) +
+  desktopItem(id) +
+  lockItem(id) +
+  removeItem(id, line);
 
 /** Files and the list of all apps stay in the dock, as the way back to everything else. */
 export function pinItem(id) {

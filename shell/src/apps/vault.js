@@ -1,6 +1,6 @@
 /** Folders with a password: their menu, their questions, and what is shown while one is closed. */
 import { registerActions, runAction } from '../core/actions.js';
-import { $, $$, esc, on } from '../core/dom.js';
+import { $, esc, on } from '../core/dom.js';
 import { patch } from '../core/patch.js';
 import { call, onSystem, system } from '../core/system.js';
 import { folderIcon } from '../art/icons.js';
@@ -23,7 +23,7 @@ import {
 import { item as row, line, submenu } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
-import { openForm, refuse, secret, send } from './password-dialog.js';
+import { afterForm, openForm, refuse, secret, send } from './password-dialog.js';
 import { withLock } from './previews.js';
 import { keyView, lastGroup } from './recovery-key.js';
 
@@ -159,17 +159,6 @@ async function askLock(path) {
     go: 'Continue',
     data: `data-path="${esc(path)}"`,
   });
-  forgetWithDialog();
-}
-
-/** A password never outlives its dialog. */
-function forgetWithDialog() {
-  const watcher = new MutationObserver(() => {
-    if ($('[data-form="vault-lock"], [data-form="vault-key"]')) return;
-    plan = null;
-    watcher.disconnect();
-  });
-  watcher.observe($('#layer'), { childList: true });
 }
 
 async function submitLock(form) {
@@ -192,7 +181,8 @@ async function submitLock(form) {
     fields: `${keyView(key)}<button type="button" class="link-button" ${on('vault:print')}>Print…</button>${lastGroup('id="last-group" required')}`,
     go: 'Lock Folder',
   });
-  forgetWithDialog();
+  // The password never outlives its dialog.
+  afterForm('vault-key', () => (plan = null));
 }
 
 async function submitKey(form) {
@@ -459,7 +449,7 @@ export function initVaults({ leave: letGo, changed }) {
     if (!locked) return;
     for (const { path, state, stay } of vaults().folders)
       if (state === 'open' && stay !== 'close') leave(path);
-    for (const form of $$('[data-form^="vault-"]')) if (form.isConnected) closeLayer();
+    if ($('#layer [data-form^="vault-"]')) closeLayer();
   });
   update();
 }

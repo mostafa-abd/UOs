@@ -6,7 +6,7 @@ import { symbol } from '../art/icons.js';
 import { closeLayer } from '../shell/overlays.js';
 import { renderWindow, windows } from '../shell/windows.js';
 import { choose } from './choose-file.js';
-import { choice, openForm, refuse, send } from './password-dialog.js';
+import { choice, openForm, refuse, say, send } from './password-dialog.js';
 import {
   button,
   group,
@@ -239,12 +239,7 @@ async function submitScreen(form) {
 const start = (wish) =>
   call('remote.start', wish).then(accept, async ({ message }) => {
     await askComputer('', 'turn', { what: 'screen', on: false });
-    openForm('remote', {
-      title: 'The screen is not shared',
-      text: esc(message),
-      fields: '',
-      go: 'OK',
-    });
+    say('The screen is not shared', esc(message));
   });
 
 async function stop() {

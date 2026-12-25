@@ -109,7 +109,7 @@ function draw() {
     `<form class="dialog print-dialog glass thick" data-form="print" role="dialog" aria-label="Print"><div class="print-page" aria-hidden="true">${sheet()}</div><div class="print-side"><h2>Print</h2><p role="status">${esc(title)}</p><div class="print-controls">${controls()}</div><div class="print-buttons"><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">${go}</button></div></div></form>`,
     { dim: true },
   );
-  $('[name="printer"]', form()).focus();
+  $('.primary', form()).focus();
 }
 
 /** Keeps what was typed when the dialog is drawn again. */

@@ -45,11 +45,15 @@ fn read() -> Value {
     fs::read_to_string(folder().join("choices.json")).ok().and_then(|text| serde_json::from_str(&text).ok()).filter(Value::is_object).unwrap_or_else(|| json!({}))
 }
 
-fn write(name: &str, text: &str) -> Answer<()> {
+/// Keys and passwords are in it. It must never be readable by others, not even for a moment.
+fn make_folder() -> Answer<()> {
     fs::DirBuilder::new().recursive(true).mode(0o700).create(folder()).map_err(why)?;
+    fs::set_permissions(folder(), fs::Permissions::from_mode(0o700)).map_err(why)
+}
+
+fn write(name: &str, text: &str) -> Answer<()> {
+    make_folder()?;
     let file = folder().join(name);
-    // It must never be readable by others, not even for a moment.
-    fs::set_permissions(folder(), fs::Permissions::from_mode(0o700)).map_err(why)?;
     replace(&file, text).map_err(why)?;
     fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).map_err(why)
 }
@@ -76,6 +80,7 @@ fn user() -> String {
 
 /// The keys are made here once, so another computer sees that it is the same one the next time.
 fn make_keys() -> Answer<()> {
+    make_folder()?;
     let at = |name: &str| folder().join(name).to_string_lossy().into_owned();
     if !Path::new(&at("cert.pem")).exists() {
         run("openssl", &["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "7300", "-subj", "/CN=Universal OS", "-keyout", &at("key.pem"), "-out", &at("cert.pem")], 60)?;

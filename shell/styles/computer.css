@@ -249,7 +249,7 @@
 #menu-remote.seen {
   background: #c0392b;
 }
-.dialog > p > .link {
+:is(.dialog > p, .print-note) > .link {
   padding: 0;
   min-height: 0;
   line-height: inherit;

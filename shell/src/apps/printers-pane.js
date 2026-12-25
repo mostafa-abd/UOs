@@ -12,7 +12,7 @@ import {
 } from '../data/printing.js';
 import { attempt } from '../shell/device.js';
 import { renderWindow, windows } from '../shell/windows.js';
-import { choice, openForm, send } from './password-dialog.js';
+import { choice, openForm, say, send } from './password-dialog.js';
 import { initPrintDialog } from './print-dialog.js';
 import { button, group, heading, intro, menuRow, row, switchRow, value } from './settings-rows.js';
 import { askComputer, loadComputer, part, partProblem, partRow, workOn } from './warden.js';
@@ -256,28 +256,27 @@ async function add(index) {
 
 async function chooseDriver({ name, address, model }) {
   if (!part('old-printers').there)
-    return openForm('printer-old', {
-      title: esc(name),
-      text: 'This printer needs a driver of its own. Get “Older printers” further down first, and look again.',
-      fields: '',
-      go: 'OK',
-    });
+    return say(
+      esc(name),
+      'This printer needs a driver of its own. Get “Older printers” further down first, and look again.',
+    );
   // The first words of a model are its maker and series, which is how drivers are listed.
   const words = (model || name).split(' ').slice(0, 3).join(' ');
   const drivers = await call('computer.ask', 'printer-drivers', { text: words }).catch(() => []);
+  if (!drivers.length)
+    return say(
+      esc(name),
+      'There is no driver for this printer here. The page of its maker may have one.',
+    );
   openForm('printer-driver', {
     title: esc(name),
-    text: drivers.length
-      ? 'Choose the name that is nearest to your printer.'
-      : 'There is no driver for this printer here. The page of its maker may have one.',
-    fields: drivers.length
-      ? choice(
-          'printer-model',
-          'Driver',
-          drivers.map(({ id, name: label }) => [id, label]),
-        )
-      : '',
-    go: drivers.length ? 'Add' : 'OK',
+    text: 'Choose the name that is nearest to your printer.',
+    fields: choice(
+      'printer-model',
+      'Driver',
+      drivers.map(({ id, name: label }) => [id, label]),
+    ),
+    go: 'Add',
     data: `data-printer-name="${esc(name)}" data-printer-address="${esc(address)}"`,
   });
 }
@@ -367,6 +366,5 @@ export function initPrintersPane(isPaneOpen) {
     const { form } = target.dataset;
     if (form === 'printer-address') submitAddress(target);
     if (form === 'printer-driver') submitDriver(target);
-    if (form === 'printer-old') runAction('layer:close');
   });
 }

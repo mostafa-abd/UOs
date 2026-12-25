@@ -131,7 +131,3 @@
   color: var(--text-soft);
   font-size: 12px;
 }
-.print-note .link {
-  color: var(--accent);
-  font-weight: 500;
-}

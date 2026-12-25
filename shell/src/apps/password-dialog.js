@@ -20,6 +20,15 @@ export function openForm(name, { title, text, fields, go, data = '' }) {
   $('.password-dialog :is(input, select, .primary)').focus();
 }
 
+/** A dialog that only says something. */
+export function say(title, text) {
+  openLayer(
+    `<div class="dialog password-dialog glass thick" role="alertdialog" aria-label="${title}"><h2>${title}</h2><p>${text}</p><div><button class="primary" ${on('layer:close')}>OK</button></div></div>`,
+    { dim: true },
+  );
+  $('.password-dialog .primary').focus();
+}
+
 /** Says in the dialog what is wrong. */
 export const refuse = (form, problem) => ($('p', form).textContent = problem);
 

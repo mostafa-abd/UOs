@@ -346,6 +346,9 @@ export const defaults = {
   secondCalendar: 'none',
   weekNumbers: false,
   events: [],
+  /** The calendars with their names and colors, or null for the first three. */
+  calendars: null,
+  hiddenCalendars: [],
   reminders: samples([
     { text: 'Choose a wallpaper', done: true },
     { text: 'Test the Store on a 2 GB computer', done: false },
@@ -462,6 +465,8 @@ const CONTENT = [
   'reminders',
   'reminderLists',
   'events',
+  'calendars',
+  'hiddenCalendars',
   'installed',
   'liveApps',
   'appLooks',

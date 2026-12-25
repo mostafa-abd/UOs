@@ -10,7 +10,8 @@ import { prefs } from '../core/prefs.js';
 import { dateText, firstDay, isWeekend, secondDate, weekNumber } from '../core/region.js';
 import { symbol } from '../art/icons.js';
 import { isAppLocked, locksAreKnown } from '../data/app-locks.js';
-import { colorOf, eventsOf } from '../data/day-events.js';
+import { colorOf } from '../data/calendars.js';
+import { eventsFor } from '../data/day-events.js';
 
 const MOST = 4;
 /** How many months away from this one. */
@@ -18,9 +19,10 @@ let away = 0;
 export const showThisMonth = () => (away = 0);
 
 /** What a locked Calendar knows is not told here either. */
-const onDay = (date) => (isAppLocked('calendar') || !locksAreKnown() ? [] : eventsOf(date));
+const known = (first, last) =>
+  isAppLocked('calendar') || !locksAreKnown() ? () => [] : eventsFor(first, last);
 
-function dayButton({ day, date, inMonth }, now) {
+function dayButton({ day, date, inMonth }, now, onDay) {
   const colors = [...new Set(onDay(date).map(colorOf))].slice(0, 3);
   const classes = [
     inMonth ? '' : 'outside',
@@ -35,7 +37,7 @@ function todayList(now) {
   if (isAppLocked('calendar'))
     return `<p class="none">${symbol('lock')}<span>Calendar is locked</span></p>`;
   const minute = now.getHours() * 60 + now.getMinutes();
-  const { shown, left } = shortDay(onDay(now), minute, MOST);
+  const { shown, left } = shortDay(known(now, now)(now), minute, MOST);
   const row = (event) =>
     `<button ${on('calendar:go', dayKey(now))} class="${!event.allDay && event.end <= minute ? 'over' : ''}" style="--color:${colorOf(event)}"><b dir="auto">${esc(event.title)}</b><small>${event.allDay ? 'All day' : timeName(event.start)}</small></button>`;
   if (!shown.length) return '<p class="none"><span>Nothing more today</span></p>';
@@ -50,6 +52,7 @@ function todayList(now) {
 export function monthCard(now = new Date()) {
   const first = new Date(now.getFullYear(), now.getMonth() + away, 1);
   const weeks = monthGrid(first.getFullYear(), first.getMonth(), firstDay());
+  const onDay = known(weeks[0][0].date, weeks.at(-1)[6].date);
   const names = weeks[0].map(({ date }) => `<b>${dateText(date, { weekday: 'narrow' })}</b>`);
   const number = (week) => (prefs.weekNumbers ? `<small>${weekNumber(week[3].date)}</small>` : '');
   const other = secondDate(
@@ -58,7 +61,7 @@ export function monthCard(now = new Date()) {
   );
   const step = (by, name, icon) =>
     `<button ${on('month:step', by)} aria-label="${name}">${symbol(icon, 2.2)}</button>`;
-  return `<section class="month-card glass thick ${prefs.weekNumbers ? 'numbered' : ''}" aria-label="Calendar" data-key="month"><header><button class="month-name" ${on('month:step', 0)} title="Back to today"><b>${dateText(first, { month: 'long', year: 'numeric' })}</b>${other ? `<small>${esc(other)}</small>` : ''}</button>${step(-1, 'Previous month', 'back')}${step(1, 'Next month', 'forward')}</header><div class="month-days">${prefs.weekNumbers ? '<b></b>' : ''}${names.join('')}${weeks.map((week) => number(week) + week.map((day) => dayButton(day, now)).join('')).join('')}</div><div class="month-today">${todayList(now)}</div></section>`;
+  return `<section class="month-card glass thick ${prefs.weekNumbers ? 'numbered' : ''}" aria-label="Calendar" data-key="month"><header><button class="month-name" ${on('month:step', 0)} title="Back to today"><b>${dateText(first, { month: 'long', year: 'numeric' })}</b>${other ? `<small>${esc(other)}</small>` : ''}</button>${step(-1, 'Previous month', 'back')}${step(1, 'Next month', 'forward')}</header><div class="month-days">${prefs.weekNumbers ? '<b></b>' : ''}${names.join('')}${weeks.map((week) => number(week) + week.map((day) => dayButton(day, now, onDay)).join('')).join('')}</div><div class="month-today">${todayList(now)}</div></section>`;
 }
 
 /** The arrow keys go from day to day, and into the next month at its end. */

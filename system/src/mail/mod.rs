@@ -2,20 +2,22 @@
 //! it starts a second process of itself for that (service.rs), passes requests on, and carries
 //! files between the folder of Mail and those of the user.
 
-mod accounts;
+pub mod accounts;
 mod find;
 pub mod imap;
 pub mod letter;
 pub mod net;
 pub mod service;
-mod smtp;
+pub mod smtp;
 #[cfg(test)]
-mod tests;
+pub mod tests;
 
 use crate::files;
+use crate::online;
 use crate::run::Answer;
 use crate::save_places;
 use accounts::folder;
+use online::accounts::Secret;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
@@ -25,13 +27,21 @@ use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-/// The accounts, as the list of all saved passwords names them.
+/// The accounts with a password, as the list of all saved passwords names them. Those that signed in
+/// on a website have none.
 pub fn passwords() -> Vec<Value> {
-    accounts::load().into_iter().map(|account| json!({ "kind": "mail", "id": account.address, "name": account.address })).collect()
+    let named = |account: online::accounts::Account| {
+        let name = if account.address.is_empty() { &account.user } else { &account.address };
+        json!({ "kind": "mail", "id": account.id, "name": name })
+    };
+    online::accounts::load().into_iter().filter(|account| matches!(account.secret, Secret::Password(_))).map(named).collect()
 }
 
-pub fn password(address: &str) -> Option<String> {
-    accounts::load().into_iter().find(|account| account.address == address).map(|account| account.password)
+pub fn password(id: &str) -> Option<String> {
+    online::accounts::load().into_iter().find(|account| account.id == id).and_then(|account| match account.secret {
+        Secret::Password(password) => Some(password),
+        Secret::Website { .. } => None,
+    })
 }
 
 type Waiting = Arc<Mutex<HashMap<u64, Sender<Answer<Value>>>>>;
@@ -49,7 +59,7 @@ static LAST: AtomicU64 = AtomicU64::new(0);
 pub fn listen(mut on_news: impl FnMut(Value)) {
     let (sender, news) = channel();
     *NEWS.lock().unwrap() = Some(sender);
-    if !accounts::load().is_empty() {
+    if !online::accounts::load().is_empty() {
         let _ = with_service(|_| Ok(()));
     }
     news.iter().for_each(&mut on_news);
@@ -84,7 +94,7 @@ fn start() -> Answer<Service> {
         SERVICE.lock().unwrap().take_if(|service| Arc::ptr_eq(&service.waiting, &answers));
         answers.lock().unwrap().clear();
         std::thread::sleep(Duration::from_secs(20));
-        if !accounts::load().is_empty() {
+        if !online::accounts::load().is_empty() {
             let _ = with_service(|_| Ok(()));
         }
     });
@@ -99,7 +109,8 @@ fn with_service<T>(work: impl FnOnce(&mut Service) -> Answer<T>) -> Answer<T> {
     work(service.as_mut().expect("it was started above"))
 }
 
-fn ask(name: &str, about: &Value) -> Answer<Value> {
+/// Asks the process of Mail, which also has the calendars and contacts of accounts.
+pub fn ask(name: &str, about: &Value) -> Answer<Value> {
     let id = LAST.fetch_add(1, Ordering::Relaxed);
     let (sender, answer) = channel();
     with_service(|service| {
@@ -140,15 +151,17 @@ fn tidy() {
     remove(&ours.map(|entry| entry.path()).collect::<Vec<_>>());
 }
 
+pub use find::servers;
+
 /// Does what the page asked. The request is one object, for example { account, box, uid }.
 pub fn call(name: &str, about: &Value) -> Answer<Value> {
     match name {
         "mail.accounts" => {
             static TIDY: std::sync::Once = std::sync::Once::new();
             TIDY.call_once(tidy);
-            Ok(accounts::load().iter().map(accounts::Account::show).collect())
+            let list = online::accounts::load();
+            Ok(list.iter().filter(|account| account.is_on("mail")).filter_map(|account| Some(account.for_mail()?.show())).collect())
         }
-        "mail.find" => find::servers(about["address"].as_str().unwrap_or_default()),
         "mail.save" => {
             let saved = ask(name, about)?;
             let (Some(file), Some(name)) = (saved["file"].as_str().filter(|file| file.starts_with("in-") && !file.contains('/')), saved["name"].as_str()) else {

@@ -24,6 +24,7 @@ import {
   splitLinks,
 } from '../data/mail.js';
 import { ask } from '../data/mail-ask.js';
+import { onAccounts } from '../data/online.js';
 import { placeName, placeOfKind } from '../data/places.js';
 import { pageOf } from '../data/mail-page.js';
 import { addContextMenu } from '../shell/context-menu.js';
@@ -32,7 +33,13 @@ import { item, line, submenu } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, closePopovers, openLayer } from '../shell/overlays.js';
 import { openWindow, focusWindow, renderWindow, windows } from '../shell/windows.js';
-import { initMailAccounts } from './mail-accounts.js';
+import {
+  initInviteCard,
+  inviteCard,
+  inviteIn,
+  loadAccounts as knowAccounts,
+} from './invitations.js';
+import { initOnlineAccounts } from './online-accounts.js';
 import { initMailPeople } from './mail-people.js';
 import {
   compose,
@@ -71,6 +78,8 @@ const state = {
   uid: null,
   letter: null,
   letterProblem: '',
+  /** The event that came with it, see invitations.js. */
+  invite: null,
   /** How it is shown: { formatted, pictures, inside, made } */
   view: {},
 };
@@ -127,7 +136,7 @@ async function show(place) {
 }
 
 function closeLetter() {
-  Object.assign(state, { uid: null, letter: null, letterProblem: '', view: {} });
+  Object.assign(state, { uid: null, letter: null, letterProblem: '', invite: null, view: {} });
 }
 
 /** Asks for the newest part of the list. Older letters that are shown already stay there. */
@@ -206,6 +215,11 @@ async function open(uid) {
     return compose(place.account, openedDraft(letter, { box: place.box, uid }));
   }
   state.letter = letter;
+  inviteIn(letter, place.account).then((invite) => {
+    if (!invite || state.letter !== letter) return;
+    state.invite = invite;
+    draw();
+  });
   if (prefs.mailFormatted && letter.html) format(true);
   draw();
   if (row && !row.read) mark('read', true, uid);
@@ -444,7 +458,7 @@ function accountGroup({ id, address }) {
     return box.role === 'inbox' ? [own, entry('Flagged', 'flag', 0, true)] : [own];
   });
   const problem = state.problems[id]
-    ? `<button class="mail-warning" ${on('mail:sign-in', id)} title="${esc(state.problems[id])}">${symbol('info')}<span>Does not connect</span></button>`
+    ? `<button class="mail-warning" ${on('accounts:sign-in', id)} title="${esc(state.problems[id])}">${symbol('info')}<span>Does not connect</span></button>`
     : '';
   const title = accounts().length > 1 ? esc(address) : 'Mailboxes';
   return navGroup(title, entries) + problem;
@@ -521,7 +535,7 @@ function letterBody() {
   const files = letter.files.filter(({ id }) => !(id && view.made?.wanted.includes(id)));
   const name = nameOf(from);
   const address = from.name && from.address ? `<small>${esc(from.address)}</small>` : '';
-  return `<article class="letter ${view.formatted ? 'formatted' : ''}"><header data-from="${esc(JSON.stringify(from))}">${avatar(esc(initialsOf(name)), hueOf(from.address || name))}<div><b dir="auto">${esc(name)} ${address}</b><span dir="auto">${esc(subject || 'No subject')}</span>${people('To', to)}${people('Cc', cc)}</div><time title="${esc(longTime(time))}">${shortTime(time)}</time></header>${notes(letter, view)}${files.length ? `<div class="mail-files">${files.map(fileButton).join('')}</div>` : ''}${view.formatted ? '<div class="letter-frame"></div>' : `<p dir="auto">${textWithLinks(text)}</p>`}</article>`;
+  return `<article class="letter ${view.formatted ? 'formatted' : ''}"><header data-from="${esc(JSON.stringify(from))}">${avatar(esc(initialsOf(name)), hueOf(from.address || name))}<div><b dir="auto">${esc(name)} ${address}</b><span dir="auto">${esc(subject || 'No subject')}</span>${people('To', to)}${people('Cc', cc)}</div><time title="${esc(longTime(time))}">${shortTime(time)}</time></header>${state.invite ? inviteCard(state.invite) : ''}${notes(letter, view)}${files.length ? `<div class="mail-files">${files.map(fileButton).join('')}</div>` : ''}${view.formatted ? '<div class="letter-frame"></div>' : `<p dir="auto">${textWithLinks(text)}</p>`}</article>`;
 }
 
 function letterTools() {
@@ -557,7 +571,7 @@ function letterTools() {
 }
 
 const welcome = () =>
-  `<div class="mail-welcome">${symbol('inbox', 1.4)}<h2>${state.problem ? 'Mail did not start' : 'Add your mail account'}</h2><p>${state.problem ? esc(state.problem) : 'Mail works with every provider that offers IMAP. Your password stays on this computer.'}</p><button class="text-button" ${state.problem ? on('mail:start') : on('mail:add')}>${state.problem ? 'Try Again' : 'Add Account…'}</button></div>`;
+  `<div class="mail-welcome">${symbol('inbox', 1.4)}<h2>${state.problem ? 'Mail did not start' : 'Add your mail account'}</h2><p>${state.problem ? esc(state.problem) : 'Mail works with every provider that offers IMAP. Calendar and Contacts can use the same account. Your password stays on this computer.'}</p><button class="text-button" ${state.problem ? on('mail:start') : on('accounts:add')}>${state.problem ? 'Try Again' : 'Add Account…'}</button></div>`;
 
 function render() {
   starting ??= loadAccounts();
@@ -629,11 +643,11 @@ function menus() {
   const boxes = boxesOf(account).slice(0, 9);
   return {
     app:
-      item('Add Account…', 'mail:add', '', { icon: 'plus' }) +
+      item('Add Account…', 'accounts:add', '', { icon: 'plus' }) +
       submenu(
         'Remove Account',
         accounts()
-          .map(({ id }) => item(`${esc(id)}…`, 'mail:remove-ask', id))
+          .map(({ id }) => item(`${esc(id)}…`, 'accounts:remove-ask', id))
           .join(''),
         { disabled: none },
       ),
@@ -683,7 +697,12 @@ export const mail = {
   menus,
   init() {
     initMailPeople();
-    initMailAccounts(accounts, async (added) => {
+    initInviteCard(() => state.invite, draw);
+    initOnlineAccounts();
+    onAccounts(async (added) => {
+      knowAccounts({ again: true });
+      // Mail was not needed yet, and asks when it is.
+      if (!state.accounts && !starting) return;
       if (added) delete state.boxes[added];
       if (added && state.place?.account === added) state.place = null;
       closeLetter();

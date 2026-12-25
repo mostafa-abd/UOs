@@ -12,7 +12,7 @@ export function siteName(address) {
 }
 
 const kinds = {
-  mail: ['', 'Mail'],
+  mail: ['', 'Internet Accounts'],
   server: ['', 'A server in Files'],
   backup: ['Backup', 'The password that opens your backup'],
   screen: ['Sharing this screen', 'The password that you gave to others'],

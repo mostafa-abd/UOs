@@ -3,16 +3,37 @@
  * file (system/src/contacts.rs). They are read when somebody needs them first.
  */
 import { prefs, setPref } from '../core/prefs.js';
+import { without } from '../core/series.js';
 import { call, system } from '../core/system.js';
-import { emptyPerson, isSameNumber, nameOfPerson, readCards, writeCards } from './vcard.js';
+import { ask, inTurn, onOnline } from './online.js';
+import {
+  emptyPerson,
+  isGroupCard,
+  isSameNumber,
+  nameOfPerson,
+  readCards,
+  updateCard,
+  writeCard,
+  writeCards,
+} from './vcard.js';
 
+/**
+ * Everybody. Who is in an address book on a server has `book`, its name, and `place`, the file there.
+ */
 let people = [];
+/** The address books of the accounts: [{ book, name, account, address, readOnly }] */
+let books = [];
+/** The cards of the servers as they are: "book place" → { text, person } */
+let cards = new Map();
 let loading = null;
 /** True when the file was there and could not be read. Then nothing is written over it. */
 let isBroken = false;
 const listeners = [];
 
 export const contacts = () => people;
+export const contactBooks = () => books;
+export const isFixedPerson = ({ book }) =>
+  Boolean(book && books.find((one) => one.book === book)?.readOnly);
 export const onContacts = (listener) => listeners.push(listener);
 export const newContactId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
 
@@ -48,6 +69,82 @@ const samples = () =>
 const withIds = (list) =>
   list.map((person) => (person.id ? person : { ...person, id: newContactId() }));
 
+const tell = () => listeners.forEach((listener) => listener());
+
+/* ---------- On servers ---------- */
+
+/** The ids of people that were new here, by their places. So a card stays open while it is sent. */
+const names = new Map();
+const homeOf = ({ book, place }) => `${book} ${place}`;
+
+async function readBooks() {
+  const list = await ask('books', { what: 'contacts' });
+  const next = new Map();
+  books = list.map(({ items: _, ...book }) => book);
+  for (const { book, items } of list)
+    for (const { place, text } of items) {
+      const home = homeOf({ book, place });
+      const known = cards.get(home);
+      if (known?.text === text) next.set(home, known);
+      else if (!isGroupCard(text)) {
+        const [person] = readCards(text);
+        // The same card can be in two books, so its own name is not enough.
+        const id = names.get(home) ?? home;
+        if (person) next.set(home, { text, person: { ...person, id, book, place } });
+      }
+    }
+  cards = next;
+  return [...cards.values()].map(({ person }) => person);
+}
+
+/** Changes from here that are not written yet. A list that was read before them is an old one. */
+let pending = 0;
+
+/** Asks for the address books again, as after an account was added or removed. */
+export async function readAgain() {
+  // Nobody needed the contacts yet, or they are read after the change.
+  if (!loading || pending) return;
+  await inTurn(async () => {
+    const online = pending ? null : await readBooks();
+    if (pending) return;
+    people = sorted([...people.filter(({ book }) => !book), ...online]);
+    tell();
+  }).catch(() => {});
+}
+onOnline(({ changed }) => changed === 'contacts' && readAgain());
+
+/** The same person for another book, or for this computer when `book` is empty. */
+export function movedPerson(person, book) {
+  return {
+    ...without(person, ['book', 'place']),
+    ...{ id: newContactId(), ...(book && { book }) },
+  };
+}
+
+const accountOf = (book) => books.find((one) => one.book === book)?.account;
+
+/** Somebody who was new has a place as soon as that was written. */
+const placeOf = (person) =>
+  person.place ?? [...names].find(([, id]) => id === person.id)?.[0].slice(person.book.length + 1);
+
+const writePerson = (person) =>
+  inTurn(async () => {
+    const { book } = person;
+    const place = placeOf(person);
+    const known = place && cards.get(homeOf({ book, place }));
+    const text = known ? updateCard(known.text, person) : writeCard(person);
+    const answer = await ask('put', {
+      ...{ account: accountOf(book), book, place, uid: person.id, text },
+    });
+    names.set(homeOf({ book, place: answer.place }), person.id);
+  });
+const erasePerson = (person) =>
+  inTurn(() =>
+    ask('delete', { account: accountOf(person.book), book: person.book, place: placeOf(person) }),
+  );
+
+/* ---------- On this computer ---------- */
+
 export function loadContacts() {
   loading ??= (async () => {
     if (!system) people = prefs.contacts ? readCards(prefs.contacts) : samples();
@@ -56,8 +153,8 @@ export function loadContacts() {
       people = withIds(readCards(text));
       isBroken = !people.length && Boolean(text.trim());
     }
-    people = sorted(people);
-    listeners.forEach((listener) => listener());
+    people = sorted([...people, ...(await readBooks().catch(() => []))]);
+    tell();
   })().catch((error) => {
     // The next one who needs them asks again.
     loading = null;
@@ -72,18 +169,39 @@ export async function keepContacts(next) {
   if (isBroken) throw new Error('The file with your contacts cannot be read. It was not changed.');
   const before = people;
   people = sorted(withIds(next));
-  listeners.forEach((listener) => listener());
-  const text = writeCards(people);
+  tell();
+  const old = new Map(before.map((person) => [person.id, person]));
+  const now = new Set(people.map(({ id }) => id));
+  const isNew = (person) => JSON.stringify(old.get(person.id)) !== JSON.stringify(person);
+  const changed = people.filter((person) => person.book && isNew(person));
+  const gone = before.filter(({ id, book }) => book && !now.has(id));
+  pending++;
+  try {
+    // Who moves is at the new place before the old one is empty.
+    for (const person of changed) await writePerson(person);
+    await keepFile(
+      people.filter(({ book }) => !book),
+      before,
+    );
+    for (const person of gone) await erasePerson(person);
+  } catch (error) {
+    people = before;
+    tell();
+    throw error;
+  } finally {
+    pending--;
+    if (changed.length || gone.length) readAgain();
+  }
+}
+
+async function keepFile(own, before) {
+  const old = before.filter(({ book }) => !book);
+  if (old.length === own.length && old.every((person, at) => person === own[at])) return;
+  const text = writeCards(own);
   saving = saving
     .catch(() => {})
     .then(() => (system ? call('contacts.save', text) : setPref('contacts', text)));
-  try {
-    await saving;
-  } catch (error) {
-    people = before;
-    listeners.forEach((listener) => listener());
-    throw error;
-  }
+  await saving;
 }
 
 /* ---------- Looking for somebody ---------- */

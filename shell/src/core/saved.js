@@ -12,7 +12,7 @@
 const CONTENT = {
   notes: ['notes', 'noteFolders', 'stickies'],
   reminders: ['reminders', 'reminderLists'],
-  calendar: ['events'],
+  calendar: ['events', 'calendars', 'hiddenCalendars'],
   apps: ['installed', 'liveApps', 'connected', 'favourites', 'playRegistered'],
 };
 const PARTS = ['settings', ...Object.keys(CONTENT)];

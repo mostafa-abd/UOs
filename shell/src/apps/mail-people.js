@@ -6,7 +6,7 @@ import { avatar } from '../art/icons.js';
 import { addContextMenu } from '../shell/context-menu.js';
 import { item } from '../shell/menu.js';
 
-const FIELDS = '.compose :is([name="to"], [name="cc"], [name="bcc"])';
+const FIELDS = '.compose :is([name="to"], [name="cc"], [name="bcc"]), .event-form [name="invite"]';
 let list = null;
 let found = [];
 let chosen = 0;

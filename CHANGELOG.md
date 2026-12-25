@@ -98,6 +98,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Files** can have several windows, each with its own tabs, and opens with a start page: folders, favourites, recent files and disks. Select None and Invert Selection are in the Edit menu. Aliases work on USB sticks and other disks, and an ISO or IMG file opens as a disk with a double click.
 - One window for opening and saving in all apps, with favourites, recent folders, search and a new folder. The same Share menu is everywhere, also in Quick Look, and it can send to Notes.
 - Drag files, pictures and texts between Files, the desktop and other apps. Not tried on a real computer yet.
+- **Calendar**: places, notes, links, several reminders, own calendars, repeats that end, changing one event of a row, .ics files, and invitations by mail.
+- **Internet Accounts.** Add an account once and use it in Mail, Calendar and Contacts, also without a network. It works with CalDAV and CardDAV servers. Google is only for Mail for now, with an app password, and Microsoft does not work yet.
+- **Notes**: save notes and folders as PDF, Markdown, web page or text, and bring such files in.
 - Software Update has a page of its own: what is new, the history, a pause, and the way back to the version before. Every release has to pass a test that fills a virtual computer like a person would, updates it, cuts its power in the middle, and looks for everything again.
 
 ### Changed

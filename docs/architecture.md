@@ -452,6 +452,14 @@ All people are one file of vCards, `~/.local/share/universal-os/contacts.vcf`, a
 
 `core/formula.js` reads a whole formula with its own small parser, `core/programmer.js` counts with whole numbers of 8 to 64 bits, and `data/units.js` knows the units. None of them uses `eval`. Money is changed with a free public list of rates that is asked at most every six hours, and only while the money page is open. The rates stay in the settings, so the page also works without the internet and says from which day they are.
 
+### Calendar
+
+An event keeps its day as `YYYY-MM-DD` and its time as minutes after midnight, and has only the fields that somebody filled in (`core/events.js`). `core/repeats.js` counts the days of a row, with the rules of RFC 5545. When one event of a row is changed, it becomes an event of its own that knows its row, and the row leaves out that day (`core/series.js`). A version of the system from before this shows both at the right time.
+
+`data/event-files.js` reads and writes iCalendar. Lines that Calendar does not know are kept and written again. Rows from another time zone stay in it, because its summer can begin on another day (`core/event-zones.js`, `data/zone-files.js`).
+
+An invitation is a letter with the event in a second part (iTIP and iMIP, RFC 5546 and 6047). `data/invitations.js` decides who has to hear about a change, and `apps/invitations.js` always asks before it sends. An answer counts only for the person whose address it came from, and an event can only be changed or canceled by its organizer. The address of a sender can be forged, so an event only comes into the calendar, or leaves it, with a click.
+
 ### Reminders
 
 `data/reminders.js` holds the rules: what repeats when, what is late, and which day and time a sentence such as "Call Mom tomorrow at 5" means. A reminder keeps its day as `YYYY-MM-DD` and its time as minutes after midnight, so it stays right when the time zone changes. `shell/reminder-service.js` tells about them, also when the app is closed. It has one timer, and only while something is still to be told. Each reminder remembers the moment it was told for, so a restart does not tell it twice.
@@ -461,6 +469,8 @@ All people are one file of vCards, `~/.local/share/universal-os/contacts.vcf`, a
 A note stays one text, with few signs much like Markdown, so nothing is locked in a format of its own. `core/note-text.js` turns the text into the page that is written on and back. Notes from before have no `format`: their signs are shown exactly as they were typed, and only the next change writes them in the new way. `apps/note-editor.js` keeps the page itself outside of what the window redraws, so the caret and Undo stay. Folders are a list in the settings, and deleted notes stay for 30 days.
 
 Pictures lie in `~/.local/share/universal-os/notes`, each named after a number made from its bytes (`notes.rs`). They are made at most 1600 pixels large first. The last note that shows a picture takes it along when it is deleted for good.
+
+`data/note-files.js` writes notes as Markdown, HTML and text and reads Markdown, and `apps/note-files.js` asks for the place and reads web pages. A note with pictures, or several notes, become a folder with the pictures beside them. A file that comes in can only bring pictures from its own folder, and nothing is loaded from the internet. A locked note can only be taken out while it is open.
 
 ### Sticky notes
 
@@ -595,6 +605,19 @@ While a real app has the keys, the page does not hear that `⌥` is let go. The 
 - In the shell, `data/mail-ask.js` asks the bridge, or without it `data/mail-samples.js`. `apps/mail.js` does not know the difference.
 
 How a hostile letter is kept away from the computer, and where the passwords are, is in [SECURITY.md](../SECURITY.md#mail).
+
+### Internet accounts
+
+An account is added once, in System Settings › Internet Accounts, and Mail, Calendar and Contacts use it, each with a switch. `system/src/online/` does this in the process of Mail, which has the passwords already. The bridge itself only finds servers by their names, opens the browser for signing in, and says when it is time.
+
+- **The file** of the accounts is new (`online/accounts.rs`). The one of Mail stays as it was and says what Mail uses, so an older version of the system still finds its accounts, and what it changes there counts. An account that is only signed in to on a website has no password, so only the new file has it.
+- **Finding**: known providers, entries of the domain (SRV, RFC 6764) and `.well-known`. The password goes only to servers that were shown to the person or are in the same domain, only over TLS, and only after the server asked for one.
+- **Calendars** (CalDAV) and **address books** (CardDAV) are asked in one look whether something changed. Then only the changes come (RFC 6578), or the marks of all things where a server does not know that way. `online/dav.rs` has the requests, `online/http.rs` a small client over the connections of Mail.
+- **Without a network** everything can be read and changed. Each calendar and address book is one file (`online/store.rs`) with the texts as the server has them, and with the changes that wait. Unknown lines stay when something is changed.
+- **Conflicts**: a change is only taken when the server still has what was changed here. Otherwise both stay: the one of the server in its place and ours as a new one. What was deleted here and changed there comes back.
+- **When**: 25 seconds after the start, then every 15 minutes, every two hours where the internet costs by its use, right after a change from here, and not while the display is off. A wrong password is not tried again by itself.
+- **Websites** (`online/oauth.rs`): Google and Microsoft let in only programs that they know. Their numbers go into `online/clients.json`. While it is empty, this way is not offered, Google works for Mail with an app password, and Microsoft does not work. The browser shows the page, and the answer comes back to a door on this computer, with PKCE. Short tokens are only in the memory.
+- In the shell, `data/synced.js` makes events out of the files and finds out which ones have to be written after a change, and `data/contacts.js` does the same for people. `data/online-samples.js` answers in the prototype.
 
 ### Android apps
 

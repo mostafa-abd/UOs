@@ -51,7 +51,7 @@ export async function keepPicture(picture) {
   return call('notes.keep', await packed(await fileOf(canvas, 'webp', 0.88)));
 }
 
-/** Puts a picture where the caret is. */
+/** Puts a picture where the caret is. `picture` is a file, or the path of one. */
 export async function addPicture(picture) {
   const { id } = shown;
   if (!system) return notify('notes', 'Not in this demo', 'Pictures are kept on the computer.');

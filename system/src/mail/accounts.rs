@@ -24,6 +24,8 @@ pub struct Account {
     /// Also the id of the account.
     pub address: String,
     pub password: String,
+    /// For an account that was signed in to on a website: where its tokens are, see online/oauth.rs.
+    pub website: Option<String>,
     pub imap: Server,
     pub smtp: Server,
 }
@@ -84,6 +86,7 @@ impl Account {
             name: line_of(&value["name"], 100)?,
             address: good_address(&line_of(&value["address"], 254)?)?.to_owned(),
             password: password.to_owned(),
+            website: None,
             imap: Server::read(&value["imap"])?,
             smtp: Server::read(&value["smtp"])?,
         })
@@ -110,15 +113,19 @@ pub fn prepare_folder() -> Answer<()> {
 /// last account nothing stays.
 pub fn save(accounts: &[Account]) -> Answer<()> {
     prepare_folder()?;
-    if accounts.is_empty() {
-        return fs::remove_file(folder().join("accounts.json")).map_err(|error| format!("The account was not removed: {error}"));
+    // Accounts without a password are kept in online/accounts.rs.
+    if accounts.iter().all(|account| account.website.is_some()) {
+        return match fs::remove_file(folder().join("accounts.json")) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(format!("The account was not removed: {error}")),
+            _ => Ok(()),
+        };
     }
     let with_password = |account: &Account| {
         let mut value = account.show();
         value["password"] = account.password.clone().into();
         value
     };
-    let text = Value::from(accounts.iter().map(with_password).collect::<Vec<_>>()).to_string();
+    let text = Value::from(accounts.iter().filter(|account| account.website.is_none()).map(with_password).collect::<Vec<_>>()).to_string();
     let (new, file) = (folder().join("accounts.new"), folder().join("accounts.json"));
     let _ = fs::remove_file(&new);
     let write = || {

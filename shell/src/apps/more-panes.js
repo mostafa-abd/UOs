@@ -1,4 +1,4 @@
-/** Panes about networks, safety, printers, storage and energy, and what each needs to start. */
+/** Panes about accounts, networks, safety, printers, storage and energy, and what each needs to start. */
 import {
   connectionPane,
   initConnectionPane,
@@ -11,6 +11,7 @@ import {
   initPermissionsPane,
   openPermissionsPane,
 } from './permissions-pane.js';
+import { accountsPane, initAccountsPane, openAccountsPane } from './accounts-pane.js';
 import { disksPane, initDisksPane, openDisksPane } from './disks-pane.js';
 import { energyPane, initEnergyPane, openEnergyPane } from './energy-pane.js';
 import { firewallPane, initFirewallPane, openFirewallPane } from './firewall-pane.js';
@@ -37,6 +38,7 @@ import { initWifiDialogs } from './wifi-dialogs.js';
 
 /** These explain themselves in a browser too. */
 export const morePanes = {
+  accounts: accountsPane,
   connection: connectionPane,
   'known-networks': knownPane,
   vpn: vpnPane,
@@ -63,6 +65,7 @@ export const morePanes = {
 export const realPanes = { network: networkPane, battery: energyPane };
 
 const open = {
+  accounts: openAccountsPane,
   network: openNetworkPane,
   connection: openConnectionPane,
   'known-networks': openConnectionPane,
@@ -91,6 +94,7 @@ export const openMorePane = (id) => open[id]?.(id);
 /** `paneOf` says which pane is open, or null. */
 export function initMorePanes(paneOf) {
   initWarden();
+  initAccountsPane();
   initWifiDialogs();
   initConnectionPane();
   initNetworkPane();

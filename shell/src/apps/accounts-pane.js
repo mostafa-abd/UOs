@@ -1,0 +1,129 @@
+/** System Settings › Internet Accounts: every account once, and what it is used for. */
+import { registerActions } from '../core/actions.js';
+import { esc, on } from '../core/dom.js';
+import { timeText } from '../core/region.js';
+import { ask, onAccounts, onOnline, providerName, uses } from '../data/online.js';
+import { knownAccount } from '../shell/account.js';
+import { renderWindow, windows } from '../shell/windows.js';
+import {
+  button,
+  group,
+  heading,
+  intro,
+  LOOKING,
+  problem,
+  row,
+  switchRow,
+} from './settings-rows.js';
+
+let accounts = null;
+let trouble = '';
+/** The accounts that talk to their servers now. */
+const busy = new Set();
+let isOpen = false;
+
+const draw = () => windows.has('settings') && renderWindow('settings');
+
+async function load() {
+  try {
+    accounts = await ask('accounts');
+    trouble = '';
+  } catch ({ message }) {
+    trouble = message;
+    accounts ??= [];
+  }
+  draw();
+}
+
+const words = {
+  mail: 'Letters',
+  calendar: 'Events, in both directions',
+  contacts: 'People, in both directions',
+};
+
+function stateOf({ id, last, waiting }) {
+  if (busy.has(id)) return 'Talking to the server…';
+  const parts = [
+    last && `Up to date at ${timeText(new Date(last * 1000))}.`,
+    waiting && (waiting === 1 ? '1 change waits.' : `${waiting} changes wait.`),
+  ];
+  return parts.filter(Boolean).join(' ') || 'Not asked yet.';
+}
+
+function accountPart(account) {
+  const { id, kind, address, can } = account;
+  const syncs = ['calendar', 'contacts'].some((what) => account.uses.includes(what));
+  const missing = Object.keys(uses).filter((what) => !can.includes(what));
+  const switches = can.map((what) =>
+    switchRow(
+      uses[what],
+      account.uses.includes(what),
+      on('accounts:use', `${what} ${id}`),
+      words[what],
+    ),
+  );
+  const note =
+    ['google', 'microsoft'].includes(kind) && missing.length
+      ? `<p class="setting-note">${missing.map((what) => uses[what]).join(' and ')} of ${providerName(kind)} cannot be used with this account.</p>`
+      : '';
+  return `${heading(`<span dir="auto">${esc(address || id)}</span>`)}${problem(account.problem)}${group(
+    ...switches,
+    ...(syncs
+      ? [
+          row(
+            'Calendars and contacts',
+            button('accounts:sync', id, 'Update Now', busy.has(id)),
+            stateOf(account),
+          ),
+        ]
+      : []),
+    row(
+      providerName(kind),
+      `<span class="setting-buttons">${button('accounts:sign-in', id, 'Sign In Again…')}${button('accounts:remove-ask', id, 'Remove…')}</span>`,
+      account.server ? `<span dir="ltr">${esc(account.server)}</span>` : '',
+    ),
+  )}${note}`;
+}
+
+export function accountsPane() {
+  const head = intro('accounts', 'Add an account once, for Mail, Calendar and Contacts.');
+  const guest = knownAccount()?.guest
+    ? '<p class="setting-note">You are a guest: accounts are gone from this computer when you log out.</p>'
+    : '';
+  if (!accounts) return head + group(LOOKING);
+  return `${head}${problem(trouble)}${guest}${accounts.map(accountPart).join('')}${group(
+    row(
+      accounts.length ? 'One more account' : 'No accounts yet',
+      button('accounts:add', '', 'Add Account…'),
+      'iCloud, Google, Yahoo, Fastmail, Nextcloud and others',
+    ),
+  )}<p class="setting-note">Passwords stay on this computer, in files that only you can read. Calendars and contacts that you made here stay here until you move them. New things are fetched every 15 minutes, less often when the internet costs by its use, and not while the display sleeps.</p>`;
+}
+
+export function openAccountsPane() {
+  isOpen = true;
+  load();
+}
+
+export function initAccountsPane() {
+  const reload = () => isOpen && load();
+  onAccounts(reload);
+  onOnline((news) => {
+    if (news.busy === undefined) return;
+    if (news.busy) busy.add(news.account);
+    else busy.delete(news.account);
+    // The program keeps what came of it right after it says so.
+    if (isOpen) setTimeout(load, news.busy ? 0 : 100);
+  });
+  registerActions({
+    'accounts:sync': (account) => {
+      busy.add(account);
+      draw();
+      ask('sync', { account }).catch(({ message }) => {
+        busy.delete(account);
+        trouble = message;
+        draw();
+      });
+    },
+  });
+}

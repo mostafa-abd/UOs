@@ -3,6 +3,7 @@
 use super::accounts::Account;
 use super::imap::{base64, plain_login, said, REFUSED};
 use super::net::Wire;
+use crate::online::oauth;
 use crate::run::Answer;
 
 const LONGEST_LINE: usize = 4096;
@@ -57,7 +58,19 @@ impl Smtp {
         }
         let ways = can.iter().map(|line| line.to_ascii_uppercase()).find(|line| line.starts_with("AUTH")).unwrap_or_default();
         let refused = |reason: String| format!("{REFUSED} for sending: {reason}");
-        if ways.split([' ', '=']).any(|way| way == "PLAIN") {
+        if let Some(website) = &account.website {
+            line.wire.send(format!("AUTH XOAUTH2 {}\r\n", oauth::for_mail(&server.user, &oauth::token(website)?)).as_bytes())?;
+            let (mut code, mut lines) = line.answer()?;
+            if code == 334 {
+                // What went wrong stands in there, and the server waits until it was read.
+                line.wire.send(b"\r\n")?;
+                (code, lines) = line.answer()?;
+            }
+            if code / 100 != 2 {
+                oauth::forget(website);
+                return Err(refused(format!("{} ({code})", lines.join(" "))));
+            }
+        } else if ways.split([' ', '=']).any(|way| way == "PLAIN") {
             line.ask(&format!("AUTH PLAIN {}", plain_login(&server.user, &account.password)), 2).map_err(refused)?;
         } else if ways.split([' ', '=']).any(|way| way == "LOGIN") {
             line.ask("AUTH LOGIN", 3)?;

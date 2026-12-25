@@ -51,7 +51,7 @@ fn wish_of(name: &str, first: &str) -> Option<Wish> {
         // The page calls an app from Flathub like this.
         "apps.act" => app(first.strip_prefix("linux-").unwrap_or(first)),
         "files.terminal" => app("terminal"),
-        "web.open" | "web.launch" => app("browser"),
+        "web.open" | "web.launch" | "online.visit" => app("browser"),
         "android.launch" | "android.link" => app("android"),
         "android.play" => Some(Wish::New),
         "wine.launch" | "wine.open" => app("wine"),
@@ -85,6 +85,7 @@ mod tests {
         assert!(refused("apps.launch", "org.gimp.GIMP") && refused("apps.launch", "terminal") && refused("files.terminal", "/") && refused("apps.install", "org.x.Y"));
         assert!(refused("apps.act", "linux-org.gimp.GIMP") && refused("apps.act", "terminal") && !refused("apps.act", "notes"));
         assert!(!refused("apps.launch", "org.x.Y") && !refused("apps.launch", "org.other.App") && !refused("web.open", "https://a.b"));
+        assert!(wish_of("online.visit", "").is_some());
         assert!(!refused("files.list", "/") && !refused("apps.remove", "org.x.Y"));
         assert_eq!(refusal(&Value::Null, &Wish::New), None, "nobody made a rule");
     }

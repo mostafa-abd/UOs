@@ -241,9 +241,11 @@ async function submit() {
     const good = box.folders ? items : items.filter((item) => !isFolder(item));
     return good.length ? finish(good, box.folder) : undefined;
   }
-  if (!one) return finish(box.folder, box.folder);
-  if (isFolder(one) && !box.folders) return go(one.path);
-  finish(one.path, isFolder(one) ? one.path : folderOf(one.path));
+  if (one && isFolder(one) && !box.folders) return go(one.path);
+  const folder = one ? isFolder(one) && one.path : box.folder;
+  const path = one?.path ?? box.folder;
+  const answer = box.tells ? (folder === false ? { path } : { folder }) : path;
+  finish(answer, folder === false ? folderOf(path) : folder);
 }
 
 function askFolder() {
@@ -322,6 +324,10 @@ export const chooseFolder = (folder, go = 'Choose', title = 'Choose a folder') =
 /** A file or a folder. */
 export const chooseAnything = (folder, go = 'Choose', title = 'Choose a file or folder') =>
   open({ title, files: true, folders: true, go }, folder);
+
+/** The same, but the answer says which one it is: { path } or { folder }. */
+export const chooseFileOrFolder = (folder, title, fits = null, go = 'Choose') =>
+  open({ title, files: true, folders: true, tells: true, kinds: asKinds(fits), go }, folder);
 
 /**
  * A place and a name for a new file: { folder, name, path, replaces }. `replaces` says that a file

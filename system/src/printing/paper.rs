@@ -111,10 +111,15 @@ fn draw(html: &str) -> Answer<Sheet> {
     Ok(Sheet { path: target, is_ours: true })
 }
 
+/// Pictures in notes lie in one folder, which only this program knows.
+fn with_pictures(html: &str) -> String {
+    html.replace("src=\"note-picture:", &format!("src=\"{}/", address(&crate::notes::store())))
+}
+
 /// `wish` has the path of a file, or html that one of our apps made.
 pub fn pdf(wish: &Value) -> Answer<Sheet> {
     if let Some(html) = wish["html"].as_str() {
-        return draw(&page(wish, "18mm 16mm", html));
+        return draw(&page(wish, "18mm 16mm", &with_pictures(html)));
     }
     let file = files::existing(wish["path"].as_str().unwrap_or_default())?;
     match page_of(&file, wish)? {

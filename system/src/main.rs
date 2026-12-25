@@ -94,6 +94,7 @@ mod network;
 mod notices;
 mod office;
 mod office_place;
+mod online;
 mod overlay;
 mod owner;
 mod past;
@@ -296,6 +297,7 @@ impl System {
             }
             _ if name.starts_with("passwords.") => passwords::call(name, args),
             _ if name.starts_with("takes.") => takes::call(name, args),
+            "calendar.read" => contacts::read_file(text(0)),
             _ if name.starts_with("contacts.") => contacts::call(name, args),
             _ if name.starts_with("maps.") => maps::call(name, args),
             _ if name.starts_with("fonts.") => fonts::call(name, args),
@@ -579,10 +581,11 @@ impl System {
             "icons.keep" => icons::keep(text(0), args.get(1).unwrap_or(&Value::Null)),
             "icons.read" => icons::read(text(0)),
 
-            "mail.accounts" | "mail.find" | "mail.add" | "mail.remove" | "mail.boxes" | "mail.list" | "mail.read" | "mail.picture"
+            "mail.accounts" | "mail.boxes" | "mail.list" | "mail.read" | "mail.picture"
             | "mail.save" | "mail.mark" | "mail.move" | "mail.erase" | "mail.draft" | "mail.send" => {
                 mail::call(name, args.first().unwrap_or(&Value::Null))
             }
+            _ if name.starts_with("online.") => online::call(name, args.first().unwrap_or(&Value::Null)),
             _ if name.starts_with("phone.") => phone::call(name, args.first().unwrap_or(&Value::Null)),
 
             "archives.open" | "archives.list" | "archives.find" | "archives.names" | "archives.close" | "archives.extract" | "archives.look"
@@ -763,6 +766,7 @@ impl idle::Room for Room {
             displays.sleep(!on);
         }
         monitor::pause(!on);
+        online::pause(!on);
     }
 
     fn lock(&self) {
@@ -1025,7 +1029,13 @@ fn main() {
     remote::listen(move |value| screen.browser.event("remote", &value));
     std::thread::spawn(move || uses::listen(|value| news.browser.event("uses", &value)));
     let letters = Arc::clone(&system);
-    std::thread::spawn(move || mail::listen(|value| letters.browser.event("mail", &value)));
+    std::thread::spawn(move || {
+        mail::listen(|value| match value.get("online") {
+            Some(news) => letters.browser.event("online", news),
+            None => letters.browser.event("mail", &value),
+        });
+    });
+    std::thread::spawn(online::keep);
     let devices = Arc::clone(&system);
     std::thread::spawn(move || phone::listen(|value| devices.browser.event("phone", &value)));
     let news = Arc::clone(&system);

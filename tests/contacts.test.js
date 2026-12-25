@@ -8,12 +8,14 @@ import {
   STAR,
   emptyPerson,
   fold,
+  isGroupCard,
   isSameNumber,
   joined,
   mergeInto,
   nameOfPerson,
   readBirthday,
   readCards,
+  updateCard,
   writeCard,
   writeCards,
 } from '../shell/src/data/vcard.js';
@@ -188,4 +190,55 @@ test('the address that is typed is the last one', () => {
     'ad',
   ]);
   assert.deepEqual(lastAddress('ad'), ['', 'ad']);
+});
+
+test('a card of a server keeps what was not changed, line by line', () => {
+  const text = card(
+    'VERSION:3.0',
+    'PRODID:-//Apple Inc.//iCloud Web Address Book//EN',
+    'N:Lake;Noah;;;',
+    'FN:Noah Lake',
+    'ORG:Boats;Sales',
+    'TEL;type=CELL;type=VOICE;type=pref:+49 30 1',
+    'TEL;type=HOME;type=FAX:+49 30 2',
+    'item1.EMAIL;type=INTERNET:n@example.org',
+    'item1.X-ABLabel:Boat',
+    'item2.URL;type=pref:https://example.org',
+    'item2.X-ABLabel:_$!<HomePage>!$_',
+    'PHOTO;VALUE=uri:https://example.org/p.jpg',
+    'X-SOCIALPROFILE;type=chat:x',
+    'UID:u1',
+    'REV:2020-01-01T00:00:00Z',
+  );
+  const [person] = readCards(text);
+  const lines = (next) => updateCard(text, next).split('\r\n');
+  const same = text.split('\r\n').filter((line) => !/^(PRODID|REV)/.test(line));
+  assert.deepEqual(lines(person), same);
+
+  const [first, second] = person.phones;
+  const next = lines({
+    ...{ ...person, first: 'Noa', note: 'Hi', mails: [] },
+    phones: [first, { ...second, value: '+49 30 3' }],
+  });
+  assert.ok(next.includes('N:Lake;Noa;;;') && next.includes('FN:Noa Lake'));
+  assert.ok(next.includes('TEL;type=CELL;type=VOICE;type=pref:+49 30 1'));
+  assert.ok(next.includes('TEL;TYPE=HOME:+49 30 3') && next.includes('NOTE:Hi'));
+  assert.ok(next.includes('ORG:Boats;Sales') && next.includes('X-SOCIALPROFILE;type=chat:x'));
+  assert.ok(!next.some((line) => /EMAIL|Boat$|\+49 30 2/.test(line)));
+  assert.equal(next.filter((line) => /^(N|FN|UID|VERSION|BEGIN|END)\b/.test(line)).length, 6);
+  const [again] = readCards(next.join('\r\n'));
+  assert.deepEqual(
+    [again.first, again.phones.length, again.note, again.id],
+    ['Noa', 2, 'Hi', 'u1'],
+  );
+  assert.ok(
+    !lines({ ...person, photo: 'data:image/png;base64,AA==' })
+      .join()
+      .includes('uri'),
+  );
+});
+
+test('groups of an address book are not people', () => {
+  assert.ok(isGroupCard(card('VERSION:3.0', 'N:Family', 'X-ADDRESSBOOKSERVER-KIND:group')));
+  assert.ok(!isGroupCard(card('VERSION:4.0', 'KIND:individual', 'FN:A')));
 });

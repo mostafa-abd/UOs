@@ -1,16 +1,12 @@
-/** What is on a day: the events of the user and the birthdays from Contacts. */
-import { eventsOn } from '../core/events.js';
-import { prefs } from '../core/prefs.js';
-import { system } from '../core/system.js';
+/** What is on each day: the events of the calendars that are shown, and the birthdays from Contacts. */
+import { dayKey, eventsBetween } from '../core/events.js';
 import { birthdaysOn } from './birthdays.js';
+import { birthdays, isHidden, shownEvents } from './calendars.js';
 import { contacts } from './contacts.js';
-import { calendarEvents } from './demo.js';
 
-export const calendars = { Home: '#0a84ff', Work: '#bf3fd6', Family: '#ff9500' };
-export const colorOf = (event) => event.color ?? calendars[event.calendar] ?? calendars.Home;
-
-const allEvents = () => (system ? prefs.events : [...calendarEvents, ...prefs.events]);
-export const eventsOf = (date) => [
-  ...birthdaysOn(contacts(), date),
-  ...eventsOn(allEvents(), date),
-];
+/** Everything between two days, as a function that knows the events of each day. */
+export function eventsFor(first, last) {
+  const days = eventsBetween(shownEvents(), dayKey(first), dayKey(last));
+  const people = isHidden(birthdays.id) ? [] : contacts();
+  return (date) => [...birthdaysOn(people, date), ...(days.get(dayKey(date)) ?? [])];
+}

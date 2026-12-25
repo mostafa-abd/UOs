@@ -300,6 +300,72 @@ export function writeCard(person) {
 
 export const writeCards = (people) => people.map(writeCard).join('');
 
+/** The entries of a person that stand on a line of their own. */
+const ENTRIES = ['phones', 'mails', 'places', 'links'];
+/** Which part of a person a line is about. */
+const FIELDS = {
+  ...{ N: 'name', FN: 'name', NICKNAME: 'nick', ORG: 'company', TITLE: 'job', BDAY: 'birthday' },
+  ...{ NOTE: 'note', CATEGORIES: 'groups', PHOTO: 'photo' },
+};
+const NAMES = ['first', 'last', 'middle', 'before', 'after'];
+const isSame = (one, two) => JSON.stringify(one) === JSON.stringify(two);
+
+/**
+ * The card of a server after a change here. Every line about something that was not changed stays as
+ * it is, with all that this program does not know about it.
+ */
+export function updateCard(text, person) {
+  const lines = linesOf(text).filter((line) => line.trim());
+  const inside = lines.slice(1, -1);
+  const old = personOf(inside);
+  const groupOf = (line) => /^([^.:;]+)\./.exec(line)?.[1].toLowerCase() ?? '';
+  const isLabel = (line) => /^[^.:;]+\.X-ABLabel[:;]/i.test(line);
+  const left = Object.fromEntries(ENTRIES.map((key) => [key, [...person[key]]]));
+  const stays = {
+    name:
+      NAMES.every((key) => old[key] === person[key]) && nameOfPerson(old) === nameOfPerson(person),
+    groups: isSame(old.groups, person.groups),
+  };
+  for (const key of ['nick', 'company', 'job', 'birthday', 'note', 'photo'])
+    stays[key] = old[key] === person[key];
+  const gone = new Set();
+  const kept = inside.filter((line) => {
+    const key = readLine(line)?.key;
+    if (isLabel(line)) return true;
+    if (key === 'PRODID' || key === 'REV') return false;
+    if (FIELDS[key]) return stays[FIELDS[key]];
+    const label =
+      groupOf(line) && inside.filter((one) => isLabel(one) && groupOf(one) === groupOf(line));
+    const single = personOf([line, ...(label || [])]);
+    const kind = ENTRIES.find((one) => single[one].length);
+    if (!kind) return true;
+    const at = left[kind].findIndex((entry) => isSame(entry, single[kind][0]));
+    if (at >= 0) left[kind].splice(at, 1);
+    else if (groupOf(line)) gone.add(groupOf(line));
+    return at >= 0;
+  });
+  const own = kept.filter((line) => !(isLabel(line) && gone.has(groupOf(line))));
+  const fresh = emptyPerson({ ...left, extra: own });
+  for (const key of ['nick', 'company', 'job', 'birthday', 'note', 'photo', 'groups'])
+    if (!stays[key]) fresh[key] = person[key];
+  if (!stays.name) for (const key of NAMES) fresh[key] = person[key];
+  // The lines that were kept are the "extra" ones of a new card, so their numbers are not used twice.
+  const news = linesOf(writeCard(fresh)).filter(Boolean).slice(3);
+  const names = stays.name ? [] : [news[0], `FN:${escaped(nameOfPerson(person))}`];
+  const more = news.slice(2, news.length - own.length - 1);
+  const version = own.find((line) => /^VERSION:/i.test(line)) ?? 'VERSION:3.0';
+  // Version 4.0 writes pictures as an address.
+  const fitting = more.map((line) =>
+    /4\.0/.test(version) && line.startsWith('PHOTO;') ? `PHOTO:${person.photo}` : line,
+  );
+  const rest = own.filter((line) => line !== version);
+  const all = [lines[0], version, ...names, ...rest, ...fitting, lines.at(-1)];
+  return `${all.map(fold).join('\r\n')}\r\n`;
+}
+
+/** Address books on servers keep their groups as cards too. They are not people. */
+export const isGroupCard = (text) => /^(X-ADDRESSBOOKSERVER-)?KIND:group\s*$/im.test(text);
+
 /* ---------- The same person twice ---------- */
 
 const digits = (number) => number.replace(/[^\d+]/g, '');

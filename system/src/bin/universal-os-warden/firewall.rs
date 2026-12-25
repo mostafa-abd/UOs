@@ -6,6 +6,7 @@
 //! off     everybody reaches every program that waits for others
 
 use crate::choices::{self, drop_file, write_whole};
+use crate::printers;
 use crate::run::{run_with, Answer};
 use serde_json::{json, Value};
 
@@ -48,6 +49,9 @@ fn words(choices: &Value) -> String {
     let mut open: Vec<String> = own_ports(choices).into_iter().map(|(kind, port, _)| format!("{kind} . {port}")).collect();
     for part in parts_that_are_on(choices) {
         open.extend(ports_of(part).iter().map(|(kind, port)| format!("{kind} . {port}")));
+        if part == "printing" && printers::are_shared(choices) {
+            open.push("tcp . 631".into());
+        }
     }
     open.sort();
     open.dedup();
@@ -122,6 +126,8 @@ mod tests {
         let open = words(&json!({ "on": ["ssh", "folders"], "ports": [{ "kind": "tcp", "port": 8080, "name": "A page" }, { "kind": "tcp", "port": 22, "name": "x" }] }));
         assert!(open.contains("tcp . 22, tcp . 3702") && open.contains("tcp . 8080") && !open.contains("A page"));
         assert_eq!(open.matches("tcp . 22,").count(), 1);
+        assert!(words(&json!({ "on": ["printing"], "printers": true })).contains("{ tcp . 631, udp . 5353 }"));
+        assert!(!words(&json!({ "on": ["printing"] })).contains("631") && !words(&json!({ "on": ["ssh"], "printers": true })).contains("631"));
         assert!(words(&json!({ "firewall": "strict" })).ends_with("shared\n"));
         assert!(words(&json!({ "firewall": "off" })).ends_with("shared accept\n"));
         assert_eq!(mode(&json!({ "firewall": "open; reboot" })), "on");

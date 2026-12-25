@@ -1,4 +1,4 @@
-/** Sharing: folders for Windows and Mac, this screen on another computer, and a remote terminal. */
+/** Sharing: folders for Windows and Mac, printers, this screen, and a remote terminal. */
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { call, onSystem, system } from '../core/system.js';
@@ -136,6 +136,40 @@ async function submitSecret(form) {
     await askComputer('Sharing is not on', 'turn', { what: 'folders', on: true }, WHY);
 }
 
+/* ---------- Printers ---------- */
+
+function printerPart() {
+  const { there, on: isOn } = part('printing');
+  if (!there || !isOn)
+    return group(
+      row(
+        'Share printers',
+        button('settings:open', 'printers', 'Printers…'),
+        'Add a printer first',
+      ),
+    );
+  const { sharesPrinters, name } = computer();
+  const how = sharesPrinters
+    ? `<p class="setting-note">Other computers and phones find them when they look for printers. One that does not can add <b>http://${esc(name.plain)}.local:631/printers/</b> with the name of the printer after it.</p>`
+    : '';
+  return `${group(
+    switchRow(
+      'Share printers',
+      sharesPrinters,
+      on('share:printers'),
+      'Everybody in your network can print on them, without a password',
+    ),
+  )}${how}`;
+}
+
+const sharePrinters = () =>
+  askComputer(
+    'The printers were not shared',
+    'printer-share',
+    { on: !computer().sharesPrinters },
+    WHY,
+  );
+
 /* ---------- The screen ---------- */
 
 function screenPart() {
@@ -239,7 +273,7 @@ export function sharingPane() {
   if (!system) return head + group(value('Sharing', 'Nothing is shared'));
   const all = computer();
   if (!all) return head + group(LOOKING);
-  return `${head}${partProblem()}${heading('Folders')}${folderPart()}${heading('Screen')}${screenPart()}${heading('Terminal')}${terminalPart()}${group(
+  return `${head}${partProblem()}${heading('Folders')}${folderPart()}${heading('Printers')}${printerPart()}${heading('Screen')}${screenPart()}${heading('Terminal')}${terminalPart()}${group(
     row('Name in the network', button('settings:open', 'network', 'Change…'), esc(all.name.shown)),
     row(
       'Phones and nearby devices',
@@ -262,6 +296,7 @@ export function initSharingPane() {
     'share:folder': shareFolder,
     'share:remove': (at) => save(folders().filter((_, i) => i !== Number(at))),
     'share:secret': () => askSecret(null),
+    'share:printers': sharePrinters,
     'remote:switch': () => (screen?.on ? stop() : askScreen()),
     'remote:ask': askScreen,
     'remote:stop': stop,

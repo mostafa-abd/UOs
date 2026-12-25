@@ -1,8 +1,13 @@
 //! Printers, by CUPS. Everybody may print, but only root may add a printer.
 
+use crate::choices;
+use crate::extras;
 use crate::run::{run, Answer};
 use serde_json::{json, Value};
 use std::path::Path;
+
+/// The choice to let others in the network print here.
+pub const SHARED: &str = "printers";
 
 fn is_there() -> Answer<()> {
     if Path::new("/usr/sbin/cupsd").exists() { Ok(()) } else { Err("Printing is not there yet".into()) }
@@ -40,7 +45,8 @@ pub fn add(name: &str, address: &str, driver: &str) -> Answer<()> {
     let shown: String = name.chars().filter(|letter| !letter.is_control()).take(100).collect();
     let queue = free_queue(&queue(&shown));
     let model = if driver.is_empty() { "everywhere" } else { driver };
-    let args = ["-p", &queue, "-E", "-v", address, "-m", model, "-D", shown.trim(), "-o", "printer-is-shared=false", "-o", "printer-error-policy=retry-current-job"];
+    let shared = if are_shared(&choices::read()) { "printer-is-shared=true" } else { "printer-is-shared=false" };
+    let args = ["-p", &queue, "-E", "-v", address, "-m", model, "-D", shown.trim(), "-o", shared, "-o", "printer-error-policy=retry-current-job"];
     run("lpadmin", &args, 90).map_err(|reason| {
         let _ = run("lpadmin", &["-x", &queue], 20);
         plain(&reason)
@@ -69,6 +75,30 @@ fn plain(reason: &str) -> String {
 
 pub fn remove(name: &str) -> Answer<()> {
     run("lpadmin", &["-x", known(name)?], 30).map(drop)
+}
+
+pub fn are_shared(choices: &Value) -> bool {
+    choices[SHARED] == true
+}
+
+/// Lets others in this network print on the printers of this computer, or no longer.
+pub fn share(on: bool) -> Answer<()> {
+    is_there()?;
+    if on && !extras::is_on(&choices::read(), "printing") {
+        return Err("Turn printing on first".into());
+    }
+    run("cupsctl", &[if on { "--share-printers" } else { "--no-share-printers" }], 60)?;
+    let shared = format!("printer-is-shared={on}");
+    for queue in queues(&run("lpstat", &["-v"], 30).unwrap_or_default()) {
+        run("lpadmin", &["-p", queue, "-o", &shared], 60)?;
+    }
+    choices::keep(SHARED, if on { true.into() } else { Value::Null })?;
+    if extras::is_on(&choices::read(), "printing") { extras::turn("printing", true) } else { Ok(()) }
+}
+
+/// "device for Jet: ipp://jet.local/ipp/print" is the queue "Jet".
+fn queues(text: &str) -> Vec<&str> {
+    text.lines().filter_map(|line| line.strip_prefix("device for ")?.split_once(": ")).map(|(name, _)| name).filter(|name| known(name).is_ok()).collect()
 }
 
 /// After a problem, such as no paper for a long time, a printer can stand still.
@@ -121,6 +151,11 @@ mod tests {
         assert_eq!(queue("طابعة"), "Printer");
         assert_eq!(queue("-x"), "x");
         assert!(known("HP_Laser").is_ok() && known("-x").is_err() && known("a/b").is_err() && known("").is_err());
+    }
+
+    #[test]
+    fn queues_are_read() {
+        assert_eq!(queues("device for Jet: ipp://jet.local:631/ipp/print\nlpstat: x\ndevice for HP_2: usb://HP/a?serial=1\n"), ["Jet", "HP_2"]);
     }
 
     #[test]

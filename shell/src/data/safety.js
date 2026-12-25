@@ -61,11 +61,17 @@ export function overview({ installed, account, computer, safety, prefs, screen }
       on.some(({ id }) => id === 'ssh') && 'a terminal',
       screen?.on && 'this screen',
     ].filter(Boolean);
+    const printing = computer.sharesPrinters ? 'Everybody in your network can print here' : '';
     rows.push(
-      shared.length
+      shared.length || printing
         ? plain(
             'Sharing',
-            `Your network can reach ${shared.join(' and ')} with a password`,
+            [
+              shared.length && `Your network can reach ${shared.join(' and ')} with a password`,
+              printing,
+            ]
+              .filter(Boolean)
+              .join('. '),
             to('sharing'),
           )
         : good('Sharing', 'Nothing is shared', to('sharing')),

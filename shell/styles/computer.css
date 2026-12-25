@@ -138,7 +138,7 @@
   text-align: end;
 }
 .ink-low {
-  color: #b35c00;
+  color: var(--warn);
 }
 
 /* ---------- Startup ---------- */

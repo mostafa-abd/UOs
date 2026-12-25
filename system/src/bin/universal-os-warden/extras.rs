@@ -5,6 +5,7 @@
 
 use crate::choices::{self, write_whole};
 use crate::firewall;
+use crate::printers;
 use crate::run::{run, Answer};
 use serde_json::{json, Value};
 use std::ffi::CString;
@@ -116,7 +117,12 @@ fn note(changes: Value) {
     }
 }
 
-fn is_on(choices: &Value, word: &str) -> bool {
+/// Others can only find a shared printer while these two run all the time.
+fn for_shared_printers(choices: &Value) -> &'static [&'static str] {
+    if printers::are_shared(choices) { &["cups.service", "avahi-daemon.service"] } else { &[] }
+}
+
+pub fn is_on(choices: &Value, word: &str) -> bool {
     choices["on"].as_array().into_iter().flatten().any(|on| on == word)
 }
 
@@ -146,7 +152,9 @@ pub fn turn(word: &str, on: bool) -> Answer<()> {
         return Err("This part is not there yet".into());
     }
     let choices = choices::read();
-    let others: Vec<&str> = EXTRAS.iter().filter(|other| other.word != word && is_on(&choices, other.word)).flat_map(|other| other.units).copied().collect();
+    let shared = if word == "printing" && !on { &[] } else { for_shared_printers(&choices) };
+    let others = EXTRAS.iter().filter(|other| other.word != word && is_on(&choices, other.word)).flat_map(|other| other.units);
+    let others: Vec<&str> = others.chain(shared).copied().collect();
     for unit in extra.never.iter().filter(|unit| !others.contains(unit)) {
         let _ = run("systemctl", &["disable", "--now", unit], 60);
     }
@@ -156,6 +164,11 @@ pub fn turn(word: &str, on: bool) -> Answer<()> {
     for unit in extra.units {
         if on || !others.contains(unit) {
             run("systemctl", &[what, "--now", unit], 60)?;
+        }
+    }
+    if word == "printing" {
+        for unit in shared {
+            run("systemctl", &["enable", "--now", unit], 60)?;
         }
     }
     let mut all: Vec<&str> = choices["on"].as_array().into_iter().flatten().filter_map(Value::as_str).filter(|other| *other != word).collect();
@@ -188,6 +201,9 @@ pub fn add(word: &str) -> Answer<()> {
 pub fn remove(word: &str) -> Answer<()> {
     if is_there(find(word)?) {
         turn(word, false)?;
+        if word == "printing" {
+            choices::keep(printers::SHARED, Value::Null)?;
+        }
     }
     begin("remove", word)
 }

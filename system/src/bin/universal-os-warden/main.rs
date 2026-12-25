@@ -18,6 +18,7 @@
 //! { "ask": "add", "what" }, { "ask": "remove", "what" }, { "ask": "turn", "what", "on" }
 //! { "ask": "printer-add", "name", "address", "driver" }, { "ask": "printer-remove", "name" }
 //! { "ask": "printer-resume", "name" }, { "ask": "printer-ways" }, { "ask": "printer-drivers", "text" }
+//! { "ask": "printer-share", "on" }                 others in the network may print here
 //! { "ask": "share", "folders", "secret" }
 //! { "ask": "write", "file", "disk" }               a disk image onto a stick
 //! { "ask": "erase", "disk", "format", "name", "secret", "parts" }
@@ -58,7 +59,7 @@ fn state() -> Value {
     json!({
         "firewall": firewall::state(&choices), "dns": choices["dns"], "energy": energy::state(&choices), "wake": wake::state(&choices),
         "name": names::name(), "shares": shares::state(&choices), "extras": extras::state(), "password": password::is_needed(),
-        "check": sticks::check_state(),
+        "check": sticks::check_state(), "sharesPrinters": printers::are_shared(&choices),
     })
 }
 
@@ -108,6 +109,13 @@ fn answer(request: &Value, caller: &mut socket::Caller) -> Answer<Value> {
         }
         "printer-add" => printers::add(text("name"), text("address"), text("driver")).map(done),
         "printer-remove" => printers::remove(text("name")).map(done),
+        "printer-share" => {
+            let on = request["on"] == true;
+            if on {
+                password::check(text("password"))?;
+            }
+            printers::share(on).map(done)
+        }
         "printer-resume" => printers::resume(text("name")).map(done),
         "share" => {
             password::check(text("password"))?;

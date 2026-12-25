@@ -138,9 +138,7 @@ export const defaults = {
   /** In milliseconds, and in letters per second. */
   keyDelay: 500,
   keyRate: 25,
-  isolateWindowsApps: true,
   autoUpdates: true,
-  askBeforeAccess: true,
   mode: 'essential',
   memory: 2,
   installed: [],

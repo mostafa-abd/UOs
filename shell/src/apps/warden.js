@@ -72,7 +72,12 @@ async function submitPassword(form) {
 
 /* ---------- Parts that are fetched ---------- */
 
-const steps = { look: 'Looking for it…', download: 'Downloading', install: 'Setting it up' };
+const steps = {
+  look: 'Looking for it…',
+  download: 'Downloading',
+  install: 'Setting it up',
+  lists: 'Getting the lists…',
+};
 
 /** What a part is doing right now, as text, or an empty string. */
 export function workOn(id) {
@@ -80,7 +85,9 @@ export function workOn(id) {
   if (work?.what !== id) return '';
   if (work.do === 'remove') return 'Removing…';
   const step = steps[work.step] ?? 'One moment…';
-  return work.percent && work.step !== 'look' ? `${step}, ${work.percent}%` : step;
+  return work.percent && !['look', 'lists'].includes(work.step)
+    ? `${step}, ${work.percent}%`
+    : step;
 }
 
 /**

@@ -1,7 +1,7 @@
 /** The panes of System Settings that show and change the real computer. */
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
-import { call, installed, onStatus, status } from '../core/system.js';
+import { call, onStatus, status } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { nameOfSystem } from '../data/updates.js';
 import { allZones, currentZone } from '../data/zones.js';
@@ -13,7 +13,6 @@ import {
   switchBluetooth,
   switchWifi,
 } from '../shell/device.js';
-import { knownAccount } from '../shell/account.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 import { renderWindow } from '../shell/windows.js';
@@ -313,45 +312,6 @@ function generalPane() {
   );
 }
 
-/* ---------- Privacy ---------- */
-
-const state = (name, text, detail) => row(name, `<span class="value">${text}</span>`, detail);
-
-/** What an installed system has more than the live system. */
-const installedStates = () => [
-  state('Password and screen lock', 'On', 'The screen is also locked before the computer sleeps'),
-  knownAccount()?.encrypted === false
-    ? state('Disk encryption', 'Off', 'Whoever takes out the disk can read your files')
-    : state('Disk encryption', knownAccount() ? 'On' : 'Not known', 'The password opens the disk'),
-  state('Automatic updates', 'On', 'The version from before each update is kept'),
-];
-
-const privacyPane = () =>
-  intro('privacy', 'What protects this computer today, and what is still missing.') +
-  heading('Active') +
-  group(
-    ...(installed ? installedStates() : []),
-    state('Firewall', 'On', 'Nothing can connect from outside'),
-    state('Apps from Flathub', 'Separated', 'With the access that the maker of each app chose'),
-    state(
-      'Location',
-      'Not used',
-      'The desktop never looks for it. The weather uses the city you choose',
-    ),
-  ) +
-  heading('Not ready yet') +
-  group(
-    ...(installed
-      ? []
-      : [
-          state('Password and screen lock', 'Missing', 'They come with the installation on a disk'),
-          state('Disk encryption', 'Missing', 'It comes with the installation on a disk'),
-          state('Automatic updates', 'Missing', 'They come with the installation on a disk'),
-        ]),
-    state('Ask before access', 'Missing', 'For the camera, microphone and files of each app'),
-    state('Private space for Windows apps', 'Missing', 'Install only Windows apps you trust'),
-  );
-
 /* ---------- All panes ---------- */
 
 export const devicePanes = {
@@ -363,7 +323,6 @@ export const devicePanes = {
   pointer: pointerPane,
   power: powerPane,
   general: generalPane,
-  privacy: privacyPane,
 };
 
 /** Gets what a pane needs when it opens. */

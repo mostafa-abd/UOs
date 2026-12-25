@@ -1,6 +1,7 @@
 /** Startup: what opens by itself, what waits in the background, and turning on and off by a plan. */
 import { registerActions } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
+import { symbol } from '../art/icons.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { call, installed, system } from '../core/system.js';
 import { appName, iconFor } from '../data/apps.js';
@@ -31,7 +32,7 @@ const draw = () => renderWindow('settings');
 /* ---------- Apps ---------- */
 
 const choiceOf = (attribute, now, name) =>
-  `<label class="select"><select ${attribute} aria-label="When ${esc(name)} opens">${delays.map(([seconds, label]) => `<option value="${seconds}" ${seconds === now ? 'selected' : ''}>${label}</option>`).join('')}</select></label>`;
+  `<label class="select"><select ${attribute} aria-label="When ${esc(name)} opens">${delays.map(([seconds, label]) => `<option value="${seconds}" ${seconds === now ? 'selected' : ''}>${label}</option>`).join('')}</select>${symbol('select', 2.2)}</label>`;
 
 const line = (icon, name, detail, controls) =>
   `<div class="setting start-app">${icon}<span dir="auto">${esc(name)}<small>${detail}</small></span><span class="setting-buttons">${controls}</span></div>`;

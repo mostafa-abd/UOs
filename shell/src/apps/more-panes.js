@@ -5,6 +5,7 @@ import {
   knownPane,
   openConnectionPane,
 } from './connection-pane.js';
+import { accessOnePane, accessPane, initAccessPane, openAccessPane } from './access-pane.js';
 import { initChooseFile } from './choose-file.js';
 import { disksPane, initDisksPane, openDisksPane } from './disks-pane.js';
 import { energyPane, initEnergyPane, openEnergyPane } from './energy-pane.js';
@@ -12,6 +13,8 @@ import { firewallPane, initFirewallPane, openFirewallPane } from './firewall-pan
 import { checkPane, initNetworkCheck, openCheckPane } from './network-check.js';
 import { initNetworkPane, networkPane, openNetworkPane } from './network-pane.js';
 import { initPrintersPane, openPrintersPane, printerPane, printersPane } from './printers-pane.js';
+import { initPrivacyPane, openPrivacyPane, privacyPane } from './privacy-pane.js';
+import { initSharingPane, openSharingPane, sharingPane } from './sharing-pane.js';
 import { initStartupPane, openStartupPane, startupPane } from './startup-pane.js';
 import { initStoragePane, openStoragePane, storagePane } from './storage-pane.js';
 import { initVpnPane, openVpnPane, vpnPane } from './vpn-pane.js';
@@ -30,6 +33,10 @@ export const morePanes = {
   storage: storagePane,
   startup: startupPane,
   disks: disksPane,
+  sharing: sharingPane,
+  privacy: privacyPane,
+  access: accessPane,
+  'access-app': accessOnePane,
 };
 
 /** These take over the name of a pane with samples. */
@@ -47,6 +54,9 @@ const open = {
   storage: openStoragePane,
   startup: openStartupPane,
   disks: openDisksPane,
+  sharing: openSharingPane,
+  privacy: openPrivacyPane,
+  'access-app': openAccessPane,
 };
 
 /** Gets what a pane needs when it opens. */
@@ -66,5 +76,8 @@ export function initMorePanes(paneOf) {
   initStoragePane();
   initStartupPane();
   initDisksPane();
+  initSharingPane();
+  initPrivacyPane();
+  initAccessPane();
   initPrintersPane(() => ['printers', 'printer'].includes(paneOf()));
 }

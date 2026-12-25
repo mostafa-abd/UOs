@@ -280,16 +280,6 @@ const panes = {
   phone: phonePane,
   pointer: pointerPane,
   power: powerPane,
-  privacy: () =>
-    intro('privacy', 'Control what apps can reach. These are planned defaults.') +
-    group(
-      toggle('isolateWindowsApps', 'Isolate Windows apps', 'Each app gets its own private space'),
-      toggle('askBeforeAccess', 'Ask before access', 'Camera, microphone, location and files'),
-    ) +
-    group(
-      value('Disk encryption', 'Offered while installing'),
-      value('App confinement', 'AppArmor'),
-    ),
 };
 
 if (system) Object.assign(panes, devicePanes, realPanes);

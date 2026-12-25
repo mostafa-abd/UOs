@@ -23,7 +23,7 @@ function draw() {
   const up = folder.split('/').slice(0, -1).join('/');
   const empty = problem || (wish.folders ? 'No folders in here' : wish.empty) || 'Nothing here';
   openLayer(
-    `<div class="dialog file-picker phone-picker glass thick" role="dialog" aria-label="${wish.title}"><header><button ${on('choose:folder', up)} aria-label="Folder above" ${folder ? '' : 'disabled'}>${symbol('back', 2)}</button><h2>${esc(folder ? nameOf(folder) : 'Home')}</h2></header><section>${rows.join('') || `<p class="empty">${esc(empty)}</p>`}</section><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('choose:done')} ${wish.folders ? (folder ? '' : 'disabled') : chosen ? '' : 'disabled'}>${wish.go}</button></div></div>`,
+    `<div class="dialog file-picker phone-picker glass thick" role="dialog" aria-label="${wish.title}"><header><button ${on('choose:folder', up)} aria-label="Folder above" ${folder ? '' : 'disabled'}>${symbol('back', 2)}</button><h2>${esc(folder ? nameOf(folder) : 'Home')}</h2></header><section>${rows.join('') || `<p class="empty">${esc(empty)}</p>`}</section><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('choose:done')} ${wish.any || (wish.folders ? folder : chosen) ? '' : 'disabled'}>${wish.go}</button></div></div>`,
     { dim: true },
   );
 }
@@ -38,7 +38,7 @@ async function open(folder) {
 
 /**
  * `ends` is a pattern for the names that can be chosen, and `folders` lets a folder be chosen
- * instead. `then` gets the path.
+ * instead. With `any` it can be either. `then` gets the path.
  */
 export function choose(options) {
   wish = { go: 'Choose', ...options };
@@ -54,6 +54,6 @@ export const initChooseFile = () =>
     },
     'choose:done': () => {
       closeLayer();
-      wish.then(wish.folders ? box.folder : box.chosen);
+      wish.then(wish.folders ? box.folder : box.chosen || (wish.any ? box.folder : ''));
     },
   });

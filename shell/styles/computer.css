@@ -134,6 +134,9 @@
   gap: 4px;
 }
 .days button {
+  display: grid;
+  place-items: center;
+  padding: 0;
   width: 25px;
   height: 25px;
   border-radius: 50%;
@@ -153,4 +156,98 @@
   background: var(--control);
   color: inherit;
   font: inherit;
+}
+
+/* Privacy & Security */
+.safe-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #8e8e93;
+  color: #fff;
+}
+.safe-mark .symbol {
+  width: 13px;
+  height: 13px;
+}
+.safe-mark.is-good {
+  background: #2f9e44;
+}
+.safe-mark.is-warn {
+  background: #e8590c;
+}
+.safe-row {
+  gap: 12px;
+}
+.safe-row > span {
+  flex: 1;
+}
+.setting > .value.short {
+  white-space: nowrap;
+}
+.group.safe-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  font-size: 15px;
+}
+.safe-top .safe-mark {
+  width: 30px;
+  height: 30px;
+}
+.safe-top .safe-mark .symbol {
+  width: 17px;
+  height: 17px;
+}
+/* The menu bar: who listens, who films, and that others see this screen. */
+#menu-bar :is(#menu-camera, #menu-microphone) {
+  height: 20px;
+  margin: 0 3px;
+  padding: 0 7px;
+  border-radius: 10px;
+  background: #1d7a35;
+  color: #fff;
+}
+#menu-bar #menu-microphone {
+  background: #b35c00;
+}
+#menu-remote {
+  gap: 6px;
+  margin-right: 6px;
+  background: #b35c00;
+  color: #fff;
+  font-weight: 600;
+}
+#menu-remote.seen {
+  background: #c0392b;
+}
+.file-picker.found-bad section {
+  height: auto;
+  min-height: 0;
+}
+.found-bad .pick-row .text-button {
+  flex: none;
+  width: auto;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--control);
+}
+.found-bad .pick-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+}
+.found-bad .pick-row > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.found-bad small {
+  display: block;
+  opacity: 0.7;
 }

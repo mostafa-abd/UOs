@@ -6,7 +6,7 @@
 mod fold;
 mod query;
 mod words;
-mod zip;
+pub mod zip;
 
 use crate::disks;
 use crate::files;
@@ -27,8 +27,6 @@ const HANDFUL: usize = 60;
 const PAUSE: Duration = Duration::from_millis(120);
 /// More files than this are not opened in one search.
 const MOST_OPENED: usize = 60_000;
-/// Phones and servers are far away. They are searched when one looks in them.
-const FAR: u32 = 1_000_000;
 
 static RUNNING: Mutex<Option<HashMap<u64, Arc<AtomicBool>>>> = Mutex::new(None);
 
@@ -51,7 +49,8 @@ fn starts(folder: &Value) -> Answer<Vec<Start>> {
         return Ok(vec![Start { path: files::listable(page)?, page: page.to_owned() }]);
     }
     let mut all = vec![Start { path: files::listable("")?, page: String::new() }];
-    let disks = disks::roots().into_iter().filter(|(id, _)| *id < FAR);
+    // Phones and servers are far away. They are searched when one looks in them.
+    let disks = disks::roots().into_iter().filter(|(id, _)| *id < disks::FAR);
     all.extend(disks.map(|(id, path)| Start { page: format!("/disk:{id}"), path }));
     Ok(all)
 }

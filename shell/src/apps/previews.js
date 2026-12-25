@@ -7,6 +7,7 @@ import { isArchive } from '../data/archives.js';
 import { findApp } from '../data/catalog.js';
 import { diskOf, folders, isLoaded, tags, textOf, titleOf } from '../data/folders.js';
 import { endOf, fileUrl } from '../data/home-files.js';
+import { thumbOf, waitForThumb } from '../data/thumbs.js';
 
 const kinds = {
   launcher: () => 'App shortcut',
@@ -80,12 +81,14 @@ function plainPicture(item) {
   if (item.kind === 'app') return iconFor(item.target);
   if (item.kind === 'installer')
     return isApk(item) ? fileIcon('APK', '#2f9e62') : fileIcon('EXE', '#0a6ae0');
-  if (item.kind === 'picture')
-    return item.path
-      ? `<img src="${esc(fileUrl(item.path))}" alt="" loading="lazy" decoding="async">`
-      : `<img src="${thumbnail(item.target)}" alt="">`;
+  if (item.kind === 'picture' && !item.path) return `<img src="${thumbnail(item.target)}" alt="">`;
+  const thumb = thumbOf(item);
+  if (thumb) return thumb;
   const label = item.label || (item.kind === 'text' ? 'TXT' : '');
-  return fileIcon(label.slice(0, 4), item.color ?? colors[label] ?? colors[item.kind]);
+  return waitForThumb(
+    item,
+    fileIcon(label.slice(0, 4), item.color ?? colors[label] ?? colors[item.kind]),
+  );
 }
 
 export const tagDot = (item) =>

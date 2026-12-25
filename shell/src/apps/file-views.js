@@ -18,6 +18,7 @@ import {
   wayOf,
 } from '../data/folders.js';
 import { formatBytes } from '../data/home-files.js';
+import { drawsThumbsAt } from '../data/thumbs.js';
 import { about, shownItems } from './file-looks.js';
 import { kindOf, largePreview, tagDot } from './previews.js';
 
@@ -192,6 +193,7 @@ export function drawView(pane) {
   const isEmpty = !shownItems(place, look).length;
   if (isEmpty && (look.view !== 'columns' || folders[place].error || folders[place].virtual))
     return `<p class="empty">${emptyText(place)}</p>`;
+  drawsThumbsAt(look.view === 'icons' ? look.size : 0);
   return (views[look.view] ?? icons)(pane);
 }
 

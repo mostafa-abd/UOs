@@ -76,6 +76,7 @@ mod socket;
 mod sound;
 mod store;
 mod text;
+mod thumbs;
 mod tone;
 mod traces;
 mod virtual_keyboard;
@@ -265,6 +266,7 @@ impl System {
             "files.about" => facts::about(args.first().unwrap_or(&Value::Null)),
             "files.size" => facts::size(text(0)),
             "files.space" => facts::space(text(0)),
+            "files.thumb" => thumbs::thumb(text(0), flag(1)),
             "files.history" => history::list(),
             "files.opened" => history::opened(text(0)),
             "files.forget" => history::forget(),

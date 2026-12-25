@@ -414,6 +414,9 @@ pub fn root(id: &str) -> Answer<PathBuf> {
     if root.path.metadata().is_ok_and(|about| about.dev() == root.device) { Ok(root.path) } else { Err(GONE.into()) }
 }
 
+/// From this number on, a disk is a phone or a server, and slow.
+pub const FAR: u32 = places::FIRST as u32;
+
 /// The open disks: number and place.
 pub fn roots() -> Vec<(u32, PathBuf)> {
     let ids: Vec<u32> = with(|all| all.disks.iter().filter(|disk| disk.root.is_some()).map(|disk| disk.id).collect());

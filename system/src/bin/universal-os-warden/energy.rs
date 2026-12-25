@@ -35,33 +35,29 @@ fn pick<'a>(wanted: &[&'a str], offered: &str) -> Option<&'a str> {
 
 /// What to write where. An empty list means that this computer has nothing to choose.
 fn plan(root: &Path, mode: &str) -> Vec<(PathBuf, &'static str)> {
-    let at = |saver, balanced, fast| match mode {
-        "saver" => saver,
-        "fast" => fast,
-        _ => balanced,
-    };
+    let way = ["saver", "balanced", "fast"].iter().position(|other| *other == mode).unwrap_or(1);
     let mut plan = Vec::new();
     // Fans and the whole board. Its maker decides what the words mean.
     if let Some(offered) = read(&root.join(format!("{PROFILE}_choices"))) {
-        let words: &[&str] = at(&["low-power", "quiet", "cool"], &["balanced"], &["performance", "balanced-performance"]);
-        plan.extend(pick(words, &offered).map(|word| (root.join(PROFILE), word)));
+        let words: [&[&str]; 3] = [&["low-power", "quiet", "cool"], &["balanced"], &["performance", "balanced-performance"]];
+        plan.extend(pick(words[way], &offered).map(|word| (root.join(PROFILE), word)));
     }
     for policy in inside(root.join("sys/devices/system/cpu/cpufreq"), "policy") {
         if let Some(offered) = read(&policy.join("energy_performance_available_preferences")) {
-            let words: &[&str] = at(&["power", "balance_power"], &["balance_performance", "default"], &["performance"]);
+            let words: [&[&str]; 3] = [&["power", "balance_power"], &["balance_performance", "default"], &["performance"]];
             // This word cannot be changed while the plain governor runs at full speed.
             plan.extend(pick(&["powersave"], &read(&policy.join("scaling_available_governors")).unwrap_or_default()).map(|word| (policy.join("scaling_governor"), word)));
-            plan.extend(pick(words, &offered).map(|word| (policy.join("energy_performance_preference"), word)));
+            plan.extend(pick(words[way], &offered).map(|word| (policy.join("energy_performance_preference"), word)));
         } else if let Some(offered) = read(&policy.join("scaling_available_governors")) {
-            let words: &[&str] = at(&["powersave"], &["schedutil", "ondemand", "conservative"], &["performance"]);
-            plan.extend(pick(words, &offered).map(|word| (policy.join("scaling_governor"), word)));
+            let words: [&[&str]; 3] = [&["powersave"], &["schedutil", "ondemand", "conservative"], &["performance"]];
+            plan.extend(pick(words[way], &offered).map(|word| (policy.join("scaling_governor"), word)));
         }
     }
     // The short time above the normal speed costs the most.
     for (file, off, on) in [("intel_pstate/no_turbo", "1", "0"), ("cpufreq/boost", "0", "1")] {
         let file = root.join("sys/devices/system/cpu").join(file);
         if file.exists() {
-            plan.push((file, at(off, on, on)));
+            plan.push((file, if mode == "saver" { off } else { on }));
         }
     }
     plan

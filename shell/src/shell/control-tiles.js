@@ -1,5 +1,6 @@
 /** What can be in Control Center, in the order of the user. */
 import { esc, on } from '../core/dom.js';
+import { timeName } from '../core/events.js';
 import { isDark, prefs, setPref } from '../core/prefs.js';
 import { status, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
@@ -9,7 +10,8 @@ import { modes } from '../data/catalog.js';
 import { canFly, isFlying } from './airplane.js';
 import { focusTile } from './focus.js';
 import { chosenLayouts, currentLayout, layoutName } from './input.js';
-import { canChangePicture, mostBrightness } from './picture.js';
+import { nightState, turnNight } from '../data/picture.js';
+import { cannotChangePicture, mostBrightness } from './picture.js';
 
 const pill = (action, value, name, state, icon, active) =>
   `<button class="glass tile wide" ${on(action, value)} aria-pressed="${active}"><i>${symbol(icon, 2.2)}</i><span>${name}<small>${state}</small></span></button>`;
@@ -55,9 +57,17 @@ function bluetooth() {
   return pill(...does, 'Bluetooth', text, 'bluetooth', Boolean(radio?.on));
 }
 
-/* ---------- All tiles ---------- */
+function night() {
+  const { isOn, at } = nightState(prefs, new Date());
+  const text = at == null ? (isOn ? 'On' : 'Off') : `${isOn ? 'Until' : 'From'} ${timeName(at)}`;
+  return pill('controls:night', '', 'Night Light', text, 'sunrise', isOn);
+}
 
-const isWarm = () => prefs.nightLight !== 'off';
+function turn() {
+  for (const [key, value] of Object.entries(turnNight(prefs, new Date()))) setPref(key, value);
+}
+
+/* ---------- All tiles ---------- */
 
 /**
  * `size` is how many of the four places in a row it takes. The action "controls:leave" is for what
@@ -109,13 +119,7 @@ export const tiles = {
       });
     },
   },
-  night: {
-    name: 'Night Light',
-    draw: () =>
-      system && !canChangePicture()
-        ? round('settings:open', 'displays', 'Night Light', 'sun', false)
-        : round('controls:night', '', 'Night Light', 'sun', isWarm()),
-  },
+  night: { name: 'Night Light', size: 2, draw: night, isUseful: () => !cannotChangePicture() },
   awake: {
     name: 'Keep Awake',
     draw: () => round('pref:toggle', 'keepAwake', 'Keep the display on', 'cup', prefs.keepAwake),
@@ -174,7 +178,7 @@ export const tiles = {
 };
 
 const FIRST =
-  'wifi player bluetooth mode stage windows dark lock focus airplane brightness keyLight volume'.split(
+  'wifi player bluetooth mode stage windows dark lock focus airplane night brightness keyLight volume'.split(
     ' ',
   );
 
@@ -191,5 +195,5 @@ export const saveTiles = (list) =>
   setPref('controls', list.join() === usual().join() ? null : list);
 
 export const tileActions = {
-  'controls:night': () => setPref('nightLight', isWarm() ? 'off' : 'on'),
+  'controls:night': turn,
 };

@@ -9,13 +9,7 @@ import { saverArt, savers } from '../shell/saver.js';
 import { attempt } from '../shell/device.js';
 import { renderWindow } from '../shell/windows.js';
 import { chooseAnything } from './editor-dialogs.js';
-import { button, group, heading, intro, row, select, toggle } from './settings-rows.js';
-
-const timeField = (key, name) =>
-  row(
-    name,
-    `<input class="setting-field" type="time" data-look="${key}" value="${prefs[key]}" aria-label="${name}">`,
-  );
+import { button, group, heading, intro, row, select, timeField, toggle } from './settings-rows.js';
 
 const clock = (date) => date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 

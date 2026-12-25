@@ -199,6 +199,10 @@ export const defaults = {
   keyLight: 50,
   /** "evening" is from 7 PM to 6 AM. */
   nightLight: 'off',
+  nightFrom: '21:00',
+  nightTo: '07:00',
+  /** Until this moment Night Light is the other way round. */
+  nightTurned: 0,
   nightWarmth: 50,
   ...pictureDefaults,
   /** "best", "balanced" or "save", as it was chosen last in Displays. */

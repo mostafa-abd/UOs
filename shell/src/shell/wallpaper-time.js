@@ -12,6 +12,8 @@ let timer = null;
 let shown = '';
 /** True while the next one is on its way, so that it does not count as a choice of the user. */
 let changing = false;
+/** An own picture is set again at every start, when it is ready. That is no choice either. */
+let chosen = prefs.wallpaper;
 
 async function nextWallpaper() {
   if (changing) return;
@@ -59,7 +61,9 @@ export function initWallpaperTime() {
       look();
     }
     // One that was chosen by hand stays as long as the others.
-    if (key === 'wallpaper' && !changing) setPref('wallpaperLast', Date.now());
+    if (key !== 'wallpaper' || prefs.wallpaper === chosen) return;
+    chosen = prefs.wallpaper;
+    if (!changing) setPref('wallpaperLast', Date.now());
   });
   start();
   if (timer) setTimeout(look, 5000);

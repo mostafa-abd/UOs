@@ -112,6 +112,17 @@ export function timePane() {
       toggle('clockSeconds', 'Show the seconds', 'The page is drawn every second then'),
       toggle('clockWeekday', 'Show the day of the week'),
       toggle('clockDate', 'Show the date'),
+      select(
+        'sayTime',
+        'Say the time',
+        [
+          ['', 'Never'],
+          ['60', 'Every hour'],
+          ['30', 'Every half hour'],
+          ['15', 'Every quarter of an hour'],
+        ],
+        'With the voice from Accessibility. Silent while Focus is on',
+      ),
     ) +
     heading('Clocks of other places') +
     group(

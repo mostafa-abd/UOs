@@ -13,6 +13,7 @@ import { initOpeners } from './apps/openers.js';
 import { folderAt, initAppDrag } from './shell/app-drag.js';
 import { initAppSwitcher } from './shell/app-switcher.js';
 import { initAssist } from './shell/assist.js';
+import { initCalm } from './shell/calm.js';
 import {
   applyAppearance,
   applyLiveSettings,
@@ -85,6 +86,7 @@ const liveSettings = new Set([
   'pointerSize',
   'speechRate',
   'speechPitch',
+  'calmLevel',
   'dockSize',
   'noticeClear',
 ]);
@@ -184,6 +186,7 @@ initCapture();
 initRealMenus();
 initScreenSharing();
 initAssist();
+initCalm();
 initFirstStart();
 initFamily();
 initUsage();

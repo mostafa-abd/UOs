@@ -4,12 +4,24 @@ import { prefs } from '../core/prefs.js';
 import { mainKeys } from '../core/shortcuts.js';
 import { call, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
+import { calmSounds } from '../data/calm.js';
 import { colorFilters, pointerColors, voiceKinds, voices } from '../data/access.js';
+import { isCalm } from '../shell/calm.js';
 import { askSpeech, onSpeech, speechIsComing, speechIsReady } from '../shell/speech.js';
 import { cannotChangePicture } from '../shell/picture.js';
 import { renderWindow, windows } from '../shell/windows.js';
 import { keycaps } from './keys-recorder.js';
-import { button, group, heading, intro, row, select, slider, toggle } from './settings-rows.js';
+import {
+  button,
+  group,
+  heading,
+  intro,
+  row,
+  select,
+  slider,
+  switchRow,
+  toggle,
+} from './settings-rows.js';
 
 const note = (text) => `<p class="setting-note">${text}</p>`;
 const keysOf = (id) => mainKeys(id).map(keycaps).join('') || 'Off';
@@ -28,7 +40,7 @@ const overview = () =>
   group(
     way('access-see', 'Seeing', 'Zoom, size of text, contrast, colors, pointer'),
     way('access-speak', 'Reading Aloud', 'Marked text, and what has the focus'),
-    way('access-hear', 'Hearing', 'Both ears in one, flash of the screen, captions'),
+    way('access-hear', 'Hearing', 'Both ears in one, flash of the screen, background sounds'),
     way(
       'access-hands',
       'Keys &amp; Pointer Help',
@@ -148,6 +160,12 @@ const hear = () =>
         : 'This version of the system cannot do it.',
     ),
     toggle('flashSound', 'Flash the screen for messages', 'Also when their sound is off'),
+  ) +
+  heading('Background sounds') +
+  group(
+    switchRow('Play', isCalm(), on('calm:toggle'), 'Covers what disturbs you, and helps some ears'),
+    select('calmSound', 'Sound', calmSounds),
+    slider('calmLevel', 'How loud', 'Quiet', 'Loud', 5, 100),
   ) +
   heading('Captions') +
   note(

@@ -80,6 +80,11 @@ export const defaults = {
   reader: false,
   monoSound: false,
   flashSound: false,
+  /** Background sounds, see data/calm.js. Whether one plays is not kept. */
+  calmSound: 'rain',
+  calmLevel: 50,
+  /** A voice says the time each so many minutes. */
+  sayTime: '',
   stickyKeys: false,
   numpadPointer: false,
   dwellClick: false,

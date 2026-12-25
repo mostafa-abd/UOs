@@ -43,7 +43,7 @@ export const settingsPanes = [
     color: '#0a84ff',
     group: 2,
     parent: 'accessibility',
-    words: 'mono sound flash captions subtitles deaf',
+    words: 'mono sound flash captions subtitles deaf background noise rain sea calm',
   },
   {
     id: 'access-hands',
@@ -69,7 +69,7 @@ export const settingsPanes = [
     glyph: 'time',
     color: '#5e5ce6',
     group: 2,
-    words: 'clock zone 24 hour seconds world cities',
+    words: 'clock zone 24 hour seconds world cities speak announce',
   },
   { id: 'appearance', name: 'Appearance', glyph: 'half', color: '#1c1c1e', group: 2 },
   { id: 'dock', name: 'Desktop & Dock', glyph: 'screen', color: '#1c1c1e', group: 2 },

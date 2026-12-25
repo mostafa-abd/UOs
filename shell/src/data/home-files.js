@@ -263,18 +263,38 @@ export function homeFiles() {
       return names.map(([place, name]) => madeIn(null, place, name)).filter(Boolean);
     },
 
-    async duplicate(place, item, batch) {
-      const made = await call('files.duplicate', item.path);
-      note(batch, { kind: 'made', path: join(folders[place].path, made) });
-      await after(batch, place);
-      return madeIn(batch, place, made);
-    },
-
     async copyTo(item, to, batch) {
       const made = await call('files.copy', item.path, folders[to].path);
       note(batch, { kind: 'made', path: join(folders[to].path, made) });
       await after(batch, to);
       return madeIn(batch, to, made);
+    },
+
+    /** How much a move or a copy is, and which names are taken. See system/src/transfer.rs. */
+    plan: (kind, items, to, job) =>
+      call('files.plan', { job, kind, paths: items.map(({ path }) => path), to: folders[to].path }),
+
+    /** Does it. What could not be done is in `problems`, and it does not stop the rest. */
+    async transfer(kind, items, to, choices, job, batch) {
+      const paths = items.map(({ path }) => path);
+      const wish = { job, kind, paths, to: folders[to].path, choices };
+      const holderOf = (path) => byPath.get(path.slice(0, Math.max(0, path.lastIndexOf('/'))));
+      let done;
+      try {
+        done = await call('files.transfer', wish);
+      } finally {
+        for (const place of [to, ...paths.map(holderOf)]) if (place) batch.places.add(place);
+      }
+      for (const step of done.steps) {
+        note(batch, step);
+        for (const path of [step.path, step.from, step.to])
+          if (path && holderOf(path)) batch.places.add(holderOf(path));
+        if (step.kind === 'trashed') batch.places.add('trash');
+        if (step.kind !== 'moved' || !byPath.has(step.from)) continue;
+        moveFolder(step.from, step.to, reach(step.to.slice(0, step.to.lastIndexOf('/'))));
+      }
+      for (const name of done.made) madeIn(batch, to, name);
+      return done;
     },
 
     async makeAlias(item, to, batch) {

@@ -185,21 +185,21 @@
 }
 
 /* Work that takes a while */
-#archive-jobs {
+#file-jobs {
   position: fixed;
   z-index: 24;
   right: 14px;
   bottom: calc(var(--dock-icon) + 40px);
   display: grid;
   gap: 8px;
-  width: min(300px, calc(100vw - 28px));
+  width: min(330px, calc(100vw - 28px));
 }
-.archive-job {
+.file-job {
   padding: 12px 14px;
   border-radius: 20px;
   animation: pop-in var(--time-panel) var(--spring-panel);
 }
-.archive-job b {
+.file-job b {
   display: block;
   overflow: hidden;
   font-weight: 600;
@@ -234,15 +234,24 @@
   opacity: 0.5;
   animation: none;
 }
-.archive-job div:last-child {
+.file-job > div:last-child {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 6px;
 }
-.archive-job small {
+.file-job > div:last-child small {
+  flex: 1;
+}
+.file-job .job-note {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-job small {
   color: var(--text-soft);
 }
-.archive-job button {
+.file-job button {
   height: 24px;
   padding: 0 12px;
   border-radius: 12px;

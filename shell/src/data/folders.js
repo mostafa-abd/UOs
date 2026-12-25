@@ -261,11 +261,11 @@ function clone(item, name) {
   return copy;
 }
 
+/** Only for the samples. Files are copied by `carryFiles`. */
 export function duplicateItem(ref, batch) {
   const item = findItem(ref);
   if (!item || isProtected(item)) return null;
   const place = placeOf(ref);
-  if (real) return real.duplicate(place, item, batch);
   const [, base, end] = item.name.match(/^(.*?)(\.[^.]+)?$/);
   return collect(batch, add(place, clone(item, freeName(place, `${base} copy${end ?? ''}`))));
 }
@@ -292,6 +292,12 @@ export function copyItem(ref, to, batch) {
   if (real) return real.copyTo(item, to, batch);
   return collect(batch, add(to, clone(item, freeName(to, item.name))));
 }
+
+/** How much a move or a copy is, and which names are taken there. See transfer.js. */
+export const planFiles = (kind, refs, to, job) =>
+  real ? real.plan(kind, refs.map(findItem).filter(Boolean), to, job) : null;
+export const carryFiles = (kind, refs, to, choices, job, batch) =>
+  real.transfer(kind, refs.map(findItem).filter(Boolean), to, choices, job, batch);
 
 /** Makes a second way to an item in another folder, or beside it. For an app that is a launcher. */
 export function makeAlias(ref, to, batch) {

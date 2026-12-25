@@ -274,3 +274,64 @@
 .info .own-icon.drop-target {
   outline: 3px solid var(--accent);
 }
+
+/* Two files with the same name */
+.clash {
+  width: min(500px, calc(100vw - 32px));
+}
+.clash h2 {
+  overflow-wrap: anywhere;
+}
+.clash .pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 14px 0 12px;
+}
+.clash figure {
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 10px;
+  border-radius: 16px;
+  background: var(--control);
+  text-align: center;
+}
+.clash figcaption {
+  color: var(--text-soft);
+}
+.clash figure > :is(.icon, img, svg) {
+  width: 76px;
+  height: 76px;
+  margin: 8px 0;
+  object-fit: contain;
+}
+.clash figure small {
+  color: var(--text-soft);
+}
+.clash figure b {
+  font-weight: 400;
+}
+.clash figure .more {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.clash .same {
+  color: var(--text);
+}
+.clash .for-all {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+.clash .buttons button {
+  flex: none;
+  min-width: 78px;
+  padding: 0 14px;
+}
+.clash .buttons span {
+  flex: 1;
+}

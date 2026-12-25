@@ -7,10 +7,8 @@ import { symbol } from '../art/icons.js';
 import { plainName } from '../data/apps.js';
 import { goBack, nextRedo, nextUndo, remember } from '../data/file-undo.js';
 import {
-  copyItem,
   createFolder,
   diskOf,
-  duplicateItem,
   emptyTrash,
   eraseItem,
   findItem,
@@ -23,7 +21,6 @@ import {
   LAUNCHER,
   listApplications,
   makeAlias,
-  moveItem,
   newBatch,
   onFoldersChange,
   parentOf,
@@ -52,6 +49,7 @@ import { archiveItems, initArchiveMenu } from './archive-menu.js';
 import { aliasItems, announceFiles, followFile, initAliases, openStandIn } from './file-alias.js';
 import { dragBox } from './file-box.js';
 import { diskMenu, diskRows, initDisks } from './file-disks.js';
+import { carry, initCopies } from './file-copy.js';
 import { initFileDrag } from './file-drag.js';
 import { iconRow, initIcons } from './file-icons.js';
 import { gatherRow, initNewFiles, newFileMenu } from './file-new.js';
@@ -544,15 +542,31 @@ async function takeBack(again) {
   changed(made.length ? { refs: made, lead: made.at(-1), anchor: made[0] } : state.chosen);
 }
 
-const ways = {
-  move: [moveItem, 'Moving', 'Move'],
-  copy: [copyItem, 'Copying', 'Copy'],
-  alias: [makeAlias, '', 'Alias'],
-};
+const undoNames = { move: 'Move', copy: 'Copy', duplicate: 'Duplicate' };
 /** Moves or copies items into a folder, or makes aliases of them there. */
-function put(refs, place, kind) {
-  const [work, ...names] = ways[kind];
-  return changeAll(refs, (ref, batch) => work(ref, place, batch), ...names);
+async function put(refs, place, kind) {
+  if (kind === 'alias')
+    return changeAll(refs, (ref, batch) => makeAlias(ref, place, batch), '', 'Alias');
+  const batch = newBatch();
+  const title = nameOf(refs);
+  const { chosen } = state;
+  let done = null;
+  try {
+    done = await carry(kind, refs, place, batch);
+  } catch ({ message }) {
+    notify('files', title, message);
+  }
+  const made = await finish(batch, undoNames[kind]);
+  const [first, ...others] = done?.problems ?? [];
+  if (first) {
+    const more = others.length ? ` (and ${others.length} more)` : '';
+    notify('files', title, `“${first.name}”: ${first.text}${more}`);
+  }
+  // Whoever went on to something else in the meantime keeps what is chosen now.
+  if (made.length && state.chosen.lead === chosen.lead && !state.renaming)
+    changed({ refs: made, lead: made.at(-1), anchor: made[0] });
+  else if (!state.renaming) changed(state.chosen);
+  return made;
 }
 
 /** What was dragged to a folder. On the desktop it lies where it was dropped. */
@@ -1007,7 +1021,7 @@ export const files = {
       'files:rename': rename,
       'files:undo': () => takeBack(false),
       'files:redo': () => takeBack(true),
-      'files:duplicate': (ref) => changeAll(targets(ref), duplicateItem, 'Copying', 'Duplicate'),
+      'files:duplicate': (ref) => put(targets(ref), placeOf(ref), 'duplicate'),
       'files:trash': (ref) => throwAway(targets(ref)),
       'files:erase': erase,
       'files:put-back': (ref) =>
@@ -1044,6 +1058,7 @@ export const files = {
     });
     initArchiveMenu({ targets, select });
     initRename();
+    initCopies();
     initNewFiles({ change, targets, select, startRename, place: () => state.current });
     const { takePicture } = initIcons({
       targets,

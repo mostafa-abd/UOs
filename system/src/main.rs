@@ -79,6 +79,7 @@ mod store;
 mod text;
 mod tone;
 mod traces;
+mod transfer;
 mod virtual_keyboard;
 mod wayland;
 mod web;
@@ -276,6 +277,11 @@ impl System {
             "files.duplicate" => files::duplicate(text(0)),
             "files.copy" => files::copy(text(0), text(1)),
             "files.move" => files::move_into(text(0), text(1), text(2)),
+            "files.plan" => transfer::plan(args.first().unwrap_or(&Value::Null), &|value| self.browser.event("transfer", &value)),
+            "files.transfer" => transfer::run(args.first().unwrap_or(&Value::Null), &|value| self.browser.event("transfer", &value)),
+            "files.pause" => transfer::pause(number(0), flag(1)),
+            "files.stop" => transfer::stop(number(0)),
+            "files.same" => transfer::same(text(0), text(1)),
             "files.tag" => files::set_tag(text(0), text(1)),
             "files.look" => looks::set(text(0), text(1)),
             "looks.keep" => looks::keep(text(0)),

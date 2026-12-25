@@ -111,7 +111,7 @@ fn settle(folder: &Path) {
 }
 
 /// Tags and other notes that a disk keeps next to a file. A disk without them has none to copy.
-fn copy_notes(from: &Path, to: &File) {
+pub fn copy_notes(from: &Path, to: &File) {
     let path = CString::new(from.as_os_str().as_bytes()).unwrap_or_default();
     let mut names = vec![0u8; 1 << 16];
     let size = unsafe { libc::listxattr(path.as_ptr(), names.as_mut_ptr().cast(), names.len()) };

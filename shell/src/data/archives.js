@@ -74,7 +74,11 @@ export const isBomb = ({ size, packed }) => size > 5e9 && size > packed * 200;
 /** "About 2 minutes left", or nothing while nobody can know it. */
 export function timeLeft(percent, seconds) {
   if (!percent || percent < 2 || seconds < 3) return '';
-  const left = (seconds / percent) * (100 - percent);
+  return leftText((seconds / percent) * (100 - percent));
+}
+
+/** So many seconds, as precise as a guess can be. */
+export function leftText(left) {
   if (left < 8) return 'A few seconds left';
   if (left < 55) return `About ${Math.ceil(left / 10) * 10} seconds left`;
   const minutes = Math.round(left / 60);

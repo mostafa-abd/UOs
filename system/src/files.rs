@@ -199,7 +199,7 @@ pub fn set_tag(path: &str, tag: &str) -> Answer<Value> {
     notes::write(&full, TAG, tag).map(|()| Value::Null)
 }
 
-fn describe(path: &Path) -> Option<Value> {
+pub fn describe(path: &Path) -> Option<Value> {
     let name = path.file_name()?.to_str()?;
     let own = path.symlink_metadata().ok()?;
     // What an alias stands for can be gone. The alias is still there and can be deleted.
@@ -324,7 +324,7 @@ pub fn rename(path: &str, name: &str) -> Answer<Value> {
 
 /// What a copy is made of. The copy of an alias is another alias. On a disk links are not
 /// followed, so what goes there is the file itself.
-fn source(path: &str, with_disk: bool) -> Answer<PathBuf> {
+pub fn source(path: &str, with_disk: bool) -> Answer<PathBuf> {
     let full = item(path)?;
     let is_link = full.symlink_metadata().is_ok_and(|about| about.is_symlink());
     if is_link && !with_disk { Ok(full) } else { existing(path) }
@@ -344,21 +344,7 @@ pub fn duplicate(path: &str) -> Answer<Value> {
 
 /// Copies a file or a whole folder with its dates and tags. Half a copy is removed again.
 fn copy_to(from: &Path, to: &Path, with_disk: bool) -> Answer<()> {
-    if to.starts_with(from) {
-        return Err("A folder cannot be put into itself".into());
-    }
-    if with_disk {
-        return carry::copy_new(from, to);
-    }
-    let (old, new) = (from.to_string_lossy(), to.to_string_lossy());
-    run("cp", &["--archive", "--no-target-directory", "--", &old, &new], 3600).map(drop).map_err(|reason| {
-        let _ = if to.is_dir() { fs::remove_dir_all(to) } else { fs::remove_file(to) };
-        match reason {
-            reason if reason.ends_with("No space left on device") => "The disk is full".into(),
-            reason if reason.ends_with("Permission denied") => "You are not allowed to copy this item".into(),
-            reason => reason,
-        }
-    })
+    carry::copy_by(from, to, &carry::Way { passed: &|_| true, stays: !with_disk })
 }
 
 /// Puts a copy of an item into another folder and returns its name there.
@@ -515,6 +501,16 @@ impl Bin {
     }
 }
 
+/// Whether what is in a folder can go into a Trash.
+pub fn has_trash(path: &str) -> bool {
+    let id = path.strip_prefix(DISK).and_then(|rest| rest.split('/').next()?.parse().ok());
+    id.is_none_or(|id| root_of(path).is_ok_and(|(root, _)| Bin::of_disk(id, root.path).make().is_ok()))
+}
+
+pub fn is_on_disk(path: &str) -> bool {
+    path.starts_with(DISK)
+}
+
 /// Puts an item into the Trash. Where a disk has no place for one, nothing happens and the
 /// answer says so, because then the page has to ask before the item is deleted.
 pub fn throw_away(path: &str) -> Answer<Value> {
@@ -559,7 +555,7 @@ pub fn erase(path: &str) -> Answer<Value> {
 }
 
 /// Links are deleted themselves, never what they point to.
-fn remove(path: &Path) -> std::io::Result<()> {
+pub fn remove(path: &Path) -> std::io::Result<()> {
     if path.symlink_metadata()?.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) }
 }
 

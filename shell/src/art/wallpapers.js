@@ -1,5 +1,6 @@
 import { call, system } from '../core/system.js';
 import { drawFolds } from './folds.js';
+import { landscapes } from './landscapes.js';
 
 const paint = (context, colors, x0, y0, x1, y1) => {
   const gradient = context.createLinearGradient(x0, y0, x1, y1);
@@ -108,6 +109,7 @@ export const wallpapers = {
       },
     ),
   },
+  ...landscapes,
 };
 
 const thumbnails = new Map();

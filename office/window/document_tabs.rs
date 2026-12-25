@@ -116,7 +116,11 @@ pub fn home_button(ui: &mut Ui, dark: bool) -> Option<Rect> {
         return None;
     }
     let look = look(dark);
-    let (rect, response) = ui.allocate_exact_size(vec2(28.0, 26.0), Sense::click());
+    // As tall as its row, so that it is in the middle like the buttons next to it.
+    let row = ui.max_rect().height();
+    let height = if (26.0..=48.0).contains(&row) { row } else { 26.0 };
+    let (room, response) = ui.allocate_exact_size(vec2(28.0, height), Sense::click());
+    let rect = Rect::from_center_size(room.center(), vec2(28.0, 26.0));
     response.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Office Home"));
     let back = if response.is_pointer_button_down_on() { look.press } else { look.hover };
     if response.hovered() || response.has_focus() {

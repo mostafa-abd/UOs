@@ -489,3 +489,16 @@ index ac7d23c..d3f9562 100644
                  let __k = icon_button(ui, Icon::Home, t.text_dim, "Home", vec2(26.0, ch));
                  control_keytip(app, ui, &__k, "start");
                  if __k.clicked() {
+diff --git a/crates/ui-egui/src/widgets.rs b/crates/ui-egui/src/widgets.rs
+index d49c4ea..7e5df07 100644
+--- a/crates/ui-egui/src/widgets.rs
++++ b/crates/ui-egui/src/widgets.rs
+@@ -602,7 +602,7 @@ fn palette(ui: &mut Ui, theme_colors: &[u32; 12], none_label: &str, more_colors:
+ /// Draws the modal warning/error message; OK, Enter or Esc clears it and restores editor focus when an edit exists.
+ pub fn message_box(app: &mut SheetApp, ctx: &egui::Context) {
+     let Some((title, msg)) = app.message.clone() else { return };
+-    let title = app.ui.language.tr(&title).to_owned();
++    let title = if title == "GridCraft" { crate::channel::name().to_owned() } else { app.ui.language.tr(&title).to_owned() };
+     let msg = app.ui.language.tr_error(&msg);
+     // Dismissal keys belong to this message, not `Modal` or the dialog underneath; key-repeat and modified
+     // Enter/Escape events are drained up front without dismissing the alert or closing the open dialog.

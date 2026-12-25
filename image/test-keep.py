@@ -591,6 +591,7 @@ def back_up(work, pictures):
     machine.options += ['-drive', f'file={work}/usb.raw,format=raw,if=none,id=u', '-device', 'usb-storage,drive=u,removable=on']
     with machine:
         wait_for_desktop(machine, 'backup-1')
+        before = look(machine)
         # Search, "Backup", "Use…", a password two times.
         steps = ['key:ctrl-spc', 'wait:2', 'type:Backup', 'wait:2', 'shot:backup-2', 'key:ret', 'wait:4', 'shot:backup-3', 'click:1066,368', 'wait:4',
                  'shot:backup-4', 'type:blue sky', 'key:tab', 'type:blue sky', 'shot:backup-5', 'key:ret', 'wait:8', 'shot:backup-6']
@@ -607,6 +608,22 @@ def back_up(work, pictures):
         check('what a person has made is in it', all(f'/{name}\n' in names for name in wanted), names[-2000:])
         check('it is encrypted', machine.run(f"cd /tmp; RESTIC_PASSWORD=wrong restic --no-cache -r '{place}' ls latest > /dev/null 2>&1 || echo closed", 60).strip() == 'closed')
         check('the content is right', machine.run(f'{restic} dump latest /Documents/Plan.md | cmp - {HOME}/Documents/Plan.md && echo same', 60).strip() == 'same')
+
+        say('Things get lost, and everything is brought back')
+        machine.as_user('rm Documents/Plan.md .config/universal-os/mail/accounts.json .var/app/org.vim.Vim/data/notes; echo broken > Documents/Work/Report.txt')
+        machine.move(880, 500)
+        for _ in range(60):
+            machine.press(True, 'wheel-down')
+            machine.press(False, 'wheel-down')
+        # "Restore…", the backup of this computer, the newest version.
+        for step in ['wait:1', 'shot:backup-8', 'click:1055,136', 'wait:4', 'shot:backup-9', 'key:ret', 'wait:10', 'shot:backup-10', 'click:702,521', 'wait:2']:
+            machine.step(step)
+        machine.run(f'for i in $(seq 200); do [ -e {HOME}/.local/share/universal-os/bringing/ready ] && exit; sleep 1; done; exit 1', 230)
+        time.sleep(3)
+        machine.shot('backup-11')
+        check('the files are back at once', machine.run(f'cat {HOME}/Documents/Plan.md | wc -l').strip() == '500' and 'broken' not in machine.run(f'head -c 100 {HOME}/Documents/Work/Report.txt'))
+        restart(machine, 'backup-12')
+        compare('after restoring everything', before, look(machine))
     os.remove(f'{work}/usb.raw')
 
 

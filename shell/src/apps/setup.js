@@ -35,6 +35,7 @@ import { chosenLayouts, layoutName, toggleLayout } from '../shell/input.js';
 import { notify } from '../shell/notifications.js';
 import { renderWindow, windows } from '../shell/windows.js';
 import { loadNetworks, wifiPart } from './device-panes.js';
+import { fitAnswer, loadFit } from './fit-part.js';
 import { keyView } from './recovery-key.js';
 import { button, group, heading, menuRow, row, switchRow, value } from './settings-rows.js';
 import { demoNote } from './ui.js';
@@ -129,6 +130,11 @@ const pages = {
         switchRow(name, prefs[key] !== defaults[key], on('setup:help', id), detail),
       ),
     ),
+    next: 'Continue',
+  }),
+
+  fit: () => ({
+    ...fitAnswer(),
     next: 'Continue',
   }),
 
@@ -410,6 +416,7 @@ function goTo(step) {
   answers.confirmed = false;
   draw();
   if (step === 'disk' && !state.disks) loadDisks();
+  if (step === 'fit') loadFit();
   if (step === 'network') {
     if (status()?.network?.wifi) loadNetworks(true);
     lookAtCost();

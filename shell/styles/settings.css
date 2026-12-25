@@ -527,7 +527,7 @@
   width: 26px;
   height: 26px;
 }
-.part > span:nth-child(2) {
+.part > span:not(.setting-buttons) {
   flex: 1;
   min-width: 0;
 }

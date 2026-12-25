@@ -252,6 +252,8 @@ A request is one line of JSON, and news and the answer come back as lines. The b
 
 The menu of the start is made by `/etc/grub.d/09_universal-os` alone, and the scripts of Debian beside it are turned off (`setup.d/2035-start-menu`). With Secure Boot GRUB takes only programs and fonts that Debian signed, but any picture. So `scripts/start-menu.mjs` draws the names of the first page as pictures, and the second page uses the font of GRUB.
 
+Before the questions about the disk, the installer says whether the computer fits (`fit.rs`, also in System Settings). What counts is a table, `system/data/fit.json`: of each part, the first rule that is true. `migration/windows/Check-Computer.cmd` is the same for Windows, one file that carries a copy of the table (`scripts/fit-check.mjs` puts it there). Both are tested with the same made-up computers, `system/data/fit-cases.json`.
+
 ### Password and lock
 
 - The password of the user is also the one of the disk. A change adds the new one to the disk, sets it for the user, and only then removes the old one.

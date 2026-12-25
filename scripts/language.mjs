@@ -68,6 +68,12 @@ export async function textsOfShell() {
     if (file.endsWith('.rs') && !/tests/.test(file))
       for (const message of messagesOf(await readFile(`${system}${file}`, 'utf8')))
         if (!found.has(message)) found.set(message, `system/${file.replaceAll('\\', '/')}`);
+  // What the check of the computer says is in a table of its own.
+  const table = await readFile(new URL('../system/data/fit.json', import.meta.url), 'utf8');
+  const { answers, parts } = JSON.parse(table);
+  const said = parts.flatMap(({ name, rules }) => [name, ...rules.map(({ text }) => text)]);
+  for (const text of [...Object.values(answers).flat(), ...said])
+    if (text && !found.has(text)) found.set(text, 'system/data/fit.json');
   const files = (await readdir(`${root}src`, { recursive: true }))
     .map((file) => file.replaceAll('\\', '/'))
     .filter((file) => file.endsWith('.js') && !/^art\/|languages|cities|sample/.test(file))

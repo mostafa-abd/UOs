@@ -94,6 +94,15 @@ export const settingsPanes = [
   { id: 'power', name: 'Power & Lock', glyph: 'power', color: '#ff9f0a', group: 1 },
   { id: 'general', name: 'General', glyph: 'settings', color: '#8e8e93', group: 2 },
   {
+    id: 'fit',
+    name: 'Does It Fit?',
+    glyph: 'pulse',
+    color: '#34c759',
+    group: 2,
+    parent: 'general',
+    words: 'requirements this computer compatible old memory processor secure boot check',
+  },
+  {
     id: 'updates',
     name: 'Software Update',
     glyph: 'update',

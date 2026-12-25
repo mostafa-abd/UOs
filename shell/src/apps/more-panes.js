@@ -15,6 +15,7 @@ import { initChooseFile } from './choose-file.js';
 import { disksPane, initDisksPane, openDisksPane } from './disks-pane.js';
 import { energyPane, initEnergyPane, openEnergyPane } from './energy-pane.js';
 import { firewallPane, initFirewallPane, openFirewallPane } from './firewall-pane.js';
+import { fitPane, initFitPane, loadFit } from './fit-part.js';
 import { initModePane, modePane, openModePane } from './mode-pane.js';
 import { checkPane, initNetworkCheck, openCheckPane } from './network-check.js';
 import { initNetworkPane, networkPane, openNetworkPane } from './network-pane.js';
@@ -34,6 +35,7 @@ export const morePanes = {
   vpn: vpnPane,
   firewall: firewallPane,
   'network-check': checkPane,
+  fit: fitPane,
   printers: printersPane,
   printer: printerPane,
   storage: storagePane,
@@ -56,6 +58,7 @@ const open = {
   vpn: openVpnPane,
   firewall: openFirewallPane,
   'network-check': openCheckPane,
+  fit: loadFit,
   printers: openPrintersPane,
   battery: openEnergyPane,
   storage: openStoragePane,
@@ -80,6 +83,7 @@ export function initMorePanes(paneOf) {
   initVpnPane();
   initFirewallPane();
   initNetworkCheck();
+  initFitPane();
   initEnergyPane();
   initStoragePane();
   initStartupPane();

@@ -120,7 +120,7 @@ test('language and help are asked first, and the new system begins with them', (
 });
 
 test('the page about the network says how the computer is connected', () => {
-  assert.equal(stepsFor(answers).indexOf('network'), 3);
+  assert.equal(stepsFor(answers).indexOf('network'), 4);
   assert.equal(describeNetwork(undefined).online, false);
   assert.equal(describeNetwork({ wired: false, name: null }).state, 'Not connected');
   assert.equal(describeNetwork({ wired: true, name: null }).online, true);

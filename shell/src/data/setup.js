@@ -1,6 +1,16 @@
 /** The questions of the installer and what follows from the answers. Nothing here changes a disk. */
 
-const allSteps = ['language', 'keyboard', 'access', 'network', 'disk', 'user', 'key', 'summary'];
+const allSteps = [
+  'language',
+  'keyboard',
+  'access',
+  'fit',
+  'network',
+  'disk',
+  'user',
+  'key',
+  'summary',
+];
 /** The recovery key opens an encrypted disk, so without encryption there is none. */
 export const stepsFor = ({ encrypt }) => allSteps.filter((step) => encrypt || step !== 'key');
 

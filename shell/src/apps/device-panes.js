@@ -290,6 +290,13 @@ function generalPane() {
     group(value('Universal OS', esc(nameOfSystem(facts?.version))), ...rows) +
     (facts?.live ? `<p class="setting-note">${LIVE_NOTE}</p>` : '') +
     group(
+      row(
+        'Does this computer fit?',
+        button('settings:open', 'fit', 'Look…'),
+        'What works on it, what works with limits, and why',
+      ),
+    ) +
+    group(
       row('Date and time', button('settings:open', 'time', 'Date &amp; Time…')),
       row('Language and region', button('settings:open', 'language', 'Language &amp; Region…')),
     ) +

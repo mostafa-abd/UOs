@@ -62,6 +62,7 @@ mod facts;
 mod extras;
 mod family;
 mod files;
+mod fit;
 mod font_look;
 mod fonts;
 mod frames;
@@ -380,6 +381,7 @@ impl System {
             "startup.list" => Ok(startup::list()),
             "startup.change" => startup::change(text(0), args.get(1).unwrap_or(&Value::Null)),
             "startup.begin" => Ok(startup::begin()),
+            "computer.fit" => fit::look(),
             "computer.state" => warden::state(),
             "computer.ask" => warden::call(text(0), args.get(1).unwrap_or(&Value::Null), |step| self.browser.event("computer", &step)),
 

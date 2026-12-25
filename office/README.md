@@ -4,20 +4,20 @@ The word processor, the tables, the slides and the PDF program of Universal OS, 
 
 They are changed versions of [WordCraft](https://github.com/storytold/wordcraft), [GridCraft](https://github.com/storytold/gridcraft), [DeckCraft](https://github.com/storytold/deckcraft) and [PdfCraft](https://github.com/storytold/pdfcraft) by the ArtCraft team, under the MIT License or the Apache License 2.0. The ArtCraft team does not make or support them. There is no copy of their code here, only our changes.
 
-| File               | What it is                                                                                                                                    |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sources.txt`      | The four programs, each at one fixed commit                                                                                                   |
-| `patches/`         | Our changes. `10-system` fits a program into the system, `20-keep` asks before something gets lost, `30-one-window` makes one app of the four |
-| `kept/kept.rs`     | Finds what a file would lose when it is saved. All programs get this file                                                                     |
-| `window/`          | One window for all documents, their tabs, and the button to the page of Office. All programs get these files                                  |
-| `profile.toml`     | Builds the programs for a small size                                                                                                          |
-| `fetch.sh`         | Gets one program, puts our changes in, and takes the marks and icons of the ArtCraft team out                                                 |
-| `build.sh`         | Builds one program, and collects the licences of everything in it                                                                             |
-| `package.sh`       | Packs the four programs as a Debian package with a checksum                                                                                   |
-| `package/`         | What else is in the package: version, icons, starters for the kinds of files, copyright                                                       |
-| `package/released` | The checksum and the name of the package that the image and the updates use. Missing until the first one                                      |
-| `get.sh`           | Gets that package from GitHub and checks it                                                                                                   |
-| `store-entry.json` | Office in the uos Store                                                                                                                       |
+| File               | What it is                                                                                                                                                                              |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sources.txt`      | The four programs, each at one fixed commit                                                                                                                                             |
+| `patches/`         | Our changes. `10-system` fits a program into the system, `20-keep` asks before something gets lost, `30-one-window` makes one app of the four, `40-basics` sets what a beginner expects |
+| `kept/kept.rs`     | Finds what a file would lose when it is saved. All programs get this file                                                                                                               |
+| `window/`          | One window for all documents, their tabs, and the button to the page of Office. All programs get these files                                                                            |
+| `profile.toml`     | Builds the programs for a small size                                                                                                                                                    |
+| `fetch.sh`         | Gets one program, puts our changes in, and takes the marks and icons of the ArtCraft team out                                                                                           |
+| `build.sh`         | Builds one program, and collects the licences of everything in it                                                                                                                       |
+| `package.sh`       | Packs the four programs as a Debian package with a checksum                                                                                                                             |
+| `package/`         | What else is in the package: version, icons, starters for the kinds of files, copyright                                                                                                 |
+| `package/released` | The checksum and the name of the package that the image and the updates use. Missing until the first one                                                                                |
+| `get.sh`           | Gets that package from GitHub and checks it                                                                                                                                             |
+| `store-entry.json` | Office in the uos Store                                                                                                                                                                 |
 
 ## Build
 

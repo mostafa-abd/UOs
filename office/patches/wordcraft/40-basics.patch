@@ -1,0 +1,14 @@
+diff --git a/crates/ui-egui/src/prefs.rs b/crates/ui-egui/src/prefs.rs
+index e46e69c..7bda26a 100644
+--- a/crates/ui-egui/src/prefs.rs
++++ b/crates/ui-egui/src/prefs.rs
+@@ -252,7 +252,8 @@ impl Default for Prefs {
+             dictionary: Vec::new(),
+             display_server: DisplayServer::Auto,
+             status_count: StatusCount::default(),
+-            font_download_notice: true,
++            // The status bar says it too, and a box over each new Word file is in the way.
++            font_download_notice: false,
+             scroll_speed: ScrollSpeed::default(),
+             touchpad_scroll_speed: ScrollSpeed::default(),
+             integrations: Integrations::default(),

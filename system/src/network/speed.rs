@@ -13,8 +13,12 @@ const PLACE: &str = "https://speed.cloudflare.com";
 /// One connection alone is often slower than the line.
 const LANES: usize = 6;
 const TIME: Duration = Duration::from_secs(9);
-/// The first moments of a connection are slow, and say little.
+/// The first moments of a connection are slow, and say little. A fast line is through them sooner.
 const START: Duration = Duration::from_secs(2);
+const SHORT_START: Duration = Duration::from_millis(750);
+const START_BYTES: u64 = 20_000_000;
+/// Many people pay for each gigabyte. A fast line has shown what it can after this much.
+const MOST_BYTES: u64 = 80_000_000;
 
 static STOPPED: AtomicBool = AtomicBool::new(false);
 static RUNS: AtomicBool = AtomicBool::new(false);
@@ -51,6 +55,15 @@ fn curl(is_up: bool) -> std::io::Result<Child> {
     command.stderr(Stdio::null()).spawn()
 }
 
+fn has_begun(time: Duration, bytes: u64) -> bool {
+    time >= START || (time >= SHORT_START && bytes >= START_BYTES)
+}
+
+/// `measured` is the time since the start was over.
+fn is_enough(time: Duration, measured: Duration, bytes: u64) -> bool {
+    time >= TIME || (measured >= Duration::from_secs(1) && bytes >= MOST_BYTES)
+}
+
 /// Moves data in one direction and tells the speed while it runs. Returns megabits per second and
 /// the bytes that were used.
 fn measure(is_up: bool, tell: &impl Fn(Value)) -> Answer<(f64, u64)> {
@@ -77,17 +90,21 @@ fn measure(is_up: bool, tell: &impl Fn(Value)) -> Answer<(f64, u64)> {
     }
     let begin = Instant::now();
     let (mut first, mut speed) = (None, 0.0);
-    while begin.elapsed() < TIME && !STOPPED.load(Ordering::Relaxed) {
+    while !STOPPED.load(Ordering::Relaxed) {
         std::thread::sleep(Duration::from_millis(250));
         let (time, bytes) = (begin.elapsed(), moved.load(Ordering::Relaxed));
-        if time < START {
+        if first.is_none() && !has_begun(time, bytes) {
             continue;
         }
         let (from, already) = *first.get_or_insert((time, bytes));
-        let passed = (time - from).as_secs_f64();
-        if passed > 0.2 {
-            speed = (bytes - already) as f64 * 8.0 / passed / 1e6;
-            tell(json!({ "way": if is_up { "up" } else { "down" }, "speed": speed, "part": time.as_secs_f64() / TIME.as_secs_f64() }));
+        let passed = time - from;
+        if passed > Duration::from_millis(200) {
+            speed = (bytes - already) as f64 * 8.0 / passed.as_secs_f64() / 1e6;
+            let part = (time.as_secs_f64() / TIME.as_secs_f64()).max(bytes as f64 / MOST_BYTES as f64).min(1.0);
+            tell(json!({ "way": if is_up { "up" } else { "down" }, "speed": speed, "part": part }));
+        }
+        if is_enough(time, passed, bytes) {
+            break;
         }
     }
     for mut lane in lanes {
@@ -123,6 +140,24 @@ pub fn test(tell: impl Fn(Value)) -> Answer<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fast_line_does_not_use_up_gigabytes() {
+        // What a line of so many megabits uses in one direction, looked at four times in a second.
+        let used = |speed: u64| {
+            let mut first = None;
+            (1..).map(|step| (Duration::from_millis(step * 250), speed * 1_000_000 / 8 * step / 4)).find(|(time, bytes)| {
+                if first.is_none() && has_begun(*time, *bytes) {
+                    first = Some(*time);
+                }
+                first.is_some_and(|first| is_enough(*time, *time - first, *bytes))
+            })
+        };
+        assert_eq!(used(8), Some((TIME, 9_000_000)));
+        assert!(used(100).unwrap().1 <= 90_000_000);
+        assert!(used(1000).unwrap().1 <= 250_000_000);
+        assert!(used(1000).unwrap().0 >= Duration::from_millis(1750));
+    }
 
     #[test]
     fn the_middle_time_counts() {

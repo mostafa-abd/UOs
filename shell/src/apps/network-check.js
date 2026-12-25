@@ -57,7 +57,7 @@ function speedPart() {
     return `<div><small>${way === 'down' ? 'Down' : 'Up'}</small><b>${count == null ? '–' : speedText(count)}</b><i style="--part:${result ? 100 : Math.round((now?.[`${way}Part`] ?? 0) * 100)}%"></i></div>`;
   };
   const delay = result?.delay ?? now?.delay;
-  return `<div class="group speed">${show('down')}${show('up')}<div><small>Answers after</small><b>${delay == null ? '–' : `${Math.round(delay)} ms`}</b></div></div>${problem(error)}${result ? `<p class="setting-note">${speedWords(result)} The test used ${formatBytes(result.bytes)}.</p>` : '<p class="setting-note">The test loads as much as it can for 20 seconds, from the closest server of Cloudflare (speed.cloudflare.com). With mobile internet that can use up a lot.</p>'}<div class="setting-end">${busy ? button('speed:stop', '', 'Stop') : button('speed:start', '', result ? 'Measure Again' : 'Measure')}</div>`;
+  return `<div class="group speed">${show('down')}${show('up')}<div><small>Answers after</small><b>${delay == null ? '–' : `${Math.round(delay)} ms`}</b></div></div>${problem(error)}${result ? `<p class="setting-note">${speedWords(result)} The test used ${formatBytes(result.bytes)}.</p>` : '<p class="setting-note">The test takes up to 20 seconds. It loads up to 200 MB, and more only on a very fast line, from the closest server of Cloudflare (speed.cloudflare.com).</p>'}<div class="setting-end">${busy ? button('speed:stop', '', 'Stop') : button('speed:start', '', result ? 'Measure Again' : 'Measure')}</div>`;
 }
 
 export function checkPane() {

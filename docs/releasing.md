@@ -67,6 +67,17 @@ Images that were built before this file existed get no updates of Universal OS. 
 
 The same proof can be started at any time: **Actions → Updates keep everything → Run workflow**, also with an older version to begin with.
 
+## When a new Debian is out
+
+`image/package/control` names the versions of Debian that a release runs on, in `Universal-OS-Bases`. Installed computers offer the upgrade to the next one only when it is named there.
+
+1. See whether the new Debian still has every package in `image/config/package-lists` (`jmtpfs` was missing in December 2026), and find another one for those that are gone. On computers that have such a package it stays after the upgrade, as long as the new Debian allows it. A release has to work on both versions until all computers are over.
+2. Make the tables for the drivers again: `scripts/driver-tables.mjs`.
+3. Run **Updates keep everything** with "Try the upgrade to the next Debian instead". It takes a computer there and back.
+4. Add the name, such as `trixie forky`, and release. Take it out again, and no computer that has not begun yet is offered it any more.
+
+A computer goes only one step at a time, so do not skip a version of Debian.
+
 A computer that is on has the new version within six hours, and uses it after the next restart.
 
 Versions only go up. To take a bad one back, release the older state with a higher number. Users can also go back by themselves in System Settings or in the start menu.

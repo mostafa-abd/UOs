@@ -116,6 +116,7 @@ serve() { python3 -m http.server --bind 127.0.0.1 --directory "$work/$1" "$2" > 
 inside() { chroot "$root" env -i PATH=/usr/sbin:/usr/bin HOME=/root DEBIAN_FRONTEND=noninteractive "$@"; }
 version_of() { inside dpkg-query -W -f '${Version}' "$1" 2> /dev/null || true; }
 has() { [ "$(version_of "$1")" = "$2" ]; }
+isnt() { ! "$@"; }
 note_has() { grep -qF "$1" "$root/var/lib/universal-os/update.json"; }
 
 # What systemd does for universal-os-update.service.
@@ -275,6 +276,8 @@ check 'ours arrived' has universal-os 90.4
 check 'the others did not' has news 8
 check 'nor can they be asked for' test -z "$(inside apt-cache -o Dir::Etc::sourceparts=/usr/share/universal-os policy foreign | grep 'Candidate: 99')"
 
+check 'no other Debian is offered' isnt grep -q '"offer":"' "$root/var/lib/universal-os/base.json"
+sed -i 's/^Universal-OS-Bases: .*/& forky/' parts/tree/DEBIAN/control
 we_bring 90.5
 sleep 1
 KEYS=keys.asc BASE="http://localhost:$ours" "$here/repository.sh" renew "$work/parts/renewed" > /dev/null
@@ -285,6 +288,7 @@ look_for_updates 'All is well again'
 check 'ours arrived' has universal-os 90.5
 check 'the setting is still there' grep -q mine "$root/etc/xdg/labwc/rc.xml"
 check 'nothing was missed' note_has '"missed":null'
+check 'the next Debian is offered, because the release says so' grep -q '"offer":"forky"' "$root/var/lib/universal-os/base.json"
 
 # ---------- An update that cannot be finished ----------
 
@@ -296,7 +300,6 @@ look_for_drivers() {
   inside RUNTIME_DIRECTORY=/run/universal-os-drivers unshare --mount /usr/libexec/universal-os/keeper --drivers > log 2>&1 || true
   sed 's/^/          | /' log
 }
-isnt() { ! "$@"; }
 
 echo 'After the update, the next start is watched'
 check 'the menu counts two starts' menu_says uos_trial=0

@@ -306,6 +306,13 @@ pub fn updates() -> Answer<Value> {
     ask(KEEPER, &json!({ "ask": "updates" }), |_| ())
 }
 
+/// The next big version of Debian: what is known, and "load", "start" or "cancel".
+pub fn base(what: &str) -> Answer<Value> {
+    let asks = [("", "base"), ("load", "base-load"), ("start", "base-start"), ("cancel", "base-cancel")];
+    let (_, asked) = asks.iter().find(|(word, _)| *word == what).ok_or("Unknown request")?;
+    ask(KEEPER, &json!({ "ask": asked }), |_| ())
+}
+
 pub fn update() -> Answer<Value> {
     ask(KEEPER, &json!({ "ask": "update" }), |_| ())
 }

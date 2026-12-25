@@ -11,7 +11,7 @@
 
 use crate::repair;
 use crate::run::{run, Answer};
-use crate::{safe, update};
+use crate::{base, safe, update};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::Path;
@@ -25,7 +25,8 @@ const PATIENCE: Duration = Duration::from_secs(4 * 60);
 
 /// What was changed and has not shown the desktop yet:
 /// { "before": the version to go back to, "boot": the start in which it was changed,
-///   "fix": drivers, "update": "unfinished" or "new" if there were updates }
+///   "fix": drivers, "update": "unfinished" or "new" if there were updates,
+///   "base": the name of the next Debian, if it was more than an update, see base.rs }
 pub fn pending() -> Option<Value> {
     serde_json::from_str(&fs::read_to_string(NOTES).ok()?).ok()
 }
@@ -75,7 +76,11 @@ fn joined(before: &str, boot: &str, fix: &[String], update: Option<&str>, old: O
     let old = old.unwrap_or_default();
     let mut all = repair::words(&old["fix"]);
     all.extend(fix.iter().filter(|word| !all.contains(word)).cloned().collect::<Vec<_>>());
-    json!({ "before": before, "boot": boot, "fix": all, "update": update.map_or_else(|| old["update"].clone(), Value::from) })
+    let mut notes = json!({ "before": before, "boot": boot, "fix": all, "update": update.map_or_else(|| old["update"].clone(), Value::from) });
+    if old["base"].is_string() {
+        notes["base"] = old["base"].clone();
+    }
+    notes
 }
 
 /// The next start shows whether the computer still reaches the desktop.
@@ -89,6 +94,13 @@ pub fn begin_drivers(before: &str, fix: &[String]) -> Answer<()> {
 pub fn begin_update(before: &str) -> Answer<()> {
     run("update-grub", &[], 300)?;
     write(&joined(before, &update::boot_id(), &[], Some("unfinished"), pending()))?;
+    tell_menu(2, before)
+}
+
+/// The same before the whole base changes. Nothing else waits for its first start then.
+pub fn begin_base(before: &str, base: &str) -> Answer<()> {
+    run("update-grub", &[], 300)?;
+    write(&json!({ "before": before, "boot": update::boot_id(), "fix": [], "update": "unfinished", "base": base }))?;
     tell_menu(2, before)
 }
 
@@ -147,6 +159,7 @@ pub fn watch() {
 pub fn give_back(notes: &Value) -> Answer<()> {
     let before = notes["before"].as_str().unwrap_or_default();
     repair::remember_failed(&repair::words(&notes["fix"]))?;
+    let base = notes["base"].as_str();
     let reason = match notes["update"].as_str() {
         // Updates go on. It was not them that did not work.
         None => {
@@ -154,6 +167,8 @@ pub fn give_back(notes: &Value) -> Answer<()> {
             end();
             return Ok(());
         }
+        Some("unfinished") if base.is_some() => "The upgrade to the new Debian was interrupted, so the version from before runs. Nothing of yours is lost",
+        Some(_) if base.is_some() => "The new Debian did not show the desktop, so the version from before runs. Nothing of yours is lost",
         Some("unfinished") => "The last update was interrupted, so the version from before runs. It will be tried again",
         Some(_) => "The last update did not show the desktop, so the version from before runs. Updates wait for a week",
     };
@@ -166,7 +181,11 @@ pub fn give_back(notes: &Value) -> Answer<()> {
         update::back_to(before, false)?;
         end();
     }
-    update::undone(reason, notes["update"] != "unfinished");
+    if let Some(base) = base {
+        base::failed(base);
+    }
+    // The usual updates of the old base go on. Only one that did not work waits.
+    update::undone(reason, notes["update"] != "unfinished" && base.is_none());
     Ok(())
 }
 
@@ -183,5 +202,8 @@ mod tests {
         assert_eq!(both, json!({ "before": "a", "boot": "1", "fix": ["kernel"], "update": "unfinished" }));
         let more = joined("a", "1", &words(&["kernel", "nvidia"]), None, Some(joined("a", "1", &[], Some("new"), Some(both))));
         assert_eq!(more, json!({ "before": "a", "boot": "1", "fix": ["kernel", "nvidia"], "update": "new" }));
+        // The end of a new base is still about the base.
+        let base = json!({ "before": "a", "boot": "1", "fix": [], "update": "unfinished", "base": "forky" });
+        assert_eq!(joined("a", "1", &[], Some("new"), Some(base))["base"], "forky");
     }
 }

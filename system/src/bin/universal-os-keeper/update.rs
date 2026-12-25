@@ -4,7 +4,7 @@
 
 use crate::run::{run, run_with, Answer};
 use crate::when::{self, waits, Plan};
-use crate::{carry, safe, trial, Facts};
+use crate::{base, carry, safe, trial, Facts};
 use serde_json::{json, Value};
 use std::ffi::{CString, OsStr};
 use std::fs;
@@ -293,9 +293,9 @@ impl Top {
     }
 
     /// Keeps the newest versions and deletes the others.
-    fn thin_out(&self, mut versions: Vec<Version>) -> Answer<()> {
-        let old = versions.len().saturating_sub(KEPT);
-        for version in versions.drain(..old) {
+    fn thin_out(&self, versions: Vec<Version>) -> Answer<()> {
+        let (old, versions) = divided(versions, base::kept_version().as_deref());
+        for version in old {
             if let Err(error) = self.delete(&format!("@snapshots/{}", version.name)) {
                 eprintln!("The old version {} was not deleted: {error}", version.name);
             }
@@ -303,6 +303,18 @@ impl Top {
         }
         write_versions(&versions)
     }
+}
+
+/// The versions that are too many, and those that stay. The one from before a new base does not
+/// count, and stays for its weeks.
+fn divided(versions: Vec<Version>, kept: Option<&str>) -> (Vec<Version>, Vec<Version>) {
+    let is_kept = |version: &Version| kept == Some(version.name.as_str());
+    let mut too_many = versions.iter().filter(|version| !is_kept(version)).count().saturating_sub(KEPT);
+    versions.into_iter().partition(|version| {
+        let goes = too_many > 0 && !is_kept(version);
+        too_many -= usize::from(goes);
+        goes
+    })
 }
 
 impl Drop for Top {
@@ -352,6 +364,11 @@ impl Server {
     }
 
     /// What apt reads about it. For Debian that lies in the usual places.
+    /// The files of those that are not Debian.
+    pub fn own_files() -> Vec<PathBuf> {
+        Server::all().into_iter().filter_map(|server| server.file().map(PathBuf::from)).collect()
+    }
+
     fn file(self) -> Option<&'static str> {
         match self {
             Server::Debian => None,
@@ -438,15 +455,27 @@ pub fn apt(options: &[String], args: &[&str], seconds: u64) -> Answer<String> {
     run("env", &words(options, args), seconds)
 }
 
+/// The whole line for apt, for those who want to hear how far it is.
+pub fn command<'a>(options: &'a [String], args: &[&'a str]) -> Vec<&'a str> {
+    [&["env"], &words(options, args)[..]].concat()
+}
+
 /// The same, and the page can show how far it is.
 fn apt_with_progress(options: &[String], args: &[&str], step: &str, seconds: u64) -> Answer<()> {
-    when::watch_apt(&[&["env"], &words(options, args)[..]].concat(), step, seconds)
+    when::watch_apt(&command(options, args), step, seconds)
+}
+
+/// An update removes nothing. Only the rest of a new base, which somebody has started although the
+/// power went in the middle of it, may do that.
+fn way() -> &'static [&'static str] {
+    let is_rest = trial::pending().is_some_and(|notes| notes["update"] == "unfinished" && notes["base"].is_string());
+    if is_rest { &["dist-upgrade"] } else { &["--with-new-pkgs", "upgrade"] }
 }
 
 /// What waits on these servers, without loading it.
 fn find(options: &[String]) -> Answer<Value> {
-    let simulation = apt(options, &["--simulate", "--with-new-pkgs", "upgrade"], 300)?;
-    let addresses = apt(options, &["-qq", "--print-uris", "--with-new-pkgs", "upgrade"], 300)?;
+    let simulation = apt(options, &[&["--simulate"], way()].concat(), 300)?;
+    let addresses = apt(options, &[&["-qq", "--print-uris"], way()].concat(), 300)?;
     Ok(when::found(&simulation, &addresses))
 }
 
@@ -464,7 +493,7 @@ fn download(options: &[String]) -> Answer<usize> {
     }
     has_space().map_err(|()| missing_room())?;
     note(json!({ "step": "download" }));
-    apt_with_progress(options, &["--with-new-pkgs", "--download-only", "upgrade"], "download", 6 * HOUR).map_err(why)?;
+    apt_with_progress(options, &[&["--download-only"], way()].concat(), "download", 6 * HOUR).map_err(why)?;
     Ok(waiting)
 }
 
@@ -480,10 +509,18 @@ fn missing_room() -> String {
     format!("The part of the disk for the start files is full. {} are free there, and {} are needed", gb(free(BOOT)), gb(ROOM.1))
 }
 
-/// Older versions take the room of everything that was changed since. The newest one stays.
+/// Older versions take the room of everything that was changed since. The newest one stays, and the
+/// one from before a new base as long as there is any other way.
 fn make_room() {
     let mut all = versions();
     let Some(newest) = all.pop().filter(|_| !all.is_empty()) else { return };
+    let mut stay = vec![newest];
+    let kept = base::kept_version();
+    if all.len() > 1 {
+        if let Some(at) = all.iter().position(|version| Some(&version.name) == kept.as_ref()) {
+            stay.insert(0, all.remove(at));
+        }
+    }
     println!("There is little room, so {} older versions are deleted", all.len());
     let result = Top::open().and_then(|top| {
         for version in all {
@@ -492,14 +529,14 @@ fn make_room() {
         }
         // The room is free only after this.
         run("btrfs", &["subvolume", "sync", &top.folder.to_string_lossy()], 600)?;
-        write_versions(&[newest])
+        write_versions(&stay)
     });
     if let Err(reason) = result {
         eprintln!("There is not more room now: {reason}");
     }
 }
 
-fn free(place: &str) -> u64 {
+pub fn free(place: &str) -> u64 {
     let path = CString::new(place).unwrap_or_default();
     let mut about = unsafe { std::mem::zeroed::<libc::statvfs>() };
     if unsafe { libc::statvfs(path.as_ptr(), &mut about) } == 0 { about.f_bavail * about.f_frsize } else { 0 }
@@ -521,7 +558,7 @@ fn grub_for_uefi(efi: &Value) -> Option<Vec<String>> {
 }
 
 /// Copies new versions of the start programs to the places where the firmware looks for them.
-fn refresh_start_programs(facts: &Facts) -> Answer<()> {
+pub fn refresh_start_programs(facts: &Facts) -> Answer<()> {
     if let Some(args) = grub_for_uefi(&facts.efi) {
         run("grub-install", &args.iter().map(String::as_str).collect::<Vec<_>>(), 300)?;
     }
@@ -564,6 +601,7 @@ fn update(facts: &Facts) -> Answer<(usize, Option<String>)> {
         return Err("The servers with the updates could not be reached".into());
     }
     note(json!({ "checked": now() }));
+    base::look_for_offer();
     let mut ready = Err(String::new());
     for from in attempts {
         let options = options(&from)?;
@@ -596,6 +634,7 @@ fn update(facts: &Facts) -> Answer<(usize, Option<String>)> {
     if let Err(reason) = apt(&[], &["autoremove"], HOUR) {
         eprintln!("Old packages were not removed: {reason}");
     }
+    let way = way();
     let before = trial::keep_before()?;
     trial::begin_update(&before)?;
     let packages = || fs::read(PACKAGES).unwrap_or_default();
@@ -603,7 +642,7 @@ fn update(facts: &Facts) -> Answer<(usize, Option<String>)> {
 
     // The desktop runs with old programs from the first changed file on.
     note(json!({ "boot": boot_id() }));
-    let upgrade = || apt_with_progress(&options, &["--with-new-pkgs", "upgrade"], "install", 4 * HOUR);
+    let upgrade = || apt_with_progress(&options, way, "install", 4 * HOUR);
     let result = upgrade().or_else(|reason| {
         eprintln!("The update stopped ({reason}), and goes on");
         let _ = run("env", &configure, HOUR);
@@ -625,13 +664,27 @@ fn update(facts: &Facts) -> Answer<(usize, Option<String>)> {
         refresh_start_programs(facts).map_err(|reason| format!("The start programs were not updated ({reason})"))?;
     }
     run("update-grub", &[], 300).map_err(|reason| format!("The start menu was not updated ({reason})"))?;
+    if way == ["dist-upgrade"] {
+        base::keep_for_weeks(&before);
+    }
     trial::end_update(&before)?;
     let _ = apt(&[], &["clean"], 300);
     Ok((waiting, missed))
 }
 
+/// A new base in the history, written by the start that only upgrades.
+pub fn remember_base(number: Option<u32>, count: usize) {
+    let version = own_version();
+    let history = remember(&read_state(), "base", json!({ "base": number, "count": count, "from": version, "version": version }));
+    note(json!({ "history": history, "installed": now(), "found": null, "missed": null }));
+}
+
 /// The whole work of the update service.
 pub fn run_update(facts: &Facts) -> bool {
+    if base::is_waiting() {
+        println!("No update now: the next start upgrades the whole base");
+        return true;
+    }
     let state = read_state();
     let is_half = trial::pending().is_some_and(|notes| notes["update"] == "unfinished") && !on_old_version();
     let plan = if is_half { Plan::Go } else { when::plan_now(&state) };
@@ -718,6 +771,7 @@ fn look_only() -> bool {
         Err("The servers with the updates could not be reached".into())
     } else {
         note(json!({ "checked": now(), "missed": missed(&Server::all(), &answered) }));
+        base::look_for_offer();
         options(&answered).and_then(|options| find(&options))
     };
     note(json!({ "step": null }));
@@ -945,6 +999,17 @@ mod tests {
         assert!(missed(&all, &[Debian, Brave]).unwrap().starts_with("Universal OS itself could not be updated"));
         let two = missed(&all, &[Ours]).unwrap();
         assert!(two.starts_with("The parts from Debian could not") && two.contains(". Brave could not be updated"));
+    }
+
+    #[test]
+    fn the_version_before_a_new_base_outlives_the_others() {
+        let all = |names: &str| names.split(' ').map(|name| Version { name: name.into(), kernel: "6".into() }).collect::<Vec<_>>();
+        let names = |all: Vec<Version>| all.into_iter().map(|version| version.name).collect::<Vec<_>>().join(" ");
+        let (old, stay) = divided(all("a b c d e"), Some("a"));
+        assert_eq!((names(old).as_str(), names(stay).as_str()), ("b", "a c d e"));
+        let (old, stay) = divided(all("a b c d e"), None);
+        assert_eq!((names(old).as_str(), names(stay).as_str()), ("a b", "c d e"));
+        assert!(divided(all("a b c"), Some("gone")).0.is_empty());
     }
 
     #[test]

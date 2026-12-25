@@ -4,6 +4,7 @@ Architecture: amd64
 Maintainer: Mostafa Abd <mostafa-abd@users.noreply.github.com>
 Section: misc
 Priority: optional
+Universal-OS-Bases: trixie
 Protected: yes
 Installed-Size: @SIZE@
 Depends: @DEPENDS@

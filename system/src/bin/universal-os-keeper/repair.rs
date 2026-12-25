@@ -6,7 +6,7 @@ use crate::drivers::{parts, remedies, Part, Remedy, State};
 use crate::hardware::{has_secure_boot, Computer, Notes, NOTES};
 use crate::run::{run, run_with, words_of, Answer};
 use crate::update::{self, Server};
-use crate::trial;
+use crate::{base, trial};
 use serde_json::{json, Value};
 use std::fs;
 use std::io::Read;
@@ -14,9 +14,9 @@ use std::path::Path;
 use std::time::Duration;
 
 const STATE: &str = "/var/lib/universal-os/drivers.json";
-const SOURCES: &str = "/etc/apt/sources.list.d/universal-os-drivers.sources";
+pub const SOURCES: &str = "/etc/apt/sources.list.d/universal-os-drivers.sources";
 const NVIDIA_OPTIONS: &str = "/etc/modprobe.d/universal-os-nvidia.conf";
-const PINS: &str = "/etc/apt/preferences.d/universal-os-drivers.pref";
+pub const PINS: &str = "/etc/apt/preferences.d/universal-os-drivers.pref";
 /// Names the drivers that never showed a desktop. Every version of the system sees it.
 const FAILED: &str = "/boot/universal-os/failed-drivers";
 /// dkms signs the drivers that it builds with this key.
@@ -168,24 +168,24 @@ fn is_deep(remedy: &Remedy) -> bool {
     matches!(remedy, Remedy::Kernel | Remedy::Nvidia | Remedy::Broadcom)
 }
 
-/// The places of Debian that these need, for apt. Empty if the usual ones are enough.
-fn sources(all: &[Remedy]) -> String {
+/// The places of this Debian that these need, for apt. Empty if the usual ones are enough.
+fn sources(all: &[Remedy], base: &str) -> String {
     let place = |uri: &str, suites: &str, components: &str| {
         format!("\nTypes: deb\nURIs: {uri}\nSuites: {suites}\nComponents: {components}\nSigned-By: /usr/share/keyrings/debian-archive-keyring.pgp\n")
     };
     let mut text = String::new();
     if all.iter().any(|remedy| matches!(remedy, Remedy::Broadcom | Remedy::B43 { .. } | Remedy::Nvidia)) {
-        text += &place("http://deb.debian.org/debian/", "trixie trixie-updates", "contrib non-free");
-        text += &place("http://security.debian.org/debian-security/", "trixie-security", "contrib non-free");
+        text += &place("http://deb.debian.org/debian/", &format!("{base} {base}-updates"), "contrib non-free");
+        text += &place("http://security.debian.org/debian-security/", &format!("{base}-security"), "contrib non-free");
     }
     if all.iter().any(|remedy| matches!(remedy, Remedy::Kernel | Remedy::Firmware { newer: true, .. })) {
-        text += &place("http://deb.debian.org/debian/", "trixie-backports", "contrib non-free non-free-firmware");
+        text += &place("http://deb.debian.org/debian/", &format!("{base}-backports"), "contrib non-free non-free-firmware");
     }
     if text.is_empty() { text } else { format!("# Written by Universal OS for the drivers of this computer.\n{text}") }
 }
 
 /// What may come from backports. Everything else there stays out, see universal-os-backports.pref.
-fn pins(all: &[Remedy]) -> String {
+fn pins(all: &[Remedy], base: &str) -> String {
     let mut names: Vec<String> = Vec::new();
     for remedy in all {
         match remedy {
@@ -201,7 +201,29 @@ fn pins(all: &[Remedy]) -> String {
     if names.is_empty() {
         return String::new();
     }
-    format!("Explanation: Written by Universal OS for the drivers of this computer.\nPackage: {}\nPin: release n=trixie-backports\nPin-Priority: 500\n", names.join(" "))
+    format!("Explanation: Written by Universal OS for the drivers of this computer.\nPackage: {}\nPin: release n={base}-backports\nPin-Priority: 500\n", names.join(" "))
+}
+
+/// What was brought here and counts for another base too. A new base has the newer kernel and
+/// firmware itself, which came from beside the old one.
+fn for_another_base(done: &[Remedy]) -> Vec<Remedy> {
+    done.iter().filter(|remedy| !matches!(remedy, Remedy::Kernel | Remedy::Firmware { newer: true, .. })).cloned().collect()
+}
+
+pub fn sources_for(base: &str) -> String {
+    sources(&for_another_base(&known(&read_state()["done"])), base)
+}
+
+pub fn pins_for(base: &str) -> String {
+    pins(&for_another_base(&known(&read_state()["done"])), base)
+}
+
+/// The base of the system has changed.
+pub fn follow_base(base: &str) -> Answer<()> {
+    let done = for_another_base(&known(&read_state()["done"]));
+    write_or_remove(SOURCES, &sources(&done, base)).and_then(|()| write_or_remove(PINS, &pins(&done, base)))?;
+    note(json!({ "done": done.iter().map(Remedy::word).collect::<Vec<_>>() }));
+    Ok(())
 }
 
 fn write_or_remove(file: &str, text: &str) -> Answer<()> {
@@ -288,7 +310,8 @@ fn bring(chosen: &[Remedy], computer: &Computer, all: &[Part], first: bool) -> A
     let mut used = known(&read_state()["done"]);
     used.extend(chosen.iter().filter(|remedy| !used.contains(remedy)).cloned().collect::<Vec<_>>());
     let (old_sources, old_pins) = (fs::read_to_string(SOURCES).unwrap_or_default(), fs::read_to_string(PINS).unwrap_or_default());
-    let result = write_or_remove(SOURCES, &sources(&used)).and_then(|()| write_or_remove(PINS, &pins(&used))).and_then(|()| {
+    let base = base::current();
+    let result = write_or_remove(SOURCES, &sources(&used, &base)).and_then(|()| write_or_remove(PINS, &pins(&used, &base))).and_then(|()| {
         if !update::look(Server::Debian) {
             return Err("The servers with the drivers could not be reached".into());
         }
@@ -495,12 +518,15 @@ mod tests {
 
     #[test]
     fn places_are_added_only_when_they_are_needed() {
-        assert_eq!(sources(&[firmware("firmware-cirrus", false), Remedy::Printing]), "");
-        assert_eq!(pins(&[Remedy::Nvidia, firmware("firmware-cirrus", false)]), "");
-        let nvidia = sources(&[Remedy::Nvidia]);
+        let base = "trixie";
+        assert_eq!(sources(&[firmware("firmware-cirrus", false), Remedy::Printing], base), "");
+        assert_eq!(pins(&[Remedy::Nvidia, firmware("firmware-cirrus", false)], base), "");
+        let nvidia = sources(&[Remedy::Nvidia], base);
         assert!(nvidia.contains("contrib non-free\n") && nvidia.contains("trixie-security") && !nvidia.contains("backports"));
-        assert!(!sources(&[Remedy::Kernel]).contains("trixie-updates"));
-        let text = pins(&[firmware("firmware-iwlwifi", true), Remedy::Kernel]);
+        assert!(!sources(&[Remedy::Kernel], base).contains("trixie-updates"));
+        assert!(sources(&[Remedy::Nvidia, Remedy::Kernel], "forky").contains("Suites: forky forky-updates\n"));
+        assert_eq!(for_another_base(&[Remedy::Kernel, Remedy::Nvidia, firmware("firmware-iwlwifi", true)]), [Remedy::Nvidia]);
+        let text = pins(&[firmware("firmware-iwlwifi", true), Remedy::Kernel], base);
         assert!(text.contains("Package: firmware-iwlwifi src:linux src:linux-signed-amd64 "));
         assert!(text.ends_with("Pin-Priority: 500\n"));
     }

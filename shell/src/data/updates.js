@@ -80,7 +80,7 @@ export function describeUpdates(state) {
 const numberOf = (version) => (version ?? '').split('+')[0];
 
 /** One line of the history: { time, text }. */
-export function describeEvent({ time, what, count, from, version, text, to }) {
+export function describeEvent({ time, what, count, from, version, text, to, base }) {
   const isNew = version && from !== version;
   const words = {
     update: isNew
@@ -88,6 +88,9 @@ export function describeEvent({ time, what, count, from, version, text, to }) {
       : `${count} ${count === 1 ? 'part' : 'parts'} of the system ${count === 1 ? 'was' : 'were'} updated`,
     failed: text,
     undone: text,
+    base: base
+      ? `The system was upgraded to Debian ${base}`
+      : 'The base of the system was upgraded',
     back: `You went back to the version ${nameOfVersion(to ?? '').replace('Before', 'before')}`,
   };
   return { time: day(time), text: words[what] ?? 'Something changed' };

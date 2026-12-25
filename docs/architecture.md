@@ -462,6 +462,17 @@ An installed system looks for updates of Debian ten minutes after the start and 
 - Our defaults lie in `/usr`. A file of the same name in `/etc` wins and is never touched. Nothing is restarted, so new helpers must understand the page of the version before. See [releasing](releasing.md).
 - **What is new** comes from `CHANGELOG.md`, which is in the package. The desktop offers it once after the restart (`shell/update-news.js`).
 
+### The next big version of Debian
+
+When Debian 14 is there, Software Update can bring it (`base.rs` in the keeper). One step at a time, and only after a release of ours has said that it is ready: the field `Universal-OS-Bases` of the package is in the list that our key signs.
+
+1. **Check and download**, while the desktop goes on. The keeper makes settings of apt for the new version in `/home/.next-base`, and the real ones stay. Only the servers of Debian follow. Those of others are left as they are, and the page names them. It asks apt what would happen, and stops when a part of ours would be removed, when there is too little room, or without power from outside. The page names the programs that would go.
+2. **The upgrade** runs in a start of its own, without the desktop and without a network (`system-update.target` of systemd, `universal-os-base-offline.service`). The version from before is kept first, and the start menu is set to it until the last file is there. So a power cut leads to the old version, as with every update. The start screen shows how far it is.
+3. **The first start** is a trial, as after an update. If no desktop comes, the version from before does.
+4. **The way back**: that version stays for 28 days next to the three newest ones, unless the disk gets full. The newest kept version stays in any case.
+
+`image/test-base.py` does all of this in a virtual computer, with Debian testing as the next version: the way there, the way back by hand, a power cut in the middle, and a new version that shows no desktop.
+
 ### Copies, and starting again
 
 `docs/data.md` says what is kept where. The parts:

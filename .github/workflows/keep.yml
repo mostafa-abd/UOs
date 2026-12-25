@@ -1,6 +1,7 @@
 # Proves that an update loses nothing. A virtual computer gets the image of the last version, is filled like
 # by a person, updated to this commit, taken back and forth, and loses its power in the middle of an
-# update. See image/test-keep.py. Every release waits for this.
+# update. See image/test-keep.py. Every release waits for this. Started by hand, it can also try the
+# upgrade to the next Debian instead: see image/test-base.py.
 name: Updates keep everything
 
 on:
@@ -10,12 +11,16 @@ on:
       from:
         description: The version to begin with (a tag or a commit). Empty is the last release
         default: ''
+      base:
+        description: Try the upgrade to the next Debian instead
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: keep-${{ github.ref }}
+  group: keep-${{ inputs.base && 'base-' || '' }}${{ github.ref }}
 
 jobs:
   old:
@@ -99,6 +104,7 @@ jobs:
   # Makes a backup with the real program, damages things, and brings everything back: on a disk, on a
   # shared folder of Windows, and over SFTP.
   backup:
+    if: ${{ !inputs.base }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -121,6 +127,7 @@ jobs:
 
   # Drivers use the same trial at the first start and the same way back.
   drivers:
+    if: ${{ !inputs.base }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -135,12 +142,12 @@ jobs:
   trial:
     needs: [old, this]
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: ${{ inputs.base && 170 || 90 }}
     # Each of them installs, fills and updates its own computer first.
     strategy:
       fail-fast: false
       matrix:
-        parts: [back, begins unpacked, set-up after, backup, reset]
+        parts: ${{ fromJSON(inputs.base && '["base", "base-cut", "base-fails"]' || '["back", "begins unpacked", "set-up after", "backup", "reset"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8

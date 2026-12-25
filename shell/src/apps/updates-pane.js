@@ -3,6 +3,7 @@ import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { dateText } from '../core/region.js';
 import { call, installed, system } from '../core/system.js';
+import { describeBase, describeWayBack, isBaseShown, warningsOf } from '../data/base.js';
 import { newsBetween, readNews, wordsOf } from '../data/news.js';
 import { describeEvent, describeUpdates, nameOfSystem, nameOfVersion } from '../data/updates.js';
 import { attempt } from '../shell/device.js';
@@ -14,6 +15,8 @@ import { openForm, secret, send } from './password-dialog.js';
 import { button, group, heading, intro, menuRow, row, switchRow, value } from './settings-rows.js';
 
 let updates = null;
+/** The next big version of Debian. */
+let base = null;
 let timer;
 
 const draw = () => renderWindow('settings');
@@ -21,10 +24,13 @@ const buttons = (...list) => `<span class="setting-buttons">${list.join('')}</sp
 
 export async function loadUpdates() {
   clearTimeout(timer);
-  updates = await call('updates.state').catch(() => updates);
+  [updates, base] = await Promise.all([
+    call('updates.state').catch(() => updates),
+    call('base.state').catch(() => base),
+  ]);
   if (!windows.has('settings')) return;
   draw();
-  if (updates?.running) timer = setTimeout(loadUpdates, 1500);
+  if (updates?.running || base?.running) timer = setTimeout(loadUpdates, 1500);
 }
 
 /** The row in Settings > General that leads here. */
@@ -71,6 +77,39 @@ function nowPart() {
   );
 }
 
+/* ---------- The next big version ---------- */
+
+const BASE_BUTTONS = {
+  load: () => button('updates:base', 'load', 'Check and Download', updates?.running),
+  start: () => `<button class="text-button primary" ${on('updates:ask-base')}>Upgrade…</button>`,
+  cancel: () => button('updates:base', 'cancel', 'Cancel'),
+  restart: () => `<button class="text-button" ${on('power:ask-restart')}>Restart…</button>`,
+};
+
+function basePart() {
+  if (!isBaseShown(base)) return '';
+  const { text, detail, actions } = describeBase(base);
+  return (
+    heading('New big version') +
+    group(
+      row(
+        esc(text),
+        buttons(...actions.map((action) => BASE_BUTTONS[action]())),
+        `${esc(detail)}${bar(base)}`,
+      ),
+      ...warningsOf(base).map((warning) => row(esc(warning), '')),
+    )
+  );
+}
+
+function askBase() {
+  const list = warningsOf(base).map((warning) => `<li>${esc(warning)}</li>`);
+  openLayer(
+    `<div class="dialog glass thick" role="alertdialog" aria-label="Upgrade"><h2>Upgrade to Debian ${esc(String(base.next))}?</h2><p>The computer restarts and puts in the new version. This can take an hour, and you cannot use it in that time. Keep it connected to power. If it does not work, the version of now comes back by itself.</p>${list.length ? `<ul class="base-notes">${list.join('')}</ul>` : ''}<div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('updates:base-start')}>Upgrade</button></div></div>`,
+    { dim: true },
+  );
+}
+
 /* ---------- When ---------- */
 
 const PAUSES = [
@@ -111,6 +150,7 @@ const whenPart = ({ automatic, metered, waits, why }) =>
 const versionsPart = ({ versions = [], running }) =>
   versions.length
     ? heading('Go back') +
+      (base?.back ? `<p class="setting-note">${esc(describeWayBack(base))}</p>` : '') +
       group(
         ...versions.map((name) =>
           row(esc(nameOfVersion(name)), button('updates:back', name, 'Go Back…', running)),
@@ -152,6 +192,7 @@ export function updatesPane() {
   return (
     head +
     nowPart() +
+    basePart() +
     whenPart(updates) +
     heading('Apps') +
     appUpdatesPart() +
@@ -236,6 +277,13 @@ export function initUpdatesPane() {
     'updates:wait': (choice) => change('updates.wait', choice),
     'updates:automatic': () => change('updates.set', 'automatic', !updates.automatic),
     'updates:metered': () => change('updates.set', 'metered', !updates.metered),
+    'updates:base': (what) => change('base.change', what),
+    'updates:ask-base': askBase,
+    'updates:base-start': async () => {
+      if (await attempt('The upgrade did not start', 'base.change', 'start'))
+        runAction('power:restart');
+      loadUpdates();
+    },
     'updates:news': openNews,
     'updates:back': askBack,
   });

@@ -2,7 +2,8 @@
 # Makes what test-keep.py needs. The trial has its own update server and keys that are thrown away.
 #   ./keep-prepare.sh keys <folder>                      new keys
 #   ./keep-prepare.sh old <commit> <keys> <folder>       the sources of an earlier version, for this server
-#   ./keep-prepare.sh packages <package> <keys> <folder> this version, and one after it that takes long
+#   ./keep-prepare.sh packages <package> <keys> <folder> this version, one after it that takes long, and
+#                                                        one that says it is ready for the next Debian
 # See ../.github/workflows/keep.yml.
 set -euo pipefail
 umask 022
@@ -51,6 +52,15 @@ packages() {
   use_server "$tree/usr/share/universal-os" "$tree/etc/apt/preferences.d/universal-os.pref"
   dpkg-deb --root-owner-group -Zgzip --build "$tree" "$out/this/$(basename "$package")" > /dev/null
 
+  # As a release of ours after the next Debian is out. See test-base.py.
+  version="$(dpkg-deb --field "$package" Version).base"
+  cp -a "$tree" "$tree.base"
+  sed -i -e "s/^Version: .*/Version: $version/" -e 's/^Universal-OS-Bases: .*/& forky/' "$tree.base/DEBIAN/control"
+  echo "$version" > "$tree.base/usr/share/universal-os/version"
+  mkdir -p "$out/base"
+  dpkg-deb --root-owner-group -Zgzip --build "$tree.base" "$out/base/universal-os_${version}_amd64.deb" > /dev/null
+  rm -rf "$tree.base"
+
   # The next one brings packages whose setup takes a while, so there is a middle to cut.
   version="$(dpkg-deb --field "$package" Version).next"
   for at in a b c d; do
@@ -85,7 +95,7 @@ case "${1:-} $#" in
   'old 4') old_sources "$2" "$(realpath "$3")" "$(realpath -m "$4")" ;;
   'packages 4') packages "$2" "$(realpath "$3")" "$(realpath -m "$4")" ;;
   *)
-    sed -n '2,6s/^# //p' "${BASH_SOURCE[0]}"
+    sed -n '2,7s/^# //p' "${BASH_SOURCE[0]}"
     exit 2
     ;;
 esac

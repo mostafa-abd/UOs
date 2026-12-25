@@ -624,6 +624,13 @@
 }
 
 /* What is new in a version */
+.base-notes {
+  margin: 0 0 16px;
+  padding-inline-start: 18px;
+  text-align: start;
+  font-size: 13px;
+}
+
 .news-dialog.glass {
   width: min(620px, 92vw);
   /* A long text needs a calm ground. */

@@ -130,6 +130,7 @@ async function draw() {
   };
   await line('hint', 'Password or recovery key', '#ffffff99');
   await line('wrong', 'Wrong password. Try again.', '#ff6961');
+  await line('upgrade', 'Upgrading. This can take an hour. Leave the computer on.', '#ffffff99');
   return {
     word: { width: Math.round(word.width), height: Math.round(word.height) },
     small,
@@ -195,6 +196,16 @@ if (Plymouth.GetMode() == "shutdown") {
   track.SetOpacity(0);
   fill.SetOpacity(0);
 }
+# A start that only puts in the next big version. The keeper says how far it is.
+upgrading = 0;
+if (Plymouth.GetMode() == "system-upgrade") {
+  # The end of the animation, for a few pictures.
+  time = 2.9;
+  upgrading = 1;
+  upgrade_image = Image("upgrade.png");
+  upgrade_line = Sprite(upgrade_image);
+  upgrade_line.SetPosition(Math.Int(middle_x - upgrade_image.GetWidth() / 2), bar_y + 30, 20);
+}
 
 # From 0 to 1, fast at first and soft at the end.
 fun settle(value) {
@@ -256,7 +267,11 @@ fun progress(seconds, part) {
   global.done = part;
   fill.SetImage(fill_image.Scale(Math.Max(4, Math.Int(200 * Math.Min(part, 1))), 4));
 }
-Plymouth.SetBootProgressFunction(progress);
+fun upgrade_progress(percent) {
+  progress(0, percent / 100);
+}
+if (upgrading) Plymouth.SetSystemUpdateFunction(upgrade_progress);
+else Plymouth.SetBootProgressFunction(progress);
 
 # The password of an encrypted disk takes the place of the bar.
 field = Sprite(Image("field.png"));

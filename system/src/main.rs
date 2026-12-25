@@ -423,6 +423,8 @@ impl System {
             "updates.start" => owner::update(),
             "updates.wait" => owner::wait_with_updates(text(0)),
             "updates.set" => owner::set_updates(text(0), flag(1)),
+            "base.state" => owner::base(""),
+            "base.change" => owner::base(text(0)),
             "updates.news" => owner::news(),
             "updates.back" => owner::go_back(text(0), text(1)),
 

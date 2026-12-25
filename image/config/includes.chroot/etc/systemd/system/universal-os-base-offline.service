@@ -1,0 +1,32 @@
+# A start of the computer that does nothing but the upgrade to the next big version of Debian. systemd
+# chooses it when /system-update is there. See base.rs of the keeper.
+[Unit]
+Description=Upgrade to the next big version of the system
+DefaultDependencies=no
+Requires=sysinit.target
+After=sysinit.target system-update-pre.target
+Before=system-update.target shutdown.target
+Conflicts=shutdown.target
+RequiresMountsFor=/home /boot
+ConditionPathExists=/etc/universal-os/installed.json
+ConditionPathIsSymbolicLink=/system-update
+# Good or bad: after it comes a usual start. If half of the new version is there, the start menu takes
+# the version from before.
+SuccessAction=reboot
+FailureAction=reboot
+
+[Service]
+Type=oneshot
+# Another program can have made the link for an upgrade of its own.
+ExecCondition=/usr/bin/test /system-update -ef /home/.next-base
+# First of all: whatever happens now, the next start is a usual one.
+ExecStartPre=/usr/bin/unlink /system-update
+ExecStart=/usr/libexec/universal-os/keeper --base-offline
+RuntimeDirectory=universal-os-base
+RuntimeDirectoryMode=0700
+PrivateMounts=yes
+KillMode=mixed
+TimeoutStartSec=6h
+
+[Install]
+WantedBy=system-update.target

@@ -1,0 +1,15 @@
+# Checks whether the next big version of Debian fits, and downloads it. Nothing of the system changes.
+[Unit]
+Description=Load the next big version of the system
+ConditionPathExists=/etc/universal-os/installed.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/universal-os/keeper --base
+RuntimeDirectory=universal-os-base
+RuntimeDirectoryMode=0700
+PrivateMounts=yes
+# Whoever uses the computer comes first.
+Nice=10
+CPUWeight=20
+IOSchedulingClass=idle

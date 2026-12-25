@@ -12,6 +12,7 @@ import {
   findItem,
   fitsInto,
   folders,
+  fullTitleOf,
   holderOf,
   isProtected,
   planFiles,
@@ -53,7 +54,7 @@ async function askClash(clash, more, { place, trash, count }) {
   const { from, to, folders: both, fixed } = clash;
   const inside = clash.key.split('/').slice(0, -1).pop();
   const where = inside ?? folders[place].name;
-  const name = titleOf(from);
+  const name = fullTitleOf(from);
   const buttons = [
     ['skip', 'Skip'],
     ...(fixed ? [] : [['replace', 'Replace']]),

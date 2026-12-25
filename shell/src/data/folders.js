@@ -427,6 +427,8 @@ export function titleOf({ name, kind }) {
   if (prefs.filesEndings !== false || noEnd.includes(kind)) return name;
   return name.replace(/(.)\.[A-Za-z0-9]{1,5}$/, '$1');
 }
+/** The name with its end, also when Files hides the ends: where Plan.txt and Plan.md would look alike. */
+export const fullTitleOf = (item) => (item.kind === 'launcher' ? titleOf(item) : item.name);
 
 /** Moves an item. `name` is the one that it gets there, when it is another one. */
 export function moveItem(ref, to, batch, name) {

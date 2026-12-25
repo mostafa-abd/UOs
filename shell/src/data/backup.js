@@ -4,7 +4,7 @@ import { dayOf, momentOf } from './past.js';
 
 const steps = {
   prepare: 'Getting ready…',
-  room: 'Making room on the disk…',
+  room: 'Making room for the new one…',
   copy: 'Copying what is new…',
   tidy: 'Tidying up…',
   check: 'Checking the whole backup…',
@@ -49,16 +49,24 @@ export function describeBackup(state, now = Date.now()) {
   const size = state.size ? ` · ${formatBytes(state.size)}` : '';
   const text = last ? `Last backup: ${last}` : 'The first backup comes soon';
   if (!state.there)
-    return { text, detail: `“${state.name}” is not connected. It goes on when the disk is back` };
+    return {
+      text,
+      detail: `“${state.name}” is not connected. It goes on when ${state.server ? 'the server answers' : 'the disk is back'}`,
+    };
   return { text, detail: `On “${state.name}”${size}` };
 }
 
 export const describeRoom = ({ free, whole }) =>
   `${formatBytes(free)} of ${formatBytes(whole)} free`;
 
-/** Disks that can hold a backup. */
+/** Disks that can hold a backup, and servers that take files at once. */
 export const goodDisks = (disks) =>
-  disks.filter(({ state, disc, readOnly }) => state === 'ready' && !disc && !readOnly);
+  disks.filter(
+    ({ state, disc, readOnly, phone, server }) =>
+      state === 'ready' &&
+      !(disc || readOnly || phone) &&
+      (!server || ['smb', 'sftp'].includes(server)),
+  );
 
 /** "mona on laptop, Today" */
 export const nameOfBackup = ({ user, computer, last }, now = Date.now()) =>

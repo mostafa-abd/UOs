@@ -99,7 +99,8 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  # Makes a backup with the real program, damages things, and brings everything back.
+  # Makes a backup with the real program, damages things, and brings everything back: on a disk, on a
+  # shared folder of Windows, and over SFTP.
   backup:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -111,11 +112,15 @@ jobs:
           cd system
           program=$(CARGO_TARGET_DIR=../out/tests cargo test --bin universal-os-bridge --no-run --message-format=json | jq -r 'select(.executable != null and .profile.test) | .executable' | tail -n 1)
           cp "$program" ../out/bridge-tests
-          docker run --rm --device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor=unconfined -v "$PWD/../out:/out:ro" debian:13 bash -euc '
-            apt-get update -q > /dev/null; apt-get install -qy --no-install-recommends restic fuse3 > /dev/null
-            mkdir -p /trial/mona
-            HOME=/trial/mona XDG_RUNTIME_DIR=/tmp /out/bridge-tests --ignored --nocapture a_real_backup | tee /tmp/log
-            grep -q "1 passed" /tmp/log'
+          sudo modprobe cifs || { sudo apt-get update -q; sudo apt-get install -qy "linux-modules-extra-$(uname -r)"; sudo modprobe cifs; }
+          for place in disk windows sftp; do
+            docker run --rm --privileged -v "$PWD/../out:/out:ro" -v "$PWD/../image/keep-server.sh:/server.sh:ro" -e "PLACE=$place" debian:13 bash -euc '
+              apt-get update -q > /dev/null; apt-get install -qy --no-install-recommends restic fuse3 > /dev/null
+              mkdir -p /trial/mona /trial/disk
+              if [ "$PLACE" != disk ]; then bash -eu /server.sh "$PLACE" /trial/disk; fi
+              HOME=/trial/mona XDG_RUNTIME_DIR=/tmp /out/bridge-tests --ignored --nocapture a_real_backup | tee /tmp/log
+              grep -q "1 passed" /tmp/log'
+          done
 
   trial:
     needs: [old, this]

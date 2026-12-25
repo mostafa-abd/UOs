@@ -1,5 +1,5 @@
-//! The backup of the home folder on a disk that the user has connected: by itself, once an hour or a
-//! day, while the disk is there and the computer has little to do. store.rs reads and writes it,
+//! The backup of the home folder on a disk or a server that the user has connected: by itself, once an
+//! hour or a day, while it is there and the computer has little to do. store.rs reads and writes it,
 //! shelf.rs opens it for looking, and bring.rs takes everything back.
 //!
 //! <disk>/Universal OS Backups/<name>/about.json    { "format", "user", "computer", "made", "locked" }
@@ -113,28 +113,65 @@ fn plain_path(text: &str) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-/// The device behind a place, by /proc/self/mountinfo.
-fn device_of(mounts: &str, place: &Path) -> Option<PathBuf> {
+/// The kind of file system in a place and the device behind it, by /proc/self/mountinfo.
+fn mounted(mounts: &str, place: &Path) -> Option<(String, PathBuf)> {
     let one = |line: &str| {
         let (before, after) = line.split_once(" - ")?;
         let is_here = Path::new(&plain_path(before.split(' ').nth(4)?)) == place;
-        is_here.then(|| PathBuf::from(plain_path(after.split(' ').nth(1).unwrap_or_default())))
+        let mut words = after.split(' ');
+        is_here.then(|| (words.next().unwrap_or_default().to_owned(), PathBuf::from(plain_path(words.next().unwrap_or_default()))))
     };
     mounts.lines().rev().find_map(one)
 }
 
+fn mounted_now(place: &Path) -> Option<(String, PathBuf)> {
+    mounted(&fs::read_to_string("/proc/self/mountinfo").ok()?, place)
+}
+
+/// Servers that write at once. The disks of companies on the internet only take files later, and then
+/// nobody knows whether a backup is complete.
+fn is_server(kind: &str) -> bool {
+    ["cifs", "smb3", "nfs", "nfs4", "fuse.sshfs"].contains(&kind)
+}
+
+/// The number of a server in the list of disks stays the same for ever, and larger than all others.
+const FIRST_SERVER: u64 = 2_000_000;
+const SERVER: &str = "server:";
+
+fn server_number(id: &str) -> Option<u64> {
+    id.strip_prefix(SERVER)?.parse().ok().filter(|number| *number >= FIRST_SERVER)
+}
+
+/// What is remembered of a disk that the page has chosen.
+fn lasting_id(disk: &str, place: &Path) -> Option<String> {
+    let server = format!("{SERVER}{disk}");
+    match server_number(&server) {
+        Some(_) => is_server(&mounted_now(place)?.0).then_some(server),
+        None => id_of(place),
+    }
+}
+
 /// The number that the file system of a disk keeps for ever, wherever it is plugged in.
 fn id_of(place: &Path) -> Option<String> {
-    let device = device_of(&fs::read_to_string("/proc/self/mountinfo").ok()?, place)?.canonicalize().ok()?;
+    let device = mounted_now(place)?.1.canonicalize().ok()?;
     let links = fs::read_dir("/dev/disk/by-uuid").ok()?.flatten();
     links.into_iter().find(|link| link.path().canonicalize().is_ok_and(|path| path == device))?.file_name().into_string().ok()
 }
 
 fn find_disk(id: &str) -> Option<(u32, PathBuf)> {
+    if let Some(number) = server_number(id) {
+        return Some((number.try_into().ok()?, disks::root(&number.to_string()).ok()?));
+    }
     disks::roots().into_iter().find(|(_, place)| id_of(place).as_deref() == Some(id))
 }
 
-/// Free and whole size, in bytes.
+/// Connects the server of the backup when it is away and its password is known. Says whether it did.
+fn connect(choices: &Value) -> bool {
+    let id = choices["disk"].as_str().unwrap_or_default();
+    server_number(id).is_some_and(|number| find_disk(id).is_none() && disks::open(number).is_ok())
+}
+
+/// Free and whole size, in bytes. Zero when nobody knows.
 fn room(place: &Path) -> (u64, u64) {
     let path = std::ffi::CString::new(place.as_os_str().as_encoded_bytes()).unwrap_or_default();
     let mut about = unsafe { std::mem::zeroed::<libc::statvfs>() };
@@ -191,6 +228,7 @@ pub fn state() -> Value {
         for key in ["name", "locked", "every", "leave"] {
             state[key] = choices[key].clone();
         }
+        state["server"] = choices["disk"].as_str().and_then(server_number).is_some().into();
         for key in ["last", "size", "problem"] {
             state[key] = notes[key].clone();
         }
@@ -260,7 +298,7 @@ const README: &str = "This is a backup that Universal OS has made.\n\n\
 pub fn start(disk: &str, name: &str, password: &str) -> Answer<Value> {
     let one = ONE.try_lock().map_err(|_| BUSY)?;
     let root = disks::root(disk)?;
-    let id = id_of(&root).ok_or("This disk cannot hold a backup")?;
+    let id = lasting_id(disk, &root).ok_or("This disk cannot hold a backup")?;
     let shown = disks::name_of(disk).unwrap_or_else(|| "Disk".into());
     store::begin();
     let (folder_name, locked) = if name.is_empty() {
@@ -308,7 +346,9 @@ const BUSY: &str = "The backup is being used right now. Try it again in some min
 
 /// The answer comes at once, and the page sees how it goes on.
 pub fn now_please() -> Answer<Value> {
-    target(&choices())?;
+    let choices = choices();
+    connect(&choices);
+    target(&choices)?;
     *ASKED.lock().unwrap() = true;
     WAKE.notify_all();
     Ok(Value::Null)
@@ -361,6 +401,7 @@ pub fn look() -> Answer<Value> {
     if !choices.is_object() {
         return Ok(false.into());
     }
+    connect(&choices);
     match target(&choices) {
         Ok((_, store)) => shelf::open(&store).map(|()| true.into()),
         Err(reason) if reason == AWAY => Ok(false.into()),
@@ -421,7 +462,7 @@ pub fn keep(news: impl Fn(Value) + Send + Sync + 'static) {
         return;
     }
     let _ = TELL.set(Box::new(news));
-    let mut failed: Option<Instant> = None;
+    let (mut failed, mut tried): (Option<Instant>, Option<Instant>) = (None, None);
     let mut pause = FIRST_LOOK;
     loop {
         let asked = {
@@ -442,20 +483,32 @@ pub fn keep(news: impl Fn(Value) + Send + Sync + 'static) {
         if !asked && !(rested && is_due(&every, last, now) && enough_power() && (is_late(&every, last, now) || is_quiet())) {
             continue;
         }
-        let there = choices["disk"].as_str().and_then(find_disk).is_some();
-        if !there {
+        // A server that is somewhere else is not asked all the time.
+        let connected = (asked || tried.is_none_or(|time| time.elapsed() >= REST)) && {
+            tried = Some(Instant::now());
+            connect(&choices)
+        };
+        let Some((disk, _)) = choices["disk"].as_str().and_then(find_disk) else {
             remind(&choices, &notes, now);
             continue;
-        }
+        };
         failed = make(&choices).err().map(|_| Instant::now());
+        // As it was before.
+        if connected && !shelf::is_open() {
+            let _ = disks::eject(disk.into());
+        }
     }
 }
 
 fn remind(choices: &Value, notes: &Value, now: u64) {
     let since = |key: &str| notes[key].as_u64().map_or(u64::MAX, |time| now.saturating_sub(time));
     if since("last") > PATIENCE && notes["last"].is_u64() && since("told") > PATIENCE / 2 {
-        let days = since("last") / DAY;
-        notices::say(&format!("No backup for {days} days"), &format!("Connect the disk “{}”, and it goes on by itself.", choices["name"].as_str().unwrap_or_default()));
+        let (days, name) = (since("last") / DAY, choices["name"].as_str().unwrap_or_default());
+        let help = match choices["disk"].as_str().and_then(server_number) {
+            Some(_) => format!("“{name}” did not answer. Connect it in Files, and the backup goes on by itself."),
+            None => format!("Connect the disk “{name}”, and it goes on by itself."),
+        };
+        notices::say(&format!("No backup for {days} days"), &help);
         note(json!({ "told": now }));
     }
 }
@@ -489,7 +542,8 @@ fn write(choices: &Value) -> Answer<()> {
     let (place, store) = target(choices)?;
     store.unlock();
     for _ in 0..4 {
-        if room(&place).0 >= LEAST_ROOM {
+        let (free, whole) = room(&place);
+        if free >= LEAST_ROOM || whole == 0 {
             break;
         }
         show("room", None);
@@ -553,13 +607,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_server_keeps_its_number() {
+        assert_eq!(server_number("server:2000001"), Some(2_000_001));
+        for other in ["2000001", "server:12", "server:", "server:x", "1234-ABCD"] {
+            assert_eq!(server_number(other), None, "{other}");
+        }
+        assert!(is_server("cifs") && is_server("fuse.sshfs") && !is_server("fuse.rclone") && !is_server("exfat"));
+        assert_eq!(lasting_id("2000001", Path::new("/proc")), None, "not a server");
+    }
+
+    #[test]
     fn the_device_of_a_disk_is_found() {
         let mounts = "36 35 8:1 / / rw - btrfs /dev/sda2 rw\n\
             90 36 8:17 / /media/mona/My\\040Disk rw,nosuid shared:9 - exfat /dev/sdb1 rw\n\
             91 36 0:50 /@ /media/mona/Other rw - btrfs /dev/mapper/luks\\0551 rw\n";
-        assert_eq!(device_of(mounts, Path::new("/media/mona/My Disk")), Some("/dev/sdb1".into()));
-        assert_eq!(device_of(mounts, Path::new("/media/mona/Other")), Some("/dev/mapper/luks-1".into()));
-        assert_eq!(device_of(mounts, Path::new("/media/mona")), None);
+        assert_eq!(mounted(mounts, Path::new("/media/mona/My Disk")), Some(("exfat".into(), "/dev/sdb1".into())));
+        assert_eq!(mounted(mounts, Path::new("/media/mona/Other")).unwrap().1, Path::new("/dev/mapper/luks-1"));
+        assert_eq!(mounted(mounts, Path::new("/media/mona")), None);
         assert_eq!(plain_path("a\\0"), "a\\0");
     }
 
@@ -591,9 +655,14 @@ mod tests {
         write(".config/app/Cache/x", "x");
         write(".config/app/settings", "then");
         write(".local/share/flatpak/app/x", "x");
+        // The trial runs on a disk, on a shared folder of Windows and over SFTP.
         let place = home.with_file_name("disk");
+        fs::create_dir_all(&place).unwrap();
+        println!("on {:?}", mounted_now(&place));
+        let (name, locked) = make_new(&place, "a long password").unwrap();
+        let place = place.join(TOP).join(name);
+        assert!(locked && place.join("README.txt").exists() && super::read(&place.join("about.json"))["locked"] == true);
         let store = Store { place: place.join("data"), password: Some("a long password".into()) };
-        store.make().unwrap();
         store.test().unwrap();
         let wrong = Store { place: store.place.clone(), password: Some("another one".into()) };
         assert_eq!(wrong.test().unwrap_err(), "This password is not right");

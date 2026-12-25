@@ -98,6 +98,8 @@ impl Store {
             None => command.arg("--insecure-no-password"),
         };
         command.args(args).env("LC_ALL", "C.UTF-8").env("GOMAXPROCS", "2").env("RESTIC_PROGRESS_FPS", "1").env("RESTIC_FEATURES", features());
+        // Shared folders of Windows break off when Go interrupts a program that writes there.
+        command.env("GODEBUG", "asyncpreemptoff=1");
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         command
     }

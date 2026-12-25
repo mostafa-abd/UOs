@@ -416,7 +416,9 @@ pub fn root(id: &str) -> Answer<PathBuf> {
 
 /// The name of a disk, for people.
 pub fn name_of(id: &str) -> Option<String> {
-    with(|all| all.find(id.parse().ok()?).ok().map(|disk| disk.found.name.clone()))
+    let number: u64 = id.parse().ok()?;
+    let disks = with(|all| all.view());
+    Some(disks.as_array()?.iter().find(|disk| disk["id"] == number)?["name"].as_str()?.to_owned())
 }
 
 /// The open disks: number and place.

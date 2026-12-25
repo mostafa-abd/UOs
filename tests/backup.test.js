@@ -23,7 +23,9 @@ test('the backup says how it is', () => {
     text: 'Last backup: Today, 2:00 PM',
     detail: 'On “Blue disk” · 5.0 GB',
   });
-  assert.match(describeBackup({ ...good, there: false }, now).detail, /not connected/);
+  assert.match(describeBackup({ ...good, there: false }, now).detail, /when the disk is back/);
+  const away = describeBackup({ ...good, there: false, server: true }, now);
+  assert.match(away.detail, /when the server answers/);
   assert.deepEqual(describeBackup({ ...good, problem: 'The backup disk is full' }, now), {
     text: 'The last backup did not work',
     detail: 'The backup disk is full. The one before is from Today, 2:00 PM',
@@ -40,9 +42,12 @@ test('only disks that can be written hold a backup', () => {
       { ...disk, readOnly: true },
       { ...disk, disc: true },
       { ...disk, state: 'locked' },
+      { ...disk, phone: true },
+      { ...disk, server: 'webdav' },
     ]).length,
     1,
   );
+  assert.equal(goodDisks([{ ...disk, server: 'smb' }]).length, 1);
   assert.equal(
     nameOfBackup({ user: 'mona', computer: 'laptop', last }, now),
     'mona on laptop, Today',

@@ -57,6 +57,10 @@ fn rest() {
     }
 }
 
+pub fn is_open() -> bool {
+    SHELF.lock().unwrap().is_some()
+}
+
 /// Before the disk goes, and before old versions are deleted.
 pub fn close() {
     let mut shelf = SHELF.lock().unwrap();

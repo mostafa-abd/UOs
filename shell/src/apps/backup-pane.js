@@ -56,11 +56,11 @@ function nowPart() {
   const act = running
     ? button('backup:stop', '', 'Stop')
     : backup?.on
-      ? button('backup:now', '', 'Back Up Now', !backup.there)
+      ? button('backup:now', '', 'Back Up Now', !backup.there && !backup.server)
       : '';
   return group(
     row(esc(text), act, `${esc(detail)}${running ? bar(running) : ''}`),
-    ...(backup?.on && backup.there
+    ...(backup?.on && backup.there && backup.whole
       ? [row(esc(backup.name), `<span class="value">${esc(describeRoom(backup))}</span>`)]
       : []),
   );
@@ -72,11 +72,11 @@ function disksPart() {
     heading('Choose a disk') +
     group(
       ...(disks.length
-        ? disks.map(({ id, name, size }) =>
+        ? disks.map(({ id, name, size, server }) =>
             row(
               esc(name),
               button('backup:use', String(id), 'Use…', Boolean(backup?.running)),
-              formatBytes(size),
+              server ? 'On another computer' : formatBytes(size),
             ),
           )
         : [row('No disk is connected', '', 'A USB disk or a large USB stick will do')]),

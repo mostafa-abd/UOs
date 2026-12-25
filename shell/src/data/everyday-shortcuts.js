@@ -5,6 +5,7 @@ export const everydayShortcuts = {
   name: 'More for Notes, Reminders, Camera, Voice Recorder, Clock, Contacts and Calculator',
   local: true,
   list: [
+    menu('stickies-new', 'Sticky Notes: new note', '⌘N', 'stickies:new'),
     menu('notes-folder', 'Notes: new folder', '⇧⌘N', 'notes:folder-new'),
     menu('notes-delete', 'Notes: delete note', '⌘⌫', 'notes:delete'),
     menu('notes-find', 'Notes: find in all notes', '⌥⌘F', 'notes:find'),

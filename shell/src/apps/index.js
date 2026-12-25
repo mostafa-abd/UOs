@@ -32,6 +32,7 @@ import { initRemoval } from './removal.js';
 import { screenshot } from './screenshot.js';
 import { settings } from './settings.js';
 import { setup } from './setup.js';
+import { stickies } from './stickies.js';
 import { store } from './store.js';
 import { terminal } from './terminal.js';
 import { voice } from './voice.js';
@@ -67,6 +68,7 @@ const apps = {
   settings,
   setup,
   slides: officeProgram('slides'),
+  stickies,
   store,
   tables: officeProgram('tables'),
   terminal,

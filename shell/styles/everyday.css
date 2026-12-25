@@ -2195,3 +2195,121 @@
   color: light-dark(var(--accent), color-mix(in oklab, var(--accent) 65%, #fff));
   cursor: pointer;
 }
+
+/* Sticky notes. Paper keeps its color in the dark too. */
+#stickies {
+  position: fixed;
+  z-index: 1;
+  inset: 0;
+  pointer-events: none;
+}
+.sticky {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow:
+    0 0 0 0.5px #0000001f,
+    0 1px 2px #00000026,
+    0 8px 20px #00000033;
+  color: #26241c;
+  pointer-events: auto;
+}
+.sticky header {
+  display: flex;
+  height: 24px;
+  padding: 0 3px;
+  background: var(--edge);
+  cursor: grab;
+}
+.sticky header:active {
+  cursor: grabbing;
+}
+.sticky header span {
+  flex: 1;
+}
+.sticky header button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  color: #26241c;
+  opacity: 0;
+}
+.sticky:is(:hover, :focus-within) header button {
+  opacity: 0.65;
+}
+.sticky header button:is(:hover, :focus-visible) {
+  background: #0000001a;
+  opacity: 1;
+}
+.sticky header .symbol {
+  stroke-width: 2.4;
+  width: 13px;
+  height: 13px;
+}
+.sticky textarea {
+  flex: 1;
+  padding: 8px 12px 10px;
+  resize: none;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.sticky textarea::placeholder {
+  color: #26241c80;
+}
+.sticky > i {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+}
+.stickies .body {
+  padding: 6px 20px 20px;
+}
+.sticky-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 14px;
+}
+.sticky-paper {
+  display: grid;
+  align-content: start;
+  overflow: hidden;
+  height: 130px;
+  padding: 12px;
+  border-top: 8px solid var(--edge);
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow:
+    0 0 0 0.5px #0000001f,
+    0 2px 8px #0000001f;
+  color: #26241c;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: start;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sticky-paper em {
+  opacity: 0.55;
+}
+.sticky-none {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 16px;
+  height: 100%;
+  padding: 0 60px;
+  color: var(--text-soft);
+  text-align: center;
+}

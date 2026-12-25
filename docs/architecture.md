@@ -265,6 +265,10 @@ A note stays one text, with few signs much like Markdown, so nothing is locked i
 
 Pictures lie in `~/.local/share/universal-os/notes`, each named after a number made from its bytes (`notes.rs`). They are made at most 1600 pixels large first. The last note that shows a picture takes it along when it is deleted for good.
 
+### Sticky notes
+
+They lie in a layer of the desktop, below all windows (`shell/stickies.js`), and are a list in the settings. A note keeps its own place, and on a smaller screen it is only shown where it can still be taken. The window of the app lists all of them.
+
 ### Photos
 
 Photos shows what is in the Pictures folder. Albums and favorites are lists of paths in the settings, so no picture is copied for them. `core/picture-edit.js` keeps an edit as numbers (light, filter, cut, turn, marks) and `apps/photo-editor.js` draws them on a canvas, so every step can be undone until the picture is saved. `system/src/pictures.rs` writes the file: it keeps the time, the place and the camera that a photo tells about, and before the first change it puts the first version into `~/.local/share/universal-os/originals`, from where "Revert" takes it back. Pictures can be written as JPEG, PNG and WebP, and as a PDF that `core/picture-pdf.js` puts together. A picture of any other kind is saved beside the old one as PNG.

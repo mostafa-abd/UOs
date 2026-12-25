@@ -210,7 +210,7 @@ export function renderDesktop() {
 /** Drags a selection box over the desktop. A plain click shows or hides the desktop. */
 function startBox(event) {
   const scene = event.target.closest('#scene');
-  if (event.button !== 0 || !scene || event.target.closest('button, input')) return;
+  if (event.button !== 0 || !scene || event.target.closest('button, input, .sticky')) return;
   select([]);
   dragBox(event, scene, { choose: select, click: () => toggleDesktop() });
 }
@@ -250,6 +250,7 @@ export function initDesktop() {
     '#scene',
     () =>
       item('New Folder', 'files:new', 'desktop') +
+      item('New Sticky Note', 'stickies:new', 'here') +
       item('Paste', 'files:paste', 'desktop', { keys: '⌘V', disabled: !canPasteOnDesktop() }) +
       line +
       orderItems() +

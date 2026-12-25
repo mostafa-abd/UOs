@@ -178,6 +178,8 @@ export const defaults = {
   ]),
   /** Own lists of Reminders: { id, name, color }. A reminder without a list is in the first one. */
   reminderLists: [],
+  /** Notes on the desktop, see data/stickies.js. */
+  stickies: [],
   /** Folders of Notes: { id, name }. */
   noteFolders: [],
   notes: samples([
@@ -227,6 +229,7 @@ export const onPrefChange = (listener) => listeners.push(listener);
 const CONTENT = [
   'notes',
   'noteFolders',
+  'stickies',
   'reminders',
   'reminderLists',
   'events',

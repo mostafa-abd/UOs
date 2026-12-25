@@ -59,6 +59,12 @@ export const systemApps = {
   calendar: { name: 'Calendar', colors: ['#ffffff', '#f3f3f5'], size: [1040, 620] },
   reminders: { name: 'Reminders', colors: ['#ffffff', '#f1f1f4'], size: [780, 560] },
   notes: { name: 'Notes', colors: ['#ffffff', '#f1f1f4'], size: [940, 580] },
+  stickies: {
+    name: 'Sticky Notes',
+    colors: ['#ffffff', '#e8ebf2'],
+    size: [560, 420],
+    words: 'stickies post-it memo desktop note',
+  },
   office: {
     name: 'Office',
     colors: ['#ffffff', '#e6eaf2'],

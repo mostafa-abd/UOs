@@ -16,6 +16,14 @@ const spec = (query) => specOf({ ...emptyQuery, ...query }, { now });
 test('typed words, sentences and filters are told apart', () => {
   assert.deepEqual(readText('tax "my car" -draft').words, ['tax', 'my car']);
   assert.deepEqual(readText('tax -draft').not, ['draft']);
+  assert.deepEqual(readText('boat lake OR sea OR "a river" AND may').words, [
+    'boat',
+    ['lake', 'sea', 'a river'],
+    'may',
+  ]);
+  assert.deepEqual(readText('OR lake OR').words, ['OR', 'lake']);
+  assert.deepEqual(readText('lake or sea').words, ['lake', 'or', 'sea']);
+  assert.deepEqual(readText('lake OR -sea').not, ['sea']);
   assert.equal(readText('kind:images beach').kind, 'picture');
   assert.deepEqual(readText('ext:.PDF').ends, ['pdf']);
   assert.deepEqual(readText('size:>10mb').sizes, [10e6]);
@@ -51,6 +59,8 @@ test('the best names come first', () => {
     [0, 1, 2, 3, 4],
   );
   assert.equal(rankOf('a+b (1).txt', ['(1)']) < 4, true);
+  assert.equal(rankOf('Sea.jpg', [['lake', 'sea']]), 0);
+  assert.equal(rankOf('Hill.jpg', [['lake', 'sea']]), 4);
 });
 
 test('samples are filtered as the computer does it', () => {

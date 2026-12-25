@@ -84,9 +84,13 @@ function sizesFrom(word) {
   return word[0] === '<' ? [0, size] : [size * 0.9, size * 1.1 + 1];
 }
 
-/** Splits what was typed: { words, not, kind, ends, tag, sizes, date }. */
+/**
+ * Splits what was typed: { words, not, kind, ends, tag, sizes, date }. All words have to be there.
+ * "lake OR sea" is one entry with both of them.
+ */
 export function readText(text) {
   const found = { words: [], not: [], ends: [] };
+  let isEither = false;
   for (const [whole, minus, key, quoted, plain] of text.matchAll(
     /(-?)(?:([a-z]+):)?(?:"([^"]*)"?|(\S+))/gi,
   )) {
@@ -102,10 +106,16 @@ export function readText(text) {
       found.words.push(word);
       found.only = name === 'name' ? 'name' : 'content';
     } else {
+      if (found.words.length && ['OR', 'AND'].includes(whole)) {
+        isEither = whole === 'OR';
+        continue;
+      }
       const rest = minus ? whole.slice(1) : whole;
       const clean = rest.replace(/^"|"$/g, '');
-      if (clean) (minus ? found.not : found.words).push(clean);
+      if (clean && isEither && !minus) found.words.push([found.words.pop(), clean].flat());
+      else if (clean) (minus ? found.not : found.words).push(clean);
     }
+    isEither = false;
   }
   return found;
 }
@@ -156,9 +166,12 @@ export const fold = (text) =>
     .replace(/\u0629/g, '\u0647');
 
 /** How well a name fits: 0 is best. What was only found inside a file comes last. */
-export function rankOf(name, words) {
-  if (!words.length) return 0;
+export function rankOf(name, wanted) {
+  if (!wanted.length) return 0;
   const folded = fold(name);
+  const words = wanted.map(
+    (one) => [one].flat().find((word) => folded.includes(fold(word))) ?? '\n',
+  );
   const first = fold(words[0]);
   const base = folded.replace(/\.[^.]*$/, '');
   if (base === fold(words.join(' '))) return 0;
@@ -176,8 +189,11 @@ export function rankOf(name, words) {
 export function fits(item, spec, { family, text = '' }) {
   const name = fold(item.name);
   const inside = spec.by === 'name' ? '' : fold(text);
-  const has = (word) =>
-    (spec.by !== 'content' && name.includes(fold(word))) || inside.includes(fold(word));
+  const has = (one) =>
+    [one].flat().some((word) => {
+      const wanted = fold(word);
+      return (spec.by !== 'content' && name.includes(wanted)) || inside.includes(wanted);
+    });
   const time = Number(item.modified ?? item.created);
   return (
     spec.words.every(has) &&

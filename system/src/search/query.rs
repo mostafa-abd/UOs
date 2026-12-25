@@ -14,7 +14,8 @@ const LONGEST_WORD: usize = 200;
 
 #[derive(Default)]
 pub struct Query {
-    words: Vec<String>,
+    /// All of them have to be there. Of an entry with several words, one is enough.
+    words: Vec<Vec<String>>,
     not: Vec<String>,
     ends: Vec<String>,
     kind: String,
@@ -44,11 +45,17 @@ fn list(value: &Value, fold: &Fold) -> Vec<String> {
     words.filter(|word| !word.is_empty()).take(MOST_WORDS).collect()
 }
 
+fn has_all(words: &[Vec<String>], is_there: impl Fn(&str) -> bool) -> bool {
+    words.iter().all(|either| either.iter().any(|word| is_there(word)))
+}
+
 impl Query {
     pub fn read(spec: &Value, fold: &Fold) -> Answer<Self> {
         let word = |key: &str| spec[key].as_str().unwrap_or_default().chars().take(20).collect::<String>();
+        let either = |one: &Value| if one.is_array() { list(one, fold) } else { list(&Value::Array(vec![one.clone()]), fold) };
+        let words = spec["words"].as_array().into_iter().flatten().map(either).filter(|either| !either.is_empty());
         let query = Query {
-            words: list(&spec["words"], fold),
+            words: words.take(MOST_WORDS).collect(),
             not: list(&spec["not"], fold),
             ends: list(&spec["ends"], fold),
             kind: word("kind"),
@@ -82,7 +89,7 @@ impl Query {
         if !self.ends.is_empty() && !self.ends.iter().any(has_end) {
             return Verdict::No;
         }
-        if (self.names || self.words.is_empty()) && self.words.iter().all(|word| folded.contains(word.as_str())) {
+        if (self.names || self.words.is_empty()) && has_all(&self.words, |word| folded.contains(word)) {
             return Verdict::Name;
         }
         if self.content && !is_folder && !self.words.is_empty() && words::reader(&end_of(name)).is_some() { Verdict::Maybe } else { Verdict::No }
@@ -113,7 +120,7 @@ impl Query {
     /// Whether the words are in the text of a file, or some of them in its name.
     pub fn fits_text(&self, name: &str, text: &str, fold: &Fold) -> bool {
         let name = if self.names { fold.text(name) } else { String::new() };
-        self.words.iter().all(|word| text.contains(word.as_str()) || name.contains(word.as_str()))
+        has_all(&self.words, |word| text.contains(word) || name.contains(word))
             && !self.not.iter().any(|word| text.contains(word.as_str()))
     }
 }
@@ -173,6 +180,10 @@ mod tests {
         assert_eq!(query.judge("Plan.txt", false, &fold), Verdict::Maybe);
         assert_eq!(query.judge("Plan", true, &fold), Verdict::No);
         assert!(query.fits_text("Plan.txt", "l'ete", &fold) && !query.fits_text("x.txt", "l'ete", &fold));
+        let (query, fold) = ask(json!({ "words": ["boat", ["Lake", "sea", 5], []], "by": "all" }));
+        assert_eq!(query.judge("Boat on the sea.jpg", false, &fold), Verdict::Name);
+        assert_eq!(query.judge("Boat.jpg", false, &fold), Verdict::No);
+        assert!(query.fits_text("Boat.txt", "at the lake", &fold) && !query.fits_text("Lake.txt", "the sea", &fold));
         let (query, fold) = ask(json!({ "words": ["plan"], "by": "content" }));
         assert_eq!(query.judge("plan.txt", false, &fold), Verdict::Maybe);
         let (query, fold) = ask(json!({ "words": ["plan"], "by": "name" }));

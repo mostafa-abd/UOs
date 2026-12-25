@@ -1,0 +1,35 @@
+# Only for the work on this branch.
+name: Keep, a try
+
+on:
+  push:
+    branches: ['work/keep']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keep-try
+  cancel-in-progress: true
+
+jobs:
+  updates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build
+      - run: rustup toolchain install stable --profile minimal
+      - uses: actions/cache@v5
+        with:
+          path: out/cargo
+          key: cargo-${{ hashFiles('system/Cargo.lock') }}
+      - run: ./image/package.sh out
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y debootstrap debian-archive-keyring btrfs-progs apt-utils
+      - run: sudo ./image/test-updates.sh out/universal-os_*.deb

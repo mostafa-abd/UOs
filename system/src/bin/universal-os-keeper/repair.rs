@@ -6,6 +6,7 @@ use crate::drivers::{parts, remedies, Part, Remedy, State};
 use crate::hardware::{has_secure_boot, Computer, Notes, NOTES};
 use crate::run::{run, run_with, words_of, Answer};
 use crate::update::{self, Server};
+use crate::trial;
 use serde_json::{json, Value};
 use std::fs;
 use std::io::Read;
@@ -16,18 +17,12 @@ const STATE: &str = "/var/lib/universal-os/drivers.json";
 const SOURCES: &str = "/etc/apt/sources.list.d/universal-os-drivers.sources";
 const NVIDIA_OPTIONS: &str = "/etc/modprobe.d/universal-os-nvidia.conf";
 const PINS: &str = "/etc/apt/preferences.d/universal-os-drivers.pref";
-/// These two are seen by every version of the system. The first is there while new drivers have not
-/// shown a desktop yet, and the second names those that never did.
-const TRIAL: &str = "/boot/universal-os/trial";
+/// Names the drivers that never showed a desktop. Every version of the system sees it.
 const FAILED: &str = "/boot/universal-os/failed-drivers";
-/// Read by /etc/grub.d/09_universal-os.
-const MENU_NOTES: &str = "/boot/grub/grubenv";
 /// dkms signs the drivers that it builds with this key.
 const KEY: &str = "/var/lib/dkms/mok.pub";
 pub const UNIT: &str = "universal-os-drivers.service";
 const HOUR: u64 = 3600;
-/// So long a new driver may need to show the desktop. A slow computer needs about one minute.
-const PATIENCE: Duration = Duration::from_secs(4 * 60);
 
 /* ---------- What is known ---------- */
 
@@ -41,7 +36,7 @@ fn note(changes: Value) {
     }
 }
 
-fn words(list: &Value) -> Vec<String> {
+pub fn words(list: &Value) -> Vec<String> {
     list.as_array().into_iter().flatten().filter_map(|word| word.as_str().map(str::to_owned)).collect()
 }
 
@@ -258,7 +253,7 @@ fn install(names: &[String]) -> Answer<Option<String>> {
     // From here on, turning off the computer waits until this is done.
     unsafe { libc::signal(libc::SIGTERM, libc::SIG_IGN) };
     note(json!({ "step": "keep" }));
-    let before = update::keep_now()?;
+    let before = trial::keep_before()?;
     note(json!({ "step": "install" }));
     let new: Vec<&str> = names.iter().filter(|name| !is_installed(name)).copied().collect();
     if let Err(reason) = update::apt(&options, &args(&[]), 4 * HOUR) {
@@ -277,65 +272,15 @@ fn is_installed(name: &str) -> bool {
     Path::new("/var/lib/dpkg/info").join(format!("{name}.list")).exists()
 }
 
-/// The next start shows whether the computer still reaches the desktop.
-fn begin_trial(before: &str, deep: &[&Remedy]) -> Answer<()> {
-    let words: Vec<String> = deep.iter().map(|remedy| remedy.word()).collect();
-    let text = json!({ "before": before, "boot": update::boot_id(), "fix": words }).to_string();
-    fs::write(TRIAL, text).map_err(|error| error.to_string())?;
-    if !Path::new(MENU_NOTES).exists() {
-        run("grub-editenv", &[MENU_NOTES, "create"], 20)?;
-    }
-    run("grub-editenv", &[MENU_NOTES, "set", "uos_trial=1", &format!("uos_before={before}")], 20)?;
-    run("update-grub", &[], 300).map(drop)
-}
-
-fn end_trial() {
-    let _ = run("grub-editenv", &[MENU_NOTES, "unset", "uos_trial", "uos_before"], 20);
-    let _ = fs::remove_file(TRIAL);
-}
-
-fn trial() -> Option<Value> {
-    serde_json::from_str(&fs::read_to_string(TRIAL).ok()?).ok()
-}
-
 fn write_failed(words: &[String]) -> Answer<()> {
     write_or_remove(FAILED, &words.iter().map(|word| format!("{word}\n")).collect::<String>())
 }
 
-/// The desktop is there: the page asked for the user. If this is the first time with new drivers,
-/// they are good. If the version from before had to start, it becomes the normal one.
-pub fn desktop_is_there() {
-    let Some(trial) = trial().filter(|trial| trial["boot"] != update::boot_id().as_str()) else { return };
-    if update::on_old_version() {
-        let _ = run("systemctl", &["start", "--no-block", UNIT], 20);
-    } else {
-        end_trial();
-        println!("The new drivers work: {}", trial["fix"]);
-    }
-}
-
-/// Runs in the first start with new drivers, and starts again when no desktop comes.
-pub fn watch_trial() {
-    let end = std::time::Instant::now() + PATIENCE;
-    while std::time::Instant::now() < end {
-        std::thread::sleep(Duration::from_secs(5));
-        if !Path::new(TRIAL).exists() || update::on_old_version() {
-            return;
-        }
-    }
-    eprintln!("The new drivers did not show the desktop. The version from before starts now");
-    let _ = run("systemctl", &["reboot"], 60);
-}
-
-/// Makes the version from before the drivers the normal one, and remembers what did not work.
-fn give_back(trial: &Value) -> Answer<()> {
+/// Remembers drivers that did not show the desktop, so they do not come by themselves again.
+pub fn remember_failed(new: &[String]) -> Answer<()> {
     let mut all = failed();
-    all.extend(words(&trial["fix"]).into_iter().filter(|word| !all.contains(word)).collect::<Vec<_>>());
-    write_failed(&all)?;
-    // Updates go on. It was not them that did not work.
-    update::back_to(trial["before"].as_str().unwrap_or_default(), false)?;
-    end_trial();
-    Ok(())
+    all.extend(new.iter().filter(|word| !all.contains(word)).cloned().collect::<Vec<_>>());
+    write_failed(&all)
 }
 
 fn bring(chosen: &[Remedy], computer: &Computer, all: &[Part]) -> Answer<()> {
@@ -372,7 +317,7 @@ fn bring(chosen: &[Remedy], computer: &Computer, all: &[Part]) -> Answer<()> {
 
     let deep: Vec<&Remedy> = chosen.iter().filter(|remedy| is_deep(remedy)).collect();
     if let Some(before) = before.filter(|_| !deep.is_empty()) {
-        begin_trial(&before, &deep)?;
+        trial::begin_drivers(&before, &deep.iter().map(|remedy| remedy.word()).collect::<Vec<_>>())?;
         note(json!({ "boot": update::boot_id() }));
         if needs_key() {
             new_code()?;
@@ -396,8 +341,8 @@ fn bring(chosen: &[Remedy], computer: &Computer, all: &[Part]) -> Answer<()> {
 /// The whole work of the service.
 pub fn run_repair() -> bool {
     let _one = update::alone();
-    if let Some(trial) = trial().filter(|_| update::on_old_version()) {
-        let result = give_back(&trial);
+    if let Some(notes) = trial::pending().filter(|_| update::on_old_version()) {
+        let result = trial::give_back(&notes);
         if let Err(reason) = &result {
             eprintln!("The version from before is not the normal one yet: {reason}");
         }
@@ -421,7 +366,7 @@ pub fn run_repair() -> bool {
 /// After the updates, and once after installing: looks for problems and brings what is free.
 pub fn run_automatic() {
     // Whoever went back to an older version wants no changes for a while.
-    if !is_automatic(&read_state()) || update::is_waiting() || update::on_old_version() || trial().is_some() {
+    if !is_automatic(&read_state()) || update::is_waiting() || update::on_old_version() || !trial::allows_drivers() {
         return;
     }
     let _one = update::alone();

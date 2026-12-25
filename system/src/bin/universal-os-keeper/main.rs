@@ -11,6 +11,8 @@
 //! { "ask": "updates" }                      what is known about updates and older versions
 //! { "ask": "update" }                       starts one now
 //! { "ask": "back", "version", "password" }  makes an older version the normal one
+//! { "ask": "updates-wait", "for" }          "night", "later", days, or "" to end the waiting
+//! { "ask": "updates-set", "automatic", "metered" }  whether they come by themselves
 //! { "ask": "drivers" }                      what is known about drivers that were installed
 //! { "ask": "fix-drivers", "fix": [words] }  installs what helps this computer, see repair.rs
 //! { "ask": "drivers-automatic", "on" }      whether free drivers come by themselves
@@ -19,10 +21,12 @@
 //!
 //! universal-os-keeper --update: the work of the update service
 //! universal-os-keeper --drivers: the work of the driver service
-//! universal-os-keeper --trial: watches the first start with new drivers
+//! universal-os-keeper --trial: watches the first start after a change
+//! universal-os-keeper --carry: takes the last settings along after going back
 //! universal-os-keeper --hardware: writes down what the kernel said about drivers
 
 mod account;
+mod carry;
 #[path = "../../driver_tables.rs"]
 mod driver_tables;
 #[allow(dead_code)]
@@ -39,10 +43,14 @@ mod repair;
 #[allow(dead_code)]
 #[path = "../../run.rs"]
 mod run;
+#[path = "../../safe.rs"]
+mod safe;
 #[allow(dead_code)]
 #[path = "../../socket.rs"]
 mod socket;
+mod trial;
 mod update;
+mod when;
 
 use run::Answer;
 use serde_json::{json, Value};
@@ -76,7 +84,7 @@ fn answer(facts: &Facts, request: &Value) -> Answer<Value> {
     let done = |()| Value::Null;
     match request["ask"].as_str().unwrap_or_default() {
         "state" => {
-            repair::desktop_is_there();
+            trial::desktop_is_there();
             Ok(json!({
                 "user": facts.user, "name": facts.name, "encrypted": facts.luks.is_some(),
                 "locked": account::is_locked(), "wait": account::wait(), "key": account::recovery(facts),
@@ -102,6 +110,13 @@ fn answer(facts: &Facts, request: &Value) -> Answer<Value> {
             account::use_key(facts, text("key"), text("password")).map(done)
         }
         "update" => update::start().map(done),
+        "updates-wait" => when::wait_until(text("for")),
+        "updates-set" => {
+            for key in ["automatic", "metered"].into_iter().filter(|key| request[key].is_boolean()) {
+                update::note(json!({ key: request[key] }));
+            }
+            Ok(Value::Null)
+        }
         "fix-drivers" => repair::fix(&request["fix"]).map(done),
         "drivers-automatic" => {
             repair::set_automatic(request["on"] == true);
@@ -136,7 +151,8 @@ fn main() {
             exit(if is_good { 0 } else { 1 });
         }
         Some("--drivers") => exit(if repair::run_repair() { 0 } else { 1 }),
-        Some("--trial") => return repair::watch_trial(),
+        Some("--trial") => return trial::watch(),
+        Some("--carry") => exit(if carry::last() { 0 } else { 1 }),
         _ => {}
     }
     let served = socket::serve(

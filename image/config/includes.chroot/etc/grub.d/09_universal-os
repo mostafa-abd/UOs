@@ -46,10 +46,14 @@ for file in /boot/efi/EFI/*/grub.cfg; do
 done
 
 # After going back to an older version, /boot can hold a kernel that this version does not know.
-# The first start with new drivers is a trial. The keeper ends it when the desktop is there. If
-# that never happened, the next start takes the version from before. See repair.rs.
+# The first start after updates or with new drivers is a trial. The keeper ends it when the desktop is
+# there. If that never happened, the next start takes the version from before. It does that too when
+# the power went in the middle of an update. See trial.rs.
 cat << 'END'
-if [ "${uos_trial}" = 1 ]; then
+if [ "${uos_trial}" = 0 ]; then
+  set uos_trial=1
+  save_env uos_trial
+elif [ "${uos_trial}" = 1 ]; then
   set uos_trial=2
   save_env uos_trial
 elif [ "${uos_trial}" = 2 ]; then

@@ -249,7 +249,7 @@ Alarms, timers, the stopwatch and the cities are preferences, so an update and a
 
 ### Contacts
 
-All people are one file of vCards, `~/.local/share/universal-os/contacts.vcf`, and the version before it stays beside it as `contacts.vcf.before`. The bridge writes the file whole and keeps it private (`contacts.rs`). `data/vcard.js` reads the versions 2.1, 3.0 and 4.0 and writes 3.0. Lines that Contacts does not show are kept, so a card from another address book leaves as it came. `data/contacts.js` reads the file when somebody needs a name first: Contacts, a new letter in Mail, or the calls in Phone.
+All people are one file of vCards, `~/.local/share/universal-os/contacts.vcf`, and the version before it stays beside it as `contacts.vcf.before`. The bridge writes the file whole and keeps it private (`contacts.rs`). `data/vcard.js` reads the versions 2.1, 3.0 and 4.0 and writes 3.0. Lines that Contacts does not show are kept, so a card from another address book leaves as it came. `data/contacts.js` reads the file when somebody needs a name first: Contacts, a new letter in Mail, or the calls in Phone. Calendar reads the birthdays from there while it is open (`data/birthdays.js`) and keeps no copy.
 
 ### Calculator
 

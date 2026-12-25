@@ -785,6 +785,25 @@
 .week-head span {
   padding: 6px 0 9px;
 }
+/* What lasts the whole day, below the name of the day. */
+.week-head .whole-day {
+  min-width: 0;
+  padding: 0 2px 4px;
+}
+.whole-day button {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  margin-top: 2px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--color) 20%, var(--surface));
+  color: var(--text);
+  font-size: 11px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .week-head b {
   display: inline-grid;
   place-items: center;

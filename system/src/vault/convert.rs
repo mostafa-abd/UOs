@@ -456,6 +456,8 @@ pub fn free_again(ground: &Ground, folder: &Path, password: &str, recovery: bool
             settle(&job.work)?;
             cipher::forget_cache(&new);
             twin::compare(&place, &new, &watch)?;
+            // A tag that was put on the closed folder is newer than the one in it.
+            twin::copy_marks(folder, &new).map_err(why)?;
             point("compared")?;
             Ok::<_, String>(before)
         })();

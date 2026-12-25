@@ -397,6 +397,11 @@ fn open(path: &str, about: &Value) -> Answer<Value> {
     Ok(Value::Null)
 }
 
+/// The way to a folder that has its view above it. "/." is the folder, and not the link to it.
+fn below(under: &File) -> PathBuf {
+    PathBuf::from(format!("/proc/self/fd/{}/.", under.as_raw_fd()))
+}
+
 fn mount(full: &Path, secret: &Secret, stay: Stay) -> Result<(), Fail> {
     let parts = parts(full);
     let config = if secret.is_key { &parts.recovery } else { &parts.config };
@@ -408,6 +413,7 @@ fn mount(full: &Path, secret: &Secret, stay: Stay) -> Result<(), Fail> {
     let closed = std::os::unix::fs::PermissionsExt::from_mode(0o500);
     let _ = under.set_permissions(closed);
     view?.leave();
+    let _ = twin::copy_marks(&below(&under), full);
     let mut all = UNDER.lock().unwrap();
     all.retain(|(place, _)| place != full);
     all.push((full.into(), under));
@@ -570,8 +576,7 @@ pub fn dress(full: &Path, change: impl FnOnce() -> Answer<Value>) -> Answer<Valu
     }
     let result = change()?;
     if let Some((_, under)) = UNDER.lock().unwrap().iter().find(|(place, _)| place == full) {
-        // "/." is the folder itself, and not the link to it.
-        let below = PathBuf::from(format!("/proc/self/fd/{}/.", under.as_raw_fd()));
+        let below = below(under);
         let _ = set_mode(&below, 0o700);
         let _ = twin::copy_marks(full, &below);
         let _ = set_mode(&below, 0o500);
@@ -690,7 +695,8 @@ pub fn prepare(news: impl Fn(Value) + Send + Sync + 'static) {
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use crate::{files::*, text};
+    use crate::files::{copy, duplicate, empty_trash, make_folder, put_back, read_text, rename, set_tag, throw_away};
+    use crate::text;
 
     /// Everything that the page and Files do with a locked folder. The test in files.rs calls it,
     /// because there is only one home folder for all tests.
@@ -739,7 +745,7 @@ pub mod tests {
         assert_eq!(ask("open", path, json!({ "password": "wrong one" })), Err(WRONG_PASSWORD.into()));
         assert_eq!(mode(path), 0o500);
         ask("open", path, json!({ "password": PASSWORD, "stay": "lock" })).unwrap();
-        assert_eq!((look("Documents", "Private 1%")["lock"].clone(), look("Documents", "Private 1%")["tag"].clone()), ("open".into(), Value::Null));
+        assert_eq!((look("Documents", "Private 1%")["lock"].clone(), look("Documents", "Private 1%")["tag"].clone()), ("open".into(), "red".into()));
         assert_eq!(read_text("Documents/Private 1%/plan.txt").unwrap(), "the plan");
         assert_eq!(leaving(), [home.join(path)]);
         // The copy has the same password, and is a folder of its own.
@@ -784,7 +790,7 @@ pub mod tests {
         assert_eq!(ask("free", path, json!({ "key": key })), Err(WRONG_KEY.into()));
         ask("free", path, json!({ "key": new })).unwrap();
         assert_eq!(read_text("Documents/Private 1%/plan.txt").unwrap(), "the plan");
-        assert_eq!((look("Documents", "Private 1%")["lock"].clone(), look("Documents", "Private 1%")["tag"].clone()), (Value::Null, "red".into()));
+        assert_eq!((look("Documents", "Private 1%")["lock"].clone(), look("Documents", "Private 1%")["tag"].clone()), (Value::Null, "blue".into()));
 
         for name in ["Private 1%", "Private 1% copy"] {
             throw_away(name).unwrap();

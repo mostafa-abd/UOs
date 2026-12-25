@@ -37,6 +37,12 @@ impl From<String> for Fail {
     }
 }
 
+impl From<&str> for Fail {
+    fn from(reason: &str) -> Self {
+        Fail::Other(reason.into())
+    }
+}
+
 pub fn is_here() -> bool {
     let folders = std::env::var_os("PATH").unwrap_or_default();
     std::env::split_paths(&folders).any(|folder| folder.join(PROGRAM).is_file())

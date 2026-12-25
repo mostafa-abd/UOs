@@ -15,7 +15,7 @@ export const folderColors = {
   green: '#3ccb63',
   graphite: '#93979f',
 };
-const folderColor = () => folderColors[prefs.folderColor] ?? folderColors.auto;
+export const folderColor = () => folderColors[prefs.folderColor] ?? folderColors.auto;
 
 /** A line symbol that takes the color of the text around it. */
 export const symbol = (name, weight = 1.8) =>
@@ -91,7 +91,7 @@ const styles = {
 /* ---------- Tiles ---------- */
 
 /** Gives a flat white sign the look of the other things: a face with light, a side and a shadow. */
-const raised = (glyph) => (c) =>
+export const raised = (glyph) => (c) =>
   `<defs><linearGradient id="@w" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="12" y2="52"><stop stop-color="${c.face[0]}"/><stop offset="1" stop-color="${c.face[1]}"/></linearGradient></defs>` +
   `<g transform="translate(0 2.800)">${glyph.replaceAll('#fff', `${c.shade}38`)}</g>` +
   `<g transform="translate(0 1.200)">${glyph.replaceAll('#fff', c.side)}</g>` +
@@ -125,6 +125,9 @@ function tile(key, colors, art, fixed) {
 /** A tile of one color gets lighter towards the light. */
 const lit = (color) => [mix(color, '#ffffff', 0.34), mix(color, '#000000', 0.04)];
 
+/** A tile in a color that somebody chose. */
+export const colorTile = (key, color, art, fixed) => tile(key, lit(color), art, fixed);
+
 /**
  * Draws an app icon. `colors` are those of the top and the bottom, or a single one. `fixed` keeps
  * them whatever icon style is chosen.
@@ -152,14 +155,15 @@ export function letterIcon(name, color) {
   return tile(`letter-${letter}`, lit(color), raised(`<g fill="#fff">${sign}</g>`));
 }
 
-/** The empty tile below a picture, and the light above it. */
-const plate = () => {
-  const style = prefs.iconStyle;
-  const colors = {
-    dark: ['#5a5c65', '#26272c'],
-    clear: ['#ffffffb0', '#c9ced8a0'],
-    tinted: [mix(accent(), '#ffffff', 0.86), mix(accent(), '#ffffff', 0.66)],
-  }[style] ?? ['#ffffff', '#e9ecf2'];
+/** The empty tile below a picture, and the light above it. `color` is one that somebody chose. */
+const plate = (color) => {
+  const style = color ? 'default' : prefs.iconStyle;
+  const colors =
+    {
+      dark: ['#5a5c65', '#26272c'],
+      clear: ['#ffffffb0', '#c9ced8a0'],
+      tinted: [mix(accent(), '#ffffff', 0.86), mix(accent(), '#ffffff', 0.66)],
+    }[style] ?? (color ? lit(color) : ['#ffffff', '#e9ecf2']);
   return keep(`plate-${style}-${colors}`, () => ({
     below: picture(ground(...colors, { lit: style === 'dark' ? 0.16 : 0.42 })),
     above: picture(
@@ -171,19 +175,20 @@ const plate = () => {
 /** The outline of the tile, seen from the corner of the picture on it. */
 const INNER = `M17 0H39C46.500 0 50 1.400 52.300 3.700S56 9.500 56 17V39C56 46.500 54.600 50 52.300 52.300S46.500 56 39 56H17C9.500 56 6 54.600 3.700 52.300S0 46.500 0 39V17C0 9.500 1.400 6 3.700 3.700S9.500 0 17 0Z`;
 
-const safe = (url) => url.replace(/[&"'<>]/g, (letter) => `&#${letter.charCodeAt(0)};`);
+export const safe = (url) => url.replace(/[&"'<>]/g, (letter) => `&#${letter.charCodeAt(0)};`);
 
 /**
  * The icon of an app from outside. It keeps its picture and gets the same tile, edge and light as
  * the others. A `full` picture covers the tile, any other one stands on it. `id` is the app.
+ * `chosen` is the color that somebody chose for the tile.
  */
-export function imageIcon(url, full = false, id = '') {
-  const { below, above } = plate();
-  const style = prefs.iconStyle;
+export function imageIcon(url, full = false, id = '', chosen = '') {
+  const { below, above } = plate(chosen);
+  const style = chosen ? 'default' : prefs.iconStyle;
   const color = style === 'tinted' ? accent() : '';
   const gray = style === 'clear';
-  const points = bakedPicture([url, full, style, color].join(), {
-    ...{ url, full, below, above, outline: SQUIRCLE, gray, color },
+  const points = bakedPicture([url, full, style, color, chosen].join(), {
+    ...{ url, full, below, above, outline: SQUIRCLE, gray, color, small: Boolean(chosen) },
     read: (file) => call('icons.read', decodeURIComponent(new URL(file).pathname)),
   });
   if (points) return show(points);
@@ -202,7 +207,7 @@ export function imageIcon(url, full = false, id = '') {
 
 /* ---------- Folders, files, disks, the trash ---------- */
 
-const thing = (key, draw) => image(keep(key, () => picture(draw())));
+export const thing = (key, draw) => image(keep(key, () => picture(draw())));
 
 export const folderIcon = (mark) =>
   thing(`folder-${folderColor()}-${mark}`, () => things.folder(folderColor(), symbols[mark]));

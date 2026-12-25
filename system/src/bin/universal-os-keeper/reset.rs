@@ -26,7 +26,7 @@ const FRESH: u64 = 3600;
 const TRIES: u64 = 3;
 /// Hidden, but made by the user, so it counts as files. Whoever keeps such things at a new place
 /// adds it here.
-const MADE: [&str; 10] = [
+const MADE: [&str; 12] = [
     ".local/share/Trash",
     ".local/share/universal-os/desktop/notes.json",
     ".local/share/universal-os/desktop/reminders.json",
@@ -39,6 +39,9 @@ const MADE: [&str; 10] = [
     // Pictures as they were before the first change, and recordings that a power cut has left.
     ".local/share/universal-os/originals",
     ".local/share/universal-os/takes",
+    // Pictures that files, folders and aliases have as their icon.
+    ".local/share/universal-os/looks",
+    ".local/share/universal-os/alias-icons.json",
 ];
 const OF_THE_COMPUTER: [&str; 7] = [
     "/etc/NetworkManager/system-connections",

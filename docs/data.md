@@ -50,6 +50,7 @@ Each part has a number that goes up with every change. At the start, the higher 
 | Letters                                                        | `~/.config/fontconfig/conf.d/90-universal-os.conf`                                            |
 | Tags                                                           | Extended attributes `user.*` of the files themselves                                          |
 | Icons that were changed, web apps, launchers                   | `~/.local/share/universal-os/icons/`, `~/.local/share/applications/`, `~/.local/share/icons/` |
+| Icons of files, folders, aliases and disks                     | `~/.local/share/universal-os/looks/`, `~/.local/share/universal-os/alias-icons.json`          |
 | The browser, with what web apps keep                           | `~/.config/BraveSoftware/Brave-Browser/`                                                      |
 | Apps from the Store, and their data                            | `~/.local/share/flatpak/`, `~/.var/app/`                                                      |
 | Windows apps, each with its own drive                          | `~/.local/share/universal-os/windows/`                                                        |

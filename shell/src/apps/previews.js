@@ -1,12 +1,15 @@
 /** Pictures of files, small as an icon and large as a preview. */
 import { esc } from '../core/dom.js';
 import { fileIcon, folderIcon } from '../art/icons.js';
+import { appLook, fileLook, folderLook } from '../art/look-icons.js';
+import { symbols } from '../art/symbols.js';
 import { thumbnail } from '../art/wallpapers.js';
-import { appName, iconFor } from '../data/apps.js';
+import { appName, firstIcon, iconFor } from '../data/apps.js';
 import { isArchive } from '../data/archives.js';
 import { findApp } from '../data/catalog.js';
 import { diskOf, folders, isLoaded, tags, textOf, titleOf } from '../data/folders.js';
 import { endOf, fileUrl } from '../data/home-files.js';
+import { drawable, readLook } from '../data/looks.js';
 
 const kinds = {
   launcher: () => 'App shortcut',
@@ -73,7 +76,19 @@ function withArrow(picture) {
 export const smallPicture = (item) =>
   item.alias || item.kind === 'launcher' ? withArrow(plainPicture(item)) : plainPicture(item);
 
+/** The icon that the user gave to the item, or its first one. */
 function plainPicture(item) {
+  const look = readLook(item.look);
+  if (!look) return firstPicture(item);
+  const first = () => firstPicture(item);
+  if (item.kind === 'folder')
+    return folderLook(drawable(look), first, symbols[markOf(item.target)]);
+  if (item.kind === 'launcher')
+    return appLook(drawable(look), (color) => firstIcon(item.target, color));
+  return fileLook(drawable(look), first, item.label?.slice(0, 4));
+}
+
+export function firstPicture(item) {
   if (item.kind === 'launcher') return iconFor(item.target);
   if (item.kind === 'folder') return folderIcon(markOf(item.target));
   if (item.kind === 'app') return iconFor(item.target);

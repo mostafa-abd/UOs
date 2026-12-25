@@ -22,6 +22,7 @@ mod android_facts;
 mod app_updates;
 mod apps;
 mod archives;
+mod attributes;
 mod backup;
 mod browser;
 mod bus;
@@ -46,6 +47,7 @@ mod exe;
 mod files;
 mod font_look;
 mod frames;
+mod fresh;
 mod handover;
 #[allow(dead_code)]
 mod hardware;
@@ -53,7 +55,9 @@ mod icons;
 mod idle;
 mod keyboard;
 mod keys;
+mod labels;
 mod lock;
+mod looks;
 mod mail;
 mod monitor;
 mod notices;
@@ -61,12 +65,15 @@ mod office;
 mod overlay;
 mod owner;
 mod past;
+mod paste;
 mod phone;
+mod picture_work;
 mod player;
 mod playing;
 mod pointer;
 mod processes;
 mod profile;
+mod properties;
 mod run;
 mod safe;
 mod saved;
@@ -80,6 +87,7 @@ mod store;
 mod text;
 mod tone;
 mod traces;
+mod transfer;
 mod virtual_keyboard;
 mod wayland;
 mod web;
@@ -299,15 +307,43 @@ impl System {
             "files.picture" => files::read_picture(text(0)),
             "files.path" => files::full_path(text(0)).map(Value::from),
             "files.folder" => files::make_folder(text(0), text(1)),
+            "files.new" => fresh::make(text(0), text(1)),
+            "files.templates" => fresh::list(),
+            "files.templatesFolder" => fresh::folder(),
+            "files.fromTemplate" => fresh::from_template(text(0), text(1)),
             "files.rename" => files::rename(text(0), text(1)),
             "files.duplicate" => files::duplicate(text(0)),
             "files.copy" => files::copy(text(0), text(1)),
-            "files.move" => files::move_into(text(0), text(1)),
+            "files.move" => files::move_into(text(0), text(1), text(2)),
+            "files.plan" => transfer::plan(args.first().unwrap_or(&Value::Null), &|value| self.browser.event("transfer", &value)),
+            "files.transfer" => transfer::run(args.first().unwrap_or(&Value::Null), &|value| self.browser.event("transfer", &value)),
+            "files.pause" => transfer::pause(number(0), flag(1)),
+            "files.stop" => transfer::stop(number(0)),
+            "files.same" => transfer::same(text(0), text(1)),
+            "files.copyPaths" => paste::copy_paths(args.first().unwrap_or(&Value::Null)),
+            "files.toClipboard" => paste::copy_files(args.first().unwrap_or(&Value::Null)),
+            "files.fromClipboard" => paste::look(),
+            "files.paste" => paste::make(text(0)),
+            "files.turn" => picture_work::turn(text(0), text(1)),
+            "files.convert" => picture_work::convert(text(0), text(1), text(2)),
+            "files.pdf" => picture_work::make_pdf(args.first().unwrap_or(&Value::Null), text(1)),
+            "files.terminal" => apps::terminal_in(text(0)),
+            "files.measure" => properties::measure(number(0), args.get(1).unwrap_or(&Value::Null), &|value| self.browser.event("measured", &value)),
+            "files.sums" => properties::sums(number(0), text(1), &|value| self.browser.event("measured", &value)),
+            "files.properties" => properties::about(text(0)),
+            "files.media" => properties::media(text(0)),
+            "files.comment" => properties::set_comment(text(0), text(1)),
+            "files.readOnly" => properties::set_read_only(text(0), text(1) == "on"),
+            "files.rights" => properties::set_rights(text(0), text(1)),
+            "files.spreadRights" => properties::spread_rights(text(0)),
             "files.tag" => files::set_tag(text(0), text(1)),
+            "files.look" => looks::set(text(0), text(1)),
+            "looks.keep" => looks::keep(text(0)),
             "files.trash" => files::throw_away(text(0)),
             "files.trashed" => files::list_trash(),
             "files.putBack" => files::put_back(text(0), args.get(1).and_then(Value::as_u64)),
             "files.erase" => files::erase(text(0)),
+            "files.eraseTrashed" => files::erase_trashed(text(0), args.get(1).and_then(Value::as_u64)),
             "files.emptyTrash" => files::empty_trash(),
             "files.open" => defaults::open(text(0), text(1)),
             "files.alias" => alias::make(text(0), text(1)),
@@ -337,6 +373,7 @@ impl System {
                 backup::let_go(number(0));
                 disks::eject(number(0))
             }
+            "disks.rename" => disks::rename(number(0), text(1)),
 
             "web.fetch" => web::fetch(text(0), args.get(1).unwrap_or(&Value::Null)),
             "web.open" => apps::open_page(text(0)),

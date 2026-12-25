@@ -69,8 +69,9 @@ function drawPlaces(ghost, nodes, { clientX, clientY }) {
 /**
  * `current()` is the open folder, `together(ref)` returns everything that goes along with an item,
  * `drop(refs, place, kind, event)` does the work, and `keep(refs)` hears what the dock will hold.
+ * `dress(ref, picture)` gives an item the icon that was dropped on the one in Get Info.
  */
-export function initFileDrag({ current: open, together, drop, keep }) {
+export function initFileDrag({ current: open, together, drop, keep, dress }) {
   current = open;
   // The browser would drag the picture itself.
   document.addEventListener('dragstart', (event) => {
@@ -122,6 +123,12 @@ export function initFileDrag({ current: open, together, drop, keep }) {
         ? { ...found, kind }
         : null;
     };
+    /** A picture can become the icon of the item in Get Info. */
+    const well = (e) => {
+      if (refs.length !== 1 || findItem(ref)?.kind !== 'picture') return null;
+      const node = document.elementFromPoint(e.clientX, e.clientY)?.closest('.own-icon');
+      return node && node.dataset.value !== ref ? { node, well: node.dataset.value } : null;
+    };
     const look = (e) => {
       const isTrash = document
         .elementFromPoint(e.clientX, e.clientY)
@@ -129,7 +136,7 @@ export function initFileDrag({ current: open, together, drop, keep }) {
       const inDock =
         isFile &&
         (isTrash ? leaveDock() : aimAtDock(e.clientX, e.clientY, 'files', pathOf(refs[0])));
-      aim(inDock ? { dock: true } : useful(e, targetAt(e)));
+      aim(inDock ? { dock: true } : (well(e) ?? useful(e, targetAt(e))));
       const kind = target?.dock ? '' : (target?.kind ?? '');
       ghost.classList.toggle('copying', kind === 'copy');
       ghost.classList.toggle('linking', kind === 'alias');
@@ -178,6 +185,7 @@ export function initFileDrag({ current: open, together, drop, keep }) {
         return;
       }
       leaveDock();
+      if (goal?.well) return dress(goal.well, ref);
       if (goal?.kind === 'place')
         desktop.move(icons, e.clientX - event.clientX, e.clientY - event.clientY);
       else if (goal) drop(refs, goal.place, goal.kind, goal.node ? null : e);

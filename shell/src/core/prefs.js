@@ -134,6 +134,10 @@ export const defaults = {
   installed: [],
   /** Installed apps that came from a search in a real store. */
   liveApps: {},
+  /** Names and icons that the user gave to apps, see data/app-looks.js. */
+  appLooks: {},
+  /** The same for disks. */
+  diskLooks: {},
   /** Apps with a heart in the Store, by their id. */
   favourites: {},
   /** Whether the user said that this Android is registered with Google. */
@@ -242,6 +246,8 @@ const CONTENT = [
   'events',
   'installed',
   'liveApps',
+  'appLooks',
+  'diskLooks',
   'connected',
   'favourites',
   'playRegistered',

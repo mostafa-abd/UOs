@@ -1,0 +1,453 @@
+/* What one does to a file: names, icons, copies. See apps/file-*.js. */
+.file-ask {
+  width: min(320px, calc(100vw - 32px));
+}
+.file-ask h2 {
+  overflow-wrap: anywhere;
+}
+.file-ask input,
+.batch-names :is(input, select) {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--control);
+  color: var(--text);
+}
+.file-ask input {
+  margin-bottom: 16px;
+}
+.file-ask p + input {
+  margin-top: -4px;
+}
+.file-ask .link-button {
+  height: auto;
+  margin: -4px 0 16px;
+  background: none;
+  color: var(--accent-text);
+  font-weight: 400;
+}
+.file-ask > .many {
+  flex-direction: column;
+}
+.file-ask > .many button {
+  flex: none;
+}
+:is(.file-ask, .batch-names) :is(input, select):focus {
+  outline: 3px solid color-mix(in srgb, var(--accent), transparent 50%);
+}
+
+/* Many names at once */
+.batch-names {
+  width: min(520px, calc(100vw - 32px));
+}
+.batch-names .fields {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 12px;
+}
+.batch-names label {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  align-items: center;
+  gap: 10px;
+}
+.batch-names label[hidden] {
+  display: none;
+}
+.batch-names label > span {
+  color: var(--text-soft);
+  text-align: end;
+}
+.batch-names section {
+  height: 190px;
+  overflow: auto;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--control);
+}
+.batch-names section div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  padding: 3px 8px;
+  color: var(--text-soft);
+}
+.batch-names section .new span:last-child {
+  color: var(--text);
+  font-weight: 500;
+}
+.batch-names section span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.batch-names .problem {
+  min-height: 18px;
+  margin: 8px 0;
+  color: var(--warn);
+}
+.batch-names button:disabled {
+  opacity: 0.45;
+}
+
+/* Icons that somebody makes */
+.icon-dialog {
+  width: min(460px, calc(100vw - 32px));
+}
+.icon-dialog header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.icon-dialog figure {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  margin: 0;
+  border-radius: 20px;
+  background: var(--control);
+}
+.icon-dialog figure > :is(.icon, img, svg) {
+  width: 76px;
+  max-height: 76px;
+  margin: 0;
+  object-fit: contain;
+}
+.icon-dialog h2 {
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+.icon-dialog .swatches {
+  display: grid;
+  grid-template-columns: repeat(6, 24px);
+  justify-content: start;
+  gap: 8px 14px;
+}
+.icon-dialog .swatches button {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--color);
+}
+.icon-dialog .swatches [aria-pressed='true'] {
+  outline: 2.5px solid var(--color);
+  outline-offset: 2px;
+}
+.icon-dialog .swatches [aria-pressed='true']::after {
+  content: none;
+}
+.icon-dialog .swatches.resting {
+  opacity: 0.45;
+}
+.icon-dialog .segmented button {
+  height: 26px;
+  background: none;
+  font-weight: 400;
+}
+.icon-dialog .segmented [aria-pressed='true'] {
+  background: var(--raised);
+  font-weight: 600;
+}
+.icon-dialog section {
+  height: 212px;
+  margin-top: 12px;
+  overflow: auto;
+}
+.icon-dialog .signs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+  gap: 4px;
+}
+.icon-dialog .signs button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 40px;
+  border-radius: 11px;
+  background: none;
+  font-size: 22px;
+  line-height: 1;
+}
+.icon-dialog .signs .symbol {
+  width: 23px;
+  height: 23px;
+}
+.icon-dialog section button:hover {
+  background: var(--control);
+}
+.icon-dialog section .signs [aria-pressed='true'] {
+  background: var(--accent);
+  color: #fff;
+}
+.icon-dialog input {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  width: 100%;
+  height: 32px;
+  margin-bottom: 8px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--control);
+  color: var(--text);
+}
+.icon-dialog nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.icon-dialog nav button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+}
+.icon-dialog nav button:disabled,
+.icon-dialog .link-button:disabled {
+  opacity: 0.4;
+}
+.icon-dialog .look-pictures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 6px;
+}
+.icon-dialog .look-pictures button {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  height: auto;
+  min-width: 0;
+  padding: 7px 5px;
+  border-radius: 12px;
+  background: none;
+  font-weight: 400;
+}
+.icon-dialog .look-pictures :is(img, .symbol) {
+  width: 78px;
+  height: 56px;
+  border-radius: 7px;
+  object-fit: cover;
+}
+.icon-dialog .look-pictures .symbol {
+  padding: 8px;
+  color: var(--accent-text);
+}
+.icon-dialog .look-pictures span {
+  overflow: hidden;
+  width: 100%;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.icon-dialog .hint {
+  min-height: 17px;
+  margin: 8px 0 6px;
+  font-size: 12px;
+  text-align: center;
+}
+.icon-dialog .link-button {
+  display: block;
+  height: auto;
+  margin: 0 auto 14px;
+  background: none;
+  color: var(--accent-text);
+  font-weight: 400;
+}
+.info .own-icon {
+  flex: none;
+  border-radius: 12px;
+}
+.info .own-icon > :is(.icon, img, svg) {
+  display: block;
+  width: 48px;
+  max-height: 48px;
+}
+.info .own-icon.drop-target {
+  outline: 3px solid var(--accent);
+}
+
+/* Two files with the same name */
+.clash {
+  width: min(500px, calc(100vw - 32px));
+}
+.clash h2 {
+  overflow-wrap: anywhere;
+}
+.clash .pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 14px 0 12px;
+}
+.clash figure {
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 10px;
+  border-radius: 16px;
+  background: var(--control);
+  text-align: center;
+}
+.clash figcaption {
+  color: var(--text-soft);
+}
+.clash figure > :is(.icon, img, svg) {
+  width: 76px;
+  height: 76px;
+  margin: 8px 0;
+  object-fit: contain;
+}
+.clash figure small {
+  color: var(--text-soft);
+}
+.clash figure b {
+  font-weight: 400;
+}
+.clash figure .more {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.clash .same {
+  color: var(--text);
+}
+.clash .for-all {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+.clash .buttons button {
+  flex: none;
+  min-width: 78px;
+  padding: 0 14px;
+}
+.clash .buttons span {
+  flex: 1;
+}
+
+/* Get Info */
+.info dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.info dd > .copy {
+  width: 18px;
+  height: 18px;
+  padding: 2px;
+  background: none;
+  color: var(--accent-text);
+  vertical-align: middle;
+}
+.info .copy svg {
+  display: block;
+}
+.info dd > .address {
+  height: auto;
+  padding: 0;
+  background: none;
+  color: var(--accent-text);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.info .path,
+.info code {
+  user-select: text;
+}
+.info code {
+  font-size: 11px;
+}
+.info header > .count {
+  display: grid;
+  place-items: center;
+  min-width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--control);
+  font-size: 18px;
+}
+.info .ticks {
+  display: flex;
+  gap: 16px;
+  margin-top: 5px;
+  padding-inline-start: 68px;
+}
+.info .tick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.info :is(.rights, .comment) {
+  display: grid;
+  gap: 7px;
+  margin-top: 8px;
+}
+.info .right {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.info .right > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.info :is(.rights, [data-fold]) > p {
+  margin: 6px 0 0;
+  color: var(--text-soft);
+}
+.info [data-fold] > .good {
+  color: var(--text);
+}
+.info [data-fold] > .problem {
+  color: var(--warn);
+}
+.info .rights .text-button {
+  justify-self: start;
+}
+.info textarea,
+.info .compare {
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--control);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+.info .compare {
+  margin-top: 6px;
+}
+
+/* What is chosen can be seen already, so a key draws no ring around it. */
+[data-ref].selected:focus-visible {
+  outline: none;
+}
+
+.info .turns {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.info .turns button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--control);
+}

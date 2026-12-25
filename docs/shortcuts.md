@@ -17,7 +17,10 @@ Shortcuts work like on a Mac. On a PC keyboard the Windows key is ⌘, `Alt` is 
 | `⇧⌘` `3` or `Print`        | Picture of the whole screen         |
 | `⇧⌘` `4`                   | Picture of an area or a window      |
 | `⇧⌘` `5`                   | Tools for pictures and recordings   |
-| `Space`, `Enter` on a file | Quick Look, rename                  |
+| `Space`, `Enter` on a file | Quick Look, rename (also `F2`)      |
+| `⌘` `I`, `⌥⌘` `C`          | Files: Get Info, copy the path      |
+| `⌘` `Z`, `⇧⌘` `Z`          | Files: undo, redo                   |
+| `⌘` `⌫`, `⌥⌘` `⌫`          | Files: to the Trash, delete forever |
 | `⌘` `A`, `⇧` and an arrow  | Files: choose all, choose more      |
 | `⌃⌘` `A`, `⌘` `R`          | Files: make alias, show original    |
 | `⌘` `S`, `⇧⌘` `S`          | Text Editor: save, save as          |
@@ -41,6 +44,8 @@ On Universal OS itself, these also work above every app, where `⌃` `↑` and i
 | `⌥⇧`                         | Next input source                                 |
 | `⌃⌘` `Q`                     | Lock the screen                                   |
 | `⇧⌘` `3`, `⇧⌘` `4`, `⇧⌘` `5` | Picture of the screen, of a part, and all options |
+
+Whoever knows Windows also has `Alt` `Enter` for Get Info, `Ctrl` `Shift` `C` for the path, `Delete` and `Shift` `Delete` on files.
 
 In Files and on the desktop, a click with `⌘` or `⌃` adds a file to the chosen ones, a click with `⇧` adds everything in between, and a box can be dragged around files. Dragging moves files. With `⌥` or `⌃` it copies them, and with `⌥⌘` or `⌃⇧` it makes aliases. In the image, press these keys after the drag has begun, or use the ones with `⌃`: before it, `Alt` moves a window.
 

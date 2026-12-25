@@ -3,7 +3,6 @@ import { $, on } from '../core/dom.js';
 import { patch } from '../core/patch.js';
 import { onPrefChange, prefs, setPref } from '../core/prefs.js';
 import { installed, system } from '../core/system.js';
-import { diskIcon } from '../art/icons.js';
 import { iconFor } from '../data/apps.js';
 import {
   carryOver,
@@ -17,15 +16,17 @@ import {
 import { listDisks } from '../data/disks.js';
 import { findItem, folders, isLoaded, refOf } from '../data/folders.js';
 import { dragBox } from '../apps/file-box.js';
-import { diskButton } from '../apps/file-disks.js';
+import { diskButton, systemDiskButton } from '../apps/file-disks.js';
 import { setDesktop } from '../apps/file-drag.js';
+import { terminalRow } from '../apps/file-more.js';
+import { newFileMenu } from '../apps/file-new.js';
 import { canPasteOnDesktop, fileButton, select, setPlacing } from '../apps/files.js';
 import { kindOf } from '../apps/previews.js';
 import { addContextMenu } from './context-menu.js';
 import { item, line, submenu } from './menu.js';
 import { toggleDesktop } from './show-desktop.js';
 import { renderDesktopWidgets } from './widgets.js';
-import { desktopArea } from './windows.js';
+import { desktopArea, focusWindow, getActive } from './windows.js';
 
 const SIZES = [
   [48, 'Small'],
@@ -59,7 +60,7 @@ function icons() {
     ? [
         {
           key: 'disk:',
-          html: `<button ${on('files:go', 'home')}>${diskIcon()}<span>System Disk</span></button>`,
+          html: systemDiskButton(),
         },
         // The number of a disk is another one every time, and its name stays.
         ...listDisks().map((disk) => ({ key: `disk:${disk.name}`, html: diskButton(disk) })),
@@ -232,7 +233,14 @@ const orderItems = () =>
   ) +
   item('Show Disks', 'desktop:toggle', 'desktopDisks', { checked: prefs.desktopDisks });
 
+/** A click on the desktop puts it in front, so keys such as F2 and Delete act on its files. */
+function takeFocus({ target }) {
+  if (target.closest('#scene') && getActive() && !document.body.classList.contains('overview'))
+    focusWindow(null);
+}
+
 export function initDesktop() {
+  document.addEventListener('pointerdown', takeFocus);
   document.addEventListener('pointerdown', startBox);
   setDesktop({ move });
   setPlacing(placeFiles);
@@ -250,7 +258,9 @@ export function initDesktop() {
     '#scene',
     () =>
       item('New Folder', 'files:new', 'desktop') +
+      newFileMenu('desktop') +
       item('Paste', 'files:paste', 'desktop', { keys: '⌘V', disabled: !canPasteOnDesktop() }) +
+      terminalRow('desktop') +
       line +
       orderItems() +
       line +

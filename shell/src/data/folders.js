@@ -175,12 +175,18 @@ export function wayTo(place) {
 
 /**
  * Changes of many items take a batch as their last argument. The folders are then read once, in
- * `finishBatch`, which returns the references of all new items.
+ * `finishBatch`, which returns the references of all new items. `steps` is what file-undo.js
+ * needs to take the change back.
  */
-export const newBatch = () => ({ places: new Set(), names: [], made: [] });
+export const newBatch = () => ({ places: new Set(), names: [], made: [], steps: [] });
 export const finishBatch = async (batch) => (real ? real.finish(batch) : batch.made);
 /** Samples change at once, so a batch only collects what is new. */
-const collect = (batch, ref) => (batch?.made.push(ref), ref);
+const collect = (batch, ref, kind = 'made') => {
+  batch?.made.push(ref);
+  if (kind) note(batch, { kind, path: pathOf(ref) });
+  return ref;
+};
+const note = (batch, step) => void batch?.steps.push(step);
 
 const NEW_FOLDER = 'untitled folder';
 
@@ -199,22 +205,57 @@ function add(place, item) {
   return refOf(place, item);
 }
 
-export function createFolder(place) {
-  if (real) return real.createFolder(place, NEW_FOLDER);
+export function createFolder(place, batch, wanted = NEW_FOLDER) {
+  if (real) return real.createFolder(place, wanted, batch);
   const id = `folder-${nextId}`;
-  const name = freeName(place, NEW_FOLDER);
+  const name = freeName(place, wanted);
   folders[id] = { name, items: [] };
-  return add(place, withId(folder(name, id)));
+  return collect(batch, add(place, withId(folder(name, id))));
 }
 
-export function renameItem(ref, name) {
+const newNames = {
+  empty: 'untitled',
+  text: 'untitled.txt',
+  markdown: 'untitled.md',
+  document: 'untitled.docx',
+  table: 'untitled.xlsx',
+  slides: 'untitled.pptx',
+};
+/** Makes a file of a kind of system/src/fresh/, or a copy of the template with this name. */
+export function createFile(place, kind, batch, template = '') {
+  if (!canHold(place)) return null;
+  if (real) return real.createFile(place, kind, template, batch);
+  const name = freeName(place, newNames[kind]);
+  const label = name.split('.')[1]?.toUpperCase() ?? '';
+  const isText = ['text', 'markdown'].includes(kind);
+  const item = { name, kind: isText ? 'text' : 'file', label, size: '0 bytes', text: ' ' };
+  return collect(batch, add(place, withId(item)));
+}
+
+export function renameItem(ref, name, batch) {
   const item = findItem(ref);
   const clean = name.trim().replaceAll('/', ':');
   if (!item || !clean || clean === item.name || isProtected(item)) return;
-  if (real) return real.rename(placeOf(ref), item, clean);
+  if (real) return real.rename(placeOf(ref), item, clean, batch);
+  const from = pathOf(ref);
   item.name = freeName(placeOf(ref), clean);
   if (item.kind === 'folder' && !item.alias) folders[item.target].name = item.name;
+  note(batch, { kind: 'moved', from, to: pathOf(ref) });
 }
+
+/** A name with a dot in front is hidden, and without it the item can be seen again. */
+export function hideItem(ref, batch) {
+  const { name } = findItem(ref);
+  return renameItem(ref, name.startsWith('.') ? name.replace(/^\.+/, '') : `.${name}`, batch);
+}
+
+/** Whether another item in the folder has this name. Many disks do not tell “a” from “A”. */
+export const isTaken = (ref, name) =>
+  folders[placeOf(ref)].items.some(
+    (item) =>
+      item !== findItem(ref) &&
+      item.name.toLocaleLowerCase() === name.trim().replaceAll('/', ':').toLocaleLowerCase(),
+  );
 
 /** A copy of a sample. A folder gets copies of everything inside it. */
 function clone(item, name) {
@@ -226,11 +267,11 @@ function clone(item, name) {
   return copy;
 }
 
+/** Only for the samples. Files are copied by `carryFiles`. */
 export function duplicateItem(ref, batch) {
   const item = findItem(ref);
   if (!item || isProtected(item)) return null;
   const place = placeOf(ref);
-  if (real) return real.duplicate(place, item, batch);
   const [, base, end] = item.name.match(/^(.*?)(\.[^.]+)?$/);
   return collect(batch, add(place, clone(item, freeName(place, `${base} copy${end ?? ''}`))));
 }
@@ -258,6 +299,12 @@ export function copyItem(ref, to, batch) {
   return collect(batch, add(to, clone(item, freeName(to, item.name))));
 }
 
+/** How much a move or a copy is, and which names are taken there. See transfer.js. */
+export const planFiles = (kind, refs, to, job) =>
+  real ? real.plan(kind, refs.map(findItem).filter(Boolean), to, job) : null;
+export const carryFiles = (kind, refs, to, choices, job, batch) =>
+  real.transfer(kind, refs.map(findItem).filter(Boolean), to, choices, job, batch);
+
 /** Makes a second way to an item in another folder, or beside it. For an app that is a launcher. */
 export function makeAlias(ref, to, batch) {
   const item = findItem(ref);
@@ -266,8 +313,8 @@ export function makeAlias(ref, to, batch) {
   if (item.kind === 'launcher') return copyItem(ref, to, batch);
   if (real) return real.makeAlias(item, to, batch);
   const [, base, end] = item.name.match(/^(.*?)(\.[^.]+)?$/);
-  const isTaken = folders[to].items.some(({ name }) => name === item.name);
-  const name = isTaken ? freeName(to, `${base} alias${end ?? ''}`) : item.name;
+  const isThere = folders[to].items.some(({ name }) => name === item.name);
+  const name = isThere ? freeName(to, `${base} alias${end ?? ''}`) : item.name;
   const original = item.original ?? pathOf(ref);
   return collect(batch, add(to, withId({ ...item, name, alias: true, original, tag: null })));
 }
@@ -286,47 +333,122 @@ export const LAUNCHER = '.desktop';
 export const titleOf = ({ name, kind }) =>
   kind === 'launcher' && name.endsWith(LAUNCHER) ? name.slice(0, -LAUNCHER.length) : name;
 
-export function moveItem(ref, to, batch) {
+/** Moves an item. `name` is the one that it gets there, when it is another one. */
+export function moveItem(ref, to, batch, name) {
   const item = findItem(ref);
   if (!item || isProtected(item)) return null;
   if (!fitsInto(item, to)) return refuse();
   if (placeOf(ref) === to) return ref;
-  return real ? real.moveTo(placeOf(ref), item, to, batch) : collect(batch, move(ref, to));
+  if (real) return real.moveTo(placeOf(ref), item, to, batch, name);
+  const from = pathOf(ref);
+  const moved = collect(batch, move(ref, to, name && { name }), null);
+  note(batch, { kind: 'moved', from, to: pathOf(moved) });
+  return moved;
 }
 
 function move(ref, to, extra) {
   const item = findItem(ref);
   const from = folders[placeOf(ref)];
   from.items = from.items.filter((other) => other !== item);
-  return add(to, { ...item, ...extra, name: freeName(to, item.name) });
+  const next = { ...item, ...extra };
+  next.name = freeName(to, next.name);
+  if (item.kind === 'folder' && !item.alias && to !== 'trash')
+    folders[item.target].name = next.name;
+  return add(to, next);
 }
 
 export function trashItem(ref, batch) {
   const item = findItem(ref);
   if (!item || isProtected(item) || placeOf(ref) === 'trash') return null;
   if (real) return real.trash(placeOf(ref), item, batch);
-  return move(ref, 'trash', { from: placeOf(ref) });
+  const path = pathOf(ref);
+  const kept = move(ref, 'trash', { from: placeOf(ref), oldName: item.name });
+  note(batch, { kind: 'trashed', path, kept: { name: findItem(kept).name } });
+  return kept;
 }
 
-/** Deletes an item for good, where a disk has no Trash. */
+/** Deletes an item for good, in the Trash or anywhere else. */
 export function eraseItem(ref, batch) {
   const item = findItem(ref);
-  return item && !isProtected(item) && real ? real.erase(placeOf(ref), item, batch) : null;
+  if (!item || isProtected(item)) return null;
+  if (real) return real.erase(placeOf(ref), item, batch);
+  const folder = folders[placeOf(ref)];
+  folder.items = folder.items.filter((other) => other !== item);
+  return null;
 }
 
 export function putBack(ref, batch) {
   const item = findItem(ref);
   if (!item || placeOf(ref) !== 'trash') return null;
   if (real) return real.putBack(item, batch);
-  return move(ref, folders[item.from] ? item.from : 'home', { from: undefined });
+  const name = item.oldName ?? item.name;
+  const back = { from: undefined, oldName: undefined, name };
+  return collect(batch, move(ref, folders[item.from] ? item.from : 'home', back));
 }
 
 export const emptyTrash = () => (real ? real.emptyTrash() : void (folders.trash.items = []));
 
 export function setTag(ref, tag, batch) {
   const item = findItem(ref);
-  if (!item) return;
-  const next = item.tag === tag ? null : tag;
-  if (real) return real.setTag(placeOf(ref), item, next, batch);
-  item.tag = next;
+  if (item) return setMark(ref, 'tag', item.tag === tag ? null : tag, batch);
+}
+
+/** Gives an item another icon, see looks.js. Null brings its first one back. */
+export const setLook = (ref, look, batch) => setMark(ref, 'look', look || null, batch);
+
+/** Changes something that lists do not have. `before` is how it was. */
+export const giveMark = (ref, what, value, batch, before) =>
+  setMark(ref, what, value, batch, before);
+
+/** Gives an item a tag, or what else `what` is. Null takes it away. */
+async function setMark(ref, what, value, batch, before = findItem(ref)[what] ?? null) {
+  const item = findItem(ref);
+  const step = { kind: 'set', what, path: pathOf(ref), before, after: value };
+  if (real) await real.setMark(placeOf(ref), item, what, value, batch);
+  else item[what] = value;
+  note(batch, step);
+}
+
+/* ---------- Undo ---------- */
+
+const folderOf = (path) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
+const nameOf = (path) => path.slice(path.lastIndexOf('/') + 1);
+
+/** Finds an item that a step is about, without reading its folder again when it is known. */
+async function itemAt(path) {
+  const place = placeAt(folderOf(path));
+  const known = folders[place]?.items.find((item) => item.name === nameOf(path));
+  const ref = known ? refOf(place, known) : await findByPath(path);
+  if (!ref) throw new Error(`“${nameOf(path)}” is not there any more`);
+  return ref;
+}
+
+/** Undoes one step of file-undo.js and returns the step that does it again. */
+export async function reverse(step, batch) {
+  const own = { ...newBatch(), places: batch.places, names: batch.names, made: batch.made };
+  if (step.kind === 'moved') {
+    const ref = await itemAt(step.to);
+    const [folder, name] = [folderOf(step.from), nameOf(step.from)];
+    if (folder === folderOf(step.to)) await renameItem(ref, name, own);
+    else {
+      const to = placeAt(folder);
+      if (!to) throw new Error('Its old folder is not there any more');
+      await moveItem(ref, to, own, name);
+    }
+  } else if (step.kind === 'made') {
+    if ((await trashItem(await itemAt(step.path), own)) === false)
+      throw new Error('This disk has no Trash, so the new item was not deleted');
+  } else if (step.kind === 'trashed') {
+    const isIt = ({ name, disk }) =>
+      name === step.kept.name && String(disk ?? '') === String(step.kept.disk ?? '');
+    if (real) await refreshFolders('trash');
+    const item = folders.trash.items.find(isIt);
+    if (!item) throw new Error(`“${nameOf(step.path)}” is not in the Trash any more`);
+    await putBack(refOf('trash', item), own);
+  } else if (step.kind === 'removed') {
+    const to = placeAt(folderOf(step.path));
+    if (!to) throw new Error('Its old folder is not there any more');
+    await createFolder(to, own, nameOf(step.path));
+  } else await setMark(await itemAt(step.path), step.what, step.before, own, step.after);
+  return own.steps[0] ?? step;
 }

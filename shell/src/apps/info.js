@@ -1,5 +1,5 @@
 import { registerActions } from '../core/actions.js';
-import { esc } from '../core/dom.js';
+import { esc, on } from '../core/dom.js';
 import { appName } from '../data/apps.js';
 import {
   findItem,
@@ -12,13 +12,21 @@ import {
   wayTo,
 } from '../data/folders.js';
 import { openWindow, renderWindow } from '../shell/windows.js';
+import {
+  factParts,
+  forgetFacts,
+  generalRows,
+  manyBody,
+  row as line,
+  sizeText,
+} from './file-facts.js';
+import { turnButtons } from './file-quick.js';
+import { foldout, initFoldouts } from './foldout.js';
 import { infoPart, initOpenWith } from './open-with.js';
 import { countItems, kindOf, largePreview, smallPicture } from './previews.js';
 
-/** The Get Info window of a file. */
-let ref = null;
-
-const line = (name, value) => `<div><dt>${name}:</dt><dd>${value}</dd></div>`;
+/** The Get Info window of a file, or of several. */
+let refs = [];
 
 /** Where an alias leads to. */
 function originalLine({ kind, target, alias, original, gone }) {
@@ -28,37 +36,55 @@ function originalLine({ kind, target, alias, original, gone }) {
   return line('Original', gone ? 'Gone' : esc(way ?? 'Outside of your folders'));
 }
 
+/** A click on the icon changes it, and a picture can be dropped on it. */
+const iconButton = (ref, item) =>
+  placeOf(ref) === 'trash'
+    ? smallPicture(item)
+    : `<button class="own-icon" ${on('files:icon', ref)} aria-label="Change icon" title="Change icon">${smallPicture(item)}</button>`;
+
 export const info = {
   render() {
+    refs = refs.filter(findItem);
+    const [ref] = refs;
     const item = findItem(ref);
-    if (!item) return { className: 'info', title: 'Info', body: '<p class="empty">Not found</p>' };
+    if (!item)
+      return {
+        className: 'info',
+        title: 'Info',
+        body: '<p class="empty">This item is not here any more.</p>',
+      };
+    if (refs.length > 1)
+      return { className: 'info', title: `${refs.length} Items Info`, body: manyBody(refs) };
     const size = item.kind === 'folder' ? countItems(item.target) : (item.size ?? '--');
     const time = (date) => date.toLocaleString('en-US', { dateStyle: 'long', timeStyle: 'short' });
     return {
       className: 'info',
       title: `${esc(titleOf(item))} Info`,
-      body: `<header>${smallPicture(item)}<div><b>${esc(titleOf(item))}</b><small>${size}</small></div></header>
-        <details open><summary>General</summary><dl>${line('Kind', kindOf(item))}${line('Size', size)}${line('Where', esc(wayTo(placeOf(ref))))}${line('Created', time(item.created))}${item.modified ? line('Modified', time(item.modified)) : ''}${originalLine(item)}${line('Tag', tags[item.tag]?.[0] ?? 'None')}</dl></details>
+      body: `<header>${iconButton(ref, item)}<div><b>${esc(titleOf(item))}</b><small>${size}</small></div></header>
+        ${foldout('General', `<dl>${line('Kind', kindOf(item))}${line('Size', sizeText(refs) ?? size)}${line('Where', esc(wayTo(placeOf(ref))))}${line('Created', time(item.created))}${item.modified ? line('Modified', time(item.modified)) : ''}${originalLine(item)}${line('Tag', tags[item.tag]?.[0] ?? 'None')}${generalRows(ref)}</dl>`)}
+        ${factParts(ref)}
         ${infoPart(ref, () => renderWindow('info'))}
-        <details open><summary>Preview</summary><div class="preview">${largePreview(item)}</div></details>`,
+        ${foldout('Preview', `<div class="preview">${largePreview(item)}</div>${turnButtons(ref)}`)}`,
     };
   },
   init() {
     // The number of items in a folder and the text of a file arrive a moment later.
     onFoldersChange(() => renderWindow('info'));
     initOpenWith(() => renderWindow('info'));
+    initFoldouts();
     registerActions({
       /** The disk with this path is leaving. */
       'info:leave': (path) => {
-        if (!findItem(ref)?.path?.startsWith(`${path}/`)) return;
-        ref = null;
+        if (!refs.some((ref) => findItem(ref)?.path?.startsWith(`${path}/`))) return;
+        refs = [];
+        forgetFacts();
         renderWindow('info');
       },
       'info:show': (value) => {
-        ref = value;
+        refs = value.split(' ');
         openWindow('info');
         renderWindow('info');
-        const { target, kind } = findItem(value) ?? {};
+        const { target, kind } = findItem(refs[0]) ?? {};
         if (kind === 'folder' && target && !isLoaded(target)) refreshFolders(target);
       },
     });

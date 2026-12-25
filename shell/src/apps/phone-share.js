@@ -103,7 +103,7 @@ async function openLink(files) {
 }
 
 /** For the menu of files: where they can go. */
-export function sendMenu(paths) {
+export function sendMenu(paths, more = '') {
   if (!system || !paths.length) return '';
   const value = (to) => JSON.stringify({ to, files: paths });
   const near = phones().filter((phone) => linkFor(phone, 'files'));
@@ -122,7 +122,8 @@ export function sendMenu(paths) {
       (devices.length ? line : '') +
       item('Nearby…', 'phone:send', value('nearby'), { icon: 'nearby' }) +
       item('Link for Any Device', 'phone:send', value('link'), { icon: 'web' }) +
-      item('Bluetooth Device…', 'phone:guide', 'bluetooth', { icon: 'bluetooth' }),
+      item('Bluetooth Device…', 'phone:guide', 'bluetooth', { icon: 'bluetooth' }) +
+      more,
   );
 }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { beforeEach, test } from 'node:test';
-import { exactKeysOf, keysOf, setMacStyle } from '../shell/src/core/keys.js';
+import { exactKeysOf, isEngineKey, keysOf, setMacStyle } from '../shell/src/core/keys.js';
 import { prefs } from '../shell/src/core/prefs.js';
 import {
   actionFor,
@@ -14,6 +14,7 @@ import {
   whyNot,
   withKeys,
 } from '../shell/src/core/shortcuts.js';
+import { answerWithEnter } from '../shell/src/shell/overlays.js';
 import { canChange, signs } from '../shell/src/data/keys.js';
 import { baseOf, commonLayouts, labelOf } from '../shell/src/data/layouts.js';
 import { findShortcut, shortcuts } from '../shell/src/data/shortcuts.js';
@@ -211,4 +212,45 @@ test('the key with which the bridge pastes is no shortcut', () => {
   const [, key, code] = bridge.match(/"commands": \["Paste"\], "key": "(\w+)", "code": "(\w+)"/);
   assert.equal(exactKeysOf(press(code, {}, key)), null);
   assert.equal(keysOf(press(code, {}, key)), null);
+});
+
+test('the browser that shows the desktop does not get its commands', () => {
+  const ctrl = { ctrlKey: true };
+  const both = { ctrlKey: true, shiftKey: true };
+  const engine = (letter, held) => isEngineKey(press(`Key${letter}`, held, letter.toLowerCase()));
+  for (const letter of 'DFGHJLNOPRSTW') assert.ok(engine(letter, ctrl), letter);
+  for (const letter of 'BCIJNPRTW') assert.ok(engine(letter, both), letter);
+  for (const key of ['F3', 'F5', 'F7', 'F12', 'BrowserBack', 'BrowserHome'])
+    assert.ok(isEngineKey(press(key, {}, key)), key);
+  assert.ok(isEngineKey(press('ArrowLeft', { altKey: true }, 'ArrowLeft')));
+  assert.ok(isEngineKey(press('Equal', ctrl, '=')));
+});
+
+test('writing goes on as in every field', () => {
+  const ctrl = { ctrlKey: true };
+  const both = { ctrlKey: true, shiftKey: true };
+  for (const letter of 'ABCIUVXYZ') assert.ok(!isEngineKey(press(`Key${letter}`, ctrl, letter)));
+  for (const letter of 'VZ') assert.ok(!isEngineKey(press(`Key${letter}`, both, letter)));
+  assert.ok(!isEngineKey(press('KeyF', {}, 'f')));
+  for (const code of ['ArrowLeft', 'Backspace', 'Enter', 'Space'])
+    assert.ok(!isEngineKey(press(code, ctrl, code)), code);
+  // AltGr writes signs, on Windows and in some layouts as Ctrl and Alt together.
+  const altGr = { ctrlKey: true, altKey: true, getModifierState: (name) => name === 'AltGraph' };
+  assert.ok(!isEngineKey(press('KeyQ', altGr, '@')));
+});
+
+test('Enter presses the blue button, but only when the question itself has the focus', () => {
+  let pressed = 0;
+  const target = (isDialog) => ({
+    matches: () => isDialog,
+    querySelector: () => ({ click: () => pressed++ }),
+  });
+  const enter = (more, isDialog = true) =>
+    answerWithEnter({ key: 'Enter', preventDefault() {}, target: target(isDialog), ...more });
+  enter();
+  assert.equal(pressed, 1);
+  enter({ repeat: true });
+  enter({ key: 'a' });
+  enter({}, false);
+  assert.equal(pressed, 1);
 });

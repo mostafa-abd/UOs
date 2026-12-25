@@ -12,7 +12,7 @@ import { openWindow, renderWindow } from '../shell/windows.js';
 import { toolGroup } from './ui.js';
 
 /** What a server usually takes. The bridge checks it again. */
-const MOST_BYTES = 25 * 1024 * 1024;
+export const MOST_BYTES = 25 * 1024 * 1024;
 
 let accounts = () => [];
 let onChange = () => {};

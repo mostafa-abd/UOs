@@ -68,9 +68,26 @@ const fn look(dark: bool) -> &'static Look {
     if dark { &DARK } else { &LIGHT }
 }
 
+/// Hears the keys for the tabs in every window of the program.
+struct Keys;
+
+impl egui::Plugin for Keys {
+    fn debug_name(&self) -> &'static str {
+        "keys of the tabs"
+    }
+    fn input_hook(&mut self, _ctx: &egui::Context, input: &mut egui::RawInput) {
+        take_keys(input);
+    }
+}
+
 /// Takes ⌃Tab and ⌃⇧Tab before anything else hears them, or they would write a tab into the
-/// document as well. To call first with all that is new. With one document the keys stay its own.
-pub fn take_keys(raw: &mut egui::RawInput) {
+/// document as well. To call before the program adds what listens to keys.
+pub fn hear_keys(ctx: &egui::Context) {
+    ctx.add_plugin(Keys);
+}
+
+/// With one document the keys stay its own.
+fn take_keys(raw: &mut egui::RawInput) {
     if DRAWN.load(Relaxed) < 2 {
         return;
     }

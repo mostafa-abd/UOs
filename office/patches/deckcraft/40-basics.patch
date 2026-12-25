@@ -1,15 +1,15 @@
 diff --git a/apps/deckcraft/src/main.rs b/apps/deckcraft/src/main.rs
-index c6864c3..3ecfdbb 100644
+index c6864c3..714693c 100644
 --- a/apps/deckcraft/src/main.rs
 +++ b/apps/deckcraft/src/main.rs
-@@ -72,6 +72,7 @@ impl eframe::App for App {
-     /// Forward native raw input to the wrapped application once per frame, then hand the framework
-     /// runtime this frame's root values.
-     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
-+        deckcraft_ui_egui::document_tabs::take_keys(raw);
-         // egui-winit's WindowEvent::Focused arm emits WindowFocused. Only this pass's events
-         // trigger a refresh; a second pass with no input cannot repeat the activation.
-         if raw.events.iter().any(|event| matches!(event, egui::Event::WindowFocused(true))) {
+@@ -454,6 +454,7 @@ fn main() -> eframe::Result {
+             }
+             let again = ctx.clone();
+             one_window::connect(move || again.request_repaint());
++            deckcraft_ui_egui::document_tabs::hear_keys(ctx);
+             let install = InstallSpec::new(spec.shell_info, window_system)
+                 .placement(spec.placement)
+                 .system(system)
 @@ -526,6 +527,7 @@ fn main() -> eframe::Result {
              if sample && let Err(e) = deckcraft_engine::sample::open_sample(&mut app.session) {
                  log::error!("sample: {e}");

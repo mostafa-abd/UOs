@@ -1,16 +1,8 @@
 diff --git a/apps/gridcraft/src/main.rs b/apps/gridcraft/src/main.rs
-index 48bebc6..16c188e 100644
+index 48bebc6..dcd5e56 100644
 --- a/apps/gridcraft/src/main.rs
 +++ b/apps/gridcraft/src/main.rs
-@@ -81,6 +81,7 @@ impl eframe::App for App {
-     }
-     /// Forwards raw input to the shared app, then opens every non-empty dropped file path as a workbook.
-     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
-+        gridcraft_ui_egui::document_tabs::take_keys(raw);
-         self.app.raw_input_hook(ctx, raw);
-         self.app.before_input(ctx);
-         // Files dropped on the window open as workbooks.
-@@ -97,6 +98,7 @@ impl eframe::App for App {
+@@ -97,6 +97,7 @@ impl eframe::App for App {
      }
      fn on_exit(&mut self) {
          print::finish_pending_jobs();
@@ -18,7 +10,7 @@ index 48bebc6..16c188e 100644
          save_prefs(&self.app);
          // A ready update installs once the process has exited. The macOS exit below skips
          // dropping the app, so the helper is started here. A nightly has no updater at all.
-@@ -680,6 +682,7 @@ fn main() -> eframe::Result<()> {
+@@ -680,6 +681,7 @@ fn main() -> eframe::Result<()> {
      // Load the saved region and then the explicit override before a sample, blank workbook
      // or command-line file can perform its first recalculation.
      load_prefs(&mut app);
@@ -26,7 +18,7 @@ index 48bebc6..16c188e 100644
      // The desktop answers later, and the first picture would be light until then.
      let start = one_window::start();
      if app.ui.system_theme
-@@ -698,6 +701,12 @@ fn main() -> eframe::Result<()> {
+@@ -698,6 +700,12 @@ fn main() -> eframe::Result<()> {
      {
          log::warn!("sample {s}: {e}");
      }
@@ -39,6 +31,14 @@ index 48bebc6..16c188e 100644
      if app.session.documents().is_empty() {
          app.session.new_workbook();
      }
+@@ -794,6 +802,7 @@ fn main() -> eframe::Result<()> {
+                 let Some(mut app) = pending.take() else {
+                     return Err("the app was already created".into());
+                 };
++                gridcraft_ui_egui::document_tabs::hear_keys(&cc.egui_ctx);
+                 gridcraft_ui_egui::framework::install(&cc.egui_ctx)?;
+                 SheetApp::setup_context_for_language(&cc.egui_ctx, app.ui.dark, app.ui.language);
+                 let ctx = cc.egui_ctx.clone();
 diff --git a/crates/engine/src/cmd/file.rs b/crates/engine/src/cmd/file.rs
 index 27c9a24..d1413e0 100644
 --- a/crates/engine/src/cmd/file.rs

@@ -1,15 +1,15 @@
 diff --git a/apps/wordcraft/src/main.rs b/apps/wordcraft/src/main.rs
-index 955518a..5e980d7 100644
+index 955518a..495eb5b 100644
 --- a/apps/wordcraft/src/main.rs
 +++ b/apps/wordcraft/src/main.rs
-@@ -183,6 +183,7 @@ impl eframe::App for App {
-     /// runtime the input the app gives back, before any pass of the frame runs.
-     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
-         // Once per frame, before any pass; the files stay in `raw` for the runtime's own reading.
-+        wordcraft_ui_egui::document_tabs::take_keys(raw);
-         let files = dropped_files(raw);
-         if !files.is_empty() {
-             self.drops.dropped(files);
+@@ -968,6 +968,7 @@ fn main() -> eframe::Result {
+             spec = spec.windowless_root();
+         }
+         // PLAN: assumed `wordcraft_ui_egui::ui_fonts` re-exports sh.A10's `app::fonts::ui_fonts` (`mod app` is private; app-hub/shell-w11).
++        wordcraft_ui_egui::document_tabs::hear_keys(&ctx);
+         embed::install(&ctx, spec, &wordcraft_ui_egui::ui_fonts(lang)).map_err(|e| format!("the runtime could not be installed: {e}"))?;
+         // The system region picks the new document's paper, the units and the decimal
+         // separator (#838).
 diff --git a/crates/ui-egui/src/app/prefs.rs b/crates/ui-egui/src/app/prefs.rs
 index dd80d5e..68fbc4e 100644
 --- a/crates/ui-egui/src/app/prefs.rs

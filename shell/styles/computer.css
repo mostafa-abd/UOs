@@ -1,4 +1,7 @@
 /* The panes about the computer itself: energy, storage, disks, rights of apps, and security. */
+.settings .intro p {
+  text-wrap: balance;
+}
 .charge {
   display: flex;
   align-items: center;
@@ -86,8 +89,14 @@
   gap: 16px;
   margin: 0 0 9px;
 }
+.storage p b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .storage p span {
   color: var(--text-soft);
+  white-space: nowrap;
 }
 .storage-bar {
   display: flex;

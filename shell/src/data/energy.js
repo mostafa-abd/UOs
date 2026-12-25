@@ -59,10 +59,11 @@ export function noteCharge(log, { charge, state }, at) {
 export function chartOf(log, at) {
   const bars = [];
   for (let i = 0; i < 48; i++) {
-    const from = at - DAY + (i * DAY) / 48;
-    const inside = log.filter(([time]) => time > from && time <= from + DAY / 48);
-    const [, charge, plugged] = inside.at(-1) ?? [];
-    bars.push(charge == null ? null : { charge, plugged: Boolean(plugged) });
+    const end = at - DAY + ((i + 1) * DAY) / 48;
+    const [time, charge, plugged] = log.findLast(([when]) => when <= end) ?? [];
+    // While the computer is on, there is something new at least every hour.
+    const isOff = charge == null || end - time > HOUR + DAY / 48;
+    bars.push(isOff ? null : { charge, plugged: Boolean(plugged) });
   }
   return bars;
 }

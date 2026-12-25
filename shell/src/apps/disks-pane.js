@@ -177,7 +177,7 @@ function askErase(device) {
             '1',
           )
         : ''
-    }<input id="erase-secret" type="password" placeholder="Password for the disk, if you want one" aria-label="Password for the disk" autocomplete="new-password" maxlength="128"><small>With a password only Linux computers can open it.</small>${passwordField(one)}`,
+    }<input id="erase-secret" type="password" placeholder="Password, if you want one" aria-label="Password for the disk" autocomplete="new-password" maxlength="128"><small>With a password only Linux computers can open it.</small>${passwordField(one)}`,
     go: 'Erase',
     data: `data-disk="${esc(device)}"`,
   });

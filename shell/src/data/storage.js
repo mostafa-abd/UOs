@@ -106,13 +106,13 @@ export const isLoose = ({ kind }) => kind === 'usb' || kind === 'card';
 const kindNames = {
   usb: 'USB',
   card: 'Memory card',
-  ssd: 'SSD inside',
+  ssd: 'SSD',
   disk: 'Hard disk',
   disc: 'Disc drive',
 };
 
 export const aboutDisk = ({ kind, size, system }) =>
-  [kindNames[kind], formatBytes(size), system ? 'Universal OS is on it' : '']
+  [kindNames[kind], formatBytes(size), system ? 'this system' : '']
     .filter(Boolean)
     .join(' · ');
 

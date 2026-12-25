@@ -160,7 +160,7 @@ function busyPart() {
 }
 
 export function energyPane() {
-  const head = intro('battery', 'How long the battery lasts, and how fast the computer may be.');
+  const head = intro('battery', 'How long the battery lasts, and how fast the computer is.');
   if (!system)
     return head + group(value('Charge', '86%'), toggle('menuBattery', 'Show in menu bar'));
   if (!status()) return head + group(LOOKING);

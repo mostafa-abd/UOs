@@ -180,11 +180,13 @@ function useKind(kind) {
 
 /** While something runs, the window waits and says how far it is. */
 function wait(form, text) {
-  form.querySelectorAll('input, .primary, .server-kinds button').forEach((node) => {
-    node.dataset.rest ??= node.disabled;
-    node.disabled = text !== null || node.dataset.rest === 'true';
-    if (text === null) delete node.dataset.rest;
-  });
+  form
+    .querySelectorAll('input, .primary, .server-kinds button, .server-folders button')
+    .forEach((node) => {
+      node.dataset.rest ??= node.disabled;
+      node.disabled = text !== null || node.dataset.rest === 'true';
+      if (text === null) delete node.dataset.rest;
+    });
   if (text !== null) $('.server-note', form).textContent = text;
 }
 
@@ -219,6 +221,8 @@ async function submit(form) {
   } catch ({ message }) {
     if (!form.isConnected) return message !== 'Stopped' && notify('files', wish.address, message);
     wait(form, null);
+    form.classList.remove('picks-folder');
+    follow();
     $('.server-note', form).textContent = message;
     $('#server-password').select();
   }
@@ -231,18 +235,19 @@ function chooseFolder(form, folders) {
   if (!folders.length) return say('This server shares no folder with this user.');
   if (folders.length === 1) return connectFolder(folders[0]);
   say('Which folder do you want to connect?');
+  form.classList.add('picks-folder');
   $('.server-hint', form).innerHTML = `<span class="server-folders">${folders
     .map(
       (name) =>
         `<button type="button" ${on('servers:folder', name)}>${symbol('folder')}<span dir="auto">${esc(name)}</span></button>`,
     )
     .join('')}</span>`;
+  $('.server-folders button', form).focus();
 }
 function connectFolder(name) {
   const field = $('#server-address');
   const address = field.value.trim().replaceAll('\\', '/').replace(/^\/\//, 'smb://');
   field.value = `${address.replace(/\/+$/, '')}/${name.replace(/[%?#]/g, encodeURIComponent)}`;
-  follow();
   submit($('.server-dialog'));
 }
 

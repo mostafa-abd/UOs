@@ -41,7 +41,7 @@ export const filesPane = () =>
   ) +
   group(
     row(
-      'Favourites',
+      'Favorites',
       button('files:first-favourites', '', 'Restore'),
       'Drag folders into the sidebar to add them, and up or down to sort them',
     ),

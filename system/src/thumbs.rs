@@ -153,7 +153,10 @@ pub fn ask(command: Command, input: Input) -> Option<room::Done> {
 
 /// The picture that a tool wrote.
 fn paint(command: Command, input: Input) -> Option<Vec<u8>> {
-    ask(command, input).map(|done| done.text).filter(|picture| picture.starts_with(SIGN))
+    let done = ask(command, input)?;
+    #[cfg(test)]
+    println!("  {} bytes, {}", done.text.len(), done.errors.trim());
+    Some(done.text).filter(|picture| picture.starts_with(SIGN))
 }
 
 fn ffmpeg(room: Room, start: &[&str], source: &str, size: u32) -> Command {
@@ -161,7 +164,8 @@ fn ffmpeg(room: Room, start: &[&str], source: &str, size: u32) -> Command {
     let mut args = vec!["-nostdin", "-v", "error", "-max_alloc", "600000000", "-threads", "1"];
     args.extend(start);
     args.extend(["-i", source, "-map", "0:v:0", "-frames:v", "1", "-vf", &fit, "-c:v", "png", "-f", "image2pipe", "-"]);
-    room.command("/usr/bin/ffmpeg", args)
+    // Debian finds one of the libraries of ffmpeg only by a link in this folder.
+    room.show(Path::new("/etc/alternatives"), "/etc/alternatives").command("/usr/bin/ffmpeg", args)
 }
 
 /// The picture in a document: the first page as LibreOffice and Microsoft Office save it, the

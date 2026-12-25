@@ -647,6 +647,7 @@
   max-width: 720px;
   margin: 0 auto;
   padding: 8px 24px 28px;
+  container-type: inline-size;
 }
 .network-place h3 {
   display: flex;
@@ -726,7 +727,7 @@
   background: var(--control-strong);
   font-size: 13px;
 }
-.server-row > button.primary {
+.server-row > button.primary:not(.server-more) {
   background: var(--accent);
   color: #fff;
 }
@@ -774,7 +775,7 @@
   font-size: 12px;
 }
 .dialog .server-kinds button[aria-pressed='true'] {
-  background: var(--surface-raised, var(--surface));
+  background: var(--raised);
   box-shadow: 0 1px 3px #0003;
 }
 .dialog .server-fields {
@@ -820,39 +821,61 @@
   background: none;
   color: var(--accent-text);
 }
+/* The folders of a server take the place of the fields. */
+.picks-folder :is(.server-kinds, .server-fields, .server-keep, .primary) {
+  display: none;
+}
 .server-folders {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  max-height: 160px;
+  display: grid;
+  max-height: 232px;
   overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
 }
 .dialog .server-folders button {
   display: flex;
   align-items: center;
-  gap: 7px;
-  height: 30px;
+  gap: 9px;
+  height: 36px;
   padding: 0 12px;
-  border-radius: 15px;
+  border-radius: 0;
+  background: none;
   color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: start;
+}
+.dialog .server-folders button + button {
+  border-top: 1px solid var(--line);
+}
+.dialog .server-folders button:is(:hover, :focus-visible) {
+  background: var(--accent);
+  color: #fff;
+}
+.server-folders button:is(:hover, :focus-visible) .symbol {
+  color: inherit;
+}
+.server-folders button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .server-folders .symbol {
   width: 16px;
   height: 16px;
   color: var(--accent-text);
 }
-.file-pane:has(> .network-place) {
-  container-type: inline-size;
-}
+/* In a narrow window the buttons stand below the name. */
 @container (max-width: 420px) {
-  .network-place {
-    padding-inline: 12px;
+  .server-row {
+    flex-wrap: wrap;
   }
-  .server-mark {
-    display: none;
+  .server-row > span:nth-child(2) {
+    flex-basis: calc(100% - 60px);
   }
-  .server-row b {
-    white-space: normal;
+  .server-row > button:first-of-type {
+    margin-inline-start: auto;
   }
 }
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answers, at, names, trash } from './pretend-home.js';
+import { answers, at, calls, names, trash } from './pretend-home.js';
 
 const files = await import('../shell/src/data/folders.js');
 const { goBack, remember } = await import('../shell/src/data/file-undo.js');
@@ -86,4 +86,18 @@ test('a picture is turned back by undo, and what was made of it goes away', asyn
   await undo();
   assert.ok(!names('Documents').includes('untitled.txt'));
   trash.clear();
+});
+
+test('what is deleted forever goes through the Trash, and only it leaves the Trash', async () => {
+  await doing('Trash', (batch) => files.trashItem(refTo('documents', 'IMG_2.jpg'), batch));
+  await doing('Delete', (batch) => files.eraseItem(refTo('documents', 'IMG_1.jpg'), batch));
+  assert.deepEqual(names('Documents'), ['Plan.odt', 'Work']);
+  assert.deepEqual(
+    folders.trash.items.map(({ name }) => name),
+    ['IMG_2.jpg~0'],
+  );
+  const [item] = folders.trash.items;
+  await doing('Delete', (batch) => files.eraseItem(refOf('trash', item), batch));
+  assert.equal(trash.size, 0);
+  assert.equal(calls.filter(([name]) => name === 'files.erase').length, 0);
 });

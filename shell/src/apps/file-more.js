@@ -109,7 +109,7 @@ function openTerminal(place) {
 export function initMore({ targets, put, place }) {
   registerActions({
     'files:copy-path': (ref) => {
-      const refs = targets(ref).filter(findItem);
+      const refs = targets(ref).filter((one) => findItem(one) && placeOf(one) !== 'trash');
       if (refs.length) copyPath(refs);
     },
     'files:terminal': (value) => openTerminal(value || place()),

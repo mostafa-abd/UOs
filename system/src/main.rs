@@ -308,6 +308,7 @@ impl System {
             "files.trashed" => files::list_trash(),
             "files.putBack" => files::put_back(text(0), args.get(1).and_then(Value::as_u64)),
             "files.erase" => files::erase(text(0)),
+            "files.eraseTrashed" => files::erase_trashed(text(0), args.get(1).and_then(Value::as_u64)),
             "files.emptyTrash" => files::empty_trash(),
             "files.open" => defaults::open(text(0), text(1)),
             "files.alias" => alias::make(text(0), text(1)),

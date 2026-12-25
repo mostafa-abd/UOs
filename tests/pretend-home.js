@@ -70,6 +70,7 @@ export const answers = {
     trash.set(name, { node: take(path), path });
     return { name, disk: null };
   },
+  'files.eraseTrashed': (name) => void trash.delete(name),
   'files.putBack': (name) => {
     const { node, path } = trash.get(name);
     trash.delete(name);

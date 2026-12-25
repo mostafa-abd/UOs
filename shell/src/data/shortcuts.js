@@ -118,6 +118,7 @@ export const shortcutGroups = [
       menu('files-duplicate', 'Duplicate', '⌘D', 'files:duplicate'),
       menu('files-copy-path', 'Copy the path of a file', '⌥⌘C', 'files:copy-path'),
       menu('files-trash', 'Move to Trash', '⌘⌫', 'files:trash'),
+      menu('files-erase', 'Delete forever', '⌥⌘⌫', 'files:erase-ask'),
       menu('files-empty', 'Empty the Trash', '⇧⌘⌫', 'files:empty-ask'),
       menu('files-find', 'Find', '⌘F', 'search'),
       menu('files-documents', 'Documents', '⇧⌘O', 'files:go', 'documents'),

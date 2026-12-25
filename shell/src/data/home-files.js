@@ -341,9 +341,15 @@ export function homeFiles() {
       return !noTrash;
     },
 
-    /** Deletes an item on a disk for good. */
+    /** Deletes an item for good. It goes through the Trash, unless its disk has none. */
     async erase(place, item, batch) {
-      await call('files.erase', item.path).finally(() => after(batch, place));
+      const isTrashed = place === 'trash';
+      const kept = isTrashed ? item : ((await call('files.trash', item.path)) ?? {});
+      await (
+        kept.noTrash
+          ? call('files.erase', item.path)
+          : call('files.eraseTrashed', kept.name, kept.disk ?? null)
+      ).finally(() => after(batch, place, 'trash'));
     },
 
     async putBack(item, batch) {

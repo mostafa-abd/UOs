@@ -367,10 +367,14 @@ export function trashItem(ref, batch) {
   return kept;
 }
 
-/** Deletes an item for good, where a disk has no Trash. */
+/** Deletes an item for good, in the Trash or anywhere else. */
 export function eraseItem(ref, batch) {
   const item = findItem(ref);
-  return item && !isProtected(item) && real ? real.erase(placeOf(ref), item, batch) : null;
+  if (!item || isProtected(item)) return null;
+  if (real) return real.erase(placeOf(ref), item, batch);
+  const folder = folders[placeOf(ref)];
+  folder.items = folder.items.filter((other) => other !== item);
+  return null;
 }
 
 export function putBack(ref, batch) {

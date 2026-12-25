@@ -1,6 +1,6 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { $, $$, esc, on } from '../core/dom.js';
-import { keysOf } from '../core/keys.js';
+import { exactKeysOf, keysOf } from '../core/keys.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { keysFor } from '../core/shortcuts.js';
 import { system } from '../core/system.js';
@@ -620,7 +620,7 @@ async function throwAway(refs) {
   await changeAll(refs, throwOne, '', 'Move to Trash');
   // What is in the Trash now is not selected there.
   changed(nothing);
-  if (left.length) askErase(left);
+  if (left.length) askErase(left, 'This disk has no Trash.');
 }
 
 function erase() {
@@ -723,12 +723,12 @@ const askEmpty = () =>
     { dim: true },
   );
 
-/** Where a disk has no place for a Trash, nothing is deleted without this question. */
-function askErase(refs) {
+/** Nothing is deleted for good without this question. `why` says why it is not in the Trash. */
+function askErase(refs, why = '') {
   doomed = refs;
   const what = refs.length > 1 ? nameOf(refs) : `“${esc(nameOf(refs))}”`;
   openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="Delete forever"><h2>Delete ${what} forever?</h2><p>This disk has no Trash. You cannot undo this.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('files:erase')}>Delete</button></div></div>`,
+    `<div class="dialog glass thick" role="alertdialog" aria-label="Delete forever"><h2>Delete ${what} forever?</h2><p>${why} You cannot undo this.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('files:erase')}>Delete</button></div></div>`,
     { dim: true },
   );
 }
@@ -753,6 +753,7 @@ function fileMenu(ref) {
       menuItem('Get Info', 'files:info', ref, { icon: 'info' }) +
       menuItem('Quick Look', 'files:look', ref, { keys: 'Space', icon: 'eye' }) +
       line +
+      menuItem('Delete Forever…', 'files:erase-ask', ref, { icon: 'trash' }) +
       menuItem('Empty Trash…', 'files:empty-ask')
     );
   const fixed = refs.some((each) => isFixed(each));
@@ -913,6 +914,10 @@ function menus() {
         keys: '⌘⌫',
         icon: 'trash',
         disabled: fixed,
+      }) +
+      menuItem('Delete Forever…', 'files:erase-ask', ref ?? '', {
+        keys: '⌥⌘⌫',
+        disabled: none || (fixed && placeOf(ref) !== 'trash'),
       }),
     // While nobody types, ⌘Z belongs to the files.
     undo: menuItem(`Undo ${nextUndo() ?? ''}`.trim(), 'files:undo', '', {
@@ -966,6 +971,9 @@ function clipboardKey(event) {
   return true;
 }
 
+/** Keys that Explorer has, besides those that the menus show. */
+const explorerKeys = { '⌥↩': 'files:info', '⌃⇧C': 'files:copy-path', '⇧⌦': 'files:erase-ask' };
+
 function onKey(event) {
   if (state.renaming) {
     if (event.key === 'Enter') endRename(true);
@@ -994,10 +1002,17 @@ function onKey(event) {
   const ref = leadInFront();
   if (!ref || layerIsOpen()) return;
   if (isText(event.target)) return;
+  const known = explorerKeys[exactKeysOf(event)];
+  if (known) {
+    runAction(known, ref);
+    event.stopPropagation();
+    return event.preventDefault();
+  }
   if (event.ctrlKey || event.altKey || event.metaKey) return;
   if (event.key === ' ') openQuickLook(ref);
   else if (['Enter', 'F2'].includes(event.key)) rename(ref);
-  else if (event.key === 'Delete') runAction('files:trash', ref);
+  else if (event.key === 'Delete')
+    runAction(placeOf(ref) === 'trash' ? 'files:erase-ask' : 'files:trash', ref);
   else if (event.key.startsWith('Arrow')) stepSelection(event.key, event.shiftKey);
   else return;
   event.preventDefault();
@@ -1062,6 +1077,10 @@ export const files = {
       'files:info': (ref) => runAction('info:show', targets(ref).join(' ')),
       'files:trash': (ref) => throwAway(targets(ref)),
       'files:erase': erase,
+      'files:erase-ask': (ref) => {
+        const refs = targets(ref).filter((one) => placeOf(one) === 'trash' || !isFixed(one));
+        if (refs.length) askErase(refs);
+      },
       'files:put-back': (ref) =>
         changeAll(targets(ref), putBack, '', 'Put Back').then(() => changed(nothing)),
       'files:tag': (pair) => {

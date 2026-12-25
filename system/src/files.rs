@@ -561,7 +561,16 @@ pub fn erase(path: &str) -> Answer<Value> {
     if !path.starts_with(DISK) {
         return Err("This item has to go into the Trash first".into());
     }
+    refuse_read_only(&full)?;
     remove(&full).map_err(why)?;
+    Ok(Value::Null)
+}
+
+/// Deletes one item for good that is in the Trash.
+pub fn erase_trashed(name: &str, disk: Option<u64>) -> Answer<Value> {
+    let bin = Bin::find(disk)?;
+    remove(&bin.files().join(good_trash_name(name)?)).map_err(why)?;
+    let _ = fs::remove_file(bin.info().join(format!("{name}.trashinfo")));
     Ok(Value::Null)
 }
 
@@ -783,6 +792,15 @@ mod tests {
         assert_eq!(put_back("b.txt", None).unwrap(), "Documents/b.txt");
         assert_eq!(read_text("Documents/b.txt").unwrap(), "hello");
         throw_away("Documents/b.txt").unwrap();
+        make_folder("Documents", "Gone").unwrap();
+        throw_away("Documents/Gone").unwrap();
+        erase_trashed("Gone", None).unwrap();
+        for bad in ["Gone", "../Trash", "..", ""] {
+            assert!(erase_trashed(bad, None).is_err(), "{bad}");
+        }
+        let left = list_trash().unwrap();
+        let has = |name: &str| left.as_array().unwrap().iter().any(|item| item["name"] == name);
+        assert!(has("b.txt") && !has("Gone"));
         empty_trash().unwrap();
         assert!(list_trash().unwrap().as_array().unwrap().is_empty());
         assert!(Path::new("/etc/passwd").exists());

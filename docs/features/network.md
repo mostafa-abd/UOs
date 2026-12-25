@@ -84,6 +84,7 @@ What macOS and Windows offer around the computer itself, and what Universal OS h
 | Name, check and repair a disk                         | Yes                          | Yes                          | Yes. NTFS is only repaired in a simple way                                    |
 | Health of a disk                                      | Good or bad                  | Yes, for NVMe                | Yes, with its age and heat where the disk tells it                            |
 | Write a disk image onto a stick                       | With a command               | With a download              | Yes, and every byte is compared                                               |
+| Open a disk image (ISO, IMG) as a disk                | Yes                          | Yes, IMG only of discs       | Yes, only to read                                                             |
 | Make a disk image                                     | Yes                          | No                           | No                                                                            |
 | Several disks as one                                  | Yes                          | Storage Spaces               | No                                                                            |
 | Burn a CD or DVD                                      | Yes                          | Yes                          | No                                                                            |

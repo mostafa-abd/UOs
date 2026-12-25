@@ -66,12 +66,13 @@ import {
   windows,
   windowsOf,
 } from '../shell/windows.js';
+import { isArchive } from '../data/archives.js';
 import { archiveItems, initArchiveMenu } from './archive-menu.js';
 import { pastItem } from './past.js';
 import { aliasItems, announceFiles, followFile, initAliases, openStandIn } from './file-alias.js';
 import { initArrange, viewButtons, viewItems } from './file-arrange.js';
 import { dragBox } from './file-box.js';
-import { diskMenu, initDisks } from './file-disks.js';
+import { diskMenu, initDisks, isImage } from './file-disks.js';
 import { carry, initCopies } from './file-copy.js';
 import { initFileDrag } from './file-drag.js';
 import { drawBody, drawFooter, drawPath } from './file-layout.js';
@@ -497,6 +498,7 @@ function openItem(ref) {
   if (item.lock === 'locked') return runAction('vault:open', item.path);
   if (item.kind === 'folder') return goTo(item.target);
   if (item.kind === 'app') return runAction('dock:open', item.target);
+  if (item.path && isImage(item.name)) return runAction('disks:image', item.path);
   if (item.path) return openFile(ref);
   noteOpened('', item);
   if (item.kind === 'installer') return runAction('installer:open', item.target);
@@ -1040,8 +1042,9 @@ function fileMenu(ref) {
     (one && item.path && paperKind(item)
       ? menuItem('Print…', 'print:file', ref, { keys: '⌘P', icon: 'printer' })
       : '') +
-    (one && item.path && /\.(iso|img)$/i.test(item.path)
-      ? menuItem('Write to a USB Stick…', 'disk:write-file', item.path)
+    (one && item.path && isImage(item.path)
+      ? (isArchive(item.name) ? menuItem('Open as Archive', 'archives:open', item.path) : '') +
+        menuItem('Write to a USB Stick…', 'disk:write-file', item.path)
       : '') +
     pastItem(item, one) +
     line +

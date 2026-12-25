@@ -88,6 +88,8 @@ In the image, the page is shown by [Brave](brave.md), and `system/` is the progr
 
 `system/src/disks.rs` hears from the kernel about new disks and asks udisks2 to mount them, never while the screen is locked. Only disks that can be pulled out are shown, and never a drive that the system uses. No program starts from such a disk, and links on it lead nowhere. The page names files on them as `/disk:3/folder/file`. The number is never used again, and every path is checked after its links were followed. `carry.rs` copies between disks: nothing is replaced, half a copy is removed, and an original is deleted only after its copy was written.
 
+A double click on an ISO or IMG file shows it as a disk. `udisksctl` makes a loop device of it that can only be read, and it is mounted with the same rules as a stick. Only images that the same person opened are listed, never those of the system. Ejecting takes the device away again, also when the stick is ejected on which the file lies.
+
 ### Views in Files
 
 A folder is listed once by `files.list`, and the shell sorts, groups and draws it. `data/folders.js` keeps how each folder looks in one pref with a limit, so a folder without its own look follows the general one. The two panes are the same code with another place. New parts are in modules of their own: `file-views.js` (icons, list, columns, gallery), `file-arrange.js` (sorting and groups), `file-layout.js` (path bar, status bar, preview), `file-sidebar.js`, `file-start.js` (the start page), `file-search.js` and `file-path.js`.

@@ -533,6 +533,7 @@ impl System {
                 backup::let_go(number(0));
                 disks::eject(number(0))
             }
+            "disks.image" => disks::open_image(text(0)),
             "disks.rename" => disks::rename(number(0), text(1)),
 
             "servers.list" => Ok(servers::list()),

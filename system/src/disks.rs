@@ -3,7 +3,10 @@
 //! udisks2 mounts them. It runs as root and lets the person at the computer use such disks, but
 //! not the disks inside the computer. The kernel tells about every new disk, so nothing here
 //! looks again and again, and udisks2 does not even start before the first disk is plugged in.
+//!
+//! An image of a disk is a file that udisks2 shows as a disk. It is always only read.
 
+use crate::files;
 use crate::labels;
 use crate::owner;
 use crate::phone::places;
@@ -16,7 +19,7 @@ use std::fs;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
@@ -45,6 +48,8 @@ enum Way {
     PowerOff,
     /// The drive stays, and only what is in it goes.
     Eject,
+    /// An image. The file stays, and the disk that it was is gone.
+    Detach,
     Stay,
 }
 
@@ -65,6 +70,8 @@ struct Found {
     places: Vec<PathBuf>,
     way: Way,
     disc: bool,
+    /// The file behind it, when it is an image.
+    image: Option<PathBuf>,
 }
 
 /// Paths and names come as bytes with a zero at the end.
@@ -118,6 +125,17 @@ impl Objects<'_> {
         Some(self.text(self.real(block), "Block", "Drive")).filter(|drive| drive.len() > 1)
     }
 
+    /// The whole image that a block belongs to, when this person has opened one. The system uses
+    /// images too, and those are not shown.
+    fn image<'b>(&'b self, block: &'b str) -> Option<&'b str> {
+        let real = self.real(block);
+        let mine = |block: &&str| {
+            let by = self.get(block, "Loop", "SetupByUID").as_u64();
+            by == Some(unsafe { libc::getuid() }.into()) && !bytes(self.get(block, "Loop", "BackingFile")).is_empty()
+        };
+        [real, self.text(real, "Partition", "Table")].into_iter().find(mine)
+    }
+
     pub fn places(&self, block: &str) -> Vec<PathBuf> {
         self.get(block, "Filesystem", "MountPoints").as_array().into_iter().flatten().map(path).collect()
     }
@@ -141,6 +159,10 @@ fn read(objects: &Value, is_outside: &dyn Fn(&str) -> bool) -> Vec<Found> {
     let system: HashSet<&str> = all.blocks().filter(|block| all.is_of_system(block)).filter_map(|block| all.drive(block)).collect();
     let mut drives: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for block in all.blocks() {
+        if let Some(image) = all.image(block) {
+            drives.entry(image).or_default().push(block);
+            continue;
+        }
         let device = path(all.get(all.real(block), "Block", "Device"));
         let device = device.file_name().and_then(|name| name.to_str()).unwrap_or_default();
         if let Some(drive) = all.drive(block).filter(|drive| !system.contains(drive) && is_outside(device)) {
@@ -152,18 +174,24 @@ fn read(objects: &Value, is_outside: &dyn Fn(&str) -> bool) -> Vec<Found> {
     for (drive, blocks) in drives {
         let optical = all.flag(drive, "Drive", "Optical");
         let can_eject = all.flag(drive, "Drive", "Ejectable") && all.flag(drive, "Drive", "MediaRemovable");
+        let image = all.has(drive, "Loop").then(|| path(all.get(drive, "Loop", "BackingFile")));
         let way = match () {
+            () if image.is_some() => Way::Detach,
             () if optical && can_eject => Way::Eject,
             () if all.flag(drive, "Drive", "CanPowerOff") => Way::PowerOff,
             () if can_eject => Way::Eject,
             () => Way::Stay,
         };
-        let visit = format!("{drive} {}", all.get(drive, "Drive", "TimeMediaDetected"));
+        let visit = match &image {
+            Some(file) => format!("{drive} {}", file.display()),
+            None => format!("{drive} {}", all.get(drive, "Drive", "TimeMediaDetected")),
+        };
         let make = |block: &str, kind: Kind| {
             let about = |key: &str| all.text(block, "Block", key);
             let (vendor, model) = (all.text(drive, "Drive", "Vendor"), all.text(drive, "Drive", "Model"));
             let model = if model.starts_with(vendor) { model.to_owned() } else { format!("{vendor} {model}") };
-            let names = [plain(about("IdLabel")), plain(&model), if optical { "Disc" } else { "Disk" }.to_owned()];
+            let file = image.as_ref().and_then(|file| file.file_name()).map(|name| name.to_string_lossy().into_owned());
+            let names = [plain(about("IdLabel")), plain(&file.unwrap_or(model)), if optical { "Disc" } else { "Disk" }.to_owned()];
             Found {
                 key: format!("{block} {visit} {}", about("IdUUID")),
                 block: block.to_owned(),
@@ -177,8 +205,15 @@ fn read(objects: &Value, is_outside: &dyn Fn(&str) -> bool) -> Vec<Found> {
                 places: all.places(block),
                 way,
                 disc: optical,
+                image: image.clone(),
             }
         };
+        let is_files = |block: &str| all.text(block, "Block", "IdUsage") == "filesystem" && all.has(block, "Filesystem");
+        // Images of discs also have parts, for computers that start from a stick. They hold the same.
+        if image.is_some() && is_files(drive) {
+            found.push(make(drive, Kind::Files));
+            continue;
+        }
         let before = found.len();
         for block in &blocks {
             if all.has(block, "PartitionTable") || all.flag(block, "Block", "HintIgnore") {
@@ -186,10 +221,14 @@ fn read(objects: &Value, is_outside: &dyn Fn(&str) -> bool) -> Vec<Found> {
             }
             let is_open = || blocks.iter().any(|other| other != block && all.real(other) == *block);
             match all.text(block, "Block", "IdUsage") {
-                "filesystem" if all.has(block, "Filesystem") => found.push(make(block, Kind::Files)),
+                "filesystem" if is_files(block) => found.push(make(block, Kind::Files)),
                 "crypto" if all.has(block, "Encrypted") && !is_open() => found.push(make(block, Kind::Locked)),
                 _ => {}
             }
+        }
+        // Whether anything is in an image is known a moment later, see `open_image`.
+        if image.is_some() {
+            continue;
         }
         let size = |block: &&&str| all.get(block, "Block", "Size").as_u64().unwrap_or(0);
         if let Some(largest) = blocks.iter().max_by_key(size).filter(|block| found.len() == before && size(block) > 0) {
@@ -214,6 +253,12 @@ fn is_outside(device: &str) -> bool {
     can_be_pulled(&place.to_string_lossy(), is_card)
 }
 
+/// An image that is still open after the desktop started again.
+fn is_image_of_people(device: &Path) -> bool {
+    let file = fs::read_to_string(device.join("loop/backing_file")).unwrap_or_default();
+    ["/home/"].iter().chain(&PLACES).any(|start| file.starts_with(start))
+}
+
 /// Looks without udisks2 whether there is anything for it to do.
 fn something_is_there() -> bool {
     let number = |device: &str, name: &str| fs::read_to_string(format!("/sys/class/block/{device}/{name}")).unwrap_or_default().trim().to_owned();
@@ -226,7 +271,7 @@ fn something_is_there() -> bool {
         } else {
             number(&device, "size") != "0"
         };
-        has_medium && is_outside(&device)
+        has_medium && (is_outside(&device) || is_image_of_people(&entry.path()))
     })
 }
 
@@ -390,7 +435,7 @@ impl All {
                 };
                 json!({
                     "id": disk.id, "name": disk.found.name, "size": disk.found.size, "state": state, "note": disk.note,
-                    "disc": disk.found.disc, "root": disk.root.as_ref().map(|root| root.path.to_string_lossy()),
+                    "disc": disk.found.disc, "image": disk.found.image.is_some(), "root": disk.root.as_ref().map(|root| root.path.to_string_lossy()),
                     "readOnly": disk.root.as_ref().is_some_and(|root| root.read_only),
                     // Its name and its icon belong to this disk, wherever it is plugged in.
                     "key": disk.found.mark(), "canRename": disk.can_rename(),
@@ -482,9 +527,12 @@ fn open_now(id: u32) -> Answer<()> {
     if found.kind == Kind::Unknown {
         return Err(UNKNOWN.into());
     }
-    let (opened, note) = match mount(&found.block, SAFE) {
+    let only_read = format!("ro,{SAFE}");
+    let is_image = found.image.is_some();
+    let (opened, note) = match mount(&found.block, if is_image { &only_read } else { SAFE }) {
+        Err(reason) if is_image => (Err(plain_reason(&reason, &found.format)), None),
         // Such a disk can still be read, and that changes nothing on it.
-        Err(reason) => match mount(&found.block, &format!("ro,{SAFE}")) {
+        Err(reason) => match mount(&found.block, &only_read) {
             Ok(place) => (Ok(place), Some(NOT_EJECTED.to_owned())),
             Err(_) => (Err(plain_reason(&reason, &found.format)), None),
         },
@@ -514,6 +562,60 @@ pub fn open(id: u64) -> Answer<Value> {
     };
     announce();
     result.map(|()| id.into())
+}
+
+const NO_IMAGE: &str = "There is no disk in this file that can be opened here";
+
+/// Makes a disk of a file and returns the device, such as "loop0".
+fn attach(file: &Path) -> Answer<String> {
+    let place = file.to_str().ok_or("This name cannot be used")?;
+    let place = format!("--file={place}");
+    let said = run("udisksctl", &["loop-setup", "--read-only", "--no-user-interaction", &place], 60).map_err(|reason| {
+        if reason.contains("Not authorized") { "You are not allowed to open this disk.".to_owned() } else { NO_IMAGE.into() }
+    })?;
+    device_in(&said).ok_or_else(|| NO_IMAGE.into())
+}
+
+/// "Mapped file /home/anna/a.iso as /dev/loop0."
+fn device_in(said: &str) -> Option<String> {
+    let device = said.trim().rsplit_once(" as /dev/")?.1.trim_end_matches('.');
+    let number = device.strip_prefix("loop")?;
+    (!number.is_empty() && number.bytes().all(|digit| digit.is_ascii_digit())).then(|| device.to_owned())
+}
+
+/// Shows an image as a disk and returns its number. One that is open already is not opened again.
+pub fn open_image(path: &str) -> Answer<Value> {
+    let file = files::existing(path)?;
+    if !file.is_file() {
+        return Err("This is not a file".into());
+    }
+    let inside = || with(|all| {
+        let of_file = all.disks.iter().filter(|disk| disk.found.image.as_ref() == Some(&file));
+        of_file.map(|disk| (disk.id, disk.state, disk.note.clone())).collect::<Vec<_>>()
+    });
+    if let Some((id, state, _)) = inside().first() {
+        return if *state == State::Closed { open((*id).into()) } else { Ok((*id).into()) };
+    }
+    let end = format!(" {}", file.display());
+    with(|all| all.gone.retain(|visit| !visit.ends_with(&end)));
+    let device = attach(&file)?;
+    // What is in it is read by others, and they need a moment.
+    let mut parts = Vec::new();
+    for _ in 0..25 {
+        look();
+        parts = inside();
+        if !parts.is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    let good = parts.iter().find(|(_, state, _)| *state == State::Ready).or_else(|| parts.iter().find(|(_, state, _)| *state == State::Locked));
+    if let Some((id, ..)) = good {
+        return Ok((*id).into());
+    }
+    let _ = call(&format!("{TOP}/block_devices/{device}"), "Loop", "Delete", &NO_OPTIONS, 60);
+    look();
+    Err(parts.into_iter().find_map(|(.., note)| note).unwrap_or_else(|| NO_IMAGE.into()))
 }
 
 /// Opens an encrypted disk and returns the number of what is inside.
@@ -607,17 +709,30 @@ pub fn eject(id: u64) -> Answer<Value> {
     }
     let found = with(|all| all.find(id).map(|disk| disk.found.clone()))?;
     let drive = found.drive;
+    // An image that lies on this disk is a disk of its own, and it would keep this one busy.
+    let tops: Vec<PathBuf> = on_drive(&drive).into_iter().filter_map(|disk| Some(disk.root?.path)).collect();
+    let on_it = |disk: &&Disk| disk.found.image.as_ref().is_some_and(|file| tops.iter().any(|top| file.starts_with(top)));
+    let images: Vec<u32> = with(|all| all.disks.iter().filter(on_it).map(|disk| disk.id).collect());
+    for image in images {
+        // Another part of the same image may have taken this one along.
+        if with(|all| all.find(image.into()).is_ok()) {
+            eject(image.into())?;
+        }
+    }
     if !with(|all| all.leaving.insert(drive.clone())) {
         return Err("This disk is already being ejected".into());
     }
     let disks = on_drive(&drive);
-    let result = close(&disks);
+    let mut result = close(&disks);
+    if result.is_ok() && found.way == Way::Detach {
+        result = call(&drive, "Loop", "Delete", &NO_OPTIONS, 60).map(drop).map_err(|reason| format!("“{}” was not ejected: {reason}", found.name));
+    }
     if result.is_ok() {
         // Everything is written. When the drive stays on, pulling it out is just as safe.
         let _ = match found.way {
             Way::PowerOff => call(&drive, "Drive", "PowerOff", &NO_OPTIONS, 60),
             Way::Eject => call(&drive, "Drive", "Eject", &NO_OPTIONS, 60),
-            Way::Stay => Ok(Value::Null),
+            Way::Detach | Way::Stay => Ok(Value::Null),
         };
         with(|all| all.gone.insert(found.visit));
     }
@@ -772,7 +887,6 @@ pub fn listen(tell: impl Fn(Value) + Send + Sync + 'static) {
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use crate::files;
 
     /// Makes a folder look like an open disk, for the tests of files.rs. Returns its number.
     pub fn pretend(folder: PathBuf) -> u32 {
@@ -780,7 +894,7 @@ pub mod tests {
             all.last += 1;
             let found = Found {
                 key: format!("test {}", all.last), block: String::new(), drive: String::new(), visit: String::new(), vault: None,
-                name: "Test".into(), kind: Kind::Files, format: "ext4".into(), size: 1, places: Vec::new(), way: Way::Stay, disc: false,
+                name: "Test".into(), kind: Kind::Files, format: "ext4".into(), size: 1, places: Vec::new(), way: Way::Stay, disc: false, image: None,
             };
             all.disks.push(Disk { id: all.last, found, state: State::Ready, root: root_at(folder), note: None });
             all.last
@@ -859,6 +973,39 @@ pub mod tests {
         let root = ("dm-0", "in sdb3", "filesystem", "btrfs", "", &["/", "/home"][..]);
         assert!(names(&[root, ("sdb3", "stick", "crypto", "crypto_LUKS", "", &[]), data]).is_empty());
         assert_eq!(names(&[data]).len(), 1);
+    }
+
+    #[test]
+    fn an_image_is_a_disk_when_this_person_opened_it() {
+        let me = unsafe { libc::getuid() };
+        let image = |by: u32, usage: &str| {
+            let mut all = objects(&[
+                ("loop0", "x", usage, "iso9660", "", &[][..]),
+                ("loop0p1", "x", "filesystem", "iso9660", "Setup", &[]),
+                ("loop0p2", "x", "filesystem", "vfat", "EFI", &[]),
+            ]);
+            all[format!("{BLOCKS}loop0")][format!("{SERVICE}.Loop")] =
+                json!({ "BackingFile": { "data": letters("/home/anna/Old disk.iso") }, "SetupByUID": { "data": by } });
+            for part in ["loop0", "loop0p1", "loop0p2"] {
+                all[format!("{BLOCKS}{part}")][format!("{SERVICE}.Block")]["Drive"] = text("/");
+            }
+            for part in ["loop0p1", "loop0p2"] {
+                all[format!("{BLOCKS}{part}")][format!("{SERVICE}.Partition")] = json!({ "Table": text(&format!("{BLOCKS}loop0")) });
+            }
+            read(&all, &|_| false)
+        };
+        let whole = image(me, "filesystem");
+        assert_eq!(whole.iter().map(|disk| disk.name.as_str()).collect::<Vec<_>>(), ["Old disk.iso"], "its parts hold the same");
+        assert_eq!((whole[0].way, whole[0].drive.as_str()), (Way::Detach, "/org/freedesktop/UDisks2/block_devices/loop0"));
+        assert_eq!(whole[0].image.as_deref(), Some(Path::new("/home/anna/Old disk.iso")));
+        let parts = image(me, "table");
+        assert_eq!(parts.iter().map(|disk| disk.name.as_str()).collect::<Vec<_>>(), ["Setup", "EFI"]);
+        assert!(image(me + 1, "filesystem").is_empty() && image(me + 1, "table").is_empty(), "an image of the system");
+
+        assert_eq!(device_in("Mapped file /home/a as /dev/loop1.iso as /dev/loop12.\n").as_deref(), Some("loop12"));
+        for said in ["", "Mapped file a as /dev/sda.", "Mapped file a as /dev/loop.", "Mapped file a as /dev/loop0/../sda."] {
+            assert_eq!(device_in(said), None, "{said}");
+        }
     }
 
     #[test]

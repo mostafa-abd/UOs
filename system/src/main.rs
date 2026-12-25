@@ -29,6 +29,7 @@ mod capture;
 mod carry;
 mod cleaner;
 mod code_editor;
+mod contacts;
 mod ddc;
 mod defaults;
 mod device;
@@ -203,6 +204,7 @@ impl System {
                 Ok(Value::Null)
             }
             _ if name.starts_with("takes.") => takes::call(name, args),
+            _ if name.starts_with("contacts.") => contacts::call(name, args),
             "clock.next" => waking::set(number(0)),
             "clock.ring" => {
                 waking::ring(flag(0));

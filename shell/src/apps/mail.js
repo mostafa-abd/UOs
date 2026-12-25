@@ -32,6 +32,7 @@ import { notify } from '../shell/notifications.js';
 import { closeLayer, closePopovers, openLayer } from '../shell/overlays.js';
 import { openWindow, focusWindow, renderWindow, windows } from '../shell/windows.js';
 import { initMailAccounts } from './mail-accounts.js';
+import { initMailPeople } from './mail-people.js';
 import {
   compose,
   composePage,
@@ -508,7 +509,7 @@ function letterBody() {
   const files = letter.files.filter(({ id }) => !(id && view.made?.wanted.includes(id)));
   const name = nameOf(from);
   const address = from.name && from.address ? `<small>${esc(from.address)}</small>` : '';
-  return `<article class="letter ${view.formatted ? 'formatted' : ''}"><header>${avatar(esc(initialsOf(name)), hueOf(from.address || name))}<div><b dir="auto">${esc(name)} ${address}</b><span dir="auto">${esc(subject || 'No subject')}</span>${people('To', to)}${people('Cc', cc)}</div><time title="${esc(longTime(time))}">${shortTime(time)}</time></header>${notes(letter, view)}${files.length ? `<div class="mail-files">${files.map(fileButton).join('')}</div>` : ''}${view.formatted ? '<div class="letter-frame"></div>' : `<p dir="auto">${textWithLinks(text)}</p>`}</article>`;
+  return `<article class="letter ${view.formatted ? 'formatted' : ''}"><header data-from="${esc(JSON.stringify(from))}">${avatar(esc(initialsOf(name)), hueOf(from.address || name))}<div><b dir="auto">${esc(name)} ${address}</b><span dir="auto">${esc(subject || 'No subject')}</span>${people('To', to)}${people('Cc', cc)}</div><time title="${esc(longTime(time))}">${shortTime(time)}</time></header>${notes(letter, view)}${files.length ? `<div class="mail-files">${files.map(fileButton).join('')}</div>` : ''}${view.formatted ? '<div class="letter-frame"></div>' : `<p dir="auto">${textWithLinks(text)}</p>`}</article>`;
 }
 
 function letterTools() {
@@ -667,6 +668,7 @@ export const mail = {
   render,
   menus,
   init() {
+    initMailPeople();
     initMailAccounts(accounts, async (added) => {
       if (added) delete state.boxes[added];
       if (added && state.place?.account === added) state.place = null;
@@ -697,6 +699,7 @@ export const mail = {
       'mail:more': loadMore,
       'mail:find': () => $('#mail-find')?.focus(),
       'mail:compose': () => write(),
+      'mail:write-to': (address) => composeTo(`mailto:${encodeURIComponent(address)}`),
       'mail:reply': () => answer(false),
       'mail:reply-all': () => answer(true),
       'mail:forward': () => {

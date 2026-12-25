@@ -17,10 +17,11 @@ use std::path::{Path, PathBuf};
 
 /// The things that have one app in Settings, and the types that belong to each. The first type
 /// says which app it is.
-static KINDS: [(&str, &[&str]); 14] = [
+static KINDS: [(&str, &[&str]); 15] = [
     ("browser", &["x-scheme-handler/https", "x-scheme-handler/http", "text/html", "application/xhtml+xml"]),
     ("mail", &["x-scheme-handler/mailto"]),
     ("calendar", &["text/calendar", "x-scheme-handler/webcal"]),
+    ("contacts", &["text/vcard"]),
     ("phone", &["x-scheme-handler/tel", "x-scheme-handler/sms"]),
     ("maps", &["x-scheme-handler/geo"]),
     ("music", &[

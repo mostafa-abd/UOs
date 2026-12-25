@@ -9,6 +9,7 @@ application/xhtml+xml=brave-browser.desktop;com.brave.Browser.desktop;chromium.d
 x-scheme-handler/mailto=universal-os-mail.desktop;universal-os-android.desktop;
 text/calendar=universal-os-calendar.desktop;
 x-scheme-handler/webcal=universal-os-calendar.desktop;
+text/vcard=universal-os-contacts.desktop;
 x-scheme-handler/tel=universal-os-phone.desktop;universal-os-android.desktop;
 x-scheme-handler/sms=universal-os-phone.desktop;universal-os-android.desktop;
 x-scheme-handler/geo=universal-os-maps.desktop;universal-os-android.desktop;

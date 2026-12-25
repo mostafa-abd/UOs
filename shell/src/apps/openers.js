@@ -13,6 +13,7 @@ import { isWindowsProgram, shellId } from '../data/store-ids.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 import { openWindow } from '../shell/windows.js';
+import { importFile } from './contacts.js';
 import { composeTo } from './mail.js';
 
 const nameOf = (path) => path.slice(path.lastIndexOf('/') + 1);
@@ -45,6 +46,7 @@ function importEvents() {
 const files = {
   files: (path) => runAction('files:open-path', path),
   calendar: askForEvents,
+  contacts: importFile,
 };
 
 /** A Windows program works on a copy, and what it saves comes back into the file. */

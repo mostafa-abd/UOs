@@ -50,6 +50,12 @@ export const systemApps = {
     size: [680, 520],
     words: 'alarm wake timer countdown stopwatch world clock time zone',
   },
+  contacts: {
+    name: 'Contacts',
+    colors: ['#e8c79c', '#b4834d'],
+    size: [940, 600],
+    words: 'people address book vcard phone numbers friends',
+  },
   calendar: { name: 'Calendar', colors: ['#ffffff', '#f3f3f5'], size: [1040, 620] },
   reminders: { name: 'Reminders', colors: ['#ffffff', '#f1f1f4'], size: [780, 560] },
   notes: { name: 'Notes', colors: ['#ffffff', '#f1f1f4'], size: [940, 580] },

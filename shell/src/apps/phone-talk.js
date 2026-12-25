@@ -2,6 +2,7 @@
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { avatar, symbol } from '../art/icons.js';
+import { withContacts } from '../data/contacts.js';
 import { ask } from '../data/phone-ask.js';
 import {
   clock,
@@ -58,13 +59,13 @@ export async function loadThreads() {
   draw();
 }
 
-/** Contacts can come from either link. */
+/** Contacts can come from either link, and the people of this computer are there too. */
 export async function loadPeople() {
   const { wifi, blue } = current() ?? {};
   const lists = await Promise.all(
     [wifi, blue].filter(Boolean).map(({ id }) => ask('people', { device: id }).catch(() => [])),
   );
-  return lists.sort((a, b) => b.length - a.length)[0] ?? [];
+  return withContacts(lists.sort((a, b) => b.length - a.length)[0] ?? []);
 }
 
 async function openThread(id, { before } = {}) {

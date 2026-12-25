@@ -99,6 +99,8 @@ export const defaults = {
   timers: [],
   worldClocks: [],
   stopwatch: null,
+  /** Only in the browser and in the test app, see data/contacts.js. */
+  contacts: '',
   volume: 60,
   inputVolume: 60,
   brightness: 100,
@@ -218,6 +220,7 @@ const CONTENT = [
   'timers',
   'worldClocks',
   'stopwatch',
+  'contacts',
 ];
 
 /** Puts back the settings and nothing else. */

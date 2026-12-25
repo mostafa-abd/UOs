@@ -73,6 +73,9 @@ libarchive-tools
 bubblewrap
 # Reads the words of PDF files for the search, and draws their first page. 6 MB.
 poppler-utils
+# Small pictures of the photos of iPhones (HEIC). 3.5 MB.
+heif-thumbnailer
+libheif-plugin-libde265
 # Phones: files and messages over Bluetooth, files over a cable (Android, iPhone) and over Wi-Fi
 bluez-obexd
 jmtpfs

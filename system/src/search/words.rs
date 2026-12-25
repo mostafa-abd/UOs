@@ -1,7 +1,7 @@
 //! The text that is in a file: plain text, the documents of offices, e-books and PDF files.
 
 use super::fold::Fold;
-use super::zip;
+use super::{sheet, zip};
 use crate::archives::room::Room;
 use std::fs::File;
 use std::io::Read;
@@ -44,7 +44,7 @@ pub fn reader(end: &str) -> Option<Reader> {
 /// The parts of a document that hold its text.
 fn is_text_part(name: &str) -> bool {
     let is_page = |folder: &str| name.strip_prefix(folder).is_some_and(|rest| rest.ends_with(".xml") && !rest.contains('/'));
-    matches!(name, "word/document.xml" | "word/footnotes.xml" | "word/endnotes.xml" | "xl/sharedStrings.xml" | "content.xml")
+    matches!(name, "word/document.xml" | "word/footnotes.xml" | "word/endnotes.xml" | "content.xml")
         || is_page("ppt/slides/")
         || is_page("ppt/notesSlides/")
         || (!name.starts_with("META-INF/") && [".xhtml", ".html", ".htm"].iter().any(|end| name.ends_with(end)))
@@ -58,9 +58,13 @@ const INSIDE_WORDS: [&str; 16] = [
 /// Tags that begin a new line.
 const LINES: [&str; 13] = ["p", "br", "h", "h1", "h2", "h3", "h4", "h5", "h6", "li", "tr", "table-row", "title"];
 
-/// The words between the tags. The end of a paragraph or a cell parts two words.
+const CELLS: [&str; 4] = ["table-cell", "td", "th", "tc"];
+
+/// The words between the tags. The end of a paragraph or a cell parts two words, and the cells of
+/// a table stay in one line.
 fn plain(markup: &str, text: &mut String) {
     let mut rest = markup;
+    let mut is_in_cell = false;
     while let Some(at) = rest.find('<') {
         text.push_str(&rest[..at]);
         let Some(end) = rest[at..].find('>') else { return };
@@ -72,8 +76,12 @@ fn plain(markup: &str, text: &mut String) {
             rest = &rest[rest.find("</").unwrap_or(0)..];
         }
         let name = name.rsplit(':').next().unwrap_or_default();
-        if !INSIDE_WORDS.contains(&name) {
-            text.push(if LINES.contains(&name) && (tag.starts_with('/') || name == "br") { '\n' } else { ' ' });
+        if CELLS.contains(&name) {
+            is_in_cell = !tag.starts_with('/') && !tag.ends_with('/');
+            text.push(if is_in_cell { ' ' } else { '\t' });
+        } else if !INSIDE_WORDS.contains(&name) {
+            let is_line = LINES.contains(&name) && (tag.starts_with('/') || name == "br") && !is_in_cell;
+            text.push(if is_line { '\n' } else { ' ' });
         }
     }
     text.push_str(rest);
@@ -199,6 +207,9 @@ fn from_bytes(bytes: &[u8]) -> Option<String> {
 fn from_zip(path: &Path) -> Option<String> {
     let mut file = File::open(path).ok()?;
     let parts = zip::parts(&mut file)?;
+    if parts.iter().any(|part| part.name == "xl/workbook.xml") {
+        return from_workbook(&mut file, &parts);
+    }
     let (mut markup, mut text) = (0, String::new());
     for part in parts.iter().filter(|part| is_text_part(&part.name)) {
         let Some(bytes) = zip::unpack(&mut file, part) else { continue };
@@ -208,6 +219,25 @@ fn from_zip(path: &Path) -> Option<String> {
         if markup > 6 * MOST_TEXT || text.len() as u64 > MOST_TEXT {
             break;
         }
+    }
+    Some(decode(&text))
+}
+
+fn from_workbook(file: &mut File, parts: &[zip::Part]) -> Option<String> {
+    let mut read = |part: &zip::Part| zip::unpack(file, part).map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+    let list = parts.iter().find(|part| part.name == "xl/sharedStrings.xml").and_then(&mut read).unwrap_or_default();
+    let strings = sheet::strings(&list, plain);
+    let mut text = String::new();
+    for part in parts.iter().filter(|part| part.name.starts_with("xl/worksheets/") && part.name.ends_with(".xml")) {
+        sheet::add(&read(part).unwrap_or_default(), &strings, &mut text);
+        text.push('\n');
+        if text.len() as u64 > MOST_TEXT {
+            break;
+        }
+    }
+    // Some programs write their sheets in another way. Then at least the words are known.
+    if text.trim().is_empty() {
+        text = strings.join("\n");
     }
     Some(decode(&text))
 }
@@ -286,13 +316,22 @@ mod tests {
         let file = zip::pack(&[("content.xml", "<text:p>Line <text:span>on</text:span>e</text:p><text:p>two</text:p>")]);
         assert_eq!(read_as("c.odt", &file), "line one two");
         assert_eq!(read_as("d.docx", b"PK\x05\x06 not a document"), "");
+        let sheet = r#"<row><c t="s"><v>0</v></c><c><v>12.5</v></c></row>"#;
+        let file = zip::pack(&[("xl/workbook.xml", ""), ("xl/sharedStrings.xml", "<sst><si><t>Rent &amp; food</t></si></sst>"), ("xl/worksheets/sheet1.xml", sheet)]);
+        assert_eq!(read_as("e.xlsx", &file), "rent & food 12.5");
+        let file = zip::pack(&[("xl/workbook.xml", ""), ("xl/sharedStrings.xml", "<sst><si><t>Rent</t></si></sst>"), ("xl/worksheets/sheet1.xml", "<x:c/>")]);
+        assert_eq!(read_as("f.xlsx", &file), "rent");
     }
 
     #[test]
     fn a_paragraph_is_a_line() {
         let mut text = String::new();
         plain("<p>One <b>t</b>wo</p><p>three<br/>four</p><td>a</td><td>b</td>", &mut text);
-        assert_eq!(text.lines().map(str::trim).collect::<Vec<_>>(), ["One two", "three", "four", "a  b"]);
+        assert_eq!(text.lines().map(str::trim).collect::<Vec<_>>(), ["One two", "three", "four", "a\t b"]);
+        text.clear();
+        plain("<table:table-row><table:table-cell><text:p>Lion</text:p></table:table-cell><table:table-cell/><table:table-cell><text:p>30</text:p></table:table-cell></table:table-row><p>x</p>", &mut text);
+        assert_eq!(text.split_whitespace().collect::<Vec<_>>(), ["Lion", "30", "x"]);
+        assert_eq!(text.lines().count(), 2);
         assert_eq!(from_rich(br"{\rtf1 one\par two}"), "one\ntwo");
     }
 

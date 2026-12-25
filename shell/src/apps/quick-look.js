@@ -333,6 +333,22 @@ export function initQuickLook() {
   panel.addEventListener('dblclick', ({ target }) => {
     if (target.closest('img.photo')) zoomBy(zoom === 1 ? 2.5 : 0);
   });
+  // A picture that is larger than the window is moved with the mouse.
+  panel.addEventListener('pointerdown', (event) => {
+    if (event.pointerType !== 'mouse' || event.button) return;
+    const photo = event.target.closest('.zoomed img.photo');
+    if (!photo) return;
+    const area = $('#quick-look > div');
+    const move = ({ movementX, movementY }) => area.scrollBy(-movementX, -movementY);
+    photo.setPointerCapture(event.pointerId);
+    photo.addEventListener('pointermove', move);
+    photo.addEventListener(
+      'lostpointercapture',
+      () => photo.removeEventListener('pointermove', move),
+      { once: true },
+    );
+  });
+  panel.addEventListener('dragstart', (event) => event.preventDefault());
   panel.addEventListener(
     'wheel',
     (event) => {

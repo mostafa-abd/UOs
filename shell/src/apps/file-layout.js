@@ -49,7 +49,7 @@ function preview(items) {
 const crumbIcon = (place) => symbol(markOf(place) ?? 'folder', 1.8);
 
 /** The folders on the way to a place, and the file that is chosen there. */
-function pathBar(place, item) {
+export function drawPath(place, item) {
   const way = [place];
   while (parentOf(way[0])) way.unshift(parentOf(way[0]));
   const crumbs = way
@@ -62,18 +62,23 @@ function pathBar(place, item) {
     crumbs.push(
       `<span class="crumb">${smallPicture(item)}<span>${esc(titleOf(item))}</span></span>`,
     );
-  return `<nav class="path-bar" aria-label="Path">${crumbs.join(symbol('chevron', 2.4))}<button class="path-rest" ${on('files:go-to')} title="Type a path" aria-label="Type a path"></button></nav>`;
+  return `${crumbs.join(symbol('chevron', 2.4))}<button class="path-rest" ${on('files:go-to')} title="Type a path" aria-label="Type a path"></button>`;
 }
 
 const sizeSlider = (size) =>
   `<input type="range" class="icon-size" min="32" max="192" step="4" value="${size}" data-files-size aria-label="Size of the icons" title="Size of the icons" style="--value:${((size - 32) / 160) * 100}%">`;
 
-/** `text` is what the status bar says, `look` the look of the folder in front. */
-export function drawFooter({ place, item, text, look }) {
+/**
+ * `text` is what the status bar says, `look` the look of the folder in front, and `end` the chosen
+ * file with its folder: in a list it can be one inside the open folder.
+ */
+export function drawFooter({ place, end, text, look }) {
   const free = freeOn(place);
   const status = prefs.filesStatus
     ? `<div class="status-row"><small>${free}</small><span class="status">${text}</span><span class="status-end">${look.view === 'icons' && !folders[place].draw ? sizeSlider(look.size) : ''}</span></div>`
     : '';
-  const path = prefs.filesPath ? pathBar(place, item) : '';
+  const path = prefs.filesPath
+    ? `<nav class="path-bar" aria-label="Path">${drawPath(...end)}</nav>`
+    : '';
   return path || status ? `<footer class="files-foot">${path}${status}</footer>` : '';
 }

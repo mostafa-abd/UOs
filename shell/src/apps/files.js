@@ -1,6 +1,7 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { $, $$, esc, on } from '../core/dom.js';
 import { keysOf, signOf } from '../core/keys.js';
+import { patch } from '../core/patch.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { keysFor } from '../core/shortcuts.js';
 import { appName } from '../data/apps.js';
@@ -54,7 +55,7 @@ import { initArrange, viewButtons, viewItems } from './file-arrange.js';
 import { dragBox } from './file-box.js';
 import { diskMenu, initDisks } from './file-disks.js';
 import { initFileDrag } from './file-drag.js';
-import { drawBody, drawFooter } from './file-layout.js';
+import { drawBody, drawFooter, drawPath } from './file-layout.js';
 import { afterDrawing, initPlaces } from './file-places.js';
 import {
   enterSearch,
@@ -188,9 +189,18 @@ function statusText() {
   return `${total} item${total === 1 ? '' : 's'}${fixed}`;
 }
 
+/** What the path bar names: the chosen file, and the folder that it is in. */
+function endOfPath() {
+  const ref = state.chosen.refs.length === 1 && lead();
+  if (!ref || !isShown(placeOf(ref))) return [state.current, null];
+  return [placeOf(ref), placeOf(ref) === 'trash' ? null : findItem(ref)];
+}
+
 function showStatus() {
   const node = $('[data-window="files"] .status');
   if (node) node.textContent = statusText();
+  const path = $('[data-window="files"] .path-bar');
+  if (path) patch(path, drawPath(...endOfPath()));
 }
 
 /** The files of the pane in front, and of the other one, from left to right. */
@@ -209,7 +219,6 @@ function render() {
   const { name, items } = folders[current];
   const look = here();
   const inTrash = current === 'trash';
-  const isChosen = state.chosen.refs.length === 1 && lead();
   const search = searchField(current);
   return {
     className: `files ${state.other || prefs.filesPreview ? 'split' : ''}`,
@@ -243,7 +252,7 @@ function render() {
     body: drawPanes(),
     footer: drawFooter({
       place: current,
-      item: isChosen && placeOf(lead()) !== 'trash' ? findItem(lead()) : null,
+      end: endOfPath(),
       text: statusText(),
       look,
     }),

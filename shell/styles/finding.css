@@ -175,7 +175,7 @@
   content-visibility: auto;
   contain-intrinsic-block-size: auto calc(var(--icon, 20px) + 8px);
 }
-.file-list .file:nth-child(odd) {
+.file-list .file:where(:nth-child(odd)) {
   background: var(--surface-group);
 }
 .name-cell {
@@ -962,6 +962,11 @@
 }
 #quick-look.look-picture.zoomed > div {
   place-items: start;
+  cursor: grab;
+  scrollbar-width: none;
+}
+#quick-look.look-picture.zoomed > div:active {
+  cursor: grabbing;
 }
 #quick-look.look-picture.zoomed .photo {
   width: calc(var(--zoom) * 100%);

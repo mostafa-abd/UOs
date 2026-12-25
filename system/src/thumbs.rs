@@ -32,6 +32,7 @@ const LONGEST_KEPT: Duration = Duration::from_secs(120 * 86_400);
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Way {
     Picture,
+    Phone,
     Film,
     Cover,
     Page,
@@ -40,9 +41,10 @@ enum Way {
 
 fn way_of(end: &str) -> Option<Way> {
     Some(match end {
-        "png" | "jpg" | "jpeg" | "gif" | "webp" | "avif" | "bmp" | "tif" | "tiff" | "psd" | "jxl" | "jp2" | "tga" | "ico" | "heic" | "heif" => {
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "avif" | "bmp" | "tif" | "tiff" | "psd" | "jxl" | "jp2" | "tga" | "ico" => {
             Way::Picture
         }
+        "heic" | "heif" => Way::Phone,
         "mp4" | "webm" | "mkv" | "mov" | "m4v" | "ogv" | "avi" | "wmv" | "flv" | "mpg" | "mpeg" | "3gp" | "mts" | "vob" | "ts" => Way::Film,
         "mp3" | "flac" | "m4a" | "ogg" | "oga" | "opus" | "aac" | "wma" => Way::Cover,
         "pdf" => Way::Page,
@@ -188,6 +190,11 @@ fn make(path: &Path, way: Way, size: u32) -> Option<Vec<u8>> {
     let shown = || Room::new().show(path, "/in/file");
     match way {
         Way::Picture | Way::Cover => paint(ffmpeg(shown(), &[], "/in/file", size), Input::Nothing),
+        // Phones cut such a photo in tiles and say apart how to turn it. ffmpeg only sees tiles.
+        Way::Phone => {
+            let size = size.to_string();
+            paint(shown().command("/usr/bin/heif-thumbnailer", ["-s", &size, "-p", "/in/file", "/dev/stdout"]), Input::Nothing)
+        }
         Way::Film => {
             // The first moment of a film is often black.
             let later = paint(ffmpeg(shown(), &["-ss", "4"], "/in/file", size), Input::Nothing);
@@ -247,14 +254,19 @@ fn is_far(path: &str) -> bool {
 }
 
 /// Makes a small picture of a file, or finds the one that is kept. The answer is its path for the
-/// page. `large` ones have up to 512 points at each side, the others 256.
+/// page. `large` ones have up to 512 points at each side, photos of phones 1024, the others 256.
 pub fn thumb(path: &str, large: bool) -> Answer<Value> {
     const NONE: &str = "There is no picture of this file";
     let full = files::existing(path)?;
     let about = full.metadata().map_err(why)?;
     let end = full.extension().and_then(|end| end.to_str()).unwrap_or_default().to_ascii_lowercase();
     let way = way_of(&end).filter(|_| about.is_file() && about.len() > 0).ok_or(NONE)?;
-    let (name, size) = if large { ("x-large", 512) } else { ("large", 256) };
+    let (name, size) = match large {
+        // The page cannot show the photo itself.
+        true if way == Way::Phone => ("xx-large", 1024),
+        true => ("x-large", 512),
+        false => ("large", 256),
+    };
     let address = address(&full);
     let short = format!(".cache/thumbnails/{name}/{}.png", md5(address.as_bytes()));
     let place = home().join(&short);
@@ -268,7 +280,7 @@ pub fn thumb(path: &str, large: bool) -> Answer<Value> {
     let _turn = Turn::wait();
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
-        std::thread::spawn(|| ["large", "x-large"].iter().for_each(|name| tidy(&home().join(".cache/thumbnails").join(name), MOST_KEPT)));
+        std::thread::spawn(|| ["large", "x-large", "xx-large"].iter().for_each(|name| tidy(&home().join(".cache/thumbnails").join(name), MOST_KEPT)));
     });
     let picture = make(&full, way, size).ok_or(NONE)?;
     keep(&place, &sign(&picture, &address, about.mtime()).ok_or(NONE)?)?;

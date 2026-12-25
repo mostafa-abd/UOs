@@ -5,6 +5,7 @@
 
 mod fold;
 mod query;
+mod sheet;
 pub mod words;
 pub mod zip;
 

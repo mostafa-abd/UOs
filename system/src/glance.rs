@@ -66,8 +66,10 @@ pub fn page(path: &str, number: u64) -> Answer<Value> {
 fn neat(text: &str) -> String {
     let mut lines = String::new();
     let mut empty = 0;
+    let tidy = |part: &str| part.split([' ', '\u{a0}', '\u{c}']).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ");
     for line in text.lines() {
-        let line = line.split([' ', '\t', '\u{a0}']).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ");
+        // The cells of a table stay a little apart.
+        let line = line.split('\t').map(tidy).filter(|part| !part.is_empty()).collect::<Vec<_>>().join("   ");
         empty = if line.is_empty() { empty + 1 } else { 0 };
         if empty < 2 && !(line.is_empty() && lines.is_empty()) {
             lines.push_str(&line);
@@ -154,5 +156,6 @@ mod tests {
     fn words_come_in_neat_lines() {
         assert_eq!(neat(" \n\n Hello   you \n\n\n \n last\u{a0} one\n\n"), "Hello you\n\nlast one");
         assert_eq!(neat(" \n "), "");
+        assert_eq!(neat("Lion \t 30\t\t\n"), "Lion   30");
     }
 }

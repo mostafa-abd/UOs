@@ -56,6 +56,7 @@ import { notify } from '../shell/notifications.js';
 import { closeLayer, layerIsOpen, openLayer } from '../shell/overlays.js';
 import { getActive, onWindowsChange, openWindow, renderWindow, windows } from '../shell/windows.js';
 import { archiveItems, initArchiveMenu } from './archive-menu.js';
+import { automationItems } from './automations.js';
 import { pastItem } from './past.js';
 import { aliasItems, announceFiles, followFile, initAliases, openStandIn } from './file-alias.js';
 import { initArrange, viewButtons, viewItems } from './file-arrange.js';
@@ -946,6 +947,7 @@ function fileMenu(ref) {
     line +
     gatherRow(ref, refs, fixed || folders[placeOf(ref)].virtual) +
     archiveItems(refs) +
+    automationItems(refs) +
     quickMenu(ref, refs, { fixed, closed: isClosed(holderOf(ref)) }) +
     sendMenu(refs.map((each) => findItem(each)?.path).filter(Boolean), mailRow(refs)) +
     (one && item.path && item.kind === 'picture'

@@ -22,7 +22,7 @@ const file = (part, all, number = 1, format = FORMAT) =>
   JSON.parse(asFile(format, number, takePart(all, part)));
 const filesOf = (all, number = 1) =>
   Object.fromEntries(
-    ['settings', 'notes', 'reminders', 'calendar', 'music', 'apps'].map((part) => [
+    ['settings', 'notes', 'reminders', 'calendar', 'music', 'automations', 'apps'].map((part) => [
       part,
       file(part, all, number),
     ]),
@@ -35,6 +35,7 @@ const marks = (number, format = FORMAT) => ({
     reminders: number,
     calendar: number,
     music: number,
+    automations: number,
     apps: number,
   },
 });
@@ -53,7 +54,7 @@ test('nothing of any earlier version is lost', () => {
     assert.deepEqual(again.late, [], name);
     assert.equal(again.isBehind, true, name);
     // Every value has a form that this version can read.
-    assert.deepEqual(Object.values(again.unread), [{}, {}, {}, {}, {}, {}], name);
+    assert.deepEqual(Object.values(again.unread), [{}, {}, {}, {}, {}, {}, {}], name);
   }
 });
 
@@ -119,9 +120,9 @@ test('each format is reached by small steps, and a copy stays readable', () => {
   assert.equal(late.length, 4);
   // Files of format 1 are written anew in the new form, and those of format 3 are not.
   const early = Object.fromEntries(Object.keys(defaults).map((key) => [key, state[key]]));
-  assert.equal(decide(null, filesOf(early), defaults, 3, steps).late.length, 6);
+  assert.equal(decide(null, filesOf(early), defaults, 3, steps).late.length, 7);
   const now = Object.fromEntries(
-    ['settings', 'notes', 'reminders', 'calendar', 'music', 'apps'].map((p) => [
+    ['settings', 'notes', 'reminders', 'calendar', 'music', 'automations', 'apps'].map((p) => [
       p,
       file(p, data, 1, 3),
     ]),
@@ -171,6 +172,7 @@ test('every kind of content has a file of its own', () => {
   assert.equal(partOf('events'), 'calendar');
   assert.equal(partOf('liveApps'), 'apps');
   assert.equal(partOf('playlists'), 'music');
+  assert.equal(partOf('automations'), 'automations');
   assert.equal(partOf('something new'), 'settings');
 });
 

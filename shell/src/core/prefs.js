@@ -1,4 +1,5 @@
 /** User preferences, saved in localStorage and observable by the shell. */
+import { firstOnes } from '../data/automations.js';
 import { pictureDefaults } from '../data/picture.js';
 import { asFile, carry, decide, FORMAT, makeWriter, partOf, takePart } from './saved.js';
 
@@ -190,6 +191,8 @@ export const defaults = {
   /** Music: lists of songs, and what is known about songs that were played or have a heart. */
   playlists: [],
   songMarks: {},
+  /** See data/automations.js. */
+  automations: firstOnes(),
   musicShuffle: false,
   /** "off", "all" or "one". */
   musicRepeat: 'off',

@@ -1,0 +1,201 @@
+/* Automations: cards to press, and the editor with its steps */
+.automations .body {
+  padding: 6px 22px 28px;
+}
+.automation-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 14px;
+}
+.automation {
+  position: relative;
+}
+.automation .start {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  width: 100%;
+  height: 112px;
+  padding: 14px;
+  border-radius: 18px;
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--color), #fff 22%),
+    color-mix(in srgb, var(--color), #000 10%)
+  );
+  color: #fff;
+  text-align: start;
+}
+.automation .start:hover {
+  filter: brightness(1.06);
+}
+.automation .start:active {
+  transform: scale(0.98);
+}
+.automation .start .symbol {
+  width: 24px;
+  margin-bottom: auto;
+}
+.automation .start b {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.automation .start small {
+  color: #ffffffe0;
+}
+.automation .edit {
+  position: absolute;
+  inset: 9px 9px auto auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #00000026;
+  color: #fff;
+}
+.automation .edit:hover {
+  background: #00000045;
+}
+.automation .edit .symbol {
+  width: 15px;
+}
+
+.automation-editor {
+  max-width: 720px;
+  margin: 0 auto;
+}
+.automation-editor > header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 6px;
+}
+.automation-editor > header .icon {
+  width: 54px;
+  height: 54px;
+}
+.automation-name {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: none;
+  font-size: 20px;
+  font-weight: 700;
+}
+.automation-name:is(:hover, :focus) {
+  background: var(--fill);
+}
+.step > i {
+  flex: none;
+  width: 18px;
+  color: var(--accent);
+}
+.step > span:not(.step-values, .step-moves) {
+  flex: 1 1 130px;
+}
+.step.now {
+  background: color-mix(in srgb, var(--accent), transparent 86%);
+}
+.step small.missing {
+  color: var(--red, #e5484d);
+}
+.step-values {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+.step-values input:not([type='range'], [type='number']) {
+  width: 210px;
+}
+.step-values input[type='number'] {
+  width: 68px;
+}
+.automations .setting input:not([type='range'], .time) {
+  min-width: 0;
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: var(--fill);
+}
+.step-values .select select {
+  max-width: 210px;
+}
+.step-range,
+.step-unit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.step-range input {
+  width: 150px;
+}
+.step-range output {
+  min-width: 38px;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.step-file {
+  max-width: 210px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.step-moves {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+.step-moves button:disabled {
+  opacity: 0.3;
+}
+.add-step .text-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.add-step .symbol {
+  width: 13px;
+}
+.step-colors,
+.step-looks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 330px;
+}
+.step-colors button {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--color);
+}
+.step-colors [aria-pressed='true'] {
+  outline: 2.5px solid var(--color);
+  outline-offset: 2px;
+}
+.step-looks button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+.step-looks button:hover {
+  background: var(--fill);
+}
+.step-looks [aria-pressed='true'] {
+  background: var(--accent);
+  color: #fff;
+}
+.step-looks .symbol {
+  width: 18px;
+}

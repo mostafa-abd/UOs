@@ -663,6 +663,7 @@ def start_again(work, pictures):
         write_page(machine, '''
           const all = JSON.parse(localStorage.getItem('universal-os'));
           all.playlists = [{ id: 1, name: 'Road', songs: [{ path: 'Music/a.mp3', name: 'A', artist: '', seconds: 9, size: 9 }] }];
+          all.automations = [{ id: 7, name: 'Tea', look: 'cup', color: '#30b158', steps: [{ do: 'wait', seconds: 9 }], when: { on: 'hand' } }];
           localStorage.setItem('universal-os', JSON.stringify(all));''', 'reset-1b')
         before = look(machine)
         is_hidden = lambda path: path.startswith('.')
@@ -672,7 +673,7 @@ def start_again(work, pictures):
         now = look(machine)
         gone = [path for path, about in made.items() if now['files'].get(path) != about]
         check(f'after a reset the {len(made)} files are there', made and not gone, gone)
-        check('notes, reminders, events and playlists too', all(now['page'].get(key) == before['page'][key] for key in ('notes', 'reminders', 'events', 'playlists') if key in before['page']))
+        check('notes, reminders, events, playlists and automations too', all(now['page'].get(key) == before['page'][key] for key in ('notes', 'reminders', 'events', 'playlists', 'automations') if key in before['page']))
         check('the settings are new', now['page'].get('dock') != before['page'].get('dock') or now['wallpaper'] != before['wallpaper'])
         servers = '.config/universal-os/servers/servers.json'
         check('saved servers are there', now['files'].get(servers) == before['files'][servers])

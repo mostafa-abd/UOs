@@ -222,6 +222,13 @@ export const allTips = [
     ['Show Open Apps', 'force-quit', ''],
   ),
   tip(
+    ...['windows', 'automations', 'Do several things with one press'],
+    'Open Automations and choose the steps, such as opening two apps, putting them side by side and turning on Focus. Start it from the app, Control Center, the Dock, the desktop, Search or with keys.',
+    'Power Automate',
+    'Shortcuts',
+    ['Open Automations', 'window:open', 'automations'],
+  ),
+  tip(
     ...['windows', 'desktop', 'See the desktop'],
     'Press {key:show-desktop}. The same keys bring the windows back.',
     'Windows + D',

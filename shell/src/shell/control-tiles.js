@@ -4,6 +4,8 @@ import { esc, on } from '../core/dom.js';
 import { isDark, prefs, setPref } from '../core/prefs.js';
 import { status, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
+import { automationOf, placeIdOf } from '../data/automation-apps.js';
+import { appName } from '../data/apps.js';
 import { nowPlaying } from '../data/now-playing.js';
 import { modes } from '../data/catalog.js';
 import { focusTile } from './focus.js';
@@ -182,16 +184,31 @@ export const tiles = {
   },
 };
 
+/** One that is always there, or that of an automation. */
+export function tileOf(id) {
+  if (Object.hasOwn(tiles, id)) return tiles[id];
+  const automation = automationOf(id);
+  if (!automation) return null;
+  const name = appName(id);
+  const run = `automations:run ${automation.id}`;
+  return { name, draw: () => round('controls:leave', run, name, automation.look) };
+}
+
 const FIRST = 'wifi player bluetooth mode stage windows dark lock focus brightness volume'.split(
   ' ',
 );
 
 /** Those of the user, without what a newer or older version does not know. */
 export function chosenTiles() {
-  const list = (prefs.controls ?? FIRST).filter((id) => tiles[id]);
+  const list = (prefs.controls ?? FIRST).filter(tileOf);
   return [...new Set(list)];
 }
-export const otherTiles = () => Object.keys(tiles).filter((id) => !chosenTiles().includes(id));
+export const otherTiles = () => {
+  const chosen = chosenTiles();
+  return [...Object.keys(tiles), ...prefs.automations.map(placeIdOf)].filter(
+    (id) => !chosen.includes(id),
+  );
+};
 export const saveTiles = (list) => setPref('controls', list.join() === FIRST.join() ? null : list);
 
 export const tileActions = {

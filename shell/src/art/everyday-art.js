@@ -278,7 +278,35 @@ const drawing = (c) => {
   );
 };
 
+/** Three steps, one below the other, and the button that does them all. */
+const automations = (c) => {
+  const colors = ['#ff9f0a', '#30c463', '#ff4f79'];
+  const step = (color, at) =>
+    solid(rounded(11 + at * 3, 11.5 + at * 13.5, 36, 11, 4.2), {
+      face: c.face,
+      side: c.side,
+      thick: 1.2,
+      soft: 1.2,
+      strong: 0.28,
+      color: c.shade,
+      more: `<circle cx="${17 + at * 3}" cy="${17 + at * 13.5}" r="2.700" fill="${color}"/><path d="M${23.5 + at * 3} ${17 + at * 13.5}h${15 - at * 3}" stroke="${c.shade}" stroke-opacity=".3" stroke-width="2.600" stroke-linecap="round"/>`,
+    });
+  return (
+    colors.map(step).join('') +
+    solid(circle(44.5, 43.5, 10), {
+      face: ['#5fb4ff', '#0a63e6'],
+      side: '#083f9c',
+      thick: 1.2,
+      soft: 1.4,
+      strong: 0.4,
+      color: '#000',
+      more: '<path d="M41.700 38.700v9.600l7.600-4.800z" fill="#fff" stroke="#fff" stroke-width="1.400" stroke-linejoin="round"/>',
+    })
+  );
+};
+
 export const everydayArt = {
+  automations,
   drawing,
   maps,
   camera,
@@ -293,6 +321,7 @@ export const everydayArt = {
 };
 
 export const everydayTiles = {
+  automations: ['#8f8bff', '#4b3fd8'],
   drawing: ['#ffffff', '#eceaf4'],
   camera: ['#ffe58a', '#ffb515'],
   voice: ['#ff9a70', '#ea4326'],

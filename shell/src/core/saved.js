@@ -14,6 +14,7 @@ const CONTENT = {
   reminders: ['reminders', 'reminderLists'],
   calendar: ['events'],
   music: ['playlists', 'songMarks'],
+  automations: ['automations'],
   apps: ['installed', 'liveApps', 'connected', 'favourites', 'playRegistered'],
 };
 const PARTS = ['settings', ...Object.keys(CONTENT)];

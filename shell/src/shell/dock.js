@@ -6,9 +6,11 @@ import { patch } from '../core/patch.js';
 import { prefs, reducedMotion, setPref } from '../core/prefs.js';
 import { symbol, trashIcon } from '../art/icons.js';
 import { addLens } from '../art/refraction.js';
+import { automationMenu } from '../apps/automations.js';
 import { pathRows } from '../apps/file-rows.js';
 import { smallPicture } from '../apps/previews.js';
 import { appName, iconFor } from '../data/apps.js';
+import { automationOf } from '../data/automation-apps.js';
 import { findApp } from '../data/catalog.js';
 import { entryOf, FIRST_FILES, FIXED, putAt, samePath } from '../data/dock-items.js';
 import {
@@ -67,7 +69,7 @@ const windowButton = ([id, win]) =>
 
 const pinnedApps = () => {
   const pinned = (prefs.dock ?? dockApps).filter(
-    (id) => systemApps[id] || prefs.installed.includes(id),
+    (id) => systemApps[id] || prefs.installed.includes(id) || automationOf(id),
   );
   if (prefs.mode === 'developer' && prefs.dockTerminal && !pinned.includes('terminal'))
     pinned.push('terminal');
@@ -289,6 +291,11 @@ function bounce(id) {
 
 function openFromDock(id) {
   if (id === 'apps') return openLauncher();
+  const automation = automationOf(id);
+  if (automation) {
+    bounce(id);
+    return runAction('automations:run', automation.id);
+  }
   const isNew = !windows.has(id) && !isOpen(id);
   openWindow(id);
   if (isNew) bounce(id);
@@ -380,7 +387,8 @@ function showMenu(event) {
   event.preventDefault();
   const id = button.dataset.value;
   let items = '';
-  if (button.dataset.action === 'dock:open') {
+  if (automationOf(id)) items = automationMenu(automationOf(id).id) + line;
+  else if (button.dataset.action === 'dock:open') {
     const win = windows.get(id) ?? (isOpen(id) ? { real: true } : undefined);
     if (win) items = item(appName(id), 'window:open', id, { checked: id === getActive() }) + line;
     if (id === 'office') items = officeDockRows();

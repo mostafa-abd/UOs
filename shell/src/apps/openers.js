@@ -7,6 +7,7 @@ import { esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { call, onSystem } from '../core/system.js';
 import { appName, plainName } from '../data/apps.js';
+import { automationOf } from '../data/automation-apps.js';
 import { eventsFrom } from '../data/event-files.js';
 import { systemApps } from '../data/system-apps.js';
 import { isWindowsProgram, shellId } from '../data/store-ids.js';
@@ -89,7 +90,8 @@ function onHandedOver({ start, at, app, items = [], problem }) {
   const id = shellId(start ?? app ?? '');
   if (start === 'office' && at) return runAction('office:home', at);
   if (start) {
-    if (systemApps[id] || prefs.installed.includes(id)) return runAction('dock:open', id);
+    if (systemApps[id] || prefs.installed.includes(id) || automationOf(id))
+      return runAction('dock:open', id);
     return notify(
       'files',
       'This app is not installed',

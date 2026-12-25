@@ -8,6 +8,7 @@ import { activity } from './activity.js';
 import { initAndroidApps } from './android-apps.js';
 import { archiveForms } from './archive-dialogs.js';
 import { archives } from './archives.js';
+import { automations } from './automations.js';
 import { browser } from './browser.js';
 import { calculator } from './calculator.js';
 import { calendar } from './calendar.js';
@@ -53,6 +54,7 @@ const apps = {
   about,
   activity,
   archives,
+  automations,
   browser,
   calculator,
   calendar,

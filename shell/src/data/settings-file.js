@@ -40,7 +40,15 @@ export function readSettingsFile(text) {
   if (file?.what !== WHAT || typeof file.parts !== 'object' || !file.parts)
     throw new Error('This is not a file with settings of Universal OS.');
   const parts = {};
-  for (const part of ['settings', 'notes', 'reminders', 'calendar', 'music', 'apps']) {
+  for (const part of [
+    'settings',
+    'notes',
+    'reminders',
+    'calendar',
+    'music',
+    'automations',
+    'apps',
+  ]) {
     const { data } = file.parts[part] ?? {};
     if (!data || typeof data !== 'object' || Array.isArray(data)) continue;
     const good = Object.entries(data).filter(([, value]) => isPlain(value));
@@ -58,5 +66,6 @@ export const partNames = {
   reminders: 'Reminders',
   calendar: 'Calendar',
   music: 'Playlists',
+  automations: 'Automations',
   apps: 'List of apps',
 };

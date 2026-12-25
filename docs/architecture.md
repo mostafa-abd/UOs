@@ -460,6 +460,16 @@ The page keeps the choices and sends all of them at once (`keyboard.set`). The s
 - The bridge has a virtual keyboard (`virtual_keyboard.rs`). It presses the keys for a button of the mouse, and hears which layout is on. That is what the menu bar shows.
 - One layout must have English letters, for passwords and shortcuts. If none has, the bridge adds English.
 
+### Automations
+
+An automation is a list of steps in the settings of the person (`data/automations.js`, with tests and without the page). `automation-run.js` does one step after the other, and `automation-steps.js` says what each does. A step uses the same requests as the button for it, so limits for children, passwords of apps and the rights of an account count here too. No step runs a command. Before anything begins, every step is looked at for what is missing. A step that fails ends the automation, and a message names it.
+
+For pictures, smaller copies are made beside the files. Renamed files can be undone in Files. A later step for files gets what the one before has made.
+
+It can start at a time, after signing in, with one more display, in a Wi-Fi network or when the battery gets low. The page looks at the clock only while an automation has a time, and hears the rest from the bridge. Behind a locked screen it waits for the unlocking, for up to an hour. The same one does not start by itself twice within a minute.
+
+`automation-3` can stand where the id of an app stands: in the Dock, on the desktop and in Control Center (`data/automation-apps.js`).
+
 ### Updates
 
 An installed system looks for updates of Debian ten minutes after the start and then four times a day. Before it installs any, it keeps a snapshot of the system. The files of the user are not part of it. The three newest snapshots are in the start menu and in System Settings, where one can become the normal system again. Each keeps its own kernel and start image, because an update can replace them. After going back, updates pause for a week, or until somebody presses Update Now.

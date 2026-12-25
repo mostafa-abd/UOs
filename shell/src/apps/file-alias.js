@@ -2,6 +2,7 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
+import { automationOf } from '../data/automation-apps.js';
 import { appName, plainName } from '../data/apps.js';
 import {
   findByPath,
@@ -20,7 +21,8 @@ import { closeLayer, openLayer } from '../shell/overlays.js';
 
 export { announceFiles, followFile };
 
-const isHere = (app) => Boolean(systemApps[app]) || prefs.installed.includes(app);
+const isHere = (app) =>
+  Boolean(systemApps[app] || automationOf(app)) || prefs.installed.includes(app);
 
 function askGone(ref, name) {
   openLayer(
@@ -38,6 +40,8 @@ export function openStandIn(ref) {
   const item = findItem(ref);
   if (item.kind === 'launcher') {
     if (isHere(item.target)) runAction('dock:open', item.target);
+    else if (item.target.startsWith('automation-'))
+      notify('files', item.name, 'This automation was deleted.');
     else notify('files', item.name, 'This app is not installed on this computer.');
     return true;
   }
@@ -90,6 +94,8 @@ export function initAliases({ targets, change, changeAll, reveal, place }) {
 
   async function showOriginal(ref) {
     const { kind, target, original, name } = findItem(ref) ?? {};
+    const automation = kind === 'launcher' && automationOf(target);
+    if (automation) return runAction('automations:open', automation.id);
     if (kind === 'launcher') return reveal(`applications/${target}`);
     const found = original != null && (await findByPath(original));
     if (found) reveal(found);

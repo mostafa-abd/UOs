@@ -126,6 +126,12 @@ export const systemApps = {
     size: [780, 500],
     words: 'zip rar 7z winrar compress extract unpack',
   },
+  automations: {
+    name: 'Automations',
+    colors: ['#8f8bff', '#4b3fd8'],
+    size: [900, 640],
+    words: 'shortcuts macro workflow routine steps schedule automator',
+  },
   weather: { name: 'Weather', colors: ['#5ab8f5', '#1c66d2'], size: [940, 620] },
   maps: {
     name: 'Maps',

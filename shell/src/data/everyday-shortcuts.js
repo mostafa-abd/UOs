@@ -5,6 +5,8 @@ export const everydayShortcuts = {
   name: 'More for Notes, Reminders, Camera, Voice Recorder, Clock, Contacts and Calculator',
   local: true,
   list: [
+    menu('automations-new', 'Automations: new', '⌘N', 'automations:new'),
+    menu('automations-all', 'Automations: all', '⌘1', 'automations:all'),
     menu('dictionary-find', 'Dictionary: look up a word', '⌥⌘F', 'dictionary:find'),
     menu('dictionary-words', 'Dictionary: dictionary', '⌘1', 'dictionary:tab', 'words'),
     menu('dictionary-translate', 'Dictionary: translate', '⌘2', 'dictionary:tab', 'translate'),

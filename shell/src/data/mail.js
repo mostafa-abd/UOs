@@ -177,6 +177,10 @@ export const forwardOf = (letter, place) =>
     files: letter.files.map(({ part, name, size }) => ({ ...place, part, name, size })),
   });
 
+/** A letter as it stands on paper. */
+export const printed = (letter) =>
+  `${letter.subject}\n\nFrom: ${written(letter.from)}\nDate: ${longTime(letter.time)}\nTo: ${listOf(letter.to)}\n\n\n${letter.text}`;
+
 /** Goes on with a letter from Drafts, which is replaced by the next one. */
 export const openedDraft = (letter, place) =>
   newDraft({

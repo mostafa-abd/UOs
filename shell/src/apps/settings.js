@@ -379,7 +379,7 @@ export const settings = {
     initPhonePane();
     initKeyboardPane();
     initMouseButtons();
-    initMorePanes();
+    initMorePanes(() => (windows.has('settings') ? state.pane : null));
     if (system) initDevicePanes(() => (windows.has('settings') ? state.pane : null));
     registerActions({
       'settings:open': (id) => {

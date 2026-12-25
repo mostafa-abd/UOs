@@ -2,17 +2,14 @@
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { call, status } from '../core/system.js';
-import { symbol } from '../art/icons.js';
 import { qrCode } from '../art/qr.js';
 import { runAction } from '../core/actions.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
-import { openForm, secret, send } from './password-dialog.js';
+import { choice, openForm, secret, send } from './password-dialog.js';
 
 const field = (id, label, more = '') =>
   `<input id="${id}" placeholder="${label}" aria-label="${label}" autocomplete="off" spellcheck="false" ${more}>`;
-const menu = (id, label, options, now = '') =>
-  `<label class="select"><select id="${id}" aria-label="${label}">${options.map(([value, name]) => `<option value="${value}" ${value === now ? 'selected' : ''}>${name}</option>`).join('')}</select>${symbol('select', 2.2)}</label>`;
 
 const safety = [
   ['wpa', 'WPA2 or WPA3 password'],
@@ -30,7 +27,7 @@ const ways = [
 function fieldsFor(kind) {
   if (kind === 'none') return '';
   if (kind !== 'company') return secret('other-password', 'Password');
-  return `${field('other-user', 'User name', 'required maxlength="200"')}${secret('other-password', 'Password')}${menu('other-way', 'How it asks', ways)}${field('other-server', 'Name of the server (optional)', 'maxlength="200"')}<small>Your school or company knows the name of the server. With it, a false network with the same name cannot get your password.</small>`;
+  return `${field('other-user', 'User name', 'required maxlength="200"')}${secret('other-password', 'Password')}${choice('other-way', 'How it asks', ways)}${field('other-server', 'Name of the server (optional)', 'maxlength="200"')}<small>Your school or company knows the name of the server. With it, a false network with the same name cannot get your password.</small>`;
 }
 
 function openOther(name = '', kind = 'wpa') {
@@ -39,7 +36,7 @@ function openOther(name = '', kind = 'wpa') {
     text: name
       ? 'This network asks for your own user name.'
       : 'For a network that does not show its name.',
-    fields: `${name ? '' : field('other-name', 'Name of the network', 'required maxlength="32"')}${name ? '' : menu('other-safety', 'Kind', safety, kind)}<div id="other-more" class="more-fields">${fieldsFor(kind)}</div>`,
+    fields: `${name ? '' : field('other-name', 'Name of the network', 'required maxlength="32"')}${name ? '' : choice('other-safety', 'Kind', safety, kind)}<div id="other-more" class="more-fields">${fieldsFor(kind)}</div>`,
     go: 'Join',
     data: `data-network="${esc(name)}" data-kind="${kind}"`,
   });

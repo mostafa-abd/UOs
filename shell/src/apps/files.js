@@ -39,6 +39,7 @@ import {
 } from '../data/folders.js';
 import { formatBytes } from '../data/home-files.js';
 import { click, keepOnly, nothing, only } from '../data/selection.js';
+import { paperKind } from '../data/printing.js';
 import { systemApps } from '../data/system-apps.js';
 import { addContextMenu } from '../shell/context-menu.js';
 import { item as menuItem, line } from '../shell/menu.js';
@@ -644,6 +645,9 @@ function fileMenu(ref) {
     }) +
     archiveItems(refs) +
     menuItem('Quick Look', 'files:look', ref, { keys: 'Space', icon: 'eye' }) +
+    (one && item.path && paperKind(item)
+      ? menuItem('Print…', 'print:file', ref, { keys: '⌘P', icon: 'printer' })
+      : '') +
     aliasItems(ref, refs, { isFixed: isClosed(placeOf(ref)) }) +
     line +
     menuItem('Cut', 'files:cut', ref, { keys: '⌘X', disabled: fixed }) +
@@ -744,6 +748,11 @@ function menus() {
         keys: '⌘Y',
         icon: 'eye',
         disabled: none,
+      }) +
+      menuItem('Print…', 'print:file', ref ?? '', {
+        keys: '⌘P',
+        icon: 'printer',
+        disabled: none || many || !item.path || !paperKind(item),
       }) +
       menuItem('Make Alias', 'files:alias', ref ?? '', { keys: '⌃⌘A', disabled: fixed }) +
       menuItem('Show Original', 'files:original', ref ?? '', {

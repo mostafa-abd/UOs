@@ -1,0 +1,137 @@
+/* The dialog for printing: the first page on the left, the choices on the right. */
+.dialog.print-dialog {
+  display: grid;
+  grid-template-columns: 230px 300px;
+  gap: 0;
+  width: auto;
+  padding: 0;
+  overflow: hidden;
+  text-align: start;
+}
+.print-dialog > .print-page {
+  display: grid;
+  place-items: center;
+  padding: 22px;
+  background: color-mix(in srgb, var(--text), transparent 93%);
+}
+.print-sheet {
+  display: grid;
+  overflow: hidden;
+  width: min(186px, calc(262px / var(--shape)));
+  aspect-ratio: 1 / var(--shape);
+  border-radius: 2px;
+  background: #fff;
+  box-shadow:
+    0 0 0 0.5px #0003,
+    0 6px 20px #0000002e;
+  color: #000;
+}
+.print-sheet.gray {
+  filter: grayscale(1);
+}
+.print-sheet img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.print-sheet.is-photo img {
+  padding: 5%;
+}
+.print-text {
+  overflow: hidden;
+  width: 400%;
+  height: 400%;
+  padding: 36px;
+  font: 11px/1.5 var(--font);
+  text-align: start;
+  overflow-wrap: anywhere;
+  transform: scale(0.25);
+  transform-origin: 0 0;
+}
+.print-text pre {
+  overflow: visible;
+  max-height: none;
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+.print-empty {
+  place-self: center;
+  color: #0004;
+}
+.print-empty .symbol {
+  width: 64px;
+  height: 64px;
+}
+.dialog .print-side {
+  display: flex;
+  flex-direction: column;
+  min-height: 330px;
+  padding: 20px;
+}
+.print-side h2 {
+  margin: 0;
+}
+.print-side > p {
+  overflow: hidden;
+  margin: 2px 0 14px;
+  color: var(--text-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.print-side > p.bad {
+  color: var(--warn);
+  white-space: normal;
+}
+.dialog .print-controls {
+  display: grid;
+  gap: 8px;
+}
+.print-field {
+  display: grid;
+  grid-template-columns: 104px 1fr;
+  align-items: center;
+  gap: 10px;
+}
+.print-field > span:first-child {
+  color: var(--text-soft);
+  text-align: end;
+}
+.print-field :is(input, select) {
+  width: 100%;
+  height: 28px;
+  padding-inline: 10px;
+  border-radius: 8px;
+  background: var(--control-strong);
+  color: var(--text);
+}
+.print-field select {
+  padding-inline-end: 24px;
+  text-overflow: ellipsis;
+}
+.print-field input[type='number'] {
+  width: 70px;
+}
+.print-check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-inline-start: 114px;
+}
+.dialog .print-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 18px;
+}
+.print-note {
+  margin: 4px 0 0;
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.print-note .link {
+  color: var(--accent);
+  font-weight: 500;
+}

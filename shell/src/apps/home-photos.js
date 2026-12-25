@@ -8,6 +8,7 @@ import { useAsWallpaper } from '../shell/appearance.js';
 import { item } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { getActive, openWindow, renderWindow } from '../shell/windows.js';
+import { printFile } from './print-dialog.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
 
 const day = (time) => new Date(time).toLocaleDateString('en-US', { dateStyle: 'full' });
@@ -150,6 +151,11 @@ export function homePhotos() {
   return {
     render,
     menus: () => ({
+      File: item('Print…', 'photos:print', '', {
+        keys: '⌘P',
+        icon: 'printer',
+        disabled: !state.open,
+      }),
       beforeView: {
         Image: item(
           favorites().includes(state.open) ? 'Remove from Favorites' : 'Add to Favorites',
@@ -170,6 +176,13 @@ export function homePhotos() {
         renderWindow('photos');
       },
       'photos:favorite': favorite,
+      'photos:print': () =>
+        state.open &&
+        printFile('photos', {
+          path: state.open,
+          name: state.open.split('/').at(-1),
+          kind: 'picture',
+        }),
       'photos:wallpaper': (path) =>
         useAsWallpaper(path).catch(({ message }) => notify('photos', 'Wallpaper', message)),
       /** A picture from any folder, opened in Files. */

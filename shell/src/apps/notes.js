@@ -2,8 +2,9 @@ import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { symbol } from '../art/icons.js';
-import { item } from '../shell/menu.js';
+import { item, line } from '../shell/menu.js';
 import { openWindow, renderWindow } from '../shell/windows.js';
+import { printText } from './print-dialog.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
 
 let selected = prefs.notes[0]?.id;
@@ -43,7 +44,13 @@ function render() {
 const menus = () => ({
   File:
     item('New Note', 'notes:new', '', { keys: '⌘N', icon: 'compose' }) +
-    item('Delete Note', 'notes:delete', '', { icon: 'trash', disabled: !prefs.notes.length }),
+    item('Delete Note', 'notes:delete', '', { icon: 'trash', disabled: !prefs.notes.length }) +
+    line +
+    item('Print…', 'notes:print', '', {
+      keys: '⌘P',
+      icon: 'printer',
+      disabled: !prefs.notes.length,
+    }),
 });
 
 export const notes = {
@@ -62,6 +69,10 @@ export const notes = {
         openWindow('notes');
         renderWindow('notes');
         $('#note-text').focus();
+      },
+      'notes:print': () => {
+        const note = prefs.notes.find((n) => n.id === selected);
+        if (note) printText('notes', titleOf(note), note.text);
       },
       'notes:delete': () => {
         setPref(

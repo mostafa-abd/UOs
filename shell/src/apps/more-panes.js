@@ -9,6 +9,7 @@ import { initChooseFile } from './choose-file.js';
 import { firewallPane, initFirewallPane, openFirewallPane } from './firewall-pane.js';
 import { checkPane, initNetworkCheck, openCheckPane } from './network-check.js';
 import { initNetworkPane, networkPane, openNetworkPane } from './network-pane.js';
+import { initPrintersPane, openPrintersPane, printerPane, printersPane } from './printers-pane.js';
 import { initVpnPane, openVpnPane, vpnPane } from './vpn-pane.js';
 import { initWarden } from './warden.js';
 import { initWifiDialogs } from './wifi-dialogs.js';
@@ -20,6 +21,8 @@ export const morePanes = {
   vpn: vpnPane,
   firewall: firewallPane,
   'network-check': checkPane,
+  printers: printersPane,
+  printer: printerPane,
 };
 
 /** These take over the name of a pane with samples. */
@@ -32,12 +35,14 @@ const open = {
   vpn: openVpnPane,
   firewall: openFirewallPane,
   'network-check': openCheckPane,
+  printers: openPrintersPane,
 };
 
 /** Gets what a pane needs when it opens. */
 export const openMorePane = (id) => open[id]?.(id);
 
-export function initMorePanes() {
+/** `paneOf` says which pane is open, or null. */
+export function initMorePanes(paneOf) {
   initWarden();
   initChooseFile();
   initWifiDialogs();
@@ -46,4 +51,5 @@ export function initMorePanes() {
   initVpnPane();
   initFirewallPane();
   initNetworkCheck();
+  initPrintersPane(() => ['printers', 'printer'].includes(paneOf()));
 }

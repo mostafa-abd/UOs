@@ -13,6 +13,10 @@
 //! { "ask": "back", "version", "password" }  makes an older version the normal one
 //! { "ask": "updates-wait", "for" }          "night", "later", days, or "" to end the waiting
 //! { "ask": "updates-set", "automatic", "metered" }  whether they come by themselves
+//! { "ask": "files" }                        what is known about earlier versions of files
+//! { "ask": "files-set", "on" }              whether they are kept
+//! { "ask": "files-keep" }                   keeps one of now
+//! { "ask": "files-forget", "password" }     deletes them all
 //! { "ask": "drivers" }                      what is known about drivers that were installed
 //! { "ask": "fix-drivers", "fix": [words] }  installs what helps this computer, see repair.rs
 //! { "ask": "drivers-automatic", "on" }      whether free drivers come by themselves
@@ -23,6 +27,7 @@
 //! universal-os-keeper --drivers: the work of the driver service
 //! universal-os-keeper --trial: watches the first start after a change
 //! universal-os-keeper --carry: takes the last settings along after going back
+//! universal-os-keeper --files: keeps a version of everybody's files, once an hour
 //! universal-os-keeper --hardware: writes down what the kernel said about drivers
 
 mod account;
@@ -39,6 +44,7 @@ mod hardware;
 mod luks;
 #[path = "../../recovery_key.rs"]
 mod recovery_key;
+mod past;
 mod repair;
 #[allow(dead_code)]
 #[path = "../../run.rs"]
@@ -98,6 +104,7 @@ fn answer(facts: &Facts, request: &Value) -> Answer<Value> {
         }
         "updates" => Ok(update::state()),
         "drivers" => Ok(repair::state()),
+        "files" => Ok(past::state()),
         // Nothing else works while the screen is locked.
         _ if account::is_locked() => Err("The screen is locked".into()),
         "password" => {
@@ -116,6 +123,15 @@ fn answer(facts: &Facts, request: &Value) -> Answer<Value> {
                 update::note(json!({ key: request[key] }));
             }
             Ok(Value::Null)
+        }
+        "files-set" => past::set(request["on"] == true).map(done),
+        "files-keep" => {
+            let _one = CHANGES.lock().unwrap();
+            past::keep().map(done)
+        }
+        "files-forget" => {
+            let _one = CHANGES.lock().unwrap();
+            past::forget_all(facts, text("password")).map(done)
         }
         "fix-drivers" => repair::fix(&request["fix"]).map(done),
         "drivers-automatic" => {
@@ -151,6 +167,7 @@ fn main() {
             exit(if is_good { 0 } else { 1 });
         }
         Some("--drivers") => exit(if repair::run_repair() { 0 } else { 1 }),
+        Some("--files") => exit(if past::run_keep() { 0 } else { 1 }),
         Some("--trial") => return trial::watch(),
         Some("--carry") => exit(if carry::last() { 0 } else { 1 }),
         _ => {}

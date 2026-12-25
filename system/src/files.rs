@@ -216,7 +216,7 @@ pub fn set_tag(path: &str, tag: &str) -> Answer<Value> {
     }
 }
 
-fn describe(path: &Path) -> Option<Value> {
+pub fn describe(path: &Path) -> Option<Value> {
     let name = path.file_name()?.to_str()?;
     let own = path.symlink_metadata().ok()?;
     // What an alias stands for can be gone. The alias is still there and can be deleted.

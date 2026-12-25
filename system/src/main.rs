@@ -59,6 +59,7 @@ mod notices;
 mod office;
 mod overlay;
 mod owner;
+mod past;
 mod phone;
 mod player;
 mod playing;
@@ -270,6 +271,14 @@ impl System {
             "updates.news" => owner::news(),
             "updates.back" => owner::go_back(text(0), text(1)),
 
+            "past.state" => past::state(),
+            "past.set" => past::set(flag(0)),
+            "past.keep" => past::keep(),
+            "past.forget" => past::forget(text(0)),
+            "past.of" => past::of(text(0)),
+            "past.list" => past::list(number(0), text(1)),
+            "past.look" => past::look(number(0), text(1)),
+            "past.restore" => past::restore(number(0), text(1), text(2)),
             "files.list" => files::list(text(0)),
             "files.collect" => files::collect(text(0), text(1)),
             "files.text" => files::read_text(text(0)),

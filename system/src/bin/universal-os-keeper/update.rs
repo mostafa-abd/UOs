@@ -223,7 +223,7 @@ fn write_versions(versions: &[Version]) -> Answer<()> {
     fs::create_dir_all(folder).and_then(|()| safe::write(Path::new(VERSIONS), text.as_bytes(), 0o644)).map_err(|error| error.to_string())
 }
 
-fn mount_fact(place: &str, column: &str) -> Answer<String> {
+pub fn mount_fact(place: &str, column: &str) -> Answer<String> {
     run("findmnt", &["--noheadings", "--first-only", "--nofsroot", "--output", column, place], 10)
         .map(|text| text.trim().to_owned())
 }

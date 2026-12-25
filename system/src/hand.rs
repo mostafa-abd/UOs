@@ -154,6 +154,7 @@ pub fn act(what: &str) -> Answer<()> {
     let to = |part: &str| what.split('-').any(|word| word == part);
     match what {
         "click" => hand.click(&state, state.button),
+        "menu" => hand.click(&state, RIGHT),
         "double" => {
             hand.click(&state, state.button);
             std::thread::sleep(Duration::from_millis(60));

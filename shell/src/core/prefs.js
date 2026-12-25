@@ -240,6 +240,10 @@ export const defaults = {
   touchpadScroll: 100,
   touchpadNatural: true,
   touchpadTap: true,
+  /** What opens the menu of a thing: on a touchpad '' (as it was made), 'fingers', 'right' or 'left'. */
+  touchpadMenu: '',
+  touchMenu: true,
+  controlMenu: false,
   /** Changed shortcuts: id → keys. An empty list turns one off. See data/shortcuts.js. */
   shortcuts: {},
   /** { id, name, keys, kind: 'app' | 'file' | 'web', target } */

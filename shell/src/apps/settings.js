@@ -21,6 +21,7 @@ import { defaultsPane } from './defaults-pane.js';
 import { capturePane } from './capture-pane.js';
 import { initPlaces, openPlacesPane, placesPane } from './places-pane.js';
 import { devicePanes, initDevicePanes, openDevicePane } from './device-panes.js';
+import { initPointerMenus } from './pointer-pane.js';
 import { updatesPane } from './updates-pane.js';
 import { backupPane } from './backup-pane.js';
 import { menuBarPane } from './menu-bar-pane.js';
@@ -388,6 +389,7 @@ export const settings = {
     initFamilyPane();
     initAccessPanes();
     initTimePane();
+    initPointerMenus();
     if (system) initDevicePanes(() => (windows.has('settings') ? state.pane : null));
     registerActions({
       'settings:open': (id) => {

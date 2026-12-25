@@ -438,6 +438,7 @@ The bridge speaks a few Wayland protocols of wlroots by itself (`system/src/wayl
 - labwc 0.8 has no way to change how vivid colors are, and none to use the reserve of HDR displays. When it does, `tone.rs` is the place for it.
 - The desktop is one window, so the menu bar and the dock are on the main display only. Apps can use the others. The lock is on all of them.
 - **Mouse and touchpad** (`pointer.rs`): the bridge writes numbers and fixed words into its copy of `rc.xml`, and labwc reads it again.
+- **Right click**: which side or how many fingers open a menu is `clickMethod` and `leftHanded` of labwc, for the touchpad apart from the mouse. `Ctrl` with a click is a `<mousebind>` that lets the bridge press the right button (`hand.rs`).
 - **Time without use** (`idle.rs`): labwc keeps the time and tells the bridge once. Nothing looks again and again. On battery the display turns off in half the time.
 - **Power button and lid** (`buttons.rs`): systemd does its usual work. Only for another choice the bridge holds that button back.
 

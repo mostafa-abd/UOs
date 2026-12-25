@@ -1,5 +1,7 @@
 import { $ } from '../core/dom.js';
 import { isTurned, turnNow } from '../core/language.js';
+import { prefs } from '../core/prefs.js';
+import { system } from '../core/system.js';
 import { closePopovers, togglePopover } from './overlays.js';
 
 const providers = [];
@@ -21,6 +23,20 @@ export function showContextMenu(x, y, html) {
 }
 
 export function initContextMenus() {
+  // On the computer the compositor does this, for every app.
+  if (!system)
+    document.addEventListener(
+      'click',
+      (event) => {
+        if (!event.ctrlKey || !prefs.controlMenu) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const { clientX, clientY } = event;
+        const press = { clientX, clientY, bubbles: true, cancelable: true };
+        event.target.dispatchEvent(new MouseEvent('contextmenu', press));
+      },
+      true,
+    );
   document.addEventListener('contextmenu', (event) => {
     if (
       event.defaultPrevented ||
@@ -28,6 +44,8 @@ export function initContextMenus() {
     )
       return;
     event.preventDefault();
+    // A finger that rests is a press like any other, if somebody wants it so.
+    if (event.pointerType === 'touch' && !prefs.touchMenu) return;
     // The innermost element counts: a file on the desktop comes before the desktop.
     const found = providers
       .map(({ selector, items }) => ({ element: event.target.closest(selector), items }))

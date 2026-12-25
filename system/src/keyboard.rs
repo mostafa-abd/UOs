@@ -110,6 +110,8 @@ struct Input {
     remap: Vec<(&'static str, Meaning)>,
     delay: u64,
     rate: u64,
+    /// ⌃ and a click is a right click.
+    control_menu: bool,
 }
 
 const UNKNOWN: &str = "Unknown request";
@@ -127,6 +129,8 @@ impl Input {
             Some("apple") => Style::Apple,
             _ => return Err(UNKNOWN.into()),
         };
+        // Missing in what was saved before there was such a choice.
+        input.control_menu = value["controlMenu"].as_bool().unwrap_or_default();
         for pair in list("shortcuts")?.iter().take(200) {
             let chord = pair["on"].as_str().and_then(Chord::read).filter(Chord::is_allowed);
             let chord = chord.ok_or("These keys cannot be a shortcut")?;
@@ -311,7 +315,13 @@ impl Input {
     }
 
     fn mousebinds(&self) -> String {
-        self.buttons.iter().map(|(button, act)| mousebind(button, &act.name(button))).collect()
+        let mut lines: String = self.buttons.iter().map(|(button, act)| mousebind(button, &act.name(button))).collect();
+        if self.control_menu {
+            // With the keys of a Mac the key ⌃ is the Windows key for the compositor.
+            let key = if self.style == Style::Windows { "C" } else { "W" };
+            lines += &mousebind(&format!("{key}-Left"), "menu-click");
+        }
+        lines
     }
 
     /// The keys to press for a name such as "press-side".
@@ -766,6 +776,7 @@ pub fn act(name: &str, is_locked: bool) -> bool {
     }
     let result = match name {
         "input-next" => switch(None).map(drop),
+        "menu-click" if !is_locked => crate::hand::act("menu"),
         // Nothing is pressed behind the locked screen, and the keys for music never come here.
         _ if is_locked => return false,
         "copy" | "paste" | "cut" | "undo" | "redo" | "select-all" | "back" | "forward" => crate::windows::Windows::press(name),
@@ -821,6 +832,16 @@ mod tests {
         assert_eq!(input.names(0), ("us,ara".into(), ",mac".into()));
         assert_eq!(input.names(1), ("ara,us".into(), "mac,".into()));
         assert_eq!(input.options(), "grp:alt_shift_toggle");
+    }
+
+    #[test]
+    fn control_and_a_click_is_a_right_click_if_wanted() {
+        assert!(!Input::read(&asked()).unwrap().mousebinds().contains("-Left"));
+        let mut asked = asked();
+        asked["controlMenu"] = true.into();
+        assert!(Input::read(&asked).unwrap().mousebinds().contains(r#"button="C-Left" action="Press"><action name="Execute" command="/usr/libexec/universal-os/bridge --key menu-click""#));
+        asked["style"] = "mac".into();
+        assert!(Input::read(&asked).unwrap().mousebinds().contains(r#"button="W-Left""#));
     }
 
     #[test]

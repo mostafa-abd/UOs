@@ -119,6 +119,7 @@ export const requestFor = (keys = prefs) => ({
   ),
   delay: Math.round(prefs.keyDelay),
   rate: Math.round(prefs.keyRate),
+  controlMenu: Boolean(prefs.controlMenu),
 });
 
 /** The bridge adds English when no other layout has its letters. */
@@ -241,7 +242,8 @@ function onKey(name) {
   if (act?.startsWith('app:')) runAction('launch', act.slice(4));
 }
 
-const OURS = /^(shortcuts|ownShortcuts|layouts|mouseButtons|keyDelay|keyRate|keyStyle|keyRemap)$/;
+const OURS =
+  /^(shortcuts|ownShortcuts|layouts|mouseButtons|keyDelay|keyRate|keyStyle|keyRemap|controlMenu)$/;
 
 export function initInput() {
   registerActions({

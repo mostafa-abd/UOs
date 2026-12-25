@@ -116,7 +116,7 @@ jobs:
       - run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends qemu-system-x86 ovmf python3-pil apt-utils gpg gpgv > /dev/null
+          sudo apt-get install -qy --no-install-recommends qemu-system-x86 ovmf python3-pil apt-utils exfatprogs gpg gpgv > /dev/null
           sudo chmod 666 /dev/kvm
           sudo install -d -o "$USER" /var/tmp/universal-os-keep
           df -h /

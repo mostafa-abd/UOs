@@ -539,11 +539,15 @@ def replay(base, log, target, seed):
     print(f'  {len(entries)} writes, {len(entries) - 1 - last} of them after the last flush, {lost} of those are lost')
 
 
+def take_updated(work):
+    shutil.copyfile(f'{work}/updated.fd', f'{work}/vars.fd')
+    subprocess.run(['cp', '--sparse=always', f'{work}/updated.raw', f'{work}/disk.raw'], check=True)
+
+
 def cut_power(work, pictures, name, is_moment, before, versions):
     """Starts an update, takes the power away at a moment, and starts again."""
     say(f'The power goes: {name}')
-    shutil.copyfile(f'{work}/updated.fd', f'{work}/vars.fd')
-    subprocess.run(['cp', '--sparse=always', f'{work}/updated.raw', f'{work}/disk.raw'], check=True)
+    take_updated(work)
     log = f'{work}/writes.log'
     short = re.sub('[^a-z]+', '-', name)
     with Machine(work, pictures, log=log) as machine:
@@ -576,11 +580,40 @@ def cut_power(work, pictures, name, is_moment, before, versions):
             compare(f'{name}, and the update again', before, look(machine), versions[1])
 
 
+def back_up(work, pictures):
+    """Makes a backup on a USB disk with keyboard and mouse, as a person would do it."""
+    say('A backup on a USB disk')
+    take_updated(work)
+    with open(f'{work}/usb.raw', 'wb') as disk:
+        disk.truncate(8 << 30)
+    subprocess.run(['mkfs.exfat', '-L', 'Blue', f'{work}/usb.raw'], check=True, stdout=subprocess.DEVNULL)
+    machine = Machine(work, pictures)
+    machine.options += ['-drive', f'file={work}/usb.raw,format=raw,if=none,id=u', '-device', 'usb-storage,drive=u,removable=on']
+    with machine:
+        wait_for_desktop(machine, 'backup-1')
+        # Search, "Backup", "Use…", a password two times.
+        steps = ['key:ctrl-spc', 'wait:2', 'type:Backup', 'wait:2', 'shot:backup-2', 'key:ret', 'wait:4', 'shot:backup-3', 'click:1066,368', 'wait:4',
+                 'shot:backup-4', 'type:blue sky', 'key:tab', 'type:blue sky', 'shot:backup-5', 'key:ret', 'wait:8', 'shot:backup-6']
+        for step in steps:
+            machine.step(step)
+        machine.run(f'for i in $(seq 300); do grep -q last {HOME}/.local/state/universal-os/backup.json && exit; sleep 1; done; exit 1', 330)
+        time.sleep(5)
+        machine.shot('backup-7')
+        place = machine.run("find /media /run/media /mnt -maxdepth 5 -type d -path '*Universal OS Backups/*/data' 2> /dev/null").strip()
+        check('the backup is on the disk', place.endswith('/data'), place)
+        restic = f"cd /tmp; RESTIC_PASSWORD='blue sky' restic --no-cache -r '{place}'"
+        names = machine.run(f'{restic} ls latest', 120)
+        wanted = ['Documents/Plan.md', 'Desktop/قائمة.txt', '.config/universal-os/mail/accounts.json', '.local/share/universal-os/desktop/notes.json', '.var/app/org.vim.Vim/data/notes']
+        check('what a person has made is in it', all(f'/{name}\n' in names for name in wanted), names[-2000:])
+        check('it is encrypted', machine.run(f"cd /tmp; RESTIC_PASSWORD=wrong restic --no-cache -r '{place}' ls latest > /dev/null 2>&1 || echo closed", 60).strip() == 'closed')
+        check('the content is right', machine.run(f'{restic} dump latest /Documents/Plan.md | cmp - {HOME}/Documents/Plan.md && echo same', 60).strip() == 'same')
+    os.remove(f'{work}/usb.raw')
+
+
 def start_again(work, pictures):
     """Resets the computer with the files, takes it back, and then without them."""
     say('The computer is reset')
-    shutil.copyfile(f'{work}/updated.fd', f'{work}/vars.fd')
-    subprocess.run(['cp', '--sparse=always', f'{work}/updated.raw', f'{work}/disk.raw'], check=True)
+    take_updated(work)
     with Machine(work, pictures) as machine:
         wait_for_desktop(machine, 'reset-1')
         before = look(machine)
@@ -713,10 +746,11 @@ def main():
             cut_power(work, pictures, name, is_moment, before, both)
         except Exception as error:
             check(name, False, f'{type(error).__name__}: {error}')
-    try:
-        start_again(work, pictures)
-    except Exception as error:
-        check('the computer is reset', False, f'{type(error).__name__}: {error}')
+    for part in (back_up, start_again):
+        try:
+            part(work, pictures)
+        except Exception as error:
+            check(part.__doc__, False, f'{type(error).__name__}: {error}')
 
     print()
     if bad:

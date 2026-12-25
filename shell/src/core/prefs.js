@@ -181,6 +181,8 @@ export const defaults = {
   /** Cities of the Weather window. The one that is shown everywhere is `weatherPlace`. */
   weatherPlaces: [],
   weatherUnit: 'c',
+  /** How something was scanned last. Each scanner takes what it can do. */
+  scanChoice: { format: 'pdf', mode: 'color', resolution: 300, paper: 'whole', source: '' },
   /** Whose ways Tips shows: windows, mac, or both. */
   tipsFrom: '',
   /** Places of Maps: { name, more, lat, lon }, and what it showed last. */

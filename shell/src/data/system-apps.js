@@ -165,6 +165,12 @@ export const systemApps = {
     size: [740, 690],
     words: 'control panel preferences',
   },
+  scanner: {
+    name: 'Scanner',
+    colors: ['#9ee7dc', '#1d9d95'],
+    size: [760, 600],
+    words: 'scan paper document fax image capture',
+  },
   tips: {
     name: 'Tips',
     colors: ['#ffcf70', '#f59317'],

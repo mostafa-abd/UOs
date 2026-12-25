@@ -2912,3 +2912,118 @@
 .tip-more dd {
   margin: 0;
 }
+
+/* Scanner */
+.scan-form {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 4px 24px 24px;
+}
+.scan-form .field {
+  width: 210px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--control);
+}
+.scan-go {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  min-height: 34px;
+  margin-top: 18px;
+}
+.scan-go .primary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 22px;
+}
+.scan-go .symbol {
+  width: 17px;
+  height: 17px;
+}
+.scan-work {
+  display: grid;
+  flex: 1;
+  gap: 6px;
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.scan-work i {
+  position: relative;
+  overflow: hidden;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--control-strong);
+}
+.scan-work i::before {
+  position: absolute;
+  width: var(--part);
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+  content: '';
+  transition: width 0.4s;
+}
+.scan-work .unsure::before {
+  animation: scan-on 1.4s ease-in-out infinite alternate;
+}
+@keyframes scan-on {
+  to {
+    translate: 233%;
+  }
+}
+.reduce-motion .scan-work .unsure::before {
+  width: 100%;
+  animation: none;
+  opacity: 0.5;
+}
+.scan-sheet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  height: 100%;
+  padding: 4px 24px 24px;
+}
+.scan-sheet > button {
+  display: grid;
+  flex: 1;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  width: 100%;
+  min-height: 0;
+}
+.scan-sheet img {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 3px;
+  background: #fff;
+  box-shadow: 0 6px 24px #0004;
+  object-fit: contain;
+}
+.scan-sheet > button > span {
+  display: grid;
+  gap: 14px;
+  place-items: center;
+}
+.scan-sheet span .symbol {
+  width: 72px;
+  height: 72px;
+  color: var(--accent);
+}
+.scan-sheet p {
+  display: flex;
+  gap: 10px;
+}
+.scanner .empty-library > .symbol {
+  width: 60px;
+  height: 60px;
+}
+.scanner .empty-library > div {
+  display: flex;
+  gap: 10px;
+}

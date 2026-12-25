@@ -285,6 +285,10 @@ The map is made of the pictures of openstreetmap.org. A page from the disk may n
 
 `data/tips.js` holds what people want to do, the way here, and the way on Windows and on a Mac, which the search also finds. A tip names a shortcut by its id, so it shows the keys that the user has now. `needs` names a shortcut, a page of Settings, an app or an action, and the tip only appears in a version that has it. A test checks that every button leads somewhere.
 
+### Scanner
+
+The window asks the bridge for `scan.list`, `scan.start` and `scan.stop`, and gets `scan` events while a page comes in. `data/scanning.js` turns the numbers of a scanner into words and leaves out what it cannot do. A scan goes to the folder for scans. A bridge that knows nothing of scanners is named as such in the window.
+
 ### Photos
 
 Photos shows what is in the Pictures folder. Albums and favorites are lists of paths in the settings, so no picture is copied for them. `core/picture-edit.js` keeps an edit as numbers (light, filter, cut, turn, marks) and `apps/photo-editor.js` draws them on a canvas, so every step can be undone until the picture is saved. `system/src/pictures.rs` writes the file: it keeps the time, the place and the camera that a photo tells about, and before the first change it puts the first version into `~/.local/share/universal-os/originals`, from where "Revert" takes it back. Pictures can be written as JPEG, PNG and WebP, and as a PDF that `core/picture-pdf.js` puts together. A picture of any other kind is saved beside the old one as PNG.

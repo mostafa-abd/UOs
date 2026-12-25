@@ -32,6 +32,7 @@ import { player } from './player.js';
 import { initQuickLook } from './quick-look.js';
 import { editForm, listForm, reminders } from './reminders.js';
 import { initRemoval } from './removal.js';
+import { scannerApp } from './scanner.js';
 import { screenshot } from './screenshot.js';
 import { settings } from './settings.js';
 import { setup } from './setup.js';
@@ -71,6 +72,7 @@ const apps = {
   photos,
   player,
   reminders,
+  scanner: scannerApp,
   screenshot,
   settings,
   setup,

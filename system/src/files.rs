@@ -240,6 +240,9 @@ fn describe(path: &Path) -> Option<Value> {
         if let Some(state) = vault::state(path) {
             item["lock"] = state.into();
         }
+        if vault::hide::is_hidden(path) {
+            item["hidden"] = true.into();
+        }
     }
     Some(item)
 }
@@ -269,6 +272,7 @@ pub fn list(path: &str) -> Answer<Value> {
         return Err(vault::CLOSED.into());
     }
     let mut items = describe_all(&full, on_disk).map_err(why)?;
+    items.retain(|item| item["hidden"] != true);
     if on_disk && !path[DISK.len()..].contains('/') {
         items.retain(|item| !OF_SYSTEMS.iter().any(|name| item["name"] == *name));
     }
@@ -289,7 +293,7 @@ pub fn collect(path: &str, kind: &str) -> Answer<Value> {
             }
             let full = entry.path();
             if about.is_dir() {
-                if depth < 6 {
+                if depth < 6 && !vault::hide::is_hidden(&full) {
                     folders.push((full, depth + 1));
                 }
             } else if kind_of(&full, false) == kind {
@@ -837,6 +841,7 @@ mod tests {
         assert!(list_trash().unwrap().as_array().unwrap().is_empty());
         assert!(Path::new("/etc/passwd").exists());
         vault::tests::the_whole_way(&home);
+        vault::hide::tests::the_whole_way(&home);
         crate::app_lock::tests::the_whole_way(&home);
         // Other tests run at the same time and may write into this home folder just now.
         let _ = fs::remove_dir_all(home);

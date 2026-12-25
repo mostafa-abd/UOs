@@ -131,6 +131,8 @@ export const defaults = {
   installed: [],
   /** Installed apps that came from a search in a real store. */
   liveApps: {},
+  /** Apps that the list of apps and the search leave out. */
+  hiddenApps: [],
   /** Apps with a heart in the Store, by their id. */
   favourites: {},
   /** Whether the user said that this Android is registered with Google. */

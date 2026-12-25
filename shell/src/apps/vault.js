@@ -441,7 +441,8 @@ export function initVaults({ leave: letGo, changed }) {
   onVaultsChange(changed);
   if (!system) return;
   onSystem('vault', (news) => {
-    if (news.work !== undefined) showWork(news.work);
+    // Without a path it is the data of an app, and the dialog of that app says what happens.
+    if (news.work !== undefined) showWork(news.work?.path ? news.work : null);
     if (news.changed) update();
   });
   // A film that plays would keep its folder open behind the locked screen.
@@ -454,5 +455,7 @@ export function initVaults({ leave: letGo, changed }) {
   update();
 }
 
+/** Shows a folder in Files, wherever it is. */
+export const openFolder = showFolder;
 /** Opens a closed folder, and then does something else than showing it. */
 export const openVault = askOpen;

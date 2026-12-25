@@ -23,6 +23,7 @@ import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 import { renderWindow } from '../shell/windows.js';
 import { chooseFolder } from './archive-dialogs.js';
+import { hiddenPart } from './hiding.js';
 import { withLock } from './previews.js';
 import { button, group, heading, menuRow, row } from './settings-rows.js';
 
@@ -158,6 +159,7 @@ export const locksPart = () =>
   heading('Locked apps') +
   appPart() +
   `<p class="setting-note">${NOTE}</p>` +
+  hiddenPart() +
   heading('Traces') +
   tracePart() +
   heading('Passwords') +

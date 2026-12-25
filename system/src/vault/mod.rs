@@ -10,6 +10,7 @@
 
 pub mod cipher;
 mod convert;
+pub mod hide;
 pub mod twin;
 
 pub use convert::is_locked;
@@ -293,6 +294,8 @@ pub fn call(name: &str, args: &[Value]) -> Answer<Value> {
         "vault.password" => new_password(path, about),
         "vault.newKey" => new_key(path, about),
         "vault.free" => free(path, about),
+        "vault.hide" => hide::set(path, about == true),
+        "vault.hidden" => hide::list(),
         _ => Err(format!("Unknown request: {name}")),
     }
 }

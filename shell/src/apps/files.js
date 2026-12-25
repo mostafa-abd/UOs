@@ -41,6 +41,7 @@ import {
 import { formatBytes } from '../data/home-files.js';
 import { click, keepOnly, nothing, only } from '../data/selection.js';
 import { systemApps } from '../data/system-apps.js';
+import { isAppHidden } from '../data/hidden.js';
 import { CLOSED } from '../data/vaults.js';
 import { addContextMenu } from '../shell/context-menu.js';
 import { item as menuItem, line } from '../shell/menu.js';
@@ -64,7 +65,8 @@ import {
   stepQuickLook,
 } from './quick-look.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
-import { closedView, initVaults, openAround, placeRow, vaultItems } from './vault.js';
+import { hideFolderItem, initHiding } from './hiding.js';
+import { closedView, initVaults, openAround, openFolder, placeRow, vaultItems } from './vault.js';
 
 /** So many items are opened at once. */
 const MOST = 10;
@@ -659,6 +661,7 @@ function fileMenu(ref) {
     }) +
     archiveItems(refs) +
     vaultItems(refs) +
+    (one && item.kind === 'folder' && !item.alias ? hideFolderItem(item) : '') +
     menuItem('Quick Look', 'files:look', ref, { keys: 'Space', icon: 'eye' }) +
     aliasItems(ref, refs, { isFixed: isClosed(placeOf(ref)) }) +
     line +
@@ -851,6 +854,7 @@ const allApps = () =>
     ...Object.keys(systemApps).filter((id) => id !== 'apps' && !systemApps[id].hidden),
     ...prefs.installed,
   ]
+    .filter((id) => !isAppHidden(id))
     .map((id) => ({ id, kind: 'app', target: id, name: appName(id), size: '--', created: STARTED }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
@@ -922,6 +926,7 @@ export const files = {
       runAction('music:leave', path);
     };
     initDisks({ changed: () => changed(state.chosen), leave });
+    initHiding(openFolder);
     initVaults({
       changed: () => state.renaming || changed(state.chosen),
       leave(path) {

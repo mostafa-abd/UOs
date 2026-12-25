@@ -21,6 +21,7 @@ import {
 } from '../data/folders.js';
 import { dockApps, systemApps } from '../data/system-apps.js';
 import { dockIsHeld, initDockDrag, shiftIcons } from './dock-drag.js';
+import { hideAppItem } from '../apps/hiding.js';
 import { lockItem } from './app-lock.js';
 import { item, line } from './menu.js';
 import { closePopovers, togglePopover } from './overlays.js';
@@ -380,7 +381,8 @@ function showMenu(event) {
     if (win) items = item(appName(id), 'window:open', id, { checked: id === getActive() }) + line;
     if (hasTabs(id)) items += item('New Tab', 'tabs:new', id) + line;
     if (!FIXED.includes(id))
-      items += pinItem(id) + desktopItem(id) + lockItem(id) + removeItem(id) + line;
+      items +=
+        pinItem(id) + desktopItem(id) + lockItem(id) + hideAppItem(id) + removeItem(id) + line;
     if (win)
       items +=
         (win.real ? '' : item('Show All Windows', 'mission-control:app', id)) +
@@ -424,6 +426,7 @@ export const appMenu = (id) =>
   pinItem(id) +
   desktopItem(id) +
   lockItem(id) +
+  hideAppItem(id) +
   removeItem(id, line);
 
 /** Files and the list of all apps stay in the dock, as the way back to everything else. */

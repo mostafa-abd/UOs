@@ -4,6 +4,7 @@ import { $, $$, esc, isSmallScreen, on } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
 import { iconFor, appName } from '../data/apps.js';
 import { catalog, findApp } from '../data/catalog.js';
+import { isAppHidden } from '../data/hidden.js';
 import { allApps, builtIn, kindsOf, search, step, storesFor, wordsOf } from '../data/launcher.js';
 import { settingsPanes } from '../data/settings-panes.js';
 import { systemApps } from '../data/system-apps.js';
@@ -170,6 +171,7 @@ function findResults(query) {
   const rank = (title) => (title.toLowerCase().startsWith(query) ? 0 : 1);
   return results
     .filter((r) => r.detail.endsWith('=') || (r.words ?? r.title.toLowerCase()).includes(query))
+    .filter((r) => r.action !== 'launch' || !isAppHidden(r.value))
     .sort(
       (a, b) =>
         Number(b.detail.endsWith('=')) - Number(a.detail.endsWith('=')) ||

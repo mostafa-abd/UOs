@@ -4,6 +4,7 @@
 use crate::alias;
 use crate::carry::{self, move_new};
 use crate::disks;
+use crate::facts::{is_read_only, refuse_read_only};
 use crate::looks;
 use crate::notes;
 use crate::run::{run, Answer};
@@ -213,6 +214,9 @@ pub fn describe(path: &Path) -> Option<Value> {
         "modified": time(about.modified()), "created": time(about.created()).or(time(about.modified())),
         "tag": notes::read(path, TAG).filter(|tag| tag.len() < 16), "look": looks::of(path, &own),
     });
+    if is_read_only(path) {
+        item["readOnly"] = true.into();
+    }
     alias::describe(path, &own, &mut item);
     Some(item)
 }
@@ -307,8 +311,13 @@ fn changes_only_letters(full: &Path, new: &Path) -> bool {
 
 pub fn rename(path: &str, name: &str) -> Answer<Value> {
     let full = item(path)?;
+    refuse_read_only(&full)?;
     let folder = full.parent().ok_or("This item has no folder")?;
-    let wanted = folder.join(good_name(name)?);
+    // A dot hides an item. Get Info puts one in front, and hidden items keep theirs.
+    let old = full.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+    let shown = name.trim().strip_prefix('.').filter(|rest| *rest == old || old.starts_with('.'));
+    good_name(shown.unwrap_or(name))?;
+    let wanted = folder.join(name.trim());
     if changes_only_letters(&full, &wanted) {
         let between = free(folder, ".universal-os-rename");
         move_new(&full, &between).map_err(why)?;
@@ -387,6 +396,7 @@ pub fn move_into(path: &str, folder: &str, name: &str) -> Answer<Value> {
     if full.parent() == Some(&*folder) {
         return Ok(name.into());
     }
+    refuse_read_only(&full)?;
     let new = free(&folder, name);
     move_to(&full, &new)?;
     Ok(name_of(&new))
@@ -519,6 +529,7 @@ pub fn throw_away(path: &str) -> Answer<Value> {
     if full.symlink_metadata().is_err() {
         return Err("This item is not there any more".into());
     }
+    refuse_read_only(&full)?;
     let id = path.strip_prefix(DISK).and_then(|rest| rest.split('/').next()?.parse::<u32>().ok());
     let bin = match id {
         Some(id) => Bin::of_disk(id, root_of(path)?.0.path),

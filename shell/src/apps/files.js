@@ -3,6 +3,7 @@ import { $, $$, esc, on } from '../core/dom.js';
 import { keysOf } from '../core/keys.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { keysFor } from '../core/shortcuts.js';
+import { system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { plainName } from '../data/apps.js';
 import { goBack, nextRedo, nextUndo, remember } from '../data/file-undo.js';
@@ -51,7 +52,16 @@ import { dragBox } from './file-box.js';
 import { diskMenu, diskRows, initDisks } from './file-disks.js';
 import { carry, initCopies } from './file-copy.js';
 import { initFileDrag } from './file-drag.js';
+import { initFacts, refreshFacts } from './file-facts.js';
 import { iconRow, initIcons } from './file-icons.js';
+import {
+  fromOthers,
+  initMore,
+  moreRows,
+  pasteAsFile,
+  shareFiles,
+  terminalRow,
+} from './file-more.js';
 import { gatherRow, initNewFiles, newFileMenu } from './file-new.js';
 import {
   askEnd,
@@ -538,6 +548,7 @@ async function takeBack(again) {
   if (!done) return;
   const made = await finishBatch(batch);
   follow(done.steps);
+  refreshFacts();
   if (done.problem) notify('files', `${again ? 'Redo' : 'Undo'} ${done.name}`, done.problem);
   changed(made.length ? { refs: made, lead: made.at(-1), anchor: made[0] } : state.chosen);
 }
@@ -576,9 +587,24 @@ async function drop(refs, place, kind, point) {
   if (point && place === 'desktop' && made.length) placeOnDesktop(made, point);
 }
 
-function paste(target) {
+/** Keeps items for Paste. Other apps can take them too. */
+function carryAlong(refs, cut) {
+  clipboard = { refs, cut };
+  shareFiles(refs);
+}
+
+/** What was copied last goes into the folder: files from here, or something from another app. */
+async function paste(target) {
   const place = target || state.current;
   if (!canPaste(place)) return;
+  const others = await fromOthers();
+  if (others?.refs.length) return put(others.refs, place, 'copy');
+  if (others)
+    return others.kind === 'files'
+      ? notify('files', 'Paste', 'The copied files are outside of your folders.')
+      : change((batch) => pasteAsFile(place, batch), 'Paste', 'Paste');
+  if (!clipboard?.refs.some(findItem))
+    return notify('files', 'Paste', 'Nothing was copied yet that can be pasted here.');
   const { refs, cut } = clipboard;
   if (cut) clipboard = null;
   return put(refs, place, cut ? 'move' : 'copy');
@@ -613,7 +639,8 @@ function tagAll(refs, tag) {
   ).then(() => changed(chosen));
 }
 
-const canPaste = (place) => !isClosed(place) && Boolean(clipboard?.refs.some(findItem));
+/** On the real system something from another app can wait, which only the computer knows. */
+const canPaste = (place) => !isClosed(place) && Boolean(system || clipboard?.refs.some(findItem));
 export const canPasteOnDesktop = () => canPaste('desktop');
 
 /** Whether an item takes another name. An app only gets it on this computer. */
@@ -681,6 +708,8 @@ async function giveName(ref, name) {
   const item = findItem(ref);
   const wanted = await askEnd(item, name.trim());
   if (!wanted || wanted === item.name) return;
+  if (wanted.startsWith('.') && !item.name.startsWith('.'))
+    return notify('files', item.name, 'A name cannot begin with a dot.');
   if (isTaken(ref, wanted)) return askOther(titleOf({ ...item, name: wanted }));
   await change((batch) => renameItem(ref, wanted, batch), item.name, 'Rename');
   changed(only(ref));
@@ -719,7 +748,7 @@ function fileMenu(ref) {
     return (
       menuItem('Put Back', 'files:put-back', ref) +
       line +
-      menuItem('Get Info', 'info:show', ref, { icon: 'info', disabled: !one }) +
+      menuItem('Get Info', 'files:info', ref, { icon: 'info' }) +
       menuItem('Quick Look', 'files:look', ref, { keys: 'Space', icon: 'eye' }) +
       line +
       menuItem('Empty Trash…', 'files:empty-ask')
@@ -731,29 +760,11 @@ function fileMenu(ref) {
       ? menuItem('Open in New Tab', 'files:open-tab', item.target)
       : '') +
     (one ? openWithMenu(ref) : '') +
-    (one && item.path && item.kind === 'picture'
-      ? menuItem('Set as Wallpaper', 'photos:wallpaper', item.path)
-      : '') +
-    sendMenu(refs.map((each) => findItem(each)?.path).filter(Boolean)) +
     line +
     renameRow(ref, refs) +
     iconRow(ref, refs) +
-    menuItem('Get Info', 'info:show', ref, { icon: 'info', disabled: !one }) +
-    line +
-    menuItem('Move to Trash', 'files:trash', ref, {
-      keys: '⌘⌫',
-      icon: 'trash',
-      disabled: fixed,
-    }) +
-    line +
-    menuItem('Duplicate', 'files:duplicate', ref, {
-      keys: '⌘D',
-      disabled: fixed,
-    }) +
-    gatherRow(ref, refs, fixed) +
-    archiveItems(refs) +
+    menuItem('Get Info', 'files:info', ref, { icon: 'info' }) +
     menuItem('Quick Look', 'files:look', ref, { keys: 'Space', icon: 'eye' }) +
-    aliasItems(ref, refs, { isFixed: isClosed(placeOf(ref)) }) +
     line +
     menuItem('Cut', 'files:cut', ref, { keys: '⌘X', disabled: fixed }) +
     menuItem('Copy', 'files:copy', ref, { keys: '⌘C', disabled: item.kind === 'app' }) +
@@ -762,6 +773,23 @@ function fileMenu(ref) {
           disabled: !canPaste(item.target),
         })
       : '') +
+    menuItem('Duplicate', 'files:duplicate', ref, { keys: '⌘D', disabled: fixed }) +
+    moreRows(ref, refs, fixed) +
+    line +
+    gatherRow(ref, refs, fixed) +
+    archiveItems(refs) +
+    sendMenu(refs.map((each) => findItem(each)?.path).filter(Boolean)) +
+    (one && item.path && item.kind === 'picture'
+      ? menuItem('Set as Wallpaper', 'photos:wallpaper', item.path)
+      : '') +
+    (one && item.kind === 'folder' && item.target ? terminalRow(item.target) : '') +
+    aliasItems(ref, refs, { isFixed: isClosed(placeOf(ref)) }) +
+    line +
+    menuItem('Move to Trash', 'files:trash', ref, {
+      keys: '⌘⌫',
+      icon: 'trash',
+      disabled: fixed,
+    }) +
     (item.kind === 'app' ? '' : line + tagRow(ref))
   );
 }
@@ -800,6 +828,7 @@ const placeMenu = () =>
   menuItem('New Folder', 'files:new', '', { disabled: isClosed(state.current) }) +
   newFileMenu('', isClosed(state.current)) +
   menuItem('Paste', 'files:paste', '', { keys: '⌘V', disabled: !canPaste(state.current) }) +
+  terminalRow(state.current) +
   line +
   viewItems();
 
@@ -829,7 +858,8 @@ const goItems = () =>
     .map(([id, keys]) => menuItem(folders[id].name, 'files:go', id, { icon: markOf(id), keys }))
     .join('') +
   line +
-  menuItem('Terminal', 'window:open', 'terminal', { icon: 'terminal' });
+  (terminalRow(state.current) ||
+    menuItem('Terminal', 'window:open', 'terminal', { icon: 'terminal' }));
 
 /** The menu bar while Files is in front. Its rows act on what is selected. */
 function menus() {
@@ -852,10 +882,10 @@ function menus() {
       menuItem('New Tab', 'tabs:new', 'files', { keys: '⌘T' }) +
       menuItem('Open', 'files:open', ref ?? '', { keys: '⌘↓', disabled: none }) +
       line +
-      menuItem('Get Info', 'info:show', ref ?? '', {
+      menuItem('Get Info', 'files:info', ref ?? '', {
         keys: '⌘I',
         icon: 'info',
-        disabled: none || many,
+        disabled: none,
       }) +
       (none
         ? menuItem('Rename', 'files:rename', '', { icon: 'pen', disabled: true })
@@ -897,6 +927,10 @@ function menus() {
         disabled: none || item.kind === 'app' || placeOf(ref) === 'trash',
       }) +
       menuItem('Paste Item', 'files:paste', '', { disabled: !canPaste(state.current) }) +
+      menuItem('Copy Path of Item', 'files:copy-path', ref ?? '', {
+        keys: '⌥⌘C',
+        disabled: none || item.kind === 'app' || placeOf(ref) === 'trash',
+      }) +
       line +
       menuItem('Find…', 'search', '', { keys: '⌘F' }),
     View: viewItems(),
@@ -925,7 +959,7 @@ function clipboardKey(event) {
   if (!refs.length || items.some((item) => !item || item.kind === 'app')) return false;
   if (placeOf(refs[0]) === 'trash') return false;
   if (key === 'X' && refs.some((ref) => isFixed(ref))) return false;
-  clipboard = { refs, cut: key === 'X' };
+  carryAlong(refs, key === 'X');
   return true;
 }
 
@@ -1005,8 +1039,8 @@ export const files = {
       'files:open-one': openItem,
       'files:open-path': openPath,
       'files:show-path': showPath,
-      'files:cut': (ref) => (clipboard = { refs: targets(ref), cut: true }),
-      'files:copy': (ref) => (clipboard = { refs: targets(ref), cut: false }),
+      'files:cut': (ref) => carryAlong(targets(ref), true),
+      'files:copy': (ref) => carryAlong(targets(ref), false),
       'files:paste': paste,
       'files:open-tab': (place) => newTab('files', { current: place }),
       // One window holds everything, so another window is another tab in it.
@@ -1022,6 +1056,7 @@ export const files = {
       'files:undo': () => takeBack(false),
       'files:redo': () => takeBack(true),
       'files:duplicate': (ref) => put(targets(ref), placeOf(ref), 'duplicate'),
+      'files:info': (ref) => runAction('info:show', targets(ref).join(' ')),
       'files:trash': (ref) => throwAway(targets(ref)),
       'files:erase': erase,
       'files:put-back': (ref) =>
@@ -1059,11 +1094,20 @@ export const files = {
     initArchiveMenu({ targets, select });
     initRename();
     initCopies();
+    initMore({ targets, put, place: () => state.current });
     initNewFiles({ change, targets, select, startRename, place: () => state.current });
     const { takePicture } = initIcons({
       targets,
       changeAll,
       after: (refs) => () => select(refs.filter(findItem)),
+    });
+    initFacts({
+      redraw: () => renderWindow('info'),
+      async change(work, title, undo) {
+        const { chosen } = state;
+        await change(work, title, undo);
+        changed(chosen);
+      },
     });
     initSlowClick({ isAlone: (ref) => targets(ref).length === 1 && leadInFront() === ref, rename });
     initFileDrag({

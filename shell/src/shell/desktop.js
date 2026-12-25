@@ -18,6 +18,7 @@ import { findItem, folders, isLoaded, refOf } from '../data/folders.js';
 import { dragBox } from '../apps/file-box.js';
 import { diskButton, systemDiskButton } from '../apps/file-disks.js';
 import { setDesktop } from '../apps/file-drag.js';
+import { terminalRow } from '../apps/file-more.js';
 import { newFileMenu } from '../apps/file-new.js';
 import { canPasteOnDesktop, fileButton, select, setPlacing } from '../apps/files.js';
 import { kindOf } from '../apps/previews.js';
@@ -259,6 +260,7 @@ export function initDesktop() {
       item('New Folder', 'files:new', 'desktop') +
       newFileMenu('desktop') +
       item('Paste', 'files:paste', 'desktop', { keys: '⌘V', disabled: !canPasteOnDesktop() }) +
+      terminalRow('desktop') +
       line +
       orderItems() +
       line +

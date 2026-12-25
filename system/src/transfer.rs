@@ -7,6 +7,7 @@
 //! has arrived on its disk.
 
 use crate::carry::{self, move_new, Way, STOPPED};
+use crate::facts::refuse_read_only;
 use crate::files::{self, existing, names, page_path_of, source, why};
 use crate::run::Answer;
 use crate::traces;
@@ -32,7 +33,7 @@ const PART: &str = ".universal-os-part-";
 /* ---------- Rest and end ---------- */
 
 #[derive(Default)]
-struct Job {
+pub struct Job {
     stop: AtomicBool,
     pause: AtomicBool,
 }
@@ -51,6 +52,25 @@ pub fn stop(id: u64) -> Answer<Value> {
 pub fn pause(id: u64, rests: bool) -> Answer<Value> {
     job(id).pause.store(rests, Relaxed);
     Ok(Value::Null)
+}
+
+/// Other work that takes long can be ended in the same way.
+pub struct Watch(u64, Arc<Job>);
+
+impl Watch {
+    pub fn new(id: u64) -> Self {
+        Watch(id, job(id))
+    }
+
+    pub fn is_stopped(&self) -> bool {
+        self.1.stop.load(Relaxed)
+    }
+}
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        JOBS.lock().unwrap().remove(&self.0);
+    }
 }
 
 /// Counts what is done, tells the page about it now and then, and waits while the work rests.
@@ -286,6 +306,9 @@ pub fn run(value: &Value, tell: &dyn Fn(Value)) -> Answer<Value> {
         let done = wish.item(path).and_then(|full| {
             if folder.starts_with(&full) {
                 return Err("A folder cannot be put into itself".into());
+            }
+            if wish.kind == "move" {
+                refuse_read_only(&full)?;
             }
             work.top(&full, &folder)
         });

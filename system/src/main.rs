@@ -42,6 +42,7 @@ mod drivers;
 mod engine;
 mod entries;
 mod exe;
+mod facts;
 mod files;
 mod font_look;
 mod frames;
@@ -63,6 +64,7 @@ mod notices;
 mod office;
 mod overlay;
 mod owner;
+mod paste;
 mod phone;
 mod player;
 mod playing;
@@ -282,6 +284,19 @@ impl System {
             "files.pause" => transfer::pause(number(0), flag(1)),
             "files.stop" => transfer::stop(number(0)),
             "files.same" => transfer::same(text(0), text(1)),
+            "files.copyPaths" => paste::copy_paths(args.first().unwrap_or(&Value::Null)),
+            "files.toClipboard" => paste::copy_files(args.first().unwrap_or(&Value::Null)),
+            "files.fromClipboard" => paste::look(),
+            "files.paste" => paste::make(text(0)),
+            "files.terminal" => apps::terminal_in(text(0)),
+            "files.measure" => facts::measure(number(0), args.get(1).unwrap_or(&Value::Null), &|value| self.browser.event("measured", &value)),
+            "files.sums" => facts::sums(number(0), text(1), &|value| self.browser.event("measured", &value)),
+            "files.about" => facts::about(text(0)),
+            "files.media" => facts::media(text(0)),
+            "files.comment" => facts::set_comment(text(0), text(1)),
+            "files.readOnly" => facts::set_read_only(text(0), text(1) == "on"),
+            "files.rights" => facts::set_rights(text(0), text(1)),
+            "files.spreadRights" => facts::spread_rights(text(0)),
             "files.tag" => files::set_tag(text(0), text(1)),
             "files.look" => looks::set(text(0), text(1)),
             "looks.keep" => looks::keep(text(0)),

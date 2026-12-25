@@ -13,6 +13,7 @@ import { findApp } from '../data/catalog.js';
 import { item as menuItem, line, submenu } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
+import { foldout } from './foldout.js';
 import { openInShell } from './openers.js';
 import { openQuickLook } from './quick-look.js';
 
@@ -156,11 +157,14 @@ export function infoPart(ref, draw) {
   );
   const chosen = apps.find(({ id }) => id === (shown.chosen ?? app?.id));
   const isNew = shown.chosen && shown.chosen !== app?.id;
-  return `<details open><summary>Open with</summary><div class="info-apps">${
-    options.length
-      ? `<span class="default-app">${chosen ? pictureOf(chosen) : ''}<label class="select"><select data-info-app aria-label="App">${options.join('')}</select>${symbol('select', 2.2)}</label></span><p>Use this app for every file of this kind (${esc(about)}).</p><button class="text-button" ${isNew ? on('info:change-all') : 'disabled'}>Change All…</button>`
-      : '<p>No app here can open it.</p>'
-  }</div></details>`;
+  return foldout(
+    'Open with',
+    `<div class="info-apps">${
+      options.length
+        ? `<span class="default-app">${chosen ? pictureOf(chosen) : ''}<label class="select"><select data-info-app aria-label="App">${options.join('')}</select>${symbol('select', 2.2)}</label></span><p>Use this app for every file of this kind (${esc(about)}).</p><button class="text-button" ${isNew ? on('info:change-all') : 'disabled'}>Change All…</button>`
+        : '<p>No app here can open it.</p>'
+    }</div>`,
+  );
 }
 
 function askChangeAll() {

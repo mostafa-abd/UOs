@@ -335,3 +335,103 @@
 .clash .buttons span {
   flex: 1;
 }
+
+/* Get Info */
+.info dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.info dd > .copy {
+  width: 18px;
+  height: 18px;
+  padding: 2px;
+  background: none;
+  color: var(--accent-text);
+  vertical-align: middle;
+}
+.info .copy svg {
+  display: block;
+}
+.info dd > .address {
+  height: auto;
+  padding: 0;
+  background: none;
+  color: var(--accent-text);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.info .path,
+.info code {
+  user-select: text;
+}
+.info code {
+  font-size: 11px;
+}
+.info header > .count {
+  display: grid;
+  place-items: center;
+  min-width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--control);
+  font-size: 18px;
+}
+.info .ticks {
+  display: flex;
+  gap: 16px;
+  margin-top: 5px;
+  padding-inline-start: 68px;
+}
+.info .tick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.info :is(.rights, .comment) {
+  display: grid;
+  gap: 7px;
+  margin-top: 8px;
+}
+.info .right {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.info .right > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.info :is(.rights, [data-fold]) > p {
+  margin: 6px 0 0;
+  color: var(--text-soft);
+}
+.info [data-fold] > .good {
+  color: var(--text);
+}
+.info [data-fold] > .problem {
+  color: var(--warn);
+}
+.info .rights .text-button {
+  justify-self: start;
+}
+.info textarea,
+.info .compare {
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--control);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+.info .compare {
+  margin-top: 6px;
+}
+
+/* What is chosen can be seen already, so a key draws no ring around it. */
+[data-ref].selected:focus-visible {
+  outline: none;
+}

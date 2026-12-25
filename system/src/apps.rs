@@ -3,7 +3,7 @@
 use crate::code_editor;
 use crate::defaults;
 use crate::engine;
-use crate::files::home;
+use crate::files::{full_path, home};
 use crate::frames;
 use crate::icons;
 use crate::office;
@@ -384,6 +384,19 @@ pub fn launch(id: &str) -> Answer<Value> {
         "player" => return crate::player::show(),
         _ if office::program(id).is_some() => return office::launch(id, None),
         _ => start("flatpak", &["run", "--user", good_id(id)?])?,
+    }
+    Ok(Value::Null)
+}
+
+/// Opens the terminal in a folder of the user.
+pub fn terminal_in(path: &str) -> Answer<Value> {
+    let folder = full_path(path)?;
+    if !Path::new(&folder).is_dir() {
+        return Err("This is not a folder".into());
+    }
+    match defaults::terminal() {
+        Some(entry) => start("env", &[&format!("--chdir={folder}"), "gio", "launch", &entry])?,
+        None => start("foot", &[&format!("--working-directory={folder}")])?,
     }
     Ok(Value::Null)
 }

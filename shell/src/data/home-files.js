@@ -237,7 +237,9 @@ export function homeFiles() {
       const { path } = folders[place];
       const made = await (kind === 'template'
         ? call('files.fromTemplate', path, template)
-        : call('files.new', path, kind));
+        : kind === 'paste'
+          ? call('files.paste', path)
+          : call('files.new', path, kind));
       note(batch, { kind: 'made', path: join(path, made) });
       await after(batch, place);
       return madeIn(batch, place, made);

@@ -243,6 +243,12 @@ export function renameItem(ref, name, batch) {
   note(batch, { kind: 'moved', from, to: pathOf(ref) });
 }
 
+/** A name with a dot in front is hidden, and without it the item can be seen again. */
+export function hideItem(ref, batch) {
+  const { name } = findItem(ref);
+  return renameItem(ref, name.startsWith('.') ? name.replace(/^\.+/, '') : `.${name}`, batch);
+}
+
 /** Whether another item in the folder has this name. Many disks do not tell “a” from “A”. */
 export const isTaken = (ref, name) =>
   folders[placeOf(ref)].items.some(
@@ -386,10 +392,14 @@ export function setTag(ref, tag, batch) {
 /** Gives an item another icon, see looks.js. Null brings its first one back. */
 export const setLook = (ref, look, batch) => setMark(ref, 'look', look || null, batch);
 
+/** Changes something that lists do not have. `before` is how it was. */
+export const giveMark = (ref, what, value, batch, before) =>
+  setMark(ref, what, value, batch, before);
+
 /** Gives an item a tag, or what else `what` is. Null takes it away. */
-async function setMark(ref, what, value, batch) {
+async function setMark(ref, what, value, batch, before = findItem(ref)[what] ?? null) {
   const item = findItem(ref);
-  const step = { kind: 'set', what, path: pathOf(ref), before: item[what] ?? null, after: value };
+  const step = { kind: 'set', what, path: pathOf(ref), before, after: value };
   if (real) await real.setMark(placeOf(ref), item, what, value, batch);
   else item[what] = value;
   note(batch, step);
@@ -435,6 +445,6 @@ export async function reverse(step, batch) {
     const to = placeAt(folderOf(step.path));
     if (!to) throw new Error('Its old folder is not there any more');
     await createFolder(to, own, nameOf(step.path));
-  } else await setMark(await itemAt(step.path), step.what, step.before, own);
+  } else await setMark(await itemAt(step.path), step.what, step.before, own, step.after);
   return own.steps[0] ?? step;
 }

@@ -419,6 +419,12 @@ export function openInPlace(id, at) {
   finishSpaceSlide();
 }
 
+export function moveWindow(id, x, y) {
+  const win = windows.get(id);
+  Object.assign(win, { x, y, tile: null });
+  place(win, id);
+}
+
 /** Takes a window away at once, as another one is already in its place. */
 export function dropWindow(id) {
   const win = windows.get(id);

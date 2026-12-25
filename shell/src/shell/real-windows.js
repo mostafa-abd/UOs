@@ -58,6 +58,9 @@ let arriving = null;
 let wanted = null;
 const listeners = [];
 
+/** A program that has nothing to ask is gone by then. */
+const TO_CLOSE = 1500;
+
 export const onRealWindows = (listener) => listeners.push(listener);
 /** Hears about each window that is on the screen now and was not before. */
 const arrivals = [];
@@ -136,7 +139,13 @@ function show(key) {
   leaveShell();
 }
 
-export const closeAll = (key) => windowsOf(key).forEach((win) => act(win, 'close'));
+/** Closes all windows of an app. One that is still there asks something, and has to be seen. */
+export function closeAll(key) {
+  const closing = windowsOf(key).map((win) => win.id);
+  windowsOf(key).forEach((win) => act(win, 'close'));
+  const asks = (win) => win.minimized && closing.includes(win.id);
+  setTimeout(() => list.filter(asks).forEach(({ id }) => showRealWindow(id)), TO_CLOSE);
+}
 
 /** Brings one window forward, with the others behind it as they were. */
 export function showRealWindow(id) {
@@ -208,12 +217,25 @@ function leaveShell() {
   announce();
 }
 
+/** True while the shell may come to the front only when its page is drawn. */
+let waits = false;
+
+/** Lets a window of the shell take the place of an app without a moment of the bare desktop. */
+export async function frontWhenDrawn(change) {
+  waits = above;
+  change();
+  if (!waits) return;
+  waits = false;
+  await pageDrawn();
+  if (!above && !covered) await raiseShell();
+}
+
 function toFront() {
   stopArriving();
   above = covered = false;
   $('#layer').removeAttribute('data-behind');
   hidePicture();
-  call('windows.front').catch(() => {});
+  if (!waits) raiseShell();
   announce();
 }
 
@@ -266,6 +288,10 @@ const drawn = () =>
     new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
     new Promise((done) => setTimeout(done, 150)),
   ]);
+
+/** From the last script of a picture until it is shown, on a computer without a graphics card. */
+const TO_SCREEN = 80;
+const pageDrawn = () => drawn().then(() => pause(TO_SCREEN));
 
 const raiseShell = () => call('windows.front').catch(() => {});
 

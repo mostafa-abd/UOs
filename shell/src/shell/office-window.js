@@ -13,6 +13,7 @@ import {
   allWindows,
   closeAll,
   frontApp,
+  frontWhenDrawn,
   isOpen,
   onRealArrival,
   onRealWindows,
@@ -25,8 +26,8 @@ import {
   dropWindow,
   firstBox,
   isOut,
+  moveWindow,
   openInPlace,
-  renderWindow,
   stepped,
   windows,
 } from './windows.js';
@@ -84,32 +85,33 @@ function takePlace({ key }) {
  * The page comes where the document in front is, and that one waits in the dock. A program that
  * has its own button for it says how large it is and where in it the pointer was.
  */
-function goHome(size) {
+async function goHome(size) {
   const document = realWindows().findLast(({ key }) => key === APP);
   const [width, height, left, top] = Array.isArray(size) ? size : [];
   const box = { ...(lastBox ?? firstBox(APP)) };
   if (width)
     Object.assign(box, { width: width + 2 * BORDER, height: height + TITLE_BAR + 2 * BORDER });
-  openInPlace(APP, document?.own ? 'full' : box);
-  if (!document) return;
-  const gone = call('windows.act', document.id, 'minimize').catch(() => {});
-  if (left && !document.own) followPointer(left + BORDER, top + TITLE_BAR + BORDER, gone);
+  const isPlaced = left && document && !document.own;
+  const stop = isPlaced ? followPointer(left + BORDER, top + TITLE_BAR + BORDER) : () => {};
+  await frontWhenDrawn(() => openInPlace(APP, document?.own ? 'full' : box));
+  if (document) await call('windows.act', document.id, 'minimize').catch(() => {});
+  setTimeout(stop, HANDOVER);
 }
 
 /** Nobody can say where a document is, but the pointer is still at the same place of it. */
-function followPointer(left, top, gone) {
+function followPointer(left, top) {
+  const listening = new AbortController();
   const place = ({ clientX, clientY }) => {
-    removeEventListener('pointermove', place, true);
+    listening.abort();
     const win = windows.get(APP);
     const x = clientX - left;
     const y = Math.max(0, clientY - top);
     // A little is only the hand, which does not hold still.
     if (!win || win.full || Math.hypot(win.x - x, win.y - y) < 40) return;
-    Object.assign(win, { x, y, tile: null });
-    renderWindow(APP);
+    moveWindow(APP, x, y);
   };
-  addEventListener('pointermove', place, true);
-  gone.then(() => setTimeout(() => removeEventListener('pointermove', place, true), HANDOVER));
+  addEventListener('pointermove', place, { capture: true, signal: listening.signal });
+  return () => listening.abort();
 }
 
 /** Every open document, the last used first: { id, program, name, minimized }. */

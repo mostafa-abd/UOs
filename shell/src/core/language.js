@@ -86,6 +86,10 @@ export function makeDictionary(id, words) {
         const found = text.match(pattern.shape);
         if (found && (pattern.fits?.(found.slice(1)) ?? true)) return fill(pattern, found.slice(1));
       }
+    if (text.endsWith('…')) {
+      const found = look(text.slice(0, -1));
+      return found && `${found}…`;
+    }
     if (!text.includes(' · ')) return null;
     const parts = text.split(' · ');
     const news = parts.map((part) => look(part) ?? part);

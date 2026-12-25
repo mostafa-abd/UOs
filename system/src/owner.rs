@@ -162,6 +162,8 @@ pub fn gate(name: &str) -> Gate {
         _ if name.starts_with("power.") => Gate::Open,
         "session.lock" | "session.margins" | "session.dark" | "session.wallpaper" | "session.words" => Gate::Open,
         _ if name.starts_with("keyboard.") => Gate::Open,
+        // The words of a language, also for the lock.
+        "region.language" => Gate::Open,
         // Apps go on telling something, and the page keeps it for later.
         _ if name.starts_with("notices.") => Gate::Open,
         "cards.hide" | "capture.end" | "capture.stop" | "capture.state" => Gate::Open,
@@ -289,7 +291,7 @@ mod tests {
 
     #[test]
     fn a_locked_screen_lets_only_harmless_requests_through() {
-        for name in ["status", "session.wallpaper", "session.words", "account.recover", "power.sleep", "windows.front", "session.lock", "idle.set", "notices.forget", "capture.stop"] {
+        for name in ["status", "session.wallpaper", "session.words", "region.language", "account.recover", "power.sleep", "windows.front", "session.lock", "idle.set", "notices.forget", "capture.stop"] {
             assert_eq!(gate(name), Gate::Open, "{name}");
         }
         for name in ["windows.act", "windows.back", "windows.press", "paste", "screen.picture", "capture.take", "capture.record", "cards.show"] {

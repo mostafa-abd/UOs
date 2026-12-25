@@ -28,6 +28,8 @@ test('a text is found whole, with holes, and in parts', () => {
   });
   assert.equal(look('Open'), 'فتح');
   assert.equal(look('Opened'), null);
+  assert.equal(look('Open…'), 'فتح…');
+  assert.equal(look('Opened…'), null);
   assert.equal(look('Quit Files'), 'إنهاء الملفات');
   assert.equal(look('Quit Krita'), 'إنهاء Krita');
   assert.equal(look('Quit Files now'), 'إنهاء Files الآن');

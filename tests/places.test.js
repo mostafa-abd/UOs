@@ -52,3 +52,15 @@ test('the tools offer the folders, and films cannot go to the clipboard', async 
   await places.choosePlace('recordings', 'Videos/Work');
   assert.equal(chosen(true)[0], 'Videos › Work');
 });
+
+test('icons in messages are pictures or drawings', async () => {
+  globalThis.document = { documentElement: null };
+  globalThis.getComputedStyle = () => ({ getPropertyValue: () => '#123456' });
+  const { addressOfIcon } = await import('../shell/src/shell/paper.js');
+  assert.equal(
+    addressOfIcon('<img class="icon" src="data:image/png;base64,AA" alt="">', 38),
+    'data:image/png;base64,AA',
+  );
+  const drawing = decodeURIComponent(addressOfIcon('<svg fill="var(--accent)"/>', 38));
+  assert.match(drawing, /^data:image\/svg\+xml,<svg xmlns=[^>]*width="38"[^>]*fill="#123456"/);
+});

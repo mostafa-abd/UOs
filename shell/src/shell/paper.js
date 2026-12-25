@@ -91,23 +91,28 @@ async function readIcon(address) {
   return known.get(address);
 }
 
-/** Loads the icon of an app, or the picture that came with a message. */
-export async function loadIcon(id, picture, size) {
-  const app = findApp(id);
-  const address = picture ?? (app?.image && (await readIcon(app.image)));
-  const own = app?.image ? iconFor(null) : iconFor(id);
-  const drawing = (address ? imageIcon(address, true) : own)
-    .replace(
-      '<svg ',
-      `<svg xmlns="http://www.w3.org/2000/svg" width="${size * devicePixelRatio}" height="${size * devicePixelRatio}" `,
-    )
+/** Most icons are pictures already. The others are drawings, which need a size of their own. */
+export function addressOfIcon(icon, side) {
+  const [, picture] = /^<img [^>]*\bsrc="([^"]+)"/.exec(icon) ?? [];
+  if (picture) return picture;
+  const drawing = icon
+    .replace('<svg ', `<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${side}" `)
     // A picture on its own does not know the colors of the page.
     .replaceAll(
       'var(--accent)',
       getComputedStyle(document.documentElement).getPropertyValue('--accent') || '#0a7aff',
     );
+  return `data:image/svg+xml,${encodeURIComponent(drawing)}`;
+}
+
+/** Loads the icon of an app, or the picture that came with a message. */
+export async function loadIcon(id, picture, size) {
+  const app = findApp(id);
+  const address = picture ?? (app?.image && (await readIcon(app.image)));
+  const own = app?.image ? iconFor(null) : iconFor(id);
+  const icon = address ? imageIcon(address, true) : own;
   const image = new Image();
-  image.src = `data:image/svg+xml,${encodeURIComponent(drawing)}`;
+  image.src = addressOfIcon(icon, size * devicePixelRatio);
   await image.decode();
   return image;
 }

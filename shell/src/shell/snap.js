@@ -19,7 +19,7 @@ import {
   sendRealWindow,
 } from './real-windows.js';
 import { addSpace, currentSpace, isDesktop, MAX_SPACES, spaceName, spaces } from './spaces.js';
-import { layouts, nextZone } from './tiling.js';
+import { layouts, nextZone, restBeside } from './tiling.js';
 import {
   deleteSpace,
   desktopArea,
@@ -62,6 +62,23 @@ function put(id, where) {
 
 const frontId = () => String(realFront()?.id ?? getActive() ?? '');
 
+const toFront = (id) =>
+  isRealId(id) ? call('windows.act', Number(id), 'show').catch(() => {}) : focusWindow(id);
+const zoneOf = async (id) =>
+  isRealId(id)
+    ? call('windows.zone', Number(id)).catch(() => 'none')
+    : (windows.get(id)?.tile ?? null);
+
+/** Puts a window somewhere. One that fills the screen with it takes the rest. */
+async function putBeside(id, zone) {
+  await put(id, zone);
+  const other = everyone().find((one) => one !== id);
+  const rest = other && restBeside(zone, await zoneOf(other));
+  if (!rest) return;
+  await put(other, rest);
+  toFront(id);
+}
+
 let stepping = Promise.resolve();
 /** The Windows key and an arrow. Quick presses wait for each other. */
 function step(way) {
@@ -72,11 +89,10 @@ function step(way) {
     if (isRealId(id)) {
       if (realById(id)?.full)
         return way === 'down' && call('windows.act', Number(id), 'window').catch(() => {});
-      const zone = await call('windows.zone', Number(id)).catch(() => 'none');
-      return put(id, nextZone(zone, way));
+      return putBeside(id, nextZone(await zoneOf(id), way));
     }
     const { full, tile } = windows.get(id);
-    if (!full) return put(id, nextZone(tile, way));
+    if (!full) return putBeside(id, nextZone(tile, way));
     if (way === 'down') runAction('window:zoom', id);
   });
   return stepping;
@@ -113,8 +129,7 @@ export async function arrange(layout, first) {
   const order = [first, ...everyone().filter((id) => id !== first)];
   for (const [at, zone] of layouts[layout].entries())
     if (order[at]) await put(order[at], zone === 'fill' && isRealId(order[at]) ? 'fill' : zone);
-  if (isRealId(first)) call('windows.act', Number(first), 'show').catch(() => {});
-  else focusWindow(first);
+  toFront(first);
 }
 
 /* ---------- The menu of a window ---------- */
@@ -319,7 +334,7 @@ export function initSnap() {
     'snap:put': (value) => {
       const [id, where] = pair(value);
       if (where === 'center' || where === 'on-top' || where.startsWith('display-')) act(where, id);
-      else put(id, where);
+      else putBeside(id, where);
     },
     'snap:arrange': (value) => {
       const [id, layout] = pair(value);

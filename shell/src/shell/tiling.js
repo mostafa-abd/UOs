@@ -107,3 +107,20 @@ const plain = { left: 'left', right: 'right', up: 'fill', down: 'minimize' };
 
 export const nextZone = (zone, way) =>
   Object.hasOwn(ways[way], zone ?? '') ? ways[way][zone] : plain[way];
+
+const rests = {
+  left: 'right',
+  leftThird: 'rightTwoThirds',
+  leftTwoThirds: 'rightThird',
+  right: 'left',
+  rightThird: 'leftTwoThirds',
+  rightTwoThirds: 'leftThird',
+};
+
+/** Two windows fill the screen together: where the other one goes from its zone, or null. */
+export function restBeside(zone, other) {
+  const rest = Object.hasOwn(rests, zone) ? rests[zone] : null;
+  const isBeside =
+    rest && Object.hasOwn(rests, other ?? '') && rest.slice(0, 4) === other.slice(0, 4);
+  return isBeside && rest !== other ? rest : null;
+}

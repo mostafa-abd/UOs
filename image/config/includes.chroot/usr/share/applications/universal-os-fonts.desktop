@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Fonts
+Comment=Shows and adds fonts
+Icon=preferences-desktop-font
+Exec=/usr/libexec/universal-os/bridge --open-with fonts %F
+MimeType=font/ttf;font/otf;font/collection;application/x-font-ttf;application/x-font-otf;
+Categories=Utility;
+StartupNotify=false
+NoDisplay=true
+X-Universal-OS-App=fonts

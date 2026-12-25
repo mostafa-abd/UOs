@@ -16,6 +16,7 @@ import { cleaner } from './cleaner.js';
 import { dictionary } from './dictionary.js';
 import { editor } from './editor.js';
 import { files } from './files.js';
+import { fonts } from './fonts.js';
 import { info } from './info.js';
 import { renderInstalledApp } from './installed-app.js';
 import { initInstaller } from './installer.js';
@@ -55,6 +56,7 @@ const apps = {
   dictionary,
   editor,
   files,
+  fonts,
   info,
   mail,
   messages,

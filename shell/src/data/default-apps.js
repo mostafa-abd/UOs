@@ -18,6 +18,7 @@ export const kinds = [
   ['tables', 'Tables'],
   ['slides', 'Slides'],
   ['archives', 'Archives'],
+  ['fonts', 'Fonts'],
   ['terminal', 'Terminal'],
 ];
 
@@ -26,7 +27,18 @@ export const parts = [
   ['Links and tools', ['browser', 'mail', 'calendar', 'contacts', 'phone', 'maps', 'terminal']],
   [
     'Files',
-    ['photos', 'music', 'video', 'text', 'pdf', 'documents', 'tables', 'slides', 'archives'],
+    [
+      'photos',
+      'music',
+      'video',
+      'text',
+      'pdf',
+      'documents',
+      'tables',
+      'slides',
+      'archives',
+      'fonts',
+    ],
   ],
 ];
 

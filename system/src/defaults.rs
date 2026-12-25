@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 /// The things that have one app in Settings, and the types that belong to each. The first type
 /// says which app it is.
-static KINDS: [(&str, &[&str]); 15] = [
+static KINDS: [(&str, &[&str]); 16] = [
     ("browser", &["x-scheme-handler/https", "x-scheme-handler/http", "text/html", "application/xhtml+xml"]),
     ("mail", &["x-scheme-handler/mailto"]),
     ("calendar", &["text/calendar", "x-scheme-handler/webcal"]),
@@ -66,6 +66,7 @@ static KINDS: [(&str, &[&str]); 15] = [
         "application/x-xz-compressed-tar", "application/x-zstd-compressed-tar", "application/gzip", "application/x-xz",
         "application/zstd", "application/vnd.ms-cab-compressed", "application/x-lha",
     ]),
+    ("fonts", &["font/ttf", "font/otf", "font/collection", "application/x-font-ttf", "application/x-font-otf"]),
 ];
 const TERMINAL: &str = "terminal";
 /// More rows than this nobody reads.

@@ -71,6 +71,12 @@ export const systemApps = {
     size: [800, 540],
     words: 'translate translator translation language meaning word thesaurus wiktionary',
   },
+  fonts: {
+    name: 'Fonts',
+    colors: ['#ffffff', '#e9ecf2'],
+    size: [1000, 620],
+    words: 'font book typeface letters ttf otf install',
+  },
   office: {
     name: 'Office',
     colors: ['#ffffff', '#e6eaf2'],

@@ -273,6 +273,10 @@ They lie in a layer of the desktop, below all windows (`shell/stickies.js`), and
 
 Both ask services on the internet that need no account, through `web.fetch`, and name them in the window. The meanings of words come from Wiktionary, the translations from the machine of MyMemory, and the weather from MET Norway. A text is only sent when the user presses Translate, in pieces of at most 450 bytes. Everything that comes back is treated as text and never as a page.
 
+### Fonts
+
+`fonts.rs` lists the fonts by family with `fc-list` and copies a new one to `~/.local/share/fonts`, where all apps look. Only files that say of themselves that they are TrueType or OpenType are taken. A removed font goes to the Trash. The engine of the page sees a new font only after its next start, so the window gets the letters of fonts that the user added from the bridge.
+
 ### Photos
 
 Photos shows what is in the Pictures folder. Albums and favorites are lists of paths in the settings, so no picture is copied for them. `core/picture-edit.js` keeps an edit as numbers (light, filter, cut, turn, marks) and `apps/photo-editor.js` draws them on a canvas, so every step can be undone until the picture is saved. `system/src/pictures.rs` writes the file: it keeps the time, the place and the camera that a photo tells about, and before the first change it puts the first version into `~/.local/share/universal-os/originals`, from where "Revert" takes it back. Pictures can be written as JPEG, PNG and WebP, and as a PDF that `core/picture-pdf.js` puts together. A picture of any other kind is saved beside the old one as PNG.

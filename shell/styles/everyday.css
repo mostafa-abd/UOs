@@ -2517,3 +2517,72 @@
   margin-top: 12px;
   text-align: center;
 }
+
+/* Fonts */
+.fonts .font-row {
+  display: grid;
+  width: 100%;
+  padding: 7px 12px;
+  border-radius: 10px;
+  contain-intrinsic-size: auto 48px;
+  content-visibility: auto;
+  text-align: start;
+}
+.fonts .font-row b {
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fonts .font-row small {
+  color: var(--text-soft);
+  font-size: 11px;
+}
+.fonts .font-row[aria-current] {
+  background: var(--control-strong);
+}
+.fonts .body {
+  padding: 0 24px 24px;
+}
+.fonts .body h2 {
+  margin: 18px 0 6px;
+  font: 700 24px/1.2 var(--font-display);
+}
+.fonts .body section {
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--line);
+}
+.fonts .body section small {
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.font-note {
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.font-sample {
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.font-tools {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0 10px;
+  background: var(--surface);
+}
+.font-tools > input:not([type='range']) {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 14px;
+  background: var(--control);
+}
+.font-tools > [type='range'] {
+  width: 130px;
+}

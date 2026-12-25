@@ -46,6 +46,7 @@ mod entries;
 mod exe;
 mod files;
 mod font_look;
+mod fonts;
 mod frames;
 mod handover;
 #[allow(dead_code)]
@@ -207,6 +208,7 @@ impl System {
             }
             _ if name.starts_with("takes.") => takes::call(name, args),
             _ if name.starts_with("contacts.") => contacts::call(name, args),
+            _ if name.starts_with("fonts.") => fonts::call(name, args),
             _ if name.starts_with("pictures.") => pictures::call(name, args),
             _ if name.starts_with("notes.") => notes::call(name, args),
             "clock.next" => waking::set(number(0)),

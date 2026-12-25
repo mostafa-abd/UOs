@@ -1006,36 +1006,6 @@
 .reminder-title h2 {
   font-size: inherit;
 }
-.reminder {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  min-height: 38px;
-  border-bottom: 1px solid var(--line);
-}
-.reminder :is([type='checkbox'], i) {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  appearance: none;
-  border: 1.5px solid var(--text-faint);
-  border-radius: 50%;
-}
-.reminder i {
-  opacity: 0.5;
-}
-.reminder :checked {
-  border-color: var(--accent);
-  background: radial-gradient(circle, var(--accent) 5px, transparent 5.8px);
-}
-.reminder :checked + span {
-  color: var(--text-soft);
-}
-.reminder input:not([type]) {
-  flex: 1;
-}
-
 /* Weather */
 .weather .pane {
   background: linear-gradient(light-dark(#2a78c8, #0b2145), light-dark(#86bdea, #24528c));

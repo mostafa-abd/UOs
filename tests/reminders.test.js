@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  byTime,
+  dueNow,
+  isLate,
+  momentOf,
+  nextTell,
+  readWhen,
+  tick,
+  whenText,
+  withIds,
+} from '../shell/src/data/reminders.js';
+
+/** Wednesday, half past two in the afternoon. */
+const now = new Date(2026, 11, 23, 14, 30);
+const at = (day, hours = 0, minutes = 0) => new Date(2026, 11, day, hours, minutes).getTime();
+const read = (text) => {
+  const found = readWhen(text, now);
+  return found && [found.text, found.date, found.time, found.repeat];
+};
+
+test('old reminders get a number and keep everything else', () => {
+  const old = [
+    { text: 'One', done: true },
+    { text: 'Two', done: false },
+  ];
+  assert.deepEqual(withIds(old), [
+    { text: 'One', done: true, id: 1 },
+    { text: 'Two', done: false, id: 2 },
+  ]);
+  const ready = withIds(old);
+  assert.equal(withIds(ready), ready);
+  assert.deepEqual(
+    withIds([{ id: 4, text: 'A' }, { text: 'B' }]).map(({ id }) => id),
+    [4, 5],
+  );
+});
+
+test('a day and a time are read from what was typed', () => {
+  assert.deepEqual(read('Call Mom tomorrow at 5'), ['Call Mom', '2026-12-24', 1020, 'never']);
+  assert.deepEqual(read('tomorrow 8am: gym'), ['gym', '2026-12-24', 480, 'never']);
+  assert.deepEqual(read('Pay the rent every month'), [
+    'Pay the rent',
+    '2026-12-23',
+    null,
+    'monthly',
+  ]);
+  assert.deepEqual(read('Water plants every Friday at 9:30'), [
+    'Water plants',
+    '2026-12-25',
+    570,
+    'weekly',
+  ]);
+  assert.deepEqual(read('Turn off the oven in 20 minutes'), [
+    'Turn off the oven',
+    '2026-12-23',
+    890,
+    'never',
+  ]);
+  assert.deepEqual(read('Send it on Monday'), ['Send it', '2026-12-28', null, 'never']);
+  assert.deepEqual(read('Movie tonight'), ['Movie', '2026-12-23', 1200, 'never']);
+  assert.deepEqual(read('Movie tonight at 9'), ['Movie', '2026-12-23', 1260, 'never']);
+  assert.deepEqual(read('Standup every weekday at 10 am'), [
+    'Standup',
+    '2026-12-24',
+    600,
+    'weekdays',
+  ]);
+  // The time is over today, so it is tomorrow.
+  assert.deepEqual(read('Lunch at noon'), ['Lunch', '2026-12-24', 720, 'never']);
+  assert.deepEqual(read('Dinner today at 8'), ['Dinner', '2026-12-23', 1200, 'never']);
+});
+
+test('words that only look like a day stay as they are', () => {
+  assert.equal(readWhen('Buy sun cream', now), null);
+  assert.equal(readWhen('Read chapter 5', now), null);
+  assert.equal(readWhen('The cat sat down', now), null);
+  assert.equal(readWhen('Meet at 77 Main Street', now), null);
+  assert.equal(read('Today')[0], 'Today');
+});
+
+test('a reminder that repeats goes on, and what was done is kept', () => {
+  const list = [
+    { id: 1, text: 'Bins', done: false, date: '2026-12-08', repeat: 'weekly', told: 5 },
+  ];
+  const next = tick(list, 1, true, now.getTime());
+  assert.equal(next[0].date, '2026-12-29');
+  assert.equal(next[0].done, false);
+  assert.equal(next[0].told, null);
+  assert.deepEqual(
+    [next[1].id, next[1].done, next[1].date, next[1].repeat],
+    [2, true, '2026-12-08', 'never'],
+  );
+  // The 31st is the 28th in February, and the 31st again in March.
+  let month = [{ id: 1, text: 'Pay', done: false, date: '2027-01-31', repeat: 'monthly' }];
+  month = tick(month, 1, true, new Date(2027, 0, 31, 10).getTime());
+  assert.equal(month[0].date, '2027-02-28');
+  month = tick(month, 1, true, new Date(2027, 1, 28, 10).getTime());
+  assert.equal(month[0].date, '2027-03-31');
+  const days = tick(
+    [{ id: 1, text: 'Work', done: false, date: '2026-12-25', repeat: 'weekdays' }],
+    1,
+    true,
+    now.getTime(),
+  );
+  assert.equal(days[0].date, '2026-12-28');
+});
+
+test('without a repeat it is ticked off, and that can be taken back', () => {
+  const list = [{ id: 1, text: 'Once', done: false }];
+  const ticked = tick(list, 1, true, 77);
+  assert.deepEqual([ticked[0].done, ticked[0].doneAt], [true, 77]);
+  assert.equal(tick(ticked, 1, false)[0].done, false);
+  assert.equal(tick(list, 9, true), list);
+});
+
+test('each reminder is told once, whole days in the morning', () => {
+  const list = [
+    { id: 1, text: 'A', done: false, date: '2026-12-23', time: 14 * 60 },
+    { id: 2, text: 'B', done: false, date: '2026-12-24', time: null },
+    { id: 3, text: 'C', done: false },
+    { id: 4, text: 'D', done: true, date: '2026-12-20', time: 60 },
+  ];
+  assert.equal(nextTell(list), at(23, 14));
+  const { reminders, tell } = dueNow(list, now.getTime());
+  assert.deepEqual(
+    tell.map(({ id }) => id),
+    [1],
+  );
+  assert.equal(nextTell(reminders), at(24, 9));
+  assert.deepEqual(dueNow(reminders, now.getTime()).tell, []);
+  // In an hour again.
+  const later = reminders.map((item) => (item.id === 1 ? { ...item, later: at(23, 15) } : item));
+  assert.equal(nextTell(later), at(23, 15));
+  assert.equal(dueNow(later, at(23, 15)).tell.length, 1);
+});
+
+test('late, the order and the words for a day', () => {
+  const item = (date, time) => ({ id: 1, done: false, date, time });
+  assert.equal(isLate(item('2026-12-23', 840), now.getTime()), true);
+  assert.equal(isLate(item('2026-12-23', null), now.getTime()), false);
+  assert.equal(isLate(item('2026-12-22', null), now.getTime()), true);
+  assert.equal(momentOf(item('2026-12-23', 90)), at(23, 1, 30));
+  assert.equal(whenText(item('2026-12-24', 1020), now), 'Tomorrow, 5 PM');
+  assert.equal(whenText({ date: '2026-12-26', repeat: 'weekly' }, now), 'Saturday · Every Week');
+  assert.equal(whenText({ date: '2027-03-01' }, now), 'Mon, Mar 1, 2027');
+  const sorted = byTime([{ id: 1 }, { id: 2, date: '2026-12-25' }, { id: 3, date: '2026-12-24' }]);
+  assert.deepEqual(
+    sorted.map(({ id }) => id),
+    [3, 2, 1],
+  );
+});

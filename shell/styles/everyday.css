@@ -1894,10 +1894,156 @@
 .dialog.signature p {
   margin-bottom: 0;
 }
-.export-dialog .select {
+
+/* Reminders */
+.reminder {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 40px;
+  border-bottom: 1px solid var(--line);
+}
+.reminder > :is([type='checkbox'], i) {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  appearance: none;
+  border: 1.5px solid var(--text-faint);
+  border-radius: 50%;
+}
+.reminder > i {
+  opacity: 0.5;
+}
+.reminder > :checked {
+  border-color: var(--color);
+  background: radial-gradient(circle, var(--color) 6px, transparent 6.8px);
+}
+.reminder .about {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  padding: 5px 0;
+  text-align: start;
+}
+.reminder .about > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reminder .about small {
+  color: var(--text-soft);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.reminder .about small i {
+  font-style: normal;
+}
+.reminder .late {
+  color: light-dark(#d70015, #ff6961);
+}
+.reminder > :checked + .about > span {
+  color: var(--text-soft);
+}
+.reminder em {
+  color: #ff9500;
+}
+.reminder em .symbol {
+  width: 15px;
+  fill: currentcolor;
+}
+.reminder.new input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+}
+.reminder-when:empty {
+  display: none;
+}
+.reminder-when {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 3px 5px 3px 9px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color) 16%, transparent);
+  font-size: 12px;
+}
+.reminder-when .symbol {
+  width: 12px;
+}
+.reminder-when button {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+.reminder-when button:hover {
+  background: var(--control-strong);
+}
+.reminders .bar .search-field {
+  width: 150px;
+}
+.list-dot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--color);
+}
+.sidebar nav button .list-dot .symbol {
+  width: 11px;
+  height: 11px;
+  color: #fff;
+}
+.event-dialog > label > .select {
   padding: 0;
 }
-.export-dialog .select select {
+.event-dialog > label > .select select {
   width: 100%;
   background: none;
+}
+.reminder-dialog textarea {
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 8px 9px;
+  resize: vertical;
+  border: 0;
+  border-radius: 8px;
+  outline-offset: 0;
+  background: var(--control-strong);
+  color: var(--text);
+}
+.reminder-dialog .flag input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.reminder-dialog :is([type='date'], [type='time']):not(:focus):invalid,
+.reminder-dialog [value='']:not(:focus) {
+  color: var(--text-soft);
+}
+.list-dialog h2 {
+  margin-bottom: 12px;
+}
+.dialog .list-colors {
+  display: flex;
+  justify-content: space-between;
+  margin: 2px 0 4px;
+}
+.list-colors input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  appearance: none;
+  border-radius: 50%;
+  background: var(--color);
+  cursor: pointer;
+}
+.list-colors input:checked {
+  outline: 2px solid var(--color);
+  outline-offset: 2px;
 }

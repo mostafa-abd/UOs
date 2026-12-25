@@ -27,7 +27,7 @@ import { officeHome, officeProgram } from './office.js';
 import { photos } from './photos.js';
 import { player } from './player.js';
 import { initQuickLook } from './quick-look.js';
-import { reminders } from './reminders.js';
+import { editForm, listForm, reminders } from './reminders.js';
 import { initRemoval } from './removal.js';
 import { screenshot } from './screenshot.js';
 import { settings } from './settings.js';
@@ -86,6 +86,8 @@ const forms = {
   'editor-panel': editor,
   event: calendar,
   reminder: reminders,
+  'reminder-edit': editForm,
+  'reminder-list': listForm,
   terminal,
 };
 

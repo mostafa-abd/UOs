@@ -1,6 +1,7 @@
 import { listenForActions } from './core/actions.js';
 import { publishTimings } from './core/motion.js';
 import { onPrefChange, prefs, setPref } from './core/prefs.js';
+import { ownPrefs } from './data/own-prefs.js';
 import { resetSnapshots } from './core/snapshot.js';
 import { $ } from './core/dom.js';
 import { initApps, renderApp } from './apps/index.js';
@@ -43,6 +44,7 @@ import { initShowDesktop } from './shell/show-desktop.js';
 import { initShortcuts } from './shell/shortcuts.js';
 import { initStageManager } from './shell/stage-manager.js';
 import { initSpotlight, openLauncher } from './shell/spotlight.js';
+import { startReminders } from './shell/reminder-service.js';
 import { initReset } from './shell/reset.js';
 import { initScreenSharing } from './shell/screen-sharing.js';
 import { initSwipe } from './shell/swipe.js';
@@ -53,6 +55,7 @@ import {
   onWindowsChange,
   placeAllWindows,
   renderAllWindows,
+  renderWindow,
   setAppRenderer,
 } from './shell/windows.js';
 
@@ -106,6 +109,7 @@ function refresh() {
 
 function onSettingChange(key) {
   if (silentSettings.has(key)) return;
+  if (ownPrefs[key]) return renderWindow(ownPrefs[key]);
   if (!liveSettings.has(key)) return refresh();
   applyLiveSettings();
   if (key === 'dockSize') renderDock();
@@ -173,6 +177,7 @@ initCapture();
 initRealMenus();
 initScreenSharing();
 startAlarms();
+startReminders();
 initReset();
 onRealWindows(() => {
   addRecent(frontApp());

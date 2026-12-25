@@ -1,0 +1,18 @@
+/**
+ * Settings that only one app shows, with the app. When one changes, its window is drawn again and
+ * nothing else. The first word of most of them is the app.
+ */
+export const ownPrefs = {
+  ...{ calcMode: 'calculator', calcRadians: 'calculator', calcProgram: 'calculator' },
+  ...{ calcConvert: 'calculator', calcHistory: 'calculator', calcHistoryShown: 'calculator' },
+  calcRates: 'calculator',
+  ...{
+    cameraMirror: 'camera',
+    cameraFlip: 'camera',
+    cameraTimer: 'camera',
+    cameraDevice: 'camera',
+  },
+  ...{ alarms: 'clock', timers: 'clock', worldClocks: 'clock', stopwatch: 'clock' },
+  ...{ photoAlbums: 'photos', slideSeconds: 'photos', signature: 'photos' },
+  ...{ stickies: 'stickies', noteFolders: 'notes' },
+};

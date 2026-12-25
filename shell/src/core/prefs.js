@@ -176,6 +176,8 @@ export const defaults = {
     { text: 'Test the Store on a 2 GB computer', done: false },
     { text: 'Write the first release notes', done: false },
   ]),
+  /** Own lists of Reminders: { id, name, color }. A reminder without a list is in the first one. */
+  reminderLists: [],
   notes: samples([
     {
       id: 1,
@@ -223,6 +225,7 @@ export const onPrefChange = (listener) => listeners.push(listener);
 const CONTENT = [
   'notes',
   'reminders',
+  'reminderLists',
   'events',
   'installed',
   'liveApps',

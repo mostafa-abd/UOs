@@ -5,6 +5,16 @@ export const everydayShortcuts = {
   name: 'Camera, Voice Recorder, Clock, Contacts and Calculator',
   local: true,
   list: [
+    menu('reminders-list', 'Reminders: new list', '⇧⌘N', 'reminders:list-new'),
+    ...['Today', 'Scheduled', 'All', 'Flagged', 'Completed'].map((name, i) =>
+      menu(
+        `reminders-${name.toLowerCase()}`,
+        `Reminders: ${name.toLowerCase()}`,
+        `⌘${i + 1}`,
+        'reminders:list',
+        name === 'Completed' ? 'done' : name.toLowerCase(),
+      ),
+    ),
     menu('camera-photo', 'Camera: photo', '⌘1', 'camera:mode', 'photo'),
     menu('camera-film', 'Camera: film', '⌘2', 'camera:mode', 'film'),
     menu('voice-record', 'Voice Recorder: record or stop', '⌘N', 'voice:record'),

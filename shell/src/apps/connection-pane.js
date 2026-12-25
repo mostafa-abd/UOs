@@ -102,7 +102,7 @@ function choices(link) {
           ['no', 'No'],
         ],
         metered,
-        'Updates wait for another network when every megabyte costs money',
+        'Updates of apps wait for another network when every megabyte costs money',
       ),
       ...(wireless || kind === 'cable'
         ? [

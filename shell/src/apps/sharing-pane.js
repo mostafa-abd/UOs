@@ -1,8 +1,9 @@
 /** Sharing: folders for Windows and Mac, this screen on another computer, and a remote terminal. */
-import { registerActions } from '../core/actions.js';
+import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { call, onSystem, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
+import { closeLayer } from '../shell/overlays.js';
 import { renderWindow, windows } from '../shell/windows.js';
 import { choose } from './choose-file.js';
 import { choice, openForm, refuse, send } from './password-dialog.js';
@@ -20,6 +21,7 @@ import {
 import {
   askComputer,
   computer,
+  getPart,
   loadComputer,
   part,
   partProblem,
@@ -99,6 +101,27 @@ async function addFolder(path) {
   const list = [...folders(), { name: freeName(path), page: path, write: false }];
   if ((await save(list)) && !part('folders').on)
     await askComputer('Sharing is not on', 'turn', { what: 'folders', on: true }, WHY);
+}
+
+/** From the menu of a folder in Files. */
+async function shareFolder(path) {
+  runAction('settings:open', 'sharing');
+  await loadComputer();
+  if (folders().some(({ page }) => page === path)) return;
+  const { there, download } = part('folders');
+  if (there) return addFolder(path);
+  openForm('share-get', {
+    title: 'Share this folder?',
+    text: `Windows, Mac and Linux computers in your network can open it with a password. The part for this is downloaded once: ${download} MB.`,
+    fields: '',
+    go: 'Download',
+    data: `data-path="${esc(path)}"`,
+  });
+}
+
+async function submitGet({ dataset }) {
+  closeLayer();
+  if (await getPart('folders')) addFolder(dataset.path);
 }
 
 async function submitSecret(form) {
@@ -236,6 +259,7 @@ export function initSharingPane() {
   registerActions({
     'share:add': () =>
       choose({ title: 'Choose a folder', folders: true, go: 'Share', then: addFolder }),
+    'share:folder': shareFolder,
     'share:remove': (at) => save(folders().filter((_, i) => i !== Number(at))),
     'share:secret': () => askSecret(null),
     'remote:switch': () => (screen?.on ? stop() : askScreen()),
@@ -245,6 +269,7 @@ export function initSharingPane() {
   onSystem('remote', accept);
   document.addEventListener('submit', ({ target }) => {
     if (target.dataset.form === 'share-secret') submitSecret(target);
+    if (target.dataset.form === 'share-get') submitGet(target);
     if (target.dataset.form === 'remote') submitScreen(target);
   });
   document.addEventListener('change', ({ target }) => {

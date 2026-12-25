@@ -13,7 +13,7 @@ import { renderWindow } from '../shell/windows.js';
 import { choose } from './choose-file.js';
 import { loadScreen, screenState } from './sharing-pane.js';
 import { button, group, heading, intro, LOOKING, row } from './settings-rows.js';
-import { askComputer, computer, loadComputer, part, partProblem, partRow } from './warden.js';
+import { computer, getPart, loadComputer, part, partProblem, partRow } from './warden.js';
 
 let safety = null;
 /** What the scanner does now: { name } while it looks. */
@@ -115,16 +115,11 @@ async function lookUp(path) {
 /* ---------- Looking through files here ---------- */
 
 const DAY = 24;
-const pause = (time) => new Promise((resolve) => setTimeout(resolve, time));
 
 /** The lists of bad files change every day. Without a network the old ones have to do. */
 async function freshLists() {
   if (safety?.lists != null && safety.lists < DAY) return;
-  if (!(await askComputer('No newer lists', 'add', { what: 'scanner' }))) return;
-  do {
-    await pause(1000);
-    await loadComputer();
-  } while (computer()?.extras.work);
+  await getPart('scanner');
   safety = await call('safety.state').catch(() => safety);
 }
 

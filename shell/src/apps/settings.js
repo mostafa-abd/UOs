@@ -5,7 +5,7 @@ import { keysFor } from '../core/shortcuts.js';
 import { installed, system } from '../core/system.js';
 import { avatar, folderColors, symbol } from '../art/icons.js';
 import { getWallpaper, hasOwnWallpaper, thumbnail, wallpapers } from '../art/wallpapers.js';
-import { deviceNames, memoryOptions, modes, rate, findApp } from '../data/catalog.js';
+import { deviceNames, memoryOptions } from '../data/catalog.js';
 import { iconFor } from '../data/apps.js';
 import { settingsPanes } from '../data/settings-panes.js';
 import { accents } from '../shell/appearance.js';
@@ -262,18 +262,6 @@ const panes = {
   focus: () =>
     intro('focus', 'Keep banners away while you work.') + group(toggle('focus', 'Focus')),
   ...keyboardPanes,
-  mode: () =>
-    intro('mode', 'One light system. Each mode only adds the tools you need.') +
-    `<div class="group">${Object.entries(modes)
-      .map(([id, mode]) => {
-        const small = prefs.memory < mode.memory;
-        return `<button class="setting mode" ${on('mode:set', id)} aria-pressed="${prefs.mode === id}"><span>${mode.name}<small>${mode.about}${small ? ` Best with ${mode.memory} GB.` : ''}</small></span>${prefs.mode === id ? symbol('check', 2.6) : ''}</button>`;
-      })
-      .join('')}</div>` +
-    (modes[prefs.mode].apps.length
-      ? heading('Suggested apps') +
-        `<div class="group">${modes[prefs.mode].apps.map((id) => row(findApp(id).name, `<button class="text-button" ${on('store:find', id)}>View in Store</button>`, rate(findApp(id)).label)).join('')}</div>`
-      : ''),
   defaults: defaultsPane,
   users: usersPane,
   drivers: driversPane,

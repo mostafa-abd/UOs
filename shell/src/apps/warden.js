@@ -113,6 +113,16 @@ export const partProblem = () =>
 
 export const addPart = (id) => askComputer('Not added', 'add', { what: id });
 
+/** Adds a part and waits until it is there. */
+export async function getPart(id) {
+  if (!(await addPart(id))) return false;
+  do {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await loadComputer();
+  } while (state?.extras.work);
+  return Boolean(part(id).there) && !state.extras.error;
+}
+
 export function initWarden() {
   registerActions({
     'part:add': addPart,

@@ -630,6 +630,9 @@ function fileMenu(ref) {
       ? menuItem('Set as Wallpaper', 'photos:wallpaper', item.path)
       : '') +
     sendMenu(refs.map((each) => findItem(each)?.path).filter(Boolean)) +
+    (one && item.path && item.kind === 'folder'
+      ? menuItem('Share in the Network…', 'share:folder', item.path)
+      : '') +
     line +
     menuItem('Move to Trash', 'files:trash', ref, {
       keys: '⌘⌫',

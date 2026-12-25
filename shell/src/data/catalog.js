@@ -355,7 +355,7 @@ export const modes = {
     memory: 8,
     apps: ['code'],
   },
-  gamer: { name: 'Gamer', about: 'Steam and newer graphics drivers.', memory: 8, apps: ['steam'] },
+  gamer: { name: 'Gamer', about: 'Steam, and the computer as fast as it can be.', memory: 8, apps: ['steam'] },
   creative: {
     name: 'Creative',
     about: 'Painting, video and 3D.',

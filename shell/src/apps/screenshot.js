@@ -410,6 +410,7 @@ function markView() {
 }
 
 const menus = () => ({
+  edits: ['undo', 'redo', 'copy'],
   File: open
     ? item('Save', 'screenshot:save', '', { keys: '⌘S', disabled: !open.steps.isChanged }) +
       item('Copy Picture', 'screenshot:copy', '', { keys: '⇧⌘C' }) +

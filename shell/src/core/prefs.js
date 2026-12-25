@@ -109,6 +109,11 @@ export const defaults = {
   calcRates: null,
   /** Only in the browser and in the test app, see data/contacts.js. */
   contacts: '',
+  /** Albums of Photos, see data/albums.js, and the seconds for one picture of a slideshow. */
+  photoAlbums: [],
+  slideSeconds: 4,
+  /** A signature for pictures: lines of points from 0 to 1, and width : height. */
+  signature: null,
   volume: 60,
   inputVolume: 60,
   brightness: 100,
@@ -223,12 +228,15 @@ const CONTENT = [
   'liveApps',
   'connected',
   'favourites',
+  'favoritePhotos',
+  'photoAlbums',
   'playRegistered',
   'alarms',
   'timers',
   'worldClocks',
   'stopwatch',
   'calcHistory',
+  'signature',
   'contacts',
 ];
 

@@ -1566,3 +1566,338 @@
 .calc-dates output small {
   color: #ffffff8c;
 }
+
+/* Photos: choosing, the editor and the slideshow. */
+.photo {
+  position: relative;
+}
+.photo > button:first-child {
+  display: block;
+  width: 100%;
+}
+.photo[data-chosen] img,
+.photo[data-chosen] .photo-film {
+  scale: 0.9;
+  border-radius: 6px;
+}
+.photo img {
+  transition: scale 0.15s var(--ease-out);
+}
+.photo-film {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  aspect-ratio: 1;
+  padding: 10px;
+  background: var(--control);
+}
+.photo-film small {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--text-soft);
+  text-overflow: ellipsis;
+}
+.photo-check {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+  background: #0004;
+  box-shadow: 0 1px 4px #0006;
+  color: #fff;
+  opacity: 0;
+}
+.photo-check .symbol {
+  width: 13px;
+  opacity: 0;
+}
+.photo:hover .photo-check,
+.photo-check:focus-visible,
+.choosing .photo-check {
+  opacity: 1;
+}
+.photo-check[aria-checked='true'] {
+  background: var(--accent);
+}
+.photo-check[aria-checked='true'] .symbol {
+  opacity: 1;
+}
+.photos .bar .search-field {
+  width: 150px;
+}
+.photos.editing {
+  color-scheme: dark;
+  color: #fff;
+}
+.photos.editing .pane {
+  background: #161618;
+}
+.photos.editing .bar .segmented {
+  position: absolute;
+  left: 50%;
+  translate: -50%;
+}
+.photos.editing .text-button.save {
+  background: #ffd60a;
+  color: #1d1d1f;
+  font-weight: 600;
+}
+.edit-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 100%;
+  overflow: hidden;
+  padding: 14px 22px;
+}
+.edit-stage canvas {
+  max-width: 100%;
+  max-height: 100%;
+  min-height: 0;
+}
+.edit-stage[data-tab='marks'] canvas {
+  cursor: crosshair;
+  touch-action: none;
+}
+.edit-stage[data-tab='marks'][data-tool='text'] canvas {
+  cursor: text;
+}
+.edit-frame {
+  position: absolute;
+  box-shadow: 0 0 0 9999px #0009;
+  outline: 1px solid #fff;
+  cursor: move;
+  touch-action: none;
+}
+/* Lines at the thirds help to place what counts. */
+.edit-frame i {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      90deg,
+      transparent 33.2%,
+      #fff6 33.2% 33.5%,
+      transparent 33.5% 66.5%,
+      #fff6 66.5% 66.8%,
+      transparent 66.8%
+    ),
+    linear-gradient(
+      transparent 33.2%,
+      #fff6 33.2% 33.5%,
+      transparent 33.5% 66.5%,
+      #fff6 66.5% 66.8%,
+      transparent 66.8%
+    );
+  pointer-events: none;
+}
+.edit-frame b {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  translate: -50% -50%;
+}
+.edit-frame b::before {
+  position: absolute;
+  inset: 9px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 3px #0008;
+  content: '';
+}
+.edit-frame :is([data-handle='n'], [data-handle='s']) {
+  left: 50%;
+  cursor: ns-resize;
+}
+.edit-frame :is([data-handle='e'], [data-handle='w']) {
+  top: 50%;
+  cursor: ew-resize;
+}
+.edit-frame [data-handle^='n'] {
+  top: 0;
+}
+.edit-frame [data-handle^='s'] {
+  top: 100%;
+}
+.edit-frame [data-handle$='w'] {
+  left: 0;
+}
+.edit-frame [data-handle$='e'] {
+  left: 100%;
+}
+.edit-frame :is([data-handle='nw'], [data-handle='se']) {
+  cursor: nwse-resize;
+}
+.edit-frame :is([data-handle='ne'], [data-handle='sw']) {
+  cursor: nesw-resize;
+}
+.edit-tools {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  min-height: 84px;
+  padding: 10px 18px;
+  border-top: 0.5px solid #ffffff1f;
+}
+.edit-tools .text-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.edit-tools .text-button .symbol {
+  width: 15px;
+}
+.edit-sliders {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 26px;
+  max-width: 700px;
+}
+.edit-sliders label,
+.edit-angle {
+  display: grid;
+  grid-template-columns: 74px 1fr 36px;
+  align-items: center;
+  gap: 8px;
+}
+.edit-angle {
+  flex: 1;
+  max-width: 340px;
+  grid-template-columns: auto 1fr 40px;
+}
+.edit-tools label small {
+  color: #ffffff8c;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+/* These go to both sides of their middle. */
+.edit-tools input[type='range'] {
+  background: linear-gradient(#ffffff59 0 0) center / 100% 3px no-repeat;
+}
+.edit-looks {
+  display: flex;
+  padding: 3px;
+  gap: 10px;
+  overflow: auto;
+}
+.edit-looks button {
+  display: grid;
+  flex: none;
+  justify-items: center;
+  gap: 4px;
+  color: #ffffffa6;
+  font-size: 11px;
+}
+.edit-looks canvas {
+  width: 58px;
+  height: 58px;
+  border-radius: 8px;
+}
+.edit-looks [aria-pressed='true'] {
+  color: #ffd60a;
+}
+.edit-looks [aria-pressed='true'] canvas {
+  outline: 2px solid #ffd60a;
+  outline-offset: 1px;
+}
+.dialog.signature {
+  width: 500px;
+}
+.dialog.signature canvas {
+  width: 100%;
+  margin: 12px 0 4px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: inset 0 0 0 0.5px #0003;
+  cursor: crosshair;
+  touch-action: none;
+}
+.export-dialog h2 {
+  overflow: hidden;
+  margin-bottom: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.export-dialog > label[hidden] {
+  display: none;
+}
+.export-dialog input[type='range'] {
+  height: 18px;
+  padding: 0;
+  border-radius: 2px;
+  background: linear-gradient(
+      to right,
+      var(--accent) var(--value),
+      var(--control-strong) var(--value)
+    )
+    center / 100% 4px no-repeat;
+}
+.export-dialog p {
+  margin-top: 12px;
+}
+.slideshow {
+  position: fixed;
+  z-index: 9998;
+  inset: 0;
+  overflow: hidden;
+  background: #000;
+  outline: 0;
+}
+.slideshow.quiet {
+  cursor: none;
+}
+.slideshow img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.slideshow nav {
+  position: absolute;
+  z-index: 1;
+  bottom: 34px;
+  left: 50%;
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 28px;
+  background: #1d1d1fd9;
+  color: #fff;
+  translate: -50%;
+  transition: opacity 0.3s;
+}
+.slideshow nav button {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  height: 44px;
+  border-radius: 22px;
+}
+.slideshow nav button:hover {
+  background: #ffffff26;
+}
+.slideshow.quiet nav {
+  opacity: 0;
+}
+:is(.export-dialog, .dialog.signature):focus-visible {
+  outline: 0;
+}
+.dialog.signature p {
+  margin-bottom: 0;
+}
+.export-dialog .select {
+  padding: 0;
+}
+.export-dialog .select select {
+  width: 100%;
+  background: none;
+}

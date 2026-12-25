@@ -8,7 +8,8 @@ import { realMenus } from './real-menus.js';
 import { hasTabs, tabBarShows, tabCount } from './tabs.js';
 import { onWindowsChange, windows } from './windows.js';
 
-const typing = () => Boolean(document.activeElement?.matches('input, textarea, [contenteditable]'));
+const TEXT = 'input:not([type=range], [type=checkbox], [type=radio]), textarea, [contenteditable]';
+export const typing = () => Boolean(document.activeElement?.matches(TEXT));
 
 let appMenus = () => ({});
 export const setAppMenus = (provider) => (appMenus = provider);
@@ -74,9 +75,14 @@ function file(id, own) {
   );
 }
 
+/** An app names in `edits` what it does by itself when nobody types, such as "undo". */
 function edit(own) {
-  const disabled = !typing();
-  const row = (label, command, keys) => item(label, 'edit', command, { keys, disabled });
+  const isTyping = typing();
+  const row = (label, command, keys) =>
+    item(label, 'edit', command, {
+      keys,
+      disabled: !isTyping && !own.edits?.includes(command),
+    });
   return (
     row('Undo', 'undo', '⌘Z') +
     row('Redo', 'redo', '⇧⌘Z') +

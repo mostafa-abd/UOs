@@ -49,11 +49,17 @@ export const findHome = () =>
 const addressOf = (top, path) =>
   `file://${join(top.replace(/\/$/, ''), path).split('/').map(encodeURIComponent).join('/')}`;
 
+/** Pictures that were changed since the start. The browser would show the old ones it still has. */
+const changes = new Map();
+export const fileChanged = (path) => changes.set(path, Date.now());
+
 /** The address of a file for the page. Every special character in a name is encoded. */
 export function fileUrl(path) {
   const disk = diskAt(path);
-  if (disk) return disk.root ? addressOf(disk.root, path.slice(diskPath(disk.id).length + 1)) : '';
-  return home === null ? '' : addressOf(home, path);
+  const end = changes.has(path) ? `?${changes.get(path)}` : '';
+  if (disk && !disk.root) return '';
+  if (disk) return addressOf(disk.root, path.slice(diskPath(disk.id).length + 1)) + end;
+  return home === null ? '' : addressOf(home, path) + end;
 }
 
 /** Names in the Trash can be there twice, from the home folder and from a disk. */

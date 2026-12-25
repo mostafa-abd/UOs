@@ -197,6 +197,11 @@ export const shortcutGroups = [
       menu('music-last', 'Previous song', '⌘←', 'music:step', '-1'),
       menu('photos-library', 'Library', '⌘1', 'photos:section', 'library'),
       menu('photos-favorites', 'Favorites', '⌘2', 'photos:section', 'favorites'),
+      menu('photos-edit', 'Photos: edit', '⌘E', 'photos:edit'),
+      menu('photos-right', 'Photos: rotate right', '⌘R', 'photos:rotate', 'right'),
+      menu('photos-left', 'Photos: rotate left', '⇧⌘R', 'photos:rotate', 'left'),
+      menu('photos-export', 'Photos: save as', '⇧⌘S', 'photos:export', ''),
+      menu('photos-trash', 'Photos: move to Trash', '⌘⌫', 'photos:trash', ''),
     ],
   },
   {

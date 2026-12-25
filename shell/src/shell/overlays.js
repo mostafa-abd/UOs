@@ -87,6 +87,9 @@ export function closeLayer() {
 export const letWindowInFront = () => $('#layer').setAttribute('data-behind', '');
 
 export const layerIsOpen = () => !$('#layer').hidden;
+/** Whether a menu or a dialog is on top, which is what Escape closes first. */
+export const somethingIsOnTop = () =>
+  layerIsOpen() || popovers.some((selector) => !$(selector).hidden && !$(selector).dataset.leaving);
 
 export function initOverlays() {
   onBeforeAction((event, element) => {

@@ -4,7 +4,7 @@ import { exactKeysOf, keysOf } from '../core/keys.js';
 import { prefs } from '../core/prefs.js';
 import { actionFor } from '../core/shortcuts.js';
 import { flashTitle } from './menu-bar.js';
-import { menusOf } from './menus.js';
+import { menusOf, typing } from './menus.js';
 import { layerIsOpen } from './overlays.js';
 import { getActive } from './windows.js';
 
@@ -24,8 +24,10 @@ function findRow(keys) {
 function findWindowsRow(keys) {
   if (prefs.keyStyle !== 'windows' || !/^⌃⇧?[^⌥⌘]+$/.test(keys)) return null;
   const found = findRow(keys.replace('⌃', '').replace(/^⇧?/, '$&⌘'));
-  const isPlain = found && !['system', 'app'].includes(found.name);
-  return isPlain && found.row.dataset.action !== 'edit' ? found : null;
+  if (!found || ['system', 'app'].includes(found.name)) return null;
+  // Some apps have an undo or a copy of their own, which works when nobody types.
+  if (found.row.dataset.action === 'edit' && (typing() || found.row.disabled)) return null;
+  return found;
 }
 
 function onKey(event) {

@@ -250,6 +250,7 @@ const modeItems = () =>
     .join('');
 
 const menus = () => ({
+  edits: mode() === 'convert' ? [] : ['copy', 'paste'],
   Edit:
     item('Copy Result', 'calculator:copy', '', { disabled: mode() === 'convert' }) +
     item('Paste Number', 'calculator:paste', '', { disabled: mode() === 'convert' }),

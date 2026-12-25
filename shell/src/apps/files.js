@@ -626,7 +626,8 @@ function fileMenu(ref) {
       : '') +
     (one ? openWithMenu(ref) : '') +
     (one && item.path && item.kind === 'picture'
-      ? menuItem('Set as Wallpaper', 'photos:wallpaper', item.path)
+      ? menuItem('Edit Picture', 'photos:edit-file', item.path) +
+        menuItem('Set as Wallpaper', 'photos:wallpaper', item.path)
       : '') +
     sendMenu(refs.map((each) => findItem(each)?.path).filter(Boolean)) +
     line +

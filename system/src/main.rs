@@ -23,6 +23,7 @@ mod android_apk;
 #[allow(dead_code)]
 mod android_facts;
 mod app_lock;
+mod app_menu;
 mod app_rights;
 mod app_updates;
 mod apps;
@@ -565,6 +566,8 @@ impl System {
 
             "apps.list" => apps::list(),
             "apps.launch" => apps::launch(text(0)),
+            "apps.menu" => app_menu::read(text(0), text(1)),
+            "apps.act" => app_menu::act(text(0), text(1)),
             "apps.install" => apps::install(text(0), progress),
             "apps.weigh" => apps::weigh(text(0)),
             "apps.remove" => apps::remove(text(0), flag(1)),

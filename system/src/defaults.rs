@@ -355,6 +355,22 @@ pub fn apps(path: &str) -> Answer<Value> {
     Ok(about(&book, &type_of(&book.types, Path::new(&full))))
 }
 
+/// Those of these files that an app opens, each with the entry that does it. Only their names are
+/// looked at, so it is fast.
+pub fn opened_by(app: &str, paths: impl Iterator<Item = String>) -> impl Iterator<Item = (String, String)> {
+    let book = Book::open();
+    let app = app.to_owned();
+    let is_it = move |entry: &Entry| entry.app().map_or(app == "browser" && entry.id == "brave-browser.desktop", |own| own == app);
+    let mut known: HashMap<String, Option<String>> = HashMap::new();
+    let paths = if book.entries.iter().any(|entry| entry.takes && is_it(entry)) { Some(paths) } else { None };
+    paths.into_iter().flatten().filter_map(move |path| {
+        let kind = book.types.of_name(path.rsplit('/').next()?)?.to_owned();
+        let find = |kind: &String| book.apps(kind).into_iter().find(|entry| is_it(entry)).map(|entry| entry.id.clone());
+        let entry = known.entry(kind.clone()).or_insert_with(|| find(&kind)).clone()?;
+        Some((path, entry))
+    })
+}
+
 /// Every app that can be given a file, for "Other…".
 pub fn every() -> Answer<Value> {
     let only_links = |entry: &Entry| !entry.types.is_empty() && entry.types.iter().all(|kind| kind.starts_with("x-scheme-handler/"));
@@ -478,6 +494,7 @@ fn start_with(entry: &Entry, target: &str) -> Answer<Value> {
         return Ok(json!({ "own": own }));
     }
     crate::app_lock::may_start(&entry.app().unwrap_or_default())?;
+    crate::family::may_start(&entry.app().unwrap_or_default())?;
     // It fills in the line of the entry, also for apps that are started through D-Bus.
     start("gio", &["launch", &entry.file.to_string_lossy(), target])?;
     Ok(Value::Null)

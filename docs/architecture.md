@@ -48,6 +48,8 @@ Markup never has inline listeners. A clickable element carries `data-action` and
 
 `data/overflow.js` decides what goes behind an arrow. The dock leaves out what is not open first. `shell/bar-room.js` measures the menu bar only when one of its signs changes its size.
 
+The menu of an icon asks the bridge only when it opens (`app_menu.rs`). The files come from the list of Recents, and those of Office also from its own list. The actions come from the entry of the app. Their line is read as words, never by a shell, and the page only names an action.
+
 ### Preferences
 
 `core/prefs.js` holds every saved choice. `setPref()` saves and then notifies `main.js`, which redraws what changed. Sliders are the exception: they update a CSS variable and do not rebuild the page while they move.

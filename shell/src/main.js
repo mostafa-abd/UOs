@@ -25,6 +25,7 @@ import {
 } from './shell/appearance.js';
 import { prepareThumbnails } from './art/wallpapers.js';
 import { initBarPanel } from './shell/bar-panel.js';
+import { initDockMore } from './shell/dock-more.js';
 import { initDockPeek } from './shell/dock-peek.js';
 import { initBarRoom } from './shell/bar-room.js';
 import { initCapture } from './shell/capture.js';
@@ -204,6 +205,7 @@ initWindows();
 initOverlays();
 initBarPanel();
 initDockPeek();
+initDockMore();
 initDock();
 initMenuBar();
 initControlCenter();

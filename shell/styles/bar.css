@@ -241,3 +241,15 @@
   width: 11px;
   height: 11px;
 }
+
+/* The menu of an icon, with the files that its app opened last */
+#dock-menu {
+  max-height: calc(100vh - 130px);
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+#dock-menu span {
+  overflow: hidden;
+  max-width: 300px;
+  text-overflow: ellipsis;
+}

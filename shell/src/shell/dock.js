@@ -26,6 +26,7 @@ import { startsAlone } from '../data/startup.js';
 import { dockApps, systemApps } from '../data/system-apps.js';
 import { openPanel, panelIsOpen, redrawPanel } from './bar-panel.js';
 import { dockIsHeld, initDockDrag, shiftIcons } from './dock-drag.js';
+import { fillMenu, forgetMenu, ownActionRows } from './dock-more.js';
 import { hideAppItem } from '../apps/hiding.js';
 import { lockItem } from './app-lock.js';
 import { item, line } from './menu.js';
@@ -466,6 +467,7 @@ function showMenu(event) {
     const win = windows.get(id) ?? (isOpen(id) ? { real: true } : undefined);
     if (win) items = item(appName(id), 'window:open', id, { checked: id === getActive() }) + line;
     if (id === 'office') items = officeDockRows();
+    items += ownActionRows(id);
     if (hasTabs(id)) items += item('New Tab', 'tabs:new', id) + line;
     if (!FIXED.includes(id))
       items +=
@@ -506,6 +508,8 @@ function showMenu(event) {
   menu.style.left = `${Math.max(8, Math.min(box.left + box.width / 2 - menu.offsetWidth / 2, innerWidth - menu.offsetWidth - 8))}px`;
   menu.style.bottom = `${innerHeight - box.top + 14}px`;
   $('#tooltip').hidden = true;
+  if (button.dataset.action === 'dock:open') fillMenu(id, menu);
+  else forgetMenu();
 }
 
 /** Another name and icon for an app. The first ones can always come back. */

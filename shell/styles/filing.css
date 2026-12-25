@@ -1,0 +1,93 @@
+/* What one does to a file: names, icons, copies. See apps/file-*.js. */
+.file-ask {
+  width: min(320px, calc(100vw - 32px));
+}
+.file-ask h2 {
+  overflow-wrap: anywhere;
+}
+.file-ask input,
+.batch-names :is(input, select) {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--control);
+  color: var(--text);
+}
+.file-ask input {
+  margin-bottom: 16px;
+}
+.file-ask p + input {
+  margin-top: -4px;
+}
+.file-ask .link-button {
+  height: auto;
+  margin: -4px 0 16px;
+  background: none;
+  color: var(--accent-text);
+  font-weight: 400;
+}
+.file-ask > .many {
+  flex-direction: column;
+}
+.file-ask > .many button {
+  flex: none;
+}
+:is(.file-ask, .batch-names) :is(input, select):focus {
+  outline: 3px solid color-mix(in srgb, var(--accent), transparent 50%);
+}
+
+/* Many names at once */
+.batch-names {
+  width: min(520px, calc(100vw - 32px));
+}
+.batch-names .fields {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 12px;
+}
+.batch-names label {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  align-items: center;
+  gap: 10px;
+}
+.batch-names label[hidden] {
+  display: none;
+}
+.batch-names label > span {
+  color: var(--text-soft);
+  text-align: end;
+}
+.batch-names section {
+  height: 190px;
+  overflow: auto;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--control);
+}
+.batch-names section div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  padding: 3px 8px;
+  color: var(--text-soft);
+}
+.batch-names section .new span:last-child {
+  color: var(--text);
+  font-weight: 500;
+}
+.batch-names section span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.batch-names .problem {
+  min-height: 18px;
+  margin: 8px 0;
+  color: var(--warn);
+}
+.batch-names button:disabled {
+  opacity: 0.45;
+}

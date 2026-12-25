@@ -129,6 +129,13 @@ pub fn page_path(full: &Path) -> Option<String> {
     })
 }
 
+/// The same for an item that can be an alias, which is itself then and not what it stands for.
+pub fn page_path_of(full: &Path) -> Option<String> {
+    let folder = page_path(full.parent()?)?;
+    let name = full.file_name()?.to_str()?;
+    Some(if folder.is_empty() { name.to_owned() } else { format!("{folder}/{name}") })
+}
+
 /// The same for something that is moved or deleted. A disk itself is not an item.
 pub fn item(path: &str) -> Answer<PathBuf> {
     let full = inside(path)?;
@@ -405,11 +412,13 @@ pub fn take_in(from: &Path, folder: &str, name: &str) -> Answer<Value> {
     Ok(name_of(&new))
 }
 
-/// Moves an item into another folder and returns its name there.
-pub fn move_into(path: &str, folder: &str) -> Answer<Value> {
+/// Moves an item into another folder and returns its name there. `name` can be another one, or
+/// empty.
+pub fn move_into(path: &str, folder: &str, name: &str) -> Answer<Value> {
     let full = item(path)?;
     let folder = existing(folder)?;
-    let name = full.file_name().and_then(|name| name.to_str()).ok_or("This name cannot be used")?;
+    let old = full.file_name().and_then(|name| name.to_str()).ok_or("This name cannot be used")?;
+    let name = if name.is_empty() { old } else { good_name(name)? };
     if folder.starts_with(&full) {
         return Err("A folder cannot be put into itself".into());
     }
@@ -559,7 +568,8 @@ pub fn throw_away(path: &str) -> Answer<Value> {
         let _ = fs::remove_file(note);
         return Err(reason);
     }
-    Ok(Value::Null)
+    // With this it can be put back again.
+    Ok(json!({ "name": name_of(&target), "disk": bin.id() }))
 }
 
 /// Deletes an item of a disk for good. Items in the home folder always go through the Trash.
@@ -611,9 +621,10 @@ pub fn put_back(name: &str, disk: Option<u64>) -> Answer<Value> {
     let folder = top.join(&old).parent().and_then(|folder| folder.canonicalize().ok());
     let folder = folder.filter(|folder| folder.starts_with(&top)).unwrap_or(top);
     let old_name = old.file_name().and_then(|name| name.to_str()).unwrap_or(name);
-    move_to(&from, &free(&folder, old_name))?;
+    let new = free(&folder, old_name);
+    move_to(&from, &new)?;
     let _ = fs::remove_file(note);
-    Ok(Value::Null)
+    Ok(page_path_of(&new).into())
 }
 
 fn good_trash_name(name: &str) -> Answer<&str> {
@@ -719,7 +730,7 @@ mod tests {
         ] {
             assert!(read_text(path).is_err() && list(path).is_err(), "{path} was opened");
             assert!(rename(path, "x").is_err(), "{path} was renamed");
-            assert!(move_into(path, "Documents").is_err(), "{path} was moved");
+            assert!(move_into(path, "Documents", "").is_err(), "{path} was moved");
             assert!(copy(path, "Documents").is_err() && duplicate(path).is_err(), "{path} was copied");
             assert!(throw_away(path).is_err(), "{path} was thrown away");
             assert!(make_folder(path, "x").is_err() && full_path(path).is_err(), "{path} was used");
@@ -742,12 +753,15 @@ mod tests {
         assert_eq!(duplicate("Documents/New").unwrap(), "New copy");
         assert_eq!(read_text("Documents/New copy/-in.txt").unwrap(), "in");
         assert!(copy("Documents/New", "Documents/New").is_err());
-        assert!(move_into("Documents/New", "Documents/New").is_err());
+        assert!(move_into("Documents/New", "Documents/New", "").is_err());
         assert!(copy("Documents/New", "../").is_err());
-        assert!(move_into("Documents/New", "way-out").is_err());
+        assert!(move_into("Documents/New", "way-out", "").is_err());
         assert_eq!(copy("Documents/New/-in.txt", "Documents").unwrap(), "-in.txt");
-        assert_eq!(move_into("Documents/-in.txt", "Documents/New").unwrap(), "-in 2.txt");
-        assert_eq!(move_into("Documents/New copy", "").unwrap(), "New copy");
+        assert_eq!(move_into("Documents/-in.txt", "Documents/New", "").unwrap(), "-in 2.txt");
+        assert_eq!(move_into("Documents/New copy", "", "").unwrap(), "New copy");
+        assert_eq!(move_into("New copy", "Documents", "Other").unwrap(), "Other");
+        assert_eq!(move_into("Documents/Other", "", "New copy").unwrap(), "New copy");
+        assert!(move_into("New copy", "Documents", "../x").is_err() && move_into("New copy", "Documents", ".x").is_err());
         assert_eq!(read_text("New copy/-in.txt").unwrap(), "in");
 
         // An alias is a thing of its own: it is copied, moved and thrown away without its original.
@@ -781,9 +795,9 @@ mod tests {
             fs::remove_file(home.join(name)).unwrap();
         }
 
-        throw_away("Documents/b.txt").unwrap();
+        assert_eq!(throw_away("Documents/b.txt").unwrap(), json!({ "name": "b.txt", "disk": null }));
         assert_eq!(list("Documents").unwrap().as_array().unwrap().len(), 3);
-        put_back("b.txt", None).unwrap();
+        assert_eq!(put_back("b.txt", None).unwrap(), "Documents/b.txt");
         assert_eq!(read_text("Documents/b.txt").unwrap(), "hello");
         throw_away("Documents/b.txt").unwrap();
         empty_trash().unwrap();
@@ -817,7 +831,7 @@ mod tests {
         for path in ["/disk:0/a.txt", "/disk:/a.txt", "/disk:+1/a.txt", "/disk:99999999999999999999999", "/disk:1x", "/disk"] {
             assert!(read_text(path).is_err() && list(path).is_err() && throw_away(path).is_err(), "{path} was opened");
         }
-        for result in [rename(&top, "x"), move_into(&top, &top), throw_away(&top), erase(&top), copy(&top, &top), erase("Documents")] {
+        for result in [rename(&top, "x"), move_into(&top, &top, ""), throw_away(&top), erase(&top), copy(&top, &top), erase("Documents")] {
             assert!(result.is_err(), "the disk itself is not an item");
         }
         // A link is shown as what it is. Nobody follows it, not even for its size.

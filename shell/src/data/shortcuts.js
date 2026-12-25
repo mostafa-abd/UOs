@@ -95,8 +95,8 @@ export const shortcutGroups = [
   {
     name: 'Edit',
     list: [
-      menu('undo', 'Undo', '⌘Z', 'edit', 'undo'),
-      menu('redo', 'Redo', '⇧⌘Z', 'edit', 'redo'),
+      { ...menu('undo', 'Undo', '⌘Z', 'edit', 'undo'), also: 'files:undo' },
+      { ...menu('redo', 'Redo', '⇧⌘Z', 'edit', 'redo'), also: 'files:redo' },
       { ...menu('cut', 'Cut', '⌘X', 'edit', 'cut'), also: 'files:cut' },
       { ...menu('copy', 'Copy', '⌘C', 'edit', 'copy'), also: 'files:copy' },
       { ...menu('paste', 'Paste', '⌘V', 'edit', 'paste'), also: 'files:paste' },

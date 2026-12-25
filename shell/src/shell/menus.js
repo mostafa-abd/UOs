@@ -78,8 +78,8 @@ function edit(own) {
   const disabled = !typing();
   const row = (label, command, keys) => item(label, 'edit', command, { keys, disabled });
   return (
-    row('Undo', 'undo', '⌘Z') +
-    row('Redo', 'redo', '⇧⌘Z') +
+    ((disabled && own.undo) || row('Undo', 'undo', '⌘Z')) +
+    ((disabled && own.redo) || row('Redo', 'redo', '⇧⌘Z')) +
     line +
     row('Cut', 'cut', '⌘X') +
     row('Copy', 'copy', '⌘C') +

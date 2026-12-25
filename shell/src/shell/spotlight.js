@@ -145,7 +145,8 @@ function findResults(query) {
       action: installed ? 'launch' : 'store:find',
       value: app.id,
       icon: installed ? iconFor(app.id) : get(iconFor(app.id)),
-      title: app.name,
+      title: installed ? appName(app.id) : app.name,
+      words: installed ? wordsOf(app.id) : undefined,
       detail: installed ? 'App' : `${app.about} · Store`,
     });
   }

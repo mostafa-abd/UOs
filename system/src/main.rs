@@ -52,6 +52,7 @@ mod icons;
 mod idle;
 mod keyboard;
 mod keys;
+mod labels;
 mod lock;
 mod mail;
 mod monitor;
@@ -267,7 +268,7 @@ impl System {
             "files.rename" => files::rename(text(0), text(1)),
             "files.duplicate" => files::duplicate(text(0)),
             "files.copy" => files::copy(text(0), text(1)),
-            "files.move" => files::move_into(text(0), text(1)),
+            "files.move" => files::move_into(text(0), text(1), text(2)),
             "files.tag" => files::set_tag(text(0), text(1)),
             "files.trash" => files::throw_away(text(0)),
             "files.trashed" => files::list_trash(),
@@ -299,6 +300,7 @@ impl System {
             "disks.open" => disks::open(number(0)),
             "disks.unlock" => disks::unlock(number(0), text(1)),
             "disks.eject" => disks::eject(number(0)),
+            "disks.rename" => disks::rename(number(0), text(1)),
 
             "web.fetch" => web::fetch(text(0), args.get(1).unwrap_or(&Value::Null)),
             "web.open" => apps::open_page(text(0)),

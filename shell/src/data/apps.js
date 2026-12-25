@@ -1,11 +1,14 @@
 import { appIcon, imageIcon, letterIcon, ownIcon } from '../art/icons.js';
+import { ownName } from './app-looks.js';
 import { colorOf, pictureFailed, pictureOf } from './app-pictures.js';
 import { findApp, findSample } from './catalog.js';
 import { ANDROID, ANDROID_WINDOW, WINDOWS_WINDOW, WINE } from './live-apps.js';
 import { systemApps } from './system-apps.js';
 
 /** One lookup for built-in and installed apps, so the shell treats them the same. */
-export const appName = (id) => systemApps[id]?.name ?? findApp(id)?.name ?? 'App';
+export const firstName = (id) => systemApps[id]?.name ?? findApp(id)?.name ?? 'App';
+/** The name that the user gave it, or its own. */
+export const appName = (id) => ownName(id) || firstName(id);
 
 /** What has no picture because it is no app of its own, and a window that nobody knows. */
 const signs = {

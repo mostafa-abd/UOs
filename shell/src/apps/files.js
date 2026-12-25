@@ -4,7 +4,8 @@ import { keysOf } from '../core/keys.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { keysFor } from '../core/shortcuts.js';
 import { symbol } from '../art/icons.js';
-import { appName } from '../data/apps.js';
+import { plainName } from '../data/apps.js';
+import { goBack, nextRedo, nextUndo, remember } from '../data/file-history.js';
 import {
   copyItem,
   createFolder,
@@ -18,6 +19,7 @@ import {
   folders,
   isLoaded,
   isProtected,
+  isTaken,
   LAUNCHER,
   listApplications,
   makeAlias,
@@ -25,13 +27,13 @@ import {
   newBatch,
   onFoldersChange,
   parentOf,
-  pathOf,
   placeAt,
   placeOf,
   putBack,
   refOf,
   refreshFolders,
   renameItem,
+  reverse,
   setTag,
   tags,
   titleOf,
@@ -51,6 +53,15 @@ import { aliasItems, announceFiles, followFile, initAliases, openStandIn } from 
 import { dragBox } from './file-box.js';
 import { diskMenu, diskRows, initDisks } from './file-disks.js';
 import { initFileDrag } from './file-drag.js';
+import {
+  askEnd,
+  askNames,
+  askOther,
+  explainFixed,
+  initRename,
+  nameApp,
+  renameAll,
+} from './file-rename.js';
 import { openFile, openWithMenu } from './open-with.js';
 import { sendMenu } from './phone-share.js';
 import { kindOf, largePreview, markOf, smallPicture, tagDot } from './previews.js';
@@ -61,6 +72,7 @@ import {
   quickLookIsOpen,
   stepQuickLook,
 } from './quick-look.js';
+import { initSlowClick } from './slow-click.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
 
 /** So many items are opened at once. */
@@ -455,23 +467,46 @@ function changed(chosen) {
 const isFixed = (ref, item = findItem(ref)) =>
   !item || isProtected(item) || placeOf(ref) === 'trash' || Boolean(diskOf(placeOf(ref))?.readOnly);
 
+/** What is in the dock stays there when it gets another name or folder. */
+function follow(steps) {
+  for (const { kind, from, to } of steps) {
+    if (kind !== 'moved') continue;
+    const at = to.lastIndexOf('/');
+    const place = placeAt(to.slice(0, Math.max(at, 0)));
+    const item = folders[place]?.items.find(({ name }) => name === to.slice(at + 1));
+    if (item) followFile(from, refOf(place, item));
+  }
+}
+
+/** Reads what a batch changed. `undo` is what the menu calls it. */
+async function finish(batch, undo) {
+  const made = await finishBatch(batch);
+  follow(batch.steps);
+  const count = batch.steps.length;
+  if (undo) remember(count > 1 ? `${undo} of ${count} Items` : undo, batch.steps);
+  return made;
+}
+
 /** Does a change and selects the result. When it fails, the reason is shown. */
-async function change(work, title) {
+async function change(work, title, undo = '') {
+  const batch = newBatch();
   let ref = null;
   try {
-    ref = (await work()) ?? null;
+    ref = (await work(batch)) ?? null;
   } catch (error) {
     notify('files', title, error.message);
   }
+  ref = (await finish(batch, undo)).at(-1) ?? ref;
   changed(only(ref));
   return ref;
 }
 
 /**
  * Does the same with several items, one after the other, and selects what is new. What does not
- * work is told at the end and does not stop the others. `name` says what happens meanwhile.
+ * work is told at the end and does not stop the others. `name` says what happens meanwhile, and
+ * `undo` is the name of the change in the menu.
  */
-async function changeAll(refs, work, name = '') {
+async function changeAll(refs, work, name = '', undo = '') {
   const batch = newBatch();
   const title = nameOf(refs);
   const problems = [];
@@ -489,21 +524,34 @@ async function changeAll(refs, work, name = '') {
     }
   }
   working = '';
-  const made = await finishBatch(batch);
+  const made = await finish(batch, undo);
   const more = problems.length > 1 ? ` (and ${problems.length - 1} more)` : '';
   if (problems.length) notify('files', title, problems[0] + more);
   changed(made.length ? { refs: made, lead: made.at(-1), anchor: made[0] } : nothing);
   return made;
 }
 
+/** Takes the last change back, or does it again. */
+async function takeBack(again) {
+  const batch = newBatch();
+  const done = await goBack(again, (step) => reverse(step, batch));
+  if (!done) return;
+  const made = await finishBatch(batch);
+  follow(done.steps);
+  if (done.problem) notify('files', `${again ? 'Redo' : 'Undo'} ${done.name}`, done.problem);
+  changed(made.length ? { refs: made, lead: made.at(-1), anchor: made[0] } : state.chosen);
+}
+
 const ways = {
-  move: [moveItem, 'Moving'],
-  copy: [copyItem, 'Copying'],
-  alias: [makeAlias, ''],
+  move: [moveItem, 'Moving', 'Move'],
+  copy: [copyItem, 'Copying', 'Copy'],
+  alias: [makeAlias, '', 'Alias'],
 };
 /** Moves or copies items into a folder, or makes aliases of them there. */
-const put = (refs, place, kind) =>
-  changeAll(refs, (ref, batch) => ways[kind][0](ref, place, batch), ways[kind][1]);
+function put(refs, place, kind) {
+  const [work, ...names] = ways[kind];
+  return changeAll(refs, (ref, batch) => work(ref, place, batch), ...names);
+}
 
 /** What was dragged to a folder. On the desktop it lies where it was dropped. */
 async function drop(refs, place, kind, point) {
@@ -522,9 +570,10 @@ function paste(target) {
 
 async function throwAway(refs) {
   const left = [];
-  await changeAll(refs, async (ref, batch) => {
+  const throwOne = async (ref, batch) => {
     if ((await trashItem(ref, batch)) === false) left.push(ref);
-  });
+  };
+  await changeAll(refs, throwOne, '', 'Move to Trash');
   // What is in the Trash now is not selected there.
   changed(nothing);
   if (left.length) askErase(left);
@@ -543,15 +592,40 @@ function tagAll(refs, tag) {
   return changeAll(
     refs.filter((ref) => have(ref) === all),
     (ref, batch) => setTag(ref, tag, batch),
+    '',
+    'Tag',
   ).then(() => changed(chosen));
 }
 
 const canPaste = (place) => !isClosed(place) && Boolean(clipboard?.refs.some(findItem));
 export const canPasteOnDesktop = () => canPaste('desktop');
 
+/** Whether an item takes another name. An app only gets it on this computer. */
+const canRename = (ref, item = findItem(ref)) => item?.kind === 'app' || !isFixed(ref, item);
+
+/** A folder of the system says why it keeps its name. Many items get their names in a dialog. */
+function rename(ref) {
+  const refs = targets(ref);
+  const item = findItem(ref);
+  if (!item) return;
+  if (refs.length > 1) return renameMany(refs);
+  if (item.kind === 'folder' && isProtected(item))
+    return explainFixed(ref, (one) => runAction('files:alias', one));
+  startRename(ref);
+}
+
+async function renameMany(refs) {
+  if (refs.some((ref) => isFixed(ref))) return;
+  const steps = await askNames(refs);
+  if (!steps) return;
+  const { chosen } = state;
+  await change((batch) => renameAll(steps, batch), nameOf(refs), 'Rename');
+  changed(chosen);
+}
+
 function startRename(ref) {
   const item = findItem(ref);
-  if (!item || isFixed(ref, item)) return;
+  if (!canRename(ref, item)) return;
   state.renaming = ref;
   changed(only(ref));
   const input = $('.rename');
@@ -559,7 +633,10 @@ function startRename(ref) {
   input.focus();
   const title = titleOf(item);
   const dot = item.kind === 'folder' ? -1 : title.lastIndexOf('.');
-  input.setSelectionRange(0, dot > 0 && item.kind !== 'launcher' ? dot : title.length);
+  input.setSelectionRange(
+    0,
+    dot > 0 && !['app', 'launcher'].includes(item.kind) ? dot : title.length,
+  );
 }
 
 function endRename(save) {
@@ -570,14 +647,27 @@ function endRename(save) {
   state.renaming = null;
   changed(only(ref));
   if (!save || !item || !value.trim() || value.trim() === titleOf(item)) return;
-  const path = pathOf(ref);
+  if (item.kind === 'app') return nameApp(item.target, value);
   // The end of the name says what a launcher is, and nobody sees it.
-  const name = titleOf(item) === item.name ? value : `${value.trim()}${LAUNCHER}`;
-  change(async () => {
-    await renameItem(ref, name);
-    followFile(path, ref);
-    return ref;
-  }, item.name);
+  return giveName(ref, titleOf(item) === item.name ? value : `${value.trim()}${LAUNCHER}`);
+}
+
+/** Tab goes on with the next item, as people know it from Windows. */
+async function renameNext(way) {
+  const ref = state.renaming;
+  const order = orderOf(placeOf(ref));
+  const next = order[order.indexOf(ref) + way];
+  await endRename(true);
+  if (next && canRename(next)) startRename(next);
+}
+
+async function giveName(ref, name) {
+  const item = findItem(ref);
+  const wanted = await askEnd(item, name.trim());
+  if (!wanted || wanted === item.name) return;
+  if (isTaken(ref, wanted)) return askOther(titleOf({ ...item, name: wanted }));
+  await change((batch) => renameItem(ref, wanted, batch), item.name, 'Rename');
+  changed(only(ref));
 }
 
 const askEmpty = () =>
@@ -597,7 +687,7 @@ function askErase(refs) {
 }
 
 async function newFolderIn(place) {
-  const ref = await change(() => createFolder(place), 'New Folder');
+  const ref = await change((batch) => createFolder(place, batch), 'New Folder', 'New Folder');
   if (ref) startRename(ref);
 }
 
@@ -630,14 +720,15 @@ function fileMenu(ref) {
       : '') +
     sendMenu(refs.map((each) => findItem(each)?.path).filter(Boolean)) +
     line +
+    renameRow(ref, refs) +
+    menuItem('Get Info', 'info:show', ref, { icon: 'info', disabled: !one }) +
+    line +
     menuItem('Move to Trash', 'files:trash', ref, {
       keys: '⌘⌫',
       icon: 'trash',
       disabled: fixed,
     }) +
     line +
-    menuItem('Get Info', 'info:show', ref, { icon: 'info', disabled: !one }) +
-    menuItem('Rename', 'files:rename', ref, { keys: '↩', disabled: fixed || !one }) +
     menuItem('Duplicate', 'files:duplicate', ref, {
       keys: '⌘D',
       disabled: fixed,
@@ -655,6 +746,18 @@ function fileMenu(ref) {
       : '') +
     (item.kind === 'app' ? '' : line + tagRow(ref))
   );
+}
+
+/** The key that people know from their other computer. Both of them work. */
+const renameKeys = () => (prefs.keyStyle === 'windows' ? 'F2' : '↩');
+
+/** Folders of the system have this row too, and it says why they keep their name. */
+function renameRow(ref, refs, keys = renameKeys()) {
+  const one = refs.length === 1;
+  const isShut = placeOf(refs[0]) === 'trash' || diskOf(placeOf(refs[0]))?.readOnly;
+  const can = one ? !isShut : !refs.some((each) => isFixed(each));
+  const label = one ? 'Rename' : `Rename ${refs.length} Items…`;
+  return menuItem(label, 'files:rename', ref, { keys, icon: 'pen', disabled: !can });
 }
 
 const tagRow = (ref) =>
@@ -734,7 +837,9 @@ function menus() {
         icon: 'info',
         disabled: none || many,
       }) +
-      menuItem('Rename', 'files:rename', ref ?? '', { disabled: fixed || many }) +
+      (none
+        ? menuItem('Rename', 'files:rename', '', { icon: 'pen', disabled: true })
+        : renameRow(ref, targets(ref), '')) +
       menuItem('Duplicate', 'files:duplicate', ref ?? '', {
         keys: '⌘D',
         disabled: fixed,
@@ -756,6 +861,15 @@ function menus() {
         icon: 'trash',
         disabled: fixed,
       }),
+    // While nobody types, ⌘Z belongs to the files.
+    undo: menuItem(`Undo ${nextUndo() ?? ''}`.trim(), 'files:undo', '', {
+      keys: '⌘Z',
+      disabled: !nextUndo(),
+    }),
+    redo: menuItem(`Redo ${nextRedo() ?? ''}`.trim(), 'files:redo', '', {
+      keys: '⇧⌘Z',
+      disabled: !nextRedo(),
+    }),
     // The rows above these belong to text. The same keys work for a selected file, see onKey.
     Edit:
       menuItem('Cut Item', 'files:cut', ref ?? '', { disabled: fixed }) +
@@ -798,6 +912,7 @@ function clipboardKey(event) {
 function onKey(event) {
   if (state.renaming) {
     if (event.key === 'Enter') endRename(true);
+    else if (event.key === 'Tab') renameNext(event.shiftKey ? -1 : 1);
     else if (event.key === 'Escape') endRename(false);
     else return;
     event.preventDefault();
@@ -813,12 +928,18 @@ function onKey(event) {
     return;
   }
   if (clipboardKey(event)) return (event.preventDefault(), event.stopPropagation());
+  // Whoever knows Windows takes something back with Ctrl+Z, and does it again with Ctrl+Y.
+  if (keysOf(event) === '⌃Y' && prefs.keyStyle === 'windows' && placeInFront()) {
+    if (isText(event.target)) return;
+    event.preventDefault();
+    return takeBack(true);
+  }
   const ref = leadInFront();
   if (!ref || layerIsOpen()) return;
   if (isText(event.target)) return;
   if (event.ctrlKey || event.altKey || event.metaKey) return;
   if (event.key === ' ') openQuickLook(ref);
-  else if (event.key === 'Enter') state.chosen.refs.length === 1 && startRename(ref);
+  else if (['Enter', 'F2'].includes(event.key)) rename(ref);
   else if (event.key === 'Delete') runAction('files:trash', ref);
   else if (event.key.startsWith('Arrow')) stepSelection(event.key, event.shiftKey);
   else return;
@@ -833,7 +954,14 @@ const allApps = () =>
     ...Object.keys(systemApps).filter((id) => id !== 'apps' && !systemApps[id].hidden),
     ...prefs.installed,
   ]
-    .map((id) => ({ id, kind: 'app', target: id, name: appName(id), size: '--', created: STARTED }))
+    .map((id) => ({
+      id,
+      kind: 'app',
+      target: id,
+      name: plainName(id),
+      size: '--',
+      created: STARTED,
+    }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
 export const files = {
@@ -870,11 +998,14 @@ export const files = {
         openWindow('files');
         newFolderIn(isClosed(state.current) ? 'home' : state.current);
       },
-      'files:rename': startRename,
-      'files:duplicate': (ref) => changeAll(targets(ref), duplicateItem, 'Copying'),
+      'files:rename': rename,
+      'files:undo': () => takeBack(false),
+      'files:redo': () => takeBack(true),
+      'files:duplicate': (ref) => changeAll(targets(ref), duplicateItem, 'Copying', 'Duplicate'),
       'files:trash': (ref) => throwAway(targets(ref)),
       'files:erase': erase,
-      'files:put-back': (ref) => changeAll(targets(ref), putBack).then(() => changed(nothing)),
+      'files:put-back': (ref) =>
+        changeAll(targets(ref), putBack, '', 'Put Back').then(() => changed(nothing)),
       'files:tag': (pair) => {
         const [ref, tag] = pair.split('=');
         tagAll(targets(ref), tag);
@@ -906,6 +1037,8 @@ export const files = {
       },
     });
     initArchiveMenu({ targets, select });
+    initRename();
+    initSlowClick({ isAlone: (ref) => targets(ref).length === 1 && leadInFront() === ref, rename });
     initFileDrag({
       current: () => state.current,
       together: targets,
@@ -927,7 +1060,7 @@ export const files = {
       diskMenu(dataset.value),
     );
     addContextMenu('#desktop-icons > [data-action="files:go"]', ({ dataset }) =>
-      sidebarMenu(dataset.value),
+      dataset.disk ? diskMenu(dataset.disk) : sidebarMenu(dataset.value),
     );
     addContextMenu('#desktop-icons [data-disk]', ({ dataset }) => diskMenu(dataset.disk));
     addContextMenu('[data-window="files"] .body', placeMenu);

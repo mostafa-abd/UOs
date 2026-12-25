@@ -379,6 +379,7 @@ function showMenu(event) {
     if (win) items = item(appName(id), 'window:open', id, { checked: id === getActive() }) + line;
     if (hasTabs(id)) items += item('New Tab', 'tabs:new', id) + line;
     if (!FIXED.includes(id)) items += pinItem(id) + desktopItem(id) + removeItem(id) + line;
+    items += lookItems(id) + line;
     if (win)
       items +=
         (win.real ? '' : item('Show All Windows', 'mission-control:app', id)) +
@@ -415,9 +416,18 @@ function showMenu(event) {
   $('#tooltip').hidden = true;
 }
 
+/** Another name for an app. The first one can always come back. */
+const lookItems = (id) => item('Rename…', 'app:rename', id, { icon: 'pen' });
+
 /** What can be done with an app where it is not open, such as in the list of all apps. */
 export const appMenu = (id) =>
-  item('Open', 'launch', id) + line + pinItem(id) + desktopItem(id) + removeItem(id, line);
+  item('Open', 'launch', id) +
+  line +
+  lookItems(id) +
+  line +
+  pinItem(id) +
+  desktopItem(id) +
+  removeItem(id, line);
 
 /** Files and the list of all apps stay in the dock, as the way back to everything else. */
 export function pinItem(id) {

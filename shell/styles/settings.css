@@ -330,6 +330,23 @@
 .setting-problem {
   color: var(--warn);
 }
+.for-admins {
+  margin-top: 0;
+}
+.for-admins .symbol {
+  display: inline;
+  width: 12px;
+  height: 12px;
+  margin-inline-end: 3px;
+  vertical-align: -1px;
+}
+.setting :is(select, input):disabled,
+.select:has(select:disabled) {
+  opacity: 0.36;
+}
+.select:has(select:disabled) select {
+  opacity: 1;
+}
 #time-zone {
   max-width: 230px;
 }

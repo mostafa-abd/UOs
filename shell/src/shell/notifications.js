@@ -4,12 +4,14 @@
  */
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
-import { t } from '../core/language.js';
+import { t, turnNow } from '../core/language.js';
+import { patch } from '../core/patch.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { call, onSystem, screenIsLocked, system } from '../core/system.js';
 import { veiled } from '../data/app-locks.js';
 import { appName, iconFor } from '../data/apps.js';
 import { findApp } from '../data/catalog.js';
+import { loadContacts, onContacts } from '../data/contacts.js';
 import { systemApps } from '../data/system-apps.js';
 import { idOfWindow } from '../data/window-owner.js';
 import { imageIcon, symbol } from '../art/icons.js';
@@ -18,10 +20,11 @@ import { chime } from './chimes.js';
 import { flash } from './flash.js';
 import { activeFocus, countKept, onFocusEnd } from './focus.js';
 import { drawNotice } from './notice-paper.js';
+import { initMonthCard, monthCard, showThisMonth } from './month-card.js';
 import { ago, secondsOf, wayOf } from './notice-rules.js';
 import { togglePopover } from './overlays.js';
 import { readNotice } from './reader.js';
-import { calendarWidget, remindersWidget, weatherWidget } from './widgets.js';
+import { remindersWidget, weatherWidget } from './widgets.js';
 
 const MOST = 30;
 /** Several messages at once make one sound. */
@@ -194,18 +197,22 @@ function card(notice) {
         `<button ${on('notification:use', JSON.stringify([id, action]))} dir="auto">${esc(label)}</button>`,
     )
     .join('');
-  return `<article class="notification glass thick" data-notification="${id}"><button class="open" ${on('notification:use', JSON.stringify([id, 'default']))} aria-label="${esc(`Open ${name}`)}"></button>${icon(notice)}<div><small>${ago(since)}</small><b dir="auto">${esc(name)}</b><p dir="auto">${esc(text ?? '')}</p>${buttons ? `<div class="actions">${buttons}</div>` : ''}</div><button class="dismiss" ${on('notification:dismiss', id)} aria-label="Dismiss">${symbol('close', 2.4)}</button></article>`;
+  return `<article class="notification glass thick" data-key="${id}" data-notification="${id}"><button class="open" ${on('notification:use', JSON.stringify([id, 'default']))} aria-label="${esc(`Open ${name}`)}"></button>${icon(notice)}<div><small>${ago(since)}</small><b dir="auto">${esc(name)}</b><p dir="auto">${esc(text ?? '')}</p>${buttons ? `<div class="actions">${buttons}</div>` : ''}</div><button class="dismiss" ${on('notification:dismiss', id)} aria-label="Dismiss">${symbol('close', 2.4)}</button></article>`;
 }
 
 function render() {
-  $('#notification-center').innerHTML = `${
+  const html = `${monthCard()}${
     history.length
-      ? `<header><h2>Notification Center</h2><button ${on('notification:clear')} aria-label="Clear all">${symbol('close', 2.4)}</button></header>${history.map(card).join('')}`
-      : '<header><h2>No Notifications</h2></header>'
-  }<div class="widgets">${weatherWidget(true)}${calendarWidget()}${remindersWidget(false)}</div>`;
+      ? `<header data-key="head"><h2>Notification Center</h2><button ${on('notification:clear')} aria-label="Clear all">${symbol('close', 2.4)}</button></header>${history.map(card).join('')}`
+      : '<header data-key="head"><h2>No Notifications</h2></header>'
+  }<div class="widgets" data-key="widgets">${weatherWidget(true)}${remindersWidget()}</div>`;
+  patch($('#notification-center'), html);
+  turnNow();
 }
 
 export function initNotifications() {
+  initMonthCard(render);
+  onContacts(() => centerIsOpen() && render());
   onFocusEnd((name, count) =>
     notify(
       'settings',
@@ -227,7 +234,11 @@ export function initNotifications() {
   registerActions({
     'notification-center': (_, element) => {
       history.forEach(({ id }) => hideCard(id));
-      if (togglePopover('#notification-center', element)) render();
+      if (!togglePopover('#notification-center', element)) return;
+      showThisMonth();
+      render();
+      $('#notification-center').scrollTop = 0;
+      loadContacts().catch(() => {});
     },
     'notification:use': (value) => {
       const [id, name] = JSON.parse(value);

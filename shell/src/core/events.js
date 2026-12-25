@@ -55,6 +55,16 @@ function happensOn(event, date) {
 export const eventsOn = (events, date) =>
   events.filter((event) => happensOn(event, date)).sort((a, b) => a.start - b.start);
 
+/**
+ * The events of a day for a short list. With more than `most`, what is over leaves first, and
+ * `left` says how many did not fit.
+ */
+export function shortDay(events, minute, most) {
+  if (events.length <= most) return { shown: events, left: 0 };
+  const next = events.filter((event) => event.allDay || event.end > minute);
+  return { shown: next.slice(0, most), left: Math.max(0, next.length - most) };
+}
+
 /** Events that begin in the minute of `now`, or `before` minutes after it. */
 export function dueAt(events, now, before = 0) {
   const time = new Date(now.getTime() + before * 60_000);

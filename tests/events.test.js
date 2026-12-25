@@ -6,6 +6,7 @@ import {
   eventsOn,
   fromClock,
   layOut,
+  shortDay,
   timeName,
   toClock,
 } from '../shell/src/core/events.js';
@@ -69,4 +70,13 @@ test('events that overlap share the width', () => {
       [4, 0, 1],
     ],
   );
+});
+
+test('a short list of the day lets go of what is over first', () => {
+  const day = [60, 120, 180, 240].map((start) => ({ start, end: start + 30 }));
+  assert.deepEqual(shortDay(day, 200, 4), { shown: day, left: 0 });
+  assert.deepEqual(shortDay(day, 200, 3), { shown: [day[2], day[3]], left: 0 });
+  assert.deepEqual(shortDay(day, 0, 3), { shown: day.slice(0, 3), left: 1 });
+  const whole = { start: 0, end: 0, allDay: true };
+  assert.deepEqual(shortDay([whole, ...day], 1400, 2).shown, [whole]);
 });

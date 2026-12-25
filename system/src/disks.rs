@@ -861,7 +861,7 @@ pub mod tests {
                 }
                 left -= 1;
                 println!("LAB eject: {:?}", eject(id));
-                println!("LAB files after: {:?}; next", files::list(&format!("/disk:{id}")));
+                println!("LAB files after: {:?}; next", files::list(&format!("/disk:{id}"), false));
             }
         }
         let _ = fs::remove_file(home.join("victim"));
@@ -871,7 +871,7 @@ pub mod tests {
             println!("LAB {list}");
             for disk in list["disks"].as_array().unwrap().iter().filter(|disk| disk["state"] == "ready") {
                 let top = format!("/disk:{}", disk["id"]);
-                println!("LAB watched: {:?} {}; next", files::make_folder(&top, "Left"), files::list(&top).is_ok());
+                println!("LAB watched: {:?} {}; next", files::make_folder(&top, "Left"), files::list(&top, false).is_ok());
             }
         }
     }
@@ -879,10 +879,10 @@ pub mod tests {
     fn use_disk(id: u64, home: &std::path::Path, read_only: bool) {
         let top = format!("/disk:{id}");
         let at = |path: &str| format!("{top}/{path}");
-        println!("LAB list: {}", files::list(&top).unwrap());
+        println!("LAB list: {}", files::list(&top, false).unwrap());
         for path in ["etc", "etc/passwd", "home/victim", "p.txt", "up.txt", "pic.png", "../../etc/passwd"] {
             let path = at(path);
-            assert!(files::read_text(&path).is_err() && files::list(&path).is_err() && files::copy(&path, "Documents").is_err(), "{path}");
+            assert!(files::read_text(&path).is_err() && files::list(&path, false).is_err() && files::copy(&path, "Documents").is_err(), "{path}");
             assert!(files::make_folder(&path, "x").is_err() && files::read_picture(&path).is_err(), "{path}");
         }
         if read_only {
@@ -906,7 +906,7 @@ pub mod tests {
         println!("LAB move there: {:?}", files::move_into("Documents/Work", &at("Work")));
         assert!(!old.exists() && files::read_text(&at("Work/Work/ملفات/a b.txt")).unwrap() == "hello");
         println!("LAB move back: {:?}", files::move_into(&at("Work/Work"), "Documents"));
-        assert!(fs::read(old.join("big.bin")).unwrap().len() == 400 << 10 && files::list(&at("Work/Work")).is_err());
+        assert!(fs::read(old.join("big.bin")).unwrap().len() == 400 << 10 && files::list(&at("Work/Work"), false).is_err());
         println!("LAB tag: {:?}", files::set_tag(&at("Work"), "red"));
         println!("LAB full: {:?}", { fs::write(old.join("huge.bin"), vec![1u8; 60 << 20]).unwrap(); files::copy("Documents/Work", &top) });
         fs::remove_file(old.join("huge.bin")).unwrap();
@@ -914,16 +914,16 @@ pub mod tests {
         assert_eq!(home.join("huge").metadata().unwrap().len(), 60 << 20);
         println!("LAB trash: {:?}", files::throw_away(&at("Work")));
         println!("LAB in the Trash: {}", files::list_trash().unwrap());
-        println!("LAB put back: {:?} {:?}", files::put_back("Work", Some(id)), files::list(&at("Work")).map(|list| list.as_array().unwrap().len()));
+        println!("LAB put back: {:?} {:?}", files::put_back("Work", Some(id)), files::list(&at("Work"), false).map(|list| list.as_array().unwrap().len()));
         println!("LAB trash and empty: {:?} {:?}", files::throw_away(&at("Work")), files::empty_trash());
-        println!("LAB erase: {:?}", files::list(&top).unwrap().as_array().unwrap().iter().filter(|item| item["name"] != "good.txt")
+        println!("LAB erase: {:?}", files::list(&top, false).unwrap().as_array().unwrap().iter().filter(|item| item["name"] != "good.txt")
             .map(|item| files::erase(&at(item["name"].as_str().unwrap()))).collect::<Vec<_>>());
-        println!("LAB list: {}", files::list(&top).unwrap());
+        println!("LAB list: {}", files::list(&top, false).unwrap());
         assert_eq!(fs::read_to_string(home.join("victim")).unwrap(), "untouched");
         fs::remove_dir_all(old).unwrap();
         let held = fs::File::create(PathBuf::from(root(&id.to_string()).unwrap()).join("held")).unwrap();
         println!("LAB eject while in use: {:?}", eject(id));
-        assert!(files::list(&top).is_ok(), "it stays open");
+        assert!(files::list(&top, false).is_ok(), "it stays open");
         drop(held);
     }
 }

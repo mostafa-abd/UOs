@@ -22,7 +22,7 @@ pub fn home() -> PathBuf {
 }
 
 /// The beginning of a path on a disk. No path inside the home folder starts like this.
-const DISK: &str = "/disk:";
+pub const DISK: &str = "/disk:";
 
 pub fn why(error: std::io::Error) -> String {
     use std::io::ErrorKind::*;
@@ -47,6 +47,11 @@ pub fn why(error: std::io::Error) -> String {
 const PRIVATE: &str = ".config/universal-os/mail";
 /// The key by which linked phones know this computer. See phone/.
 const PRIVATE_KEY: &str = ".config/universal-os/phone";
+
+/// Whether something in a list is a private folder. Lists and searches leave those out.
+pub fn is_private(path: &Path) -> bool {
+    path.ends_with(PRIVATE) || path.ends_with(PRIVATE_KEY)
+}
 
 /// Refuses the private folder, what is in it, and the folders around it: whoever could move or
 /// copy one of those would take it along. The files next to it can still be used.
@@ -104,6 +109,19 @@ pub fn inside(path: &str) -> Answer<PathBuf> {
 /// The same for something that is read or listed, where the last part may be a link too.
 pub fn existing(path: &str) -> Answer<PathBuf> {
     root_of(path)?.0.check(inside(path)?.canonicalize().map_err(why)?)
+}
+
+/// A folder that is only looked into. The folders around the private ones can be seen, without them.
+pub fn listable(path: &str) -> Answer<PathBuf> {
+    existing(path).or_else(|reason| {
+        let (root, relative) = root_of(path)?;
+        if root.disk || relative.components().any(|part| !matches!(part, Component::Normal(_))) {
+            return Err(reason);
+        }
+        let full = root.path.join(relative).canonicalize().map_err(why)?;
+        let is_inside_private = [PRIVATE, PRIVATE_KEY].iter().any(|private| full.starts_with(root.path.join(private)));
+        if full.starts_with(&root.path) && !is_inside_private { Ok(full) } else { Err(reason) }
+    })
 }
 
 /// A folder on the disk of the system. Aliases are only made there, because on other disks they
@@ -183,11 +201,11 @@ pub fn kind_of(path: &Path, is_folder: bool) -> &'static str {
     }
 }
 
-fn c_path(path: &Path) -> CString {
+pub fn c_path(path: &Path) -> CString {
     CString::new(path.as_os_str().as_bytes()).unwrap_or_default()
 }
 
-fn tag_of(path: &Path) -> Option<String> {
+pub fn tag_of(path: &Path) -> Option<String> {
     let (path, name) = (c_path(path), CString::new(TAG).unwrap());
     let mut value = [0u8; 16];
     let size = unsafe { libc::getxattr(path.as_ptr(), name.as_ptr(), value.as_mut_ptr().cast(), value.len()) };
@@ -216,7 +234,7 @@ pub fn set_tag(path: &str, tag: &str) -> Answer<Value> {
     }
 }
 
-fn describe(path: &Path) -> Option<Value> {
+pub fn describe(path: &Path) -> Option<Value> {
     let name = path.file_name()?.to_str()?;
     let own = path.symlink_metadata().ok()?;
     // What an alias stands for can be gone. The alias is still there and can be deleted.
@@ -240,21 +258,29 @@ fn describe_link(entry: &fs::DirEntry) -> Option<Value> {
     Some(json!({ "name": entry.file_name().to_str()?, "kind": "file", "bytes": 0, "modified": time, "created": time, "tag": null }))
 }
 
-fn describe_all(folder: &Path, on_disk: bool) -> std::io::Result<Vec<Value>> {
-    let look = |entry: fs::DirEntry| match entry.file_type() {
-        Ok(kind) if on_disk && kind.is_symlink() => describe_link(&entry),
-        _ => describe(&entry.path()),
+fn describe_all(folder: &Path, on_disk: bool, hidden: bool) -> std::io::Result<Vec<Value>> {
+    let is_hidden = |entry: &fs::DirEntry| entry.file_name().as_bytes().starts_with(b".");
+    let look = |entry: fs::DirEntry| {
+        let mut item = match entry.file_type() {
+            Ok(kind) if on_disk && kind.is_symlink() => describe_link(&entry),
+            _ => describe(&entry.path()),
+        }?;
+        if is_hidden(&entry) {
+            item["hidden"] = true.into();
+        }
+        Some(item)
     };
-    let shown = |entry: &fs::DirEntry| !entry.file_name().as_bytes().starts_with(b".");
+    let shown = |entry: &fs::DirEntry| (hidden || !is_hidden(entry)) && !is_private(&entry.path());
     Ok(fs::read_dir(folder)?.flatten().filter(shown).filter_map(look).collect())
 }
 
 /// Folders that systems make for themselves at the top of a disk.
 const OF_SYSTEMS: [&str; 3] = ["System Volume Information", "$RECYCLE.BIN", "lost+found"];
 
-pub fn list(path: &str) -> Answer<Value> {
+/// What is in a folder. The names that begin with a dot are only in the list when they are asked for.
+pub fn list(path: &str, hidden: bool) -> Answer<Value> {
     let on_disk = path.starts_with(DISK);
-    let mut items = describe_all(&existing(path)?, on_disk).map_err(why)?;
+    let mut items = describe_all(&listable(path)?, on_disk, hidden).map_err(why)?;
     if on_disk && !path[DISK.len()..].contains('/') {
         items.retain(|item| !OF_SYSTEMS.iter().any(|name| item["name"] == *name));
     }
@@ -581,7 +607,9 @@ fn remove(path: &Path) -> std::io::Result<()> {
 pub fn list_trash() -> Answer<Value> {
     let mut items = Vec::new();
     for bin in Bin::all() {
-        for mut item in describe_all(&bin.files(), bin.disk.is_some()).unwrap_or_default() {
+        for mut item in describe_all(&bin.files(), bin.disk.is_some(), true).unwrap_or_default() {
+            // Whatever was thrown away can be seen here, or it could never be put back.
+            item.as_object_mut().and_then(|item| item.remove("hidden"));
             if let Some((id, top)) = &bin.disk {
                 let place = bin.files().strip_prefix(top).map(Path::to_path_buf).unwrap_or_default();
                 item["disk"] = (*id).into();
@@ -717,7 +745,8 @@ mod tests {
             PRIVATE, ".config/universal-os/mail/accounts.json", ".config/universal-os", ".config",
             "Documents/short-cut/accounts.json", "settings/universal-os", "settings/universal-os/mail",
         ] {
-            assert!(read_text(path).is_err() && list(path).is_err(), "{path} was opened");
+            let is_seen = [".config", ".config/universal-os", "settings/universal-os"].contains(&path);
+            assert!(read_text(path).is_err() && list(path, true).is_ok() == is_seen, "{path} was opened");
             assert!(rename(path, "x").is_err(), "{path} was renamed");
             assert!(move_into(path, "Documents").is_err(), "{path} was moved");
             assert!(copy(path, "Documents").is_err() && duplicate(path).is_err(), "{path} was copied");
@@ -725,6 +754,10 @@ mod tests {
             assert!(make_folder(path, "x").is_err() && full_path(path).is_err(), "{path} was used");
         }
         assert_eq!(fs::read_to_string(private.join("accounts.json")).unwrap(), "secret");
+        fs::write(home.join(".config/universal-os/.other"), "x").unwrap();
+        let names = |hidden| list(".config/universal-os", hidden).unwrap().as_array().unwrap().iter().map(|item| item["name"].clone()).collect::<Vec<_>>();
+        assert_eq!((names(true), names(false)), (vec![Value::from(".other")], vec![]), "the private folder is not in the list");
+        assert_eq!(list(".config/universal-os", true).unwrap()[0]["hidden"], true);
         for link in ["Documents/short-cut", "settings"] {
             fs::remove_file(home.join(link)).unwrap();
         }
@@ -754,7 +787,7 @@ mod tests {
         assert_eq!(alias::make("Documents/b.txt", "New copy").unwrap(), "b.txt");
         assert_eq!(alias::make("New copy/b.txt", "New copy").unwrap(), "b alias.txt");
         let look = |folder: &str, name: &str| {
-            let items = list(folder).unwrap();
+            let items = list(folder, false).unwrap();
             items.as_array().unwrap().iter().find(|item| item["name"] == name).cloned().unwrap()
         };
         assert_eq!(look("New copy", "b alias.txt")["original"], "Documents/b.txt");
@@ -782,7 +815,7 @@ mod tests {
         }
 
         throw_away("Documents/b.txt").unwrap();
-        assert_eq!(list("Documents").unwrap().as_array().unwrap().len(), 3);
+        assert_eq!(list("Documents", false).unwrap().as_array().unwrap().len(), 3);
         put_back("b.txt", None).unwrap();
         assert_eq!(read_text("Documents/b.txt").unwrap(), "hello");
         throw_away("Documents/b.txt").unwrap();
@@ -811,17 +844,17 @@ mod tests {
 
         for path in ["out", "out/passwd", "mine.png", "Pictures/up/mine", "../x", "Pictures/../../x", "/etc/passwd", "./a.txt"] {
             let path = at(path);
-            assert!(read_text(&path).is_err() && list(&path).is_err() && read_picture(&path).is_err(), "{path} was opened");
+            assert!(read_text(&path).is_err() && list(&path, false).is_err() && read_picture(&path).is_err(), "{path} was opened");
             assert!(copy(&path, &top).is_err() && make_folder(&path, "x").is_err() && full_path(&path).is_err(), "{path} was used");
         }
         for path in ["/disk:0/a.txt", "/disk:/a.txt", "/disk:+1/a.txt", "/disk:99999999999999999999999", "/disk:1x", "/disk"] {
-            assert!(read_text(path).is_err() && list(path).is_err() && throw_away(path).is_err(), "{path} was opened");
+            assert!(read_text(path).is_err() && list(path, false).is_err() && throw_away(path).is_err(), "{path} was opened");
         }
         for result in [rename(&top, "x"), move_into(&top, &top), throw_away(&top), erase(&top), copy(&top, &top), erase("Documents")] {
             assert!(result.is_err(), "the disk itself is not an item");
         }
         // A link is shown as what it is. Nobody follows it, not even for its size.
-        let items = list(&top).unwrap();
+        let items = list(&top, false).unwrap();
         let link = items.as_array().unwrap().iter().find(|item| item["name"] == "mine.png").unwrap();
         assert!(link["kind"] == "file" && link["bytes"] == 0);
 
@@ -850,7 +883,7 @@ mod tests {
         erase(&at("Pictures")).unwrap();
         assert_eq!(fs::read_to_string(own.join("mine")).unwrap(), "mine", "only the links are deleted");
         fs::remove_dir_all(&disk).unwrap();
-        assert!(list(&top).is_err(), "the disk is gone");
+        assert!(list(&top, false).is_err(), "the disk is gone");
         fs::remove_dir_all(own).unwrap();
     }
 

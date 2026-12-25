@@ -42,12 +42,14 @@ mod drivers;
 mod engine;
 mod entries;
 mod exe;
+mod facts;
 mod files;
 mod font_look;
 mod frames;
 mod handover;
 #[allow(dead_code)]
 mod hardware;
+mod history;
 mod icons;
 mod idle;
 mod keyboard;
@@ -65,6 +67,7 @@ mod playing;
 mod pointer;
 mod processes;
 mod run;
+mod search;
 mod session;
 mod sharing;
 mod shortcut;
@@ -258,7 +261,15 @@ impl System {
             "updates.start" => owner::update(),
             "updates.back" => owner::go_back(text(0), text(1)),
 
-            "files.list" => files::list(text(0)),
+            "files.list" => files::list(text(0), flag(1)),
+            "files.about" => facts::about(args.first().unwrap_or(&Value::Null)),
+            "files.size" => facts::size(text(0)),
+            "files.space" => facts::space(text(0)),
+            "files.history" => history::list(),
+            "files.opened" => history::opened(text(0)),
+            "files.forget" => history::forget(),
+            "search.start" => search::start(number(0), args.get(1).unwrap_or(&Value::Null), &|value| self.browser.event("search", &value)),
+            "search.stop" => search::stop(number(0)),
             "files.collect" => files::collect(text(0), text(1)),
             "files.text" => files::read_text(text(0)),
             "files.picture" => files::read_picture(text(0)),

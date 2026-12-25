@@ -8,7 +8,7 @@ mod make;
 mod names;
 mod out;
 mod rar;
-mod room;
+pub mod room;
 #[cfg(test)]
 mod tests;
 

@@ -1,0 +1,341 @@
+//! Looks for files while somebody waits for them, and does nothing at any other time: there is no
+//! index and no program in the background. First all names are looked at, which takes no longer
+//! than listing the folders, then the insides of the files, the newest first. The search gives
+//! way to everything else on the computer.
+
+mod fold;
+mod query;
+mod words;
+mod zip;
+
+use crate::disks;
+use crate::files;
+use crate::run::Answer;
+use fold::Fold;
+use query::{Query, Verdict};
+use serde_json::{json, Value};
+use std::collections::{HashMap, VecDeque};
+use std::fs;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
+
+/// What was found is told in handfuls, so that the page is not busy with it.
+const HANDFUL: usize = 60;
+const PAUSE: Duration = Duration::from_millis(120);
+/// More files than this are not opened in one search.
+const MOST_OPENED: usize = 60_000;
+/// Phones and servers are far away. They are searched when one looks in them.
+const FAR: u32 = 1_000_000;
+
+static RUNNING: Mutex<Option<HashMap<u64, Arc<AtomicBool>>>> = Mutex::new(None);
+
+pub fn stop(id: u64) -> Answer<Value> {
+    if let Some(stop) = RUNNING.lock().unwrap().get_or_insert_default().remove(&id) {
+        stop.store(true, Ordering::Relaxed);
+    }
+    Ok(Value::Null)
+}
+
+/// A place where a search begins: how the page calls it and where it is.
+struct Start {
+    page: String,
+    path: PathBuf,
+}
+
+/// The folder that is asked for, or everything: the home folder and the disks that are plugged in.
+fn starts(folder: &Value) -> Answer<Vec<Start>> {
+    if let Some(page) = folder.as_str() {
+        return Ok(vec![Start { path: files::listable(page)?, page: page.to_owned() }]);
+    }
+    let mut all = vec![Start { path: files::listable("")?, page: String::new() }];
+    let disks = disks::roots().into_iter().filter(|(id, _)| *id < FAR);
+    all.extend(disks.map(|(id, path)| Start { page: format!("/disk:{id}"), path }));
+    Ok(all)
+}
+
+/// This thread and what it starts only get what nobody else needs.
+fn give_way() {
+    unsafe {
+        libc::setpriority(0, 0, 10);
+        // The lowest of the usual classes for the disk: IOPRIO_WHO_PROCESS, best effort, 7.
+        libc::syscall(libc::SYS_ioprio_set, 1, 0, (2 << 13) | 7);
+    }
+}
+
+struct Found<'a> {
+    id: u64,
+    most: usize,
+    count: usize,
+    waiting: Vec<Value>,
+    told: Instant,
+    tell: &'a (dyn Fn(Value) + Sync),
+}
+
+impl Found<'_> {
+    /// Returns whether there is room for more.
+    fn add(&mut self, path: &Path, page: String) -> bool {
+        if self.count >= self.most {
+            return false;
+        }
+        if let Some(mut item) = files::describe(path) {
+            item["path"] = page.into();
+            self.count += 1;
+            self.waiting.push(item);
+        }
+        self.flush(self.waiting.len() >= HANDFUL);
+        true
+    }
+
+    fn flush(&mut self, now: bool) {
+        if !self.waiting.is_empty() && (now || self.told.elapsed() > PAUSE) {
+            (self.tell)(json!({ "id": self.id, "items": std::mem::take(&mut self.waiting) }));
+            self.told = Instant::now();
+        }
+    }
+}
+
+/// A file whose inside is looked at after all names.
+struct Candidate {
+    path: PathBuf,
+    page: String,
+    size: u64,
+    time: SystemTime,
+}
+
+/// Folders that hold copies and thrown away things.
+fn is_left_out(folder: &Path) -> bool {
+    [".cache", "Trash", ".Trash", "node_modules", ".git"].iter().any(|name| folder.file_name().is_some_and(|own| own == *name))
+        || files::is_private(folder)
+}
+
+/// Looks at all names below a place, folder after folder, the near ones first.
+fn walk(start: &Start, query: &Query, fold: &Fold, stop: &AtomicBool, found: &mut Found, later: &mut Vec<Candidate>) -> bool {
+    let Ok(disk) = start.path.metadata().map(|about| about.dev()) else { return true };
+    let mut folders = VecDeque::from([(start.path.clone(), start.page.clone())]);
+    while let Some((folder, page)) = folders.pop_front() {
+        for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
+            if stop.load(Ordering::Relaxed) {
+                return false;
+            }
+            let (Ok(kind), Ok(name)) = (entry.file_type(), entry.file_name().into_string()) else { continue };
+            if (name.starts_with('.') && !query.hidden) || kind.is_symlink() || !(kind.is_dir() || kind.is_file()) {
+                continue;
+            }
+            let path = entry.path();
+            let own = if page.is_empty() { name.clone() } else { format!("{page}/{name}") };
+            let verdict = query.judge(&name, kind.is_dir(), fold);
+            if verdict != Verdict::No {
+                let about = if verdict == Verdict::Maybe || query.needs_facts() { entry.metadata().ok() } else { None };
+                let fits = !query.needs_facts() || about.as_ref().is_some_and(|about| query.fits(&path, about));
+                match (verdict, about) {
+                    (Verdict::Name, _) if fits && !found.add(&path, own.clone()) => return false,
+                    (Verdict::Maybe, Some(about)) if fits && later.len() < MOST_OPENED => later.push(Candidate {
+                        path: path.clone(),
+                        page: own.clone(),
+                        size: about.len(),
+                        time: about.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+                    }),
+                    _ => {}
+                }
+            }
+            // Another disk inside this one is a place of its own.
+            if kind.is_dir() && !is_left_out(&path) && entry.metadata().is_ok_and(|about| about.dev() == disk) {
+                folders.push_back((path, own));
+            }
+        }
+        found.flush(false);
+    }
+    true
+}
+
+/// Looks into the files, some at the same time.
+fn open_all(files: &[Candidate], query: &Query, fold: &Fold, stop: &AtomicBool, found: &Mutex<&mut Found>) -> bool {
+    let next = AtomicUsize::new(0);
+    let is_full = AtomicBool::new(false);
+    let hands = std::thread::available_parallelism().map_or(1, |cores| (cores.get() / 2).clamp(1, 4));
+    std::thread::scope(|scope| {
+        for _ in 0..hands {
+            scope.spawn(|| {
+                give_way();
+                while let Some(file) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    if stop.load(Ordering::Relaxed) || is_full.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    let name = file.path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+                    let fits = kept::read(file, fold, stop).is_some_and(|text| query.fits_text(name, &text, fold));
+                    let mut found = found.lock().unwrap();
+                    if fits && !found.add(&file.path, file.page.clone()) {
+                        is_full.store(true, Ordering::Relaxed);
+                    }
+                    found.flush(false);
+                }
+            });
+        }
+    });
+    !is_full.load(Ordering::Relaxed)
+}
+
+/// The words of documents that were read just now. Somebody who types reads the same files again
+/// with every letter. They are only kept in the memory, and only for a short time.
+mod kept {
+    use super::{words, Candidate, Duration, Fold, HashMap, Instant, Mutex, PathBuf, SystemTime};
+    use miniz_oxide::{deflate::compress_to_vec, inflate::decompress_to_vec};
+    use std::sync::atomic::AtomicBool;
+
+    const MOST: usize = 24 << 20;
+    const TIME: Duration = Duration::from_secs(150);
+
+    struct Text {
+        time: SystemTime,
+        size: u64,
+        packed: Option<Vec<u8>>,
+    }
+    #[derive(Default)]
+    struct All {
+        texts: HashMap<PathBuf, Text>,
+        room: usize,
+        used: Option<Instant>,
+        is_watched: bool,
+    }
+    static ALL: Mutex<Option<All>> = Mutex::new(None);
+
+    /// Plain text is read again as fast as it is unpacked, so it is not kept.
+    fn is_slow(reader: words::Reader) -> bool {
+        matches!(reader, words::Reader::Pdf | words::Reader::Zip)
+    }
+
+    pub fn read(file: &Candidate, fold: &Fold, stop: &AtomicBool) -> Option<String> {
+        let reader = words::reader(&super::query::end_of(file.path.file_name()?.to_str()?))?;
+        if !is_slow(reader) {
+            return words::read(&file.path, file.size, reader, fold, stop);
+        }
+        let known = ALL.lock().unwrap().get_or_insert_default().texts.get(&file.path).filter(|text| (text.time, text.size) == (file.time, file.size)).map(|text| text.packed.clone());
+        if let Some(packed) = known {
+            return String::from_utf8(decompress_to_vec(&packed?).ok()?).ok();
+        }
+        let text = words::read(&file.path, file.size, reader, fold, stop);
+        if !stop.load(std::sync::atomic::Ordering::Relaxed) {
+            keep(file, text.as_deref());
+        }
+        text
+    }
+
+    fn keep(file: &Candidate, text: Option<&str>) {
+        let packed = text.map(|text| compress_to_vec(text.as_bytes(), 1));
+        let mut all = ALL.lock().unwrap();
+        let all = all.get_or_insert_default();
+        let room = packed.as_ref().map_or(0, Vec::len) + 200;
+        if all.room + room > MOST {
+            return;
+        }
+        all.room += room;
+        all.used = Some(Instant::now());
+        all.texts.insert(file.path.clone(), Text { time: file.time, size: file.size, packed });
+        if !std::mem::replace(&mut all.is_watched, true) {
+            std::thread::spawn(forget_later);
+        }
+    }
+
+    fn forget_later() {
+        loop {
+            std::thread::sleep(TIME);
+            let mut all = ALL.lock().unwrap();
+            if all.as_ref().and_then(|all| all.used).is_none_or(|used| used.elapsed() >= TIME) {
+                *all = None;
+                break;
+            }
+        }
+        // Gives the room back to the computer.
+        #[cfg(target_env = "gnu")]
+        unsafe {
+            libc::malloc_trim(0);
+        }
+    }
+
+    pub fn is_used_now() {
+        if let Some(all) = ALL.lock().unwrap().as_mut() {
+            all.used = Some(Instant::now());
+        }
+    }
+}
+
+/// Searches until everything was looked at, and tells what it finds on the way.
+pub fn start(id: u64, spec: &Value, tell: &(dyn Fn(Value) + Sync)) -> Answer<Value> {
+    let fold = Fold::new();
+    let query = Query::read(spec, &fold)?;
+    let starts = starts(&spec["in"])?;
+    let stopped = Arc::new(AtomicBool::new(false));
+    RUNNING.lock().unwrap().get_or_insert_default().insert(id, Arc::clone(&stopped));
+    give_way();
+    kept::is_used_now();
+
+    let most = spec["most"].as_u64().unwrap_or(500).clamp(1, 5000) as usize;
+    let mut found = Found { id, most, count: 0, waiting: Vec::new(), told: Instant::now(), tell };
+    let mut later = Vec::new();
+    let mut is_all = starts.iter().all(|start| walk(start, &query, &fold, &stopped, &mut found, &mut later));
+    if is_all && !later.is_empty() {
+        found.flush(true);
+        later.sort_by_key(|file| std::cmp::Reverse(file.time));
+        is_all = open_all(&later, &query, &fold, &stopped, &Mutex::new(&mut found));
+    }
+    RUNNING.lock().unwrap().get_or_insert_default().remove(&id);
+    if !stopped.load(Ordering::Relaxed) {
+        tell(json!({ "id": id, "items": found.waiting, "end": true, "more": !is_all }));
+    }
+    Ok(Value::Null)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    /// All paths that a search in a folder finds.
+    fn search(folder: &Path, mut spec: Value) -> (Vec<String>, bool) {
+        let fold = Fold::new();
+        spec["by"] = spec["by"].as_str().unwrap_or("all").into();
+        let query = Query::read(&spec, &fold).unwrap();
+        let (told, stop) = (Mutex::new(Vec::new()), AtomicBool::new(false));
+        let tell = |value: Value| told.lock().unwrap().extend(value["items"].as_array().unwrap().iter().map(|item| item["path"].as_str().unwrap().to_owned()));
+        let most = spec["most"].as_u64().unwrap_or(500) as usize;
+        let mut found = Found { id: 1, most, count: 0, waiting: Vec::new(), told: Instant::now(), tell: &tell };
+        let mut later = Vec::new();
+        let start = Start { page: String::new(), path: folder.to_owned() };
+        let is_all = walk(&start, &query, &fold, &stop, &mut found, &mut later) && open_all(&later, &query, &fold, &stop, &Mutex::new(&mut found));
+        found.flush(true);
+        let mut paths = told.into_inner().unwrap();
+        paths.sort();
+        (paths, is_all)
+    }
+
+    #[test]
+    fn files_are_found_by_name_and_by_what_is_in_them() {
+        let top = std::env::temp_dir().join(format!("universal-os-search-{}", std::process::id()));
+        for folder in ["Work/Deep", ".hidden", "node_modules/x"] {
+            fs::create_dir_all(top.join(folder)).unwrap();
+        }
+        let write = |name: &str, bytes: &[u8]| fs::write(top.join(name), bytes).unwrap();
+        write("Budget 2026.ods", &zip::pack(&[("content.xml", "<text:p>Rent and food</text:p>")]));
+        write("Work/Deep/notes.txt", "The budget is large".as_bytes());
+        write("Work/plan.txt", b"nothing");
+        write("Work/photo.jpg", b"budget");
+        write(".hidden/budget.txt", b"x");
+        write("node_modules/x/budget.txt", b"x");
+        symlink(top.join("Budget 2026.ods"), top.join("Work/budget link")).unwrap();
+
+        let paths = |spec: Value| search(&top, spec).0;
+        assert_eq!(paths(json!({ "words": ["BUDGET"] })), ["Budget 2026.ods", "Work/Deep/notes.txt"]);
+        assert_eq!(paths(json!({ "words": ["budget"], "by": "name" })), ["Budget 2026.ods"]);
+        assert_eq!(paths(json!({ "words": ["food", "budget"] })), ["Budget 2026.ods"], "one word in the name, one inside");
+        assert_eq!(paths(json!({ "words": ["budget"], "by": "name", "hidden": true })), [".hidden/budget.txt", "Budget 2026.ods"]);
+        assert_eq!(paths(json!({ "kind": "folder" })), ["Work", "Work/Deep", "node_modules"]);
+        assert_eq!(paths(json!({ "to": 8, "from": 7, "words": [] })), ["Work/plan.txt"]);
+        assert_eq!(paths(json!({ "since": 0, "until": 1 })), Vec::<String>::new());
+        let (some, is_all) = search(&top, json!({ "ends": ["txt", "ods", "jpg"], "most": 2 }));
+        assert_eq!((some.len(), is_all), (2, false));
+        fs::remove_dir_all(top).unwrap();
+    }
+}

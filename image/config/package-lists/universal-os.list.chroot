@@ -71,6 +71,8 @@ eject
 libarchive-tools
 # The closed room that these programs work in
 bubblewrap
+# Reads the words of PDF files for the search, and draws their first page. 6 MB.
+poppler-utils
 # Phones: files and messages over Bluetooth, files over a cable (Android, iPhone) and over Wi-Fi
 bluez-obexd
 jmtpfs

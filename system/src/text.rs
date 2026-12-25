@@ -365,10 +365,12 @@ mod tests {
         let mode = |path: &Path| path.metadata().unwrap().mode() & 0o777;
         assert_eq!((mode(&kept_folder()), mode(&kept_folder().join("7.json"))), (0o700, 0o600));
         fs::write(kept_folder().join("9.json"), "{ half a").unwrap();
-        assert_eq!(kept().unwrap(), json!([{ "id": 7, "text": "later" }, { "id": 8, "text": "b" }]));
+        // Another test keeps a text of its own at the same time.
+        let own = || kept().unwrap().as_array().unwrap().iter().filter(|text| text["id"] == 7 || text["id"] == 8).cloned().collect::<Vec<_>>();
+        assert_eq!(json!(own()), json!([{ "id": 7, "text": "later" }, { "id": 8, "text": "b" }]));
         forget(7).unwrap();
         forget(7).unwrap();
-        assert_eq!(kept().unwrap().as_array().unwrap().len(), 1);
+        assert_eq!(own().len(), 1);
         fs::remove_dir_all(kept_folder()).unwrap();
     }
 }

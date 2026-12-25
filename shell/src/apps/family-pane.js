@@ -19,7 +19,7 @@ import {
 import { weekendOf } from '../data/regions.js';
 import { avatar } from '../art/icons.js';
 import { hueOfPerson, initialsOf, knownAccount } from '../shell/account.js';
-import { ownLimits } from '../shell/family.js';
+import { ownLimits, whenCounted } from '../shell/family.js';
 import { notify } from '../shell/notifications.js';
 import { forgetUsage, usedDays } from '../shell/usage.js';
 import { renderWindow, windows } from '../shell/windows.js';
@@ -336,6 +336,7 @@ function onChange({ target }) {
 }
 
 export function initFamilyPane() {
+  whenCounted(draw);
   registerActions({
     'family:day': (day) => {
       state.day = day;

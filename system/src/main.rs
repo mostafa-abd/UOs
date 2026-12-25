@@ -436,6 +436,10 @@ impl System {
 struct Room(Arc<System>);
 
 impl idle::Room for Room {
+    fn is_shown(&self) -> bool {
+        owner::is_shown()
+    }
+
     fn on_battery(&self) -> bool {
         device::battery()["state"] == "Discharging"
     }

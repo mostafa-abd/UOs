@@ -45,6 +45,8 @@ fn timers(off: u64, lock: Option<u64>) -> Vec<Timer> {
 
 /// What the timers need from the rest of the bridge.
 pub trait Room: Send + Sync {
+    /// Somebody else can have their desktop on the displays, while this one is locked behind it.
+    fn is_shown(&self) -> bool;
     fn on_battery(&self) -> bool;
     /// An app plays something on the whole screen, and does not tell the compositor.
     fn is_watching(&self) -> bool;
@@ -147,7 +149,9 @@ impl Idle {
             Step::Lock if is_quiet(&self.state.lock().unwrap()) => self.room.lock(),
             Step::Lock => {}
             Step::Off => {
-                if self.state.lock().unwrap().off {
+                // The displays belong to another desktop then. The compositor would be told no, and
+                // would not draw again when its own turn comes.
+                if self.state.lock().unwrap().off || !self.room.is_shown() {
                     return;
                 }
                 self.room.paint(true);

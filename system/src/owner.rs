@@ -19,6 +19,16 @@ pub fn is_installed() -> bool {
     fs::exists("/etc/universal-os/installed.json").unwrap_or(false)
 }
 
+/// Whether this desktop is the one on the displays. Each person has one on a console of their own.
+pub fn is_shown() -> bool {
+    let shown = fs::read_to_string("/sys/class/tty/tty0/active").unwrap_or_default();
+    is_console(&std::env::var("XDG_VTNR").unwrap_or_default(), &shown)
+}
+
+fn is_console(own: &str, shown: &str) -> bool {
+    own.is_empty() || shown.is_empty() || shown.trim().strip_prefix("tty") == Some(own)
+}
+
 /* ---------- Installing ---------- */
 
 pub fn disks() -> Answer<Value> {
@@ -270,6 +280,12 @@ pub fn go_back(version: &str, password: &str) -> Answer<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_desktop_knows_whether_it_is_shown() {
+        assert!(is_console("1", "tty1\n") && !is_console("1", "tty3\n") && !is_console("1", "tty12\n"));
+        assert!(is_console("", "tty1\n"), "without a console of its own there is only one desktop");
+    }
 
     #[test]
     fn a_locked_screen_lets_only_harmless_requests_through() {

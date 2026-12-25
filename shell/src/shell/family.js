@@ -8,6 +8,10 @@ import { notify } from './notifications.js';
 let limits = null;
 export const ownLimits = () => limits;
 
+let onNews = () => {};
+/** Calls `tell` when the keeper has counted another minute. */
+export const whenCounted = (tell) => (onNews = tell);
+
 let before = null;
 const warned = new Set();
 let waiting;
@@ -34,6 +38,9 @@ async function look() {
   limits = await call('family.mine').catch(() => null);
   if (!limits) return;
   warn(limits);
+  onNews();
+  // Also when two were asked for at the same time.
+  clearTimeout(waiting);
   waiting = setTimeout(look, 60_000);
 }
 

@@ -406,6 +406,8 @@ Both ask services on the internet that need no account, through `web.fetch`, and
 
 `fonts.rs` lists the fonts by family with `fc-list` and copies a new one to `~/.local/share/fonts`, where all apps look. Only files that say of themselves that they are TrueType or OpenType are taken. A removed font goes to the Trash. The engine of the page sees a new font only after its next start, so the window gets the letters of fonts that the user added from the bridge.
 
+The panel for fonts (`shell/font-panel.js`) knows nothing about the text it changes. An app registers how to read and write its look (`useFontPanel`), and `data/font-look.js` checks every value before it becomes a style. What a font can do is read from its tables GSUB and GPOS.
+
 ### Maps
 
 The map is made of the pictures of openstreetmap.org. A page from the disk may not ask for them itself, so `maps.rs` does: only for a zoom step, a column and a row, never for an address. They stay in `~/.cache/universal-os/maps` for two weeks to two months and never take more than 150 MB. Places come from Nominatim and ways from the servers of FOSSGIS. Both are asked when someone presses Enter or a button, not while typing. `geo:` links and the addresses of contacts open here.

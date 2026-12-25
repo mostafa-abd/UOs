@@ -314,6 +314,9 @@ export const defaults = {
   mailFormatted: false,
   editorWrap: true,
   editorSize: 14,
+  /** The letters of the Text Editor, see data/font-look.js, and the families marked with a star. */
+  editorLook: {},
+  fontFavourites: [],
   /** Language & Region. "auto" is what is usual in the country, see core/region.js. */
   language: 'en',
   /** Whether the choices from the installation were taken over. */

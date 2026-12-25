@@ -24,7 +24,9 @@ import {
   startFolders,
   throwAway,
 } from '../data/text-files.js';
+import { lookStyle } from '../data/font-look.js';
 import { placeOfKind } from '../data/places.js';
+import { useFontPanel } from '../shell/font-panel.js';
 import { item, line } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, layerIsOpen, openLayer } from '../shell/overlays.js';
@@ -453,7 +455,7 @@ function render() {
         { action: 'editor:save', label: 'Save', icon: 'downloads' },
       ]) +
       toolGroup([{ action: 'editor:find', label: 'Find', icon: 'search', pressed: findIsOpen() }]),
-    body: `${findBar()}${doc.note ? `<p class="editor-note" data-key="note">${symbol('info')}${esc(doc.note)}</p>` : ''}<div class="editor-paper ${wraps ? '' : 'unwrapped'}" data-key="paper" style="--text-size:${size}px"><textarea id="editor-text" class="editor-text" aria-label="Text" wrap="${wraps ? 'soft' : 'off'}" ${isProse(doc.name) ? '' : 'spellcheck="false" '}autocomplete="off" autocapitalize="off">\n${text}</textarea></div>`,
+    body: `${findBar()}${doc.note ? `<p class="editor-note" data-key="note">${symbol('info')}${esc(doc.note)}</p>` : ''}<div class="editor-paper ${wraps ? '' : 'unwrapped'}" data-key="paper" style="--text-size:${size}px"><textarea id="editor-text" class="editor-text" style="${esc(lookStyle(prefs.editorLook))}" aria-label="Text" wrap="${wraps ? 'soft' : 'off'}" ${isProse(doc.name) ? '' : 'spellcheck="false" '}autocomplete="off" autocapitalize="off">\n${text}</textarea></div>`,
     footer: `<div class="status editor-status"><span data-counts>${countText(doc)}</span><span>${kind.filter(Boolean).join(' · ')}</span></div>`,
     ready,
   };
@@ -462,8 +464,8 @@ function render() {
 const menus = () => {
   const { doc } = state;
   const isOpen = windows.has(APP);
-  const row = (label, action, keys, more) =>
-    item(label, action, '', { keys, disabled: !isOpen, ...more });
+  const row = (label, action, keys, { value = '', ...more } = {}) =>
+    item(label, action, value, { keys, disabled: !isOpen, ...more });
   const size = prefs.editorSize;
   return {
     File:
@@ -482,6 +484,7 @@ const menus = () => {
       row('Find and Replace…', 'editor:find-replace', '⌥⌘F') +
       item('Find Next', 'editor:next', '1', { keys: '⌘G' }) +
       item('Find Previous', 'editor:next', '-1', { keys: '⇧⌘G' }),
+    beforeView: { Format: row('Fonts…', 'font:open', '', { value: APP, icon: 'letters' }) },
     View:
       item('Wrap Lines', 'editor:wrap', '', { checked: prefs.editorWrap }) +
       line +
@@ -595,6 +598,18 @@ export const editor = {
       holds: holdTab,
     });
     guardClose(APP, holdWindow);
+    // A text file has no room for fonts, so this is how the app shows all of them.
+    useFontPanel(APP, {
+      title: 'For everything in the Text Editor. The files stay plain text.',
+      ...{ least: SIZES.least, most: SIZES.most, size: SIZES.normal },
+      read: () => ({ ...prefs.editorLook, size: prefs.editorSize }),
+      write({ size, ...look }) {
+        setPref('editorSize', size ?? SIZES.normal);
+        setPref('editorLook', look);
+        redraw();
+        refreshFind();
+      },
+    });
     initEditorDialogs(focusText);
     initEditorFind({
       get field() {

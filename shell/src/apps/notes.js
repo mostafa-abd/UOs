@@ -19,9 +19,11 @@ import {
   titleOf,
   withoutOld,
 } from '../data/notes.js';
+import { isPlain } from '../data/font-look.js';
 import { placeOfKind } from '../data/places.js';
 import { createFile, pathIn, throwAway } from '../data/text-files.js';
 import { addContextMenu, showContextMenu } from '../shell/context-menu.js';
+import { useFontPanel } from '../shell/font-panel.js';
 import { item, line, submenu } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { openWindow, renderWindow } from '../shell/windows.js';
@@ -40,6 +42,7 @@ import { askText } from './ask-text.js';
 import { chooseTarget } from './editor-dialogs.js';
 import {
   addPicture,
+  NOTE_SIZE,
   focusSheet,
   format,
   formatNow,
@@ -177,7 +180,9 @@ const formatMenu = () => {
     one('number', 'Numbered List', '⇧⌘9') +
     line +
     item('Move Right', 'notes:format', 'indent') +
-    item('Move Left', 'notes:format', 'outdent')
+    item('Move Left', 'notes:format', 'outdent') +
+    line +
+    item('Fonts…', 'font:open', APP, { keys: '⌘T', icon: 'letters' })
   );
 };
 
@@ -415,6 +420,18 @@ export const notes = {
     startSheet((id, text) =>
       find(id)?.locked ? write(id, text) : change(id, { text, format: 1, changed: Date.now() }),
     );
+    useFontPanel(APP, {
+      title: 'For this whole note',
+      ...{ least: 10, most: 48, size: NOTE_SIZE },
+      read() {
+        const note = find(state.selected);
+        return note && !note.deleted && !isClosed(note) ? (note.look ?? {}) : null;
+      },
+      write(look) {
+        saveNow();
+        change(state.selected, { look: isPlain(look) ? undefined : look });
+      },
+    });
     registerActions({
       'notes:place'(value) {
         leave();
@@ -431,9 +448,9 @@ export const notes = {
       'notes:pin': (id) => change(id, { pinned: !find(id).pinned }),
       'notes:copy'(id) {
         saveNow();
-        const { text, format: signs, folder, locked } = find(id);
+        const { text, format: signs, folder, locked, look } = find(id);
         if (locked) return;
-        add({ text, format: signs, ...(folder && { folder }) });
+        add({ text, format: signs, ...(folder && { folder }), ...(look && { look }) });
       },
       'notes:move'(value) {
         const [id, folder] = JSON.parse(value);

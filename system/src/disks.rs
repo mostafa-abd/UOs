@@ -70,30 +70,30 @@ fn bytes(value: &Value) -> Vec<u8> {
     value.as_array().into_iter().flatten().filter_map(Value::as_u64).map(|byte| byte as u8).take_while(|byte| *byte != 0).collect()
 }
 
-fn path(value: &Value) -> PathBuf {
+pub fn path(value: &Value) -> PathBuf {
     PathBuf::from(std::ffi::OsStr::from_bytes(&bytes(value)))
 }
 
-struct Objects<'a>(&'a Value);
+pub struct Objects<'a>(pub &'a Value);
 
 impl Objects<'_> {
-    fn get(&self, object: &str, interface: &str, key: &str) -> &Value {
+    pub fn get(&self, object: &str, interface: &str, key: &str) -> &Value {
         &self.0[object][format!("{SERVICE}.{interface}")][key]["data"]
     }
 
-    fn text(&self, object: &str, interface: &str, key: &str) -> &str {
+    pub fn text(&self, object: &str, interface: &str, key: &str) -> &str {
         self.get(object, interface, key).as_str().unwrap_or_default().trim()
     }
 
-    fn flag(&self, object: &str, interface: &str, key: &str) -> bool {
+    pub fn flag(&self, object: &str, interface: &str, key: &str) -> bool {
         self.get(object, interface, key).as_bool().unwrap_or(false)
     }
 
-    fn has(&self, object: &str, interface: &str) -> bool {
+    pub fn has(&self, object: &str, interface: &str) -> bool {
         !self.0[object][format!("{SERVICE}.{interface}")].is_null()
     }
 
-    fn blocks(&self) -> impl Iterator<Item = &str> {
+    pub fn blocks(&self) -> impl Iterator<Item = &str> {
         self.0.as_object().into_iter().flatten().map(|(object, _)| object.as_str()).filter(|object| self.has(object, "Block"))
     }
 
@@ -109,7 +109,7 @@ impl Objects<'_> {
         Some(self.text(self.real(block), "Block", "Drive")).filter(|drive| drive.len() > 1)
     }
 
-    fn places(&self, block: &str) -> Vec<PathBuf> {
+    pub fn places(&self, block: &str) -> Vec<PathBuf> {
         self.get(block, "Filesystem", "MountPoints").as_array().into_iter().flatten().map(path).collect()
     }
 
@@ -223,7 +223,7 @@ fn something_is_there() -> bool {
 
 /* ---------- Asking udisks2 ---------- */
 
-fn call(object: &str, interface: &str, method: &str, args: &[&str], seconds: u64) -> Answer<Value> {
+pub fn call(object: &str, interface: &str, method: &str, args: &[&str], seconds: u64) -> Answer<Value> {
     let interface = if interface.contains('.') { interface.to_owned() } else { format!("{SERVICE}.{interface}") };
     // A large stick can need many minutes to write what is still in memory.
     let timeout = format!("--timeout={seconds}");
@@ -235,7 +235,12 @@ fn call(object: &str, interface: &str, method: &str, args: &[&str], seconds: u64
 }
 
 /// For methods that only want their options, and need none.
-const NO_OPTIONS: [&str; 2] = ["a{sv}", "0"];
+pub const NO_OPTIONS: [&str; 2] = ["a{sv}", "0"];
+
+/// Everything that udisks2 knows.
+pub fn objects() -> Answer<Value> {
+    call(TOP, "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", &[], 30)
+}
 
 fn mount(block: &str, options: &str) -> Answer<PathBuf> {
     let place = call(block, "Filesystem", "Mount", &["a{sv}", "1", "options", "s", options], 180)?;
@@ -427,7 +432,7 @@ fn look() {
     if with(|all| all.disks.is_empty()) && !something_is_there() {
         return;
     }
-    match call(TOP, "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", &[], 30) {
+    match objects() {
         Ok(objects) => with(|all| all.accept(read(&objects, &is_outside))),
         Err(reason) => return eprintln!("The disks are not known: {reason}"),
     }

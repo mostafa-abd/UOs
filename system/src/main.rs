@@ -33,6 +33,7 @@ mod code_editor;
 mod ddc;
 mod defaults;
 mod device;
+mod disk_tools;
 mod disks;
 mod dnssd;
 mod displays;
@@ -78,6 +79,7 @@ mod shortcut;
 mod socket;
 mod sound;
 mod startup;
+mod storage;
 mod store;
 mod text;
 mod tone;
@@ -239,6 +241,13 @@ impl System {
 
             _ if name.starts_with("net.") => network::call(name, args, |step| self.browser.event("network", &step)),
             _ if name.starts_with("print.") => printing::call(name, args),
+            "storage.look" => storage::look(),
+            "storage.twins" => storage::twins(|step| self.browser.event("storage", &step)),
+            "storage.stop" => {
+                storage::stop();
+                Ok(Value::Null)
+            }
+            "storage.disks" => disk_tools::list(),
             "battery.list" => Ok(battery::list()),
             "startup.list" => Ok(startup::list()),
             "startup.change" => startup::change(text(0), args.get(1).unwrap_or(&Value::Null)),

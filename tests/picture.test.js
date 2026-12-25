@@ -29,7 +29,15 @@ test('without a lamp the picture gets darker, and never black', () => {
 });
 
 test('a plain picture asks for nothing', () => {
-  assert.deepEqual(tone(), { extra: 0, warmth: 0, tint: 0, contrast: 100, middle: 100, dim: 0 });
+  assert.deepEqual(tone(), {
+    extra: 0,
+    warmth: 0,
+    tint: 0,
+    contrast: 100,
+    middle: 100,
+    dim: 0,
+    invert: false,
+  });
 });
 
 test('the slider only gets longer when the graphics can do it', () => {

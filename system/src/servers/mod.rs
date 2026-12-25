@@ -887,6 +887,23 @@ mod tests {
         assert_eq!(read_list("broken").1, FIRST);
     }
 
+    /// Looks for the computers around, and connects to the first one with shared folders.
+    #[test]
+    #[ignore]
+    fn around() {
+        println!("LAB plugs: {:?}", crate::dnssd::plugs());
+        let start = Instant::now();
+        let all = look_around();
+        println!("LAB around after {:?}: {all}", start.elapsed());
+        for one in all.as_array().unwrap().iter().filter(|one| one["kind"] == "smb") {
+            let address = format!("{}/films", one["address"].as_str().unwrap());
+            println!("LAB {address}: {:?}", connect(&json!({ "address": address, "user": "mona", "password": "right" })));
+        }
+        for server in list()["servers"].as_array().unwrap() {
+            forget(server["id"].as_u64().unwrap()).unwrap();
+        }
+    }
+
     /// With real servers on this computer, see docs/servers.md. It fetches rclone from Debian:
     /// cargo test servers -- --ignored --nocapture
     #[test]
@@ -977,10 +994,6 @@ mod tests {
             });
             say(kind, &answer);
         }
-        println!("LAB plugs: {:?}", crate::dnssd::plugs());
-        println!("LAB around, by Bonjour: {}", look_around());
-        let _ = run("sudo", &["systemctl", "stop", "avahi-daemon.socket", "avahi-daemon"], 20);
-        println!("LAB around, as Windows does it: {}", look_around());
         println!("LAB files: {}", words_of("sh", &["-c", &format!("cd {} && ls -la . run; cat servers.json", folder().display())], 5));
         for server in list()["servers"].as_array().unwrap() {
             say("forget", &forget(server["id"].as_u64().unwrap()));

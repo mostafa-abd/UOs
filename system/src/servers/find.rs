@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream, UdpSocket};
-use std::os::fd::{AsRawFd, FromRawFd};
+use std::os::fd::FromRawFd;
 use std::time::{Duration, Instant};
 
 const GROUP: Ipv4Addr = Ipv4Addr::new(239, 255, 255, 250);
@@ -52,7 +52,9 @@ fn inside<'a>(text: &'a str, name: &str) -> Option<&'a str> {
     None
 }
 
-fn listen() -> std::io::Result<UdpSocket> {
+/// Listens only at the address of one plug. So the answers come here, also when another program
+/// uses the same port for Bonjour.
+fn listen(plug: Ipv4Addr) -> std::io::Result<UdpSocket> {
     let raw = unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0) };
     if raw < 0 {
         return Err(std::io::Error::last_os_error());
@@ -62,23 +64,28 @@ fn listen() -> std::io::Result<UdpSocket> {
     unsafe { libc::setsockopt(raw, libc::SOL_SOCKET, libc::SO_REUSEADDR, (&raw const on).cast(), size_of::<libc::c_int>() as u32) };
     let mut address = unsafe { std::mem::zeroed::<libc::sockaddr_in>() };
     (address.sin_family, address.sin_port) = (libc::AF_INET as u16, DOOR.to_be());
+    address.sin_addr.s_addr = u32::from(plug).to_be();
     if unsafe { libc::bind(raw, (&raw const address).cast(), size_of::<libc::sockaddr_in>() as u32) } != 0 {
         return Err(std::io::Error::last_os_error());
     }
+    let from = libc::in_addr { s_addr: u32::from(plug).to_be() };
+    unsafe { libc::setsockopt(raw, libc::IPPROTO_IP, libc::IP_MULTICAST_IF, (&raw const from).cast(), size_of::<libc::in_addr>() as u32) };
+    socket.set_nonblocking(true)?;
     Ok(socket)
 }
 
 /// The devices that answered: their number and where they tell more about themselves.
 fn ask(plugs: &[(String, Ipv4Addr)]) -> Vec<(IpAddr, String, String)> {
-    let Ok(socket) = listen() else { return Vec::new() };
+    let sockets: Vec<UdpSocket> = plugs.iter().filter_map(|(_, address)| listen(*address).ok()).collect();
+    if sockets.is_empty() {
+        return Vec::new();
+    }
     let probe = letter(
         "http://schemas.xmlsoap.org/ws/2005/04/discovery/Probe", "urn:schemas-xmlsoap-org:ws:2005:04:discovery",
         "<wsd:Probe><wsd:Types>wsdp:Device</wsd:Types></wsd:Probe>",
     );
     let send = || {
-        for (_, address) in plugs {
-            let from = libc::in_addr { s_addr: u32::from(*address).to_be() };
-            unsafe { libc::setsockopt(socket.as_raw_fd(), libc::IPPROTO_IP, libc::IP_MULTICAST_IF, (&raw const from).cast(), size_of::<libc::in_addr>() as u32) };
+        for socket in &sockets {
             let _ = socket.send_to(probe.as_bytes(), (GROUP, PORT));
         }
     };
@@ -90,8 +97,10 @@ fn ask(plugs: &[(String, Ipv4Addr)]) -> Vec<(IpAddr, String, String)> {
             again = false;
             send();
         }
-        let _ = socket.set_read_timeout(Some(Duration::from_millis(150)));
-        let Ok((size, from)) = socket.recv_from(&mut bytes) else { continue };
+        let Some((size, from)) = sockets.iter().find_map(|socket| socket.recv_from(&mut bytes).ok()) else {
+            std::thread::sleep(Duration::from_millis(30));
+            continue;
+        };
         let text = String::from_utf8_lossy(&bytes[..size]);
         let is_computer = inside(&text, "Types").is_some_and(|types| types.contains("Computer"));
         if let (true, Some(id), Some(place)) = (is_computer, inside(&text, "Address"), inside(&text, "XAddrs")) {

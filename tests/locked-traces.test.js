@@ -81,6 +81,6 @@ test('nobody is told that a locked folder is empty', () => {
   assert.equal(countItems({ kind: 'folder', target: 'documents', lock: 'locked' }), 'Locked');
   assert.match(
     countItems({ kind: 'folder', target: 'documents', lock: 'open' }),
-    /^(--|\\d+ items?)$/,
+    /^(--|\d+ items?)$/,
   );
 });

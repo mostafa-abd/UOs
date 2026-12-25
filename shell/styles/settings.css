@@ -333,7 +333,7 @@
 #time-zone {
   max-width: 230px;
 }
-.password-dialog > input {
+.password-dialog :is(input:not([type='checkbox']), textarea) {
   width: 100%;
   height: 30px;
   margin-bottom: 10px;
@@ -342,7 +342,7 @@
   background: var(--control-strong);
   color: var(--text);
 }
-.password-dialog > input:focus {
+.password-dialog :is(input:not([type='checkbox']), textarea):focus {
   outline: 3px solid color-mix(in srgb, var(--accent), transparent 50%);
 }
 /* The font of code tells similar letters apart. */
@@ -613,4 +613,113 @@
 .test-screen .test-picture {
   height: 100%;
   border-radius: 0;
+}
+
+/* Networks */
+.password-dialog .field {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 10px;
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.password-dialog .field input:not([type='checkbox']) {
+  margin-bottom: 0;
+}
+.password-dialog .select {
+  width: 100%;
+  margin-bottom: 10px;
+}
+.password-dialog .select select {
+  width: 100%;
+}
+.dialog .more-fields {
+  display: block;
+}
+.password-dialog small {
+  display: block;
+  margin: -4px 2px 14px;
+  color: var(--text-soft);
+  line-height: 1.35;
+}
+.password-dialog textarea {
+  height: auto;
+  margin-bottom: 14px;
+  padding: 8px 10px;
+  font: 12px/1.4 var(--mono);
+  resize: vertical;
+}
+.wifi-share {
+  text-align: center;
+}
+.wifi-share .qr {
+  width: 200px;
+  margin: 0 auto 12px;
+  border-radius: 12px;
+}
+.wifi-share code {
+  display: block;
+  margin-bottom: 16px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.icon-button {
+  width: 26px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--control);
+  text-align: center;
+}
+.icon-button:disabled {
+  opacity: 0.35;
+}
+.check-step {
+  justify-content: flex-start;
+  gap: 11px;
+}
+.check-step > span {
+  flex: 1;
+}
+.check-step > i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--good, #30b158);
+  color: #fff;
+}
+.check-step > i .symbol {
+  width: 13px;
+  height: 13px;
+}
+.check-step[data-state='bad'] > i {
+  background: var(--warn);
+}
+.speed {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+}
+.speed > div {
+  display: grid;
+  gap: 3px;
+  padding: 14px 16px;
+}
+.speed > div + div {
+  border-left: 0.5px solid var(--line);
+}
+.speed small {
+  color: var(--text-soft);
+}
+.speed b {
+  font: 600 20px/1.2 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+.speed i {
+  height: 4px;
+  margin-top: 5px;
+  border-radius: 2px;
+  background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 / var(--part) var(--control);
 }

@@ -1,0 +1,49 @@
+/** Panes about networks, safety, printers, storage and energy, and what each needs to start. */
+import {
+  connectionPane,
+  initConnectionPane,
+  knownPane,
+  openConnectionPane,
+} from './connection-pane.js';
+import { initChooseFile } from './choose-file.js';
+import { firewallPane, initFirewallPane, openFirewallPane } from './firewall-pane.js';
+import { checkPane, initNetworkCheck, openCheckPane } from './network-check.js';
+import { initNetworkPane, networkPane, openNetworkPane } from './network-pane.js';
+import { initVpnPane, openVpnPane, vpnPane } from './vpn-pane.js';
+import { initWarden } from './warden.js';
+import { initWifiDialogs } from './wifi-dialogs.js';
+
+/** These explain themselves in a browser too. */
+export const morePanes = {
+  connection: connectionPane,
+  'known-networks': knownPane,
+  vpn: vpnPane,
+  firewall: firewallPane,
+  'network-check': checkPane,
+};
+
+/** These take over the name of a pane with samples. */
+export const realPanes = { network: networkPane };
+
+const open = {
+  network: openNetworkPane,
+  connection: openConnectionPane,
+  'known-networks': openConnectionPane,
+  vpn: openVpnPane,
+  firewall: openFirewallPane,
+  'network-check': openCheckPane,
+};
+
+/** Gets what a pane needs when it opens. */
+export const openMorePane = (id) => open[id]?.(id);
+
+export function initMorePanes() {
+  initWarden();
+  initChooseFile();
+  initWifiDialogs();
+  initConnectionPane();
+  initNetworkPane();
+  initVpnPane();
+  initFirewallPane();
+  initNetworkCheck();
+}

@@ -18,6 +18,7 @@ import { defaultsPane } from './defaults-pane.js';
 import { capturePane } from './capture-pane.js';
 import { devicePanes, initDevicePanes, openDevicePane } from './device-panes.js';
 import { menuBarPane } from './menu-bar-pane.js';
+import { initMorePanes, morePanes, openMorePane, realPanes } from './more-panes.js';
 import { driversPane } from './drivers-pane.js';
 import { drawSample, initNotificationsPane, notificationsPane } from './notifications-pane.js';
 import { initPhonePane, phonePane } from './phone-pane.js';
@@ -291,7 +292,8 @@ const panes = {
     ),
 };
 
-if (system) Object.assign(panes, devicePanes);
+if (system) Object.assign(panes, devicePanes, realPanes);
+Object.assign(panes, morePanes);
 
 /* ---------- Window ---------- */
 
@@ -356,6 +358,7 @@ function openPane(id) {
   openKeyboardPane(id);
   if (id === 'pointer') openMouseButtons();
   if (system) openDevicePane(id);
+  openMorePane(id);
 }
 
 function step(from, to) {
@@ -376,6 +379,7 @@ export const settings = {
     initPhonePane();
     initKeyboardPane();
     initMouseButtons();
+    initMorePanes();
     if (system) initDevicePanes(() => (windows.has('settings') ? state.pane : null));
     registerActions({
       'settings:open': (id) => {

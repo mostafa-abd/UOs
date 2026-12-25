@@ -19,6 +19,7 @@ import { closeLayer, openLayer } from '../shell/overlays.js';
 import { renderWindow } from '../shell/windows.js';
 import { initAccountPane, openAccountPane, updatesPart } from './account-pane.js';
 import { appUpdatesPart, initAppUpdates, openAppUpdates } from './app-updates.js';
+import { connections, loadConnections } from './connection-pane.js';
 import { initDefaultsPane, openDefaultsPane } from './defaults-pane.js';
 import { displaysPane, initDisplaysPane, openDisplaysPane } from './displays-pane.js';
 import { driversPane, initDriversPane, openDriversPane } from './drivers-pane.js';
@@ -37,6 +38,7 @@ import {
   toggle,
   value,
 } from './settings-rows.js';
+import { lookForSignIn } from './wifi-dialogs.js';
 
 const draw = () => renderWindow('settings');
 const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
@@ -57,7 +59,7 @@ async function loadNetworks(search = false) {
     wifi.error = error.message;
   }
   wifi.searching = false;
-  draw();
+  loadConnections();
 }
 
 const strengthOf = (signal) => (signal >= 65 ? 'Strong' : signal >= 40 ? 'Good' : 'Weak');
@@ -69,15 +71,15 @@ function networkRow({ name, signal, used, secured, known, company }) {
     used ? 'Connected' : wifi.busy === name ? 'Connecting…' : '',
     `${strengthOf(signal)} signal`,
     secured ? '' : 'no password, so others can listen',
-    company ? 'networks with a user name are not supported yet' : '',
+    company && !known ? 'asks for your own user name' : '',
   ];
+  const busy = Boolean(wifi.busy);
+  const link = connections().find((other) => other.kind === 'wifi' && other.name === name);
   const actions = [
-    known || used ? button('wifi:forget', name, 'Forget', Boolean(wifi.busy)) : '',
+    link ? button('link:open', link.id, 'Details…', busy) : '',
     used
-      ? button('wifi:leave', name, 'Disconnect', Boolean(wifi.busy))
-      : company
-        ? ''
-        : button('wifi:join', name, 'Connect', Boolean(wifi.busy)),
+      ? button('wifi:leave', name, 'Disconnect', busy)
+      : button(company && !known ? 'wifi:company' : 'wifi:join', name, 'Connect', busy),
   ];
   return row(id, buttons(marks, ...actions), about.filter(Boolean).join(' · '));
 }
@@ -101,7 +103,7 @@ function wifiPane() {
     ? list.map(networkRow)
     : [wifi.searching ? LOOKING : value('No networks found', '')];
   const again = wifi.searching ? 'Searching…' : 'Search Again';
-  return `${head}${power}${problem(wifi.error)}${heading('Networks')}${group(...rows)}<div class="setting-end">${button('wifi:search', '', again, wifi.searching)}</div>`;
+  return `${head}${power}${problem(wifi.error)}${heading('Networks')}${group(...rows)}<div class="setting-end"><span class="setting-buttons">${button('settings:open', 'known-networks', 'My Networks…')}${button('wifi:other', '', 'Other Network…')}${button('wifi:search', '', again, wifi.searching)}</span></div>`;
 }
 
 function askPassword(name, reason = '') {
@@ -123,6 +125,7 @@ async function joinNetwork(name, password = '') {
   await loadNetworks();
   wifi.error = reason && `${name}: ${reason}`;
   draw();
+  if (!reason) lookForSignIn();
   return reason;
 }
 
@@ -160,10 +163,6 @@ const wifiActions = {
   },
   'wifi:leave': async (name) => {
     await attempt(name, 'wifi.leave', name);
-    loadNetworks();
-  },
-  'wifi:forget': async (name) => {
-    await attempt(name, 'wifi.forget', name);
     loadNetworks();
   },
 };
@@ -247,28 +246,7 @@ const bluetoothActions = {
   },
 };
 
-/* ---------- Network, battery ---------- */
-
-function networkPane() {
-  const head = intro('network', 'Everything that connects this computer to others.');
-  const { network } = status() ?? {};
-  if (!network) return head + group(LOOKING);
-  const wireless = !network.adapter
-    ? 'No adapter'
-    : !network.wifi
-      ? 'Off'
-      : network.name
-        ? `Connected to ${esc(network.name)}`
-        : 'Not connected';
-  return (
-    head +
-    group(
-      value('Network cable', network.wired ? 'Connected' : 'Not connected'),
-      value('Wi-Fi', wireless),
-    ) +
-    group(row('Firewall', '<span class="value">On</span>', 'Nothing can connect from outside'))
-  );
-}
+/* ---------- Battery ---------- */
 
 const batteryStates = {
   Charging: 'Charging',
@@ -404,7 +382,6 @@ const privacyPane = () =>
 export const devicePanes = {
   wifi: wifiPane,
   bluetooth: bluetoothPane,
-  network: networkPane,
   battery: batteryPane,
   sound: soundPane,
   displays: displaysPane,

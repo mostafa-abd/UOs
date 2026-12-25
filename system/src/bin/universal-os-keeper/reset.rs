@@ -6,11 +6,13 @@
 //!               a month. Notes, reminders and events are no settings, so they stay too.
 //! "undo"        Brings back what the reset has put aside. "forget" deletes it, at once.
 //! "everything"  Also the files go, with all their earlier versions, and the networks, paired devices
-//!               and printers of this computer. The user and the password stay.
+//!               and printers of this computer. The people and their passwords stay. Only somebody who
+//!               manages the computer can ask for it. The others are only about the one who asks.
 
 use crate::run::{run, Answer};
 use crate::update::{self, now};
-use crate::{account, past, safe, trial, Facts};
+use crate::people::{self, FIRST, GUEST};
+use crate::{account, household, past, safe, trial, Facts};
 use serde_json::{json, Value};
 use std::fs::{self, DirBuilder};
 use std::os::unix::fs::{chown, DirBuilderExt};
@@ -52,7 +54,7 @@ const MADE: [&str; 18] = [
     // Servers that were saved in Files, with their passwords.
     ".config/universal-os/servers",
 ];
-const OF_THE_COMPUTER: [&str; 7] = [
+const OF_THE_COMPUTER: [&str; 9] = [
     "/etc/NetworkManager/system-connections",
     "/var/lib/NetworkManager",
     "/var/lib/bluetooth",
@@ -61,6 +63,9 @@ const OF_THE_COMPUTER: [&str; 7] = [
     "/etc/cups/classes.conf",
     // Pictures of the Android apps that were here.
     "/var/lib/universal-os/android/icons",
+    // Pictures of the people, and how children have used their time.
+    "/var/lib/universal-os/faces",
+    "/var/lib/universal-os/family",
 ];
 
 fn note() -> PathBuf {
@@ -84,7 +89,7 @@ struct Person {
 }
 
 /// The people whose home folders are in the usual place. Programs have other numbers.
-fn people(passwd: &str) -> Vec<Person> {
+fn with_homes(passwd: &str) -> Vec<Person> {
     let one = |line: &str| {
         let parts: Vec<&str> = line.split(':').collect();
         let (name, user, group) = (*parts.first()?, parts.get(2)?.parse().ok()?, parts.get(3)?.parse().ok()?);
@@ -96,17 +101,31 @@ fn people(passwd: &str) -> Vec<Person> {
 
 fn person(name: &str) -> Answer<Person> {
     let passwd = fs::read_to_string("/etc/passwd").map_err(say)?;
-    people(&passwd).into_iter().find(|person| person.name == name).ok_or("This user is not known".into())
+    with_homes(&passwd).into_iter().find(|person| person.name == name).ok_or("This user is not known".into())
 }
 
 /* ---------- Asking ---------- */
 
 /// { "waits": what comes at the next start, "undo": until when a reset can be taken back, in seconds,
 ///   "failed": why the last one was not finished }
-pub fn state(facts: &Facts) -> Value {
-    let time = when_put_aside(&Path::new(HOME).join(BEFORE).join(&facts.user));
+pub fn state(asker: &people::Person) -> Value {
+    let time = when_put_aside(&aside_of(&asker.user));
     let undo = time.map(|time| time + MONTH).filter(|end| *end > now());
-    json!({ "waits": request().filter(is_fresh).map(|one| one["what"].clone()), "undo": undo, "failed": fs::read_to_string(failed()).ok() })
+    json!({ "waits": request().filter(is_fresh).filter(|one| concerns(one, &asker.user)).map(|one| one["what"].clone()), "undo": undo, "failed": fs::read_to_string(failed()).ok() })
+}
+
+fn aside_of(user: &str) -> PathBuf {
+    Path::new(HOME).join(BEFORE).join(user)
+}
+
+/// Whether a reset that waits is about this person. One for the whole computer is about everybody.
+fn concerns(request: &Value, user: &str) -> bool {
+    request["what"] == "everything" || request["user"] == user
+}
+
+/// The account was removed, and somebody else may get the same name.
+pub fn forget_person(user: &str) -> Answer<()> {
+    remove(&aside_of(user))
 }
 
 fn request() -> Option<Value> {
@@ -123,16 +142,28 @@ fn when_put_aside(place: &Path) -> Option<u64> {
 }
 
 /// With nothing, what was asked for does not happen.
-pub fn ask(facts: &Facts, password: &str, what: &str) -> Answer<()> {
+pub fn ask(asker: &people::Person, password: &str, what: &str) -> Answer<()> {
+    if asker.uid == GUEST {
+        return Err("What a guest has is gone when they log out".into());
+    }
+    let is_admin = household::is_admin(asker);
+    // One reset at a time, because the next start does one.
+    let of_others = request().filter(is_fresh).is_some_and(|one| one["user"] != asker.user.as_str());
+    if of_others && !(what.is_empty() && is_admin) {
+        return Err("Somebody else has asked for a reset already. Restart the computer first".into());
+    }
     if what.is_empty() {
         return remove(&note());
     }
     if !["settings", "everything", "undo", "forget"].contains(&what) {
         return Err("Unknown request".into());
     }
-    account::verify(&facts.user, password)?;
+    if what == "everything" && !is_admin {
+        return Err("Only somebody who manages this computer can remove everything".into());
+    }
+    account::verify(&asker.user, password)?;
     if what == "forget" {
-        return remove(&Path::new(HOME).join(BEFORE).join(&facts.user));
+        return remove(&aside_of(&asker.user));
     }
     if update::is_running() {
         return Err("An update is being installed. Try it again afterwards".into());
@@ -144,7 +175,7 @@ pub fn ask(facts: &Facts, password: &str, what: &str) -> Answer<()> {
     if update::on_old_version() {
         return Err("An older version of the system is running. Restart first, and then reset".into());
     }
-    if what == "undo" && state(facts)["undo"].is_null() {
+    if what == "undo" && state(asker)["undo"].is_null() {
         return Err("There is nothing to bring back any more".into());
     }
     if what == "settings" {
@@ -152,7 +183,7 @@ pub fn ask(facts: &Facts, password: &str, what: &str) -> Answer<()> {
         let _ = past::keep();
     }
     let _ = fs::remove_file(failed());
-    safe::write(&note(), json!({ "what": what, "asked": now(), "tries": 0 }).to_string().as_bytes(), 0o600).map_err(say)
+    safe::write(&note(), json!({ "what": what, "user": asker.user, "asked": now(), "tries": 0 }).to_string().as_bytes(), 0o600).map_err(say)
 }
 
 /* ---------- Doing ---------- */
@@ -213,8 +244,9 @@ fn move_made(from: &Path, to: &Path, person: &Person, top: &str) -> Answer<()> {
     Ok(())
 }
 
-/// Puts everything aside whose name begins with a point. `top` is the place of all home folders.
-fn put_aside(top: &Path, person: &Person, start: &Path, is_first: bool) -> Answer<()> {
+/// Puts everything aside whose name begins with a point. `top` is the place of all home folders. There
+/// is one Android on the computer. It belongs to the first account, so only that one takes it along.
+fn put_aside(top: &Path, person: &Person, start: &Path, is_first: bool, with_android: bool) -> Answer<()> {
     let (home, place) = (top.join(&person.name), top.join(BEFORE).join(&person.name));
     if is_first {
         remove(&place)?;
@@ -231,7 +263,7 @@ fn put_aside(top: &Path, person: &Person, start: &Path, is_first: bool) -> Answe
         }
     }
     let (android, aside) = (top.join(ANDROID), place.join("android"));
-    if android.exists() && !aside.exists() {
+    if with_android && android.exists() && !aside.exists() {
         fs::rename(android, aside).map_err(say)?;
     }
     begin_anew(&home, person, start)?;
@@ -303,12 +335,14 @@ pub fn run_reset(facts: &Facts) -> bool {
         return false;
     }
     let (top, start) = (Path::new(HOME), Path::new("/etc/skel"));
+    // Without a name it is from a version that knew only one person.
+    let user = request["user"].as_str().unwrap_or(&facts.user);
     let done = match what {
-        "settings" => person(&facts.user).and_then(|person| put_aside(top, &person, start, tries == 0)),
-        "undo" => person(&facts.user).and_then(|person| take_back(top, &person)),
+        "settings" => person(user).and_then(|person| put_aside(top, &person, start, tries == 0, person.user == FIRST)),
+        "undo" => person(user).and_then(|person| take_back(top, &person)),
         "everything" => fs::read_to_string("/etc/passwd").map_err(say).and_then(|passwd| {
             let earlier = past::forget_all_now();
-            let files = erase(top, &people(&passwd), start);
+            let files = erase(top, &with_homes(&passwd), start);
             let computer = erase_computer();
             earlier.and(files).and(computer)
         }),
@@ -337,10 +371,19 @@ mod tests {
     use std::os::unix::fs::MetadataExt;
 
     #[test]
+    fn a_reset_is_about_one_person_or_all() {
+        let one = |what: &str| json!({ "what": what, "user": "lina" });
+        assert!(concerns(&one("settings"), "lina") && !concerns(&one("settings"), "mona"));
+        assert!(concerns(&one("everything"), "mona"));
+        let person = |uid: u32| people::Person { user: "lina".into(), name: "Lina".into(), uid, gid: uid, home: "/home/lina".into() };
+        assert!(ask(&person(GUEST), "password", "settings").is_err());
+    }
+
+    #[test]
     fn only_people_have_a_home() {
         let passwd = "root:x:0:0:root:/root:/bin/bash\nmona:x:1000:1000:Mona:/home/mona:/bin/bash\n\
             odd:x:1001:1001::/var/odd:/bin/sh\nnobody:x:65534:65534::/:/x\nali:x:1002:1003:Ali:/home/ali:/bin/bash\n";
-        let names: Vec<_> = people(passwd).into_iter().map(|one| (one.name, one.user, one.group)).collect();
+        let names: Vec<_> = with_homes(passwd).into_iter().map(|one| (one.name, one.user, one.group)).collect();
         assert_eq!(names, [("mona".into(), 1000, 1000), ("ali".into(), 1002, 1003)]);
     }
 
@@ -378,10 +421,10 @@ mod tests {
         let mona = Person { name: "mona".into(), user: about.uid(), group: about.gid() };
         let start = top.join("skel");
 
-        put_aside(&top, &mona, &start, true).unwrap();
+        put_aside(&top, &mona, &start, true, true).unwrap();
         // The power went before the note was gone, so it is done once more.
         write("mona/.config/half", "half");
-        put_aside(&top, &mona, &start, false).unwrap();
+        put_aside(&top, &mona, &start, false, true).unwrap();
         assert_eq!(read("mona/Documents/Plan.txt").as_deref(), Some("plan"));
         assert_eq!(read("mona/.bashrc").as_deref(), Some("new"));
         assert_eq!(read("mona/.config/app"), None);

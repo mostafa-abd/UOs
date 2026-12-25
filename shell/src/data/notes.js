@@ -4,6 +4,7 @@
  * its text is only the first line. See note-lock.js.
  */
 import { picturesIn, plainLines } from '../core/note-text.js';
+import { dateText, momentText, timeText } from '../core/region.js';
 
 const DAY = 24 * 60 * 60_000;
 /** So many days a deleted note can come back. */
@@ -57,7 +58,7 @@ function groupOf(note, now) {
   if (days === 1) return 'Yesterday';
   if (days < 7) return 'Previous 7 Days';
   if (days < 30) return 'Previous 30 Days';
-  return new Date(time).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  return dateText(new Date(time), { month: 'long', year: 'numeric' });
 }
 
 /** [[title, notes]], the pinned ones first. */
@@ -75,15 +76,14 @@ export function grouped(notes, now = Date.now()) {
 export function shortDate(time, now = Date.now()) {
   if (!time) return '';
   const days = daysAgo(time, now);
-  const as = (how) => new Date(time).toLocaleString('en-US', how);
-  if (days < 1) return as({ hour: 'numeric', minute: '2-digit' });
+  const as = (how) => dateText(new Date(time), how);
+  if (days < 1) return timeText(new Date(time));
   if (days === 1) return 'Yesterday';
   if (days < 7) return as({ weekday: 'long' });
   return as({ month: 'numeric', day: 'numeric', year: '2-digit' });
 }
 
-export const longDate = (time) =>
-  time ? new Date(time).toLocaleString('en-US', { dateStyle: 'long', timeStyle: 'short' }) : '';
+export const longDate = (time) => (time ? momentText(new Date(time), 'long') : '');
 
 /** Notes that were deleted long ago: { notes, gone }. */
 export function withoutOld(notes, now = Date.now()) {

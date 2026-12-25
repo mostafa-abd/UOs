@@ -1,12 +1,11 @@
 # The door between the desktop and the helper that opens the firewall for the user's own devices.
-# Only for the user of the desktop.
+# It answers only people with an account, see socket.rs.
 [Unit]
 Description=Universal OS doors for own devices
 
 [Socket]
 ListenStream=/run/universal-os-doors.sock
-SocketUser=1000
-SocketMode=0600
+SocketMode=0666
 RemoveOnStop=yes
 
 [Install]

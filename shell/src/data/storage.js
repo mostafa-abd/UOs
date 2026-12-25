@@ -1,4 +1,5 @@
 /** What takes the room on a disk, and what a disk can become. Nothing here needs the screen. */
+import { numberText } from '../core/region.js';
 import { formatBytes } from './home-files.js';
 
 /** [id, name, color, what is in it, action of its button, what the action gets, its words] */
@@ -126,7 +127,7 @@ export function healthLine(health) {
   };
   const more = [
     wearText(health.used),
-    health.hours ? `on for ${health.hours.toLocaleString('en-US')} hours` : '',
+    health.hours ? `on for ${numberText(health.hours)} hours` : '',
     health.warm ? `${health.warm} °C` : '',
   ];
   return [words[health.state], ...more].filter(Boolean).join(' · ');

@@ -722,10 +722,17 @@ fn with_line_of(old: &str, new: &str, user: &str) -> Option<String> {
 /// Puts the password of now into one older version. A new file takes the place of the old one in
 /// one step, so a power cut cannot leave half of it.
 fn give_password(file: &Path, new: &str, user: &str) -> Answer<()> {
+    let old = fs::read_to_string(file).map_err(|error| error.to_string())?;
+    // An account that came later. "back" brings it along.
+    let Some(text) = with_line_of(&old, new, user) else { return Ok(()) };
+    put_in_place(file, &text)
+}
+
+/// Replaces a list of accounts. The new one has the same owner and rights.
+fn put_in_place(file: &Path, text: &str) -> Answer<()> {
     let say = |error: std::io::Error| error.to_string();
     let about = fs::symlink_metadata(file).map_err(say)?;
-    let text = with_line_of(&fs::read_to_string(file).map_err(say)?, new, user).ok_or("The user is not in it")?;
-    let draft = file.with_file_name("shadow.uos");
+    let draft = file.with_extension("uos");
     let _ = fs::remove_file(&draft);
     let mut out = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&draft).map_err(say)?;
     out.write_all(text.as_bytes()).and_then(|()| out.sync_all()).map_err(say)?;

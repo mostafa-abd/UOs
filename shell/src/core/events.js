@@ -2,6 +2,9 @@
  * Events of the calendar, with no DOM. An event is
  * { id, title, date: '2026-12-23', start, end, color, repeat }, with times in minutes of the day.
  */
+import { t } from './language.js';
+import { twelveHours } from './region.js';
+
 export const repeats = {
   never: 'Never',
   daily: 'Every Day',
@@ -22,11 +25,12 @@ export function fromClock(text) {
   return hours * 60 + minutes;
 }
 
-/** Such as 9:30 AM. */
+/** Such as 9:30 AM, or 09:30 where the day has 24 hours. */
 export function timeName(minutes) {
+  if (!twelveHours()) return toClock(minutes % 1440);
   const hour = Math.floor(minutes / 60);
   const rest = minutes % 60 ? `:${two(minutes % 60)}` : '';
-  return `${hour % 12 || 12}${rest} ${hour % 24 < 12 ? 'AM' : 'PM'}`;
+  return `${hour % 12 || 12}${rest} ${t(hour % 24 < 12 ? 'AM' : 'PM')}`;
 }
 
 function happensOn(event, date) {

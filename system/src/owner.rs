@@ -20,6 +20,16 @@ pub fn is_installed() -> bool {
     fs::exists("/etc/universal-os/installed.json").unwrap_or(false)
 }
 
+/// Whether this desktop is the one on the displays. Each person has one on a console of their own.
+pub fn is_shown() -> bool {
+    let shown = fs::read_to_string("/sys/class/tty/tty0/active").unwrap_or_default();
+    is_console(&std::env::var("XDG_VTNR").unwrap_or_default(), &shown)
+}
+
+fn is_console(own: &str, shown: &str) -> bool {
+    own.is_empty() || shown.is_empty() || shown.trim().strip_prefix("tty") == Some(own)
+}
+
 /* ---------- Installing ---------- */
 
 pub fn disks() -> Answer<Value> {
@@ -89,8 +99,15 @@ pub fn lock() -> Answer<Value> {
     if !lock::is_there() {
         return Err("The program that locks the screen is missing".into());
     }
-    ask(KEEPER, &json!({ "ask": "lock" }), |_| ())?;
+    // Before the keeper makes its file, or `follow_keeper` would do the same at the same time.
     let is_new = !std::mem::replace(&mut *LOCKED.lock().unwrap(), true);
+    if let Err(reason) = ask(KEEPER, &json!({ "ask": "lock" }), |_| ()) {
+        if is_new && !lock::is_wanted() {
+            *LOCKED.lock().unwrap() = false;
+            UNLOCKED.notify_all();
+        }
+        return Err(reason);
+    }
     lock::cover(opened);
     // An unlocking that was just being finished may have said the opposite.
     *LOCKED.lock().unwrap() = true;
@@ -101,6 +118,23 @@ pub fn lock() -> Answer<Value> {
         }
     }
     if is_hidden { Ok(Value::Null) } else { Err("The screen is not locked yet. The system keeps trying".into()) }
+}
+
+/// Covers the desktop when the keeper has locked it for another person.
+pub fn follow_keeper() {
+    let cover = || {
+        if !lock::is_wanted() || std::mem::replace(&mut *LOCKED.lock().unwrap(), true) {
+            return;
+        }
+        lock::cover(opened);
+        lock::wait_for(Step::Hidden, Duration::from_secs(4));
+        if let Some(tell) = TELL.get() {
+            tell(is_locked());
+        }
+    };
+    if let Err(error) = lock::watch(cover) {
+        eprintln!("The files of the lock are not watched: {error}");
+    }
 }
 
 /// Locks before the computer sleeps. The lock is the first thing to see when it wakes.
@@ -138,10 +172,12 @@ pub fn gate(name: &str) -> Gate {
         "about" | "status" | "account.state" | "windows.list" | "windows.front"
         | "display.brightness" | "sound.volume" => Gate::Open,
         _ if name.starts_with("power.") => Gate::Open,
-        "session.lock" | "session.margins" | "session.dark" | "session.wallpaper" => Gate::Open,
+        "session.lock" | "session.margins" | "session.dark" | "session.wallpaper" | "session.words" => Gate::Open,
         _ if name.starts_with("keyboard.") => Gate::Open,
         // Nothing waits: a power cut can come on a locked screen too.
         _ if name.starts_with("saved.") => Gate::Open,
+        // The words of a language, also for the lock.
+        "region.language" => Gate::Open,
         // Apps go on telling something, and the page keeps it for later.
         _ if name.starts_with("notices.") => Gate::Open,
         "cards.hide" | "capture.end" | "capture.stop" | "capture.state" => Gate::Open,
@@ -295,8 +331,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_desktop_knows_whether_it_is_shown() {
+        assert!(is_console("1", "tty1\n") && !is_console("1", "tty3\n") && !is_console("1", "tty12\n"));
+        assert!(is_console("", "tty1\n"), "without a console of its own there is only one desktop");
+    }
+
+    #[test]
     fn a_locked_screen_lets_only_harmless_requests_through() {
-        for name in ["status", "session.wallpaper", "account.recover", "power.sleep", "windows.front", "session.lock", "idle.set", "notices.forget", "capture.stop"] {
+        for name in ["status", "session.wallpaper", "session.words", "region.language", "account.recover", "power.sleep", "windows.front", "session.lock", "idle.set", "notices.forget", "capture.stop"] {
             assert_eq!(gate(name), Gate::Open, "{name}");
         }
         for name in ["windows.act", "windows.back", "windows.press", "paste", "screen.picture", "capture.take", "capture.record", "cards.show"] {

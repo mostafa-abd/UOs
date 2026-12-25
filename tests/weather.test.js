@@ -6,6 +6,9 @@ import { readDays, readForecast, readSky } from '../shell/src/data/weather.js';
 import { feelsLike, heat, rainfall, speed } from '../shell/src/data/weather-units.js';
 import { prefs } from '../shell/src/core/prefs.js';
 
+// The country decides how dates and numbers are written.
+prefs.region = 'EG';
+
 const at = (day, hour) => new Date(2026, 11, day, hour);
 const step = (date, degrees, code, later = {}) => ({
   time: date.toISOString(),
@@ -97,12 +100,12 @@ test('Fahrenheit comes with miles and inches', () => {
     [heat(20.4), speed(10), rainfall(2.34), rainfall(12.6)],
     [20, '36 km/h', '2.3 mm', '13 mm'],
   );
-  prefs.weatherUnit = 'f';
+  prefs.region = 'US';
   assert.deepEqual(
     [heat(20), speed(10), rainfall(25.4), rainfall(0.1), rainfall(0)],
     [68, '22 mph', '1 in', '<0.01 in', '0 in'],
   );
-  prefs.weatherUnit = 'c';
+  prefs.region = 'EG';
   assert.ok(Object.is(heat(-0.2), 0));
 });
 

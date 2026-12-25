@@ -1,5 +1,6 @@
 import { registerActions } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
+import { dateText, timeText } from '../core/region.js';
 import { appName } from '../data/apps.js';
 import {
   findItem,
@@ -57,7 +58,7 @@ export const info = {
     if (refs.length > 1)
       return { className: 'info', title: `${refs.length} Items Info`, body: manyBody(refs) };
     const size = item.kind === 'folder' ? countItems(item) : (item.size ?? '--');
-    const time = (date) => date.toLocaleString('en-US', { dateStyle: 'long', timeStyle: 'short' });
+    const time = (date) => `${dateText(date, { dateStyle: 'long' })} at ${timeText(date)}`;
     return {
       className: 'info',
       title: `${esc(titleOf(item))} Info`,

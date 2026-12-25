@@ -1,0 +1,103 @@
+/* Accessibility: more contrast, a large pointer, and the short list. */
+.more-contrast {
+  --text-soft: light-dark(#36363b, #dcdce2);
+  --text-faint: light-dark(#4a4a50, #c4c4cc);
+  --line: light-dark(#00000075, #ffffff80);
+  --control: light-dark(#0000001f, #ffffff2b);
+  --control-strong: light-dark(#00000033, #ffffff40);
+  --glass-edge: light-dark(#0009, #fffc);
+  --good: light-dark(#0f5524, #7df09a);
+  --warn: light-dark(#6e3c00, #ffd08a);
+  --bad: light-dark(#96130c, #ffada6);
+}
+.more-contrast
+  :is(
+    .window,
+    .popover,
+    .dialog,
+    .glass,
+    .text-button,
+    .select select,
+    .group,
+    .search-field,
+    .switch,
+    .round-button
+  ) {
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
+}
+.more-contrast :focus-visible {
+  outline: 3px solid var(--accent) !important;
+  outline-offset: 1px;
+}
+.more-contrast .symbol {
+  stroke-width: 2.6;
+}
+.widget {
+  --text-scale: var(--text-scale-tight);
+}
+.pointer-large,
+.pointer-large * {
+  cursor: var(--large-pointer) !important;
+}
+.flash {
+  position: fixed;
+  z-index: 100000;
+  inset: 0;
+  background: light-dark(#000, #fff);
+  pointer-events: none;
+}
+.access-list {
+  position: absolute;
+  inset: 0;
+  width: min(400px, calc(100vw - 32px));
+  height: fit-content;
+  margin: auto;
+}
+.access-list section {
+  margin: 10px 0 16px;
+}
+.access-list section > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+  border-top: 1px solid var(--line);
+}
+.access-list section > div:first-child {
+  border-top: 0;
+}
+.access-list kbd {
+  margin-left: 8px;
+  color: var(--text-soft);
+  font: inherit;
+}
+.access-list section .switch {
+  flex: none;
+  height: 22px;
+  border-radius: 11px;
+  background: var(--control-strong);
+}
+.access-list section .switch[aria-checked='true'] {
+  background: var(--accent);
+}
+.access-list section .text-button {
+  flex: none;
+  height: 26px;
+  padding: 0 12px;
+}
+.access-list .sizes {
+  display: flex;
+  gap: 4px;
+}
+.access-list .sizes button {
+  flex: none;
+  width: 34px;
+  height: 26px;
+  border-radius: 8px;
+}
+.access-list .sizes [aria-pressed='true'] {
+  background: var(--accent);
+  color: #fff;
+}

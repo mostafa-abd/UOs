@@ -2,6 +2,7 @@
 import { runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
+import { dateText } from '../core/region.js';
 import { call } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import {
@@ -42,7 +43,7 @@ import { printFile } from './print-dialog.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
 
 const APP = 'photos';
-const day = (time) => new Date(time).toLocaleDateString('en-US', { dateStyle: 'full' });
+const day = (time) => dateText(new Date(time), { dateStyle: 'full' });
 /** So many pictures are on the page at first. More come when the end of them comes near. */
 const PAGE = 300;
 const many = (count) => `${count} photo${count === 1 ? '' : 's'}`;

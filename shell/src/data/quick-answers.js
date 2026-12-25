@@ -1,6 +1,7 @@
 /** What the search field answers by itself: sums, units, money and the time somewhere else. */
 import { formatNumber } from '../core/arithmetic.js';
 import { prefs } from '../core/prefs.js';
+import { dateText, timeText } from '../core/region.js';
 import { exchange, knowsRates, ratesFrom, readMoney } from './currencies.js';
 import { convert, niceNumber, workOut } from './sums.js';
 import { allZones } from './zones.js';
@@ -22,10 +23,9 @@ export function timeIn(text, now = new Date()) {
   const wanted = (cities[city] ?? city).replace(/ /g, '_').toLowerCase();
   const zone = allZones().find((one) => one.toLowerCase().split('/').pop() === wanted);
   if (!zone) return null;
-  const show = (options) => now.toLocaleString('en', { ...options, timeZone: zone });
   return {
-    time: show({ hour: 'numeric', minute: '2-digit' }),
-    day: show({ weekday: 'long', day: 'numeric', month: 'long' }),
+    time: timeText(now, { zone }),
+    day: dateText(now, { weekday: 'long', day: 'numeric', month: 'long', timeZone: zone }),
     name: city.replace(/(^|\s)\p{L}/gu, (letter) => letter.toUpperCase()),
   };
 }

@@ -67,6 +67,8 @@ fn is_due(timer: Timer, times: [Times; 2], battery: bool) -> bool {
 
 /// What the timers need from the rest of the bridge.
 pub trait Room: Send + Sync {
+    /// Somebody else can have their desktop on the displays, while this one is locked behind it.
+    fn is_shown(&self) -> bool;
     fn on_battery(&self) -> bool;
     /// An app plays something on the whole screen, and does not tell the compositor.
     fn is_watching(&self) -> bool;
@@ -177,7 +179,10 @@ impl Idle {
         if !is_due(timer, times, self.room.on_battery()) {
             return;
         }
-        if self.room.is_watching() || timer.step == Step::Sleep && self.room.is_playing() {
+        // The displays belong to another desktop then. The compositor would be told no, and would not
+        // draw again when its own turn comes.
+        let is_behind = timer.step == Step::Off && !self.room.is_shown();
+        if is_behind || self.room.is_watching() || timer.step == Step::Sleep && self.room.is_playing() {
             let mut state = self.state.lock().unwrap();
             // Asks again after the same time.
             if state.timers.remove(&id).is_some() {

@@ -184,16 +184,16 @@ Long work sends the event `archive` with a percentage, and `archives.stop` ends 
 
 ### Helpers with more rights
 
-The desktop, the bridge and all apps run as the user, without any way to become root. Five small programs do what needs root. systemd starts each one when the bridge opens its socket, which only the user of the desktop may open.
+The desktop, the bridge and all apps run as the user, without any way to become root. Six small programs do what needs root. systemd starts each one when the bridge opens its socket. Only people with an account on this computer may ask, and what changes the computer for everybody needs an account that manages it. The one for Android answers only the first account.
 
-| Program                  | Where                | What it does                                                                                                 |
-| ------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `universal-os-installer` | Only the live system | Lists the disks and installs                                                                                 |
-| `universal-os-keeper`    | Only installed       | Checks and changes the password and the recovery key, locks the screen, updates, goes back, installs drivers |
-| `universal-os-android`   | Both                 | Sets up Android, starts, stops and removes it, and installs its apps                                         |
-| `universal-os-doors`     | Both                 | Opens named doors of the firewall for two minutes, for linked devices                                        |
-| `universal-os-shares`    | Both                 | Connects shared folders of other computers, always below its own folder in `/run`                            |
-| `universal-os-warden`    | Both                 | Firewall, name, private DNS, energy, printers, shared folders, erasing and writing disks, optional parts     |
+| Program                  | Where                | What it does                                                                                             |
+| ------------------------ | -------------------- | -------------------------------------------------------------------------------------------------------- |
+| `universal-os-installer` | Only the live system | Lists the disks and installs                                                                             |
+| `universal-os-keeper`    | Only installed       | Accounts, passwords, the recovery key and limits, locks the screen, updates, goes back, installs drivers |
+| `universal-os-android`   | Both                 | Sets up Android, starts, stops and removes it, and installs its apps                                     |
+| `universal-os-doors`     | Both                 | Opens named doors of the firewall for two minutes, for linked devices                                    |
+| `universal-os-shares`    | Both                 | Connects shared folders of other computers, always below its own folder in `/run`                        |
+| `universal-os-warden`    | Both                 | Firewall, name, private DNS, energy, printers, shared folders, erasing and writing disks, optional parts |
 
 A request is one line of JSON, and news and the answer come back as lines. The bridge only passes them on, and the helper checks everything again. A password goes only through these sockets and through the input of other programs. It is never in a command, a file on a disk or a log.
 
@@ -262,7 +262,7 @@ The menu of the start is made by `/etc/grub.d/09_universal-os` alone, and the sc
 - With an encrypted disk the desktop opens right after the start, because the password was just typed. Without encryption it starts locked.
 - The compositor does the locking (`ext-session-lock-v1`). A small program, `universal-os-lock`, asks for it and draws the clock and the field on every display. Meanwhile the compositor shows no other window and gives keys to none. It goes on hiding everything when the program dies, and the bridge starts it again (`lock.rs`).
 - The program knows nothing about right and wrong. It sends the password to the keeper. The typed password is in memory that is never written to a disk, and it is wiped. The keeper alone removes `/run/universal-os/locked`, and as long as that file is there, the screen stays locked, also after a restart of the desktop.
-- It does without a library for windows or text, so it starts quickly and needs little memory. The wallpaper is a small blurred copy that the page wrote before.
+- It does without a library for windows or text, so it starts quickly and needs little memory. The page wrote a small blurred copy of the wallpaper before, and also the words in another language and the way the date is written (`lock-words.js`); without them it speaks English.
 - While the screen is locked, only the keys for sound, brightness and power work. The bridge lets questions about files and apps wait. Before the computer sleeps, it waits a moment until the lock is on the displays.
 - A PIN of 4 to 12 digits can stand in for the password, but only here (`universal-os-keeper/pin.rs`). A try is counted before it is compared. After five wrong ones the PIN does not count until the password was right.
 
@@ -284,6 +284,35 @@ The menu of the start is made by `/etc/grub.d/09_universal-os` alone, and the sc
 - The bridge refuses to start a locked app, whoever asks. The page then shows the question. Apps of the shell show it in their window, and the window of a real app that opened in another way is put away until the password was right.
 - For an app from Flathub, the folder with its data can be a locked folder too. It is open only while the app runs. For all other apps the password is only a question: whoever has the disk can read their files.
 - A locked note is encrypted in the page before it is saved (`data/note-lock.js`). Each note carries the sealed key that its password opens, so no reset and no older version can part them. What was saved before the lock can stay in the store of the browser for a while. An empty note can be locked first, and then only its first line is ever saved as plain text.
+
+### Accounts
+
+- The first account has the desktop that starts with the computer. Everybody else has `universal-os-user@.service`, on a console of their own. The keeper starts it after the right password, shows that console and locks the others (`sessions.rs`). A second open desktop needs about as much memory as the first, so one that nobody has used yet ends at once. When a desktop cannot start, systemd gives up after five times and `universal-os-back@.service` shows the first one again, locked.
+- The locked screen shows everybody when there is more than one account. It only passes on the name and the password.
+- Accounts are made, changed and removed by `household.rs`. Each request that touches somebody else needs the password of a person who manages the computer, and the lists of names and groups come from fixed words only.
+- On an encrypted disk each person can have a slot of their own (`luks.rs`), so nobody has to share a password. A mark in the header says whose slot it is.
+- The guest has no password. The home folder of the guest lies in memory (`home-guest.mount`) and is gone with the desktop.
+- "Sign in by itself" only leaves out the question at the start. With an encrypted disk its password is asked before that, and Settings says so.
+
+### Limits for children
+
+`family.rs` of the keeper keeps the rules in `/etc/universal-os/family.json`. A timer counts a minute, but only while the desktop of somebody with limits is open. What that person may know lies in `/run`, where the bridge reads it and refuses apps that are not allowed. When the time is over the desktop is locked, and the password of a parent gives half an hour. Rules for sites are a policy of Brave, which systemd puts over an empty file in the desktop of this person alone. Nothing of it leaves the computer.
+
+The own week in Screen Time is counted by the page (`usage.js`) and stays in its storage. It is off until somebody turns it on.
+
+### Accessibility
+
+- `access.rs` keeps the choice in `~/.config/universal-os/access.json`, so it holds from the first moment, also on the locked screen.
+- **Zoom** is the magnifier of labwc. **Colors** are turned by the graphics card (`tone.rs`), or by the page where that cannot be.
+- **Colored pointers** are copies of the ones in the image, made by the bridge in the size that was chosen (`pointer_look.rs`). **Text and contrast** reach other apps through the settings of GNOME, which most of them ask.
+- **The number keys as a mouse** and **clicks by resting** come from a virtual pointer of the bridge (`hand.rs`).
+- **Slow keys and bounce keys** (`slow_keys.rs` of the keeper): labwc has neither. A program takes the keys of all keyboards and passes on the ones that count. It runs only while somebody wants it, and when it ends, the kernel gives the keyboards back.
+- **Reading aloud** uses eSpeak NG, which `extras.rs` gets from Debian at the first use, for this person alone.
+- **The keyboard on the screen** is the program of the locked screen, started with `--keyboard`. It lies above everything, also above the shell, which fills the screen. The bridge tells it what stands on each key of the layouts that were chosen (`screen_keyboard.rs`). On the locked screen it is always in the corner.
+
+### Language, region and time
+
+[Languages](languages.md) says how the interface is translated. `region.rs` writes the formats that were chosen into a locale of this person for other apps, made with sources that come from Debian at the first use. A font for Chinese, Japanese and Korean comes the same way. The clock and the time zone belong to the computer, so systemd asks polkit, and only the person at the computer gets a yes.
 
 ### Recording the screen
 

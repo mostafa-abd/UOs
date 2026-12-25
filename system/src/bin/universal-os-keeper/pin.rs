@@ -1,5 +1,5 @@
 //! A PIN: a short number that opens the locked screen in place of the password. It opens nothing
-//! else, not the disk and no change of the system. A number is quickly guessed, so after a few wrong
+//! else, not the disk and no change of the system, and it needs the password once after each start. A number is quickly guessed, so after a few wrong
 //! ones only the password works, until it was right once.
 
 use crate::run::Answer;
@@ -25,7 +25,7 @@ pub struct Pins {
     tries: PathBuf,
 }
 
-fn looks_like_one(text: &str) -> bool {
+pub fn looks_like_one(text: &str) -> bool {
     LENGTH.contains(&text.len()) && text.bytes().all(|letter| letter.is_ascii_digit())
 }
 

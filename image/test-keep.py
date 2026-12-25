@@ -694,6 +694,34 @@ def start_again(work, pictures):
         check('no older version of the system is left', not machine.keeper('updates')['versions'])
 
 
+def add_person(machine):
+    """A second person, who may not change the computer, with a limit on the time."""
+    say('A second person gets an account')
+    machine.keeper('add', user='lina', name='Lina Adel', new='third word 3', admin=False, disk=False, password=PASSWORD)
+    people = machine.keeper('people')
+    check('the account is there, without the rights of the first one', 'lina' in json.dumps(people) and not manages(machine), people)
+    machine.put('/home/lina/Documents/Hers.txt', b'hers\n', owner='lina')
+    machine.keeper('family-set', user='lina', rules={'day': 90, 'mode': 'block', 'sites': ['example.org']})
+    rules = next((one['rules'] for one in machine.keeper('family') if one['user'] == 'lina'), {})
+    check('limits can be set', rules.get('day') == 90, rules)
+    return password_of_lina(machine)
+
+
+def manages(machine):
+    return 'uos-standard' not in machine.run('id -nG lina').split()
+
+
+def password_of_lina(machine):
+    return machine.run("grep '^lina:' /etc/shadow | cut -d: -f2", may_fail=True).strip()
+
+
+def compare_person(machine, what, lina_password):
+    check(f'{what}: the second account is there', machine.run('id -u lina', may_fail=True).strip() == '1001')
+    check(f'{what}: her files are hers', machine.run('cat /home/lina/Documents/Hers.txt; stat -c %U /home/lina/Documents/Hers.txt', may_fail=True) == 'hers\nlina\n')
+    check(f'{what}: her password is the same', password_of_lina(machine) == lina_password)
+    check(f'{what}: she did not get more rights', not manages(machine))
+
+
 def back_and_forth(machine, before, old, new):
     """Breaks what can break, goes back to the old version and forward again, and writes in both."""
     say('An earlier version of a file')
@@ -714,12 +742,14 @@ def back_and_forth(machine, before, old, new):
     say('Something is written in the new version, and then the user goes back')
     machine.put(f'{HOME}/Documents/Later.txt', b'later\n', mode='644')
     machine.run("nmcli connection add type wifi ifname '*' con-name Cafe ssid Cafe")
+    lina_password = add_person(machine)
     before = look(machine)
     versions = machine.keeper('updates')['versions']
     machine.keeper('back', version=versions[0], password=PASSWORD)
     machine.run("nmcli connection add type wifi ifname '*' con-name Late ssid Late")
     restart(machine, 'back')
     compare('after going back', before, look(machine), old)
+    compare_person(machine, 'after going back', lina_password)
     names = machine.run('nmcli -g NAME connection show')
     check('networks from the new version are there', 'Cafe' in names, names)
     check('also one that was added after going back', 'Late' in names, names)
@@ -736,6 +766,8 @@ def back_and_forth(machine, before, old, new):
     machine.keeper('back', version=versions[0], password=PASSWORD)
     restart(machine, 'forward')
     compare('after going forward', before, look(machine), new)
+    compare_person(machine, 'after going forward', lina_password)
+    check('her limits are there', '"lina"' in machine.run('cat /etc/universal-os/family.json', may_fail=True))
     return before
 
 

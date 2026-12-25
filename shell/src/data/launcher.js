@@ -1,4 +1,5 @@
 /** What the list of apps shows. Nothing here touches the page. */
+import { t } from '../core/language.js';
 import { prefs } from '../core/prefs.js';
 import { appArt } from '../art/app-art.js';
 import { appName, firstName } from './apps.js';
@@ -17,7 +18,9 @@ export const allApps = () =>
 
 /** The names of an app, with the words that people from other systems know it by. */
 export const wordsOf = (id) =>
-  [...new Set([appName(id), firstName(id)]), systemApps[id]?.words ?? ''].join(' ').toLowerCase();
+  [...new Set([appName(id), t(appName(id)), firstName(id)]), systemApps[id]?.words ?? '']
+    .join(' ')
+    .toLowerCase();
 
 export const kindOf = (id) => (systemApps[id] ? 'system' : findApp(id).source);
 

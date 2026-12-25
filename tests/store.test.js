@@ -18,6 +18,8 @@ answers['apps.list'] = [];
 answers.about = { memoryKb: 3_900_000 };
 
 const { prefs } = await import('../shell/src/core/prefs.js');
+// The country decides how dates and numbers are written.
+prefs.region = 'US';
 const { call } = await import('../shell/src/core/system.js');
 const { describeRights, rightsOf, rightsOfWords } = await import('../shell/src/data/app-rights.js');
 const { findNews, isNewer } = await import('../shell/src/data/app-news.js');

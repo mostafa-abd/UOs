@@ -1,0 +1,230 @@
+/* Language and region, date and time, accounts, and time for the screen. */
+.time-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.time-form input {
+  height: 27px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: var(--control);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.world-widget {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: center;
+  gap: 8px 14px;
+}
+.world-widget > span:not(.none) {
+  display: grid;
+  overflow: hidden;
+  text-align: left;
+}
+.world-widget b {
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.world-widget time {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.world-widget small {
+  font-size: 10px;
+  opacity: 0.7;
+}
+.month > div {
+  position: relative;
+}
+.month > div > :is(em, small) {
+  color: var(--text-faint);
+  font-size: 10px;
+  font-style: normal;
+}
+.month > div > em {
+  position: absolute;
+  top: 8px;
+  left: 6px;
+}
+.month > div > small {
+  display: block;
+  padding-right: 4px;
+}
+.month .weekend:not(.today) > span {
+  color: var(--text-soft);
+}
+.mini-month .week-number {
+  font-weight: 400;
+  opacity: 0.55;
+}
+
+/* Accounts */
+.avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.avatar .sign {
+  font-size: 1.6em;
+  line-height: 1;
+}
+.setting.person {
+  justify-content: flex-start;
+  gap: 12px;
+  padding-block: 8px;
+}
+.setting.person > span:not(.avatar, .setting-buttons, .value) {
+  flex: 1;
+  min-width: 0;
+}
+.face-button {
+  flex: none;
+  border-radius: 50%;
+}
+.face-button .avatar {
+  flex-basis: 48px;
+  width: 48px;
+  height: 48px;
+  font-size: 17px;
+}
+.face-dialog > .avatar.avatar {
+  width: 84px;
+  height: 84px;
+  margin: 12px auto;
+  font-size: 30px;
+}
+.face-signs {
+  display: grid !important;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 14px;
+}
+.dialog .face-signs button {
+  min-width: 0;
+  height: 34px;
+  padding: 0;
+  border-radius: 10px;
+  background: none;
+  font-size: 21px;
+}
+.dialog .face-signs button:hover,
+.dialog .face-signs button[aria-pressed='true'] {
+  background: var(--control-strong);
+}
+.people-dialog > button {
+  width: 100%;
+  margin-top: 8px;
+}
+.people-dialog .danger {
+  color: var(--bad);
+}
+.password-dialog > input.plain {
+  text-transform: none;
+}
+.password-dialog > label {
+  text-align: start;
+}
+
+/* Time for the screen */
+.use-chart {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  height: 128px;
+  padding: 12px 10px 8px;
+}
+.use-chart button {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: end;
+  justify-items: center;
+  border-radius: 9px;
+}
+.use-chart i {
+  width: min(26px, 70%);
+  min-height: 3px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent), transparent 55%);
+}
+.use-chart button[aria-pressed='true'] i {
+  background: var(--accent);
+}
+.use-chart small {
+  color: var(--text-soft);
+  font-size: 11px;
+}
+.use-chart button[aria-pressed='true'] small {
+  color: var(--text);
+  font-weight: 600;
+}
+.setting.use-app {
+  justify-content: flex-start;
+  gap: 11px;
+}
+.use-app .icon {
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
+.use-app > span:not(.value) {
+  flex: 1;
+  min-width: 0;
+}
+.use-app i {
+  display: block;
+  height: 4px;
+  margin-top: 5px;
+  border-radius: 2px;
+  background: linear-gradient(var(--accent) 0 0) 0 0 / var(--part) 100% no-repeat var(--control);
+}
+.setting.site-list {
+  align-items: flex-start;
+}
+.site-list textarea {
+  width: min(230px, 50%);
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--control);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+
+/* Languages from right to left. core/mirror.js turns all other styles around. */
+[dir='rtl'] .symbol.along {
+  scale: -1 1;
+}
+/* These have the same order in every language. */
+[dir='rtl']
+  :is(
+    #dock-zone,
+    #stack,
+    #switcher,
+    #desktop-icons,
+    .calculator .body,
+    .player-bar,
+    .cinema-controls,
+    .phone-keys,
+    .recovery-key,
+    .keycaps,
+    .editor-text,
+    .keyboard-picture,
+    kbd,
+    pre,
+    code
+  ) {
+  direction: ltr;
+}
+/* Letters of Arabic are joined, and space between them tears them apart. */
+[lang='ar'] *,
+[lang='ar'] *::before,
+[lang='ar'] *::after {
+  letter-spacing: 0 !important;
+}

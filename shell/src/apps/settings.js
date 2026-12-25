@@ -1,9 +1,10 @@
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { t } from '../core/language.js';
 import { defaults, prefs, setPref } from '../core/prefs.js';
 import { keysFor } from '../core/shortcuts.js';
 import { installed, system } from '../core/system.js';
-import { avatar, folderColors, symbol } from '../art/icons.js';
+import { folderColors, symbol } from '../art/icons.js';
 import { getWallpaper, hasOwnWallpaper, thumbnail, wallpapers } from '../art/wallpapers.js';
 import { deviceNames, memoryOptions } from '../data/catalog.js';
 import { iconFor } from '../data/apps.js';
@@ -12,7 +13,9 @@ import { accents } from '../shell/appearance.js';
 import { cornerActions, corners } from '../shell/hot-corners.js';
 import { openWindow, renderWindow, windows } from '../shell/windows.js';
 import { initDevice } from '../shell/device.js';
-import { initialsOf, knownAccount, loadAccount } from '../shell/account.js';
+import { hueOfPerson, initialsOf, knownAccount, loadAccount } from '../shell/account.js';
+import { face } from '../shell/face.js';
+import { accessPanes, initAccessPanes, openAccessPane } from './access-pane.js';
 import { usersPane } from './account-pane.js';
 import { defaultsPane } from './defaults-pane.js';
 import { capturePane } from './capture-pane.js';
@@ -32,6 +35,8 @@ import { keycaps } from './keys-recorder.js';
 import { initMouseButtons, openMouseButtons } from './mouse-buttons.js';
 import { pointerPane } from './pointer-pane.js';
 import { powerPane } from './power-pane.js';
+import { familyPane, initFamilyPane, openFamilyPane } from './family-pane.js';
+import { initRegionPane, regionPane } from './region-pane.js';
 import {
   group,
   heading,
@@ -43,6 +48,7 @@ import {
   toggle,
   value,
 } from './settings-rows.js';
+import { initTimePane, timePane } from './time-pane.js';
 import { toolGroup } from './ui.js';
 
 /** What "Original look" puts back. */
@@ -144,12 +150,7 @@ const panes = {
         'Notes, reminders, events and apps stay',
       ),
     ),
-  accessibility: () =>
-    intro('accessibility', 'Make the interface easier to see and use.') +
-    group(
-      toggle('reduceGlass', 'Reduce glass', 'Solid surfaces. Fastest on old computers.'),
-      toggle('reduceMotion', 'Reduce motion'),
-    ),
+  ...accessPanes,
   appearance: () =>
     pictureChoice('theme', [
       ['auto', 'Auto', themeArt('auto')],
@@ -268,6 +269,9 @@ const panes = {
     intro('focus', 'Keep banners away while you work.') + group(toggle('focus', 'Focus')),
   ...keyboardPanes,
   defaults: defaultsPane,
+  language: regionPane,
+  'screen-time': familyPane,
+  time: timePane,
   users: usersPane,
   updates: updatesPane,
   backup: backupPane,
@@ -286,7 +290,8 @@ function sidebarItems() {
   const query = state.query.toLowerCase();
   const list = settingsPanes.filter(
     (pane) =>
-      `${pane.name} ${pane.words ?? ''}`.toLowerCase().includes(query) && (query || !pane.parent),
+      `${pane.name} ${t(pane.name)} ${pane.words ?? ''}`.toLowerCase().includes(query) &&
+      (query || !pane.parent),
   );
   const { parent } = settingsPanes.find((pane) => pane.id === state.pane);
   const isOpen = ({ id }) => id === state.pane || (!query && id === parent);
@@ -303,7 +308,7 @@ function sidebarItems() {
 
 function accountButton() {
   const show = (picture, name, detail) =>
-    `${avatar(esc(picture), 140)}<span><b>${esc(name)}</b><small>${detail}</small></span>`;
+    `${face(picture, hueOfPerson(knownAccount()?.uid))}<span><b>${esc(name)}</b><small>${detail}</small></span>`;
   if (!system) return show('DU', 'Demo User', 'Local account');
   if (!installed) return show('U', 'This computer', 'Live system, no password');
   const name = knownAccount()?.name ?? 'This computer';
@@ -341,8 +346,10 @@ function show(id) {
 
 function openPane(id) {
   openKeyboardPane(id);
+  openAccessPane(id);
   if (id === 'pointer') openMouseButtons();
   if (id === 'places') openPlacesPane();
+  if (id === 'screen-time') openFamilyPane();
   if (system) openDevicePane(id);
   openMorePane(id);
 }
@@ -369,6 +376,10 @@ export const settings = {
     initMouseButtons();
     initPlaces();
     initMorePanes(() => (windows.has('settings') ? state.pane : null));
+    initRegionPane();
+    initFamilyPane();
+    initAccessPanes();
+    initTimePane();
     if (system) initDevicePanes(() => (windows.has('settings') ? state.pane : null));
     registerActions({
       'settings:open': (id) => {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { prefs } from '../shell/src/core/prefs.js';
 import {
   findNotes,
   freePictures,
@@ -10,6 +11,9 @@ import {
   titleOf,
   withoutOld,
 } from '../shell/src/data/notes.js';
+
+// The country decides how dates and numbers are written.
+prefs.region = 'US';
 
 const now = new Date(2026, 11, 23, 14, 30).getTime();
 const ago = (days) => new Date(2026, 11, 23 - days, 10).getTime();

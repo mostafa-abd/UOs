@@ -467,7 +467,9 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("uos-apps-{}", std::process::id()));
         let (tell, news) = std::sync::mpsc::channel();
         let watched = folder.clone();
-        std::thread::spawn(move || listen_in(&watched, || drop(tell.send(()))));
+        std::thread::spawn(move || listen_in(&watched, || {
+            let _ = tell.send(());
+        }));
         // The folder is made by the watcher, right before it listens.
         let file = folder.join("org.a.B.desktop");
         let seen = (0..50).any(|_| {

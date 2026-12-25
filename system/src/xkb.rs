@@ -4,6 +4,7 @@
 //! back without a mistake.
 
 use crate::run::{run_with, Answer};
+use serde_json::Value;
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::fs;
 use std::io::Write;
@@ -30,6 +31,11 @@ struct Library {
     from_names: unsafe extern "C" fn(*mut c_void, *const RuleNames, c_int) -> *mut c_void,
     from_text: unsafe extern "C" fn(*mut c_void, *const c_char, c_int, c_int) -> *mut c_void,
     to_text: unsafe extern "C" fn(*mut c_void, c_int) -> *mut c_char,
+    layouts: unsafe extern "C" fn(*mut c_void) -> u32,
+    state_new: unsafe extern "C" fn(*mut c_void) -> *mut c_void,
+    set_state: unsafe extern "C" fn(*mut c_void, u32, u32, u32, u32, u32, u32) -> c_int,
+    sign: unsafe extern "C" fn(*mut c_void, u32) -> u32,
+    letter: unsafe extern "C" fn(*mut c_void, u32) -> u32,
 }
 
 /// The library comes with the compositor. Opened when it is needed, the bridge also starts without it.
@@ -53,6 +59,13 @@ fn library() -> Answer<&'static Library> {
             to_text: std::mem::transmute::<*mut c_void, unsafe extern "C" fn(*mut c_void, c_int) -> *mut c_char>(
                 find(c"xkb_keymap_get_as_string")?,
             ),
+            layouts: std::mem::transmute::<*mut c_void, unsafe extern "C" fn(*mut c_void) -> u32>(find(c"xkb_keymap_num_layouts")?),
+            state_new: std::mem::transmute::<*mut c_void, unsafe extern "C" fn(*mut c_void) -> *mut c_void>(find(c"xkb_state_new")?),
+            set_state: std::mem::transmute::<*mut c_void, unsafe extern "C" fn(*mut c_void, u32, u32, u32, u32, u32, u32) -> c_int>(
+                find(c"xkb_state_update_mask")?,
+            ),
+            sign: std::mem::transmute::<*mut c_void, unsafe extern "C" fn(*mut c_void, u32) -> u32>(find(c"xkb_state_key_get_one_sym")?),
+            letter: std::mem::transmute::<*mut c_void, unsafe extern "C" fn(*mut c_void, u32) -> u32>(find(c"xkb_state_key_get_utf32")?),
         })
     };
     LIBRARY.get_or_init(open).as_ref().ok_or_else(|| "The keyboard cannot be changed here".into())
@@ -127,6 +140,57 @@ fn check(text: &str) -> Answer<String> {
     ask(&[], Some(text))
 }
 
+/* ---------- What stands on the keys ---------- */
+
+/// The signs of accents that wait for the next letter, from "dead_grave" on.
+const ACCENTS: &str = "`´^~¯˘˙¨˚˝ˇ¸˛";
+/// The keys that write something, by their numbers in Linux.
+const WRITING: [std::ops::RangeInclusive<u32>; 5] = [2..=13, 16..=27, 30..=41, 43..=53, 86..=86];
+
+/// For each layout of a keymap what its keys write: alone, with Shift, with AltGr, and with both.
+/// Only for a process that ends after it, see `make`.
+pub fn labels(text: &str) -> Answer<Value> {
+    const LEVELS: [u32; 4] = [0, 1, 1 << 7, 1 | 1 << 7];
+    let library = library()?;
+    let text = CString::new(text).map_err(|error| error.to_string())?;
+    unsafe {
+        let context = (library.context_new)(0);
+        let keymap = if context.is_null() { context } else { (library.from_text)(context, text.as_ptr(), 1, 0) };
+        let state = if keymap.is_null() { keymap } else { (library.state_new)(keymap) };
+        if state.is_null() {
+            return Err(BROKEN.into());
+        }
+        // The compositor counts keys from 8 on.
+        let sign = |code: u32| match char::from_u32((library.letter)(state, code + 8)) {
+            Some(letter) if !letter.is_control() => letter.to_string(),
+            _ => {
+                let accent = (library.sign)(state, code + 8).checked_sub(0xfe50);
+                accent.and_then(|at| ACCENTS.chars().nth(at as usize)).map(String::from).unwrap_or_default()
+            }
+        };
+        let layout = |at: u32| {
+            let mut keys = serde_json::Map::new();
+            for code in WRITING.into_iter().flatten() {
+                let mut signs = LEVELS.map(|mods| {
+                    (library.set_state)(state, mods, 0, 0, 0, 0, at);
+                    sign(code)
+                });
+                // Without a third level, AltGr changes nothing.
+                for level in [2, 3] {
+                    if signs[level] == signs[level - 2] {
+                        signs[level].clear();
+                    }
+                }
+                if signs.iter().any(|sign| !sign.is_empty()) {
+                    keys.insert(code.to_string(), signs.to_vec().into());
+                }
+            }
+            Value::Object(keys)
+        };
+        Ok((0..(library.layouts)(keymap)).map(layout).collect())
+    }
+}
+
 /* ---------- Changing keys ---------- */
 
 /// What a key gives instead. All are names of XKB, and none comes from the page.
@@ -190,6 +254,17 @@ pub fn change(text: &str, changes: &[(&'static str, Gives)]) -> Answer<String> {
     check(&text.replace(symbols, &new))
 }
 
+/// The same keymap, but ⇧, ⌃, ⌥ and ⌘ also hold for the key that is pressed after them. Pressed
+/// twice they stay, until they are pressed once more.
+pub fn one_by_one(text: &str) -> Answer<String> {
+    let rules = section(text, "xkb_compatibility").ok_or("This keyboard layout does not work")?;
+    let change = |line: &str| match line.split_once("SetMods(") {
+        Some((start, rest)) if !rest.contains("latchToLock") => format!("{start}LatchMods({}", rest.replacen(')', ",latchToLock)", 1)),
+        _ => line.to_owned(),
+    };
+    check(&text.replace(rules, &rules.lines().map(change).collect::<Vec<_>>().join("\n")))
+}
+
 /// "modifier_map Control { <LCTL>, <RCTL> };" with the keys that do this now.
 fn modifiers(line: &str, changes: &[(&'static str, Gives)]) -> String {
     let (Some(open), Some(close)) = (line.find('{'), line.rfind('}')) else { return line.to_owned() };
@@ -246,6 +321,7 @@ pub fn has_english_letters(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     const SAMPLE: &str = r#"xkb_keymap {
 xkb_keycodes "(unnamed)" { <CAPS> = 66; };
@@ -312,6 +388,17 @@ xkb_symbols "(unnamed)" {
         let control = changed.lines().find(|line| line.contains("modifier_map Control")).unwrap();
         assert!(control.contains("<LALT>") && !control.contains("<LCTL>"), "{control}");
         assert!(change(&plain, &[("CAPS", Gives::Sign("no such sign".into()))]).is_err());
+        assert!(plain.contains("SetMods("), "{}", section(&plain, "xkb_compatibility").unwrap());
+        let sticky = one_by_one(&changed).unwrap();
+        let rules = section(&sticky, "xkb_compatibility").unwrap();
+        assert!(rules.contains("LatchMods(modifiers=modMapMods,clearLocks,latchToLock)") && !rules.contains("SetMods("), "{rules}");
+        assert_eq!(section(&sticky, "xkb_symbols"), section(&changed, "xkb_symbols"));
+
+        let keys = labels(&compile("evdev", "us,ara,de", ",,", "").unwrap()).unwrap();
+        assert_eq!((&keys[0]["16"], &keys[0]["3"]), (&json!(["q", "Q", "", ""]), &json!(["2", "@", "", ""])));
+        assert_eq!((&keys[1]["16"][0], &keys[2]["26"][0], &keys[2]["16"][2]), (&json!("ض"), &json!("ü"), &json!("@")));
+        assert_eq!((&keys[2]["41"][0], keys.as_array().unwrap().len()), (&json!("^"), 3));
+        assert!(labels("no keymap").is_err());
 
         let folder = std::env::temp_dir().join(format!("uos-xkb-{}", std::process::id()));
         write_own(&folder.join("xkb"), &changed).unwrap();

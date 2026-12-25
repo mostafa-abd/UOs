@@ -26,6 +26,8 @@ const FOR_PASSWORD: [&str; 6] = if cfg!(test) {
 /// start wait longer, because the disk tries its slots one after the other.
 const FOR_KEY: [&str; 4] = ["--pbkdf", "pbkdf2", "--pbkdf-force-iterations", "1000"];
 const MARK: &str = "universal-os-recovery";
+/// Marks the password of a person who is not the first one here.
+const PERSON: &str = "universal-os-person";
 
 /// A file in memory that only this program and the ones it starts can read.
 fn unnamed_file(text: &str) -> Answer<fs::File> {
@@ -74,7 +76,18 @@ impl Header {
             .collect()
     }
 
-    /// Slots without a mark belong to passwords.
+    /// The number of each mark of this person, and the slots that it names.
+    fn person(&self, user: &str) -> Vec<(String, Vec<String>)> {
+        let marks = self.0["tokens"].as_object().into_iter().flatten();
+        marks.filter(|(_, mark)| mark["type"] == PERSON && mark["user"] == user)
+            .map(|(number, mark)| {
+                let slots = mark["keyslots"].as_array().into_iter().flatten().filter_map(|slot| slot.as_str().map(str::to_owned));
+                (number.clone(), slots.collect())
+            })
+            .collect()
+    }
+
+    /// Slots without a mark belong to passwords of the first account.
     fn passwords(&self) -> Vec<String> {
         let marked = self.marked(false);
         self.slots().into_iter().filter(|slot| !marked.contains(slot)).collect()
@@ -126,6 +139,46 @@ pub fn change_password(disk: &str, secret: &str, new: &str, for_user: impl FnOnc
     };
     others().map_err(|reason| format!("The password is new, but the old one still opens the disk too ({reason})"))
 }
+
+/* ---------- Other people ---------- */
+
+/// Whether a password of this person opens the disk.
+pub fn has_person(disk: &str, user: &str) -> bool {
+    Header::read(disk).is_ok_and(|header| header.person(user).iter().any(|(_, slots)| !slots.is_empty()))
+}
+
+/// Lets `new` open the disk for this person, in the place of what they had before. `secret` is
+/// something that opens it now.
+pub fn set_person(disk: &str, secret: &str, user: &str, new: &str) -> Answer<()> {
+    let before = Header::read(disk)?.person(user);
+    let slot = add(disk, secret, new, &FOR_PASSWORD)?;
+    let mark = json!({ "type": PERSON, "keyslots": [slot], "user": user });
+    if let Err(reason) = cryptsetup(&["token", "import", disk], Some(&mark.to_string())) {
+        let _ = remove(disk, secret, &slot);
+        return Err(reason);
+    }
+    take_away(disk, before)
+}
+
+/// The password of this person does not open the disk any more.
+pub fn remove_person(disk: &str, user: &str) -> Answer<()> {
+    take_away(disk, Header::read(disk)?.person(user))
+}
+
+fn take_away(disk: &str, marks: Vec<(String, Vec<String>)>) -> Answer<()> {
+    for (number, slots) in marks {
+        for slot in slots {
+            if Header::read(disk)?.passwords().is_empty() {
+                return Err("Nothing else would open the disk".into());
+            }
+            cryptsetup(&["luksKillSlot", "--batch-mode", disk, &slot], None)?;
+        }
+        cryptsetup(&["token", "remove", "--token-id", &number, disk], None)?;
+    }
+    Ok(())
+}
+
+/* ---------- The recovery key ---------- */
 
 /// The day when the recovery key was made, if there is one.
 pub fn recovery_day(disk: &str) -> Answer<Option<String>> {
@@ -287,6 +340,27 @@ mod tests {
         assert_eq!(failed, Err("no".into()));
         assert!(disk.takes(OLD) && !disk.takes(NEW));
         assert!(change_password(disk.path(), "wrong", NEW, || panic!("the user must not change")).is_err());
+        assert_eq!(Header::read(disk.path()).unwrap().slots().len(), 2);
+    }
+
+    #[test]
+    fn others_open_the_disk_with_passwords_of_their_own() {
+        let Some(disk) = Sample::new("people") else { return };
+        let (lina, omar) = ("password of lina", "password of omar");
+        assert!(set_person(disk.path(), "wrong", "lina", lina).is_err());
+        assert!(!has_person(disk.path(), "lina"));
+        set_person(disk.path(), OLD, "lina", lina).unwrap();
+        set_person(disk.path(), lina, "omar", omar).unwrap();
+        assert!([OLD, lina, omar].iter().all(|secret| disk.takes(secret)));
+        // The first account changes its password, and the others keep theirs.
+        change_password(disk.path(), OLD, NEW, || Ok(())).unwrap();
+        assert!(!disk.takes(OLD) && [NEW, lina, omar].iter().all(|secret| disk.takes(secret)));
+        set_person(disk.path(), lina, "lina", "another one 1").unwrap();
+        assert!(!disk.takes(lina) && disk.takes("another one 1"));
+        remove_person(disk.path(), "lina").unwrap();
+        remove_person(disk.path(), "nobody").unwrap();
+        assert!(!has_person(disk.path(), "lina") && has_person(disk.path(), "omar"));
+        assert!(!disk.takes("another one 1") && disk.takes(NEW) && disk.takes(omar));
         assert_eq!(Header::read(disk.path()).unwrap().slots().len(), 2);
     }
 

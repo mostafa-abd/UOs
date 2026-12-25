@@ -15,7 +15,7 @@ pub use bring::{bring, forget_apps, settle};
 
 use crate::files::{self, home, why};
 use crate::run::Answer;
-use crate::{apps, device, disks, notices, owner, past, safe, vault};
+use crate::{device, disks, notices, owner, past, safe, vault};
 use serde_json::{json, Value};
 use std::fs;
 use std::os::unix::fs::DirBuilderExt;

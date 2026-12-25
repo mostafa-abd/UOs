@@ -3,6 +3,7 @@
  * runs here while no alarm and no timer is on.
  */
 import { prefs, setPref } from '../core/prefs.js';
+import { timeText as clockText } from '../core/region.js';
 import { call, onSystem, system } from '../core/system.js';
 import {
   SNOOZE,
@@ -43,10 +44,7 @@ const newId = () => Math.max(0, ...[...prefs.alarms, ...prefs.timers].map(({ id 
 
 export const timeText = (time) => {
   const [hours, minutes] = time.split(':').map(Number);
-  return new Date(2000, 0, 1, hours, minutes).toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-  });
+  return clockText(new Date(2000, 0, 1, hours, minutes));
 };
 
 function keep(alarms, timers = prefs.timers) {
@@ -121,7 +119,7 @@ function ring({ kind, thing }) {
 
 /** It should have rung while the computer was off, or asleep and not able to wake. */
 function tellMissed({ kind, thing, at }, nobody = false) {
-  const time = new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const time = clockText(new Date(at));
   notify(
     'clock',
     kind === 'timer'
@@ -162,7 +160,7 @@ export const dropAlarm = (id) => keep(prefs.alarms.filter((alarm) => alarm.id !=
 export function stateOf(alarm, now = Date.now()) {
   if (alarm.snooze) {
     const until = new Date(alarm.snooze);
-    return `Again at ${until.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+    return `Again at ${clockText(until)}`;
   }
   return alarm.on ? `Rings ${untilText(alarm.next ?? nextRing(alarm, now), now)}` : 'Off';
 }

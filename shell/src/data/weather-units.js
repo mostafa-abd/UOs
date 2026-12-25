@@ -1,19 +1,17 @@
-/** Celsius or Fahrenheit, with the speed and the length that belong to them. */
-import { prefs } from '../core/prefs.js';
+/** Wind, rain and how the air feels, in the measures of Language & Region. */
+import { decimal, degrees, measurement, numberText, speedText } from '../core/region.js';
 
-const isAmerican = () => prefs.weatherUnit === 'f';
-
-export const heat = (celsius) => Math.round(isAmerican() ? celsius * 1.8 + 32 : celsius) + 0;
-export const speed = (metersPerSecond) =>
-  isAmerican()
-    ? `${Math.round(metersPerSecond * 2.237)} mph`
-    : `${Math.round(metersPerSecond * 3.6)} km/h`;
+/** Without a "-0". */
+export const heat = (celsius) => degrees(celsius) + 0;
+export const speed = (metersPerSecond) => speedText(metersPerSecond * 3.6);
 export function rainfall(millimeters) {
-  if (isAmerican()) {
+  if (measurement() === 'us') {
     const inches = millimeters / 25.4;
-    return inches > 0 && inches < 0.01 ? '<0.01 in' : `${Number(inches.toFixed(2))} in`;
+    return inches > 0 && inches < 0.01
+      ? `<${decimal(0.01, 2)} in`
+      : `${numberText(inches, { maximumFractionDigits: 2 })} in`;
   }
-  return `${millimeters < 10 ? Math.round(millimeters * 10) / 10 : Math.round(millimeters)} mm`;
+  return `${numberText(millimeters, { maximumFractionDigits: millimeters < 10 ? 1 : 0 })} mm`;
 }
 
 /** How warm the air feels to a person in the shade: the apparent temperature after Steadman. */

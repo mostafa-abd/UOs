@@ -94,6 +94,23 @@ impl Canvas<'_> {
         }
     }
 
+    /// A round picture, which has `side` dots in each row.
+    pub fn picture(&mut self, [x, y, size]: [f32; 3], dots: &[u32], side: usize) {
+        for row in 0..size.ceil() as usize {
+            for column in 0..size.ceil() as usize {
+                let middle = size / 2.0;
+                let away = (column as f32 + 0.5 - middle).hypot(row as f32 + 0.5 - middle) - middle;
+                let at = |place: usize| ((place as f32 + 0.5) / size * side as f32) as usize;
+                let (left, top) = (x as usize + column, y as usize + row);
+                let Some(dot) = dots.get(at(row).min(side - 1) * side + at(column).min(side - 1)) else { continue };
+                if left < self.width && top < self.height {
+                    let part = |shift: u32| (dot >> shift & 0xff) as f32 / 255.0;
+                    self.blend(top * self.width + left, [part(16), part(8), part(0), 1.0], (0.5 - away).clamp(0.0, 1.0));
+                }
+            }
+        }
+    }
+
     /// A box with round corners. With `line` only its edge is drawn, so thick.
     pub fn round(&mut self, [x, y, width, height]: [f32; 4], radius: f32, line: Option<f32>, color: impl Fn(f32) -> Color) {
         let rows = y.floor().max(0.0) as usize..((y + height).ceil().max(0.0) as usize).min(self.height);

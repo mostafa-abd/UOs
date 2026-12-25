@@ -3,6 +3,7 @@ import { registerActions } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
 import { FormulaError, grouped, solve, written } from '../core/formula.js';
 import { prefs, setPref } from '../core/prefs.js';
+import { dateText } from '../core/region.js';
 import { call, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import {
@@ -75,11 +76,7 @@ async function askRates() {
 }
 
 const dayText = (date) =>
-  new Date(`${date}T12:00`).toLocaleDateString('en-US', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
+  dateText(new Date(`${date}T12:00`), { day: 'numeric', month: 'long', year: 'numeric' });
 
 function moneyNote() {
   if (!system) return 'The rates come from the internet, in the real system.';
@@ -150,7 +147,7 @@ function dateBody() {
     `<label>${label}<input type="number" data-convert="${name}" value="${state[name]}" min="-9999" max="9999" step="1"></label>`;
   const end = state.start && addToDate(state.start, state);
   return `<section class="calc-dates"><h3>Between two dates</h3>${field('first', 'From')}${field('last', 'To')}<output>${dates ? `<b>${many(dates.days, 'day')}</b>${parts.length > 1 || dates.days > 30 ? `<small>${parts.join(', ')}</small>` : ''}${weeks ? `<small>${many(weeks, 'week')}${dates.days % 7 ? ` and ${many(dates.days % 7, 'day')}` : ''}</small>` : ''}` : '<small>Choose two dates.</small>'}</output></section>
-    <section class="calc-dates"><h3>Before or after a date</h3>${field('start', 'Date')}<div>${count('years', 'Years')}${count('months', 'Months')}${count('days', 'Days')}</div><output>${end ? `<b>${dayText(end)}</b><small>${new Date(`${end}T12:00`).toLocaleDateString('en-US', { weekday: 'long' })}</small>` : '<small>There is no such date here.</small>'}</output></section>`;
+    <section class="calc-dates"><h3>Before or after a date</h3>${field('start', 'Date')}<div>${count('years', 'Years')}${count('months', 'Months')}${count('days', 'Days')}</div><output>${end ? `<b>${dayText(end)}</b><small>${dateText(new Date(`${end}T12:00`), { weekday: 'long' })}</small>` : '<small>There is no such date here.</small>'}</output></section>`;
 }
 
 export function convertBody() {

@@ -16,7 +16,7 @@ export function pinRow({ pin }) {
     'PIN',
     pin ? both : change,
     pin
-      ? 'Opens the locked screen too. After five wrong ones only the password does'
+      ? 'Opens the locked screen too, after the password was typed once since the start. After five wrong ones only the password does'
       : 'A short number that opens the locked screen in place of the password',
   );
 }

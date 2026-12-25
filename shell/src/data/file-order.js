@@ -5,6 +5,8 @@
  * What a view needs to know of a file and is not in the file itself comes in `about`:
  * { kindOf(item), openedOf(item), sizeOf(item), tagOf(item) }.
  */
+import { dateText, timeText } from '../core/region.js';
+
 const names = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
 export const byName = (a, b) => names.compare(a.name, b.name) || (a.name < b.name ? -1 : 1);
@@ -62,16 +64,15 @@ const startOfDay = (date) => new Date(date.getFullYear(), date.getMonth(), date.
 /** Whole days between two moments, by the calendar. */
 export const daysBetween = (date, now) => Math.round((startOfDay(now) - startOfDay(date)) / 864e5);
 
-const clock = { hour: 'numeric', minute: '2-digit' };
 /** "Today, 3:12 PM", or the day in letters. `relative` is false for the day in every case. */
 export function sayDate(value, now = new Date(), relative = true) {
   const date = new Date(value);
   if (!value || Number.isNaN(date.getTime())) return '--';
-  const time = date.toLocaleTimeString('en-US', clock);
+  const time = timeText(date);
   const days = daysBetween(date, now);
   if (relative && days >= 0 && days < 2) return `${days ? 'Yesterday' : 'Today'}, ${time}`;
   const day = { day: 'numeric', month: 'short', year: 'numeric' };
-  return `${date.toLocaleDateString('en-GB', day)}, ${time}`;
+  return `${dateText(date, day)}, ${time}`;
 }
 
 /** The heading that a day belongs to. */
@@ -84,8 +85,7 @@ export function dateGroup(value, now = new Date()) {
   if (days < 2) return 'Yesterday';
   if (days <= 7) return 'Previous 7 Days';
   if (days <= 30) return 'Previous 30 Days';
-  if (date.getFullYear() === now.getFullYear())
-    return date.toLocaleDateString('en-US', { month: 'long' });
+  if (date.getFullYear() === now.getFullYear()) return dateText(date, { month: 'long' });
   return String(date.getFullYear());
 }
 

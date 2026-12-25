@@ -18,3 +18,7 @@ export const initialsOf = (name) =>
     .slice(0, 2)
     .map((word) => [...word][0].toUpperCase())
     .join('') || 'U';
+
+const FIRST = 1000;
+/** Everybody has another color. The locked screen follows the same rule, see crowd.rs. */
+export const hueOfPerson = (uid = FIRST) => (140 + (uid - FIRST) * 67) % 360;

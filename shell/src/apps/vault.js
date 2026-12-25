@@ -2,6 +2,7 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { patch } from '../core/patch.js';
+import { numberText } from '../core/region.js';
 import { call, onSystem, system } from '../core/system.js';
 import { folderIcon } from '../art/icons.js';
 import { findItem, folders, placeAt, refreshFolders } from '../data/folders.js';
@@ -153,7 +154,7 @@ async function askLock(path) {
   }
   const earlier = about.files > 0 && (await hasEarlier());
   const size = about.files
-    ? `${about.files === 1 ? 'Its file is' : `Its ${about.files.toLocaleString('en-US')} files (${formatBytes(about.bytes)}) are`} encrypted.`
+    ? `${about.files === 1 ? 'Its file is' : `Its ${numberText(about.files)} files (${formatBytes(about.bytes)}) are`} encrypted.`
     : 'Everything you put into it is encrypted.';
   openForm('vault-lock', {
     title: `Lock ${quoted(path)}`,

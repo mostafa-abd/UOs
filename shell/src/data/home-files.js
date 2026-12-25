@@ -3,6 +3,7 @@
  * only a copy of the lists, read again when a folder opens and after every change.
  */
 import { prefs } from '../core/prefs.js';
+import { decimal } from '../core/region.js';
 import { call } from '../core/system.js';
 import { diskAt, diskPath } from './disks.js';
 import { shellId, storeId } from './store-ids.js';
@@ -29,7 +30,7 @@ export const formatBytes = (bytes) => {
     value /= 1000;
     units.shift();
   }
-  return `${value < 10 && units[0] !== 'KB' ? value.toFixed(1) : Math.round(value)} ${units[0]}`;
+  return `${value < 10 && units[0] !== 'KB' ? decimal(value, 1) : Math.round(value)} ${units[0]}`;
 };
 
 const join = (folder, name) => (folder ? `${folder}/${name}` : name);

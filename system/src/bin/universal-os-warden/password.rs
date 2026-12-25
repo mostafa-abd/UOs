@@ -1,31 +1,36 @@
-//! The password of the user, for the few things that a program should not be able to do alone.
+//! The password of the person who asks, for the few things that a program should not be able to do alone.
 //! The live system has none, so nothing is asked there.
 
+use crate::people::{self, Person, FIRST};
 use crate::run::{run_with, Answer};
-use serde_json::Value;
 use std::fs;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 const INSTALLED: &str = "/etc/universal-os/installed.json";
-const LOCKED: &str = "/run/universal-os/locked";
 /// The program of PAM that compares a password. It is asked directly, as root.
 const CHECKER: &str = "/usr/sbin/unix_chkpwd";
 
 /// Wrong ones in a row, and when the last one was.
 static WRONG: Mutex<(u32, Option<Instant>)> = Mutex::new((0, None));
 
-pub fn user() -> Option<String> {
-    let facts: Value = serde_json::from_str(&fs::read_to_string(INSTALLED).ok()?).ok()?;
-    facts["user"].as_str().filter(|user| !user.is_empty()).map(str::to_owned)
+pub const NOT_YOURS: &str = "Only somebody who manages this computer can do that";
+
+fn is_admin(person: &Person) -> bool {
+    people::manages(person, &fs::read_to_string("/etc/group").unwrap_or_default())
+}
+
+/// Whether this person may change the computer for everybody. In the live system there is only one.
+pub fn manages(uid: u32) -> bool {
+    uid == FIRST || people::by_number(uid).is_some_and(|person| is_admin(&person))
 }
 
 pub fn is_needed() -> bool {
     fs::exists(INSTALLED).unwrap_or(true)
 }
 
-pub fn is_locked() -> bool {
-    fs::exists(LOCKED).unwrap_or(true)
+pub fn is_locked(uid: u32) -> bool {
+    fs::exists(people::locked_file(uid)).unwrap_or(true)
 }
 
 /// Guesses are only counted in memory, so the program stays while they count.
@@ -42,10 +47,11 @@ fn wait_after(wrong: u32) -> u64 {
     }
 }
 
-pub fn check(password: &str) -> Answer<()> {
+pub fn check(uid: u32, password: &str) -> Answer<()> {
     if !is_needed() {
         return Ok(());
     }
+    let person = people::by_number(uid).filter(is_admin).ok_or(NOT_YOURS)?;
     // The page asks for it when it reads this word.
     if password.is_empty() {
         return Err("password".into());
@@ -56,10 +62,9 @@ pub fn check(password: &str) -> Answer<()> {
     if wait > 0 {
         return Err(format!("Wait {wait} seconds before you try again"));
     }
-    let user = user().ok_or("The password cannot be checked")?;
     let possible = password.len() <= 128 && !password.contains('\0');
     let input = format!("{password}\0");
-    if possible && run_with(CHECKER, &[&user, "nonull"], Some(&input), 20).is_ok() {
+    if possible && run_with(CHECKER, &[&person.user, "nonull"], Some(&input), 20).is_ok() {
         *wrong = (0, None);
         return Ok(());
     }

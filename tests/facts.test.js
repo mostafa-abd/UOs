@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { prefs } from '../shell/src/core/prefs.js';
 import {
   canStart,
   clock,
@@ -11,6 +12,9 @@ import {
   mediaRows,
   modeOf,
 } from '../shell/src/data/facts.js';
+
+// The country decides how dates and numbers are written.
+prefs.region = 'US';
 
 test('sizes and counts are said in words', () => {
   assert.equal(exactSize(320), '320 bytes');

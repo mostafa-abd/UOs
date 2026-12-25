@@ -4,12 +4,13 @@
  */
 import { plainLines } from '../core/note-text.js';
 import { prefs } from '../core/prefs.js';
+import { dateText } from '../core/region.js';
 import { summaryOf, titleOf } from './notes.js';
 import { fold } from './searches.js';
 
 const list = (key) => (Array.isArray(prefs[key]) ? prefs[key] : []);
 const dayName = (date) =>
-  new Date(`${date}T12:00`).toLocaleDateString('en', {
+  dateText(new Date(`${date}T12:00`), {
     weekday: 'short',
     day: 'numeric',
     month: 'long',

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { prefs } from '../shell/src/core/prefs.js';
 import {
   answerTo,
   boxName,
@@ -16,6 +17,9 @@ import {
   written,
 } from '../shell/src/data/mail.js';
 import { askSamples } from '../shell/src/data/mail-samples.js';
+
+// The country decides how dates and numbers are written.
+prefs.region = 'US';
 
 const noor = { name: 'Noor Adel', address: 'noor@example.org' };
 const me = { name: 'Sam', address: 'Sam@example.com' };
@@ -92,7 +96,7 @@ test('times are short', () => {
   assert.equal(at(2026, 11, 23, 9, 30).replace(/\s/g, ' '), '9:30 AM');
   assert.equal(at(2026, 11, 22, 23), 'Yesterday');
   assert.equal(at(2026, 2, 3), 'Mar 3');
-  assert.equal(at(2025, 2, 3), '3/3/25');
+  assert.equal(at(2025, 2, 3), '03/03/2025');
   assert.equal(shortTime(null, now), '');
 });
 

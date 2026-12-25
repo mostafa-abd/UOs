@@ -4,6 +4,7 @@
  * The old ones only have `text` and `done`.
  */
 import { dayKey, timeName } from '../core/events.js';
+import { dateText } from '../core/region.js';
 
 const DAY = 86_400_000;
 /** A reminder for a whole day is told at nine in the morning. */
@@ -167,8 +168,8 @@ const dayName = (date, now) => {
   if (away === 0) return 'Today';
   if (away === 1) return 'Tomorrow';
   if (away === -1) return 'Yesterday';
-  if (away > 1 && away < 7) return dayOf(date).toLocaleDateString('en-US', { weekday: 'long' });
-  return dayOf(date).toLocaleDateString('en-US', {
+  if (away > 1 && away < 7) return dateText(dayOf(date), { weekday: 'long' });
+  return dateText(dayOf(date), {
     ...{ weekday: 'short', month: 'short', day: 'numeric' },
     ...(dayOf(date).getFullYear() !== now.getFullYear() && { year: 'numeric' }),
   });

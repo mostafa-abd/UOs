@@ -1,0 +1,209 @@
+//! The language and the formats of real apps. The page decides which countries they are, and this
+//! gives them to every app that starts. What the C library needs for it is made at the first use:
+//! the image only has the plain "C.UTF-8".
+
+use crate::extras::{self, FAR_FONT, FORMATS};
+use crate::files::{home, why};
+use crate::run::{run, set_words, Answer};
+use crate::session;
+use serde_json::{json, Map, Value};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// One file for each language of the shell except English. See shell/src/core/language.js.
+const LANGUAGES: &str = "/usr/share/universal-os/languages";
+
+/// LANG is the language, and the others are what a region has its own way for.
+pub const KINDS: [&str; 6] = ["LANG", "LC_TIME", "LC_NUMERIC", "LC_MONETARY", "LC_PAPER", "LC_MEASUREMENT"];
+
+fn file() -> PathBuf {
+    home().join(".config/universal-os/region.json")
+}
+
+/// Where the C library looks for what was made here.
+fn made() -> PathBuf {
+    home().join(".local/share/universal-os/locale")
+}
+
+/// Such as "ar_EG" or "ca_ES".
+fn is_name(name: &str) -> bool {
+    let is_lower = |text: &str| (2..=3).contains(&text.len()) && text.bytes().all(|letter| letter.is_ascii_lowercase());
+    let is_upper = |text: &str| text.len() == 2 && text.bytes().all(|letter| letter.is_ascii_uppercase());
+    name.split_once('_').is_some_and(|(language, country)| is_lower(language) && is_upper(country))
+}
+
+fn chosen() -> Map<String, Value> {
+    let text = fs::read_to_string(file()).unwrap_or_default();
+    serde_json::from_str::<Value>(&text).ok().and_then(|value| value.as_object().cloned()).unwrap_or_default()
+}
+
+/// What apps get to know. Nothing at all until a region was chosen and its formats are there:
+/// a name that the C library does not know would take away even the letters.
+fn words(chosen: &Map<String, Value>, made: &Path) -> Vec<(String, String)> {
+    let names: Vec<_> = KINDS.iter().filter_map(|kind| Some((*kind, chosen.get(*kind)?.as_str()?))).collect();
+    let is_ready = |name: &str| is_name(name) && made.join(format!("{name}.utf8/LC_TIME")).is_file();
+    if names.is_empty() || !names.iter().all(|(_, name)| is_ready(name)) {
+        return Vec::new();
+    }
+    let mut words: Vec<_> = names.iter().map(|(kind, name)| ((*kind).to_owned(), format!("{name}.UTF-8"))).collect();
+    words.push(("LOCPATH".into(), made.to_string_lossy().into_owned()));
+    words
+}
+
+/// Before the shell and its browser start, so they have it too.
+pub fn prepare() {
+    let words = words(&chosen(), &made());
+    for (name, value) in &words {
+        std::env::set_var(name, value);
+    }
+    set_words(words);
+}
+
+pub fn call(name: &str, args: &[Value]) -> Answer<Value> {
+    match name {
+        "region.state" => Ok(json!({ "ready": !words(&chosen(), &made()).is_empty(), "font": far_font().is_file() })),
+        "region.font" => get_far_font(),
+        "region.language" => language(args.first().and_then(Value::as_str).unwrap_or_default()),
+        "region.set" => set(args.first().unwrap_or(&Value::Null)),
+        _ => Err(format!("Unknown request: {name}")),
+    }
+}
+
+/// Every app looks for fonts there, also those of Flatpak.
+fn far_font() -> PathBuf {
+    home().join(".local/share/fonts/wqy-microhei.ttc")
+}
+
+fn get_far_font() -> Answer<Value> {
+    let font = extras::get(&FAR_FONT)?.join("share/fonts/truetype/wqy/wqy-microhei.ttc");
+    let target = far_font();
+    if !target.is_file() {
+        fs::create_dir_all(home().join(".local/share/fonts")).map_err(why)?;
+        // One file with two names. A link would lead out of what Flatpak shows to apps.
+        fs::hard_link(&font, &target).or_else(|_| fs::copy(&font, &target).map(drop)).map_err(why)?;
+    }
+    Ok(Value::Null)
+}
+
+fn is_language(id: &str) -> bool {
+    (2..=8).contains(&id.len()) && id.bytes().all(|letter| letter.is_ascii_lowercase() || letter == b'-')
+}
+
+/// The texts of the shell. The frames of windows follow the direction of the language.
+fn language(id: &str) -> Answer<Value> {
+    if !is_language(id) {
+        return Err("Unknown language".into());
+    }
+    let texts = match id {
+        "en" => Value::Null,
+        _ => {
+            let file = fs::read(Path::new(LANGUAGES).join(format!("{id}.json"))).map_err(|_| "This version of the system does not have the language")?;
+            serde_json::from_slice(&file).map_err(|error| error.to_string())?
+        }
+    };
+    session::set_turned(texts["dir"] == "rtl")?;
+    Ok(texts)
+}
+
+/// `{ LANG: ["en_US"], LC_TIME: ["ar_EG", "en_GB"], …, clock: "12h" }`. Of each list, the first one
+/// that exists is taken.
+fn set(wish: &Value) -> Answer<Value> {
+    let lists = KINDS.map(|kind| {
+        let list: Vec<&str> = wish[kind].as_array().into_iter().flatten().filter_map(Value::as_str).filter(|name| is_name(name)).collect();
+        (kind, list)
+    });
+    if lists.iter().any(|(_, list)| list.is_empty()) {
+        return Err("Unknown region".into());
+    }
+    let sources = extras::get(&FORMATS)?.join("share/i18n");
+    let mut chosen = Map::new();
+    for (kind, list) in lists {
+        let name = list.into_iter().find(|name| sources.join("locales").join(name).is_file()).ok_or("The formats of this region are not known")?;
+        make(name, &sources)?;
+        chosen.insert(kind.into(), name.into());
+    }
+    let words = words(&chosen, &made());
+    if words.is_empty() {
+        return Err("The formats of this region could not be made".into());
+    }
+    let place = file();
+    fs::create_dir_all(place.parent().unwrap_or(&place)).map_err(why)?;
+    let new = place.with_extension("new");
+    fs::write(&new, Value::from(chosen.clone()).to_string()).and_then(|()| fs::rename(&new, &place)).map_err(why)?;
+    tell_others(&chosen, &words, wish["clock"].as_str());
+    set_words(words);
+    Ok(json!({ "ready": true }))
+}
+
+fn make(name: &str, sources: &Path) -> Answer<()> {
+    let target = made().join(format!("{name}.utf8"));
+    if target.join("LC_TIME").is_file() {
+        return Ok(());
+    }
+    fs::create_dir_all(made()).map_err(why)?;
+    let path = format!("I18NPATH={}", sources.display());
+    let source = sources.join("locales").join(name);
+    let new = made().join(format!("{name}.new"));
+    let _ = fs::remove_dir_all(&new);
+    // It warns about small things in many of them and makes them all the same.
+    let done = run("env", &[&path, "localedef", "--no-archive", "--force", "-i", &source.to_string_lossy(), "-f", "UTF-8", &format!("{}/", new.display())], 90);
+    if !new.join("LC_TIME").is_file() {
+        return Err(done.err().unwrap_or_else(|| "The formats of this region could not be made".into()));
+    }
+    fs::rename(new, target).map_err(why)
+}
+
+/// Apps that D-Bus starts, those from Flathub, and the clocks of GTK.
+fn tell_others(chosen: &Map<String, Value>, words: &[(String, String)], clock: Option<&str>) {
+    let pairs: Vec<String> = words.iter().map(|(name, value)| format!("{name}={value}")).collect();
+    let args = [&["--systemd"], pairs.iter().map(String::as_str).collect::<Vec<_>>().as_slice()].concat();
+    let _ = run("dbus-update-activation-environment", &args, 10);
+    if let Some(format @ ("12h" | "24h")) = clock {
+        let _ = run("gsettings", &["set", "org.gnome.desktop.interface", "clock-format", format], 5);
+    }
+    // Their translations come with the next update of each app.
+    let mut languages: Vec<&str> = KINDS.iter().filter_map(|kind| chosen.get(*kind)?.as_str()?.split('_').next()).collect();
+    languages.push("en");
+    languages.sort_unstable();
+    languages.dedup();
+    let _ = run("flatpak", &["config", "--user", "--set", "languages", &languages.join(";")], 20);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_files_of_languages_are_read() {
+        assert!(is_language("ar") && is_language("pt-br"));
+        for id in ["", "a", "../ar", "ar/x", "AR", "ar.json"] {
+            assert!(!is_language(id), "{id}");
+        }
+        assert!(language("../../../etc/passwd").is_err());
+    }
+
+    #[test]
+    fn only_names_of_languages_and_countries_are_taken() {
+        for name in ["ar_EG", "en_US", "fil_PH"] {
+            assert!(is_name(name), "{name}");
+        }
+        for name in ["", "ar", "AR_eg", "../x_EG", "ar_EG.UTF-8", "ar_EG/..", "a_EG", "ar_EGY"] {
+            assert!(!is_name(name), "{name}");
+        }
+        assert!(set(&json!({ "LANG": ["../../etc"] })).is_err());
+    }
+
+    #[test]
+    fn apps_hear_nothing_until_everything_is_there() {
+        let made = std::env::temp_dir().join(format!("uos-region-{}", std::process::id()));
+        let chosen: Map<String, Value> = KINDS.iter().map(|kind| ((*kind).to_owned(), Value::from("ar_EG"))).collect();
+        assert!(words(&chosen, &made).is_empty());
+        fs::create_dir_all(made.join("ar_EG.utf8")).unwrap();
+        fs::write(made.join("ar_EG.utf8/LC_TIME"), "").unwrap();
+        let words = words(&chosen, &made);
+        assert_eq!(words.len(), KINDS.len() + 1);
+        assert_eq!(words[1], ("LC_TIME".into(), "ar_EG.UTF-8".into()));
+        assert!(super::words(&Map::new(), &made).is_empty());
+        fs::remove_dir_all(made).unwrap();
+    }
+}

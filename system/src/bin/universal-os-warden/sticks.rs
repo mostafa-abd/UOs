@@ -4,7 +4,6 @@
 
 use crate::password;
 use crate::run::{run, run_with, words_of, Answer};
-use crate::socket::USER_ID;
 use serde_json::{json, Value};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -52,10 +51,10 @@ fn is_used(device: &str) -> bool {
     })
 }
 
-fn find(device: &str, password: &str) -> Answer<Target> {
+fn find(uid: u32, device: &str, password: &str) -> Answer<Target> {
     let target = target(device, Path::new("/sys/block"))?;
     if !target.loose {
-        password::check(password)?;
+        password::check(uid, password)?;
     }
     if is_used(&target.device) {
         return Err("This disk is in use. Eject it first".into());
@@ -71,10 +70,10 @@ fn settle(target: &Target) {
 /* ---------- A disk image onto a stick ---------- */
 
 /// The image, if it is a file of the user. Links are not followed, so it is the file it seems to be.
-fn image(file: &str) -> Answer<(File, u64)> {
+fn image(uid: u32, file: &str) -> Answer<(File, u64)> {
     let mut input = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW).open(file).map_err(|_| "This file cannot be read")?;
     let about = input.metadata().map_err(|error| error.to_string())?;
-    if !about.is_file() || about.uid() != USER_ID || about.len() < 1024 {
+    if !about.is_file() || about.uid() != uid || about.len() < 1024 {
         return Err("This is not a disk image".into());
     }
     let mut start = [0; 512];
@@ -130,7 +129,7 @@ fn pass(input: &mut File, stick: &mut File, size: u64, check: bool, mut tell: im
     }
 }
 
-pub fn write(file: &str, disk: &str, mut tell: impl FnMut(Value)) -> Answer<()> {
+pub fn write(uid: u32, file: &str, disk: &str, mut tell: impl FnMut(Value)) -> Answer<()> {
     let target = target(disk, Path::new("/sys/block"))?;
     if !target.loose || target.device != target.disk {
         return Err("Images are only written to sticks and other disks that can be pulled out".into());
@@ -138,7 +137,7 @@ pub fn write(file: &str, disk: &str, mut tell: impl FnMut(Value)) -> Answer<()> 
     if is_used(&target.disk) {
         return Err("This disk is in use. Eject it first".into());
     }
-    let (mut input, size) = image(file)?;
+    let (mut input, size) = image(uid, file)?;
     let why = |error: std::io::Error| match error.raw_os_error() {
         Some(libc::EBUSY) => "This disk is in use. Eject it first".to_owned(),
         Some(libc::ENOSPC) => "The image is larger than this disk".to_owned(),
@@ -167,6 +166,9 @@ fn good_name(name: &str, most: usize) -> Answer<String> {
     if name.starts_with('-') { Err("This name cannot be used".into()) } else { Ok(name[..end].to_owned()) }
 }
 
+/// The top folder of a disk of Linux belongs to whoever erased it.
+const OWNER: &str = "root_owner=";
+
 /// The program that makes a file system, the letters its names may have, and the kind of partition.
 fn maker(format: &str) -> Option<(&'static str, &'static [&'static str], &'static str, usize)> {
     // Windows and Mac look at the kind of a partition before they look into it.
@@ -176,7 +178,7 @@ fn maker(format: &str) -> Option<(&'static str, &'static [&'static str], &'stati
         "exfat" => ("mkfs.exfat", &["-L"], DATA, 15),
         "fat" => ("mkfs.vfat", &["-F", "32", "-n"], DATA, 11),
         "ntfs" => ("mkfs.ntfs", &["--fast", "--force", "--label"], DATA, 32),
-        "ext4" => ("mkfs.ext4", &["-q", "-F", "-m", "0", "-E", "root_owner=1000:1000", "-L"], LINUX, 16),
+        "ext4" => ("mkfs.ext4", &["-q", "-F", "-m", "0", "-E", OWNER, "-L"], LINUX, 16),
         _ => return None,
     })
 }
@@ -186,21 +188,23 @@ fn partition(disk: &str, number: usize) -> String {
     format!("{disk}{gap}{number}")
 }
 
-fn make(device: &str, format: &str, name: &str) -> Answer<()> {
+fn make(uid: u32, device: &str, format: &str, name: &str) -> Answer<()> {
     let (program, args, _, most) = maker(format).ok_or("Unknown format")?;
     let name = good_name(name, most)?;
     let name = if name.is_empty() { "Disk".to_owned() } else if format == "fat" { name.to_uppercase() } else { name };
-    run(program, &[args, &[&name, device]].concat(), 600).map(drop).map_err(|reason| format!("The disk could not be erased ({reason})"))
+    let owner = format!("{OWNER}{uid}:{uid}");
+    let args: Vec<&str> = args.iter().map(|arg| if *arg == OWNER { owner.as_str() } else { arg }).chain([name.as_str(), device]).collect();
+    run(program, &args, 600).map(drop).map_err(|reason| format!("The disk could not be erased ({reason})"))
 }
 
 /// Erases a disk, or one partition of it. With a secret, nobody can read it without that. `parts`
 /// divides a disk into so many of the same size.
-pub fn erase(device: &str, format: &str, name: &str, secret: &str, parts: usize, password: &str) -> Answer<()> {
+pub fn erase(uid: u32, device: &str, format: &str, name: &str, secret: &str, parts: usize, password: &str) -> Answer<()> {
     let (_, _, kind, _) = maker(format).ok_or("Unknown format")?;
     if !(1..=4).contains(&parts) || (!secret.is_empty() && secret.chars().count() < 8) {
         return Err(if parts > 4 || parts == 0 { "Unknown request".into() } else { "The password needs at least 8 letters".into() });
     }
-    let target = find(device, password)?;
+    let target = find(uid, device, password)?;
     let mut places = vec![target.device.clone()];
     if target.device == target.disk {
         run("wipefs", &["--all", "--force", &target.disk], 60)?;
@@ -217,9 +221,9 @@ pub fn erase(device: &str, format: &str, name: &str, secret: &str, parts: usize,
     for (at, place) in places.iter().enumerate() {
         let name = if at == 0 { name.to_owned() } else { format!("{name} {}", at + 1) };
         if secret.is_empty() {
-            make(place, format, &name)?;
+            make(uid, place, format, &name)?;
         } else {
-            lock(place, format, &name, secret)?;
+            lock(uid, place, format, &name, secret)?;
         }
     }
     settle(&target);
@@ -227,12 +231,12 @@ pub fn erase(device: &str, format: &str, name: &str, secret: &str, parts: usize,
 }
 
 /// A part that asks for a password before it shows anything. Linux opens it, and nothing else.
-fn lock(place: &str, format: &str, name: &str, secret: &str) -> Answer<()> {
+fn lock(uid: u32, place: &str, format: &str, name: &str, secret: &str) -> Answer<()> {
     let label = good_name(name, 40)?;
     let vault = "universal-os-erase";
     run_with("cryptsetup", &["luksFormat", "--batch-mode", "--type", "luks2", "--label", &label, "--key-file", "-", place], Some(secret), 120)?;
     run_with("cryptsetup", &["open", "--key-file", "-", place, vault], Some(secret), 120)?;
-    let result = make(&format!("/dev/mapper/{vault}"), format, name);
+    let result = make(uid, &format!("/dev/mapper/{vault}"), format, name);
     let _ = run("udevadm", &["settle", "--timeout=10"], 15);
     // Whoever has opened it already can go on with it.
     run("cryptsetup", &["close", "--deferred", vault], 60)?;
@@ -243,8 +247,8 @@ fn format_of(device: &str) -> String {
     run("blkid", &["--probe", "--match-tag", "TYPE", "--output", "value", device], 20).unwrap_or_default().trim().to_owned()
 }
 
-pub fn label(device: &str, name: &str, password: &str) -> Answer<()> {
-    let target = find(device, password)?;
+pub fn label(uid: u32, device: &str, name: &str, password: &str) -> Answer<()> {
+    let target = find(uid, device, password)?;
     let name = |most| good_name(name, most).and_then(|name| if name.is_empty() { Err("The disk needs a name".to_owned()) } else { Ok(name) });
     let device = target.device.as_str();
     match format_of(device).as_str() {
@@ -261,8 +265,8 @@ pub fn label(device: &str, name: &str, password: &str) -> Answer<()> {
 }
 
 /// Looks for mistakes in the file system of a disk and corrects them. Returns what it did.
-pub fn repair(device: &str, password: &str) -> Answer<Value> {
-    let target = find(device, password)?;
+pub fn repair(uid: u32, device: &str, password: &str) -> Answer<Value> {
+    let target = find(uid, device, password)?;
     let device = target.device.as_str();
     let format = format_of(device);
     let (program, args): (&str, &[&str]) = match format.as_str() {

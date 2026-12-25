@@ -1,0 +1,11 @@
+# The home of the guest lies in memory. It comes with the desktop of the guest and goes with it.
+[Unit]
+Description=Home of the guest
+StopWhenUnneeded=yes
+
+[Mount]
+What=tmpfs
+Where=/home/guest
+Type=tmpfs
+Options=size=50%,mode=0700,uid=1050,gid=1050,nosuid,nodev
+LazyUnmount=yes

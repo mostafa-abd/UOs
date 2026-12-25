@@ -1,16 +1,17 @@
 /** Words and order for earlier versions of files. The bridge finds them, see system/src/past.rs. */
 
+import { dateText, timeText } from '../core/region.js';
+
 const startOfDay = (time) => new Date(new Date(time).setHours(0, 0, 0, 0));
 
-const hour = (time) =>
-  new Date(time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+const hour = (time) => timeText(new Date(time));
 
 /** "Today", "Yesterday", "Monday, December 21". */
 export function dayOf(seconds, now = Date.now()) {
   const days = Math.round((startOfDay(now) - startOfDay(seconds * 1000)) / 86400000);
   if (days <= 0) return 'Today';
   if (days === 1) return 'Yesterday';
-  return new Date(seconds * 1000).toLocaleDateString('en-US', {
+  return dateText(new Date(seconds * 1000), {
     weekday: 'long',
     month: 'long',
     day: 'numeric',

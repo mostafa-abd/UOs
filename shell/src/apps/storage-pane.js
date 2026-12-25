@@ -1,6 +1,7 @@
 /** Storage: what takes the room, the big files, and files that are there twice. */
 import { registerActions } from '../core/actions.js';
 import { esc } from '../core/dom.js';
+import { dateText } from '../core/region.js';
 import { call, installed, onSystem, system } from '../core/system.js';
 import { formatBytes } from '../data/home-files.js';
 import { bigFiles, shares, wasted } from '../data/storage.js';
@@ -51,8 +52,7 @@ async function look() {
 }
 
 const folderOf = (path) => path.split('/').slice(0, -1).join(' › ') || 'Home';
-const dateOf = (time) =>
-  new Date(time * 1000).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+const dateOf = (time) => dateText(new Date(time * 1000), { month: 'short', year: 'numeric' });
 
 function bar({ disk, room }, parts) {
   const pieces = parts.map(

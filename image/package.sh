@@ -75,6 +75,7 @@ main() {
     install -D "$here/config/hooks/normal/$step.hook.chroot" "$root/usr/lib/universal-os/setup.d/$step"
   done
   install -D "$page" "$root/usr/share/universal-os/index.html"
+  cp -r "$repo/shell/languages" "$root/usr/share/universal-os/languages"
   # The lists of the Store, for the time before the first connection to the internet.
   install -D -m 644 "$repo/stores/uos/index.json" "$root/usr/share/universal-os/stores/uos/index.json"
   install -D -m 644 "$repo/stores/tested.json" "$root/usr/share/universal-os/stores/tested.json"

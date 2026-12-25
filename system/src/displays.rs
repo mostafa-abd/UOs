@@ -428,6 +428,21 @@ impl Displays {
         if state.cannot_warm() && !state.is_plain() { Err("This display does not allow it".into()) } else { Ok(Value::Null) }
     }
 
+    /// Every display turns dark and bright once, for people who do not hear a sound. False where the
+    /// graphics cannot do it.
+    pub fn flash(&self) -> bool {
+        let turn = || {
+            let mut state = self.state.lock().unwrap();
+            state.tone.invert = !state.tone.invert;
+            self.paint(&mut state);
+            !state.cannot_warm()
+        };
+        let can = turn();
+        std::thread::sleep(Duration::from_millis(130));
+        turn();
+        can
+    }
+
     /// Uses the calibration in a colour profile. Without a file it goes away again.
     pub fn set_profile(&self, path: &str) -> Answer<Value> {
         let profile = if path.is_empty() {

@@ -1,8 +1,8 @@
 /** Puts into words what system/src/properties.rs found out about a file. */
+import { momentText, numberText } from '../core/region.js';
 import { formatBytes } from './home-files.js';
 
-const number = (value, digits = 0) =>
-  value.toLocaleString('en-US', { maximumFractionDigits: digits });
+const number = (value, digits = 0) => numberText(value, { maximumFractionDigits: digits });
 const several = (count, word) => `${number(count)} ${word}${count === 1 ? '' : 's'}`;
 
 /** "3.1 MB (3,100,000 bytes)" */
@@ -58,9 +58,7 @@ const codec = (name) => codecs[name] ?? (/^pcm_/.test(name) ? 'PCM' : name.toUpp
 /** "2026:08:15 14:03:20", as cameras write it, in the way of all other dates. */
 function cameraDate(text) {
   const date = new Date(text.replace(/^(\d+):(\d+):(\d+) /, '$1-$2-$3T'));
-  return Number.isNaN(date.getTime())
-    ? null
-    : date.toLocaleString('en-US', { dateStyle: 'long', timeStyle: 'short' });
+  return Number.isNaN(date.getTime()) ? null : momentText(date, 'long');
 }
 
 const degrees = (value, [plus, minus]) =>

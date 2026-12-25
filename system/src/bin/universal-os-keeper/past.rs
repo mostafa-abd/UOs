@@ -8,7 +8,7 @@
 //! going back to an older system leave it alone.
 
 use crate::run::{run, Answer};
-use crate::{account, safe, update, Facts};
+use crate::{account, safe, update};
 use serde_json::{json, Value};
 use std::ffi::CString;
 use std::fs::{self, DirBuilder};
@@ -140,8 +140,8 @@ pub fn set(on: bool) -> Answer<()> {
 
 /// Deletes all of them. A program that wants to harm somebody would do that first, so it needs the
 /// password.
-pub fn forget_all(facts: &Facts, password: &str) -> Answer<()> {
-    account::verify(&facts.user, password)?;
+pub fn forget_all(user: &str, password: &str) -> Answer<()> {
+    account::verify(user, password)?;
     forget_all_now()
 }
 

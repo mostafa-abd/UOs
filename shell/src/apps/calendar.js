@@ -1,5 +1,5 @@
 import { registerActions, runAction } from '../core/actions.js';
-import { isSameDay, monthGrid } from '../core/calendar.js';
+import { dayOfWeek, isSameDay, monthGrid } from '../core/calendar.js';
 import { $, esc, on } from '../core/dom.js';
 import {
   dayKey,
@@ -12,6 +12,7 @@ import {
   toClock,
 } from '../core/events.js';
 import { prefs, setPref } from '../core/prefs.js';
+import { dateText, firstDay, isWeekend, secondDate, weekNumber } from '../core/region.js';
 import { system } from '../core/system.js';
 import { birthdaysOn, COLOR as BIRTHDAYS } from '../data/birthdays.js';
 import { contacts, loadContacts, onContacts } from '../data/contacts.js';
@@ -31,7 +32,7 @@ const HOUR_HEIGHT = 48;
 const state = { view: 'week', date: new Date() };
 
 const startOfWeek = (date) =>
-  new Date(date.getFullYear(), date.getMonth(), date.getDate() - date.getDay());
+  new Date(date.getFullYear(), date.getMonth(), date.getDate() - dayOfWeek(date, firstDay()));
 const addDays = (date, days) =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 
@@ -59,7 +60,7 @@ function dayColumns(days) {
   return `<div class="week" style="--days:${days.length};--hour:${HOUR_HEIGHT}px"><div class="week-head"><span></span>${days
     .map(
       (d) =>
-        `<span class="${isSameDay(d, now) ? 'today' : ''}">${d.toLocaleString('en', { weekday: 'short' })} <b>${d.getDate()}</b></span>`,
+        `<span class="${isSameDay(d, now) ? 'today' : ''}">${dateText(d, { weekday: 'short' })} <b>${d.getDate()}</b></span>`,
     )
     .join(
       '',
@@ -77,14 +78,22 @@ function dayColumns(days) {
 
 function monthView() {
   const now = new Date();
-  return `<div class="month">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => `<b>${d}</b>`).join('')}${monthGrid(
-    state.date.getFullYear(),
-    state.date.getMonth(),
-  )
+  const weeks = monthGrid(state.date.getFullYear(), state.date.getMonth(), firstDay());
+  const names = weeks[0].map(({ date }) => `<b>${dateText(date, { weekday: 'short' })}</b>`);
+  // The number stands at the first day of its row, and is the one of the week's Thursday or so.
+  const week = (at) =>
+    prefs.weekNumbers && at % 7 === 0
+      ? `<em title="Week of the year">${weekNumber(weeks[at / 7][3].date)}</em>`
+      : '';
+  const other = (date) => {
+    const text = secondDate(date, { day: 'numeric', month: 'short' });
+    return text ? `<small>${esc(text)}</small>` : '';
+  };
+  return `<div class="month">${names.join('')}${weeks
     .flat()
     .map(
-      ({ day, date, inMonth }) =>
-        `<div data-day="${dayKey(date)}" class="${inMonth ? '' : 'outside'} ${isSameDay(date, now) ? 'today' : ''}"><span>${day}</span>${eventsOf(
+      ({ day, date, inMonth }, at) =>
+        `<div data-day="${dayKey(date)}" class="${inMonth ? '' : 'outside'} ${isWeekend(date) ? 'weekend' : ''} ${isSameDay(date, now) ? 'today' : ''}">${week(at)}<span>${day}</span>${other(date)}${eventsOf(
           date,
         )
           .map(
@@ -99,7 +108,7 @@ function monthView() {
 const yearView = () =>
   `<div class="year">${Array.from({ length: 12 }, (_, month) => {
     const date = new Date(state.date.getFullYear(), month, 1);
-    return `<button ${on('calendar:month', month)}><h3>${date.toLocaleString('en', { month: 'long' })}</h3>${miniMonth(new Date(), date)}</button>`;
+    return `<button ${on('calendar:month', month)}><h3>${dateText(date, { month: 'long' })}</h3>${miniMonth(new Date(), date)}</button>`;
   }).join('')}</div>`;
 
 function render() {
@@ -111,7 +120,7 @@ function render() {
     month: monthView,
     year: yearView,
   };
-  const month = date.toLocaleString('en', { month: 'long' });
+  const month = dateText(date, { month: 'long' });
   return {
     className: 'calendar',
     page: `${view} ${date.toDateString()}`,

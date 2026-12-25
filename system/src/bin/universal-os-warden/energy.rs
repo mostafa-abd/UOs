@@ -116,7 +116,9 @@ pub fn begin(choices: &Value) {
         apply(mode(choices));
     }
     if let Some(most) = choices["charge"].as_u64().filter(|most| (50..100).contains(most)) {
-        limits(Path::new("/")).iter().for_each(|file| drop(write(file, &most.to_string())));
+        limits(Path::new("/")).iter().for_each(|file| {
+            write(file, &most.to_string());
+        });
     }
 }
 

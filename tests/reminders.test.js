@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { prefs } from '../shell/src/core/prefs.js';
 import {
   byTime,
   dueNow,
@@ -13,6 +14,9 @@ import {
   whenText,
   withIds,
 } from '../shell/src/data/reminders.js';
+
+// The country decides how dates and numbers are written.
+prefs.region = 'US';
 
 /** Wednesday, half past two in the afternoon. */
 const now = new Date(2026, 11, 23, 14, 30);

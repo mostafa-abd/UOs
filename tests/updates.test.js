@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { prefs } from '../shell/src/core/prefs.js';
 import { newsBetween, readNews, wordsOf } from '../shell/src/data/news.js';
 import {
   describeEvent,
@@ -8,6 +9,9 @@ import {
   nameOfSystem,
   nameOfVersion,
 } from '../shell/src/data/updates.js';
+
+// The country decides how dates and numbers are written.
+prefs.region = 'US';
 
 test('the state of the updates is said in words', () => {
   assert.equal(describeUpdates(null).text, 'Looking…');

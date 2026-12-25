@@ -69,6 +69,7 @@ pub fn files(request: &Request, ids: &Ids, efi: Option<&Efi>, machine: &str, day
     let facts = json!({
         "user": request.user, "name": request.name, "encrypted": request.encrypt, "luks": ids.luks, "day": day,
         "efi": efi.map(|efi| json!({ "folder": efi.folder, "signed": efi.signed, "fallback": efi.fallback })),
+        "start": { "language": request.language, "region": request.region, "helps": request.helps },
     });
     let mut files = vec![
         File { path: "etc/universal-os/installed.json", text: format!("{facts}\n") },

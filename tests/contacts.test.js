@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { prefs } from '../shell/src/core/prefs.js';
 import { birthdayText } from '../shell/src/apps/contacts.js';
 import { lastAddress } from '../shell/src/apps/mail-people.js';
 import { addressesFor, findContacts, letterOf, sorted } from '../shell/src/data/contacts.js';
@@ -16,6 +17,9 @@ import {
   writeCard,
   writeCards,
 } from '../shell/src/data/vcard.js';
+
+// The country decides how dates and numbers are written.
+prefs.region = 'US';
 
 const card = (...lines) => ['BEGIN:VCARD', ...lines, 'END:VCARD', ''].join('\r\n');
 

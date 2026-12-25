@@ -2,7 +2,9 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc } from '../core/dom.js';
 import { saveNow } from '../core/prefs.js';
+import { dateText } from '../core/region.js';
 import { call } from '../core/system.js';
+import { knownAccount } from '../shell/account.js';
 import { attempt } from '../shell/device.js';
 import { ask } from './archive-dialogs.js';
 import { openForm, secret, send } from './password-dialog.js';
@@ -13,9 +15,10 @@ import { button, group, heading, row } from './settings-rows.js';
  *   failed: why the last one stopped }
  */
 let state = {};
-const dayName = (seconds) =>
-  new Date(seconds * 1000).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+const dayName = (seconds) => dateText(new Date(seconds * 1000), { month: 'long', day: 'numeric' });
 let refresh = () => {};
+/** Whether the user manages this computer. */
+const canChange = () => knownAccount()?.admin !== false;
 
 /** What each of them does, before the password. */
 const kinds = {
@@ -26,7 +29,7 @@ const kinds = {
   },
   everything: {
     title: 'Remove everything?',
-    text: 'After a restart, the files, earlier versions, settings, apps and accounts of everybody on this computer are gone, and so are its networks, paired devices and printers. Nobody can bring them back without a backup. The system, your name and your password stay. Enter your password.',
+    text: 'After a restart, the files, earlier versions, settings, apps and accounts of everybody on this computer are gone, and so are its networks, paired devices and printers. Nobody can bring them back without a backup. The system, the names and the passwords stay. Enter your password.',
     go: 'Remove Everything',
   },
   undo: {
@@ -65,9 +68,11 @@ export function startOverPart() {
     group(
       ...(failed ? [row('The last reset was not finished', '', esc(failed))] : []),
       row(
-        'Reset this computer',
+        canChange() ? 'Reset this computer' : 'Reset my account',
         button('start-over:ask', '', 'Reset…'),
-        'With your files or without them. For a problem that nothing else solves, or before you give the computer away',
+        canChange()
+          ? 'With your files or without them. For a problem that nothing else solves, or before you give the computer away'
+          : 'Only what belongs to you, and your files stay. For a problem that nothing else solves',
       ),
       ...(undo
         ? [
@@ -84,11 +89,13 @@ export function startOverPart() {
 
 async function askWhat() {
   const what = await ask(
-    'Reset this computer?',
-    'The system starts as if it was new. If you want to go on using it, keep your files. If somebody else gets it, remove everything.',
+    canChange() ? 'Reset this computer?' : 'Reset your account?',
+    canChange()
+      ? 'The system starts as if it was new. If you want to go on using it, keep your files. If somebody else gets it, remove everything.'
+      : 'Your account starts as if it was new, and your files stay. Other people on this computer notice nothing.',
     [
       ['', 'Cancel'],
-      ['everything', 'Remove Everything…'],
+      ...(canChange() ? [['everything', 'Remove Everything…']] : []),
       ['settings', 'Keep My Files…'],
     ],
     '',

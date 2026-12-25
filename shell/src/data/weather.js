@@ -1,5 +1,6 @@
 import { call, onStatus, status, system } from '../core/system.js';
 import { onPrefChange, prefs } from '../core/prefs.js';
+import { degrees, hourText } from '../core/region.js';
 import { forecast as sample } from './demo.js';
 import { sunTimes } from './sun.js';
 import { feelsLike, heat, rainfall, speed } from './weather-units.js';
@@ -58,7 +59,6 @@ function comingSteps(series, now) {
   return steps.slice(Math.max(0, from));
 }
 
-const hourName = (date) => date.toLocaleTimeString('en-US', { hour: 'numeric' });
 const partOf = ({ data }) => data.next_1_hours ?? data.next_6_hours ?? data.next_12_hours;
 const skyOf = (step) => readSky(partOf(step)?.summary.symbol_code);
 const heatOf = ({ data }) => heat(data.instant.details.air_temperature);
@@ -79,7 +79,7 @@ export function readDays(series, now = new Date()) {
     steps: list
       .filter((step) => partOf(step))
       .map((step) => ({
-        time: step === coming[0] ? 'Now' : hourName(step.date),
+        time: step === coming[0] ? 'Now' : hourText(step.date),
         ...skyOf(step),
         heat: heatOf(step),
         wet: wetOf(step),
@@ -116,7 +116,7 @@ export function readForecast(series, now = new Date()) {
     high: days[0][2],
     low: days[0][1],
     hours: coming.slice(0, 6).map((step, i) => {
-      return [i ? hourName(step.date) : 'Now', skyOf(step).icon, heatOf(step)];
+      return [i ? hourText(step.date) : 'Now', skyOf(step).icon, heatOf(step)];
     }),
     days,
     cards: [
@@ -200,9 +200,24 @@ export const refreshPlaces = (places) =>
     )
     .forEach((place) => load(place));
 
+/** The sample is written in Celsius, for the hours after noon. */
+const sampleWeather = () => ({
+  ...sample,
+  icon: 'cloudSun',
+  now: degrees(sample.now),
+  high: degrees(sample.high),
+  low: degrees(sample.low),
+  hours: sample.hours.map(([, icon, heat], i) => [
+    i ? hourText(new Date(2026, 0, 1, 12 + i)) : 'Now',
+    icon,
+    degrees(heat),
+  ]),
+  days: sample.days.map(([icon, low, high]) => [icon, degrees(low), degrees(high)]),
+});
+
 /** The forecast, or why there is none: { city, now, … } or { city, missing }. */
 export function currentWeather(place = prefs.weatherPlace) {
-  if (!system) return { ...sample, icon: 'cloudSun' };
+  if (!system) return sampleWeather();
   if (!place) return { city: 'Weather', missing: 'Choose a city' };
   const { series, error, time } = known.get(keyOf(place)) ?? {};
   if (!series) return { city: place.name, missing: error || 'Loading…', failed: Boolean(error) };
@@ -216,7 +231,7 @@ export function initWeather() {
   if (!system) return;
   onPrefChange((key) => {
     if (key === 'weatherPlace' && prefs.weatherPlace && isOld(prefs.weatherPlace)) load();
-    if (key === 'weatherPlace' || key === 'weatherUnit') tell();
+    if (/^(weatherPlace|region|temperature|measurement|clockHours)$/.test(key)) tell();
   });
   setInterval(() => {
     const { weatherPlace: place } = prefs;

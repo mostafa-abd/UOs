@@ -40,6 +40,16 @@ const OF_THE_WARDEN: [&str; 5] = [
 ];
 const WARDEN: &str = "usr/libexec/universal-os/warden";
 
+/// Who may do what, and what the locked screen shows. A limit that was taken away, or a start that
+/// does not ask who is there, is no file at all, so here too it counts when there is nothing.
+const OF_PEOPLE: [&str; 5] = [
+    "etc/universal-os/family.json",
+    "etc/universal-os/family",
+    "var/lib/universal-os/family",
+    "var/lib/universal-os/faces",
+    "etc/tmpfiles.d/universal-os-locked.conf",
+];
+
 /// Takes the settings of `from` to another version. Both are the root folders of a system.
 pub fn carry(from: &Path, to: &Path) -> Answer<()> {
     for path in CARRIED {
@@ -47,13 +57,16 @@ pub fn carry(from: &Path, to: &Path) -> Answer<()> {
     }
     // A version without a warden cannot say that something was closed.
     if is_there(&from.join(WARDEN)) {
-        for path in OF_THE_WARDEN {
-            let (old, new) = (from.join(path), to.join(path));
-            let done = if is_there(&old) { take(&old, &new) } else { remove(&new).map_err(|error| error.to_string()) };
-            done.map_err(|reason| format!("{path}: {reason}"))?;
-        }
+        OF_THE_WARDEN.iter().try_for_each(|path| take_or_remove(from, to, path))?;
     }
+    OF_PEOPLE.iter().try_for_each(|path| take_or_remove(from, to, path))?;
     carry_people(from, to)
+}
+
+fn take_or_remove(from: &Path, to: &Path, path: &str) -> Answer<()> {
+    let (old, new) = (from.join(path), to.join(path));
+    let done = if is_there(&old) { take(&old, &new) } else { remove(&new).map_err(|error| error.to_string()) };
+    done.map_err(|reason| format!("{path}: {reason}"))
 }
 
 fn remove(path: &Path) -> std::io::Result<()> {
@@ -219,6 +232,16 @@ mod tests {
         all.map(|text| text.trim_start().lines().map(|line| format!("{}\n", line.trim())).collect())
     }
 
+    /// A version from before there were several accounts gets the group of the standard ones too.
+    #[test]
+    fn a_standard_account_stays_one() {
+        let mut new = now();
+        new[2] += "uos-standard:x:1060:ali\n";
+        new[3] += "uos-standard:!::ali\n";
+        let [_, _, group, gshadow, ..] = merge(&before(), &new);
+        assert!(group.contains("uos-standard:x:1060:ali\n") && gshadow.contains("uos-standard:!::ali\n"));
+    }
+
     /// Mona was there from the beginning. Ali came and Old left, and an update brought "newd".
     fn before() -> Files {
         files([
@@ -342,6 +365,20 @@ mod tests {
         fs::create_dir_all(from.join(WARDEN)).unwrap();
         carry(&from, &to).unwrap();
         assert!(!to.join(doors).exists() && to.join(choices).exists());
+
+        // The limits of a child and its picture come along. A start without a question stays one.
+        let (rules, asks) = ("etc/universal-os/family.json", "etc/tmpfiles.d/universal-os-locked.conf");
+        for root in [&from, &to] {
+            fs::create_dir_all(root.join("etc/tmpfiles.d")).unwrap();
+        }
+        fs::create_dir_all(from.join("var/lib/universal-os/faces")).unwrap();
+        fs::write(from.join("var/lib/universal-os/faces/ali"), "face").unwrap();
+        fs::write(from.join(rules), "new").unwrap();
+        fs::write(to.join(rules), "old").unwrap();
+        fs::write(to.join(asks), "asks").unwrap();
+        carry(&from, &to).unwrap();
+        assert_eq!(fs::read_to_string(to.join(rules)).unwrap(), "new");
+        assert!(to.join("var/lib/universal-os/faces/ali").exists() && !to.join(asks).exists());
 
         fs::write(from.join("etc/passwd"), "").unwrap();
         assert!(carry(&from, &to).is_err());

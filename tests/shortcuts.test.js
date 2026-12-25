@@ -65,7 +65,12 @@ test('the compositor starts with the same keys', () => {
     const order = ['⌃', '⌥', '⌘', '⇧'].filter((one) => held.includes(one));
     return order.map((one) => letters[one]).join('') + nameOf.get(key);
   };
-  const template = [...part.matchAll(/key="([^"]+)".*--key ([a-z0-9-]+)"/g)].map(([, on, id]) => {
+  // The compositor enlarges the screen by itself.
+  const direct = { ToggleMagnify: 'zoom', ZoomIn: 'zoom-in', ZoomOut: 'zoom-out' };
+  const found = [
+    ...part.matchAll(/key="([^"]+)".*(?:--key |name=")([a-z0-9-]+|Toggle\w+|Zoom\w+)"/g),
+  ].map(([, on, id]) => ['', on, direct[id] ?? id]);
+  const template = found.map(([, on, id]) => {
     const order = [...on.matchAll(/([CAWS])-(?=.)/g)].map(([, one]) => one);
     const key = on.replace(/^([CAWS]-(?=.))+/, '');
     return `${['C', 'A', 'W', 'S'].filter((one) => order.includes(one)).join('')} ${key} ${id}`;

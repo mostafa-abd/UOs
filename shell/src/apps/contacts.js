@@ -1,6 +1,7 @@
 /** Contacts: the people that the user knows. Mail and Phone find their names here. */
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { dateText } from '../core/region.js';
 import { call, system } from '../core/system.js';
 import {
   contacts as people,
@@ -120,15 +121,16 @@ const placeText = ({ street, code, city, region, country }) =>
 export function birthdayText(birthday, now = new Date()) {
   const [, year, month, day] = /^(\d{4}|--?)-?(\d\d)-(\d\d)$/.exec(birthday) ?? [];
   if (!month) return birthday;
-  const text = new Date(2000, month - 1, day).toLocaleDateString('en-US', {
-    month: 'long',
-    day: 'numeric',
+  const hasYear = /^\d{4}$/.test(year);
+  const text = dateText(new Date(hasYear ? year : 2000, month - 1, day), {
+    ...{ month: 'long', day: 'numeric' },
+    ...(hasYear && { year: 'numeric' }),
   });
-  if (!/^\d{4}$/.test(year)) return text;
+  if (!hasYear) return text;
   const today = (now.getMonth() + 1) * 100 + now.getDate();
   const isLater = today < Number(month) * 100 + Number(day);
   const age = now.getFullYear() - year - (isLater ? 1 : 0);
-  return `${text}, ${year}${age >= 0 && age < 130 ? ` · ${age} years old` : ''}`;
+  return `${text}${age >= 0 && age < 130 ? ` · ${age} years old` : ''}`;
 }
 
 const round = (action, value, icon, label) =>

@@ -1,13 +1,16 @@
 //! The surfaces on one display: the wallpaper, and on it the clock and the form. The compositor
 //! shows nothing else there while the screen is locked.
 
-use crate::look;
+use crate::{board, crowd, look};
 use crate::paint::Canvas;
 use crate::wayland::Arg::{New, Number};
 use crate::wayland::Wayland;
+use crate::words::Words;
 use std::fs::File;
 use std::os::fd::{AsRawFd, FromRawFd};
 
+/// The space below the keyboard and its button.
+const FOOT: i32 = 16;
 /// Formats of wl_shm: with and without the part that says how much is seen through.
 const CLEAR: u32 = 0;
 const SOLID: u32 = 1;
@@ -22,7 +25,12 @@ pub struct Offers {
     /// Only for sizes of text between 100 and 200 percent. It may be missing.
     pub scales: u32,
     pub locker: u32,
+    /// Only for the arrow of the pointer. It may be missing.
+    pub shapes: u32,
     pub seat: u32,
+    /// Only for the keyboard on the desktop.
+    pub layers: u32,
+    pub keyboards: u32,
 }
 
 impl Offers {
@@ -81,12 +89,12 @@ impl Drop for Buffer {
     }
 }
 
-/// The clock or the form.
+/// The clock, the row of people, the form or the keyboard.
 pub struct Part {
-    surface: u32,
+    pub surface: u32,
     place: u32,
     view: u32,
-    size: [i32; 2],
+    pub size: [i32; 2],
     buffers: Vec<Buffer>,
     /// What it shows is old.
     pub stale: bool,
@@ -98,8 +106,20 @@ impl Part {
         let place = wayland.send(offers.subcompositor, 1, &[New, Number(surface), Number(parent)]);
         // It changes without the wallpaper behind it.
         wayland.send(place, 5, &[]);
+        Part::on(wayland, offers, surface, place, size)
+    }
+
+    /// `place` is 0 for a surface that is not a part of another one.
+    pub fn on(wayland: &Wayland, offers: &Offers, surface: u32, place: u32, size: [i32; 2]) -> Self {
         let view = wayland.send(offers.viewporter, 1, &[New, Number(surface)]);
         Part { surface, place, view, size, buffers: Vec::new(), stale: true }
+    }
+
+    /// Nothing of it is seen until it is drawn again.
+    pub fn hide(&mut self, wayland: &Wayland) {
+        wayland.send(self.surface, 1, &[0, 0, 0].map(Number));
+        wayland.send(self.surface, 6, &[]);
+        self.stale = false;
     }
 
     /// Draws into memory that the compositor does not read just now. If there is none, the part
@@ -144,7 +164,7 @@ impl Part {
     }
 
     /// The compositor has read this memory and does not need it any more.
-    fn release(&mut self, buffer: u32) {
+    pub fn release(&mut self, buffer: u32) {
         self.buffers.iter_mut().filter(|other| other.id == buffer).for_each(|buffer| buffer.busy = false);
     }
 
@@ -170,7 +190,13 @@ pub struct Screen {
     pub scale: u32,
     pub size: [i32; 2],
     pub clock: Part,
+    /// Who can sign in. It stays empty for one person.
+    pub people: Part,
     pub form: Part,
+    /// The keyboard. It stays empty until somebody wants it.
+    pub board: Part,
+    /// Shows the keyboard and hides it.
+    pub button: Part,
 }
 
 impl Screen {
@@ -179,15 +205,19 @@ impl Screen {
         let view = wayland.send(offers.viewporter, 1, &[New, Number(surface)]);
         let scaler = if offers.scales == 0 { 0 } else { wayland.send(offers.scales, 1, &[New, Number(surface)]) };
         let clock = Part::new(wayland, offers, surface, look::CLOCK);
+        let people = Part { stale: false, ..Part::new(wayland, offers, surface, crowd::ROW) };
         let form = Part::new(wayland, offers, surface, look::FORM);
+        let board = Part { stale: false, ..Part::new(wayland, offers, surface, [1, 1]) };
+        let button = Part::new(wayland, offers, surface, board::BUTTON);
         let cover = wayland.send(lock, 1, &[New, Number(surface), Number(output)]);
         Screen {
-            name, surface, cover, view, scaler, frame: 0, is_seen: false, scale: 120, size: [0, 0], clock, form,
+            name, surface, cover, view, scaler, frame: 0, is_seen: false, scale: 120, size: [0, 0], clock, people, form,
+            board, button,
         }
     }
 
     /// The compositor says how large the display is, at the beginning and after each change.
-    pub fn resize(&mut self, wayland: &Wayland, serial: u32, size: [i32; 2], picture: &Buffer) {
+    pub fn resize(&mut self, wayland: &Wayland, serial: u32, size: [i32; 2], picture: &Buffer, board: Option<[i32; 2]>) {
         wayland.send(self.cover, 1, &[Number(serial)]);
         let [width, height] = size;
         if width < 1 || height < 1 {
@@ -196,32 +226,57 @@ impl Screen {
         let part = look::cut([picture.width as f64, picture.height as f64], [width.into(), height.into()]);
         wayland.send(self.view, 1, &part.map(|side| Number((side * 256.0) as u32)));
         wayland.send(self.view, 2, &size.map(|side| Number(side as u32)));
-        for (part, [x, y]) in [(&self.clock, look::place_clock(width, height)), (&self.form, look::place_form(width, height))] {
-            wayland.send(part.place, 1, &[Number(x as u32), Number(y as u32)]);
-        }
+        self.size = size;
+        self.arrange(wayland, board);
         wayland.send(self.surface, 1, &[Number(picture.id), Number(0), Number(0)]);
         wayland.send(self.surface, 9, &[0, 0, picture.width as u32, picture.height as u32].map(Number));
         if self.frame == 0 {
             self.frame = wayland.send(self.surface, 3, &[New]);
         }
         wayland.send(self.surface, 6, &[]);
-        self.size = size;
-        (self.clock.stale, self.form.stale) = (true, true);
+        (self.clock.stale, self.form.stale, self.button.stale) = (true, true, true);
+    }
+
+    /// Puts everything in its place. With a keyboard of this size, the others stand above it. It
+    /// counts from the next picture of the wallpaper on, see `show`.
+    pub fn arrange(&mut self, wayland: &Wayland, board: Option<[i32; 2]>) {
+        let [width, height] = self.size;
+        let (mut people, mut form) = (crowd::place(width, height), look::place_form(width, height));
+        if let Some(size) = board {
+            self.board.size = size;
+            form[1] = form[1].min(height - size[1] - FOOT - look::FORM[1] + 20);
+            people[1] = people[1].min(form[1] - crowd::ROW[1] + 8);
+        }
+        let [wide, high] = self.board.size;
+        let button = [width - board::BUTTON[0] - FOOT, height - board::BUTTON[1] - FOOT];
+        let places = [
+            (&self.clock, look::place_clock(width, height)), (&self.people, people), (&self.form, form),
+            (&self.board, [(width - wide) / 2, height - high - FOOT]), (&self.button, button),
+        ];
+        for (part, [x, y]) in places {
+            wayland.send(part.place, 1, &[Number(x as u32), Number(y as u32)]);
+        }
+    }
+
+    pub fn show(&self, wayland: &Wayland) {
+        wayland.send(self.surface, 6, &[]);
     }
 
     pub fn factor(&self) -> f32 {
         self.scale as f32 / 120.0
     }
 
+    fn parts(&mut self) -> [&mut Part; 5] {
+        [&mut self.clock, &mut self.people, &mut self.form, &mut self.board, &mut self.button]
+    }
+
     pub fn release(&mut self, buffer: u32) {
-        self.clock.release(buffer);
-        self.form.release(buffer);
+        self.parts().into_iter().for_each(|part| part.release(buffer));
     }
 
     /// The display is gone.
     pub fn end(mut self, wayland: &Wayland) {
-        self.clock.end(wayland);
-        self.form.end(wayland);
+        self.parts().into_iter().for_each(|part| part.end(wayland));
         if self.scaler != 0 {
             wayland.send(self.scaler, 0, &[]);
         }
@@ -269,15 +324,20 @@ impl Minutes {
 }
 
 /// The time and the day here, such as "9:41" and "Wed Dec 23".
-pub fn now() -> (String, String) {
+pub fn now(words: &Words) -> (String, String) {
     const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
     const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     unsafe {
         let now = libc::time(std::ptr::null_mut());
         // Reads the time zone again each time, and only this thread uses it.
         let Some(time) = libc::localtime(&now).as_ref() else { return Default::default() };
-        let hour = (time.tm_hour + 11) % 12 + 1;
-        let day = format!("{} {} {}", DAYS[time.tm_wday as usize % 7], MONTHS[time.tm_mon as usize % 12], time.tm_mday);
-        (format!("{hour}:{:02}", time.tm_min), day)
+        let (weekday, month) = (time.tm_wday as usize % 7, time.tm_mon as usize % 12);
+        let day = words.date(weekday, time.tm_mday, month);
+        let day = day.unwrap_or_else(|| format!("{} {} {}", DAYS[weekday], MONTHS[month], time.tm_mday));
+        let minute = time.tm_min;
+        if words.has_24_hours() {
+            return (format!("{:02}:{minute:02}", time.tm_hour), day);
+        }
+        (format!("{}:{minute:02}", (time.tm_hour + 11) % 12 + 1), day)
     }
 }

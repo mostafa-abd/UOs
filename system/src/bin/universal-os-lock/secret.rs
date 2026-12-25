@@ -10,8 +10,11 @@ const MOST: usize = 128;
 /// Stands for a letter that no password has.
 const FOREIGN: u8 = 0x7f;
 const START: &[u8] = br#"{"ask":"unlock","password":""#;
+const USER: &[u8] = br#"","user":""#;
+/// Names of accounts have small letters, numbers and dashes, see people.rs.
+const LONGEST_USER: usize = 32;
 /// Each letter can need a backslash before it.
-const LONGEST: usize = START.len() + 2 * MOST + 3;
+const LONGEST: usize = START.len() + 2 * MOST + USER.len() + LONGEST_USER + 3;
 
 struct Memory {
     letters: [u8; MOST],
@@ -81,8 +84,9 @@ impl Secret {
         }
     }
 
-    /// Writes the question for the keeper, and forgets the password.
-    pub fn send(&mut self, to: &mut impl Write) -> io::Result<()> {
+    /// Writes the question for the keeper, and forgets the password. Without a name it is about the
+    /// person whose desktop this is.
+    pub fn send(&mut self, to: &mut impl Write, user: &str) -> io::Result<()> {
         let request = &mut self.memory.request;
         request[..START.len()].copy_from_slice(START);
         let mut end = START.len();
@@ -93,6 +97,13 @@ impl Secret {
             }
             request[end] = *letter;
             end += 1;
+        }
+        let is_name = |letter: u8| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == b'-';
+        if !user.is_empty() && user.len() <= LONGEST_USER && user.bytes().all(is_name) {
+            for part in [USER, user.as_bytes()] {
+                request[end..end + part.len()].copy_from_slice(part);
+                end += part.len();
+            }
         }
         request[end..end + 3].copy_from_slice(b"\"}\n");
         let sent = to.write_all(&request[..end + 3]);
@@ -128,15 +139,21 @@ mod tests {
         let text = r#"a: b\"'$#!~ "#;
         let mut secret = typed(&letters(text));
         let mut sent = Vec::new();
-        secret.send(&mut sent).unwrap();
+        secret.send(&mut sent, "").unwrap();
         assert!(sent.ends_with(b"\n"));
         let request: serde_json::Value = serde_json::from_slice(&sent).unwrap();
         assert_eq!(request, serde_json::json!({ "ask": "unlock", "password": text }));
         let long = "\\".repeat(200);
         let mut sent = Vec::new();
-        typed(&letters(&long)).send(&mut sent).unwrap();
+        typed(&letters(&long)).send(&mut sent, &"a".repeat(LONGEST_USER)).unwrap();
         let request: serde_json::Value = serde_json::from_slice(&sent).unwrap();
         assert_eq!(request["password"].as_str().unwrap().len(), MOST);
+        for (user, known) in [("lina-2", Some("lina-2")), ("li\"na", None), ("", None)] {
+            let mut sent = Vec::new();
+            typed(&letters("secret 1")).send(&mut sent, user).unwrap();
+            let request: serde_json::Value = serde_json::from_slice(&sent).unwrap();
+            assert_eq!((request["user"].as_str(), request["password"].as_str()), (known, Some("secret 1")));
+        }
     }
 
     #[test]
@@ -144,7 +161,7 @@ mod tests {
         let mut secret = typed(&letters("correct horse"));
         secret.press(Sign::Backspace);
         assert_eq!((secret.len(), secret.memory.letters[12]), (12, 0));
-        secret.send(&mut Vec::new()).unwrap();
+        secret.send(&mut Vec::new(), "lina").unwrap();
         assert_eq!(secret.len(), 0);
         assert!(secret.memory.letters.iter().chain(&secret.memory.request).all(|byte| *byte == 0));
         let mut secret = typed(&letters("again"));

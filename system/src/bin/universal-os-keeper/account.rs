@@ -2,8 +2,9 @@
 //! and for the encrypted disk together. The recovery key takes its place when it is forgotten.
 //! Both only go through stdin of other programs, or through a file in memory that has no name.
 
-use crate::luks;
-use crate::pin::Pins;
+use crate::people::Person;
+use crate::pin::{self, Pins};
+use crate::{luks, sessions};
 use crate::recovery_key::{looks_like_one, Key};
 use crate::run::{run, run_with, Answer};
 use crate::Facts;
@@ -12,8 +13,6 @@ use std::fs;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// While this file is there, the desktop is locked. Only root can make or remove it.
-const LOCKED: &str = "/run/universal-os/locked";
 /// The program of PAM that compares a password. It is asked directly, as root.
 const CHECKER: &str = "/usr/sbin/unix_chkpwd";
 /// Left by usr/lib/universal-os/unlock when the disk was opened with the recovery key.
@@ -89,44 +88,39 @@ pub fn verify(user: &str, password: &str) -> Answer<()> {
     guess("password", || is_password(user, password))
 }
 
-/* ---------- Lock ---------- */
-
-pub fn is_locked() -> bool {
-    fs::exists(LOCKED).unwrap_or(true)
+/// The place of the first person in this list who has the password. All together are one guess.
+pub fn verify_one_of(users: &[&str], password: &str) -> Answer<usize> {
+    let mut found = None;
+    guess("password", || {
+        found = users.iter().position(|user| is_password(user, password));
+        found.is_some()
+    })?;
+    Ok(found.unwrap_or_default())
 }
 
-pub fn lock() -> Answer<()> {
-    let folder = LOCKED.rsplit_once('/').unwrap().0;
-    fs::create_dir_all(folder).and_then(|()| fs::write(LOCKED, "")).map_err(|error| error.to_string())
-}
-
-pub fn unlock(facts: &Facts, password: &str) -> Answer<()> {
-    verify_or_pin(&facts.user, password)?;
-    open_screen()
-}
-
-/// Only for the locked screen: a PIN opens nothing else.
-fn verify_or_pin(user: &str, password: &str) -> Answer<()> {
-    let pins = Pins::here();
-    let waits = wait() > 0;
-    guess("password", || pins.opens(user, password) || is_password(user, password)).map_err(|reason| {
-        let is_over = !waits && pins.is_tired(user);
-        if is_over { "The PIN does not count any more. Type your password".into() } else { reason }
+/// Only for the locked screen: a PIN opens nothing else, and not the first time after a start. Others
+/// who may open the disk could restart the computer again and again, and guess a little each time.
+pub fn verify_or_pin(person: &Person, password: &str) -> Answer<()> {
+    let (pins, user) = (Pins::here(), &person.user);
+    let (waits, was_used) = (wait() > 0, sessions::was_used(person.uid));
+    guess("password", || was_used && pins.opens(user, password) || is_password(user, password)).map_err(|reason| {
+        if waits || !pins.is_set(user) {
+            reason
+        } else if !was_used && pin::looks_like_one(password) {
+            "The PIN works after the password was typed once".into()
+        } else if pins.is_tired(user) {
+            "The PIN does not count any more. Type your password".into()
+        } else {
+            reason
+        }
     })?;
     pins.forgive(user);
     Ok(())
 }
 
-fn open_screen() -> Answer<()> {
-    match fs::remove_file(LOCKED) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.to_string()),
-        _ => Ok(()),
-    }
-}
-
 /* ---------- A new password ---------- */
 
-fn check_new(old: &str, new: &str) -> Answer<()> {
+pub fn check_new(old: &str, new: &str) -> Answer<()> {
     if new.len() < SHORTEST {
         return Err(format!("The new password needs at least {SHORTEST} letters"));
     }
@@ -212,7 +206,7 @@ pub fn recover(facts: &Facts, key: &str, new: &str) -> Answer<()> {
     guess("recovery key", || luks::opens_with_key(&disk, &key).unwrap_or(false))?;
     check_new("", new)?;
     set(facts, key.passphrase(), new)?;
-    open_screen()
+    sessions::open(crate::people::FIRST)
 }
 
 #[cfg(test)]

@@ -1,4 +1,5 @@
 /** Says in words what the keeper knows about updates of an installed system. */
+import { dateText, timeText } from '../core/region.js';
 
 const running = {
   check: 'Looking for updates…',
@@ -6,13 +7,10 @@ const running = {
   install: 'Installing the update. Leave the computer on…',
 };
 
-const day = (seconds) =>
-  new Date(seconds * 1000).toLocaleString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
+const day = (seconds) => {
+  const date = new Date(seconds * 1000);
+  return `${dateText(date, { month: 'short', day: 'numeric' })}, ${timeText(date)}`;
+};
 
 export const sizeOf = (bytes) =>
   bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`;
@@ -111,8 +109,7 @@ export function nameOfVersion(name) {
     .map(Number);
   if (!parts) return name;
   const [year, month, date, hour, minute] = parts;
-  return `Before the update of ${new Date(year, month - 1, date, hour, minute).toLocaleString(
-    'en-US',
-    { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' },
-  )}`;
+  const time = new Date(year, month - 1, date, hour, minute);
+  const day = dateText(time, { year: 'numeric', month: 'short', day: 'numeric' });
+  return `Before the update of ${day}, ${timeText(time)}`;
 }

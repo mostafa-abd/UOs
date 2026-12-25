@@ -7,7 +7,7 @@
 use crate::attributes::{self, LOOK};
 use crate::files::{self, home, why};
 use crate::icons;
-use crate::lock::from_base64;
+use crate::base64::read as from_base64;
 use crate::run::Answer;
 use crate::traces;
 use crate::vault;

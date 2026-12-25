@@ -1,5 +1,6 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { $, $$, esc, isSmallScreen, on } from '../core/dom.js';
+import { t } from '../core/language.js';
 import { patch } from '../core/patch.js';
 import { prefs } from '../core/prefs.js';
 import { iconFor, appName } from '../data/apps.js';
@@ -174,7 +175,7 @@ function findResults(query) {
       icon: appIcon(pane.glyph, pane.color, true),
       title: pane.name,
       detail: 'System Settings',
-      words: `${pane.name} ${pane.words ?? ''}`.toLowerCase(),
+      words: `${pane.name} ${t(pane.name)} ${pane.words ?? ''}`.toLowerCase(),
     });
   }
   const words = typedWords(query);

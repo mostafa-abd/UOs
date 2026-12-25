@@ -1,6 +1,7 @@
 /** The page of one app: what it is, what it needs, what it may do, and which versions run here. */
 import { symbol } from '../art/icons.js';
 import { esc, on } from '../core/dom.js';
+import { dateText, decimal, numberText } from '../core/region.js';
 import { system } from '../core/system.js';
 import { appName, iconFor } from '../data/apps.js';
 import { describeRights, rightsOf, rightsOfWords } from '../data/app-rights.js';
@@ -30,14 +31,13 @@ let isLong = false;
 export const showAll = () => (isLong = true);
 export const showLess = () => (isLong = false);
 
-const day = (time) =>
-  new Date(time).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
+const day = (time) => dateText(new Date(time), { day: 'numeric', month: 'short', year: 'numeric' });
 const count = (number) =>
   number >= 1e6
-    ? `${(number / 1e6).toFixed(1)}M`
+    ? `${decimal(number / 1e6, 1)}M`
     : number >= 1e4
       ? `${Math.round(number / 1e3)}K`
-      : number.toLocaleString('en-US');
+      : numberText(number);
 
 /** Everything that is asked for the page, as far as it is there. */
 function ask(id) {
@@ -86,7 +86,7 @@ function facts(id, app, { page, program, plan }) {
       about?.version || program?.value?.version || test?.version || '',
       about?.updated ? day(about.updated) : '',
     ),
-    stars ? fact('Rating', stars.toFixed(1), votes ? `${count(votes)} ratings` : 'out of 5') : '',
+    stars ? fact('Rating', decimal(stars, 1), votes ? `${count(votes)} ratings` : 'out of 5') : '',
     about?.installs ? fact('Installs', count(about.installs), 'last month') : '',
   ].join('');
 }

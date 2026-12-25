@@ -1,5 +1,6 @@
 /** Draws a message the way it is shown, for real apps and for the shell alike. */
 import { shorten, toLines } from '../core/lines.js';
+import { t } from '../core/language.js';
 import { isDark, prefs } from '../core/prefs.js';
 import { lookOf } from './notice-rules.js';
 import {
@@ -65,7 +66,7 @@ export async function drawNotice(notice, settings = prefs) {
   const room = size.width - left - size.pad;
   const [titles, texts] = [measureWith(size.title, 600), measureWith(size.text)];
   const side = notice.isKnown
-    ? 'now'
+    ? t('now')
     : shorten(notice.appName || 'now', room * 0.4, measureWith(11));
   const sideWidth = size === sizes.small ? 0 : Math.ceil(measureWith(11)(side)) + 8;
   const lines = toLines(notice.text ?? '', room, size.lines, texts);

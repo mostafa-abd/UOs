@@ -1,4 +1,5 @@
 import { listenForActions } from './core/actions.js';
+import { initLanguage } from './core/language.js';
 import { publishTimings } from './core/motion.js';
 import { onPrefChange, prefs, setPref } from './core/prefs.js';
 import { ownPrefs } from './data/own-prefs.js';
@@ -14,6 +15,8 @@ import { initAppLock } from './shell/app-lock.js';
 import { folderAt, initAppDrag } from './shell/app-drag.js';
 import { startAlarms } from './shell/alarm-service.js';
 import { initAppSwitcher } from './shell/app-switcher.js';
+import { initAssist } from './shell/assist.js';
+import { initCalm } from './shell/calm.js';
 import {
   applyAppearance,
   applyLiveSettings,
@@ -28,16 +31,19 @@ import { initControlCenter, renderControlCenter } from './shell/control-center.j
 import { initDesktop, renderDesktop, renderDesktopIcons } from './shell/desktop.js';
 import { initStickies } from './shell/stickies.js';
 import { initDock, renderDock, setLauncher, setOutside } from './shell/dock.js';
+import { initFamily } from './shell/family.js';
+import { initFirstStart } from './shell/first-start.js';
 import { initForceQuit } from './shell/force-quit.js';
 import { initHotCorners } from './shell/hot-corners.js';
 import { initInput } from './shell/input.js';
 import { initKeyCapture } from './shell/key-capture.js';
 import { initLockScreen, lock } from './shell/lock-screen.js';
+import { initLockWords, sendLockWords } from './shell/lock-words.js';
 import { initMenuBar, renderMenuBar, updateClock } from './shell/menu-bar.js';
 import { addRecent } from './shell/menus.js';
 import { initMissionControl } from './shell/mission-control.js';
 import { initMonitor } from './shell/monitor.js';
-import { initNotifications } from './shell/notifications.js';
+import { initNotifications, notify } from './shell/notifications.js';
 import { closeLayer, closePopovers, initOverlays } from './shell/overlays.js';
 import { initPower } from './shell/power.js';
 import { initRealMenus } from './shell/real-menus.js';
@@ -54,6 +60,7 @@ import { initScreenSharing } from './shell/screen-sharing.js';
 import { initSwipe } from './shell/swipe.js';
 import { initTabs } from './shell/tabs.js';
 import { initUpdateNews } from './shell/update-news.js';
+import { initUsage } from './shell/usage.js';
 import { initWidgets } from './shell/widgets.js';
 import {
   initWindows,
@@ -84,6 +91,12 @@ const liveSettings = new Set([
   'touchpadScroll',
   'keyDelay',
   'keyRate',
+  'textSize',
+  'zoomStart',
+  'pointerSize',
+  'speechRate',
+  'speechPitch',
+  'calmLevel',
   'dockSize',
   'noticeClear',
 ]);
@@ -122,6 +135,13 @@ function refresh() {
   renderMenuBar();
   placeAllWindows();
   renderAllWindows();
+  updateClock();
+}
+
+/** After another language came. */
+function refreshAll() {
+  refresh();
+  sendLockWords();
 }
 
 function onSettingChange(key) {
@@ -159,6 +179,7 @@ function dockTarget(event) {
 }
 
 publishTimings(document.documentElement.style);
+initLanguage(refreshAll, ({ message }) => notify('settings', 'Still in English', message));
 setAppRenderer(renderApp);
 setLauncher(openLauncher);
 setOutside({ folderAt: dockTarget, addApp: (...args) => addApp(...args) });
@@ -184,6 +205,7 @@ initTabs();
 initSwipe();
 initForceQuit();
 initLockScreen();
+initLockWords();
 initApps();
 initContextMenus();
 initShortcuts();
@@ -198,6 +220,11 @@ initRealMenus();
 initScreenSharing();
 startAlarms();
 startReminders();
+initAssist();
+initCalm();
+initFirstStart();
+initFamily();
+initUsage();
 initReset();
 initUpdateNews();
 initComputer();

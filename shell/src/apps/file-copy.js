@@ -4,6 +4,7 @@
  */
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { momentText, numberText } from '../core/region.js';
 import { call, onSystem, system } from '../core/system.js';
 import {
   carryFiles,
@@ -27,8 +28,7 @@ const verbs = { move: 'Moving', copy: 'Copying', duplicate: 'Copying' };
 
 /* ---------- The question ---------- */
 
-const when = (date) =>
-  new Date(date).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+const when = (date) => momentText(new Date(date));
 
 /** One of the two items with the same name. `other` is what it is compared with. */
 function card(item, other, title) {
@@ -157,7 +157,7 @@ export function initCopies() {
     tellJob(job, ({ gauge, several, rests = rested }) =>
       gauge
         ? { note: several ? name : '', ...gauge({ bytes, rests }, performance.now() / 1000) }
-        : { line: `Counting… ${items.toLocaleString('en-US')} items` },
+        : { line: `Counting… ${numberText(items)} items` },
     ),
   );
 }

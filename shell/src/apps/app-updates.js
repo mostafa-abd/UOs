@@ -1,6 +1,7 @@
 /** Settings > General: new versions of apps, which an installed system fetches by itself. */
 import { esc } from '../core/dom.js';
 import { onPrefChange, prefs } from '../core/prefs.js';
+import { dateText, timeText } from '../core/region.js';
 import { call, installed, onSystem } from '../core/system.js';
 import { renderWindow } from '../shell/windows.js';
 import { group, toggle } from './settings-rows.js';
@@ -18,13 +19,13 @@ export function describeAppUpdates({ last, problem } = {}, now = Date.now()) {
   const time = last * 1000;
   const days = Math.round((dayOf(now) - dayOf(time)) / DAY);
   const date = new Date(time);
-  const clock = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const clock = timeText(date);
   const day =
     days === 0
       ? 'today'
       : days === 1
         ? 'yesterday'
-        : `on ${date.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`;
+        : `on ${dateText(date, { month: 'long', day: 'numeric' })}`;
   return `Last updated ${day} at ${clock}`;
 }
 

@@ -1,0 +1,27 @@
+# The desktop of everybody but the first account, which has universal-os.service. The keeper starts
+# it after the right password, and says in a file next to this one which console it is on.
+[Unit]
+Description=Universal OS desktop of %i
+Wants=dbus.socket systemd-logind.service
+After=dbus.socket systemd-logind.service systemd-user-sessions.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+OnFailure=universal-os-back@%i.service
+
+[Service]
+User=%i
+PAMName=universal-os
+Environment=XDG_SESSION_TYPE=wayland
+WorkingDirectory=~
+ExecStart=/usr/libexec/universal-os/session
+Restart=always
+RestartSec=1
+NoNewPrivileges=yes
+TTYPath=/dev/tty12
+TTYReset=yes
+TTYVHangup=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty12
+UtmpMode=user

@@ -17,9 +17,15 @@ export const folderColors = {
 };
 export const folderColor = () => folderColors[prefs.folderColor] ?? folderColors.auto;
 
+/** These show a way along the line, so they turn around in a language from right to left. */
+const ALONG = [
+  ...['back', 'forward', 'chevron', 'sidebar', 'undo', 'redo', 'list', 'send'],
+  ...['reply', 'replyAll', 'passOn', 'compose'],
+];
+
 /** A line symbol that takes the color of the text around it. */
 export const symbol = (name, weight = 1.8) =>
-  `<svg class="symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${weight}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${symbols[name]}"/></svg>`;
+  `<svg class="symbol${ALONG.includes(name) ? ' along' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${weight}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${symbols[name]}"/></svg>`;
 
 /* ---------- Styles ---------- */
 

@@ -26,6 +26,7 @@ export const toneOf = (prefs, { warmth, hasLamp }) => ({
   contrast: prefs.screenContrast,
   middle: prefs.screenMiddle,
   dim: hasLamp ? 0 : Math.round(Math.max(0, FULL - prefs.brightness) * 0.7),
+  invert: Boolean(prefs.invertColors),
 });
 
 /** The keys stop once at 100%, so nobody gets beyond it by accident. */

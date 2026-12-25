@@ -1,5 +1,6 @@
 //! The answers of the user, checked before anything happens.
 
+use crate::people::{good_name, good_user};
 use crate::recovery_key::{looks_like_one, Key};
 use crate::run::Answer;
 use serde_json::Value;
@@ -29,34 +30,19 @@ pub struct Request {
     pub zone: String,
     pub layouts: Vec<String>,
     pub host: String,
+    pub language: String,
+    pub region: String,
+    /// What makes the computer easier to use, from `HELPS`.
+    pub helps: Vec<String>,
 }
 
 /// Layouts that can write the letters of a password, and those that cannot.
 const LATIN: [&str; 8] = ["us", "gb", "fr", "de", "es", "tr", "it", "pt"];
 const OTHER: [&str; 3] = ["ara", "eg", "ru"];
 const LAYOUT_LIST: &str = "/usr/share/X11/xkb/rules/base.lst";
+/// The same names as in shell/src/data/first-start.js.
+const HELPS: [&str; 8] = ["large-text", "contrast", "large-pointer", "reader", "keyboard", "sticky", "still", "mono"];
 pub const SHORTEST_PASSWORD: usize = 8;
-
-fn good_user(user: &str, taken: &[String]) -> Answer<()> {
-    let good = user.len() <= 31
-        && user.starts_with(|letter: char| letter.is_ascii_lowercase())
-        && user.bytes().all(|letter| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == b'-');
-    if !good || user.ends_with('-') {
-        return Err("The account name needs small English letters and numbers, and begins with a letter".into());
-    }
-    if user == "live" || taken.iter().any(|name| name == user) {
-        return Err("This account name belongs to the system. Choose another one".into());
-    }
-    Ok(())
-}
-
-fn good_name(name: &str) -> Answer<()> {
-    let bad = |letter: char| letter.is_control() || ":,=\\\"".contains(letter);
-    if name.is_empty() || name.chars().count() > 64 || name.contains(bad) {
-        return Err("The name is empty, too long, or has a sign that cannot be used".into());
-    }
-    Ok(())
-}
 
 /// The question at the start of the computer knows only the letters of English keyboards.
 fn good_password(password: &str) -> Answer<()> {
@@ -78,6 +64,11 @@ fn good_host(host: &str) -> Answer<()> {
         && !host.ends_with('-')
         && host.bytes().all(|letter| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == b'-');
     if good { Ok(()) } else { Err("The computer name needs small English letters, numbers and dashes".into()) }
+}
+
+/// Such as "ar" or "pt-br". The shell stays in English when it has no file for it.
+fn good_language(language: &str) -> bool {
+    (2..=8).contains(&language.len()) && language.bytes().all(|letter| letter.is_ascii_lowercase() || letter == b'-')
 }
 
 fn good_zone(zone: &str) -> bool {
@@ -143,9 +134,6 @@ impl Request {
             Some("beside") => Mode::Beside,
             _ => return Err("Unknown way to install".into()),
         };
-        if value["language"] != "en" {
-            return Err("Unknown language".into());
-        }
         let encrypt = flag("encrypt").ok_or("It is not clear whether to encrypt")?;
         let layouts: Vec<String> =
             value["layouts"].as_array().into_iter().flatten().filter_map(|name| name.as_str().map(str::to_owned)).collect();
@@ -163,6 +151,9 @@ impl Request {
             zone: text("zone"),
             layouts: order_layouts(&layouts)?,
             host: text("host"),
+            language: text("language"),
+            region: text("region"),
+            helps: value["helps"].as_array().into_iter().flatten().filter_map(|name| name.as_str().map(str::to_owned)).collect(),
         };
         if request.disk.is_empty() || request.size == 0 || request.state.is_empty() {
             return Err("No disk was chosen".into());
@@ -173,6 +164,15 @@ impl Request {
         good_host(&request.host)?;
         if !good_zone(&request.zone) {
             return Err("Unknown time zone".into());
+        }
+        if !good_language(&request.language) {
+            return Err("Unknown language".into());
+        }
+        if request.region.len() != 2 || !request.region.bytes().all(|letter| letter.is_ascii_uppercase()) {
+            return Err("Unknown region".into());
+        }
+        if !request.helps.iter().all(|help| HELPS.contains(&help.as_str())) {
+            return Err("Unknown setting".into());
         }
         Ok(request)
     }
@@ -192,7 +192,7 @@ pub mod tests {
         json!({
             "ask": "start", "disk": "id:ata-sample", "size": 500_000_000_000u64, "state": "abc", "mode": "whole",
             "confirmed": true, "name": "Mona Adel", "user": "mona", "password": "correct horse", "encrypt": true,
-            "key": Key::new().ok().unwrap().shown(), "zone": "Africa/Cairo", "layouts": ["ara", "us"], "language": "en", "host": "universal-os",
+            "key": Key::new().ok().unwrap().shown(), "zone": "Africa/Cairo", "layouts": ["ara", "us"], "language": "ar", "region": "EG", "helps": ["large-text"], "host": "universal-os",
         })
     }
 
@@ -283,7 +283,11 @@ pub mod tests {
         for bad in ["", "-a", "a-", "My PC", "a.b"] {
             assert!(with("host", bad.into()).is_err(), "{bad}");
         }
-        assert!(with("language", "xx".into()).is_err());
+        for (key, bad) in [("language", "../ar"), ("language", ""), ("region", "eg"), ("region", "EGY")] {
+            assert!(with(key, bad.into()).is_err(), "{key} {bad}");
+        }
+        assert!(with("helps", json!(["large-text", "rm"])).is_err());
+        assert!(with("helps", Value::Null).ok().unwrap().helps.is_empty());
     }
 
     #[test]

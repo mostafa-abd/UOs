@@ -1,6 +1,7 @@
 /** Voice Recorder: records what the microphone hears, plays it, gives it a name and cuts it. */
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { dateText, timeText } from '../core/region.js';
 import { call, system } from '../core/system.js';
 import { placeName, placeOfKind } from '../data/places.js';
 import {
@@ -376,9 +377,7 @@ function moveGrip(grip, time) {
 /* ---------- The window ---------- */
 
 const dateOf = (time) =>
-  new Date(time).toLocaleString('en-US', {
-    ...{ month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' },
-  });
+  `${dateText(new Date(time), { month: 'short', day: 'numeric' })}, ${timeText(new Date(time))}`;
 
 const rowOf = (take) => {
   const seconds = lengths.get(keyOf(take));

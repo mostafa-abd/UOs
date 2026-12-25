@@ -6,9 +6,11 @@
 //! The last choice is kept in a file, so that it holds from the first moment of the next session,
 //! also on the locked screen. The page sends its own each time it starts.
 
+use crate::access;
 use crate::files::home;
 use crate::keys::{self, Chord, Style};
 use crate::run::Answer;
+use crate::screen_keyboard;
 use crate::session;
 use crate::virtual_keyboard::{self, News};
 use crate::xkb::{self, Gives};
@@ -29,8 +31,9 @@ const BRIDGE: &str = "/usr/libexec/universal-os/bridge";
 const BUTTONS: [&str; 5] = ["middle", "side", "extra", "forward", "back"];
 const TILTS: [&str; 2] = ["tilt-left", "tilt-right"];
 /// These also work while the screen is locked, and only these.
-const WHILE_LOCKED: [&str; 9] =
-    ["louder", "quieter", "mute", "brighter", "darker", "input-next", "play", "next-track", "last-track"];
+const WHILE_LOCKED: [&str; 12] = [
+    "louder", "quieter", "mute", "brighter", "darker", "input-next", "play", "next-track", "last-track", "zoom", "zoom-in", "zoom-out",
+];
 /// Signs that no real key gives. Keys that do something get one each, and the compositor passes
 /// it on like a shortcut.
 const SPARE: std::ops::RangeInclusive<u32> = 25..=35;
@@ -245,10 +248,13 @@ impl Input {
                  XKB_DEFAULT_VARIANT={variant}\nXKB_DEFAULT_OPTIONS={options}\n"
             )
         };
-        if self.is_plain() {
+        if self.is_plain() && !access::is_sticky() {
             return Ok((text, lines("evdev")));
         }
-        let changed = xkb::change(&text, &self.changes())?;
+        let mut changed = xkb::change(&text, &self.changes())?;
+        if access::is_sticky() {
+            changed = xkb::one_by_one(&changed)?;
+        }
         xkb::write_own(&home().join(".config/xkb"), &changed)?;
         // Read back in the same way as the compositor does it.
         Ok((xkb::compile(xkb::OWN_RULES, &layout, &variant, &options)?, lines(xkb::OWN_RULES)))
@@ -260,7 +266,14 @@ impl Input {
         let french = self.layouts.iter().any(|layout| layout.name == "fr" || layout.name == "be");
         let bind = |key: &str, more: &str, name: &str| {
             let locked = if WHILE_LOCKED.contains(&name) { r#" allowWhenLocked="yes""# } else { "" };
-            format!("    <keybind key=\"{key}\"{more}{locked}><action name=\"Execute\" command=\"{BRIDGE} --key {name}\" /></keybind>\n")
+            // The compositor does these by itself.
+            let action = match name {
+                "zoom" => "ToggleMagnify\"".into(),
+                "zoom-in" => "ZoomIn\"".into(),
+                "zoom-out" => "ZoomOut\"".into(),
+                _ => format!("Execute\" command=\"{BRIDGE} --key {name}\""),
+            };
+            format!("    <keybind key=\"{key}\"{more}{locked}><action name=\"{action} /></keybind>\n")
         };
         let mut lines = String::new();
         let by_bridge = self.switch.iter().filter(|keys| self.layouts.len() > 1 && keys.switch(self.style).is_none());
@@ -281,6 +294,11 @@ impl Input {
                 if !lines.contains(&format!("\"{keys}\"")) {
                     lines += &bind(keys, "", name);
                 }
+            }
+        }
+        for (keys, name) in access::keybinds(self.style) {
+            if !lines.contains(&format!("\"{keys}\"")) {
+                lines += &bind(keys, "", name);
             }
         }
         let mut spare = SPARE;
@@ -405,6 +423,27 @@ fn tell(event: &str, value: Value) {
 
 fn announce() {
     tell("keyboard", with(|state| state.view()));
+    screen_keyboard::changed();
+}
+
+/// What the keyboard on the screen has to show and to press.
+pub struct OnScreen {
+    pub keymap: String,
+    /// The layout that is on, by its place in the keymap, and by its name.
+    pub group: usize,
+    pub layout: String,
+    pub count: usize,
+    pub style: Style,
+}
+
+pub fn for_screen() -> OnScreen {
+    with(|state| {
+        let current = state.current();
+        let (keymap, group) = (state.wanted.clone(), state.group);
+        let input = state.input();
+        let layout = input.layouts.get(current).map(Layout::id).unwrap_or_default();
+        OnScreen { keymap, group, layout, count: input.layouts.len(), style: input.style }
+    })
 }
 
 fn file() -> PathBuf {
@@ -442,6 +481,11 @@ fn apply(state: &mut State) -> Answer<()> {
         state.wanted = text;
     }
     session::set_input(written(state.input(), waiting, environment))
+}
+
+/// The same choice again, after access.rs has changed what goes with it.
+pub fn use_again() -> Answer<()> {
+    with(apply)
 }
 
 /// Writes the settings before the compositor starts. An error means that nothing was chosen yet,
@@ -766,7 +810,10 @@ mod tests {
         let keys = input.keybinds();
         assert!(keys.contains(r#"<keybind key="W-space"><action name="Execute" command="/usr/libexec/universal-os/bridge --key search" /></keybind>"#));
         assert!(keys.contains(r#"key="W-S-3""#) && keys.contains(r#"key="XF86AudioRaiseVolume" allowWhenLocked="yes""#));
-        assert_eq!(keys.matches("allowWhenLocked").count(), 1);
+        // Louder, and the four keys of Windows for the zoom, which the compositor does by itself.
+        assert_eq!(keys.matches("allowWhenLocked").count(), 5);
+        assert!(keys.contains(r#"<keybind key="W-equal" allowWhenLocked="yes"><action name="ZoomIn" /></keybind>"#));
+        assert!(!keys.contains("hand-"), "the number keys are numbers");
         let mouse = input.mousebinds();
         assert!(mouse.contains(r#"<mousebind button="Side" action="Press">"#) && mouse.contains("--key copy"));
         assert!(mouse.contains(r#"<mousebind direction="Left" action="Scroll">"#) && mouse.contains("--key press-extra"));
@@ -798,7 +845,7 @@ mod tests {
         assert_eq!(gives("LALT"), [Gives::Nothing]);
         assert_eq!(gives("SCLK"), [Gives::Sign("ISO_Next_Group".into())]);
         let keys = input.keybinds();
-        assert!(keys.contains(r#"key="C-space""#) && keys.contains(r#"key="W-Tab""#));
+        assert!(keys.contains(r#"key="C-space""#) && keys.contains(r#"key="W-Tab""#) && !keys.contains("W-equal"));
         // The two signs belong to the keys in the same order.
         for (code, name, more) in [("F9", "play", r#" allowWhenLocked="yes""#), ("F10", "press-F10", "")] {
             let Gives::Sign(sign) = &gives(keys::place(code).unwrap().name)[0] else { panic!("{code}") };

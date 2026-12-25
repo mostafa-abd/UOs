@@ -1,6 +1,7 @@
 /** Settings > Software Update: what waits, when it comes, what is new, and the way back. */
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { dateText } from '../core/region.js';
 import { call, installed, system } from '../core/system.js';
 import { newsBetween, readNews, wordsOf } from '../data/news.js';
 import { describeEvent, describeUpdates, nameOfSystem, nameOfVersion } from '../data/updates.js';
@@ -167,11 +168,7 @@ const say = (text) =>
     .join('');
 
 const describeDate = (date) =>
-  new Date(`${date}T12:00`).toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  });
+  dateText(new Date(`${date}T12:00`), { year: 'numeric', month: 'long', day: 'numeric' });
 
 const chapter = ({ version, date, groups }) =>
   `<section><h3>${/^\d/.test(version) ? `Version ${esc(version)}` : 'Newest build'}${date ? ` <small>${esc(describeDate(date))}</small>` : ''}</h3>${groups

@@ -6,6 +6,7 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
+import { numberText } from '../core/region.js';
 import { system } from '../core/system.js';
 import { count, difference, History, readText, withEnd, writeText } from '../core/text.js';
 import { symbol } from '../art/icons.js';
@@ -422,7 +423,7 @@ function holdWindow() {
 
 /* ---------- Drawing ---------- */
 
-const number = (value, name) => `${value.toLocaleString('en-US')} ${name}${value === 1 ? '' : 's'}`;
+const number = (value, name) => `${numberText(value)} ${name}${value === 1 ? '' : 's'}`;
 const countText = ({ counts: { lines, words } }) =>
   `${number(lines, 'line')}, ${number(words, 'word')}`;
 const endNames = { LF: '', CRLF: 'Windows line ends', CR: 'Old Mac line ends' };

@@ -25,7 +25,8 @@
 //! { "ask": "label", "disk", "name" }, { "ask": "repair", "disk" }
 //! { "ask": "check", "stop" }                       reads everything on the disk of the system
 //!
-//! What opens this computer to others, or erases a disk inside it, needs the "password" too.
+//! What opens this computer to others, or erases a disk inside it, needs the "password" too. Accounts
+//! that do not manage the computer can only do what is in `FOR_ALL`.
 //!
 //! universal-os-warden --begin, --end: what counts from the start of the computer on
 //! universal-os-warden --extras: the work of the service that adds and removes parts
@@ -37,6 +38,9 @@ mod firewall;
 mod heard;
 mod names;
 mod password;
+#[allow(dead_code)]
+#[path = "../../people.rs"]
+mod people;
 mod printers;
 #[allow(dead_code)]
 #[path = "../../run.rs"]
@@ -54,11 +58,14 @@ use std::process::exit;
 use std::sync::Mutex;
 use std::time::Duration;
 
-fn state() -> Value {
+/// Harms nobody else. The disks inside of the computer need a password that they do not have.
+const FOR_ALL: [&str; 6] = ["energy", "printer-resume", "write", "erase", "label", "repair"];
+
+fn state(uid: u32) -> Value {
     let choices = choices::read();
     json!({
         "firewall": firewall::state(&choices), "dns": choices["dns"], "energy": energy::state(&choices), "wake": wake::state(&choices),
-        "name": names::name(), "shares": shares::state(&choices), "extras": extras::state(), "password": password::is_needed(),
+        "name": names::name(), "shares": shares::state(&choices, uid), "extras": extras::state(), "password": password::is_needed(),
         "check": sticks::check_state(), "sharesPrinters": printers::are_shared(&choices),
     })
 }
@@ -68,27 +75,31 @@ fn answer(request: &Value, caller: &mut socket::Caller) -> Answer<Value> {
     static CHANGES: Mutex<()> = Mutex::new(());
     let text = |key: &str| request[key].as_str().unwrap_or_default();
     let done = |()| Value::Null;
-    if password::is_locked() {
+    let uid = caller.uid;
+    if password::is_locked(uid) {
         return Err("The screen is locked".into());
     }
     match text("ask") {
-        "state" => return Ok(state()),
+        "state" => return Ok(state(uid)),
         "extras" => return Ok(extras::state()),
         "heard" => return Ok(heard::list()),
         "printer-ways" => return printers::ways(),
         "printer-drivers" => return printers::drivers(text("text")),
         _ => {}
     }
+    if !FOR_ALL.contains(&text("ask")) && !password::manages(uid) {
+        return Err(password::NOT_YOURS.into());
+    }
     let _one = CHANGES.lock().unwrap();
     match text("ask") {
         "firewall" => {
             if text("mode") == "off" {
-                password::check(text("password"))?;
+                password::check(uid, text("password"))?;
             }
             firewall::set_mode(text("mode")).map(done)
         }
         "open" => {
-            password::check(text("password"))?;
+            password::check(uid, text("password"))?;
             firewall::open(request["port"].as_u64().unwrap_or(0), text("kind"), text("name")).map(done)
         }
         "close" => firewall::close(request["port"].as_u64().unwrap_or(0), text("kind")).map(done),
@@ -103,7 +114,7 @@ fn answer(request: &Value, caller: &mut socket::Caller) -> Answer<Value> {
         "turn" => {
             let on = request["on"] == true;
             if on && extras::opens(text("what")) {
-                password::check(text("password"))?;
+                password::check(uid, text("password"))?;
             }
             extras::turn(text("what"), on).map(done)
         }
@@ -112,22 +123,24 @@ fn answer(request: &Value, caller: &mut socket::Caller) -> Answer<Value> {
         "printer-share" => {
             let on = request["on"] == true;
             if on {
-                password::check(text("password"))?;
+                password::check(uid, text("password"))?;
             }
             printers::share(on).map(done)
         }
         "printer-resume" => printers::resume(text("name")).map(done),
         "share" => {
-            password::check(text("password"))?;
-            shares::set(&request["folders"], text("secret")).map(done)
+            password::check(uid, text("password"))?;
+            shares::set(uid, &request["folders"], text("secret")).map(done)
         }
-        "write" => sticks::write(text("file"), text("disk"), |step| drop(caller.tell(step))).map(done),
+        "write" => sticks::write(uid, text("file"), text("disk"), |step| {
+            caller.tell(step);
+        }).map(done),
         "erase" => {
             let parts = request["parts"].as_u64().unwrap_or(1) as usize;
-            sticks::erase(text("disk"), text("format"), text("name"), text("secret"), parts, text("password")).map(done)
+            sticks::erase(uid, text("disk"), text("format"), text("name"), text("secret"), parts, text("password")).map(done)
         }
-        "label" => sticks::label(text("disk"), text("name"), text("password")).map(done),
-        "repair" => sticks::repair(text("disk"), text("password")),
+        "label" => sticks::label(uid, text("disk"), text("name"), text("password")).map(done),
+        "repair" => sticks::repair(uid, text("disk"), text("password")),
         "check" => sticks::check(request["stop"] == true).map(done),
         _ => Err("Unknown request".into()),
     }

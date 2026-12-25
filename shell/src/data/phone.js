@@ -1,4 +1,5 @@
 /** What the app "Phone" knows about devices, conversations and calls, without anything to see. */
+import { dateText, timeText } from '../core/region.js';
 
 /** What a linked device may do here, in the order of the settings. */
 export const abilities = [
@@ -102,13 +103,12 @@ export function shortTime(time, now = new Date()) {
   const date = new Date(time);
   if (sameDay(date, now)) return clock(date);
   const days = (now - date) / 864e5;
-  if (days >= 0 && days < 6) return date.toLocaleDateString('en', { weekday: 'short' });
+  if (days >= 0 && days < 6) return dateText(date, { weekday: 'short' });
   const year = date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' };
-  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...year });
+  return dateText(date, { day: 'numeric', month: 'short', ...year });
 }
 
-export const clock = (date) =>
-  new Date(date).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+export const clock = (date) => timeText(new Date(date));
 
 /** The line above the messages of another day. */
 export function dayLine(time, now = new Date()) {
@@ -117,7 +117,7 @@ export function dayLine(time, now = new Date()) {
   yesterday.setDate(now.getDate() - 1);
   if (sameDay(date, now)) return 'Today';
   if (sameDay(date, yesterday)) return 'Yesterday';
-  return date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  return dateText(date, { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
 export const talkTime = (seconds) => {

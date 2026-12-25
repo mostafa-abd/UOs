@@ -42,6 +42,9 @@ Each part has a number that goes up with every change. At the start, the higher 
 | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | Settings, notes, sticky notes, reminders, events, the dock, places of icons     | `~/.local/share/universal-os/desktop/`                                                        |
 | Keyboard, mouse, shortcuts                                                      | `~/.config/universal-os/input.json`, `~/.config/xkb/`                                         |
+| Country, measures, accessibility, and the words on the locked screen            | `~/.config/universal-os/{region.json,access.json,lock-words}`                                 |
+| Formats of the country for other apps, more fonts, voices                       | `~/.local/share/universal-os/{locale,extras}`                                                 |
+| Pointer in another size or color                                                | `~/.local/share/icons/Universal-Pointer/`                                                     |
 | Displays, color profile                                                         | `~/.config/universal-os/displays.json`, `display.icc`                                         |
 | Mail accounts with their passwords, readable only for the user                  | `~/.config/universal-os/mail/accounts.json`                                                   |
 | Phones that were connected, and the key of this computer                        | `~/.config/universal-os/phone/`                                                               |
@@ -104,15 +107,16 @@ Not in the backup: the Trash, caches, apps from the Store (a list of them is kep
 
 These go along when somebody goes back to an older version, and when an update is taken back (`carry.rs` in the keeper). It copies them at every shutdown of the version that is left, so what was changed last counts.
 
-| What                                                                                                         | Where                                                                                                                |
-| ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| Users, their names and passwords                                                                             | `/etc/passwd`, `shadow`, `group`, `gshadow`, `subuid`, `subgid`: only the people and root, not the users of services |
-| The PIN for the screen, mixed like a password                                                                | `/var/lib/universal-os/pin.json`                                                                                     |
-| Wi-Fi and other networks                                                                                     | `/etc/NetworkManager/system-connections/`                                                                            |
-| Bluetooth devices                                                                                            | `/var/lib/bluetooth/`                                                                                                |
-| Printers                                                                                                     | `/etc/cups/printers.conf`, `classes.conf`, `ppd/`                                                                    |
-| Firewall, private DNS, proxy, energy, shared folders and the parts that are on. What was closed stays closed | `/var/lib/universal-os/choices.json`, `/etc/universal-os/firewall.d/choices.nft`, `/etc/samba/smb.conf`              |
-| Language, keyboard before the sign-in, time zone, clock, name of the computer                                | `/etc/default/{keyboard,locale}`, `locale.conf`, `localtime`, `timezone`, `adjtime`, `hostname`, `hosts`             |
+| What                                                                                                         | Where                                                                                                                                                           |
+| ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Users, their names and passwords                                                                             | `/etc/passwd`, `shadow`, `group`, `gshadow`, `subuid`, `subgid`: only the people and root, not the users of services. Who only has a standard account stays one |
+| Pictures of the people, limits for children and how the time was used, whether the start asks who is there   | `/var/lib/universal-os/{faces,family}/`, `/etc/universal-os/family.json`, `/etc/universal-os/family/`, `/etc/tmpfiles.d/universal-os-locked.conf`               |
+| The PINs for the screen, one for each person, mixed like a password                                          | `/var/lib/universal-os/pin.json`                                                                                                                                |
+| Wi-Fi and other networks                                                                                     | `/etc/NetworkManager/system-connections/`                                                                                                                       |
+| Bluetooth devices                                                                                            | `/var/lib/bluetooth/`                                                                                                                                           |
+| Printers                                                                                                     | `/etc/cups/printers.conf`, `classes.conf`, `ppd/`                                                                                                               |
+| Firewall, private DNS, proxy, energy, shared folders and the parts that are on. What was closed stays closed | `/var/lib/universal-os/choices.json`, `/etc/universal-os/firewall.d/choices.nft`, `/etc/samba/smb.conf`                                                         |
+| Language, keyboard before the sign-in, time zone, clock, name of the computer                                | `/etc/default/{keyboard,locale}`, `locale.conf`, `localtime`, `timezone`, `adjtime`, `hostname`, `hosts`                                                        |
 
 These belong to one version, and change with it:
 
@@ -129,8 +133,8 @@ And these are about the versions themselves: `/var/lib/universal-os/update.json`
 
 "Reset this computer" (`reset.rs` in the keeper) asks for the password, leaves a note in `/var/lib/universal-os/reset.json`, and works at the next start before the desktop, networks and Android (`universal-os-reset.service`). A note that is older than an hour is thrown away. After a power cut it goes on where it was.
 
-- **Keep My Files**: everything in the home folder whose name begins with a point moves to `/home/.before-reset/`. Moving is one step for each folder and needs no room. What the user wrote moves back (`MADE`). "Bring Back" does the same the other way round.
-- **Remove Everything**: also deletes the earlier versions, the files of everybody on this computer, and the older versions of the system, because the networks are in them too. It does not overwrite the disk. On a disk without encryption, special programs may still find something.
+- **Keep My Files**: everything in the home folder whose name begins with a point moves to `/home/.before-reset/`. Moving is one step for each folder and needs no room. What the user wrote moves back (`MADE`). "Bring Back" does the same the other way round. It concerns only the account of the person who asks. Android goes along with the first account, because it belongs to that one.
+- **Remove Everything**, only for people who manage this computer: also deletes the earlier versions, the files of everybody on this computer, and the older versions of the system, because the networks are in them too. It does not overwrite the disk. On a disk without encryption, special programs may still find something.
 
 ## The proof
 

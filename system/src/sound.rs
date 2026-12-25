@@ -78,7 +78,7 @@ fn devices(dump: &[Value], inputs: bool) -> Vec<Value> {
     for node in objects(dump, "Node") {
         let props = &node["info"]["props"];
         // "wpctl" cannot choose virtual ones.
-        if props["media.class"] != class || props["node.name"] == NOTHING {
+        if props["media.class"] != class || props["node.name"] == NOTHING || props["node.name"] == crate::access::MONO {
             continue;
         }
         let name = ["node.description", "node.nick", "node.name"].iter().find_map(|key| props[key].as_str());

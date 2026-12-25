@@ -197,8 +197,7 @@ fn connect(request: &Value, uid: u32) -> Answer<Value> {
     result.map(|()| json!({ "place": place.to_string_lossy() }))
 }
 
-fn answer(request: &Value) -> Answer<Value> {
-    let uid = socket::USER_ID;
+fn answer(request: &Value, uid: u32) -> Answer<Value> {
     match request["ask"].as_str().unwrap_or_default() {
         "connect" => connect(request, uid),
         "leave" => leave(&place_of(request, uid)?).map(|()| Value::Null),
@@ -207,7 +206,7 @@ fn answer(request: &Value) -> Answer<Value> {
 }
 
 fn main() {
-    if let Err(error) = socket::serve(Duration::from_secs(10), || true, |request, _| answer(request)) {
+    if let Err(error) = socket::serve(Duration::from_secs(10), || true, |request, caller| answer(request, caller.uid)) {
         eprintln!("{error}");
         exit(1);
     }

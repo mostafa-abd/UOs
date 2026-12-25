@@ -4,6 +4,7 @@
  */
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { t } from '../core/language.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { call, onSystem, screenIsLocked, system } from '../core/system.js';
 import { veiled } from '../data/app-locks.js';
@@ -14,9 +15,11 @@ import { idOfWindow } from '../data/window-owner.js';
 import { imageIcon, symbol } from '../art/icons.js';
 import { hideCard, newCard, showCard } from './cards.js';
 import { chime } from './chimes.js';
+import { flash } from './flash.js';
 import { drawNotice } from './notice-paper.js';
 import { ago, secondsOf, wayOf } from './notice-rules.js';
 import { togglePopover } from './overlays.js';
+import { readNotice } from './reader.js';
 import { calendarWidget, remindersWidget, weatherWidget } from './widgets.js';
 
 const MOST = 30;
@@ -31,6 +34,8 @@ let lastSound = 0;
 const history = [
   complete({
     app: 'settings',
+    // Older than the language of the page.
+    isEarly: true,
     title: 'Welcome',
     text: system
       ? 'This is an early test version. What does not work yet says so.'
@@ -56,7 +61,15 @@ function complete(notice) {
  * a label for buttons, and `act` hears which one was used, or "default" for a click elsewhere.
  */
 export const notify = (app, title, text, { actions = [], act } = {}) =>
-  receive(complete({ app, title, text, actions, act }));
+  receive(
+    complete({
+      app,
+      title: t(title),
+      text: text && t(text),
+      actions: actions.map(([id, label]) => [id, t(label)]),
+      act,
+    }),
+  );
 
 const centerIsOpen = () => !$('#notification-center').hidden;
 const isLocked = () => screenIsLocked() || document.body.classList.contains('locked');
@@ -82,6 +95,9 @@ async function show(notice, isChange = false) {
     lastSound = Date.now();
     chime();
   }
+  if (prefs.flashSound && !notice.quiet && !isChange) flash();
+  // What a locked app says is not read aloud either.
+  if (!isChange) readNotice(veiled(notice));
   const drawing = await drawNotice(veiled(notice));
   // It can be over before it is drawn.
   if (!history.includes(notice)) return;
@@ -164,7 +180,8 @@ function icon({ app, isKnown, picture }) {
 }
 
 function card(notice) {
-  const { id, title, text, actions, since } = veiled(notice);
+  const { id, actions, since, isEarly, ...words } = veiled(notice);
+  const [title, text] = [words.title, words.text].map((part) => (isEarly ? t(part) : part));
   const name = title || notice.appName;
   const buttons = actions
     .filter(([action]) => action !== 'default')

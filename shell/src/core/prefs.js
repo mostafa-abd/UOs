@@ -59,6 +59,46 @@ export const defaults = {
   captureKeys: true,
   reduceGlass: isWeak(),
   reduceMotion: false,
+  /** The picture of the user: '', "sign:🦊", or a small copy of a photo. See shell/face.js. */
+  userFace: '',
+  /** Accessibility, see shell/assist.js. The size of text is in percent. */
+  textSize: 100,
+  boldText: false,
+  moreContrast: false,
+  invertColors: false,
+  colorFilter: 'none',
+  /** The first step of the zoom, in percent. A lens is only around the pointer. */
+  zoomStart: 200,
+  zoomLens: false,
+  pointerSize: 24,
+  pointerColor: '',
+  shakePointer: true,
+  /** "auto" is English. Other letters bring their own voice, see voiceFor in data/access.js. */
+  speechVoice: 'auto',
+  speechKind: '',
+  speechRate: 175,
+  speechPitch: 50,
+  reader: false,
+  monoSound: false,
+  flashSound: false,
+  /** Background sounds, see data/calm.js. Whether one plays is not kept. */
+  calmSound: 'rain',
+  calmLevel: 50,
+  /** A voice says the time each so many minutes. */
+  sayTime: '',
+  stickyKeys: false,
+  /** A key counts after this many milliseconds, or not a second time before they are over. */
+  slowKeys: false,
+  slowTime: 300,
+  bounceKeys: false,
+  bounceTime: 300,
+  numpadPointer: false,
+  dwellClick: false,
+  dwellTime: 1000,
+  screenKeyboard: false,
+  /** Whether "My time" counts which app is in front. */
+  screenTime: false,
+  menuAccess: false,
   wifi: true,
   bluetooth: true,
   focus: false,
@@ -225,6 +265,32 @@ export const defaults = {
   mailFormatted: false,
   editorWrap: true,
   editorSize: 14,
+  /** Language & Region. "auto" is what is usual in the country, see core/region.js. */
+  language: 'en',
+  /** Whether the choices from the installation were taken over. */
+  hasStarted: false,
+  /** Two letters, such as EG. null is the country of the time zone. */
+  region: null,
+  firstDay: 'auto',
+  dateOrder: 'auto',
+  numbers: 'auto',
+  currency: 'auto',
+  temperature: 'auto',
+  measurement: 'auto',
+  paper: 'auto',
+  /** Whether real apps get the same formats. */
+  regionInApps: true,
+  /** The clock in the menu bar. */
+  clockHours: 'auto',
+  clockSeconds: false,
+  clockWeekday: true,
+  clockDate: true,
+  /** More clocks: names of time zones. */
+  clocks: [],
+  clocksInBar: false,
+  /** A calendar beside ours, by its name in Intl, such as "islamic-umalqura". */
+  secondCalendar: 'none',
+  weekNumbers: false,
   events: [],
   reminders: samples([
     { text: 'Choose a wallpaper', done: true },
@@ -235,7 +301,6 @@ export const defaults = {
   reminderLists: [],
   /** Cities of the Weather window. The one that is shown everywhere is `weatherPlace`. */
   weatherPlaces: [],
-  weatherUnit: 'c',
   /** How something was scanned last. Each scanner takes what it can do. */
   scanChoice: { format: 'pdf', mode: 'color', resolution: 300, paper: 'whole', source: '' },
   /** Whose ways Tips shows: windows, mac, or both. */

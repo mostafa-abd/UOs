@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isSameDay, monthGrid } from '../shell/src/core/calendar.js';
+import { prefs } from '../shell/src/core/prefs.js';
+
+// The country decides how dates and numbers are written.
+prefs.region = 'US';
 
 test('a month grid is made of full weeks that start on Sunday', () => {
   for (let month = 0; month < 12; month++) {

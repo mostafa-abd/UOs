@@ -37,19 +37,20 @@ pub struct Line {
     pub width: f32,
 }
 
-pub struct Fonts(Vec<Face<'static>>);
+/// The three own ones, and those of the system that were needed.
+pub struct Fonts(Vec<(Style, Face<'static>)>);
 
 impl Fonts {
     pub fn new() -> Self {
-        let faces = [REGULAR, BOLD, DIGITS].map(|bytes| Face::parse(bytes, 0).expect("the tests read these fonts"));
-        Fonts(faces.into())
+        let own = [(Style::Regular, REGULAR), (Style::Bold, BOLD), (Style::Digits, DIGITS)];
+        Fonts(own.map(|(style, bytes)| (style, Face::parse(bytes, 0).expect("the tests read these fonts"))).into())
     }
 
     /// Looks for a font that has this letter, and keeps it.
     fn find(&mut self, letter: char, style: Style) -> Option<(usize, GlyphId)> {
-        let order = std::iter::once(style as usize).chain(3..self.0.len());
+        let order = std::iter::once(style as usize).chain((3..self.0.len()).filter(|at| self.0[*at].0 == style));
         for face in order {
-            if let Some(id) = self.0[face].glyph_index(letter) {
+            if let Some(id) = self.0[face].1.glyph_index(letter) {
                 return Some((face, id));
             }
         }
@@ -58,7 +59,10 @@ impl Fonts {
         }
         let others = fs::read_dir(NOTO).into_iter().flatten().flatten().map(|entry| entry.path().to_string_lossy().into_owned());
         let others = others.filter(|path| path.contains("/NotoSans") && path.ends_with("-Bold.ttf"));
-        for path in FIRST.iter().map(|path| (*path).to_owned()).chain(others) {
+        let bold: Vec<String> = FIRST.iter().map(|path| (*path).to_owned()).chain(others).collect();
+        // Better a bold letter than none.
+        let light = bold.iter().filter(|_| style == Style::Regular).map(|path| path.replace("-Bold", "-Regular"));
+        for path in light.chain(bold.iter().cloned()) {
             let Ok(bytes) = fs::read(path) else { continue };
             let has_letter = Face::parse(&bytes, 0).is_ok_and(|face| face.glyph_index(letter).is_some());
             if !has_letter {
@@ -67,7 +71,7 @@ impl Fonts {
             // Kept until the program ends, and there is hardly ever more than one.
             let face = Face::parse(bytes.leak(), 0).ok()?;
             let id = face.glyph_index(letter)?;
-            self.0.push(face);
+            self.0.push((style, face));
             return Some((self.0.len() - 1, id));
         }
         None
@@ -79,7 +83,7 @@ impl Fonts {
         for letter in text.chars() {
             let (face, id) = self.find(letter, style)?;
             line.glyphs.push(Glyph { face, id, x: line.width });
-            let font = &self.0[face];
+            let font = &self.0[face].1;
             let advance = f32::from(font.glyph_hor_advance(id).unwrap_or(0)) / f32::from(font.units_per_em());
             line.width += (advance + spacing) * size;
         }
@@ -88,7 +92,7 @@ impl Fonts {
 
     pub fn draw(&self, line: &Line, mask: &mut Mask, x: f32, baseline: f32) {
         for glyph in &line.glyphs {
-            let face = &self.0[glyph.face];
+            let face = &self.0[glyph.face].1;
             let scale = line.size / f32::from(face.units_per_em());
             let Some(bounds) = face.glyph_bounding_box(glyph.id) else { continue };
             let left = (x + glyph.x + f32::from(bounds.x_min) * scale).floor() - 1.0;
@@ -148,6 +152,19 @@ impl OutlineBuilder for Pen {
         self.raster.draw_line(self.last, self.start);
         self.last = self.start;
     }
+}
+
+/// Fills a shape with straight sides, such as an arrow.
+pub fn shape(mask: &mut Mask, corners: &[[f32; 2]]) {
+    let least = |at: usize| corners.iter().map(|corner| corner[at]).fold(f32::MAX, f32::min).floor() - 1.0;
+    let most = |at: usize| corners.iter().map(|corner| corner[at]).fold(f32::MIN, f32::max).ceil() + 1.0;
+    let (left, top) = (least(0), least(1));
+    let mut raster = Rasterizer::new((most(0) - left) as usize, (most(1) - top) as usize);
+    let at = |[x, y]: [f32; 2]| point(x - left, y - top);
+    for (from, to) in corners.iter().zip(corners.iter().cycle().skip(1)) {
+        raster.draw_line(at(*from), at(*to));
+    }
+    raster.for_each_pixel_2d(|column, row, cover| mask.add(left as i32 + column as i32, top as i32 + row as i32, cover));
 }
 
 /* ---------- Arabic and Hebrew ---------- */
@@ -236,7 +253,8 @@ pub fn arrange(text: &str) -> Option<String> {
     let letters = join(text);
     // Signs and spaces go with the letters before and after them, if those agree.
     let strong = |letter: &char| (is_from_right(*letter) || letter.is_alphanumeric()).then(|| is_from_right(*letter));
-    let base = letters.iter().find_map(strong).unwrap_or(false);
+    // A number at the beginning does not say where the line begins.
+    let base = letters.iter().filter(|letter| !letter.is_numeric()).find_map(strong).unwrap_or(false);
     let mut runs: Vec<(bool, Vec<char>)> = Vec::new();
     for (at, letter) in letters.iter().enumerate() {
         let side = strong(letter).unwrap_or_else(|| {
@@ -252,6 +270,13 @@ pub fn arrange(text: &str) -> Option<String> {
     for (from_right, run) in &mut runs {
         if *from_right {
             run.reverse();
+            for letter in run {
+                *letter = match *letter {
+                    '(' => ')',
+                    ')' => '(',
+                    other => other,
+                };
+            }
         }
     }
     if base {
@@ -307,6 +332,9 @@ mod tests {
         assert_eq!(arrange("אבג דה").unwrap(), "הד גבא");
         assert_eq!(arrange("אב Ann Lee").unwrap(), "Ann Lee בא");
         assert_eq!(arrange("Ann אב גד").unwrap(), "Ann דג בא");
+        assert_eq!(arrange("12 אב").unwrap(), "בא 12");
+        assert_eq!(arrange("אב (גד)").unwrap(), "(דג) בא");
+        assert_eq!(arrange("אב 25 גד").unwrap(), "דג 25 בא");
         assert_eq!(arrange("मोना"), None);
         assert_eq!(arrange("").unwrap(), "");
     }

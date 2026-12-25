@@ -1,0 +1,34 @@
+/** What the locked screen can say, for the program that draws it (words.rs of universal-os-lock). */
+
+/** Its own sentences and those of the keeper. "{}" is a number or the names of keys. */
+export const lockTexts = [
+  'Enter Password',
+  'Press Enter',
+  'Guest',
+  'Caps Lock is on',
+  'The password has only English letters',
+  'Press {}',
+  '1 new message',
+  'The password is not right',
+  'Wait {} seconds before you try again',
+  'The computer rests at this time',
+  'The time for today is over',
+  'The password of a parent gives {} more minutes',
+  'The password cannot be checked now',
+  'Try again',
+  'The system stopped answering',
+];
+
+/**
+ * The texts in the language of the user: { English: own }. Without those that stay the same.
+ * `turn` translates a text, and `layouts` are the names of the keyboards.
+ */
+export function lockWords(turn, layouts = []) {
+  // The form of a word that belongs to a large number fits best to a number that is not known.
+  const own = (text) => turn(text.replace('{}', '100')).replace('100', '{}');
+  const words = [...lockTexts, ...layouts].map((text) => [text, own(text)]);
+  // Languages have many forms for "3 messages", so the number stands behind them.
+  const [many, ownMany] = ['New messages: {}', own('New messages: {}')];
+  if (ownMany !== many) words.push(['{} new messages', ownMany]);
+  return Object.fromEntries(words.filter(([text, word]) => word !== text));
+}

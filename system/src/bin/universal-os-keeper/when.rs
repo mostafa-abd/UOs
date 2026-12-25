@@ -90,11 +90,13 @@ fn night() -> Answer<u64> {
 }
 
 /// "night", "later" for a day, a number of days, or "" for no waiting at all.
-pub fn wait_until(choice: &str) -> Answer<Value> {
+/// Everybody can say "not now". Only who manages the computer can stop updates for days.
+pub fn wait_until(choice: &str, is_admin: bool) -> Answer<Value> {
     let (until, why) = match choice {
         "" => (None, None),
         "night" => (Some(night()?), Some("night")),
         "later" => (Some(now() + DAY), Some("later")),
+        _ if !is_admin => return Err("Only somebody who manages this computer can do that".into()),
         days => {
             let days: u64 = days.parse().ok().filter(|days| (1..=28).contains(days)).ok_or("Unknown request")?;
             (Some(now() + days * DAY), Some("pause"))
@@ -240,7 +242,9 @@ mod tests {
         // The clock was in the future when the wait began.
         assert_eq!(waits(&state, 999), None);
         assert_eq!(waits(&json!({ "wait": null }), 1), None);
-        assert!(wait_until("29").is_err() && wait_until("0").is_err() && wait_until("x").is_err());
+        for (choice, is_admin) in [("29", true), ("0", true), ("x", true), ("7", false)] {
+            assert!(wait_until(choice, is_admin).is_err(), "{choice}");
+        }
     }
 
     #[test]

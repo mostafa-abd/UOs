@@ -19,7 +19,7 @@ const renamed = {
   'Pacific/Ponape': 'Pacific/Pohnpei',
   'Pacific/Truk': 'Pacific/Chuuk',
 };
-const systemName = (zone) => renamed[zone] ?? zone;
+export const systemName = (zone) => renamed[zone] ?? zone;
 
 export const currentZone = () => systemName(Intl.DateTimeFormat().resolvedOptions().timeZone);
 
@@ -28,3 +28,6 @@ export const allZones = () =>
   [
     ...new Set(['UTC', currentZone(), ...Intl.supportedValuesOf('timeZone').map(systemName)]),
   ].sort();
+
+/** "America/Argentina/Buenos_Aires" is Buenos Aires. */
+export const cityOf = (zone) => zone.split('/').at(-1).replaceAll('_', ' ');

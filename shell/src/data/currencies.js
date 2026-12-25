@@ -4,6 +4,7 @@
  * the site never sees it.
  */
 import { prefs, setPref } from '../core/prefs.js';
+import { dateText } from '../core/region.js';
 import { call, system } from '../core/system.js';
 import { niceNumber, plainDigits } from './sums.js';
 
@@ -90,7 +91,7 @@ export function exchange({ number, from, to }, rates = prefs.currencyRates?.rate
   return Number.isFinite(value) ? `${niceNumber(Number(value.toFixed(2)))} ${to}` : null;
 }
 export const ratesFrom = () =>
-  new Date(prefs.currencyRates.since || prefs.currencyRates.at).toLocaleDateString('en', {
+  dateText(new Date(prefs.currencyRates.since || prefs.currencyRates.at), {
     day: 'numeric',
     month: 'short',
   });

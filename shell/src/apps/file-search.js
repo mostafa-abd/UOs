@@ -5,6 +5,7 @@
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
+import { numberText } from '../core/region.js';
 import { symbol } from '../art/icons.js';
 import { families } from '../data/file-families.js';
 import { findFiles } from '../data/find-files.js';
@@ -57,7 +58,7 @@ export function searchStatus(place) {
   const folder = folders[place];
   if (!folder?.query) return '';
   const count = folder.items.length;
-  const found = `${count.toLocaleString('en-US')} found`;
+  const found = `${numberText(count)} found`;
   if (folder.isBusy) return count ? `Searching… ${found}` : 'Searching…';
   return folder.more ? `The first ${found}. Type more to see fewer.` : found;
 }

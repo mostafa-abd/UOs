@@ -9,6 +9,10 @@ import {
   timeName,
   toClock,
 } from '../shell/src/core/events.js';
+import { prefs } from '../shell/src/core/prefs.js';
+
+// The country decides how dates and numbers are written.
+prefs.region = 'US';
 
 const event = (change) => ({
   id: 1,

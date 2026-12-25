@@ -3,6 +3,7 @@
 //! universal-os-bridge <page> <browser> [options of the browser]
 //! universal-os-bridge --prepare: writes what was chosen for the keyboard, before the compositor starts
 //! universal-os-bridge --keymap [names]: writes what each key of the keyboard gives
+//! universal-os-bridge --labels: writes what stands on each key of a keymap that comes in
 //! universal-os-bridge --key <name>: tells the running one about a key
 //! universal-os-bridge --share-screen: asks whether an app may film the screen
 //! universal-os-bridge --open <files or links>: opens them in the app of the shell that knows them
@@ -14,6 +15,8 @@
 //! It starts the browser that shows the page and answers what the page asks: files, apps,
 //! networks, sound, power. It runs as the user and has no more rights than the user.
 
+mod access;
+mod accounts;
 mod alias;
 mod android;
 mod android_apk;
@@ -27,12 +30,14 @@ mod archives;
 mod attributes;
 mod backup;
 mod battery;
+mod base64;
 mod browser;
 mod bus;
 mod buttons;
 mod capture;
 mod carry;
 mod cleaner;
+mod clock;
 mod code_editor;
 mod contacts;
 mod ddc;
@@ -53,12 +58,15 @@ mod entries;
 mod exe;
 mod extra;
 mod facts;
+mod extras;
+mod family;
 mod files;
 mod font_look;
 mod fonts;
 mod frames;
 mod fresh;
 mod glance;
+mod hand;
 mod handover;
 #[allow(dead_code)]
 mod hardware;
@@ -83,6 +91,8 @@ mod owner;
 mod past;
 mod paste;
 mod pdf;
+#[allow(dead_code)]
+mod people;
 mod phone;
 mod picture_work;
 mod pictures;
@@ -90,12 +100,14 @@ mod player;
 mod playing;
 mod pointer;
 mod printing;
+mod pointer_look;
 mod processes;
 mod profile;
 mod properties;
 mod recent;
 mod recovery_key;
 mod remote;
+mod region;
 mod run;
 mod safe;
 mod saved;
@@ -104,6 +116,7 @@ mod servers;
 mod save_places;
 mod safety;
 mod scanning;
+mod screen_keyboard;
 mod session;
 mod sharing;
 mod shortcut;
@@ -112,6 +125,7 @@ mod socket;
 mod sound;
 mod startup;
 mod storage;
+mod speech;
 mod store;
 mod takes;
 mod text;
@@ -185,6 +199,7 @@ impl System {
             eprintln!("asked: {name} {args:?}");
         }
         owner::pass(name)?;
+        family::pass(name, args)?;
         match name {
             "about" => device::about(),
             "status" => Ok(device::status()),
@@ -200,9 +215,13 @@ impl System {
             }
 
             "session.margins" => session::set_margins(number(0), number(1)),
-            "session.dark" => session::set_dark(flag(0)),
+            "session.dark" => {
+                screen_keyboard::set_dark(flag(0));
+                session::set_dark(flag(0))
+            }
             "session.lock" => owner::lock(),
             "session.wallpaper" => lock::keep_picture(text(0)),
+            "session.words" => lock::keep_words(args.first().unwrap_or(&Value::Null)),
             "screen.picture" => session::picture(),
             "saved.write" => saved::write(text(0), text(1)),
             "saved.aside" => saved::aside(text(0), text(1)),
@@ -272,6 +291,7 @@ impl System {
 
             "display.brightness" => device::set_brightness(number(0)),
             "display.tone" => self.displays()?.set_tone(args.first().unwrap_or(&Value::Null)),
+            "display.flash" => Ok(self.displays()?.flash().into()),
             "display.profile" => self.displays()?.set_profile(text(0)),
             "display.profiles" => Ok(displays::profiles()),
             "display.text" => font_look::set(text(0), text(1)),
@@ -311,7 +331,12 @@ impl System {
             "sound.list" => sound::list(),
             "sound.use" => self.changed(sound::choose(text(0))),
             "sound.input" => sound::set_input(number(0)),
-            "time.zone" => device::set_zone(text(0)),
+            _ if name.starts_with("family.") => family::call(name, args),
+            _ if name.starts_with("access.") => access::call(name, args),
+            _ if name.starts_with("people.") => accounts::call(name, args),
+            _ if name.starts_with("speech.") => speech::call(name, args),
+            _ if name.starts_with("time.") => clock::call(name, args),
+            _ if name.starts_with("region.") => region::call(name, args),
 
             _ if name.starts_with("net.") => network::call(name, args, |step| self.browser.event("network", &step)),
             _ if name.starts_with("print.") => printing::call(name, args),
@@ -630,6 +655,10 @@ impl System {
 struct Room(Arc<System>);
 
 impl idle::Room for Room {
+    fn is_shown(&self) -> bool {
+        owner::is_shown()
+    }
+
     fn on_battery(&self) -> bool {
         device::battery()["state"] == "Discharging"
     }
@@ -717,7 +746,7 @@ fn press_power(system: &System) {
 /// Apps that D-Bus or systemd start later have to find the display too.
 fn share_display() {
     let names = ["WAYLAND_DISPLAY", "DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XCURSOR_THEME"];
-    let _ = Command::new("dbus-update-activation-environment").arg("--systemd").args(names).stderr(Stdio::null()).status();
+    let _ = Command::new("dbus-update-activation-environment").arg("--systemd").args(names).args(region::KINDS).arg("LOCPATH").stderr(Stdio::null()).status();
 }
 
 /// Tells the page about the battery now and then, and about networks as soon as they change.
@@ -756,14 +785,18 @@ fn main() {
         return;
     }
     if std::env::args().nth(1).as_deref() == Some("--prepare") {
+        let has_look = access::prepare();
         let prepared = keyboard::prepare();
         if let Err(reason) = &prepared {
             eprintln!("The keyboard of the image is used: {reason}");
         }
-        exit(prepared.is_err().into());
+        exit((prepared.is_err() && !has_look).into());
     }
     if std::env::args().nth(1).as_deref() == Some("--keymap") {
         exit(xkb::main(&std::env::args().skip(2).collect::<Vec<_>>()).is_err().into());
+    }
+    if std::env::args().nth(1).as_deref() == Some("--labels") {
+        exit(screen_keyboard::main().is_err().into());
     }
     if std::env::args().nth(1).as_deref() == Some("--share-screen") {
         exit(sharing::ask().is_err().into());
@@ -781,6 +814,7 @@ fn main() {
         eprintln!("Use: universal-os-bridge <page> <browser> [options]");
         exit(2);
     };
+    region::prepare();
     files::prepare();
     backup::settle();
     save_places::prepare();
@@ -900,6 +934,9 @@ fn main() {
         };
         android::listen(has_window, |value| news.browser.event("android", &value));
     });
+    access::start();
+    let news = Arc::clone(&system);
+    screen_keyboard::start(move || news.browser.event("screen-keyboard", &Value::Null));
     let news = Arc::clone(&system);
     keyboard::start(move |event, value| news.browser.event(event, &value));
     let keys = Arc::clone(&system);
@@ -917,7 +954,7 @@ fn main() {
             } else if let Some(what) = playing::key(name) {
                 // On a locked screen too. Without anything that plays, the key does nothing.
                 std::thread::spawn(move || playing::act(what));
-            } else if keyboard::act(name, owner::is_locked()) {
+            } else if access::act(name) || keyboard::act(name, owner::is_locked()) {
                 // Done already, without the page.
             } else if let Some(filming) = name.strip_prefix("sharing-") {
                 keys.browser.event("sharing", &(filming == "on").into());
@@ -950,6 +987,7 @@ fn main() {
 
     if owner::is_installed() {
         std::thread::spawn(owner::lock_before_sleep);
+        std::thread::spawn(owner::follow_keeper);
     }
 
     let caller = Arc::clone(&system);

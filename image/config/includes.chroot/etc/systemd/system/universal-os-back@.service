@@ -1,0 +1,9 @@
+# When the desktop of a person does not start, the first one is shown again, locked.
+[Unit]
+Description=Leave the desktop of %i, which does not start
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/universal-os/keeper --back %i
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX

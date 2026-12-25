@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  inkLook,
   offerText,
   paperKind,
   paperName,
@@ -46,4 +47,15 @@ test('a printer that was found says where it is', () => {
     offerText({ name: 'Jet', model: 'Jet', way: 'cable', driverless: false }),
     'On a cable · Needs a driver of its own',
   );
+});
+
+test('a cartridge shows its colors and says when it is low', () => {
+  assert.deepEqual(inkLook({ percent: 72, colors: ['#000000'] }), {
+    paint: '#000000',
+    low: false,
+    text: '72%',
+  });
+  const three = inkLook({ percent: 8, colors: ['#00FFFF', '#FF00FF', '#FFFF00'] });
+  assert.ok(three.low && three.paint.startsWith('linear-gradient') && three.text === '8%, low');
+  assert.equal(inkLook({ percent: null, colors: [] }).text, 'Some left');
 });

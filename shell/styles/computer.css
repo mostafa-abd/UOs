@@ -117,6 +117,30 @@
   border-radius: 50%;
 }
 
+/* ---------- Ink ---------- */
+.ink-dot {
+  box-shadow: 0 0 0 1px #8886;
+}
+.ink-level {
+  overflow: hidden;
+  width: 120px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--control-strong);
+  box-shadow: 0 0 0 1px #8883;
+}
+.ink-level i {
+  display: block;
+  height: 100%;
+}
+.ink-level + .value {
+  min-width: 72px;
+  text-align: end;
+}
+.ink-low {
+  color: #b35c00;
+}
+
 /* ---------- Startup ---------- */
 .setting.start-app {
   justify-content: start;

@@ -2,7 +2,14 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { call, system } from '../core/system.js';
-import { jobStates, offerText, paperName, printerStates, sortedPapers } from '../data/printing.js';
+import {
+  inkLook,
+  jobStates,
+  offerText,
+  paperName,
+  printerStates,
+  sortedPapers,
+} from '../data/printing.js';
 import { attempt } from '../shell/device.js';
 import { renderWindow, windows } from '../shell/windows.js';
 import { choice, openForm, send } from './password-dialog.js';
@@ -10,7 +17,15 @@ import { initPrintDialog } from './print-dialog.js';
 import { button, group, heading, intro, menuRow, row, switchRow, value } from './settings-rows.js';
 import { askComputer, loadComputer, part, partProblem, partRow, workOn } from './warden.js';
 
-const view = { state: null, found: null, looking: false, id: '', options: null, busy: '' };
+const view = {
+  state: null,
+  found: null,
+  looking: false,
+  id: '',
+  options: null,
+  ink: null,
+  busy: '',
+};
 let isShown = () => false;
 let timer = 0;
 const draw = () => windows.has('settings') && renderWindow('settings');
@@ -159,6 +174,7 @@ export function printerPane() {
         : row('Usual printer', button('printers:first', id, 'Use Always')),
       row('Test page', button('printers:test', id, 'Print')),
     ) +
+    inkPart() +
     heading('What it does when you say nothing else') +
     (options
       ? group(
@@ -179,10 +195,32 @@ export function printerPane() {
   );
 }
 
+/** Only printers that tell it have this part. */
+function inkPart() {
+  if (!view.ink?.length) return '';
+  const rows = view.ink.map((one) => {
+    const { paint, low, text } = inkLook(one);
+    return row(
+      `<b class="storage-dot ink-dot" style="background:${paint}"></b><span dir="auto">${esc(one.name || 'Cartridge')}</span>`,
+      `<span class="setting-buttons"><span class="ink-level"><i style="width:${one.percent ?? 50}%;background:${paint}"></i></span><span class="value${low ? ' ink-low' : ''}">${text}</span></span>`,
+    );
+  });
+  return heading('Ink and toner') + group(...rows);
+}
+
 async function open(id) {
-  Object.assign(view, { id, options: null });
+  Object.assign(view, { id, options: null, ink: null });
   runAction('settings:open', 'printer');
-  view.options = await call('print.options', id).catch(() => null);
+  const [options, ink] = [call('print.options', id), call('print.ink', id)];
+  // A printer that is off lets this one wait, so the other does not wait for it.
+  ink
+    .then((levels) => {
+      if (view.id !== id) return;
+      view.ink = levels;
+      draw();
+    })
+    .catch(() => {});
+  view.options = await options.catch(() => null);
   draw();
 }
 

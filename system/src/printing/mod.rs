@@ -2,6 +2,7 @@
 //! pages of our own apps. CUPS does the work, and comes only when somebody wants to print, see
 //! the warden. Saving as a PDF works without it.
 
+mod ink;
 mod paper;
 
 use crate::dnssd::{self, Offer};
@@ -21,6 +22,7 @@ pub fn call(name: &str, args: &[Value]) -> Answer<Value> {
         "print.state" => Ok(state()),
         "print.look" => look(),
         "print.options" => options(text(0)),
+        "print.ink" => ink::ink(text(0)),
         "print.choose" => choose(text(0), args.get(1).unwrap_or(&Value::Null)).map(|()| Value::Null),
         "print.default" => run("lpoptions", &["-d", printer(text(0))?], 10).map(done),
         "print.test" => run("lp", &["-d", printer(text(0))?, "-t", "Test page", TEST_PAGE], 30).map(done),

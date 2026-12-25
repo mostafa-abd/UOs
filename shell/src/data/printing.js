@@ -46,6 +46,14 @@ export function paperKind({ name = '', kind } = {}) {
 /** "Letter.txt" as a PDF is "Letter.pdf". */
 export const pdfName = (title) => `${title.replace(/\.[A-Za-z0-9]{1,5}$/, '') || 'Document'}.pdf`;
 
+/** How a cartridge is painted, and its level in words. */
+export function inkLook({ percent, colors }) {
+  const paint =
+    colors.length > 1 ? `linear-gradient(90deg, ${colors.join(', ')})` : (colors[0] ?? '#8e8e93');
+  const low = percent != null && percent <= 10;
+  return { paint, low, text: percent == null ? 'Some left' : `${percent}%${low ? ', low' : ''}` };
+}
+
 export const printerStates = { ready: 'Ready', prints: 'Printing…', stopped: 'Paused' };
 export const jobStates = {
   waits: 'Waiting',

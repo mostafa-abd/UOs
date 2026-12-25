@@ -1,13 +1,13 @@
 # The door between the desktop and the keeper, which checks and changes the password and starts
-# updates. Only in an installed system, and only for its user.
+# updates. Only in an installed system. It answers only people with an account, not other programs
+# of the system, see socket.rs.
 [Unit]
 Description=Universal OS keeper
 ConditionPathExists=/etc/universal-os/installed.json
 
 [Socket]
 ListenStream=/run/universal-os-keeper.sock
-SocketUser=1000
-SocketMode=0600
+SocketMode=0666
 RemoveOnStop=yes
 
 [Install]

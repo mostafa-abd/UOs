@@ -11,6 +11,9 @@ mod install;
 #[allow(dead_code)]
 #[path = "../../luks.rs"]
 mod luks;
+#[allow(dead_code)]
+#[path = "../../people.rs"]
+mod people;
 mod plan;
 #[path = "../../recovery_key.rs"]
 mod recovery_key;

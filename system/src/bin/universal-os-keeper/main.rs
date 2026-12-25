@@ -17,12 +17,27 @@
 //! { "ask": "driver-code" }                  a new code for the key that Secure Boot asks for
 //! { "ask": "firmware", "device" }           looks for new firmware of the computer, or installs it
 //!
+//! Accounts, see household.rs. "password" is the one of the person who asks.
+//! { "ask": "people" }                       who has an account, and what it may do
+//! { "ask": "add", "user", "name", "new", "admin", "disk", "password" }
+//! { "ask": "remove", "user", "keep", "password" }
+//! { "ask": "change", "user", "name", "admin", "password" }   what is left out stays as it is
+//! { "ask": "reset", "user", "new", "password" }   a new password for somebody else
+//! { "ask": "guest", "on", "password" }
+//! { "ask": "automatic", "on", "password" }  whether the first desktop opens without a question
+//! { "ask": "face", "picture" }              the picture of the person who asks
+//! { "ask": "leave" }                        ends the own desktop, and asks who is next
+//! On the locked screen "unlock" can name another "user", whose desktop is then shown. The guest
+//! needs no password.
+//!
 //! universal-os-keeper --update: the work of the update service
 //! universal-os-keeper --drivers: the work of the driver service
 //! universal-os-keeper --trial: watches the first start with new drivers
 //! universal-os-keeper --hardware: writes down what the kernel said about drivers
 
 mod account;
+#[path = "../../base64.rs"]
+mod base64;
 #[path = "../../driver_tables.rs"]
 mod driver_tables;
 #[allow(dead_code)]
@@ -31,19 +46,25 @@ mod drivers;
 #[allow(dead_code)]
 #[path = "../../hardware.rs"]
 mod hardware;
+mod household;
 #[path = "../../luks.rs"]
 mod luks;
+#[allow(dead_code)]
+#[path = "../../people.rs"]
+mod people;
 #[path = "../../recovery_key.rs"]
 mod recovery_key;
 mod repair;
 #[allow(dead_code)]
 #[path = "../../run.rs"]
 mod run;
+mod sessions;
 #[allow(dead_code)]
 #[path = "../../socket.rs"]
 mod socket;
 mod update;
 
+use people::{Person, FIRST, GUEST};
 use run::Answer;
 use serde_json::{json, Value};
 use std::process::exit;
@@ -69,21 +90,46 @@ fn parse_facts(text: &str) -> Option<Facts> {
     Some(Facts { user: part("user")?, name: part("name")?, luks, efi: facts["efi"].clone() })
 }
 
-fn answer(facts: &Facts, request: &Value) -> Answer<Value> {
+/// Changes the computer for everybody.
+const FOR_ADMINS: [&str; 7] = ["key", "use-key", "back", "fix-drivers", "drivers-automatic", "driver-code", "firmware"];
+
+/// Opens the desktop of the person that was chosen on the locked screen of `asker`.
+fn unlock(asker: &Person, request: &Value) -> Answer<Value> {
+    let user = request["user"].as_str().unwrap_or(&asker.user);
+    let person = people::all().into_iter().find(|person| person.user == user).ok_or("This account is not there any more")?;
+    if person.uid != GUEST {
+        account::verify(&person.user, request["password"].as_str().unwrap_or_default())?;
+    }
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap();
+    let is_other = sessions::enter(&person, asker.uid)?;
+    Ok(if is_other { json!({ "switched": true }) } else { Value::Null })
+}
+
+fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
     // Changes of the system wait for each other. The screen can be locked at any time.
     static CHANGES: Mutex<()> = Mutex::new(());
     let text = |key: &str| request[key].as_str().unwrap_or_default();
     let done = |()| Value::Null;
-    match request["ask"].as_str().unwrap_or_default() {
+    let asker = people::by_number(uid).ok_or("This account is not known")?;
+    let ask = request["ask"].as_str().unwrap_or_default();
+    if FOR_ADMINS.contains(&ask) && !household::is_admin(&asker) {
+        return Err("Only somebody who manages this computer can do that".into());
+    }
+    match ask {
         "state" => {
             repair::desktop_is_there();
             Ok(json!({
-                "user": facts.user, "name": facts.name, "encrypted": facts.luks.is_some(),
-                "locked": account::is_locked(), "wait": account::wait(), "key": account::recovery(facts),
+                "user": asker.user, "name": asker.name, "encrypted": facts.luks.is_some(),
+                "locked": sessions::is_locked(uid), "wait": account::wait(), "key": account::recovery(facts),
+                "uid": uid, "first": uid == FIRST, "guest": uid == GUEST, "admin": household::is_admin(&asker),
+                "people": household::choices(),
             }))
         }
-        "lock" => account::lock().map(done),
-        "unlock" => account::unlock(facts, text("password")).map(done),
+        "lock" => sessions::lock(uid).map(done),
+        "unlock" => unlock(&asker, request),
+        // The key belongs to the first account, and opens its desktop.
+        "recover" if uid != FIRST => Err(format!("This works on the screen of {}", facts.name)),
         "recover" => {
             let _one = CHANGES.lock().unwrap();
             account::recover(facts, text("key"), text("new")).map(done)
@@ -91,12 +137,31 @@ fn answer(facts: &Facts, request: &Value) -> Answer<Value> {
         "updates" => Ok(update::state()),
         "drivers" => Ok(repair::state()),
         // Nothing else works while the screen is locked.
-        _ if account::is_locked() => Err("The screen is locked".into()),
+        _ if sessions::is_locked(uid) => Err("The screen is locked".into()),
+        "people" => Ok(household::list(facts)),
+        "face" => household::set_face(&asker, text("picture")).map(done),
+        "leave" => sessions::leave(&asker).map(done),
+        "add" | "remove" | "change" | "reset" | "guest" | "automatic" => {
+            let _one = CHANGES.lock().unwrap();
+            let on = request["on"] == true;
+            match ask {
+                "add" => household::add(facts, &asker, request),
+                "remove" => household::remove(facts, &asker, request),
+                "change" => household::change(&asker, request).map(done),
+                "reset" => household::reset(facts, &asker, request).map(done),
+                "guest" => household::set_guest(&asker, on, text("password")).map(done),
+                _ => household::set_automatic(facts, &asker, on, text("password")).map(done),
+            }
+        }
         "password" => {
             let _one = CHANGES.lock().unwrap();
-            account::change(facts, text("old"), text("new")).map(done)
+            let (old, new) = (text("old"), text("new"));
+            let changed = if uid == FIRST { account::change(facts, old, new) } else { household::change_password(facts, &asker, old, new) };
+            changed.map(done)
         }
         "key" => recovery_key::Key::new().map(|key| key.shown().into()),
+        // The password has to open the disk, and only that of the first account always does.
+        "use-key" if uid != FIRST => Err(format!("{} can make a new recovery key", facts.name)),
         "use-key" => {
             let _one = CHANGES.lock().unwrap();
             account::use_key(facts, text("key"), text("password")).map(done)
@@ -110,7 +175,7 @@ fn answer(facts: &Facts, request: &Value) -> Answer<Value> {
         "driver-code" => repair::new_code().map(done),
         "firmware" => repair::computer_firmware(text("device")).map(done),
         "back" => {
-            account::verify(&facts.user, text("password"))?;
+            account::verify(&asker.user, text("password"))?;
             let _one = CHANGES.lock().unwrap();
             update::back(text("version")).map(done)
         }
@@ -142,7 +207,7 @@ fn main() {
     let served = socket::serve(
         Duration::from_secs(60),
         || !account::is_guessing(),
-        move |request, _| answer(&facts, request),
+        move |request, caller| answer(&facts, caller.uid, request),
     );
     if let Err(error) = served {
         eprintln!("{error}");

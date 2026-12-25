@@ -1,0 +1,426 @@
+//! The accounts of this computer: making, changing and removing them, and the guest. Everything
+//! that touches somebody else needs the password of a person who manages the computer.
+
+use crate::people::{self, Person, FIRST, GUEST, GUEST_USER, STANDARD, STANDARD_ID};
+use crate::run::{run, run_with, Answer};
+use crate::{account, luks, sessions, Facts};
+use serde_json::{json, Value};
+use std::fs;
+use std::os::unix::fs::{chown, DirBuilderExt};
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+/// More people than this can hardly share one disk, and each password costs time at the start.
+const MOST: usize = 8;
+/// systemd-tmpfiles makes the file at the start that locks the first desktop.
+const ASK_AT_START: &str = "/etc/tmpfiles.d/universal-os-locked.conf";
+const ASK_TEXT: &str = "# The screen is locked from the start.\nf! /run/universal-os/locked 0644 root root -\n";
+/// What a person needs for networks and Bluetooth. The first account has the same.
+const GROUPS: &str = "netdev,bluetooth";
+const FACE_SIDE: usize = 96;
+const KEPT: &str = "Deleted Accounts";
+
+fn groups() -> String {
+    fs::read_to_string("/etc/group").unwrap_or_default()
+}
+
+pub fn is_admin(person: &Person) -> bool {
+    person.uid == FIRST || (person.uid != GUEST && !people::members_in(&groups(), STANDARD).contains(&person.user))
+}
+
+fn find(user: &str) -> Answer<Person> {
+    people::all().into_iter().find(|person| person.user == user).ok_or_else(|| "This account is not there any more".into())
+}
+
+fn disk_of(facts: &Facts) -> Option<String> {
+    facts.luks.as_ref().map(|uuid| format!("/dev/disk/by-uuid/{uuid}"))
+}
+
+fn opens_disk(facts: &Facts, person: &Person) -> bool {
+    match disk_of(facts) {
+        Some(disk) => person.uid == FIRST || luks::has_person(&disk, &person.user),
+        None => false,
+    }
+}
+
+/// Only who manages the computer goes on, and only with the password.
+fn permit(asker: &Person, password: &str) -> Answer<()> {
+    if !is_admin(asker) {
+        return Err("Only somebody who manages this computer can do that".into());
+    }
+    account::verify(&asker.user, password)
+}
+
+/* ---------- What is there ---------- */
+
+pub fn list(facts: &Facts) -> Value {
+    let all = people::all();
+    let people: Vec<Value> = all
+        .iter()
+        .filter(|person| person.uid != GUEST)
+        .map(|person| {
+            json!({
+                "user": person.user, "name": person.name, "uid": person.uid, "admin": is_admin(person),
+                "first": person.uid == FIRST, "on": sessions::is_on(person), "disk": opens_disk(facts, person),
+            })
+        })
+        .collect();
+    json!({
+        "people": people, "guest": all.iter().any(|person| person.uid == GUEST),
+        "automatic": !Path::new(ASK_AT_START).exists(), "full": all.len() >= MOST,
+    })
+}
+
+/// Who can sign in, for the locked screen. Nothing when there is only one.
+pub fn choices() -> Vec<Value> {
+    let all = people::all();
+    if all.len() < 2 {
+        return Vec::new();
+    }
+    all.iter().map(|person| json!({ "user": person.user, "name": person.name, "uid": person.uid })).collect()
+}
+
+/* ---------- One more, or one less ---------- */
+
+/// Everything that is needed, once. It may be there from before.
+fn make_group() -> Answer<()> {
+    if groups().lines().any(|line| line.starts_with(&format!("{STANDARD}:"))) {
+        return Ok(());
+    }
+    run("groupadd", &["--gid", &STANDARD_ID.to_string(), STANDARD], 30).map(drop)
+}
+
+fn free_number(people: &[Person]) -> Option<u32> {
+    (FIRST + 1..GUEST).find(|uid| people.iter().all(|person| person.uid != *uid))
+}
+
+pub fn ask_at_start(ask: bool) -> Answer<()> {
+    let done = if ask { fs::write(ASK_AT_START, ASK_TEXT) } else { fs::remove_file(ASK_AT_START) };
+    match done {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.to_string()),
+        _ => Ok(()),
+    }
+}
+
+pub fn add(facts: &Facts, asker: &Person, request: &Value) -> Answer<Value> {
+    let text = |key: &str| request[key].as_str().unwrap_or_default();
+    let (user, name, password) = (text("user"), text("name").trim(), text("new"));
+    let taken = |file: &str| {
+        let text = fs::read_to_string(file).unwrap_or_default();
+        text.lines().filter_map(|line| line.split(':').next().map(str::to_owned)).collect::<Vec<_>>()
+    };
+    people::good_name(name)?;
+    people::good_user(user, &[taken("/etc/passwd"), taken("/etc/group")].concat())?;
+    account::check_new("", password)?;
+    let home = format!("/home/{user}");
+    if fs::symlink_metadata(&home).is_ok() {
+        return Err("There is a folder with this account name already. Choose another one".into());
+    }
+    let people = people::all();
+    if people.len() >= MOST {
+        return Err(format!("A computer can have {MOST} accounts"));
+    }
+    let uid = free_number(&people).ok_or("There is no place for another account")?.to_string();
+    permit(asker, text("password"))?;
+
+    make_group()?;
+    let groups = if request["admin"] == true { GROUPS.to_owned() } else { format!("{GROUPS},{STANDARD}") };
+    let args = [
+        "--uid", &uid, "--user-group", "--groups", &groups, "--create-home", "--shell", "/bin/bash", "--comment", name, user,
+    ];
+    run("useradd", &args, 60).map_err(|reason| format!("The account was not made ({reason})"))?;
+    let finish = || -> Answer<()> {
+        run("chmod", &["0700", &home], 10)?;
+        set_password(user, password)?;
+        // From now on somebody has to say who they are.
+        ask_at_start(true)
+    };
+    if let Err(reason) = finish() {
+        let _ = run("userdel", &["--force", "--remove", user], 60);
+        return Err(format!("The account was not made ({reason})"));
+    }
+    eprintln!("There is a new account with the number {uid}");
+    let Some(disk) = disk_of(facts).filter(|_| request["disk"] == true) else { return Ok(json!({ "disk": false })) };
+    // The account is there, whatever the disk says.
+    Ok(match luks::set_person(&disk, text("password"), user, password) {
+        Ok(()) => json!({ "disk": true }),
+        Err(reason) => json!({ "disk": false, "problem": format!("The new password does not open the disk ({reason})") }),
+    })
+}
+
+fn set_password(user: &str, password: &str) -> Answer<()> {
+    run_with("chpasswd", &[], Some(&format!("{user}:{password}\n")), 60).map(drop)
+}
+
+/// Ends all programs of a person. What does not end by itself in some seconds is stopped.
+fn clear_out(person: &Person) -> Answer<()> {
+    let _ = sessions::end(person);
+    let start = Instant::now();
+    while sessions::has_programs(person.uid) {
+        if start.elapsed() > Duration::from_secs(25) {
+            return Err("Programs of this account are still running. Restart the computer and try again".into());
+        }
+        if start.elapsed() > Duration::from_secs(6) {
+            let _ = run("pkill", &["--signal", "KILL", "--uid", &person.uid.to_string()], 10);
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    Ok(())
+}
+
+pub fn remove(facts: &Facts, asker: &Person, request: &Value) -> Answer<Value> {
+    let text = |key: &str| request[key].as_str().unwrap_or_default();
+    let keep = request["keep"].as_bool().ok_or("It is not clear what happens to the files")?;
+    let person = find(text("user"))?;
+    if person.uid == FIRST {
+        return Err("The first account of the computer stays".into());
+    }
+    if person.uid == asker.uid {
+        return Err("Nobody can remove their own account".into());
+    }
+    permit(asker, text("password"))?;
+    if let Some(disk) = disk_of(facts) {
+        luks::remove_person(&disk, &person.user).map_err(|reason| format!("The password still opens the disk ({reason})"))?;
+    }
+    clear_out(&person)?;
+    let kept = if keep { Some(keep_files(&person, asker)?) } else { None };
+    let mut args = vec!["--force"];
+    if !keep {
+        args.push("--remove");
+    }
+    args.push(&person.user);
+    run("userdel", &args, 600).map_err(|reason| format!("The account was not removed ({reason})"))?;
+    let _ = fs::remove_file(people::face_file(&person.user));
+    sessions::forget(&person);
+    eprintln!("The account with the number {} was removed", person.uid);
+    Ok(json!({ "kept": kept }))
+}
+
+/// Moves the files of a person into a folder of somebody else, and gives them to that one. Root
+/// works only in a folder that is closed for others. The last step has the rights of the new owner,
+/// so a link in their home can lead nowhere else.
+fn keep_files(person: &Person, to: &Person) -> Answer<String> {
+    let say = |error: std::io::Error| format!("The files were not moved ({error})");
+    let closed = format!("/home/.moving-{}", person.uid);
+    let owner = format!("{}:{}", to.uid, to.gid);
+    let (uid, gid) = (to.uid.to_string(), to.gid.to_string());
+    let as_owner = |command: &[&str]| {
+        let rights = ["--reuid", &uid, "--regid", &gid, "--clear-groups", "--"];
+        run("setpriv", &[&rights[..], command].concat(), 600)
+    };
+    let name = person.name.replace('/', "-").trim_start_matches('.').to_owned();
+    let name = if name.is_empty() { person.user.clone() } else { name };
+    let inside = format!("{closed}/files");
+    if !Path::new(&inside).exists() {
+        let _ = fs::remove_dir(&closed);
+        fs::DirBuilder::new().mode(0o700).create(&closed).map_err(say)?;
+        fs::rename(&person.home, &inside).map_err(say)?;
+    }
+    run("chown", &["--recursive", "--no-dereference", &owner, &inside], 1800)?;
+    chown(&closed, Some(to.uid), Some(to.gid)).map_err(say)?;
+    let folder = format!("{}/{KEPT}", to.home);
+    as_owner(&["mkdir", "--parents", "--", &folder])?;
+    let place = (1..).map(|number| if number == 1 { name.clone() } else { format!("{name} {number}") });
+    let place = place.map(|name| format!("{folder}/{name}")).find(|path| fs::symlink_metadata(path).is_err()).unwrap_or_default();
+    as_owner(&["mv", "--no-target-directory", "--", &inside, &place])?;
+    let _ = fs::remove_dir(&closed);
+    Ok(place)
+}
+
+/* ---------- Changes ---------- */
+
+/// Another name, or whether somebody manages the computer. The own name needs no password.
+pub fn change(asker: &Person, request: &Value) -> Answer<()> {
+    let person = find(request["user"].as_str().unwrap_or_default())?;
+    if person.uid == GUEST {
+        return Err("The guest stays as it is".into());
+    }
+    let name = request["name"].as_str().map(str::trim);
+    let admin = request["admin"].as_bool();
+    if let Some(name) = name {
+        people::good_name(name)?;
+    }
+    if person.uid != asker.uid || admin.is_some() {
+        permit(asker, request["password"].as_str().unwrap_or_default())?;
+    }
+    if let Some(name) = name {
+        run("usermod", &["--comment", name, &person.user], 30)?;
+    }
+    match admin {
+        Some(false) if person.uid == FIRST => Err("The first account always manages the computer".into()),
+        Some(true) if !is_admin(&person) => run("gpasswd", &["--delete", &person.user, STANDARD], 30).map(drop),
+        Some(false) if is_admin(&person) => {
+            make_group()?;
+            run("gpasswd", &["--add", &person.user, STANDARD], 30).map(drop)
+        }
+        _ => Ok(()),
+    }
+}
+
+/// The own password of somebody who is not the first account. For that one see account.rs.
+pub fn change_password(facts: &Facts, person: &Person, old: &str, new: &str) -> Answer<()> {
+    account::verify(&person.user, old)?;
+    account::check_new(old, new)?;
+    give_password(facts, person, old, new)
+}
+
+fn give_password(facts: &Facts, person: &Person, secret: &str, new: &str) -> Answer<()> {
+    if let Some(disk) = disk_of(facts).filter(|disk| luks::has_person(disk, &person.user)) {
+        luks::set_person(&disk, secret, &person.user, new)
+            .map_err(|reason| format!("The password of the disk was not changed ({reason}). Nothing is different"))?;
+    }
+    set_password(&person.user, new).map_err(|reason| format!("The password was not changed ({reason})"))?;
+    crate::update::carry_password(&person.user)
+}
+
+/// Somebody has forgotten the password, and a person who manages the computer gives a new one.
+pub fn reset(facts: &Facts, asker: &Person, request: &Value) -> Answer<()> {
+    let text = |key: &str| request[key].as_str().unwrap_or_default();
+    let person = find(text("user"))?;
+    if person.uid == FIRST || person.uid == GUEST || person.uid == asker.uid {
+        return Err("This password cannot be set here".into());
+    }
+    account::check_new("", text("new"))?;
+    permit(asker, text("password"))?;
+    give_password(facts, &person, text("password"), text("new"))
+}
+
+/* ---------- Guest, and the start ---------- */
+
+/// The home of the guest lies in memory (home-guest.mount), so nothing of it is left.
+pub fn set_guest(asker: &Person, on: bool, password: &str) -> Answer<()> {
+    permit(asker, password)?;
+    let there = people::by_number(GUEST);
+    match (on, there) {
+        (true, None) => {
+            make_group()?;
+            let number = GUEST.to_string();
+            let args = [
+                "--uid", &number, "--user-group", "--groups", &format!("{GROUPS},{STANDARD}"), "--no-create-home",
+                "--home-dir", "/home/guest", "--shell", "/bin/bash", "--comment", "Guest", GUEST_USER,
+            ];
+            run("useradd", &args, 60)?;
+            ask_at_start(true)
+        }
+        (false, Some(guest)) => {
+            clear_out(&guest)?;
+            run("userdel", &["--force", GUEST_USER], 60)?;
+            sessions::forget(&guest);
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Whether the desktop of the first account opens without a question when the computer starts.
+pub fn set_automatic(facts: &Facts, asker: &Person, on: bool, password: &str) -> Answer<()> {
+    permit(asker, password)?;
+    let others = people::all().into_iter().any(|person| person.uid != FIRST && opens_disk(facts, &person));
+    if on && others {
+        return Err("Others open the disk with their own password, so the computer has to ask who is there".into());
+    }
+    ask_at_start(!on)
+}
+
+/// The picture on the locked screen: width and height, then the colours of each dot.
+pub fn set_face(person: &Person, picture: &str) -> Answer<()> {
+    let file = people::face_file(&person.user);
+    if picture.is_empty() {
+        let _ = fs::remove_file(file);
+        return Ok(());
+    }
+    let side = (FACE_SIDE as u16).to_le_bytes();
+    let bytes = crate::base64::read(picture)
+        .filter(|bytes| bytes.len() == 4 + FACE_SIDE * FACE_SIDE * 3 && bytes[..2] == side && bytes[2..4] == side)
+        .ok_or("The picture was not understood")?;
+    let folder = Path::new(&file).parent().unwrap_or(Path::new("/")).to_owned();
+    fs::create_dir_all(folder).and_then(|()| fs::write(file, bytes)).map_err(|error| error.to_string())
+}
+
+/* ---------- Older versions of the system ---------- */
+
+/// The lines about people from the lists of now, in the lists of another version. What belongs to
+/// the system stays as that version has it. `number` says where the number of a line is.
+fn with_people(then: &str, now: &str, names: Option<&[String]>) -> String {
+    let is_ours = |line: &&str| {
+        let name = line.split(':').next().unwrap_or_default();
+        match names {
+            Some(names) => names.iter().any(|other| other == name),
+            None => line.split(':').nth(2).and_then(|number| number.parse().ok()).is_some_and(|id: u32| (FIRST + 1..=STANDARD_ID).contains(&id)),
+        }
+    };
+    let mut text = String::new();
+    for line in then.lines().filter(|line| !is_ours(line)) {
+        // Who may use networks and Bluetooth.
+        let name = line.split(':').next().unwrap_or_default();
+        let has_members = GROUPS.split(',').any(|group| group == name);
+        let line = now.lines().filter(|_| has_members).find(|other| other.split(':').next() == Some(name)).and_then(|other| {
+            Some(format!("{}:{}", line.rsplit_once(':')?.0, other.rsplit_once(':')?.1))
+        }).unwrap_or_else(|| line.to_owned());
+        text += &line;
+        text.push('\n');
+    }
+    for line in now.lines().filter(is_ours) {
+        text += line;
+        text.push('\n');
+    }
+    text
+}
+
+/// Gives another version of the system the accounts of now. Its passwords come with /etc/shadow.
+pub fn carry_accounts(etc: &Path) -> Answer<()> {
+    let read = |path: &Path| fs::read_to_string(path).unwrap_or_default();
+    let mut names: Vec<String> = [people::all(), people::people_in(&read(&etc.join("passwd")))].concat().into_iter().filter(|person| person.uid != FIRST).map(|person| person.user).collect();
+    names.push(STANDARD.into());
+    for (list, by_name) in [("passwd", false), ("group", false), ("gshadow", true)] {
+        let file = etc.join(list);
+        let then = read(&file);
+        let text = with_people(&then, &read(&Path::new("/etc").join(list)), by_name.then_some(&names));
+        if !then.is_empty() && text != then {
+            crate::update::put_in_place(&file, &text)?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn older_versions_get_the_people_of_now() {
+        let then = "root:x:0:0:root:/root:/bin/bash\nnetdev-daemon:x:101:1::/:/bin/false\nmona:x:1000:1000:Mona:/home/mona:/bin/bash\nold:x:1001:1001::/home/old:/bin/bash\n";
+        let now = "root:x:0:0:new:/root:/bin/sh\nmona:x:1000:1000:Mona:/home/mona:/bin/bash\nlina:x:1002:1002::/home/lina:/bin/bash\n";
+        let text = with_people(then, now, None);
+        assert_eq!(text, "root:x:0:0:root:/root:/bin/bash\nnetdev-daemon:x:101:1::/:/bin/false\nmona:x:1000:1000:Mona:/home/mona:/bin/bash\nlina:x:1002:1002::/home/lina:/bin/bash\n");
+
+        let then = "audio:x:29:\nnetdev:x:105:mona\nmona:x:1000:\n";
+        let now = "audio:x:29:pulse\nnetdev:x:106:mona,lina\nmona:x:1000:\nlina:x:1002:\nuos-standard:x:1060:lina\n";
+        assert_eq!(with_people(then, now, None), "audio:x:29:\nnetdev:x:105:mona,lina\nmona:x:1000:\nlina:x:1002:\nuos-standard:x:1060:lina\n");
+
+        let names = ["lina".to_owned(), "old".to_owned(), STANDARD.to_owned()];
+        let text = with_people("netdev:!::mona\nold:!::\n", "netdev:!::mona,lina\nlina:!::\nuos-standard:!::lina\n", Some(&names));
+        assert_eq!(text, "netdev:!::mona,lina\nlina:!::\nuos-standard:!::lina\n");
+    }
+
+    #[test]
+    fn a_new_person_gets_a_free_number() {
+        let person = |uid: u32| Person { user: format!("a{uid}"), name: String::new(), uid, gid: uid, home: String::new() };
+        assert_eq!(free_number(&[person(FIRST)]), Some(1001));
+        assert_eq!(free_number(&[person(FIRST), person(1001), person(1003), person(GUEST)]), Some(1002));
+    }
+
+    #[test]
+    fn only_pictures_of_the_right_size_are_kept() {
+        let person = Person { user: "nobody-here".into(), name: String::new(), uid: 1001, gid: 1001, home: String::new() };
+        for bad in ["AAAA", "not base 64", "YABgAA=="] {
+            assert!(set_face(&person, bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_start_asks_with_the_file_of_the_installer() {
+        assert!(ASK_TEXT.contains(&people::locked_file(FIRST)));
+        assert!(ASK_TEXT.starts_with("# The screen is locked from the start.\nf! "));
+    }
+}

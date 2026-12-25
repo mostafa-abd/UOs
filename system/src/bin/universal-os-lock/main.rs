@@ -11,17 +11,26 @@
 //! For the bridge it writes "locked" as soon as the compositor hides the desktop, and "shown" when all displays
 //! show the lock. It ends with 0 only after unlocking. The bridge writes how many messages wait, a
 //! line with a number each time.
+//!
+//! When the computer has several accounts, their people stand above the form. The password then goes
+//! to the keeper with the name of the chosen one, and the keeper shows the desktop of that person.
+//! This desktop stays locked meanwhile. See crowd.rs.
 
+mod crowd;
 mod keymap;
 mod letters;
 mod look;
 mod paint;
+#[allow(dead_code)]
+#[path = "../../people.rs"]
+mod people;
 mod screen;
 mod secret;
 #[allow(dead_code)]
 #[path = "../../wayland.rs"]
 mod wayland;
 
+use crowd::{Crowd, Face};
 use keymap::{is_shortcut, Keymap, Sign};
 use letters::Fonts;
 use look::Form;
@@ -39,11 +48,12 @@ use wayland::Arg::{New, Number};
 use wayland::{number, read_text, Wayland, REGISTRY};
 
 const KEEPER: &str = "/run/universal-os-keeper.sock";
-const LOCKED: &str = "/run/universal-os/locked";
 /// The keeper itself waits up to 20 seconds for the program that compares passwords.
 const PATIENCE: Duration = Duration::from_secs(30);
 const BACKSPACE: u32 = 14;
 const LETTER_U: u32 = 22;
+const TAB: u32 = 15;
+const ARROWS: [u32; 2] = [105, 106];
 const DISPLAY: u32 = 1;
 
 /// A question that the keeper has not answered yet.
@@ -71,6 +81,10 @@ struct Lock {
 
     keyboard: u32,
     pointer: u32,
+    /// Asks the compositor for the arrow of the pointer.
+    shape: u32,
+    /// Where the pointer is on the row of people, from its left side.
+    under: Option<f32>,
     keymap: Keymap,
     mods: u32,
     layout: usize,
@@ -82,8 +96,7 @@ struct Lock {
     messages: u32,
     secret: Secret,
     question: Option<Question>,
-    name: String,
-    initials: String,
+    crowd: Crowd,
     message: String,
 }
 
@@ -102,10 +115,11 @@ impl Lock {
     /* ---------- The keeper ---------- */
 
     fn ask(&mut self, is_password: bool) {
+        let user = self.crowd.chosen().user.clone();
         let send = |secret: &mut Secret| -> std::io::Result<UnixStream> {
             let mut stream = UnixStream::connect(KEEPER)?;
             if is_password {
-                secret.send(&mut stream)?;
+                secret.send(&mut stream, &user)?;
             } else {
                 stream.write_all(b"{\"ask\":\"state\"}\n")?;
             }
@@ -146,7 +160,9 @@ impl Lock {
         let Some(Question { answer, is_password, .. }) = self.question.take() else { return };
         let answer = read_answer(&answer);
         match (is_password, answer) {
-            (true, Ok(_)) => self.open(),
+            (true, Ok(Value::Null)) => self.open(),
+            // Another desktop is shown. Here the own person is asked for again.
+            (true, Ok(_)) => self.ask(false),
             (true, Err(reason)) => self.say(&reason),
             (false, Ok(state)) => self.greet(&state),
             (false, Err(reason)) => {
@@ -159,12 +175,20 @@ impl Lock {
 
     /// Shows who the computer belongs to.
     fn greet(&mut self, state: &Value) {
-        let text = |key: &str| state[key].as_str().unwrap_or_default();
-        let is_written = |fonts: &mut Fonts, text: &str| fonts.line(text, letters::Style::Bold, 15.0, 0.0).is_some();
-        let name = letters::arrange(text("name")).filter(|name| is_written(&mut self.fonts, name));
-        self.name = name.unwrap_or_else(|| text("user").to_owned());
-        let initials = letters::arrange(&letters::initials(text("name"))).filter(|name| is_written(&mut self.fonts, name));
-        self.initials = initials.unwrap_or_else(|| letters::initials(text("user")));
+        let fonts = &mut self.fonts;
+        self.crowd = Crowd::read(state, |about| {
+            let text = |key: &str| about[key].as_str().unwrap_or_default();
+            let is_written = |fonts: &mut Fonts, text: &str| fonts.line(text, letters::Style::Bold, 15.0, 0.0).is_some();
+            let name = letters::arrange(text("name")).filter(|name| is_written(fonts, name));
+            let initials = letters::arrange(&letters::initials(text("name"))).filter(|name| is_written(fonts, name));
+            Face::new(
+                text("user"),
+                name.unwrap_or_else(|| text("user").to_owned()),
+                initials.unwrap_or_else(|| letters::initials(text("user"))),
+                about["uid"].as_u64().unwrap_or(u64::from(people::FIRST)) as u32,
+            )
+        });
+        self.people_changed();
     }
 
     fn say(&mut self, message: &str) {
@@ -179,6 +203,10 @@ impl Lock {
         if sign == Sign::Nothing || self.question.as_ref().is_some_and(|question| question.is_password) {
             return;
         }
+        if self.crowd.is_several() && matches!(key, TAB | 105 | 106) {
+            let back = key == ARROWS[0] || (key == TAB && self.mods & 1 != 0);
+            return self.choose(self.crowd.next(back));
+        }
         if is_shortcut(self.mods) {
             // As in every text field: Ctrl U, and Ctrl or Alt with Backspace, delete all of it.
             if (key == LETTER_U && self.mods & keymap::CONTROL != 0) || sign == Sign::Backspace {
@@ -188,6 +216,11 @@ impl Lock {
             return;
         }
         match sign {
+            Sign::Enter if self.crowd.chosen().is_guest() => {
+                self.message.clear();
+                self.secret.clear();
+                self.ask(true);
+            }
             Sign::Enter if self.secret.len() == 0 => return,
             Sign::Enter if !self.secret.is_possible() => {
                 self.secret.clear();
@@ -209,6 +242,49 @@ impl Lock {
             }
         }
         self.form_changed();
+    }
+
+    /* ---------- Several people ---------- */
+
+    fn choose(&mut self, at: usize) {
+        self.crowd.choose(at);
+        self.secret.clear();
+        self.message.clear();
+        self.people_changed();
+        self.form_changed();
+    }
+
+    fn people_changed(&mut self) {
+        self.screens.iter_mut().for_each(|screen| screen.people.stale = self.crowd.is_several());
+    }
+
+    /// The pointer is only there when there is something to click.
+    fn pointer_event(&mut self, opcode: u16, args: &[u8]) {
+        let place = |at: usize| (number(args, at) as i32 as f32) / 256.0;
+        match opcode {
+            0 => {
+                let (serial, surface) = (number(args, 0), number(args, 4));
+                self.under = self.screens.iter().any(|screen| screen.people.surface == surface).then(|| place(8));
+                if self.crowd.is_several() && self.offers.shapes != 0 {
+                    if self.shape == 0 {
+                        self.shape = self.wayland.send(self.offers.shapes, 1, &[New, Number(self.pointer)]);
+                    }
+                    // 1 is the usual arrow.
+                    self.wayland.send(self.shape, 1, &[Number(serial), Number(1)]);
+                } else {
+                    self.wayland.send(self.pointer, 0, &[serial, 0, 0, 0].map(Number));
+                }
+            }
+            1 => self.under = None,
+            2 => self.under = self.under.map(|_| place(4)),
+            3 if number(args, 12) == 1 => {
+                let is_busy = self.question.as_ref().is_some_and(|question| question.is_password);
+                if let Some(at) = self.under.filter(|_| !is_busy).and_then(|x| self.crowd.at(x)) {
+                    self.choose(at);
+                }
+            }
+            _ => {}
+        }
     }
 
     fn keyboard_event(&mut self, opcode: u16, args: &[u8], file: Option<File>) {
@@ -258,6 +334,7 @@ impl Lock {
             "wl_shm" => self.offers.shm = bind(1),
             "wp_viewporter" => self.offers.viewporter = bind(1),
             "wp_fractional_scale_manager_v1" => self.offers.scales = bind(1),
+            "wp_cursor_shape_manager_v1" => self.offers.shapes = bind(1),
             "ext_session_lock_manager_v1" => self.offers.locker = bind(1),
             "wl_seat" if self.offers.seat == 0 => self.offers.seat = bind(4),
             "wl_output" => {
@@ -333,7 +410,7 @@ impl Lock {
                 self.is_locked = true;
                 tell("locked");
                 // The last lock program died after the right password and before it could say so.
-                if !std::fs::exists(LOCKED).unwrap_or(true) {
+                if !std::fs::exists(people::locked_file(unsafe { libc::getuid() })).unwrap_or(true) {
                     return self.open();
                 }
                 self.look_whether_shown();
@@ -345,10 +422,7 @@ impl Lock {
                 let file = if opcode == 0 { files.pop_front() } else { None };
                 self.keyboard_event(opcode, args, file);
             }
-            // There is nothing to click, so the pointer is not shown.
-            _ if object == self.pointer && opcode == 0 => {
-                self.wayland.send(self.pointer, 0, &[number(args, 0), 0, 0, 0].map(Number));
-            }
+            _ if object == self.pointer && object != 0 => self.pointer_event(opcode, args),
             _ => self.screen_event(object, args),
         }
     }
@@ -359,10 +433,12 @@ impl Lock {
                 let size = [number(args, 4) as i32, number(args, 8) as i32];
                 if let Some(picture) = &self.picture {
                     screen.resize(&self.wayland, number(args, 0), size, picture);
+                    screen.people.stale = self.crowd.is_several();
                 }
             } else if object == screen.scaler {
                 screen.scale = number(args, 0).clamp(60, 480);
                 (screen.clock.stale, screen.form.stale) = (true, true);
+                screen.people.stale = self.crowd.is_several();
             } else if object == screen.frame {
                 screen.is_seen = true;
             } else {
@@ -397,9 +473,10 @@ impl Lock {
         };
         let names = &self.keymap.names;
         let layout = if names.len() > 1 { names[self.layout % names.len()].as_str() } else { "" };
+        let chosen = self.crowd.chosen();
         let form = Form {
-            name: &self.name,
-            initials: &self.initials,
+            face: chosen,
+            placeholder: if chosen.is_guest() { "Press Enter" } else { "Enter Password" },
             letters: self.secret.len(),
             busy: self.question.as_ref().is_some_and(|question| question.is_password),
             message: &message,
@@ -419,6 +496,10 @@ impl Lock {
                 };
                 let paint = |canvas: &mut paint::Canvas| look::draw_clock(canvas, &mut self.fonts, factor, width, [&time, &day, &news]);
                 screen.clock.draw(&self.wayland, self.offers.shm, factor, paint);
+            }
+            if screen.people.stale {
+                let paint = |canvas: &mut paint::Canvas| self.crowd.draw(canvas, &mut self.fonts, factor);
+                screen.people.draw(&self.wayland, self.offers.shm, factor, paint);
             }
             if screen.form.stale {
                 let paint = |canvas: &mut paint::Canvas| look::draw_form(canvas, &mut self.fonts, factor, &form);
@@ -537,8 +618,8 @@ fn main() {
     let mut lock = Lock {
         wayland, sync, offers: Offers::default(), outputs: Vec::new(), screens: Vec::new(), picture: None, fonts: Fonts::new(),
         lock: 0, is_locked: false, is_shown: false, is_open: false, keyboard: 0, pointer: 0, keymap: Keymap::default(), mods: 0,
-        layout: 0, messages: 0, repeat: None, next_repeat: None, secret: Secret::new(), question: None, name: String::new(),
-        initials: String::new(), message: String::new(),
+        layout: 0, messages: 0, repeat: None, next_repeat: None, secret: Secret::new(), question: None, crowd: Crowd::default(),
+        message: String::new(), shape: 0, under: None,
     };
     let mut inbox = Inbox::new(socket);
     lock.ask(false);

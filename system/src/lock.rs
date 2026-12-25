@@ -1,19 +1,22 @@
 //! Starts the program that locks the screen (bin/universal-os-lock), and starts it again when it
 //! ends too early. The compositor hides everything meanwhile, so nothing can be seen or used.
 
+use crate::base64::read as from_base64;
 use crate::files::home;
+use crate::people;
 use crate::run::Answer;
 use serde_json::Value;
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::fd::{AsRawFd, FromRawFd};
 use std::path::{Path, PathBuf};
 use std::process::{ChildStdin, Command, Stdio};
 use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 const PROGRAM: &str = "/usr/libexec/universal-os/lock";
-/// The keeper makes this file and takes it away. While it is there, the screen is locked.
-const LOCKED_FILE: &str = "/run/universal-os/locked";
+/// The keeper makes and takes away the files that lock a desktop, one for each person.
+const LOCKED_FOLDER: &str = "/run/universal-os";
 /// A program that ends at once is started again a little later each time.
 const PAUSES: [Duration; 2] = [Duration::from_millis(50), Duration::from_secs(2)];
 
@@ -45,7 +48,31 @@ pub fn is_there() -> bool {
 
 /// When in doubt, it is locked.
 pub fn is_wanted() -> bool {
-    fs::exists(LOCKED_FILE).unwrap_or(true)
+    fs::exists(people::locked_file(unsafe { libc::getuid() })).unwrap_or(true)
+}
+
+/// Calls `on_change` each time the keeper makes a file that locks somebody. It does that by itself
+/// when another person comes to the computer. Nothing runs in between.
+pub fn watch(on_change: impl Fn()) -> std::io::Result<()> {
+    let mut events = unsafe {
+        let number = libc::inotify_init1(libc::IN_CLOEXEC);
+        if number < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        fs::File::from_raw_fd(number)
+    };
+    fs::create_dir_all(LOCKED_FOLDER).or_else(|error| if Path::new(LOCKED_FOLDER).is_dir() { Ok(()) } else { Err(error) })?;
+    let folder = std::ffi::CString::new(LOCKED_FOLDER)?;
+    if unsafe { libc::inotify_add_watch(events.as_raw_fd(), folder.as_ptr(), libc::IN_CREATE | libc::IN_MOVED_TO) } < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let mut room = [0; 4096];
+    loop {
+        if events.read(&mut room)? == 0 {
+            return Ok(());
+        }
+        on_change();
+    }
 }
 
 /// Locks, and calls `on_open` after the keeper has accepted a password. That may not take long.
@@ -155,28 +182,6 @@ fn run_program() -> bool {
 }
 
 /* ---------- The wallpaper behind the lock ---------- */
-
-fn from_base64(text: &str) -> Option<Vec<u8>> {
-    let mut bytes = Vec::with_capacity(text.len() / 4 * 3);
-    let (mut bits, mut count) = (0u32, 0);
-    for letter in text.trim_end_matches('=').bytes() {
-        let value = match letter {
-            b'A'..=b'Z' => letter - b'A',
-            b'a'..=b'z' => letter - b'a' + 26,
-            b'0'..=b'9' => letter - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            _ => return None,
-        };
-        bits = bits << 6 | u32::from(value);
-        count += 6;
-        if count >= 8 {
-            count -= 8;
-            bytes.push((bits >> count) as u8);
-        }
-    }
-    Some(bytes)
-}
 
 /// Keeps a small, blurred copy of the wallpaper. The lock can start before the shell, so it lies
 /// in a file. Its form is described in bin/universal-os-lock/look.rs, which checks it again.

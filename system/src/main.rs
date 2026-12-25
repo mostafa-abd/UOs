@@ -15,6 +15,7 @@
 //! networks, sound, power. It runs as the user and has no more rights than the user.
 
 mod access;
+mod accounts;
 mod alias;
 mod android;
 mod android_apk;
@@ -23,6 +24,7 @@ mod android_facts;
 mod app_updates;
 mod apps;
 mod archives;
+mod base64;
 mod browser;
 mod bus;
 mod buttons;
@@ -63,6 +65,8 @@ mod notices;
 mod office;
 mod overlay;
 mod owner;
+#[allow(dead_code)]
+mod people;
 mod phone;
 mod player;
 mod playing;
@@ -230,6 +234,7 @@ impl System {
             "sound.use" => self.changed(sound::choose(text(0))),
             "sound.input" => sound::set_input(number(0)),
             _ if name.starts_with("access.") => access::call(name, args),
+            _ if name.starts_with("people.") => accounts::call(name, args),
             _ if name.starts_with("speech.") => speech::call(name, args),
             _ if name.starts_with("time.") => clock::call(name, args),
             _ if name.starts_with("region.") => region::call(name, args),
@@ -716,6 +721,7 @@ fn main() {
 
     if owner::is_installed() {
         std::thread::spawn(owner::lock_before_sleep);
+        std::thread::spawn(owner::follow_keeper);
     }
 
     let caller = Arc::clone(&system);

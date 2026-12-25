@@ -77,8 +77,15 @@ pub fn lock() -> Answer<Value> {
     if !lock::is_there() {
         return Err("The program that locks the screen is missing".into());
     }
-    ask(KEEPER, &json!({ "ask": "lock" }), |_| ())?;
+    // Before the keeper makes its file, or `follow_keeper` would do the same at the same time.
     let is_new = !std::mem::replace(&mut *LOCKED.lock().unwrap(), true);
+    if let Err(reason) = ask(KEEPER, &json!({ "ask": "lock" }), |_| ()) {
+        if is_new && !lock::is_wanted() {
+            *LOCKED.lock().unwrap() = false;
+            UNLOCKED.notify_all();
+        }
+        return Err(reason);
+    }
     lock::cover(opened);
     // An unlocking that was just being finished may have said the opposite.
     *LOCKED.lock().unwrap() = true;
@@ -89,6 +96,23 @@ pub fn lock() -> Answer<Value> {
         }
     }
     if is_hidden { Ok(Value::Null) } else { Err("The screen is not locked yet. The system keeps trying".into()) }
+}
+
+/// Covers the desktop when the keeper has locked it for another person.
+pub fn follow_keeper() {
+    let cover = || {
+        if !lock::is_wanted() || std::mem::replace(&mut *LOCKED.lock().unwrap(), true) {
+            return;
+        }
+        lock::cover(opened);
+        lock::wait_for(Step::Hidden, Duration::from_secs(4));
+        if let Some(tell) = TELL.get() {
+            tell(is_locked());
+        }
+    };
+    if let Err(error) = lock::watch(cover) {
+        eprintln!("The files of the lock are not watched: {error}");
+    }
 }
 
 /// Locks before the computer sleeps. The lock is the first thing to see when it wakes.

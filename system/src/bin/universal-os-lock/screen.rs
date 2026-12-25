@@ -1,7 +1,7 @@
 //! The surfaces on one display: the wallpaper, and on it the clock and the form. The compositor
 //! shows nothing else there while the screen is locked.
 
-use crate::look;
+use crate::{crowd, look};
 use crate::paint::Canvas;
 use crate::wayland::Arg::{New, Number};
 use crate::wayland::Wayland;
@@ -22,6 +22,8 @@ pub struct Offers {
     /// Only for sizes of text between 100 and 200 percent. It may be missing.
     pub scales: u32,
     pub locker: u32,
+    /// Only for the arrow of the pointer. It may be missing.
+    pub shapes: u32,
     pub seat: u32,
 }
 
@@ -81,9 +83,9 @@ impl Drop for Buffer {
     }
 }
 
-/// The clock or the form.
+/// The clock, the row of people or the form.
 pub struct Part {
-    surface: u32,
+    pub surface: u32,
     place: u32,
     view: u32,
     size: [i32; 2],
@@ -170,6 +172,8 @@ pub struct Screen {
     pub scale: u32,
     pub size: [i32; 2],
     pub clock: Part,
+    /// Who can sign in. It stays empty for one person.
+    pub people: Part,
     pub form: Part,
 }
 
@@ -179,10 +183,11 @@ impl Screen {
         let view = wayland.send(offers.viewporter, 1, &[New, Number(surface)]);
         let scaler = if offers.scales == 0 { 0 } else { wayland.send(offers.scales, 1, &[New, Number(surface)]) };
         let clock = Part::new(wayland, offers, surface, look::CLOCK);
+        let people = Part { stale: false, ..Part::new(wayland, offers, surface, crowd::ROW) };
         let form = Part::new(wayland, offers, surface, look::FORM);
         let cover = wayland.send(lock, 1, &[New, Number(surface), Number(output)]);
         Screen {
-            name, surface, cover, view, scaler, frame: 0, is_seen: false, scale: 120, size: [0, 0], clock, form,
+            name, surface, cover, view, scaler, frame: 0, is_seen: false, scale: 120, size: [0, 0], clock, people, form,
         }
     }
 
@@ -196,7 +201,11 @@ impl Screen {
         let part = look::cut([picture.width as f64, picture.height as f64], [width.into(), height.into()]);
         wayland.send(self.view, 1, &part.map(|side| Number((side * 256.0) as u32)));
         wayland.send(self.view, 2, &size.map(|side| Number(side as u32)));
-        for (part, [x, y]) in [(&self.clock, look::place_clock(width, height)), (&self.form, look::place_form(width, height))] {
+        let places = [
+            (&self.clock, look::place_clock(width, height)), (&self.people, crowd::place(width, height)),
+            (&self.form, look::place_form(width, height)),
+        ];
+        for (part, [x, y]) in places {
             wayland.send(part.place, 1, &[Number(x as u32), Number(y as u32)]);
         }
         wayland.send(self.surface, 1, &[Number(picture.id), Number(0), Number(0)]);
@@ -215,12 +224,14 @@ impl Screen {
 
     pub fn release(&mut self, buffer: u32) {
         self.clock.release(buffer);
+        self.people.release(buffer);
         self.form.release(buffer);
     }
 
     /// The display is gone.
     pub fn end(mut self, wayland: &Wayland) {
         self.clock.end(wayland);
+        self.people.end(wayland);
         self.form.end(wayland);
         if self.scaler != 0 {
             wayland.send(self.scaler, 0, &[]);

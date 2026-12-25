@@ -11,9 +11,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// The only user of the desktop, in the live system and after installing.
+/// The first user of the desktop, in the live system and after installing.
 pub const USER_ID: u32 = 1000;
-const LONGEST_LINE: usize = 16 * 1024;
+/// Other people have the numbers up to this one, see people.rs. Some doors are only open for the
+/// first user, as the rights of the socket say.
+const LAST_USER: u32 = 1050;
+/// The longest is a small picture.
+const LONGEST_LINE: usize = 64 * 1024;
 /// systemd passes the first socket under this number.
 const FIRST_SOCKET: i32 = 3;
 
@@ -49,12 +53,17 @@ fn read_answer(input: impl BufRead, mut on_event: impl FnMut(Value)) -> Answer<V
 /* ---------- The helper answers ---------- */
 
 /// The other end of a request, for news before the answer.
-pub struct Caller(UnixStream);
+pub struct Caller {
+    stream: UnixStream,
+    /// The number of the user who asks.
+    #[allow(dead_code)]
+    pub uid: u32,
+}
 
 impl Caller {
     /// A caller that left does not matter: the work goes on without it.
     pub fn tell(&mut self, event: Value) -> bool {
-        self.0.write_all(&line_of(&json!({ "event": event }))).is_ok()
+        self.stream.write_all(&line_of(&json!({ "event": event }))).is_ok()
     }
 
     fn finish(mut self, result: Answer<Value>) {
@@ -62,7 +71,7 @@ impl Caller {
             Ok(value) => json!({ "answer": value }),
             Err(reason) => json!({ "error": reason }),
         };
-        let _ = self.0.write_all(&line_of(&message));
+        let _ = self.stream.write_all(&line_of(&message));
     }
 }
 
@@ -144,16 +153,14 @@ pub fn serve(
             continue;
         }
         let Ok((stream, _)) = door.accept() else { continue };
-        if user_of(&stream) != Some(USER_ID) {
-            continue;
-        }
+        let Some(uid) = user_of(&stream).filter(|uid| (USER_ID..=LAST_USER).contains(uid)) else { continue };
         let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
         let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
         let (answer, busy) = (Arc::clone(&answer), Arc::clone(&busy));
         busy.fetch_add(1, Ordering::SeqCst);
         std::thread::spawn(move || {
             let request = read_request(&stream);
-            let mut caller = Caller(stream);
+            let mut caller = Caller { stream, uid };
             let result = request.and_then(|mut request| {
                 let result = answer(&request, &mut caller);
                 forget(&mut request);
@@ -186,7 +193,7 @@ mod tests {
     #[test]
     fn a_request_is_one_whole_short_line() {
         assert_eq!(read_request("{\"ask\":\"disks\"}\nmore".as_bytes()), Ok(json!({ "ask": "disks" })));
-        let long = format!("{{\"ask\":\"{}\"}}\n", "a".repeat(20_000));
+        let long = format!("{{\"ask\":\"{}\"}}\n", "a".repeat(70_000));
         for text in ["", "{\"ask\":\"disks\"}", "[1]\n", "secret\n", long.as_str()] {
             let error = read_request(text.as_bytes()).unwrap_err();
             assert_eq!(error, "The request was not understood");

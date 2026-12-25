@@ -13,7 +13,9 @@ fi
 page="file:///usr/share/universal-os/index.html?graphics=$UNIVERSAL_OS_GRAPHICS"
 if [ -f /etc/universal-os/installed.json ]; then page="$page&installed=yes"; fi
 # After a start without a password, or when the desktop ended while the screen was locked.
-if [ -f /run/universal-os/locked ]; then page="$page&locked=yes"; fi
+locked=/run/universal-os/locked
+if [ "$(id -u)" != 1000 ]; then locked="$locked-$(id -u)"; fi
+if [ -f "$locked" ]; then page="$page&locked=yes"; fi
 
 # The shell has a profile of its own, so the Brave of the user shares nothing with it.
 # NetworkServiceInProcess2: the page uses no network, so the network needs no process of its own.

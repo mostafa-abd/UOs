@@ -1,5 +1,6 @@
 //! The answers of the user, checked before anything happens.
 
+use crate::people::{good_name, good_user};
 use crate::recovery_key::{looks_like_one, Key};
 use crate::run::Answer;
 use serde_json::Value;
@@ -36,27 +37,6 @@ const LATIN: [&str; 8] = ["us", "gb", "fr", "de", "es", "tr", "it", "pt"];
 const OTHER: [&str; 3] = ["ara", "eg", "ru"];
 const LAYOUT_LIST: &str = "/usr/share/X11/xkb/rules/base.lst";
 pub const SHORTEST_PASSWORD: usize = 8;
-
-fn good_user(user: &str, taken: &[String]) -> Answer<()> {
-    let good = user.len() <= 31
-        && user.starts_with(|letter: char| letter.is_ascii_lowercase())
-        && user.bytes().all(|letter| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == b'-');
-    if !good || user.ends_with('-') {
-        return Err("The account name needs small English letters and numbers, and begins with a letter".into());
-    }
-    if user == "live" || taken.iter().any(|name| name == user) {
-        return Err("This account name belongs to the system. Choose another one".into());
-    }
-    Ok(())
-}
-
-fn good_name(name: &str) -> Answer<()> {
-    let bad = |letter: char| letter.is_control() || ":,=\\\"".contains(letter);
-    if name.is_empty() || name.chars().count() > 64 || name.contains(bad) {
-        return Err("The name is empty, too long, or has a sign that cannot be used".into());
-    }
-    Ok(())
-}
 
 /// The question at the start of the computer knows only the letters of English keyboards.
 fn good_password(password: &str) -> Answer<()> {

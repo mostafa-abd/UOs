@@ -11,8 +11,6 @@ use std::fs;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// While this file is there, the desktop is locked. Only root can make or remove it.
-const LOCKED: &str = "/run/universal-os/locked";
 /// The program of PAM that compares a password. It is asked directly, as root.
 const CHECKER: &str = "/usr/sbin/unix_chkpwd";
 /// Left by usr/lib/universal-os/unlock when the disk was opened with the recovery key.
@@ -86,32 +84,9 @@ pub fn verify(user: &str, password: &str) -> Answer<()> {
     })
 }
 
-/* ---------- Lock ---------- */
-
-pub fn is_locked() -> bool {
-    fs::exists(LOCKED).unwrap_or(true)
-}
-
-pub fn lock() -> Answer<()> {
-    let folder = LOCKED.rsplit_once('/').unwrap().0;
-    fs::create_dir_all(folder).and_then(|()| fs::write(LOCKED, "")).map_err(|error| error.to_string())
-}
-
-pub fn unlock(facts: &Facts, password: &str) -> Answer<()> {
-    verify(&facts.user, password)?;
-    open_screen()
-}
-
-fn open_screen() -> Answer<()> {
-    match fs::remove_file(LOCKED) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.to_string()),
-        _ => Ok(()),
-    }
-}
-
 /* ---------- A new password ---------- */
 
-fn check_new(old: &str, new: &str) -> Answer<()> {
+pub fn check_new(old: &str, new: &str) -> Answer<()> {
     if new.len() < SHORTEST {
         return Err(format!("The new password needs at least {SHORTEST} letters"));
     }
@@ -197,7 +172,7 @@ pub fn recover(facts: &Facts, key: &str, new: &str) -> Answer<()> {
     guess("recovery key", || luks::opens_with_key(&disk, &key).unwrap_or(false))?;
     check_new("", new)?;
     set(facts, key.passphrase(), new)?;
-    open_screen()
+    crate::sessions::open(crate::people::FIRST)
 }
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
 //! What the locked screen shows: the clock above, and below it who has to type the password. The
 //! sizes are those of #lock in shell/styles/overlays.css.
 
+use crate::crowd::Face;
 use crate::letters::{Fonts, Line, Style};
 use crate::paint::{white, Canvas, Color, Mask};
 
@@ -25,8 +26,9 @@ pub fn place_form(width: i32, height: i32) -> [i32; 2] {
 }
 
 pub struct Form<'a> {
-    pub name: &'a str,
-    pub initials: &'a str,
+    pub face: &'a Face,
+    /// What stands in the empty field.
+    pub placeholder: &'a str,
     pub letters: usize,
     /// The keeper is looking at the password.
     pub busy: bool,
@@ -98,11 +100,11 @@ pub fn draw_form(canvas: &mut Canvas, fonts: &mut Fonts, scale: f32, form: &Form
             writer.write(mask, &line, baseline);
         }
     };
-    write(&mut bright, form.name, Style::Bold, 15.0, 90.5);
+    write(&mut bright, &form.face.name, Style::Bold, 15.0, 90.5);
     write(&mut bright, form.message, Style::Regular, 12.0, 154.0);
     write(&mut soft, form.layout, Style::Regular, 12.0, 173.0);
     if form.letters == 0 && !form.busy {
-        write(&mut placeholder, "Enter Password", Style::Regular, 14.0, FIELD[1] + 20.0);
+        write(&mut placeholder, form.placeholder, Style::Regular, 14.0, FIELD[1] + 20.0);
     }
     let mut shadow = empty();
     for mask in [&bright, &soft] {
@@ -113,18 +115,7 @@ pub fn draw_form(canvas: &mut Canvas, fonts: &mut Fonts, scale: f32, form: &Form
     canvas.fill(&bright, |_| white(1.0));
     canvas.fill(&soft, |_| white(0.75));
 
-    // hsl(140 42% 62%) to hsl(140 42% 42%), as in System Settings.
-    let circle = [154.0, ABOVE_FORM, 52.0, 52.0].map(|side| side * scale);
-    canvas.round(circle, 26.0 * scale, None, |part| {
-        let mix = |top: f32, bottom: f32| top + (bottom - top) * part;
-        [mix(0.460, 0.244), mix(0.780, 0.596), mix(0.567, 0.361), 1.0]
-    });
-    let mut letters = empty();
-    let mut writer = Writer { fonts, scale, width: canvas.width as f32 };
-    if let Some(line) = writer.line(form.initials, Style::Bold, 18.0, 0.0) {
-        writer.write(&mut letters, &line, ABOVE_FORM + 32.5);
-    }
-    canvas.fill(&letters, |_| white(1.0));
+    form.face.draw(canvas, fonts, [154.0, ABOVE_FORM, 52.0].map(|side| side * scale));
 
     let field = FIELD.map(|side| side * scale);
     canvas.round(field, field[3] / 2.0, None, |_| white(0.28));
@@ -210,7 +201,8 @@ mod tests {
             let mut canvas = Canvas { width, height, pixels: &mut pixels };
             let long = "A very long name that does not fit into the middle of the screen";
             for (letters, busy) in [(0, false), (3, false), (128, true)] {
-                let form = Form { name: long, initials: "AV", letters, busy, message: long, layout: "Arabic" };
+                let face = Face::new("a", long.into(), "AV".into(), 1000);
+                let form = Form { face: &face, placeholder: "Enter Password", letters, busy, message: long, layout: "Arabic" };
                 draw_form(&mut canvas, &mut fonts, scale, &form);
             }
             // The first and the last column stay empty, so nothing was cut off.

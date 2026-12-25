@@ -10,7 +10,7 @@ import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 import { nowUsed } from '../shell/uses-signs.js';
 import { renderWindow } from '../shell/windows.js';
-import { choose } from './choose-file.js';
+import { chooseAnything, chooseFile } from './file-dialog.js';
 import { loadScreen, screenState } from './sharing-pane.js';
 import { locksPart } from './privacy-locks.js';
 import { button, group, heading, intro, LOOKING, row } from './settings-rows.js';
@@ -192,11 +192,15 @@ export async function openPrivacyPane() {
 
 export const initPrivacyPane = () =>
   registerActions({
-    'safety:choose': () =>
-      choose({ title: 'Choose a file', start: 'Downloads', then: askLookUp, go: 'Next' }),
+    'safety:choose': async () => {
+      const path = await chooseFile('Downloads', 'Choose a file', null, 'Next');
+      if (path) askLookUp(path);
+    },
     'safety:ask': askLookUp,
     'safety:look-up': lookUp,
-    'scan:choose': () =>
-      choose({ title: 'Choose a file or folder', any: true, then: look, go: 'Check' }),
+    'scan:choose': async () => {
+      const path = await chooseAnything('', 'Check');
+      if (path !== null) look(path);
+    },
     'scan:trash': trash,
   });

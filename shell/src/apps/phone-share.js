@@ -3,17 +3,17 @@
  * any browser with a link that works once, and the hotspot for places without a Wi-Fi.
  */
 import { registerActions } from '../core/actions.js';
-import { $, esc, on } from '../core/dom.js';
-import { call, system } from '../core/system.js';
-import { folderIcon, symbol } from '../art/icons.js';
+import { esc, on } from '../core/dom.js';
+import { system } from '../core/system.js';
+import { symbol } from '../art/icons.js';
 import { qrCode, wifiText } from '../art/qr.js';
 import { formatBytes } from '../data/home-files.js';
 import { ask } from '../data/phone-ask.js';
 import { linkFor, progress } from '../data/phone.js';
 import { placeName, placeOfKind } from '../data/places.js';
-import { item, line, submenu } from '../shell/menu.js';
+import { item, line } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
-import { closeLayer, openLayer } from '../shell/overlays.js';
+import { chooseFiles } from './file-dialog.js';
 import {
   app,
   button,
@@ -39,37 +39,11 @@ const countOf = (files) => (files.length === 1 ? `“${nameOf(files[0])}”` : `
 
 /* ---------- Choosing files ---------- */
 
-const picker = { folder: '', entries: [], chosen: new Set(), then: null, problem: '' };
-
-function drawPicker() {
-  const { folder, entries, chosen, problem } = picker;
-  const rows = entries.map((entry) => {
-    const path = folder ? `${folder}/${entry.name}` : entry.name;
-    const isFolder = entry.kind === 'folder';
-    const box = `<button class="pick" ${on('phone:choose', path)} role="checkbox" aria-checked="${chosen.has(path)}" aria-label="${esc(entry.name)}">${symbol('check', 3)}</button>`;
-    return `<div class="pick-row">${box}<button ${on(isFolder ? 'phone:folder' : 'phone:choose', path)}>${isFolder ? folderIcon() : symbol('documents')}<span>${esc(entry.name)}</span><small>${isFolder ? '' : formatBytes(entry.bytes)}</small></button></div>`;
-  });
-  const up = folder.split('/').slice(0, -1).join('/');
-  const list = problem || rows.join('') || 'Nothing here';
-  openLayer(
-    `<div class="dialog file-picker phone-picker glass thick" role="dialog" aria-label="Choose files"><header><button ${on('phone:folder', up)} aria-label="Folder above" ${folder ? '' : 'disabled'}>${symbol('back', 2)}</button><h2>${esc(folder ? nameOf(folder) : 'Home')}</h2></header><section>${rows.length && !problem ? list : `<p class="empty">${esc(list)}</p>`}</section><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('phone:picked')} ${chosen.size ? '' : 'disabled'}>${chosen.size ? `Send ${chosen.size === 1 ? '1 Item' : `${chosen.size} Items`}` : 'Send'}</button></div></div>`,
-    { dim: true },
-  );
-}
-
-async function openFolder(folder) {
-  Object.assign(picker, { folder, problem: '' });
-  picker.entries = await call('files.list', folder).catch(
-    ({ message }) => ((picker.problem = message), []),
-  );
-  drawPicker();
-}
-
 /** Lets the user choose files and folders, and then does `then(paths)`. */
-function pick(then) {
+async function pick(then) {
   if (!system) return notify('phone', 'Files', 'Files can only be sent on Universal OS itself.');
-  Object.assign(picker, { then, chosen: new Set() });
-  openFolder('');
+  const files = await chooseFiles('', 'Choose files', { folders: true, go: 'Send' });
+  if (files) then(files.map(({ path }) => path));
 }
 
 /* ---------- Sending ---------- */
@@ -103,9 +77,8 @@ async function openLink(files) {
   draw();
 }
 
-/** For the menu of files: where they can go. */
-export function sendMenu(paths, more = '') {
-  if (!system || !paths.length) return '';
+/** For the Share menu: linked devices, others nearby, and a link. */
+export function sendRows(paths) {
   const value = (to) => JSON.stringify({ to, files: paths });
   const near = phones().filter((phone) => linkFor(phone, 'files'));
   const devices = near.map((phone) => {
@@ -117,14 +90,12 @@ export function sendMenu(paths, more = '') {
       { icon: phone.kind === 'phone' ? 'phone' : 'laptop' },
     );
   });
-  return submenu(
-    'Send to',
+  return (
     devices.join('') +
-      (devices.length ? line : '') +
-      item('Nearby…', 'phone:send', value('nearby'), { icon: 'nearby' }) +
-      item('Link for Any Device', 'phone:send', value('link'), { icon: 'web' }) +
-      item('Bluetooth Device…', 'phone:guide', 'bluetooth', { icon: 'bluetooth' }) +
-      more,
+    (devices.length ? line : '') +
+    item('Nearby…', 'phone:send', value('nearby'), { icon: 'nearby' }) +
+    item('Link for Any Device', 'phone:send', value('link'), { icon: 'web' }) +
+    item('Bluetooth Device…', 'phone:guide', 'bluetooth', { icon: 'bluetooth' })
   );
 }
 
@@ -226,7 +197,7 @@ export function linkPage() {
   const files = page.files.length
     ? `${heading('On the page')}${group(...page.files.slice(0, 8).map(({ name, size }) => row(esc(name), `<span class="value">${formatBytes(size)}</span>`)))}${page.files.length > 8 ? `<p class="setting-note">And ${page.files.length - 8} more</p>` : ''}`
     : '';
-  return `<div class="phone-page"><div class="phone-code">${qrCode(page.address, 'Code for the camera of the other device')}<h2>${page.visited ? 'A device opened the page' : 'Point the camera of the other device at this code'}</h2><p>Or type this address into its browser:</p><code>${esc(page.address)}</code><p>${page.files.length ? 'It can take the files below, and send you others.' : `What it sends lands in ${esc(placeName(placeOfKind('phone')))}, and pictures in ${esc(placeName(placeOfKind('phonePictures')))}.`} The page is not encrypted.</p>${button('phone:unshare', '', 'Close the Page')}</div>${files}${allMoves()}</div>`;
+  return `<div class="phone-page"><div class="phone-code">${qrCode(page.address, 'Code for the camera of the other device')}<h2>${page.visited ? 'A device opened the page' : 'Point the camera of the other device at this code'}</h2><p>Or type this address into its browser:</p><code>${esc(page.address)}</code><p>${page.files.length ? 'It can take the files below, and send you others.' : `What it sends lands in ${esc(placeName(placeOfKind('phone')))}, and pictures in ${esc(placeName(placeOfKind('phonePictures')))}.`} The page is not encrypted.</p><div class="setting-buttons">${button('phone:copy-link', page.address, 'Copy Link')}${button('phone:unshare', '', 'Close the Page')}</div></div>${files}${allMoves()}</div>`;
 }
 
 /* ---------- The hotspot ---------- */
@@ -288,17 +259,6 @@ export function hotspotPage() {
 export function initPhoneShare() {
   registerActions({
     'phone:pick': (id) => pick((files) => sendTo(id, files)),
-    'phone:folder': openFolder,
-    'phone:choose'(path) {
-      if (!picker.chosen.delete(path)) picker.chosen.add(path);
-      const top = $('.phone-picker section').scrollTop;
-      drawPicker();
-      $('.phone-picker section').scrollTop = top;
-    },
-    'phone:picked'() {
-      closeLayer();
-      picker.then?.([...picker.chosen]);
-    },
     'phone:send'(value) {
       const { to, files } = JSON.parse(value);
       if (to.startsWith('device ')) return sendTo(to.slice(7), files);
@@ -315,6 +275,11 @@ export function initPhoneShare() {
     'phone:nearby': (value) => tellPhone('This did not work', 'nearby', { on: value === 'on' }),
     'phone:link-files': () => pick(openLink),
     'phone:link-open': () => openLink([]),
+    'phone:copy-link': (address) =>
+      navigator.clipboard.writeText(address).then(
+        () => notify('phone', 'Copied', 'The link was copied. It works in this network.'),
+        () => notify('phone', 'Not copied', 'The link could not be copied.'),
+      ),
     'phone:unshare': () => tellPhone('This did not work', 'unshare'),
     'phone:hotspot': (value) => turnHotspot(value === 'on'),
     'phone:trust': (network) => tellPhone('This did not work', 'trust', { network, on: true }),

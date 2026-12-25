@@ -22,7 +22,7 @@ import {
 } from './real-windows.js';
 import {
   boxOf,
-  closeWindow,
+  closeApp,
   dropWindow,
   firstBox,
   isOut,
@@ -123,7 +123,7 @@ export const openDocuments = () =>
 
 /** Quits Office, with its page and all documents. The programs ask before something is lost. */
 export function quitApp(id) {
-  if (id !== APP || !isOpen(APP)) return closeWindow(id);
+  if (id !== APP || !isOpen(APP)) return closeApp(id);
   closeAll(APP);
   dropWindow(APP);
 }

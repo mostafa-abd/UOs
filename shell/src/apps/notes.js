@@ -3,6 +3,7 @@ import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { picturesIn, plainLines } from '../core/note-text.js';
 import { prefs, setPref } from '../core/prefs.js';
+import { readText } from '../core/text.js';
 import { call, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import {
@@ -20,7 +21,8 @@ import {
   withoutOld,
 } from '../data/notes.js';
 import { placeOfKind } from '../data/places.js';
-import { createFile, pathIn, throwAway } from '../data/text-files.js';
+import { isNoteText } from '../data/sharing.js';
+import { createFile, openFile, pathIn, throwAway } from '../data/text-files.js';
 import { addContextMenu, showContextMenu } from '../shell/context-menu.js';
 import { item, line, submenu } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
@@ -35,11 +37,12 @@ import {
   readable,
   write,
 } from './note-locks.js';
-import { ask, chooseKind } from './archive-dialogs.js';
+import { ask } from './archive-dialogs.js';
 import { askText } from './ask-text.js';
-import { chooseTarget } from './editor-dialogs.js';
+import { chooseFile, chooseTarget } from './file-dialog.js';
 import {
   addPicture,
+  keepPicture,
   focusSheet,
   format,
   formatNow,
@@ -52,7 +55,7 @@ import { printText } from './print-dialog.js';
 import { navGroup, sidebarNav, toolGroup } from './ui.js';
 
 const APP = 'notes';
-const isPicture = (name) => /\.(jpe?g|png|webp|gif|avif|bmp|svg)$/i.test(name);
+const PICTURES = /\.(jpe?g|png|webp|gif|avif|bmp|svg)$/i;
 const state = { place: 'all', selected: null, query: '' };
 
 const draw = () => renderWindow(APP);
@@ -277,6 +280,21 @@ function add(note = {}) {
   focusSheet(true);
 }
 
+/** A new note from the Share menu, with pictures or with the words of one text. */
+async function addFiles(files) {
+  try {
+    if (isNoteText(files[0])) {
+      const { text } = readText((await openFile(files[0].path)).text);
+      return add({ text, format: undefined });
+    }
+    const names = [];
+    for (const { path } of files) names.push(await keepPicture(path));
+    add({ text: names.map((name) => `![](${name})`).join('\n') });
+  } catch ({ message }) {
+    notify(APP, 'The note was not made', message);
+  }
+}
+
 /** Pictures that no note shows any more go with the last one. */
 function forget(gone) {
   const names = freePictures(gone, prefs.notes);
@@ -327,7 +345,9 @@ async function exportText(id = state.selected) {
     .replace(/[/\\:*?"<>|]/g, ' ')
     .trim()
     .slice(0, 80);
-  const target = await chooseTarget(placeOfKind('documents'), `${name || 'Note'}.txt`);
+  const target = await chooseTarget(placeOfKind('documents'), `${name || 'Note'}.txt`, [
+    ['.txt', null, 'Text'],
+  ]);
   if (!target) return;
   try {
     // The dialog has asked already whether the old file is replaced.
@@ -424,6 +444,13 @@ export const notes = {
       },
       'notes:open': open,
       'notes:new': () => add(),
+      'notes:with-files': (list) => addFiles(JSON.parse(list)),
+      /** Pictures go into the note that is open, and a text becomes a note. */
+      async 'notes:add-files'(list) {
+        const files = JSON.parse(list);
+        if (isNoteText(files[0])) return addFiles(files);
+        for (const { path } of files) await addPicture(path);
+      },
       'notes:delete': (id) => remove(id || undefined),
       'notes:recover': (id) => change(id, { deleted: null }),
       'notes:pin': (id) => change(id, { pinned: !find(id).pinned }),
@@ -451,7 +478,7 @@ export const notes = {
         showContextMenu(left, bottom + 6, formatMenu());
       },
       async 'notes:picture'() {
-        const path = system && (await chooseKind('Pictures', 'Choose a Picture', isPicture));
+        const path = system && (await chooseFile('Pictures', 'Choose a Picture', PICTURES, 'Add'));
         if (path || !system) addPicture(path);
       },
       'notes:find'() {

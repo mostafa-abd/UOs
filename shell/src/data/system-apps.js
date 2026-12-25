@@ -201,6 +201,9 @@ export const systemApps = {
   },
 };
 
+/** An app can have several windows: the first has the id of the app, the next ones `files:2`. */
+export const appOf = (id) => /^([a-z]+):\d+$/.exec(id)?.[1] ?? id;
+
 export const dockApps = [
   'files',
   'apps',

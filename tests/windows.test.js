@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { appOf } from '../shell/src/data/system-apps.js';
 import { genieShape } from '../shell/src/shell/genie.js';
 import { zoneAt, zoneRect } from '../shell/src/shell/tiling.js';
 
@@ -48,4 +49,12 @@ test('the genie never leaves the space between the window and the icon', () => {
       assert.ok(left >= box.left - 0.01 && left + width <= target.x + target.width / 2 + 0.01);
     }
   }
+});
+
+test('every window of an app belongs to that app', () => {
+  assert.equal(appOf('files'), 'files');
+  assert.equal(appOf('files:2'), 'files');
+  assert.equal(appOf('files:12'), 'files');
+  assert.equal(appOf('linux-org.gimp.GIMP'), 'linux-org.gimp.GIMP');
+  assert.equal(appOf(null), null);
 });

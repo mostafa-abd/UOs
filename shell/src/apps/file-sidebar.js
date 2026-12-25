@@ -18,6 +18,7 @@ import {
 import { addContextMenu } from '../shell/context-menu.js';
 import { item as menuItem, line } from '../shell/menu.js';
 import { diskMenu, diskRows } from './file-disks.js';
+import { openRows } from './file-rows.js';
 import { markOf } from './previews.js';
 import { sidebarNav } from './ui.js';
 
@@ -78,6 +79,7 @@ export function drawSidebar(current) {
   const shownTags = Object.keys(tags).filter((id) => fixed(`tag-${id}`));
   return sidebarNav(
     group('favorites', 'Favorites', [
+      ...(fixed('start') ? [plainRow('start', current)] : []),
       ...(fixed('recents') ? [plainRow('recents', current)] : []),
       ...own,
     ]) +
@@ -113,7 +115,7 @@ function rowMenu(place, entry) {
   const own = place.startsWith('saved-');
   return (
     menuItem('Open', 'files:go', place) +
-    menuItem('Open in New Tab', 'files:open-tab', place) +
+    openRows(place) +
     line +
     (own
       ? menuItem('Rename…', 'searches:rename', place) +
@@ -134,13 +136,13 @@ function rowMenu(place, entry) {
 
 /* ---------- Dragging ---------- */
 
-const rowsNow = () => $$('[data-window="files"] .sidebar [data-favourite]');
+const ROWS = '.files .sidebar [data-favourite]';
 const clearMarks = () =>
-  rowsNow().forEach((node) => node.classList.remove('insert-before', 'insert-after'));
+  $$(ROWS).forEach((node) => node.classList.remove('insert-before', 'insert-after'));
 
 /** Where something would come into the list of favourites at this height, and the line there. */
-function placeIn(y, edge) {
-  const nodes = rowsNow();
+function placeIn(sidebar, y, edge) {
+  const nodes = $$('[data-favourite]', sidebar);
   clearMarks();
   for (const node of nodes) {
     if (node.matches('.held')) continue;
@@ -159,7 +161,7 @@ function placeIn(y, edge) {
 export function favouriteAt({ clientX: x, clientY: y }, areFolders) {
   const inside = areFolders && document.elementFromPoint(x, y)?.closest('.files .sidebar');
   if (!inside) return (clearMarks(), null);
-  const at = placeIn(y, 0.24);
+  const at = placeIn(inside, y, 0.24);
   return at === null ? null : { at };
 }
 export const dropFavourites = (paths, at) => (clearMarks(), addFavourites(paths, at));
@@ -182,7 +184,7 @@ function dragRow(event) {
     node.classList.add('held');
     node.classList.toggle('away', isAway);
     node.style.translate = isAway ? `${e.clientX - event.clientX}px ${dy}px` : `0 ${dy}px`;
-    at = isAway ? (clearMarks(), null) : placeIn(e.clientY, 0.5);
+    at = isAway ? (clearMarks(), null) : placeIn(sidebar, e.clientY, 0.5);
   };
   const end = (e) => {
     removeEventListener('pointermove', move);
@@ -235,8 +237,8 @@ export function initSidebar({ redraw }) {
     if (next && next.join('\n') !== list.join('\n')) keep(next);
   });
   document.addEventListener('pointerdown', dragRow);
-  addContextMenu('[data-window="files"] .sidebar [data-action="files:go"]', ({ dataset }) =>
+  addContextMenu('[data-of="files"] .sidebar [data-action="files:go"]', ({ dataset }) =>
     rowMenu(dataset.value, dataset.favourite),
   );
-  addContextMenu('[data-window="files"] .sidebar nav', () => change);
+  addContextMenu('[data-of="files"] .sidebar nav', () => change);
 }

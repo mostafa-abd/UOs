@@ -7,9 +7,9 @@ import { systemApps } from '../data/system-apps.js';
 import { quitApp } from './office-window.js';
 import { closePopovers } from './overlays.js';
 import { frontApp, onKeyFromSystem, openApps } from './real-windows.js';
-import { fillPictures, pictureFrame, windowsOf } from './window-pictures.js';
+import { fillPictures, pictureFrame, picturesOf } from './window-pictures.js';
 import { wakeApp } from './rest.js';
-import { openWindow, windows } from './windows.js';
+import { openWindow, ownApps, windows, windowsOf } from './windows.js';
 
 /**
  * Hold ⌘ and press Tab, or `, to step through open apps, and release to switch. A quick press
@@ -23,7 +23,9 @@ let timer;
 
 /** The picture is that of the window that was used last. */
 const cell = (id) => {
-  const one = windowsOf(id).at(-1) ?? { id, key: id };
+  const all = picturesOf(id);
+  const [last] = windowsOf(id);
+  const one = all.find((each) => each.id === last) ?? all.at(-1) ?? { id, key: id };
   return `<div data-app="${id}">${pictureFrame(one)}<span class="which">${iconFor(id)}</span></div>`;
 };
 
@@ -72,11 +74,11 @@ function close() {
 function pick() {
   const id = order[index];
   close();
-  if (windows.has(id) || openApps().includes(id)) openWindow(id);
+  if (windowsOf(id).length || openApps().includes(id)) openWindow(id);
 }
 
 function start() {
-  const own = [...windows].sort((a, b) => b[1].order - a[1].order).map(([id]) => id);
+  const own = ownApps();
   const real = openApps().filter((id) => systemApps[id] || findApp(id));
   order = [...new Set(frontApp() ? [...real, ...own] : [...own, ...real])];
   index = 0;

@@ -10,6 +10,7 @@ import {
   poses,
   repose,
   visibleWindows,
+  windowName,
   windows,
 } from './windows.js';
 
@@ -79,7 +80,7 @@ function update() {
     .slice(0, MAX)
     .map(
       (id, i) =>
-        `<button ${on('stage:pick', id)} style="left:${LEFT - 10}px;top:${slotTop(i, strip.length) + 26}px" aria-label="Show ${windows.get(id).element.getAttribute('aria-label')}">${iconFor(id)}</button>`,
+        `<button ${on('stage:pick', id)} style="left:${LEFT - 10}px;top:${slotTop(i, strip.length) + 26}px" aria-label="Show ${windowName(id)}">${iconFor(id)}</button>`,
     )
     .join('');
   repose();

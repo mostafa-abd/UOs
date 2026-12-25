@@ -26,6 +26,7 @@ import {
 } from '../data/text-files.js';
 import { placeOfKind } from '../data/places.js';
 import { item, line } from '../shell/menu.js';
+import { shareMenu } from './share.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, layerIsOpen, openLayer } from '../shell/overlays.js';
 import { closeTab, newTab, pickTab, tabStates, useTabs } from '../shell/tabs.js';
@@ -38,13 +39,8 @@ import {
   renderWindow,
   windows,
 } from '../shell/windows.js';
-import {
-  askUser,
-  chooseFile,
-  chooseTarget,
-  initEditorDialogs,
-  submitPanel,
-} from './editor-dialogs.js';
+import { askUser, initEditorDialogs } from './editor-dialogs.js';
+import { chooseFile, chooseTarget } from './file-dialog.js';
 import {
   findBar,
   findIsOpen,
@@ -92,6 +88,10 @@ const state = { doc: blank() };
 /** Words of a language, and no code: these get the lines of the spelling and the replacements. */
 const isProse = (name) => !/\.\w+$/.test(name) || /\.(txt|text|md)$/i.test(name);
 const isEdited = (doc) => doc.saved !== doc.text;
+const aboutFile = ({ path, name, saved }) => ({
+  ...{ path, name, kind: 'text' },
+  bytes: new Blob([saved]).size,
+});
 const isBlank = (doc) => !doc.path && !doc.text && !isEdited(doc);
 const redraw = () => renderWindow(APP);
 const field = () => $('#editor-text');
@@ -261,9 +261,21 @@ const folderFor = ({ path }) => {
   return system ? placeOfKind('documents') : startFolders()[0].path;
 };
 
+/** What a new text can be. Any other end can be typed. */
+const KINDS = [
+  ['.txt', null, 'Text'],
+  ['.md', null, 'Markdown'],
+  ['.csv', null, 'Table (CSV)'],
+  ['.html', null, 'Web page'],
+];
+
 async function openAsk() {
-  const path = await chooseFile(folderFor(state.doc));
+  const path = await chooseFile(folderFor(state.doc), 'Open', [
+    ['', ({ kind }) => kind === 'text', 'Text'],
+    ['', null, 'All files'],
+  ]);
   if (path) open(path);
+  else setTimeout(focusText);
 }
 
 /* ---------- Saving ---------- */
@@ -336,7 +348,8 @@ async function store(doc) {
 }
 
 async function storeAs(doc) {
-  const target = await chooseTarget(folderFor(doc), withEnd(doc.name));
+  const target = await chooseTarget(folderFor(doc), withEnd(doc.name), KINDS);
+  setTimeout(focusText);
   if (!target) return false;
   const { folder, name, path, replaces } = target;
   if (path === doc.path && !doc.readOnly) return store(doc);
@@ -474,6 +487,8 @@ const menus = () => {
       row('Save As…', 'editor:save-as', '⇧⌘S') +
       row('Rename…', 'editor:rename', '', { disabled: !doc.path }) +
       row('Revert to Saved…', 'editor:revert', '', { disabled: !doc.path || !isEdited(doc) }) +
+      // What others get is the file as it was saved.
+      (isOpen && doc.path && !isEdited(doc) ? shareMenu([aboutFile(doc)]) : '') +
       line +
       row('Print…', 'editor:print', '⌘P', { icon: 'printer' }),
     Edit:
@@ -572,7 +587,7 @@ export const editor = {
   render,
   menus,
   async submit(form) {
-    if (!form.matches('.editor-rename')) return submitPanel(form);
+    if (!form.matches('.editor-rename')) return;
     const { doc } = state;
     const name = form.elements.name.value.trim();
     closeLayer();

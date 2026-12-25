@@ -82,7 +82,10 @@ const plainFolder = /^folder-/;
 export function markOf(place) {
   if (!place || plainFolder.test(place)) return null;
   if (folders[place]?.mark) return folders[place].mark;
-  if (place.startsWith('disk-')) return diskOf(place)?.disc ? 'disc' : 'disk';
+  if (place.startsWith('disk-')) {
+    const { disc, image } = diskOf(place) ?? {};
+    return disc || image ? 'disc' : 'disk';
+  }
   return marks[place] ?? place;
 }
 

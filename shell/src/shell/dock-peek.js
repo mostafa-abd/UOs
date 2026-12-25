@@ -11,10 +11,11 @@ import { prefs, reducedMotion } from '../core/prefs.js';
 import { symbol } from '../art/icons.js';
 import { isAppLocked } from '../data/app-locks.js';
 import { appName } from '../data/apps.js';
+import { appOf } from '../data/system-apps.js';
 import { dockIsHeld } from './dock-drag.js';
 import { closePopovers, somethingIsOnTop, togglePopover } from './overlays.js';
 import { closeRealWindow, onRealWindows, pictureBehind, showRealWindow } from './real-windows.js';
-import { fillPictures, pictureFrame, windowsOf } from './window-pictures.js';
+import { fillPictures, pictureFrame, picturesOf } from './window-pictures.js';
 import { onWindowsChange } from './windows.js';
 
 /** So long the pointer rests on an icon, and so long it may be on its way to the pictures. */
@@ -37,7 +38,7 @@ const tile = (one) => {
 };
 
 function draw() {
-  const list = windowsOf(shown);
+  const list = picturesOf(shown);
   if (!list.length) return hide();
   patch(panel(), list.map(tile).join(''));
   fillPictures(panel());
@@ -63,8 +64,8 @@ function hide() {
 }
 
 async function show(icon, keys = false) {
-  const app = icon.dataset.value ?? icon.dataset.minimized;
-  if (!windowsOf(app).length) return hide();
+  const app = appOf(icon.dataset.value ?? icon.dataset.minimized);
+  if (!picturesOf(app).length) return hide();
   // The picture of the screen is taken before the panel is a part of it.
   if (!peekIsOpen()) await pictureBehind();
   if ((!keys && icon !== button) || !icon.isConnected) return;
@@ -143,8 +144,9 @@ export function initDockPeek() {
       const app = shown;
       hide();
       // A locked app asks for its password first.
-      if (isReal(id) && !isAppLocked(app)) showRealWindow(Number(id));
-      else runAction('window:open', app);
+      if (isAppLocked(app)) runAction('window:open', app);
+      else if (isReal(id)) showRealWindow(Number(id));
+      else runAction('window:show', id);
     },
     'peek:close'(id) {
       if (isReal(id)) return closeRealWindow(Number(id));

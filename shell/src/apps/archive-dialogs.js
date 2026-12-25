@@ -1,21 +1,12 @@
-/** Questions about archives: a place, a password, how to compress, and the program for RAR. */
+/** Questions about archives: a password, how to compress, and the program for RAR. */
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
-import { patch } from '../core/patch.js';
-import {
-  formatOf,
-  formats,
-  isArchive,
-  levels,
-  nameFor,
-  partSizes,
-  problemOf,
-} from '../data/archives.js';
+import { formatOf, formats, levels, nameFor, partSizes, problemOf } from '../data/archives.js';
 import { iconFor } from '../data/apps.js';
-import { formatBytes } from '../data/home-files.js';
-import { folderAbove, folderName, listFolder, startFolders } from '../data/text-files.js';
-import { folderIcon, symbol } from '../art/icons.js';
+import { folderName } from '../data/text-files.js';
+import { symbol } from '../art/icons.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
+import { chooseFolder } from './file-dialog.js';
 
 let answer = () => {};
 const cancel = `<button type="button" ${on('layer:close')}>Cancel</button>`;
@@ -54,66 +45,8 @@ export const askPassword = (name, wrong) =>
     `<form class="dialog password-dialog glass thick" data-form="archive-password" role="dialog" aria-label="Password for the archive"><span class="way-icon">${symbol('lock')}</span><h2 dir="auto">Password for “${esc(name)}”</h2><p role="status">${wrong ? 'This password is not right. Try it again.' : 'This archive can only be opened with its password.'}</p><input name="password" type="password" aria-label="Password" autocomplete="off" spellcheck="false" required maxlength="120" autofocus><label><input type="checkbox" data-shows="password"> Show password</label><div>${cancel}<button class="primary">Open</button></div></form>`,
   );
 
-/* ---------- A place, or a file ---------- */
-
-let panel = null;
 /** The options that wait while a place is chosen. */
 let waiting = null;
-
-const row = ({ name, path, kind, bytes }) => {
-  const isFolder = kind === 'folder';
-  const disabled = !isFolder && !panel.fits?.(name);
-  return `<button type="button" ${on(isFolder ? 'archives:folder' : 'archives:answer', path)} ${disabled ? 'disabled' : ''}>${isFolder ? folderIcon() : symbol('documents')}<span dir="auto">${esc(name)}</span><small>${isFolder || bytes == null ? '' : formatBytes(bytes)}</small></button>`;
-};
-
-function drawPanel() {
-  const dialog = $('.archive-panel');
-  if (!dialog) return;
-  const { folder, items } = panel;
-  const above = folderAbove(folder);
-  const place = (one) =>
-    `<button type="button" ${on('archives:folder', one.path)} aria-pressed="${one.path === folder}">${symbol(one.icon)}<span>${esc(one.name)}</span></button>`;
-  patch(
-    $('header', dialog),
-    `<button type="button" ${on('archives:folder', above ?? '')} aria-label="Folder above" ${above == null ? 'disabled' : ''}>${symbol('back', 2)}</button><h2 dir="auto">${esc(folderName(folder) ?? '')}</h2><nav>${startFolders().map(place).join('')}</nav>`,
-  );
-  const empty = items ? 'Nothing here' : 'Opening…';
-  patch($('section', dialog), items?.map(row).join('') || `<p class="empty">${empty}</p>`);
-}
-
-async function openFolder(folder) {
-  const mine = panel;
-  Object.assign(mine, { folder, items: null });
-  drawPanel();
-  const items = await listFolder(folder).catch(() => []);
-  if (panel !== mine || mine.folder !== folder) return;
-  mine.items = items;
-  drawPanel();
-}
-
-function openPanel(folder, title, fits, go = '') {
-  panel = { folder, items: null, fits };
-  const answered = show(
-    `<div class="dialog file-picker file-panel archive-panel glass thick" role="dialog" aria-label="${title}"><header></header><section></section><div>${cancel}${go}</div></div>`,
-  );
-  openFolder(folder);
-  return answered;
-}
-
-/** Answers with the path of a folder, or null. */
-export const chooseFolder = (folder, go = 'Extract Here') =>
-  openPanel(
-    folder,
-    'Choose a folder',
-    null,
-    `<button type="button" class="primary" ${on('archives:here')}>${go}</button>`,
-  );
-export const chooseFile = openPanel;
-export const chooseArchive = (folder) => openPanel(folder, 'Open an archive', isArchive);
-/** Any file whose name fits. */
-export const chooseKind = openPanel;
-export const chooseKey = (folder) =>
-  openPanel(folder, 'Choose the key for RAR', (name) => /\.key$/i.test(name));
 
 /* ---------- Options ---------- */
 
@@ -170,7 +103,7 @@ export async function askOptions(items, to) {
     const answered = await showOptions({ items, to, values });
     if (!answered?.where) return answered;
     values = answered.values;
-    to = (await chooseFolder(to, 'Choose')) ?? to;
+    to = (await chooseFolder(to)) ?? to;
   }
 }
 
@@ -227,8 +160,6 @@ export const archiveForms = {
 export function initArchiveDialogs() {
   registerActions({
     'archives:answer': (value) => answer(value),
-    'archives:here': () => answer(panel.folder),
-    'archives:folder': openFolder,
     'archives:where': () => answer({ where: true, values: valuesOf($('.archive-options')) }),
   });
   document.addEventListener('input', ({ target }) => {

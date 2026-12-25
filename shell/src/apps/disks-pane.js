@@ -16,7 +16,7 @@ import {
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 import { renderWindow, windows } from '../shell/windows.js';
-import { choose } from './choose-file.js';
+import { chooseFile } from './file-dialog.js';
 import { choice, openForm, refuse } from './password-dialog.js';
 import { button, group, heading, intro, LOOKING, problem, row, value } from './settings-rows.js';
 import { askComputer, computer, loadComputer } from './warden.js';
@@ -233,14 +233,11 @@ function askWrite(device, file) {
   });
 }
 
-const chooseImage = (device) =>
-  choose({
-    title: 'Choose a disk image',
-    ends: /\.(iso|img|raw)$/i,
-    empty: 'No disk image in here',
-    start: 'Downloads',
-    then: (file) => askWrite(device, file),
-  });
+const chooseImage = async (device) =>
+  askWrite(
+    device,
+    await chooseFile('Downloads', 'Choose a disk image', /\.(iso|img|raw)$/i, 'Choose'),
+  );
 
 /** From Files: first the stick, then the question. */
 async function writeFile(file) {

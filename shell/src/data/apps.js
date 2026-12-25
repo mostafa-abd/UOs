@@ -5,12 +5,12 @@ import { colorOf, pictureFailed, pictureOf } from './app-pictures.js';
 import { findApp, findSample } from './catalog.js';
 import { ANDROID, ANDROID_WINDOW, WINDOWS_WINDOW, WINE } from './live-apps.js';
 import { drawable, readLook } from './looks.js';
-import { systemApps } from './system-apps.js';
+import { appOf, systemApps } from './system-apps.js';
 
 /** One lookup for built-in and installed apps, so the shell treats them the same. */
 export const firstName = (id) => systemApps[id]?.name ?? findApp(id)?.name ?? 'App';
-/** The name that the user gave it, or its own. */
-export const appName = (id) => ownName(id) || firstName(id);
+/** The name that the user gave it, or its own. Every window of an app has the name of the app. */
+export const appName = (id) => ownName(appOf(id)) || firstName(appOf(id));
 
 /** What has no picture because it is no app of its own, and a window that nobody knows. */
 const signs = {
@@ -25,7 +25,8 @@ export const plainName = (id) =>
   appName(id).replace(/&#(\d+);/g, (_, code) => String.fromCharCode(code));
 
 /** Its own picture first, then a drawing, and at last its first letter. Never the sign of a kind. */
-export function iconFor(id) {
+export function iconFor(window) {
+  const id = appOf(window);
   const look = readLook(ownLook(id));
   return look ? appLook(drawable(look), (color) => firstIcon(id, color)) : firstIcon(id);
 }

@@ -103,6 +103,11 @@ export const openApps = () => [...new Set(list.toReversed().map((win) => win.key
 /** The real app in front of everything, or null while a window of the shell is in front. */
 export const frontApp = () =>
   (!beside && (above || covered || arriving !== null) && visible().at(-1)?.key) || null;
+/** Whether apps are seen on the screen, also while only a picture of them is there. */
+export const appsAreSeen = () => (above || covered) && visible().length > 0;
+/** Whether a press reaches the shell everywhere, because no app is in front of it. */
+export const shellIsInFront = () => !above && (!covered || settled);
+
 /** The windows that can be seen, from the back to the front. */
 export const realWindows = () => visible().map(about);
 export const allWindows = () => list.map(about);

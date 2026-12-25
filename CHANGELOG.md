@@ -95,6 +95,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Files and photos of apps.** Choose which folders each app may reach. The page says for which kinds of apps this works.
 - Forgot your PIN? Type your password on the locked screen and choose a new one. Pages say what only a person who manages the computer can change.
 - Open locked folders are always in the backup, encrypted. Printing, sharing and other added parts keep running after going back a version. The question about files with the same name shows the full names.
+- **Files** can have several windows, each with its own tabs, and opens with a start page: folders, favourites, recent files and disks. Select None and Invert Selection are in the Edit menu. Aliases work on USB sticks and other disks, and an ISO or IMG file opens as a disk with a double click.
+- One window for opening and saving in all apps, with favourites, recent folders, search and a new folder. The same Share menu is everywhere, also in Quick Look, and it can send to Notes.
+- Drag files, pictures and texts between Files, the desktop and other apps. Not tried on a real computer yet.
 - Software Update has a page of its own: what is new, the history, a pause, and the way back to the version before. Every release has to pass a test that fills a virtual computer like a person would, updates it, cuts its power in the middle, and looks for everything again.
 
 ### Changed

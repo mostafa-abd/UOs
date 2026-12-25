@@ -7,9 +7,18 @@ import { notify } from '../shell/notifications.js';
 import { askName } from './file-ask.js';
 import { smallPicture } from './previews.js';
 
+/** The rows that open a folder somewhere else. */
+export const openRows = (place) =>
+  row('Open in New Window', 'files:window', place) +
+  row('Open in New Tab', 'files:open-tab', place);
+
 /** The rows that work with a path. The item is looked for when one of them is chosen. */
-export const pathRows = (path) =>
+export const pathRows = (path, isFolder) =>
   row('Open', 'files:open-path', path) +
+  (isFolder
+    ? row('Open in New Window', 'files:at-path', `window=${path}`) +
+      row('Open in New Tab', 'files:at-path', `open-tab=${path}`)
+    : '') +
   row('Show in Files', 'files:show-path', path) +
   line +
   row('Rename…', 'files:at-path', `rename=${path}`, { icon: 'pen' }) +
@@ -41,7 +50,9 @@ export function initFileRows({ canRename, giveName }) {
       const ref = await findByPath(path);
       if (!ref) return notify('files', path.split('/').at(-1), 'It is not there any more.');
       const what = value.slice(0, at);
+      const { target } = findItem(ref);
       if (what === 'rename') rename(ref);
+      else if (['window', 'open-tab'].includes(what)) runAction(`files:${what}`, target);
       else if (['icon', 'info', 'copy-path', 'trash'].includes(what))
         runAction(`files:${what}`, ref);
     },
@@ -50,7 +61,7 @@ export function initFileRows({ canRename, giveName }) {
     if (!findItem(dataset.value)) return null;
     const path = pathOf(dataset.value);
     return (
-      pathRows(path) +
+      pathRows(path, findItem(dataset.value).kind === 'folder') +
       line +
       row('Move to Trash', 'files:at-path', `trash=${path}`, { icon: 'trash' })
     );

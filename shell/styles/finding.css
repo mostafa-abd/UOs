@@ -646,7 +646,7 @@
 }
 
 /* In a narrow window the four views are in the menu of the button beside them. */
-.window[data-window='files'] .pane {
+.window[data-of='files'] .pane {
   container-type: inline-size;
 }
 @container (max-width: 480px) {
@@ -1202,4 +1202,91 @@
   to {
     opacity: 0.45;
   }
+}
+
+/* The start page of Files. */
+.start-place {
+  padding: 4px 22px 28px;
+}
+.start-place h3 {
+  margin: 16px 2px 8px;
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+.start-place p {
+  margin: 0 2px;
+  color: var(--text-soft);
+}
+.start-place .file-grid {
+  margin: 0 -10px;
+  padding: 0;
+}
+.start-folders {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+.start-disks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
+}
+.start-place :is(.start-folders, .start-disks) > button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  padding: 8px 12px 8px 9px;
+  border-radius: 12px;
+  background: var(--control);
+  text-align: start;
+}
+.start-place :is(.start-folders, .start-disks) > button:hover,
+.start-place button.drop-target {
+  background: var(--control-strong);
+}
+.start-place :is(.start-folders, .start-disks) .icon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+}
+.start-disks .icon {
+  width: 42px;
+  height: 42px;
+}
+.start-place button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.start-disks > button > span {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+}
+.start-disks b {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+.start-disks small {
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.room {
+  display: block;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--control-strong);
+}
+.room > i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.room.little > i {
+  background: #ff453a;
 }

@@ -11,10 +11,12 @@ import {
   readSettingsFile,
   writeSettingsFile,
 } from '../data/settings-file.js';
-import { createFile, openFile } from '../data/text-files.js';
+import { placeOfKind } from '../data/places.js';
+import { createFile, openFile, throwAway } from '../data/text-files.js';
 import { setOwnWallpaper } from '../art/wallpapers.js';
 import { notify } from '../shell/notifications.js';
-import { ask as askWith, chooseFile, chooseFolder } from './archive-dialogs.js';
+import { ask as askWith } from './archive-dialogs.js';
+import { chooseFile, chooseTarget } from './file-dialog.js';
 import { button, group, heading, row } from './settings-rows.js';
 
 /** [{ part, time }], how the parts were on days before. */
@@ -60,12 +62,13 @@ export function copiesPart() {
 }
 
 async function save() {
-  const folder = await chooseFolder('Documents', 'Save Here');
-  if (folder === null) return;
+  const target = await chooseTarget(placeOfKind('documents'), nameForSettings());
+  if (!target) return;
   try {
     const picture = await call('saved.wallpaper').catch(() => null);
+    if (target.replaces) await throwAway(target.path);
     const text = writeSettingsFile(partsNow(), picture && `data:image/jpeg;base64,${picture}`);
-    const { path } = await createFile(folder, nameForSettings(), text);
+    const { path } = await createFile(target.folder, target.name, text);
     notify('settings', 'All settings are in one file', `“${nameOf(path)}”`);
   } catch ({ message }) {
     notify('settings', 'The settings were not saved', message);
@@ -73,7 +76,7 @@ async function save() {
 }
 
 async function open() {
-  const path = await chooseFile('Documents', 'Open settings', isSettingsFile);
+  const path = await chooseFile('Documents', 'Open settings', ({ name }) => isSettingsFile(name));
   if (!path) return;
   try {
     const { parts, wallpaper } = readSettingsFile((await openFile(path)).text);

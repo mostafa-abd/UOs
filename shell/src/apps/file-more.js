@@ -22,7 +22,7 @@ import {
 import { writtenPath } from '../data/typed-path.js';
 import { item as menuItem, line, submenu } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
-import { chooseFolder } from './archive-dialogs.js';
+import { chooseFolder } from './file-dialog.js';
 import { markOf } from './previews.js';
 
 /* ---------- Rows ---------- */
@@ -56,15 +56,6 @@ export function moreRows(ref, refs, fixed) {
     goalMenu('Move to', 'move', ref, refs, fixed) +
     goalMenu('Copy to', 'copy', ref, refs, false)
   );
-}
-
-/** Files can go along with a letter. Folders have to be compressed first. */
-export function mailRow(refs) {
-  const items = refs.map(findItem);
-  if (!items.every((item) => item?.path && item.bytes !== undefined && item.kind !== 'folder'))
-    return '';
-  const files = items.map(({ path, name, bytes }) => ({ path, name, size: bytes }));
-  return line + menuItem('Mail', 'mail:with-files', JSON.stringify(files), { icon: 'compose' });
 }
 
 /** For a folder, or for the place where the menu was opened. */

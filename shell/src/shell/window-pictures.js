@@ -10,11 +10,14 @@ import { appName, iconFor } from '../data/apps.js';
 import { isAppLocked } from '../data/app-locks.js';
 import { pictureOf } from './real-full.js';
 import { allRealWindows } from './real-windows.js';
-import { windows } from './windows.js';
+import { windows, windowsOf } from './windows.js';
 
 /** The windows of an app: { id, key, title, real }. `id` is a number for those of real apps. */
-export function windowsOf(app) {
-  const own = windows.has(app) ? [{ id: app, key: app, title: titleOf(app) }] : [];
+export function picturesOf(app) {
+  // In a fixed order, so that none moves when another one is used.
+  const own = windowsOf(app)
+    .toSorted()
+    .map((id) => ({ id, key: app, title: titleOf(id) }));
   const real = allRealWindows()
     .filter(({ key }) => key === app)
     .map(({ id, program, title }) => ({ id, key: program, title, real: true }));

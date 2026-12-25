@@ -2,6 +2,7 @@
 //! program holds. There is no port, so no other program and no web page can reach it.
 
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Write};
@@ -9,7 +10,9 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{channel, Sender};
 use std::sync::Mutex;
+use std::time::Duration;
 
 /// Black, so the screen does not flash between the start-up screen and the desktop.
 const FIRST_PAGE: &str = "data:text/html,<title>Universal OS</title><body style=background:black>";
@@ -25,6 +28,8 @@ pub struct Browser {
     page: String,
     /// The last command that has to be done before the page may open.
     prepared: AtomicU64,
+    /// Who waits for the answer to a command.
+    waiting: Mutex<HashMap<u64, Sender<Value>>>,
 }
 
 fn pipe() -> std::io::Result<(OwnedFd, OwnedFd)> {
@@ -68,6 +73,7 @@ impl Browser {
             session: Mutex::new(String::new()),
             page,
             prepared: AtomicU64::new(0),
+            waiting: Mutex::default(),
         };
         browser.send("Target.setDiscoverTargets", json!({ "discover": true }));
         Ok((browser, child, BufReader::new(File::from(answers_out))))
@@ -89,6 +95,47 @@ impl Browser {
         // A closed pipe means that the browser ended, and the main loop notices that by itself.
         let _ = self.pipe.lock().unwrap().write_all(&bytes);
         id
+    }
+
+    /// Asks the browser for something and waits for the answer. Not for the thread that listens.
+    fn ask(&self, method: &str, params: Value) -> Result<Value, String> {
+        let (tell, heard) = channel();
+        let id = {
+            // Held until the number is known, because the answer can be faster.
+            let mut waiting = self.waiting.lock().unwrap();
+            let id = self.send(method, params);
+            waiting.insert(id, tell);
+            id
+        };
+        let answer = heard.recv_timeout(Duration::from_secs(5));
+        self.waiting.lock().unwrap().remove(&id);
+        match answer {
+            Ok(mut answer) if answer["error"].is_null() => Ok(answer["result"].take()),
+            Ok(answer) => Err(answer["error"]["message"].as_str().unwrap_or("The page did not answer").to_owned()),
+            Err(_) => Err("The page did not answer".into()),
+        }
+    }
+
+    /// How the browser calls a thing of the page.
+    fn object(&self, expression: &str) -> Result<Value, String> {
+        let mut found = self.ask("Runtime.evaluate", json!({ "expression": expression, "silent": true, "objectGroup": "files" }))?;
+        let object = found["result"]["objectId"].take();
+        if object.is_string() { Ok(object) } else { Err("The page does not have this".into()) }
+    }
+
+    /// Puts files into a field of the page, as if the user had chosen them there.
+    pub fn choose(&self, field: &str, files: &[String]) -> Result<(), String> {
+        let object = self.object(&format!("document.getElementById({})", json!(field)))?;
+        self.ask("DOM.setFileInputFiles", json!({ "files": files, "objectId": object }))?;
+        self.send("Runtime.releaseObjectGroup", json!({ "objectGroup": "files" }));
+        Ok(())
+    }
+
+    /// Where a file is that the page got, or nothing when it is not on a disk.
+    pub fn path_of(&self, expression: &str) -> Option<String> {
+        let object = self.object(expression).ok()?;
+        let found = self.ask("DOM.getFileInfo", json!({ "objectId": object })).ok()?;
+        found["path"].as_str().filter(|path| path.starts_with('/')).map(str::to_owned)
     }
 
     fn receive(&self, kind: &str, key: Value, value: &Value) {
@@ -140,6 +187,10 @@ impl Browser {
             }
             bytes.pop();
             let Ok(message) = serde_json::from_slice::<Value>(&bytes) else { continue };
+            if let Some(asker) = message["id"].as_u64().and_then(|id| self.waiting.lock().unwrap().remove(&id)) {
+                let _ = asker.send(message);
+                continue;
+            }
             let params = &message["params"];
             // Frames have sessions of their own. They can report a click and nothing else.
             let ours = message["sessionId"].as_str().is_none_or(|session| session == *self.session.lock().unwrap());

@@ -16,11 +16,15 @@ import {
   placeOf,
 } from '../data/folders.js';
 import { aimAtDock, dropInDock, leaveDock } from '../shell/dock-drag.js';
+import { carryOut, makeWayOut } from '../shell/outside-drag.js';
+import { appZoneAt } from './drop-apps.js';
 import { dropFavourites, favouriteAt } from './file-sidebar.js';
 import { makeSpring } from './file-spring.js';
 import { smallPicture } from './previews.js';
 
 let current = () => 'home';
+/** The window of Files that holds this element. */
+const windowAt = (node) => node?.closest('[data-of="files"]')?.dataset.window;
 /** What the desktop does itself: `move(nodes, dx, dy)` gives icons another place. */
 let desktop = { move() {} };
 export const setDesktop = (hooks) => (desktop = hooks);
@@ -32,15 +36,18 @@ export function targetAt({ clientX: x, clientY: y }) {
   const item = file && findItem(file.dataset.ref);
   if (item?.kind === 'folder' && item.target) return { place: item.target, node: file };
   const link = under?.closest(
-    ':is(.sidebar, .path-bar) [data-action="files:go"], #dock [data-key="trash"], [data-disk][data-action="files:go"]',
+    ':is(.sidebar, .path-bar, .start-place) [data-action="files:go"], #dock [data-key="trash"], [data-disk][data-action="files:go"]',
   );
   if (link) return { place: link.dataset.value, node: link };
   // In columns every column is a folder of its own, and its files say which one.
   const column = under?.closest('.column')?.querySelector('[data-ref]');
   if (column) return { place: placeOf(column.dataset.ref) };
+  // Photos shows what is in Pictures, so files go there, and the old ones stay where they are.
+  const photos = under?.closest('[data-of="photos"] .body');
+  if (photos) return { place: 'pictures', node: photos, kind: 'copy' };
   const pane = under?.closest('.file-pane');
   if (pane) return { place: pane.dataset.place };
-  if (under?.closest('[data-window="files"] .body')) return { place: current() };
+  if (under?.closest('[data-of="files"] .body')) return { place: current(windowAt(under)) };
   if (under?.closest('#scene')) return { place: 'desktop' };
   return null;
 }
@@ -82,8 +89,9 @@ function drawPlaces(ghost, nodes, { clientX, clientY }) {
 }
 
 /**
- * `current()` is the open folder, `together(ref)` returns everything that goes along with an item,
- * `drop(refs, place, kind, event)` does the work, and `keep(refs)` hears what the dock will hold.
+ * `current(window)` is the open folder, `together(ref)` returns everything that goes along with an
+ * item, `drop(refs, place, kind, event, window)` does the work, and `keep(refs)` hears what the
+ * dock will hold.
  * `enter(place, node)` opens a folder on which the files rest.
  * `dress(ref, picture)` gives an item the icon that was dropped on the one in Get Info.
  */
@@ -115,6 +123,8 @@ export function initFileDrag({ current: open, together, drop, keep, enter, dress
     let dragging = false;
     let target = null;
     let last = event;
+    let isOut = false;
+    let wayOut = null;
     const spring = makeSpring({ enter, after: () => dragging && look(last) });
 
     const kindFor = (e, place) =>
@@ -130,11 +140,11 @@ export function initFileDrag({ current: open, together, drop, keep, enter, dress
       const { place } = found;
       const isHome = isOnDesktop && place === 'desktop' && !found.node;
       if (!isFile) return isHome ? { ...found, kind: 'place' } : null;
-      const kind = kindFor(e, place);
+      const kind = found.kind ?? kindFor(e, place);
       if (place === 'trash')
         return diskOf(holderOf(ref))?.readOnly ? null : { ...found, kind: 'move' };
       if (folders[place]?.virtual) return null;
-      if (kind === 'move' && place === holderOf(ref))
+      if ((kind === 'move' || found.kind) && place === holderOf(ref))
         return isHome ? { ...found, kind: 'place' } : null;
       const fits = (one) => kind === 'alias' || !findItem(one) || fitsInto(findItem(one), place);
       return refs.every(fits) && !diskOf(place)?.readOnly && place !== 'applications'
@@ -146,6 +156,13 @@ export function initFileDrag({ current: open, together, drop, keep, enter, dress
       if (refs.length !== 1 || findItem(ref)?.kind !== 'picture') return null;
       const node = document.elementFromPoint(e.clientX, e.clientY)?.closest('.own-icon');
       return node && node.dataset.value !== ref ? { node, well: node.dataset.value } : null;
+    };
+    /** A window that takes files, such as a letter in Mail. */
+    const zone = (e) => {
+      const found = isFile && appZoneAt(document.elementFromPoint(e.clientX, e.clientY));
+      const files = refs.map(findItem).filter(Boolean);
+      const fits = found && files.every(({ path }) => path) && found.fits(files);
+      return fits ? { node: found.node, give: () => found.give(files) } : null;
     };
     const look = (e) => {
       const isTrash = document
@@ -161,7 +178,13 @@ export function initFileDrag({ current: open, together, drop, keep, enter, dress
           e,
           refs.every((one) => canBeFavourite(findItem(one))),
         );
-      aim(inDock ? { dock: true } : beside ? { beside } : (well(e) ?? useful(e, targetAt(e))));
+      aim(
+        inDock
+          ? { dock: true }
+          : beside
+            ? { beside }
+            : (well(e) ?? zone(e) ?? useful(e, targetAt(e))),
+      );
       if (isFile)
         spring.over(e, target?.place !== 'trash' && target?.node && target.place ? target : null);
       const kind = target?.dock ? '' : (target?.kind ?? '');
@@ -178,9 +201,30 @@ export function initFileDrag({ current: open, together, drop, keep, enter, dress
         else drawPile(ghost, ref, refs);
         icons.forEach((node) => node.classList.add('carried'));
         ghost.hidden = false;
+        if (isFile) wayOut = makeWayOut(refs.map(pathOf), leave);
       }
       ghost.style.translate = `${e.clientX - 32}px ${e.clientY - 32}px`;
       look(e);
+      wayOut?.look(e);
+    };
+    /** The browser carries the files on, so that other apps can take them. */
+    const leave = (app) => {
+      isOut = true;
+      removeEventListener('pointermove', move);
+      aim(null);
+      spring.leave();
+      leaveDock();
+      favouriteAt(last, false);
+      // It does not tell which keys are held, so those from before count.
+      const { ctrlKey, altKey, shiftKey, metaKey } = last;
+      const keys = { ctrlKey, altKey, shiftKey, metaKey };
+      const at = ({ type, clientX, clientY }) => ({ type, clientX, clientY, ...keys });
+      carryOut({
+        ...{ ghost, app, x: last.clientX },
+        over: (e) => look((last = at(e))),
+        drop: (e) => end(at(e)),
+        stop: () => dragging && end(at({ ...last, type: 'dragend' })),
+      });
     };
     /** Another key changes what will happen, also while the pointer rests. */
     const onKeys = (e) => {
@@ -193,20 +237,23 @@ export function initFileDrag({ current: open, together, drop, keep, enter, dress
       look(last);
     };
     const end = (e) => {
+      const isDone = e.type === 'pointerup' || e.type === 'drop';
+      wayOut?.end();
       removeEventListener('pointermove', move);
       removeEventListener('pointerup', end);
       removeEventListener('pointercancel', end);
       removeEventListener('keydown', onKeys, true);
       removeEventListener('keyup', onKeys, true);
-      if (dragging && e.type === 'pointerup') look(e);
+      if (dragging && isDone) look(e);
       spring.leave();
       if (!dragging) return;
       ghost.hidden = true;
       ghost.innerHTML = '';
       icons.forEach((node) => node.classList.remove('carried'));
-      const goal = e.type === 'pointerup' ? target : null;
+      dragging = false;
+      const goal = isDone ? target : null;
       aim(null);
-      swallowClick();
+      if (!isOut) swallowClick();
       if (goal?.beside) return dropFavourites(refs.map(pathOf), goal.beside.at);
       favouriteAt(e, false);
       if (goal?.dock) {
@@ -216,9 +263,13 @@ export function initFileDrag({ current: open, together, drop, keep, enter, dress
       }
       leaveDock();
       if (goal?.well) return dress(goal.well, ref);
+      if (goal?.give) return goal.give();
       if (goal?.kind === 'place')
         desktop.move(icons, e.clientX - event.clientX, e.clientY - event.clientY);
-      else if (goal) drop(refs, goal.place, goal.kind, goal.node ? null : e);
+      else if (goal) {
+        const id = windowAt(document.elementFromPoint(e.clientX, e.clientY));
+        drop(refs, goal.place, goal.kind, goal.node ? null : e, id);
+      }
     };
     const cancel = (e) => {
       if (!dragging) return;

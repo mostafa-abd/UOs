@@ -68,6 +68,8 @@ On the system, every part is also a file in the home folder, with a number for i
 
 Mission Control, Stage Manager and Show Desktop do not move windows themselves. Each adds a function to `poses` that returns a transform for a window, or nothing. `repose()` then animates every window to its pose, so the features cannot fight over a window.
 
+A window has the id of its app. Files can have several windows: the first is `files`, the next ones `files:2` and `files:3`, and `appOf` in `data/system-apps.js` gives the app of any of them. The dock, the app switcher and the menus count apps, and everything that moves a window works with its id. `apps/files.js` keeps one state for each window, and what a menu or a key does belongs to the one that was used last.
+
 ### Office, one app in one window
 
 The page of Office belongs to the shell, and a document to one of four programs. So one window takes the place of another, and the new one is drawn before the old one goes. `shell/office-window.js` leads this, and `real-windows.js` counts the windows of the four programs as windows of Office.
@@ -100,9 +102,11 @@ In the image, the page is shown by [Brave](brave.md), and `system/` is the progr
 
 `system/src/disks.rs` hears from the kernel about new disks and asks udisks2 to mount them, never while the screen is locked. Only disks that can be pulled out are shown, and never a drive that the system uses. No program starts from such a disk, and links on it lead nowhere. The page names files on them as `/disk:3/folder/file`. The number is never used again, and every path is checked after its links were followed. `carry.rs` copies between disks: nothing is replaced, half a copy is removed, and an original is deleted only after its copy was written.
 
+A double click on an ISO or IMG file shows it as a disk. `udisksctl` makes a loop device of it that can only be read, and it is mounted with the same rules as a stick. Only images that the same person opened are listed, never those of the system. Ejecting takes the device away again, also when the stick is ejected on which the file lies.
+
 ### Views in Files
 
-A folder is listed once by `files.list`, and the shell sorts, groups and draws it. `data/folders.js` keeps how each folder looks in one pref with a limit, so a folder without its own look follows the general one. The two panes are the same code with another place. New parts are in modules of their own: `file-views.js` (icons, list, columns, gallery), `file-arrange.js` (sorting and groups), `file-layout.js` (path bar, status bar, preview), `file-sidebar.js`, `file-search.js` and `file-path.js`.
+A folder is listed once by `files.list`, and the shell sorts, groups and draws it. `data/folders.js` keeps how each folder looks in one pref with a limit, so a folder without its own look follows the general one. The two panes are the same code with another place. New parts are in modules of their own: `file-views.js` (icons, list, columns, gallery), `file-arrange.js` (sorting and groups), `file-layout.js` (path bar, status bar, preview), `file-sidebar.js`, `file-start.js` (the start page), `file-search.js` and `file-path.js`.
 
 Small pictures are where all desktops keep them, in `~/.cache/thumbnails`, so the ones of other programs count too. `thumbs.rs` makes at most two at a time, and only for what is on the screen: ffmpeg for photos, films and covers of music, poppler for PDF files, and libheif for photos of iPhones. Documents of LibreOffice bring their own picture. A large picture for Quick Look is made when it is asked for. The programs work in the closed room of the [archives](#archives), because the files come from anybody.
 
@@ -134,11 +138,27 @@ An index would answer the last one faster, but it would cost memory and work all
 
 `system/src/text.rs` opens and saves text for Text Editor, with the same checks for paths as Files. A file is never written in place: the new text goes to a file beside it, which gets the owner, rights and attributes of the old one and then takes its name. The page gets a mark of the content with each file and sends it back when it saves. If the file has another mark by then, nothing is written and the app asks. Unsaved text is kept in `~/.local/share/universal-os/text-editor` until it is saved or thrown away.
 
+### Opening and saving
+
+`apps/file-dialog.js` is the one window in which all apps of the shell choose files. `chooseFile`, `chooseFiles`, `chooseFolder`, `chooseAnything` and `chooseTarget` open it and answer with the path, or with null when it was closed. It asks by itself before a file is replaced, and the app then moves the old one to the Trash before it writes. Apps that are installed bring their own window or that of the system.
+
 ### Aliases and launchers
 
 An alias is a symbolic link and an app on the desktop is a `.desktop` file, both made by `system/src/alias.rs`, so other programs understand them. The shell never runs the command in a `.desktop` file. It reads which app the file stands for, and opens that app itself when it is installed. A file that no installed app belongs to is shown as a plain file.
 
+Links are not followed on other disks, and FAT and exFAT cannot hold any. There an alias is a small `.desktop` file of the type `Link`. `X-Universal-OS-Original` says where the original is: by its place on the same disk, or by its place in the home folder. It passes the same checks as every path of the page, so an alias from somebody else cannot lead out of these. Windows shows it as a plain file.
+
 The places of icons on the desktop are kept for each size of the screen (`shell/src/data/desktop-places.js`). An icon that would be outside of the screen comes back into view, and its old place counts again when the old screen is back.
+
+### Dragging between apps
+
+Inside the shell, files follow the pointer by themselves (`file-drag.js`), which works with keys, springs and the dock. Real apps only take part in a drag of the compositor. The browser can begin one, but only with a new press of the button, and a page can neither offer files nor see where dropped ones are. `shell/outside-drag.js` and `system/src/drag.rs` fill these gaps:
+
+- **Out.** When a drag begins, the bridge puts the files into the hidden field `#drag-files` through the DevTools pipe. Files of such a field leave the browser as `text/uri-list`, and through the document portal for apps in a closed room. When the pointer leaves the windows of the shell where apps can be seen, or rests on the icon of an open app in the dock, the virtual pointer of the bridge (`hand.rs`) lets go and presses again. That press lands on `#drag-out`, whose `dragstart` carries the files on, always as copies. If the button was let go by hand in between, the page notices and the bridge lets go as well.
+- **In.** `apps/outside-files.js` hears `dragover` and `drop`. The page keeps the dropped files, and the bridge asks the browser for the path of each. Files of the user are copied as usual, with undo. Files from elsewhere are copied by the bridge, which knows them by their number only. Pictures out of a web page have no place, so their bytes are written, up to 32 MB. A text becomes a text file.
+- **Our own apps.** `apps/drop-apps.js` lists the windows that take files: a letter in Mail, an open note, Text Editor. Photos stands for the Pictures folder.
+
+Old apps for X11, and with them Windows programs, get files from here, but the compositor cannot carry a drag out of them. Copy and paste works there.
 
 ### Default apps
 

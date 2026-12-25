@@ -22,7 +22,7 @@ import { fileUrl } from '../data/live-apps.js';
 import { appsWithRights, ownerOf } from '../data/permissions.js';
 import { notify } from '../shell/notifications.js';
 import { renderWindow, windows } from '../shell/windows.js';
-import { chooseFolder } from './archive-dialogs.js';
+import { chooseFolder } from './file-dialog.js';
 import {
   button,
   group,

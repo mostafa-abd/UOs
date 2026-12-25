@@ -10,7 +10,7 @@ import { initLockPicture, lockPictures, ownLockPicture } from '../shell/lock-pic
 import { saverArt, savers } from '../shell/saver.js';
 import { attempt } from '../shell/device.js';
 import { renderWindow } from '../shell/windows.js';
-import { chooseAnything, chooseFile } from './editor-dialogs.js';
+import { chooseAnything, chooseFile } from './file-dialog.js';
 import { button, group, heading, intro, row, select, timeField, toggle } from './settings-rows.js';
 
 const clock = (date) => date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });

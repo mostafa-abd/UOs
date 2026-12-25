@@ -11,9 +11,11 @@ import {
   nameOf,
   readPicture,
 } from '../data/picture-files.js';
+import { folderOf, showChange, throwAway } from '../data/text-files.js';
 import { symbol } from '../art/icons.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
+import { chooseFolder, chooseTarget } from './file-dialog.js';
 
 /** The longest side in dots, or 0 for the size it has. */
 const sizes = [
@@ -44,7 +46,7 @@ const options = (list, chosen) =>
 const select = (name, list, chosen) =>
   `<span class="select"><select name="${name}">${options(list, chosen)}</select>${symbol('select', 2.2)}</span>`;
 
-/** Asks how, and saves the new files beside the old ones. */
+/** Asks how and where, and saves the new files. */
 export async function askExport(paths) {
   if (!paths.length) return;
   wanted = { paths, sides: null };
@@ -52,7 +54,7 @@ export async function askExport(paths) {
   const what = paths.length > 1 ? `${paths.length} Pictures` : nameOf(paths[0]);
   const list = Object.entries(formats).map(([id, [name]]) => [id, name]);
   openLayer(
-    `<form class="dialog event-dialog export-dialog glass thick" data-form="export-pictures" role="dialog" aria-label="Save As"><h2 dir="auto">Save ${esc(what)} As</h2><label>Format${select('format', list, last.format)}</label><label>Size${select('size', sizes, last.size)}</label><label data-own hidden>Longest side<input type="number" name="own" min="16" max="${MOST}" value="1200"></label><label data-quality>Quality<input type="range" name="quality" min="30" max="100" value="${last.quality}" style="--value:${((last.quality - 30) / 70) * 100}%"></label><p role="status"></p><div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">Save</button></div></form>`,
+    `<form class="dialog event-dialog export-dialog glass thick" data-form="export-pictures" role="dialog" aria-label="Save As"><h2 dir="auto">Save ${esc(what)} As</h2><label>Format${select('format', list, last.format)}</label><label>Size${select('size', sizes, last.size)}</label><label data-own hidden>Longest side<input type="number" name="own" min="16" max="${MOST}" value="1200"></label><label data-quality>Quality<input type="range" name="quality" min="30" max="100" value="${last.quality}" style="--value:${((last.quality - 30) / 70) * 100}%"></label><p role="status"></p><div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">Continue</button></div></form>`,
     { dim: true },
   );
   describe();
@@ -100,7 +102,8 @@ async function convertOne(path, { format, longest, quality }) {
   return { file: await fileOf(canvas, format, quality), width, height };
 }
 
-async function convert(paths, wish) {
+/** `place` is { folder, name }. Several pictures keep their names, so it has none for them. */
+async function convert(paths, wish, { folder, name }) {
   const saved = [];
   let problem = '';
   const pages = [];
@@ -113,15 +116,14 @@ async function convert(paths, wish) {
       );
       if (isPage) pages.push({ bytes: new Uint8Array(await file.arrayBuffer()), width, height });
       else {
-        const end = formatOf(path) === wish.format ? ' copy' : '';
-        saved.push(await addPicture(path, baseOf(path) + end, file));
+        saved.push(await addPicture(folder, name ?? baseOf(path), file));
       }
     } catch ({ message }) {
       problem = `${nameOf(path)}: ${message}`;
     }
   }
   if (pages.length)
-    await addPicture(paths[0], baseOf(paths[0]), new Blob([pdfOf(pages)])).then(
+    await addPicture(folder, name ?? baseOf(paths[0]), new Blob([pdfOf(pages)])).then(
       (path) => saved.push(path),
       ({ message }) => (problem = message),
     );
@@ -136,7 +138,28 @@ async function convert(paths, wish) {
       },
     );
   if (problem) notify('photos', 'Not everything was saved', problem);
+  showChange(folder);
   runAction('photos:refresh');
+}
+
+/** One new file gets a place and a name, several get a place. */
+async function save(paths, wish) {
+  const start = folderOf(paths[0]);
+  if (paths.length > 1 && wish.format !== 'pdf') {
+    const folder = await chooseFolder(start, 'Save Here');
+    return folder === null ? undefined : convert(paths, wish, { folder });
+  }
+  const end = `.${wish.format}`;
+  const name = baseOf(paths[0]) + (formatOf(paths[0]) === wish.format ? ' copy' : '') + end;
+  const kinds = [[end, null, formats[wish.format][0]]];
+  const target = await chooseTarget(start, name, kinds, { isExact: true });
+  if (!target) return;
+  try {
+    if (target.replaces) await throwAway(target.path);
+  } catch ({ message }) {
+    return notify('photos', 'The picture was not saved', message);
+  }
+  await convert(paths, wish, { folder: target.folder, name: target.name.slice(0, -end.length) });
 }
 
 export function initExport() {
@@ -151,6 +174,6 @@ export function initExport() {
     last = { format: wish.format, size: event.target.size.value, quality: wish.quality * 100 };
     const { paths } = wanted;
     closeLayer();
-    convert(paths, wish);
+    save(paths, wish);
   });
 }

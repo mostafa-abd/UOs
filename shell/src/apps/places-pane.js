@@ -16,7 +16,7 @@ import {
 import { symbol } from '../art/icons.js';
 import { notify } from '../shell/notifications.js';
 import { renderWindow, windows } from '../shell/windows.js';
-import { chooseFolder } from './archive-dialogs.js';
+import { chooseFolder } from './file-dialog.js';
 import { button, group, heading, intro, row, toggle } from './settings-rows.js';
 
 const OTHER = ':other';

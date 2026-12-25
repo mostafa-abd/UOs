@@ -5,6 +5,7 @@ import { copyOf } from '../core/snapshot.js';
 import { symbol } from '../art/icons.js';
 import { isAppLocked } from '../data/app-locks.js';
 import { appName, iconFor } from '../data/apps.js';
+import { appOf } from '../data/system-apps.js';
 import { wallpaperThumb } from './appearance.js';
 import { closeLayer, closePopovers } from './overlays.js';
 import { pictureOf } from './real-full.js';
@@ -20,17 +21,19 @@ import { returnWindows } from './show-desktop.js';
 import { initSpaceNames } from './space-names.js';
 import { addSpace, currentSpace, isDesktop, MAX_SPACES, spaceName, spaces } from './spaces.js';
 import {
+  activeApp,
   deleteSpace,
   finishSpaceSlide,
   focusWindow,
-  getActive,
   isOut,
   onWindowsChange,
   poses,
   repose,
   switchSpace,
   visibleWindows,
+  windowName,
   windows,
+  windowsOf,
 } from './windows.js';
 
 const THUMB = 148;
@@ -151,7 +154,7 @@ function openReal(card) {
 function arrange() {
   shownSpace = currentSpace();
   const shown = visibleWindows()
-    .filter(([id]) => !only || id === only)
+    .filter(([id]) => !only || appOf(id) === only)
     .sort((a, b) => a[1].element.offsetLeft - b[1].element.offsetLeft);
   const boxes = shown.map(([, { element }]) => ({
     x: element.offsetLeft,
@@ -174,7 +177,9 @@ function arrange() {
     }),
   );
   $('#overview-labels').innerHTML = all.length ? '' : '<p>No open windows</p>';
-  windows.forEach((win, id) => win.element.classList.toggle('aside', Boolean(only) && id !== only));
+  windows.forEach((win, id) =>
+    win.element.classList.toggle('aside', Boolean(only) && appOf(id) !== only),
+  );
 }
 
 let arrival;
@@ -212,7 +217,7 @@ export function closeOverview(pick) {
 function openOverview(app) {
   if (open) return closeOverview();
   if (isSmallScreen()) return;
-  only = windows.has(app) || realWindows().some(({ key }) => key === app) ? app : null;
+  only = windowsOf(app).length || realWindows().some(({ key }) => key === app) ? app : null;
   closePopovers();
   closeLayer();
   finishSpaceSlide();
@@ -256,7 +261,7 @@ function showLabel(event) {
   const left = element.offsetLeft + element.offsetWidth / 2 + x;
   const bottom =
     element.offsetTop + element.offsetHeight / 2 + y + (element.offsetHeight * scale) / 2;
-  const name = esc(appName(element.dataset.window));
+  const name = windowName(element.dataset.window);
   labels.innerHTML = `<span style="left:${left}px;top:${bottom + 10}px">${name}</span>`;
 }
 
@@ -319,7 +324,7 @@ export function initMissionControl() {
   initSpaceNames(() => open && refresh());
   registerActions({
     'mission-control': () => openOverview(),
-    'mission-control:app': () => openOverview(frontApp() ?? getActive()),
+    'mission-control:app': () => openOverview(frontApp() ?? activeApp()),
     'space:go': (id) => {
       closeOverview();
       switchSpace(Number(id));

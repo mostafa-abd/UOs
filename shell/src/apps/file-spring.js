@@ -3,10 +3,11 @@
  * So files can be carried to a folder that is not on the screen yet, as on a Mac and in Windows.
  */
 import { runAction } from '../core/actions.js';
+import { showWindow } from '../shell/windows.js';
 
 const REST = 850;
 const WAYS =
-  '[data-window="files"] :is(.tab-strip .tab[aria-selected="false"], [data-action="files:back"]:enabled, [data-action="files:forward"]:enabled)';
+  '[data-of="files"] :is(.tab-strip .tab[aria-selected="false"], [data-action="files:back"]:enabled, [data-action="files:forward"]:enabled)';
 
 /** `enter(place, node)` opens a folder, and `after()` hears that something else is on the screen. */
 export function makeSpring({ enter, after }) {
@@ -30,8 +31,10 @@ export function makeSpring({ enter, after }) {
       node.classList.add('rested-on');
       timer = setTimeout(() => {
         leave();
-        if (way) runAction(way.dataset.action, way.dataset.value);
-        else enter(folder.place, folder.node);
+        if (way) {
+          showWindow(way.closest('.window').dataset.window);
+          runAction(way.dataset.action, way.dataset.value);
+        } else enter(folder.place, folder.node);
         after();
       }, REST);
     },

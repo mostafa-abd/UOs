@@ -22,7 +22,8 @@ import { openQuickLook } from './quick-look.js';
 
 /** Apps of the shell for a file, when no other program says that it opens it. */
 const own = { picture: 'photos', audio: 'music', text: 'editor' };
-const canOpen = ({ kind }) => !['folder', 'app', 'launcher', 'installer'].includes(kind);
+const canOpen = ({ kind, link }) =>
+  !link && !['folder', 'app', 'launcher', 'installer'].includes(kind);
 
 /** The picture of an app as the bridge describes it: { id, name, icon, app }. */
 export function pictureOf({ app, icon }) {

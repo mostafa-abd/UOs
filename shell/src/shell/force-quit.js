@@ -6,12 +6,12 @@ import { endApp, endsMore } from '../data/real-apps.js';
 import { notify } from './notifications.js';
 import { closeLayer, openLayer } from './overlays.js';
 import { frontApp, onKeyFromSystem, onRealWindows, openApps } from './real-windows.js';
-import { closeWindow, getActive, windows } from './windows.js';
+import { activeApp, closeApp, ownApps } from './windows.js';
 
 let chosen = null;
 const isReal = (id) => openApps().includes(id);
 /** Programs that can hang come first. */
-const running = () => [...new Set([...openApps(), ...windows.keys()])];
+const running = () => [...new Set([...openApps(), ...ownApps()])];
 
 function rows() {
   const open = running();
@@ -30,7 +30,7 @@ function draw() {
 
 /** The window that ends an app which stopped answering. */
 function show() {
-  chosen = frontApp() ?? getActive();
+  chosen = frontApp() ?? activeApp();
   openLayer(
     `<div class="dialog force-quit glass thick" role="dialog" aria-label="Force Quit Applications"><h2>Force Quit Applications</h2><p>If an app does not respond for a while, select its name and choose Force Quit.</p><section>${rows()}</section><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('force-quit:ask')} ${chosen ? '' : 'disabled'}>Force Quit</button></div></div>`,
   );
@@ -41,7 +41,7 @@ function show() {
 function ask() {
   if (!isReal(chosen)) {
     closeLayer();
-    return closeWindow(chosen);
+    return closeApp(chosen);
   }
   const name = appName(chosen);
   openLayer(

@@ -103,8 +103,9 @@ export function startSearch(query, base = hooks.current()) {
 
 /* ---------- The field and the filters ---------- */
 
-export function searchField(place) {
-  if (!isOpen && !isSearch(place))
+/** The empty field is only open in the window in front. */
+export function searchField(place, isFront) {
+  if (!(isOpen && isFront) && !isSearch(place))
     return toolGroup([{ action: 'files:find', label: 'Search', icon: 'search' }]);
   const text = queryOf(place)?.text ?? '';
   return `<label class="search-field files-find">${symbol('search', 2)}<input type="search" id="files-find" value="${esc(text)}" placeholder="Search" aria-label="Search for files" autocomplete="off" spellcheck="false" maxlength="300"></label>`;
@@ -177,7 +178,7 @@ function onType(text) {
 }
 
 function focusField(atEnd = false) {
-  const field = $('#files-find');
+  const field = $('#files-find', hooks.window());
   if (!field) return;
   field.focus();
   if (atEnd) field.setSelectionRange(field.value.length, field.value.length);
@@ -254,7 +255,7 @@ function remove(place) {
   hooks.redraw();
 }
 
-/** `current()`, `go(place)`, `leave(place)` and `redraw()` belong to the window of Files. */
+/** `current()`, `window()`, `go(place)`, `leave(place)` and `redraw()` belong to Files. */
 export function initSearch(more) {
   hooks = more;
   for (const [id, [name]] of Object.entries(tags))

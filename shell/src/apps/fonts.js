@@ -17,7 +17,8 @@ import { addContextMenu } from '../shell/context-menu.js';
 import { item, line } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { onWindowsChange, openWindow, renderWindow, windows } from '../shell/windows.js';
-import { ask, chooseKind } from './archive-dialogs.js';
+import { ask } from './archive-dialogs.js';
+import { chooseFile } from './file-dialog.js';
 import { navItem, sidebarNav, toolGroup } from './ui.js';
 
 const APP = 'fonts';
@@ -103,7 +104,7 @@ async function add(path) {
 }
 
 async function choose() {
-  const path = await chooseKind('Downloads', 'Choose a font', isFontFile);
+  const path = await chooseFile('Downloads', 'Choose a font', ({ name }) => isFontFile(name));
   if (path) await add(path);
 }
 

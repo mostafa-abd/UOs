@@ -5,7 +5,8 @@ import { system } from '../core/system.js';
 import { baseName, formats, hasInside, isArchive, nameFor } from '../data/archives.js';
 import { diskOf, findItem, folders, holderOf, placeOf } from '../data/folders.js';
 import { item as row, submenu } from '../shell/menu.js';
-import { askOptions, chooseFolder } from './archive-dialogs.js';
+import { askOptions } from './archive-dialogs.js';
+import { chooseFolder } from './file-dialog.js';
 import { notify } from '../shell/notifications.js';
 import {
   closeArchive,
@@ -80,7 +81,8 @@ async function unpack(way, refs, select) {
   const items = refs.map(findItem).filter(isPacked);
   if (!items.length) return;
   if (!system) return void attempt(items[0].name, onlyOnSystem);
-  const to = way === 'ask' ? await chooseFolder(placeFor(refs[0])) : placeFor(refs[0]);
+  const to =
+    way === 'ask' ? await chooseFolder(placeFor(refs[0]), 'Extract Here') : placeFor(refs[0]);
   if (to === null) return;
   const made = [];
   const done = new Set();

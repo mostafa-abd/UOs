@@ -102,9 +102,9 @@ export function homeFiles() {
   }
 
   /** What the item is besides a file: an alias of another one, or a launcher of an app. */
-  function standsFor({ alias, original, gone, app }) {
+  function standsFor({ alias, link, original, gone, app }) {
     if (app) return { app };
-    return alias ? { alias, original, gone } : {};
+    return alias ? { alias, link, original, gone } : {};
   }
 
   /** An item keeps its number as long as it keeps its name, so the selection survives. */
@@ -158,7 +158,9 @@ export function homeFiles() {
         else item.target = placeAt(path, name, place);
         return item;
       }
-      return Object.assign(item, { bytes, size: formatBytes(bytes), label: endOf(name) });
+      // An alias that is a file ends in ".desktop". What it stands for is of more use.
+      const label = endOf(entry.link ? name.replace(/\.desktop$/, '') : name);
+      return Object.assign(item, { bytes, size: formatBytes(bytes), label });
     });
     // Hidden files are kept apart, so that nothing shows them that does not ask for them.
     const items = all.filter((item) => !item.hidden || folder.virtual);

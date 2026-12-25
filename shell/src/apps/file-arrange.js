@@ -21,7 +21,7 @@ import { folders } from '../data/folders.js';
 import { addContextMenu, showContextMenu } from '../shell/context-menu.js';
 import { item as menuItem, line, submenu } from '../shell/menu.js';
 import { layerIsOpen, openLayer } from '../shell/overlays.js';
-import { getActive } from '../shell/windows.js';
+import { activeApp } from '../shell/windows.js';
 import { lookFor, setLook, useForAll } from './file-looks.js';
 import { row } from './settings-rows.js';
 import { toolGroup } from './ui.js';
@@ -365,8 +365,8 @@ export function initArrange(hooks) {
   document.addEventListener(
     'wheel',
     (event) => {
-      if (!event.ctrlKey || layerIsOpen() || getActive() !== 'files') return;
-      if (!event.target.closest('[data-window="files"] .body')) return;
+      if (!event.ctrlKey || layerIsOpen() || activeApp() !== 'files') return;
+      if (!event.target.closest('[data-of="files"] .body')) return;
       event.preventDefault();
       if (Math.abs(event.deltaY) > 3) zoom(event.deltaY < 0 ? 1 : -1);
     },

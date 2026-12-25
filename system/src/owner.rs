@@ -191,7 +191,7 @@ pub fn gate(name: &str) -> Gate {
         "clock.next" | "clock.ring" => Gate::Open,
         "sharing.stop" | "pointer.set" | "idle.set" | "buttons.set" | "display.tone" => Gate::Open,
         "paste" | "screen.picture" => Gate::Never,
-        _ if name.starts_with("windows.") => Gate::Never,
+        _ if name.starts_with("windows.") || name.starts_with("drag.") => Gate::Never,
         _ => Gate::Later,
     }
 }

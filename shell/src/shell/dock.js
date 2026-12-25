@@ -5,6 +5,7 @@ import { patch } from '../core/patch.js';
 import { prefs, reducedMotion, setPref } from '../core/prefs.js';
 import { symbol, trashIcon } from '../art/icons.js';
 import { addLens } from '../art/refraction.js';
+import { pathRows } from '../apps/file-rows.js';
 import { smallPicture } from '../apps/previews.js';
 import { appName, iconFor } from '../data/apps.js';
 import { findApp } from '../data/catalog.js';
@@ -390,12 +391,7 @@ function showMenu(event) {
     else items += item('Open', 'dock:open', id);
     items += line;
   } else if (button.dataset.action === 'dock:file') {
-    items =
-      item('Open', 'files:open-path', id) +
-      item('Show in Files', 'files:show-path', id) +
-      line +
-      item('Remove from Dock', 'dock:remove-file', id) +
-      line;
+    items = pathRows(id) + line + item('Remove from Dock', 'dock:remove-file', id) + line;
   } else if (button.dataset.key === 'trash') {
     items = item('Open', 'files:go', 'trash');
     if (folders.trash.items.length) items += item('Empty Trash…', 'files:empty-ask');

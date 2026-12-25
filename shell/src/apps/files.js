@@ -63,6 +63,7 @@ import {
   terminalRow,
 } from './file-more.js';
 import { gatherRow, initNewFiles, newFileMenu } from './file-new.js';
+import { initFileRows } from './file-rows.js';
 import {
   askEnd,
   askNames,
@@ -1095,6 +1096,7 @@ export const files = {
     initRename();
     initCopies();
     initMore({ targets, put, place: () => state.current });
+    initFileRows({ canRename, giveName });
     initNewFiles({ change, targets, select, startRename, place: () => state.current });
     const { takePicture } = initIcons({
       targets,

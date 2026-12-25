@@ -37,19 +37,20 @@ pub struct Line {
     pub width: f32,
 }
 
-pub struct Fonts(Vec<Face<'static>>);
+/// The three own ones, and those of the system that were needed.
+pub struct Fonts(Vec<(Style, Face<'static>)>);
 
 impl Fonts {
     pub fn new() -> Self {
-        let faces = [REGULAR, BOLD, DIGITS].map(|bytes| Face::parse(bytes, 0).expect("the tests read these fonts"));
-        Fonts(faces.into())
+        let own = [(Style::Regular, REGULAR), (Style::Bold, BOLD), (Style::Digits, DIGITS)];
+        Fonts(own.map(|(style, bytes)| (style, Face::parse(bytes, 0).expect("the tests read these fonts"))).into())
     }
 
     /// Looks for a font that has this letter, and keeps it.
     fn find(&mut self, letter: char, style: Style) -> Option<(usize, GlyphId)> {
-        let order = std::iter::once(style as usize).chain(3..self.0.len());
+        let order = std::iter::once(style as usize).chain((3..self.0.len()).filter(|at| self.0[*at].0 == style));
         for face in order {
-            if let Some(id) = self.0[face].glyph_index(letter) {
+            if let Some(id) = self.0[face].1.glyph_index(letter) {
                 return Some((face, id));
             }
         }
@@ -58,7 +59,10 @@ impl Fonts {
         }
         let others = fs::read_dir(NOTO).into_iter().flatten().flatten().map(|entry| entry.path().to_string_lossy().into_owned());
         let others = others.filter(|path| path.contains("/NotoSans") && path.ends_with("-Bold.ttf"));
-        for path in FIRST.iter().map(|path| (*path).to_owned()).chain(others) {
+        let bold: Vec<String> = FIRST.iter().map(|path| (*path).to_owned()).chain(others).collect();
+        // Better a bold letter than none.
+        let light = bold.iter().filter(|_| style == Style::Regular).map(|path| path.replace("-Bold", "-Regular"));
+        for path in light.chain(bold.iter().cloned()) {
             let Ok(bytes) = fs::read(path) else { continue };
             let has_letter = Face::parse(&bytes, 0).is_ok_and(|face| face.glyph_index(letter).is_some());
             if !has_letter {
@@ -67,7 +71,7 @@ impl Fonts {
             // Kept until the program ends, and there is hardly ever more than one.
             let face = Face::parse(bytes.leak(), 0).ok()?;
             let id = face.glyph_index(letter)?;
-            self.0.push(face);
+            self.0.push((style, face));
             return Some((self.0.len() - 1, id));
         }
         None
@@ -79,7 +83,7 @@ impl Fonts {
         for letter in text.chars() {
             let (face, id) = self.find(letter, style)?;
             line.glyphs.push(Glyph { face, id, x: line.width });
-            let font = &self.0[face];
+            let font = &self.0[face].1;
             let advance = f32::from(font.glyph_hor_advance(id).unwrap_or(0)) / f32::from(font.units_per_em());
             line.width += (advance + spacing) * size;
         }
@@ -88,7 +92,7 @@ impl Fonts {
 
     pub fn draw(&self, line: &Line, mask: &mut Mask, x: f32, baseline: f32) {
         for glyph in &line.glyphs {
-            let face = &self.0[glyph.face];
+            let face = &self.0[glyph.face].1;
             let scale = line.size / f32::from(face.units_per_em());
             let Some(bounds) = face.glyph_bounding_box(glyph.id) else { continue };
             let left = (x + glyph.x + f32::from(bounds.x_min) * scale).floor() - 1.0;

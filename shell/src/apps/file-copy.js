@@ -152,8 +152,9 @@ export function initCopies() {
     'files:choose': (choice) => give({ choice, all: Boolean($('.clash [name="all"]')?.checked) }),
   });
   if (!system) return;
-  onSystem('transfer', ({ job, bytes, items, name, rests }) =>
-    tellJob(job, ({ gauge, several }) =>
+  // What was pressed last counts, because news from before can still be on their way.
+  onSystem('transfer', ({ job, bytes, items, name, rests: rested }) =>
+    tellJob(job, ({ gauge, several, rests = rested }) =>
       gauge
         ? { note: several ? name : '', ...gauge({ bytes, rests }, performance.now() / 1000) }
         : { line: `Counting… ${items.toLocaleString('en-US')} items` },

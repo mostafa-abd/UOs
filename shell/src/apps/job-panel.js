@@ -81,7 +81,7 @@ export const initJobs = () =>
       const job = jobs.get(Number(id));
       if (!job?.pause) return;
       job.rests = !job.rests;
-      if (job.rests) job.line = 'Paused';
+      job.line = job.rests ? 'Paused' : 'Working…';
       drawJobs();
       job.pause(job.id, job.rests);
     },

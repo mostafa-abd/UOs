@@ -5,8 +5,18 @@
  */
 import { $, $$ } from '../core/dom.js';
 import { modifiersOf } from '../core/keys.js';
-import { diskOf, findItem, fitsInto, isProtected, pathOf, placeOf } from '../data/folders.js';
+import {
+  diskOf,
+  findItem,
+  fitsInto,
+  folders,
+  holderOf,
+  isProtected,
+  pathOf,
+  placeOf,
+} from '../data/folders.js';
 import { aimAtDock, dropInDock, leaveDock } from '../shell/dock-drag.js';
+import { dropFavourites, favouriteAt } from './file-sidebar.js';
 import { smallPicture } from './previews.js';
 
 let current = () => 'home';
@@ -21,12 +31,14 @@ export function targetAt({ clientX: x, clientY: y }) {
   const item = file && findItem(file.dataset.ref);
   if (item?.kind === 'folder' && item.target) return { place: item.target, node: file };
   const link = under?.closest(
-    '.sidebar [data-action="files:go"], #dock [data-key="trash"], [data-disk][data-action="files:go"]',
+    ':is(.sidebar, .path-bar) [data-action="files:go"], #dock [data-key="trash"], [data-disk][data-action="files:go"]',
   );
   if (link) return { place: link.dataset.value, node: link };
   // In columns every column is a folder of its own, and its files say which one.
   const column = under?.closest('.column')?.querySelector('[data-ref]');
   if (column) return { place: placeOf(column.dataset.ref) };
+  const pane = under?.closest('.file-pane');
+  if (pane) return { place: pane.dataset.place };
   if (under?.closest('[data-window="files"] .body')) return { place: current() };
   if (under?.closest('#scene')) return { place: 'desktop' };
   return null;
@@ -46,6 +58,8 @@ export function swallowClick() {
   addEventListener('click', swallow, { capture: true, once: true });
   setTimeout(() => removeEventListener('click', swallow, { capture: true }));
 }
+
+const canBeFavourite = (item) => item?.kind === 'folder' && !item.alias;
 
 /** Up to three pictures on each other, and how many there are. */
 function drawPile(ghost, ref, refs) {
@@ -100,7 +114,7 @@ export function initFileDrag({ current: open, together, drop, keep }) {
     let last = event;
 
     const kindFor = (e, place) =>
-      dropKind(e, isFile && diskOf(place)?.id !== diskOf(placeOf(ref))?.id);
+      dropKind(e, isFile && diskOf(place)?.id !== diskOf(holderOf(ref))?.id);
     const aim = (next) => {
       target?.node?.classList.remove('drop-target');
       target = next;
@@ -114,8 +128,9 @@ export function initFileDrag({ current: open, together, drop, keep }) {
       if (!isFile) return isHome ? { ...found, kind: 'place' } : null;
       const kind = kindFor(e, place);
       if (place === 'trash')
-        return diskOf(placeOf(ref))?.readOnly ? null : { ...found, kind: 'move' };
-      if (kind === 'move' && place === placeOf(ref))
+        return diskOf(holderOf(ref))?.readOnly ? null : { ...found, kind: 'move' };
+      if (folders[place]?.virtual) return null;
+      if (kind === 'move' && place === holderOf(ref))
         return isHome ? { ...found, kind: 'place' } : null;
       const fits = (one) => kind === 'alias' || !findItem(one) || fitsInto(findItem(one), place);
       return refs.every(fits) && !diskOf(place)?.readOnly && place !== 'applications'
@@ -129,8 +144,15 @@ export function initFileDrag({ current: open, together, drop, keep }) {
       const inDock =
         isFile &&
         (isTrash ? leaveDock() : aimAtDock(e.clientX, e.clientY, 'files', pathOf(refs[0])));
-      aim(inDock ? { dock: true } : useful(e, targetAt(e)));
-      const kind = target?.dock ? '' : (target?.kind ?? '');
+      const beside =
+        isFile &&
+        !inDock &&
+        favouriteAt(
+          e,
+          refs.every((one) => canBeFavourite(findItem(one))),
+        );
+      aim(inDock ? { dock: true } : beside ? { beside } : useful(e, targetAt(e)));
+      const kind = target?.kind ?? '';
       ghost.classList.toggle('copying', kind === 'copy');
       ghost.classList.toggle('linking', kind === 'alias');
     };
@@ -172,6 +194,8 @@ export function initFileDrag({ current: open, together, drop, keep }) {
       const goal = e.type === 'pointerup' ? target : null;
       aim(null);
       swallowClick();
+      if (goal?.beside) return dropFavourites(refs.map(pathOf), goal.beside.at);
+      favouriteAt(e, false);
       if (goal?.dock) {
         keep(refs);
         dropInDock(refs.map(pathOf));

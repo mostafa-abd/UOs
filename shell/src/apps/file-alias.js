@@ -3,7 +3,15 @@ import { registerActions, runAction } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
 import { appName, plainName } from '../data/apps.js';
-import { findByPath, findItem, makeAlias, makeLauncher, pathOf, placeOf } from '../data/folders.js';
+import {
+  findByPath,
+  findItem,
+  holderOf,
+  makeAlias,
+  makeLauncher,
+  pathOf,
+  placeOf,
+} from '../data/folders.js';
 import { systemApps } from '../data/system-apps.js';
 import { announceFiles, followFile, isFileInDock, pinItem } from '../shell/dock.js';
 import { item as menuItem, line } from '../shell/menu.js';
@@ -90,7 +98,7 @@ export function initAliases({ targets, change, changeAll, reveal, place }) {
 
   registerActions({
     'files:alias': (ref) =>
-      changeAll(targets(ref), (one, batch) => makeAlias(one, placeOf(one), batch)),
+      changeAll(targets(ref), (one, batch) => makeAlias(one, holderOf(one), batch)),
     'files:to-desktop': (ref) =>
       changeAll(targets(ref), (one, batch) => makeAlias(one, 'desktop', batch)),
     'files:original': showOriginal,

@@ -3,7 +3,7 @@ import { registerActions } from '../core/actions.js';
 import { esc } from '../core/dom.js';
 import { system } from '../core/system.js';
 import { baseName, formats, hasInside, isArchive, nameFor } from '../data/archives.js';
-import { diskOf, findItem, folders, placeOf } from '../data/folders.js';
+import { diskOf, findItem, folders, holderOf, placeOf } from '../data/folders.js';
 import { item as row, submenu } from '../shell/menu.js';
 import { askOptions, chooseFolder } from './archive-dialogs.js';
 import { notify } from '../shell/notifications.js';
@@ -50,7 +50,8 @@ export function archiveItems(refs) {
 }
 
 /** A disk that can only be read takes nothing, so what is new goes to Downloads. */
-const placeFor = (ref) => folders[diskOf(placeOf(ref))?.readOnly ? 'downloads' : placeOf(ref)].path;
+const placeFor = (ref) =>
+  folders[diskOf(holderOf(ref))?.readOnly ? 'downloads' : holderOf(ref)].path;
 
 /** Chooses what is new, or says where it is when that is another folder. */
 async function show(names, to, ref, select) {

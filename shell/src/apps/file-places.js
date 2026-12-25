@@ -1,0 +1,84 @@
+/** Recents, and what the window of Files looks up when it was drawn: sizes, dates and pictures. */
+import { registerActions } from '../core/actions.js';
+import { call, system } from '../core/system.js';
+import { followHistory, loadHistory, recentPaths } from '../data/file-history.js';
+import { onFolderSize, wantSizes } from '../data/folder-sizes.js';
+import {
+  addPlace,
+  fillPlace,
+  folderPath,
+  folders,
+  isListing,
+  onFileMove,
+} from '../data/folders.js';
+import { onFreeSpace } from '../data/free-space.js';
+import { fullPath } from '../data/typed-path.js';
+import { notify } from '../shell/notifications.js';
+import { followLook, lookFor } from './file-looks.js';
+
+let redraw = () => {};
+let current = () => 'home';
+
+/** The real files are looked up by the paths in the list. Samples remember when they were opened. */
+function addRecents() {
+  const read = async () => {
+    await loadHistory(true);
+    const paths = recentPaths();
+    if (folders.recents) folders.recents.paths = paths;
+    return paths.length ? call('files.about', paths) : [];
+  };
+  const about = { name: 'Recents', mark: 'clock', look: 'recents' };
+  addPlace('recents', {
+    ...about,
+    empty: 'Files that you open come here',
+    ...(system && { read }),
+  });
+}
+
+function fillSamples() {
+  if (system) return;
+  const ids = Object.keys(folders).filter((id) => !isListing(id) && id !== 'applications');
+  const items = ids.flatMap((id) => folders[id].items);
+  fillPlace(
+    'recents',
+    items.filter((item) => item.opened).sort((a, b) => b.opened - a.opened),
+  );
+}
+
+/** Whether the look of a folder asks when its files were opened. */
+const usesHistory = ({ sort, group, view, columns }) =>
+  sort === 'opened' || group === 'opened' || (view === 'list' && columns.includes('opened'));
+
+/** Runs each time that the window was drawn. */
+export function afterDrawing() {
+  const place = current();
+  const look = lookFor(place);
+  if (place === 'recents') fillSamples();
+  if (usesHistory(look)) loadHistory().then((isNew) => isNew && redraw());
+  const needsSizes = look.sizes || look.sort === 'size' || look.group === 'size';
+  if (look.view === 'list' && look.sizes && needsSizes) wantSizes(folders[place].items);
+}
+
+/** `current()` is the open folder and `redraw()` shows the window again. */
+export function initPlaces(hooks) {
+  ({ redraw, current } = hooks);
+  addRecents();
+  onFolderSize(redraw);
+  onFreeSpace(redraw);
+  onFileMove((from, to) => {
+    followLook(from, to);
+    followHistory(from, to);
+  });
+  registerActions({
+    'files:copy-path': async (place) => {
+      const path = fullPath(folderPath(place));
+      try {
+        await navigator.clipboard.writeText(path);
+        notify('files', 'The path was copied', path);
+      } catch {
+        notify('files', 'The path could not be copied', path);
+      }
+    },
+    'servers:connect': () => {},
+  });
+}

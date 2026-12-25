@@ -48,7 +48,7 @@ function update() {
 }
 
 function flight() {
-  const source = document.querySelector(`[data-ref="${current}"] :is(svg, img)`);
+  const source = document.querySelector(`[data-ref="${current}"] :is(.icon, img)`);
   const panel = $('#quick-look').getBoundingClientRect();
   const from = source?.getBoundingClientRect();
   if (!from?.width) return { transform: 'scale(.6)', opacity: 0 };

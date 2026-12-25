@@ -84,16 +84,6 @@
   .app-list {
     grid-template-columns: 1fr;
   }
-  .file-list .file {
-    grid-template-columns: 20px 1fr 60px;
-  }
-  .file-list .file small:last-child,
-  .list-head small:last-child {
-    display: none;
-  }
-  .list-head {
-    grid-template-columns: 1fr 60px;
-  }
   .activity .pane .bar {
     flex-wrap: wrap;
     height: auto;

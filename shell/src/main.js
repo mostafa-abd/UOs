@@ -91,6 +91,17 @@ const silentSettings = new Set([
   'captureMode',
   'captureArea',
   'noticeSeen',
+  'filesView',
+  'filesLooks',
+  'filesLook',
+  'filesPath',
+  'filesStatus',
+  'filesPreview',
+  'recentFolders',
+  'savedSearches',
+  'sidebarFavourites',
+  'sidebarHides',
+  'sidebarFolded',
 ]);
 
 function refresh() {

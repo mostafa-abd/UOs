@@ -10,8 +10,9 @@ const folderOf = (ref) => ref?.split('/')[0];
 
 /** The new selection after a click. `order` holds all items of the folder as they are shown. */
 export function click(now, ref, { add, range }, order) {
-  // Items are only chosen together when they are in the same folder.
-  if ((!add && !range) || folderOf(now.lead) !== folderOf(ref)) return only(ref);
+  // Items are only chosen together when they are in the same folder, or shown in one list.
+  const isTogether = folderOf(now.lead) === folderOf(ref) || order.includes(now.lead);
+  if ((!add && !range) || !isTogether) return only(ref);
   if (range) {
     const ends = [order.indexOf(now.anchor), order.indexOf(ref)].sort((a, b) => a - b);
     if (ends[0] < 0) return only(ref);

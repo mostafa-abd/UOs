@@ -5,6 +5,7 @@ import { call, system } from '../core/system.js';
 import { imageIcon, symbol } from '../art/icons.js';
 import { iconFor } from '../data/apps.js';
 import { namesOf } from '../data/default-apps.js';
+import { noteOpened } from '../data/file-history.js';
 import { findItem, pathOf } from '../data/folders.js';
 import { fileUrl } from '../data/home-files.js';
 import { shellId } from '../data/store-ids.js';
@@ -30,6 +31,7 @@ export function pictureOf({ app, icon }) {
 /** Opens a file with the app that is set for its kind, or with the one that was chosen. */
 export async function openPath(path, id = '') {
   const answer = await call('files.open', path, id);
+  noteOpened(path);
   if (answer?.own) openInShell(answer.own, path);
 }
 

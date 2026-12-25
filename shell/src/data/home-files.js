@@ -2,6 +2,7 @@
  * The real files of the user, as the shell shows them. The computer keeps the files. This is
  * only a copy of the lists, read again when a folder opens and after every change.
  */
+import { prefs } from '../core/prefs.js';
 import { call } from '../core/system.js';
 import { diskAt, diskPath } from './disks.js';
 import { shellId, storeId } from './store-ids.js';
@@ -46,6 +47,9 @@ export const findHome = () =>
     () => (homeKnown = null),
   ));
 
+/** Where the home folder is, or null in a browser. */
+export const homePath = () => home;
+
 const addressOf = (top, path) =>
   `file://${join(top.replace(/\/$/, ''), path).split('/').map(encodeURIComponent).join('/')}`;
 
@@ -58,6 +62,8 @@ export function fileUrl(path) {
 
 /** Names in the Trash can be there twice, from the home folder and from a disk. */
 const keyOf = ({ disk, name }) => (disk ? `${diskPath(disk)}/${name}` : name);
+/** A place that lists files of many folders tells them apart by their paths. */
+const keyIn = (folder, entry) => (folder.virtual ? entry.path : keyOf(entry));
 
 export function homeFiles() {
   const folders = {};
@@ -67,6 +73,7 @@ export function homeFiles() {
 
   const addFolder = (id, name, path, parent) => {
     folders[id] = { name, path, parent, items: [], loaded: false, error: null, ids: new Map() };
+    folders[id].hidden = [];
     if (id !== 'trash') byPath.set(path, id);
     return id;
   };
@@ -96,10 +103,11 @@ export function homeFiles() {
   /** An item keeps its number as long as it keeps its name, so the selection survives. */
   function accept(place, found) {
     const folder = folders[place];
-    const before = new Map(folder.items.map((item) => [keyOf(item), item]));
-    const items = found.map((entry) => {
+    const known = [...folder.items, ...folder.hidden];
+    const before = new Map(known.map((item) => [keyIn(folder, item), item]));
+    const all = found.map((entry) => {
       const { name, kind, bytes, modified, created, tag, disk } = entry;
-      const key = keyOf(entry);
+      const key = keyIn(folder, entry);
       const path = entry.path ?? join(folder.path, name);
       const mark = [kind, bytes, modified, tag, entry.original, entry.gone, entry.app].join();
       const old = before.get(key);
@@ -108,6 +116,7 @@ export function homeFiles() {
       const item = { id: folder.ids.get(key), name, kind, path, mark, tag: tag || null, disk };
       Object.assign(item, { created: new Date(created), modified: new Date(modified) });
       Object.assign(item, standsFor(entry));
+      if (entry.hidden) item.hidden = true;
       if (kind === 'launcher')
         return Object.assign(item, { target: shellId(entry.app), size: '--' });
       if (kind === 'folder') {
@@ -115,36 +124,47 @@ export function homeFiles() {
         // the place of the original.
         const isOpen = place !== 'trash' && (!entry.alias || entry.original != null);
         if (!isOpen) item.target = null;
-        else item.target = entry.alias ? reach(entry.original) : placeAt(path, name, place);
+        else if (entry.alias || folder.virtual) item.target = reach(entry.original ?? path);
+        else item.target = placeAt(path, name, place);
         return item;
       }
       return Object.assign(item, { bytes, size: formatBytes(bytes), label: endOf(name) });
     });
-    const same =
-      items.length === folder.items.length && items.every((x, i) => x === folder.items[i]);
+    // Hidden files are kept apart, so that nothing shows them that does not ask for them.
+    const items = all.filter((item) => !item.hidden || folder.virtual);
+    const hidden = all.filter((item) => item.hidden && !folder.virtual);
+    const isSame = (list, old) => list.length === old.length && list.every((x, i) => x === old[i]);
+    const same = isSame(items, folder.items) && isSame(hidden, folder.hidden);
     const news = !same || !folder.loaded || folder.error;
-    Object.assign(folder, { items, loaded: true, error: null });
+    Object.assign(folder, { items, hidden, loaded: true, error: null });
     return Boolean(news);
   }
 
   const latest = new Map();
+  /** Asks the computer what is in a place now. */
+  function ask(id) {
+    const { read, path } = folders[id];
+    if (read) return read();
+    return id === 'trash' ? call('files.trashed') : call('files.list', path, prefs.filesHidden);
+  }
 
   /** Reads folders again. The listeners hear about it once, and only when something changed. */
   async function refresh(...ids) {
-    const wanted = [...new Set(ids)].filter((id) => folders[id]?.path !== undefined);
+    const wanted = [...new Set(ids)].filter(
+      (id) => folders[id]?.path !== undefined || folders[id]?.read,
+    );
     const results = await Promise.all([
       ...wanted.map(async (id) => {
         const turn = (latest.get(id) ?? 0) + 1;
         latest.set(id, turn);
         try {
-          const list = await (id === 'trash'
-            ? call('files.trashed')
-            : call('files.list', folders[id].path));
+          const list = await ask(id);
           // A later question already has the newer answer.
-          return latest.get(id) === turn && accept(id, list);
+          return latest.get(id) === turn && Boolean(folders[id]) && accept(id, list);
         } catch (error) {
-          if (latest.get(id) !== turn || folders[id].error === error.message) return false;
-          Object.assign(folders[id], { error: error.message, items: [] });
+          if (latest.get(id) !== turn || !folders[id]) return false;
+          if (folders[id].error === error.message) return false;
+          Object.assign(folders[id], { error: error.message, items: [], hidden: [] });
           return true;
         }
       }),
@@ -165,9 +185,26 @@ export function homeFiles() {
       }
       folder.path = to + folder.path.slice(from.length);
       byPath.set(folder.path, id);
-      for (const item of folder.items) item.path = join(folder.path, item.name);
+      for (const item of [...folder.items, ...folder.hidden])
+        item.path = join(folder.path, item.name);
     }
   }
+
+  const movers = [];
+  /** Whoever remembers paths hears that a file or a folder has another one now. */
+  function tellMoved(from, to) {
+    const carry = (path) =>
+      path === from || path.startsWith(`${from}/`) ? to + path.slice(from.length) : path;
+    for (const folder of Object.values(folders)) {
+      if (!folder.virtual) continue;
+      folder.ids = new Map([...folder.ids].map(([path, id]) => [carry(path), id]));
+      folder.paths = folder.paths.map(carry);
+      folder.items = folder.items.map((item) => ({ ...item, path: carry(item.path), mark: '' }));
+    }
+    movers.forEach((listener) => listener(from, to));
+  }
+
+  const virtual = () => Object.keys(folders).filter((id) => folders[id].virtual);
 
   /** Forgets every folder on a disk that is gone. */
   function dropDisk(id) {
@@ -186,7 +223,7 @@ export function homeFiles() {
 
   /** Reads the folders that changed, or leaves that to the end of a batch, see folders.js. */
   const after = (batch, ...ids) =>
-    batch ? void ids.forEach((id) => batch.places.add(id)) : refresh(...ids);
+    batch ? void ids.forEach((id) => batch.places.add(id)) : refresh(...ids, ...virtual());
   /** The reference of a new item. In a batch, `finish` finds it. */
   const madeIn = (batch, place, name) => {
     if (!batch) return folders[place] ? refByName(place, name) : null;
@@ -201,6 +238,26 @@ export function homeFiles() {
     refresh,
     reach,
     onChange: (listener) => listeners.push(listener),
+    onMove: (listener) => movers.push(listener),
+
+    /**
+     * A place that lists files of other folders: Recents, a tag or what a search has found. Its
+     * files are the real ones. `paths` says which, and they are looked up again after changes.
+     */
+    addPlace(id, about) {
+      addFolder(id, about.name, undefined, null);
+      byPath.delete(undefined);
+      const read = () =>
+        folders[id].paths.length ? call('files.about', folders[id].paths) : Promise.resolve([]);
+      Object.assign(folders[id], { paths: [], read, virtual: true }, about);
+    },
+    /** Shows these files there: { name, path, kind, … } as the computer describes them. */
+    fillPlace(id, entries) {
+      if (!folders[id]) return;
+      folders[id].paths = entries.map(({ path }) => path);
+      if (accept(id, entries)) changed();
+    },
+    dropPlace: (id) => delete folders[id],
 
     /** Takes over which disks are open. Each one is a folder without a parent. */
     setDisks(open) {
@@ -225,13 +282,15 @@ export function homeFiles() {
       const { ids, path } = folders[place];
       ids.set(made, item.id);
       ids.delete(item.name);
-      if (item.kind === 'folder' && !item.alias) moveFolder(item.path, join(path, made), place);
-      await refresh(place);
+      const from = item.path;
+      if (item.kind === 'folder' && !item.alias) moveFolder(from, join(path, made), place);
+      tellMoved(from, join(path, made));
+      await after(null, place);
     },
 
     /** Reads everything that a batch changed, once, and returns the references of what is new. */
     async finish({ places, names }) {
-      await refresh(...places);
+      await refresh(...places, ...virtual());
       return names.map(([place, name]) => madeIn(null, place, name)).filter(Boolean);
     },
 
@@ -266,8 +325,9 @@ export function homeFiles() {
         await after(batch, place, to);
         throw error;
       });
-      if (item.kind === 'folder' && !item.alias)
-        moveFolder(item.path, join(folders[to].path, made), to);
+      const from = item.path;
+      if (item.kind === 'folder' && !item.alias) moveFolder(from, join(folders[to].path, made), to);
+      tellMoved(from, join(folders[to].path, made));
       await after(batch, place, to);
       return madeIn(batch, to, made);
     },

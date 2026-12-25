@@ -53,6 +53,7 @@ const plainFolder = /^folder-/;
 /** The symbol of a folder that every user has, or of a disk. Other folders carry none. */
 export function markOf(place) {
   if (!place || plainFolder.test(place)) return null;
+  if (folders[place]?.mark) return folders[place].mark;
   if (place.startsWith('disk-')) return diskOf(place)?.disc ? 'disc' : 'disk';
   return marks[place] ?? place;
 }

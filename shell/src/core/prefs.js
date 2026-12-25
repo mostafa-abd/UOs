@@ -138,6 +138,26 @@ export const defaults = {
   /** Devices and spaces that are set up, by the names in `ways`. */
   connected: [],
   filesView: 'icons',
+  /** What single folders look like, by their path, and what "Use for All Folders" chose. */
+  filesLooks: {},
+  filesLook: {},
+  filesFoldersFirst: true,
+  filesRelativeDates: true,
+  filesEndings: true,
+  filesHidden: false,
+  filesPath: true,
+  filesStatus: true,
+  filesPreview: false,
+  filesSidebar: true,
+  /** Folders in the sidebar: names such as "documents", or paths. null means the first ones. */
+  sidebarFavourites: null,
+  /** What the sidebar leaves out, and which of its groups are folded. */
+  sidebarHides: [],
+  sidebarFolded: [],
+  /** Folders that were open last, newest first. */
+  recentFolders: [],
+  /** { id, name, query }, see data/searches.js. */
+  savedSearches: [],
   /** Whether Mail shows a message as its sender made it, and not only its text. */
   mailFormatted: false,
   editorWrap: true,
@@ -201,6 +221,7 @@ const CONTENT = [
   'connected',
   'favourites',
   'playRegistered',
+  'savedSearches',
 ];
 
 /** Puts back the settings and nothing else. */

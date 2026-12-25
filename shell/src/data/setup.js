@@ -1,6 +1,6 @@
 /** The questions of the installer and what follows from the answers. Nothing here changes a disk. */
 
-const allSteps = ['language', 'keyboard', 'access', 'disk', 'user', 'key', 'summary'];
+const allSteps = ['language', 'keyboard', 'access', 'network', 'disk', 'user', 'key', 'summary'];
 /** The recovery key opens an encrypted disk, so without encryption there is none. */
 export const stepsFor = ({ encrypt }) => allSteps.filter((step) => encrypt || step !== 'key');
 
@@ -107,6 +107,19 @@ export const requestFor = (answers, disk, layouts) => ({
   helps: answers.helps,
   host: answers.host,
 });
+
+/** How the computer is connected right now, for the page about the network. */
+export function describeNetwork(network) {
+  if (!network) return { state: 'Looking…', online: false };
+  if (network.wired) return { state: 'Connected with a cable', online: true };
+  if (network.name) return { state: `Connected to “${network.name}”`, online: true };
+  return { state: 'Not connected', online: false };
+}
+
+export const sampleNetworks = [
+  { name: 'Sample Home', signal: 82, secured: true },
+  { name: 'Sample Café', signal: 47, secured: false },
+];
 
 /** Disks for the browser and the test app, where nothing can be installed. */
 export const sampleDisks = [

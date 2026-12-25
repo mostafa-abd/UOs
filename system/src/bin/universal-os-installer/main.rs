@@ -11,6 +11,7 @@ mod install;
 #[allow(dead_code)]
 #[path = "../../luks.rs"]
 mod luks;
+mod networks;
 #[allow(dead_code)]
 #[path = "../../people.rs"]
 mod people;

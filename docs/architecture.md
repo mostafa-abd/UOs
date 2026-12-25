@@ -238,6 +238,7 @@ A request is one line of JSON, and news and the answer come back as lines. The b
 1. The disk is chosen by a name that stays the same, its size, and a mark of its partition table. All three are checked again right before the first change. If anything differs, nothing is written.
 2. The plan is worked out first, as plain data in `plan.rs`, with tests. Only `install.rs` starts programs that write.
 3. The files come from the compressed system on the medium. Then the copy gets its own user, name, keys and start menu.
+4. The networks that were joined in the live system are copied too, with their passwords and only readable for root (`networks.rs`). Hotspots and networks of programs are left out.
 
 | Partition | Size     | What                                                                |
 | --------- | -------- | ------------------------------------------------------------------- |

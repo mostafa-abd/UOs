@@ -3,6 +3,7 @@
 
 use crate::disks::{self, Disk};
 use crate::luks;
+use crate::networks;
 use crate::plan::{self, Command, Efi, Ids, NewPart, Role};
 use crate::request::{Mode, Request};
 use crate::run::{run, run_with, Answer};
@@ -291,6 +292,12 @@ fn configure(plan: &Plan, request: &Request) -> Answer<()> {
     remove("etc/localtime")?;
     symlink(format!("/usr/share/zoneinfo/{}", request.zone), format!("{TARGET}/etc/localtime"))
         .map_err(why("The settings could not be written"))?;
+    // A network that is not known there can be joined again. That is no reason to stop.
+    for (name, text) in networks::known(&Path::new("/").join(networks::FOLDER)) {
+        if let Err(reason) = write(&format!("{}/{name}", networks::FOLDER), &text, 0o600) {
+            eprintln!("A network was not kept: {reason}");
+        }
+    }
     keep_kernels()
 }
 

@@ -7,6 +7,7 @@ import { languages } from '../shell/src/data/languages.js';
 import { dayOf, problemWithLastGroup, sampleKey } from '../shell/src/data/recovery-key.js';
 import {
   describeDisk,
+  describeNetwork,
   problemWith,
   requestFor,
   sampleDisks,
@@ -115,6 +116,14 @@ test('language and help are asked first, and the new system begins with them', (
   // A system that was installed before knows nothing of it.
   assert.deepEqual(settingsFrom(undefined, languages), {});
   assert.deepEqual(settingsFrom({ language: 'xx', region: 'x', helps: ['rm'] }, languages), {});
+});
+
+test('the page about the network says how the computer is connected', () => {
+  assert.equal(stepsFor(answers).indexOf('network'), 3);
+  assert.equal(describeNetwork(undefined).online, false);
+  assert.equal(describeNetwork({ wired: false, name: null }).state, 'Not connected');
+  assert.equal(describeNetwork({ wired: true, name: null }).online, true);
+  assert.match(describeNetwork({ wired: false, name: 'Home' }).state, /“Home”/);
 });
 
 test('the installer and the page know the same names', async () => {

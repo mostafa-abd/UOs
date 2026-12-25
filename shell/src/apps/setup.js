@@ -8,13 +8,15 @@ import { $, esc, on } from '../core/dom.js';
 import { isTurned, t } from '../core/language.js';
 import { defaults, prefs, setPref } from '../core/prefs.js';
 import { country } from '../core/region.js';
-import { call, installed, onSystem, system } from '../core/system.js';
+import { call, installed, onStatus, onSystem, status, system } from '../core/system.js';
 import { iconFor } from '../data/apps.js';
 import {
   describeDisk,
+  describeNetwork,
   problemWith,
   requestFor,
   sampleDisks,
+  sampleNetworks,
   sizeOf,
   stepsFor,
   suggestUser,
@@ -31,8 +33,9 @@ import { symbol } from '../art/icons.js';
 import { chosenLayouts, layoutName, toggleLayout } from '../shell/input.js';
 import { notify } from '../shell/notifications.js';
 import { renderWindow, windows } from '../shell/windows.js';
+import { loadNetworks, wifiPart } from './device-panes.js';
 import { keyView } from './recovery-key.js';
-import { group, heading, menuRow, row, switchRow, value } from './settings-rows.js';
+import { button, group, heading, menuRow, row, switchRow, value } from './settings-rows.js';
 import { demoNote } from './ui.js';
 
 /** Keyboards that can type every password. The installer has the same list. */
@@ -55,7 +58,14 @@ const fresh = () => ({
 });
 let answers = fresh();
 /** `step` is one of `stepsFor`, or 'progress', 'done' or 'failed'. */
-const state = { step: 'language', disks: null, problem: '', work: 'check', percent: 0 };
+const state = {
+  step: 'language',
+  disks: null,
+  problem: '',
+  work: 'check',
+  percent: 0,
+  sample: null,
+};
 
 const draw = () => renderWindow('setup');
 const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
@@ -115,6 +125,17 @@ const pages = {
     ),
     next: 'Continue',
   }),
+
+  network: () => {
+    const network = networkNow();
+    const { state: how, online } = describeNetwork(network);
+    return {
+      title: 'Connect to the Internet',
+      text: 'It is not needed to install. The new system knows the networks that you join here.',
+      html: group(value('Internet', esc(how))) + wifiChoice(network),
+      next: online ? 'Continue' : 'Skip',
+    };
+  },
 
   disk: () => ({
     title: 'Where to Install',
@@ -256,6 +277,28 @@ function zoneRow() {
   );
 }
 
+/** In the demo, joining only changes a word on the page. */
+const networkNow = () => (system ? status()?.network : { wifi: true, name: state.sample });
+
+function wifiChoice(network) {
+  if (!system)
+    return (
+      heading('Networks') +
+      group(
+        ...sampleNetworks.map(({ name, secured }) =>
+          row(
+            name,
+            button('setup:sample', name, name === state.sample ? 'Disconnect' : 'Connect'),
+            secured ? '' : 'no password, so others can listen',
+          ),
+        ),
+      )
+    );
+  if (!network) return '';
+  if (network.adapter) return wifiPart(network.wifi, true);
+  return '<p class="setting-note">No Wi-Fi was found, or there is no driver for it yet. Plug in a network cable, or share the internet of a phone with its USB cable.</p>';
+}
+
 function diskRow(disk) {
   const picked = disk.id === answers.disk;
   const about = disk.problem ?? describeDisk(disk);
@@ -335,6 +378,7 @@ function goTo(step) {
   answers.confirmed = false;
   draw();
   if (step === 'disk' && !state.disks) loadDisks();
+  if (step === 'network' && status()?.network?.wifi) loadNetworks(true);
   // Nothing is erased by pressing Enter too often.
   if (step === 'summary') $('.setup-cancel')?.focus();
   if (step === 'user') $('[data-setup=name]')?.focus();
@@ -495,6 +539,10 @@ export const setup = {
         answers.mode = 'whole';
         draw();
       },
+      'setup:sample': (name) => {
+        state.sample = state.sample === name ? null : name;
+        draw();
+      },
       'setup:mode': (mode) => {
         answers.mode = mode;
         draw();
@@ -507,6 +555,7 @@ export const setup = {
     document.addEventListener('input', onInput);
     if (!system || installed) return;
     onSystem('install', onWork);
+    onStatus(() => state.step === 'network' && draw());
     follow();
   },
 };

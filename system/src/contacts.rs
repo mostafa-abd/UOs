@@ -26,17 +26,20 @@ pub fn call(name: &str, args: &[Value]) -> Answer<Value> {
             _ => read(&store()).map(Value::from),
         },
         "contacts.save" => save(&store(), text(0)).map(|()| Value::Null),
-        "contacts.read" => {
-            // A pipe or a device would never come to an end.
-            let path = existing(text(0))?;
-            if !path.is_file() {
-                return Err("This is not a file".into());
-            }
-            read(&path).map(Value::from)
-        }
+        "contacts.read" => read_file(text(0)),
         "contacts.export" => export(text(0), text(1), text(2)),
         _ => Err(format!("Unknown request: {name}")),
     }
+}
+
+/// A whole file of a person, with cards or with events.
+pub fn read_file(path: &str) -> Answer<Value> {
+    // A pipe or a device would never come to an end.
+    let path = existing(path)?;
+    if !path.is_file() {
+        return Err("This is not a file".into());
+    }
+    read(&path).map(Value::from)
 }
 
 /// Old address books wrote one byte for each letter.
@@ -49,7 +52,7 @@ fn read(path: &Path) -> Answer<String> {
     let mut bytes = Vec::new();
     fs::File::open(path).map_err(why)?.take(LARGEST + 1).read_to_end(&mut bytes).map_err(why)?;
     if bytes.len() as u64 > LARGEST {
-        return Err("This file is too large for Contacts".into());
+        return Err("This file is too large".into());
     }
     Ok(decode(bytes))
 }

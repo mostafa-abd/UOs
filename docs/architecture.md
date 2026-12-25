@@ -380,6 +380,14 @@ All people are one file of vCards, `~/.local/share/universal-os/contacts.vcf`, a
 
 `core/formula.js` reads a whole formula with its own small parser, `core/programmer.js` counts with whole numbers of 8 to 64 bits, and `data/units.js` knows the units. None of them uses `eval`. Money is changed with a free public list of rates that is asked at most every six hours, and only while the money page is open. The rates stay in the settings, so the page also works without the internet and says from which day they are.
 
+### Calendar
+
+An event keeps its day as `YYYY-MM-DD` and its time as minutes after midnight, and has only the fields that somebody filled in (`core/events.js`). `core/repeats.js` counts the days of a row, with the rules of RFC 5545. When one event of a row is changed, it becomes an event of its own that knows its row, and the row leaves out that day (`core/series.js`). A version of the system from before this shows both at the right time.
+
+`data/event-files.js` reads and writes iCalendar. Lines that Calendar does not know are kept and written again. Rows from another time zone stay in it, because its summer can begin on another day (`core/event-zones.js`, `data/zone-files.js`).
+
+An invitation is a letter with the event in a second part (iTIP and iMIP, RFC 5546 and 6047). `data/invitations.js` decides who has to hear about a change, and `apps/invitations.js` always asks before it sends. An answer counts only for the person whose address it came from, and an event can only be changed or canceled by its organizer. The address of a sender can be forged, so an event only comes into the calendar, or leaves it, with a click.
+
 ### Reminders
 
 `data/reminders.js` holds the rules: what repeats when, what is late, and which day and time a sentence such as "Call Mom tomorrow at 5" means. A reminder keeps its day as `YYYY-MM-DD` and its time as minutes after midnight, so it stays right when the time zone changes. `shell/reminder-service.js` tells about them, also when the app is closed. It has one timer, and only while something is still to be told. Each reminder remembers the moment it was told for, so a restart does not tell it twice.

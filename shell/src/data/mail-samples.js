@@ -2,6 +2,9 @@
  * The mail that the browser and the test app show. It answers the same questions as the program
  * behind the shell, so Mail itself does not know the difference. Nothing leaves the page.
  */
+import { dayKey } from '../core/events.js';
+import { writeCalendar } from './event-files.js';
+
 const DAY = 86_400_000;
 const at = (hours, minutes, day = 0) => new Date().setHours(hours, minutes, 0, 0) - day * DAY;
 
@@ -25,8 +28,27 @@ const letter = (uid, sender, time, subject, text, more) => ({
   ...more,
 });
 
+/** An invitation for the day after tomorrow, at three o'clock. */
+function sampleInvitation() {
+  const organizer = { name: 'Community', address: 'community@example.org' };
+  const people = [{ ...you, answer: '' }];
+  const event = {
+    ...{ uid: 'sample@example.org', title: 'Community meeting', place: 'Video call' },
+    ...{ date: dayKey(new Date(at(12, 0, -2))), start: 900, end: 960, repeat: 'never', organizer },
+  };
+  return writeCalendar([{ ...event, people, noAlerts: true }], { method: 'REQUEST' });
+}
+
 const boxes = {
   inbox: [
+    letter(
+      4,
+      from('Community', 'community@example.org'),
+      at(9, 45),
+      'Invitation: Community meeting',
+      'You are invited to this event.\n\nCommunity meeting',
+      { calendar: sampleInvitation() },
+    ),
     letter(
       3,
       from('Universal OS', 'hello@example.org'),
@@ -56,7 +78,7 @@ const boxes = {
   junk: [],
   trash: [],
 };
-let last = 3;
+let last = 4;
 
 const find = ({ box, uid }) => boxes[box].find((one) => one.uid === uid);
 const take = ({ box, uid }) => {

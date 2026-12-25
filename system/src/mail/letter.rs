@@ -5,6 +5,8 @@ use super::accounts::{good_address, line_of};
 use super::imap::Part;
 use crate::run::Answer;
 use mail_builder::headers::{address::Address, message_id::MessageId};
+use mail_builder::headers::content_type::ContentType;
+use mail_builder::mime::MimePart;
 use mail_builder::MessageBuilder;
 use mail_parser::{HeaderValue, Message, MessageParser, MimeHeaders};
 use serde_json::{json, Value};
@@ -12,6 +14,8 @@ use serde_json::{json, Value};
 /// Longer texts are cut, so that a letter cannot fill the memory or stop the page.
 pub const LONGEST_TEXT: usize = 400_000;
 pub const LONGEST_HTML: usize = 1_500_000;
+/// An invitation, also one for a whole year of lessons.
+pub const LONGEST_EVENTS: usize = 400_000;
 const MOST_PEOPLE: usize = 100;
 
 /* ---------- Reading ---------- */
@@ -93,6 +97,11 @@ pub fn text_of(part: &Part, data: &[u8]) -> String {
 
 pub fn html_of(part: &Part, data: &[u8]) -> String {
     String::from_utf8_lossy(&decode(part, data)).chars().filter(|letter| *letter != '\0').take(LONGEST_HTML).collect()
+}
+
+/// The events of an invitation. The lines of such a file say where they end, so they stay as they are.
+pub fn events_of(part: &Part, data: &[u8]) -> String {
+    String::from_utf8_lossy(&decode(part, data)).chars().filter(|letter| *letter != '\0').collect()
 }
 
 pub fn html_as_text(html: &str) -> String {
@@ -208,6 +217,17 @@ fn kind_of(name: &str) -> &'static str {
     }
 }
 
+/// The events that go with an invitation or with an answer: how they are meant, and their text.
+fn invitation(draft: &Value) -> Answer<Option<(&'static str, &str)>> {
+    let Some(invite) = draft.get("invite").filter(|invite| !invite.is_null()) else { return Ok(None) };
+    let method = ["REQUEST", "REPLY", "CANCEL"].into_iter().find(|method| invite["method"] == *method).ok_or("This invitation is not complete")?;
+    let text = invite["text"].as_str().unwrap_or_default();
+    if !text.starts_with("BEGIN:VCALENDAR\r\n") || text.len() > 1_000_000 || text.contains('\0') {
+        return Err("This invitation is not complete".into());
+    }
+    Ok(Some((method, text)))
+}
+
 /// Makes a letter out of a draft. Only a draft keeps the line with the hidden copies.
 pub fn write(name: &str, address: &str, draft: &Value, files: Vec<File>, is_draft: bool) -> Answer<Letter> {
     let [to, cc, bcc] = [addresses(&draft["to"])?, addresses(&draft["cc"])?, addresses(&draft["bcc"])?];
@@ -243,6 +263,11 @@ pub fn write(name: &str, address: &str, draft: &Value, files: Vec<File>, is_draf
     }
     for file in files {
         letter = letter.attachment(kind_of(&file.name), file.name, file.bytes);
+    }
+    if let Some((method, events)) = invitation(draft)? {
+        // Programs for mail that know calendars show the second part, and all others the text.
+        let kind = ContentType::new("text/calendar").attribute("method", method).attribute("charset", "utf-8");
+        letter = letter.body(MimePart::new("multipart/alternative", vec![MimePart::new("text/plain", text), MimePart::new(kind, events)]));
     }
     let bytes = letter.write_to_vec().map_err(|error| error.to_string())?;
     let people = [to, cc, bcc].into_iter().flatten().map(|(_, address)| address).collect();
@@ -283,6 +308,28 @@ mod tests {
         assert_eq!(clean_name("a\u{202e}fdp.exe\n"), "afdp.exe");
         let long = clean_name(&format!("{}.pdf", "ا".repeat(500)));
         assert!(long.len() < 160 && long.ends_with(".pdf"));
+    }
+
+    #[test]
+    fn an_invitation_has_its_events() {
+        let events = "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nSUMMARY:درس\r\nEND:VCALENDAR\r\n";
+        let mut draft = json!({ "to": "noor@example.org", "subject": "Lesson", "text": "Come", "invite": { "method": "REQUEST", "text": events } });
+        let letter = write("Sam", "sam@example.com", &draft, Vec::new(), false).unwrap();
+        let read = MessageParser::default().parse(&letter.bytes).unwrap();
+        assert!(read.content_type().is_some_and(|kind| kind.ctype() == "multipart" && kind.subtype() == Some("alternative")));
+        let part = read.parts.iter().find(|part| part.content_type().is_some_and(|kind| kind.subtype() == Some("calendar"))).unwrap();
+        assert_eq!(part.content_type().unwrap().attribute("method"), Some("REQUEST"));
+        assert_eq!(String::from_utf8_lossy(part.contents()).replace("\r\n", "\n"), events.replace("\r\n", "\n"));
+        assert_eq!(read.body_text(0).unwrap().trim_end(), "Come");
+        draft["invite"]["method"] = "REQUEST; x=y".into();
+        assert!(write("Sam", "sam@example.com", &draft, Vec::new(), false).is_err());
+        draft["invite"] = json!({ "method": "REPLY", "text": "hello" });
+        assert!(write("Sam", "sam@example.com", &draft, Vec::new(), false).is_err());
+        assert_eq!(events_of(&part_with("base64"), b"QkVHSU46Vg0KWA=="), "BEGIN:V\r\nX");
+    }
+
+    fn part_with(encoding: &str) -> Part {
+        part("text/calendar", encoding, &[("charset", "utf-8")])
     }
 
     #[test]

@@ -128,6 +128,22 @@ const listOf = (people) =>
     .map(written)
     .join(', ');
 
+/**
+ * The people in a field: "Mona <mona@example.com>, omar@example.com" as [{ name, address }]. Null when
+ * one of them has no whole address.
+ */
+export function addressList(text) {
+  const parts = text.match(/(?:"[^"]*"|[^",;])+/g) ?? [];
+  const people = [];
+  for (const part of parts.map((one) => one.trim()).filter(Boolean)) {
+    const [, name = '', address] = /^(?:(.*?)\s*<([^<>]*)>|.*)$/s.exec(part);
+    const own = (address ?? part).trim();
+    if (!/^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/.test(own)) return null;
+    people.push({ name: name.replace(/["\\]/g, '').trim(), address: own });
+  }
+  return people;
+}
+
 const withMark = (mark, subject) =>
   new RegExp(`^${mark}:`, 'i').test(subject) ? subject : `${mark}: ${subject}`;
 

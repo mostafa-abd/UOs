@@ -1,9 +1,15 @@
 /**
  * Events of the calendar, with no DOM. An event is
- * { id, title, date: '2026-12-23', start, end, color, repeat }, with times in minutes of the day.
+ * { id, title, date: '2026-12-23', start, end, calendar, repeat }, with times in minutes of the day.
+ * It may have more: `allDay`, the day on which it ends as `last`, `place`, `notes`, `link`, `alerts`
+ * in minutes before it, `people` with their `organizer`, and what repeats.js knows. `zone` is the time
+ * zone that its times belong to, and without one they are those of this computer. One event of a row
+ * that was changed is an event of its own: `of` is the id of the row, and `was` is its usual day.
  */
+import { between, isZone, ownZone } from './event-zones.js';
 import { t } from './language.js';
 import { twelveHours } from './region.js';
+import { addDays, daysBetween, doesRepeat, keyOfDay, numberOfDay } from './repeats.js';
 
 export const repeats = {
   never: 'Never',
@@ -33,33 +39,96 @@ export function timeName(minutes) {
   return `${hour % 12 || 12}${rest} ${t(hour % 24 < 12 ? 'AM' : 'PM')}`;
 }
 
-function happensOn(event, date) {
-  const key = dayKey(date);
-  if (key <= event.date) return key === event.date;
-  const [year, month, day] = event.date.split('-').map(Number);
-  // A month without the 31st skips the event, as in other calendars.
-  switch (event.repeat) {
-    case 'daily':
-      return true;
-    case 'weekly':
-      return new Date(year, month - 1, day).getDay() === date.getDay();
-    case 'monthly':
-      return date.getDate() === day;
-    case 'yearly':
-      return date.getDate() === day && date.getMonth() === month - 1;
-    default:
-      return false;
+/* ---------- When ---------- */
+
+/** So long before an event is told, in minutes, when nobody chose something else. */
+const USUAL_ALERTS = [10, 0];
+export const alertsOf = ({ alerts, allDay }) => alerts ?? (allDay ? [] : USUAL_ALERTS);
+
+/**
+ * The parts of one event on the days between two numbers of days. An event over midnight has one for
+ * each day. `on` is the day of its row that a part belongs to, `first` is the day here on which that
+ * one begins, and `isFirst` says that the part is its beginning.
+ */
+function partsBetween(event, from, to) {
+  const length = event.last ? Math.max(0, numberOfDay(event.last) - numberOfDay(event.date)) : 0;
+  const here = !event.allDay && event.zone && ownZone();
+  const isAway = here && here !== event.zone && isZone(event.zone);
+  const around = isAway ? 1 : 0;
+  const parts = [];
+  for (const day of daysBetween(event, from - length - around, to + around)) {
+    let [begin, days, start, end] = [day, length, event.start, event.end];
+    if (isAway) {
+      const first = between(event.zone, here, day, event.start);
+      const last = between(event.zone, here, day + length, event.end);
+      [begin, days, start, end] = [first.day, last.day - first.day, first.minutes, last.minutes];
+    }
+    for (let at = Math.max(0, from - begin); at <= days && begin + at <= to; at++) {
+      const isFirst = at === 0;
+      const isLast = at === days;
+      if (isLast && !isFirst && !event.allDay && !end) continue;
+      parts.push({
+        ...event,
+        ...{ on: keyOfDay(day), first: keyOfDay(begin), day: keyOfDay(begin + at), isFirst },
+        start: event.allDay || !isFirst ? 0 : start,
+        end: event.allDay ? 0 : isLast ? end : 1440,
+        // A day in the middle of a journey is a whole one.
+        allDay: Boolean(event.allDay) || (!isFirst && !isLast),
+      });
+    }
   }
+  return parts;
 }
 
-export const eventsOn = (events, date) =>
-  events.filter((event) => happensOn(event, date)).sort((a, b) => a.start - b.start);
+/** All parts between two days, as a map from "2026-12-23" to a list that is in order. */
+export function eventsBetween(events, from, to) {
+  const [first, last] = [numberOfDay(from), numberOfDay(to)];
+  const days = new Map();
+  for (const event of events)
+    for (const part of partsBetween(event, first, last)) {
+      if (days.has(part.day)) days.get(part.day).push(part);
+      else days.set(part.day, [part]);
+    }
+  for (const list of days.values()) list.sort((a, b) => a.start - b.start);
+  return days;
+}
 
-/** Events that begin in the minute of `now`, or `before` minutes after it. */
-export function dueAt(events, now, before = 0) {
-  const time = new Date(now.getTime() + before * 60_000);
-  const minute = time.getHours() * 60 + time.getMinutes();
-  return eventsOn(events, time).filter((event) => event.start === minute);
+export const eventsOn = (events, date) => {
+  const key = dayKey(date);
+  return eventsBetween(events, key, key).get(key) ?? [];
+};
+
+/** The moment when a part begins, in milliseconds. */
+function momentOf({ day, start }) {
+  const [year, month, date] = day.split('-').map(Number);
+  return new Date(year, month - 1, date, 0, start).getTime();
+}
+
+/** What is to be told after `from` and until `to`: [{ event, before }], with `before` in minutes. */
+export function alertsBetween(events, from, to) {
+  const byTime = new Map();
+  for (const event of events)
+    for (const before of new Set(alertsOf(event)))
+      byTime.set(before, [...(byTime.get(before) ?? []), event]);
+  const found = [];
+  for (const [before, list] of byTime) {
+    const [start, end] = [from + before * 60_000, to + before * 60_000];
+    const days = eventsBetween(list, dayKey(new Date(start)), dayKey(new Date(end)));
+    for (const event of [...days.values()].flat()) {
+      const moment = momentOf(event);
+      if (event.isFirst && moment > start && moment <= end) found.push({ event, before });
+    }
+  }
+  return found.sort((a, b) => momentOf(a.event) - momentOf(b.event));
+}
+
+/** Whether nothing of an event comes any more after a day, for old things that need no room. */
+export function isOver(event, key) {
+  if (doesRepeat(event)) {
+    if (event.until) return addDays(event.until, 1) < key;
+    return Boolean(event.count) && !daysBetween(event, numberOfDay(key), 80_000).length;
+  }
+  return (event.last ?? event.date) < key;
 }
 
 /**

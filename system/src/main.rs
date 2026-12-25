@@ -280,6 +280,7 @@ impl System {
                 Ok(Value::Null)
             }
             _ if name.starts_with("takes.") => takes::call(name, args),
+            "calendar.read" => contacts::read_file(text(0)),
             _ if name.starts_with("contacts.") => contacts::call(name, args),
             _ if name.starts_with("maps.") => maps::call(name, args),
             _ if name.starts_with("fonts.") => fonts::call(name, args),

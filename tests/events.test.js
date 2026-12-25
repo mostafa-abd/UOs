@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  alertsBetween,
   dayKey,
-  dueAt,
+  eventsBetween,
   eventsOn,
   fromClock,
   layOut,
@@ -47,10 +48,55 @@ test('times are written and read', () => {
   assert.equal(dayKey(new Date(2026, 0, 5, 23)), '2026-01-05');
 });
 
+const told = (events, from, to) =>
+  alertsBetween(events, from.getTime(), to.getTime()).map(({ before }) => before);
+
 test('an event is announced before it begins, also over midnight', () => {
   const early = event({ date: '2026-02-01', start: 5 });
-  assert.equal(dueAt([early], new Date(2026, 0, 31, 23, 55), 10).length, 1);
-  assert.equal(dueAt([early], new Date(2026, 0, 31, 23, 56), 10).length, 0);
+  const at = (minute, more = 0) => new Date(2026, 0, 31, 23, minute, more);
+  assert.deepEqual(told([early], at(54), at(55)), [10]);
+  assert.deepEqual(told([early], at(55), at(56)), []);
+  assert.deepEqual(told([early], at(50), new Date(2026, 1, 1, 0, 5)), [10, 0]);
+});
+
+test('an event has the reminders that were chosen', () => {
+  const day = (date, hour) => new Date(2026, 0, date, hour);
+  const own = event({ date: '2026-01-10', alerts: [1440, 60] });
+  assert.deepEqual(told([own], day(9, 9), day(10, 9)), [1440, 60]);
+  assert.deepEqual(told([event({ alerts: [] })], day(30, 0), day(31, 23)), []);
+  // On the morning of a whole day, and nothing at midnight.
+  const whole = event({ date: '2026-01-10', allDay: true, start: 0, end: 0 });
+  assert.deepEqual(told([whole], day(9, 0), day(11, 0)), []);
+  assert.deepEqual(told([{ ...whole, alerts: [-540] }], day(10, 8), day(10, 9)), [-540]);
+});
+
+test('an event can last several days', () => {
+  const trip = event({ last: '2026-02-02', allDay: true, start: 0, end: 0 });
+  const days = eventsBetween([trip], '2026-01-01', '2026-03-01');
+  assert.deepEqual([...days.keys()], ['2026-01-31', '2026-02-01', '2026-02-02']);
+  const night = event({ start: 1320, end: 120, last: '2026-02-01' });
+  const parts = [...eventsBetween([night], '2026-01-01', '2026-03-01').values()].flat();
+  assert.deepEqual(
+    parts.map(({ start, end, isFirst }) => [start, end, isFirst]),
+    [
+      [1320, 1440, true],
+      [0, 120, false],
+    ],
+  );
+  assert.equal(eventsOn([{ ...night, end: 0 }], new Date(2026, 1, 1)).length, 0);
+});
+
+test('a row of another place keeps its time there', () => {
+  const zone = 'America/New_York';
+  const row = event({ date: '2026-03-02', repeat: 'weekly', zone });
+  const days = eventsBetween([row], '2026-02-25', '2026-03-20');
+  for (const [day] of [...days].filter(([, [part]]) => part.isFirst)) {
+    const [part] = days.get(day);
+    const [year, month, date] = part.day.split('-').map(Number);
+    const moment = new Date(year, month - 1, date, 0, part.start);
+    const there = moment.toLocaleTimeString('en-GB', { timeZone: zone, timeStyle: 'short' });
+    assert.equal(there, '10:00');
+  }
 });
 
 test('events that overlap share the width', () => {

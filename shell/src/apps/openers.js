@@ -2,51 +2,25 @@
  * How the apps of the shell open a file or a link: from Files, and when another program hands one
  * over, such as a browser with a download.
  */
-import { registerActions, runAction } from '../core/actions.js';
-import { esc, on } from '../core/dom.js';
-import { prefs, setPref } from '../core/prefs.js';
+import { runAction } from '../core/actions.js';
+import { prefs } from '../core/prefs.js';
 import { call, onSystem } from '../core/system.js';
 import { appName, plainName } from '../data/apps.js';
-import { eventsFrom } from '../data/event-files.js';
 import { systemApps } from '../data/system-apps.js';
 import { isWindowsProgram, shellId } from '../data/store-ids.js';
 import { throughDoor } from '../shell/app-lock.js';
 import { notify } from '../shell/notifications.js';
-import { closeLayer, openLayer } from '../shell/overlays.js';
 import { openWindow } from '../shell/windows.js';
+import { askForFile } from './calendar-files.js';
 import { importFile } from './contacts.js';
 import { composeTo } from './mail.js';
 
 const nameOf = (path) => path.slice(path.lastIndexOf('/') + 1);
 
-/** Events that wait for the answer whether they come into the calendar. */
-let waiting = [];
-
-async function askForEvents(path) {
-  waiting = eventsFrom(await call('files.text', path));
-  if (!waiting.length) throw new Error('There are no events in this file that Calendar can keep.');
-  const list = waiting.slice(0, 5).map(({ title, date }) => `<li>${esc(title)} · ${date}</li>`);
-  const more = waiting.length > 5 ? `<li>and ${waiting.length - 5} more</li>` : '';
-  const what = waiting.length > 1 ? `${waiting.length} events` : 'this event';
-  openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="Add to Calendar"><h2>Add ${what} to Calendar?</h2><ul class="found-events">${list.join('')}${more}</ul><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('calendar:import')}>Add</button></div></div>`,
-    { dim: true },
-  );
-}
-
-/** Adds the events of the file that was opened last. */
-function importEvents() {
-  closeLayer();
-  const first = Math.max(0, ...prefs.events.map(({ id }) => id));
-  const events = waiting.splice(0).map((event, i) => ({ ...event, id: first + i + 1 }));
-  setPref('events', [...prefs.events, ...events]);
-  openWindow('calendar');
-}
-
 /** Files that an app opens in another way than with "<app>:open". */
 const files = {
   files: (path) => runAction('files:open-path', path),
-  calendar: askForEvents,
+  calendar: askForFile,
   contacts: importFile,
 };
 
@@ -122,7 +96,6 @@ function onGiven({ program, beside, failed, reason }) {
 }
 
 export function initOpeners() {
-  registerActions({ 'calendar:import': importEvents });
   onSystem('open', onHandedOver);
   onSystem('wine', ({ given }) => given && onGiven(given));
 }

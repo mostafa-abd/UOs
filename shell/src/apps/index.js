@@ -10,7 +10,8 @@ import { archiveForms } from './archive-dialogs.js';
 import { archives } from './archives.js';
 import { browser } from './browser.js';
 import { calculator } from './calculator.js';
-import { calendar } from './calendar.js';
+import { calendar, calendarForm } from './calendar.js';
+import { importForm } from './calendar-files.js';
 import { camera } from './camera.js';
 import { clock } from './clock.js';
 import { contacts } from './contacts.js';
@@ -26,6 +27,7 @@ import { mail } from './mail.js';
 import { maps } from './maps.js';
 import { messages } from './messages.js';
 import { music } from './music.js';
+import { sendForm } from './invitations.js';
 import { notes } from './notes.js';
 import { past } from './past.js';
 import { phone } from './phone.js';
@@ -102,6 +104,9 @@ const forms = {
   ...archiveForms,
   'editor-panel': editor,
   event: calendar,
+  calendar: calendarForm,
+  'calendar-import': importForm,
+  'event-send': sendForm,
   reminder: reminders,
   'reminder-edit': editForm,
   'reminder-list': listForm,

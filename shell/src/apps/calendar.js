@@ -1,33 +1,62 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { dayOfWeek, isSameDay, monthGrid } from '../core/calendar.js';
 import { $, esc, on } from '../core/dom.js';
-import {
-  dayKey,
-  dueAt,
-  eventsOn,
-  fromClock,
-  layOut,
-  repeats,
-  timeName,
-  toClock,
-} from '../core/events.js';
-import { prefs, setPref } from '../core/prefs.js';
+import { alertsBetween, dayKey, eventsBetween, layOut, timeName } from '../core/events.js';
+import { prefs } from '../core/prefs.js';
 import { dateText, firstDay, isWeekend, secondDate, weekNumber } from '../core/region.js';
+import { doesRepeat } from '../core/repeats.js';
+import {
+  addEvent,
+  changeAll,
+  changeFollowing,
+  changeOne,
+  changeSingle,
+  deleteAll,
+  deleteFollowing,
+  deleteOne,
+  freshId,
+  oneOf,
+} from '../core/series.js';
 import { system } from '../core/system.js';
-import { birthdaysOn, COLOR as BIRTHDAYS } from '../data/birthdays.js';
+import { birthdaysOn } from '../data/birthdays.js';
+import {
+  allCalendars,
+  birthdays,
+  calendarColors,
+  colorOf,
+  deleteCalendar,
+  eventsIn,
+  eventWith,
+  isHidden,
+  keepEvents,
+  localCalendars,
+  saveCalendar,
+  shownEvents,
+  toggleCalendar,
+} from '../data/calendars.js';
 import { contacts, loadContacts, onContacts } from '../data/contacts.js';
-import { calendarEvents } from '../data/demo.js';
+import { settled } from '../data/event-files.js';
+import { symbol } from '../art/icons.js';
+import { addContextMenu } from '../shell/context-menu.js';
 import { item, line } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, openLayer } from '../shell/overlays.js';
 import { onWindowsChange, openWindow, renderWindow, windows } from '../shell/windows.js';
 import { miniMonth } from '../shell/widgets.js';
+import { ask } from './archive-dialogs.js';
+import { initCalendarFiles } from './calendar-files.js';
+import { askEvent, askScope, initEventDialog, submitEvent } from './event-dialog.js';
+import {
+  answerInvitation,
+  initInvitations,
+  isGuestOf,
+  loadAccounts,
+  myAnswerTo,
+  tellPeople,
+} from './invitations.js';
 import { segmented, toolGroup } from './ui.js';
 
 const OPENS_AT = 7.5;
-/** Minutes between the message about an event and its start. */
-const AHEAD = 10;
-const calendars = { Home: '#0a84ff', Work: '#bf3fd6', Family: '#ff9500' };
 const HOUR_HEIGHT = 48;
 const state = { view: 'week', date: new Date() };
 
@@ -36,25 +65,33 @@ const startOfWeek = (date) =>
 const addDays = (date, days) =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 
-const colorOf = (event) => event.color ?? calendars[event.calendar] ?? calendars.Home;
-const allEvents = () => (system ? prefs.events : [...calendarEvents, ...prefs.events]);
-const eventsOf = (date) => [...birthdaysOn(contacts(), date), ...eventsOn(allEvents(), date)];
+/** Everything that is shown between two days, as a function that knows the events of each day. */
+function eventsFor(first, last) {
+  const days = eventsBetween(shownEvents(), dayKey(first), dayKey(last));
+  const people = isHidden(birthdays.id) ? [] : contacts();
+  return (date) => [...birthdaysOn(people, date), ...(days.get(dayKey(date)) ?? [])];
+}
 const px = (minutes) => (minutes / 60) * HOUR_HEIGHT;
 
+/** An event and the day of its row, for the click on it. */
+const valueOf = ({ id, on: day }) => (day ? `${id} ${day}` : id);
+const titleOf = ({ title, place }) => esc(place ? `${title}, ${place}` : title);
+
 const block = ({ event, column, columns }) =>
-  `<button class="event" ${on('calendar:edit', event.id)} style="--color:${colorOf(event)};top:${px(event.start)}px;height:${Math.max(18, px(event.end - event.start) - 3)}px;left:calc(${(100 * column) / columns}% + 1px);width:calc(${100 / columns}% - 4px)"><b>${esc(event.title)}</b><small>${timeName(event.start)}</small></button>`;
+  `<button class="event" ${on('calendar:edit', valueOf(event))} title="${titleOf(event)}" style="--color:${colorOf(event)};top:${px(event.start)}px;height:${Math.max(18, px(event.end - event.start) - 3)}px;left:calc(${(100 * column) / columns}% + 1px);width:calc(${100 / columns}% - 4px)"><b dir="auto">${esc(event.title)}</b><small>${timeName(event.start)}</small>${event.place ? `<small dir="auto">${esc(event.place)}</small>` : ''}</button>`;
 
 /** What lasts the whole day stands below the names of the days. */
-function wholeDays(days) {
+function wholeDays(days, eventsOf) {
   const lists = days.map((day) => eventsOf(day).filter(({ allDay }) => allDay));
   if (!lists.some((list) => list.length)) return '';
   const button = (event) =>
-    `<button ${on('calendar:edit', event.id)} title="${esc(event.title)}" style="--color:${colorOf(event)}">${esc(event.title)}</button>`;
+    `<button ${on('calendar:edit', valueOf(event))} title="${titleOf(event)}" style="--color:${colorOf(event)}" dir="auto">${esc(event.title)}</button>`;
   return `<i></i>${lists.map((list) => `<div class="whole-day">${list.map(button).join('')}</div>`).join('')}`;
 }
 
 function dayColumns(days) {
   const now = new Date();
+  const eventsOf = eventsFor(days[0], days.at(-1));
   const hours = Array.from({ length: 24 }, (_, i) => i);
   const line = `<hr class="now" style="top:${px(now.getHours() * 60 + now.getMinutes())}px">`;
   return `<div class="week" style="--days:${days.length};--hour:${HOUR_HEIGHT}px"><div class="week-head"><span></span>${days
@@ -64,7 +101,7 @@ function dayColumns(days) {
     )
     .join(
       '',
-    )}${wholeDays(days)}</div><div class="week-body"><div class="hour-names">${hours.map((h) => `<span>${timeName(h * 60)}</span>`).join('')}</div>${days
+    )}${wholeDays(days, eventsOf)}</div><div class="week-body"><div class="hour-names">${hours.map((h) => `<span>${timeName(h * 60)}</span>`).join('')}</div>${days
     .map(
       (d) =>
         `<div class="day" data-day="${dayKey(d)}">${layOut(
@@ -80,6 +117,7 @@ function monthView() {
   const now = new Date();
   const weeks = monthGrid(state.date.getFullYear(), state.date.getMonth(), firstDay());
   const names = weeks[0].map(({ date }) => `<b>${dateText(date, { weekday: 'short' })}</b>`);
+  const eventsOf = eventsFor(weeks[0][0].date, weeks.at(-1)[6].date);
   // The number stands at the first day of its row, and is the one of the week's Thursday or so.
   const week = (at) =>
     prefs.weekNumbers && at % 7 === 0
@@ -98,7 +136,7 @@ function monthView() {
         )
           .map(
             (e) =>
-              `<button ${on('calendar:edit', e.id)} style="--color:${colorOf(e)}">${esc(e.title)}</button>`,
+              `<button ${on('calendar:edit', valueOf(e))} title="${titleOf(e)}" style="--color:${colorOf(e)}" dir="auto">${esc(e.title)}</button>`,
           )
           .join('')}</div>`,
     )
@@ -110,6 +148,9 @@ const yearView = () =>
     const date = new Date(state.date.getFullYear(), month, 1);
     return `<button ${on('calendar:month', month)}><h3>${dateText(date, { month: 'long' })}</h3>${miniMonth(new Date(), date)}</button>`;
   }).join('')}</div>`;
+
+const calendarRow = ({ id, name, color }) =>
+  `<button class="calendar-key" role="checkbox" aria-checked="${!isHidden(id)}" ${on('calendar:toggle', id)} style="--color:${esc(color)}"><span ${id === birthdays.id ? '' : 'dir="auto"'}>${esc(name)}</span></button>`;
 
 function render() {
   const { view, date } = state;
@@ -127,11 +168,7 @@ function render() {
     // Days, weeks and months lie in a row, so they slide.
     row: view,
     place: date.getTime(),
-    sidebar: `<nav data-scroll="sidebar"><h3>Calendars</h3>${Object.entries(calendars)
-      .map(([name, color]) => `<p class="calendar-key" style="--color:${color}">${name}</p>`)
-      .join(
-        '',
-      )}<p class="calendar-key" style="--color:${BIRTHDAYS}">Birthdays</p></nav><div class="sidebar-foot">${miniMonth(new Date(), date)}</div>`,
+    sidebar: `<nav data-scroll="sidebar"><h3>Calendars</h3>${[...allCalendars(), birthdays].map(calendarRow).join('')}<button class="calendar-add" ${on('calendar:new-calendar')}>${symbol('plus', 2)}<span>Add Calendar…</span></button></nav><div class="sidebar-foot">${miniMonth(new Date(), date)}</div>`,
     heading: `<div class="big-title">${view === 'year' ? `<b>${date.getFullYear()}</b>` : `<b>${month}</b> ${date.getFullYear()}`}</div>`,
     tools:
       toolGroup([{ action: 'calendar:new', label: 'New event', icon: 'plus' }]) +
@@ -154,54 +191,190 @@ function render() {
 
 /* ---------- One event ---------- */
 
-const options = (list, chosen) =>
-  Object.entries(list)
-    .map(
-      ([id, name]) => `<option value="${id}" ${id === chosen ? 'selected' : ''}>${name}</option>`,
-    )
-    .join('');
-
-function ask(event) {
-  const isNew = event.id == null;
-  const names = Object.fromEntries(Object.keys(calendars).map((name) => [name, name]));
-  openLayer(
-    `<form class="dialog event-dialog glass thick" data-form="event" data-event="${event.id ?? ''}" role="dialog" aria-label="Event"><input name="title" value="${esc(event.title)}" placeholder="New Event" aria-label="Title" maxlength="200" autocomplete="off"><label>Date<input type="date" name="date" value="${event.date}" required></label><label>Starts<input type="time" name="start" value="${toClock(event.start)}" required></label><label>Ends<input type="time" name="end" value="${toClock(event.end % 1440)}" required></label><label>Repeat<select name="repeat">${options(repeats, event.repeat)}</select></label><label>Calendar<select name="calendar">${options(names, event.calendar)}</select></label><div>${isNew ? `<button type="button" ${on('layer:close')}>Cancel</button>` : `<button type="button" ${on('calendar:delete', event.id)}>Delete</button>`}<button class="primary">${isNew ? 'Add' : 'Save'}</button></div></form>`,
-    { dim: true },
-  );
-  $('.event-dialog [name="title"]').focus();
-}
-
 function newEvent(date = dayKey(state.date), start = null) {
   const next = Math.min(22, new Date().getHours() + 1) * 60;
   const from = start ?? next;
-  ask({ title: '', date, start: from, end: from + 60, repeat: 'never', calendar: 'Home' });
+  const calendar = allCalendars().find(({ id }) => !isHidden(id)) ?? allCalendars()[0];
+  const event = { title: '', date, start: from, end: from + 60, repeat: 'never' };
+  askEvent(
+    { ...event, calendar: calendar.id },
+    { save: (fields) => finish(addEvent(prefs.events, { ...fields, id: freshId(prefs.events) })) },
+  );
 }
 
-/** An event cannot go over midnight. It ends with the day then. */
-function submit(form) {
-  const { title, date, start, end, repeat, calendar } = Object.fromEntries(new FormData(form));
-  if (!date || !start || !end) return;
-  const from = fromClock(start);
-  const to = fromClock(end);
-  const id = Number(form.dataset.event) || Date.now();
-  const event = { id, title: title.trim() || 'New Event', date, start: from, repeat, calendar };
-  event.end = to > from ? to : 1440;
-  setPref('events', [...prefs.events.filter((other) => other.id !== id), event]);
-  closeLayer();
-  state.date = new Date(`${date}T12:00`);
+/** Keeps the new list, shows the day of the change, and asks whether to tell invited people. */
+function finish(events, day = null) {
+  const before = prefs.events;
+  keepEvents(events);
+  if (day) state.date = new Date(`${day}T12:00`);
+  else {
+    const old = new Set(before);
+    const news = events.find((event) => !old.has(event));
+    if (news && !doesRepeat(news)) state.date = new Date(`${news.date}T12:00`);
+  }
+  renderWindow('calendar');
+  tellPeople(before, events);
+}
+
+async function edit(value) {
+  const [id, day] = value.split(' ');
+  const found = eventWith(id);
+  if (!found) return notify('calendar', 'This is a sample', 'Your own events can be changed.');
+  // Only the accounts of Mail know whether an event with people is one of ours.
+  if (found.organizer) await loadAccounts();
+  const isRow = doesRepeat(found);
+  const at = isRow ? (day ?? found.date) : null;
+  const event = isRow ? oneOf(found, at) : settled(found);
+  const isFirst = at === found.date;
+  askEvent(event, {
+    isGuest: isGuestOf(found),
+    mine: myAnswerTo(found),
+    save(fields) {
+      if (!isRow)
+        return finish(changeSingle(prefs.events, found.id, { zone: event.zone, ...fields }));
+      // A guest has only an own calendar and own reminders, and those are for the whole row.
+      if (isGuestOf(found)) return finish(changeSingle(prefs.events, found.id, fields), at);
+      const next = { ...event, ...fields };
+      const changes = { one: changeOne, following: changeFollowing, all: changeAll };
+      askScope(
+        'Change which events?',
+        'This event repeats.',
+        (scope) => finish(changes[scope](prefs.events, found.id, at, next), next.date),
+        { isFirst },
+      );
+    },
+    remove() {
+      if (!isRow) return askDelete(found);
+      const ways = { one: deleteOne, following: deleteFollowing, all: deleteAll };
+      askScope(
+        'Delete which events?',
+        'This event repeats.',
+        (scope) => finish(ways[scope](prefs.events, found.id, at), at),
+        { isFirst },
+      );
+    },
+  });
+}
+
+async function askDelete(event) {
+  const answer = await ask(
+    `Delete “${event.title}”?`,
+    'It is taken out of the calendar.',
+    [
+      ['no', 'Cancel'],
+      ['yes', 'Delete'],
+    ],
+    '',
+    'calendar',
+  );
+  if (answer === 'yes') finish(deleteAll(prefs.events, event.id), event.date);
+}
+
+/* ---------- Calendars ---------- */
+
+function askCalendar(id = '') {
+  const list = localCalendars();
+  const known = list.find((one) => one.id === id);
+  const color = known?.color ?? calendarColors[list.length % calendarColors.length];
+  const colors = calendarColors.includes(color) ? calendarColors : [color, ...calendarColors];
+  openLayer(
+    `<form class="dialog event-dialog list-dialog glass thick" data-form="calendar" data-id="${esc(id)}" role="dialog" aria-label="Calendar"><h2>${known ? 'Change the Calendar' : 'New Calendar'}</h2><input name="name" value="${esc(known?.name ?? '')}" placeholder="Name" aria-label="Name" dir="auto" maxlength="80" autocomplete="off" required><div class="list-colors" role="radiogroup" aria-label="Color">${colors.map((one) => `<input type="radio" name="color" value="${esc(one)}" style="--color:${esc(one)}" aria-label="${esc(one)}" ${one === color ? 'checked' : ''}>`).join('')}</div><div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">${known ? 'Save' : 'Create'}</button></div></form>`,
+    { dim: true },
+  );
+  $('.list-dialog [name=name]').focus();
+}
+
+export const calendarForm = {
+  submit(form) {
+    const name = form.elements.name.value.trim();
+    if (!name) return;
+    closeLayer();
+    saveCalendar({ id: form.dataset.id || undefined, name, color: form.elements.color.value });
+    renderWindow('calendar');
+  },
+};
+
+async function askDeleteCalendar(id) {
+  const { name } = localCalendars().find((one) => one.id === id) ?? {};
+  if (!name || localCalendars().length < 2) return;
+  const count = eventsIn(id).length;
+  const answer = await ask(
+    `Delete the calendar “${name}”?`,
+    count
+      ? `Its ${count} event${count > 1 ? 's are' : ' is'} deleted too. You cannot undo this.`
+      : 'There are no events in it.',
+    [
+      ['no', 'Cancel'],
+      ['yes', 'Delete'],
+    ],
+    '',
+    'calendar',
+  );
+  if (answer !== 'yes') return;
+  deleteCalendar(id);
   renderWindow('calendar');
 }
 
-/** Tells about an event before it begins, and once more when it begins. */
-let lastMinute = '';
+function calendarMenu({ dataset }) {
+  const id = dataset.value;
+  if (id === birthdays.id) return '';
+  return (
+    item('Name and Color…', 'calendar:change-calendar', id, { icon: 'pencil' }) +
+    item('Export…', 'calendar:export-calendar', id, { icon: 'share' }) +
+    line +
+    item('Delete…', 'calendar:delete-calendar', id, {
+      icon: 'trash',
+      disabled: localCalendars().length < 2,
+    })
+  );
+}
+
+/* ---------- Reminders ---------- */
+
+/** After a long sleep of the computer nobody wants to hear about the whole week. */
+const LONGEST = 12 * 3_600_000;
+let toldUntil = Math.floor(Date.now() / 60_000) * 60_000 - 60_000;
+
+function aboutTime({ day, start, allDay }, now) {
+  const [year, month, date] = day.split('-').map(Number);
+  const days = Math.round(
+    (new Date(year, month - 1, date) - new Date(dayKey(now) + 'T00:00')) / 864e5,
+  );
+  const name = dateText(new Date(year, month - 1, date), {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  });
+  if (allDay) return days === 0 ? 'Today.' : days === 1 ? 'Tomorrow.' : `On ${name}.`;
+  const minutes = Math.round((new Date(year, month - 1, date, 0, start) - now) / 60_000);
+  const time = timeName(start);
+  if (minutes < 0) return `Started at ${time}.`;
+  if (minutes === 0) return 'Starts now.';
+  if (minutes === 1) return `Starts in 1 minute, at ${time}.`;
+  if (minutes < 60) return `Starts in ${minutes} minutes, at ${time}.`;
+  if (minutes === 60) return `Starts in 1 hour, at ${time}.`;
+  if (days === 0) return `Starts today at ${time}.`;
+  if (days === 1) return `Starts tomorrow at ${time}.`;
+  return `Starts on ${name} at ${time}.`;
+}
+
+/** Tells about the events whose reminders came since the last time. */
 export function announceEvents(now = new Date()) {
-  const minute = `${dayKey(now)} ${now.getHours()}:${now.getMinutes()}`;
-  if (minute === lastMinute) return;
-  lastMinute = minute;
-  const list = system ? prefs.events : [];
-  for (const event of dueAt(list, now, AHEAD))
-    notify('calendar', event.title, `Starts in ${AHEAD} minutes, at ${timeName(event.start)}.`);
-  for (const event of dueAt(list, now)) notify('calendar', event.title, 'Starts now.');
+  const minute = Math.floor(now.getTime() / 60_000) * 60_000;
+  // The clock of a computer can be set back.
+  if (minute < toldUntil) toldUntil = minute;
+  if (minute === toldUntil) return;
+  const from = Math.max(toldUntil, minute - LONGEST);
+  toldUntil = minute;
+  const told = new Set();
+  for (const { event } of system ? alertsBetween(prefs.events, from, minute) : []) {
+    // Two reminders that were both missed are told once.
+    const key = valueOf(event);
+    if (told.has(key)) continue;
+    told.add(key);
+    const place = event.place ? ` ${event.place}` : '';
+    notify('calendar', event.title, `${aboutTime(event, new Date(minute))}${place}`);
+  }
 }
 
 function onDoubleClick(event) {
@@ -242,7 +415,12 @@ function step(direction) {
 }
 
 const menus = () => ({
-  File: item('New Event…', 'calendar:new', '', { keys: '⌘N', icon: 'plus' }),
+  File:
+    item('New Event…', 'calendar:new', '', { keys: '⌘N', icon: 'plus' }) +
+    item('New Calendar…', 'calendar:new-calendar') +
+    line +
+    item('Import…', 'calendar:import-ask') +
+    item('Export All…', 'calendar:export-all'),
   View:
     ['day', 'week', 'month', 'year']
       .map((view, i) =>
@@ -261,8 +439,12 @@ const menus = () => ({
 export const calendar = {
   render,
   menus,
-  submit,
+  submit: submitEvent,
   init() {
+    initEventDialog(answerInvitation);
+    initCalendarFiles();
+    initInvitations();
+    addContextMenu('.calendar-key', calendarMenu);
     document.addEventListener('dblclick', onDoubleClick);
     onWindowsChange(scrollToMorning);
     onContacts(() => windows.has('calendar') && renderWindow('calendar'));
@@ -271,20 +453,18 @@ export const calendar = {
         openWindow('calendar');
         newEvent();
       },
-      'calendar:edit': (id) => {
-        if (id.startsWith?.('person ')) return runAction('contacts:show', id.slice(7));
-        const event = prefs.events.find((other) => other.id === Number(id));
-        if (event) ask(event);
-        else notify('calendar', 'This is a sample', 'Your own events can be changed.');
-      },
-      'calendar:delete': (id) => {
-        setPref(
-          'events',
-          prefs.events.filter((event) => event.id !== Number(id)),
-        );
-        closeLayer();
+      'calendar:edit': (value) =>
+        value.startsWith('person ') ? runAction('contacts:show', value.slice(7)) : edit(value),
+      'calendar:toggle': (id) => {
+        toggleCalendar(id);
         renderWindow('calendar');
       },
+      'calendar:new-calendar': () => {
+        openWindow('calendar');
+        askCalendar();
+      },
+      'calendar:change-calendar': askCalendar,
+      'calendar:delete-calendar': askDeleteCalendar,
       'calendar:step': step,
       'calendar:view': (view) => {
         state.view = view;

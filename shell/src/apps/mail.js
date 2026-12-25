@@ -32,6 +32,12 @@ import { item, line, submenu } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, closePopovers, openLayer } from '../shell/overlays.js';
 import { openWindow, focusWindow, renderWindow, windows } from '../shell/windows.js';
+import {
+  initInviteCard,
+  inviteCard,
+  inviteIn,
+  loadAccounts as knowAccounts,
+} from './invitations.js';
 import { initMailAccounts } from './mail-accounts.js';
 import { initMailPeople } from './mail-people.js';
 import {
@@ -71,6 +77,8 @@ const state = {
   uid: null,
   letter: null,
   letterProblem: '',
+  /** The event that came with it, see invitations.js. */
+  invite: null,
   /** How it is shown: { formatted, pictures, inside, made } */
   view: {},
 };
@@ -127,7 +135,7 @@ async function show(place) {
 }
 
 function closeLetter() {
-  Object.assign(state, { uid: null, letter: null, letterProblem: '', view: {} });
+  Object.assign(state, { uid: null, letter: null, letterProblem: '', invite: null, view: {} });
 }
 
 /** Asks for the newest part of the list. Older letters that are shown already stay there. */
@@ -206,6 +214,11 @@ async function open(uid) {
     return compose(place.account, openedDraft(letter, { box: place.box, uid }));
   }
   state.letter = letter;
+  inviteIn(letter, place.account).then((invite) => {
+    if (!invite || state.letter !== letter) return;
+    state.invite = invite;
+    draw();
+  });
   if (prefs.mailFormatted && letter.html) format(true);
   draw();
   if (row && !row.read) mark('read', true, uid);
@@ -521,7 +534,7 @@ function letterBody() {
   const files = letter.files.filter(({ id }) => !(id && view.made?.wanted.includes(id)));
   const name = nameOf(from);
   const address = from.name && from.address ? `<small>${esc(from.address)}</small>` : '';
-  return `<article class="letter ${view.formatted ? 'formatted' : ''}"><header data-from="${esc(JSON.stringify(from))}">${avatar(esc(initialsOf(name)), hueOf(from.address || name))}<div><b dir="auto">${esc(name)} ${address}</b><span dir="auto">${esc(subject || 'No subject')}</span>${people('To', to)}${people('Cc', cc)}</div><time title="${esc(longTime(time))}">${shortTime(time)}</time></header>${notes(letter, view)}${files.length ? `<div class="mail-files">${files.map(fileButton).join('')}</div>` : ''}${view.formatted ? '<div class="letter-frame"></div>' : `<p dir="auto">${textWithLinks(text)}</p>`}</article>`;
+  return `<article class="letter ${view.formatted ? 'formatted' : ''}"><header data-from="${esc(JSON.stringify(from))}">${avatar(esc(initialsOf(name)), hueOf(from.address || name))}<div><b dir="auto">${esc(name)} ${address}</b><span dir="auto">${esc(subject || 'No subject')}</span>${people('To', to)}${people('Cc', cc)}</div><time title="${esc(longTime(time))}">${shortTime(time)}</time></header>${state.invite ? inviteCard(state.invite) : ''}${notes(letter, view)}${files.length ? `<div class="mail-files">${files.map(fileButton).join('')}</div>` : ''}${view.formatted ? '<div class="letter-frame"></div>' : `<p dir="auto">${textWithLinks(text)}</p>`}</article>`;
 }
 
 function letterTools() {
@@ -683,12 +696,14 @@ export const mail = {
   menus,
   init() {
     initMailPeople();
+    initInviteCard(() => state.invite, draw);
     initMailAccounts(accounts, async (added) => {
       if (added) delete state.boxes[added];
       if (added && state.place?.account === added) state.place = null;
       closeLetter();
       Object.assign(state, { items: [], count: 0, more: false, problem: '' });
       await loadAccounts();
+      knowAccounts({ again: true });
       const inbox = added && boxFor(added, 'inbox');
       if (inbox && state.place?.account !== added) show({ account: added, box: inbox.name });
     });

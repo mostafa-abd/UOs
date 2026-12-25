@@ -323,6 +323,12 @@ fn read(post: &Post, place: &str, uid: u32) -> Answer<Value> {
         if text.trim().is_empty() && !html.is_empty() {
             text = letter::html_as_text(&html);
         }
+        // An invitation says in a part of its own what Calendar has to know.
+        if let Some(part) = parts.iter().find(|part| part.kind == "text/calendar") {
+            line.read(&uid.to_string(), &format!("UID BODY.PEEK[{}]<0.{}>", part.path, letter::LONGEST_EVENTS), &mut |message| {
+                head["calendar"] = letter::events_of(part, message.bytes(&format!("BODY[{}]", part.path))).into();
+            })?;
+        }
         let files = parts.iter().filter(|part| !shown.contains(part)).map(|part| {
             json!({ "part": part.path, "name": letter::name_of(part), "kind": letter::clean(&part.kind, 80), "size": file_size(part), "id": letter::clean(&part.id, 300) })
         });

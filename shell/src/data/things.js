@@ -49,6 +49,10 @@ export const shortenedOf = ({ state }) =>
     state?.kept?.shortened ?? 0,
   );
 
+/** How many bytes have to be freed before the rest fits, rounded up to what a person reads. */
+export const shortOf = ({ state }) =>
+  state?.short && !state.busy ? Math.ceil(state.short / 1e8) * 1e8 : 0;
+
 /** Whether the window for the last yes makes sense: Windows is still there, and nothing is missing. */
 export const mayRemoveWindows = ({ hasWindows, state }) =>
   Boolean(hasWindows && state?.kept?.complete && !state.busy);

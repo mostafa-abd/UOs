@@ -13,7 +13,7 @@ use crate::{apps, engine, long_name, owner, safe, socket, traces, wine};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -73,6 +73,8 @@ const SIGNED_IN: [&str; 4] = ["telegram", "firefox", "thunderbird", "filezilla"]
 const LOOK: &str = "Please open it and check that everything is there";
 
 static BUSY: AtomicBool = AtomicBool::new(false);
+/// Each start has a number, so that an old one does not go on beside it.
+static ROUND: AtomicU64 = AtomicU64::new(0);
 static STOP: AtomicBool = AtomicBool::new(false);
 static ONE: Mutex<()> = Mutex::new(());
 static NEWS: Mutex<Option<Sender<Value>>> = Mutex::new(None);
@@ -563,6 +565,14 @@ struct Came {
     /// So many names were too long.
     shortened: usize,
     links: Vec<String>,
+    /// Something did not fit. The smaller parts are in place all the same.
+    is_full: bool,
+}
+
+impl Came {
+    fn end(self) -> Answer<Came> {
+        if self.is_full { Err(place::FULL.into()) } else { Ok(self) }
+    }
 }
 
 const DAMAGED_SETTINGS: &str = "The settings of this program in the package are damaged";
@@ -591,7 +601,12 @@ fn bring_part(package: &Package, sums: &Sums, part: &Part, to: &Path, came: &mut
     };
     let put = match put {
         Ok(put) => put,
-        Err(reason) if is_for_all(&reason) => return Err(reason),
+        // The rest is tried as well, so that the person learns at once how much is missing.
+        Err(reason) if place::is_full(&reason) => {
+            came.is_full = true;
+            return Ok(());
+        }
+        Err(reason) if reason == place::STOPPED => return Err(reason),
         Err(reason) => {
             came.missing.push((part.from.clone(), reason));
             return Ok(());
@@ -639,7 +654,7 @@ fn place_data(package: &Package, sums: &Sums, program: &Program, way: &Way, home
         let Some(place) = place_for(home, &to, &part, &mut came) else { continue };
         bring_part(package, sums, &part, &place, &mut came, on_bytes)?;
     }
-    Ok(came)
+    came.end()
 }
 
 /// Where something of Windows is in the space of a program: all on drive C, and for the user there.
@@ -668,7 +683,7 @@ fn place_on_drive(package: &Package, sums: &Sums, program: &Program, (drive, use
             place::let_run(&place);
         }
     }
-    Ok(came)
+    came.end()
 }
 
 fn place_windows(package: &Package, sums: &Sums, program: &Program, on_bytes: &mut dyn FnMut(u64) -> bool) -> Answer<Came> {
@@ -702,7 +717,7 @@ fn place_windows(package: &Package, sums: &Sums, program: &Program, on_bytes: &m
                 folders.push(to);
             }
         }
-        found = Some(came);
+        found = Some(came.end()?);
         Ok(wine::Brought { folders, registry: registry::join(&files, &places) })
     })?;
     match found {
@@ -743,13 +758,21 @@ fn bring(package: &Package, sums: &Sums, program: &Program) -> Answer<(&'static 
     if is_open(program) {
         return Err(browsers::OPEN.into());
     }
+    if place::room(&home()) < place::RESERVE {
+        return Err(place::full(0));
+    }
     install(program, &way)?;
     if is_open(program) {
         return Err(browsers::OPEN.into());
     }
     let mut on_bytes = go_on(&program.id);
     let came = match way {
-        Way::Wine => place_windows(package, sums, program, &mut on_bytes)?,
+        Way::Wine => place_windows(package, sums, program, &mut on_bytes).inspect_err(|reason| {
+            // There was not even room for the space around it.
+            if place::is_full(reason) && wine::adopted_drive(&program.id).is_none() {
+                place::full(wine::SPACE_SIZE);
+            }
+        })?,
         _ => place_data(package, sums, program, &way, &home(), None, &mut on_bytes)?,
     };
     // Before the state, so that a power cut between them loses nothing.
@@ -814,6 +837,22 @@ fn run(package: &Package) -> Answer<()> {
     Ok(())
 }
 
+/// Goes on by itself as soon as there is enough room, unless somebody was faster.
+fn wait_for_room(package: Package, needed: u64, round: u64) {
+    let before = place::room(&home());
+    loop {
+        std::thread::sleep(Duration::from_secs(20));
+        if ROUND.load(Ordering::SeqCst) != round || STOP.load(Ordering::Relaxed) {
+            return;
+        }
+        let room = place::room(&home());
+        if room > before && room >= needed.saturating_add(place::RESERVE) {
+            let _ = start(package, &[]);
+            return;
+        }
+    }
+}
+
 /// Works in the background. Says at once when it cannot begin.
 pub fn start(package: Package, again: &[String]) -> Answer<Value> {
     if BUSY.swap(true, Ordering::SeqCst) {
@@ -832,17 +871,26 @@ pub fn start(package: Package, again: &[String]) -> Answer<Value> {
         BUSY.store(false, Ordering::SeqCst);
         return Err(reason);
     }
+    let round = ROUND.fetch_add(1, Ordering::SeqCst) + 1;
     std::thread::spawn(move || {
         kept::open_old();
         let done = run(&package);
+        let needed = place::take_needed();
+        let short = needed.map(|needed| needed.saturating_add(place::RESERVE).saturating_sub(place::room(&home())).max(1));
         let is_stopped = STOP.load(Ordering::Relaxed);
         // What still waits is tried again after the next start of the desktop.
         let given = kept::state()["given"].take();
         let is_given = |item: &Value| missing_of(item).iter().all(|(from, _)| given.as_array().is_some_and(|given| given.iter().any(|one| one == from)));
         let waits = |all: &Value| all["items"].as_object().is_some_and(|items| items.values().any(|item| item["state"] == "waiting" || !is_given(item)));
-        let _ = change(|all| all["running"] = (!is_stopped && (done.is_err() || waits(all))).into());
+        let _ = change(|all| {
+            all["running"] = (!is_stopped && (done.is_err() || short.is_some() || waits(all))).into();
+            all["short"] = short.into();
+        });
         BUSY.store(false, Ordering::SeqCst);
         tell(json!({ "done": true, "why": done.err() }));
+        if let Some(needed) = needed.filter(|_| !is_stopped) {
+            wait_for_room(package, needed, round);
+        }
     });
     Ok(state())
 }

@@ -14,6 +14,7 @@ import {
   passwordWay,
   resultOf,
   shortenedOf,
+  shortOf,
   sampleBrowsers,
   sampleThings,
   savers,
@@ -147,6 +148,13 @@ test('names that were too long are counted for programs and files together', () 
   const items = { a: { shortened: 2 }, b: {} };
   assert.equal(shortenedOf({ state: { items, kept: { shortened: 1 } } }), 3);
   assert.equal(shortenedOf({}), 0);
+});
+
+test('a full disk says how much has to be freed, and only while nothing is being done', () => {
+  assert.equal(shortOf({ state: { short: 3_210_000_000 } }), 3_300_000_000);
+  assert.equal(shortOf({ state: { short: 1 } }), 100_000_000);
+  assert.equal(shortOf({ state: { short: 5, busy: true } }), 0);
+  assert.equal(shortOf({ state: { short: null } }) + shortOf({}), 0);
 });
 
 test('the password from Windows is asked for only while it helps', () => {

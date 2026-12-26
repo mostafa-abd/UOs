@@ -842,6 +842,22 @@ mod tests {
         assert_eq!(fs::read_to_string(round.made.0.join("note/kept.sha256")).unwrap().lines().count(), files.len());
     }
 
+    #[test]
+    fn a_full_disk_is_said_and_the_next_round_goes_on() {
+        let round = Round::new("no-room", json!([entry("Films", true, Some("Films")), entry("Notes", true, Some("Notes"))]), &[], &["Films/a.mp4", "Films/b.mp4", "Notes/c"]);
+        place::take_needed();
+        place::tests::ROOM.set(Some(place::RESERVE + 8));
+        let result = round.run();
+        assert_eq!(names(&result["left"]), [("C:\\Films", place::FULL)]);
+        assert_eq!((&result["full"], &result["complete"], &result["paths"][0]["moved"]), (&json!(true), &json!(false), &json!(false)));
+        assert_eq!(round.home(), ["Notes/c"]);
+        assert_eq!(place::take_needed(), Some(22));
+        assert!(round.old.join("Films/a.mp4").is_file());
+        place::tests::ROOM.set(Some(place::RESERVE + 100));
+        assert_eq!(round.run()["complete"], true);
+        assert_eq!(round.home(), ["Films/a.mp4", "Films/b.mp4", "Notes/c"]);
+    }
+
     const CLOUD: &str = "unsupported reparse tag 0x9000601a";
 
     #[test]

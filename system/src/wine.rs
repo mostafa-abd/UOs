@@ -34,7 +34,7 @@ const RUNTIME: &str = "runtime/org.freedesktop.Platform/x86_64/26.08";
 /// Where the file that the user opened is kept inside its space.
 const APP: &str = "App";
 /// What a new space takes, about.
-const SPACE_SIZE: u64 = 400_000_000;
+pub const SPACE_SIZE: u64 = 400_000_000;
 
 const START_MENU: &str = "Microsoft/Windows/Start Menu";
 const PROGRAMS: [&str; 2] = ["Program Files", "Program Files (x86)"];

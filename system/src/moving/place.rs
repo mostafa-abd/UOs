@@ -23,7 +23,7 @@ pub const RESERVE: u64 = 2_000_000_000;
 pub fn room(folder: &Path) -> u64 {
     // The disk of whoever starts the tests says nothing about this code.
     #[cfg(test)]
-    if let Some(room) = tests::ROOM.get() {
+    if let Some(room) = tests::ROOM.get().filter(|_| std::env::var_os("MOVE_REAL_ROOM").is_none()) {
         return room;
     }
     let mut place = folder;
@@ -48,6 +48,22 @@ fn beside(path: &Path) -> PathBuf {
 pub fn long_names<'a>(paths: impl IntoIterator<Item = &'a Path>) -> HashSet<PathBuf> {
     let is_long = |path: &&Path| path.file_name().is_some_and(|name| name.len() > long_name::MOST);
     paths.into_iter().filter(|path| long_name::count(path) > 0).flat_map(|path| path.ancestors().filter(is_long).map(Path::to_owned)).collect()
+}
+
+thread_local! {
+    /// How much more had to be written in this round, when something did not fit.
+    static NEEDED: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
+/// Notes that this much did not fit.
+pub fn full(size: u64) -> String {
+    NEEDED.set(Some(NEEDED.get().unwrap_or(0).saturating_add(size)));
+    FULL.into()
+}
+
+/// All that did not fit since the last time that somebody asked.
+pub fn take_needed() -> Option<u64> {
+    NEEDED.take()
 }
 
 fn exists(path: &Path) -> bool {
@@ -214,7 +230,7 @@ pub fn put(source: &Source, to: &Path, on_bytes: &mut dyn FnMut(u64) -> bool) ->
     let new = beside(to);
     let has = files_at(&new, Path::new("")).map_or(0, |files| files.iter().map(|(_, size)| size).sum::<u64>());
     if room(to) < size.saturating_sub(has) + RESERVE {
-        return Err(FULL.into());
+        return Err(full(size.saturating_sub(has)));
     }
     make_folder(to.parent().unwrap_or(to))?;
     if is_folder {
@@ -229,7 +245,10 @@ pub fn put(source: &Source, to: &Path, on_bytes: &mut dyn FnMut(u64) -> bool) ->
         make_folder(target.parent().unwrap_or(&new))?;
         if let Err(reason) = copy(&within(&from, path), &target, Some(sum), on_bytes) {
             // It only stays for a later round that can go on with it.
-            if reason != STOPPED && !is_full(&reason) {
+            if is_full(&reason) {
+                return Err(full(size.saturating_sub(has)));
+            }
+            if reason != STOPPED {
                 let _ = if is_folder { fs::remove_dir_all(&new) } else { fs::remove_file(&new) };
             }
             return Err(reason);
@@ -268,11 +287,12 @@ pub fn put_file(from: &Path, to: &Path, wanted: Option<&str>, on_bytes: &mut dyn
         }
     }
     if room(to) < size + RESERVE {
-        return Err(FULL.into());
+        return Err(full(size));
     }
     make_folder(to.parent().unwrap_or(to))?;
     let new = beside(to);
-    let sum = copy(from, &new, wanted, on_bytes)?;
+    // Another program can fill the disk in the middle.
+    let sum = copy(from, &new, wanted, on_bytes).map_err(|reason| if is_full(&reason) { full(size) } else { reason })?;
     let aside = set_aside(to)?;
     fs::rename(&new, to).map_err(why)?;
     settle(to.parent().unwrap_or(to));
@@ -286,7 +306,7 @@ pub fn put_with(to: &Path, size: u64, wanted: &str, write: &mut dyn FnMut(&mut d
         return Ok(None);
     }
     if room(to) < size + RESERVE {
-        return Err(FULL.into());
+        return Err(full(size));
     }
     make_folder(to.parent().unwrap_or(to))?;
     let new = beside(to);
@@ -299,7 +319,7 @@ pub fn put_with(to: &Path, size: u64, wanted: &str, write: &mut dyn FnMut(&mut d
         let _ = fs::remove_file(&new);
     }
     settle(to.parent().unwrap_or(to));
-    done
+    done.map_err(|reason| if is_full(&reason) { full(size) } else { reason })
 }
 
 pub fn is_full(reason: &str) -> bool {
@@ -400,6 +420,40 @@ pub mod tests {
         let one = Source { root: &old, part: Path::new("in/cloud"), sums: None };
         assert!(put(&one, &made.home().join("cloud"), &mut go).unwrap_err().contains("Only Windows"));
         assert!(!made.home().join("cloud").exists());
+    }
+
+    #[test]
+    fn a_full_disk_leaves_nothing_half_done() {
+        let (made, package, sums) = made("full");
+        let to = made.home().join("a");
+        take_needed();
+        ROOM.set(Some(RESERVE + 2));
+        assert_eq!(put(&at(&package, &sums, "data/a/1"), &to, &mut go).unwrap_err(), FULL);
+        assert_eq!(put_file(&package.root.join("data/a/2/file.txt"), &made.home().join("b"), None, &mut go).unwrap_err(), FULL);
+        assert_eq!(put_with(&made.home().join("c"), 10, "x", &mut |_| panic!("nothing is written")).unwrap_err(), FULL);
+        // 3 and 4 and 10 bytes did not fit.
+        assert_eq!((take_needed(), take_needed()), (Some(17), None));
+        assert!(!to.exists() && fs::read_dir(made.home()).unwrap().count() == 0);
+        ROOM.set(Some(RESERVE + 3));
+        put(&at(&package, &sums, "data/a/1"), &to, &mut go).unwrap();
+        assert!(to.join("in/two").is_file() && take_needed().is_none());
+    }
+
+    /// A disk that says that it has room, and is full in the middle of a file. The script that starts
+    /// this makes one of 1 MB and names it in SMALL.
+    #[test]
+    #[ignore = "needs a very small disk"]
+    fn a_disk_that_fills_up_in_the_middle_leaves_nothing_half_done() {
+        let small = PathBuf::from(std::env::var("SMALL").unwrap());
+        let made = Made::new("fills", &json!({ "version": 1 }), &[]);
+        fs::create_dir_all(made.0.join("old/a")).unwrap();
+        fs::write(made.0.join("old/a/large"), vec![1; 3 << 20]).unwrap();
+        let source = Source { root: &made.0.join("old"), part: Path::new("a"), sums: None };
+        assert_eq!(put(&source, &small.join("a"), &mut go).unwrap_err(), FULL);
+        assert_eq!(put_file(&made.0.join("old/a/large"), &small.join("b"), None, &mut go).unwrap_err(), FULL);
+        assert_eq!(take_needed(), Some(6 << 20));
+        assert!(!small.join("a").exists() && !small.join("b").exists());
+        assert!(walk(&small, Path::new("")).unwrap().is_empty());
     }
 
     #[test]

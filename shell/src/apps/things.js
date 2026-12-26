@@ -21,6 +21,7 @@ import {
   passwordWay,
   resultOf,
   shortenedOf,
+  shortOf,
   sampleBrowsers,
   sampleThings,
   savers,
@@ -176,7 +177,7 @@ function programsPart() {
       ),
     );
   const [things, folders, left] = [thingsOf(all), foldersOf(all), leftOf(all)];
-  const shortened = shortenedOf(all);
+  const [shortened, short] = [shortenedOf(all), shortOf(all)];
   const { busy } = all.state;
   const go = busy
     ? button('things:stop', '', 'Stop')
@@ -191,6 +192,15 @@ function programsPart() {
             'The Windows drive is not open',
             button('things:look', '', 'Check Again'),
             'Your files on it are safe. Please check again in a moment, or restart the computer',
+          ),
+        )
+      : '',
+    short
+      ? group(
+          row(
+            'There is not enough free space',
+            button('things:start', '', 'Try Again'),
+            `Please free at least ${formatBytes(short)}. The transfer then continues automatically. Windows and all files on its drive are unchanged`,
           ),
         )
       : '',

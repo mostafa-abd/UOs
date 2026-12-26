@@ -1,43 +1,44 @@
 // The Arabic texts of the page, by their English words.
 export default {
   'Move to Universal OS': 'الانتقال إلى Universal OS',
-  'Take your sign-ins along': 'خذ تسجيلات دخولك معك',
-  'So that you do not have to sign in to every website again, this page saves one file. You choose the password that opens it.':
-    'حتى لا تسجّل الدخول إلى كل موقع من جديد، تحفظ هذه الصفحة ملفًا واحدًا. وأنت تختار كلمة المرور التي تفتحه.',
-  'In the file': 'في الملف',
-  'What keeps you signed in to websites (cookies)':
-    'ما يُبقيك مسجّل الدخول في المواقع (ملفات تعريف الارتباط)',
-  'Bookmarks and history': 'الإشارات المرجعية وسجل التصفح',
-  'The names of your extensions': 'أسماء إضافاتك',
-  'Not in the file': 'ليس في الملف',
-  'Your saved passwords. Use the sync of the browser for them.':
-    'كلمات المرور المحفوظة. استخدم لها المزامنة في المتصفح.',
-  'Private windows': 'النوافذ الخاصة',
-  'Other profiles of this browser. Do the same in each one.':
-    'الملفات الشخصية الأخرى في هذا المتصفح. كرّر الخطوات نفسها في كل منها.',
-  'The file stays on this computer. Nothing is sent anywhere, and nothing is written without the password.':
-    'يبقى الملف على هذا الجهاز. لا يُرسَل شيء إلى أي مكان، ولا يُكتب شيء بدون كلمة المرور.',
-  'A password for the file': 'كلمة مرور للملف',
-  'At least 10 characters. A few words are easy to remember.':
-    '10 أحرف على الأقل. بضع كلمات يسهل تذكّرها.',
-  'The same password again': 'كلمة المرور نفسها مرة أخرى',
-  'Remember it. You need it once on Universal OS, and nobody can open the file without it.':
-    'تذكّرها. ستحتاج إليها مرة واحدة في Universal OS، ولا يستطيع أحد فتح الملف بدونها.',
-  'Save the file': 'احفظ الملف',
-  'The password needs at least 10 characters.': 'يجب ألا تقل كلمة المرور عن 10 أحرف.',
-  'The two passwords are not the same.': 'كلمتا المرور غير متطابقتين.',
-  'Reading and locking. This takes a moment.': 'جارٍ القراءة والقفل. يستغرق هذا لحظات.',
-  'The file could not be made. Close other programs and try again.':
-    'تعذّر إنشاء الملف. أغلق البرامج الأخرى وحاول مرة أخرى.',
-  'The file is saved': 'حُفظ الملف',
-  '{file} is in your downloads. Websites: {sites}. Pages in the history: {pages}.':
-    'ستجد {file} في مجلد التنزيلات. المواقع: {sites}. صفحات السجل: {pages}.',
-  'Go back to the window "Move to Universal OS" and choose the file there.':
+  'Transfer your sign-ins': 'نقل تسجيلات الدخول',
+  'This page saves your sign-ins in one file, so that you do not have to sign in to every website again. You choose the password that opens the file.':
+    'تحفظ هذه الصفحة تسجيلات الدخول في ملف واحد، حتى لا تضطر إلى تسجيل الدخول إلى كل موقع من جديد. وأنت من يختار كلمة المرور التي تفتح الملف.',
+  'The file contains': 'يحتوي الملف على',
+  'The cookies that keep you signed in to websites':
+    'ملفات تعريف الارتباط التي تُبقيك مسجّل الدخول إلى المواقع',
+  'Your bookmarks and your browsing history': 'الإشارات المرجعية وسجل التصفح',
+  'The names of your extensions': 'أسماء الإضافات',
+  'The file does not contain': 'لا يحتوي الملف على',
+  'Your saved passwords. Turn on synchronisation in the browser to transfer them.':
+    'كلمات المرور المحفوظة. فعّل المزامنة في المتصفح لنقلها.',
+  'The data of private windows': 'بيانات النوافذ الخاصة',
+  'The other profiles of this browser. Only the first profile can be transferred.':
+    'الملفات الشخصية الأخرى في هذا المتصفح. لا يمكن نقل سوى الملف الشخصي الأول.',
+  'The file remains on this computer. Nothing is sent anywhere, and nothing is stored without encryption.':
+    'يبقى الملف على هذا الحاسوب. لا يُرسَل أي شيء إلى أي مكان، ولا يُخزَّن أي شيء دون تشفير.',
+  'Password for the file': 'كلمة مرور الملف',
+  'Use at least 10 characters. A few words are easy to remember.':
+    'استخدم 10 أحرف على الأقل. يسهل تذكّر عبارة من بضع كلمات.',
+  'Repeat the password': 'تأكيد كلمة المرور',
+  'Remember this password. You need it once on Universal OS, and nobody can open the file without it.':
+    'تذكّر كلمة المرور هذه. ستحتاج إليها مرة واحدة على Universal OS، ولا يمكن لأي شخص فتح الملف دونها.',
+  'Save the file': 'حفظ الملف',
+  'The password must have at least 10 characters.':
+    'يجب أن تتكون كلمة المرور من 10 أحرف على الأقل.',
+  'The two passwords do not match.': 'كلمتا المرور غير متطابقتين.',
+  'The file is being created. This takes a moment.': 'يجري إنشاء الملف. يستغرق ذلك لحظات.',
+  'The file could not be created. Close other programs and try again.':
+    'تعذّر إنشاء الملف. أغلق البرامج الأخرى ثم أعد المحاولة.',
+  'The file has been saved': 'حُفظ الملف',
+  '{file} is in your Downloads folder. Websites: {sites}. Pages in the history: {pages}.':
+    'الملف {file} موجود في مجلد التنزيلات. عدد المواقع: {sites}. عدد صفحات السجل: {pages}.',
+  'Return to the window "Move to Universal OS" and choose the file there.':
     'ارجع إلى نافذة «الانتقال إلى Universal OS» واختر الملف هناك.',
-  'Do not sign out here, because that ends the sign-ins in the file too.':
-    'لا تسجّل الخروج هنا، لأن ذلك يُنهي أيضًا تسجيلات الدخول المحفوظة في الملف.',
+  'Do not sign out of your websites. Signing out also ends the sign-ins in the file.':
+    'لا تسجّل الخروج من مواقعك، لأن تسجيل الخروج يُنهي أيضًا تسجيلات الدخول المحفوظة في الملف.',
   'You can remove this extension now.': 'يمكنك إزالة هذه الإضافة الآن.',
-  'Some websites tie a sign-in to one computer. They ask you to sign in again, and that is normal.':
-    'بعض المواقع تربط تسجيل الدخول بجهاز واحد. ستطلب منك هذه المواقع تسجيل الدخول من جديد، وهذا طبيعي.',
-  'Remove this extension': 'أزِل هذه الإضافة',
+  'Some websites bind a sign-in to one computer. These websites ask you to sign in again. This is expected.':
+    'يربط بعض المواقع تسجيل الدخول بحاسوب واحد. ستطلب منك هذه المواقع تسجيل الدخول من جديد، وهذا أمر متوقع.',
+  'Remove this extension': 'إزالة هذه الإضافة',
 };

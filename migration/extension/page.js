@@ -54,17 +54,17 @@ $('language').addEventListener('click', () => {
 $('form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const password = $('password').value;
-  if (password.length < LEAST) return say('The password needs at least 10 characters.', true);
-  if (password !== $('again').value) return say('The two passwords are not the same.', true);
+  if (password.length < LEAST) return say('The password must have at least 10 characters.', true);
+  if (password !== $('again').value) return say('The two passwords do not match.', true);
   $('save').disabled = true;
-  say('Reading and locking. This takes a moment.');
+  say('The file is being created. This takes a moment.');
   try {
     const data = await collect(chrome, browser);
     download(await lock(data, password));
     const sites = new Set(data.cookies.map(({ domain }) => domain.replace(/^\./, ''))).size;
     const number = (value) => value.toLocaleString(language);
     counts = () =>
-      t('{file} is in your downloads. Websites: {sites}. Pages in the history: {pages}.')
+      t('{file} is in your Downloads folder. Websites: {sites}. Pages in the history: {pages}.')
         .replace('{file}', `\u2068${browser}.uosmove\u2069`)
         .replace('{sites}', number(sites))
         .replace('{pages}', number(data.history.length));
@@ -75,7 +75,7 @@ $('form').addEventListener('submit', async (event) => {
     $('done').scrollIntoView();
   } catch {
     // The reason could name a website, so it is not shown or logged.
-    say('The file could not be made. Close other programs and try again.', true);
+    say('The file could not be created. Close other programs and try again.', true);
   }
   $('save').disabled = false;
 });

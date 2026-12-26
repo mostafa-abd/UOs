@@ -24,7 +24,7 @@
       "match": "^Google Chrome\\b",
       "way": "linux",
       "target": "Google Chrome",
-      "note": "Bookmarks and settings come back when you sign in, if sync was on.",
+      "note": "Bookmarks and settings come back when you sign in, if synchronisation was turned on.",
       "tested": false,
       "evidence": "vendor",
       "source": "https://support.google.com/chrome/a/answer/7100626",
@@ -56,7 +56,7 @@
         }
       ],
       "signIn": "again",
-      "dataNote": "Bookmarks, history and the data of websites come along from the first profile. Windows locks passwords and sign-ins. \"Move to Universal OS\" takes the sign-ins with an extension that you add to the browser. For passwords, use sync.",
+      "dataNote": "Bookmarks, history and the data of websites are transferred from the first profile. Windows locks passwords and sign-ins. \"Move to Universal OS\" takes the sign-ins with an extension that you add to the browser. For passwords, use synchronisation.",
       "dataSource": "https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md",
       "signInNote": "Save the sign-ins of this browser with the extension, or sign in again."
     },
@@ -78,7 +78,7 @@
         }
       ],
       "signIn": "kept",
-      "dataNote": "The whole profile comes along, with passwords and cookies. Saved payment cards are locked to Windows.",
+      "dataNote": "The whole profile is transferred, with passwords and cookies. Saved payment cards are locked to Windows.",
       "dataSource": "https://firefox-source-docs.mozilla.org/toolkit/profile/index.html"
     },
     {
@@ -119,7 +119,7 @@
         }
       ],
       "signIn": "again",
-      "dataNote": "Bookmarks, history and the data of websites come along from the first profile. Windows locks passwords and sign-ins. \"Move to Universal OS\" takes the sign-ins with an extension that you add to the browser. For passwords, use sync.",
+      "dataNote": "Bookmarks, history and the data of websites are transferred from the first profile. Windows locks passwords and sign-ins. \"Move to Universal OS\" takes the sign-ins with an extension that you add to the browser. For passwords, use synchronisation.",
       "dataSource": null,
       "signInNote": "Save the sign-ins of this browser with the extension, or sign in again."
     },
@@ -161,7 +161,7 @@
         }
       ],
       "signIn": "again",
-      "dataNote": "Bookmarks, history and the data of websites come along from the first profile. Windows locks passwords and sign-ins. \"Move to Universal OS\" takes the sign-ins with an extension that you add to the browser. For passwords, use sync.",
+      "dataNote": "Bookmarks, history and the data of websites are transferred from the first profile. Windows locks passwords and sign-ins. \"Move to Universal OS\" takes the sign-ins with an extension that you add to the browser. For passwords, use synchronisation.",
       "dataSource": null,
       "signInNote": "Save the sign-ins of this browser with the extension, or sign in again."
     },
@@ -188,7 +188,7 @@
         }
       ],
       "signIn": "again",
-      "dataNote": "The profile is saved but not put into the Linux version, so export the bookmarks to a file or use sync. Passwords and logins are locked to Windows.",
+      "dataNote": "The profile is saved but not put into the Linux version, so export the bookmarks to a file or use synchronisation. Passwords and sign-ins are locked to Windows.",
       "dataSource": "https://forums.opera.com/topic/37611/where-are-opera-bookmarks-stored-in-windows-10"
     },
     {
@@ -197,7 +197,7 @@
       "match": "^VLC\\b",
       "way": "linux",
       "target": "VLC",
-      "note": "The same program.",
+      "note": "It is the same program.",
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/vlc",
@@ -209,7 +209,7 @@
         }
       ],
       "signIn": "none",
-      "dataNote": "Settings come along. Folders and sound or video outputs named in them are from Windows and may need to be set again.",
+      "dataNote": "Settings are transferred. Folders and sound or video outputs named in them are from Windows and may need to be set again.",
       "dataSource": "https://wiki.videolan.org/Preferences/"
     },
     {
@@ -218,7 +218,7 @@
       "match": "^LibreOffice\\b",
       "way": "linux",
       "target": "LibreOffice",
-      "note": "The same program. Documents open as they are.",
+      "note": "It is the same program. Documents open as they are.",
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/libreoffice",
@@ -230,7 +230,7 @@
         }
       ],
       "signIn": "none",
-      "dataNote": "Settings, templates and macros come along. Paths to Windows folders and Java need to be set again.",
+      "dataNote": "Settings, templates and macros are transferred. Paths to Windows folders and Java need to be set again.",
       "dataSource": "https://ask.libreoffice.org/t/tutorial-user-profile/14609"
     },
     {
@@ -260,7 +260,7 @@
       "match": "^(Microsoft )?Visual Studio Code\\b",
       "way": "linux",
       "target": "Visual Studio Code",
-      "note": "Settings and extensions come back when you sign in, if sync was on.",
+      "note": "Settings and extensions come back when you sign in, if synchronisation was turned on.",
       "tested": false,
       "evidence": "vendor",
       "source": "https://code.visualstudio.com/docs/setup/linux",
@@ -277,9 +277,9 @@
         }
       ],
       "signIn": "again",
-      "dataNote": "Settings, shortcuts, snippets and profiles come along. Extensions are installed again, because some are built only for Windows.",
+      "dataNote": "Settings, shortcuts, snippets and profiles are transferred. Extensions are installed again, because some are built only for Windows.",
       "dataSource": "https://code.visualstudio.com/docs/configure/settings",
-      "signInNote": "Visual Studio Code keeps sign-ins in the credential store of Windows and does not sync them."
+      "signInNote": "Visual Studio Code stores sign-ins in the credential store of Windows and does not synchronise them."
     },
     {
       "id": "claude",
@@ -299,8 +299,8 @@
         }
       ],
       "signIn": "again",
-      "signInNote": "Claude keeps the sign-in in the key store of each system, and Anthropic has no way to move it.",
-      "dataNote": "Chats are in the account and come back after you sign in. Settings and sessions of Claude Code come along.",
+      "signInNote": "Claude stores the sign-in in the key store of each system, and Anthropic provides no way to transfer it.",
+      "dataNote": "Chats are in the account and come back after you sign in. Settings and sessions of Claude Code are transferred.",
       "dataSource": "https://code.claude.com/docs/en/claude-directory"
     },
     {
@@ -321,7 +321,7 @@
         }
       ],
       "signIn": "again",
-      "signInNote": "The Google sign-in is in the credential store of Windows, and Google has no way to move it.",
+      "signInNote": "The Google sign-in is stored in the credential store of Windows, and Google provides no way to transfer it.",
       "dataNote": "Conversations belong to the folder of a project, so projects need the same folders again.",
       "dataSource": "https://discuss.ai.google.dev/t/whats-the-official-way-to-move-a-project-from-patha-to-pathb-or-form-computera-to-computerb/170163"
     },
@@ -348,7 +348,7 @@
         }
       ],
       "signIn": "again",
-      "signInNote": "The Google sign-in is in the credential store of Windows, and Google has no way to move it.",
+      "signInNote": "The Google sign-in is stored in the credential store of Windows, and Google provides no way to transfer it.",
       "dataNote": "Conversations belong to the folder of a project, so projects need the same folders again. The settings are saved, but where the Linux version keeps them is not documented.",
       "dataSource": "https://discuss.ai.google.dev/t/whats-the-official-way-to-move-a-project-from-patha-to-pathb-or-form-computera-to-computerb/170163"
     },
@@ -415,7 +415,7 @@
         }
       ],
       "signIn": "again",
-      "dataNote": "Settings and projects in the usual folders come along. Plugins, saved passwords, local history and paths to compilers or Python do not.",
+      "dataNote": "Settings and projects in the usual folders are transferred. Plugins, saved passwords, local history and paths to compilers or Python are not.",
       "dataSource": "https://www.jetbrains.com/help/idea/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html"
     },
     {
@@ -424,7 +424,7 @@
       "match": "^Android Studio\\b",
       "way": "linux",
       "target": "Android Studio",
-      "note": "Needs at least 8 GB of memory.",
+      "note": "It requires at least 8 GB of memory.",
       "tested": false,
       "evidence": "vendor",
       "source": "https://developer.android.com/studio/install",
@@ -446,7 +446,7 @@
         }
       ],
       "signIn": "again",
-      "dataNote": "Settings, projects and the debug key come along. The Android SDK, emulators and plugins are downloaded again.",
+      "dataNote": "Settings, projects and the debug key are transferred. The Android SDK, emulators and plugins are downloaded again.",
       "dataSource": "https://developer.android.com/studio/intro/studio-config"
     },
     {
@@ -493,8 +493,8 @@
         }
       ],
       "signIn": "again",
-      "signInNote": "Postman describes no way to move a sign-in to another computer.",
-      "dataNote": "Workspaces of the account come back after you sign in. What was made without an account is only on this computer, so export it in Postman first.",
+      "signInNote": "Postman documents no way to transfer a sign-in to another computer.",
+      "dataNote": "Workspaces of the account come back after you sign in. Data that was created without an account is only on this computer, so export it in Postman first.",
       "dataSource": "https://learning.postman.com/docs/getting-started/installation/settings/working-directory"
     },
     {
@@ -503,7 +503,7 @@
       "match": "^Git( version [0-9.]+)?$",
       "way": "linux",
       "target": "Git",
-      "note": "The same program.",
+      "note": "It is the same program.",
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/git",
@@ -532,7 +532,7 @@
         }
       ],
       "signIn": "again",
-      "dataNote": "Settings and SSH keys come along. Logins kept by Windows do not, and lines that name Windows programs need a change.",
+      "dataNote": "Settings and SSH keys are transferred. Sign-ins stored by Windows are not, and lines that refer to Windows programs must be changed.",
       "dataSource": "https://git-scm.com/docs/git-config"
     },
     {
@@ -541,7 +541,7 @@
       "match": "^GitHub CLI$",
       "way": "linux",
       "target": "GitHub CLI",
-      "note": "The same program.",
+      "note": "It is the same program.",
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/gh",
@@ -553,8 +553,8 @@
         }
       ],
       "signIn": "again",
-      "signInNote": "The sign-in is in the credential store of Windows. \"gh auth login\" makes a new one.",
-      "dataNote": "Settings and aliases come along. The sign-in does not.",
+      "signInNote": "The sign-in is stored in the credential store of Windows. The command \"gh auth login\" creates a new one.",
+      "dataNote": "Settings and aliases are transferred. The sign-in is not.",
       "dataSource": "https://cli.github.com/manual/gh_help_environment"
     },
     {
@@ -563,7 +563,7 @@
       "match": "^Node\\.js\\b",
       "way": "linux",
       "target": "Node.js",
-      "note": "The same program. Global packages are installed again.",
+      "note": "It is the same program. Global packages are installed again.",
       "tested": false,
       "evidence": "vendor",
       "source": "https://nodejs.org/en/download",
@@ -581,7 +581,7 @@
         }
       ],
       "signIn": "kept",
-      "dataNote": "npm settings and the logins in that file come along. Global packages are installed again.",
+      "dataNote": "npm settings and the sign-ins in that file are transferred. Global packages are installed again.",
       "dataSource": "https://docs.npmjs.com/cli/v11/configuring-npm/npmrc"
     },
     {
@@ -590,7 +590,7 @@
       "match": "^Python ([0-9]|Launcher)",
       "way": "linux",
       "target": "Python 3",
-      "note": "Comes with Debian. Packages are installed again.",
+      "note": "It is part of Debian. Its packages are installed again.",
       "tested": false,
       "evidence": "vendor",
       "source": "https://docs.python.org/3/using/unix.html",
@@ -607,7 +607,7 @@
         }
       ],
       "signIn": "unknown",
-      "dataNote": "pip settings come along. Packages and virtual environments are made again.",
+      "dataNote": "pip settings are transferred. Packages and virtual environments are created again.",
       "dataSource": "https://pip.pypa.io/en/stable/topics/configuration/"
     },
     {
@@ -616,7 +616,7 @@
       "match": "^Discord\\b",
       "way": "linux",
       "target": "Discord",
-      "note": "Sign in again.",
+      "note": "You must sign in again.",
       "tested": false,
       "evidence": "vendor",
       "source": "https://discord.com/download",
@@ -628,7 +628,7 @@
         }
       ],
       "signIn": "again",
-      "dataNote": "Chats are on the Discord servers and come back after sign-in. The login is locked to Windows.",
+      "dataNote": "Chats are on the Discord servers and come back after sign-in. The sign-in is locked to Windows.",
       "dataSource": "https://www.electronjs.org/docs/latest/api/safe-storage"
     },
     {
@@ -650,7 +650,7 @@
         }
       ],
       "signIn": "kept",
-      "dataNote": "The account comes along and the chats load from Telegram. Anyone with this folder can open the account, and it must not run on both computers at once.",
+      "dataNote": "The account is transferred and the chats load from Telegram. Anyone with this folder can open the account, and it must not run on both computers at once.",
       "dataSource": "https://github.com/telegramdesktop/tdesktop/blob/dev/Telegram/SourceFiles/storage/storage_domain.cpp"
     },
     {
@@ -676,7 +676,7 @@
         }
       ],
       "signIn": "again",
-      "dataNote": "Recordings come along. The local chat database does not open on another computer.",
+      "dataNote": "Recordings are transferred. The local chat database does not open on another computer.",
       "dataSource": null
     },
     {
@@ -685,7 +685,7 @@
       "match": "^Slack\\b",
       "way": "linux",
       "target": "Slack",
-      "note": "Sign in again.",
+      "note": "You must sign in again.",
       "tested": false,
       "evidence": "vendor",
       "source": "https://slack.com/downloads/linux",
@@ -697,7 +697,7 @@
         }
       ],
       "signIn": "again",
-      "dataNote": "Messages and files are on the Slack servers and come back after sign-in. The login is locked to Windows.",
+      "dataNote": "Messages and files are on the Slack servers and come back after sign-in. The sign-in is locked to Windows.",
       "dataSource": "https://www.electronjs.org/docs/latest/api/safe-storage"
     },
     {
@@ -727,7 +727,7 @@
       "match": "^Steam$",
       "way": "linux",
       "target": "Steam",
-      "note": "Games are downloaded again. Some with anti-cheat will not run.",
+      "note": "Games are downloaded again. Some games with anti-cheat software do not run.",
       "tested": false,
       "evidence": "vendor",
       "source": "https://store.steampowered.com/about/",
@@ -739,7 +739,7 @@
         }
       ],
       "signIn": "again",
-      "dataNote": "Games with Steam Cloud bring their saves back. Other saves are in the Steam folder (userdata), in Documents or in AppData, and must be copied for each game.",
+      "dataNote": "Games with Steam Cloud restore their saved games. Other saved games are in the Steam folder (userdata), in Documents or in AppData, and must be copied for each game.",
       "dataSource": "https://partner.steamgames.com/doc/features/cloud"
     },
     {
@@ -748,7 +748,7 @@
       "match": "^Minecraft Launcher$",
       "way": "linux",
       "target": "Minecraft Launcher",
-      "note": "Java Edition only. Copy the worlds as files.",
+      "note": "This applies to the Java Edition only. The worlds are copied as files.",
       "tested": false,
       "evidence": "vendor",
       "source": "https://www.minecraft.net/en-us/download",
@@ -795,7 +795,7 @@
         }
       ],
       "signIn": "again",
-      "dataNote": "Worlds, packs, screenshots, game settings, server list and mods come along. The launcher needs a new sign-in, and mod loaders are installed again.",
+      "dataNote": "Worlds, packs, screenshots, game settings, server list and mods are transferred. The launcher needs a new sign-in, and mod loaders are installed again.",
       "dataSource": "https://hopper.minecraft.net/help/finding-minecraft-data-folder"
     },
     {
@@ -825,7 +825,7 @@
       "match": "^GIMP\\b",
       "way": "linux",
       "target": "GIMP",
-      "note": "The same program.",
+      "note": "It is the same program.",
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/gimp",
@@ -837,7 +837,7 @@
         }
       ],
       "signIn": "none",
-      "dataNote": "Settings, brushes, palettes and scripts come along. Plugins made for Windows do not work.",
+      "dataNote": "Settings, brushes, palettes and scripts are transferred. Plugins created for Windows do not work.",
       "dataSource": "https://gitlab.gnome.org/GNOME/gimp/-/blob/master/libgimpbase/gimpenv.c"
     },
     {
@@ -846,7 +846,7 @@
       "match": "^Krita\\b",
       "way": "linux",
       "target": "Krita",
-      "note": "The same program.",
+      "note": "It is the same program.",
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/krita",
@@ -863,7 +863,7 @@
         }
       ],
       "signIn": "none",
-      "dataNote": "Brushes, bundles and settings come along. Graphics and tablet settings may need to be set again.",
+      "dataNote": "Brushes, bundles and settings are transferred. Graphics and tablet settings may need to be set again.",
       "dataSource": "https://docs.krita.org/en/KritaFAQ.html"
     },
     {
@@ -872,7 +872,7 @@
       "match": "^Inkscape\\b",
       "way": "linux",
       "target": "Inkscape",
-      "note": "The same program.",
+      "note": "It is the same program.",
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/inkscape",
@@ -884,7 +884,7 @@
         }
       ],
       "signIn": "none",
-      "dataNote": "Settings, templates and palettes come along. Extensions that need Windows programs do not work.",
+      "dataNote": "Settings, templates and palettes are transferred. Extensions that need Windows programs do not work.",
       "dataSource": "https://inkscape.org/learn/faq/"
     },
     {
@@ -893,7 +893,7 @@
       "match": "^Blender\\b",
       "way": "linux",
       "target": "Blender",
-      "note": "The same program. Works best with a graphics card.",
+      "note": "It is the same program. It works best with a graphics card.",
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/blender",
@@ -905,7 +905,7 @@
         }
       ],
       "signIn": "none",
-      "dataNote": "Preferences, startup file and most add-ons come along. Each version has its own folder, so a Linux version older than the one on Windows does not use it.",
+      "dataNote": "Preferences, startup file and most add-ons are transferred. Each version has its own folder, so a Linux version older than the one on Windows does not use it.",
       "dataSource": "https://docs.blender.org/manual/en/latest/advanced/blender_directory_layout.html"
     },
     {
@@ -914,7 +914,7 @@
       "match": "^Audacity\\b",
       "way": "linux",
       "target": "Audacity",
-      "note": "The same program.",
+      "note": "It is the same program.",
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/audacity",
@@ -936,7 +936,7 @@
         }
       ],
       "signIn": "none",
-      "dataNote": "Settings, macros and Nyquist plugins come along. Windows plugins do not, and sound devices and folders need to be set again.",
+      "dataNote": "Settings, macros and Nyquist plugins are transferred. Windows plugins are not, and sound devices and folders need to be set again.",
       "dataSource": "https://github.com/audacity/audacity/blob/audacity3/libraries/lib-files/FileNames.cpp"
     },
     {
@@ -967,7 +967,7 @@
         }
       ],
       "signIn": "unknown",
-      "dataNote": "Scenes, profiles and a stream key come along. Windows sources such as game capture, sound devices and paths to pictures need to be set again.",
+      "dataNote": "Scenes, profiles and a stream key are transferred. Windows sources such as game capture, sound devices and paths to pictures need to be set again.",
       "dataSource": "https://github.com/obsproject/obs-studio/blob/master/frontend/OBSApp.cpp"
     },
     {
@@ -976,7 +976,7 @@
       "match": "^HandBrake\\b",
       "way": "linux",
       "target": "HandBrake",
-      "note": "The same program.",
+      "note": "It is the same program.",
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/handbrake",
@@ -997,7 +997,7 @@
       "match": "^FFmpeg\\b",
       "way": "linux",
       "target": "FFmpeg",
-      "note": "The same program.",
+      "note": "It is the same program.",
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/ffmpeg",
@@ -1026,7 +1026,7 @@
         }
       ],
       "signIn": "unknown",
-      "dataNote": "The project library is saved. Exporting each project to a file and importing it on Linux is safer, and the media has to be linked again.",
+      "dataNote": "The project library is saved. Exporting each project to a file and importing it on Linux is safer, and the media must be linked again.",
       "dataSource": "https://forum.blackmagicdesign.com/viewtopic.php?p=1147974"
     },
     {
@@ -1047,7 +1047,7 @@
         }
       ],
       "signIn": "kept",
-      "dataNote": "Mail, accounts, address books and saved passwords come along. Mail folders kept outside the profile and some add-ons do not.",
+      "dataNote": "Mail, accounts, address books and saved passwords are transferred. Mail folders kept outside the profile and some add-ons are not.",
       "dataSource": "https://support.mozilla.org/en-US/kb/profiles-where-thunderbird-stores-user-data"
     },
     {
@@ -1069,7 +1069,7 @@
         }
       ],
       "signIn": "kept",
-      "dataNote": "Servers and their saved passwords come along, and a master password still applies. Local folders from Windows and key files need to be set again.",
+      "dataNote": "Servers and their saved passwords are transferred, and a master password still applies. Local folders from Windows and key files need to be set again.",
       "dataSource": null
     },
     {
@@ -1078,7 +1078,7 @@
       "match": "^qBittorrent\\b",
       "way": "linux",
       "target": "qBittorrent",
-      "note": "The same program.",
+      "note": "It is the same program.",
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/qbittorrent",
@@ -1105,7 +1105,7 @@
         }
       ],
       "signIn": "none",
-      "dataNote": "The torrent list, settings and feeds come along. They still name Windows folders, so the save path of each torrent must be changed.",
+      "dataNote": "The torrent list, settings and feeds are transferred. They still refer to Windows folders, so the save path of each torrent must be changed.",
       "dataSource": "https://github.com/qbittorrent/qBittorrent/wiki/Frequently-Asked-Questions"
     },
     {
@@ -1114,7 +1114,7 @@
       "match": "^AnyDesk\\b",
       "way": "linux",
       "target": "AnyDesk",
-      "note": "Set up remote access again.",
+      "note": "You must set up remote access again.",
       "tested": false,
       "evidence": "vendor",
       "source": "https://support.anydesk.com/docs/install-anydesk",
@@ -1140,7 +1140,7 @@
       "match": "^TeamViewer\\b",
       "way": "linux",
       "target": "TeamViewer",
-      "note": "Set up remote access again.",
+      "note": "You must set up remote access again.",
       "tested": false,
       "evidence": "vendor",
       "source": "https://www.teamviewer.com/en/download/linux/",
@@ -1161,7 +1161,7 @@
       "match": "^Dropbox( [0-9]|$)",
       "way": "linux",
       "target": "Dropbox",
-      "note": "Sign in again and the files sync.",
+      "note": "After you sign in again, the files are synchronised.",
       "tested": false,
       "evidence": "vendor",
       "source": "https://www.dropbox.com/install-linux",
@@ -1173,7 +1173,7 @@
         }
       ],
       "signIn": "again",
-      "dataNote": "The files come back from Dropbox after sign-in. Let the sync finish on Windows first.",
+      "dataNote": "The files come back from Dropbox after sign-in. Let the synchronisation finish on Windows first.",
       "dataSource": null
     },
     {
@@ -1194,7 +1194,7 @@
         }
       ],
       "signIn": "none",
-      "dataNote": "Settings come along. Favorites and reading positions name Windows folders, so they may not match.",
+      "dataNote": "Settings are transferred. Favorites and reading positions refer to Windows folders, so they may not match.",
       "dataSource": "https://www.sumatrapdfreader.org/docs/Install-on-Linux"
     },
     {
@@ -1203,7 +1203,7 @@
       "match": "^Notepad\\+\\+",
       "way": "wine",
       "target": "Notepad++",
-      "note": "The newest WineHQ report found is old: rated Silver with Wine 7.20.",
+      "note": "The newest WineHQ report that was found is old. It rates the program Silver with Wine 7.20.",
       "tested": false,
       "evidence": "winehq",
       "source": "https://appdb.winehq.org/objectManager.php?sClass=version&iId=25722",
@@ -1215,7 +1215,7 @@
         }
       ],
       "signIn": "none",
-      "dataNote": "Settings, macros and unsaved notes come along when the program itself is moved.",
+      "dataNote": "Settings, macros and unsaved notes are transferred when the program itself is moved.",
       "dataSource": "https://npp-user-manual.org/docs/config-files/"
     },
     {
@@ -1224,7 +1224,7 @@
       "match": "^WinRAR\\b",
       "way": "wine",
       "target": "WinRAR",
-      "note": "The newest WineHQ report found is old: rated Platinum with Wine 2.0. The archive manager opens most RAR files too.",
+      "note": "The newest WineHQ report that was found is old. It rates the program Platinum with Wine 2.0. The archive manager also opens most RAR files.",
       "tested": false,
       "evidence": "winehq",
       "source": "https://appdb.winehq.org/objectManager.php?bIsQueue=false&bIsRejected=false&sClass=distribution&iId=1417&sAction=view",
@@ -1257,7 +1257,7 @@
         }
       ],
       "signIn": "none",
-      "dataNote": "Settings come along when the program itself is moved.",
+      "dataNote": "Settings are transferred when the program itself is moved.",
       "dataSource": "https://www.irfanview.com/faq.htm"
     },
     {
@@ -1295,7 +1295,7 @@
         }
       ],
       "signIn": "none",
-      "dataNote": "Settings and playlists come along when the program itself is moved. Playlists need the music at the same path.",
+      "dataNote": "Settings and playlists are transferred when the program itself is moved. Playlists need the music at the same path.",
       "dataSource": null
     },
     {
@@ -1304,7 +1304,7 @@
       "match": "^Ubisoft Connect\\b",
       "way": "wine",
       "target": "Ubisoft Connect",
-      "note": "Rated Bronze on WineHQ with Wine 10.1. Expect problems.",
+      "note": "WineHQ rates it Bronze with Wine 10.1, so problems are likely.",
       "tested": false,
       "evidence": "winehq",
       "source": "https://appdb.winehq.org/objectManager.php?sClass=version&iId=31215",
@@ -1430,7 +1430,7 @@
       "match": "^Microsoft OneDrive$",
       "way": "web",
       "target": "OneDrive on the web",
-      "note": "There is no Linux version, so files do not sync to a folder.",
+      "note": "There is no Linux version, so files are not synchronised with a folder.",
       "tested": false,
       "evidence": "vendor",
       "source": "https://support.microsoft.com/en-us/onedrive/onedrive-system-requirements",
@@ -1442,7 +1442,7 @@
       "match": "^Google Drive$",
       "way": "web",
       "target": "Google Drive on the web",
-      "note": "There is no Linux version, so files do not sync to a folder.",
+      "note": "There is no Linux version, so files are not synchronised with a folder.",
       "tested": false,
       "evidence": "vendor",
       "source": "https://support.google.com/drive/answer/2375082",
@@ -1466,7 +1466,7 @@
       "match": "^WhatsApp(?! Web)\\b",
       "way": "web",
       "target": "WhatsApp Web",
-      "note": "Link the phone again.",
+      "note": "You must link the phone again.",
       "tested": false,
       "evidence": "vendor",
       "source": "https://www.whatsapp.com/download/desktop",
@@ -1487,12 +1487,12 @@
       "match": "^WhatsApp Web$",
       "way": "web",
       "target": "WhatsApp Web",
-      "note": "The same website in the browser.",
+      "note": "It is the same website in the browser.",
       "tested": false,
       "evidence": "vendor",
       "source": "https://web.whatsapp.com/",
       "signIn": "again",
-      "signInNote": "The link to the phone is part of the browser. If it does not come along, link the phone again."
+      "signInNote": "The link to the phone is part of the browser. If it is not transferred, link the phone again."
     },
     {
       "id": "messenger",
@@ -1524,7 +1524,7 @@
       "match": "^Canva( [0-9]|$)",
       "way": "web",
       "target": "Canva in the browser",
-      "note": "Not checked on the vendor site.",
+      "note": "This has not been verified on the website of the vendor.",
       "tested": false,
       "evidence": "none",
       "source": null,
@@ -1536,7 +1536,7 @@
       "match": "^CapCut\\b",
       "way": "web",
       "target": "CapCut Online",
-      "note": "The vendor offers a web version. Linux support is not checked.",
+      "note": "The vendor offers a web version. Support for Linux has not been verified.",
       "tested": false,
       "evidence": "vendor",
       "source": "https://www.capcut.com/tools/desktop-video-editor",
@@ -1619,7 +1619,7 @@
       "match": "^Adobe Photoshop\\b(?! Lightroom)",
       "way": "alternative",
       "target": "Photopea or GIMP",
-      "note": "Both open PSD files, not always perfectly.",
+      "note": "Both programs open PSD files, but not always without errors.",
       "tested": false,
       "evidence": "vendor",
       "source": "https://www.photopea.com/learn/",
@@ -1650,7 +1650,7 @@
       "match": "^Adobe (Photoshop )?Lightroom\\b",
       "way": "alternative",
       "target": "darktable",
-      "note": "Photos move. Edits made in Lightroom do not move completely.",
+      "note": "Photos are transferred. Edits made in Lightroom are not transferred completely.",
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/darktable",
@@ -1717,7 +1717,7 @@
       "match": "^Adobe Premiere\\b",
       "way": "alternative",
       "target": "Kdenlive or DaVinci Resolve",
-      "note": "Projects do not move. Finish or export them first.",
+      "note": "Projects are not transferred. Finish or export them first.",
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/kdenlive",
@@ -1821,7 +1821,7 @@
       "match": "^ShareX\\b",
       "way": "alternative",
       "target": "Flameshot",
-      "note": "Screenshots with drawing tools.",
+      "note": "It takes screenshots and has drawing tools.",
       "tested": false,
       "evidence": "debian",
       "source": "https://tracker.debian.org/pkg/flameshot",
@@ -1996,7 +1996,7 @@
       "match": "^Adobe After Effects\\b",
       "way": "none",
       "target": null,
-      "note": "There is no Linux version, and no close replacement is chosen yet.",
+      "note": "There is no Linux version, and no suitable replacement has been selected yet.",
       "tested": false,
       "evidence": "none",
       "source": null
@@ -2062,7 +2062,7 @@
       "match": "^CCleaner\\b",
       "way": "none",
       "target": null,
-      "note": "Not needed. It cleans parts of Windows that do not exist here.",
+      "note": "It is not needed, because it cleans parts of Windows that do not exist on Universal OS.",
       "tested": false,
       "evidence": "none",
       "source": null
@@ -2073,7 +2073,7 @@
       "match": "^(Avast|AVG|McAfee|Norton)\\b",
       "way": "none",
       "target": null,
-      "note": "Made to protect Windows. The licence does not move.",
+      "note": "It protects Windows only. Its licence cannot be transferred.",
       "tested": false,
       "evidence": "none",
       "source": null

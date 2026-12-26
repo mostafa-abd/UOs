@@ -118,16 +118,16 @@ if ($List) {
     foreach ($bundle in $bundles) {
         Write-Host "`n$($bundle.Name)" -ForegroundColor Cyan
         foreach ($place in $bundle.Data) {
-            Write-Host "  $($place.What)$(if ($place.Guess) { ' (a guess)' }): $($place.From)"
+            Write-Host "  $($place.What)$(if ($place.Guess) { ' (assumed)' }): $($place.From)"
         }
         if ($bundle.Folder) { Write-Host "  Program: $($bundle.Folder)" }
         elseif ($bundle.Way -eq 'linux') { Write-Host "  Program: the Linux version, $($bundle.Target)" }
         else { Write-Host "  Program: not copied. $($bundle.Advice)" }
         if ($bundle.Registry.Count) { Write-Host "  Registry: $($bundle.Registry.Count) keys" }
         if (-not $bundle.Data.Count) { Write-Host '  No data was found.' -ForegroundColor Yellow }
-        if ($bundle.SignIn -eq 'again') { Write-Host '  You sign in again: Windows encrypts this login for this computer only.' }
+        if ($bundle.SignIn -eq 'again') { Write-Host '  You must sign in again, because Windows encrypts this sign-in for this computer only.' }
     }
-    Write-Host "`nNothing was copied. Files in Documents and Saved Games, such as saved games, move with your own files."
+    Write-Host "`nNothing was copied. Files in Documents and Saved Games, such as saved games, are transferred with your own files."
     return
 }
 
@@ -140,18 +140,18 @@ $running = @(foreach ($bundle in $bundles) {
     $names = @(Get-RunningName $bundle $processes)
     if ($names.Count) { "$($bundle.Name) ($($names -join ', '))" }
 })
-if ($running.Count) { throw "Close these programs first, or their data may be copied half written: $($running -join '; ')" }
+if ($running.Count) { throw "Close these programs first, because their data may be incomplete while they run: $($running -join '; ')" }
 
 $need = 0L
 foreach ($bundle in $bundles) {
     foreach ($path in @($bundle.Data | ForEach-Object { $_.Path }) + @($bundle.Folder | Where-Object { $_ })) {
-        if (Test-Inside $folder $path) { throw "The copy cannot go inside a folder that is being copied: $path" }
+        if (Test-Inside $folder $path) { throw "The copy cannot be created inside a folder that is copied: $path" }
         $need += (Get-FileList $path).Bytes
     }
 }
 $free = (New-Object IO.DriveInfo $folder.Substring(0, 2)).AvailableFreeSpace
 if ($free -lt $need + 200MB) {
-    throw "There is not enough space on $($folder.Substring(0, 2)): $(Format-Size $need) is needed and $(Format-Size $free) is free."
+    throw "There is not enough space on $($folder.Substring(0, 2)): $(Format-Size $need) is required and $(Format-Size $free) is available."
 }
 
 [void] [IO.Directory]::CreateDirectory($folder)
@@ -163,7 +163,7 @@ $done = @(foreach ($bundle in $bundles) {
 })
 $result = [ordered]@{
     format = 1; createdAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-    warning = 'This folder can open your accounts. Keep it private and delete it after the move.'
+    warning = 'This folder gives access to your accounts. Keep it private and delete it after the move.'
     windowsUser = Split-Path $env:USERPROFILE -Leaf; programs = $done
 }
 [IO.File]::WriteAllText("$folder\files.sha256", (($sums -join "`n") + "`n"), $utf8)
@@ -173,13 +173,13 @@ $problems = @($done | ForEach-Object { $_.parts } | ForEach-Object {
     $_.failed
     if ($_.Contains('leftOut')) { $_.leftOut }
 } | Where-Object { $_ })
-Write-Host "`nCopied and compared: $($sums.Count) files, $(Format-Size $need)."
+Write-Host "`nCopied and verified: $($sums.Count) files, $(Format-Size $need)."
 $cacheCount = ($done | ForEach-Object { $_.parts } | Where-Object { $_.Contains('cachesLeftOut') } |
     ForEach-Object { $_.cachesLeftOut } | Measure-Object -Sum).Sum
-if ($cacheCount) { Write-Host "Cache folders left out, because programs make them again: $cacheCount" }
+if ($cacheCount) { Write-Host "Cache folders that were omitted, because programs create them again: $cacheCount" }
 if ($problems.Count) {
     Write-Host "Not copied: $($problems.Count)" -ForegroundColor Yellow
     foreach ($line in $problems) { Write-Host "  - $line" }
 }
-Write-Host 'This folder can open your accounts. Keep it private and delete it after the move.' -ForegroundColor Yellow
+Write-Host 'This folder gives access to your accounts. Keep it private and delete it after the move.' -ForegroundColor Yellow
 if ($done | ForEach-Object { $_.parts } | Where-Object { @($_.failed | Where-Object { $_ }).Count }) { exit 1 }

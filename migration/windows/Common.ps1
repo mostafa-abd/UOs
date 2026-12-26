@@ -48,7 +48,7 @@ function Get-CopyAdvice($Program, [string[]] $Services) {
     }
     $start = "$($Program.Folder)\"
     if ($Services | Where-Object { $_.StartsWith($start, 'OrdinalIgnoreCase') }) {
-        return 'unlikely', 'It has a service or driver, which a copy does not bring along.'
+        return 'unlikely', 'It has a service or driver, which cannot be copied.'
     }
     return 'try', 'It has a folder of its own and no service or driver was found.'
 }

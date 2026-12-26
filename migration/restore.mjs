@@ -167,8 +167,8 @@ function report(results) {
     for (const { what, to, aside } of placed)
       console.log(`  ${what}: ~/${to}${aside ? ` (what was there is now ${aside})` : ''}`);
     if (kept.length) console.log(`  Kept in the copy, not used by the new program: ${kept.length}`);
-    if (usesWine) console.log('  Runs through Wine. Not tested yet, so it may need its installer.');
-    if (signIn === 'again') console.log('  Sign in again. Windows had encrypted this login.');
+    if (usesWine) console.log('  It runs through Wine. This has not been tested yet, so it may require its installer.');
+    if (signIn === 'again') console.log('  You must sign in again, because Windows had encrypted this sign-in.');
   }
 }
 
@@ -191,7 +191,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const folder = resolve(positionals[0]);
     if (values.check) {
       const { files, problems } = await check(folder);
-      console.log(problems.length ? problems.join('\n') : `All ${files} files are right.`);
+      console.log(problems.length ? problems.join('\n') : `All ${files} files are correct.`);
       process.exitCode = problems.length ? 1 : 0;
     } else report(await restore(folder, { home: values.home, only: values.only?.split(',') }));
   } catch (error) {

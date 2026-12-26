@@ -257,10 +257,10 @@ function Get-Summary($Plan) {
             $steps.Add("$online files are only in OneDrive, not on this computer. Download them first, or sign in to OneDrive in the browser later.")
         }
         $skipped = & $sum 'skippedFolders'
-        if ($skipped -gt 0) { $steps.Add("$skipped folders could not be read. Check them yourself.") }
-        if ($more) { $steps.Add('Counting stopped early. Run the scan again with a larger -MaxSeconds for the full size.') }
+        if ($skipped -gt 0) { $steps.Add("$skipped folders could not be read. Check these folders manually.") }
+        if ($more) { $steps.Add('The calculation stopped early. Run the scan again with a larger -MaxSeconds for the full size.') }
     } else {
-        $move.Add('Your files. Their size was not measured.')
+        $move.Add('Your files. Their size has not been measured.')
     }
     if ($folders | Where-Object { $_.drive -eq 'network' }) {
         $steps.Add('Some of your folders are on a network drive. They stay there and must be connected again.')
@@ -295,7 +295,7 @@ function Get-Summary($Plan) {
     if ($count['linux']) { $move.Add("Programs with a Linux version: $($count['linux']). ") }
     $ready = @($Plan.programs | Where-Object { $_.dataFound.Count -gt 0 })
     if ($ready.Count) {
-        $move.Add("Programs that move with their data: $($ready.Count). $(($ready | ForEach-Object { $_.name }) -join ', ').")
+        $move.Add("Programs that are transferred with their data: $($ready.Count). $(($ready | ForEach-Object { $_.name }) -join ', ').")
     }
     if ($Plan.steam -and $Plan.steam.games -gt 0) {
         $move.Add("Steam games: $($Plan.steam.games), $(Format-Size $Plan.steam.bytes). Their files are copied, so most of it is not downloaded again.")
@@ -303,11 +303,11 @@ function Get-Summary($Plan) {
     if ($count['web']) { $move.Add("Programs that open in the browser: $($count['web']).") }
     if ($count['wine']) { $steps.Add("Programs to try through Wine: $($count['wine']). None has been tested yet.") }
     if ($count['alternative']) { $steps.Add("Programs that need a replacement: $($count['alternative']). The plan suggests one for each.") }
-    if ($count['unknown']) { $steps.Add("Programs not known yet: $($count['unknown']). Check that you have another way to do that work.") }
+    if ($count['unknown']) { $steps.Add("Programs that are not known yet: $($count['unknown']). Check that you have another way to do that work.") }
     $try = @($Plan.programs | Where-Object { $_.Contains('copy') -and $_.copy -eq 'try' }).Count
-    if ($try) { $steps.Add("Programs worth trying as they are: $try. Copy-Programs.ps1 takes their data along. Some will still need their installer.") }
+    if ($try) { $steps.Add("Programs whose Windows version may run: $try. Copy-Programs.ps1 copies them with their data. Some of them still require their installer.") }
     $again = @($Plan.programs | Where-Object { $_.signIn -eq 'again' } | ForEach-Object { $_.name })
-    if ($again.Count) { $steps.Add("Sign in again to: $($again -join ', '). Windows encrypts their logins for this computer only.") }
+    if ($again.Count) { $steps.Add("Sign in again to: $($again -join ', '). Windows encrypts these sign-ins for this computer only.") }
     foreach ($program in $Plan.programs | Where-Object { $_.way -eq 'none' }) {
         $never.Add("$($program.name). $($program.note)")
     }
@@ -356,7 +356,7 @@ $plan.summary = Get-Summary $plan
 $json = ConvertTo-Json $plan -Depth 6
 [IO.File]::WriteAllText($target, $json, (New-Object Text.UTF8Encoding $false))
 
-$titles = [ordered]@{ willMove = 'Will move'; needsYou = 'Needs a step from you'; cannotMove = 'Cannot move' }
+$titles = [ordered]@{ willMove = 'Will be transferred'; needsYou = 'Requires a step from you'; cannotMove = 'Cannot be transferred' }
 foreach ($section in $titles.Keys) {
     Write-Host "`n$($titles[$section])" -ForegroundColor Cyan
     foreach ($line in $plan.summary[$section]) { Write-Host "  - $line" }

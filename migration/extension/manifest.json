@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Move to Universal OS",
-  "description": "Saves the sign-ins, bookmarks and history of this browser in one locked file, for the move to Universal OS. Nothing is sent anywhere.",
+  "description": "Saves the sign-ins, bookmarks and history of this browser in one encrypted file for Universal OS. Nothing is sent anywhere.",
   "version": "1.0",
   "minimum_chrome_version": "130",
   "incognito": "not_allowed",

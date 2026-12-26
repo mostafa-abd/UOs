@@ -2,7 +2,8 @@
 //! else: its data, the screen and the sound of the user. All of them are put below folders that
 //! only root can change, so they cannot become something else on the way.
 
-use crate::android_facts::{Folder, RUNNING};
+use crate::android_facts::RUNNING;
+use crate::folder::Folder;
 use crate::run::{run, Answer};
 use crate::socket::USER_ID;
 use std::ffi::CString;

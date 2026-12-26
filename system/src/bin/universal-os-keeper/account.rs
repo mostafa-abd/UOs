@@ -2,15 +2,16 @@
 //! and for the encrypted disk together. The recovery key takes its place when it is forgotten.
 //! Both only go through stdin of other programs, or through a file in memory that has no name.
 
-use crate::people::Person;
+use crate::people::{Person, FIRST};
 use crate::pin::{self, Pins};
 use crate::{luks, secrets, sessions};
 use crate::recovery_key::{looks_like_one, Key};
 use crate::run::{run, run_with, Answer};
 use crate::Facts;
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::fs;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// The program of PAM that compares a password. It is asked directly, as root.
@@ -18,6 +19,8 @@ const CHECKER: &str = "/usr/sbin/unix_chkpwd";
 /// Left by usr/lib/universal-os/unlock when the disk was opened with the recovery key.
 const STARTED_WITH_KEY: &str = "/run/universal-os/started-with-key";
 const SHORTEST: usize = 8;
+/// After this long without another one, wrong guesses are forgotten.
+const REMEMBERED: Duration = Duration::from_secs(600);
 
 /* ---------- Guesses ---------- */
 
@@ -39,6 +42,10 @@ struct Guesses {
 }
 
 impl Guesses {
+    fn is_new(&self, now: Instant) -> bool {
+        self.last.is_none_or(|last| now.saturating_duration_since(last) >= REMEMBERED)
+    }
+
     fn wait(&self, now: Instant) -> u64 {
         let Some(last) = self.last else { return 0 };
         let passed = now.saturating_duration_since(last).as_secs_f64();
@@ -50,28 +57,73 @@ impl Guesses {
     }
 }
 
-static GUESSES: Mutex<Guesses> = Mutex::new(Guesses { failures: 0, last: None });
+/// What somebody tries to open.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Gate {
+    /// The account with this name, by its password, its PIN or the recovery key.
+    Account(String),
+    /// More time for this person, which each parent can give.
+    MoreTime(String),
+    /// Keys of saved passwords.
+    Stores,
+}
+
+/// What an answer was worth.
+#[derive(Clone, Copy, PartialEq)]
+enum Worth {
+    Wrong,
+    /// It opens, but whoever tries can have chosen it, so it takes no wrong answer away.
+    Own,
+    Right,
+}
+
+impl From<bool> for Worth {
+    fn from(is_right: bool) -> Self {
+        if is_right { Self::Right } else { Self::Wrong }
+    }
+}
+
+/// Wrong guesses count for the one who tries and for what they try. So nobody takes away the wait of
+/// somebody else, with a right answer to another question, and nobody makes others wait.
+type Gates = BTreeMap<(u32, Gate), Arc<Mutex<Guesses>>>;
+static GATES: Mutex<Gates> = Mutex::new(BTreeMap::new());
+
+fn guesses_of(asker: u32, gate: Gate) -> Arc<Mutex<Guesses>> {
+    let mut gates = GATES.lock().unwrap();
+    // One that is in use is locked, or somebody else has it in their hands.
+    let now = Instant::now();
+    gates.retain(|_, one| Arc::strong_count(one) > 1 || one.try_lock().is_ok_and(|one| !one.is_new(now)));
+    gates.entry((asker, gate)).or_default().clone()
+}
 
 /// The guesses are only known in memory, so the keeper stays while they count.
 pub fn is_guessing() -> bool {
-    let guesses = GUESSES.lock().unwrap();
-    guesses.last.is_some_and(|last| last.elapsed() < Duration::from_secs(600))
+    let now = Instant::now();
+    GATES.lock().unwrap().values().any(|one| one.try_lock().map_or(true, |one| !one.is_new(now)))
 }
 
-pub fn wait() -> u64 {
-    GUESSES.lock().unwrap().wait(Instant::now())
+/// How long this person waits before they can try their own password again.
+pub fn wait(person: &Person) -> u64 {
+    guesses_of(person.uid, Gate::Account(person.user.clone())).lock().unwrap().wait(Instant::now())
 }
 
 /// Held during the whole check, so many guesses at the same time wait for each other.
-pub fn guess(what: &str, is_right: impl FnOnce() -> bool) -> Answer<()> {
-    let mut guesses = GUESSES.lock().unwrap();
-    let wait = guesses.wait(Instant::now());
+fn guess<W: Into<Worth>>(asker: u32, gate: Gate, what: &str, look: impl FnOnce() -> W) -> Answer<()> {
+    let known = guesses_of(asker, gate);
+    let mut guesses = known.lock().unwrap();
+    let now = Instant::now();
+    if guesses.is_new(now) {
+        *guesses = Guesses::default();
+    }
+    let wait = guesses.wait(now);
     if wait > 0 {
         return Err(format!("Wait {wait} seconds before you try again"));
     }
-    let right = is_right();
-    guesses.count(right, Instant::now());
-    if right {
+    let worth = look().into();
+    if worth != Worth::Own {
+        guesses.count(worth == Worth::Right, Instant::now());
+    }
+    if worth != Worth::Wrong {
         return Ok(());
     }
     eprintln!("A wrong {what} was tried ({} in a row)", guesses.failures);
@@ -88,26 +140,45 @@ fn is_password(user: &str, password: &str) -> bool {
     is_right
 }
 
-pub fn verify(user: &str, password: &str) -> Answer<()> {
-    guess("password", || is_password(user, password))
+/// The own password of somebody.
+pub fn verify(person: &Person, password: &str) -> Answer<()> {
+    verify_other(person.uid, &person.user, password)
 }
 
-/// The place of the first person in this list who has the password. All together are one guess.
-pub fn verify_one_of(users: &[&str], password: &str) -> Answer<usize> {
+/// The password of `user`, which somebody else can have typed: the number `asker` is the one of the
+/// desktop that it was typed in.
+pub fn verify_other(asker: u32, user: &str, password: &str) -> Answer<()> {
+    guess(asker, Gate::Account(user.into()), "password", || is_password(user, password))
+}
+
+/// For keys of saved passwords, see secrets.rs. Everybody can make some with a password of their choice.
+pub fn guess_store(asker: u32, is_right: impl FnOnce() -> bool) -> Answer<()> {
+    guess(asker, Gate::Stores, "password", || if is_right() { Worth::Own } else { Worth::Wrong })
+}
+
+/// The place of the first person in this list who has the password. All together are one guess. The
+/// first is the one who wants more time, and knows their own password.
+pub fn verify_one_of(asker: u32, users: &[&str], password: &str) -> Answer<usize> {
     let mut found = None;
-    guess("password", || {
+    let gate = Gate::MoreTime(users.first().copied().unwrap_or_default().into());
+    guess(asker, gate, "password", || {
         found = users.iter().position(|user| is_password(user, password));
-        found.is_some()
+        match found {
+            None => Worth::Wrong,
+            Some(0) => Worth::Own,
+            Some(_) => Worth::Right,
+        }
     })?;
     Ok(found.unwrap_or_default())
 }
 
 /// For the locked screen, and before saved passwords are shown: a PIN opens nothing else, and not the first time after a start. Others
 /// who may open the disk could restart the computer again and again, and guess a little each time.
-pub fn verify_or_pin(person: &Person, password: &str) -> Answer<()> {
-    let (pins, user) = (Pins::here(), &person.user);
-    let (waits, was_used) = (wait() > 0, sessions::was_used(person.uid));
-    guess("password", || was_used && pins.opens(user, password) || is_password(user, password)).map_err(|reason| {
+pub fn verify_or_pin(asker: u32, person: &Person, password: &str) -> Answer<()> {
+    let (pins, user, gate) = (Pins::here(), &person.user, Gate::Account(person.user.clone()));
+    let waits = guesses_of(asker, gate.clone()).lock().unwrap().wait(Instant::now()) > 0;
+    let was_used = sessions::was_used(person.uid);
+    guess(asker, gate, "password", || was_used && pins.opens(user, password) || is_password(user, password)).map_err(|reason| {
         if waits || !pins.is_set(user) {
             reason
         } else if !was_used && pin::looks_like_one(password) {
@@ -141,6 +212,11 @@ pub fn check_new(old: &str, new: &str) -> Answer<()> {
     Ok(())
 }
 
+/// An update keeps a version of the system just now, and that would hold the old password.
+pub fn no_update() -> Answer<()> {
+    if crate::update::is_running() { Err("An update is running. Change the password when it is done".into()) } else { Ok(()) }
+}
+
 fn disk_of(facts: &Facts) -> Option<String> {
     facts.luks.as_ref().map(|uuid| format!("/dev/disk/by-uuid/{uuid}"))
 }
@@ -148,10 +224,7 @@ fn disk_of(facts: &Facts) -> Option<String> {
 /// Sets the new password for the user, for the disk and for older versions in the start menu.
 /// `secret` opens the disk now.
 fn set(facts: &Facts, secret: &str, new: &str) -> Answer<()> {
-    // It keeps a version of the system just now, and that would hold the old password.
-    if crate::update::is_running() {
-        return Err("An update is running. Change the password when it is done".into());
-    }
+    no_update()?;
     let for_user = || {
         run_with("chpasswd", &[], Some(&format!("{}:{new}\n", facts.user)), 60)
             .map(drop)
@@ -170,7 +243,7 @@ fn set(facts: &Facts, secret: &str, new: &str) -> Answer<()> {
 }
 
 pub fn change(facts: &Facts, old: &str, new: &str) -> Answer<()> {
-    verify(&facts.user, old)?;
+    verify_other(FIRST, &facts.user, old)?;
     check_new(old, new)?;
     set(facts, old, new)
 }
@@ -195,7 +268,7 @@ const NO_KEY: &str = "The disk is not encrypted, so there is no recovery key";
 pub fn use_key(facts: &Facts, key: &str, password: &str) -> Answer<()> {
     let disk = disk_of(facts).ok_or(NO_KEY)?;
     let key = Key::read(key)?;
-    verify(&facts.user, password)?;
+    verify_other(FIRST, &facts.user, password)?;
     let day = run("date", &["+%F"], 5)?;
     luks::set_recovery_key(&disk, password, &key, day.trim())?;
     eprintln!("There is a new recovery key");
@@ -208,10 +281,10 @@ pub fn recover(facts: &Facts, key: &str, new: &str) -> Answer<()> {
     let disk = disk_of(facts).ok_or(NO_KEY)?;
     // A key with a typing mistake is no guess: everybody can see that it opens nothing.
     let key = Key::read(key)?;
-    guess("recovery key", || luks::opens_with_key(&disk, &key).unwrap_or(false))?;
+    guess(FIRST, Gate::Account(facts.user.clone()), "recovery key", || luks::opens_with_key(&disk, &key).unwrap_or(false))?;
     check_new("", new)?;
     set(facts, key.passphrase(), new)?;
-    sessions::open(crate::people::FIRST)
+    sessions::open(FIRST)
 }
 
 #[cfg(test)]
@@ -232,6 +305,59 @@ mod tests {
         assert_eq!(guesses.wait(start + Duration::from_secs(60)), 0);
         guesses.count(true, start);
         assert_eq!((guesses.failures, guesses.wait(start)), (0, 0));
+    }
+
+    fn wrong(asker: u32, gate: &Gate, times: u32) -> Answer<()> {
+        (0..times).map(|_| guess(asker, gate.clone(), "password", || false)).last().unwrap()
+    }
+
+    #[test]
+    fn nobody_takes_away_or_makes_the_wait_of_somebody_else() {
+        // The numbers belong to this test alone, because all tests share the guesses.
+        let (child, mona) = (2001, 2000);
+        let account = |user: &str| Gate::Account(user.into());
+        assert!(wrong(child, &account("mona-t"), 4).unwrap_err().starts_with("Wait "));
+        // The own password, more time, or keys that somebody made for this: the wait is still there.
+        for gate in [account("child-t"), Gate::MoreTime("child-t".into()), Gate::Stores] {
+            assert_eq!(guess(child, gate, "password", || true), Ok(()));
+            assert!(guess(child, account("mona-t"), "password", || -> bool { panic!("it is not even looked at") }).is_err());
+        }
+        // And mona opens her own desktop at once.
+        assert_eq!(guess(mona, account("mona-t"), "password", || true), Ok(()));
+        assert!(guess(child, account("mona-t"), "password", || true).is_err());
+        assert!(is_guessing());
+    }
+
+    #[test]
+    fn a_right_answer_ends_the_own_wait_but_not_for_stores() {
+        let gate = Gate::Account("right-t".into());
+        let _ = wrong(2002, &gate, 2);
+        guess(2002, gate.clone(), "password", || true).unwrap();
+        assert!(wrong(2002, &gate, 3).unwrap_err().contains("not right"), "it begins anew");
+        assert!(guess(2002, gate, "password", || true).is_err());
+
+        for _ in 0..3 {
+            let _ = guess_store(2002, || true);
+            assert!(guess_store(2002, || false).unwrap_err().contains("not right"));
+        }
+        assert!(guess_store(2002, || true).unwrap_err().starts_with("Wait "));
+
+        // A child cannot try passwords of parents, with the own one in between.
+        let more = || Gate::MoreTime("child-w".into());
+        for _ in 0..3 {
+            assert!(guess(2004, more(), "password", || Worth::Wrong).unwrap_err().contains("not right"));
+            let _ = guess(2004, more(), "password", || Worth::Own);
+        }
+        assert!(guess(2004, more(), "password", || Worth::Right).unwrap_err().starts_with("Wait "));
+    }
+
+    #[test]
+    fn guesses_are_forgotten_after_a_while() {
+        let start = Instant::now();
+        let mut guesses = Guesses::default();
+        assert!(guesses.is_new(start));
+        guesses.count(false, start);
+        assert!(!guesses.is_new(start + REMEMBERED - Duration::from_secs(1)) && guesses.is_new(start + REMEMBERED));
     }
 
     #[test]

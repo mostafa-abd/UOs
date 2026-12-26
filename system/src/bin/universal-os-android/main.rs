@@ -19,6 +19,9 @@
 #[allow(dead_code)]
 #[path = "../../android_facts.rs"]
 mod android_facts;
+#[allow(dead_code)]
+#[path = "../../folder.rs"]
+mod folder;
 mod frames;
 mod icons;
 mod inside;

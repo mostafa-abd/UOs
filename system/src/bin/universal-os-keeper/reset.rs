@@ -9,13 +9,14 @@
 //!               and printers of this computer. The people and their passwords stay. Only somebody who
 //!               manages the computer can ask for it. The others are only about the one who asks.
 
+use crate::folder::Folder;
 use crate::run::{run, Answer};
 use crate::update::{self, now};
 use crate::people::{self, FIRST, GUEST};
 use crate::{account, household, past, safe, trial, Facts};
 use serde_json::{json, Value};
 use std::fs::{self, DirBuilder};
-use std::os::unix::fs::{chown, DirBuilderExt};
+use std::os::unix::fs::{lchown, DirBuilderExt};
 use std::path::{Path, PathBuf};
 
 const HOME: &str = "/home";
@@ -180,7 +181,7 @@ pub fn ask(asker: &people::Person, password: &str, what: &str) -> Answer<()> {
     if what == "everything" && !is_admin {
         return Err("Only somebody who manages this computer can remove everything".into());
     }
-    account::verify(&asker.user, password)?;
+    account::verify(asker, password)?;
     if what == "forget" {
         return remove(&aside_of(&asker.user));
     }
@@ -237,27 +238,31 @@ fn begin_anew(home: &Path, person: &Person, start: &Path) -> Answer<()> {
     Ok(())
 }
 
-/// Makes the folder with those above it, and gives the new ones to the user.
-fn folders(top: &Path, inside: &Path, person: &Person) -> Answer<()> {
-    let mut path = top.to_path_buf();
-    for part in inside.components() {
-        path.push(part);
+/// Makes the folder with those above it, and gives the new ones to the user. The user can have put a
+/// link in the place of one of them, and root would be led to the files of somebody else by it.
+fn folders(top: &Path, inside: &Path, person: &Person) -> Answer<Folder> {
+    let mut folder = Folder::open(top, ".").ok_or_else(|| format!("{} is no folder", top.display()))?;
+    for name in inside.iter().map(|name| name.to_string_lossy()) {
+        let path = folder.path(&name);
         match DirBuilder::new().mode(0o700).create(&path) {
-            Ok(()) => chown(&path, Some(person.user), Some(person.group)).map_err(say)?,
+            Ok(()) => lchown(&path, Some(person.user), Some(person.group)).map_err(say)?,
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(say(error)),
         }
+        folder = folder.below(&name).ok_or_else(|| format!("\"{name}\" in {} is a link and no folder", inside.display()))?;
     }
-    Ok(())
+    Ok(folder)
 }
 
 /// Moves what somebody made in the hidden folder `top` from one of the two places to the other, unless
-/// there is one already.
+/// there is one already. What lies behind a link is somewhere else, so it stays where it is.
 fn move_made(from: &Path, to: &Path, person: &Person, top: &str) -> Answer<()> {
-    for name in MADE.map(Path::new).into_iter().filter(|name| name.starts_with(top)) {
-        if from.join(name).symlink_metadata().is_ok() && to.join(name).symlink_metadata().is_err() {
-            folders(to, name.parent().unwrap_or(name), person)?;
-            fs::rename(from.join(name), to.join(name)).map_err(|error| format!("{}: {error}", name.display()))?;
+    for path in MADE.into_iter().filter(|path| Path::new(path).starts_with(top)) {
+        let (inside, name) = path.rsplit_once('/').unwrap_or((".", path));
+        let Some(source) = Folder::open(from, inside).filter(|folder| folder.path(name).symlink_metadata().is_ok()) else { continue };
+        let target = folders(to, Path::new(inside), person)?;
+        if target.path(name).symlink_metadata().is_err() {
+            fs::rename(source.path(name), target.path(name)).map_err(|error| format!("{path}: {error}"))?;
         }
     }
     Ok(())
@@ -466,6 +471,53 @@ mod tests {
         assert_eq!(read("mona/.local/share/Trash/files/Old.txt").as_deref(), Some("old"));
         assert_eq!(read(".universal-os-android/data").as_deref(), Some("android"));
         assert!(!top.join(BEFORE).join("mona").exists());
+        fs::remove_dir_all(top).unwrap();
+    }
+
+    /// Two homes in a folder of their own, and in both the same file with the name of its owner.
+    fn neighbours(name: &str) -> (PathBuf, Person) {
+        let top = std::env::temp_dir().join(format!("uos-reset-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&top);
+        for who in ["mona", "omar"] {
+            let folder = top.join(who).join(".local/share/universal-os/desktop");
+            fs::create_dir_all(&folder).unwrap();
+            fs::create_dir_all(top.join(who).join(".config")).unwrap();
+            fs::write(folder.join("notes.json"), who).unwrap();
+        }
+        fs::create_dir_all(top.join("skel")).unwrap();
+        let about = top.metadata().unwrap();
+        (top, Person { name: "omar".into(), user: about.uid(), group: about.gid() })
+    }
+
+    #[test]
+    fn a_link_in_a_home_leads_to_nobody_else() {
+        const NOTES: &str = ".local/share/universal-os/desktop/notes.json";
+        for link in [".local", ".local/share", ".local/share/universal-os", ".local/share/universal-os/desktop"] {
+            let (top, omar) = neighbours("link");
+            fs::remove_dir_all(top.join("omar").join(link)).unwrap();
+            std::os::unix::fs::symlink(top.join("mona").join(link), top.join("omar").join(link)).unwrap();
+            put_aside(&top, &omar, &top.join("skel"), true, false).unwrap();
+            assert_eq!(fs::read_to_string(top.join("mona").join(NOTES)).unwrap(), "mona", "{link}");
+            assert!(!top.join("omar").join(NOTES).exists(), "{link}");
+            // The link is only a file of omar, so it is put aside and comes back.
+            take_back(&top, &omar).unwrap();
+            assert_eq!(fs::read_link(top.join("omar").join(link)).unwrap(), top.join("mona").join(link));
+            assert_eq!(fs::read_to_string(top.join("mona").join(NOTES)).unwrap(), "mona", "{link}");
+            fs::remove_dir_all(top).unwrap();
+        }
+    }
+
+    #[test]
+    fn taking_back_puts_nothing_into_the_home_of_somebody_else() {
+        let (top, omar) = neighbours("plant");
+        fs::remove_dir_all(top.join("omar/.config")).unwrap();
+        std::os::unix::fs::symlink(top.join("mona/.config"), top.join("omar/.config")).unwrap();
+        put_aside(&top, &omar, &top.join("skel"), true, false).unwrap();
+        fs::create_dir_all(top.join("omar/.config/enchant")).unwrap();
+        fs::write(top.join("omar/.config/enchant/en.dic"), "omar").unwrap();
+        assert!(take_back(&top, &omar).unwrap_err().contains("is a link"));
+        assert_eq!(fs::read_dir(top.join("mona/.config")).unwrap().count(), 0);
+        assert!(top.join("omar/.config/enchant/en.dic").exists(), "and nothing is lost");
         fs::remove_dir_all(top).unwrap();
     }
 

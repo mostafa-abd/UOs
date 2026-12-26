@@ -1,7 +1,8 @@
 //! Three fixed commands inside Android. Its answers are not trusted: only known words, names of
 //! packages and digits of them are used.
 
-use crate::android_facts::{good_package, Folder, WAITING, WAITING_FILE};
+use crate::android_facts::{good_package, WAITING, WAITING_FILE};
+use crate::folder::Folder;
 use crate::run::{run, Answer};
 use crate::session::{self, DATA};
 use crate::socket::USER_ID;

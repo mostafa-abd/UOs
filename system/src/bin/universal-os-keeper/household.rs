@@ -4,6 +4,7 @@
 use crate::pin::Pins;
 use crate::people::{self, Person, FIRST, GUEST, GUEST_USER, STANDARD, STANDARD_ID};
 use crate::run::{run, run_with, Answer};
+use crate::choices::{read as choices_now, write_whole, FILE as CHOICES};
 use crate::{account, family, luks, reset, secrets, sessions, Facts};
 use serde_json::{json, Value};
 use std::fs;
@@ -49,7 +50,7 @@ fn permit(asker: &Person, password: &str) -> Answer<()> {
     if !is_admin(asker) {
         return Err("Only somebody who manages this computer can do that".into());
     }
-    account::verify(&asker.user, password)
+    account::verify(asker, password)
 }
 
 /* ---------- What is there ---------- */
@@ -212,10 +213,35 @@ pub fn remove(facts: &Facts, asker: &Person, request: &Value) -> Answer<Value> {
     if let Err(reason) = secrets::forget(&person.user) {
         eprintln!("The key for saved passwords is still there: {reason}");
     }
+    forget_sharing(&person);
     family::forget(&person);
     sessions::forget(&person);
     eprintln!("The account with the number {} was removed", person.uid);
     Ok(json!({ "kept": kept }))
+}
+
+/// The password for sharing folders is another one, which Samba keeps by the name of the account. The
+/// next person with this name must not get it, nor the folders that were shared with it.
+fn forget_sharing(person: &Person) {
+    if Path::new("/usr/bin/smbpasswd").exists() {
+        let _ = run("smbpasswd", &["-x", &person.user], 30);
+    }
+    let kept = without_sharing(choices_now(), person);
+    if let Err(reason) = kept.map_or(Ok(()), |kept| write_whole(CHOICES, &kept.to_string())) {
+        eprintln!("The shared folders of the account are still written down: {reason}");
+    }
+}
+
+/// The choices without what is about this person, or nothing when they said nothing about them.
+fn without_sharing(mut choices: Value, person: &Person) -> Option<Value> {
+    let before = choices.clone();
+    if let Some(all) = choices.as_object_mut() {
+        all.remove(&format!("secret-{}", person.uid));
+        if let Some(folders) = all.get_mut("folders").and_then(Value::as_array_mut) {
+            folders.retain(|folder| folder["user"] != person.user.as_str());
+        }
+    }
+    (choices != before).then_some(choices)
 }
 
 /// Moves the files of a person into a folder of somebody else, and gives them to that one. Root
@@ -285,12 +311,13 @@ pub fn change(asker: &Person, request: &Value) -> Answer<()> {
 
 /// The own password of somebody who is not the first account. For that one see account.rs.
 pub fn change_password(facts: &Facts, person: &Person, old: &str, new: &str) -> Answer<()> {
-    account::verify(&person.user, old)?;
+    account::verify(person, old)?;
     account::check_new(old, new)?;
     give_password(facts, person, old, new)
 }
 
 fn give_password(facts: &Facts, person: &Person, secret: &str, new: &str) -> Answer<()> {
+    account::no_update()?;
     if let Some(disk) = disk_of(facts).filter(|disk| luks::has_person(disk, &person.user)) {
         luks::set_person(&disk, secret, &person.user, new)
             .map_err(|reason| format!("The password of the disk was not changed ({reason}). Nothing is different"))?;
@@ -373,6 +400,17 @@ pub fn set_face(person: &Person, picture: &str) -> Answer<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_next_person_with_this_name_shares_nothing() {
+        let lina = Person { user: "lina".into(), name: "Lina".into(), uid: 1001, gid: 1001, home: "/home/lina".into() };
+        let mine = json!({ "name": "A", "path": "/home/mona/A" });
+        let choices = json!({ "secret": true, "secret-1001": true, "secret-1002": true, "on": ["folders"], "folders": [mine, { "user": "lina", "name": "B" }, { "user": "omar", "name": "C" }] });
+        let left = json!({ "secret": true, "secret-1002": true, "on": ["folders"], "folders": [mine, { "user": "omar", "name": "C" }] });
+        assert_eq!(without_sharing(choices, &lina), Some(left.clone()));
+        assert_eq!(without_sharing(left, &lina), None);
+        assert_eq!(without_sharing(json!({}), &lina), None);
+    }
 
     #[test]
     fn a_new_person_gets_a_free_number() {

@@ -1,6 +1,7 @@
 //! Android on the disk: downloading it through Waydroid, its settings, and removing it.
 
-use crate::android_facts::{installed, sizes, with_settings, Computer, Folder, CONFIG, ICONS, UNFINISHED, WORK};
+use crate::android_facts::{installed, sizes, with_settings, Computer, CONFIG, ICONS, UNFINISHED, WORK};
+use crate::folder::Folder;
 use crate::{frames, icons};
 use crate::run::{run, Answer};
 use crate::session::{self, STORE};

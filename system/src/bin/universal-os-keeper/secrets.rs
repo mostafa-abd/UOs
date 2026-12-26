@@ -196,10 +196,12 @@ pub fn give(person: &Person, request: &Value) -> Answer<Value> {
 }
 
 pub fn open_with(person: &Person, request: &Value) -> Answer<Value> {
-    let _one = CHANGES.lock().unwrap();
     let id = request["id"].as_str().filter(|id| is_id(id)).ok_or("Unknown request")?;
     let mut opened = Err("This password does not open them".into());
-    account::guess("password", || {
+    account::guess_store(person.uid, || {
+        // Only inside of the guess. A password that was right does it in the same order (see `seen`), and
+        // in the other one both could wait for each other forever.
+        let _one = CHANGES.lock().unwrap();
         opened = Keys::here().open_with(&person.user, id, request["password"].as_str().unwrap_or_default());
         opened.is_ok()
     })?;
@@ -217,6 +219,28 @@ mod tests {
             fs::create_dir_all(folder.join(part)).unwrap();
         }
         Keys { file: folder.join("lib/secrets.json"), opened: folder.join("run/secrets.json") }
+    }
+
+    #[test]
+    fn a_right_password_and_an_old_store_do_not_wait_for_each_other() {
+        let person = Person { user: "order-t".into(), name: "T".into(), uid: 2003, gid: 2003, home: "/home/order-t".into() };
+        let (tell, told) = std::sync::mpsc::channel();
+        for old in [true, false] {
+            let (tell, person) = (tell.clone(), person.clone());
+            std::thread::spawn(move || {
+                for _ in 0..200 {
+                    if old {
+                        let _ = open_with(&person, &json!({ "id": "0123456789abcdef", "password": "x" }));
+                    } else {
+                        let _ = account::guess_store(person.uid, || { drop(CHANGES.lock().unwrap()); true });
+                    }
+                }
+                tell.send(()).unwrap();
+            });
+        }
+        for _ in 0..2 {
+            told.recv_timeout(std::time::Duration::from_secs(20)).expect("one waits for the other");
+        }
     }
 
     fn restart(keys: &Keys) {

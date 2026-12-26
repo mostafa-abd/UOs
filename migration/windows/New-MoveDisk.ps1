@@ -53,11 +53,20 @@ public static extern bool CloseHandle(IntPtr handle);
     [void] [UniversalOS.Disk]::CloseHandle($handle)
 }
 
+# The letter goes first, so that it never stands for a disk that is gone.
+function Close-DiskFile([string] $Path) {
+    $disk = Get-DiskImage -ImagePath $Path | Get-Disk
+    foreach ($part in @($disk | Get-Partition | Where-Object { $_.DriveLetter })) {
+        $part | Remove-PartitionAccessPath -AccessPath "$($part.DriveLetter):\"
+    }
+    [void] (Dismount-DiskImage -ImagePath $Path)
+}
+
 $new = $false
 try {
     if ($File -notmatch '^[A-Za-z]:\\[^"\r\n]+\.vhdx$') { throw 'This is not a place for a virtual disk.' }
     if ($Action -eq 'close') {
-        [void] (Dismount-DiskImage -ImagePath $File)
+        Close-DiskFile $File
         [IO.File]::WriteAllText($Answer, 'ok')
         return
     }
@@ -78,7 +87,7 @@ try {
 } catch {
     $why = $_
     if ($new) {
-        try { [void] (Dismount-DiskImage -ImagePath $File) } catch { }
+        try { Close-DiskFile $File } catch { try { [void] (Dismount-DiskImage -ImagePath $File) } catch { } }
         [IO.File]::Delete($File)
     }
     [IO.File]::WriteAllText($Answer, "$($why.Exception.GetBaseException().Message)")

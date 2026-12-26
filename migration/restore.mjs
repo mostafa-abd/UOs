@@ -167,8 +167,12 @@ function report(results) {
     for (const { what, to, aside } of placed)
       console.log(`  ${what}: ~/${to}${aside ? ` (what was there is now ${aside})` : ''}`);
     if (kept.length) console.log(`  Kept in the copy, not used by the new program: ${kept.length}`);
-    if (usesWine) console.log('  It runs through Wine. This has not been tested yet, so it may require its installer.');
-    if (signIn === 'again') console.log('  You must sign in again, because Windows had encrypted this sign-in.');
+    if (usesWine)
+      console.log(
+        '  It runs through Wine. This has not been tested yet, so it may require its installer.',
+      );
+    if (signIn === 'again')
+      console.log('  You must sign in again, because Windows had encrypted this sign-in.');
   }
 }
 

@@ -49,7 +49,7 @@ impl Drive {
     }
 
     /// Makes a new file. A link that a program put in its place is not followed.
-    fn create(&self, path: &Path) -> io::Result<File> {
+    pub(super) fn create(&self, path: &Path) -> io::Result<File> {
         let folder = path.parent().and_then(|folder| self.at(folder)).ok_or(ErrorKind::NotFound)?;
         let name = std::ffi::CString::new(path.file_name().unwrap_or_default().as_bytes())?;
         let flags = libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC;

@@ -782,6 +782,20 @@ impl Drive {
         }
         std::io::copy(&mut file, &mut File::create_new(to)?).map(|_| ())
     }
+
+    /// Puts a copy of a file of the user into the space, in the place of an older one. A program that
+    /// was here before could have left links on the way or in its place. None of them is followed.
+    fn put_in(&self, from: &Path, path: &Path) -> std::io::Result<()> {
+        let mut folder = PathBuf::new();
+        for part in path.parent().unwrap_or(Path::new("")) {
+            let above = self.at(&folder).ok_or_else(|| std::io::Error::other("The space of this program is damaged"))?;
+            let name = std::ffi::CString::new(part.as_bytes())?;
+            unsafe { libc::mkdirat(above.as_raw_fd(), name.as_ptr(), 0o755) };
+            folder.push(part);
+        }
+        self.delete(path);
+        std::io::copy(&mut File::open(from)?, &mut self.create(path)?).map(drop)
+    }
 }
 
 /// Puts the documents of a space into a folder. "users/a/Documents/x.txt" becomes
@@ -943,15 +957,13 @@ pub fn look(path: &str) -> Answer<Value> {
     Ok(beside(&full).map_or(Value::Null, |all| json!({ "folder": folder, "files": all.files, "size": all.size })))
 }
 
-/// Copies the files next to a program into the new space. Nothing of Wine runs at this time.
-fn copy_beside(full: &Path, to: &Path) -> std::io::Result<()> {
+/// Copies the files next to a program into its space. Nothing of Wine runs at this time.
+fn copy_beside(full: &Path, drive: &Drive, to: &Path) -> std::io::Result<()> {
     let from = full.parent().unwrap_or(full);
     let mut result = Ok(());
     walk(from, 0, &mut |path, _| {
-        let target = to.join(path.strip_prefix(from).unwrap_or(path));
-        let folder = target.parent().unwrap_or(to);
-        if path != full {
-            result = fs::create_dir_all(folder).and_then(|()| fs::copy(path, &target)).map(|_| ());
+        if let Some(place) = path.strip_prefix(from).ok().filter(|_| path != full) {
+            result = drive.put_in(path, &to.join(place));
         }
         result.is_ok()
     });
@@ -1061,14 +1073,10 @@ fn install(space: &Space, full: &Path, name: &str, whole: bool, quiet: Option<&L
         space.prepare()?;
     }
     let own = Path::new(APP).join(plain_name(name));
-    let folder = space.wine().join("drive_c").join(APP);
-    let copy = space.wine().join("drive_c").join(&own);
-    fs::create_dir_all(&folder)
-        .and_then(|()| if whole { copy_beside(full, &folder) } else { Ok(()) })
-        .and_then(|()| fs::copy(full, &copy))
-        .map_err(|error| error.to_string())?;
     let drive = space.drive().ok_or("Wine could not create a space for this program")?;
-    let open = || File::open(&copy).map_err(|error| error.to_string());
+    let copied = if whole { copy_beside(full, &drive, Path::new(APP)) } else { Ok(()) };
+    copied.and_then(|()| drive.put_in(full, &own)).map_err(|error| error.to_string())?;
+    let open = || drive.file(&own).ok_or("The space of this program is damaged");
     let installer = quiet.map_or(is_installer(name, open()?), |program| !program.is_portable);
     let file = windows_path(&own);
 
@@ -1194,6 +1202,31 @@ mod tests {
     }
 
     #[test]
+    fn a_newer_version_stays_in_the_space() {
+        let base = place("newer");
+        let (drive_c, mine) = (base.join("drive_c"), base.join("mine"));
+        fs::create_dir_all(drive_c.join(APP)).unwrap();
+        fs::create_dir_all(&mine).unwrap();
+        fs::write(mine.join("Plan.txt"), "plan").unwrap();
+        let new = base.join("pad.exe");
+        fs::write(&new, "new").unwrap();
+        let drive = Drive::open(&base).unwrap();
+        let own = Path::new(APP).join("pad.exe");
+        // In the place of the older one is a link to a file of the user.
+        std::os::unix::fs::symlink(mine.join("Plan.txt"), drive_c.join(&own)).unwrap();
+        drive.put_in(&new, &own).unwrap();
+        assert_eq!(fs::read_to_string(mine.join("Plan.txt")).unwrap(), "plan");
+        assert_eq!(fs::read_to_string(drive_c.join(&own)).unwrap(), "new");
+        assert!(!drive_c.join(&own).symlink_metadata().unwrap().is_symlink());
+        // And here in the place of the folder.
+        fs::remove_dir_all(drive_c.join(APP)).unwrap();
+        std::os::unix::fs::symlink(&mine, drive_c.join(APP)).unwrap();
+        assert!(drive.put_in(&new, &own).is_err());
+        assert_eq!(fs::read_dir(&mine).unwrap().count(), 1);
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
     fn files_next_to_a_program_come_along() {
         let from = place("beside").join("drive_c");
         for path in ["Setup/setup.exe", "Setup/data1.cab", "Setup/lang/en.ini"] {
@@ -1203,12 +1236,12 @@ mod tests {
         std::os::unix::fs::symlink("/etc", from.join("Setup/link")).unwrap();
         let exe = from.join("Setup/setup.exe");
         let to = from.join("App");
-        copy_beside(&exe, &to).unwrap();
+        let drive = Drive::open(from.parent().unwrap()).unwrap();
+        copy_beside(&exe, &drive, Path::new(APP)).unwrap();
         assert_eq!(fs::read(to.join("lang/en.ini")).unwrap(), b"1234");
         assert!(to.join("data1.cab").exists());
         assert!(!to.join("setup.exe").exists() && !to.join("link").exists());
 
-        let drive = Drive::open(from.parent().unwrap()).unwrap();
         std::os::unix::fs::symlink(from.join("Setup"), from.join("Trap")).unwrap();
         drive.delete_folder("Trap");
         drive.delete_folder(APP);

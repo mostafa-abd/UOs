@@ -115,6 +115,38 @@ test('200 percent are loud and never break off', function()
   for _, preset in ipairs(sound.PRESETS) do same(#preset[2], #sound.BANDS, preset[1]) end
 end)
 
+test('a sound card that hung for a moment is tried again', function()
+  local app, sound = require 'app', require 'sound'
+  local before = { mp.add_periodic_timer, mp.get_time, mp.get_property, mp.get_property_number, mp.set_property_native, mp.commandv }
+  local time, output, look, reloads = 100, 'pipewire', nil, 0
+  mp.add_periodic_timer = function(_, run) look = run end
+  mp.get_time = function() return time end
+  mp.get_property = function(name) return name == 'current-ao' and output or nil end
+  mp.get_property_number = function() return 5 end
+  mp.set_property_native = function(name, value) if name == 'ao' then output = value == '' and 'pipewire' or value end end
+  mp.commandv = function(name) if name == 'ao-reload' then reloads = reloads + 1 end end
+  local say = app.say
+  app.say = function() end
+  sound.start()
+  app.change('idle', false)
+  for _ = 1, 4 do look() end
+  same(output, 'null', 'goes on without sound')
+  time = 130
+  app.renew('loaded', '/a')
+  same(output, 'null', 'not at every file')
+  time = 161
+  app.change('pause', true)
+  same(output, 'null', 'not in a pause')
+  app.change('pause', false)
+  same(output, 'pipewire', 'the sound is back')
+  same(reloads, 2)
+  app.renew('loaded', '/b')
+  same(reloads, 2, 'nothing to try any more')
+  app.change('idle', true)
+  app.say = say
+  mp.add_periodic_timer, mp.get_time, mp.get_property, mp.get_property_number, mp.set_property_native, mp.commandv = (table.unpack or unpack)(before)
+end)
+
 test('subtitles have names that people know', function()
   local subs = require 'subs'
   same(subs.track_name({ id = 2, lang = 'ara' }), 'Arabic')

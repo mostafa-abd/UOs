@@ -36,6 +36,16 @@ import { notify } from '../shell/notifications.js';
 import { renderWindow, windows } from '../shell/windows.js';
 import { loadNetworks, wifiPart } from './device-panes.js';
 import { fitAnswer, loadFit } from './fit-part.js';
+import {
+  countSizes,
+  forgetMove,
+  initMove,
+  lookAtWindows,
+  moveAnswers,
+  movePages,
+  moveReady,
+  windowsPart,
+} from './setup-move.js';
 import { keyView } from './recovery-key.js';
 import { button, group, heading, menuRow, row, switchRow, value } from './settings-rows.js';
 import { demoNote } from './ui.js';
@@ -93,7 +103,7 @@ function keyboards() {
 const pages = {
   language: () => ({
     title: 'Welcome',
-    text: 'Choose your language and where you live. All of this can be changed later.',
+    text: 'Choose your language and the country in which you live. You can change all of this later.',
     html:
       group(...Object.entries(languages).map(languageRow)) +
       group(
@@ -111,7 +121,7 @@ const pages = {
 
   keyboard: () => ({
     title: 'Your Keyboard',
-    text: 'Choose every keyboard you use.',
+    text: 'Choose every keyboard that you use.',
     html:
       group(
         ...[...new Set([...Object.keys(commonLayouts), ...chosenLayouts()])].map((id) =>
@@ -123,8 +133,8 @@ const pages = {
   }),
 
   access: () => ({
-    title: 'Make It Easier to Use',
-    text: 'Choose what helps you, or just go on. It works at once, and there is more in System Settings.',
+    title: 'Ease of Use',
+    text: 'Choose what helps you, or continue. Each choice takes effect immediately, and System Settings offers more.',
     html: group(
       ...helps.map(([id, key, , name, detail]) =>
         switchRow(name, prefs[key] !== defaults[key], on('setup:help', id), detail),
@@ -143,18 +153,18 @@ const pages = {
     const { state: how, online } = describeNetwork(network);
     return {
       title: 'Connect to the Internet',
-      text: 'It is not needed to install. The new system knows the networks that you join here.',
+      text: 'The installation does not need an internet connection. The new system remembers the networks that you join here.',
       html:
         group(
           value('Internet', esc(how)),
           online
             ? switchRow(
-                'Load updates and drivers too',
+                'Install updates and drivers as well',
                 wantsUpdates(),
                 on('setup:updates'),
                 state.metered
-                  ? 'This connection can cost money. Without this, they come after the first start'
-                  : 'The first desktop is then up to date. It can be some hundred megabytes, and it can be skipped at any time',
+                  ? 'This connection may cost money. If this is off, they are installed after the first start'
+                  : 'The system is then up to date at its first start. The download can be several hundred megabytes, and you can skip it at any time',
               )
             : '',
         ) + wifiChoice(network),
@@ -164,21 +174,23 @@ const pages = {
 
   disk: () => ({
     title: 'Where to Install',
-    text: 'Nothing changes on any disk until you confirm it at the end.',
+    text: 'No disk is changed until you confirm it at the end.',
     html: diskList(),
     next: 'Continue',
-    ready: Boolean(chosenDisk()),
+    ready: Boolean(chosenDisk()) && (answers.mode !== 'replace' || moveReady()),
   }),
 
+  ...movePages,
+
   user: () => ({
-    title: 'Who Are You?',
-    text: 'You look after this computer. Others can get accounts of their own later.',
+    title: 'Your Account',
+    text: 'You manage this computer. Other people can receive their own accounts later.',
     html:
       group(
         field('name', 'Your name', { autocomplete: 'off', maxlength: 64 }),
         field('user', 'Account name', { maxlength: 31, detail: 'The name of your home folder' }),
         field('password', 'Password', { type: 'password', maxlength: 128 }),
-        field('again', 'Password again', { type: 'password', maxlength: 128 }),
+        field('again', 'Repeat the password', { type: 'password', maxlength: 128 }),
       ) +
       group(
         switchRow(
@@ -186,26 +198,29 @@ const pages = {
           answers.encrypt,
           on('setup:encrypt'),
           answers.encrypt
-            ? 'The password is asked before the system starts. The next page has a key for the day when you forget it'
-            : 'Whoever takes out the disk can read all your files',
+            ? 'The password is requested before the system starts. The next page shows a recovery key in case you forget it'
+            : 'Anyone who removes the disk can read all your files',
         ),
       ) +
       group(
-        field('host', 'Computer name', { maxlength: 63, detail: 'How others see it in a network' }),
+        field('host', 'Computer name', {
+          maxlength: 63,
+          detail: 'The name that others see on the network',
+        }),
       ),
     next: 'Continue',
   }),
 
   key: () => ({
     title: 'Write Down Your Recovery Key',
-    text: 'If you forget your password, only this key opens the disk. If you lose both, nobody can bring back your files.',
+    text: 'If you forget your password, only this key opens the disk. If you lose both, your files cannot be recovered.',
     html:
-      (answers.key ? keyView(answers.key) : group(value('Making a key…', ''))) +
-      '<p class="setup-text setup-key-note">Write it on paper and keep it away from the computer. This key is never shown again. It is typed where the password is asked, and dashes and capitals do not matter.</p>' +
+      (answers.key ? keyView(answers.key) : group(value('Creating a key…', ''))) +
+      '<p class="setup-text setup-key-note">Write the key on paper and keep it away from the computer. It is never shown again. You type it where the password is requested. Dashes and capital letters do not matter.</p>' +
       group(
         field('lastGroup', 'Last group of the key', {
           maxlength: 8,
-          detail: 'Type it from your paper',
+          detail: 'Type it as it is written on your paper',
         }),
       ),
     next: 'Continue',
@@ -245,7 +260,7 @@ const pages = {
   progress: () => ({
     title: system ? 'Installing Universal OS' : 'Installing (Demo)',
     text: `${work[state.work] ?? 'Working'}…`,
-    html: `<div class="setup-bar" role="progressbar" aria-label="Installation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${state.percent}"><i style="width:${state.percent}%"></i></div><p class="setup-text">${state.work === 'updates' ? 'The system is installed. If the network is slow, skip this, and the updates come after the first start.' : 'This takes a while. Leave the computer on, and leave the medium in it. You can use other apps meanwhile.'}</p>`,
+    html: `<div class="setup-bar" role="progressbar" aria-label="Installation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${state.percent}"><i style="width:${state.percent}%"></i></div><p class="setup-text">${state.work === 'updates' ? 'The system is installed. If the network is slow, you can skip this step. The updates are then installed after the first start.' : 'This takes some time. Leave the computer switched on, and do not remove the installation medium. You can use other apps in the meantime.'}</p>`,
     next: state.work === 'updates' ? 'Skip the Updates' : undefined,
     ready: !state.skips,
   }),
@@ -253,10 +268,13 @@ const pages = {
   done: () => ({
     title: system ? 'Universal OS Is Installed' : 'The Demo Is Over',
     text: system
-      ? 'Restart the computer, and take out the medium as soon as the screen is black.'
+      ? 'Restart the computer, and remove the installation medium as soon as the screen turns black.'
       : 'Nothing was installed and nothing was changed.',
     html: system
-      ? `<p class="setup-text">${answers.encrypt ? 'Your password is asked before the system starts. If you forget it, type the recovery key there.' : 'Your password is asked when the desktop appears.'} Files that you saved in this live system are not copied. ${updateNews[state.news] ?? ''} If you have a backup, connect its disk after the start, and choose Restore in System Settings, Backup.</p>`
+      ? `<p class="setup-text">${answers.encrypt ? 'Your password is requested before the system starts. If you forget it, type the recovery key instead.' : 'Your password is requested when the desktop appears.'} Files that you saved in this live system are not copied. ${updateNews[state.news] ?? ''} If you have a backup, connect its disk after the start, and choose Restore in System Settings, Backup.</p>` +
+        (answers.mode === 'replace'
+          ? '<p class="setup-text">The files and programs that you keep are moved after the first start. Windows remains on the disk until you remove it yourself.</p>'
+          : '')
       : '',
     next: system ? 'Restart…' : 'Start Again',
   }),
@@ -265,7 +283,7 @@ const pages = {
     title: 'Universal OS Was Not Installed',
     text: '',
     html: `<div class="setup-warning" role="alert">${symbol('info', 2)}<div><p>${esc(state.problem)}.</p></div></div>`,
-    next: 'Back to the Disks',
+    next: 'Return to the Disks',
   }),
 };
 
@@ -327,14 +345,14 @@ function wifiChoice(network) {
           row(
             name,
             button('setup:sample', name, name === state.sample ? 'Disconnect' : 'Connect'),
-            secured ? '' : 'no password, so others can listen',
+            secured ? '' : 'This network has no password, so others can read what is sent',
           ),
         ),
       )
     );
   if (!network) return '';
   if (network.adapter) return wifiPart(network.wifi, true);
-  return '<p class="setting-note">No Wi-Fi was found, or there is no driver for it yet. Plug in a network cable, or share the internet of a phone with its USB cable.</p>';
+  return '<p class="setting-note">No Wi-Fi device was found, or its driver is not available yet. Connect a network cable, or share the internet connection of a phone through a USB cable.</p>';
 }
 
 function diskRow(disk) {
@@ -347,27 +365,39 @@ function modeRows(disk) {
   const choice = (id, name, detail, disabled) =>
     `<button class="setting setup-disk" ${on('setup:mode', id)} aria-pressed="${answers.mode === id}" ${disabled ? 'disabled' : ''}><span>${name}<small>${esc(detail)}</small></span>${answers.mode === id ? symbol('check', 2.6) : ''}</button>`;
   const { free, problem } = disk.beside;
+  const noWindows = disk.replace?.problem;
   return (
-    heading('How') +
+    heading('Type of installation') +
     group(
-      choice('whole', 'Erase the whole disk', 'Everything on it is lost'),
+      disk.contents.includes('Windows')
+        ? choice(
+            'replace',
+            'Replace Windows and keep what you choose',
+            noWindows
+              ? `${noWindows}.`
+              : 'You choose the files and programs that you keep. Windows remains until you remove it yourself',
+            Boolean(noWindows),
+          )
+        : '',
+      choice('whole', 'Erase the whole disk', 'Everything on it is deleted'),
       choice(
         'beside',
-        'Install next to what is there',
-        free ? `Uses ${sizeOf(free)} of free space and leaves the rest alone` : `${problem}.`,
+        'Install next to the existing system',
+        free ? `Uses ${sizeOf(free)} of free space and changes nothing else` : `${problem}.`,
         !free,
       ),
     ) +
     (disk.bitlocker && free
-      ? '<p class="setting-note">Windows on this disk is encrypted with BitLocker. Have its recovery key ready, because Windows can ask for it once.</p>'
-      : '')
+      ? '<p class="setting-note">Windows on this disk is encrypted with BitLocker. Keep its recovery key at hand, because Windows may request it once.</p>'
+      : '') +
+    (answers.mode === 'replace' ? windowsPart() : '')
   );
 }
 
 function diskList() {
   if (state.problem)
     return `<p class="setting-problem" role="alert">${esc(state.problem)}</p>${again()}`;
-  if (!state.disks) return group(value('Looking for disks…', ''));
+  if (!state.disks) return group(value('Searching for disks…', ''));
   const inside = state.disks.filter(({ removable }) => !removable);
   const outside = state.disks.filter(({ removable }) => removable);
   const disk = chosenDisk();
@@ -416,6 +446,7 @@ function goTo(step) {
   answers.confirmed = false;
   draw();
   if (step === 'disk' && !state.disks) loadDisks();
+  if (step === 'files') countSizes();
   if (step === 'fit') loadFit();
   if (step === 'network') {
     if (status()?.network?.wifi) loadNetworks(true);
@@ -447,7 +478,12 @@ async function loadDisks() {
     state.problem = error.message;
   }
   if (!chosenDisk() || chosenDisk().problem) answers.disk = null;
-  if (chosenDisk() && !chosenDisk().beside.free) answers.mode = 'whole';
+  const disk = chosenDisk();
+  if (disk && !(answers.mode === 'replace' ? !disk.replace?.problem : disk.beside.free))
+    answers.mode = 'whole';
+  // The partitions can be others than before.
+  if (answers.mode === 'replace' && disk) lookAtWindows();
+  else forgetMove();
   draw();
 }
 
@@ -465,7 +501,11 @@ function finish(problem = '', news = '') {
   Object.assign(answers, { password: '', again: '', key: '', lastGroup: '', confirmed: false });
   draw();
   if (!windows.has('setup') && system)
-    notify('setup', 'Install Universal OS', problem || 'Universal OS is installed. Restart now.');
+    notify(
+      'setup',
+      'Install Universal OS',
+      problem || 'Universal OS is installed. Restart the computer now.',
+    );
 }
 
 async function playDemo() {
@@ -480,6 +520,7 @@ async function start() {
   const request = requestFor(
     {
       ...answers,
+      ...moveAnswers(),
       language: prefs.language,
       region: country(),
       helps: helpsIn(prefs, defaults),
@@ -570,6 +611,7 @@ export const setup = {
       'setup:back': () => move(-1),
       'setup:cancel': () => {
         answers = fresh();
+        forgetMove();
         goTo('language');
         runAction('window:close', 'setup');
       },
@@ -588,6 +630,7 @@ export const setup = {
         answers.disk = id;
         // Erasing is the only way that works on every disk, and the last page asks about it.
         answers.mode = 'whole';
+        forgetMove();
         draw();
       },
       'setup:updates': () => {
@@ -600,6 +643,7 @@ export const setup = {
       },
       'setup:mode': (mode) => {
         answers.mode = mode;
+        if (mode === 'replace') lookAtWindows();
         draw();
       },
       'setup:encrypt': () => {
@@ -607,6 +651,7 @@ export const setup = {
         draw();
       },
     });
+    initMove(draw, chosenDisk, loadDisks);
     document.addEventListener('input', onInput);
     if (!system || installed) return;
     onSystem('install', onWork);

@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  choose,
+  describeProgram,
+  fateOf,
+  groupsOf,
+  isKept,
+  isMixed,
+  listOf,
+  movingFor,
+  nameOf,
+  partName,
+  programNow,
+  sampleLook,
+  windowsIn,
+} from '../shell/src/data/setup-move.js';
+
+const list = listOf(sampleLook, 2);
+
+test('every partition says what becomes of it', () => {
+  assert.deepEqual(sampleLook.parts.map(partName), ['System Reserved', 'Windows', 'Data', 'Work']);
+  assert.equal(partName({ kind: 'other', name: '', number: 7 }), 'Partition 7');
+  assert.match(fateOf({ kind: 'windows' }), /until you remove it yourself/);
+  for (const kind of ['files', 'recovery', 'reserved', 'locked', 'other', 'something new'])
+    assert.match(fateOf({ kind }), /^Remains unchanged/);
+});
+
+test('the list of the program in Windows comes first', () => {
+  const package_ = { list: { from: { drive: 'C' }, files: [], programs: [] } };
+  assert.equal(listOf({ ...sampleLook, package: package_ }, 2), package_.list);
+  assert.equal(windowsIn(sampleLook).length, 1);
+  assert.deepEqual(listOf(null, 2), { files: [], programs: [] });
+  assert.deepEqual(listOf(sampleLook, 3), { files: [], programs: [] });
+});
+
+test('everything is kept until somebody says otherwise, and the longest path decides', () => {
+  const videos = 'C:\\Users\\Mona\\Videos';
+  assert.equal(isKept(videos, list, {}), true);
+  let choices = choose({}, videos, false);
+  assert.equal(isKept(`${videos}\\Trip`, list, choices), false);
+  assert.equal(isKept(`${videos} old`, list, choices), true);
+  choices = choose(choices, `${videos}\\Trip`, true);
+  assert.equal(isKept(`${videos}\\TRIP\\a.mp4`, list, choices), true);
+  assert.equal(isKept(`${videos}\\Home`, list, choices), false);
+  assert.ok(isMixed(videos, choices));
+  // A new word about the folder counts for all of it.
+  choices = choose(choices, videos, true);
+  assert.deepEqual(choices, { [videos]: true });
+  assert.ok(!isMixed(videos, choices));
+  const left = { files: [{ from: videos, keep: false }], programs: [] };
+  assert.equal(isKept(`${videos}\\a.mp4`, left, {}), false);
+});
+
+test('files are shown by person, and data of programs comes last', () => {
+  const files = [
+    'C:\\ProgramData',
+    'C:\\Users\\Mona\\AppData',
+    'C:\\Users\\Mona\\Desktop',
+    'D:\\Music',
+    'C:\\Projects',
+    'C:\\Users\\Sam\\Desktop',
+  ].map((from) => ({ from }));
+  const names = groupsOf({ from: { drive: 'C' }, files }).map(([title, all]) => [
+    title,
+    all.length,
+  ]);
+  assert.deepEqual(names, [
+    ['Files of Mona', 1],
+    ['Drive C', 1],
+    ['Files of Sam', 1],
+    ['Data of programs', 2],
+    ['Other drives', 1],
+  ]);
+  assert.equal(nameOf('C:\\Users\\Mona'), 'Mona');
+});
+
+test('a program says how it comes along, and promises nothing', () => {
+  const [browser, tool] = list.programs;
+  assert.equal(describeProgram(browser), 'Sample Browser for Linux is installed. You sign in once');
+  assert.equal(describeProgram(tool), 'The version for Windows is used');
+  assert.match(describeProgram({ ...tool, signin: 'x' }), /You should remain signed in/);
+  assert.equal(describeProgram({ expect: 'no', why: 'It is a driver' }), 'It is a driver');
+  assert.match(describeProgram({ way: 'unknown' }), /is tried/);
+});
+
+test('the installer gets only what was chosen', () => {
+  const [browser] = list.programs;
+  assert.deepEqual(programNow(browser, {}), { keep: true, data: true });
+  assert.deepEqual(programNow(browser, { [browser.id]: { keep: false } }), {
+    keep: false,
+    data: false,
+  });
+  assert.deepEqual(movingFor({ files: {}, programs: {} }), { files: [], programs: [] });
+  assert.deepEqual(
+    movingFor({ files: { 'C:\\a': false }, programs: { x: { keep: true, data: false } } }),
+    { files: [{ from: 'C:\\a', keep: false }], programs: [{ id: 'x', keep: true, data: false }] },
+  );
+});

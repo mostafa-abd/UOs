@@ -465,6 +465,10 @@
   width: 17px;
   color: var(--accent);
 }
+/* A folder of Windows, moved in as deep as it lies. */
+.setup-path {
+  padding-inline-start: calc(14px + var(--depth, 0) * 22px);
+}
 .setup-field {
   width: min(240px, 52%);
   height: 28px;

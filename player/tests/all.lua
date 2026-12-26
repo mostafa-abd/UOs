@@ -74,6 +74,21 @@ test('films in a folder with a password are not remembered', function()
   state.path, state.kind = nil, nil
 end)
 
+test('films of a folder that gets locked are forgotten', function()
+  local history, app = require 'history', require 'app'
+  history.clear()
+  for _, path in ipairs({ '/home/a/Trip/one.mkv', '/home/a/Trips/two.mkv', '/home/a/Trip/old/three.mkv' }) do history.note(path, { kind = 'video' }) end
+  app.state.path, app.state.kind = '/home/a/Trip/one.mkv', 'video'
+  history.forget_below('/home/a/Trip')
+  -- The one that still plays does not come back.
+  history.keep()
+  same(#history.all(), 1)
+  same(history.all()[1].path, '/home/a/Trips/two.mkv')
+  history.forget_below('')
+  same(#history.all(), 0)
+  app.state.path, app.state.kind = nil, nil
+end)
+
 test('the words of a song are read with their times', function()
   local lyrics = require 'lyrics'
   local lines, timed = lyrics.parse('\239\187\191[ti:Song]\r\n[offset:+500]\r\n[00:12.50][01:00.00]Again\r\n[00:01:00]First <00:01.50>word\r\n')

@@ -228,6 +228,12 @@ pub fn volume(percent: u64) -> Answer<Value> {
     ask(&["volume", &percent.min(200).to_string()]).map(|()| Value::Null)
 }
 
+/// An open player has its list of recent files in memory and would write it down again. Without a
+/// folder it forgets all of them.
+pub fn forget_below(folder: Option<&Path>) {
+    let _ = ask(&["forget", folder.and_then(Path::to_str).unwrap_or_default()]);
+}
+
 pub fn state() -> Value {
     STATE.lock().unwrap().clone()
 }

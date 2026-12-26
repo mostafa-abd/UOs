@@ -72,6 +72,18 @@ end
 --- Films that were secret once. The folder may be locked while one still plays.
 local secrets = {}
 
+--- Forgets the files in a folder that was locked just now. An empty text stands for all files.
+function history.forget_below(folder)
+  local start = folder .. '/'
+  local function is_below(path) return folder == '' or path:sub(1, #start) == start end
+  if folder ~= '' and app.state.path and is_below(app.state.path) then secrets[app.state.path] = true end
+  local before = #list.files
+  for at = before, 1, -1 do
+    if is_below(list.files[at].path or '') then table.remove(list.files, at) end
+  end
+  if #list.files < before then save() end
+end
+
 --- Where the current file is now.
 function history.keep()
   local state = app.state

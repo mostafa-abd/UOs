@@ -65,6 +65,8 @@ function share.start()
   --- Changes the list that plays: play, move or remove. The places begin with 0.
   mp.register_script_message('list', function(what, from, to) engine.list(what, tonumber(from), tonumber(to)) end)
   mp.register_script_message('show', function() window.show() end)
+  --- A folder was locked, or the lists of recent files were cleared.
+  mp.register_script_message('forget', function(folder) require('history').forget_below(folder or '') end)
   publish()
 end
 

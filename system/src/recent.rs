@@ -6,6 +6,7 @@ use crate::files::home;
 use crate::glance;
 use crate::handover::path_of;
 use crate::history;
+use crate::player;
 use crate::run::Answer;
 use crate::search;
 use crate::traces::replace;
@@ -110,11 +111,14 @@ pub fn forget_below(folder: &Path) {
     if let Err(reason) = forget(&|path| path.starts_with(&folder)).and(history::forget_below(&folder)) {
         eprintln!("Not everything about recent files was cleared: {reason}");
     }
+    player::forget_below(Some(&folder));
 }
 
 /// Clears all lists. The files themselves stay.
 pub fn clear() -> Answer<Value> {
-    forget(&|_| true).and(history::forget())
+    let done = forget(&|_| true);
+    player::forget_below(None);
+    done.and(history::forget())
 }
 
 #[cfg(test)]

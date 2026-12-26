@@ -17,7 +17,17 @@ const ASK: &str = "password";
 
 static PROVEN: Mutex<Option<Instant>> = Mutex::new(None);
 
+#[cfg(test)]
+thread_local! {
+    /// One test is on an installed system.
+    pub static INSTALLED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 fn is_proven() -> bool {
+    #[cfg(test)]
+    if INSTALLED.get() {
+        return false;
+    }
     !owner::is_installed() || PROVEN.lock().unwrap().is_some_and(|since| since.elapsed() < OPEN_FOR)
 }
 

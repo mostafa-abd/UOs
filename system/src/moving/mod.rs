@@ -343,8 +343,9 @@ mod tests {
     #[test]
     fn sign_ins_are_not_handed_over_without_the_password_of_the_account() {
         let args = ["edge", "chrome", "en"].map(Value::from);
+        passwords::INSTALLED.set(true);
         for name in ["move.hand", "move.saver", "move.signins", "move.between", "move.forget"] {
-            assert_eq!(call(name, &args).unwrap_err(), passwords::gate().unwrap_err(), "{name}");
+            assert_eq!(call(name, &args).unwrap_err(), "password", "{name}");
         }
     }
 

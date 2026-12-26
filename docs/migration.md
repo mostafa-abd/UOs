@@ -4,11 +4,50 @@ The goal is that nobody loses a file, and that every program has a way back. Fil
 
 Windows programs are harder than files, because they are tied to the registry, services, drivers and licences of one Windows installation. So there are three ways, from the lightest to the most complete: the Linux version with the old data, the Windows program itself with its data, or the whole old Windows.
 
-> **Status:** the scanner and the copy tool work on Windows, and the restore tool puts the copy in place. They were tried with made-up data on Windows only. No copied program has been started on Universal OS yet. The rest of this page is planned.
+> **Status:** the window "Move to Universal OS", the browser extension, the scanner and the copy tool work on Windows. They were tested with made-up data. The steps on the side of Universal OS are being built, and no copied program has been started there yet.
+
+## Move to Universal OS
+
+Double-click `migration/windows/Move to Universal OS.cmd` in Windows 10 or 11. Nothing is installed and nothing is downloaded. The window is available in English and Arabic.
+
+1. **Files.** It shows the files on every drive with their sizes, also those outside the personal folders, such as a video directly on the Windows drive. You choose for each folder or file whether it is kept or left behind. Everything you do not decide about is kept and listed as undecided.
+2. **Programs.** For each program you choose whether it is transferred, and whether its data is included. The window shows which version you receive and whether the program is expected to be ready, requires one step from you, or cannot be transferred, with the reason.
+3. **Sign-ins.** The sign-ins of Edge, Chrome and Brave are saved by a small extension that you add to the browser yourself.
+4. **Summary.** It shows every choice, the required and the available space, and the location of the package.
+
+Nothing is written until you select "Create the package". Windows is not changed, and nothing is sent anywhere. Programs whose data is copied must be closed first, and the window names them. Every copy is read again and compared with its original. If you stop the process, the incomplete package is removed.
+
+### The package
+
+The package is one folder with the name `Universal OS Move`:
+
+| Part           | Content                                                                  |
+| -------------- | ------------------------------------------------------------------------ |
+| `move.json`    | Your choices, and what was left out with the reason                      |
+| `files.sha256` | A checksum for every file                                                |
+| `data/`        | The data of the programs, and the programs whose Windows version is used |
+| `signin/`      | The encrypted files of the browser extension                             |
+| `files/`       | Only in a trial: copies of the files that you chose to keep              |
+
+In the actual move your files remain in place and are transferred from there. For a trial, the window can create a virtual disk (`.vhdx`) for a virtual machine. Windows asks for your permission, because only an administrator can create a virtual disk.
+
+### Sign-ins of the browsers
+
+The window shows these steps for each browser:
+
+1. Open `edge://extensions`, `chrome://extensions` or `brave://extensions` in the address bar.
+2. Turn on **Developer mode**.
+3. Select **Load unpacked** and choose the folder `migration/extension`.
+4. A page opens automatically. Choose a password and select **Save the file**. The file is in the Downloads folder.
+5. Return to the window and choose the file. Then remove the extension.
+
+The file contains the cookies, bookmarks, history and the names of the extensions of the first profile. It is encrypted with your password (AES-256-GCM, with a key from PBKDF2-HMAC-SHA256 and 600,000 rounds). The extension has no access to the network, and nothing is stored without encryption. Passwords are not included, because a browser does not give them to an extension. Turn on synchronisation to transfer them.
+
+Some websites bind a sign-in to one computer. They ask you to sign in again. Do not sign out of a website in Windows before the move is complete, because signing out also ends the sign-in in the file.
 
 ## The journey
 
-1. **Scan.** `Get-MigrationPlan.ps1` looks at the computer and writes a plan: what will move, what needs a step from you, and what cannot move. It changes nothing.
+1. **Choose.** "Move to Universal OS" shows your files and programs, and creates the package.
 2. **Install next to Windows.** The installer shrinks the Windows partition and uses the free space. It never erases Windows first.
 3. **Copy the files.** Windows is opened read-only. Every file is copied, compared by checksum, and listed in a report. A file that fails is named, never skipped in silence. Files outside the personal folders are shown too, so you can choose them.
 4. **Bring over the rest.** Bookmarks, wallpaper, language, keyboard layout and Wi-Fi networks. Wi-Fi passwords are copied only if you agree.
@@ -67,12 +106,12 @@ What is already there is moved aside, never overwritten.
 
 ### What comes back signed in
 
-| Program                                 | What comes along                                                                                   |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Firefox, Thunderbird                    | The whole profile, with saved passwords                                                            |
-| Telegram                                | The account. Do not use the old and the new copy at the same time                                  |
-| Chrome, Edge, Brave                     | Bookmarks and history. Windows locks the passwords, so turn on sync or export them to a file first |
-| Discord, Slack, Spotify, Zoom, WhatsApp | You sign in again, and what is kept on their servers comes back                                    |
+| Program                                 | What comes along                                                                           |
+| --------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Firefox, Thunderbird                    | The whole profile, with saved passwords                                                    |
+| Telegram                                | The account. Do not use the old and the new copy at the same time                          |
+| Chrome, Edge, Brave                     | Bookmarks and history, and the sign-ins with the extension. Turn on sync for the passwords |
+| Discord, Slack, Spotify, Zoom, WhatsApp | You sign in again, and what is kept on their servers comes back                            |
 
 These claims come from the makers' pages and source code, and some from forums. `app-map.json` names the source of each.
 

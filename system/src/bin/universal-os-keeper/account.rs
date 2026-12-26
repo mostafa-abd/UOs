@@ -172,13 +172,24 @@ pub fn verify_one_of(asker: u32, users: &[&str], password: &str) -> Answer<usize
     Ok(found.unwrap_or_default())
 }
 
+/// A PIN lets somebody in, and says nothing about the password. If it took the wait away, whoever has
+/// seen the PIN could try passwords without an end.
+fn worth(is_pin: bool, is_password: impl FnOnce() -> bool) -> Worth {
+    match is_pin {
+        true => Worth::Own,
+        false if is_password() => Worth::Right,
+        false => Worth::Wrong,
+    }
+}
+
 /// For the locked screen, and before saved passwords are shown: a PIN opens nothing else, and not the first time after a start. Others
 /// who may open the disk could restart the computer again and again, and guess a little each time.
 pub fn verify_or_pin(asker: u32, person: &Person, password: &str) -> Answer<()> {
     let (pins, user, gate) = (Pins::here(), &person.user, Gate::Account(person.user.clone()));
     let waits = guesses_of(asker, gate.clone()).lock().unwrap().wait(Instant::now()) > 0;
     let was_used = sessions::was_used(person.uid);
-    guess(asker, gate, "password", || was_used && pins.opens(user, password) || is_password(user, password)).map_err(|reason| {
+    let look = || worth(was_used && pins.opens(user, password), || is_password(user, password));
+    guess(asker, gate, "password", look).map_err(|reason| {
         if waits || !pins.is_set(user) {
             reason
         } else if !was_used && pin::looks_like_one(password) {
@@ -392,5 +403,18 @@ mod tests {
             assert!(recover(&facts, text, "new password").unwrap_err().contains("8 groups"));
             assert!(use_key(&facts, text, "password").unwrap_err().contains("8 groups"));
         }
+    }
+
+    #[test]
+    fn a_pin_does_not_take_the_wait_for_the_password_away() {
+        let (gate, mut asked) = (Gate::Account("pin-t".into()), 0);
+        for _ in 0..20 {
+            for _ in 0..2 {
+                let _ = guess(2010, gate.clone(), "password", || worth(false, || { asked += 1; false }));
+            }
+            let _ = guess(2010, gate.clone(), "password", || worth(true, || unreachable!()));
+        }
+        assert!(asked < 10, "{asked} passwords were compared without any wait");
+        assert!(worth(false, || true) == Worth::Right && worth(true, || false) == Worth::Own);
     }
 }

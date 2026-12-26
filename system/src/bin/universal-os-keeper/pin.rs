@@ -14,11 +14,14 @@ use std::io::Write;
 use std::num::NonZeroU32;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 const FILE: &str = "/var/lib/universal-os/pin.json";
 /// In memory, so it is gone after a restart. Then the disk has asked for its password.
 const TRIES: &str = "/run/universal-os/pin-tries.json";
 const MOST_TRIES: u64 = 5;
+/// Several people can type at the same time. Held only while the files are read and written.
+static FILES: Mutex<()> = Mutex::new(());
 /// Only root can read the file, and root needs no PIN. This keeps the number itself unknown.
 const ROUNDS: u32 = 200_000;
 
@@ -71,14 +74,17 @@ impl Pins {
         let (mut salt, mut hash) = ([0; 16], [0; 32]);
         SystemRandom::new().fill(&mut salt).map_err(|_| "There are no random numbers now")?;
         derive(PBKDF2_HMAC_SHA256, NonZeroU32::new(ROUNDS).unwrap(), &salt, pin.as_bytes(), &mut hash);
+        let one = FILES.lock().unwrap();
         let mut all = read(&self.file);
         all[user] = json!({ "salt": hex(&salt), "rounds": ROUNDS, "hash": hex(&hash) });
         write(&self.file, &all)?;
+        drop(one);
         self.forgive(user);
         Ok(())
     }
 
     pub fn remove(&self, user: &str) -> Answer<()> {
+        let _one = FILES.lock().unwrap();
         let mut all = read(&self.file);
         if all.as_object_mut().and_then(|all| all.remove(user)).is_none() {
             return Ok(());
@@ -100,13 +106,21 @@ impl Pins {
         let rounds = known["rounds"].as_u64().and_then(|rounds| u32::try_from(rounds).ok()).and_then(NonZeroU32::new);
         let (Some(salt), Some(hash), Some(rounds)) = (part("salt"), part("hash"), rounds) else { return false };
         // It counts before it is compared, so nothing that happens in between gives a free try.
+        self.count(user) && verify(PBKDF2_HMAC_SHA256, rounds, &salt, typed.as_bytes(), &hash).is_ok()
+    }
+
+    /// One more try, or no when there were too many already.
+    fn count(&self, user: &str) -> bool {
+        let _one = FILES.lock().unwrap();
         let mut tries = read(&self.tries);
-        tries[user] = (tries[user].as_u64().unwrap_or(0) + 1).into();
-        write(&self.tries, &tries).is_ok() && verify(PBKDF2_HMAC_SHA256, rounds, &salt, typed.as_bytes(), &hash).is_ok()
+        let before = tries[user].as_u64().unwrap_or(0);
+        tries[user] = (before + 1).into();
+        before < MOST_TRIES && write(&self.tries, &tries).is_ok()
     }
 
     /// The right person was here.
     pub fn forgive(&self, user: &str) {
+        let _one = FILES.lock().unwrap();
         let mut tries = read(&self.tries);
         if tries.as_object_mut().and_then(|tries| tries.remove(user)).is_some() {
             let _ = write(&self.tries, &tries);
@@ -189,5 +203,34 @@ mod tests {
             fs::write(&pins.file, text).unwrap();
             assert!(!pins.opens("mona", "2580"), "{text}");
         }
+    }
+
+    #[test]
+    fn people_who_type_at_the_same_time_do_not_disturb_each_other() {
+        let pins = pins("race");
+        for user in ["mona", "child", "guest-2"] {
+            pins.set(user, "2580").unwrap();
+        }
+        for _ in 0..4 {
+            assert!(!pins.opens("mona", "1111"));
+        }
+        std::thread::scope(|scope| {
+            for user in ["child", "guest-2"] {
+                let pins = &pins;
+                scope.spawn(move || {
+                    for _ in 0..200 {
+                        write_try(pins, user);
+                        pins.forgive(user);
+                        assert_eq!(read(&pins.tries)["mona"], 4);
+                    }
+                });
+            }
+        });
+        assert!(pins.opens("child", "2580") && !pins.is_tired("mona"));
+    }
+
+    /// As `opens` does it, without the slow comparing.
+    fn write_try(pins: &Pins, user: &str) {
+        assert!(pins.count(user), "a right PIN was refused");
     }
 }

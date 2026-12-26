@@ -4,7 +4,7 @@
 use crate::pin::Pins;
 use crate::people::{self, Person, FIRST, GUEST, GUEST_USER, STANDARD, STANDARD_ID};
 use crate::run::{run, run_with, Answer};
-use crate::choices::{read as choices_now, write_whole, FILE as CHOICES};
+use crate::choices::{read as choices_now, turn, write_whole, FILE as CHOICES};
 use crate::{account, family, luks, reset, secrets, sessions, Facts};
 use serde_json::{json, Value};
 use std::fs;
@@ -178,6 +178,8 @@ fn clear_out(person: &Person) -> Answer<()> {
         }
         std::thread::sleep(Duration::from_millis(250));
     }
+    // Also when the desktop did not end in time, or something was still being connected then.
+    sessions::leave_servers(person.uid);
     Ok(())
 }
 
@@ -226,6 +228,7 @@ fn forget_sharing(person: &Person) {
     if Path::new("/usr/bin/smbpasswd").exists() {
         let _ = run("smbpasswd", &["-x", &person.user], 30);
     }
+    let _turn = turn();
     let kept = without_sharing(choices_now(), person);
     if let Err(reason) = kept.map_or(Ok(()), |kept| write_whole(CHOICES, &kept.to_string())) {
         eprintln!("The shared folders of the account are still written down: {reason}");

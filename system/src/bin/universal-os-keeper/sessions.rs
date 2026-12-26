@@ -222,8 +222,8 @@ const SERVERS: &str = "/run/universal-os-shares";
 
 /// The folders of servers that a person has connected. The next one with the same number, such as the
 /// next guest, would be let in with the password of this one.
-fn leave_servers(places: &Path, uid: u32) {
-    for place in fs::read_dir(places.join(uid.to_string())).into_iter().flatten().flatten().map(|entry| entry.path()) {
+pub fn leave_servers(uid: u32) {
+    for place in fs::read_dir(Path::new(SERVERS).join(uid.to_string())).into_iter().flatten().flatten().map(|entry| entry.path()) {
         // The keeper has a view of its own of what is mounted, and here the one of everybody counts.
         let done = run("umount", &["--namespace", "1", "--lazy", "--no-canonicalize", &place.to_string_lossy()], 20);
         if let Err(reason) = done.and_then(|_| fs::remove_dir(&place).map_err(|error| error.to_string())) {
@@ -236,7 +236,7 @@ fn leave_servers(places: &Path, uid: u32) {
 pub fn end(person: &Person) -> Answer<()> {
     run("systemctl", &["stop", &unit(person)], 100).map(drop)?;
     let _ = run("loginctl", &["terminate-user", &person.user], 20);
-    leave_servers(Path::new(SERVERS), person.uid);
+    leave_servers(person.uid);
     remove(&used_file(person.uid))?;
     remove(&people::locked_file(person.uid))
 }

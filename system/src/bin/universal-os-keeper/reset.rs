@@ -230,9 +230,16 @@ fn begin_anew(home: &Path, person: &Person, start: &Path) -> Answer<()> {
     for (name, path) in items(start) {
         let to = home.join(&name);
         if to.symlink_metadata().is_err() {
-            run("cp", &["--archive", "--", &path.to_string_lossy(), &to.to_string_lossy()], 60)?;
-            let owner = format!("{}:{}", person.user, person.group);
-            run("chown", &["--recursive", "--no-dereference", &owner, "--", &to.to_string_lossy()], 60)?;
+            // A program of the owner can run already, and put a link there at this moment. With the
+            // rights of the owner, it leads to nothing that the owner could not change anyway.
+            let (from, to) = (path.to_string_lossy(), to.to_string_lossy());
+            let (user, group) = (person.user.to_string(), person.group.to_string());
+            let copy = ["cp", "--archive", "--no-target-directory", "--", &from, &to];
+            if unsafe { libc::geteuid() } == 0 {
+                run("setpriv", &[&["--reuid", &user, "--regid", &group, "--clear-groups", "--"][..], &copy].concat(), 60)?;
+            } else {
+                run(copy[0], &copy[1..], 60)?;
+            }
         }
     }
     Ok(())
@@ -295,12 +302,24 @@ fn put_aside(top: &Path, person: &Person, start: &Path, is_first: bool, with_and
     move_made(&place.join("home"), &home, person, ".config")
 }
 
+/// A name that is free in this folder, for something that cannot go to where it belongs.
+fn free_name(folder: &Path, name: &str) -> PathBuf {
+    let names = (1..).map(|number| if number == 1 { format!("{name}.since-reset") } else { format!("{name}.since-reset-{number}") });
+    names.map(|name| folder.join(name)).find(|path| path.symlink_metadata().is_err()).unwrap_or_default()
+}
+
 /// What was put aside takes its place again. What has come since then goes, but not what was made.
 fn take_back(top: &Path, person: &Person) -> Answer<()> {
     let (home, place) = (top.join(&person.name), top.join(BEFORE).join(&person.name));
     // After a power cut, some have their place already, and with it what was made in them.
     for (name, path) in items(&place.join("home")) {
-        move_made(&home, &place.join("home"), person, &name)?;
+        // When the old folder is a link to somewhere else, nothing is put through it. What was made
+        // stays beside it then, and everything else comes back all the same.
+        if let Err(reason) = move_made(&home, &place.join("home"), person, &name) {
+            let aside = free_name(&home, &name);
+            eprintln!("What was made since the reset stays in {}: {reason}", aside.display());
+            fs::rename(home.join(&name), aside).map_err(|error| format!("{name}: {error}"))?;
+        }
         remove(&home.join(&name))?;
         fs::rename(path, home.join(&name)).map_err(|error| format!("{name}: {error}"))?;
     }
@@ -515,9 +534,10 @@ mod tests {
         put_aside(&top, &omar, &top.join("skel"), true, false).unwrap();
         fs::create_dir_all(top.join("omar/.config/enchant")).unwrap();
         fs::write(top.join("omar/.config/enchant/en.dic"), "omar").unwrap();
-        assert!(take_back(&top, &omar).unwrap_err().contains("is a link"));
+        take_back(&top, &omar).unwrap();
         assert_eq!(fs::read_dir(top.join("mona/.config")).unwrap().count(), 0);
-        assert!(top.join("omar/.config/enchant/en.dic").exists(), "and nothing is lost");
+        assert!(top.join("omar/.config.since-reset/enchant/en.dic").exists(), "and nothing is lost");
+        assert_eq!(fs::read_link(top.join("omar/.config")).unwrap(), top.join("mona/.config"));
         fs::remove_dir_all(top).unwrap();
     }
 
@@ -562,6 +582,69 @@ mod tests {
         assert!(home.join(".local/share/flatpak/app").exists());
         assert!(home.join(".config/app").exists() && home.join(".config/universal-os/locked-folders.json").exists());
         assert!(home.join(".var/old").exists() && !home.join(".var/new").exists());
+        fs::remove_dir_all(top).unwrap();
+    }
+
+    /// The settings lie somewhere else by the wish of their owner, and the desktop has made new ones.
+    #[test]
+    fn everything_comes_back_beside_an_own_link() {
+        let (top, omar) = neighbours("own-link");
+        let home = top.join("omar");
+        fs::remove_dir_all(home.join(".config")).unwrap();
+        fs::create_dir_all(home.join("Sync/config")).unwrap();
+        fs::write(home.join("Sync/config/app.conf"), "mine").unwrap();
+        std::os::unix::fs::symlink(home.join("Sync/config"), home.join(".config")).unwrap();
+        for name in [".ssh", ".mozilla", ".a", ".z"] {
+            fs::create_dir_all(home.join(name)).unwrap();
+            fs::write(home.join(name).join("x"), "before").unwrap();
+        }
+        put_aside(&top, &omar, &top.join("skel"), true, false).unwrap();
+        fs::create_dir_all(home.join(".config")).unwrap();
+        fs::write(home.join(".config/user-dirs.dirs"), "new").unwrap();
+        take_back(&top, &omar).unwrap();
+        for name in [".ssh", ".mozilla", ".a", ".z"] {
+            assert_eq!(fs::read_to_string(home.join(name).join("x")).unwrap(), "before", "{name}");
+        }
+        assert_eq!(fs::read_to_string(home.join(".config/app.conf")).unwrap(), "mine");
+        assert_eq!(fs::read_to_string(home.join(".config.since-reset/user-dirs.dirs")).unwrap(), "new");
+        assert!(!top.join(BEFORE).join("omar").exists());
+        fs::remove_dir_all(top).unwrap();
+    }
+
+    /// A program of omar still runs, and puts a link where a first file is about to be copied. Only
+    /// root can try it, because the files have to belong to two people.
+    #[test]
+    fn the_first_files_are_not_written_through_a_link() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        if unsafe { libc::geteuid() } != 0 {
+            return;
+        }
+        let (top, _) = neighbours("skel-link");
+        let omar = Person { name: "omar".into(), user: 2061, group: 2061 };
+        let (home, start, victim) = (top.join("omar"), top.join("skel"), top.join("mona/diary"));
+        lchown(&home, Some(2061), Some(2061)).unwrap();
+        fs::write(start.join(".bashrc"), "from skel").unwrap();
+        fs::write(&victim, "mona").unwrap();
+        let stop = AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                while !stop.load(Ordering::Relaxed) {
+                    let _ = std::os::unix::fs::symlink(&victim, home.join(".bashrc"));
+                    std::thread::sleep(std::time::Duration::from_micros(300));
+                    let _ = fs::remove_file(home.join(".bashrc"));
+                    std::thread::sleep(std::time::Duration::from_micros(300));
+                }
+            });
+            for _ in 0..60 {
+                let _ = begin_anew(&home, &omar, &start);
+                let _ = fs::remove_file(home.join(".bashrc"));
+            }
+            stop.store(true, Ordering::Relaxed);
+        });
+        assert_eq!(fs::read_to_string(&victim).unwrap(), "mona");
+        let _ = fs::remove_file(home.join(".bashrc"));
+        begin_anew(&home, &omar, &start).unwrap();
+        assert_eq!(home.join(".bashrc").metadata().unwrap().uid(), 2061);
         fs::remove_dir_all(top).unwrap();
     }
 }

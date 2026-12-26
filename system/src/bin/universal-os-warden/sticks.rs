@@ -69,14 +69,16 @@ fn settle(target: &Target) {
 
 /* ---------- A disk image onto a stick ---------- */
 
-/// The image, if it is a file of the user. Links are not followed, so it is the file it seems to be,
-/// and a pipe is noticed at once, where opening it would wait for somebody to write.
+/// The image, if it is a file of the user. Links are not followed, so it is the file it seems to be.
+/// It is looked at before it is really opened: a pipe would wait for somebody to write, and some
+/// devices begin to work.
 fn image(uid: u32, file: &str) -> Answer<(File, u64)> {
-    let mut input = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(file).map_err(|_| "This file cannot be read")?;
-    let about = input.metadata().map_err(|error| error.to_string())?;
+    let found = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_PATH).open(file).map_err(|_| "This file cannot be read")?;
+    let about = found.metadata().map_err(|error| error.to_string())?;
     if !about.is_file() || about.uid() != uid || about.len() < 1024 {
         return Err("This is not a disk image".into());
     }
+    let mut input = File::open(format!("/proc/self/fd/{}", found.as_raw_fd())).map_err(|_| "This file cannot be read")?;
     let mut start = [0; 512];
     input.read_exact(&mut start).map_err(|error| error.to_string())?;
     let mut disc = [0; 5];

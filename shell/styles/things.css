@@ -1,0 +1,50 @@
+/* Bring Your Things: programs and folders from Windows, each with its state */
+.things-top {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 14px 0 20px;
+  text-align: center;
+}
+.things-top h2 {
+  font: 700 22px/1.3 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+.things-top p {
+  max-width: 46ch;
+  color: var(--text-soft);
+}
+.setting.thing {
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.thing > span:first-child {
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.thing b {
+  font-weight: 500;
+}
+.thing-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+.thing-state .symbol {
+  width: 14px;
+  color: var(--accent);
+}
+.thing-state.ask {
+  color: var(--text);
+  font-weight: 600;
+}
+.thing .setting-buttons:empty {
+  display: none;
+}
+.things-result p {
+  margin: 0;
+  padding: 8px 13px;
+}

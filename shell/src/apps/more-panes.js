@@ -34,6 +34,7 @@ import { initSharingPane, openSharingPane, sharingPane } from './sharing-pane.js
 import { initSoundCheck, openSoundCheck, soundCheckPane } from './sound-check.js';
 import { initStartupPane, openStartupPane, startupPane } from './startup-pane.js';
 import { initStoragePane, openStoragePane, storagePane } from './storage-pane.js';
+import { thingsPane } from './things.js';
 import { initVpnPane, openVpnPane, vpnPane } from './vpn-pane.js';
 import { initWarden } from './warden.js';
 import { initWifiDialogs } from './wifi-dialogs.js';
@@ -53,6 +54,7 @@ export const morePanes = {
   rest: restPane,
   storage: storagePane,
   startup: startupPane,
+  things: thingsPane,
   disks: disksPane,
   sharing: sharingPane,
   privacy: privacyPane,

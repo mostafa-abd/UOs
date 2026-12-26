@@ -49,6 +49,7 @@ import { stickies } from './stickies.js';
 import { store } from './store.js';
 import { terminal } from './terminal.js';
 import { voice } from './voice.js';
+import { things } from './things.js';
 import { tips } from './tips.js';
 import { weather } from './weather.js';
 import { initLinuxPrograms } from './linux-programs.js';
@@ -98,6 +99,7 @@ const apps = {
   store,
   tables: officeProgram('tables'),
   terminal,
+  things,
   voice,
   tips,
   weather,

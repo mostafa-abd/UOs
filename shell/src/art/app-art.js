@@ -501,6 +501,24 @@ const past = (c) => {
   return `<g transform="translate(0 1.400)">${all(c.side)}</g>${all(c.face[0])}`;
 };
 
+/** An open box that something goes into. */
+const things = (c) => {
+  const arrow = 'M32 11v17.500M24.500 21.500 32 29l7.500-7.500';
+  const stroke = (color) =>
+    `<path d="${arrow}" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const box = 'M13 31.500h9.500l3 5h13l3-5H51V46a5 5 0 0 1-5 5H18a5 5 0 0 1-5-5z';
+  return (
+    solid(box, {
+      face: c.face,
+      side: c.side,
+      thick: 1.5,
+      soft: 1.5,
+      strong: 0.36,
+      color: c.shade,
+    }) + `<g transform="translate(0 1.300)">${stroke(c.side)}</g>${stroke(c.face[0])}`
+  );
+};
+
 const cleaner = (c) => {
   const tones = [
     c.face[0],
@@ -874,6 +892,7 @@ export const appArt = {
   terminal,
   activity,
   cleaner,
+  things,
   past,
   settings,
   setup,

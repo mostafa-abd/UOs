@@ -360,6 +360,14 @@ export const settingsPanes = [
       'mail calendar contacts notes google gmail icloud apple microsoft outlook yahoo fastmail nextcloud caldav carddav sync',
   },
   {
+    id: 'things',
+    name: 'Bring Your Things',
+    glyph: 'folder',
+    color: '#0a84ff',
+    group: 4,
+    words: 'windows move migrate transfer import browser bookmarks sign in old computer',
+  },
+  {
     id: 'privacy',
     name: 'Privacy & Security',
     glyph: 'lock',

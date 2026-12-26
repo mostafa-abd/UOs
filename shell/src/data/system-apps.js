@@ -166,6 +166,13 @@ export const systemApps = {
     size: [540, 660],
     words: 'performance speed disk space storage memory',
   },
+  things: {
+    name: 'Bring Your Things',
+    colors: ['#8fd0ff', '#2f6fe4'],
+    size: [720, 700],
+    words:
+      'windows move migrate transfer import old computer browser bookmarks passwords sign in edge chrome',
+  },
   past: {
     name: 'Earlier Versions',
     colors: ['#8f7bff', '#4a35c9'],

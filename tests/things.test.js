@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import vm from 'node:vm';
+import {
+  foldersOf,
+  hasWork,
+  leftOf,
+  passwordWay,
+  resultOf,
+  sampleBrowsers,
+  sampleThings,
+  sitesOf,
+  sources,
+  summary,
+  targets,
+  thingsOf,
+  wordOf,
+} from '../shell/src/data/things.js';
+
+test('each program shows its true state, and what was not begun waits', () => {
+  const things = thingsOf(sampleThings);
+  const states = Object.fromEntries(things.map(({ id, state }) => [id, state]));
+  assert.deepEqual(states, {
+    edge: 'ask',
+    vlc: 'ready',
+    telegram: 'ask',
+    notepadpp: 'waiting',
+    photoshop: 'no',
+  });
+  const odd = { package: { programs: [{ id: 'a' }] }, state: { items: { a: { state: 'fine' } } } };
+  assert.equal(thingsOf(odd)[0].state, 'waiting');
+  assert.equal(wordOf('no'), 'Cannot come');
+  assert.deepEqual(thingsOf({ package: null }), []);
+});
+
+test('everything is here only when nothing is open and nothing is left', () => {
+  const ready = [{ state: 'ready' }];
+  assert.equal(summary(ready, ready, []), 'Everything is here');
+  assert.equal(
+    summary(ready, ready, [{ from: 'C:\\a' }]),
+    '2 of 2 ready, 1 thing still on the old drive',
+  );
+  assert.equal(
+    summary([{ state: 'ask' }, { state: 'no' }], ready, []),
+    '1 of 3 ready, 1 needs you, 1 cannot come',
+  );
+  assert.equal(summary([], [], []), 'There is nothing to bring');
+});
+
+test('a folder is ready when the bridge has moved it', () => {
+  assert.equal(foldersOf(sampleThings)[0].state, 'waiting');
+  const kept = {
+    paths: [{ from: 'c:\\users\\demo\\DOWNLOADS', moved: true, bytes: 5, files: 2 }],
+    left: [],
+  };
+  const all = { ...sampleThings, state: { ...sampleThings.state, kept } };
+  const [folder] = foldersOf(all);
+  assert.deepEqual([folder.state, folder.bytes, folder.count], ['ready', 5, 2]);
+  assert.equal(leftOf(sampleThings).length, 1);
+  assert.ok(hasWork([], foldersOf(sampleThings)) && !hasWork([{ state: 'ask' }], [folder]));
+});
+
+test('only browsers that let something in are offered', () => {
+  assert.deepEqual(targets(sampleBrowsers), [['brave', 'Brave']]);
+  assert.deepEqual(
+    sources(sampleBrowsers).map(([id]) => id),
+    ['brave', 'firefox'],
+  );
+  assert.match(passwordWay('firefox')[0], /Export/);
+  assert.equal(passwordWay('chrome'), passwordWay('chromium'));
+});
+
+test('the result says what was added and what was not', () => {
+  const sites = [
+    { site: 'a.example', wanted: 2, kept: 2 },
+    { site: 'b.example', wanted: 5, kept: 4 },
+  ];
+  assert.deepEqual(resultOf({ sites, ended: 3, bookmarks: { added: 1, there: 2, refused: 0 } }), [
+    'Bookmarks added: 1, 2 were there already.',
+    'Sites whose sign-ins the browser kept completely: 1 of 2.',
+    'Left out, because they had ended already: 3.',
+  ]);
+  assert.deepEqual(resultOf({}), ['There was nothing to add.']);
+  assert.deepEqual(sitesOf(sites), [
+    { site: 'b.example', isWhole: false },
+    { site: 'a.example', isWhole: true },
+  ]);
+});
+
+/** A small browser for the helper: its bookmarks and its history are in memory. */
+function pretend() {
+  let last = 2;
+  const nodes = new Map([
+    ['0', { id: '0', children: ['1', '2'] }],
+    ['1', { id: '1', title: 'Bar', children: [] }],
+    ['2', { id: '2', title: 'Other', children: [] }],
+  ]);
+  const view = (id) => {
+    const { children, ...node } = nodes.get(id);
+    return children ? { ...node, children: children.map(view) } : node;
+  };
+  const visited = [];
+  const chrome = {
+    bookmarks: {
+      getTree: async () => [view('0')],
+      getChildren: async (id) => view(id).children,
+      create: async ({ parentId, title, url }) => {
+        if (url?.startsWith('bad:')) throw new Error('Invalid URL');
+        const id = String((last += 1));
+        nodes.set(id, url ? { id, title, url } : { id, title, children: [] });
+        nodes.get(parentId).children.push(id);
+        return view(id);
+      },
+    },
+    history: {
+      getVisits: async ({ url }) => visited.filter((one) => one === url),
+      addUrl: async ({ url }) => visited.push(url),
+      search: async () => visited.map((url) => ({ url, title: '', lastVisitTime: 1, id: 9 })),
+    },
+  };
+  const helper = readFileSync(new URL('../system/src/moving/helper.js', import.meta.url), 'utf8');
+  const context = vm.createContext({ chrome });
+  vm.runInContext(helper, context);
+  return { context, view, visited };
+}
+
+test('the helper adds bookmarks in their folders, and only once', async () => {
+  const { context, view, visited } = pretend();
+  const page = (name) => ({ title: name, url: `https://${name}.example/` });
+  const roots = [
+    [page('a'), { title: 'Folder', children: [page('b'), { title: 'x', url: 'bad:x' }] }],
+    [page('c')],
+    [page('d')],
+  ];
+  const plain = (value) => JSON.parse(JSON.stringify(value));
+  assert.deepEqual(plain(await context.uosAddBookmarks(roots)), { added: 4, there: 0, refused: 1 });
+  assert.deepEqual(plain(await context.uosAddBookmarks(roots)), { added: 0, there: 4, refused: 1 });
+  const names = (id) => view(id).children.map(({ title }) => title);
+  assert.deepEqual(
+    [names('1'), names('2')],
+    [
+      ['a', 'Folder'],
+      ['c', 'd'],
+    ],
+  );
+  assert.equal(await context.uosAddHistory([page('old'), page('new'), page('old')]), 2);
+  assert.deepEqual(visited, ['https://old.example/', 'https://new.example/']);
+  const all = plain(await context.uosRead());
+  assert.deepEqual(all.history[0], { url: 'https://old.example/', title: '', lastVisitTime: 1 });
+});

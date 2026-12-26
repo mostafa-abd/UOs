@@ -18,6 +18,11 @@ pub const FULL: &str = "There is not enough free space";
 pub const RESERVE: u64 = 2_000_000_000;
 
 pub fn room(folder: &Path) -> u64 {
+    // The disk of whoever starts the tests says nothing about this code.
+    #[cfg(test)]
+    if let Some(room) = tests::ROOM.get() {
+        return room;
+    }
     let mut place = folder;
     while !place.exists() {
         let Some(parent) = place.parent() else { return 0 };
@@ -259,11 +264,15 @@ pub fn for_flatpak(id: &str, metadata: &str, to: &Path) -> PathBuf {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::super::package::{tests::Made, Package};
     use super::*;
     use serde_json::json;
     use std::os::unix::fs::symlink;
+
+    thread_local! {
+        pub static ROOM: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(Some(u64::MAX / 2)) };
+    }
 
     fn go(_: u64) -> bool {
         true

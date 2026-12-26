@@ -14,12 +14,12 @@
 //!     "complete": false }                                       true only when nothing is missing
 //! kept.sha256 beside it: "<sha256>  <path below the home folder>", as sha256sum writes it.
 
-use super::package::{is_in, open_plain, windows_parts, Package};
+use super::package::{is_in, open_plain, windows_parts, Kept, Package};
 use super::place;
 use crate::files::{home, why};
 use crate::run::Answer;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
@@ -70,7 +70,11 @@ const PROGRAMS: [&str; 3] = ["program files", "program files (x86)", "programdat
 
 const UNDECIDED: &str = "No decision has been made about this item yet";
 const REST: &str = "It contains programs and their data. What you chose is transferred, and the rest is erased together with Windows";
-const ONLINE: &str = "Only Windows can open this file. It may be stored only on the internet";
+const ONLINE: &str = "Only Windows can open it. It may be stored only on the internet. In Windows, please right-click it and select “Always keep on this device”. Then start the transfer here again";
+const LINK: &str = "It is only a link to another place, and links are not followed. Please copy what you need to your home folder";
+const AWAY: &str = "The old Windows drive is not available";
+const GONE: &str = "It is no longer on the Windows drive";
+const NO_PLACE: &str = "It does not have a place in the new system yet";
 
 fn is_of_system(parts: &[String]) -> bool {
     let small: Vec<String> = parts.iter().map(|part| part.to_lowercase()).collect();
@@ -102,13 +106,36 @@ fn is_unknown(path: &Path, about: &fs::Metadata) -> bool {
     }
 }
 
+/// What is in a folder.
+fn list(folder: &Path) -> std::io::Result<Vec<fs::DirEntry>> {
+    #[cfg(test)]
+    tests::broken(folder)?;
+    fs::read_dir(folder)?.collect()
+}
+
+/// What is at a place, without following a link.
+fn look_at(path: &Path) -> std::io::Result<fs::Metadata> {
+    #[cfg(test)]
+    tests::broken(path)?;
+    path.symlink_metadata()
+}
+
+fn is_gone(error: &std::io::Error) -> bool {
+    matches!(error.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory)
+}
+
+/// Why something that is there does not come along.
+fn unread(error: std::io::Error) -> String {
+    if error.kind() == std::io::ErrorKind::PermissionDenied { "It cannot be read. Access to it was refused".into() } else { why(error) }
+}
+
 /// Whether there is a file in a folder, or something that cannot be read. Empty folders are no loss.
 fn has_something(path: &Path) -> bool {
     let mut open = vec![path.to_owned()];
     while let Some(path) = open.pop() {
-        let Ok(entries) = fs::read_dir(path) else { return true };
+        let Ok(entries) = list(&path) else { return true };
         for entry in entries {
-            match entry.and_then(|entry| Ok((entry.path(), entry.metadata()?))) {
+            match look_at(&entry.path()).map(|about| (entry.path(), about)) {
                 Ok((path, about)) if about.is_dir() => open.push(path),
                 Ok((path, about)) if about.is_symlink() && !is_unknown(&path, &about) => {}
                 _ => return true,
@@ -119,24 +146,33 @@ fn has_something(path: &Path) -> bool {
 }
 
 /// Finds "Users\Name\Videos" below a folder. Windows does not care about capital letters, and links
-/// are not followed.
-pub fn find_in(root: &Path, parts: &[String]) -> Option<PathBuf> {
+/// are not followed. Nothing is only found when it is really not there. What is there and cannot be
+/// opened is an error, with the reason for the person.
+pub fn find_in(root: &Path, parts: &[String]) -> Answer<Option<PathBuf>> {
     let mut found = root.to_owned();
     for part in parts {
         let exact = found.join(part);
-        let next = if exact.symlink_metadata().is_ok() {
-            exact
-        } else {
-            let small = part.to_lowercase();
-            let entries = fs::read_dir(&found).ok()?.flatten();
-            entries.map(|entry| entry.file_name()).find(|name| name.to_str().is_some_and(|name| name.to_lowercase() == small)).map(|name| found.join(name))?
+        let about = match look_at(&exact) {
+            Ok(about) => Some((exact, about)),
+            Err(error) if !is_gone(&error) => return Err(unread(error)),
+            Err(_) => {
+                let small = part.to_lowercase();
+                let entries = match list(&found) {
+                    Ok(entries) => entries,
+                    Err(error) if is_gone(&error) => return Ok(None),
+                    Err(error) => return Err(unread(error)),
+                };
+                let same = entries.iter().find(|entry| entry.file_name().to_str().is_some_and(|name| name.to_lowercase() == small));
+                same.map(|entry| look_at(&entry.path()).map(|about| (entry.path(), about)).map_err(unread)).transpose()?
+            }
         };
-        if next.symlink_metadata().ok()?.is_symlink() {
-            return None;
+        let Some((next, about)) = about else { return Ok(None) };
+        if about.is_symlink() {
+            return Err(if is_unknown(&next, &about) { ONLINE } else { LINK }.into());
         }
         found = next;
     }
-    Some(found)
+    Ok(Some(found))
 }
 
 /// The place where the partition with this number is open. Windows shows the last 8 letters of it.
@@ -161,11 +197,13 @@ pub fn old_partition(package: &Package) -> Option<PathBuf> {
 /// Something of the old computer that is not in the package, on whatever drive it still is.
 pub fn on_old_drives(package: &Package, from: &str) -> Option<PathBuf> {
     let (drive, parts) = windows_parts(from).filter(|(_, parts)| !parts.is_empty())?;
+    let old = old_partition(package);
     if drive == package.drive {
-        return find_in(&old_partition(package)?, &parts);
+        return find_in(&old?, &parts).ok()?;
     }
     let mounts = fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
-    super::package::places(&mounts).iter().filter(|place| *place != Path::new("/")).find_map(|place| find_in(place, &parts))
+    let others = super::package::places(&mounts).into_iter().filter(|place| place != Path::new("/") && Some(place) != old.as_ref());
+    others.into_iter().find_map(|place| find_in(&place, &parts).ok()?)
 }
 
 /// Files and empty folders below a folder, and what cannot come along.
@@ -176,23 +214,40 @@ struct Found {
     not: Vec<(PathBuf, String)>,
 }
 
-fn gather(start: &Path) -> Found {
+/// Paths below a folder, each in small letters. What has an entry of its own is not part of the
+/// folder around it: the longest path that has an entry decides.
+type Inner = HashSet<Vec<String>>;
+
+fn small(parts: &[String]) -> Vec<String> {
+    parts.iter().map(|part| part.to_lowercase()).collect()
+}
+
+fn inner_of(package: &Package, drive: char, outer: &[String]) -> Inner {
+    let below = package.files.iter().filter_map(|kept| windows_parts(&kept.from)).filter(|(other, parts)| *other == drive && parts.len() > outer.len() && is_in(parts, outer));
+    below.map(|(_, parts)| small(&parts[outer.len()..])).collect()
+}
+
+fn gather(start: &Path, inner: &Inner) -> Found {
+    let is_own = |path: &Path| {
+        let rest = path.strip_prefix(start).unwrap_or(Path::new(""));
+        !inner.is_empty() && inner.contains(&rest.components().map(|part| part.as_os_str().to_string_lossy().to_lowercase()).collect::<Vec<_>>())
+    };
     let mut found = Found::default();
     let mut open = vec![start.to_owned()];
     while let Some(path) = open.pop() {
-        let about = match path.symlink_metadata() {
+        let about = match look_at(&path) {
             Ok(about) => about,
-            Err(error) => { found.not.push((path, why(error))); continue }
+            Err(error) => { found.not.push((path, unread(error))); continue }
         };
         if is_unknown(&path, &about) {
             found.not.push((path, ONLINE.into()));
         } else if about.is_file() {
             found.files.push(path);
         } else if about.is_dir() {
-            match fs::read_dir(&path).and_then(|entries| entries.map(|entry| Ok(entry?.path())).collect::<std::io::Result<Vec<_>>>()) {
-                Ok(inner) if inner.is_empty() => found.empty.push(path),
-                Ok(inner) => open.extend(inner),
-                Err(error) => found.not.push((path, why(error))),
+            match list(&path) {
+                Ok(entries) if entries.is_empty() => found.empty.push(path),
+                Ok(entries) => open.extend(entries.iter().map(fs::DirEntry::path).filter(|path| !is_own(path))),
+                Err(error) => found.not.push((path, unread(error))),
             }
         }
         // Links of Windows lead to folders that have their own place in the list.
@@ -206,14 +261,17 @@ fn windows_name(drive: char, parts: &[String]) -> String {
 }
 
 /// What is on the old partition and nobody decided about: a film in a folder that no list knew.
-fn undecided(root: &Path, drive: char, decided: &[Vec<String>]) -> Vec<(String, &'static str)> {
+fn undecided(root: &Path, drive: char, decided: &[Vec<String>]) -> Vec<(String, String)> {
     let mut found = Vec::new();
     let mut open: Vec<Vec<String>> = vec![Vec::new()];
     while let Some(parts) = open.pop() {
         let folder = parts.iter().fold(root.to_owned(), |path, part| path.join(part));
-        let Ok(entries) = fs::read_dir(&folder).and_then(|entries| entries.collect::<std::io::Result<Vec<_>>>()) else {
-            found.push((windows_name(drive, &parts), UNDECIDED));
-            continue;
+        let entries = match list(&folder) {
+            Ok(entries) => entries,
+            Err(error) => {
+                found.push((windows_name(drive, &parts), unread(error)));
+                continue;
+            }
         };
         for entry in entries {
             let mut inner = parts.clone();
@@ -221,16 +279,23 @@ fn undecided(root: &Path, drive: char, decided: &[Vec<String>]) -> Vec<(String, 
             if is_of_system(&inner) || decided.iter().any(|one| is_in(&inner, one)) {
                 continue;
             }
-            let Ok(kind) = entry.metadata() else {
-                found.push((windows_name(drive, &inner), UNDECIDED));
-                continue;
+            let kind = match look_at(&entry.path()) {
+                Ok(kind) => kind,
+                Err(error) => {
+                    found.push((windows_name(drive, &inner), unread(error)));
+                    continue;
+                }
             };
-            if kind.is_symlink() && !is_unknown(&entry.path(), &kind) {
+            if is_unknown(&entry.path(), &kind) {
+                found.push((windows_name(drive, &inner), ONLINE.to_owned()));
+                continue;
+            }
+            if kind.is_symlink() {
                 continue;
             }
             if kind.is_dir() && is_of_programs(&inner) {
                 if has_something(&entry.path()) {
-                    found.push((windows_name(drive, &inner), REST));
+                    found.push((windows_name(drive, &inner), REST.to_owned()));
                 }
                 continue;
             }
@@ -238,7 +303,7 @@ fn undecided(root: &Path, drive: char, decided: &[Vec<String>]) -> Vec<(String, 
             if kind.is_dir() && (has_people || decided.iter().any(|one| is_in(one, &inner))) {
                 open.push(inner);
             } else if !kind.is_dir() || has_something(&entry.path()) {
-                found.push((windows_name(drive, &inner), UNDECIDED));
+                found.push((windows_name(drive, &inner), UNDECIDED.to_owned()));
             }
         }
     }
@@ -262,6 +327,17 @@ struct Move<'a> {
     programs: Value,
 }
 
+/// Where an entry is in the package: at a place of its own, or in the folder around it.
+fn in_package(package: &Package, kept: &Kept, parts: &[String]) -> Option<PathBuf> {
+    let there = |path: PathBuf| path.symlink_metadata().is_ok().then_some(path);
+    if let Some(inside) = &kept.inside {
+        return there(package.root.join(inside));
+    }
+    let around = package.files.iter().filter_map(|outer| Some((outer.inside.as_ref()?, windows_parts(&outer.from)?))).filter(|(_, (drive, outer))| *drive == package.drive && outer.len() < parts.len() && is_in(parts, outer));
+    let (inside, (_, outer)) = around.max_by_key(|(_, (_, outer))| outer.len())?;
+    find_in(&package.root.join(inside), &parts[outer.len()..]).ok()?
+}
+
 /// Copies all that was kept, and writes down how far it is. Called again, it goes on.
 fn run(package: &Package, places: &Move, now: &str, tell: &mut dyn FnMut(&Value) -> bool) -> Answer<Value> {
     fs::create_dir_all(places.folder).map_err(why)?;
@@ -279,6 +355,8 @@ fn run(package: &Package, places: &Move, now: &str, tell: &mut dyn FnMut(&Value)
 
     // Until the end of this round, the last one counts for nothing.
     close(places.folder)?;
+    // Which entries came from the old drive just now.
+    let mut from_old: HashSet<&str> = HashSet::new();
     let sums = if package.files.iter().any(|kept| kept.inside.is_some()) { package.sums()? } else { Default::default() };
 
     let (mut paths, mut left): (Vec<Value>, Vec<(String, String)>) = (Vec::new(), Vec::new());
@@ -291,21 +369,32 @@ fn run(package: &Package, places: &Move, now: &str, tell: &mut dyn FnMut(&Value)
             continue;
         }
         let Some(to) = &kept.to else {
-            left.push((kept.from.clone(), "It does not have a place in the new system yet".into()));
+            left.push((kept.from.clone(), NO_PLACE.into()));
             continue;
         };
-        let start = match &kept.inside {
-            Some(inside) => Some(package.root.join(inside)).filter(|path| path.exists()),
-            None => places.old.as_ref().and_then(|old| find_in(old, &parts)),
+        let inner = inner_of(package, drive, &parts);
+        let on_drive = || find_in(places.old.as_ref().ok_or(AWAY)?, &parts)?.ok_or_else(|| GONE.to_owned());
+        let start = match in_package(package, kept, &parts) {
+            Some(path) => Ok(path),
+            None => on_drive().inspect(|_| { from_old.insert(&kept.from); }),
         };
         let mut entry = json!({ "from": windows_name(drive, &parts), "to": format!("~/{}", to.display()), "files": 0, "bytes": 0, "moved": false });
-        let Some(start) = start else {
-            let reason = if places.old.is_none() { "The old Windows drive is not available" } else { "It is no longer on the Windows drive" };
-            left.push((kept.from.clone(), reason.into()));
-            paths.push(entry);
-            continue;
+        let start = match start {
+            Ok(start) => start,
+            // Windows had nothing to pack: all that is in this folder has an entry of its own.
+            Err(reason) if kept.inside.is_some() && !inner.is_empty() && [AWAY, GONE].contains(&reason.as_str()) => {
+                entry["moved"] = true.into();
+                paths.push(entry);
+                continue;
+            }
+            Err(reason) => {
+                left.push((kept.from.clone(), reason));
+                paths.push(entry);
+                continue;
+            }
         };
-        let Found { files, empty, not: mut missing } = gather(&start);
+        let is_packed = start.starts_with(&package.root);
+        let Found { files, empty, not: mut missing } = gather(&start, &inner);
         let (mut count, mut bytes) = (0u64, 0u64);
         let base = place::below(places.home, to);
         for file in files {
@@ -323,7 +412,7 @@ fn run(package: &Package, places: &Move, now: &str, tell: &mut dyn FnMut(&Value)
                 if !is_known {
                     let mut on_bytes = |size: u64| tell(&json!({ "file": name, "bytes": size }));
                     // What came with the package has a checksum from Windows.
-                    let wanted = kept.inside.as_ref().map(|_| {
+                    let wanted = is_packed.then(|| {
                         let path = file.strip_prefix(&package.root).unwrap_or(&file);
                         sums.get(path).ok_or_else(|| format!("This file does not belong to the package: {}", path.display()))
                     });
@@ -367,14 +456,17 @@ fn run(package: &Package, places: &Move, now: &str, tell: &mut dyn FnMut(&Value)
             decided.extend(program.parts.iter().filter_map(|part| windows_parts(&part.from)).filter(|(drive, _)| *drive == package.drive).map(|(_, parts)| parts));
         }
         decided.extend(package.known.iter().filter_map(|(from, _)| windows_parts(from)).filter(|(drive, _)| *drive == package.drive).map(|(_, parts)| parts));
-        let more = undecided(old, package.drive, &decided).into_iter().filter(|(from, _)| !is_given(from));
-        left.extend(more.map(|(from, why)| (from, why.to_owned())));
+        left.extend(undecided(old, package.drive, &decided).into_iter().filter(|(from, _)| !is_given(from)));
         for from in package.lost.iter().filter(|from| !is_given(from)) {
             let Some((_, parts)) = windows_parts(from).filter(|(drive, _)| *drive == package.drive) else { continue };
-            // A kept folder that stayed on the old drive was copied from there just now.
-            let was_here = |kept: &super::package::Kept| kept.inside.is_none() && windows_parts(&kept.from).is_some_and(|(drive, outer)| drive == package.drive && is_in(&parts, &outer));
-            if !package.files.iter().any(was_here) && find_in(old, &parts).is_some() {
-                left.push((from.clone(), "This item could not be copied in Windows".into()));
+            // The person left it out, or its folder was copied from the old drive just now.
+            if package.decides(package.drive, &parts).is_some_and(|kept| !kept.keep || from_old.contains(kept.from.as_str())) {
+                continue;
+            }
+            match find_in(old, &parts) {
+                Ok(None) => {}
+                Ok(Some(_)) => left.push((from.clone(), "This item could not be copied in Windows".into())),
+                Err(reason) => left.push((from.clone(), reason)),
             }
         }
     }
@@ -466,6 +558,157 @@ mod tests {
         true
     }
 
+    thread_local! {
+        static BROKEN: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+    }
+
+    /// A place that the disk cannot read any more, for one test.
+    pub(super) fn broken(path: &Path) -> std::io::Result<()> {
+        if BROKEN.with_borrow(|one| one.as_deref() == Some(path)) { Err(std::io::Error::from_raw_os_error(libc::EIO)) } else { Ok(()) }
+    }
+
+    /// An old drive with some files, a package with these entries, and what is known after a round.
+    struct Round {
+        made: Made,
+        old: PathBuf,
+        list: Value,
+    }
+
+    impl Round {
+        fn new(name: &str, entries: Value, packed: &[(&str, &str)], files: &[&str]) -> Self {
+            let list = json!({ "version": 1, "from": { "drive": "C", "serial": "AABB-CCDD", "user": "C:\\Users\\Sam" }, "files": entries, "programs": [] });
+            let made = Made::new(name, &list, packed);
+            let old = made.0.join("old");
+            fs::create_dir_all(&old).unwrap();
+            for path in files {
+                fs::create_dir_all(old.join(path).parent().unwrap()).unwrap();
+                fs::write(old.join(path), path).unwrap();
+            }
+            Round { made, old, list }
+        }
+
+        fn package(&self) -> Package {
+            Package::open(&self.made.package()).unwrap()
+        }
+
+        fn run(&self) -> Value {
+            let (home, folder) = (self.made.home(), self.made.0.join("note"));
+            run(&self.package(), &Move { home: &home, folder: &folder, old: Some(self.old.clone()), waiting: Vec::new(), programs: Value::Null }, "now", &mut go).unwrap()
+        }
+
+        /// Every file in the home folder, and every empty folder with "/" at its end.
+        fn home(&self) -> Vec<String> {
+            let home = self.made.home();
+            let (mut all, mut open) = (Vec::new(), vec![home.clone()]);
+            while let Some(folder) = open.pop() {
+                let inside: Vec<PathBuf> = fs::read_dir(&folder).unwrap().map(|entry| entry.unwrap().path()).collect();
+                if inside.is_empty() && folder != home {
+                    all.push(format!("{}/", folder.strip_prefix(&home).unwrap().display()));
+                }
+                for path in inside {
+                    if path.is_dir() { open.push(path) } else { all.push(path.strip_prefix(&home).unwrap().display().to_string()) }
+                }
+            }
+            all.sort();
+            all
+        }
+    }
+
+    fn names(list: &Value) -> Vec<(&str, &str)> {
+        list.as_array().unwrap().iter().map(|one| (one["from"].as_str().unwrap(), one["why"].as_str().unwrap())).collect()
+    }
+
+    fn entry(from: &str, keep: bool, to: Option<&str>) -> Value {
+        json!({ "from": format!("C:\\{from}"), "keep": keep, "to": to.map(|to| format!("~/{to}")), "place": "stays", "in": null })
+    }
+
+    #[test]
+    fn the_longest_path_with_an_entry_decides() {
+        let entries = json!([
+            entry("Users\\Sam\\Videos", true, Some("Videos")), entry("users\\sam\\VIDEOS\\trip", false, None),
+            entry("Users\\Sam\\Videos\\Trip\\Best", true, Some("Best")), entry("Users\\Sam\\Videos\\Trip\\Best\\raw.mov", false, None),
+            entry("Users\\Sam\\Videos\\Work", true, Some("Work")), entry("Users\\Sam\\Videos\\long.mp4", false, None)
+        ]);
+        let files = [
+            "Users/Sam/Videos/a.mp4", "Users/Sam/Videos/long.mp4", "Users/Sam/Videos/Trip/b.mp4", "Users/Sam/Videos/Trip/Best/c.mp4",
+            "Users/Sam/Videos/Trip/Best/raw.mov", "Users/Sam/Videos/Trip 2/d.mp4", "Users/Sam/Videos/Work/e.mp4", "Users/Sam/Videos/In/Trip/f.mp4",
+        ];
+        let round = Round::new("longest", entries, &[], &files);
+        let result = round.run();
+        assert_eq!(round.home(), ["Best/c.mp4", "Videos/In/Trip/f.mp4", "Videos/Trip 2/d.mp4", "Videos/a.mp4", "Work/e.mp4"]);
+        assert_eq!(names(&result["left"]), []);
+        assert_eq!(result["complete"], true);
+        let counts: Vec<u64> = result["paths"].as_array().unwrap().iter().filter_map(|path| path["files"].as_u64()).collect();
+        assert_eq!(counts, [3, 1, 1]);
+        // The list that is compared before the last yes has the same files.
+        assert_eq!(fs::read_to_string(round.made.0.join("note/kept.sha256")).unwrap().lines().count(), 5);
+        let known = names(&result["known"]);
+        for from in ["C:\\users\\sam\\VIDEOS\\trip", "C:\\Users\\Sam\\Videos\\Trip\\Best\\raw.mov", "C:\\Users\\Sam\\Videos\\long.mp4"] {
+            assert!(known.contains(&(from, "You chose to leave it out")), "{from}: {known:?}");
+        }
+    }
+
+    #[test]
+    fn the_longest_path_also_decides_in_the_package() {
+        let mut outer = entry("Films", true, Some("Films"));
+        outer["place"] = "package".into();
+        outer["in"] = "files/C/Films".into();
+        let packed = [("files/C/Films/a", "a"), ("files/C/Films/Trip/b", "b"), ("files/C/Films/Trip/Best/c", "c"), ("files/C/Films/Trip 2/d", "d")];
+        let entries = json!([outer, entry("films\\TRIP", false, None), entry("Films\\Trip\\Best", true, Some("Best"))]);
+        let round = Round::new("longest-packed", entries, &packed, &["Films/a", "Films/Trip/b"]);
+        let result = round.run();
+        assert_eq!(round.home(), ["Best/c", "Films/Trip 2/d", "Films/a"]);
+        assert_eq!((names(&result["left"]), &result["complete"]), (vec![], &json!(true)));
+    }
+
+    #[test]
+    fn a_folder_with_nothing_of_its_own_is_neither_missing_nor_empty() {
+        let mut packed = entry("Packed", true, Some("Packed"));
+        packed["place"] = "package".into();
+        packed["in"] = "files/C/Packed".into();
+        let entries = json!([
+            entry("Outer", true, Some("Outer")), entry("Outer\\One", false, None), entry("Outer\\In\\Two", true, Some("Two")),
+            packed, entry("Packed\\Big", false, None)
+        ]);
+        let round = Round::new("hollow", entries, &[], &["Outer/One/a", "Outer/In/Two/b", "Packed/Big/c"]);
+        let result = round.run();
+        assert_eq!(round.home(), ["Two/b"]);
+        assert_eq!((names(&result["left"]), &result["complete"]), (vec![], &json!(true)));
+    }
+
+    #[test]
+    fn an_inner_entry_without_a_place_is_said() {
+        let round = Round::new("no-place", json!([entry("Outer", true, Some("Outer")), entry("Outer\\In", true, None)]), &[], &["Outer/a", "Outer/In/b"]);
+        let result = round.run();
+        assert_eq!(round.home(), ["Outer/a"]);
+        assert_eq!(names(&result["left"]), [("C:\\Outer\\In", "It does not have a place in the new system yet")]);
+        assert_eq!(result["complete"], false);
+    }
+
+    #[test]
+    fn what_was_left_out_by_choice_is_not_called_lost() {
+        let mut round = Round::new("choice", json!([]), &[], &["Outer/a", "Outer/Out/b", "Outer/c"]);
+        round.list["files"] = json!([entry("Outer", true, Some("Outer")), entry("Outer\\Out", false, None)]);
+        round.list["left"] = json!([{ "from": "C:\\outer\\out\\b", "why": "could not be read" }, { "from": "C:\\Outer\\c", "why": "can be downloaded again" }]);
+        fs::write(round.made.package().join("move.json"), round.list.to_string()).unwrap();
+        let result = round.run();
+        assert_eq!((names(&result["left"]), &result["complete"]), (vec![], &json!(true)));
+        // The folder around it was copied, and this file with it.
+        assert_eq!(round.home(), ["Outer/a", "Outer/c"]);
+        assert_eq!(names(&result["known"]), [("C:\\Outer\\Out", "You chose to leave it out")]);
+    }
+
+    #[test]
+    fn the_size_of_a_folder_does_not_count_what_was_left_out() {
+        let sized = |mut one: Value, bytes: u64| { one["bytes"] = bytes.into(); one["count"] = 1.into(); one };
+        let entries = json!([sized(entry("Outer", true, Some("Outer")), 900), entry("Outer\\Big", false, None), sized(entry("Other", true, Some("Other")), 5)]);
+        let round = Round::new("size", entries, &[], &["Outer/a", "Outer/Big/b"]);
+        let view = round.package().view();
+        // It is only known after the files were counted.
+        assert_eq!((&view["files"][0]["bytes"], &view["files"][1]["bytes"]), (&json!(0), &json!(5)));
+        assert_eq!(round.run()["paths"][0]["bytes"], "Outer/a".len());
+    }
+
     fn made(name: &str) -> (Made, Package) {
         let list = json!({
             "version": 1, "from": { "drive": "C", "serial": "AABB-CCDD", "user": "C:\\Users\\Sam" },
@@ -487,6 +730,43 @@ mod tests {
         }
         let package = Package::open(&made.package()).unwrap();
         (made, package)
+    }
+
+    const CLOUD: &str = "unsupported reparse tag 0x9000601a";
+
+    #[test]
+    fn what_only_windows_can_open_is_not_called_gone() {
+        let entries = json!([entry("Users\\Sam\\OneDrive", true, Some("OneDrive")), entry("Users\\Sam\\OneDrive\\Work", true, Some("Work")), entry("plan.doc", true, Some("plan.doc")),
+            entry("hollow", true, Some("hollow"))]);
+        let round = Round::new("cloud", entries, &[], &[]);
+        fs::create_dir_all(round.old.join("Users/Sam")).unwrap();
+        symlink(CLOUD, round.old.join("Users/Sam/OneDrive")).unwrap();
+        symlink(CLOUD, round.old.join("plan.doc")).unwrap();
+        fs::File::create(round.old.join("hollow")).unwrap().set_len(1 << 20).unwrap();
+        let result = round.run();
+        let left = names(&result["left"]);
+        assert_eq!(left.iter().map(|one| one.0).collect::<Vec<_>>(), ["C:\\Users\\Sam\\OneDrive", "C:\\Users\\Sam\\OneDrive\\Work", "C:\\plan.doc", "C:\\hollow"]);
+        assert!(left.iter().all(|one| one.1.contains("“Always keep on this device”")), "{left:?}");
+        assert!(result["complete"] == false && result["paths"].as_array().unwrap().iter().all(|path| path["moved"] == false));
+    }
+
+    #[test]
+    fn what_cannot_be_read_is_not_called_gone() {
+        let entries = json!([entry("Outer", true, Some("Outer")), entry("Deep\\in", true, Some("Deep")), entry("Stuff\\In", false, None)]);
+        // A folder that is copied, one on the way to an entry, one that nobody decided about, and the entry itself.
+        let places = [("Outer/In", "C:\\Outer\\In"), ("Deep", "C:\\Deep\\in"), ("Stuff", "C:\\Stuff"), ("Outer", "C:\\Outer"), ("Outer/a", "C:\\Outer\\a")];
+        let mut wrong = Vec::new();
+        for (at, (broken, named)) in places.into_iter().enumerate() {
+            let round = Round::new(&format!("broken-{at}"), entries.clone(), &[], &["Outer/a", "Outer/In/b", "Deep/In/c", "Stuff/In/d"]);
+            BROKEN.set(Some(round.old.join(broken)));
+            let result = round.run();
+            BROKEN.set(None);
+            let is_said = names(&result["left"]).iter().any(|one| one.0 == named && one.1.contains("cannot be read"));
+            if !is_said || result["complete"] != false {
+                wrong.push(format!("{broken}: {}", result["left"]));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
     #[test]

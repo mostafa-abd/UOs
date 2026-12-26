@@ -298,11 +298,33 @@ fn only_choices(choices: Value) -> Answer<Package> {
     Ok(package)
 }
 
+/// The entry that decides about a path: the longest one around it, or the path itself.
+fn decides<'a>(files: &'a [Kept], drive: char, parts: &[String]) -> Option<&'a Kept> {
+    let around = files.iter().filter_map(|kept| Some((kept, windows_parts(&kept.from)?))).filter(|(_, (other, outer))| *other == drive && is_in(parts, outer));
+    around.max_by_key(|(_, (_, outer))| outer.len()).map(|(kept, _)| kept)
+}
+
+const LEFT_OUT: &str = "You chose to leave it out";
+const AGAIN: &str = "It can be downloaded again";
+
+/// What does not come along, once it is clear which folders do: a kept folder brings all that is in
+/// it, and what the person did not keep is named.
+fn known_of(files: &[Kept], known: Vec<(String, &'static str)>) -> Vec<(String, &'static str)> {
+    let comes = |from: &str| windows_parts(from).and_then(|(drive, parts)| decides(files, drive, &parts)).is_some_and(|kept| kept.keep);
+    let mut all: Vec<_> = known.into_iter().filter(|(from, why)| ![LEFT_OUT, AGAIN].contains(why) || !comes(from)).collect();
+    for kept in files.iter().filter(|kept| !kept.keep) {
+        if !all.iter().any(|(from, _)| from.to_lowercase() == kept.from.to_lowercase()) {
+            all.push((kept.from.clone(), LEFT_OUT));
+        }
+    }
+    all
+}
+
 /// What is known not to come along, in words for the person. The package only has short notes.
 fn why_not(from: &str, why: &str) -> Option<&'static str> {
     match why {
-        "was left out by your choice" => Some("You chose to leave it out"),
-        "can be downloaded again" => Some("It can be downloaded again"),
+        "was left out by your choice" => Some(LEFT_OUT),
+        "can be downloaded again" => Some(AGAIN),
         "is locked by Windows for this computer" if from.contains("\\User Data\\") => Some("Windows locked it for one computer. The sign-ins of a browser are transferred with its extension instead"),
         "is locked by Windows for this computer" => Some("Windows locked it for one computer. Please sign in once in this program"),
         _ => None,
@@ -359,6 +381,8 @@ fn parse(root: &Path, all: Value) -> Answer<Package> {
             None => lost.push(from.to_owned()),
         }
     }
+    let files: Vec<Kept> = all["files"].as_array().into_iter().flatten().map(read_kept).collect::<Answer<_>>()?;
+    let known = known_of(&files, known);
     Ok(Package {
         root: root.to_owned(),
         made: text(&all["made"]),
@@ -366,7 +390,7 @@ fn parse(root: &Path, all: Value) -> Answer<Package> {
         drive: text(&all["from"]["drive"]).chars().next().filter(char::is_ascii_alphabetic).unwrap_or('C').to_ascii_uppercase(),
         serial: serial_of(&all),
         user: all["from"]["user"].as_str().unwrap_or_default().to_owned(),
-        files: all["files"].as_array().into_iter().flatten().map(read_kept).collect::<Answer<_>>()?,
+        files,
         programs,
         lost,
         known,
@@ -455,6 +479,16 @@ impl Package {
         parse_sums(&read_small(&self.root.join(SUMS), LARGEST_SUMS)?)
     }
 
+    pub fn decides(&self, drive: char, parts: &[String]) -> Option<&Kept> {
+        decides(&self.files, drive, parts)
+    }
+
+    /// Whether a part of this folder has an entry of its own. Then its size in the list is not right.
+    fn has_inner(&self, kept: &Kept) -> bool {
+        let Some((drive, outer)) = windows_parts(&kept.from) else { return false };
+        self.files.iter().filter_map(|other| windows_parts(&other.from)).any(|(other, parts)| other == drive && parts.len() > outer.len() && is_in(&parts, &outer))
+    }
+
     /// The same package again after a restart, also when its disk has another place now.
     pub fn mark(&self) -> String {
         let mut sum = Context::new(&SHA256);
@@ -512,7 +546,8 @@ impl Package {
         });
         let files = self.files.iter().filter(|file| file.keep).map(|file| {
             let to = file.to.as_ref().map(|to| format!("~/{}", to.display()));
-            json!({ "from": file.from, "to": to, "bytes": file.bytes, "count": file.count, "place": if file.inside.is_some() { "package" } else { "stays" } })
+            let (bytes, count) = if self.has_inner(file) { (0, 0) } else { (file.bytes, file.count) };
+            json!({ "from": file.from, "to": to, "bytes": bytes, "count": count, "place": if file.inside.is_some() { "package" } else { "stays" } })
         });
         json!({
             "place": self.root, "made": self.made, "trial": self.trial, "mark": self.mark(),

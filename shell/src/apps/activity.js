@@ -210,7 +210,7 @@ let drawn = 0;
 
 function table() {
   if (problem) return `<p class="empty">${esc(problem)}</p>`;
-  if (!seen) return '<p class="empty">Looking…</p>';
+  if (!seen) return '<p class="empty">Searching…</p>';
   const all = rows();
   const most = Math.ceil((list()?.clientHeight ?? 400) / ROW) + 3 * STEP;
   drawn = Math.min(firstRow(), Math.max(0, all.length - most));

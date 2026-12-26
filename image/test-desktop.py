@@ -707,7 +707,7 @@ def sound_check(machine):
       act('settings:open', 'sound-check');
       await until(() => one('.sound-step'));
       act('sound-check:kind', 'silent');
-      await until(() => !one('[data-action="sound-check:kind"]') && !{read}.startsWith('Looking'));
+      await until(() => !one('[data-action="sound-check:kind"]') && !{read}.startsWith('Searching'));
       return {read};
     """)
     machine.shot('sound-check')

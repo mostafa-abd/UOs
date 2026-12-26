@@ -104,7 +104,7 @@ export function overview({ installed, account, computer, safety, prefs, screen }
 /** One sentence for all of it. */
 export function summary(rows) {
   const count = rows.filter(({ state }) => state === 'warn').length;
-  if (!rows.length) return ['plain', 'Looking…'];
+  if (!rows.length) return ['plain', 'Searching…'];
   if (!count) return ['good', 'This computer is protected'];
   return [
     'warn',

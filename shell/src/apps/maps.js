@@ -111,7 +111,7 @@ function show(place, zoom) {
 async function whatIsHere() {
   const point = menuAt;
   if (!point) return;
-  const waiting = { name: 'Looking…', more: '', ...point };
+  const waiting = { name: 'Searching…', more: '', ...point };
   Object.assign(state, { place: waiting, way: null });
   refreshPins();
   draw();
@@ -209,7 +209,7 @@ function wayCard(way) {
     'maps:mode',
     Object.entries(modes).map(([id, [name]]) => [id, name]),
     mode,
-  )}${result ? `<p class="map-sum"><b>${duration(result.seconds)}</b> ${distance(result.meters)}</p>${mode === 'car' ? '<p class="map-hint">Current traffic is not included.</p>' : ''}` : `<button class="text-button primary" ${on('maps:way-go')} ${busy ? 'disabled' : ''}>${busy ? 'Looking…' : 'Show the Way'}</button>`}</section>${steps ? `<ol class="map-steps">${steps}</ol>` : ''}`;
+  )}${result ? `<p class="map-sum"><b>${duration(result.seconds)}</b> ${distance(result.meters)}</p>${mode === 'car' ? '<p class="map-hint">Current traffic is not included.</p>' : ''}` : `<button class="text-button primary" ${on('maps:way-go')} ${busy ? 'disabled' : ''}>${busy ? 'Searching…' : 'Show the Way'}</button>`}</section>${steps ? `<ol class="map-steps">${steps}</ol>` : ''}`;
 }
 
 function sidebar() {
@@ -220,7 +220,7 @@ function sidebar() {
   if (way) return `${search}${sidebarNav(`<div data-key="way">${wayCard(way)}${trouble}</div>`)}`;
   const results = asked
     ? found === null
-      ? '<p class="empty">Looking…</p>'
+      ? '<p class="empty">Searching…</p>'
       : found.map((one, i) => row(one, 'maps:found', i, 'place')).join('') ||
         trouble ||
         '<p class="empty">Nothing was found for these words.</p>'

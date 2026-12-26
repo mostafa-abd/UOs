@@ -215,7 +215,7 @@ function sheet() {
         : `<div class="past-icon">${pictureOf(item)}</div>`;
     return `${picture}<p class="past-facts"><b dir="auto">${esc(item.name)}</b> ${formatBytes(item.bytes)}${item.now ? ' · the same as now' : ''}</p>`;
   }
-  if (!items) return '<p class="empty">Looking…</p>';
+  if (!items) return '<p class="empty">Searching…</p>';
   if (!items.length) return '<p class="empty">This place was empty at that time</p>';
   return `<div class="past-items">${items
     .map(

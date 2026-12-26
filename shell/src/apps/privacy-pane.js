@@ -75,7 +75,7 @@ export function privacyPane() {
 
 function locationRow() {
   const there = (system ? safety : sample.safety)?.location;
-  if (there === undefined) return row('Location', '<span class="value short">Looking…</span>');
+  if (there === undefined) return row('Location', '<span class="value short">Searching…</span>');
   return there
     ? row(
         'Location',
@@ -102,7 +102,7 @@ const filesPart = () =>
     part('scanner').there &&
       row(
         'Scan a file or folder',
-        scan ? '<span class="value">Looking…</span>' : button('scan:choose', '', 'Choose…'),
+        scan ? '<span class="value">Searching…</span>' : button('scan:choose', '', 'Choose…'),
         scan ? esc(scan.name) : `${listsText(safety?.lists)}It requires 1.5 GB of free memory`,
       ),
   )}${partProblem()}`;

@@ -45,7 +45,7 @@ export const timeField = (key, name) =>
   );
 export const problem = (text) =>
   text ? `<p class="setting-problem" role="alert">${esc(text)}</p>` : '';
-export const LOOKING = row('Looking…', '');
+export const LOOKING = row('Searching…', '');
 export const value = (name, text) => row(name, `<span class="value">${text}</span>`);
 export const intro = (id, text) => {
   const pane = settingsPanes.find((p) => p.id === id);

@@ -37,7 +37,7 @@ const states = {
   Charging: 'Charging',
   Discharging: 'On battery',
   Full: 'Charged',
-  'Not charging': 'Plugged in, not charging',
+  'Not charging': 'Connected to power, not charging',
 };
 
 function chart() {
@@ -48,7 +48,7 @@ function chart() {
       ? `<i class="${bar.plugged ? 'plugged' : ''}" style="height:${Math.max(3, bar.charge)}%"></i>`
       : '<i class="none"></i>',
   );
-  return `${heading('Last 24 hours')}<div class="group charge-chart" role="img" aria-label="The charge in the last 24 hours"><div>${drawn.join('')}</div><p><span>24 hours ago</span><span><b class="plugged"></b>Plugged in</span><span>Now</span></p></div>`;
+  return `${heading('Last 24 hours')}<div class="group charge-chart" role="img" aria-label="The charge in the last 24 hours"><div>${drawn.join('')}</div><p><span>24 hours ago</span><span><b class="plugged"></b>Connected to power</span><span>Now</span></p></div>`;
 }
 
 export function gauge({ charge, state }) {

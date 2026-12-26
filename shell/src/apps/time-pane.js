@@ -96,7 +96,7 @@ export function timePane() {
         ? [
             row(
               'Find the time zone',
-              button('time:find', '', looking ? 'Looking…' : 'Find Now', looking),
+              button('time:find', '', looking ? 'Searching…' : 'Find Now', looking),
               'Asks a server of the KDE project once. It receives your internet address, and answers with a time zone',
             ),
           ]

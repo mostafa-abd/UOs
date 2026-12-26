@@ -316,7 +316,7 @@ export function askLook({ title, look, draw: preview, forApp = false }) {
   const place = placeAt('Pictures') ?? 'home';
   state = { look: { ...look }, draw: preview, forApp, tab, place, problem: '' };
   const answered = show(
-    `<form class="dialog icon-dialog glass thick" data-form="icon" role="dialog" aria-label="${esc(title)}" novalidate><header><figure></figure><div><h2 dir="auto">${esc(title)}</h2><div class="swatches" role="group" aria-label="Color"></div></div></header><div class="segmented" role="group" aria-label="Kind of icon"></div><section></section><p class="hint"></p><button type="button" class="link-button" ${on('icon:first')}>Use the Original Icon</button><div>${cancel}<button class="primary">Use This Icon</button></div></form>`,
+    `<form class="dialog icon-dialog glass thick" data-form="icon" role="dialog" aria-label="${esc(title)}" novalidate><header><figure></figure><div><h2 dir="auto">${esc(title)}</h2><div class="swatches" role="group" aria-label="Color"></div></div></header><div class="segmented" role="group" aria-label="Type of icon"></div><section></section><p class="hint"></p><button type="button" class="link-button" ${on('icon:first')}>Use the Original Icon</button><div>${cancel}<button class="primary">Use This Icon</button></div></form>`,
   );
   draw();
   openPlace(place);

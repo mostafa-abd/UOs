@@ -42,7 +42,7 @@ function outputProblems(isPoor, { outputs, output, elsewhere, headsets }, apps) 
   if (used?.empty && outputs.length > 1)
     list.push({
       id: 'empty',
-      text: `Nothing is plugged into “${deviceName(used)}”, and the sound goes there.`,
+      text: `Nothing is connected to “${deviceName(used)}”, and the sound is sent there.`,
       fix: 'Use Another One',
     });
   if (output)
@@ -104,7 +104,7 @@ function inputProblems({ inputs, input, headsets }) {
       ? [
           {
             id: 'empty',
-            text: `Nothing is plugged into “${deviceName(used)}”, and it is the chosen microphone.`,
+            text: `Nothing is connected to “${deviceName(used)}”, and it is the chosen microphone.`,
             fix: 'Use Another One',
           },
         ]

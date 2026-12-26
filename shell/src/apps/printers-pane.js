@@ -87,9 +87,9 @@ function addPart() {
     group(
       ...list,
       row(
-        looking ? 'Looking for printers…' : 'Printers near you',
+        looking ? 'Searching for printers…' : 'Printers near you',
         looking
-          ? '<progress class="working" aria-label="Looking"></progress>'
+          ? '<progress class="working" aria-label="Searching"></progress>'
           : button('printers:look', '', found ? 'Search Again' : 'Look'),
         'In your network and connected by cable',
       ),
@@ -106,7 +106,7 @@ export function printersPane() {
   const head = intro('printers', 'Printing from every app, and scanning paper documents.');
   if (!system) return head + group(value('Printers', 'Only available on Universal OS'));
   const { state } = view;
-  if (!state) return head + group(row('Looking…', ''));
+  if (!state) return head + group(row('Searching…', ''));
   const older =
     heading('Older devices') +
     group(

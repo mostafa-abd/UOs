@@ -171,7 +171,7 @@ function middle(list, current) {
       ? state.group === 'own' && !state.query
         ? 'Add a font file with the plus button, or open it in Files.'
         : 'No font with this name'
-      : 'Looking…');
+      : 'Searching…');
   return `<header class="bar"><div class="title"><b>${groups[state.group][0]}</b><small>${list.length} ${list.length === 1 ? 'family' : 'families'}</small></div><span class="grow"></span>${toolGroup([{ action: 'fonts:add', label: 'Add a font', icon: 'plus', disabled: !system }])}</header><div class="column-list" data-scroll="fonts-${state.group}">${list.map((font) => row(font, font === current)).join('') || `<p class="empty" data-key="none">${esc(empty)}</p>`}</div>`;
 }
 

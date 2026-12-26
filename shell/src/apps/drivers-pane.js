@@ -110,7 +110,7 @@ function topRow() {
     );
   const many = able().length > 1;
   return row(
-    looking ? 'Looking…' : summary(parts),
+    looking ? 'Searching…' : summary(parts),
     `<span class="setting-buttons">${button('drivers:find', '', 'Find Problems', isBusy())}${many ? button('drivers:fix-all', '', 'Fix All', isBusy()) : ''}</span>`,
     work?.restart ? 'Restart to use the new drivers.' : '',
   );
@@ -152,7 +152,7 @@ function firmwareRows({ firmware = {}, running }) {
   const { looked, devices } = firmware;
   const list = devices ?? [];
   const look = row(
-    'Look for new firmware',
+    'Search for new firmware',
     button('drivers:look', '', 'Look', running),
     looked && !list.length
       ? 'Nothing new was found'
@@ -187,7 +187,7 @@ export function driversPane() {
   const head = intro('drivers', 'Every part of this computer, and whether it works.');
   if (!system)
     return head + group(row('Drivers', '<span class="value">In the installed system</span>'));
-  if (!view) return head + (error ? problem(error) : group(row('Looking…', '')));
+  if (!view) return head + (error ? problem(error) : group(row('Searching…', '')));
   const { parts, work } = view;
   return (
     head +

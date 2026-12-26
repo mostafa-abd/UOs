@@ -81,7 +81,7 @@ export function openWithMenu(ref) {
     .then((answer) => rows(ref, answer))
     .catch(({ message }) => menuItem(esc(message), '', '', { disabled: true }))
     .then(fill);
-  return submenu('Open With', '<button role="menuitem" data-loading disabled>Looking…</button>');
+  return submenu('Open With', '<button role="menuitem" data-loading disabled>Searching…</button>');
 }
 
 function fill(html) {

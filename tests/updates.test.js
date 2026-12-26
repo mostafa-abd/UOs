@@ -14,7 +14,7 @@ import {
 prefs.region = 'US';
 
 test('the state of the updates is said in words', () => {
-  assert.equal(describeUpdates(null).text, 'Looking…');
+  assert.equal(describeUpdates(null).text, 'Searching…');
   assert.match(describeUpdates({ running: true, step: 'download' }).detail, /Downloading/);
   assert.equal(describeUpdates({ checked: 1 }).text, 'Up to date');
   assert.equal(describeUpdates({}).text, 'Not checked yet');

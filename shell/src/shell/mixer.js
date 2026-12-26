@@ -84,7 +84,7 @@ const outputs = () =>
 
 /** The page of Control Center behind the slider for sound. */
 export function mixerPage() {
-  if (!view) return `<p>${error ? esc(error) : 'Looking…'}</p>`;
+  if (!view) return `<p>${error ? esc(error) : 'Searching…'}</p>`;
   const apps = appSliders();
   return `<h3>Output</h3>${outputs() || '<p>No sound output was found</p>'}<h3>Apps</h3>${apps.join('') || '<p>Nothing plays now</p>'}`;
 }

@@ -67,7 +67,7 @@ function wifiPart() {
   const { list, error, searching } = networks();
   const all = (system ? list : samples.networks) ?? [];
   const sorted = all.toSorted((a, b) => Boolean(b.used) - Boolean(a.used) || b.signal - a.signal);
-  const none = quiet(searching || !list ? 'Looking…' : 'No networks found');
+  const none = quiet(searching || !list ? 'Searching…' : 'No networks found');
   return `${head}${error ? `<p role="alert">${esc(error)}</p>` : ''}<div class="quick-list">${sorted.map(networkRow).join('') || none}</div>`;
 }
 
@@ -113,7 +113,7 @@ function busyPart() {
   const busy = system ? busyApps() : samples.busy;
   const row = ({ group, name, cpu }) =>
     `<div class="quick-line" data-key="${esc(`app ${group}`)}">${iconOf(group)}<span dir="auto">${esc(name)}</span><small>${muchOf(cpu)}</small></div>`;
-  const text = busy ? 'No app uses much energy at the moment' : 'Looking…';
+  const text = busy ? 'No app uses much energy at the moment' : 'Searching…';
   return `<h3>Currently uses the most energy</h3><div>${busy?.map(row).join('') || quiet(text)}</div>`;
 }
 

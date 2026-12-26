@@ -30,7 +30,7 @@ export const leftOut = [
 
 /** { text, detail } for the first row. */
 export function describeBackup(state, now = Date.now()) {
-  if (!state) return { text: 'Looking…', detail: '' };
+  if (!state) return { text: 'Searching…', detail: '' };
   if (state.running) {
     const text = steps[state.running.step] ?? 'Working…';
     return { text, detail: 'You can continue working' };

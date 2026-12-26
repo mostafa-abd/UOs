@@ -55,7 +55,7 @@ const keyNow = () => {
 const isLiked = (family) => prefs.fontFavourites.includes(family);
 
 function familyList() {
-  if (!fonts) return '<p class="empty">Looking…</p>';
+  if (!fonts) return '<p class="empty">Searching…</p>';
   const query = state.query.trim().toLowerCase();
   const found = fonts.filter(
     ({ family, mono }) => family.toLowerCase().includes(query) && (mono || !state.target.isEven),

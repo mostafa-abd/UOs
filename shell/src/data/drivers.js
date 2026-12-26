@@ -174,7 +174,7 @@ const STEPS = {
   download: 'Downloading…',
   keep: 'Keeping the current version…',
   install: 'Installing…',
-  look: 'Looking for new firmware…',
+  look: 'Searching for new firmware…',
   firmware: 'Installing firmware. Do not turn off the computer…',
 };
 export const stepName = (step) => STEPS[step] ?? 'Working…';

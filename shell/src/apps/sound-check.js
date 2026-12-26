@@ -628,7 +628,7 @@ function endStep() {
 
 const steps = {
   start: startStep,
-  look: () => card('Looking…', 'This changes nothing.'),
+  look: () => card('Searching…', 'This changes nothing.'),
   problem: problemStep,
   hear: hearStep,
   clear: clearStep,

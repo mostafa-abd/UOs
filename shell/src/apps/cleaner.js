@@ -127,7 +127,7 @@ function choose(key) {
 function top() {
   const { look, chosen, busy, done } = state;
   if (!look)
-    return `<div class="cleaner-top"><h2>Looking…</h2><p>Nothing has been deleted yet</p></div>`;
+    return `<div class="cleaner-top"><h2>Searching…</h2><p>Nothing has been deleted yet</p></div>`;
   const size = sizeOf(partsOf(look), chosen);
   const used = look.disk ? ((look.disk - look.room) / look.disk) * 100 : 0;
   const isLow = look.disk > 0 && look.room / look.disk < LITTLE;

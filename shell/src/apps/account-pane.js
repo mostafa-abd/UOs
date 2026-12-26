@@ -41,7 +41,7 @@ export function usersPane() {
       group(installRow('You choose your name and a password while installing'))
     );
   const account = knownAccount();
-  if (!account) return head + group(value('Looking…', ''));
+  if (!account) return head + group(value('Searching…', ''));
   if (account.guest)
     return (
       head +

@@ -149,7 +149,7 @@ function onlinePart() {
   const { word, here, meanings, problem } = state;
   if (problem)
     return `<p class="empty">${esc(problem)}</p><p class="empty"><button class="text-button" ${on('dictionary:open', word)}>Try Again</button></p>`;
-  if (meanings === null) return '<p class="empty">Looking…</p>';
+  if (meanings === null) return '<p class="empty">Searching…</p>';
   if (meanings === '')
     return `${here ? '' : '<p class="empty">This word is not in the dictionary.</p>'}<p class="empty"><button class="text-button" ${on('dictionary:open', word)}>Ask Wiktionary</button></p>`;
   if (!meanings.length) return '<p class="empty">Wiktionary has no page for this word.</p>';

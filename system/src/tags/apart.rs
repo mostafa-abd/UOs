@@ -32,7 +32,7 @@ fn file() -> PathBuf {
 }
 
 fn load() -> List {
-    let disks = fs::read_to_string(file()).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+    let disks = safe::json(&file()).and_then(|disks| serde_json::from_value(disks).ok()).unwrap_or_default();
     List { disks, ..List::default() }
 }
 

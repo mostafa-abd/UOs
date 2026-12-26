@@ -7,6 +7,7 @@
 
 use crate::files::home;
 use crate::run::{run, Answer};
+use crate::safe;
 use crate::session;
 use crate::virtual_keyboard;
 use crate::wayland::Arg::{New, Number, Text};
@@ -17,7 +18,7 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -232,17 +233,12 @@ fn write_pinned(folder: &Path, history: &History) -> std::io::Result<()> {
         return Ok(());
     }
     fs::DirBuilder::new().recursive(true).mode(0o700).create(folder)?;
-    let new = file.with_extension("new");
-    let mut open = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&new)?;
-    open.write_all(Value::from(pinned).to_string().as_bytes())?;
-    open.sync_all()?;
-    fs::rename(new, file)
+    safe::write(&file, Value::from(pinned).to_string().as_bytes(), 0o600)
 }
 
 fn read_pinned(folder: &Path, history: &mut History) {
-    let Ok(text) = fs::read_to_string(folder.join("pinned.json")) else { return };
-    let list: Vec<Value> = serde_json::from_str(&text).unwrap_or_default();
-    for one in list.iter().take(MOST_PINNED) {
+    let list = safe::json(&folder.join("pinned.json")).unwrap_or_default();
+    for one in list.as_array().into_iter().flatten().take(MOST_PINNED) {
         let part = |name: &str| one[name].as_str().map(str::to_owned);
         // Only a name, so the file cannot lead anywhere else.
         let picture = part("picture").filter(|name| !name.contains('/') && !name.starts_with('.'));

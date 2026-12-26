@@ -18,13 +18,14 @@ use crate::archives::room::Job;
 use crate::extra::{self, Package};
 use crate::files::{home, why};
 use crate::run::{run, run_with, words_of, Answer};
+use crate::safe;
 use crate::secrets::aes::Aes;
 use crate::{disks, owner};
 use address::{Address, Kind};
 use serde_json::{json, Value};
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::io::{BufRead, BufReader};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -87,18 +88,13 @@ fn private_folder(folder: &Path) -> Answer<()> {
     fs::DirBuilder::new().recursive(true).mode(0o700).create(folder).map_err(why)
 }
 
-/// Written next to the old one first, so that a full disk or a lost current leaves the old one.
+/// A full disk or a lost current leaves the old one.
 fn write_private(path: &Path, text: &str) -> Answer<()> {
     private_folder(path.parent().ok_or(UNKNOWN)?)?;
-    let new = path.with_extension("new");
-    let _ = fs::remove_file(&new);
-    let mut file = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&new).map_err(why)?;
-    file.write_all(text.as_bytes()).and_then(|()| file.sync_all()).map_err(why)?;
-    fs::rename(new, path).map_err(why)
+    safe::write(path, text.as_bytes(), 0o600).map_err(why)
 }
 
-fn read_list(text: &str) -> (Vec<Server>, u64) {
-    let saved: Value = serde_json::from_str(text).unwrap_or_default();
+fn read_list(saved: &Value) -> (Vec<Server>, u64) {
     let servers: Vec<Server> = saved["servers"].as_array().into_iter().flatten().filter_map(|one| {
         let id = one["id"].as_u64().filter(|id| (FIRST..FIRST + 1_000_000).contains(id))?;
         let address = Address::load(&one["address"])?;
@@ -113,7 +109,7 @@ fn read_list(text: &str) -> (Vec<Server>, u64) {
 fn with<T>(work: impl FnOnce(&mut All) -> T) -> T {
     let mut all = ALL.lock().unwrap();
     if !all.is_loaded {
-        let (servers, last) = read_list(&fs::read_to_string(folder().join("servers.json")).unwrap_or_default());
+        let (servers, last) = read_list(&safe::json(&folder().join("servers.json")).unwrap_or_default());
         *all = All { servers, last, is_loaded: true };
     }
     work(&mut all)
@@ -950,9 +946,9 @@ mod tests {
     #[test]
     fn the_list_is_read_carefully() {
         let good = json!({ "id": FIRST + 3, "name": "Films", "address": at("smb://nas/films").save(), "keep": true });
-        let (servers, last) = read_list(&json!({ "last": FIRST + 9, "servers": [good, { "id": 5, "address": {} }, { "id": FIRST + 4, "address": { "kind": "smb", "host": "-x" } }] }).to_string());
+        let (servers, last) = read_list(&json!({ "last": FIRST + 9, "servers": [good, { "id": 5, "address": {} }, { "id": FIRST + 4, "address": { "kind": "smb", "host": "-x" } }] }));
         assert_eq!((servers.len(), servers[0].name.as_str(), servers[0].keep, servers[0].auto, last), (1, "Films", true, false, FIRST + 9));
-        assert_eq!(read_list("broken").1, FIRST);
+        assert_eq!(read_list(&Value::Null).1, FIRST);
     }
 
     /// Looks for the computers around, and connects to the first one with shared folders.

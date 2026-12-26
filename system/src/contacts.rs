@@ -4,6 +4,7 @@
 use crate::capture::short;
 use crate::files::{existing, free, good_name, home, why};
 use crate::run::Answer;
+use crate::safe;
 use serde_json::Value;
 use std::fs;
 use std::io::Read;
@@ -68,20 +69,12 @@ fn save(path: &Path, text: &str) -> Answer<()> {
     }
     let _one = ONE.lock().unwrap();
     fs::create_dir_all(path.parent().unwrap_or(Path::new("/"))).map_err(why)?;
-    let part = path.with_extension("vcf.part");
-    write_private(&part, text).map_err(why)?;
-    if fs::exists(path).unwrap_or(false) {
-        fs::copy(path, path.with_extension("vcf.before")).map_err(why)?;
+    match fs::read(path) {
+        Ok(before) => safe::write(&path.with_extension("vcf.before"), &before, 0o600).map_err(why)?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(why(error)),
     }
-    fs::rename(&part, path).map_err(why)
-}
-
-fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
-    use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
-    let mut file = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path)?;
-    file.write_all(text.as_bytes())?;
-    file.sync_all()
+    safe::write(path, text.as_bytes(), 0o600).map_err(why)
 }
 
 fn export(folder: &str, name: &str, text: &str) -> Answer<Value> {
@@ -93,7 +86,7 @@ fn export(folder: &str, name: &str, text: &str) -> Answer<Value> {
         return Err("This is not a folder".into());
     }
     let path = free(&folder, &format!("{}.vcf", good_name(name)?));
-    fs::write(&path, text).map_err(why)?;
+    safe::write(&path, text.as_bytes(), 0o666).map_err(why)?;
     Ok(short(&path))
 }
 

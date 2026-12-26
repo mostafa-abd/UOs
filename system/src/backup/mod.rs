@@ -74,7 +74,7 @@ fn folder() -> PathBuf {
 }
 
 fn read(path: &Path) -> Value {
-    fs::read(path).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or(Value::Null)
+    safe::json(path).unwrap_or_default()
 }
 
 /// Null until there is a backup.

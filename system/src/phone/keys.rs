@@ -3,12 +3,12 @@
 //! place of one of them.
 
 use crate::run::Answer;
+use crate::safe;
 use ring::digest::{digest, SHA256};
 use ring::rand::{SecureRandom, SystemRandom};
 use ring::signature::{EcdsaKeyPair, KeyPair, ECDSA_P256_SHA256_ASN1_SIGNING};
 use std::fs;
-use std::io::Write;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
 
 pub struct Keys {
@@ -137,14 +137,9 @@ pub fn prepare(folder: &Path) -> Answer<()> {
     fs::DirBuilder::new().recursive(true).mode(0o700).create(folder).map_err(|error| error.to_string())
 }
 
-/// Writes a new file next to the old one first, so a full disk or a crash loses nothing.
+/// A full disk or a crash loses nothing.
 pub fn write(path: &Path, bytes: &[u8]) -> Answer<()> {
-    let new = path.with_extension("new");
-    let mut file = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&new);
-    let written = file.as_mut().map_err(|error| error.to_string()).and_then(|file| {
-        file.write_all(bytes).and_then(|()| file.sync_all()).map_err(|error| error.to_string())
-    });
-    written.and_then(|()| fs::rename(&new, path).map_err(|error| error.to_string())).map_err(|error| format!("This was not saved: {error}"))
+    safe::write(path, bytes, 0o600).map_err(|error| format!("This was not saved: {error}"))
 }
 
 #[cfg(test)]

@@ -4,11 +4,11 @@
 use super::dav::{Collection, Mark, What};
 use crate::files::home;
 use crate::run::Answer;
+use crate::safe;
 use ring::digest::{digest, SHA256};
 use serde_json::{json, Map, Value};
 use std::fs;
-use std::io::Write;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -34,15 +34,7 @@ pub fn name_of(text: &str) -> String {
 }
 
 pub fn write_private(path: &Path, text: &str) -> Answer<()> {
-    let part = path.with_extension("new");
-    let _ = fs::remove_file(&part);
-    let write = || {
-        let mut out = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&part)?;
-        out.write_all(text.as_bytes())?;
-        out.sync_all()?;
-        fs::rename(&part, path)
-    };
-    write().map_err(say)
+    safe::write(path, text.as_bytes(), 0o600).map_err(say)
 }
 
 pub fn prepare(folder: &Path) -> Answer<()> {
@@ -83,7 +75,7 @@ fn is_name(name: &str) -> bool {
 }
 
 fn read(path: &Path) -> Option<Book> {
-    let value: Value = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
+    let value = safe::json(path)?;
     (value["url"].is_string() && value["what"].is_string()).then_some(Book(value))
 }
 

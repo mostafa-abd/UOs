@@ -1,5 +1,6 @@
 //! Writes a file so that a power cut leaves the old one or the new one, never half of one.
 
+use serde_json::Value;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Result, Write};
 use std::os::unix::fs::OpenOptionsExt;
@@ -34,6 +35,20 @@ pub fn write(file: &Path, bytes: &[u8], mode: u32) -> Result<()> {
     Ok(())
 }
 
+/// What this system has written into a file as JSON. When nobody can understand it any more, it goes
+/// to the side with the end ".damaged": the next one would take its place, and it may still be of use.
+pub fn json(file: &Path) -> Option<Value> {
+    let bytes = fs::read(file).ok()?;
+    let value = serde_json::from_slice(&bytes).ok();
+    if value.is_none() && !bytes.is_empty() {
+        let mut name = file.file_name().unwrap_or_default().to_owned();
+        name.push(".damaged");
+        eprintln!("{} is damaged and was set aside", file.display());
+        let _ = fs::rename(file, file.with_file_name(name));
+    }
+    value
+}
+
 /// Waits until the disk knows the names in a folder.
 pub fn settle(folder: &Path) {
     let _ = File::open(folder).and_then(|folder| folder.sync_all());
@@ -43,6 +58,20 @@ pub fn settle(folder: &Path) {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn what_is_damaged_is_set_aside() {
+        let folder = std::env::temp_dir().join(format!("uos-damaged-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("accounts.json");
+        assert_eq!(json(&file), None);
+        fs::write(&file, "[1]").unwrap();
+        assert_eq!(json(&file), Some(serde_json::json!([1])));
+        fs::write(&file, "[{\"address\": \"mona@").unwrap();
+        assert_eq!(json(&file), None);
+        assert!(!file.exists() && fs::read_to_string(folder.join("accounts.json.damaged")).unwrap().contains("mona@"));
+        fs::remove_dir_all(folder).unwrap();
+    }
 
     #[test]
     fn a_file_is_replaced_as_a_whole() {

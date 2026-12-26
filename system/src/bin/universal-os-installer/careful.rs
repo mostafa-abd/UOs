@@ -40,7 +40,7 @@ const MOST: u64 = 1 << 30;
 /// waits for this program, while this program waits for memory.
 const AT_ONCE: u64 = 16 << 20;
 /// When nobody answers for so many seconds, this program is gone.
-const PATIENCE: u64 = 300;
+const PATIENCE: u64 = if cfg!(test) { 30 } else { 300 };
 /// From linux/prctl.h.
 const PR_SET_IO_FLUSHER: libc::c_int = 57;
 
@@ -48,7 +48,7 @@ const PR_SET_IO_FLUSHER: libc::c_int = 57;
 fn put(disk: &File, bytes: &[u8], at: u64) -> Done<()> {
     disk.write_all_at(bytes, at)?;
     #[cfg(test)]
-    tests::power()?;
+    crate::undo::tests::power()?;
     Ok(())
 }
 
@@ -568,31 +568,9 @@ pub fn resume(disk: &disks::Disk) -> Answer<()> {
 }
 
 #[cfg(test)]
-pub mod tests {
+mod tests {
     use super::*;
-    use std::cell::Cell;
-
-    thread_local! {
-        /// After this many writes the power is gone.
-        pub static WRITES: Cell<u64> = const { Cell::new(u64::MAX) };
-    }
-
-    pub fn power() -> Done<()> {
-        // In a trial on a whole disk, the program ends there, as it does without power.
-        static ALL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        if let Some(last) = std::env::var("UOS_POWER").ok().and_then(|last| last.parse::<u64>().ok()) {
-            let now = ALL.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-            if now >= last {
-                eprintln!("The power is gone after {now} writes");
-                std::process::exit(9);
-            }
-        }
-        let left = WRITES.get();
-        if left != u64::MAX {
-            WRITES.set(left.saturating_sub(1));
-        }
-        if left <= 1 { Err(Error::other("The power is gone")) } else { Ok(()) }
-    }
+    use crate::undo::tests::WRITES;
 
     const START: u64 = 1 << 20;
     const CLUSTERS: u64 = 256;

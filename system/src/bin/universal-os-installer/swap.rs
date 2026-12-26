@@ -12,12 +12,13 @@
 use crate::careful::{self, Careful};
 use crate::disks::{self, Disk};
 use crate::install::{go, new_uuid, settle, wait_for, Tell, FOLDER};
-use crate::moving::{self, Choices, Opened};
+use crate::kept::Choices;
+use crate::moving::{self, Opened};
 use crate::plan::{self, NewPart};
 use crate::replace::{self, Map, Replace};
 use crate::request::{Mode, Request};
 use crate::run::{run, Answer};
-use crate::stage::{self, Ends, To, Undo, UNDO};
+use crate::undo::{self, Ends, To, Undo, UNDO};
 use crate::{ntfs, replace::node};
 use serde_json::{json, Value};
 use std::fs;
@@ -78,7 +79,7 @@ pub fn check(request: &Request, disk: &Disk, all: &[Disk]) -> Answer<Swap> {
     }
     let table = disks::table_of(&disk.path)?;
     let map = replace::map(&disk.path, disk.size, &table, &disks::first_sector(&disk.path), disks::started_with_uefi())?;
-    let ends = stage::ends_of(&disk.path, disk.size, disk.sector, map.ends())?;
+    let ends = undo::ends_of(&disk.path, disk.size, disk.sector, map.ends())?;
 
     let looked = moving::look(disk, all, Path::new(FOLDER))?;
     let package = looked["package"].clone();
@@ -90,10 +91,10 @@ pub fn check(request: &Request, disk: &Disk, all: &[Disk]) -> Answer<Swap> {
     if kept.as_ref().is_some_and(|undo| undo.is_switched(&table)) {
         return Err("Universal OS already is in the place of Windows on this disk. Choose Go Back to Windows first".into());
     }
-    let base = if package.is_null() { moving::found(&opened.place, "C", &part.uuid) } else { package["list"].clone() };
+    let base = if package.is_null() { moving::found(&opened.place, "C", &part.uuid) } else { moving::with_rest(&package["list"], &opened.place) };
     let list = moving::choose(&base, &request.moving);
     let drive = list["from"]["drive"].as_str().unwrap_or("C");
-    let (moves, _) = Choices::read(&list["files"], drive).count(&opened.place);
+    let (moves, ..) = moving::count(&Choices::read(&list["files"], drive), &opened.place);
     let freed = moving::page_files(&opened.place).iter().map(|(_, size)| size).sum();
     opened.close()?;
 
@@ -105,7 +106,7 @@ pub fn check(request: &Request, disk: &Disk, all: &[Disk]) -> Answer<Swap> {
     });
     let start = start.map(|part| part.number);
     let dump = run("sfdisk", &["--dump", &disk.path], 20)?;
-    let undo = Undo::new(ends.clone(), map.gpt, &new.parts);
+    let undo = Undo::new(ends.clone(), map.gpt, new.parts.iter().map(|part| part.uuid.clone()).collect());
     Ok(Swap { disk: disk.clone(), part: part.path.clone(), serial: part.uuid.clone(), map, new, ends, dump, undo, list, package, start })
 }
 
@@ -199,14 +200,14 @@ impl Swap {
     /// The new table takes over. Everything on the new partitions is on the disk already.
     pub fn take_over(&self, new: &Ends) -> Answer<()> {
         unsafe { libc::sync() };
-        stage::switch(&self.disk.path, &self.ends, new, To::Gpt)?;
+        undo::switch(&self.disk.path, &self.ends, new, To::Gpt)?;
         reread(&self.disk.path);
         Ok(())
     }
 
     /// After an installation that did not work: the old table, and Windows as large as before.
     pub fn give_back(&self) -> Answer<()> {
-        let now = stage::ends_of(&self.disk.path, self.disk.size, self.disk.sector, self.map.ends())?;
+        let now = undo::ends_of(&self.disk.path, self.disk.size, self.disk.sector, self.map.ends())?;
         if now != self.ends {
             self.undo.go_back(&self.disk.path, self.disk.size)?;
             forget_start(&self.undo);

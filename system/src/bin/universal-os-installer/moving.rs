@@ -6,11 +6,11 @@
 //! a package it is made here, from the folders and the start menu of Windows.
 
 use crate::disks::Disk;
+use crate::kept::{find, names_in, Choices, Found};
 use crate::ntfs;
 use crate::plan;
 use crate::run::{run, Answer};
 use serde_json::{json, Value};
-use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -49,32 +49,6 @@ impl Drop for Opened {
 }
 
 /* ---------- Names ---------- */
-
-/// Windows does not tell small and large letters apart, and ntfs-3g does. Links are not followed.
-fn find(folder: &Path, path: &[&str]) -> Option<PathBuf> {
-    let mut place = folder.to_owned();
-    for name in path {
-        let exact = place.join(name);
-        place = if exact.symlink_metadata().is_ok() {
-            exact
-        } else {
-            let wanted = name.to_lowercase();
-            fs::read_dir(&place).ok()?.flatten().find(|entry| entry.file_name().to_string_lossy().to_lowercase() == wanted)?.path()
-        };
-        if place.symlink_metadata().ok()?.is_symlink() {
-            return None;
-        }
-    }
-    Some(place)
-}
-
-/// The names in "C:\Users\Mona", for the drive "C". A path that could lead out of it is none.
-fn names_in<'a>(path: &'a str, drive: &str) -> Option<Vec<&'a str>> {
-    let (letter, rest) = path.split_once(":\\")?;
-    let names: Vec<&str> = rest.split('\\').collect();
-    let good = letter.eq_ignore_ascii_case(drive) && names.iter().all(|name| !["", ".", ".."].contains(name) && !name.contains(['/', '\0']));
-    good.then_some(names)
-}
 
 fn is_one_of(name: &str, list: &[&str]) -> bool {
     list.contains(&name.to_lowercase().as_str())
@@ -151,7 +125,7 @@ pub fn files(root: &Path, drive: &str) -> Vec<Value> {
     for (name, _) in items(root) {
         if name.eq_ignore_ascii_case("ProgramData") {
             add(&[&name], "~/.local/share/universal-os/from-windows/ProgramData".into(), "programs", "");
-        } else if !is_one_of(&name, &OF_WINDOWS) && !name.eq_ignore_ascii_case("Users") && name != PACKAGE && name != crate::stage::UNDO {
+        } else if !is_one_of(&name, &OF_WINDOWS) && !name.eq_ignore_ascii_case("Users") && name != PACKAGE && name != crate::undo::UNDO {
             add(&[&name], format!("~/From Windows/{name}"), "drive", "");
         }
     }
@@ -226,51 +200,19 @@ pub fn inside(root: &Path, path: &str, drive: &str) -> Answer<Value> {
     Ok(json!({ "items": list, "more": more }))
 }
 
-/// The choices of a person by path, in small letters. The longest path that fits decides.
-pub struct Choices(HashMap<Vec<String>, bool>);
-
-impl Choices {
-    pub fn read(files: &Value, drive: &str) -> Self {
-        let entries = files.as_array().into_iter().flatten().filter_map(|file| {
-            let names = names_in(file["from"].as_str()?, drive)?;
-            Some((names.iter().map(|name| name.to_lowercase()).collect(), file["keep"] != false))
-        });
-        Choices(entries.collect())
-    }
-
-    /// Bytes and number of the files that are kept.
-    pub fn count(&self, root: &Path) -> (u64, u64) {
-        let is_below = |path: &[String]| (1..path.len()).any(|end| self.0.contains_key(&path[..end]));
-        let tops = self.0.keys().filter(|path| !is_below(path));
-        tops.fold((0, 0), |sum, path| {
-            let names: Vec<&str> = path.iter().map(String::as_str).collect();
-            let found = find(root, &names).map_or((0, 0), |place| self.count_in(&place, path, false));
-            (sum.0 + found.0, sum.1 + found.1)
-        })
-    }
-
-    fn count_in(&self, place: &Path, path: &[String], above: bool) -> (u64, u64) {
-        let keep = self.0.get(path).copied().unwrap_or(above);
-        let Ok(about) = place.symlink_metadata() else { return (0, 0) };
-        if about.is_file() {
-            return if keep { (about.len(), 1) } else { (0, 0) };
-        }
-        // Without a choice inside of it, nothing in there can count.
-        if !about.is_dir() || !keep && !self.0.keys().any(|other| other.len() > path.len() && other.starts_with(path)) {
-            return (0, 0);
-        }
-        fs::read_dir(place).into_iter().flatten().flatten().fold((0, 0), |sum, entry| {
-            let mut path = path.to_vec();
-            path.push(entry.file_name().to_string_lossy().to_lowercase());
-            let found = self.count_in(&entry.path(), &path, keep);
-            (sum.0 + found.0, sum.1 + found.1)
-        })
-    }
+/// Bytes and number of the files that are kept, and how many of them only Windows can open.
+pub fn count(choices: &Choices, root: &Path) -> (u64, u64, u64) {
+    let (mut bytes, mut number, mut closed) = (0, 0, 0);
+    choices.each(root, &mut |_, found| match found {
+        Found::File(about) => (bytes, number) = (bytes + about.len(), number + 1),
+        Found::Closed => closed += 1,
+    });
+    (bytes, number, closed)
 }
 
 pub fn size(root: &Path, path: &str, drive: &str) -> Value {
-    let (bytes, count) = Choices::read(&json!([{ "from": path, "keep": true }]), drive).count(root);
-    json!({ "bytes": bytes, "count": count })
+    let (bytes, number, closed) = count(&Choices::read(&json!([{ "from": path, "keep": true }]), drive), root);
+    json!({ "bytes": bytes, "count": number, "closed": closed })
 }
 
 /// The page files of Windows, in bytes. They are deleted to win room, and Windows makes new ones.
@@ -326,6 +268,23 @@ pub fn found(root: &Path, drive: &str, serial: &str) -> Value {
     })
 }
 
+/// The list of the package, and everything on the drive that it says nothing about. Windows can have
+/// got new files since the package was made. They are kept.
+pub fn with_rest(package: &Value, root: &Path) -> Value {
+    let mut list = package.clone();
+    let drive = list["from"]["drive"].as_str().unwrap_or("C").to_owned();
+    let known = Choices::read(&list["files"], &drive);
+    let is_new = |file: &Value| {
+        let names = file["from"].as_str().and_then(|from| names_in(from, &drive)).unwrap_or_default();
+        !known.knows(&names.iter().map(|name| name.to_lowercase()).collect::<Vec<_>>())
+    };
+    let rest = files(root, &drive).into_iter().filter(is_new);
+    if let Some(all) = list["files"].as_array_mut() {
+        all.extend(rest);
+    }
+    list
+}
+
 /* ---------- For the page ---------- */
 
 fn is_ntfs(format: &str) -> bool {
@@ -350,7 +309,7 @@ pub fn look(disk: &Disk, all: &[Disk], folder: &Path) -> Answer<Value> {
                     about["kind"] = "windows".into();
                     about["problem"] = ntfs::state(&part.path)?.into();
                     about["freed"] = page_files(&opened.place).iter().map(|(_, size)| size).sum::<u64>().into();
-                    about["back"] = crate::stage::Undo::load(&opened.place.join(crate::stage::UNDO)).is_some().into();
+                    about["back"] = crate::undo::Undo::load(&opened.place.join(crate::undo::UNDO)).is_some().into();
                     about["list"] = found(&opened.place, "C", &part.uuid);
                 } else if is_start(&opened.place) {
                     about["kind"] = "start".into();
@@ -375,28 +334,7 @@ pub fn look(disk: &Disk, all: &[Disk], folder: &Path) -> Answer<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    struct Sample(PathBuf);
-
-    impl Sample {
-        fn new(name: &str, files: &[(&str, usize)]) -> Self {
-            let root = std::env::temp_dir().join(format!("uos-moving-{name}-{}", std::process::id()));
-            let _ = fs::remove_dir_all(&root);
-            for (path, size) in files {
-                let path = root.join(path);
-                fs::create_dir_all(path.parent().unwrap()).unwrap();
-                fs::write(path, vec![7; *size]).unwrap();
-            }
-            fs::create_dir_all(&root).unwrap();
-            Sample(root)
-        }
-    }
-
-    impl Drop for Sample {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
+    use crate::kept::tests::Sample;
 
     fn windows() -> Vec<(&'static str, usize)> {
         vec![
@@ -450,8 +388,11 @@ mod tests {
     #[test]
     fn the_longest_path_decides_what_is_kept() {
         let sample = Sample::new("sizes", &windows());
-        let count = |files: Value| Choices::read(&files, "C").count(&sample.0);
-        assert_eq!(size(&sample.0, r"C:\Users\Mona\Videos", "C"), json!({ "bytes": 1100, "count": 2 }));
+        let count = |files: Value| {
+            let (bytes, number, _) = super::count(&Choices::read(&files, "C"), &sample.0);
+            (bytes, number)
+        };
+        assert_eq!(size(&sample.0, r"C:\Users\Mona\Videos", "C"), json!({ "bytes": 1100, "count": 2, "closed": 0 }));
         assert_eq!(count(json!([{ "from": r"C:\users\mona\VIDEOS", "keep": true }, { "from": r"C:\Users\Mona\Videos\Trip", "keep": false }])), (100, 1));
         assert_eq!(count(json!([{ "from": r"C:\Users\Mona\Videos", "keep": false }, { "from": r"C:\Users\Mona\Videos\Trip\b.mp4", "keep": true }])), (1000, 1));
         assert_eq!(count(json!([{ "from": r"D:\Users\Mona\Videos", "keep": true }, { "from": r"C:\gone", "keep": true }])), (0, 0));
@@ -459,14 +400,9 @@ mod tests {
     }
 
     #[test]
-    fn a_path_never_leads_out_of_the_drive() {
-        for bad in [r"C:\..\etc", r"C:\Users\..\..\etc", "C:/etc", "/etc", r"C:\", r"C:\a\\b", r"C:\a/../b", "", "C:", r"D:\x"] {
-            assert_eq!(names_in(bad, "C"), None, "{bad}");
-        }
-        assert_eq!(names_in(r"c:\Users\A B", "C"), Some(vec!["Users", "A B"]));
+    fn a_link_is_not_followed() {
         let sample = Sample::new("links", &[("Users/Mona/a", 1)]);
         std::os::unix::fs::symlink("/etc", sample.0.join("Users/Mona/out")).unwrap();
-        assert_eq!(find(&sample.0, &["Users", "Mona", "out", "passwd"]), None);
         assert!(inside(&sample.0, r"C:\Users\Mona\out", "C").is_err());
         assert_eq!(inside(&sample.0, r"C:\Users\Mona", "C").unwrap()["items"], json!([{ "from": r"C:\Users\Mona\a", "folder": false }]));
         assert_eq!(size(&sample.0, r"C:\Users\Mona", "C")["count"], 1);
@@ -493,6 +429,20 @@ mod tests {
         assert!(put(r#"{"version":2,"files":[],"programs":[],"from":{"drive":"C"}}"#).is_none());
         assert!(put(r#"{"version":1,"files":[],"programs":[]}"#).is_none());
         assert!(put(r#"{"version":1,"files":[],"programs":[],"from":{"drive":"C"}}"#).is_some());
+    }
+
+    #[test]
+    fn what_came_after_the_package_is_kept_too() {
+        let sample = Sample::new("rest", &windows());
+        let package = json!({ "from": { "drive": "C" }, "files": [
+            { "from": r"C:\Users\Mona\videos", "keep": false, "to": "~/Videos" }, { "from": r"C:\Work\plan.txt", "keep": false, "to": "x" },
+        ], "programs": [] });
+        let list = with_rest(&package, &sample.0);
+        let find = |from: &str| list["files"].as_array().unwrap().iter().filter(|file| file["from"].as_str().unwrap().eq_ignore_ascii_case(from)).collect::<Vec<_>>();
+        assert_eq!(find(r"C:\Users\Mona\Videos").len(), 1, "that was decided");
+        assert_eq!(find(r"C:\film.mkv")[0]["keep"], true);
+        assert_eq!(find(r"C:\Work")[0]["keep"], true, "only one file of it was decided");
+        assert_eq!(count(&Choices::read(&list["files"], "C"), &sample.0).1, 9);
     }
 
     #[test]

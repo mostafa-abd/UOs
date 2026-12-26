@@ -19,6 +19,9 @@ mod install;
 #[path = "../../joined.rs"]
 mod joined;
 #[allow(dead_code)]
+#[path = "../../kept.rs"]
+mod kept;
+#[allow(dead_code)]
 #[path = "../../luks.rs"]
 mod luks;
 mod moving;
@@ -41,6 +44,9 @@ mod socket;
 mod stage;
 mod swap;
 mod target;
+#[allow(dead_code)]
+#[path = "../../undo.rs"]
+mod undo;
 mod updates;
 
 use request::Request;

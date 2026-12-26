@@ -12,6 +12,8 @@ const MB: u64 = STEP;
 const GB: u64 = 1_000_000_000;
 /// The new partitions together, at the least.
 pub const LEAST: u64 = 16 * GB;
+/// The new system itself, with room for updates. What moves comes on top.
+const SYSTEM: u64 = 12 * GB;
 /// More than this is only taken for files that move. Less to push aside is quicker and safer.
 const ENOUGH: u64 = 40 * GB;
 /// What stays free for Windows, so that it still starts when somebody goes back.
@@ -166,14 +168,15 @@ pub fn work_out(map: &Map, windows: u32, volume: Volume, freed: u64, moving: u64
     let old = map.part(windows)?;
     let step = MB / map.sector;
     let most = most(old.size * map.sector, volume, freed);
-    if most < LEAST + 2 * MB {
-        let missing = gigabytes(LEAST + 2 * MB - most);
+    let least = LEAST.max(SYSTEM + moving + moving / 50) + 2 * MB;
+    if most < least {
+        let files = if moving < GB { String::new() } else { format!(", of which {} GB are for the files that you keep", gigabytes(moving)) };
         return Err(format!(
-            "Windows leaves too little room. {} GB are needed on its drive, and {} GB can be made free. Delete files there, or move them to another drive: {missing} GB more",
-            gigabytes(LEAST), most / GB
+            "There is too little free space on the drive of Windows. {} GB are needed{files}, and {} GB can be made available. Delete {} GB there, move them to another drive, or keep fewer files",
+            gigabytes(least - 2 * MB), most / GB, gigabytes(least - most)
         ));
     }
-    let wanted = (ENOUGH + moving).clamp(LEAST + 2 * MB, most);
+    let wanted = (ENOUGH + moving).clamp(least, most);
     // Full megabytes on both sides.
     let end = (old.start + old.size) / step * step;
     let from = (old.start + old.size - wanted / map.sector).div_ceil(step) * step;
@@ -392,10 +395,10 @@ pub mod tests {
     fn too_little_room_says_how_much_is_missing() {
         let map = read(&laptop()).unwrap();
         let reason = work_out(&map, 2, volume(), 0, 0, &mut ids()).unwrap_err();
-        assert!(reason.contains("16 GB are needed") && reason.contains("13 GB can be made free") && reason.contains("3 GB more"), "{reason}");
+        assert!(reason.contains("16 GB are needed,") && reason.contains("13 GB can be made available") && reason.contains("Delete 3 GB"), "{reason}");
         assert!(work_out(&map, 9, volume(), 0, 0, &mut ids()).is_err());
         let full = Volume { size: volume().size, smallest: volume().size };
-        assert!(work_out(&map, 2, full, 0, 0, &mut ids()).unwrap_err().contains(" 0 GB can be made free"));
+        assert!(work_out(&map, 2, full, 0, 0, &mut ids()).unwrap_err().contains(" 0 GB can be made available"));
     }
 
     #[test]
@@ -404,7 +407,9 @@ pub mod tests {
         let volume = Volume { size: 998_000_000 * 512, smallest: 90 * GB };
         let size = |moving| (998_000_000 - work_out(&map, 3, volume, 0, moving, &mut ids()).unwrap().keeps.size) * 512;
         assert!(size(100 * GB) > size(0) + 99 * GB);
-        assert!(size(9000 * GB) <= most(998_000_000 * 512, volume, 0), "Windows keeps what it needs");
+        assert!(size(390 * GB) <= most(998_000_000 * 512, volume, 0), "Windows keeps what it needs");
+        let reason = work_out(&map, 3, volume, 0, 500 * GB, &mut ids()).unwrap_err();
+        assert!(reason.contains("522 GB are needed, of which 500 GB are for the files that you keep"), "{reason}");
     }
 
     #[test]

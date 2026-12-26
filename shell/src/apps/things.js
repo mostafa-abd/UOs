@@ -339,8 +339,9 @@ async function takeSignIns(form) {
 function askPassword(id = '') {
   openForm('things-unlock', {
     title: 'Open the protected items',
-    text: 'Please enter the password that you chose in Windows. It opens the files that give access to your accounts.',
-    fields: secret('things-word', 'Password from Windows'),
+    text: 'Please enter the password that you chose in Windows. It opens the files that give access to your accounts. To continue without them, please leave the field empty. They stay on the list.',
+    // Without the password, everything else can still come along.
+    fields: secret('things-word', 'Password from Windows').replace(' required', ''),
     go: 'Start',
     data: `data-value="${esc(id)}"`,
   });

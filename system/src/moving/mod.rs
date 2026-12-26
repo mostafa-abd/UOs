@@ -21,7 +21,7 @@ mod place;
 mod registry;
 mod shared;
 mod signin;
-mod work;
+pub mod work;
 
 pub use work::listen;
 
@@ -237,6 +237,9 @@ fn forget_file(from: &str) -> Answer<Value> {
 }
 
 fn open(id: &str) -> Answer<Value> {
+    if let Some(reason) = work::held(id) {
+        return Err(reason);
+    }
     if let Some(program) = wine::adopted(id) {
         return wine::launch(&program);
     }

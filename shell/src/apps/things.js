@@ -15,6 +15,7 @@ import {
   handSteps,
   hasSignIns,
   hasWork,
+  laterOf,
   leftOf,
   mayRemoveWindows,
   opens,
@@ -103,7 +104,11 @@ function hear(news) {
   if (news.checked) state.live.checked = Math.round((news.checked / news.all) * 100);
   if (news.id) state.live[news.id] = { ...state.live[news.id], ...news };
   if (news.state && state.look)
-    state.look.state.items[news.id] = { state: news.state, why: news.why, look: news.look };
+    Object.assign((state.look.state.items[news.id] ??= {}), {
+      state: news.state,
+      why: news.why,
+      look: news.look,
+    });
   draw();
 }
 
@@ -122,13 +127,13 @@ function detailOf({ id, state: now, reason, bytes }) {
   return reason ? esc(reason) : bytes ? formatBytes(bytes) : '';
 }
 
-function buttonsOf({ id, state: now, look: asks, signin, reason, name }) {
+function buttonsOf({ id, state: now, look: asks, signin, reason, name, isLater }) {
   const own = [];
   // Many rows have the same words, so a screen reader hears the name too.
   const act = (action, target, label) =>
     `<button class="text-button" ${on(action, target)} aria-label="${label} (${esc(name)})">${label}</button>`;
   if (now === 'no') return act('window:open', 'store', 'Store');
-  if (now === 'waiting') return reason ? act('things:again', id, 'Try Again') : '';
+  if (now === 'waiting') return reason && !isLater ? act('things:again', id, 'Try Again') : '';
   if (now === 'working') return '';
   if (hasSignIns({ id, signin }, state.look?.package?.locked))
     own.push(act('things:signins', id, 'Sign-Ins…'));
@@ -156,6 +161,22 @@ function leftPart(left) {
   return `${heading('Items still on the Windows drive')}${group(...rows)}<p class="setting-note">Windows is not erased while this list contains any items. To keep a file, please copy it to your home folder.</p>`;
 }
 
+/** Parts on other drives. This is no error, so it only says what is still to come, and when. */
+function laterPart(later, busy) {
+  if (!later.length) return '';
+  const rows = later
+    .slice(0, 200)
+    .map(({ from, name, bytes, why }) =>
+      row(
+        `<bdi>${esc(from)}</bdi>`,
+        bytes ? formatBytes(bytes) : '',
+        `<span dir="auto">${esc(name)}</span> · <span>${esc(why)}</span>`,
+      ),
+    );
+  const go = button('things:start', '', 'Transfer Now', busy);
+  return `${heading('Still to Come')}${group(row('Parts of programs on other drives', go, 'They are transferred after everything else. The programs that require them can be opened after that'), ...rows)}<p class="setting-note">The removal of Windows does not change these drives.</p>`;
+}
+
 /** What does not come along, and nobody has to decide about it any more. */
 function knownPart(known) {
   if (!known?.length) return '';
@@ -177,6 +198,7 @@ function programsPart() {
       ),
     );
   const [things, folders, left] = [thingsOf(all), foldersOf(all), leftOf(all)];
+  const later = laterOf(all);
   const [shortened, short] = [shortenedOf(all), shortOf(all)];
   const { busy } = all.state;
   const go = busy
@@ -185,7 +207,7 @@ function programsPart() {
       ? `<button class="text-button primary" ${on('things:start')}>Start</button>`
       : button('things:start', '', 'Check for Files Again');
   return [
-    `<div class="things-top" data-key="top"><h2 role="status">${busy ? 'Your things are being transferred…' : esc(summary(things, folders, left))}</h2><p>Existing files are never overwritten. They are kept next to the new files, with “before-move” in their names.</p><span class="setting-buttons">${go}${button('things:check', '', live.checked ? `Checking, ${live.checked}%` : 'Check All Files', busy || live.checked)}</span></div>`,
+    `<div class="things-top" data-key="top"><h2 role="status">${busy ? 'Your things are being transferred…' : esc(summary(things, folders, left, later))}</h2><p>Existing files are never overwritten. They are kept next to the new files, with “before-move” in their names.</p><span class="setting-buttons">${go}${button('things:check', '', live.checked ? `Checking, ${live.checked}%` : 'Check All Files', busy || live.checked)}</span></div>`,
     all.hasWindows && !all.old
       ? group(
           row(
@@ -219,6 +241,7 @@ function programsPart() {
       ? `<p class="setting-note">${shortened === 1 ? '1 name was too long for this system and was shortened' : `${shortened} names were too long for this system and were shortened`}. The content is unchanged.</p>`
       : '',
     leftPart(left),
+    laterPart(later, busy),
     knownPart(all.package.known),
     mayRemoveWindows(all)
       ? group(

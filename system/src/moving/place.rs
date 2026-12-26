@@ -225,7 +225,7 @@ impl Source<'_> {
 }
 
 /// `join` with an empty name would add a "/" at the end.
-fn within(base: &Path, path: &Path) -> PathBuf {
+pub fn within(base: &Path, path: &Path) -> PathBuf {
     if path.as_os_str().is_empty() { base.to_owned() } else { base.join(path) }
 }
 
@@ -245,6 +245,14 @@ pub struct Put {
 /// Deletes a copy that nobody can go on with. A link goes itself, and not what it leads to.
 fn clear(new: &Path) -> Answer<()> {
     if new.symlink_metadata().is_ok_and(|about| about.is_dir()) { fs::remove_dir_all(new) } else { fs::remove_file(new) }.map_err(why)
+}
+
+/// Deletes the copy of something that did not get its place.
+pub fn forget_half(to: &Path) {
+    let new = beside(to);
+    if exists(&new) {
+        let _ = clear(&new);
+    }
 }
 
 /// It takes its place as a whole, a folder or a file.

@@ -19,7 +19,17 @@ use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+#[cfg(test)]
+thread_local! {
+    /// The home folder of one test.
+    pub static HOME: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
 pub fn home() -> PathBuf {
+    #[cfg(test)]
+    if let Some(home) = HOME.with_borrow(Clone::clone) {
+        return home;
+    }
     std::env::var_os("HOME").map_or_else(|| "/".into(), PathBuf::from)
 }
 

@@ -71,12 +71,15 @@ const SYSTEM: [&str; 2] = ["ffmpeg", "python"];
 /// Only looking shows whether these are still signed in.
 const SIGNED_IN: [&str; 4] = ["telegram", "firefox", "thunderbird", "filezilla"];
 
+const CLOSE: &str = "Please close this program first";
 const LOOK: &str = "Please open it and check that everything is there";
 
 static BUSY: AtomicBool = AtomicBool::new(false);
 /// Each start has a number, so that an old one does not go on beside it.
 static ROUND: AtomicU64 = AtomicU64::new(0);
 static STOP: AtomicBool = AtomicBool::new(false);
+/// Only parts from other drives are still being copied, so Windows can be removed meanwhile.
+static LATER: AtomicBool = AtomicBool::new(false);
 static ONE: Mutex<()> = Mutex::new(());
 static NEWS: Mutex<Option<Sender<Value>>> = Mutex::new(None);
 
@@ -226,7 +229,7 @@ pub fn set(id: &str, state: &str, reason: &str, look: bool) {
         let before = all["items"][id].take();
         all["items"][id] = item;
         // What is still on the old drive stays known, whatever the person says about the program.
-        for key in ["missing", "opened", "shortened", "links"].into_iter().filter(|key| !before[key].is_null()) {
+        for key in ["missing", "later", "opened", "shortened", "links"].into_iter().filter(|key| !before[key].is_null()) {
             all["items"][id][key] = before[key].clone();
         }
     });
@@ -247,6 +250,59 @@ fn missing_of(item: &Value) -> Vec<(String, String)> {
     item["missing"].as_array().into_iter().flatten().filter_map(|one| Some((one["from"].as_str()?.to_owned(), one["why"].as_str()?.to_owned()))).collect()
 }
 
+/// A part of a program on another drive than that of Windows. Removing Windows does not touch it, so it
+/// comes after everything else, and stays on this list until it is here.
+#[derive(Clone, Debug, PartialEq)]
+struct Later {
+    from: String,
+    /// As soon as somebody has looked at the drive.
+    bytes: Option<u64>,
+    why: String,
+    /// It comes by itself. Otherwise the person has to do something, such as connecting the drive.
+    waits: bool,
+}
+
+const NEXT: &str = "It is transferred after everything else";
+const ROOM: &str = "It is transferred automatically as soon as there is enough free space";
+
+impl Later {
+    fn new(from: &str) -> Self {
+        Later { from: from.into(), bytes: None, why: NEXT.into(), waits: true }
+    }
+
+    fn because(&self, why: &str) -> Self {
+        Later { why: why.lines().next().unwrap_or_default().into(), waits: true, ..self.clone() }
+    }
+}
+
+fn is_elsewhere(package: &Package, from: &str) -> bool {
+    windows_parts(from).is_some_and(|(drive, _)| drive != package.drive)
+}
+
+fn is_later(package: &Package, part: &Part) -> bool {
+    part.kind != "registry" && part.inside.is_none() && is_elsewhere(package, &part.from)
+}
+
+fn later_of(item: &Value) -> Vec<Later> {
+    let read = |one: &Value| Some(Later { from: one["from"].as_str()?.into(), bytes: one["bytes"].as_u64(), why: one["why"].as_str()?.into(), waits: one["waits"] == true });
+    item["later"].as_array().into_iter().flatten().filter_map(read).collect()
+}
+
+/// Why a program is not opened yet: a part of it is still on its way. `id` is its name in the package,
+/// or the app here.
+pub fn held(id: &str) -> Option<String> {
+    let items = read()["items"].take();
+    let is_it = |own: &str| own == id || app(own) == Some(id);
+    let (_, item) = items.as_object()?.iter().find(|(own, item)| later_of(item).iter().any(|one| one.waits) && is_it(own))?;
+    Some(format!("{}. This program can be opened after that", words_for(&later_of(item))?))
+}
+
+fn words_for(later: &[Later]) -> Option<String> {
+    let one = later.iter().find(|one| one.waits)?;
+    let (drive, _) = windows_parts(&one.from)?;
+    Some(format!("A part of this program is still on drive {drive}. {}", one.why))
+}
+
 /// Links in the data of the programs, which nobody follows.
 fn links_of(items: &Value) -> Vec<String> {
     let all = items.as_object().into_iter().flat_map(|items| items.values()).filter_map(|item| item["links"].as_array());
@@ -265,13 +321,12 @@ fn unfinished(package: &Package, known: &Value) -> Vec<(String, String)> {
     }
     for program in &package.programs {
         let item = &items[&program.id];
-        if !is_settled(item) {
+        if !is_begun(item) {
             all.push((program.name.clone(), "This program has not been transferred yet".to_owned()));
             continue;
         }
-        // Another drive than that of Windows stays as it is.
-        let is_there = |(from, _): &(String, String)| windows_parts(from).is_none_or(|(drive, _)| drive == package.drive);
-        all.extend(missing_of(item).into_iter().filter(is_there));
+        // What is on another drive is not here: that drive stays as it is.
+        all.extend(missing_of(item));
         if item["opened"] != true && program.sign_ins.iter().any(|one| package.root.join(&one.inside).exists()) {
             all.push((program.name.clone(), "The sign-ins of this program have not been opened yet".to_owned()));
         }
@@ -296,6 +351,7 @@ fn states(package: &Package, items: &Value) -> Value {
 pub fn state() -> Value {
     let mut all = read();
     all["busy"] = BUSY.load(Ordering::Relaxed).into();
+    all["onlyLater"] = LATER.load(Ordering::Relaxed).into();
     all["kept"] = kept::state();
     all
 }
@@ -423,23 +479,53 @@ pub fn profile(to: &browsers::Browser, source: &str, folder: &str, name: &str) -
 /// Puts a protected file where it belongs, when its program is there.
 fn put_item(package: &Package, locked: &Locked, item: &Item, items: &Value, open: &std::collections::HashSet<String>) -> Answer<()> {
     let to = item.to.as_ref().ok_or("This place cannot be used")?;
-    let Some(program) = package.programs.iter().find(|program| program.id == item.program) else { return locked.put(item, &place::below(&home(), to)?) };
-    if !is_settled(&items[&program.id]) {
+    let put = |place: PathBuf| {
+        locked.put(item, &place)?;
+        // A part from another drive can come to the same place later.
+        keep(|all| {
+            let mut places = all["places"].as_array().cloned().unwrap_or_default();
+            let place = json!(place);
+            if !places.contains(&place) {
+                places.push(place);
+            }
+            all["places"] = places.into();
+        });
+        Ok(())
+    };
+    let Some(program) = package.programs.iter().find(|program| program.id == item.program) else { return put(place::below(&home(), to)?) };
+    if !is_begun(&items[&program.id]) {
         return Err("This program has not been transferred yet".into());
     }
     match way(program) {
-        Way::Store(app) if open.contains(app) => Err("Please close this program first".into()),
-        Way::Store(app) => locked.put(item, &place::below(&home(), &place::for_flatpak(app, &metadata(app), to))?),
+        Way::Store(app) if open.contains(app) => Err(CLOSE.into()),
+        Way::Store(app) => put(place::below(&home(), &place::for_flatpak(app, &metadata(app), to))?),
         Way::Wine => {
             let (_closed, drive, user) = wine::closed_drive(&program.id)?;
-            locked.put(item, &place::below(&drive, &on_drive_c(&item.from, &package.user, &user).ok_or("This place cannot be used")?)?)
+            put(place::below(&drive, &on_drive_c(&item.from, &package.user, &user).ok_or("This place cannot be used")?)?)
         }
-        _ => locked.put(item, &place::below(&home(), to)?),
+        _ => put(place::below(&home(), to)?),
     }
+}
+
+/// A part from another drive took the place of a folder with protected items, which the password from
+/// Windows has opened. They go back into it, instead of the ones that only Windows can open.
+fn keep_opened(places: &Value, to: &Path, aside: &Path) -> Answer<()> {
+    for place in places.as_array().into_iter().flatten().filter_map(|place| Path::new(place.as_str()?).strip_prefix(to).ok()) {
+        let from = place::within(aside, place);
+        if from.symlink_metadata().is_ok_and(|about| about.is_file()) {
+            place::put_file(&from, &place::within(to, place), None, Windows { path: "", copies: &Copies::default() }, &mut |_| true)?;
+        }
+    }
+    Ok(())
 }
 
 fn is_settled(item: &Value) -> bool {
     ["ready", "ask", "no"].contains(&item["state"].as_str().unwrap_or_default())
+}
+
+/// Everything of it that could go away with Windows is here, or has a reason not to be.
+fn is_begun(item: &Value) -> bool {
+    is_settled(item) || !later_of(item).is_empty()
 }
 
 /// The tool of the maker takes its token itself, and keeps it in its own way.
@@ -632,6 +718,10 @@ fn bring_part(package: &Package, stock: &Stock, part: &Part, to: &Path, came: &m
         Some(Err(damaged)) => old(on_bytes).map_err(|reason| if is_for_all(&reason) { reason } else { damaged }),
         None => old(on_bytes),
     };
+    // Nothing half of a part from another drive stays behind when there is no room for it.
+    if is_later(package, part) && put.as_ref().is_err_and(|reason| place::is_full(reason)) {
+        place::forget_half(to);
+    }
     let put = match put {
         Ok(put) => put,
         // The rest is tried as well, so that the person learns at once how much is missing.
@@ -645,6 +735,11 @@ fn bring_part(package: &Package, stock: &Stock, part: &Part, to: &Path, came: &m
             return Ok(());
         }
     };
+    if let Some(aside) = put.aside.as_ref().filter(|_| is_later(package, part)) {
+        if let Err(reason) = keep_opened(&read()["places"], to, aside) {
+            eprintln!("A protected item stayed in {}: {reason}", aside.display());
+        }
+    }
     let name = |path: &Path| path.components().fold(part.from.trim_end_matches('\\').to_owned(), |name, part| name + "\\" + &part.as_os_str().to_string_lossy());
     came.shortened += put.shortened;
     came.links.extend(put.links.iter().map(|path| name(path)));
@@ -658,14 +753,18 @@ fn wanted(program: &Program, only: Option<&[String]>) -> Vec<Part> {
     // The files of a Windows program itself only count when some of them were missing.
     let data = || program.parts.iter().filter(|part| part.kind == "data" || only.is_some() && part.kind == "program");
     let Some(only) = only else { return data().cloned().collect() };
-    let inner = |from: &String| {
+    let inside_of = |from: &String| {
         let (drive, parts) = windows_parts(from)?;
         let around = data().filter_map(|part| Some((part, windows_parts(&part.from)?))).filter(|(_, (other, outer))| *other == drive && is_in(&parts, outer));
         let (part, (_, outer)) = around.max_by_key(|(_, (_, outer))| outer.len())?;
         let below = |path: &PathBuf| parts[outer.len()..].iter().fold(path.clone(), |path, name| path.join(name));
         Some(Part { from: from.clone(), to: part.to.as_ref().map(below), inside: part.inside.as_ref().map(below), ..part.clone() })
     };
-    only.iter().filter_map(inner).collect()
+    let inner = |from: &String| {
+        let same: Vec<Part> = data().filter(|part| part.from.eq_ignore_ascii_case(from)).cloned().collect();
+        if same.is_empty() { inside_of(from).into_iter().collect() } else { same }
+    };
+    only.iter().flat_map(inner).collect()
 }
 
 /// A place below a folder, or a note that this part cannot get there.
@@ -678,7 +777,7 @@ fn place_for(base: &Path, to: &Path, part: &Part, came: &mut Came) -> Option<Pat
 fn place_data(package: &Package, stock: &Stock, program: &Program, way: &Way, home: &Path, only: Option<&[String]>, on_bytes: &mut dyn FnMut(u64) -> bool) -> Answer<Came> {
     let about = if let Way::Store(app) = way { metadata(app) } else { String::new() };
     let mut came = Came::default();
-    for part in wanted(program, only) {
+    for part in wanted(program, only).into_iter().filter(|part| only.is_some() || !is_later(package, part)) {
         let Some(to) = &part.to else {
             came.missing.push((part.from.clone(), "It does not have a place in the new system yet".into()));
             continue;
@@ -719,6 +818,8 @@ fn place_on_drive(package: &Package, stock: &Stock, program: &Program, (drive, u
     came.end()
 }
 
+/// The space of a Windows program with everything that is not on another drive. It is a program when
+/// nothing more of it comes later.
 fn place_windows(package: &Package, stock: &Stock, program: &Program, on_bytes: &mut dyn FnMut(u64) -> bool) -> Answer<Came> {
     let mut found = None;
     let name = |path: &Path| format!("C:\\{}", path.to_string_lossy().replace('/', "\\"));
@@ -738,7 +839,8 @@ fn place_windows(package: &Package, stock: &Stock, program: &Program, on_bytes: 
             }
             // The registry has to name the place as it is here.
             let to = long_name::fit_path(&on_drive_c(&part.from, &package.user, user).ok_or("This place cannot be used")?);
-            if let Some(place) = place_for(drive, &to, part, &mut came) {
+            let is_later = is_later(package, part);
+            if let Some(place) = place_for(drive, &to, part, &mut came).filter(|_| !is_later) {
                 bring_part(package, stock, part, &place, &mut came, on_bytes)?;
             }
             places.push((part.from.clone(), name(&to)));
@@ -746,17 +848,20 @@ fn place_windows(package: &Package, stock: &Stock, program: &Program, on_bytes: 
                 if let Some((from, why)) = came.missing.iter().find(|(from, _)| *from == part.from) {
                     return Err(format!("The files of the program are missing: {from}. {why}"));
                 }
-                place::let_run(&drive.join(&to));
+                if !is_later {
+                    place::let_run(&drive.join(&to));
+                }
                 folders.push(to);
             }
         }
         found = Some(came.end()?);
-        Ok(wine::Brought { folders, registry: registry::join(&files, &places) })
+        let waits = program.parts.iter().any(|part| is_later(package, part));
+        Ok(wine::Brought { folders, registry: registry::join(&files, &places), waits })
     })?;
     match found {
         Some(came) => Ok(came),
         // The space was ready before a power cut. What had to come from a drive may not be there.
-        None => again(package, stock, program, &program.parts.iter().filter(|part| part.inside.is_none()).map(|part| part.from.clone()).collect::<Vec<_>>(), on_bytes),
+        None => again(package, stock, program, &program.parts.iter().filter(|part| part.inside.is_none() && !is_later(package, part)).map(|part| part.from.clone()).collect::<Vec<_>>(), on_bytes),
     }
 }
 
@@ -776,15 +881,38 @@ fn is_open(program: &Program) -> bool {
     if program.id == "brave" { engine::runs() } else { browsers::find(&program.id).is_ok_and(browsers::Browser::runs) }
 }
 
-fn note_came(id: &str, came: &Came) -> Answer<()> {
-    change(|all| {
+/// Writes down what came. `later` is what is still on other drives; without it, that list stays.
+fn note_came(package: &Package, id: &str, came: &Came, later: Option<&[Later]>) -> Answer<Value> {
+    let (elsewhere, missing): (Vec<_>, Vec<_>) = came.missing.iter().partition(|(from, _)| is_elsewhere(package, from));
+    let all = change(|all| {
         let item = &mut all["items"][id];
         // A later round only looks at what was missing before.
         item["shortened"] = item["shortened"].as_u64().unwrap_or(0).max(came.shortened as u64).into();
         let before = item["links"].as_array().cloned().unwrap_or_default();
         item["links"] = came.links.iter().map(|from| json!(from)).filter(|from| !before.contains(from)).chain(before.iter().cloned()).collect::<Vec<_>>().into();
-        item["missing"] = came.missing.iter().map(|(from, why)| json!({ "from": from, "why": why })).collect::<Vec<_>>().into();
-    }).map(drop)
+        item["missing"] = missing.iter().map(|(from, why)| json!({ "from": from, "why": why })).collect::<Vec<_>>().into();
+        let mut later = later.map_or_else(|| later_of(item), <[Later]>::to_vec);
+        for (from, why) in &elsewhere {
+            later.retain(|one| !one.from.eq_ignore_ascii_case(from));
+            later.push(Later { from: from.clone(), bytes: None, why: why.clone(), waits: false });
+        }
+        item["later"] = later.iter().map(|one| json!({ "from": one.from, "bytes": one.bytes, "why": one.why, "waits": one.waits })).collect::<Vec<_>>().into();
+    })?;
+    Ok(all["items"][id].clone())
+}
+
+/// The state of a program out of what is noted about it.
+fn verdict(program: &Program, item: &Value) -> (&'static str, String, bool) {
+    let later = later_of(item);
+    if let Some(words) = words_for(&later) {
+        return ("waiting", words, false);
+    }
+    let missing: Vec<_> = missing_of(item).into_iter().chain(later.into_iter().map(|one| (one.from, one.why))).collect();
+    // The person has opened its sign-ins before.
+    if missing.is_empty() && item["opened"] == true {
+        return ("ask", LOOK.into(), true);
+    }
+    outcome(program, &way(program), &missing)
 }
 
 /// `Err` is a reason to try it again later.
@@ -811,8 +939,9 @@ fn bring(package: &Package, stock: &Stock, program: &Program) -> Answer<(&'stati
         _ => place_data(package, stock, program, &way, &home(), None, &mut on_bytes)?,
     };
     // Before the state, so that a power cut between them loses nothing.
-    note_came(&program.id, &came)?;
-    Ok(outcome(program, &way, &came.missing))
+    let own = |part: &&Part| is_later(package, part) && (part.kind == "data" || way == Way::Wine);
+    let later: Vec<Later> = program.parts.iter().filter(own).map(|part| Later::new(&part.from)).collect();
+    Ok(verdict(program, &note_came(package, &program.id, &came, Some(&later))?))
 }
 
 /// Brings what was missing, and says what is missing now.
@@ -824,22 +953,120 @@ fn complete(package: &Package, stock: &Stock, program: &Program, before: &[(Stri
     let mut came = again(package, stock, program, &only, &mut go_on(&program.id))?;
     // No drive has these in another form.
     came.missing.extend(before.iter().filter(|(_, why)| why == DAMAGED_SETTINGS).cloned());
-    note_came(&program.id, &came)?;
+    let item = note_came(package, &program.id, &came, None)?;
     // What the person has said about the program counts until something is different.
     if came.missing != before {
-        let (state, reason, look) = outcome(program, &way(program), &came.missing);
+        let (state, reason, look) = verdict(program, &item);
         set(&program.id, state, &reason, look);
     }
     Ok(())
 }
 
-fn run(package: &Package) -> Answer<()> {
+/// Brings one part of a program from another drive. `Err` is what stays on the list.
+fn bring_one(package: &Package, stock: &Stock, program: &Program, one: &Later, is_full: bool, came: &mut Came) -> Result<(), Later> {
+    if STOP.load(Ordering::Relaxed) {
+        return Err(one.because(NEXT));
+    }
+    // Also when the drive is not there, it stays on the list.
+    let there = kept::on_old_drives(package, &one.from).map_err(|why| Later { why, waits: false, ..one.clone() })?;
+    let one = Later { bytes: Some(kept::size_of(&there)), ..one.clone() };
+    if is_full {
+        return Err(one.because(ROOM));
+    }
+    match again(package, stock, program, std::slice::from_ref(&one.from), &mut go_on(&program.id)) {
+        Ok(new) => {
+            came.shortened += new.shortened;
+            came.links.extend(new.links);
+            came.missing.extend(new.missing);
+            Ok(())
+        }
+        Err(reason) if place::is_full(&reason) => Err(one.because(ROOM)),
+        Err(reason) if reason == place::STOPPED => Err(one.because(NEXT)),
+        Err(reason) => Err(one.because(&reason)),
+    }
+}
+
+/// Now everything of a Windows program is in its space, so it is a program.
+fn finish_windows(package: &Package, program: &Program) -> Answer<()> {
+    wine::adopt(&program.id, &program.name, |_, user| {
+        let own = program.parts.iter().filter(|part| part.kind == "program");
+        let folders = own.filter_map(|part| on_drive_c(&part.from, &package.user, user)).map(|to| long_name::fit_path(&to));
+        Ok(wine::Brought { folders: folders.collect(), registry: None, waits: false })
+    }).map(drop)
+}
+
+fn is_running(program: &Program) -> bool {
+    is_open(program) || matches!(way(program), Way::Store(app) if apps::open_now().contains(app))
+}
+
+/// The last of all: the parts of the programs that are on other drives than that of Windows. Those that
+/// do not fit wait, and nothing half of them stays. Returns the size of the smallest one that waits
+/// for room. With `is_full`, something more important still waits for the same room.
+fn bring_later(package: &Package, stock: &Stock, is_full: bool) -> Answer<Option<u64>> {
+    let mut next: Option<u64> = None;
+    for program in &package.programs {
+        let item = read()["items"][&program.id].take();
+        let before = later_of(&item);
+        if before.is_empty() {
+            continue;
+        }
+        let is_closed = !is_running(program);
+        if before.iter().any(|one| one.waits) && is_closed && !is_full && !STOP.load(Ordering::Relaxed) {
+            set(&program.id, "working", "", false);
+        }
+        let mut came = Came { missing: missing_of(&item), ..Came::default() };
+        let mut left: Vec<Later> = Vec::new();
+        for one in &before {
+            let done = if is_closed { bring_one(package, stock, program, one, is_full, &mut came) } else { Err(one.because(CLOSE)) };
+            left.extend(done.err());
+        }
+        // Without its own files, or while more of it comes, it cannot be started.
+        let is_program = |from: &str| program.parts.iter().any(|part| part.kind == "program" && part.from.eq_ignore_ascii_case(from));
+        if way(program) == Way::Wine && !left.iter().any(|one| one.waits || is_program(&one.from)) {
+            if let Err(reason) = finish_windows(package, program) {
+                left.extend(before.first().map(|one| one.because(&reason)));
+            }
+        }
+        next = left.iter().filter(|one| one.why == ROOM).filter_map(|one| one.bytes).chain(next).min();
+        let item = note_came(package, &program.id, &came, Some(&left))?;
+        // What the person has said counts until something is different.
+        if later_of(&item) != before || before.iter().any(|one| one.waits) {
+            let (state, reason, look) = verdict(program, &item);
+            set(&program.id, state, &reason, look);
+        }
+    }
+    save_rest(package)?;
+    Ok(next)
+}
+
+/// The package can go away together with Windows. What is still to come has to be known after that.
+fn save_rest(package: &Package) -> Answer<()> {
+    let items = read()["items"].take();
+    let waiting: Vec<&Program> = package.programs.iter().filter(|program| !later_of(&items[&program.id]).is_empty()).collect();
+    super::package::save_rest(package, &waiting)
+}
+
+/// How much room was missing at the end.
+#[derive(Default)]
+struct Short {
+    /// For what has to be here before Windows may go.
+    now: Option<u64>,
+    /// For the next part from another drive.
+    later: Option<u64>,
+}
+
+fn run(package: &Package, short: &mut Short) -> Answer<()> {
+    if super::package::is_over(package) {
+        let stock = Stock { sums: Sums::new(), copies: Copies::kept(package, &home(), &kept::folder()) };
+        short.later = bring_later(package, &stock, false)?;
+        return Ok(());
+    }
     package.check_names()?;
     let stock = Stock { sums: package.sums()?, copies: Copies::kept(package, &home(), &kept::folder()) };
     for program in &package.programs {
         let item = read()["items"][&program.id].take();
         let missing = missing_of(&item);
-        let is_new = matches!(item["state"].as_str().unwrap_or("waiting"), "waiting" | "working");
+        let is_new = !is_begun(&item);
         if !is_new && missing.is_empty() {
             continue;
         }
@@ -864,10 +1091,21 @@ fn run(package: &Package) -> Answer<()> {
         bring_locked(package, &locked);
     }
     if !STOP.load(Ordering::Relaxed) {
+        save_rest(package)?;
         let mut on_bytes = go_on("files");
         let known = read();
-        let all = kept::move_all(package, unfinished(package, &known), states(package, &known["items"]), links_of(&known["items"]), places_of_programs(package, stock.sums), &mut |step| on_bytes(step["bytes"].as_u64().unwrap_or(0)))?;
+        let copies = places_of_programs(package, package.sums()?);
+        let moved = kept::move_all(package, unfinished(package, &known), states(package, &known["items"]), links_of(&known["items"]), copies, &mut |step| on_bytes(step["bytes"].as_u64().unwrap_or(0)));
+        short.now = place::take_needed();
+        let all = moved?;
+        // Windows can be removed from now on, if nothing else is missing.
+        LATER.store(true, Ordering::Relaxed);
         tell(json!({ "kept": all }));
+        // The kept files are in their places now, so what is the same can share their room.
+        let stock = Stock { sums: Sums::new(), copies: Copies::kept(package, &home(), &kept::folder()) };
+        let done = bring_later(package, &stock, short.now.is_some());
+        kept::note_programs(states(package, &read()["items"]))?;
+        short.later = done?;
     }
     Ok(())
 }
@@ -890,13 +1128,25 @@ fn wait_for_room(package: Package, needed: u64, round: u64) {
 
 /// Works in the background. Says at once when it cannot begin.
 pub fn start(package: Package, again: &[String]) -> Answer<Value> {
+    // What matters more goes first. The parts from other drives go on where they were after that.
+    if LATER.load(Ordering::Relaxed) {
+        STOP.store(true, Ordering::Relaxed);
+        (0..100).take_while(|_| BUSY.load(Ordering::Relaxed)).for_each(|_| std::thread::sleep(Duration::from_millis(100)));
+    }
     if BUSY.swap(true, Ordering::SeqCst) {
         return Err("The transfer is still in progress".into());
     }
     STOP.store(false, Ordering::Relaxed);
-    let begun = kept::reopen().and_then(|()| begin_with(&package, true)).and_then(|_| {
+    // After Windows is gone, that everything was moved stays true.
+    let is_over = super::package::is_over(&package);
+    let opened = if is_over { Ok(()) } else { kept::reopen() };
+    let begun = opened.and_then(|()| begin_with(&package, true)).and_then(|_| {
         change(|all| {
-            for id in again {
+            // What only waits for another drive is not done anew.
+            for id in again.iter().filter(|_| !is_over) {
+                if !later_of(&all["items"][id]).is_empty() {
+                    continue;
+                }
                 let opened = all["items"][id]["opened"].take();
                 all["items"][id] = json!({ "state": "waiting", "why": "", "look": false, "opened": opened });
             }
@@ -909,21 +1159,26 @@ pub fn start(package: Package, again: &[String]) -> Answer<Value> {
     let round = ROUND.fetch_add(1, Ordering::SeqCst) + 1;
     std::thread::spawn(move || {
         kept::open_old();
-        let done = run(&package);
-        let needed = place::take_needed();
+        LATER.store(is_over, Ordering::Relaxed);
+        let mut found = Short::default();
+        let done = run(&package, &mut found);
+        // The rest of these notes is about parts that come later.
+        let rest = place::take_needed();
+        let needed = found.now.or(rest.filter(|_| !LATER.load(Ordering::Relaxed)));
         let short = needed.map(|needed| needed.saturating_add(place::RESERVE).saturating_sub(place::room(&home())).max(1));
         let is_stopped = STOP.load(Ordering::Relaxed);
         // What still waits is tried again after the next start of the desktop.
         let given = kept::state()["given"].take();
         let is_given = |item: &Value| missing_of(item).iter().all(|(from, _)| given.as_array().is_some_and(|given| given.iter().any(|one| one == from)));
-        let waits = |all: &Value| all["items"].as_object().is_some_and(|items| items.values().any(|item| item["state"] == "waiting" || !is_given(item)));
+        let waits = |all: &Value| all["items"].as_object().is_some_and(|items| items.values().any(|item| item["state"] == "waiting" || !later_of(item).is_empty() || !is_given(item)));
         let _ = change(|all| {
             all["running"] = (!is_stopped && (done.is_err() || short.is_some() || waits(all))).into();
             all["short"] = short.into();
         });
+        LATER.store(false, Ordering::Relaxed);
         BUSY.store(false, Ordering::SeqCst);
         tell(json!({ "done": true, "why": done.err() }));
-        if let Some(needed) = needed.filter(|_| !is_stopped) {
+        if let Some(needed) = needed.or(found.later).filter(|_| !is_stopped) {
             wait_for_room(package, needed, round);
         }
     });
@@ -942,13 +1197,15 @@ pub fn listen(mut on_news: impl FnMut(Value)) {
     std::thread::spawn(|| {
         owner::wait_until_open();
         // The disk with the package is opened a moment after the desktop.
-        for _ in 0..20 {
+        for turn in 0..20 {
             if read()["running"] != true || BUSY.load(Ordering::Relaxed) {
                 return;
             }
             kept::open_old();
             let found = super::package::find().ok().flatten().filter(|package| read()["mark"] == package.mark().as_str());
-            if let Some(package) = found {
+            // The package itself brings more than the list of what is still to come.
+            let is_all = |package: &Package| !package.is_rest || turn > 3 || super::package::is_gone(package);
+            if let Some(package) = found.filter(is_all) {
                 let _ = start(package, &[]);
                 return;
             }
@@ -1057,7 +1314,9 @@ mod tests {
         let package = Package::open(&made.package()).unwrap();
         let (stock, one) = (Stock { sums: package.sums().unwrap(), copies: Copies::default() }, &package.programs[0]);
         let place = |only: Option<&[String]>| place_data(&package, &stock, one, &way(one), &made.home(), only, &mut |_| true).unwrap().missing;
-        let missing = place(None);
+        // What is on another drive comes later.
+        assert_eq!(place(None), []);
+        let missing = place(Some(&["Q:\\gone".to_owned()]));
         assert_eq!(missing.iter().map(|one| one.0.as_str()).collect::<Vec<_>>(), ["Q:\\gone"]);
         // The person learns which drive to connect.
         assert!(missing[0].1.contains("drive Q") && lacking(&missing).contains("Q:\\gone"));
@@ -1162,6 +1421,157 @@ mod tests {
         kept::OLD.set(None);
     }
 
+    /// A home folder, a Windows drive with a package, and another drive D with two parts of 3 and 100 bytes.
+    struct Drives {
+        made: Made,
+        package: Package,
+    }
+
+    impl Drives {
+        fn new(name: &str) -> Self {
+            let list = json!({ "version": 1, "from": { "drive": "C", "serial": "AABB-CCDD", "user": "C:\\Users\\Sam" },
+                "files": [{ "from": "C:\\Users\\Sam\\Docs", "keep": true, "to": "~/Docs", "place": "stays", "in": null }],
+                "programs": [
+                    { "id": "python", "name": "Large", "keep": true, "data": true, "way": "linux", "parts": [
+                        { "kind": "data", "from": "D:\\Large", "to": "~/Large", "in": null }, { "kind": "data", "from": "C:\\Users\\Sam\\Set", "to": "~/.set", "in": "data/large/1" }] },
+                    { "id": "ffmpeg", "name": "Small", "keep": true, "data": true, "way": "linux", "parts": [{ "kind": "data", "from": "D:\\Small", "to": "~/Small", "in": null }] }] });
+            let made = Made::new(name, &list, &[("data/large/1/a", "set")]);
+            for (path, size) in [("old/Users/Sam/Docs/plan", 10), ("d/Large/one", 60), ("d/Large/two", 40), ("d/Small/a", 3)] {
+                let path = made.0.join(path);
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(path, "x".repeat(size)).unwrap();
+            }
+            fs::create_dir_all(made.home()).unwrap();
+            crate::files::HOME.set(Some(made.home()));
+            kept::OLD.set(Some(made.0.join("old")));
+            kept::OTHERS.set(vec![made.0.join("d")]);
+            let package = Package::open(&made.package()).unwrap();
+            Drives { made, package }
+        }
+
+        fn round(&self, room: u64) -> Short {
+            self.round_of(&self.package, room)
+        }
+
+        fn round_of(&self, package: &Package, room: u64) -> Short {
+            place::tests::ROOM.set(Some(place::RESERVE + room));
+            let mut short = Short::default();
+            run(package, &mut short).unwrap();
+            place::take_needed();
+            short
+        }
+
+        fn is_here(&self, path: &str) -> bool {
+            self.made.home().join(path).exists()
+        }
+
+        fn items(&self) -> [Value; 2] {
+            ["python", "ffmpeg"].map(|id| read()["items"][id].clone())
+        }
+    }
+
+    impl Drop for Drives {
+        fn drop(&mut self) {
+            crate::files::HOME.set(None);
+            kept::OLD.set(None);
+            kept::OTHERS.set(Vec::new());
+            super::super::package::tests::CHOSEN.set(None);
+            place::tests::ROOM.set(Some(u64::MAX / 2));
+        }
+    }
+
+    #[test]
+    fn parts_on_other_drives_wait_for_room_while_windows_can_go() {
+        let drives = Drives::new("later");
+        let short = drives.round(50);
+        assert_eq!((short.now, short.later), (None, Some(100)));
+        // Everything else is here, and the part that fits too. Nothing half of the other one is.
+        assert!(drives.is_here("Docs/plan") && drives.is_here(".set/a") && drives.is_here("Small/a"));
+        assert!(!fs::read_dir(drives.made.home()).unwrap().any(|entry| entry.unwrap().file_name().to_string_lossy().contains("moving")));
+        let [large, small] = drives.items();
+        assert_eq!(large["later"], json!([{ "from": "D:\\Large", "bytes": 100, "why": ROOM, "waits": true }]));
+        assert!(large["state"] == "waiting" && large["why"].as_str().unwrap().contains("still on drive D"), "{large}");
+        assert!(small["state"] == "ready" && small["later"] == json!([]), "{small}");
+        assert!(held("python").is_some() && held("ffmpeg").is_none());
+        // Windows can go: this has nothing to do with it.
+        let known = kept::state();
+        assert!(known["complete"] == true && known["left"] == json!([]), "{known}");
+        assert_eq!(known["programs"][0]["state"], "waiting");
+        assert_eq!(known["programs"][1]["state"], "ready");
+
+        // It goes, and the package with it. The Windows of another computer is something else.
+        let folder = drives.made.0.join("notes");
+        fs::create_dir_all(&folder).unwrap();
+        super::super::package::tests::CHOSEN.set(Some(folder.join("move.json")));
+        let gone = |serial: &str| fs::write(folder.join("windows.json"), json!({ "version": 1, "state": "done", "serial": serial }).to_string()).unwrap();
+        gone("0123456701234567");
+        assert!(!super::super::package::is_over(&drives.package));
+        gone("01234567AABBCCDD");
+        assert!(super::super::package::is_over(&drives.package));
+        fs::remove_dir_all(drives.made.package()).unwrap();
+        fs::remove_dir_all(drives.made.0.join("old")).unwrap();
+        kept::OLD.set(Some(drives.made.0.join("old")));
+        let rest = super::super::package::rest().unwrap().unwrap();
+        assert_eq!((rest.mark(), rest.programs.len()), (drives.package.mark(), 1));
+        assert_eq!(drives.round_of(&rest, 99).later, Some(100));
+        assert!(!drives.is_here("Large"));
+        // Now there is room.
+        assert_eq!(drives.round_of(&rest, 100).later, None);
+        assert!(drives.is_here("Large/one") && drives.is_here("Large/two") && drives.is_here(".set/a"));
+        let [large, _] = drives.items();
+        assert!(large["state"] == "ready" && large["later"] == json!([]), "{large}");
+        assert!(held("python").is_none() && super::super::package::rest().unwrap().is_none());
+        assert_eq!(kept::state()["complete"], true);
+    }
+
+    #[test]
+    fn parts_on_other_drives_take_no_room_from_the_rest() {
+        let drives = Drives::new("order");
+        // The small part would fit, but a kept file does not yet.
+        let short = drives.round(5);
+        assert_eq!(short.now, Some(10));
+        assert!(!drives.is_here("Docs/plan") && !drives.is_here("Small"));
+        let [_, small] = drives.items();
+        assert_eq!(small["later"][0]["bytes"], 3);
+        assert!(small["state"] == "waiting" && kept::state()["complete"] == false);
+        let short = drives.round(1000);
+        assert_eq!((short.now, short.later), (None, None));
+        assert!(drives.is_here("Docs/plan") && drives.is_here("Small/a") && drives.is_here("Large/two") && kept::state()["complete"] == true);
+        // What the person changes after that stays.
+        fs::write(drives.made.home().join("Small/a"), "mine").unwrap();
+        drives.round(1000);
+        assert_eq!(fs::read_to_string(drives.made.home().join("Small/a")).unwrap(), "mine");
+    }
+
+    #[test]
+    fn a_drive_that_is_not_there_stays_on_the_list() {
+        let drives = Drives::new("away");
+        let others = kept::OTHERS.take();
+        for _ in 0..2 {
+            let short = drives.round(1000);
+            assert_eq!((short.now, short.later), (None, None));
+            let [large, _] = drives.items();
+            assert!(large["state"] == "ask" && large["later"][0]["waits"] == false, "{large}");
+            assert!(large["later"][0]["why"].as_str().unwrap().contains("connect this drive"));
+            assert!(kept::state()["complete"] == true && super::super::package::rest().unwrap().unwrap().programs.len() == 2);
+        }
+        kept::OTHERS.set(others);
+        drives.round(1000);
+        assert!(drives.is_here("Large/one") && drives.items().iter().all(|item| item["state"] == "ready"));
+    }
+
+    #[test]
+    fn protected_items_stay_when_a_part_comes_to_their_place() {
+        let drives = Drives::new("opened");
+        let home = drives.made.home();
+        fs::create_dir_all(home.join("Large")).unwrap();
+        fs::write(home.join("Large/one"), "opened with the password").unwrap();
+        change(|all| all["places"] = json!([home.join("Large/one"), home.join("Other/x")])).unwrap();
+        drives.round(1000);
+        assert_eq!(fs::read_to_string(home.join("Large/one")).unwrap(), "opened with the password");
+        assert_eq!(home.join("Large/two").metadata().unwrap().len(), 40);
+    }
+
     #[test]
     fn a_file_inside_of_a_part_can_be_fetched_alone() {
         let one = program("x", "linux", json!([{ "kind": "data", "from": "C:\\App", "to": "~/.app", "in": null }, { "kind": "data", "from": "C:\\App\\Two", "to": "~/two", "in": "data/x/2" }]), json!({}));
@@ -1212,7 +1622,10 @@ mod tests {
         let names = |items: Value| unfinished(&package, &json!({ "items": items })).into_iter().map(|(name, _)| name).collect::<Vec<_>>();
         assert_eq!(names(json!({})), ["A", "B"]);
         assert_eq!(names(json!({ "a": { "state": "ask" }, "b": { "state": "working" } })), ["A", "B"]);
-        assert_eq!(names(json!({ "a": { "state": "ask", "opened": true }, "b": { "state": "ready", "missing": [{ "from": "C:\\x", "why": "w" }, { "from": "D:\\y", "why": "w" }] } })), ["C:\\x"]);
+        assert_eq!(names(json!({ "a": { "state": "ask", "opened": true }, "b": { "state": "ready", "missing": [{ "from": "C:\\x", "why": "w" }] } })), ["C:\\x"]);
+        // A part on another drive has nothing to do with Windows, also while its program waits for it.
+        let later = json!([{ "from": "D:\\y", "bytes": 5, "why": "w", "waits": true }]);
+        assert!(names(json!({ "a": { "state": "ask", "opened": true }, "b": { "state": "waiting", "later": later } })).is_empty());
         assert!(names(json!({ "a": { "state": "ask", "opened": true }, "b": { "state": "no", "missing": [] } })).is_empty());
         fs::remove_file(made.package().join("signin/a.uosmove")).unwrap();
         assert!(names(json!({ "a": { "state": "ready" }, "b": { "state": "ready" } })).is_empty());

@@ -52,7 +52,7 @@ pub fn open_old() {
 
 /// Without a folder from Windows, everything has to come from the drive itself.
 pub fn is_reachable(package: &Package) -> bool {
-    !package.is_alone || is_open(&old_place())
+    !package.is_alone || package.is_rest || is_open(&old_place())
 }
 
 fn is_open(place: &PathBuf) -> bool {
@@ -355,6 +355,8 @@ fn place_of(serial: &str, names: &[(String, PathBuf)], mounts: &str) -> Option<P
 thread_local! {
     /// The old partition of one test.
     pub static OLD: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+    /// Its other drives.
+    pub static OTHERS: std::cell::RefCell<Vec<PathBuf>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// The old partition, if it is open right now.
@@ -381,6 +383,8 @@ pub fn on_old_drives(package: &Package, from: &str) -> Answer<PathBuf> {
     }
     let mounts = fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
     let others = super::package::places(&mounts).into_iter().filter(|place| place != Path::new("/") && Some(place) != old.as_ref());
+    #[cfg(test)]
+    let others = others.chain(OTHERS.with_borrow(Clone::clone));
     let mut reason = format!("It is on drive {drive} of the old computer, and no connected drive contains it. Please connect this drive. Then select “Start” or “Check for Files Again”");
     for place in others {
         match find_in(&place, &parts) {
@@ -839,6 +843,21 @@ pub fn move_all(package: &Package, waiting: Vec<(String, String)>, programs: Val
     let now = crate::run::run("date", &["--utc", "+%Y-%m-%dT%H:%M:%SZ"], 5)?;
     let (home, folder) = (home(), folder());
     run(package, &Move { home: &home, folder: &folder, old: old_partition(package), waiting, programs, links, copies }, now.trim(), tell)
+}
+
+/// How large a part on an old drive is, as far as it can be read.
+pub fn size_of(path: &Path) -> u64 {
+    gather(path, &Inner::new()).files.iter().filter_map(|path| path.metadata().ok()).map(|about| about.len()).sum()
+}
+
+/// The programs are further now. This changes nothing about the files.
+pub fn note_programs(programs: Value) -> Answer<()> {
+    let mut all = state();
+    if all["version"].is_null() || all["programs"] == programs {
+        return Ok(());
+    }
+    all["programs"] = programs;
+    crate::safe::write(&folder().join("kept.json"), all.to_string().as_bytes(), 0o600).map_err(why)
 }
 
 pub fn state() -> Value {

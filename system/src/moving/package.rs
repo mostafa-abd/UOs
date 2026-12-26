@@ -113,6 +113,8 @@ pub struct Package {
     pub without: Vec<String>,
     /// Only a list from the installer, without a folder of files.
     pub is_alone: bool,
+    /// Only what is still to come from other drives, after Windows was removed.
+    pub is_rest: bool,
 }
 
 fn text(value: &Value) -> String {
@@ -214,7 +216,11 @@ fn read_small(path: &Path, largest: u64) -> Answer<String> {
 
 /// The number of a partition as Windows shows it. The disk itself has a longer one with the same end.
 fn serial_of(list: &Value) -> String {
-    let serial = text(&list["from"]["serial"]).to_ascii_uppercase().replace('-', "");
+    short_serial(&list["from"]["serial"])
+}
+
+fn short_serial(value: &Value) -> String {
+    let serial = text(value).to_ascii_uppercase().replace('-', "");
     if !serial.bytes().all(|letter| letter.is_ascii_hexdigit()) {
         return String::new();
     }
@@ -279,6 +285,27 @@ fn is_waiting(path: &Path) -> bool {
     json_of(&note).is_ok_and(|note| note["state"] == "waiting")
 }
 
+fn choices_place() -> PathBuf {
+    #[cfg(test)]
+    if let Some(place) = tests::CHOSEN.with_borrow(Clone::clone) {
+        return place;
+    }
+    CHOICES.into()
+}
+
+/// Whether the Windows of this package was removed from this computer. What is still to come is only
+/// on other drives then. A package from another computer has nothing to do with that.
+pub fn is_gone(package: &Package) -> bool {
+    let place = choices_place();
+    let own = || json_of(&read_small(&place.with_file_name("windows.json"), LARGEST_LIST).ok()?).ok();
+    !is_waiting(&place) && own().is_some_and(|note| short_serial(&note["serial"]) == package.serial)
+}
+
+/// Whether only parts from other drives can still come.
+pub fn is_over(package: &Package) -> bool {
+    package.is_rest || is_gone(package)
+}
+
 fn choices_at(path: &Path) -> Option<Value> {
     if !is_waiting(path) {
         return None;
@@ -297,6 +324,47 @@ fn only_choices(choices: Value) -> Answer<Package> {
     let mut package = parse(Path::new(CHOICES).parent().unwrap_or(Path::new("/")), with_choices(nothing, &choices))?;
     package.is_alone = true;
     Ok(package)
+}
+
+/// Where this program itself writes down what is still to come from other drives. The package can be on
+/// the partition of Windows, and goes with it.
+fn rest_place() -> PathBuf {
+    super::kept::folder().join("later.json")
+}
+
+/// Writes down these programs, or forgets the list when there are none.
+pub fn save_rest(package: &Package, programs: &[&Program]) -> Answer<()> {
+    let place = rest_place();
+    if programs.is_empty() {
+        return if place.exists() { fs::remove_file(&place).map_err(why) } else { Ok(()) };
+    }
+    let programs = programs.iter().map(|program| {
+        let parts = program.parts.iter().filter(|part| part.kind != "registry").map(|part| {
+            json!({ "kind": part.kind, "from": part.from, "to": part.to.as_ref().map(|to| format!("~/{}", to.display())), "in": null })
+        });
+        // The files with its sign-ins may be gone by then.
+        let expect = if program.sign_ins.is_empty() { program.expect.as_str() } else { "ask" };
+        json!({ "id": program.id, "name": program.name, "keep": true, "data": program.data, "way": program.way, "target": program.target,
+            "offer": program.offer, "expect": expect, "why": program.why, "parts": parts.collect::<Vec<_>>() })
+    });
+    let from = json!({ "drive": package.drive.to_string(), "serial": package.serial, "user": package.user });
+    let list = json!({ "version": 1, "made": package.made, "from": from, "programs": programs.collect::<Vec<_>>() });
+    fs::create_dir_all(super::kept::folder()).map_err(why)?;
+    crate::safe::write(&place, list.to_string().as_bytes(), 0o600).map_err(why)
+}
+
+pub fn has_rest() -> bool {
+    rest_place().exists()
+}
+
+/// What is still to come after the package went away together with Windows.
+pub fn rest() -> Answer<Option<Package>> {
+    if !has_rest() {
+        return Ok(None);
+    }
+    let mut package = parse(&super::kept::folder(), json_of(&read_small(&rest_place(), LARGEST_LIST)?)?)?;
+    (package.is_alone, package.is_rest) = (true, true);
+    Ok(Some(package))
 }
 
 /// The entry that decides about a path: the longest one around it, or the path itself.
@@ -444,6 +512,7 @@ fn parse(root: &Path, all: Value) -> Answer<Package> {
         known,
         without,
         is_alone: false,
+        is_rest: false,
     })
 }
 
@@ -658,10 +727,10 @@ fn look_with(places: impl IntoIterator<Item = PathBuf>, choices: Option<&Value>)
 pub fn find() -> Answer<Option<Package>> {
     let outside = disks::roots().into_iter().map(|(_, place)| place);
     let mounts = places(&fs::read_to_string("/proc/self/mountinfo").unwrap_or_default());
-    let choices = choices_at(Path::new(CHOICES));
+    let choices = choices_at(&choices_place());
     let all = [super::kept::old_place(), home(), home().join("Downloads")].into_iter().chain(outside).chain(mounts);
     match look_with(all, choices.as_ref())? {
-        None => choices.map(only_choices).transpose(),
+        None => choices.map(only_choices).map_or_else(rest, |alone| alone.map(Some)),
         found => Ok(found),
     }
 }
@@ -669,13 +738,18 @@ pub fn find() -> Answer<Option<Package>> {
 /// Whether the installer has written down that Windows is still there.
 pub fn has_choices() -> bool {
     // Only for the person who owns that list.
-    choices_at(Path::new(CHOICES)).is_some()
+    choices_at(&choices_place()).is_some()
 }
 
 #[cfg(test)]
 pub mod tests {
     use super::*;
     use std::os::unix::fs::symlink;
+
+    thread_local! {
+        /// Where the installer has written its list, for one test.
+        pub static CHOSEN: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+    }
 
     pub struct Made(pub PathBuf);
 

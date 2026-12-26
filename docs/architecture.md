@@ -453,6 +453,7 @@ The app "Bring Your Things" (`shell/src/apps/things.js`, bridge `system/src/movi
 - **What the person changed here stays.** A file that came before and is newer than the original is not copied again.
 - **Names that are too long** for the disk here get a short form with a checksum (`long_name.rs`). The window says how many there were.
 - **When the disk is full**, nothing half written counts. `state.json` says in `short` how much is missing, the window asks for that much, and the work goes on by itself when there is room.
+- **Parts of programs on other drives come last**, after the kept files and everything from the package and the partition of Windows. Removing Windows does not touch those drives, so such a part is never in `left` and does not make `complete` false. Each one is in the list `later` of its program in `state.json`, with its size and the reason, and the window shows it under "Still to Come" until it is here. While it waits for room, nothing half of it stays on the disk, and its program is `waiting` and does not open. It goes on by itself when there is room, at the next start of the desktop, or with "Transfer Now". `later.json` beside it holds what is needed for that, because the package can go away together with Windows. A Windows program with such a part has its space and its settings already, but becomes a program only when all of it is there. When a drive is not there or cannot be read, the window says so, and the part stays on the list.
 
 ### Accounts
 

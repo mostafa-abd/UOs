@@ -379,6 +379,10 @@ fn good_page(url: &str) -> Answer<&str> {
 }
 
 pub fn launch(id: &str) -> Answer<Value> {
+    // It would begin with empty data, and the real data is still on its way.
+    if let Some(reason) = crate::moving::work::held(id) {
+        return Err(reason);
+    }
     code_editor::prepare(id);
     match id {
         "browser" => start(engine::START, &[])?,

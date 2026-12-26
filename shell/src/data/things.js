@@ -19,6 +19,8 @@ export function thingsOf({ package: found, state }) {
       state: words[item.state] ? item.state : 'waiting',
       reason: item.why ?? '',
       look: item.look === true,
+      // It only waits for its part on another drive, which comes by itself.
+      isLater: (item.later ?? []).some(({ waits }) => waits),
     };
   });
 }
@@ -42,6 +44,12 @@ export function foldersOf({ package: found, state }) {
 /** What is still on the old drive and stops the last step: nobody decided, or it cannot be read. */
 export const leftOf = ({ state }) => state?.kept?.left ?? [];
 
+/** Parts of programs on other drives. They come last, and Windows can be removed before that. */
+export const laterOf = ({ package: found, state }) =>
+  (found?.programs ?? []).flatMap(({ id, name }) =>
+    (state?.items?.[id]?.later ?? []).map((part) => ({ ...part, id, name })),
+  );
+
 /** How many names were too long for this system, and have a shorter form now. */
 export const shortenedOf = ({ state }) =>
   Object.values(state?.items ?? {}).reduce(
@@ -55,7 +63,7 @@ export const shortOf = ({ state }) =>
 
 /** Whether the window for the last yes makes sense: Windows is still there, and nothing is missing. */
 export const mayRemoveWindows = ({ hasWindows, state }) =>
-  Boolean(hasWindows && state?.kept?.complete && !state.busy);
+  Boolean(hasWindows && state?.kept?.complete && (!state.busy || state.onlyLater));
 
 /** Whether the password from Windows would bring something that is not here yet. */
 export const wantsPassword = ({ package: found, state, unlocked }) =>
@@ -71,7 +79,7 @@ export const hasSignIns = ({ id, signin }, isLocked) =>
   Boolean(signin || (isLocked && browserIds.includes(id)));
 
 /** One line for the top. It never says more than what is known. */
-export function summary(things, folders, left) {
+export function summary(things, folders, left, later = []) {
   const all = [...things, ...folders];
   if (!all.length) return 'There is nothing to transfer';
   const count = (state) => all.filter((one) => one.state === state).length;
@@ -83,12 +91,16 @@ export function summary(things, folders, left) {
   if (count('no')) parts.push(`${count('no')} not possible`);
   if (left.length)
     parts.push(`${left.length} item${left.length === 1 ? '' : 's'} still on the Windows drive`);
+  if (later.length)
+    parts.push(`${later.length} part${later.length === 1 ? '' : 's'} on other drives to follow`);
   return parts.join(', ');
 }
 
 /** Whether there is work that a click on Start would do. */
 export const hasWork = (things, folders) =>
-  [...things, ...folders].some(({ state }) => state === 'waiting' || state === 'working');
+  [...things, ...folders].some(
+    ({ state, isLater }) => !isLater && (state === 'waiting' || state === 'working'),
+  );
 
 /** The browsers that sign-ins and bookmarks can be put into. */
 export const targets = (browsers) =>
@@ -201,6 +213,7 @@ export const sampleThings = {
       { id: 'telegram', name: 'Telegram Desktop', data: true, signin: false, bytes: 61_000_000 },
       { id: 'notepadpp', name: 'Notepad++', data: true, signin: false, bytes: 14_000_000 },
       { id: 'photoshop', name: 'Photoshop', data: false, signin: false, bytes: 0 },
+      { id: 'game', name: 'Sample Game', data: true, signin: false, bytes: 0 },
     ],
     files: [
       {
@@ -230,6 +243,19 @@ export const sampleThings = {
         state: 'no',
         why: 'It is only available for Windows. You can use this instead: Photopea or GIMP',
         look: false,
+      },
+      game: {
+        state: 'waiting',
+        why: 'A part of this program is still on drive D. It is transferred automatically as soon as there is enough free space',
+        look: false,
+        later: [
+          {
+            from: 'D:\\Games\\Sample',
+            bytes: 42_000_000_000,
+            why: 'It is transferred automatically as soon as there is enough free space',
+            waits: true,
+          },
+        ],
       },
     },
     sites: {},

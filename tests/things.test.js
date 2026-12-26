@@ -8,6 +8,7 @@ import {
   handSteps,
   hasSignIns,
   hasWork,
+  laterOf,
   leftOf,
   mayRemoveWindows,
   opens,
@@ -36,6 +37,7 @@ test('each program shows its true state, and what was not begun waits', () => {
     telegram: 'ask',
     notepadpp: 'waiting',
     photoshop: 'no',
+    game: 'waiting',
   });
   const odd = { package: { programs: [{ id: 'a' }] }, state: { items: { a: { state: 'fine' } } } };
   assert.equal(thingsOf(odd)[0].state, 'waiting');
@@ -155,6 +157,30 @@ test('a full disk says how much has to be freed, and only while nothing is being
   assert.equal(shortOf({ state: { short: 1 } }), 100_000_000);
   assert.equal(shortOf({ state: { short: 5, busy: true } }), 0);
   assert.equal(shortOf({ state: { short: null } }) + shortOf({}), 0);
+});
+
+test('parts on other drives stay visible, and Windows can go before them', () => {
+  const part = { from: 'D:\\Games\\X', bytes: 5, why: 'w', waits: true };
+  const all = {
+    hasWindows: true,
+    package: { programs: [{ id: 'x', name: 'X' }], files: [] },
+    state: {
+      items: { x: { state: 'waiting', why: 'w', later: [part] } },
+      kept: { complete: true },
+    },
+  };
+  assert.deepEqual(laterOf(all), [{ ...part, id: 'x', name: 'X' }]);
+  const things = thingsOf(all);
+  // It comes by itself, so there is nothing to start.
+  assert.ok(things[0].isLater && !hasWork(things, []));
+  assert.equal(
+    summary(things, [], [], laterOf(all)),
+    '0 of 1 ready, 1 part on other drives to follow',
+  );
+  assert.ok(mayRemoveWindows(all));
+  const during = (onlyLater) => ({ ...all, state: { ...all.state, busy: true, onlyLater } });
+  assert.ok(mayRemoveWindows(during(true)) && !mayRemoveWindows(during(false)));
+  assert.deepEqual(laterOf({}), []);
 });
 
 test('the password from Windows is asked for only while it helps', () => {

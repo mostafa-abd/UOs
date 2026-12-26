@@ -981,11 +981,15 @@ fn copy_beside(full: &Path, drive: &Drive, to: &Path) -> std::io::Result<()> {
     result
 }
 
+fn is_unfinished(folder: &Path) -> bool {
+    !folder.join("about.json").exists() && !folder.join(WAITS).exists()
+}
+
 /// Spaces that were never finished, for example because the computer was turned off.
 fn forget_unfinished() {
     for entry in fs::read_dir(spaces()).into_iter().flatten().flatten() {
         let space = entry.file_name().to_str().and_then(|name| Space::new(name).ok());
-        if let Some(space) = space.filter(|space| !space.folder().join("about.json").exists() && !space.is_running()) {
+        if let Some(space) = space.filter(|space| is_unfinished(&space.folder()) && !space.is_running()) {
             let _ = space.delete();
         }
     }
@@ -1068,15 +1072,22 @@ pub struct Brought {
     pub folders: Vec<PathBuf>,
     /// Its part of the registry, as a file for regedit.
     pub registry: Option<Vec<u8>>,
+    /// More of it comes later, so it is no program yet.
+    pub waits: bool,
 }
 
+/// Beside `about.json` and as long as that is not there: a part of this program is still on another
+/// drive, so the space stays although it is not finished.
+const WAITS: &str = "waits";
+
 /// Gives a program that comes from another computer a space of its own. `fill` puts its files on drive
-/// C, for the user of that name. Called again after a power cut, it goes on. Returns its id.
-pub fn adopt(id: &str, name: &str, fill: impl FnOnce(&Path, &str) -> Answer<Brought>) -> Answer<String> {
+/// C, for the user of that name. Called again after a power cut, it goes on. Returns its id, or nothing
+/// when more of it comes later.
+pub fn adopt(id: &str, name: &str, fill: impl FnOnce(&Path, &str) -> Answer<Brought>) -> Answer<Option<String>> {
     let space = Space::new(&format!("moved-{id}"))?;
     let first = |programs: &[Program]| programs.first().map(|program| program.id.clone());
     if let Some(done) = first(&read_programs(&space)) {
-        return Ok(done);
+        return Ok(Some(done));
     }
     let _one = Work::begin("wine-run").map_err(|_| "Another Windows program is being installed. First finish that one")?;
     let _space = Work::begin(&format!("win-{}", space.name))?;
@@ -1101,6 +1112,9 @@ pub fn adopt(id: &str, name: &str, fill: impl FnOnce(&Path, &str) -> Answer<Brou
             space.stop();
         }
     }
+    if brought.waits {
+        return crate::safe::write(&space.folder().join(WAITS), b"", 0o644).map(|()| None).map_err(|error| error.to_string());
+    }
     let mut found: Vec<Program> = brought.folders.iter().filter_map(|folder| largest(&drive, folder)).collect();
     // The name that the person knew it by in Windows.
     if let Some(program) = found.first_mut() {
@@ -1108,7 +1122,7 @@ pub fn adopt(id: &str, name: &str, fill: impl FnOnce(&Path, &str) -> Answer<Brou
     }
     let programs = save(&space, found)?;
     tell(json!({ "changed": true }));
-    first(&programs).ok_or_else(|| "The program itself was not found in the transferred files. Please install it again".into())
+    first(&programs).map(Some).ok_or_else(|| "The program itself was not found in the transferred files. Please install it again".into())
 }
 
 /// The name of the user on drive C of a space.
@@ -1254,6 +1268,16 @@ mod tests {
         let full = wine.join("drive_c").join(path);
         fs::create_dir_all(full.parent().unwrap()).unwrap();
         fs::write(full, bytes).unwrap();
+    }
+
+    #[test]
+    fn a_space_that_waits_for_more_is_not_forgotten() {
+        let folder = std::env::temp_dir().join(format!("uos-waits-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        assert!(is_unfinished(&folder));
+        std::fs::write(folder.join(WAITS), "").unwrap();
+        assert!(!is_unfinished(&folder));
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

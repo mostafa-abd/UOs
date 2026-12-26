@@ -4,7 +4,7 @@
 
 use crate::run::{run, run_with, Answer};
 use crate::when::{self, waits, Plan};
-use crate::{base, carry, safe, trial, Facts};
+use crate::{base, browsers, carry, safe, trial, Facts};
 use serde_json::{json, Value};
 use std::ffi::{CString, OsStr};
 use std::fs;
@@ -21,6 +21,9 @@ const VERSIONS: &str = "/boot/universal-os/versions";
 const OURS: &str = "/usr/share/universal-os/update.sources";
 /// The same for Brave, which its maker brings.
 const BRAVE: &str = "/usr/share/universal-os/brave.sources";
+/// The same for browsers that somebody added, see browsers.rs.
+const CHROME: &str = "/usr/share/universal-os/chrome.sources";
+const EDGE: &str = "/usr/share/universal-os/edge.sources";
 /// What dpkg knows about every package.
 const PACKAGES: &str = "/var/lib/dpkg/status";
 const KEPT: usize = 3;
@@ -354,13 +357,18 @@ pub enum Server {
     Debian,
     Ours,
     Brave,
+    Chrome,
+    Edge,
 }
 
 impl Server {
     /// Those that this system asks. Without keys in the image there is no server of ours.
     fn all() -> Vec<Server> {
-        let is_there = |server: &Server| server.file().is_none_or(|file| Path::new(file).exists());
-        [Server::Debian, Server::Ours, Server::Brave].into_iter().filter(is_there).collect()
+        let is_there = |server: &Server| match server {
+            Server::Chrome | Server::Edge => browsers::is_here(*server),
+            _ => server.file().is_none_or(|file| Path::new(file).exists()),
+        };
+        [Server::Debian, Server::Ours, Server::Brave, Server::Chrome, Server::Edge].into_iter().filter(is_there).collect()
     }
 
     /// What apt reads about it. For Debian that lies in the usual places.
@@ -374,6 +382,8 @@ impl Server {
             Server::Debian => None,
             Server::Ours => Some(OURS),
             Server::Brave => Some(BRAVE),
+            Server::Chrome => Some(CHROME),
+            Server::Edge => Some(EDGE),
         }
     }
 
@@ -383,6 +393,8 @@ impl Server {
             Server::Debian => "The parts from Debian could not be updated. Its servers did not answer, or were not trusted",
             Server::Ours => "Universal OS itself could not be updated. Its server did not answer, or was not trusted",
             Server::Brave => "Brave could not be updated. Its server did not answer, or was not trusted",
+            Server::Chrome => "Google Chrome could not be updated. Its server did not answer, or was not trusted",
+            Server::Edge => "Microsoft Edge could not be updated. Its server did not answer, or was not trusted",
         }
     }
 }
@@ -594,6 +606,7 @@ fn update(facts: &Facts) -> Answer<(usize, Option<String>)> {
     let earlier = trial::pending();
     let configure = ["DEBIAN_FRONTEND=noninteractive", "dpkg", "--force-confdef", "--force-confold", "--configure", "-a"];
     run("env", &configure, HOUR).map_err(|reason| format!("An earlier update cannot be finished ({reason})"))?;
+    browsers::tidy();
     let all = Server::all();
     let answered: Vec<Server> = all.iter().copied().filter(|&server| look(server)).collect();
     let attempts = attempts(&answered);

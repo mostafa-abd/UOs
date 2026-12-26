@@ -30,6 +30,8 @@
 //! { "ask": "homes", "on" }                  /run/homes: all home folders without what is mounted in them
 //! { "ask": "start-over-state" }             whether a reset can be taken back
 //! { "ask": "start-over", "what", "password" }  "settings", "everything" or "undo" at the next start, see reset.rs
+//! { "ask": "browsers" }                     whether a browser is being added, see browsers.rs
+//! { "ask": "add-browser", "browser" }       brings "chrome" or "edge" from its maker
 //! { "ask": "drivers" }                      what is known about drivers that were installed
 //! { "ask": "fix-drivers", "fix": [words] }  installs what helps this computer, see repair.rs
 //! { "ask": "drivers-automatic", "on" }      whether free drivers come by themselves
@@ -62,6 +64,7 @@
 //! universal-os-keeper --base: checks and downloads the next big Debian
 //! universal-os-keeper --base-offline: puts it in, in a start that does nothing else
 //! universal-os-keeper --drivers: the work of the driver service
+//! universal-os-keeper --browser: the work of the service that adds a browser
 //! universal-os-keeper --trial: watches the first start after a change
 //! universal-os-keeper --carry: takes the last settings along after going back
 //! universal-os-keeper --files: keeps a version of everybody's files, once an hour
@@ -75,6 +78,7 @@ mod account;
 #[path = "../../base64.rs"]
 mod base64;
 mod base;
+mod browsers;
 mod carry;
 #[path = "../../driver_tables.rs"]
 mod driver_tables;
@@ -146,9 +150,9 @@ fn parse_facts(text: &str) -> Option<Facts> {
 }
 
 /// Changes the computer for everybody.
-const FOR_ADMINS: [&str; 18] = [
+const FOR_ADMINS: [&str; 19] = [
     "base-load", "base-start", "base-cancel", "key", "use-key", "back", "fix-drivers", "drivers-automatic", "driver-code", "firmware", "family", "family-set", "family-more",
-    "updates-set", "files-set", "files-forget", "trouble", "trouble-log",
+    "updates-set", "files-set", "files-forget", "trouble", "trouble-log", "add-browser",
 ];
 
 pub fn is_encrypted() -> bool {
@@ -211,6 +215,7 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
         "wake" => wake::set(request["seconds"].as_u64().ok_or("Unknown request")?).map(done),
         "updates" => Ok(update::state()),
         "drivers" => Ok(repair::state()),
+        "browsers" => Ok(browsers::state()),
         "base" => Ok(base::state()),
         "files" => Ok(past::state()),
         // For a backup, which goes on behind the locked screen. Everybody still sees only the own files there.
@@ -292,6 +297,7 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
             let _one = CHANGES.lock().unwrap();
             reset::ask(&asker, text("password"), text("what")).map(done)
         }
+        "add-browser" => browsers::add(text("browser")).map(done),
         "fix-drivers" => repair::fix(&request["fix"]).map(done),
         "drivers-automatic" => {
             repair::set_automatic(request["on"] == true);
@@ -335,6 +341,7 @@ fn main() {
         Some("--base") => exit(if base::run_load() { 0 } else { 1 }),
         Some("--base-offline") => exit(if base::run_offline(&facts) { 0 } else { 1 }),
         Some("--drivers") => exit(if repair::run_repair() { 0 } else { 1 }),
+        Some("--browser") => exit(if browsers::run_browser() { 0 } else { 1 }),
         Some("--files") => {
             reset::clean();
             exit(if past::run_keep() { 0 } else { 1 });

@@ -1,0 +1,9 @@
+# Where Microsoft Edge and its updates come from. Only the keeper reads this file, and only when
+# somebody has added Edge here. The keeper brings the key and checks it, see browsers.rs.
+Types: deb
+URIs: https://packages.microsoft.com/repos/edge/
+Suites: stable
+Components: main
+Architectures: amd64
+Languages: none
+Signed-By: /etc/universal-os/edge.gpg

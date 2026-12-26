@@ -1,0 +1,9 @@
+# Where Google Chrome and its updates come from. Only the keeper reads this file, and only when
+# somebody has added Chrome here. The keeper brings the key and checks it, see browsers.rs.
+Types: deb
+URIs: https://dl.google.com/linux/chrome/deb/
+Suites: stable
+Components: main
+Architectures: amd64
+Languages: none
+Signed-By: /etc/universal-os/chrome.gpg

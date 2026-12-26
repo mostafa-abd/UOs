@@ -2,6 +2,7 @@
 //! the one of the player, our own one, and the small pictures of files. All of it can be cleared, and what a
 //! folder with a password leaves there is cleared when the folder closes.
 
+use crate::archives;
 use crate::files::home;
 use crate::glance;
 use crate::handover::path_of;
@@ -108,6 +109,7 @@ fn forget(goes: &dyn Fn(&Path) -> bool) -> Answer<()> {
 pub fn forget_below(folder: &Path) {
     let folder = folder.to_owned();
     search::forget_below(&folder);
+    archives::forget_below(&folder);
     if let Err(reason) = forget(&|path| path.starts_with(&folder)).and(history::forget_below(&folder)) {
         eprintln!("Not everything about recent files was cleared: {reason}");
     }

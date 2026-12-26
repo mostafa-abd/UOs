@@ -421,9 +421,10 @@ function press(event) {
 
 export function initFileDialog() {
   registerActions({
-    'dialog:go': go,
-    'dialog:above': () => go(folderAbove(box.folder) ?? ''),
-    'dialog:new-folder': askFolder,
+    // While the window goes away it can still be pressed.
+    'dialog:go': (path) => box && go(path),
+    'dialog:above': () => box && go(folderAbove(box.folder) ?? ''),
+    'dialog:new-folder': () => box && askFolder(),
   });
   document.addEventListener('click', (event) => {
     const path = pathAt(event.target);

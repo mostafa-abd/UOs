@@ -34,6 +34,8 @@ function run(place) {
   const folder = folders[place];
   stops.get(place)?.();
   stops.delete(place);
+  // The tab with this search was closed while the search waited for more letters.
+  if (!folder) return;
   if (isBlank(folder.query)) {
     Object.assign(folder, { empty: 'Type what you are looking for', isBusy: false });
     fillPlace(place, []);
@@ -228,6 +230,7 @@ const addSaved = ({ id, name, query }) =>
   addPlace(`saved-${id}`, { name, mark: 'search', look: `saved-${id}`, query });
 
 function askName(place) {
+  if (!folders[place]) return;
   const saved = savedOf(place);
   const { query } = folders[place];
   const first = saved?.name ?? (query.text.trim() || 'New Search');
@@ -241,6 +244,7 @@ function askName(place) {
 function saveAs(place, name) {
   const saved = savedOf(place);
   closeLayer();
+  if (!folders[place]) return;
   if (saved) {
     folders[place].name = name;
     keepSaved(place, { name });

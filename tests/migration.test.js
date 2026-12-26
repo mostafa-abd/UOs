@@ -74,6 +74,24 @@ const names = {
   'Microsoft OneDrive': 'onedrive',
   'Google Drive': 'google-drive',
   WhatsApp: 'whatsapp',
+  'WhatsApp Web': 'whatsapp-web',
+  Claude: 'claude',
+  'Antigravity 2.42.0': 'antigravity',
+  'Antigravity IDE (User)': 'antigravity-ide',
+  'Postman x64 12.31.2': 'postman',
+  'GitHub CLI': 'github-cli',
+  FFmpeg: 'ffmpeg',
+  'UltraISO Premium V9.65': 'ultraiso',
+  'Stronghold Crusader Extreme HD': 'stronghold-crusader-extreme',
+  'Stronghold Crusader: D.E.': 'stronghold-crusader-de',
+  'Stronghold Crusader: Definitive Edition': 'stronghold-crusader-de',
+  'PikPak 2.13.1': 'pikpak',
+  'X-Mouse Button Control 2.20.5': 'x-mouse',
+  'Twinkle Tray 1.17.2': 'twinkle-tray',
+  'NetMod version 6.3.0': 'netmod',
+  'mpv.net version 7.1.2.0': 'mpv-net',
+  QQPlayer: 'qqplayer',
+  'CPUID CPU-Z 2.05': 'cpu-z',
   Messenger: 'messenger',
   Figma: 'figma',
   'Canva 1.80.0': 'canva',
@@ -153,6 +171,7 @@ test('every program has the fields the scanner needs', () => {
     assert.ok(map.evidence[entry.evidence], entry.id);
     assert.equal(entry.target === null, entry.way === 'none', entry.id);
     assert.equal(entry.source === null, entry.evidence === 'none', entry.id);
+    assert.ok(entry.signIn === undefined || map.signIns[entry.signIn], entry.id);
     if (entry.source) assert.ok(new URL(entry.source).protocol === 'https:', entry.id);
   }
 });
@@ -222,7 +241,7 @@ test('data is named once, on both systems, and says what comes along', () => {
   assert.ok(programs.length > 50);
   const places = programs.flatMap(({ data }) => data);
   for (const { id, way, data, signIn, dataNote } of programs) {
-    assert.ok(data.length && dataNote && ['kept', 'again', 'unknown'].includes(signIn), id);
+    assert.ok(data.length && dataNote && map.signIns[signIn], id);
     for (const { from, to, what } of data) {
       assert.match(from, /^%(APPDATA|LOCALAPPDATA|USERPROFILE|PROGRAMDATA)%\\\S/, id);
       assert.ok(what, id);

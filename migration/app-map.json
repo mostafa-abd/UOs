@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "status": "Nothing in this list has been tested on Universal OS yet. It says what vendors, Debian, WineHQ and the press report.",
-  "checkedOn": "2026-12-22",
+  "status": "Nothing in this list has been tested on Universal OS yet. It says what vendors, Debian, WineHQ, other databases and the press report.",
+  "checkedOn": "2026-12-26",
   "ways": {
     "linux": "Install the Linux version",
     "wine": "Try the Windows version through Wine",
@@ -13,6 +13,7 @@
     "vendor": "The maker of the program or of its replacement says so",
     "debian": "The program or its replacement is a package in Debian 13",
     "winehq": "People reported it in the WineHQ database",
+    "reports": "People reported it in another public database",
     "press": "Reported by the press",
     "none": "Not checked yet"
   },
@@ -174,7 +175,7 @@
           "what": "Settings and recent files"
         }
       ],
-      "signIn": "unknown",
+      "signIn": "none",
       "dataNote": "Settings come along. Folders and sound or video outputs named in them are from Windows and may need to be set again.",
       "dataSource": "https://wiki.videolan.org/Preferences/"
     },
@@ -195,7 +196,7 @@
           "what": "Settings, templates, macros, dictionaries and AutoText"
         }
       ],
-      "signIn": "unknown",
+      "signIn": "none",
       "dataNote": "Settings, templates and macros come along. Paths to Windows folders and Java need to be set again.",
       "dataSource": "https://ask.libreoffice.org/t/tutorial-user-profile/14609"
     },
@@ -244,7 +245,79 @@
       ],
       "signIn": "again",
       "dataNote": "Settings, shortcuts, snippets and profiles come along. Extensions are installed again, because some are built only for Windows.",
-      "dataSource": "https://code.visualstudio.com/docs/configure/settings"
+      "dataSource": "https://code.visualstudio.com/docs/configure/settings",
+      "signInNote": "Visual Studio Code keeps sign-ins in the credential store of Windows and does not sync them."
+    },
+    {
+      "id": "claude",
+      "name": "Claude",
+      "match": "^Claude$",
+      "way": "linux",
+      "target": "Claude",
+      "note": "Anthropic publishes a Debian package. It is a beta.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://code.claude.com/docs/en/desktop-linux",
+      "data": [
+        {
+          "from": "%USERPROFILE%\\.claude",
+          "to": "~/.claude",
+          "what": "Claude Code: settings, instructions, skills and earlier sessions"
+        }
+      ],
+      "signIn": "again",
+      "signInNote": "Claude keeps the sign-in in the key store of each system, and Anthropic has no way to move it.",
+      "dataNote": "Chats are in the account and come back after you sign in. Settings and sessions of Claude Code come along.",
+      "dataSource": "https://code.claude.com/docs/en/claude-directory"
+    },
+    {
+      "id": "antigravity",
+      "name": "Antigravity",
+      "match": "^Antigravity( [0-9.]+)?$",
+      "way": "linux",
+      "target": "Antigravity",
+      "note": "Google publishes a Debian package.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://antigravity.google/download",
+      "data": [
+        {
+          "from": "%USERPROFILE%\\.gemini\\antigravity",
+          "to": "~/.gemini/antigravity",
+          "what": "Conversations and what the agent made"
+        }
+      ],
+      "signIn": "again",
+      "signInNote": "The Google sign-in is in the credential store of Windows, and Google has no way to move it.",
+      "dataNote": "Conversations belong to the folder of a project, so projects need the same folders again.",
+      "dataSource": "https://discuss.ai.google.dev/t/whats-the-official-way-to-move-a-project-from-patha-to-pathb-or-form-computera-to-computerb/170163"
+    },
+    {
+      "id": "antigravity-ide",
+      "name": "Antigravity IDE",
+      "match": "^Antigravity IDE\\b",
+      "way": "linux",
+      "target": "Antigravity IDE",
+      "note": "Google offers it for Linux as an archive, not as a Debian package.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://antigravity.google/download",
+      "data": [
+        {
+          "from": "%USERPROFILE%\\.gemini\\antigravity-ide",
+          "to": "~/.gemini/antigravity-ide",
+          "what": "Conversations and what the agent made"
+        },
+        {
+          "from": "%APPDATA%\\Antigravity IDE\\User",
+          "to": null,
+          "what": "Settings, shortcuts and snippets"
+        }
+      ],
+      "signIn": "again",
+      "signInNote": "The Google sign-in is in the credential store of Windows, and Google has no way to move it.",
+      "dataNote": "Conversations belong to the folder of a project, so projects need the same folders again. The settings are saved, but where the Linux version keeps them is not documented.",
+      "dataSource": "https://discuss.ai.google.dev/t/whats-the-official-way-to-move-a-project-from-patha-to-pathb-or-form-computera-to-computerb/170163"
     },
     {
       "id": "jetbrains",
@@ -370,6 +443,28 @@
       "dataSource": "https://docs.docker.com/desktop/settings-and-maintenance/backup-and-restore/"
     },
     {
+      "id": "postman",
+      "name": "Postman",
+      "match": "^Postman\\b",
+      "way": "linux",
+      "target": "Postman",
+      "note": "The maker offers a Snap package and an archive.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://learning.postman.com/docs/getting-started/installation/install-app",
+      "data": [
+        {
+          "from": "%USERPROFILE%\\Postman",
+          "to": "~/Postman",
+          "what": "Files that requests use"
+        }
+      ],
+      "signIn": "again",
+      "signInNote": "Postman describes no way to move a sign-in to another computer.",
+      "dataNote": "Workspaces of the account come back after you sign in. What was made without an account is only on this computer, so export it in Postman first.",
+      "dataSource": "https://learning.postman.com/docs/getting-started/installation/settings/working-directory"
+    },
+    {
       "id": "git",
       "name": "Git",
       "match": "^Git( version [0-9.]+)?$",
@@ -393,17 +488,41 @@
         {
           "from": "%USERPROFILE%\\.ssh",
           "to": "~/.ssh",
-          "what": "SSH keys and known servers"
+          "what": "SSH keys and known servers",
+          "secret": true
         },
         {
           "from": "%USERPROFILE%\\.git-credentials",
           "to": "~/.git-credentials",
-          "what": "Logins saved by the simple credential helper"
+          "what": "Logins saved by the simple credential helper",
+          "secret": true
         }
       ],
       "signIn": "again",
       "dataNote": "Settings and SSH keys come along. Logins kept by Windows do not, and lines that name Windows programs need a change.",
       "dataSource": "https://git-scm.com/docs/git-config"
+    },
+    {
+      "id": "github-cli",
+      "name": "GitHub CLI",
+      "match": "^GitHub CLI$",
+      "way": "linux",
+      "target": "GitHub CLI",
+      "note": "The same program.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/gh",
+      "data": [
+        {
+          "from": "%APPDATA%\\GitHub CLI\\config.yml",
+          "to": "~/.config/gh/config.yml",
+          "what": "Settings and aliases"
+        }
+      ],
+      "signIn": "again",
+      "signInNote": "The sign-in is in the credential store of Windows. \"gh auth login\" makes a new one.",
+      "dataNote": "Settings and aliases come along. The sign-in does not.",
+      "dataSource": "https://cli.github.com/manual/gh_help_environment"
     },
     {
       "id": "nodejs",
@@ -419,7 +538,8 @@
         {
           "from": "%USERPROFILE%\\.npmrc",
           "to": "~/.npmrc",
-          "what": "npm settings and registry logins"
+          "what": "npm settings and registry logins",
+          "secret": true
         },
         {
           "from": "%APPDATA%\\npm",
@@ -492,7 +612,8 @@
         {
           "from": "%APPDATA%\\Telegram Desktop\\tdata",
           "to": "~/.local/share/TelegramDesktop/tdata",
-          "what": "Account and chats"
+          "what": "Account and chats",
+          "secret": true
         }
       ],
       "signIn": "kept",
@@ -682,7 +803,7 @@
           "what": "Settings, brushes, palettes and scripts of each version"
         }
       ],
-      "signIn": "unknown",
+      "signIn": "none",
       "dataNote": "Settings, brushes, palettes and scripts come along. Plugins made for Windows do not work.",
       "dataSource": "https://gitlab.gnome.org/GNOME/gimp/-/blob/master/libgimpbase/gimpenv.c"
     },
@@ -708,7 +829,7 @@
           "what": "Settings"
         }
       ],
-      "signIn": "unknown",
+      "signIn": "none",
       "dataNote": "Brushes, bundles and settings come along. Graphics and tablet settings may need to be set again.",
       "dataSource": "https://docs.krita.org/en/KritaFAQ.html"
     },
@@ -729,7 +850,7 @@
           "what": "Settings, extensions, templates and palettes"
         }
       ],
-      "signIn": "unknown",
+      "signIn": "none",
       "dataNote": "Settings, templates and palettes come along. Extensions that need Windows programs do not work.",
       "dataSource": "https://inkscape.org/learn/faq/"
     },
@@ -750,7 +871,7 @@
           "what": "Preferences, startup file and add-ons of each version"
         }
       ],
-      "signIn": "unknown",
+      "signIn": "none",
       "dataNote": "Preferences, startup file and most add-ons come along. Each version has its own folder, so a Linux version older than the one on Windows does not use it.",
       "dataSource": "https://docs.blender.org/manual/en/latest/advanced/blender_directory_layout.html"
     },
@@ -781,7 +902,7 @@
           "what": "Nyquist plugins"
         }
       ],
-      "signIn": "unknown",
+      "signIn": "none",
       "dataNote": "Settings, macros and Nyquist plugins come along. Windows plugins do not, and sound devices and folders need to be set again.",
       "dataSource": "https://github.com/audacity/audacity/blob/audacity3/libraries/lib-files/FileNames.cpp"
     },
@@ -833,9 +954,21 @@
           "what": "Your own presets"
         }
       ],
-      "signIn": "unknown",
+      "signIn": "none",
       "dataNote": "Your own presets are saved. Export them in HandBrake on Windows and import them on Linux.",
       "dataSource": "https://handbrake.fr/docs/en/latest/advanced/custom-presets.html"
+    },
+    {
+      "id": "ffmpeg",
+      "name": "FFmpeg",
+      "match": "^FFmpeg\\b",
+      "way": "linux",
+      "target": "FFmpeg",
+      "note": "The same program.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/ffmpeg",
+      "signIn": "none"
     },
     {
       "id": "davinci",
@@ -898,7 +1031,8 @@
         {
           "from": "%APPDATA%\\FileZilla",
           "to": "~/.config/filezilla",
-          "what": "Servers, saved passwords, settings and unfinished transfers"
+          "what": "Servers, saved passwords, settings and unfinished transfers",
+          "secret": true
         }
       ],
       "signIn": "kept",
@@ -937,7 +1071,7 @@
           "what": "RSS feeds and rules"
         }
       ],
-      "signIn": "unknown",
+      "signIn": "none",
       "dataNote": "The torrent list, settings and feeds come along. They still name Windows folders, so the save path of each torrent must be changed.",
       "dataSource": "https://github.com/qbittorrent/qBittorrent/wiki/Frequently-Asked-Questions"
     },
@@ -1026,7 +1160,7 @@
           "what": "Settings, favorites and reading positions"
         }
       ],
-      "signIn": "unknown",
+      "signIn": "none",
       "dataNote": "Settings come along. Favorites and reading positions name Windows folders, so they may not match.",
       "dataSource": "https://www.sumatrapdfreader.org/docs/Install-on-Linux"
     },
@@ -1047,7 +1181,7 @@
           "what": "Settings, session, unsaved notes, themes and macros"
         }
       ],
-      "signIn": "unknown",
+      "signIn": "none",
       "dataNote": "Settings, macros and unsaved notes come along when the program itself is moved.",
       "dataSource": "https://npp-user-manual.org/docs/config-files/"
     },
@@ -1068,7 +1202,7 @@
           "what": "Settings file, themes and license file, if they are there"
         }
       ],
-      "signIn": "unknown",
+      "signIn": "none",
       "dataNote": "Most settings are in the Windows registry, not in this folder.",
       "dataSource": null
     },
@@ -1089,9 +1223,21 @@
           "what": "Settings"
         }
       ],
-      "signIn": "unknown",
+      "signIn": "none",
       "dataNote": "Settings come along when the program itself is moved.",
       "dataSource": "https://www.irfanview.com/faq.htm"
+    },
+    {
+      "id": "ultraiso",
+      "name": "UltraISO",
+      "match": "^UltraISO\\b",
+      "way": "wine",
+      "target": "UltraISO",
+      "note": "People report that it works in CrossOver, which is built on Wine. Universal OS opens disc images without it.",
+      "tested": false,
+      "evidence": "reports",
+      "source": "https://www.codeweavers.com/compatibility/crossover/ultraiso",
+      "signIn": "none"
     },
     {
       "id": "foobar2000",
@@ -1115,7 +1261,7 @@
           "what": "Settings, playlists and components of version 1"
         }
       ],
-      "signIn": "unknown",
+      "signIn": "none",
       "dataNote": "Settings and playlists come along when the program itself is moved. Playlists need the music at the same path.",
       "dataSource": null
     },
@@ -1139,6 +1285,48 @@
       "signIn": "again",
       "dataNote": "The library is in the account. Saves without cloud sync are in the folder of the launcher (savegames) and must be copied from there.",
       "dataSource": null
+    },
+    {
+      "id": "stronghold-crusader-extreme",
+      "name": "Stronghold Crusader Extreme HD",
+      "match": "^Stronghold Crusader Extreme\\b",
+      "way": "wine",
+      "target": "Stronghold Crusader Extreme HD",
+      "note": "Lutris has an installer for the GOG version through Wine.",
+      "tested": false,
+      "evidence": "reports",
+      "source": "https://lutris.net/games/install/12894/view",
+      "data": [
+        {
+          "from": "%USERPROFILE%\\Documents\\Stronghold Crusader",
+          "to": null,
+          "what": "Saved games"
+        }
+      ],
+      "signIn": "none",
+      "dataNote": "Saved games keep their folder, so the game finds them.",
+      "dataSource": "https://steamdb.info/app/40970/ufs"
+    },
+    {
+      "id": "stronghold-crusader-de",
+      "name": "Stronghold Crusader: Definitive Edition",
+      "match": "^Stronghold Crusader: (D\\.E\\.|Definitive Edition)",
+      "way": "wine",
+      "target": "Stronghold Crusader: Definitive Edition",
+      "note": "ProtonDB rates it Gold for the Steam version. Some players had to change the full screen setting.",
+      "tested": false,
+      "evidence": "press",
+      "source": "https://gamingpcguru.com/stronghold-crusader-definitive-edition-on-linux-status/",
+      "data": [
+        {
+          "from": "%USERPROFILE%\\AppData\\LocalLow\\Firefly Studios\\Stronghold Crusader Definitive Edition",
+          "to": null,
+          "what": "Saved games and own maps"
+        }
+      ],
+      "signIn": "none",
+      "dataNote": "Saved games keep their folder, so the game finds them.",
+      "dataSource": "https://primagames.com/tips/stronghold-crusader-definitive-edition-save-file-location"
     },
     {
       "id": "office",
@@ -1200,7 +1388,8 @@
       "note": "Microsoft supports Teams in browsers on Linux.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://learn.microsoft.com/en-us/microsoftteams/teams-client-system-requirements"
+      "source": "https://learn.microsoft.com/en-us/microsoftteams/teams-client-system-requirements",
+      "signIn": "again"
     },
     {
       "id": "onedrive",
@@ -1211,7 +1400,8 @@
       "note": "There is no Linux version, so files do not sync to a folder.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://support.microsoft.com/en-us/onedrive/onedrive-system-requirements"
+      "source": "https://support.microsoft.com/en-us/onedrive/onedrive-system-requirements",
+      "signIn": "again"
     },
     {
       "id": "google-drive",
@@ -1222,12 +1412,25 @@
       "note": "There is no Linux version, so files do not sync to a folder.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://support.google.com/drive/answer/2375082"
+      "source": "https://support.google.com/drive/answer/2375082",
+      "signIn": "again"
+    },
+    {
+      "id": "pikpak",
+      "name": "PikPak",
+      "match": "^PikPak\\b",
+      "way": "web",
+      "target": "PikPak in the browser",
+      "note": "The maker has no Linux version, but its website opens the same files.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://mypikpak.com/",
+      "signIn": "again"
     },
     {
       "id": "whatsapp",
       "name": "WhatsApp",
-      "match": "^WhatsApp\\b",
+      "match": "^WhatsApp(?! Web)\\b",
       "way": "web",
       "target": "WhatsApp Web",
       "note": "Link the phone again.",
@@ -1246,6 +1449,19 @@
       "dataSource": null
     },
     {
+      "id": "whatsapp-web",
+      "name": "WhatsApp Web",
+      "match": "^WhatsApp Web$",
+      "way": "web",
+      "target": "WhatsApp Web",
+      "note": "The same website in the browser.",
+      "tested": false,
+      "evidence": "vendor",
+      "source": "https://web.whatsapp.com/",
+      "signIn": "again",
+      "signInNote": "The link to the phone is part of the browser. If it does not come along, link the phone again."
+    },
+    {
       "id": "messenger",
       "name": "Messenger",
       "match": "^Messenger$",
@@ -1254,7 +1470,8 @@
       "note": "Meta closed the Windows app in December 2025.",
       "tested": false,
       "evidence": "press",
-      "source": "https://techcrunch.com/2025/12/15/facebook-messengers-desktop-app-is-no-more/"
+      "source": "https://techcrunch.com/2025/12/15/facebook-messengers-desktop-app-is-no-more/",
+      "signIn": "again"
     },
     {
       "id": "figma",
@@ -1265,7 +1482,8 @@
       "note": "The vendor supports it on Linux.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://help.figma.com/hc/en-us/articles/360039827194-What-are-the-system-requirements-for-Figma"
+      "source": "https://help.figma.com/hc/en-us/articles/360039827194-What-are-the-system-requirements-for-Figma",
+      "signIn": "again"
     },
     {
       "id": "canva",
@@ -1276,7 +1494,8 @@
       "note": "Not checked on the vendor site.",
       "tested": false,
       "evidence": "none",
-      "source": null
+      "source": null,
+      "signIn": "again"
     },
     {
       "id": "capcut",
@@ -1523,7 +1742,7 @@
           "what": "Palettes, effects and file types"
         }
       ],
-      "signIn": "unknown",
+      "signIn": "none",
       "dataNote": "Palettes and plugins are saved for the Windows version only.",
       "dataSource": null
     },
@@ -1614,7 +1833,20 @@
       "note": "The official Linux version has no window. Ark opens the same archives.",
       "tested": false,
       "evidence": "vendor",
-      "source": "https://www.7-zip.org/download.html"
+      "source": "https://www.7-zip.org/download.html",
+      "signIn": "none"
+    },
+    {
+      "id": "cpu-z",
+      "name": "CPU-Z",
+      "match": "^CPUID CPU-Z\\b",
+      "way": "alternative",
+      "target": "CPU-X",
+      "note": "CPU-X shows the same facts about the computer.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/cpu-x",
+      "signIn": "none"
     },
     {
       "id": "media-players",
@@ -1633,8 +1865,96 @@
           "what": "PotPlayer playlists and settings"
         }
       ],
-      "signIn": "unknown",
+      "signIn": "none",
       "dataNote": "Only PotPlayer playlists and settings are saved, and VLC does not read them.",
+      "dataSource": null
+    },
+    {
+      "id": "qqplayer",
+      "name": "QQPlayer",
+      "match": "^QQ ?Player\\b",
+      "way": "alternative",
+      "target": "VLC",
+      "note": "There is no Linux version. VLC plays the same files.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/vlc",
+      "signIn": "none"
+    },
+    {
+      "id": "mpv-net",
+      "name": "mpv.net",
+      "match": "^mpv\\.net\\b",
+      "way": "alternative",
+      "target": "mpv",
+      "note": "mpv.net is mpv with another window, only for Windows.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/mpv",
+      "data": [
+        {
+          "from": "%APPDATA%\\mpv.net",
+          "to": null,
+          "what": "Settings, shortcuts and scripts"
+        }
+      ],
+      "signIn": "none",
+      "dataNote": "The settings are saved. mpv uses the same kind of mpv.conf.",
+      "dataSource": "https://github.com/mpvnet-player/mpv.net/blob/main/docs/manual.md"
+    },
+    {
+      "id": "netmod",
+      "name": "NetMod",
+      "match": "^NetMod\\b",
+      "way": "alternative",
+      "target": "The VPN of the system",
+      "note": "NetMod is only for Windows and Android. The system opens OpenVPN and WireGuard files. Servers for SSH or V2Ray need another app.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/network-manager-openvpn",
+      "data": [
+        {
+          "from": "%LOCALAPPDATA%\\NetMod",
+          "to": null,
+          "what": "Servers and settings",
+          "secret": true
+        }
+      ],
+      "signIn": "again",
+      "dataNote": "Export your servers in NetMod first, so that you can enter them in another app.",
+      "dataSource": "https://sourceforge.net/projects/netmodhttp/"
+    },
+    {
+      "id": "twinkle-tray",
+      "name": "Twinkle Tray",
+      "match": "^Twinkle Tray\\b",
+      "way": "alternative",
+      "target": "The brightness of the system",
+      "note": "It is only for Windows. Linux controls the brightness of screens the same way (DDC/CI).",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/ddcutil",
+      "signIn": "none"
+    },
+    {
+      "id": "x-mouse",
+      "name": "X-Mouse Button Control",
+      "match": "^X-Mouse Button Control\\b",
+      "way": "alternative",
+      "target": "Input Remapper",
+      "note": "It is only for Windows. Input Remapper gives buttons of the mouse other tasks.",
+      "tested": false,
+      "evidence": "debian",
+      "source": "https://tracker.debian.org/pkg/input-remapper",
+      "data": [
+        {
+          "from": "%APPDATA%\\Highresolution Enterprises\\XMouseButtonControl",
+          "to": null,
+          "what": "Profiles and button settings"
+        }
+      ],
+      "signIn": "none",
+      "dataNote": "The settings are saved, but Input Remapper does not read them. Set the buttons again.",
       "dataSource": null
     },
     {
@@ -1755,5 +2075,11 @@
       "match": "^(NVIDIA|AMD|Intel|Intel\\(R\\)|Realtek|Synaptics)\\b.*\\b(Drivers?|PhysX|Chipset|Management Engine|Graphics)\\b",
       "note": "Drivers for Windows. Linux has its own"
     }
-  ]
+  ],
+  "signIns": {
+    "kept": "The sign-in is part of the data",
+    "again": "You sign in once",
+    "none": "It works without an account",
+    "unknown": "Not known yet"
+  }
 }

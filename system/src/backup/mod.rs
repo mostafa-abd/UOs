@@ -91,7 +91,7 @@ fn notes_file() -> PathBuf {
     home().join(".local/state/universal-os/backup.json")
 }
 
-/// { "last", "size", "problem", "told", "tidied", "checked" }
+/// { "last", "size", "problem", "unread", "told", "tidied", "checked" }
 fn notes() -> Value {
     Some(read(&notes_file())).filter(Value::is_object).unwrap_or_else(|| json!({}))
 }
@@ -243,7 +243,7 @@ pub fn state() -> Value {
             state[key] = choices[key].clone();
         }
         state["server"] = choices["disk"].as_str().and_then(server_number).is_some().into();
-        for key in ["last", "size", "problem"] {
+        for key in ["last", "size", "problem", "unread"] {
             state[key] = notes[key].clone();
         }
         let place = choices["disk"].as_str().and_then(find_disk);
@@ -581,11 +581,12 @@ fn write(choices: &Value) -> Answer<()> {
     safe::write(&without, without_text(&from, &choices["leave"]).as_bytes(), 0o600).map_err(why)?;
     let mut size = 0;
     show("copy", None);
-    store.keep(&from, &without, time, |line| match line["message_type"].as_str() {
+    let unread = store.keep(&from, &without, time, |line| match line["message_type"].as_str() {
         Some("status") => show("copy", line["percent_done"].as_f64().map(|done| (done * 100.0) as u64)),
         Some("summary") => size = line["total_bytes_processed"].as_u64().unwrap_or(0),
         _ => {}
     })?;
+    tell_unread(&unread, &from);
     note(json!({ "last": now(), "size": size }));
     show("tidy", None);
     store.thin()?;
@@ -604,6 +605,16 @@ fn write(choices: &Value) -> Answer<()> {
         note(json!({ "checked": now }));
     }
     Ok(())
+}
+
+/// Keeps for the page which files are not in the new version, and says so when it is the first time.
+fn tell_unread(unread: &store::Unread, from: &Path) {
+    let was_whole = notes()["unread"].is_null();
+    let names: Vec<_> = unread.first.iter().map(|path| Path::new(path).strip_prefix(from).unwrap_or(Path::new(path)).to_string_lossy()).collect();
+    note(json!({ "unread": names.first().map(|_| json!({ "count": unread.count, "first": names })) }));
+    if let Some(first) = names.first().filter(|_| was_whole) {
+        notices::say("Some files are not in the backup", &format!("Files that could not be read: {}. The first one is “{first}”", unread.count));
+    }
 }
 
 /// A backup does not look behind an open folder with a password, and would hold an empty one. In a
@@ -733,7 +744,7 @@ mod tests {
             Some("status") => percents.push(line["percent_done"].as_f64()),
             Some("summary") => size = line["total_bytes_processed"].as_u64().unwrap(),
             _ => {}
-        }).unwrap());
+        }).unwrap() == store::Unread::default());
         assert_eq!(size, 3 + 4 + 4, "caches, apps and the chosen folder are left out");
         write("Documents/Plan.txt", "two, which is longer");
         fs::remove_file(home.join("Documents/قائمة [1].txt")).unwrap();
@@ -765,16 +776,31 @@ mod tests {
         assert_eq!(read("Documents/Plan.txt").as_deref(), Some("two, which is longer"), "the newer one stays when no version was kept");
         assert_eq!(read("Documents/New.txt").as_deref(), Some("new"));
         assert_eq!(read(".config/app/settings").as_deref(), Some("now"), "until the next start");
+        // A folder that got a password after the backup does not take the files of then.
+        write("Diary [$1]/day", "plain");
+        store.keep(&home, &without, 2500, |_| ()).unwrap();
+        fs::remove_dir_all(home.join("Diary [$1]")).unwrap();
+        write("Diary [$1]/.locked/about.json", r#"{ "id": "1" }"#);
+        store.keep(&home, &without, 2600, |_| ()).unwrap();
+        bring::bring_now(&store, 2500, true, false).unwrap();
+        assert!(read("Diary [$1]/day").is_none());
+        assert_eq!(read("Diary [$1] (from the backup)/day").as_deref(), Some("plain"));
+        // The same one goes where it was.
+        bring::bring_now(&store, 2600, true, false).unwrap();
+        assert!(!home.join("Diary [$1] (from the backup) 2").exists());
+        write("Diary [$1]/.locked/about.json", r#"{ "id": "2" }"#);
+        bring::bring_now(&store, 2600, true, false).unwrap();
+        assert_eq!(read("Diary [$1] (from the backup) 2/.locked/about.json").as_deref(), Some(r#"{ "id": "1" }"#));
         assert!(bring::is_waiting());
         settle();
         assert!(!bring::is_waiting());
         assert_eq!(read(".config/app/settings").as_deref(), Some("then"));
 
-        for time in 3..9 {
+        for time in 5..9 {
             store.keep(&home, &without, time * 1000, |_| ()).unwrap();
         }
         store.make_room().unwrap();
-        assert_eq!(store.times().unwrap().last(), Some(&3000), "the oldest ones go first");
+        assert_eq!(store.times().unwrap().last(), Some(&2500), "the oldest ones go first");
     }
 
     #[test]

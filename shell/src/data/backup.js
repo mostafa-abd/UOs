@@ -56,6 +56,10 @@ export function describeBackup(state, now = Date.now()) {
   return { text, detail: `On “${state.name}”${size}` };
 }
 
+/** { count, first } of the files that could not be read. */
+export const describeUnread = ({ first }) =>
+  `They belong to another user, or they are damaged. The first one is “${first[0]}”`;
+
 export const describeRoom = ({ free, whole }) =>
   `${formatBytes(free)} of ${formatBytes(whole)} free`;
 

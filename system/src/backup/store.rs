@@ -78,6 +78,27 @@ fn plain_reason(text: &str, code: i32) -> String {
     }
 }
 
+/// Files that are not in a new version because they could not be read.
+#[derive(Debug, Default, PartialEq)]
+pub struct Unread {
+    pub count: usize,
+    /// The first ones, as restic writes their paths.
+    pub first: Vec<String>,
+}
+
+impl Unread {
+    /// Looks at one line of the errors. A file that was deleted in the meantime is not missing.
+    fn hear(&mut self, line: &str) {
+        let Some(value) = serde_json::from_str::<Value>(line).ok().filter(|value| value["message_type"] == "error") else { return };
+        let reason = value["error"]["message"].as_str().unwrap_or_default();
+        let Some(item) = value["item"].as_str().filter(|item| !item.is_empty() && !reason.ends_with("no such file or directory")) else { return };
+        self.count += 1;
+        if self.first.len() < 5 {
+            self.first.push(item.to_owned());
+        }
+    }
+}
+
 /// A newer restic can have dropped a feature, and stops when it is asked for one that it does not know.
 fn features() -> &'static str {
     static KNOWN: OnceLock<bool> = OnceLock::new();
@@ -104,9 +125,13 @@ impl Store {
         command
     }
 
-    /// Runs restic to its end. `on_line` hears each line that it writes. The answer says whether
-    /// everything could be read: some files belong to others, and then the rest is still good.
-    pub fn run<Arg: AsRef<OsStr>>(&self, args: &[Arg], folder: Option<&Path>, mut on_line: impl FnMut(Value)) -> Answer<bool> {
+    pub fn run<Arg: AsRef<OsStr>>(&self, args: &[Arg], folder: Option<&Path>, on_line: impl FnMut(Value)) -> Answer<()> {
+        self.run_and_count(args, folder, on_line).map(drop)
+    }
+
+    /// Runs restic to its end. `on_line` hears each line that it writes. The answer says what could
+    /// not be read: some files belong to others, and then the rest is still good.
+    fn run_and_count<Arg: AsRef<OsStr>>(&self, args: &[Arg], folder: Option<&Path>, mut on_line: impl FnMut(Value)) -> Answer<Unread> {
         let args: Vec<&OsStr> = args.iter().map(AsRef::as_ref).collect();
         let mut command = self.command(&args);
         if let Some(folder) = folder {
@@ -120,14 +145,15 @@ impl Store {
         let errors = child.stderr.take();
         let errors = std::thread::spawn(move || {
             // Thousands of files can have the same problem. The last words say why it ended.
-            let mut last = VecDeque::new();
+            let (mut last, mut unread) = (VecDeque::new(), Unread::default());
             for line in errors.into_iter().flat_map(|pipe| BufReader::new(pipe).lines().map_while(Result::ok)) {
                 if last.len() == 60 {
                     last.pop_front();
                 }
+                unread.hear(&line);
                 last.push_back(line);
             }
-            Vec::from(last).join("\n")
+            (Vec::from(last).join("\n"), unread)
         });
         for line in child.stdout.take().into_iter().flat_map(|pipe| BufReader::new(pipe).lines().map_while(Result::ok)) {
             if let Ok(value) = serde_json::from_str(&line) {
@@ -136,10 +162,10 @@ impl Store {
         }
         let status = child.wait().map_err(why);
         *AT_WORK.lock().unwrap() = None;
-        let errors = errors.join().unwrap_or_default();
+        let (errors, unread) = errors.join().unwrap_or_default();
         match status?.code() {
-            Some(0) => Ok(true),
-            Some(3) => Ok(false),
+            Some(0) => Ok(Unread::default()),
+            Some(3) => Ok(unread),
             _ if was_stopped() => Err("It was stopped".into()),
             code => Err(plain_reason(&errors, code.unwrap_or(1))),
         }
@@ -147,12 +173,12 @@ impl Store {
 
     pub fn make(&self) -> Answer<()> {
         fs::create_dir_all(&self.place).map_err(why)?;
-        self.run(&["init"], None, |_| ()).map(drop)
+        self.run(&["init"], None, |_| ())
     }
 
     /// Whether the password is right and the backup can be read.
     pub fn test(&self) -> Answer<()> {
-        self.run(&["cat", "config", "--no-lock"], None, |_| ()).map(drop)
+        self.run(&["cat", "config", "--no-lock"], None, |_| ())
     }
 
     /// The times of all versions, the newest first.
@@ -173,8 +199,24 @@ impl Store {
         found.ok_or("This version is not there any more".into())
     }
 
+    /// Hears about every item in a version, with its path from the first folder on.
+    pub fn items(&self, version: &str, mut on_item: impl FnMut(&str, bool)) -> Answer<()> {
+        self.run(&["ls", version, "--no-lock"], None, |line| {
+            if let Some(path) = line["path"].as_str().filter(|_| line["struct_type"] == "node" || line["message_type"] == "node") {
+                on_item(path.trim_start_matches('/'), line["type"] == "dir");
+            }
+        })
+    }
+
+    /// A small file in a version that holds a value on one line.
+    pub fn value_in(&self, version: &str, path: &str) -> Answer<Value> {
+        let mut found = Value::Null;
+        self.run(&["dump", version, &format!("/{path}"), "--no-lock"], None, |value| found = value)?;
+        Ok(found)
+    }
+
     /// Keeps `folder` as it is now. What stands in the file `without` is left out.
-    pub fn keep(&self, folder: &Path, without: &Path, time: u64, on_line: impl FnMut(Value)) -> Answer<bool> {
+    pub fn keep(&self, folder: &Path, without: &Path, time: u64, on_line: impl FnMut(Value)) -> Answer<Unread> {
         let mark = mark_of(time);
         let without = without.to_string_lossy();
         // The folder is ".", so a version does not depend on where the home folder was.
@@ -182,7 +224,7 @@ impl Store {
             "backup", ".", "--host", HOST, "--group-by", "host", "--tag", &mark, "--exclude-file", &without,
             "--exclude-caches", "--one-file-system",
         ];
-        self.run(&args, Some(folder), on_line)
+        self.run_and_count(&args, Some(folder), on_line)
     }
 
     /// Hourly ones for a day, daily ones for a month, weekly ones as long as there is room.
@@ -191,12 +233,12 @@ impl Store {
             "forget", "--host", HOST, "--group-by", "host", "--keep-last", "2", "--keep-hourly", "24", "--keep-daily", "30",
             "--keep-weekly", "520",
         ];
-        self.run(&args, None, |_| ()).map(drop)
+        self.run(&args, None, |_| ())
     }
 
     /// Gives the room of forgotten versions back.
     pub fn tidy(&self) -> Answer<()> {
-        self.run(&["prune", "--max-unused", "10%"], None, |_| ()).map(drop)
+        self.run(&["prune", "--max-unused", "10%"], None, |_| ())
     }
 
     /// Lets the oldest versions go, a quarter of them. The last three always stay.
@@ -213,12 +255,12 @@ impl Store {
         }
         let mut args: Vec<String> = ["forget", "--prune", "--max-repack-size", "0"].map(str::to_owned).to_vec();
         args.extend(all.into_iter().take(count).map(|(_, id)| id));
-        self.run(&args, None, |_| ()).map(drop)
+        self.run(&args, None, |_| ())
     }
 
     /// Whether everything that belongs to the backup is there, and a part of it is read again.
     pub fn check(&self) -> Answer<()> {
-        self.run(&["check", "--read-data-subset", "2%"], None, |_| ()).map(drop)
+        self.run(&["check", "--read-data-subset", "2%"], None, |_| ())
     }
 
     /// A lock stays behind when the computer lost its power. Only old ones are removed.
@@ -282,6 +324,20 @@ pub fn pattern(path: &str) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn files_that_could_not_be_read_are_counted() {
+        let mut unread = Unread::default();
+        for line in [
+            r#"{"message_type":"error","error":{"message":"open /home/mona/a: permission denied"},"during":"archival","item":"/home/mona/a"}"#,
+            r#"{"message_type":"error","error":{"message":"lstat /home/mona/b: no such file or directory"},"during":"scan","item":"/home/mona/b"}"#,
+            r#"{"message_type":"exit_error","code":3,"message":"Warning: at least one source file could not be read"}"#,
+            "no json",
+        ] {
+            unread.hear(line);
+        }
+        assert_eq!(unread, Unread { count: 1, first: vec!["/home/mona/a".into()] });
+    }
 
     #[test]
     fn the_time_of_a_version_is_in_its_mark() {

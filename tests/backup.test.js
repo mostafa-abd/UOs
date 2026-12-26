@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   describeBackup,
+  describeUnread,
   goodDisks,
   nameOfBackup,
   problemWithPassword,
@@ -17,6 +18,7 @@ const at = (...parts) => new Date(...parts).getTime() / 1000;
 const last = at(2026, 11, 25, 14, 0);
 
 test('the backup says how it is', () => {
+  assert.match(describeUnread({ count: 2, first: ['Documents/a', 'b'] }), /“Documents\/a”$/);
   assert.equal(describeBackup({ on: false }).text, 'There is no backup yet');
   const good = { on: true, there: true, name: 'Blue disk', last, size: 5e9 };
   assert.deepEqual(describeBackup(good, now), {

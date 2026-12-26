@@ -204,6 +204,14 @@ export const systemApps = {
     size: [560, 610],
     hidden: installed,
   },
+  /** Shown while a Windows is waiting on the disk, see apps/old-windows.js. */
+  'old-windows': {
+    name: 'Remove Windows',
+    colors: ['#7fb7ff', '#3566d6'],
+    size: [620, 640],
+    hidden: true,
+    words: 'old windows erase delete partition space go back return',
+  },
   info: { name: 'Info', colors: ['#aeb1b8', '#74777e'], size: [300, 560], hidden: true },
   about: {
     name: 'About This Computer',

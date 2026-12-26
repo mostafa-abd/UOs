@@ -32,6 +32,7 @@ import { messages } from './messages.js';
 import { music } from './music.js';
 import { sendForm } from './invitations.js';
 import { notes } from './notes.js';
+import { oldWindows } from './old-windows.js';
 import { past } from './past.js';
 import { phone } from './phone.js';
 import { officeHome, officeProgram } from './office.js';
@@ -83,6 +84,7 @@ const apps = {
   notes,
   phone,
   office: officeHome,
+  'old-windows': oldWindows,
   past,
   pdf: officeProgram('pdf'),
   photos,

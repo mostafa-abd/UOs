@@ -1,5 +1,6 @@
 /** Words and order for earlier versions of files. The bridge finds them, see system/src/past.rs. */
 
+import { isTurned, t } from '../core/language.js';
 import { dateText, timeText } from '../core/region.js';
 
 const startOfDay = (time) => new Date(new Date(time).setHours(0, 0, 0, 0));
@@ -31,7 +32,7 @@ export function byDay(times, now = Date.now()) {
 
 /** "Today, 2:00 PM" */
 export const momentOf = (seconds, now = Date.now()) =>
-  `${dayOf(seconds, now)}, ${hour(seconds * 1000)}`;
+  `${t(dayOf(seconds, now))}${isTurned() ? '،' : ','} ${hour(seconds * 1000)}`;
 
 /** A part for the name of a file, so without what other systems do not allow there: "Dec 24, 14.05" */
 export function noteOf(seconds) {

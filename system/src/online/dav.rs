@@ -41,7 +41,6 @@ impl What {
             What::Contacts => ("addressbook-home-set", "addressbook", "addressbook-multiget", "address-data"),
         }
     }
-
 }
 
 const SPACES: &str = r#"xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:r="urn:ietf:params:xml:ns:carddav" xmlns:s="http://calendarserver.org/ns/" xmlns:i="http://apple.com/ns/ical/""#;

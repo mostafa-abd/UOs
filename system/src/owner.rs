@@ -36,6 +36,26 @@ pub fn disks() -> Answer<Value> {
     ask(INSTALLER, &json!({ "ask": "disks" }), |_| ())
 }
 
+/// About the Windows on a disk: its partitions, its folders, or the way back to it.
+pub fn ask_installer(what: &str, question: Option<&Value>) -> Answer<Value> {
+    ask(INSTALLER, &with(what, question), |_| ())
+}
+
+/// About the Windows that waits on the disk after this system has taken its place.
+pub fn old_windows(what: &str, question: Option<&Value>) -> Answer<Value> {
+    // Most computers never had one, so nobody has to wake the keeper for that.
+    if what == "windows" && !std::path::Path::new("/var/lib/universal-os/windows/windows.json").exists() {
+        return Ok(json!({ "state": "none" }));
+    }
+    ask(KEEPER, &with(what, question), |_| ())
+}
+
+fn with(what: &str, question: Option<&Value>) -> Value {
+    let mut request = question.filter(|question| question.is_object()).cloned().unwrap_or_else(|| json!({}));
+    request["ask"] = what.into();
+    request
+}
+
 /// A recovery key for the page to show before anything is installed. It goes back with the answers.
 pub fn install_key() -> Answer<Value> {
     ask(INSTALLER, &json!({ "ask": "key" }), |_| ())

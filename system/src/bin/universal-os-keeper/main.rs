@@ -30,6 +30,11 @@
 //! { "ask": "homes", "on" }                  /run/homes: all home folders without what is mounted in them
 //! { "ask": "start-over-state" }             whether a reset can be taken back
 //! { "ask": "start-over", "what", "password" }  "settings", "everything" or "undo" at the next start, see reset.rs
+//! { "ask": "windows" }                      the Windows from before that still waits, see windows.rs
+//! { "ask": "windows-open", "on" }           shows its files, only for reading
+//! { "ask": "windows-compare", "on" }        compares every file that is kept, "off" stops it
+//! { "ask": "windows-erase", "part", "serial", "size", "password" }   the last yes
+//! { "ask": "windows-back", "part", "serial", "size", "password" }    back to Windows, and restarts
 //! { "ask": "drivers" }                      what is known about drivers that were installed
 //! { "ask": "fix-drivers", "fix": [words] }  installs what helps this computer, see repair.rs
 //! { "ask": "drivers-automatic", "on" }      whether free drivers come by themselves
@@ -86,6 +91,12 @@ mod drivers;
 mod hardware;
 mod family;
 mod household;
+#[path = "../../joined.rs"]
+#[allow(dead_code)]
+mod joined;
+#[path = "../../kept.rs"]
+#[allow(dead_code)]
+mod kept;
 #[path = "../../luks.rs"]
 mod luks;
 #[allow(dead_code)]
@@ -115,8 +126,12 @@ mod socket;
 mod trial;
 #[path = "../../trouble.rs"]
 mod trouble;
+#[path = "../../undo.rs"]
+#[allow(dead_code)]
+mod undo;
 mod update;
 mod when;
+mod windows;
 mod wake;
 
 use people::{Person, FIRST, GUEST};
@@ -146,9 +161,10 @@ fn parse_facts(text: &str) -> Option<Facts> {
 }
 
 /// Changes the computer for everybody.
-const FOR_ADMINS: [&str; 18] = [
+const FOR_ADMINS: [&str; 23] = [
     "base-load", "base-start", "base-cancel", "key", "use-key", "back", "fix-drivers", "drivers-automatic", "driver-code", "firmware", "family", "family-set", "family-more",
     "updates-set", "files-set", "files-forget", "trouble", "trouble-log",
+    "windows", "windows-open", "windows-compare", "windows-erase", "windows-back",
 ];
 
 pub fn is_encrypted() -> bool {
@@ -292,6 +308,18 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
             let _one = CHANGES.lock().unwrap();
             reset::ask(&asker, text("password"), text("what")).map(done)
         }
+        // The files went to the home folder of the first account.
+        "windows" | "windows-open" | "windows-compare" | "windows-erase" | "windows-back" if uid != FIRST => Err(format!("Only {} can do that", facts.name)),
+        "windows" => windows::state(&asker),
+        "windows-compare" => windows::compare(&asker, request["on"] == true).map(done),
+        "windows-open" | "windows-erase" | "windows-back" => {
+            let _one = CHANGES.lock().unwrap();
+            match ask {
+                "windows-open" => windows::open(&asker, request["on"] != false),
+                "windows-erase" => windows::erase(facts, &asker, request),
+                _ => windows::back(&asker, request),
+            }
+        }
         "fix-drivers" => repair::fix(&request["fix"]).map(done),
         "drivers-automatic" => {
             repair::set_automatic(request["on"] == true);
@@ -349,7 +377,7 @@ fn main() {
     }
     let served = socket::serve(
         Duration::from_secs(60),
-        || !account::is_guessing(),
+        || !account::is_guessing() && !windows::is_busy(),
         move |request, caller| answer(&facts, caller.uid, request),
     );
     if let Err(error) = served {

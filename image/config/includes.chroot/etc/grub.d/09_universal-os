@@ -79,7 +79,9 @@ fi
 class=universal-os
 entry 'Universal OS' universal-os "vmlinuz-$newest" "initrd.img-$newest" @ "$GRUB_CMDLINE_LINUX_DEFAULT"
 
-if [ -f /boot/efi/EFI/Microsoft/Boot/bootmgfw.efi ]; then
+# Its start files stay on the EFI partition when the keeper has erased Windows (windows.rs there).
+if [ -f /boot/efi/EFI/Microsoft/Boot/bootmgfw.efi ] &&
+  ! grep -qs '"state":"done"' /var/lib/universal-os/windows/windows.json; then
   echo "menuentry 'Windows' --class windows --id windows {"
   echo '  insmod chain'
   prepare_grub_to_access_device "$(${grub_probe:-grub-probe} --target=device /boot/efi)" | sed 's/^/  /'

@@ -450,8 +450,23 @@ impl System {
                 disks::make_way();
                 owner::install(args.first().unwrap_or(&Value::Null), |step| self.browser.event("install", &step))
             }
+            "install.look" => {
+                disks::make_way();
+                owner::ask_installer("look", args.first())
+            }
+            "install.inside" => owner::ask_installer("inside", args.first()),
+            "install.size" => owner::ask_installer("size", args.first()),
+            "install.back" => {
+                disks::make_way();
+                owner::ask_installer("back", args.first())
+            }
             "install.skip" => owner::skip_updates(),
             "install.watch" => owner::watch_install(|step| self.browser.event("install", &step)),
+            "windows-old.state" => owner::old_windows("windows", None),
+            "windows-old.open" => owner::old_windows("windows-open", args.first()),
+            "windows-old.compare" => owner::old_windows("windows-compare", args.first()),
+            "windows-old.erase" => owner::old_windows("windows-erase", args.first()),
+            "windows-old.back" => owner::old_windows("windows-back", args.first()),
             "account.state" => owner::account(),
             "account.password" => owner::change_password(text(0), text(1)),
             "account.pin" => owner::set_pin(text(0), text(1)),

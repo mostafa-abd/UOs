@@ -21,7 +21,7 @@ const LENGTH: usize = 128;
 
 /// Makes the key. This is done before the system is used for the first time.
 pub fn prepare(system: &str) -> Answer<()> {
-    let why = |error: std::io::Error| format!("The key for more room could not be written ({error})");
+    let why = |error: std::io::Error| format!("The key for additional space could not be written ({error})");
     let mut random = [0; LENGTH / 2];
     File::open("/dev/urandom").and_then(|mut source| source.read_exact(&mut random)).map_err(why)?;
     let key: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
@@ -30,7 +30,7 @@ pub fn prepare(system: &str) -> Answer<()> {
 }
 
 pub fn key(system: &str) -> Answer<String> {
-    let none = "This system has no key for more room";
+    let none = "This system has no key for additional space";
     let mut bytes = [0; MARK.len() + LENGTH];
     File::open(system).and_then(|disk| disk.read_exact_at(&mut bytes, PLACE)).map_err(|error| format!("{none} ({error})"))?;
     let key = bytes.strip_prefix(MARK).filter(|key| key.iter().all(u8::is_ascii_hexdigit)).ok_or(none)?;

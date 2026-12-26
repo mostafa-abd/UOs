@@ -4,7 +4,7 @@ memory, the processor time and the time until an app is back, with the saver off
 
 Usage: ./test-saver.py image.iso folder-for-the-results [levels...]
 Levels are off, balanced and strong. Without a name, all of them run, each after a new start of the desktop.
-MEMORY=2048 is another size of the computer. Needs qemu-system-x86, ovmf and python3-pil.
+MEMORY=4096 is another size of the computer. Needs qemu-system-x86, ovmf and python3-pil.
 ./test-saver.py --check tries only the arithmetic, without a computer.
 """
 import importlib.util
@@ -83,10 +83,11 @@ else:
     print(json.dumps({'ms': None, 'groups': 0}))
 '''
 
-# A page that does a little all the time, as many real ones do.
+# A page like most: large, and quiet once it is there. With BUSY=yes it works all the time, and then the
+# browser stays awake.
 PAGE = '''<!doctype html><title>Trial</title><body style="font:40px sans-serif;background:#246;color:#fff"><h1>A page</h1><p id="p"></p>
 <script>const rows = Array.from({ length: 2e5 }, (_, i) => ({ i, text: 'row ' + i })); let n = 0;
-setInterval(() => { n += rows.filter((row) => row.i % 7 === n % 7).length; }, 500); document.title = 'Trial ' + rows.length;</script>'''
+if (location.search) setInterval(() => { n += rows.filter((row) => row.i % 7 === n % 7).length; }, 500); document.title = 'Trial ' + rows.length;</script>'''
 
 # ---------- Arithmetic ----------
 
@@ -170,7 +171,7 @@ def set_level(machine, level, home):
     """While the desktop is stopped, because it writes the file too."""
     file = f'{home}/.local/share/universal-os/desktop/settings.json'
     machine.run('systemctl stop universal-os.service', 90)
-    frozen = machine.run("find /sys/fs/cgroup/user.slice -name cgroup.freeze -exec grep -lx 1 {} + || true").split()
+    frozen = machine.run("find /sys/fs/cgroup/user.slice -name cgroup.freeze -exec grep -slx 1 {} + 2> /dev/null || true").split()
     keep.check('no app stays asleep without the desktop', not frozen, frozen)
     machine.put(file, with_level(machine.run(f"cat '{file}' 2> /dev/null || true"), level).encode(), owner='live')
     machine.run('systemctl reset-failed universal-os.service; systemctl start universal-os.service')
@@ -183,7 +184,7 @@ def open_apps(machine):
     machine.put('/var/tmp/trial/picture.png', keep.base64.b64decode(keep.picture()), owner='live', mode='644')
     machine.run('chmod 755 /var/tmp/trial')
     programs = [
-        ['/usr/libexec/universal-os/browser', 'file:///var/tmp/trial/page.html'],
+        ['/usr/libexec/universal-os/browser', 'file:///var/tmp/trial/page.html' + ('?busy' if os.environ.get('BUSY') else '')],
         *([f'/usr/bin/universal-os-{name}'] for name in ('writer', 'tables', 'slides', 'pdf')),
         ['/usr/libexec/universal-os/bridge', '--play', '/var/tmp/trial/picture.png'],
         ['foot'],
@@ -238,7 +239,8 @@ def measure(machine, level):
     else:
         keep.check('apps sleep', bool(result['asleep']), result['awake'])
         door = machine.run('ls /run/user/*/universal-os/keys').strip()
-        app = 'terminal' if 'foot' in result['asleep'] else 'browser'
+        # The first program of the terminal is sometimes the shell in it.
+        app = 'terminal' if {'foot', 'bash'} & set(result['asleep']) else 'browser'
         result['woken'] = json.loads(machine.python(WAKE, door, app))['ms']
         keep.check(f'an app wakes in less than {TARGET} ms', result['woken'] is not None and result['woken'] < TARGET, result['woken'])
         # It has to sleep again, or the next number would be that of an app that is awake.

@@ -28,7 +28,10 @@ function Find-Thing([string] $MapFile) {
 
 # Counts until the window ends it. What the person looks at comes first.
 function Measure-Thing($Found, $Shared) {
-    $rows = @($Found.Files | Where-Object { $_.Kind -eq 'files' }) + $Found.Programs + @($Found.Files | Where-Object { $_.Kind -eq 'settings' })
+    $files = @($Found.Files | Where-Object { $_.Kind -eq 'files' })
+    # Other drives stay as they are, so they can wait.
+    $here = @($files | Where-Object { Test-Inside $_.Path "$($Found.System)\" })
+    $rows = $here + $Found.Programs + @($files | Where-Object { $_ -notin $here }) + @($Found.Files | Where-Object { $_.Kind -eq 'settings' })
     $waiting = New-Object Collections.Generic.Queue[object]
     foreach ($row in $rows) { $waiting.Enqueue($row) }
     while (-not $Shared.Stop) {

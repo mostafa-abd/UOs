@@ -2,6 +2,7 @@
 import { registerActions } from '../core/actions.js';
 import { $, $$, esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
+import { dateText, firstDay } from '../core/region.js';
 import { onSystem, system } from '../core/system.js';
 import {
   clockCities,
@@ -140,11 +141,13 @@ function askAlarm(id) {
   const old = prefs.alarms.find((alarm) => alarm.id === Number(id));
   const next = new Date(Date.now() + 3600_000);
   const alarm = old ?? { time: `${String(next.getHours()).padStart(2, '0')}:00`, days: [] };
-  const days = dayNames
-    .map(
-      (name, at) =>
-        `<label title="${name}"><input type="checkbox" name="day" value="${at}" ${alarm.days.includes(at) ? 'checked' : ''} aria-label="${name}"><i>${name[0]}</i></label>`,
-    )
+  // As in the calendar: the week begins where it does in this country, and has the letters of the language.
+  const days = Array.from({ length: 7 }, (_, at) => (firstDay() + at) % 7)
+    .map((day) => {
+      // January 4, 2026 is a Sunday.
+      const letter = dateText(new Date(2026, 0, 4 + day), { weekday: 'narrow' });
+      return `<label title="${dayNames[day]}"><input type="checkbox" name="day" value="${day}" ${alarm.days.includes(day) ? 'checked' : ''} aria-label="${dayNames[day]}"><i>${letter}</i></label>`;
+    })
     .join('');
   openLayer(
     `<form class="dialog event-dialog alarm-dialog glass thick" data-form="alarm" data-id="${old?.id ?? ''}" role="dialog" aria-label="${old ? 'Change the Alarm' : 'New Alarm'}"><input type="time" name="time" value="${alarm.time}" aria-label="Time" required><fieldset aria-label="Repeat">${days}</fieldset><label>Name<input name="label" value="${esc(alarm.label ?? '')}" placeholder="Alarm" maxlength="80" autocomplete="off" dir="auto"></label><label>Sound<select name="sound" data-ring>${options(ringSounds, alarm.sound ?? 'dawn')}</select></label><div>${old ? `<button type="button" ${on('clock:alarm-drop', old.id)}>Delete</button>` : `<button type="button" ${on('layer:close')}>Cancel</button>`}<button class="primary">Save</button></div></form>`,

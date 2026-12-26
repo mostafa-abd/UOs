@@ -64,7 +64,7 @@ const printerRow = ({ id, name, first, state, problem: trouble }) =>
     esc(name),
     button('printers:open', id, 'Details…'),
     trouble ||
-      (state === 'ready' && first ? 'Used when nothing else is chosen' : printerStates[state]),
+      (state === 'ready' && first ? 'Used when no other printer is chosen' : printerStates[state]),
   );
 
 function foundRow(offer, i) {
@@ -90,21 +90,21 @@ function addPart() {
         looking ? 'Looking for printers…' : 'Printers near you',
         looking
           ? '<progress class="working" aria-label="Looking"></progress>'
-          : button('printers:look', '', found ? 'Look Again' : 'Look'),
-        'In your network and on a cable',
+          : button('printers:look', '', found ? 'Search Again' : 'Look'),
+        'In your network and connected by cable',
       ),
       row(
         'Printer with an address',
         button('printers:by-address', '', 'Enter…'),
-        'In a company, or when it is not found by itself',
+        'In a company network, or if it is not found automatically',
       ),
     )
   );
 }
 
 export function printersPane() {
-  const head = intro('printers', 'Prints from every app, and brings paper into the computer.');
-  if (!system) return head + group(value('Printers', 'Only on Universal OS itself'));
+  const head = intro('printers', 'Printing from every app, and scanning paper documents.');
+  if (!system) return head + group(value('Printers', 'Only available on Universal OS'));
   const { state } = view;
   if (!state) return head + group(row('Looking…', ''));
   const older =
@@ -119,24 +119,24 @@ export function printersPane() {
       partRow(
         'old-scanners',
         'Older scanners',
-        'Drivers for scanners on a cable that cannot scan without one',
+        'Drivers for scanners connected by cable that cannot scan without one',
         { onlyGet: true },
       ),
     );
   if (!state.ready)
-    return `${head}${partProblem()}${group(partRow('printing', 'Printing', 'Works with nearly every printer since 2010, without a driver. Fetched once, because many never print.'))}<p class="setting-note">Saving as a PDF works without it: choose Print… in an app, or press ⌘P.</p>${older}`;
+    return `${head}${partProblem()}${group(partRow('printing', 'Printing', 'Works with nearly every printer since 2010, without a driver. It is downloaded once, because many people never print.'))}<p class="setting-note">Saving as a PDF works without it: choose Print… in an app, or press ⌘P.</p>${older}`;
   return (
     head +
     partProblem() +
     (part('printing').on === false
-      ? group(partRow('printing', 'Printing', 'It is switched off, so nothing is printed'))
+      ? group(partRow('printing', 'Printing', 'It is turned off, so nothing is printed'))
       : '') +
     group(...(printers().length ? printers().map(printerRow) : [value('No printer yet', '')])) +
     (printers().length > 1
       ? group(
           menuRow(
             'data-printer-first',
-            'Usual printer',
+            'Default printer',
             printers().map(({ id, name }) => [id, esc(name)]),
             printers().find(({ first }) => first)?.id,
           ),
@@ -153,7 +153,7 @@ export function printersPane() {
 
 export function printerPane() {
   const printer = current();
-  if (!printer) return intro('printers', 'This printer is not there any more.');
+  if (!printer) return intro('printers', 'This printer is no longer available.');
   const { options } = view;
   const { id, name, state, first, address, problem: trouble } = printer;
   return (
@@ -166,16 +166,16 @@ export function printerPane() {
         ? row(
             'Paused',
             button('printers:resume', id, 'Go On'),
-            'It stopped after a problem. What waits is printed when it goes on.',
+            'It stopped after a problem. Waiting pages are printed when it continues.',
           )
         : '',
       first
-        ? value('Usual printer', 'Yes')
-        : row('Usual printer', button('printers:first', id, 'Use Always')),
+        ? value('Default printer', 'Yes')
+        : row('Default printer', button('printers:first', id, 'Use Always')),
       row('Test page', button('printers:test', id, 'Print')),
     ) +
     inkPart() +
-    heading('What it does when you say nothing else') +
+    heading('Default settings for printing') +
     (options
       ? group(
           menuRow(
@@ -189,7 +189,7 @@ export function printerPane() {
             : '',
           options.canColor ? switchRow('Print in color', options.color, on('printers:color')) : '',
         )
-      : group(row('Asking the printer…', ''))) +
+      : group(row('Contacting the printer…', ''))) +
     group(value('Address', esc(address))) +
     `<div class="setting-end">${button('printers:remove', id, 'Remove Printer')}</div>`
   );
@@ -258,7 +258,7 @@ async function chooseDriver({ name, address, model }) {
   if (!part('old-printers').there)
     return say(
       esc(name),
-      'This printer needs a driver of its own. Get “Older printers” further down first, and look again.',
+      'This printer needs a driver of its own. First get “Older printers” further down, and search again.',
     );
   // The first words of a model are its maker and series, which is how drivers are listed.
   const words = (model || name).split(' ').slice(0, 3).join(' ');
@@ -266,7 +266,7 @@ async function chooseDriver({ name, address, model }) {
   if (!drivers.length)
     return say(
       esc(name),
-      'There is no driver for this printer here. The page of its maker may have one.',
+      'There is no driver for this printer here. The website of its manufacturer may have one.',
     );
   openForm('printer-driver', {
     title: esc(name),
@@ -290,7 +290,7 @@ const ways = [
 function askAddress() {
   openForm('printer-address', {
     title: 'Printer with an address',
-    text: 'The address is on the display of the printer, or your company knows it.',
+    text: 'The address is shown on the display of the printer, or your company can provide it.',
     fields: `<input id="printer-host" placeholder="192.168.1.40 or a name" aria-label="Address" autocomplete="off" spellcheck="false" required maxlength="200"><input id="printer-name" placeholder="Name, such as Office" aria-label="Name" autocomplete="off" required maxlength="60">${choice('printer-way', 'Kind', ways)}`,
     go: 'Add',
   });
@@ -308,7 +308,7 @@ async function submitAddress(form) {
   const address = fullAddress($('#printer-host').value.trim(), way);
   if (way !== 'ipp') return chooseDriver({ name, address, model: name });
   if (
-    await send(form, 'Asking the printer…', () =>
+    await send(form, 'Contacting the printer…', () =>
       call('computer.ask', 'printer-add', { name, address }),
     )
   )
@@ -349,14 +349,14 @@ export function initPrintersPane(isPaneOpen) {
     'printers:both': () => chooseOption({ both: !view.options.both }),
     'printers:color': () => chooseOption({ color: !view.options.color }),
     'printers:resume': (id) =>
-      after(askComputer('The printer still waits', 'printer-resume', { name: id })),
+      after(askComputer('The printer is still paused', 'printer-resume', { name: id })),
     'printers:remove': async (id) => {
-      await askComputer('The printer is still there', 'printer-remove', { name: id });
+      await askComputer('The printer was not removed', 'printer-remove', { name: id });
       await load();
       runAction('settings:open', 'printers');
     },
     'printers:remove-all': () =>
-      after(askComputer('Printing is still there', 'remove', { what: 'printing' })),
+      after(askComputer('Printing was not removed', 'remove', { what: 'printing' })),
   });
   document.addEventListener('change', ({ target }) => {
     if (target.matches('[data-printer-first]')) runAction('printers:first', target.value);

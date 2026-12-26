@@ -62,7 +62,7 @@ impl Forgot {
         }
         self.pin.clear();
         self.step = Step::New;
-        Err("The two PINs are not the same. Try again".into())
+        Err("The two PINs do not match. Try again".into())
     }
 
     /// What stands in the empty field.

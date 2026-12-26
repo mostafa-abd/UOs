@@ -328,7 +328,7 @@ fn may_lock(path: &str) -> Answer<PathBuf> {
     let full = files::folder_at_home(path)?;
     let short = short(&full).ok_or("Your whole home folder cannot get a password here. The disk itself can be encrypted when the system is installed")?;
     if OF_THE_SYSTEM.contains(&short.as_str()) {
-        return Err(format!("Apps save into “{short}” all the time, so it stays open. Make a folder in it and lock that one"));
+        return Err(format!("Apps save into “{short}” all the time, so it stays open. Create a folder in it and lock that one"));
     }
     if short.split('/').any(|part| part.starts_with('.')) {
         return Err("This folder belongs to the system".into());

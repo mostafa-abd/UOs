@@ -80,7 +80,7 @@ export function renderUpdates() {
   const more = parts.count
     ? `${parts.count} shared part${parts.count === 1 ? '' : 's'}, up to ${formatBytes(parts.download)}`
     : '';
-  const again = `<button class="get" ${busy ? 'disabled' : on('store:again', 'news')}>Look Again</button>`;
+  const again = `<button class="get" ${busy ? 'disabled' : on('store:again', 'news')}>Search Again</button>`;
   const all =
     apps.length || parts.count
       ? `<button class="get primary" ${busy ? 'disabled' : on('store:update')}>${busy ? `Updating… ${progress.get('update')}%` : 'Update All'}</button>`

@@ -167,8 +167,8 @@ pub fn give_back(notes: &Value) -> Answer<()> {
             end();
             return Ok(());
         }
-        Some("unfinished") if base.is_some() => "The upgrade to the new Debian was interrupted, so the version from before runs. Nothing of yours is lost",
-        Some(_) if base.is_some() => "The new Debian did not show the desktop, so the version from before runs. Nothing of yours is lost",
+        Some("unfinished") if base.is_some() => "The upgrade to the new Debian was interrupted, so the version from before runs. None of your data is lost",
+        Some(_) if base.is_some() => "The new Debian did not show the desktop, so the version from before runs. None of your data is lost",
         Some("unfinished") => "The last update was interrupted, so the version from before runs. It will be tried again",
         Some(_) => "The last update did not show the desktop, so the version from before runs. Updates wait for a week",
     };

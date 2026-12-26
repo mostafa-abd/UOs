@@ -12,7 +12,7 @@ const some = (...places) => ({ reach: 'some', places });
 
 test('the reach of an app is said in few words', () => {
   assert.equal(reachText({ reach: 'all' }), 'All files');
-  assert.equal(reachText({ reach: 'none', places: [] }), 'Only what you open with it');
+  assert.equal(reachText({ reach: 'none', places: [] }), 'Only the files that you open with it');
   assert.equal(reachText(some('pictures', '~/Work/Plans')), 'Pictures, Work/Plans');
   assert.equal(
     reachText(some('pictures', 'music', 'videos', 'desktop')),

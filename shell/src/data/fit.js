@@ -4,7 +4,7 @@
 export const verdicts = {
   works: ['Works', 'good'],
   limits: ['With limits', 'warn'],
-  no: ['Does not fit', 'bad'],
+  no: ['Not compatible', 'bad'],
 };
 
 /** For the prototype. */

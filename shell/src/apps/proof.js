@@ -18,7 +18,7 @@ export async function withProof(work) {
   const isProven = await new Promise((resolve) => {
     waiting = resolve;
     openForm('proof', {
-      title: 'Is it you?',
+      title: 'Confirm your identity',
       text: 'Type the password of your account, or its PIN.',
       fields: secret('proof-password', 'Password or PIN'),
       go: 'Continue',

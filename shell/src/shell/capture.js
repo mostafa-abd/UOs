@@ -140,7 +140,7 @@ async function start(chosen) {
   const seconds = Number(prefs.captureTimer);
   hideTools();
   if (!system)
-    return tell('Only on Universal OS itself', 'A browser cannot take pictures of the screen.');
+    return tell('Only available on Universal OS', 'A browser cannot take pictures of the screen.');
   const wish = { what, area: prefs.captureArea, ...chosen };
   if (what === 'area' && !wish.area) return;
   if (seconds && !(await count(seconds))) return;

@@ -13,7 +13,7 @@ export function overview({ installed, account, computer, safety, prefs, screen }
   const rows = [];
   if (!installed) {
     rows.push(
-      warn('Password', 'The live system has none. Anyone at this computer can use it', {
+      warn('Password', 'The live system has no password. Anyone at this computer can use it', {
         action: 'window:open',
         value: 'setup',
         label: 'Install…',
@@ -22,17 +22,17 @@ export function overview({ installed, account, computer, safety, prefs, screen }
   } else if (account) {
     rows.push(
       account.encrypted
-        ? good('Disk encryption', 'On. Without your password nobody can read this disk')
+        ? good('Disk encryption', 'On. Without your password, no one can read this disk')
         : warn(
             'Disk encryption',
-            'Off. Whoever takes out the disk can read your files. It can only be chosen while installing',
+            'Off. Anyone who removes the disk can read your files. It can only be chosen during the installation',
           ),
     );
     const never = prefs.lockAfter === 'never' || !Number(prefs.screenOff);
     rows.push(
       never
-        ? warn('Screen lock', 'The screen does not lock by itself', to('power'))
-        : good('Screen lock', 'Locks by itself, and before the computer sleeps', to('power')),
+        ? warn('Screen lock', 'The screen does not lock automatically', to('power'))
+        : good('Screen lock', 'Locks automatically, and before the computer sleeps', to('power')),
     );
   }
   if (computer) {
@@ -48,10 +48,10 @@ export function overview({ installed, account, computer, safety, prefs, screen }
             to('firewall'),
           )
         : works === false
-          ? warn('Firewall', 'It is chosen, but its rules are missing. Restart the computer')
+          ? warn('Firewall', 'It is turned on, but its rules are missing. Restart the computer')
           : good(
               'Firewall',
-              `On.${opened || ' Nobody from the internet can connect'}`,
+              `On.${opened || ' No one from the internet can connect'}`,
               to('firewall'),
             ),
     );
@@ -63,7 +63,7 @@ export function overview({ installed, account, computer, safety, prefs, screen }
       on.some(({ id }) => id === 'ssh') && 'a terminal',
       screen?.on && 'this screen',
     ].filter(Boolean);
-    const printing = computer.sharesPrinters ? 'Everybody in your network can print here' : '';
+    const printing = computer.sharesPrinters ? 'Everyone in your network can print here' : '';
     rows.push(
       shared.length || printing
         ? plain(
@@ -82,7 +82,7 @@ export function overview({ installed, account, computer, safety, prefs, screen }
   if (safety) {
     rows.push(
       safety.secureBoot === null
-        ? plain('Secure Boot', 'This computer starts in the old way, which does not know it')
+        ? plain('Secure Boot', 'This computer starts in the old mode, which does not support it')
         : safety.secureBoot
           ? good('Secure Boot', 'On. The computer checks that its system was not changed')
           : plain(
@@ -94,7 +94,7 @@ export function overview({ installed, account, computer, safety, prefs, screen }
       rows.push(
         good(
           'App sandbox',
-          'Apps from Flathub, web apps, Windows programs and Android each run in a space of their own. Programs from Debian and AppImages get one when you limit them in Files',
+          'Apps from Flathub, web apps, Windows programs and Android each run in a space of their own. Programs from Debian and AppImages also do so when you limit them in Files',
         ),
       );
   }
@@ -106,7 +106,10 @@ export function summary(rows) {
   const count = rows.filter(({ state }) => state === 'warn').length;
   if (!rows.length) return ['plain', 'Looking…'];
   if (!count) return ['good', 'This computer is protected'];
-  return ['warn', count === 1 ? 'One thing needs a look' : `${count} things need a look`];
+  return [
+    'warn',
+    count === 1 ? 'One item needs your attention' : `${count} items need your attention`,
+  ];
 }
 
 /** The page that knows what about seventy scanners say to a file. Only its fingerprint goes there. */

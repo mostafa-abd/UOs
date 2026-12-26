@@ -34,8 +34,8 @@ export function usersPane() {
           'Password',
           '<span class="value">None</span>',
           system
-            ? 'This live system has none. Anyone at this computer can use it'
-            : 'A demo has none',
+            ? 'This live system has no password. Anyone at this computer can use it'
+            : 'Not available in the demo',
         ),
       ) +
       group(installRow('You choose your name and a password while installing'))
@@ -49,8 +49,8 @@ export function usersPane() {
         value('User', 'Guest'),
         row(
           'Your files',
-          button('people:ask-leave', '', 'Log Out…'),
-          'They lie in memory and are gone when you log out. Keep what you need on a USB stick',
+          button('people:ask-leave', '', 'Sign Out…'),
+          'They are kept in memory and are deleted when you sign out. Keep what you need on a USB stick',
         ),
       )
     );
@@ -75,7 +75,7 @@ export function usersPane() {
     othersPart(account) +
     (account.first === false ? '' : group(...keyRows(account))) +
     (account.encrypted
-      ? '<p class="setting-note">The disk is encrypted. Without the password or a recovery key, nobody can bring back your files.</p>'
+      ? '<p class="setting-note">The disk is encrypted. Without the password or a recovery key, no one can restore your files.</p>'
       : '')
   );
 }
@@ -92,7 +92,7 @@ function askNewPassword() {
     fields:
       secret('old-password', 'Old password') +
       secret('new-password', 'New password') +
-      secret('new-password-again', 'New password again'),
+      secret('new-password-again', 'Repeat the new password'),
     go: 'Change',
   });
 }

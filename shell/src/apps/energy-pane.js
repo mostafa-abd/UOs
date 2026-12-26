@@ -57,7 +57,7 @@ export function gauge({ charge, state }) {
   const left = one?.minutes ? timeText(one.minutes) : '';
   const about =
     left && state === 'Discharging'
-      ? `About ${left} left at this pace`
+      ? `About ${left} left at the current rate`
       : left && state === 'Charging'
         ? `Full in about ${left}`
         : word;
@@ -86,9 +86,9 @@ function modes(energy) {
       ),
     );
   const about = {
-    saver: 'Slower and cooler, for the longest time on battery',
-    balanced: 'Fast when it is needed, and quiet when not',
-    fast: 'Always as fast as it can. Warmer, louder, and the battery is empty sooner',
+    saver: 'Slower and cooler, for the longest battery life',
+    balanced: 'Fast when needed, and otherwise quiet',
+    fast: 'Always at full speed. The computer is warmer and louder, and the battery drains sooner',
   };
   return group(
     menuRow(
@@ -107,7 +107,7 @@ function modes(energy) {
           toggle(
             'saverAlone',
             'Save energy below 20%',
-            'And back to the mode above when it is plugged in',
+            'The mode above returns when it is plugged in',
           ),
         ]
       : []),
@@ -130,7 +130,7 @@ function care(energy) {
       ['off', 'Shut down'],
       ['nothing', 'Do nothing'],
     ],
-    'At 3%. You are warned at 20%, 10% and 5%',
+    'At 3%. Warnings appear at 20%, 10% and 5%',
   );
   if (!energy?.canLimit)
     return group(
@@ -151,7 +151,7 @@ function care(energy) {
       'Stop charging at',
       now,
       energy.most,
-      'A battery that is not always full lives longer. Good when the computer is mostly plugged in',
+      'A battery that is not always fully charged lasts longer. Recommended if the computer is mostly plugged in',
     ),
   );
 }
@@ -160,7 +160,7 @@ export const muchOf = (cpu) => (cpu >= 25 ? 'Very much' : cpu >= 8 ? 'Much' : 'S
 
 function busyPart() {
   if (!busy) return group(LOOKING);
-  if (!busy.length) return group(value('Nothing works hard right now', ''));
+  if (!busy.length) return group(value('No app uses much energy at the moment', ''));
   return group(...busy.map(({ name, cpu }) => value(esc(name), muchOf(cpu))));
 }
 
@@ -171,14 +171,14 @@ export function energyPane() {
   if (!status()) return head + group(LOOKING);
   const { battery } = status();
   const energy = computer()?.energy;
-  const work = `${heading('Uses the most energy now')}${busyPart()}<div class="setting-end">${button('dock:open', 'activity', 'Open Activity')}</div>`;
+  const work = `${heading('Currently uses the most energy')}${busyPart()}<div class="setting-end">${button('dock:open', 'activity', 'Open Activity')}</div>`;
   if (!battery) return `${head}${heading('Energy')}${modes(energy)}${work}`;
   return `${head}${gauge(battery)}${chart()}${heading('Energy')}${modes(energy)}${care(energy)}${work}${(batteries ?? []).map(facts).join('')}${group(
     toggle('menuBattery', 'Show in menu bar'),
     row(
       'Sleep and display',
       button('settings:open', 'power', 'Power & Lock…'),
-      'After how long, on power and on battery',
+      'Times on power and on battery',
     ),
   )}`;
 }

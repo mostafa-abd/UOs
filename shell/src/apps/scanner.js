@@ -141,7 +141,7 @@ function nothing() {
   return [
     'No Scanner Found',
     `Is it on, and on a cable or in the same network as this computer?${canAdd ? ' Older scanners on a cable need drivers, which Settings can add.' : ''}`,
-    `<div>${canAdd ? `<button class="text-button" ${on('settings:open', 'printers')}>Older Scanners…</button>` : ''}<button class="text-button primary" ${on('scanner:look')}>Look Again</button></div>`,
+    `<div>${canAdd ? `<button class="text-button" ${on('settings:open', 'printers')}>Older Scanners…</button>` : ''}<button class="text-button primary" ${on('scanner:look')}>Search Again</button></div>`,
   ];
 }
 

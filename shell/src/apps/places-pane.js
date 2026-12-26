@@ -42,7 +42,7 @@ function placeRow(kind) {
     ([path, label]) =>
       `<option value="${esc(path)}" ${path === now ? 'selected' : ''}>${esc(label)}</option>`,
   );
-  const show = `<button class="text-button" ${on('places:show', kind)} ${isMade(kind) || !system ? '' : 'disabled title="The folder is made when the first one is saved"'}>Show</button>`;
+  const show = `<button class="text-button" ${on('places:show', kind)} ${isMade(kind) || !system ? '' : 'disabled title="The folder is created when the first file is saved"'}>Show</button>`;
   return row(
     name,
     `<span class="setting-buttons"><label class="select"><select data-place="${kind}" aria-label="${name}">${options.join('')}</select>${symbol('select', 2.2)}</label>${show}</span>`,
@@ -57,13 +57,16 @@ const oldNote = () =>
             ? 'One picture or recording is on the desktop'
             : `${old} pictures and recordings are on the desktop`,
           button('places:move-old', '', 'Move to Their Folder'),
-          'Universal OS saved them there before each kind had a folder. Nothing is moved unless you want it.',
+          'Universal OS saved them there before each type had a folder. Nothing is moved unless you want it.',
         ),
       )
     : '';
 
 export const placesPane = () =>
-  intro('places', 'Everything has a folder of its own. It is made when the first one is saved.') +
+  intro(
+    'places',
+    'Every type of file has a folder of its own. It is created when the first file is saved.',
+  ) +
   oldNote() +
   heading('Screen') +
   group(placeRow('screenshots'), placeRow('recordings')) +
@@ -78,8 +81,8 @@ export const placesPane = () =>
     placeRow('mail'),
     toggle(
       'sortDownloads',
-      'Sort new downloads by kind',
-      'They go to Pictures, Music, Videos, Documents, Archives and Apps inside Downloads. The list in the Browser does not find them there any more.',
+      'Sort new downloads by type',
+      'They go to Pictures, Music, Videos, Documents, Archives and Apps inside Downloads. The list in the Browser can no longer find them there.',
     ),
   ) +
   (system ? '' : '<p class="setting-note">In a browser nothing is saved to these folders.</p>');
@@ -95,14 +98,10 @@ async function choose(kind, path) {
   if (path === OTHER) {
     path = await chooseFolder(placeOfKind(kind), 'Choose');
     // The home folder itself would soon be full of small files.
-    if (path === '') notify('settings', 'Choose a folder inside of your files', '');
+    if (path === '') notify('settings', 'Choose a folder inside your files', '');
     if (!path) return draw();
     if (path.startsWith('/')) {
-      notify(
-        'settings',
-        'This folder is on another disk',
-        'It has to be on the disk of the system.',
-      );
+      notify('settings', 'This folder is on another disk', 'It must be on the disk of the system.');
       return draw();
     }
   }
@@ -140,10 +139,10 @@ async function tellNews() {
   notify(
     'screenshot',
     'Screenshots have their own folder now',
-    `New ones go to ${placeName(placeOfKind('screenshots'))}, and recordings to ${placeName(placeOfKind('recordings'))}.`,
+    `New files are saved in ${placeName(placeOfKind('screenshots'))}, and recordings in ${placeName(placeOfKind('recordings'))}.`,
     {
       actions: [
-        count ? ['move', 'Move Old Ones'] : ['more', 'Settings'],
+        count ? ['move', 'Move Existing Files'] : ['more', 'Settings'],
         ['keep', 'Keep on Desktop'],
       ],
       act(name) {

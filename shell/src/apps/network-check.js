@@ -20,8 +20,8 @@ const fixes = {
   again: 'Connect Again',
   vpn: 'Turn Off VPN',
   proxy: 'Turn Off Proxy',
-  dns: 'Use the Usual One',
-  'own-dns': 'Use the Usual One',
+  dns: 'Use the Default One',
+  'own-dns': 'Use the Default One',
   'public-dns': 'Use Another One',
 };
 const places = { join: ['wifi', 'Choose a Network…'], drivers: ['drivers', 'Drivers…'] };
@@ -44,7 +44,7 @@ function checkPart() {
     (steps.length ? group(...steps.map(stepRow)) : '') +
     problem(error) +
     (good
-      ? '<p class="setting-note">All is well. If only one page does not open, its server has a problem.</p>'
+      ? '<p class="setting-note">Everything works. If only one page does not open, its server has a problem.</p>'
       : '') +
     `<div class="setting-end">${button('check:start', '', busy ? 'Checking…' : done ? 'Check Again' : 'Check Now', busy)}</div>`
   );
@@ -61,8 +61,8 @@ function speedPart() {
 }
 
 export function checkPane() {
-  const head = intro('network-check', 'Looks at each step on the way to the internet.');
-  if (!system) return head + group(value('Check', 'Only on Universal OS itself'));
+  const head = intro('network-check', 'Checks each step on the way to the internet.');
+  if (!system) return head + group(value('Check', 'Only available on Universal OS'));
   return `${head}${checkPart()}${heading('Speed')}${speedPart()}`;
 }
 

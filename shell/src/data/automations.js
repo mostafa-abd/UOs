@@ -19,7 +19,7 @@ export const kinds = {
   power: { name: 'Energy', icon: 'power', make: { mode: 'saver' } },
   playlist: { name: 'Play a Playlist', icon: 'note', make: { list: 0, isMixed: false } },
   wait: { name: 'Wait', icon: 'clock', make: { seconds: 5 } },
-  say: { name: 'Show a Message', icon: 'bubble', make: { text: '' } },
+  say: { name: 'Show a message', icon: 'bubble', make: { text: '' } },
   copy: { name: 'Copy a Text', icon: 'copy', make: { text: '' } },
   pack: { name: 'Compress Files', icon: 'archive', make: { format: 'zip' }, files: true },
   scale: { name: 'Change Size of Pictures', icon: 'pictures', make: { size: 1600 }, files: true },

@@ -51,7 +51,7 @@ export function inkLook({ percent, colors }) {
   const paint =
     colors.length > 1 ? `linear-gradient(90deg, ${colors.join(', ')})` : (colors[0] ?? '#8e8e93');
   const low = percent != null && percent <= 10;
-  return { paint, low, text: percent == null ? 'Some left' : `${percent}%${low ? ', low' : ''}` };
+  return { paint, low, text: percent == null ? 'Partly full' : `${percent}%${low ? ', low' : ''}` };
 }
 
 export const printerStates = { ready: 'Ready', prints: 'Printing…', stopped: 'Paused' };
@@ -67,7 +67,7 @@ export function offerText({ model, name, place, way, driverless }) {
   const parts = [];
   if (model && model !== name) parts.push(model);
   if (place) parts.push(place);
-  parts.push(way === 'cable' ? 'On a cable' : 'In your network');
+  parts.push(way === 'cable' ? 'Connected by cable' : 'In your network');
   if (!driverless) parts.push('Needs a driver of its own');
   return parts.join(' · ');
 }

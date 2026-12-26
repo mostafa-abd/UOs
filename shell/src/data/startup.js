@@ -2,7 +2,7 @@
 
 /** Seconds that an app can wait, so that not everything comes at once. */
 export const delays = [
-  [0, 'At once'],
+  [0, 'Immediately'],
   [15, 'After 15 seconds'],
   [30, 'After 30 seconds'],
   [60, 'After 1 minute'],

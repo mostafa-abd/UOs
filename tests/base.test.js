@@ -39,7 +39,7 @@ test('a problem says that nothing was changed, and can be tried again', () => {
   // What is downloaded is still good.
   assert.ok(describeBase(state({ error, ready })).actions.includes('start'));
   const back = describeBase(state({ failed: { base: 'forky', time: noon } }));
-  assert.match(back.detail, /Nothing of yours is lost/);
+  assert.match(back.detail, /None of your data is lost/);
   assert.match(back.detail, /August 10/);
 });
 

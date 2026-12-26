@@ -2,7 +2,7 @@
 import { dateText, timeText } from '../core/region.js';
 
 const running = {
-  check: 'Looking for updates…',
+  check: 'Searching for updates…',
   download: 'Downloading the update…',
   install: 'Installing the update. Leave the computer on…',
 };
@@ -17,16 +17,16 @@ export const sizeOf = (bytes) =>
 
 /** Why updates do not come by themselves for a while. */
 const waiting = {
-  back: 'You went back to an older version, so updates wait until',
-  failed: 'The last update did not work on this computer, so updates wait until',
-  night: 'The update is installed',
+  back: 'You returned to an older version, so updates wait until',
+  failed: 'The last update failed on this computer, so updates wait until',
+  night: 'The update will be installed',
   later: 'You will be asked again on',
   pause: 'Updates are paused until',
 };
 
 const held = {
   battery: 'It waits until the computer is connected to power.',
-  metered: 'It waits, because this connection costs money.',
+  metered: 'It waits, because this connection is charged by use.',
 };
 
 /** "Version 0.3.0 is ready, 42 MB", or what else would come. */
@@ -44,23 +44,23 @@ export function describeFound({ version, count, bytes }) {
 export function describeUpdates(state) {
   if (!state) return { text: 'Looking…', detail: '' };
   if (state.running) return { text: 'Working', detail: running[state.step] ?? 'Please wait…' };
-  const checked = state.checked ? `Last looked ${day(state.checked)}.` : 'Not looked yet.';
+  const checked = state.checked ? `Last checked ${day(state.checked)}.` : 'Not checked yet.';
   // Only one of the two servers worked, ours or the one of Debian.
   const missed = state.missed ? ` ${state.missed}.` : '';
   if (state.error) return { text: 'Not finished', detail: `${state.error}. ${checked}` };
   if (state.restart)
     return {
       text: 'Restart to finish',
-      detail: `The new version is used after a restart. Until then you can go on working.${missed}`,
+      detail: `The new version will be used after a restart. Until then, you can continue working.${missed}`,
     };
   if (state.old)
     return {
       text: 'Older version',
       detail:
-        'An older version was chosen at the start. Updates wait until you restart, or go back to it for good.',
+        'An older version was chosen at the start. Updates wait until you restart, or return to it permanently.',
     };
   const found = state.found ? `${describeFound(state.found)}. ` : '';
-  if (state.undone && !state.waits) return { text: 'Taken back', detail: `${state.undone.text}.` };
+  if (state.undone && !state.waits) return { text: 'Undone', detail: `${state.undone.text}.` };
   if (state.waits) {
     const text = waiting[state.why] ?? waiting.back;
     return {
@@ -72,7 +72,7 @@ export function describeUpdates(state) {
     return { text: 'Waiting', detail: `${found}${held[state.held] ?? ''} ${checked}` };
   if (state.found) return { text: 'Update ready', detail: `${found}${checked}` };
   if (!state.checked)
-    return { text: 'Not looked yet', detail: 'The first look comes soon after the start.' };
+    return { text: 'Not checked yet', detail: 'The first check starts soon after the start.' };
   if (missed) return { text: 'Partly up to date', detail: `${missed.trim()} ${checked}` };
   return { text: 'Up to date', detail: checked };
 }
@@ -91,7 +91,7 @@ export function describeEvent({ time, what, count, from, version, text, to, base
     base: base
       ? `The system was upgraded to Debian ${base}`
       : 'The base of the system was upgraded',
-    back: `You went back to the version ${nameOfVersion(to ?? '').replace('Before', 'before')}`,
+    back: `You returned to the version ${nameOfVersion(to ?? '').replace('Before', 'before')}`,
   };
   return { time: day(time), text: words[what] ?? 'Something changed' };
 }

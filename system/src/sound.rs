@@ -48,8 +48,8 @@ pub fn set_input(percent: u64) -> Answer<Value> {
 /* ---------- Which device ---------- */
 
 pub fn dump() -> Answer<Vec<Value>> {
-    let text = run("pw-dump", &["--no-colors"], 8).map_err(|_| "The sound of this computer does not answer")?;
-    serde_json::from_str(&text).map_err(|_| "The sound of this computer does not answer".into())
+    let text = run("pw-dump", &["--no-colors"], 8).map_err(|_| "The sound system of this computer does not respond")?;
+    serde_json::from_str(&text).map_err(|_| "The sound system of this computer does not respond".into())
 }
 
 pub fn objects<'a>(dump: &'a [Value], kind: &'a str) -> impl Iterator<Item = &'a Value> {

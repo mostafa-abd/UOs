@@ -46,7 +46,7 @@ function folderRow({ path, name, state, stay }) {
     buttons(
       select(
         `data-vault-stay="${esc(path)}"`,
-        `When “${esc(name)}” closes by itself`,
+        `When “${esc(name)}” closes automatically`,
         stays,
         String(stay),
       ),
@@ -70,14 +70,14 @@ function folderPart() {
     row(
       'Lock a folder',
       button('locks:folder', '', 'Choose…'),
-      'A right click on a folder in Files does the same',
+      'You can also right-click a folder in Files',
     ),
     hasOwn
       ? ''
       : row(
           VAULT,
           button('locks:vault', '', 'Create…'),
-          'A new folder with a password, for whatever is only yours',
+          'A new folder with a password, for your private files',
         ),
   );
 }
@@ -112,7 +112,7 @@ function appPart() {
     row(
       'Lock an app',
       select('data-lock-app', 'App to lock', [['', 'Choose…'], ...freeApps()], ''),
-      'It asks for a password, whatever opens it. Its notifications hide what they say',
+      'It asks for a password, however it is opened. Its notifications hide their content',
     ),
     ...(set
       ? [
@@ -142,7 +142,7 @@ const tracePart = () =>
 
 const passwordPart = () =>
   group(
-    row('Make a strong password', button('locks:make', '', 'Make…'), 'For a website or an app'),
+    row('Create a strong password', button('locks:make', '', 'Make…'), 'For a website or an app'),
     row(
       'Keep your passwords',
       button('store:find', MANAGER, 'View in Store'),
@@ -151,7 +151,7 @@ const passwordPart = () =>
   );
 
 const NOTE =
-  'A locked folder is encrypted: nobody can read it without the password, also on another computer. While it is open, every app of yours can read it. A password for an app keeps others at this computer out of it, but somebody who knows Linux well can go around it. Only encrypted data is safe from them too. Files that you deleted before stay on an SSD for a while. Encrypt the disk when you install, and they are safe as well.';
+  'A locked folder is encrypted: no one can read it without the password, also on another computer. While it is open, every app of yours can read it. A password for an app keeps others at this computer out of it, but someone with good knowledge of Linux can bypass it. Only encrypted data is protected from them as well. Files that you deleted before stay on an SSD for a while. If you encrypt the disk during the installation, they are also protected.';
 
 export const locksPart = () =>
   heading('Locked folders') +
@@ -171,7 +171,8 @@ async function lockFolder() {
   const path = await chooseFolder('', 'Lock This Folder');
   if (path == null) return;
   if (!canLock(path)) {
-    const text = 'Apps save into this folder all the time. Make a folder in it and lock that one.';
+    const text =
+      'Apps save files in this folder all the time. Create a folder in it and lock that one.';
     return notify('settings', path || 'Your home folder', text);
   }
   runAction('vault:lock', path);
@@ -205,7 +206,7 @@ let made = '';
 function showPassword() {
   made = makePassword();
   openLayer(
-    `<div class="dialog made-password glass thick" role="dialog" aria-label="A strong password"><h2>A strong password</h2><p>Nobody can guess it. It is kept nowhere, so save it before you close this.</p><output>${esc(made)}</output><p>${strengthOf(made).label}</p><div class="many"><button class="primary" ${on('locks:copy')}>Copy</button><button ${on('locks:make')}>Another One</button><button ${on('layer:close')}>Close</button></div></div>`,
+    `<div class="dialog made-password glass thick" role="dialog" aria-label="A strong password"><h2>A strong password</h2><p>No one can guess it. It is not stored, so save it before you close this window.</p><output>${esc(made)}</output><p>${strengthOf(made).label}</p><div class="many"><button class="primary" ${on('locks:copy')}>Copy</button><button ${on('locks:make')}>Another One</button><button ${on('layer:close')}>Close</button></div></div>`,
     { dim: true },
   );
 }
@@ -217,7 +218,7 @@ async function copyPassword() {
   );
   made = '';
   closeLayer();
-  if (!done) notify('settings', 'It was not copied', 'Select the password and copy it by hand.');
+  if (!done) notify('settings', 'It was not copied', 'Select the password and copy it manually.');
 }
 
 export function initLocksPart() {

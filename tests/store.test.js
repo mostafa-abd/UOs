@@ -109,7 +109,7 @@ test('a newer catalogue is taken only when every entry is good', async () => {
 
 test('rights are said in words, the strongest first', () => {
   const words = (rights) => describeRights(rights).map(({ text }) => text);
-  assert.match(words(rightsOf({}))[0], /Cannot see your files/);
+  assert.match(words(rightsOf({}))[0], /Cannot access your files/);
   const strong = rightsOf({
     shared: ['network', 'ipc'],
     sockets: ['x11', 'pulseaudio'],

@@ -167,7 +167,7 @@ const fixes = {
     const of = state.kind === 'voice' ? 'inputs' : 'outputs';
     const next = nextDevice(state.facts[of], state.tried);
     if (!next) return;
-    changed(`The sound uses “${deviceName(next)}” now.`, await useDevice(of, next));
+    changed(`The sound now uses “${deviceName(next)}”.`, await useDevice(of, next));
   },
   async muted() {
     const of = state.kind === 'voice' ? 'input' : 'output';
@@ -313,7 +313,7 @@ function heardIt(answer) {
   if (answer === 'nothing') return tryNext();
   if (state.before) {
     const used = usedOf(state.facts.outputs);
-    changed(`The sound comes from “${used ? deviceName(used) : ''}” now.`, state.before);
+    changed(`The sound now comes from “${used ? deviceName(used) : ''}”.`, state.before);
     state.before = null;
   }
   if (answer === 'side') return finish('side');
@@ -433,7 +433,7 @@ const letIn = (at) =>
       app.isOn = isOn;
     };
     await set(!app.isOn)();
-    if (app.isOn) changed(`${appName(app.id)} may use the microphone now.`, set(false));
+    if (app.isOn) changed(`${appName(app.id)} may now use the microphone.`, set(false));
   });
 
 /* ---------- The pane ---------- */
@@ -455,7 +455,7 @@ const startStep = () =>
     '',
     choices(
       choice('sound-check:kind', 'silent', 'I Hear Nothing'),
-      choice('sound-check:kind', 'poor', 'It Is Too Quiet or Broken Up'),
+      choice('sound-check:kind', 'poor', 'Too Quiet or Interrupted'),
       choice('sound-check:kind', 'voice', 'Others Cannot Hear Me'),
     ),
   );
@@ -469,7 +469,9 @@ function problemStep() {
       place
         ? button('settings:open', place[0], place[1])
         : choice('sound-check:repair', '', state.busy ? 'Please wait…' : fix, true),
-      place ? choice('sound-check:look', '', 'Look Again') : choice('sound-check:skip', '', 'Skip'),
+      place
+        ? choice('sound-check:look', '', 'Search Again')
+        : choice('sound-check:skip', '', 'Skip'),
     ),
   );
 }
@@ -479,8 +481,8 @@ function hearStep() {
   const used = usedOf(facts.outputs);
   const mark = (name, label) => `<i class="${side === name ? 'on' : ''}">${label}</i>`;
   return card(
-    'Do you hear two notes, first left, then right?',
-    used ? `They come from “${esc(deviceName(used))}”.` : '',
+    'Do you hear two notes, first on the left, then on the right?',
+    used ? `The notes come from “${esc(deviceName(used))}”.` : '',
     `<div class="sound-sides" dir="ltr" aria-hidden="true">${mark('left', 'Left Side')}${mark('right', 'Right Side')}</div>`,
     choices(
       choice('sound-check:heard', 'both', 'Yes, Both', true),
@@ -509,15 +511,16 @@ const clearStep = () =>
     choices(
       choice('sound-check:clear', 'yes', 'Yes', true),
       choice('sound-check:clear', 'quiet', 'Still Too Quiet'),
-      choice('sound-check:clear', 'broken', 'It Breaks Up'),
+      choice('sound-check:clear', 'broken', 'The Sound Is Interrupted'),
       choice('sound-check:play', '', 'Play Again'),
     ),
   );
 
 const heardWords = {
-  silent: 'The microphone heard nothing. Try another one, or look for a switch on it.',
-  quiet: 'It heard you, but very quietly. Make it louder, or come closer.',
-  good: 'It heard you well.',
+  silent:
+    'The microphone did not receive any sound. Try another one, or check whether it has a switch.',
+  quiet: 'Your voice was heard, but very quietly. Increase the volume, or move closer.',
+  good: 'Your voice was heard clearly.',
 };
 
 function talkStep() {
@@ -525,14 +528,14 @@ function talkStep() {
   const devices = facts.inputs.map((one) => [esc(one.key), esc(deviceName(one))]);
   const now = {
     opens: 'Please wait…',
-    listens: 'Say something now…',
+    listens: 'Please speak now…',
     plays: 'This is what others hear…',
   }[mic];
   return card(
     'Test your microphone',
     now ??
       heardWords[heard] ??
-      `It listens for ${LISTENS} seconds and then plays what it heard. Nothing is kept.`,
+      `It listens for ${LISTENS} seconds and then plays the recording. Nothing is saved.`,
     `<div class="sound-level ${mic === 'listens' ? 'on' : ''}" role="img" aria-label="How loud it is"><i></i></div>`,
     menuRow(
       'data-sound-check="inputs"',
@@ -563,10 +566,10 @@ function appsStep() {
   return card(
     'The microphone works',
     !kept
-      ? 'Looking which apps may use it…'
+      ? 'Checking which apps may use it…'
       : rows.length
-        ? 'These apps are kept from it in Privacy. Turn on the ones that need it.'
-        : 'No app is kept from it here. If an app still does not hear you, choose the microphone in the settings of that app, and look whether you are muted there.',
+        ? 'These apps are blocked from using it in Privacy. Turn on the ones that need it.'
+        : 'No app is blocked from using it here. If an app still does not hear you, choose the microphone in the settings of that app, and check whether you are muted there.',
     ...rows,
     kept ? choices(choice('sound-check:done', '', 'Done', true)) : '',
   );
@@ -581,24 +584,24 @@ const ends = {
   voice: ['The microphone works', ''],
   clear: ['The sound works', ''],
   silent: [
-    'No device could be heard',
-    'Look whether the cable is all the way in, and whether the speakers have power and a volume of their own. Then try another plug.',
+    'No device was heard',
+    'Check whether the cable is fully inserted, and whether the speakers have power and a volume control of their own. Then try another socket.',
   ],
   side: [
     'One side is silent',
-    'Often the plug is not all the way in, or a cable is broken. Accessibility can play both sides on each speaker.',
+    'Often the plug is not fully inserted, or a cable is damaged. Accessibility can play both sides on each speaker.',
   ],
   quiet: [
     'Try this too',
-    'Many speakers and headphones have a volume of their own. Apps have one too: while an app plays, it is in Settings › Sound.',
+    'Many speakers and headphones have a volume control of their own. Apps have one as well: while an app plays, it is in Settings › Sound.',
   ],
   broken: [
     'Try this too',
-    'Over Bluetooth, come closer and move other devices away. With a cable, try another plug. Close programs that use much of the processor. Starting the sound again helps at times.',
+    'With Bluetooth, move closer and keep other devices away. With a cable, try another socket. Close programs that use much of the processor. Restarting the sound sometimes helps.',
   ],
   deaf: [
-    'No microphone could be heard',
-    'Look for a switch on the microphone or on the side of the computer, and whether the plug is all the way in.',
+    'No microphone was heard',
+    'Check whether there is a switch on the microphone or on the side of the computer, and whether the plug is fully inserted.',
   ],
 };
 const endPlaces = {
@@ -616,7 +619,7 @@ function endStep() {
     choices(
       ...(endPlaces[end] ? [button('settings:open', ...endPlaces[end])] : []),
       ...(['silent', 'broken', 'deaf'].includes(end)
-        ? [choice('sound-check:again', '', state.busy ? 'Please wait…' : 'Start the Sound Again')]
+        ? [choice('sound-check:again', '', state.busy ? 'Please wait…' : 'Restart the Sound')]
         : []),
       choice('sound-check:start', '', 'Start Over'),
     ),
@@ -675,7 +678,7 @@ async function chooseMic(key) {
   stopMic?.();
   await during(async () => {
     const back = await useDevice('inputs', device);
-    changed(`The microphone is “${deviceName(device)}” now.`, back);
+    changed(`The microphone is now “${deviceName(device)}”.`, back);
     state.heard = '';
   });
 }

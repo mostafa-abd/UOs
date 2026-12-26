@@ -79,10 +79,10 @@ async function submitPassword(form) {
 /* ---------- Parts that are fetched ---------- */
 
 const steps = {
-  look: 'Looking for it…',
+  look: 'Searching for it…',
   download: 'Downloading',
   install: 'Setting it up',
-  lists: 'Getting the lists…',
+  lists: 'Downloading the lists…',
 };
 
 /** What a part is doing right now, as text, or an empty string. */

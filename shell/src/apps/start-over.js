@@ -24,22 +24,22 @@ const canChange = () => knownAccount()?.admin !== false;
 const kinds = {
   settings: {
     title: 'Reset, and keep the files?',
-    text: 'After a restart the desktop is as new. Your files, notes, reminders, events, contacts and saved servers stay. Settings, other accounts, passwords in the browser, apps and what they have saved are put aside, and for 30 days you can bring them back. Enter your password.',
+    text: 'After a restart, the desktop is as new. Your files, notes, reminders, events, contacts and saved servers stay. Settings, other accounts, passwords in the browser, apps and their data are set aside, and you can restore them for 30 days. Enter your password.',
     go: 'Reset',
   },
   everything: {
     title: 'Remove everything?',
-    text: 'After a restart, the files, earlier versions, settings, apps and accounts of everybody on this computer are gone, and so are its networks, paired devices and printers. Nobody can bring them back without a backup. The system, the names and the passwords stay. Enter your password.',
+    text: 'After a restart, the files, earlier versions, settings, apps and accounts of everyone on this computer will be deleted, and so will its networks, paired devices and printers. No one can restore them without a backup. The system, the names and the passwords stay. Enter your password.',
     go: 'Remove Everything',
   },
   undo: {
-    title: 'Bring back the settings and apps?',
-    text: 'After a restart, settings, accounts and apps are as they were before the reset. What was set up or installed since then goes away. Files, notes, reminders, events, contacts and saved servers stay as they are now. Enter your password.',
+    title: 'Restore the settings and apps?',
+    text: 'After a restart, settings, accounts and apps are as they were before the reset. Everything that was set up or installed since then will be removed. Files, notes, reminders, events, contacts and saved servers stay as they are now. Enter your password.',
     go: 'Bring Back',
   },
   forget: {
-    title: 'Delete the settings and apps from before?',
-    text: 'This frees their room on the disk, and the reset cannot be taken back any more. What you use now stays. Enter your password.',
+    title: 'Delete the previous settings and apps?',
+    text: 'This frees their space on the disk, and the reset can no longer be undone. Your current settings and apps stay. Enter your password.',
     go: 'Delete',
   },
 };
@@ -56,8 +56,8 @@ export function startOverPart() {
       group(
         row(
           waits === 'undo'
-            ? 'Settings and apps come back at the next start'
-            : 'This computer is reset at the next start',
+            ? 'Settings and apps will be restored at the next start'
+            : 'This computer will be reset at the next start',
           `<span class="setting-buttons">${button('start-over:stop', '', waits === 'undo' ? 'Cancel' : 'Do Not Reset')}${button('power:ask-restart', '', 'Restart…')}</span>`,
           'Only if that is within an hour',
         ),
@@ -71,14 +71,14 @@ export function startOverPart() {
         canChange() ? 'Reset this computer' : 'Reset my account',
         button('start-over:ask', '', 'Reset…'),
         canChange()
-          ? 'With your files or without them. For a problem that nothing else solves, or before you give the computer away'
-          : 'Only what belongs to you, and your files stay. For a problem that nothing else solves',
+          ? 'With or without your files. For a problem that cannot be solved in another way, or before you give the computer to another person'
+          : 'Only your own settings and apps, and your files stay. For a problem that cannot be solved in another way',
       ),
       ...(undo
         ? [
             row(
               'Settings and apps from before the reset',
-              `<span class="setting-buttons">${button('start-over:choose', 'forget', 'Delete…')}${button('start-over:choose', 'undo', 'Bring Back…')}</span>`,
+              `<span class="setting-buttons">${button('start-over:choose', 'forget', 'Delete…')}${button('start-over:choose', 'undo', 'Restore…')}</span>`,
               `They are kept until ${esc(dayName(undo))}`,
             ),
           ]
@@ -91,8 +91,8 @@ async function askWhat() {
   const what = await ask(
     canChange() ? 'Reset this computer?' : 'Reset your account?',
     canChange()
-      ? 'The system starts as if it was new. If you want to go on using it, keep your files. If somebody else gets it, remove everything.'
-      : 'Your account starts as if it was new, and your files stay. Other people on this computer notice nothing.',
+      ? 'The system starts as if it were new. If you want to continue using it, keep your files. If another person will receive it, remove everything.'
+      : 'Your account starts as if it were new, and your files stay. Other people on this computer are not affected.',
     [
       ['', 'Cancel'],
       ...(canChange() ? [['everything', 'Remove Everything…']] : []),
@@ -108,7 +108,7 @@ function choose(what) {
   const { title, text, go } = kinds[what];
   const older =
     what === 'settings' && state?.undo
-      ? 'What the reset before has put aside is deleted then. '
+      ? 'The items set aside by the previous reset will then be deleted. '
       : '';
   openForm('start-over', {
     title,
@@ -130,7 +130,7 @@ async function submit(form) {
 }
 
 async function stop() {
-  await attempt('The reset was not cancelled', 'reset.ask', '', '');
+  await attempt('The reset was not canceled', 'reset.ask', '', '');
   refresh();
 }
 

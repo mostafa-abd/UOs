@@ -539,7 +539,7 @@ fn end(job: &mut Job) -> Answer<Option<Found>> {
         return Ok(None);
     }
     // Not sure, so nothing is deleted. What was hidden gets a name that can be seen.
-    let parent = job.folder.parent().ok_or("This folder is not there any more")?;
+    let parent = job.folder.parent().ok_or("This folder no longer exists")?;
     let name = job.folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let kept = free(parent, &format!("{name} (before)"));
     let mode = new_mode(&new);

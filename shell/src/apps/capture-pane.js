@@ -7,7 +7,7 @@ import { button, group, heading, intro, row, select, toggle } from './settings-r
 export const capturePane = () =>
   intro('capture', 'Pictures and recordings of the screen, a window or an area.') +
   group(
-    select('captureTo', 'Pictures go to', [
+    select('captureTo', 'Save pictures to', [
       ['folder', esc(placeName(placeOfKind('screenshots')))],
       ['clipboard', 'Clipboard'],
     ]),
@@ -28,7 +28,7 @@ export const capturePane = () =>
       'Click it to draw on it, or drag it into an app',
     ),
     toggle('captureClick', 'Play a sound'),
-    toggle('capturePointer', 'Show the pointer', 'Recordings always show it'),
+    toggle('capturePointer', 'Show the pointer', 'The pointer is always shown in recordings'),
   ) +
   heading('Recordings') +
   group(

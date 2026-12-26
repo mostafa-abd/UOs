@@ -41,7 +41,7 @@ fn is_ready() -> bool {
 /// The name of a queue. CUPS allows nearly every letter, but none that begins an option.
 fn printer(name: &str) -> Answer<&str> {
     let good = !name.is_empty() && !name.starts_with('-') && name.len() <= 127 && name.bytes().all(|byte| byte.is_ascii_graphic() && !b"/#\"'\\<>?".contains(&byte));
-    if good { Ok(name) } else { Err("This printer is not there any more".into()) }
+    if good { Ok(name) } else { Err("This printer is no longer available".into()) }
 }
 
 /* ---------- Printers ---------- */

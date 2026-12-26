@@ -36,7 +36,7 @@ function monitorRows() {
     group(...orderOf(prefs.monitorOrder).map(kindRow)) +
     (cost == null
       ? ''
-      : `<p class="setting-note">Reading all this takes ${cost < 0.01 ? 'less than 0.01' : cost.toFixed(2)}% of one processor core.</p>`)
+      : `<p class="setting-note">Reading these values uses ${cost < 0.01 ? 'less than 0.01' : cost.toFixed(2)}% of one processor core.</p>`)
   );
 }
 
@@ -46,14 +46,14 @@ export const menuBarPane = () =>
     toggle('menuWifi', 'Wi-Fi'),
     toggle('menuBattery', 'Battery'),
     toggle('menuSound', 'Sound'),
-    toggle('menuInput', 'Input source', 'With more than one keyboard'),
+    toggle('menuInput', 'Input source', 'If there is more than one keyboard'),
   ) +
   heading('Monitor') +
   group(
     toggle(
       'monitor',
       'Monitor in the menu bar',
-      'How busy the computer is. Click it to see the last minutes and what uses the most.',
+      'How busy the computer is. Click it to see the last minutes and the apps that use the most.',
     ),
   ) +
   monitorRows();

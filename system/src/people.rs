@@ -71,7 +71,7 @@ pub fn good_user(user: &str, taken: &[String]) -> Result<(), String> {
         && user.starts_with(|letter: char| letter.is_ascii_lowercase())
         && user.bytes().all(|letter| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == b'-');
     if !good || user.ends_with('-') {
-        return Err("The account name needs small English letters and numbers, and begins with a letter".into());
+        return Err("The account name must use small English letters and numbers, and begin with a letter".into());
     }
     if user == "live" || user == GUEST_USER || taken.iter().any(|name| name == user) {
         return Err("This account name belongs to the system. Choose another one".into());

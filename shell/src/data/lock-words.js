@@ -31,7 +31,7 @@ export const lockTexts = [
   'A PIN has 4 to 12 digits',
   'This PIN is too easy to guess',
   'Choose another one',
-  'The two PINs are not the same',
+  'The two PINs do not match',
 ];
 
 /**

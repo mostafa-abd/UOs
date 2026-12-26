@@ -113,8 +113,8 @@ function busyPart() {
   const busy = system ? busyApps() : samples.busy;
   const row = ({ group, name, cpu }) =>
     `<div class="quick-line" data-key="${esc(`app ${group}`)}">${iconOf(group)}<span dir="auto">${esc(name)}</span><small>${muchOf(cpu)}</small></div>`;
-  const text = busy ? 'Nothing works hard right now' : 'Looking…';
-  return `<h3>Uses the most energy now</h3><div>${busy?.map(row).join('') || quiet(text)}</div>`;
+  const text = busy ? 'No app uses much energy at the moment' : 'Looking…';
+  return `<h3>Currently uses the most energy</h3><div>${busy?.map(row).join('') || quiet(text)}</div>`;
 }
 
 const batteryPanel = () =>

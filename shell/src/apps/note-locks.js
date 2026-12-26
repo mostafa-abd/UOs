@@ -290,7 +290,7 @@ async function unlock(id) {
 
 /* ---------- Another password ---------- */
 
-const newFields = `${secret('vault-new', 'New password')}${secret('vault-again', 'New password again')}${showField}`;
+const newFields = `${secret('vault-new', 'New password')}${secret('vault-again', 'Repeat the new password')}${showField}`;
 const askChange = () =>
   openForm('note-change', {
     title: 'New password for locked notes',

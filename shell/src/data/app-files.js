@@ -23,13 +23,13 @@ export const isOwnFolder = (place) => !names.has(place);
 export const ways = [
   ['all', 'All files'],
   ['some', 'Only some folders'],
-  ['none', 'Only what you open with it'],
+  ['none', 'Only the files that you open with it'],
 ];
 
 /** For the list: "Pictures, Documents". `t` puts our own words into another language. */
 export function reachText({ reach, places = [] }, t = (text) => text) {
   if (reach === 'all') return t('All files');
-  if (reach === 'none') return t('Only what you open with it');
+  if (reach === 'none') return t('Only the files that you open with it');
   const some = places.map((place) => (isOwnFolder(place) ? placeName(place) : t(placeName(place))));
   return some.length > 3 ? t(`${some.slice(0, 2).join(', ')} and more`) : some.join(', ');
 }
@@ -59,10 +59,10 @@ export function withPlace({ places = [] }, place, on) {
 
 /** For apps whose files are not chosen here. */
 export const fixed = {
-  web: 'It is a page in Brave, so it sees only files that you give it.',
+  web: 'It is a page in Brave, so it can only access files that you give it.',
   windows:
-    'It sees the files in its own space, and those that you open with it. This is so for every Windows program.',
-  android: 'Android apps have a space of their own and see no files of this computer.',
+    'It can access the files in its own space, and those that you open with it. This applies to every Windows program.',
+  android: 'Android apps have a space of their own and cannot access the files of this computer.',
 };
 
 export const kinds = {

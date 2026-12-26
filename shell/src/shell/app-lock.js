@@ -314,7 +314,7 @@ async function submitRemove(form) {
   loadAppLocks();
 }
 
-const newFields = `${secret('vault-new', 'New password')}${secret('vault-again', 'New password again')}${showField}`;
+const newFields = `${secret('vault-new', 'New password')}${secret('vault-again', 'Repeat the new password')}${showField}`;
 const askChange = () =>
   openForm('app-lock-change', {
     title: 'New password for locked apps',
@@ -345,7 +345,7 @@ async function askNewKey() {
   try {
     newKey = await call('vault.key');
   } catch ({ message }) {
-    return notify('settings', 'There is no new key', message);
+    return notify('settings', 'No new key was created', message);
   }
   openForm('app-lock-new-key', {
     title: 'Write down this key',

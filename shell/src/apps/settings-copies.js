@@ -37,12 +37,12 @@ export function copiesPart() {
       row(
         'All settings in one file',
         `<span class="setting-buttons">${button('copies:open', '', 'Open…')}${button('copies:save', '', 'Save…')}</span>`,
-        'To keep how it is now, or to take it to another computer. Without passwords',
+        'To keep the current state, or to transfer it to another computer. Passwords are not included',
       ),
       ...(list.length
         ? [
             row(
-              'How settings, notes and events were',
+              'Earlier versions of settings, notes and events',
               button('copies:show', '', isOpen ? 'Hide' : 'Show'),
               'A copy of each is kept on the days when it changes',
             ),
@@ -82,7 +82,7 @@ async function open() {
     const { parts, wallpaper } = readSettingsFile((await openFile(path)).text);
     const choice = await ask(
       `Use “${nameOf(path)}”?`,
-      'The settings of now are kept as an older copy. Notes, reminders and events can come along too, in the place of the ones of now.',
+      'The current settings are kept as an older copy. Notes, reminders and events can also be included, and replace the current ones.',
       [
         ['', 'Cancel'],
         ['all', 'Settings, Notes and Events'],
@@ -107,7 +107,7 @@ async function back(value) {
   const [part, time] = value.split(' ');
   const sure = await ask(
     `Restore ${partNames[part].toLowerCase()} from ${momentOf(Number(time))}?`,
-    'What is there now is kept as an older copy.',
+    'The current state is kept as an older copy.',
     [
       ['', 'Cancel'],
       ['yes', 'Restore'],

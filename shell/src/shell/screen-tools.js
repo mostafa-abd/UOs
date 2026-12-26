@@ -111,7 +111,7 @@ const HINTS = {
 async function openTool(kind) {
   if (tool) return closeTool();
   if (!system)
-    return tell('Only on Universal OS itself', 'A browser does not let a page see the screen.');
+    return tell('Only available on Universal OS', 'A browser does not let a page see the screen.');
   closePopovers();
   closeLayer();
   // Menus and Control Center must not be on the picture.
@@ -195,7 +195,7 @@ async function readWords(area) {
 
 async function copyText() {
   if (!system)
-    return tell('Only on Universal OS itself', 'A browser does not let a page see the screen.');
+    return tell('Only available on Universal OS', 'A browser does not let a page see the screen.');
   closePopovers();
   const chosen = await chooseArea();
   if (!chosen) return;

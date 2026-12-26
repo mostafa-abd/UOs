@@ -21,7 +21,7 @@ function sunRow() {
     return row(
       'Your city',
       button('window:open', 'weather', 'Choose in Weather…'),
-      'Until then it is dark from 7 PM to 6 AM',
+      'Until then, it is dark from 7 PM to 6 AM',
     );
   const { rise, set, never } = sunTimes(new Date(), place);
   const text = never
@@ -38,7 +38,7 @@ export const themeTimes = () =>
         select('lookWhen', 'Dark', [
           ['evening', 'From 7 PM to 6 AM'],
           ['sun', 'From sunset to sunrise'],
-          ['own', 'At my own times'],
+          ['own', 'At custom times'],
         ]),
         ...(prefs.lookWhen === 'own'
           ? [timeField('lookFrom', 'From'), timeField('lookTo', 'To')]
@@ -49,15 +49,15 @@ export const themeTimes = () =>
 export const wallpaperChange = () => {
   const from = prefs.wallpaperFrom;
   return (
-    heading('Change by itself') +
+    heading('Change automatically') +
     group(
       select('wallpaperEvery', 'New wallpaper', wallpaperTimes),
       ...(Number(prefs.wallpaperEvery)
         ? [
             row(
               'From',
-              `<span class="value">${from === 'all' ? 'Universal OS' : esc(from || 'Home')}</span>${from === 'all' ? '' : button('wallpaper:from', 'all', 'Use Ours')}${system ? button('wallpaper:from', '', 'Choose Folder…') : ''}`,
-              from === 'all' ? '' : 'With the folders in it',
+              `<span class="value">${from === 'all' ? 'Universal OS' : esc(from || 'Home')}</span>${from === 'all' ? '' : button('wallpaper:from', 'all', 'Use the Default')}${system ? button('wallpaper:from', '', 'Choose Folder…') : ''}`,
+              from === 'all' ? '' : 'Including subfolders',
             ),
             row('Next one now', button('wallpaper:next', '', 'Change')),
           ]
@@ -74,13 +74,13 @@ function saverNote() {
   const off = Number(prefs.screenOff);
   const after = Number(prefs.saverAfter);
   if (after && off && off <= after)
-    return `The display turns off after ${off} minutes, so the screen saver never comes. Change that in Power & Lock.`;
+    return `The display turns off after ${off} minutes, so the screen saver never appears. You can change that in Power & Lock.`;
   if (cornerNow()) return '';
   return `A corner of the screen can start it too: “${cornerActions.saver.name}” in Desktop & Dock.`;
 }
 
 export const saverPane = () =>
-  intro('saver', 'What the screen shows when nobody is here.') +
+  intro('saver', 'What the screen shows when no one is using the computer.') +
   `<div class="picture-choice saver-choice">${Object.entries(savers)
     .map(
       ([id, { name }]) =>

@@ -89,15 +89,15 @@ export function lengthText(seconds) {
 }
 
 export const WHY = {
-  chosen: 'You chose that it never sleeps',
-  messages: 'It waits for messages',
-  unsaved: 'It asks something, or something is not saved',
+  chosen: 'You have set it to never sleep',
+  messages: 'It is waiting for messages',
+  unsaved: 'It is waiting for an answer, or it has unsaved work',
   copied: 'You copied something in it',
   sound: 'It uses sound, the camera or the microphone',
   busy: 'It is working',
-  prints: 'The printer works',
+  prints: 'The printer is working',
   connected: 'It is connected to the internet',
-  terminal: 'A program runs in it',
+  terminal: 'A program is running in it',
   shared: 'It shares its processes with another app',
   system: 'It has a part that belongs to the system',
 };

@@ -109,7 +109,7 @@ export function recorderNote(id, canTurnOff = true) {
   const recording = recordingOf(id);
   if (!recording) return '';
   if (recording.note) return `<span role="alert">${esc(recording.note)}</span>`;
-  return canTurnOff ? 'Esc cancels. ⌫ turns it off.' : 'Esc cancels.';
+  return canTurnOff ? 'Esc cancels. ⌫ removes it.' : 'Esc cancels.';
 }
 
 export function initRecorder() {

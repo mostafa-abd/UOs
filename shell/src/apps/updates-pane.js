@@ -71,7 +71,7 @@ function nowPart() {
       esc(nameOfSystem(updates?.version)),
       button('updates:news', '', 'What Is New…', !updates),
       updates?.ours === false
-        ? 'Updates come from Debian. The desktop itself still needs a new image.'
+        ? 'Updates come from Debian. The desktop itself still requires a new image.'
         : '',
     ),
   );
@@ -105,7 +105,7 @@ function basePart() {
 function askBase() {
   const list = warningsOf(base).map((warning) => `<li>${esc(warning)}</li>`);
   openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="Upgrade"><h2>Upgrade to Debian ${esc(String(base.next))}?</h2><p>The computer restarts and puts in the new version. This can take an hour, and you cannot use it in that time. Keep it connected to power. If it does not work, the version of now comes back by itself.</p>${list.length ? `<ul class="base-notes">${list.join('')}</ul>` : ''}<div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('updates:base-start')}>Upgrade</button></div></div>`,
+    `<div class="dialog glass thick" role="alertdialog" aria-label="Upgrade"><h2>Upgrade to Debian ${esc(String(base.next))}?</h2><p>The computer restarts and installs the new version. This can take an hour, and you cannot use the computer during that time. Keep it connected to power. If the installation fails, the current version is restored automatically.</p>${list.length ? `<ul class="base-notes">${list.join('')}</ul>` : ''}<div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('updates:base-start')}>Upgrade</button></div></div>`,
     { dim: true },
   );
 }
@@ -124,23 +124,23 @@ const whenPart = ({ automatic, metered, waits, why }) =>
   heading('When') +
   group(
     switchRow(
-      'Install updates by themselves',
+      'Install updates automatically',
       automatic,
       on('updates:automatic'),
-      'In the background, while you work. Nothing restarts by itself',
+      'In the background, while you work. Nothing restarts automatically',
     ),
     switchRow(
-      'Also over a connection that costs money',
+      'Also over a connection that is charged by use',
       metered,
       on('updates:metered'),
-      'Such as the hotspot of a phone',
+      'For example the hotspot of a phone',
     ),
     menuRow(
       'data-updates-pause',
       'Pause',
       waits && why === 'pause' ? [['now', 'Paused'], ...PAUSES] : PAUSES,
       waits && why === 'pause' ? 'now' : '',
-      'Updates also bring protection against attacks, so a pause ends by itself',
+      'Updates also include protection against attacks, so a pause ends automatically',
     ),
   ) +
   '<p class="setting-note">On battery, an update waits until the charge is above 40%.</p>';
@@ -156,7 +156,7 @@ const versionsPart = ({ versions = [], running }) =>
           row(esc(nameOfVersion(name)), button('updates:back', name, 'Go Back…', running)),
         ),
       ) +
-      '<p class="setting-note">Your files, apps, settings, networks and passwords stay as they are now. If the computer does not reach the desktop after an update, the version from before starts by itself. You can also press Esc right after turning it on and choose one there.</p>'
+      '<p class="setting-note">Your files, apps, settings, networks and passwords are not changed. If the computer does not reach the desktop after an update, the previous version starts automatically. You can also press Esc immediately after turning it on and choose a version there.</p>'
     : '';
 
 const historyPart = ({ history }) =>
@@ -182,7 +182,7 @@ export function updatesPane() {
         value('Updates of the system', 'After installing'),
         row(
           system
-            ? 'A live system stays as it is. Once it is installed on a disk, it updates itself.'
+            ? 'A live system does not change. Once it is installed on a disk, it updates itself.'
             : 'An installed system updates itself.',
           '',
         ),
@@ -232,7 +232,7 @@ export async function openNews() {
   const news = newsBetween(readNews(text), last?.from ?? '', state?.version ?? '');
   openLayer(
     `<div class="dialog news-dialog glass thick" role="dialog" aria-label="What is new"><h2>What is new</h2><article class="news" tabindex="0">${
-      news.map(chapter).join('') || '<p>This version came without a list.</p>'
+      news.map(chapter).join('') || '<p>This version does not include a list of changes.</p>'
     }</article><div><button class="primary" ${on('layer:close')}>Done</button></div></div>`,
     { dim: true },
   );
@@ -249,7 +249,7 @@ const change = async (name, ...args) => {
 function askBack(version) {
   openForm('go-back', {
     title: 'Go back?',
-    text: `The system becomes the one from ${esc(nameOfVersion(version).replace('Before', 'before'))}. Your files, apps and settings stay, and you can return from there. Updates pause for a week. Enter your password.`,
+    text: `The system returns to the version from ${esc(nameOfVersion(version).replace('Before', 'before'))}. Your files, apps and settings stay, and you can return from there. Updates pause for a week. Enter your password.`,
     fields: secret('back-password', 'Password'),
     go: 'Go Back',
     data: `data-version="${esc(version)}"`,

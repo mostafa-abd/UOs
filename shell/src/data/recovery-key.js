@@ -11,7 +11,7 @@ export function problemWithLastGroup(key, typed) {
   if (!lettersOf(typed)) return 'Write the key down, then type its last group.';
   return lettersOf(typed) === key.split('-').at(-1)
     ? ''
-    : 'This is not the last group of the key. Compare what you wrote down.';
+    : 'This is not the last group of the key. Compare it with the key that you wrote down.';
 }
 
 /** "2026-12-23" becomes "December 23, 2026". */

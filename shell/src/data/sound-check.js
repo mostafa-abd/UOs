@@ -17,8 +17,8 @@ const LOW_INPUT = 20;
 
 const AGAIN = {
   id: 'again',
-  text: 'The sound of this computer does not answer.',
-  fix: 'Start It Again',
+  text: 'The sound system of this computer does not respond.',
+  fix: 'Start Again',
 };
 
 function levelProblems({ volume, muted }, lowest, words) {
@@ -33,7 +33,7 @@ function outputProblems(isPoor, { outputs, output, elsewhere, headsets }, apps) 
       {
         id: 'no-output',
         text: 'This computer finds no speakers and no headphones.',
-        detail: 'Connect some, or look whether a driver is missing.',
+        detail: 'Connect them, or check whether a driver is missing.',
         place: ['drivers', 'Drivers…'],
       },
     ];
@@ -49,23 +49,23 @@ function outputProblems(isPoor, { outputs, output, elsewhere, headsets }, apps) 
     list.push(
       ...levelProblems(output, LOW_VOLUME, {
         off: 'The sound is turned off.',
-        low: (volume) => `The volume is at only ${volume}%.`,
+        low: (volume) => `The volume is set to only ${volume}%.`,
       }),
     );
   for (const { id, app, device, serial } of elsewhere)
     list.push({
       ...{ id: `elsewhere ${id}`, stream: id, serial },
       text: `${app} plays to “${device ?? 'Unknown device'}” and not to the device that you have chosen.`,
-      fix: 'Bring It Here',
-      done: `${app} plays to the chosen device now.`,
+      fix: 'Use Here',
+      done: `${app} now plays to the chosen device.`,
     });
   for (const { name, streams, volume } of apps)
     if (volume < (isPoor ? LOW_VOLUME : 1))
       list.push({
         ...{ id: `app ${name}`, streams, volume },
-        text: volume ? `${name} is at only ${volume}%.` : `${name} is turned off.`,
+        text: volume ? `${name} is set to only ${volume}%.` : `${name} is turned off.`,
         fix: volume ? 'Make It Louder' : 'Turn It On',
-        done: `${name} was turned up.`,
+        done: `The volume of ${name} was increased.`,
       });
   for (const { card, name, now, music, talks } of headsets)
     if (isPoor && talks && music !== null)
@@ -74,7 +74,7 @@ function outputProblems(isPoor, { outputs, output, elsewhere, headsets }, apps) 
         text: `“${name}” is in the mode for phone calls, in which music sounds thin.`,
         detail: 'Its microphone is off in the mode for music.',
         fix: 'Use the Mode for Music',
-        done: `“${name}” is in the mode for music now.`,
+        done: `“${name}” is now in the mode for music.`,
       });
   return list;
 }
@@ -89,12 +89,12 @@ function inputProblems({ inputs, input, headsets }) {
             text: `“${quiet.name}” is in the mode for music, in which its microphone is off.`,
             detail: 'Music sounds thin in the mode for calls.',
             fix: 'Use the Mode for Calls',
-            done: `“${quiet.name}” is in the mode for calls now.`,
+            done: `“${quiet.name}” is now in the mode for calls.`,
           }
         : {
             id: 'no-input',
             text: 'This computer finds no microphone.',
-            detail: 'Connect one, or look whether a driver is missing.',
+            detail: 'Connect one, or check whether a driver is missing.',
             place: ['drivers', 'Drivers…'],
           },
     ];
@@ -112,7 +112,7 @@ function inputProblems({ inputs, input, headsets }) {
     ...(input
       ? levelProblems(input, LOW_INPUT, {
           off: 'The microphone is turned off for all apps.',
-          low: (volume) => `The microphone is at only ${volume}%.`,
+          low: (volume) => `The microphone is set to only ${volume}%.`,
         })
       : []),
   ];

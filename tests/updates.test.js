@@ -17,7 +17,7 @@ test('the state of the updates is said in words', () => {
   assert.equal(describeUpdates(null).text, 'Looking…');
   assert.match(describeUpdates({ running: true, step: 'download' }).detail, /Downloading/);
   assert.equal(describeUpdates({ checked: 1 }).text, 'Up to date');
-  assert.equal(describeUpdates({}).text, 'Not looked yet');
+  assert.equal(describeUpdates({}).text, 'Not checked yet');
 });
 
 test('a restart and a problem are never hidden', () => {
@@ -37,7 +37,7 @@ test('the part that was not updated is named, also before a restart', () => {
   const missed = 'Universal OS itself could not be updated';
   const partly = describeUpdates({ checked: 1, missed });
   assert.equal(partly.text, 'Partly up to date');
-  assert.match(partly.detail, /^Universal OS itself could not be updated\. Last looked/);
+  assert.match(partly.detail, /^Universal OS itself could not be updated\. Last checked/);
   const restart = describeUpdates({ checked: 1, missed, restart: true });
   assert.equal(restart.text, 'Restart to finish');
   assert.match(restart.detail, /itself could not be updated\.$/);
@@ -62,13 +62,13 @@ test('each reason for waiting is said', () => {
   assert.equal(describeFound({ version: null, count: 1, bytes: 0 }), '1 part of the system');
   const ready = describeUpdates({ checked: 1, found, automatic: false });
   assert.equal(ready.text, 'Update ready');
-  assert.match(ready.detail, /42 MB to download\. Last looked/);
+  assert.match(ready.detail, /42 MB to download\. Last checked/);
   const say = (more) => describeUpdates({ checked: 1, ...more });
   assert.match(say({ held: 'battery' }).detail, /connected to power/);
-  assert.match(say({ held: 'metered', found }).detail, /costs money/);
+  assert.match(say({ held: 'metered', found }).detail, /charged by use/);
   assert.equal(say({ waits: 1798640000, why: 'night' }).text, 'Tonight');
   assert.match(say({ waits: 1798640000, why: 'pause' }).detail, /^Updates are paused until Dec 30/);
-  assert.match(say({ waits: 1798640000, why: 'failed' }).detail, /did not work on this computer/);
+  assert.match(say({ waits: 1798640000, why: 'failed' }).detail, /failed on this computer/);
 });
 
 test('an update that failed says so, also when a restart is needed', () => {
@@ -80,7 +80,7 @@ test('an update that failed says so, also when a restart is needed', () => {
     text: 'The last update was interrupted, so the version from before runs',
   };
   assert.deepEqual(describeUpdates({ checked: 1, undone }), {
-    text: 'Taken back',
+    text: 'Undone',
     detail: `${undone.text}.`,
   });
 });

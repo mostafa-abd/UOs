@@ -29,7 +29,7 @@ const sample = {
   safety: { secureBoot: true, confined: true, location: false },
 };
 
-const marks = { good: ['check', 'Good'], warn: ['info', 'Look here'], plain: ['info', 'Note'] };
+const marks = { good: ['check', 'Good'], warn: ['info', 'Attention'], plain: ['info', 'Note'] };
 const mark = (state) =>
   `<i class="safe-mark is-${state}" role="img" aria-label="${marks[state][1]}">${symbol(marks[state][0], 2.6)}</i>`;
 
@@ -61,16 +61,16 @@ export function privacyPane() {
     row(
       'Files',
       button('settings:open', 'app-files', 'Open…'),
-      'Which folders each app may see and change',
+      'Which folders each app may access and change',
     ),
-    row('Photos', button('settings:open', 'app-photos', 'Open…'), 'Which apps may see Pictures'),
+    row('Photos', button('settings:open', 'app-photos', 'Open…'), 'Which apps may access Pictures'),
     row(
       'Camera and microphone now',
       `<span class="value short">${used ? 'In use' : 'Not in use'}</span>`,
-      esc(used || 'A sign appears in the menu bar as soon as an app uses one of them'),
+      esc(used || 'An icon appears in the menu bar as soon as an app uses one of them'),
     ),
     locationRow(),
-  )}${locksPart()}${system ? filesPart() : '<p class="setting-note">This is a demo. On a real computer it shows what is really on.</p>'}`;
+  )}${locksPart()}${system ? filesPart() : '<p class="setting-note">This is a demo. On a real computer, it shows the actual status.</p>'}`;
 }
 
 function locationRow() {
@@ -92,18 +92,18 @@ function locationRow() {
 const filesPart = () =>
   `${heading('Files')}${group(
     row(
-      'Look up a file',
+      'Check a file',
       button('safety:choose', '', 'Choose…'),
-      'Asks VirusTotal whether scanners know this file as bad. Only its fingerprint is sent',
+      'Asks VirusTotal whether scanners recognize this file as malicious. Only its fingerprint is sent',
     ),
-    partRow('scanner', 'Scanner for bad files', 'ClamAV. It only runs when you ask it to', {
+    partRow('scanner', 'Scanner for malicious files', 'ClamAV. It only runs when you start it', {
       onlyGet: true,
     }),
     part('scanner').there &&
       row(
         'Scan a file or folder',
         scan ? '<span class="value">Looking…</span>' : button('scan:choose', '', 'Choose…'),
-        scan ? esc(scan.name) : `${listsText(safety?.lists)}It needs 1.5 GB of free memory`,
+        scan ? esc(scan.name) : `${listsText(safety?.lists)}It requires 1.5 GB of free memory`,
       ),
   )}${partProblem()}`;
 
@@ -112,7 +112,7 @@ const filesPart = () =>
 function askLookUp(path) {
   const name = path.slice(path.lastIndexOf('/') + 1);
   openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="Look up this file?"><span class="way-icon">${symbol('info')}</span><h2>Look up “<span dir="auto">${esc(name)}</span>”?</h2><p>VirusTotal opens in Brave and shows what about 70 scanners say. Only the fingerprint of the file is sent, not the file and not its name. A file that nobody knows is not safe for that reason alone.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('safety:look-up', path)}>Look Up</button></div></div>`,
+    `<div class="dialog glass thick" role="alertdialog" aria-label="Check this file?"><span class="way-icon">${symbol('info')}</span><h2>Check “<span dir="auto">${esc(name)}</span>”?</h2><p>VirusTotal opens in Brave and shows the results of about 70 scanners. Only the fingerprint of the file is sent, not the file and not its name. An unknown file is not necessarily safe.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('safety:look-up', path)}>Look Up</button></div></div>`,
     { dim: true },
   );
 }
@@ -122,7 +122,7 @@ async function lookUp(path) {
   try {
     await call('web.open', lookUpPage(await call('safety.fingerprint', path)));
   } catch ({ message }) {
-    notify('settings', 'The file was not looked up', message);
+    notify('settings', 'The file could not be checked', message);
   }
 }
 
@@ -145,7 +145,7 @@ async function look(path) {
     await freshLists();
     showFound(await call('safety.scan', path));
   } catch ({ message }) {
-    notify('settings', 'The scan did not end', message);
+    notify('settings', 'The scan was not completed', message);
   }
   scan = null;
   draw();
@@ -155,7 +155,7 @@ function showFound({ files, found }) {
   if (!found.length)
     return notify(
       'settings',
-      'Nothing bad was found',
+      'No malicious files were found',
       `${files} ${files === 1 ? 'file' : 'files'} looked at.`,
     );
   const rows = found
@@ -165,7 +165,7 @@ function showFound({ files, found }) {
     )
     .join('');
   openLayer(
-    `<div class="dialog file-picker found-bad glass thick" role="alertdialog" aria-label="Bad files"><header><h2>${found.length === 1 ? 'One bad file' : `${found.length} bad files`}</h2></header><section>${rows}</section><p>Do not open them. A scanner can also be wrong about a file.</p><div><button class="primary" ${on('layer:close')}>Done</button></div></div>`,
+    `<div class="dialog file-picker found-bad glass thick" role="alertdialog" aria-label="Malicious files"><header><h2>${found.length === 1 ? 'One malicious file' : `${found.length} malicious files`}</h2></header><section>${rows}</section><p>Do not open them. A scanner can also be wrong about a file.</p><div><button class="primary" ${on('layer:close')}>Done</button></div></div>`,
     { dim: true },
   );
 }
@@ -177,7 +177,7 @@ async function trash(path, button) {
     if (!document.querySelector('.found-bad .pick-row')) closeLayer();
   } catch ({ message }) {
     button.disabled = true;
-    notify('settings', 'It was not moved', message);
+    notify('settings', 'It could not be moved', message);
   }
 }
 

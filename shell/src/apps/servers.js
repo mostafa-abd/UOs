@@ -71,7 +71,7 @@ function aroundSection() {
   const found = (serversAround() ?? []).filter(({ address }) => !saved.has(address));
   const side = looksAround()
     ? '<small>Looking…</small>'
-    : `<button class="link-button" ${on('servers:look')}>Look Again</button>`;
+    : `<button class="link-button" ${on('servers:look')}>Search Again</button>`;
   const body = found.length
     ? listOf(
         found.map(({ name, address }) =>

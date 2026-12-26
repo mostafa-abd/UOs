@@ -20,19 +20,19 @@ function vpnRow({ id, name, on: isOn, busy: starts }) {
   return row(
     esc(name),
     `<span class="setting-buttons">${button('link:open', id, 'Details…')}${change}</span>`,
-    isBusy ? 'Please wait…' : isOn ? 'On. All that goes out passes through it' : 'Off',
+    isBusy ? 'Please wait…' : isOn ? 'On. All outgoing data passes through it' : 'Off',
   );
 }
 
 export function vpnPane() {
   const all = list();
-  return `${intro('vpn', 'Goes to the internet, or into your company, through a tunnel that nobody on the way can look into.')}${group(...(all.length ? all.map(vpnRow) : [value(system ? 'No VPN yet' : 'VPN', system ? '' : 'Only on Universal OS itself')]))}<div class="setting-end"><span class="setting-buttons">${button('vpn:paste', '', 'Paste…')}${button('vpn:add', '', 'Add from File…')}</span></div>${heading('Where the file comes from')}<p class="setting-note">Your VPN provider, your company or your router gives you a file for WireGuard (.conf) or OpenVPN (.ovpn). On the page of a provider, look for “manual setup” or “router”. A VPN hides from the network what you do, but the provider of the VPN can see it.</p>`;
+  return `${intro('vpn', 'Connects to the internet, or to your company, through an encrypted tunnel that no one in between can read.')}${group(...(all.length ? all.map(vpnRow) : [value(system ? 'No VPN yet' : 'VPN', system ? '' : 'Only available on Universal OS')]))}<div class="setting-end"><span class="setting-buttons">${button('vpn:paste', '', 'Paste…')}${button('vpn:add', '', 'Add from File…')}</span></div>${heading('Where the file comes from')}<p class="setting-note">Your VPN provider, your company or your router provides a file for WireGuard (.conf) or OpenVPN (.ovpn). On the website of a provider, look for “manual setup” or “router”. A VPN hides your activity from the network, but the provider of the VPN can see it.</p>`;
 }
 
 function askWho({ id, name }) {
   openForm('vpn-who', {
     title: esc(name),
-    text: 'This VPN asks who you are.',
+    text: 'This VPN requires you to sign in.',
     fields: `<input id="vpn-user" placeholder="User name" aria-label="User name" autocomplete="off" spellcheck="false" required maxlength="200">${secret('vpn-password', 'Password')}`,
     go: 'Connect',
     data: `data-link-id="${esc(id)}"`,
@@ -56,7 +56,7 @@ async function turn(id) {
   if (!vpn || busy) return;
   busy = id;
   draw();
-  if (vpn.on) await attempt('The VPN is still on', 'net.leave', id);
+  if (vpn.on) await attempt('The VPN was not removed', 'net.leave', id);
   else
     await call('net.vpn-on', id).catch(({ message }) => {
       if (/password|secret/i.test(message)) askWho(vpn);
@@ -79,7 +79,7 @@ export function initVpnPane() {
     'vpn:paste': () =>
       openForm('vpn-text', {
         title: 'Paste a VPN',
-        text: 'Some pages show the words instead of a file.',
+        text: 'Some websites show the text in place of a file.',
         fields:
           '<input id="vpn-name" placeholder="Name" aria-label="Name" autocomplete="off" required maxlength="60"><textarea id="vpn-words" rows="7" aria-label="The words" placeholder="[Interface]" spellcheck="false" required maxlength="15000"></textarea>',
         go: 'Add',

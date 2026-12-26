@@ -59,9 +59,9 @@ function askToTake(id, keys, list, owners) {
   const names = (list) => list.map(({ name }) => `“${esc(name)}”`).join(' and ');
   const ours = owners.filter((owner) => owner.id);
   const text = [
-    ours.length ? `They belong to ${names(ours)}, which loses them if you use them here.` : '',
+    ours.length ? `They belong to ${names(ours)}, which will lose them if you use them here.` : '',
     ours.length < owners.length
-      ? `Apps use them for ${names(owners.filter((owner) => !owner.id))} and would not get them any more.`
+      ? `Apps use them for ${names(owners.filter((owner) => !owner.id))} and would no longer receive them.`
       : '',
   ];
   openLayer(
@@ -196,7 +196,7 @@ async function newOwn(kind) {
           .join('')}</select>${symbol('select', 2.2)}</label>`
       : '<input name="target" aria-label="Address" placeholder="example.com" autocomplete="off" spellcheck="false" maxlength="1000">';
   openLayer(
-    `<form class="dialog own-dialog glass thick" data-form="own-shortcut" data-kind="${kind}" role="dialog" aria-label="New shortcut"><span class="way-icon">${symbol(kind === 'app' ? 'applications' : 'web')}</span><h2>${kind === 'app' ? 'Which app?' : 'Which website?'}</h2><p role="alert">You choose the keys next.</p>${field}<div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">Continue</button></div></form>`,
+    `<form class="dialog own-dialog glass thick" data-form="own-shortcut" data-kind="${kind}" role="dialog" aria-label="New shortcut"><span class="way-icon">${symbol(kind === 'app' ? 'applications' : 'web')}</span><h2>${kind === 'app' ? 'Which app?' : 'Which website?'}</h2><p role="alert">Next, you choose the keys.</p>${field}<div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">Continue</button></div></form>`,
     { dim: true },
   );
   $('.own-dialog [name="target"]').focus();
@@ -267,7 +267,7 @@ export function initShortcutsPane() {
     },
     'shortcut:ask-restore': () =>
       openLayer(
-        `<div class="dialog glass thick" role="alertdialog" aria-label="Restore all shortcuts?"><h2>Restore all shortcuts?</h2><p>Every shortcut gets its standard keys back. Your own shortcuts stay, unless they use the same keys.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('shortcut:restore-all')}>Restore</button></div></div>`,
+        `<div class="dialog glass thick" role="alertdialog" aria-label="Restore all shortcuts?"><h2>Restore all shortcuts?</h2><p>Every shortcut returns to its standard keys. Your own shortcuts stay, unless they use the same keys.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('shortcut:restore-all')}>Restore</button></div></div>`,
         { dim: true },
       ),
     'shortcut:restore-all': () => {

@@ -55,7 +55,7 @@ function askedRow({ file, name, app, delay, on: isOn }) {
   return line(
     id ? iconFor(id) : '',
     name,
-    'It asked for this by itself',
+    'The app requested this',
     `${choiceOf(`data-start-file="${esc(file)}"`, delay, name)}${switchOf(isOn, 'startup:file', file, name)}`,
   );
 }
@@ -90,14 +90,14 @@ function planPart() {
   const turnOn = !wake?.can
     ? [
         row(
-          'Turn on by itself',
+          'Turn on automatically',
           '<span class="value">Not possible</span>',
           'The clock of this computer cannot turn it on',
         ),
       ]
     : [
         switchRow(
-          'Turn on by itself',
+          'Turn on automatically',
           wakes,
           on('startup:wake'),
           'Also wakes it from sleep. A laptop with a closed lid stays asleep',
@@ -108,7 +108,7 @@ function planPart() {
                 'At',
                 `<span class="setting-buttons">${dayButtons('startup:wake-day', wake.days?.length ? wake.days : everyDay)}${timeField('wake-time', wake.time)}</span>`,
                 wake.set === false
-                  ? 'The clock of this computer only plans one day ahead. The day before counts: turn the computer off then, not earlier'
+                  ? 'The clock of this computer can only plan one day ahead, so turn the computer off on the day before, not earlier'
                   : '',
               ),
             ]
@@ -116,10 +116,10 @@ function planPart() {
       ];
   const turnOff = [
     switchRow(
-      'End the day by itself',
+      'End the day automatically',
       ends.on,
       on('startup:plan'),
-      'You are told one minute before, and can say no',
+      'You are notified one minute before, and can cancel it',
     ),
     ...(ends.on
       ? [
@@ -131,7 +131,7 @@ function planPart() {
         ]
       : []),
   ];
-  return heading('On and off by a plan') + group(...turnOn) + group(...turnOff);
+  return heading('Schedule for turning on and off') + group(...turnOn) + group(...turnOff);
 }
 
 function setWake(change) {
@@ -151,23 +151,23 @@ const services = [
   ['printing', 'Printing', 'Looks after your printers and finds new ones in the network'],
   ['folders', 'Shared folders', 'Lets Windows and Mac computers open your shared folders'],
   ['ssh', 'Remote terminal (SSH)', 'Lets you work on this computer from another terminal'],
-  ['mobile', 'Mobile internet', 'Talks to a modem with a SIM card'],
+  ['mobile', 'Mobile internet', 'Communicates with a modem that has a SIM card'],
 ];
 
 export function startupPane() {
-  const head = intro('startup', 'What opens and works by itself when the computer starts.');
+  const head = intro('startup', 'What opens and runs automatically when the computer starts.');
   const rows = [...prefs.startApps.map(ownRow), ...asked.map(askedRow)];
   const there = services.filter(([id]) => part(id).there);
-  const list = `${heading('Open after signing in')}${group(...(rows.length ? rows : [value('Nothing opens by itself', '')]))}<div class="setting-end">${button('startup:choose', '', 'Add an App…')}</div>${group(
+  const list = `${heading('Open after signing in')}${group(...(rows.length ? rows : [value('No app opens automatically', '')]))}<div class="setting-end">${button('startup:choose', '', 'Add an App…')}</div>${group(
     toggle(
       'reopenApps',
-      'Open what was open last time',
-      'The apps come back. Each app decides by itself whether it shows the same file again',
+      'Open the apps that were open last time',
+      'The apps open again. Each app decides whether it shows the same file again',
     ),
   )}`;
   if (!system) return head + list;
   if (!installed)
-    return `${head}<p class="setting-note">This needs an installed system. The live system forgets everything when it ends.</p>`;
+    return `${head}<p class="setting-note">This requires an installed system. The live system deletes everything when it is shut down.</p>`;
   const background = there.length
     ? `${heading('Work in the background')}${group(...there.map(([id, name, about]) => partRow(id, name, about)))}<p class="setting-note">Everything else rests until it is needed: Android, Windows programs, Bluetooth files and scanners.</p>`
     : '';

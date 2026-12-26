@@ -39,7 +39,7 @@ const overview = () =>
   intro('accessibility', 'Make this computer easier to see, hear and use.') +
   group(
     way('access-see', 'Seeing', 'Zoom, size of text, contrast, colors, pointer'),
-    way('access-speak', 'Reading Aloud', 'Marked text, and what has the focus'),
+    way('access-speak', 'Reading Aloud', 'Selected text, and what has the focus'),
     way('access-hear', 'Hearing', 'Both ears in one, flash of the screen, background sounds'),
     way(
       'access-hands',
@@ -68,7 +68,7 @@ const see = () =>
       button('access:zoom', '', 'On or Off'),
       `${press('zoom')} on and off, ${press('zoom-in')} and ${press('zoom-out')} in steps. ${isWindows() ? 'Or hold the Windows key and turn the wheel, or press + and −.' : 'Or hold ⌃ and turn the wheel.'} It also works on the locked screen.`,
     ),
-    slider('zoomStart', 'How much at first', '1.25×', '5×', 125, 500),
+    slider('zoomStart', 'Strength at the start', '1.25×', '5×', 125, 500),
     toggle('zoomLens', 'Only a lens around the pointer'),
   ) +
   heading('Text') +
@@ -76,9 +76,7 @@ const see = () =>
     slider('textSize', 'Size of text', 'Smaller', 'Larger', 90, 150),
     toggle('boldText', 'Bold text'),
   ) +
-  note(
-    'Most apps follow when they are opened the next time. To enlarge everything, use Displays.',
-  ) +
+  note('Most apps follow the next time they are opened. To enlarge everything, use Displays.') +
   heading('Contrast and motion') +
   group(
     toggle('moreContrast', 'Increase contrast', 'Darker text and clear edges, also in many apps'),
@@ -108,8 +106,8 @@ const see = () =>
     row('Color', colorsOf()),
     toggle(
       'shakePointer',
-      'Shake to find it',
-      `It grows for a moment over the desktop and the apps of Universal OS. ${press('find-pointer')} does it everywhere.`,
+      'Shake to find the pointer',
+      `It grows for a moment over the desktop and the apps of Universal OS. ${press('find-pointer')} enlarges it everywhere.`,
     ),
   );
 
@@ -120,7 +118,7 @@ function voiceState() {
     row(
       'Voices',
       button('speech:get', '', speechIsComing() ? 'Downloading…' : 'Download', speechIsComing()),
-      '12 MB from Debian, once. Nothing that is read leaves this computer.',
+      '12 MB from Debian, downloaded once. Nothing that is read leaves this computer.',
     ),
   );
 }
@@ -130,19 +128,19 @@ const speak = () =>
   voiceState() +
   group(
     row(
-      'Read the marked text',
+      'Read the selected text',
       `<span class="value">${keysOf('read-text')}</span>`,
-      'Mark text in any app and press the keys. The same keys stop it.',
+      'Select text in any app and press the keys. The same keys stop the reading.',
     ),
     toggle(
       'reader',
       'Read what has the focus',
-      `Names what the keyboard or the pointer reaches, on the desktop and in the apps of Universal OS. ${press('reader')} turns it on and off.`,
+      `Names the item that the keyboard or the pointer reaches, on the desktop and in the apps of Universal OS. ${press('reader')} turns it on and off.`,
     ),
   ) +
   heading('Voice') +
   group(
-    select('speechVoice', 'For Latin letters', voices, 'Other letters bring their own voice'),
+    select('speechVoice', 'For Latin letters', voices, 'Other languages use their own voice'),
     select('speechKind', 'Sound', voiceKinds),
     slider('speechRate', 'Speed', 'Slow', 'Fast', 80, 400),
     slider('speechPitch', 'Pitch', 'Low', 'High', 0, 99),
@@ -163,13 +161,13 @@ const hear = () =>
   ) +
   heading('Background sounds') +
   group(
-    switchRow('Play', isCalm(), on('calm:toggle'), 'Covers what disturbs you, and helps some ears'),
+    switchRow('Play', isCalm(), on('calm:toggle'), 'Hides distracting noise, and helps some ears'),
     select('calmSound', 'Sound', calmSounds),
-    slider('calmLevel', 'How loud', 'Quiet', 'Loud', 5, 100),
+    slider('calmLevel', 'Volume', 'Quiet', 'Loud', 5, 100),
   ) +
   heading('Captions') +
   note(
-    'Player and Browser show the captions that come with a film. Captions for everything you hear are not there yet: writing them down by itself needs a fast processor and a download of about 1 GB.',
+    'Player and Browser show the captions that come with a film. Captions for everything you hear are not available yet: creating them automatically requires a fast processor and a download of about 1 GB.',
   );
 
 const TIMES = [
@@ -189,7 +187,7 @@ const KEY_TIMES = [
 const LATER = 'It works as soon as the system is installed.';
 
 const hands = () =>
-  intro('access-hands', 'For hands that find a keyboard or a mouse hard to use.') +
+  intro('access-hands', 'For people who find a keyboard or a mouse difficult to use.') +
   heading('Keyboard') +
   group(
     toggle(
@@ -201,14 +199,14 @@ const hands = () =>
       'slowKeys',
       'Slow keys',
       can.slow
-        ? 'A key counts only when you hold it for a moment. One that you just touch does nothing.'
+        ? 'A key counts only when it is held for a moment. A key that is only touched does nothing.'
         : LATER,
     ),
     ...(prefs.slowKeys ? [select('slowTime', 'Hold it for', KEY_TIMES)] : []),
     toggle(
       'bounceKeys',
       'Bounce keys',
-      can.slow ? 'A key that is hit twice in a row by mistake counts once.' : LATER,
+      can.slow ? 'A key that is pressed twice in a row by mistake counts once.' : LATER,
     ),
     ...(prefs.bounceKeys ? [select('bounceTime', 'Counts again after', KEY_TIMES)] : []),
     toggle(
@@ -230,7 +228,7 @@ const hands = () =>
     toggle(
       'dwellClick',
       'Click by resting the pointer',
-      'The menu bar then offers a right click, two clicks, or holding. It also clicks after you stop typing, so it is best together with the keyboard on the screen.',
+      'The menu bar then offers a right click, two clicks, or holding. It also clicks after you stop typing, so it is best combined with the keyboard on the screen.',
     ),
     ...(prefs.dwellClick ? [select('dwellTime', 'After', TIMES)] : []),
   ) +

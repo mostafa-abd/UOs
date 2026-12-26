@@ -175,7 +175,7 @@ impl Input {
         }
         let acts = input.remap.iter().filter(|(_, meaning)| matches!(meaning, Meaning::Act(_))).count();
         if acts > SPARE.count() {
-            return Err(format!("Up to {} keys can do something else than another key", SPARE.count()));
+            return Err(format!("Up to {} keys can be assigned to another key", SPARE.count()));
         }
         Ok(input)
     }

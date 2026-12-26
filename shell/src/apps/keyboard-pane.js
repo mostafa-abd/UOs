@@ -52,21 +52,21 @@ function keyboardPane() {
     heading('When a key is held') +
     group(
       slider('keyRate', 'Repeat', 'Slow', 'Fast', 5, 60),
-      slider('keyDelay', 'Wait before it repeats', 'Short', 'Long', 150, 1200),
+      slider('keyDelay', 'Delay before it repeats', 'Short', 'Long', 150, 1200),
       row(
         'Try it',
         '<input class="setting-field" aria-label="Hold a key here" placeholder="Hold a key here" autocomplete="off" spellcheck="false">',
-        system ? '' : 'It changes on Universal OS itself, not in a browser',
+        system ? '' : 'It can be changed on Universal OS, not in a browser',
       ),
     ) +
-    heading('Which key is which') +
+    heading('Function of each key') +
     legend() +
     (globalThis.host && !system
       ? group(
           toggle(
             'captureKeys',
             'Use Alt Tab and the Windows key here',
-            'While Universal OS is in front, these keys do not reach Windows. Alt F4 still closes it. Windows never passes on Alt Space, so search with the Windows key and Space.',
+            'While Universal OS is in front, these keys do not reach Windows. Alt F4 still closes it. Windows never forwards Alt Space, so search with the Windows key and Space.',
           ),
         )
       : '')
@@ -86,7 +86,7 @@ function chosenRow(id, at, all) {
   return row(
     `<span class="own-shortcut">${label}<span>${name}</span></span>`,
     `<span class="shortcut-keys">${all.length > 1 ? move(-1, 'up', 'Move up') + move(1, 'down', 'Move down') + `<button class="round-button" ${on('layouts:toggle', id)} title="Remove" aria-label="Remove ${name}">${symbol('close', 2)}</button>` : ''}</span>`,
-    id === currentLayout() && all.length > 1 ? 'In use now' : '',
+    id === currentLayout() && all.length > 1 ? 'Currently in use' : '',
   );
 }
 
@@ -116,11 +116,14 @@ function found() {
 }
 
 const inputSourcesPane = () =>
-  intro('input-sources', 'The keyboards that you type with. Up to four work at the same time.') +
+  intro(
+    'input-sources',
+    'The keyboards that you type with. Up to four can be used at the same time.',
+  ) +
   group(...chosenLayouts().map(chosenRow)) +
   group(
     shortcutRow(findShortcut('input-next')),
-    toggle('menuInput', 'Show in menu bar', 'A click changes to the next one'),
+    toggle('menuInput', 'Show in menu bar', 'Click to change to the next one'),
   ) +
   heading('Add') +
   `<label class="search-field pane-search">${symbol('search', 2)}<input id="layout-search" placeholder="Search languages and layouts" aria-label="Search languages and layouts" autocomplete="off" spellcheck="false" value="${esc(query)}"></label>` +

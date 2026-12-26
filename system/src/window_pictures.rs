@@ -777,6 +777,8 @@ impl Store {
         self.secrets = secrets;
         self.is_watching = true;
         self.allowed.retain(|id| self.secrets.contains_key(id));
+        // The next window can get the number of one that closed.
+        self.tried = self.tried.filter(|(id, _)| self.secrets.contains_key(id));
         self.tidy();
     }
 }
@@ -1147,5 +1149,10 @@ mod tests {
         assert!(!store.is_due(1, OFTEN) && store.is_due(2, OFTEN));
         // While nobody does anything, only one that was never tried is due.
         assert!(!store.is_due(1, Duration::MAX) && store.is_due(2, Duration::MAX));
+        store.see(&windows(&[(1, "foot", "one")]));
+        assert!(!store.is_due(1, OFTEN));
+        store.see(&windows(&[]));
+        store.see(&windows(&[(1, "foot", "another one with this number")]));
+        assert!(store.is_due(1, OFTEN));
     }
 }

@@ -100,9 +100,12 @@ def upgrade(keep, work, pictures):
         base = machine.keeper('base')
         keep.check('it is not offered again', not base['offered'] and base['now'] == NUMBER and not base['error'], base)
         keep.check('the way back has a date', bool(base['back']), base)
-        sources = machine.run('cat /etc/apt/sources.list /etc/apt/sources.list.d/* 2> /dev/null; ls /home/.next-base /system-update 2>&1', may_fail=True)
+        sources = machine.run('grep -hv "^#" /etc/apt/sources.list /etc/apt/sources.list.d/* /etc/apt/preferences.d/*', may_fail=True)
         keep.check('the sources are the new ones', NEW in sources and OLD not in sources, sources)
-        keep.check('no unit has failed', not machine.run('systemctl --failed --no-legend --plain').strip(), machine.run('systemctl --failed --no-legend --plain'))
+        keep.check('nothing waits any more', machine.run('ls -d /home/.next-base /system-update 2> /dev/null', may_fail=True) == '')
+        failed = [line.split()[0] for line in machine.run('systemctl --failed --no-legend --plain').splitlines()]
+        why = machine.run(f'journalctl -b --no-pager -n 40 -u {failed[0]}; journalctl -b --no-pager -k | grep -i segfault; coredumpctl --no-pager 2> /dev/null', may_fail=True) if failed else ''
+        keep.check('no unit has failed', not failed, f'{failed}\n{why}')
         machine.keeper('update')
         time.sleep(3)
         state = keep.wait_for_update(machine)

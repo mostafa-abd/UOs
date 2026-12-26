@@ -99,7 +99,8 @@ files = {}
 for folder, names, found in os.walk(home):
     place = os.path.relpath(folder, home)
     names[:] = [name for name in names if os.path.normpath(os.path.join(place, name)) not in left_out]
-    for name in found:
+    # A link to a folder that is there counts as a folder here, and one to nothing as a file.
+    for name in [*found, *(name for name in names if os.path.islink(os.path.join(folder, name)))]:
         path = os.path.join(folder, name)
         short = os.path.normpath(os.path.join(place, name))
         about = os.lstat(path)

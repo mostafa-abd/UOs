@@ -40,17 +40,28 @@ struct State {
     order: Vec<u32>,
 }
 
+/// What Show Desktop took off the displays, see `clear`.
+#[derive(Default)]
+struct Cleared {
+    /// The windows that were put away, from the back to the front.
+    away: Vec<u32>,
+    /// The window that had the keys, if it was not the shell.
+    front: Option<u32>,
+}
+
 pub struct Windows {
     socket: Mutex<UnixStream>,
     state: Arc<Mutex<State>>,
     /// The name of the window that holds the shell.
     shell: Mutex<Option<u32>>,
     outputs: Mutex<Outputs>,
+    /// Kept here, so that nothing stays away when the page starts again.
+    cleared: Mutex<Option<Cleared>>,
 }
 
 impl Windows {
     pub fn connect() -> std::io::Result<Self> {
-        Ok(Windows { socket: Mutex::new(open()?), state: Arc::default(), shell: Mutex::new(None), outputs: Mutex::default() })
+        Ok(Windows { socket: Mutex::new(open()?), state: Arc::default(), shell: Mutex::new(None), outputs: Mutex::default(), cleared: Mutex::default() })
     }
 
     fn send(&self, object: u32, opcode: u16, args: &[u8]) {
@@ -298,6 +309,40 @@ impl Windows {
             }
         }
     }
+
+    /// Shows the desktop. The shell hides what is on its own display. Windows on another display, and
+    /// those that stay on top of everything, are put away.
+    pub fn clear(&self) {
+        let Some(shell) = *self.shell.lock().unwrap() else { return };
+        let is_last = |(id, window): &(&u32, &Window)| window.active && **id != shell;
+        let last = self.state.lock().unwrap().windows.iter().find(is_last).map(|(id, _)| *id);
+        // First, or the next window of an app would get the keys.
+        self.front();
+        let mut cleared = self.cleared.lock().unwrap();
+        let Cleared { away, front } = cleared.get_or_insert_with(Cleared::default);
+        *front = last.or(*front);
+        let state = self.state.lock().unwrap();
+        let here = state.windows.get(&shell).map(|window| window.outputs.clone()).unwrap_or_default();
+        for id in state.order.iter().filter(|id| **id != shell) {
+            let Some(window) = state.windows.get(id) else { continue };
+            if window.minimized || !(is_elsewhere(&window.outputs, &here) || crate::placing::is_on_top(*id)) {
+                continue;
+            }
+            away.retain(|other| other != id);
+            away.push(*id);
+            self.send(*id, 2, &[]);
+        }
+    }
+
+    /// Brings back what `clear` put away and is still there. Tells nothing if the desktop was not
+    /// shown, and otherwise which window had the keys.
+    pub fn uncover(&self) -> Value {
+        let Some(Cleared { away, front }) = self.cleared.lock().unwrap().take() else { return Value::Null };
+        let state = self.state.lock().unwrap();
+        let is_away = |id: &u32| state.windows.get(id).is_some_and(|window| window.minimized);
+        away.iter().filter(|id| is_away(id)).for_each(|id| self.send(*id, 3, &[]));
+        json!({ "front": front.filter(|id| state.windows.contains_key(id)) })
+    }
 }
 
 /// On another display than the shell, whose desktops do not change what is seen there.
@@ -314,7 +359,7 @@ mod tests {
     fn windows() -> (Windows, UnixStream) {
         let (ours, theirs) = UnixStream::pair().unwrap();
         theirs.set_nonblocking(true).unwrap();
-        (Windows { socket: Mutex::new(ours), state: Arc::default(), shell: Mutex::new(None), outputs: Mutex::default() }, theirs)
+        (Windows { socket: Mutex::new(ours), state: Arc::default(), shell: Mutex::new(None), outputs: Mutex::default(), cleared: Mutex::default() }, theirs)
     }
 
     fn asked(socket: &mut UnixStream) -> Vec<(u32, u16, Vec<u8>)> {
@@ -374,6 +419,32 @@ mod tests {
         // A question of the first window.
         windows.handle(102, 7, &101u32.to_ne_bytes());
         assert_eq!([&windows.list()[0]["part"], &windows.list()[1]["part"]], [false, true]);
+    }
+
+    #[test]
+    fn the_desktop_is_cleared_and_everything_comes_back() {
+        let (windows, mut socket) = windows();
+        let seat = SEAT.to_ne_bytes().to_vec();
+        let state = |id: u32, states: &[u32]| windows.handle(id, 4, &[&[states.len() as u32 * 4], states].concat().iter().flat_map(|part| part.to_ne_bytes()).collect::<Vec<_>>());
+        for (id, output) in [(100, 5), (101, 5), (102, 6), (103, 6), (104, 6), (105, 6)] {
+            open(&windows, id, "foot", output);
+        }
+        assert_eq!(windows.uncover(), Value::Null, "nothing was cleared");
+        state(103, &[1]);
+        state(104, &[2]);
+        windows.handle(104, 5, &[]);
+        windows.clear();
+        // The shell covers its own display. What was put away before stays as it is.
+        assert_eq!(asked(&mut socket), [(100, 4, seat.clone()), (102, 2, vec![]), (105, 2, vec![]), (104, 2, vec![])]);
+
+        // One closes, and a page that starts again may ask once more.
+        [102, 104, 105].iter().for_each(|id| { state(*id, &[1]); });
+        windows.handle(105, 6, &[]);
+        windows.clear();
+        assert_eq!(asked(&mut socket), [(105, 7, vec![]), (100, 4, seat)]);
+        assert_eq!(windows.uncover(), json!({ "front": 104 }));
+        assert_eq!(asked(&mut socket), [(102, 3, vec![]), (104, 3, vec![])]);
+        assert_eq!(windows.uncover(), Value::Null);
     }
 
     #[test]

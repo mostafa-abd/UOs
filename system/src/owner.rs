@@ -196,6 +196,8 @@ pub fn gate(name: &str) -> Gate {
         "clock.next" | "clock.ring" => Gate::Open,
         "sharing.stop" | "pointer.set" | "idle.set" | "buttons.set" | "display.tone" => Gate::Open,
         "paste" | "screen.picture" => Gate::Never,
+        // What Show Desktop put away comes back after unlocking, also for a page that starts again.
+        "windows.desktop" => Gate::Later,
         _ if name.starts_with("windows.") || name.starts_with("drag.") => Gate::Never,
         _ => Gate::Later,
     }
@@ -369,7 +371,7 @@ mod tests {
         for name in ["windows.act", "windows.back", "windows.press", "paste", "screen.picture", "capture.take", "capture.record", "cards.show"] {
             assert_eq!(gate(name), Gate::Never, "{name}");
         }
-        for name in ["files.list", "files.text", "apps.launch", "account.password", "account.useKey", "updates.back", "new"] {
+        for name in ["files.list", "files.text", "apps.launch", "account.password", "account.useKey", "updates.back", "windows.desktop", "new"] {
             assert_eq!(gate(name), Gate::Later, "{name}");
         }
     }

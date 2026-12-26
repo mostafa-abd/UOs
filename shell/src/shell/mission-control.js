@@ -221,7 +221,7 @@ function openOverview(app) {
   closePopovers();
   closeLayer();
   finishSpaceSlide();
-  returnWindows();
+  returnWindows(null);
   open = true;
   document.body.classList.remove('leaving-overview');
   document.body.classList.add('overview');

@@ -705,6 +705,11 @@ impl System {
                 self.windows()?.front();
                 Ok(Value::Null)
             }
+            "windows.desktop" if flag(0) => {
+                self.windows()?.clear();
+                Ok(Value::Null)
+            }
+            "windows.desktop" => Ok(self.windows()?.uncover()),
             "windows.back" | "windows.beside" => {
                 let order: Vec<u32> = args.first().and_then(Value::as_array).into_iter().flatten()
                     .filter_map(|id| id.as_u64().map(|id| id as u32)).collect();

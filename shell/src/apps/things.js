@@ -10,8 +10,10 @@ import { call, onSystem, system } from '../core/system.js';
 import { formatBytes } from '../data/home-files.js';
 import {
   foldersOf,
+  hasSignIns,
   hasWork,
   leftOf,
+  opens,
   passwordWay,
   resultOf,
   sampleBrowsers,
@@ -21,6 +23,7 @@ import {
   summary,
   targets,
   thingsOf,
+  wantsPassword,
   wordOf,
 } from '../data/things.js';
 import { notify } from '../shell/notifications.js';
@@ -120,8 +123,9 @@ function buttonsOf({ id, state: now, look: asks, signin, reason, name }) {
   if (now === 'no') return act('window:open', 'store', 'Store');
   if (now === 'waiting') return reason ? act('things:again', id, 'Try Again') : '';
   if (now === 'working') return '';
-  if (signin) own.push(act('things:signins', id, 'Sign-Ins…'));
-  own.push(act('things:open', id, 'Open'));
+  if (hasSignIns({ id, signin }, state.look?.package?.locked))
+    own.push(act('things:signins', id, 'Sign-Ins…'));
+  if (opens(id)) own.push(act('things:open', id, 'Open'));
   if (asks) {
     own.push(act('things:good', id, 'Everything Is Correct'));
     own.push(act('things:bad', id, 'Something Is Missing'));
@@ -165,6 +169,24 @@ function programsPart() {
       : button('things:start', '', 'Check for Files Again');
   return [
     `<div class="things-top" data-key="top"><h2 role="status">${busy ? 'Your things are being transferred…' : esc(summary(things, folders, left))}</h2><p>Existing files are never overwritten. They are kept next to the new files, with “before-move” in their names.</p><span class="setting-buttons">${go}${button('things:check', '', live.checked ? `Checking, ${live.checked}%` : 'Check All Files', busy || live.checked)}</span></div>`,
+    all.hasWindows && !all.old
+      ? group(
+          row(
+            'The Windows drive is not open',
+            button('things:look', '', 'Check Again'),
+            'Your files on it are safe. Please check again in a moment, or restart the computer',
+          ),
+        )
+      : '',
+    wantsPassword(all)
+      ? group(
+          row(
+            'Protected items',
+            button('things:unlock', '', 'Enter Password…', busy),
+            'Files that open your accounts are locked with the password that you chose in Windows',
+          ),
+        )
+      : '',
     things.length ? heading('Programs') + group(...things.map(programRow)) : '',
     folders.length ? heading('Files') + group(...folders.map(folderRow)) : '',
     leftPart(left),
@@ -184,12 +206,15 @@ function sitesPart() {
   );
   const pick = sites.length
     ? row(
-        `<label class="select"><select id="things-site" aria-label="Site">${sites.map(({ site, isWhole }) => `<option value="${esc(site)}">${esc(site)}${isWhole ? '' : ' (not complete)'}</option>`).join('')}</select>${symbol('select', 2.2)}</label>`,
+        `<label class="select"><select id="things-site" aria-label="Site">${sites.map(({ site, profile, isWhole }) => `<option value="${esc(`${profile}|${site}`)}">${esc(site)}${isWhole ? '' : ' (not complete)'}</option>`).join('')}</select>${symbol('select', 2.2)}</label>`,
         button('things:site', '', 'Open and Check'),
       )
     : '';
   return `${heading('Are you still signed in?')}${group(pick, ...rows)}<p class="setting-note">Only you can confirm this. Please open the sites that are important to you.</p>`;
 }
+
+const profileOf = (page) =>
+  state.result?.extensions?.find((one) => one.page === page)?.profile ?? '';
 
 function extensionsPart() {
   const list = state.result?.extensions ?? [];
@@ -284,7 +309,7 @@ function askSignIns(from, name) {
     title: 'Open the sign-ins',
     text: 'Please enter the password that you chose for this file. The browser must be closed.',
     data: `data-from="${esc(from)}"`,
-    fields: `${secret('things-password', 'File password')}${choice('things-target', 'Destination browser', options, options.some(([id]) => id === name) ? name : '')}${box('do-signins', 'Sign-ins')}${box('do-bookmarks', 'Bookmarks')}${box('do-history', 'History')}${box('do-stay', 'Stay signed in after Brave is closed', state.look?.stays === true)}`,
+    fields: `${secret('things-password', 'File password')}${choice('things-target', 'Destination browser', options, options.some(([id]) => id === name) ? name : '')}${box('do-signins', 'Sign-ins')}${box('do-bookmarks', 'Bookmarks')}${box('do-history', 'History')}${from.endsWith('.uosmove') ? '' : box('do-passwords', 'Passwords')}${box('do-stay', 'Stay signed in after Brave is closed', state.look?.stays === true)}`,
     go: 'Transfer',
   });
 }
@@ -299,6 +324,7 @@ async function takeSignIns(form) {
     bookmarks: isOn('bookmarks'),
     history: isOn('history'),
     stay: isOn('stay'),
+    passwords: Boolean($('#things-do-passwords')?.checked),
   };
   // The question for the own password takes the place of this dialog.
   const answer = withProof(() => call('move.signins', from, password, target, wanted));
@@ -307,6 +333,28 @@ async function takeSignIns(form) {
     if (result) state.result = { ...result, file: from, target };
   });
   look();
+}
+
+/** The password is asked for before the work, because programs look for their accounts at the start. */
+function askPassword(id = '') {
+  openForm('things-unlock', {
+    title: 'Open the protected items',
+    text: 'Please enter the password that you chose in Windows. It opens the files that give access to your accounts.',
+    fields: secret('things-word', 'Password from Windows'),
+    go: 'Start',
+    data: `data-value="${esc(id)}"`,
+  });
+}
+
+function begin(id) {
+  if (state.look && wantsPassword(state.look)) askPassword(id);
+  else act('move.start', id ? [id] : []);
+}
+
+/** The last answer closes the list, so everything is counted once more. */
+async function give(from) {
+  await act('move.give', from);
+  if (state.look && !leftOf(state.look).length) await act('move.start', []);
 }
 
 function confirm(name, title, text, go, value) {
@@ -366,7 +414,13 @@ async function deletePasswords() {
 const submits = {
   'things-signins': takeSignIns,
   'things-between': between,
-  'things-give': (form) => send(form, 'One moment…', () => act('move.give', form.dataset.value)),
+  'things-give': (form) => send(form, 'One moment…', () => give(form.dataset.value)),
+  'things-unlock': (form) =>
+    send(form, 'Opening…', async () => {
+      const id = form.dataset.value;
+      await call('move.start', id ? [id] : [], $('#things-word').value);
+      await look();
+    }),
   'things-forget': (form) =>
     send(form, 'Deleting…', async () => {
       await withProof(() => call('move.forget', form.dataset.value));
@@ -393,8 +447,9 @@ export const things = {
   init() {
     registerActions({
       'things:look': look,
-      'things:start': () => act('move.start', []),
-      'things:again': (id) => act('move.start', [id]),
+      'things:start': () => begin(''),
+      'things:again': begin,
+      'things:unlock': () => askPassword(),
       'things:stop': () => act('move.stop'),
       'things:check': async () => {
         state.live.checked = 1;
@@ -413,10 +468,14 @@ export const things = {
         const path = await chooseFile('Downloads', 'Open the sign-ins', FILE);
         if (path) askSignIns(path, '');
       },
-      'things:site': () => act('move.site', $('#things-site').value, state.result.target),
+      'things:site': () => {
+        const [profile, site] = $('#things-site').value.split('|');
+        act('move.site', site, state.result.target, profile);
+      },
       'things:site-yes': (site) => act('move.siteSay', site, true),
       'things:site-no': (site) => act('move.siteSay', site, false),
-      'things:extension': (page) => act('move.extension', page, state.result.target),
+      'things:extension': (page) =>
+        act('move.extension', page, state.result.target, profileOf(page)),
       'things:between': askBetween,
       'things:passwords': showPasswords,
       'things:stay': () => act('move.stay', state.look?.stays !== true),

@@ -42,6 +42,19 @@ export function foldersOf({ package: found, state }) {
 /** What is still on the old drive and stops the last step: nobody decided, or it cannot be read. */
 export const leftOf = ({ state }) => state?.kept?.left ?? [];
 
+/** Whether the password from Windows would bring something that is not here yet. */
+export const wantsPassword = ({ package: found, state, unlocked }) =>
+  Boolean(found?.locked && !unlocked && (!state?.locked || state.locked.left?.length));
+
+/** Programs that are used in the terminal or only through another one have no window to open. */
+const tools = ['git', 'github-cli', 'nodejs', 'python', 'ffmpeg'];
+export const opens = (id) => !tools.includes(id);
+
+/** Browsers whose sign-ins, passwords and data of sites are opened together. */
+const browserIds = ['brave', 'chrome', 'edge', 'chromium'];
+export const hasSignIns = ({ id, signin }, isLocked) =>
+  Boolean(signin || (isLocked && browserIds.includes(id)));
+
 /** One line for the top. It never says more than what is known. */
 export function summary(things, folders, left) {
   const all = [...things, ...folders];
@@ -73,7 +86,7 @@ export const sources = (browsers) =>
     .map(({ id, name }) => [id, name]);
 
 /** Sentences about what came out of a file with sign-ins, or out of another browser. */
-export function resultOf({ bookmarks, history, sites, ended }) {
+export function resultOf({ bookmarks, history, sites, ended, passwords, siteData }) {
   const lines = [];
   if (bookmarks)
     lines.push(
@@ -87,6 +100,11 @@ export function resultOf({ bookmarks, history, sites, ended }) {
     const good = sites.filter(({ wanted, kept }) => kept === wanted).length;
     lines.push(`Sites with all sign-ins accepted by the browser: ${good} of ${sites.length}.`);
   }
+  if (passwords)
+    lines.push(
+      `Passwords added: ${passwords.added}${passwords.refused ? `. Already present or not accepted by the browser: ${passwords.refused}` : ''}.`,
+    );
+  if (siteData) lines.push(`The saved data of the sites was not added. ${siteData}.`);
   if (ended) lines.push(`Expired sign-ins that were left out: ${ended}.`);
   return lines.length ? lines : ['There was nothing to add.'];
 }
@@ -95,7 +113,7 @@ export function resultOf({ bookmarks, history, sites, ended }) {
 export const sitesOf = (sites = []) =>
   [...sites]
     .sort((one, other) => other.wanted - one.wanted || one.site.localeCompare(other.site))
-    .map(({ site, wanted, kept }) => ({ site, isWhole: wanted === kept }));
+    .map(({ site, wanted, kept, profile = '' }) => ({ site, profile, isWhole: wanted === kept }));
 
 /** How each browser gives its passwords away. The words are those of its own menus. */
 const passwordWays = {
@@ -117,6 +135,7 @@ export const sampleThings = {
   package: {
     made: '2026-01-01T10:00:00Z',
     mark: 'sample',
+    locked: true,
     trial: true,
     from: { drive: 'C', serial: '00000000' },
     programs: [

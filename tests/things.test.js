@@ -4,8 +4,10 @@ import test from 'node:test';
 import vm from 'node:vm';
 import {
   foldersOf,
+  hasSignIns,
   hasWork,
   leftOf,
+  opens,
   passwordWay,
   resultOf,
   sampleBrowsers,
@@ -15,6 +17,7 @@ import {
   summary,
   targets,
   thingsOf,
+  wantsPassword,
   wordOf,
 } from '../shell/src/data/things.js';
 
@@ -83,8 +86,8 @@ test('the result says what was added and what was not', () => {
   ]);
   assert.deepEqual(resultOf({}), ['There was nothing to add.']);
   assert.deepEqual(sitesOf(sites), [
-    { site: 'b.example', isWhole: false },
-    { site: 'a.example', isWhole: true },
+    { site: 'b.example', profile: '', isWhole: false },
+    { site: 'a.example', profile: '', isWhole: true },
   ]);
 });
 
@@ -124,6 +127,24 @@ function pretend() {
   vm.runInContext(helper, context);
   return { context, view, visited };
 }
+
+test('the password from Windows is asked for only while it helps', () => {
+  const all = (locked, unlocked) => ({ package: { locked: true }, state: { locked }, unlocked });
+  assert.ok(wantsPassword(all(undefined, false)));
+  assert.ok(wantsPassword(all({ left: [{ from: 'x' }] }, false)));
+  assert.ok(!wantsPassword(all({ left: [] }, false)));
+  assert.ok(!wantsPassword(all({ left: [{ from: 'x' }] }, true)));
+  assert.ok(!wantsPassword({ package: { locked: false }, state: {} }) && !wantsPassword({}));
+  assert.ok(hasSignIns({ id: 'edge' }, true) && !hasSignIns({ id: 'edge' }, false));
+  assert.ok(!hasSignIns({ id: 'vlc' }, true) && !opens('git') && opens('vlc'));
+  assert.deepEqual(
+    resultOf({ passwords: { added: 2, refused: 1 }, siteData: 'It stays' }).slice(0, 2),
+    [
+      'Passwords added: 2. Already present or not accepted by the browser: 1.',
+      'The saved data of the sites was not added. It stays.',
+    ],
+  );
+});
 
 test('the helper adds bookmarks in their folders, and only once', async () => {
   const { context, view, visited } = pretend();

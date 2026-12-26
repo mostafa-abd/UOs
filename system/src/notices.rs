@@ -203,7 +203,11 @@ fn read_dots(data: &Data) -> Option<Value> {
     let number = |data: &Data| data.number().and_then(|number| usize::try_from(number).ok());
     let (width, height, row, parts) = (number(width)?, number(height)?, number(row)?, number(parts)?);
     let is_good = (1..=4096).contains(&width) && (1..=4096).contains(&height) && (3..=4).contains(&parts) && number(bits)? == 8;
-    if !is_good || row < width * parts || bytes.len() < row * (height - 1) + width * parts {
+    if !is_good || row < width * parts {
+        return None;
+    }
+    // An app can say any number for the length of a row.
+    if bytes.len() < row.checked_mul(height - 1)?.checked_add(width * parts)? {
         return None;
     }
     let factor = (LARGEST_SIDE as f64 / width.max(height) as f64).min(1.0);
@@ -217,7 +221,7 @@ fn read_dots(data: &Data) -> Option<Value> {
             let (mut sum, mut count) = ([0usize; 4], 0);
             for line in y * height / high..((y + 1) * height / high).max(y * height / high + 1) {
                 for column in columns.clone() {
-                    let dot = &bytes[line * row + column * parts..][..parts];
+                    let dot = bytes.get(line * row + column * parts..)?.get(..parts)?;
                     (0..4).for_each(|at| sum[at] += usize::from(*dot.get(at).unwrap_or(&255)));
                     count += 1;
                 }
@@ -337,5 +341,14 @@ mod tests {
         assert_eq!(kind_of(b"<svg xmlns=\"\">"), Some("image/svg+xml"));
         assert!(find_picture("/etc/passwd").is_none());
         assert!(icon("/etc/hostname").is_err() && icon("hostname").is_err());
+    }
+
+    #[test]
+    fn a_picture_with_impossible_rows_is_refused() {
+        for (height, row) in [(5, 1 << 62), (2, i64::MAX), (4096, i64::MAX / 4095), (3, i64::MAX - 1)] {
+            let numbers = [1, height, row, 0, 8, 3].map(Data::Number).into_iter();
+            let picture = Data::List(numbers.chain([Data::Bytes(vec![7; 3])]).collect());
+            assert!(read_dots(&picture).is_none(), "{height} rows of {row}");
+        }
     }
 }

@@ -17,10 +17,12 @@ function Get-Target {
     [pscustomobject]@{ Path = 'C:\'; Free = 21GB; Windows = $true }
     [pscustomobject]@{ Path = 'E:\'; Free = 212GB; Windows = $false }
 }
-function Get-ProfileCount($Item) { if ($Item.Id -eq 'chrome') { 2 } else { 1 } }
-function Find-SignInFile([string] $Id) {
-    if ($Id -eq 'chrome') { [pscustomobject]@{ Name = 'chrome.uosmove'; FullName = 'C:\Users\Sam\Downloads\chrome.uosmove'; LastWriteTime = [datetime] '2026-01-01T10:32:00' } }
+$findReal = ${function:Find-SignInFile}
+function Find-SignInFile([string] $Id, $Profile) {
+    if ($Id -eq 'chrome' -and $Profile.Name -eq 'Work') { [pscustomobject]@{ Name = 'chrome - Work.uosmove'; FullName = 'C:\Users\Sam\Downloads\chrome - Work.uosmove'; LastWriteTime = [datetime] '2026-01-01T10:32:00' } }
 }
+function New-Profile([string] $Folder, [string] $Name) { [pscustomobject]@{ Folder = $Folder; Name = $Name } }
+$word = ConvertTo-SecureString 'four words are enough' -AsPlainText -Force
 $me = 'C:\Users\Sam'
 function New-Made([string] $Path, [string] $Kind, [string] $To, [double] $Bytes, $Parent, [bool] $Folder = $true) {
     $node = New-FileNode $Path $Folder $Kind $To $Parent
@@ -44,20 +46,29 @@ Set-Decision $rows[0] $true; Set-Decision $documents $true; Set-Decision $docume
 Set-Decision $rows[2] $false; Set-Decision $rows[3] $true
 $State.Open[$documents.Path] = $true
 
+function New-Size([string] $Path, [long] $Bytes, [bool] $Locked, [bool] $Piece) {
+    [pscustomobject]@{ Kind = 'data'; Stays = $false; Path = $Path; Bytes = $Bytes; Locked = $Locked; Piece = $Piece; Again = $Piece }
+}
 $map = Read-ProgramMap $MapFile
-$programs = @(foreach ($id in 'edge', 'chrome', 'telegram', 'vscode', 'vlc', 'winrar', 'netmod', 'twinkle-tray', 'office') {
+$programs = @(foreach ($id in 'edge', 'chrome', 'telegram', 'vscode', 'github-cli', 'vlc', 'winrar', 'qqplayer', 'netmod', 'onedrive', 'office') {
     $rule = $map.programs | Where-Object { $_.id -eq $id }
     $data = @([pscustomobject]@{ Path = "$me\AppData\Roaming\$id"; To = "~/$id" })
     [pscustomobject]@{
         Id = $id; Name = $rule.name; Version = '1'; Way = $rule.way; Target = "$($rule.target)"
         SignIn = $(if ($rule.PSObject.Properties['signIn']) { $rule.signIn } else { 'unknown' })
-        SignInNote = $(if ($rule.PSObject.Properties['signInNote']) { $rule.signInNote } else { '' })
-        Bundle = [pscustomobject]@{ Data = $data }; Copied = $true; Folders = @(); Keep = $id -ne 'office'; Data = $true; Decided = $true
-        Sizes = @([pscustomobject]@{ Kind = 'data'; Stays = $false; Bytes = 180MB })
+        SignInNote = Get-RuleText $rule 'signInNote'; Offer = Get-RuleText $rule 'offer'; Reason = Get-RuleText $rule 'reason'
+        Evidence = $rule.evidence; Store = $false; Out = @()
+        Profiles = @(if ($id -eq 'edge') { New-Profile 'Default' 'Default' } elseif ($id -eq 'chrome') { New-Profile 'Default' 'Home'; New-Profile 'Profile 1' 'Work' })
+        Bundle = [pscustomobject]@{ Data = $data; Folder = $null; InstallFolder = $null; Registry = @() }; Copied = $id -ne 'office'; Folders = @(); Keep = $id -ne 'office'; Data = $true; Decided = $true
+        Sizes = @(New-Size "$me\AppData\Roaming\$id" $(if ($id -eq 'telegram') { 980MB } else { 12MB }) ($id -eq 'telegram'))
     }
 })
 $State.Found = @{ Programs = $programs; Owned = @{}; System = 'C:'; User = $me; Personal = @(); Files = $rows }
-$State.SignIns.edge = "$me\Downloads\edge.uosmove"
+$code = $programs | Where-Object { $_.Id -eq 'vscode' }
+$code.Sizes += New-Size "$me\.vscode\extensions" 2.6GB $false $true
+$code.Out = @("$me\.vscode\extensions")
+$saved = @([pscustomobject]@{ Program = 'edge'; Folder = 'Default'; Profile = 'Default'; File = "$me\Downloads\edge.uosmove" })
+$exported = @([pscustomobject]@{ Program = 'chrome'; Folder = 'Default'; File = "$me\Downloads\Chrome Passwords.csv" })
 
 # --- The pages --------------------------------------------------------------------
 
@@ -80,6 +91,22 @@ function Save-Picture([string] $Name, [int] $Height) {
     $file.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($picture))
     $stream = [IO.File]::Create((Join-Path $Pictures "$Name.png"))
     try { $file.Save($stream) } finally { $stream.Dispose() }
+}
+
+# Every button of the page with one of these texts, in the language of the window.
+function Find-Button([string[]] $Text, $In = $Body) {
+    $wanted = @($Text | ForEach-Object { T $_ })
+    foreach ($child in [Windows.LogicalTreeHelper]::GetChildren($In)) {
+        if ($child -is [Windows.Controls.Button]) { if ($child.Content -in $wanted) { $child } }
+        elseif ($child -is [Windows.DependencyObject]) { Find-Button $Text $child }
+    }
+}
+
+# Fills in the password twice, as a person does.
+function Set-Boxes([string] $First, [string] $Second) {
+    $use = Find-Button 'Use this password'
+    $use.Tag[0].Password = $First; $use.Tag[1].Password = $Second
+    Push-Button $use
 }
 
 function Push-Button($Button) {
@@ -131,7 +158,7 @@ if ($Walk) {
     foreach ($id in 'app-1', 'app-2') {
         $new = $programs[0].PSObject.Copy()
         $new.Id = $id; $new.Name = $id; $new.Way = 'unknown'; $new.Target = $null; $new.SignIn = $null; $new.SignInNote = ''
-        $new.Bundle = [pscustomobject]@{ Data = @() }; $new.Copied = $id -eq 'app-1'
+        $new.Bundle = [pscustomobject]@{ Data = @(); Folder = $null; InstallFolder = $null; Registry = @() }; $new.Copied = $id -eq 'app-1'
         $State.Found.Programs += $new
     }
     $sizes = @{}
@@ -144,11 +171,33 @@ if ($Walk) {
         Start-Work '$(foreach ($one in $Found.Programs + $Found.Files) {
             if ($Shared.Stop) { return }
             Start-Sleep -Milliseconds 1200
-            if ($one.PSObject.Properties["Bundle"]) { $one.Sizes = @() } else { $one.Bytes = 5MB }
-        })' @{ Found = $State.Found }
+            if ($one.PSObject.Properties["Bundle"]) { $one.Sizes = $Sizes[$one.Id] } else { $one.Bytes = 5MB }
+        })' @{ Found = $State.Found; Sizes = $sizes }
+    }
+    foreach ($item in $State.Found.Programs) { $sizes[$item.Id] = $item.Sizes }
+    $told = New-Object Collections.Generic.List[string]
+    # What a person can press on these two pages. "Copy" is left alone, because the clipboard belongs to the user.
+    function Push-Rest {
+        if ($State.Page -eq 'Sign-ins') {
+            if (-not $State.Password) {
+                Set-Boxes 'short' 'short'; $told.Add($Live.Told.Text)
+                Set-Boxes 'four words are enough' 'four words are not'; $told.Add($Live.Told.Text)
+                Set-Boxes 'four words are enough' 'four words are enough'
+            }
+            foreach ($again in 1, 2) { foreach ($at in 0, 1) { Push-Button @(Find-Button 'Show the steps', 'Hide the steps')[$at] } }
+            foreach ($answer in 'No', 'Yes') { Push-Button (Find-Button $answer) }
+            $State.SignIns = $saved; $State.Passwords = $exported
+            Show-Page
+            while ($one = Find-Button 'Remove the selection' | Select-Object -First 1) { Push-Button $one }
+            if ($State.SignIns.Count + $State.Passwords.Count) { throw 'A selection is still there.' }
+        }
+        if ($State.Page -eq 'Summary') {
+            foreach ($text in 'Leave out', 'Include') { foreach ($at in 0..5) { $all = @(Find-Button $text); if ($at -lt $all.Count) { Push-Button $all[$at] } } }
+            Push-Button (Find-Button 'Choose a password', 'Continue without these files' | Select-Object -Last 1)
+        }
     }
     $been = New-Object Collections.Generic.List[string]
-    $still = 0
+    $still = 0; $locks = ''
     try {
         # First while the programs are still looked for: only the language can be changed.
         $found = $State.Found
@@ -162,7 +211,7 @@ if ($Walk) {
         foreach ($tongue in 'en', 'ar') {
             $State.Language = $tongue
             foreach ($wait in 350, 0) {
-                $State.Page = 'Welcome'
+                $State.Page = 'Welcome'; $State.NoLock = $false
                 Reset-Size
                 Start-Counting
                 Show-Page
@@ -177,10 +226,19 @@ if ($Walk) {
                         elseif ($view.Answer) { Push-Button $view.Answer.Children[1]; Push-Button $view.Answer.Children[1] }
                     }
                     if ($State.Page -eq 'Programs') { $rows = $Views.Count }
+                    if ($wait -and $State.Page -eq 'Sign-ins') { Push-Rest }
+                    if ($wait -and $State.Page -eq 'Summary') {
+                        # Then once more without the password, which has to be decided about.
+                        Reset-Password; Update-Need
+                        $locks += "$($Next.IsEnabled) "
+                        Push-Rest
+                        $locks += "$($Next.IsEnabled) "
+                    }
                 }
                 foreach ($again in 1, 2) { Push-Button $Language; Invoke-Waiting $wait }
             }
         }
+        $State.NoLock = $true; Update-Need
         $calm = $Boxes.Count
         # Now something goes wrong in the timer and in a button, again and again.
         $real = ${function:Update-Window}
@@ -199,7 +257,7 @@ if ($Walk) {
         Update-Window
         $failed = @{ Text = @(Get-Words $Root); Next = $Next.Content; Usable = $Next.IsEnabled; Boxes = $Boxes.Count - $before }
         [Console]::Out.Write((ConvertTo-Json @{
-            Failed = $failed; Early = $early; Steps = $been; Still = $still; Rows = $rows; Calm = $calm; Loud = $loud; Boxes = $Boxes
+            Failed = $failed; Early = $early; Steps = $been; Still = $still; Rows = $rows; Told = $told; Locks = $locks; Calm = $calm; Loud = $loud; Boxes = $Boxes
             Log = [IO.File]::ReadAllText($LogFile)
         }))
     } finally { $closed = Close-Hidden }
@@ -212,10 +270,12 @@ if ($Pack) {
         [IO.File]::WriteAllText("$Pack\$name\file.txt", "This is $name.")
     }
     $State.Found = @{
-        Programs = @(); Owned = @{}; System = $Pack.Substring(0, 2); User = $me; Personal = @()
+        Programs = @($programs | Where-Object { $_.Id -in 'edge', 'chrome' }); Owned = @{}; System = $Pack.Substring(0, 2); User = $me; Personal = @()
         Files = @('one', 'two' | ForEach-Object { New-FileNode "$Pack\$_" $true 'files' "~/$_" $null })
     }
-    $State.Open.Clear(); $State.SignIns.Clear()
+    $State.Open.Clear()
+    foreach ($item in $State.Found.Programs) { $item.Bundle.Data = @() }
+    Set-Item function:Find-SignInFile { param($Id) if ($Id -eq 'edge') { Get-Item -LiteralPath "$Pack\edge.uosmove" } }
     $State.Language = 'en'; $State.Target = "$Pack\target"; $State.Trial = $true; $State.Disk = [bool] $Disk
     [void] [IO.Directory]::CreateDirectory($State.Target)
     try {
@@ -232,10 +292,34 @@ if ($Pack) {
         foreach ($page in 'Programs', 'Sign-ins', 'Summary') {
             Push-Button $Next
             if ($State.Page -ne $page) { throw "The page is $($State.Page) and not $page." }
+            if ($page -ne 'Sign-ins') { continue }
+            # The wrong password first. The file is refused, and a new password forgets the old one.
+            foreach ($try in 'four words are wrong', 'four words are enough') {
+                Set-Boxes $try $try
+                Push-Button (Find-Button 'Use this file')
+                Wait-For { -not $Check }
+                if ($State.SignIns.Count) { break }
+                Push-Button (Find-Button 'Change the password')
+            }
+            # A file of another browser, one of another profile, and one that is something else.
+            $other = $State.Found.Programs | Where-Object { $_.Id -eq 'chrome' }
+            Start-Check $other $other.Profiles[1] "$Pack\edge.uosmove"
+            Wait-For { -not $Check }
+            Start-Check $other $other.Profiles[0] "$Pack\chrome.uosmove"
+            Wait-For { -not $Check }
+            Start-Check $other $other.Profiles[1] "$Pack\one\file.txt"
+            Start-Check $other $other.Profiles[1] "$Pack\chrome.uosmove"
+            Wait-For { -not $Check }
+            Set-PasswordFile $other $other.Profiles[1] "$Pack\one\file.txt"
+            Set-PasswordFile $other $other.Profiles[1] "$Pack\passwords.csv"
+            Set-PasswordFile $other $other.Profiles[0] "$Pack\passwords.csv"
+            $told = @($Boxes); $Boxes.Clear()
         }
         Push-Button $Next
         Wait-For { $State.Page -eq 'End' }
-        $first = @{ Seen = $seen; Error = $State.Error; Folder = $State.Done.Folder; Files = $State.Done.Files }
+        $words = @(Get-Words $Body)
+        if ($State.Passwords.Count) { Push-Button (Find-Button 'Delete these files permanently') }
+        $first = @{ Told = $told; Offered = $words -contains 'Delete the exported passwords'; Gone = -not (Test-Path "$Pack\passwords.csv"); After = @(Get-Words $Body); Seen = $seen; Error = $State.Error; Folder = $State.Done.Folder; Files = $State.Done.Files }
         # A second package in the same place is refused, and Back leads to the choices again.
         if (-not $Disk) {
             $State.Page = 'Summary'; Show-Page
@@ -255,14 +339,18 @@ $left = @((New-LeftOut "$me\Documents\Budget.xlsx" 'stored online only'), (New-L
 $left += @(1..5000 | ForEach-Object { New-LeftOut "$me\Documents\$_.txt" 'in use by another program' })
 $done = [pscustomobject]@{ Folder = 'E:\Universal OS Move'; Files = 18204; Bytes = 1.4GB; Left = $left }
 $pagesToShow = @(
-    @('1-welcome', 'Welcome', 560), @('2-files', 'Files', 1250), @('3-programs', 'Programs', 1180), @('4-sign-ins', 'Sign-ins', 1050),
-    @('5-summary', 'Summary', 1350), @('5-trial', 'Summary', 560), @('6-packing', 'Writing', 460), @('7-end', 'End', 760), @('8-problem', 'End', 520)
+    @('1-welcome', 'Welcome', 560), @('2-files', 'Files', 1250), @('3-programs', 'Programs', 1420), @('4-password', 'Sign-ins', 520), @('4-sign-ins', 'Sign-ins', 1500),
+    @('5-summary', 'Summary', 1650), @('5-trial', 'Summary', 860), @('6-packing', 'Writing', 460), @('7-end', 'End', 960), @('8-problem', 'End', 520)
 )
 $all = [ordered]@{}
 foreach ($words in 'en', 'ar') {
     $State.Language = $words
     foreach ($one in $pagesToShow) {
         $State.Page = $one[1]
+        $isOpen = $one[0] -notin '4-password', '5-trial'
+        $State.Password = $(if ($isOpen) { $word } else { $null }); $State.GitHub = $(if ($isOpen) { $true })
+        $State.SignIns = @(if ($isOpen) { $saved }); $State.Passwords = @(if ($isOpen) { $exported })
+        $State.Open['passwords:chrome'] = $true
         $State.Done = $done
         $State.Trial = $one[0] -eq '5-trial'
         $State.Running = $one[0] -eq '8-problem'

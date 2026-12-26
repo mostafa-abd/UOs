@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { lock } from '../migration/extension/lock.js';
+import { openLocked } from './helpers/read-locked.js';
+import { open } from './helpers/read-uosmove.js';
 
 const read = (name) => readFileSync(new URL(`../migration/${name}`, import.meta.url), 'utf8');
 const arabic = JSON.parse(read('windows/ar.json'));
@@ -20,15 +23,20 @@ test('every text of the window has an Arabic one', () => {
     ...find(page, /\$States = (.+)/g).flatMap((line) => find(line, /'([^']+)'/g)),
     // Why a program is expected to be signed in, or not.
     ...find(writer, /return '(?:ready|ask|no)', '([^']+)'/g),
-    ...map.programs.map(({ signInNote }) => signInNote).filter(Boolean),
+    ...find(writer, /@\{ return 'no', \$\(.*'([^']+)' \}\) \}/g),
+    ...map.programs.flatMap(({ signInNote, reason, offer }) => [signInNote, reason, offer]),
+    // How a browser exports its passwords.
+    ...find(page, /\$Export = @\{([^]+?)\n\}/g).flatMap((all) => find(all, /'([^']+)',?\n/g)),
+    ...find(page, /\$Export\[\$id\] \+ '([^']+)'/g),
     // What can go wrong.
     ...find(writer, /throw '([^']+)'/g),
-    ...find(read('windows/Programs.ps1') + writer, /New-LeftOut \S+ '([^']+)'/g),
+    ...find(read('windows/Programs.ps1') + writer, /New-LeftOut (?:\S+|'[^']+') '([^']+)'/g),
+    ...find(read('windows/Programs.ps1'), /return '([a-z][^']+ [^']+)'/g),
     ...['Desktop', 'Documents', 'Downloads', 'Pictures', 'Music', 'Videos', 'Saved Games'],
   ];
   assert.ok(used.length > 150);
   assert.deepEqual(
-    [...new Set(used)].filter((text) => !arabic[text]),
+    [...new Set(used.filter(Boolean))].filter((text) => !arabic[text]),
     [],
   );
 });
@@ -45,7 +53,7 @@ test('an Arabic text has the same places for names and sizes', () => {
 });
 
 test('the window has no network and starts from the file next to it', () => {
-  const files = ['Move-Window', 'Move-Work', 'Move-Package', 'Move-Files', 'New-MoveDisk'];
+  const files = ['Move-Window', 'Move-Work', 'Move-Package', 'Move-Files', 'New-MoveDisk', 'Lock'];
   for (const name of files) {
     const text = read(`windows/${name}.ps1`);
     assert.doesNotMatch(
@@ -80,7 +88,7 @@ const show = (...words) => {
 
 test('every page is there in both languages', options, () => {
   const pages = show();
-  assert.equal(Object.keys(pages).length, 18);
+  assert.equal(Object.keys(pages).length, 20);
   for (const [name, texts] of Object.entries(pages)) {
     assert.ok(texts.length > 8, name);
     if (!name.endsWith('-ar')) continue;
@@ -92,7 +100,13 @@ test('every page is there in both languages', options, () => {
   assert.ok(files.includes('C:\\Family trip.mp4'));
   assert.ok(files.includes('2.3 GB, not decided, therefore kept'));
   assert.ok(pages['5-summary-en'].some((text) => text.startsWith('C:\\Family trip.mp4')));
-  assert.equal(pages['7-end-en'].filter((text) => text.startsWith('-  ')).length, 3);
+  assert.equal(pages['7-end-en'].filter((text) => text.startsWith('-  ')).length, 4);
+  assert.ok(pages['5-summary-en'].includes('Visual Studio Code, 2.6 GB'));
+  assert.ok(!pages['4-password-en'].some((text) => text.includes('Developer mode')));
+  // Every profile has its own state.
+  const signIns = pages['4-sign-ins-en'];
+  assert.ok(signIns.includes('Profile: Home') && signIns.includes('Profile: Work'));
+  assert.ok(signIns.includes('Sign-ins: chrome - Work.uosmove, saved at 10:32'));
 });
 
 test('all pages work while sizes are still counted, and a problem is told calmly', options, () => {
@@ -107,7 +121,13 @@ test('all pages work while sizes are still counted, and a problem is told calmly
     );
     assert.deepEqual(walk.Steps, expected);
     assert.ok(walk.Still > 20, `only ${walk.Still} pages while it was counting`);
-    assert.equal(walk.Rows, 11, 'every program has its row, also the unknown ones');
+    assert.equal(walk.Rows, 13, 'every program has its row, also the unknown ones');
+    // A bad password is explained next to it. Without one, "Create" waits for a decision.
+    const short = 'The password must have at least 10 characters.';
+    const other = 'The two passwords do not match.';
+    assert.deepEqual(walk.Told.slice(0, 2), [short, other]);
+    assert.ok(walk.Told.includes(arabic[short]) && walk.Told.includes(arabic[other]));
+    assert.match(walk.Locks, /^(False True )+$/);
     // Nothing went wrong so far. Then the timer failed twice, but there was one box at a time.
     assert.deepEqual(walk.Boxes.slice(0, walk.Calm), []);
     assert.ok(walk.Loud >= 1 && walk.Boxes.length > walk.Loud);
@@ -131,15 +151,54 @@ test('all pages work while sizes are still counted, and a problem is told calmly
   }
 });
 
-test('the buttons lead from the choice to a finished package', options, () => {
+test('the buttons lead from the choice to a finished package', options, async () => {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'uos-window-')));
   try {
+    const password = 'four words are enough';
+    const save = async (browser, profile) => {
+      const file = await lock({ version: 1, browser, profile, cookies: [] }, password);
+      writeFileSync(join(root, `${browser}.uosmove`), file);
+    };
+    await save('edge', 'Default');
+    await save('chrome', 'Work');
+    writeFileSync(join(root, 'passwords.csv'), 'name,url,username,password\na,b,c,made-up');
     const done = show('-Pack', root);
     assert.deepEqual(done.Seen, ['less than 1 MB, kept', 'less than 1 MB, stays behind', 1]);
-    assert.deepEqual([done.Error, done.Files, done.Page], [null, 1, 'Summary']);
+    assert.deepEqual([done.Error, done.Files, done.Page], [null, 5, 'Summary']);
+    // Each wrong file is refused with its reason.
+    assert.deepEqual(
+      done.Told.map((text) => text.split('.')[0]),
+      [
+        'Your password does not open this file',
+        'This file belongs to another browser',
+        'This file contains the name of another profile',
+        'This file was not created by the extension',
+        'This is not a file with exported passwords',
+        'This file is already selected for another profile',
+      ],
+    );
+    // The exported passwords are deleted only after the button was pressed.
+    assert.deepEqual([done.Offered, done.Gone], [true, true]);
+    assert.ok(done.After.includes('The exported files with your passwords have been deleted.'));
     assert.deepEqual(done.Boxes, []);
     assert.match(done.Again, /already contains a package/);
     const move = JSON.parse(readFileSync(join(done.Folder, 'move.json'), 'utf8'));
+    const { chrome, edge } = Object.fromEntries(move.programs.map((one) => [one.id, one]));
+    assert.deepEqual(edge.signin, [
+      { in: 'signin/edge-1.uosmove', profile: 'Default', folder: 'Default' },
+    ]);
+    assert.deepEqual([edge.expect, chrome.expect], ['ready', 'ask']);
+    assert.equal(
+      open(readFileSync(join(done.Folder, chrome.signin[0].in)), password).profile,
+      'Work',
+    );
+    const [secret, ...rest] = openLocked(join(done.Folder, 'locked'), password);
+    assert.deepEqual(
+      [secret.kind, secret.program, secret.folder],
+      ['passwords', 'chrome', 'Profile 1'],
+    );
+    assert.match(secret.data.toString(), /made-up$/);
+    assert.deepEqual(rest, []);
     assert.deepEqual(
       move.files.map(({ keep, decided, place }) => [keep, decided, place]),
       [

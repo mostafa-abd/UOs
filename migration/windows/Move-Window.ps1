@@ -4,7 +4,8 @@
 
 .DESCRIPTION
 Started by "Move to Universal OS.cmd". It changes nothing in Windows, uses no network and writes only
-the package, to the place that was chosen. After a problem it adds a line to a log in the folder for
+the package, to the place that was chosen. The one thing it can delete is a file with exported passwords,
+after the person pressed the button for it. After a problem it adds a line to a log in the folder for
 temporary files. No name of a file is in that log.
 #>
 
@@ -17,7 +18,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
-$Modules = 'Common', 'Programs', 'Move-Files', 'Move-Package', 'Move-Work'
+$Modules = 'Common', 'Programs', 'Move-Files', 'Lock', 'Move-Package', 'Move-Work'
 foreach ($part in $Modules) { . (Join-Path $PSScriptRoot "$part.ps1") }
 $MapFile = Join-Path $PSScriptRoot '..\app-map.json'
 $Extension = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\extension'))
@@ -30,18 +31,21 @@ foreach ($one in $texts.PSObject.Properties) { $Arabic[$one.Name] = $one.Value }
 # What the person did so far. Everything the pages show comes from here.
 $State = @{
     Language = $(if ((Get-UICulture).Name -like 'ar*') { 'ar' } else { 'en' })
-    Page = 'Welcome'; Found = $null; Open = @{}; SignIns = @{}
+    Page = 'Welcome'; Found = $null; Open = @{}
+    # Files of the extension and exported passwords, each with Program, Folder and File. GitHub: $null is no answer yet.
+    SignIns = @(); Passwords = @(); Password = $null; GitHub = $null; NoLock = $false; Deleted = 0
     Trial = $false; Disk = $true; Target = $null; Error = $null; Done = $null; Running = $false; Failed = $false; Shown = ''
 }
 $Views = @{}     # path of a row -> the parts of it that change
 # Other parts that change. Every name is here from the start, because a missing one is an error.
-$Live = @{ Need = $null; Free = $null; Bar = $null; Now = $null; HowFar = $null }
+$Live = @{ Need = $null; Free = $null; Space = $null; Told = $null; Counted = -1; Bar = $null; Now = $null; HowFar = $null }
 $Choice = @()    # the files as the summary showed them
 $Timer = $null
 $Telling = $false
 $LogFile = Join-Path ([IO.Path]::GetTempPath()) 'Move to Universal OS.log'
 $Shared = $null  # what the work next to the window and the window tell each other
 $Work = $null
+$Check = $null   # a file of the extension whose password is being tried
 $Window = $null
 
 # --- Words ----------------------------------------------------------------------
@@ -423,13 +427,18 @@ function Show-Files {
 function Get-WayText($Item) {
     # A program that nobody knows has no target.
     $name = Get-Fixed (T "$($Item.Target)")
-    switch ($Item.Way) {
-        'linux' { return T 'On Universal OS: {0}, the Linux version' $name }
-        'wine' { return T 'On Universal OS: the same Windows version' }
-        'web' { return T 'On Universal OS: {0}, in the browser' $name }
-        'alternative' { return T 'Replacement on Universal OS: {0}' $name }
-        default { return T 'On Universal OS: not known yet' }
+    if ($Item.Way -eq 'none' -or $Item.Store -and $Item.Way -in 'wine', 'unknown') { $words = T 'On Universal OS: not available' }
+    else {
+        $words = switch ($Item.Way) {
+            'linux' { T 'On Universal OS: {0}, the Linux version' $name }
+            'web' { T 'On Universal OS: {0}, in the browser' $name }
+            'alternative' { T 'Replacement on Universal OS: {0}' $name }
+            default { T 'On Universal OS: the same Windows version' }
+        }
     }
+    if ($Item.Offer) { $words += '. ' + (T 'Possible replacement: {0}' (Get-Fixed (T $Item.Offer))) }
+    if ($Item.Way -eq 'web' -and $Item.Reason) { $words += '. ' + (T $Item.Reason) }
+    return $words
 }
 
 $States = @{ ready = 'Expected to be ready'; ask = 'Requires one step from you'; no = 'Not transferred' }
@@ -457,14 +466,14 @@ function Update-ProgramView($View) {
     Set-Answer $View.Keep $item.Keep
     Set-Answer $View.Data ($item.Keep -and $item.Data)
     $View.Data.IsEnabled = $item.Keep
-    $expect, $why = Get-Expectation $item ([bool] $State.SignIns[$item.Id])
+    $expect, $why = Get-Expectation $item $State
     $View.Why.Inlines.Clear()
     $mark = New-Object Windows.Documents.Run "$(T $States[$expect]). "
     $mark.FontWeight = 'SemiBold'
     $mark.Foreground = Get-Brush $Colors[@{ ready = 'good'; ask = 'ask'; no = 'bad' }[$expect]]
     $View.Why.Inlines.Add($mark)
     $words = T $why
-    $bytes = Get-ProgramBytes $item $State.Trial
+    $bytes = Get-ProgramBytes $item $State.Trial ([bool] $State.Password)
     if ($bytes -ne 0) { $words += " ($(Get-SizeText $bytes))" }
     $View.Why.Inlines.Add((New-Object Windows.Documents.Run $words))
 }
@@ -484,30 +493,106 @@ function Show-Programs {
 
 $BrowserPages = @{ edge = 'edge://extensions'; chrome = 'chrome://extensions'; brave = 'brave://extensions' }
 
+$Export = @{
+    edge = @(
+        'Open Edge with this profile, press Alt+F and select "Passwords". In some versions, "Passwords" is in the settings under "Passwords and autofill".',
+        'Select the three dots on that page, then "Export passwords", and confirm.'
+    )
+    chrome = @(
+        'Open Chrome with this profile, select the three dots at the top right, then "Passwords and autofill" and "Google Password Manager".',
+        'Select "Settings" there, then "Download file" next to "Export passwords".'
+    )
+    brave = @(
+        'Open Brave with this profile, select the menu at the top right, then "Passwords and autofill" and "Password Manager".',
+        'Select "Settings" there, then "Download file" next to "Export passwords".'
+    )
+}
+
 function Get-SignInBrowser { @($State.Found.Programs | Where-Object { $_.Id -in $SignInBrowsers -and $_.Keep }) }
 
-# The newest file that the extension of this browser put into the downloads.
-function Find-SignInFile([string] $Id) {
+# What was chosen for a profile, in SignIns or in Passwords.
+function Get-Chosen([string] $List, [string] $Id, [string] $Folder) {
+    $State[$List] | Where-Object { $_.Program -eq $Id -and $_.Folder -eq $Folder } | Select-Object -First 1
+}
+
+function Remove-Chosen([string] $List, [string] $Id, [string] $Folder) {
+    $State[$List] = @($State[$List] | Where-Object { $_.Program -ne $Id -or $_.Folder -ne $Folder })
+}
+
+# The newest file that the extension put into the downloads for this profile.
+function Find-SignInFile([string] $Id, $Profile, [bool] $Only) {
     $folder = $State.Found.Files | Where-Object { $_.To -eq '~/Downloads' } | Select-Object -First 1
     if (-not $folder) { return }
+    # As the extension names it.
+    $clean = ($Profile.Name -replace '[\\/:*?"<>|~%\x00-\x1f]', '_').Trim()
+    $name = "^$Id( - $([regex]::Escape($clean)))$(if ($Only) { '?' })( \(\d+\))?\.uosmove$"
     Get-ChildItem -LiteralPath $folder.Path -Filter "$Id*.uosmove" -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -match "^$Id( \(\d+\))?\.uosmove$" -and (Test-SignInFile $_.FullName) } |
+        Where-Object { $_.Name -match $name -and (Test-SignInFile $_.FullName) } |
         Sort-Object LastWriteTime | Select-Object -Last 1
 }
 
-# How many people or profiles use this browser. Only the first one comes along by itself.
-function Get-ProfileCount($Item) {
-    $folder = @($Item.Bundle.Data | Where-Object { $_.Path -match '\\User Data\\Default\\' } | Select-Object -First 1)
-    if (-not $folder.Count) { return 1 }
-    $all = $folder[0].Path -replace '\\Default\\.*$', ''
-    return 1 + @(Get-ChildItem -LiteralPath $all -Directory -Filter 'Profile *' -ErrorAction SilentlyContinue).Count
+# Tries the password on a file of the extension. This takes some seconds, so it runs next to the window.
+function Start-Check($Item, $Profile, [string] $Path) {
+    if ($Check) { return }
+    if (-not (Test-SignInFile $Path)) { Show-Message (T 'This file was not created by the extension.'); return }
+    $shell = [powershell]::Create()
+    [void] $shell.AddScript('param($Lock, $Path, $Password) $ErrorActionPreference = "Stop"; . $Lock; Read-SignInFile $Path $Password')
+    [void] $shell.AddArgument((Join-Path $PSScriptRoot 'Lock.ps1')).AddArgument($Path).AddArgument($State.Password)
+    $script:Check = @{ Shell = $shell; Handle = $shell.BeginInvoke(); Item = $Item; Profile = $Profile; File = $Path }
+    Show-Page
 }
 
-function Set-SignInFile([string] $Id, [string] $Path) {
-    if (-not (Test-SignInFile $Path)) { Show-Message (T 'This file was not created by the extension.'); return }
-    $other = $SignInBrowsers | Where-Object { $_ -ne $Id -and (Split-Path $Path -Leaf) -like "$_*" }
-    if ($other) { Show-Message (T 'This file belongs to another browser. Select it there.'); return }
-    $State.SignIns[$Id] = $Path
+function Complete-Check {
+    $one = $Check
+    $found = @()
+    try { $found = @($one.Shell.EndInvoke($one.Handle)) } catch { Add-Log (Get-Trouble $_) }
+    Stop-Check
+    $problem = $(if (-not $found.Count) { T 'Your password does not open this file. Create the file again with the password that you chose in this window.' }
+        elseif ($found[0].Browser -ne $one.Item.Id) { T 'This file belongs to another browser. Select it there.' }
+        elseif ($found[0].Profile -ne $one.Profile.Name -and ($one.Item.Profiles.Count -gt 1 -or $found[0].Profile)) {
+            T 'This file contains the name of another profile. Create the file again with the name that is shown here.'
+        })
+    if (-not $problem) {
+        Remove-Chosen 'SignIns' $one.Item.Id $one.Profile.Folder
+        $State.SignIns += [pscustomobject]@{ Program = $one.Item.Id; Folder = $one.Profile.Folder; Profile = $one.Profile.Name; File = $one.File }
+    }
+    if ($State.Page -eq 'Sign-ins') { Show-Page }
+    if ($problem) { Show-Message $problem }
+}
+
+function Stop-Check {
+    if (-not $Check) { return }
+    try { $Check.Shell.Stop() } catch { }
+    $Check.Shell.Dispose()
+    $script:Check = $null
+}
+
+# Looks at the name and the size only. Nobody reads what is in it.
+function Set-PasswordFile($Item, $Profile, [string] $Path) {
+    $file = New-Object IO.FileInfo $Path
+    if ($file.Extension -ne '.csv' -or -not $file.Exists -or $file.Length -eq 0 -or $file.Length -gt 32MB) {
+        Show-Message (T 'This is not a file with exported passwords.'); return
+    }
+    Remove-Chosen 'Passwords' $Item.Id $Profile.Folder
+    if ($State.Passwords | Where-Object { $_.File -eq $Path }) { Show-Message (T 'This file is already selected for another profile.'); return }
+    $State.Passwords += [pscustomobject]@{ Program = $Item.Id; Folder = $Profile.Folder; File = $Path }
+    Show-Page
+}
+
+function Set-Password($First, $Second) {
+    $problem = $(if ($First.SecurePassword.Length -lt 10) { T 'The password must have at least 10 characters.' }
+        elseif ($First.Password -cne $Second.Password) { T 'The two passwords do not match.' })
+    if ($problem) { $Live.Told.Text = $problem; return }
+    $State.Password = $First.SecurePassword.Copy()
+    $State.NoLock = $false
+    Show-Page
+}
+
+# Files that were locked with the old password cannot be used any more.
+function Reset-Password {
+    Stop-Check
+    $State.Password.Dispose()
+    $State.Password = $null; $State.SignIns = @(); $State.Passwords = @()
     Show-Page
 }
 
@@ -520,51 +605,128 @@ function New-CopyLine([string] $Text) {
     return New-Line $box $button (Get-Edge 0 4 0 8)
 }
 
-function New-BrowserCard($Item) {
-    $id = $Item.Id
-    $parts = New-Object Collections.Generic.List[object]
-    $parts.Add((New-Text (Get-Fixed $Item.Name) 17 'text' $true))
-    $profiles = Get-ProfileCount $Item
-    if ($profiles -gt 1) {
-        $parts.Add((New-Text (T 'This browser has {0} profiles. Only the first one is transferred.' $profiles) 13 'ask' $true (Get-Edge 0 2 0 2)))
-    }
-    if ($State.SignIns[$id]) {
-        $parts.Add((New-Text (T 'Selected file: {0}' (Get-Fixed (Split-Path $State.SignIns[$id] -Leaf))) 14 'good' $true (Get-Edge 0 4 0 8)))
-        $parts.Add((New-Stack 'Horizontal' @(New-Button (T 'Remove the selection') 'Pill' $id { $State.SignIns.Remove($this.Tag); Show-Page } $Item.Name)))
+function New-PasswordCard {
+    $parts = @(New-Text (T 'Your password for the move') 17 'text' $true)
+    if ($State.Password) {
+        $parts += New-Text (T 'The password has been set. You need it once on Universal OS.') 14 'good' $true (Get-Edge 0 4 0 8)
+        $parts += New-Stack 'Horizontal' @(New-Button (T 'Change the password') 'Pill' $null { Reset-Password })
         return New-Card (New-Stack 'Vertical' $parts)
     }
+    $parts += New-Text (T 'It locks everything that gives access to your accounts. You need it once on Universal OS, and nobody can open these files without it. Use at least 10 characters.') 14 'text' $false (Get-Edge 0 2 0 6)
+    $boxes = @(foreach ($name in 'Password', 'Repeat the password') {
+        $box = New-Object Windows.Controls.PasswordBox
+        $box.Padding = 6; $box.Width = 320; $box.HorizontalAlignment = 'Left'; $box.BorderBrush = Get-Brush '#C3C8D2'
+        [Windows.Automation.AutomationProperties]::SetName($box, (T $name))
+        $box
+    })
+    $parts += (New-Text (T 'Password') 13 'soft'), $boxes[0], (New-Text (T 'Repeat the password') 13 'soft' $false (Get-Edge 0 8 0 0)), $boxes[1]
+    $Live.Told = New-Text '' 14 'bad' $true (Get-Edge 0 6 0 0)
+    $use = New-Button (T 'Use this password') 'Main' $boxes { Set-Password $this.Tag[0] $this.Tag[1] }
+    $parts += $Live.Told, (New-Stack 'Horizontal' @($use) (Get-Edge 0 6 0 0))
+    return New-Card (New-Stack 'Vertical' $parts)
+}
+
+function New-GitHubCard($Item) {
+    $words = New-Stack 'Vertical' @((New-Text (Get-Fixed $Item.Name) 17 'text' $true),
+        (New-Text (T 'This program can hand over its sign-in. If you agree, it is asked once, and its answer is stored only in a locked form.') 13 'soft'))
+    $answer = New-Answer (T 'Yes') (T 'No') $null { $State.GitHub = $this.Tag.Value; Show-Page } (T 'Transfer the sign-in')
+    Set-Answer $answer $State.GitHub
+    return New-Card (New-Line $words (New-Stack 'Vertical' @((New-Text (T 'Transfer the sign-in') 12 'soft'), $answer) (Get-Edge 16 0 0 0)))
+}
+
+# One kind of file of a profile: what is chosen, or how to choose it.
+function New-FileLine([string] $List, [string] $Title, $Item, $Profile) {
+    $tag = @{ List = $List; Item = $Item; Profile = $Profile; File = $null }
+    $chosen = Get-Chosen $List $Item.Id $Profile.Folder
+    $buttons = New-Stack 'Horizontal' @() (Get-Edge 12 0 0 0)
+    $words = T 'not selected yet'; $color = 'soft'
+    if ($Check -and $List -eq 'SignIns' -and $Check.Item.Id -eq $Item.Id -and $Check.Profile.Folder -eq $Profile.Folder) { $words = T 'the password is being checked' }
+    elseif ($chosen) {
+        $words = Get-Fixed (Split-Path $chosen.File -Leaf); $color = 'good'
+        [void] $buttons.Children.Add((New-Button (T 'Remove the selection') 'Pill' $tag { Remove-Chosen $this.Tag.List $this.Tag.Item.Id $this.Tag.Profile.Folder; Show-Page } "$Title, $($Profile.Name)"))
+    } else {
+        $ready = $(if ($List -eq 'SignIns') { Find-SignInFile $Item.Id $Profile ($Item.Profiles.Count -lt 2) })
+        if ($ready) {
+            $tag.File = $ready.FullName
+            $words = T '{0}, saved at {1}' (Get-Fixed $ready.Name) $ready.LastWriteTime.ToString('HH:mm')
+            [void] $buttons.Children.Add((New-Button (T 'Use this file') 'PillYes' $tag { Start-Check $this.Tag.Item $this.Tag.Profile $this.Tag.File } $ready.Name))
+        }
+        $choose = New-Button (T 'Choose the file') 'Pill' $tag {
+            $dialog = New-Object Microsoft.Win32.OpenFileDialog
+            $dialog.Filter = $(if ($this.Tag.List -eq 'SignIns') { 'UOSMOVE|*.uosmove' } else { 'CSV|*.csv' })
+            if (-not $dialog.ShowDialog($Window)) { return }
+            if ($this.Tag.List -eq 'SignIns') { Start-Check $this.Tag.Item $this.Tag.Profile $dialog.FileName }
+            else { Set-PasswordFile $this.Tag.Item $this.Tag.Profile $dialog.FileName }
+        } "$Title, $($Profile.Name)"
+        $choose.Margin = Get-Edge 6 0 0 0
+        $choose.IsEnabled = -not $Check -or $List -ne 'SignIns'
+        [void] $buttons.Children.Add($choose)
+    }
+    $text = New-Text "${Title}: $words" 14 $color ([bool] $chosen)
+    $text.VerticalAlignment = 'Center'
+    return New-Line $text $buttons (Get-Edge 0 3 0 3)
+}
+
+function New-BrowserCard($Item) {
+    $id = $Item.Id
+    $several = $Item.Profiles.Count -gt 1
+    $parts = New-Object Collections.Generic.List[object]
+    $parts.Add((New-Text (Get-Fixed $Item.Name) 17 'text' $true))
+    if ($several) { $parts.Add((New-Text (T 'This browser has {0} profiles. Repeat the steps in each profile whose sign-ins you want to transfer.' $Item.Profiles.Count) 13 'ask' $true (Get-Edge 0 2 0 2))) }
     $parts.Add((New-Text (T '1. Open this browser, enter the following in the address bar and press Enter:') 14 'text' $false (Get-Edge 0 8 0 0)))
     $parts.Add((New-CopyLine $BrowserPages[$id]))
     $parts.Add((New-Text (T '2. Turn on "Developer mode" on that page.')))
     $parts.Add((New-Text (T '3. Select "Load unpacked" and choose this folder:') 14 'text' $false (Get-Edge 0 8 0 0)))
     $parts.Add((New-CopyLine $Extension))
-    $parts.Add((New-Text (T '4. A page opens automatically. Choose a password there and save the file. Then return to this window.')))
-    $buttons = New-Stack 'Horizontal' @() (Get-Edge 0 12 0 0)
-    $ready = Find-SignInFile $id
-    if ($ready) {
-        $time = $ready.LastWriteTime.ToString('HH:mm')
-        [void] $buttons.Children.Add((New-Button (T 'Use {0} saved at {1}' (Get-Fixed $ready.Name) $time) 'Main' @{ Id = $id; Path = $ready.FullName } { Set-SignInFile $this.Tag.Id $this.Tag.Path }))
+    $parts.Add((New-Text (T '4. A page opens automatically. Enter the name of the profile and your password there, and save the file. Then return to this window.')))
+
+    # The official way for saved passwords. Closed at first, because not everybody needs it.
+    $key = "passwords:$id"
+    $isOpen = [bool] $State.Open[$key]
+    $title = New-Text (T 'Saved passwords of this browser') 14 'text' $true
+    $title.VerticalAlignment = 'Center'
+    $show = New-Button $(if ($isOpen) { T 'Hide the steps' } else { T 'Show the steps' }) 'Pill' $key { $State.Open[$this.Tag] = -not $State.Open[$this.Tag]; Show-Page } $Item.Name
+    $parts.Add((New-Line $title $show (Get-Edge 0 12 0 4)))
+    if ($isOpen) {
+        $number = 0
+        foreach ($step in $Export[$id] + 'Windows may ask for the password of this computer. Save the file, return to this window and choose it below.') {
+            $number++
+            $parts.Add((New-Text "$number. $(T $step)" 14 'text' $false (Get-Edge 0 2 0 2)))
+        }
+        $parts.Add((New-Text (T 'Anyone who opens the exported file can read your passwords. This program stores them only in a locked form, and offers to delete the file at the end.') 13 'ask' $false (Get-Edge 0 4 0 4)))
     }
-    $choose = New-Button (T 'Choose the file') 'Base' $id {
-        $dialog = New-Object Microsoft.Win32.OpenFileDialog
-        $dialog.Filter = 'UOSMOVE|*.uosmove'
-        if ($dialog.ShowDialog($Window)) { Set-SignInFile $this.Tag $dialog.FileName }
-    } $Item.Name
-    if ($ready) { $choose.Margin = Get-Edge 8 0 0 0 }
-    [void] $buttons.Children.Add($choose)
-    $parts.Add($buttons)
+    foreach ($one in $Item.Profiles) {
+        $lines = @()
+        if ($several) {
+            $name = New-Text (T 'Profile: {0}' (Get-Fixed $one.Name)) 15 'text' $true
+            $copy = New-Button (T 'Copy the name') 'Pill' $one.Name { [Windows.Clipboard]::SetText($this.Tag); $this.Content = T 'Copied' } $one.Name
+            $lines += New-Line $name $copy (Get-Edge 0 0 0 2)
+        }
+        $lines += New-FileLine 'SignIns' (T 'Sign-ins') $Item $one
+        if ($isOpen -or (Get-Chosen 'Passwords' $id $one.Folder)) { $lines += New-FileLine 'Passwords' (T 'Saved passwords') $Item $one }
+        $edge = [Windows.Controls.Border]::new()
+        $edge.BorderBrush = Get-Brush '#DDE1E8'; $edge.BorderThickness = Get-Edge 0 1 0 0; $edge.Padding = Get-Edge 0 8 0 6; $edge.Margin = Get-Edge 0 6 0 0
+        $edge.Child = New-Stack 'Vertical' $lines
+        $parts.Add($edge)
+    }
     return New-Card (New-Stack 'Vertical' $parts)
 }
 
 function Show-SignIns {
-    Add-Title (T 'Keep your sign-ins') (T 'A small extension saves the sign-ins of a browser in one file. Only your password can open this file, and you need the password once on Universal OS.')
+    Add-Title (T 'Keep your sign-ins') (T 'This step is optional. If you skip it, you must sign in again to your websites and to some programs.')
+    Add-Body (New-PasswordCard)
+    if (-not $State.Password) {
+        Add-Body (New-Card (New-Text (T 'After you have chosen a password, the steps for your browsers are shown here.') 14 'soft') '#F9FAFC')
+        return
+    }
+    foreach ($item in $State.Found.Programs) { if ($item.Id -eq 'github-cli' -and $item.Keep) { Add-Body (New-GitHubCard $item) } }
     $browsers = @(Get-SignInBrowser)
+    if ($browsers.Count) { Add-Body (New-Text (T 'A small extension saves the sign-ins of a browser in one file that only your password can open.') 14 'soft' $false (Get-Edge 0 4 0 10)) }
     foreach ($item in $browsers) { Add-Body (New-BrowserCard $item) }
     if (-not $browsers.Count) { Add-Body (New-Card (New-Text (T 'The programs that you transfer do not include Edge, Chrome or Brave.'))) }
     $notes = @(
-        (T 'This step is optional. If you skip it, you must sign in to your websites again.'),
         (T 'Complete this step last, and do not sign out of websites afterwards. Signing out also ends the sign-ins in the file.'),
-        (T 'The file does not contain saved passwords. Turn on synchronisation in the browser to transfer them.'),
+        (T 'Use the same password in the extension as in this window.'),
         (T 'Remove the extension when you have finished.')
     )
     Add-Body (New-Card (New-Stack 'Vertical' @(foreach ($note in $notes) { New-Text "-  $note" 13 'soft' $false (Get-Edge 0 2 0 2) })) '#F9FAFC')
@@ -601,7 +763,7 @@ function New-List([string] $Title, [string] $Color, [string] $More, $Items, [scr
 function Get-PlaceBytes($Choice, [bool] $Trial) {
     $sum = 0L; $open = $false
     foreach ($item in $State.Found.Programs) {
-        $bytes = Get-ProgramBytes $item $Trial
+        $bytes = Get-ProgramBytes $item $Trial ([bool] $State.Password)
         if ($bytes -lt 0) { $open = $true } else { $sum += $bytes }
     }
     if ($Trial) {
@@ -621,7 +783,50 @@ function Update-Need {
     $enough = $free -ge $sum + $Spare
     $Live.Free.Text = $(if ($enough) { T 'Available: {0}' (Get-SizeText $free) } else { T 'Available: {0}. This is not sufficient.' (Get-SizeText $free) })
     $Live.Free.Foreground = Get-Brush $Colors[$(if ($enough) { 'good' } else { 'bad' })]
-    $Next.IsEnabled = $enough
+    # Without a password, it has to be said that some files stay out.
+    $Next.IsEnabled = $enough -and ($State.Password -or $State.NoLock)
+    $counted = @($State.Found.Programs | Where-Object { $null -ne $_.Sizes }).Count
+    if ($Live.Counted -ne $counted) { $Live.Counted = $counted; Show-Space }
+}
+
+# Everything large that comes along with the programs, the largest first.
+function Get-LargePiece {
+    foreach ($item in $State.Found.Programs) {
+        if (-not $item.Keep -or $null -eq $item.Sizes) { continue }
+        foreach ($size in $item.Sizes) {
+            if ($size.Bytes -lt $Large -or ($size.Stays -and -not $State.Trial) -or ($size.Kind -eq 'data' -and -not $item.Data)) { continue }
+            if ($size.Locked -and -not $State.Password) { continue }
+            [pscustomobject]@{ Item = $item; Size = $size; Bytes = $size.Bytes }
+        }
+    }
+}
+
+function Show-Space {
+    $Live.Space.Children.Clear()
+    $pieces = @(Get-LargePiece | Sort-Object Bytes -Descending)
+    if (-not $pieces.Count) { return }
+    $parts = @((New-Text (T 'What requires the most space') 16 'text' $true), (New-Text (T 'A folder that you leave out remains on the Windows drive. It is not in the package.') 13 'soft' $false (Get-Edge 0 0 0 6)))
+    foreach ($piece in $pieces) {
+        $path = New-Text $piece.Size.Path 12 'soft'
+        $path.FlowDirection = 'LeftToRight'
+        if ($State.Language -eq 'ar') { $path.TextAlignment = 'Right' }
+        $words = @((New-Text (T '{0}, {1}' (Get-Fixed $piece.Item.Name) (Get-SizeText $piece.Bytes)) 14), $path)
+        if ($piece.Size.Again) { $words += New-Text (T 'It can be downloaded again.') 12 'soft' }
+        $left = New-Stack 'Vertical' $words
+        if ($piece.Size.Piece) {
+            $answer = New-Answer (T 'Include') (T 'Leave out') $piece { Set-Piece $this.Tag.Item $this.Tag.Value } $piece.Size.Path
+            Set-Answer $answer ($piece.Item.Out -notcontains $piece.Size.Path)
+        } else { $answer = New-Text (T 'Required') 13 'soft' }
+        $answer.Margin = Get-Edge 16 0 0 0
+        $parts += New-Line $left $answer (Get-Edge 0 4 0 4)
+    }
+    [void] $Live.Space.Children.Add((New-Card (New-Stack 'Vertical' $parts)))
+}
+
+function Set-Piece($Piece, [bool] $Value) {
+    $Piece.Item.Out = @($Piece.Item.Out | Where-Object { $_ -ne $Piece.Size.Path }) + @(if (-not $Value) { $Piece.Size.Path })
+    $Live.Counted = -1
+    Update-Need
 }
 
 function New-Radio([string] $Text, [string] $More, [bool] $On, [scriptblock] $Click) {
@@ -631,6 +836,21 @@ function New-Radio([string] $Text, [string] $More, [bool] $On, [scriptblock] $Cl
     [Windows.Automation.AutomationProperties]::SetName($radio, $Text)
     $radio.Add_Click($Click)
     return $radio
+}
+
+# Files that open an account travel only locked. Without a password this has to be decided.
+function New-LockCard {
+    $parts = @((New-Text (T 'Files that give access to your accounts') 16 'ask' $true))
+    $parts += New-Text $(if ($State.NoLock) { T 'You chose to continue without a password. These files are not in the package, and you must sign in again.' }
+        else { T 'These files are transferred only in a locked form. Choose a password, or continue without these files.' })
+    $buttons = @(New-Button (T 'Choose a password') 'Main' $null { Set-Page 'Sign-ins' })
+    if (-not $State.NoLock) {
+        $skip = New-Button (T 'Continue without these files') 'Base' $null { $State.NoLock = $true; Show-Page }
+        $skip.Margin = Get-Edge 8 0 0 0
+        $buttons += $skip
+    }
+    $parts += New-Stack 'Horizontal' $buttons (Get-Edge 0 10 0 0)
+    return New-Card (New-Stack 'Vertical' $parts) '#FFF8EB' '#EBD3A4'
 }
 
 function Show-Summary {
@@ -678,6 +898,9 @@ function Show-Summary {
     $parts += New-Stack 'Horizontal' @($box, $folder)
     $parts += $Live.Need, $Live.Free
     Add-Body (New-Card (New-Stack 'Vertical' $parts))
+    if (-not $State.Password) { Add-Body (New-LockCard) }
+    $Live.Space = New-Stack
+    Add-Body $Live.Space
 
     $path = { param($Node) "$(Get-Fixed $Node.Path)  ($(Get-SizeText $Node.Bytes))" }
     $gone = @($choice | Where-Object { (Get-Decision $_) -eq $false })
@@ -688,7 +911,7 @@ function Show-Summary {
     $plain = { param($Line) $Line }
     $states = @{ ready = @(); ask = @(); no = @() }
     foreach ($item in $found.Programs) {
-        $expect, $why = Get-Expectation $item ([bool] $State.SignIns[$item.Id])
+        $expect, $why = Get-Expectation $item $State
         $states[$expect] += "$(Get-Fixed $item.Name): $(T $why)"
     }
     New-List (T 'Programs that require one step from you') 'ask' (T 'Most of these programs require you to sign in again.') $states.ask $plain
@@ -709,7 +932,8 @@ function Get-DiskFile([string] $Folder) {
 
 function Start-Writing {
     $move = @{
-        Programs = $State.Found.Programs; Files = $Choice; SignIns = $State.SignIns; System = $State.Found.System
+        Programs = $State.Found.Programs; Files = $Choice; SignIns = @($State.SignIns); System = $State.Found.System
+        Passwords = @($State.Passwords); Password = $State.Password; GitHub = $State.GitHub
         User = $State.Found.User; Folder = (Join-Path $State.Target $PackageName); Trial = $State.Trial
     }
     $disk = $(if ($State.Trial -and $State.Disk) { Get-DiskFile $State.Target } else { '' })
@@ -761,10 +985,31 @@ function Show-End {
     $todo = @($(if ($State.Trial) { T 'Connect this package to the virtual machine in which you test Universal OS.' }
         else { T 'Start this computer from the USB drive that contains Universal OS. The installer finds the package.' }))
     $todo += (T 'Do not sign out of your websites, and do not change the files that you keep, until the move is complete.')
+    if ($State.Password) { $todo += (T 'Remember your password. Without it, nobody can open the sign-ins in the package.') }
     $todo += (T 'Do not share the package. It contains the data of your programs.')
     Add-Body (New-Card (New-Stack 'Vertical' (@(New-Text (T 'Next steps') 16 'text' $true) + @(foreach ($line in $todo) { New-Text "-  $line" 14 'text' $false (Get-Edge 0 4 0 0) }))))
+    if (@($State.Passwords).Count -or $State.Deleted) { Add-Body (New-DeleteCard) }
     $line = { param($One) "$(Get-Fixed $One.From): $(Get-KnownText $One.Why)" }
     New-List (T 'Items that are not in the package') 'ask' (T 'These items are still on the Windows drive.') $done.Left $line
+}
+
+# The exported passwords lie open in Windows. They are deleted only when the person presses the button.
+function New-DeleteCard {
+    if (-not @($State.Passwords).Count) { return New-Card (New-Text (T 'The exported files with your passwords have been deleted.') 14 'good' $true) }
+    $parts = @((New-Text (T 'Delete the exported passwords') 16 'ask' $true))
+    $parts += New-Text (T 'Anyone who opens these files can read your passwords. The package contains them in a locked form, so the files are no longer required.')
+    foreach ($one in $State.Passwords) { $parts += New-Text (Get-Fixed $one.File) 13 'soft' }
+    $parts += New-Stack 'Horizontal' @(New-Button (T 'Delete these files permanently') 'Main' $null { Remove-PasswordFile }) (Get-Edge 0 10 0 0)
+    return New-Card (New-Stack 'Vertical' $parts) '#FFF8EB' '#EBD3A4'
+}
+
+function Remove-PasswordFile {
+    $still = @(foreach ($one in $State.Passwords) {
+        try { [IO.File]::Delete($one.File); $State.Deleted++ } catch { $one }
+    })
+    $State.Passwords = $still
+    Show-Page
+    if ($still.Count) { Show-Message (T 'Some files could not be deleted. Close other programs and try again.') }
 }
 
 # --- The window -----------------------------------------------------------------
@@ -857,6 +1102,7 @@ function Step-Back {
 
 # Looks several times a second at what the work next to the window has done.
 function Update-Window {
+    if ($Check -and $Check.Handle.IsCompleted) { Complete-Check; return }
     if (-not $Work) { return }
     if ($Shared.Finished) {
         $result = $Shared.Result; $problem = $Shared.Error; $trouble = $Shared.Trouble
@@ -931,5 +1177,6 @@ try {
     [void] [Windows.MessageBox]::Show((T 'The program could not start. Nothing was changed.'), (T 'Move to Universal OS'))
 } finally {
     if ($Timer) { $Timer.Stop() }
+    Stop-Check
     Stop-Work
 }

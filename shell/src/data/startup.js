@@ -52,3 +52,7 @@ export function isTime(plan, now) {
   const time = `${String(soon.getHours()).padStart(2, '0')}:${String(soon.getMinutes()).padStart(2, '0')}`;
   return plan.time === time && plan.days.includes(soon.getDay());
 }
+
+/** Timers stand still while the computer sleeps, so an end can come much later than it was told. */
+const LATE = 30_000;
+export const isTooLate = (due, now) => now - due > LATE;

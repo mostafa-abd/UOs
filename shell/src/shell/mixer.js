@@ -1,6 +1,7 @@
 /** How loud each app is, and where sound comes out. For Control Center and System Settings. */
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { t } from '../core/language.js';
 import { limited } from '../core/limited.js';
 import { call, refreshStatus } from '../core/system.js';
 import { symbol } from '../art/icons.js';
@@ -71,14 +72,14 @@ const picture = ({ id, shell }) =>
 export const appSliders = () =>
   (view?.apps ?? []).map(
     (app) =>
-      `<div class="mixer-app">${picture(app)}<label><span dir="auto">${esc(app.name)}</span><input type="range" min="0" max="100" data-mixer="${app.streams.join()}" value="${app.volume}" style="--value:${app.volume}%" aria-label="Volume of ${esc(app.name)}"></label></div>`,
+      `<div class="mixer-app">${picture(app)}<label><span dir="auto" data-ours>${esc(app.name)}</span><input type="range" min="0" max="100" data-mixer="${app.streams.join()}" value="${app.volume}" style="--value:${app.volume}%" aria-label="Volume of ${esc(app.name)}"></label></div>`,
   );
 
 const outputs = () =>
   view.outputs
     .map(
       ({ key, name, plug, used }) =>
-        `<button class="output" ${on('mixer:output', key)} aria-pressed="${used}"><i>${symbol(/head|ear|buds|phones/i.test(`${name} ${plug}`) ? 'headphones' : 'volume', 2)}</i><span dir="auto">${esc(plug ?? name ?? 'Unknown')}${plug ? `<small dir="auto">${esc(name ?? '')}</small>` : ''}</span></button>`,
+        `<button class="output" ${on('mixer:output', key)} aria-pressed="${used}"><i>${symbol(/head|ear|buds|phones/i.test(`${name} ${plug}`) ? 'headphones' : 'volume', 2)}</i><span dir="auto">${esc(plug ?? name ?? t('Unknown'))}${plug ? `<small dir="auto">${esc(name ?? '')}</small>` : ''}</span></button>`,
     )
     .join('');
 

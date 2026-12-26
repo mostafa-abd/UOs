@@ -24,7 +24,7 @@ const plain = (text) =>
 const isText = (text) =>
   /^[A-Z“{‘]|^[\d⌃⌥⌘⇧+−].* [a-z]+ [a-z]+/.test(text) &&
   /[a-z]{2}/.test(text.replace(/\{\}/g, '')) &&
-  !/^[A-Z][a-zA-Z]*[A-Z_]\w*$|^[\w{}-]+[/:.=]\S*$|[<>=]|^\W*$|;$|px|--|var\(|^M\d/.test(text) &&
+  !/^[A-Z][a-zA-Z]*[A-Z_]\w*$|^[\w{}-]+[/:.=]\S+$|[<>=]|^\W*$|;$|px|--|var\(|^M\d/.test(text) &&
   !/^(Arrow|Key|Digit|Numpad)\w+$/.test(text);
 
 function textsOf(text) {

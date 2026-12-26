@@ -4,6 +4,7 @@
  */
 import { registerActions } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
+import { t } from '../core/language.js';
 import { onPrefChange, prefs } from '../core/prefs.js';
 import { onStatus, status, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
@@ -38,7 +39,7 @@ const samples = {
 };
 
 const power = (name, isOn, action, detail = '') =>
-  `<div class="quick-line"><span dir="auto">${name}${detail ? `<small>${detail}</small>` : ''}</span><button class="switch" role="switch" aria-checked="${isOn}" aria-label="${name}" ${action}><i></i></button></div>`;
+  `<div class="quick-line"><span dir="auto" data-ours>${name}${detail ? `<small>${detail}</small>` : ''}</span><button class="switch" role="switch" aria-checked="${isOn}" aria-label="${name}" ${action}><i></i></button></div>`;
 const foot = (label, pane) =>
   `<footer data-closes><button ${on('settings:open', pane)}>${label}</button></footer>`;
 const quiet = (text) => `<p>${text}</p>`;
@@ -55,7 +56,7 @@ function networkRow({ name, signal, used, secured, known, company }) {
         ? ''
         : 'No password, so others can read the traffic';
   const does = used ? 'wifi:leave' : company && !known ? 'wifi:company' : 'wifi:join';
-  return `<button class="quick-row" data-key="${esc(`net ${name}`)}" ${on(does, name)} aria-pressed="${Boolean(used)}" title="${strengthOf(signal)} signal" ${networks().busy ? 'disabled' : ''}><i style="opacity:${0.35 + signal / 154}">${symbol('wifi', 2.2)}</i><span dir="auto">${esc(name)}${about ? `<small>${about}</small>` : ''}</span>${secured ? symbol('lock', 2) : ''}</button>`;
+  return `<button class="quick-row" data-key="${esc(`net ${name}`)}" ${on(does, name)} aria-pressed="${Boolean(used)}" title="${strengthOf(signal)} signal" ${networks().busy ? 'disabled' : ''}><i style="opacity:${0.35 + signal / 154}">${symbol('wifi', 2.2)}</i><span dir="auto">${esc(name)}${about ? `<small>${t(about)}</small>` : ''}</span>${secured ? symbol('lock', 2) : ''}</button>`;
 }
 
 function wifiPart() {
@@ -112,7 +113,7 @@ function modePart() {
 function busyPart() {
   const busy = system ? busyApps() : samples.busy;
   const row = ({ group, name, cpu }) =>
-    `<div class="quick-line" data-key="${esc(`app ${group}`)}">${iconOf(group)}<span dir="auto">${esc(name)}</span><small>${muchOf(cpu)}</small></div>`;
+    `<div class="quick-line" data-key="${esc(`app ${group}`)}">${iconOf(group)}<span dir="auto" data-ours>${esc(name)}</span><small>${muchOf(cpu)}</small></div>`;
   const text = busy ? 'No app uses much energy at the moment' : 'Searching…';
   return `<h3>Currently uses the most energy</h3><div>${busy?.map(row).join('') || quiet(text)}</div>`;
 }

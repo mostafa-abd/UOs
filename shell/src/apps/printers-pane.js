@@ -1,6 +1,7 @@
 /** Printers and scanners: what is there, what waits, and adding one. */
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { t } from '../core/language.js';
 import { call, system } from '../core/system.js';
 import {
   inkLook,
@@ -201,7 +202,7 @@ function inkPart() {
   const rows = view.ink.map((one) => {
     const { paint, low, text } = inkLook(one);
     return row(
-      `<b class="storage-dot ink-dot" style="background:${paint}"></b><span dir="auto">${esc(one.name || 'Cartridge')}</span>`,
+      `<b class="storage-dot ink-dot" style="background:${paint}"></b><span dir="auto">${esc(one.name || t('Cartridge'))}</span>`,
       `<span class="setting-buttons"><span class="ink-level"><i style="width:${one.percent ?? 50}%;background:${paint}"></i></span><span class="value${low ? ' ink-low' : ''}">${text}</span></span>`,
     );
   });

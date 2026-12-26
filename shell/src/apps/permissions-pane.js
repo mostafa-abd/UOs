@@ -33,7 +33,7 @@ export function permissionsPane() {
   );
   const rows = appsWithRights().map(
     (id) =>
-      `<button class="setting start-app" ${on('permissions:open', id)}>${iconFor(id)}<span dir="auto">${esc(appName(id))}<small>${kinds[ownerOf(id)[0]]}</small></span><span class="value">›</span></button>`,
+      `<button class="setting start-app" ${on('permissions:open', id)}>${iconFor(id)}<span dir="auto" data-ours>${esc(appName(id))}<small>${kinds[ownerOf(id)[0]]}</small></span><span class="value">›</span></button>`,
   );
   return `${head}${group(...(rows.length ? rows : [value('No app was added yet', '')]))}${group(
     row(
@@ -52,7 +52,7 @@ export function permissionsPane() {
 export function permissionPane() {
   if (!app || !ownerOf(app)) return permissionsPane();
   const [kind] = ownerOf(app);
-  const head = `<div class="group intro">${iconFor(app)}<h2 dir="auto">${esc(appName(app))}</h2><p>${facts[kind]}</p></div>`;
+  const head = `<div class="group intro">${iconFor(app)}<h2 dir="auto" data-ours>${esc(appName(app))}</h2><p>${facts[kind]}</p></div>`;
   if (kind === 'android')
     return `${head}${problem(error)}${group(row('Its permissions', button('permissions:android', app, 'Open in Android…'), 'Camera, microphone, contacts and more'))}`;
   if (!system) return head + group(value('Permissions', 'Available on a real computer'));

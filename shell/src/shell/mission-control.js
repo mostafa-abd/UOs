@@ -79,7 +79,7 @@ function renderBar(added) {
       const name = esc(spaceName(space, appName));
       const label = space.app
         ? `<small>${name}</small>`
-        : `<button class="name" ${on('space:name', space.id)} data-name="${space.id}" title="Rename" dir="auto">${name}</button>`;
+        : `<button class="name" ${on('space:name', space.id)} data-name="${space.id}" title="Rename" dir="auto" data-ours>${name}</button>`;
       const remove =
         only || space.app
           ? ''

@@ -1,7 +1,9 @@
 /** Clock: the time in other cities, alarms, a stopwatch and timers. */
 import { registerActions } from '../core/actions.js';
 import { $, $$, esc, on } from '../core/dom.js';
+import { t } from '../core/language.js';
 import { prefs, setPref } from '../core/prefs.js';
+import { dateText, firstDay } from '../core/region.js';
 import { onSystem, system } from '../core/system.js';
 import {
   clockCities,
@@ -124,12 +126,15 @@ function alarms() {
   return `<div class="clock-alarms" data-scroll="alarms">${prefs.alarms
     .map((alarm) => {
       const [time, half] = timeText(alarm.time).split(' ');
-      const about = [alarm.label, daysText(alarm.days)].filter(Boolean).map(esc).join(', ');
+      const about = [alarm.label, daysHere(alarm.days)].filter(Boolean).map(esc).join(', ');
       const isOn = alarm.on || Boolean(alarm.snooze);
-      return `<div class="clock-alarm ${isOn ? '' : 'off'}" data-key="${alarm.id}" data-alarm="${alarm.id}"><button class="open" ${on('clock:alarm', alarm.id)} aria-label="Change the alarm at ${esc(timeText(alarm.time))}"><strong>${time}<small>${half}</small></strong><span dir="auto">${about || 'Once'}</span><small class="next">${esc(stateOf(alarm))}</small></button><button class="switch" role="switch" aria-checked="${isOn}" aria-label="Alarm at ${esc(timeText(alarm.time))}" ${on('clock:turn', alarm.id)}><i></i></button></div>`;
+      return `<div class="clock-alarm ${isOn ? '' : 'off'}" data-key="${alarm.id}" data-alarm="${alarm.id}"><button class="open" ${on('clock:alarm', alarm.id)} aria-label="Change the alarm at ${esc(timeText(alarm.time))}"><strong>${time}<small>${half}</small></strong><span dir="auto">${about || t('Once')}</span><small class="next">${esc(stateOf(alarm))}</small></button><button class="switch" role="switch" aria-checked="${isOn}" aria-label="Alarm at ${esc(timeText(alarm.time))}" ${on('clock:turn', alarm.id)}><i></i></button></div>`;
     })
     .join('')}<p class="quiet-note" data-key="note">${honest()}</p></div>`;
 }
+
+/** The days of an alarm in the language of the page. */
+const daysHere = (days) => daysText(days).split(', ').map(t).join(', ');
 
 const options = (list, now) =>
   list
@@ -140,11 +145,13 @@ function askAlarm(id) {
   const old = prefs.alarms.find((alarm) => alarm.id === Number(id));
   const next = new Date(Date.now() + 3600_000);
   const alarm = old ?? { time: `${String(next.getHours()).padStart(2, '0')}:00`, days: [] };
-  const days = dayNames
-    .map(
-      (name, at) =>
-        `<label title="${name}"><input type="checkbox" name="day" value="${at}" ${alarm.days.includes(at) ? 'checked' : ''} aria-label="${name}"><i>${name[0]}</i></label>`,
-    )
+  // As in the calendar: the week begins where it does in this country, and has the letters of the language.
+  const days = Array.from({ length: 7 }, (_, at) => (firstDay() + at) % 7)
+    .map((day) => {
+      // January 4, 2026 is a Sunday.
+      const letter = dateText(new Date(2026, 0, 4 + day), { weekday: 'narrow' });
+      return `<label title="${dayNames[day]}"><input type="checkbox" name="day" value="${day}" ${alarm.days.includes(day) ? 'checked' : ''} aria-label="${dayNames[day]}"><i>${letter}</i></label>`;
+    })
     .join('');
   openLayer(
     `<form class="dialog event-dialog alarm-dialog glass thick" data-form="alarm" data-id="${old?.id ?? ''}" role="dialog" aria-label="${old ? 'Change the Alarm' : 'New Alarm'}"><input type="time" name="time" value="${alarm.time}" aria-label="Time" required><fieldset aria-label="Repeat">${days}</fieldset><label>Name<input name="label" value="${esc(alarm.label ?? '')}" placeholder="Alarm" maxlength="80" autocomplete="off" dir="auto"></label><label>Sound<select name="sound" data-ring>${options(ringSounds, alarm.sound ?? 'dawn')}</select></label><div>${old ? `<button type="button" ${on('clock:alarm-drop', old.id)}>Delete</button>` : `<button type="button" ${on('layer:close')}>Cancel</button>`}<button class="primary">Save</button></div></form>`,

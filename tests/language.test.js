@@ -59,6 +59,30 @@ test('half a sentence is not translated', () => {
   assert.equal(look('Install gimp'), 'تثبيت gimp');
 });
 
+test('a name does not take the next words of a row with it', () => {
+  const look = makeDictionary('ar', {
+    'Connected over {}': 'متصل عبر {}',
+    'Battery {}': 'البطارية {}',
+    'Quit “{}”?': 'إنهاء «{}»؟',
+  });
+  assert.equal(look('Connected over Wi-Fi · Battery 82%'), 'متصل عبر Wi-Fi · البطارية 82%');
+  assert.equal(look('Quit “A · B”?'), 'إنهاء «A · B»؟');
+});
+
+test('words of ours are not marked as those of a person', async () => {
+  const folder = new URL('../shell/src/', import.meta.url);
+  for (const file of (await readdir(folder, { recursive: true })).filter((one) =>
+    one.endsWith('.js'),
+  )) {
+    const code = await readFile(new URL(file.replaceAll('\\', '/'), folder), 'utf8');
+    // The title of a question: whoever asks gives it as a whole sentence.
+    for (const [found] of code.matchAll(
+      /<h2 dir="auto"(?! data-ours)[^>]*>(\$\{esc\((title|text)\)\}|[A-Z][a-z]+ )/g,
+    ))
+      assert.fail(`${file}: ${found}`);
+  }
+});
+
 test('Arabic has six kinds of numbers', () => {
   const look = makeDictionary('ar', {
     '{} files': { one: 'ملف واحد', two: 'ملفان', few: '{} ملفات', other: '{} ملف' },

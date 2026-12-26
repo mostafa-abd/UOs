@@ -102,7 +102,7 @@ function row(note) {
   const [picture] = picturesIn(note);
   const time = shortDate(note.deleted ?? note.changed);
   const inFolder = state.query || state.place === 'all';
-  return `<button class="note-row" data-key="note-${note.id}" data-id="${note.id}" ${on('notes:open', note.id)} ${note.id === state.selected ? 'aria-current="page"' : ''}><span><b dir="auto">${note.locked ? symbol(isClosed(note) ? 'lock' : 'unlock', 2) : ''}${esc(titleOf(note))}</b><small dir="auto">${time ? `<time>${time}</time>` : ''}${esc(summaryOf(note))}</small>${inFolder ? `<small class="in-folder">${symbol('folder', 2)}<span dir="auto">${esc(folderName(note.folder))}</span></small>` : ''}</span>${picture ? `<img src="${esc(pictureUrl(picture))}" alt="" loading="lazy">` : ''}</button>`;
+  return `<button class="note-row" data-key="note-${note.id}" data-id="${note.id}" ${on('notes:open', note.id)} ${note.id === state.selected ? 'aria-current="page"' : ''}><span><b dir="auto">${note.locked ? symbol(isClosed(note) ? 'lock' : 'unlock', 2) : ''}${esc(titleOf(note))}</b><small dir="auto">${time ? `<time>${time}</time>` : ''}${esc(summaryOf(note))}</small>${inFolder ? `<small class="in-folder">${symbol('folder', 2)}<span dir="auto" data-ours>${esc(folderName(note.folder))}</span></small>` : ''}</span>${picture ? `<img src="${esc(pictureUrl(picture))}" alt="" loading="lazy">` : ''}</button>`;
 }
 
 function sidebar() {
@@ -128,7 +128,7 @@ function middle({ groups, count, note }) {
       `<h4 data-key="group-${esc(title)}">${title}</h4>${notes.map(row).join('')}`,
   );
   const none = state.query ? 'Nothing found' : 'No notes';
-  return `<header class="bar"><div class="title"><b dir="auto">${esc(placeTitle())}</b><small>${count} ${count === 1 ? 'note' : 'notes'}</small></div><span class="grow"></span>${toolGroup([lockTool(note), { action: 'notes:delete', label: 'Delete note', icon: 'trash', disabled: !note || isClosed(note) }])}</header><div class="search-field">${symbol('search', 2)}<input type="search" id="notes-find" value="${esc(state.query)}" placeholder="Search" aria-label="Search notes" autocomplete="off" spellcheck="false" maxlength="80"></div><div class="column-list" data-scroll="notes-${state.query ? 'search' : state.place}">${rows.join('') || `<p class="empty" data-key="none">${none}</p>`}</div>`;
+  return `<header class="bar"><div class="title"><b dir="auto" data-ours>${esc(placeTitle())}</b><small>${count} ${count === 1 ? 'note' : 'notes'}</small></div><span class="grow"></span>${toolGroup([lockTool(note), { action: 'notes:delete', label: 'Delete note', icon: 'trash', disabled: !note || isClosed(note) }])}</header><div class="search-field">${symbol('search', 2)}<input type="search" id="notes-find" value="${esc(state.query)}" placeholder="Search" aria-label="Search notes" autocomplete="off" spellcheck="false" maxlength="80"></div><div class="column-list" data-scroll="notes-${state.query ? 'search' : state.place}">${rows.join('') || `<p class="empty" data-key="none">${none}</p>`}</div>`;
 }
 
 function render() {

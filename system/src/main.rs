@@ -127,6 +127,7 @@ mod profile;
 mod properties;
 mod publisher;
 mod radios;
+mod reason;
 mod recent;
 mod recovery_key;
 mod remote;

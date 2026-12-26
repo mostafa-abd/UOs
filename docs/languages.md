@@ -8,7 +8,7 @@ The code of the shell knows nothing about languages. `shell/src/core/language.js
 
 A language from right to left turns the whole desktop around. The styles still say `left` and `right`, and `shell/src/core/mirror.js` exchanges them once. The dock, the calculator, the buttons of the player and code keep their direction. The buttons in the frames of other apps move as well, because the program of the system changes the settings of the compositor.
 
-Names of files, messages and all else that people wrote are never looked up. In the code these places have `dir="auto"` or `translate="no"`. Keep that when you add a new one.
+Names of files, messages and all else that people wrote are never looked up. In the code these places have `dir="auto"` or `translate="no"`. Keep that when you add a new one. A sentence of ours with such a name in it, for example the title of a question, has `dir="auto" data-ours`: it is looked up, and the name in it stays as it is.
 
 Real apps follow the language when they are opened the next time, as far as they have it.
 

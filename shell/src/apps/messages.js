@@ -201,7 +201,7 @@ function render() {
       { action: 'texts:new', label: 'New message', icon: 'compose', disabled: !textPhone() },
     ]),
     sidebar: sidebar() + (isBeside() && service ? besideFoot(service) : ''),
-    heading: `<div class="title"><b dir="auto">${esc(title)}</b></div>`,
+    heading: `<div class="title"><b dir="auto" data-ours>${esc(title)}</b></div>`,
     tools: number
       ? toolGroup([{ action: 'messages:call', value: number, label: 'Call', icon: 'call' }])
       : '',

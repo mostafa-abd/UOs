@@ -35,14 +35,14 @@ export function ask(title, text, buttons, more = '', icon = 'archives') {
       `<button type="button" ${i === buttons.length - 1 ? 'class="primary" autofocus' : ''} ${on('archives:answer', value)}>${label}</button>`,
   );
   return show(
-    `<div class="dialog archive-dialog glass thick" role="alertdialog" aria-label="${esc(title)}">${iconFor(icon)}<h2 dir="auto">${esc(title)}</h2><p>${esc(text)}</p>${more}<div ${buttons.length > 2 ? 'class="many"' : ''}>${row.join('')}</div></div>`,
+    `<div class="dialog archive-dialog glass thick" role="alertdialog" aria-label="${esc(title)}">${iconFor(icon)}<h2 dir="auto" data-ours>${esc(title)}</h2><p>${esc(text)}</p>${more}<div ${buttons.length > 2 ? 'class="many"' : ''}>${row.join('')}</div></div>`,
   );
 }
 
 /** `wrong` says that the last one was not right. */
 export const askPassword = (name, wrong) =>
   show(
-    `<form class="dialog password-dialog glass thick" data-form="archive-password" role="dialog" aria-label="Password for the archive"><span class="way-icon">${symbol('lock')}</span><h2 dir="auto">Password for “${esc(name)}”</h2><p role="status">${wrong ? 'This password is not correct. Try again.' : 'This archive can only be opened with its password.'}</p><input name="password" type="password" aria-label="Password" autocomplete="off" spellcheck="false" required maxlength="120" autofocus><label><input type="checkbox" data-shows="password"> Show password</label><div>${cancel}<button class="primary">Open</button></div></form>`,
+    `<form class="dialog password-dialog glass thick" data-form="archive-password" role="dialog" aria-label="Password for the archive"><span class="way-icon">${symbol('lock')}</span><h2 dir="auto" data-ours>Password for “${esc(name)}”</h2><p role="status">${wrong ? 'This password is not correct. Try again.' : 'This archive can only be opened with its password.'}</p><input name="password" type="password" aria-label="Password" autocomplete="off" spellcheck="false" required maxlength="120" autofocus><label><input type="checkbox" data-shows="password"> Show password</label><div>${cancel}<button class="primary">Open</button></div></form>`,
   );
 
 /** The options that wait while a place is chosen. */
@@ -78,7 +78,7 @@ function showOptions({ items, to, values }) {
         formats.map(({ id, name }) => [id, name]),
         values.format,
       ),
-    )}${field('Where', `<button type="button" ${on('archives:where')}>${symbol('documents')}<span dir="auto">${esc(folderName(to) || 'Home')}</span></button>`)}${field('Size', select('level', levels, values.level))}${field('Split', select('part', partSizes, values.part))}${field('Password', secret('password'))}${field('Again', secret('again'))}<label class="box"><input type="checkbox" name="hideNames" ${values.hideNames ? 'checked' : ''}> Also hide the names of the files</label><p class="problem" role="alert"></p><div>${cancel}<button class="primary">Compress</button></div></form>`,
+    )}${field('Where', `<button type="button" ${on('archives:where')}>${symbol('documents')}<span dir="auto" data-ours>${esc(folderName(to) || 'Home')}</span></button>`)}${field('Size', select('level', levels, values.level))}${field('Split', select('part', partSizes, values.part))}${field('Password', secret('password'))}${field('Again', secret('again'))}<label class="box"><input type="checkbox" name="hideNames" ${values.hideNames ? 'checked' : ''}> Also hide the names of the files</label><p class="problem" role="alert"></p><div>${cancel}<button class="primary">Compress</button></div></form>`,
   );
   const form = $('.archive-options');
   fitForm(form);

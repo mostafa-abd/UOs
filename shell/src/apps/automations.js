@@ -108,7 +108,7 @@ const controls = {
       target,
     ),
   file: (at, { target }) =>
-    `<button class="text-button step-file" ${on('automations:file', at)}><span dir="auto">${target === null ? 'Choose…' : esc(target.split('/').pop() || 'Home')}</span></button>`,
+    `<button class="text-button step-file" ${on('automations:file', at)}><span dir="auto">${target === null ? t('Choose…') : esc(target.split('/').pop() || 'Home')}</span></button>`,
   web: (at, { target }) => text(at, 'target', 'example.com', target, 'spellcheck="false"'),
   windows: (at, { layout }) => choice(at, 'layout', 'How', names(layoutNames), layout),
   focus: (at, { mode, minutes }) =>
@@ -545,6 +545,8 @@ function onChange({ target }) {
     );
   else if (when) setWhen(when, when === 'charge' ? Number(target.value) : target.value);
   else if ('automationName' in target.dataset) {
+    // The field also tells its text when another one was opened, or none.
+    if (!one()) return;
     save(renamed(prefs.automations, open, target.value));
     // An empty name stays what it was.
     target.value = plainName(one());

@@ -52,7 +52,7 @@ The numbers come from [a test that really opens the apps](docs/app-tests.md) eve
 
 - **Windows:** Mission Control, several desktops, Stage Manager, tiling at the edges, full screen, tabs, and an app switcher
 - **Files:** tabs and several windows, tags, Trash, drag and drop between apps, undo, own icons for folders, and copies that show their progress and can pause. ZIP, RAR and 7z archives, with a password if you like. USB sticks, external disks, discs and ISO files open by themselves, with an eject button. FAT32, exFAT, NTFS, ext4 and encrypted (LUKS) disks were tried in a virtual computer
-- **Office:** documents, tables, slides and PDF that open and save the files of Word, Excel and PowerPoint, also in Arabic. [What works and what is missing](docs/office.md) is written down, and a program asks before it would lose a part of your file. The four programs are not published yet, so an image that you build yourself offers LibreOffice in their place
+- **Office:** documents, tables, slides and PDF that open and save the files of Word, Excel and PowerPoint, also in Arabic. [What works and what is missing](docs/office.md) is written down, and a program asks before it would lose a part of your file.
 - **Code:** [ucode](docs/code-editor.md) looks and works like VS Code, shows Arabic in code correctly, and used about a third of the memory of VS Code when we measured both. It is ready, and comes to the Store with the first release.
 - **Finding things:** one search for apps, the Store, settings, and the names and words inside your files. It also answers sums, units and currencies. An Apps view, and Quick Look with the space bar
 - **Pictures and recordings** of the screen, a window or an area, with tools to draw on them

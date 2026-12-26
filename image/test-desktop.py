@@ -1035,7 +1035,7 @@ def small_pictures(machine):
     check('a window that may have none loses its picture at once', left == 0, left)
     close_terminals(machine)
     # Programs for the older X11, such as those for Windows, have windows of the same kind.
-    open_window(machine, 'red', 'env', 'GDK_BACKEND=x11')
+    open_window(machine, 'red', 'env', 'GDK_BACKEND=x11', 'DISPLAY=:0')
     time.sleep(6)
     size = machine.page("const { id } = (await call('windows.list')).find(({ title }) => title === 'red'); return ((await call('windows.pictures', [id]))[id] ?? '').length")
     check('a window of X11 has a picture too', size > 0, size)

@@ -15,6 +15,7 @@ import {
   tick,
   tickStep,
   whenText,
+  withBack,
   withIds,
 } from '../data/reminders.js';
 import { symbol } from '../art/icons.js';
@@ -263,7 +264,7 @@ function remove(gone, title) {
   notify(APP, title, 'This can be undone.', {
     actions: [['undo', 'Undo']],
     act(how) {
-      if (how === 'undo') saveReminders([...all(), ...gone]);
+      if (how === 'undo') saveReminders(withBack(all(), gone));
     },
   });
 }

@@ -34,6 +34,16 @@ export function withIds(reminders) {
 }
 export const newId = (list) => Math.max(0, ...list.map(({ id }) => id ?? 0)) + 1;
 
+/** Deleted reminders come back. A newer one can have the number of one of them by now. */
+export function withBack(list, gone) {
+  const used = new Set(list.map(({ id }) => id));
+  const next = newId([...list, ...gone]);
+  return [
+    ...list,
+    ...gone.map((item, at) => (used.has(item.id) ? { ...item, id: next + at } : item)),
+  ];
+}
+
 const dayOf = (key, more = 0) => {
   const [year, month, day] = key.split('-').map(Number);
   return new Date(year, month - 1, day + more);

@@ -12,6 +12,7 @@ import {
   tick,
   tickStep,
   whenText,
+  withBack,
   withIds,
 } from '../shell/src/data/reminders.js';
 
@@ -204,4 +205,15 @@ test('a reminder that was told is not told again in another time zone', () => {
     if (here === undefined) delete process.env.TZ;
     else process.env.TZ = here;
   }
+});
+
+test('deleted reminders come back, also when a newer one has their number', () => {
+  const [a, b, c] = [1, 2, 3].map((id) => ({ id, text: `old ${id}` }));
+  assert.deepEqual(withBack([a], [b, c]), [a, b, c]);
+  const back = withBack([a, { id: 2, text: 'new' }], [b, c]);
+  assert.deepEqual(
+    back.map(({ text }) => text),
+    ['old 1', 'new', 'old 2', 'old 3'],
+  );
+  assert.equal(new Set(back.map(({ id }) => id)).size, 4);
 });

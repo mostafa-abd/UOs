@@ -1058,9 +1058,7 @@ pub fn adopt(id: &str, name: &str, fill: impl FnOnce(&Path, &str) -> Answer<Brou
         space.prepare()?;
     }
     let drive = space.drive().ok_or("Wine could not make a space for this program")?;
-    let is_person = |path: &PathBuf| !path.ends_with("Public");
-    let user = drive.users().into_iter().find(is_person).and_then(|path| Some(path.file_name()?.to_str()?.to_owned()));
-    let brought = fill(&space.wine().join("drive_c"), &user.ok_or("Wine could not make a space for this program")?)?;
+    let brought = fill(&space.wine().join("drive_c"), &person(&drive).ok_or("Wine could not make a space for this program")?)?;
     if let Some(registry) = &brought.registry {
         let own = Path::new(APP).join("moved.reg");
         let folder = space.wine().join("drive_c").join(APP);
@@ -1080,6 +1078,19 @@ pub fn adopt(id: &str, name: &str, fill: impl FnOnce(&Path, &str) -> Answer<Brou
     let programs = save(&space, found)?;
     tell(json!({ "changed": true }));
     first(&programs).ok_or_else(|| "The program itself was not found in what came along. Install it again".into())
+}
+
+/// The name of the user on drive C of a space.
+fn person(drive: &Drive) -> Option<String> {
+    let path = drive.users().into_iter().find(|path| !path.ends_with("Public"))?;
+    Some(path.file_name()?.to_str()?.to_owned())
+}
+
+/// Drive C of a program that moved here, and the name of its user there.
+pub fn adopted_drive(id: &str) -> Option<(PathBuf, String)> {
+    let space = Space::new(&format!("moved-{id}")).ok()?;
+    let user = person(&space.drive()?)?;
+    Some((space.wine().join("drive_c"), user))
 }
 
 /// Whether a program that moved here has its space.

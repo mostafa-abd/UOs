@@ -42,6 +42,11 @@ pub fn windows_parts(path: &str) -> Option<(char, Vec<String>)> {
     is_good.then_some((drive, parts))
 }
 
+/// Whether a place is inside another one, or the same. Windows does not tell capital letters apart.
+pub fn is_in(inner: &[String], outer: &[String]) -> bool {
+    inner.len() >= outer.len() && inner.iter().zip(outer).all(|(a, b)| a.to_lowercase() == b.to_lowercase())
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Part {
     pub kind: String,
@@ -87,6 +92,8 @@ pub struct Package {
     pub user: String,
     pub files: Vec<Kept>,
     pub programs: Vec<Program>,
+    /// What Windows could not copy, and what belongs to no program here.
+    pub lost: Vec<String>,
 }
 
 fn text(value: &Value) -> String {
@@ -191,12 +198,33 @@ fn parse(root: &Path, list: &str) -> Answer<Package> {
         }
         programs.push(program);
     }
-    // What opens an account was never copied. It goes from the old drive to its place, if that is there.
+    // What opens an account was never copied, and some files could not be read in Windows. They go from
+    // the old drive to their place, if that is there.
+    let mut lost = Vec::new();
     for value in all["left"].as_array().into_iter().flatten() {
-        let (Some(from), Some(to)) = (value["from"].as_str().filter(|from| windows_parts(from).is_some()), value["to"].as_str()) else { continue };
-        let to = at_home(to).ok_or(NOT_SAFE)?;
-        if let Some(program) = programs.iter_mut().find(|program| value["program"] == program.id.as_str() && program.data) {
-            program.parts.push(Part { kind: "data".into(), from: from.to_owned(), to: Some(to), inside: None });
+        let Some((from, parts)) = value["from"].as_str().and_then(|from| Some((from, windows_parts(from)?.1))) else { continue };
+        let part = |to: PathBuf| Part { kind: "data".into(), from: from.to_owned(), to: Some(to), inside: None };
+        if let Some(to) = value["to"].as_str() {
+            let to = at_home(to).ok_or(NOT_SAFE)?;
+            if let Some(program) = programs.iter_mut().find(|program| value["program"] == program.id.as_str() && program.data) {
+                program.parts.push(part(to));
+            }
+            continue;
+        }
+        // What a link leads to is in the list by itself.
+        if text(&value["why"]).starts_with("a link") {
+            continue;
+        }
+        let place = programs.iter().enumerate().find_map(|(at, program)| {
+            program.parts.iter().filter(|part| part.inside.is_some()).find_map(|part| {
+                let outer = windows_parts(&part.from)?.1;
+                let to = part.to.as_ref().filter(|_| is_in(&parts, &outer))?;
+                Some((at, parts[outer.len()..].iter().fold(to.clone(), |to, name| to.join(name))))
+            })
+        });
+        match place {
+            Some((at, to)) => programs[at].parts.push(part(to)),
+            None => lost.push(from.to_owned()),
         }
     }
     let serial = text(&all["from"]["serial"]).to_ascii_uppercase().replace('-', "");
@@ -209,6 +237,7 @@ fn parse(root: &Path, list: &str) -> Answer<Package> {
         user: all["from"]["user"].as_str().unwrap_or_default().to_owned(),
         files: all["files"].as_array().into_iter().flatten().map(read_kept).collect::<Answer<_>>()?,
         programs,
+        lost,
     })
 }
 
@@ -240,7 +269,7 @@ pub fn walk(root: &Path, start: &Path) -> Answer<Vec<(PathBuf, u64)>> {
             } else if about.is_file() {
                 found.push((path, about.len()));
             } else {
-                return Err(format!("The package contains a link, and links are not followed: {}", path.display()));
+                return Err(format!("This folder contains a link, and links are not followed: {}", path.display()));
             }
         }
     }
@@ -472,6 +501,20 @@ pub mod tests {
         assert_eq!(package.view()["programs"][0]["bytes"], 3);
         assert_eq!(package.mark(), Package::open(&made.package()).unwrap().mark());
         assert!(look([made.0.join("nothing")]).unwrap().is_none());
+    }
+
+    #[test]
+    fn what_windows_could_not_copy_is_known() {
+        let mut all = list();
+        all["left"] = json!([
+            { "from": "c:\\X\\in\\open.db", "why": "could not be read" }, { "from": "C:\\Users\\Sam\\Downloads\\big", "why": "could not be read" },
+            { "from": "C:\\x\\to", "why": "a link to another place" }, { "from": "HKCU\\Software\\X", "why": "could not be read" }
+        ]);
+        let made = Made::new("lost", &all, &[]);
+        let package = Package::open(&made.package()).unwrap();
+        assert_eq!(package.programs[0].parts.len(), 2);
+        assert_eq!((&package.programs[0].parts[1].to, &package.programs[0].parts[1].inside), (&Some(".config/vlc/in/open.db".into()), &None));
+        assert_eq!(package.lost, ["C:\\Users\\Sam\\Downloads\\big"]);
     }
 
     #[test]

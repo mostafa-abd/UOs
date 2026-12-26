@@ -60,7 +60,7 @@ pub fn below(home: &Path, relative: &Path) -> Answer<PathBuf> {
     Ok(place)
 }
 
-fn make_folder(folder: &Path) -> Answer<()> {
+pub fn make_folder(folder: &Path) -> Answer<()> {
     DirBuilder::new().recursive(true).mode(0o700).create(folder).map_err(why)
 }
 

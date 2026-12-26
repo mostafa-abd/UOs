@@ -71,6 +71,7 @@ fn take_sign_ins(from: &str, password: &str, to: &str, wanted: &Value) -> Answer
     }
     let done = browsers::take_in(all, to, browsers::Parts::read(wanted))?;
     if !is_file(from) {
+        work::opened(from);
         work::set(from, "ask", "The sign-ins are in place. Please open the sites that are important to you and check them", true);
     }
     Ok(done)
@@ -100,8 +101,9 @@ fn open(id: &str) -> Answer<Value> {
         return apps::launch(app);
     }
     // Some programs of Windows are a page on the internet here.
-    let page = package()?.programs.into_iter().find(|program| program.id == id && program.way == "web").map(|program| program.target);
-    browsers::find("brave")?.show(Some(&page.filter(|page| page.starts_with("https://")).ok_or("This program is not installed")?)).map(|()| Value::Null)
+    let is_web = package()?.programs.iter().any(|program| program.id == id && program.way == "web");
+    let page = work::page(id).filter(|_| is_web).ok_or("This program is not installed")?;
+    browsers::find("brave")?.show(Some(page)).map(|()| Value::Null)
 }
 
 pub fn call(name: &str, args: &[Value]) -> Answer<Value> {

@@ -152,7 +152,7 @@ export const sampleThings = {
       },
       photoshop: {
         state: 'no',
-        why: 'It is only available for Windows. GIMP serves the same purpose and is available in the Store',
+        why: 'It is only available for Windows. You can use this instead: Photopea or GIMP',
         look: false,
       },
     },

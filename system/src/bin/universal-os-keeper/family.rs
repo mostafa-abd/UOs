@@ -74,7 +74,7 @@ impl Rules {
             match value.as_u64() {
                 None if value.is_null() => Ok(None),
                 Some(minutes) if minutes <= u64::from(most) => Ok(Some(minutes as u32)),
-                _ => Err("This is not a time".into()),
+                _ => Err("This is not a valid time".into()),
             }
         };
         let list = |value: &Value| value.as_array().cloned().unwrap_or_default();
@@ -97,10 +97,10 @@ impl Rules {
         }
         let sites: BTreeSet<String> = list(&value["sites"]).iter().filter_map(Value::as_str).map(str::to_owned).collect();
         if let Some(bad) = sites.iter().find(|site| !is_site(site)) {
-            return Err(format!("“{}” is not the name of a site", bad.chars().take(60).collect::<String>()));
+            return Err(format!("“{}” is not the name of a website", bad.chars().take(60).collect::<String>()));
         }
         if sites.len() > 500 {
-            return Err("These are too many sites".into());
+            return Err("There are too many sites".into());
         }
         Ok(Rules {
             day: limit(&value["day"], DAY)?,
@@ -256,7 +256,7 @@ fn left(rules: &Rules, book: &Book, now: &Now) -> Option<(u32, &'static str)> {
 }
 
 fn over(why: &str) -> &'static str {
-    if why == "rest" { "The computer rests at this time" } else { "The time for today is over" }
+    if why == "rest" { "The computer is resting at this time" } else { "The time for today has ended" }
 }
 
 /* ---------- Files ---------- */
@@ -437,9 +437,9 @@ pub fn list() -> Value {
 }
 
 fn limited(user: &str) -> Answer<Person> {
-    let person = people::all().into_iter().find(|person| person.user == user).ok_or("This account is not there any more")?;
+    let person = people::all().into_iter().find(|person| person.user == user).ok_or("This account no longer exists")?;
     if household::is_admin(&person) {
-        return Err("Who manages this computer has no limits".into());
+        return Err("Those who manage this computer have no limits".into());
     }
     Ok(person)
 }
@@ -465,7 +465,7 @@ pub fn refresh(person: &Person) -> Answer<()> {
 pub fn give(user: &str, minutes: u64) -> Answer<()> {
     let person = limited(user)?;
     if ![15, 30, 60, 120].contains(&minutes) {
-        return Err("This is not a time".into());
+        return Err("This is not a valid time".into());
     }
     let mut book = Book::of(&person.user);
     let now = now().seconds;

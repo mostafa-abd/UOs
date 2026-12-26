@@ -485,7 +485,7 @@ impl Bus {
         let mut line = String::new();
         reader.read_line(&mut line)?;
         if !line.starts_with("OK ") {
-            return Err(Error::new(ErrorKind::PermissionDenied, "The bus did not let us in"));
+            return Err(Error::new(ErrorKind::PermissionDenied, "The bus did not accept the connection"));
         }
         socket.write_all(b"BEGIN\r\n")?;
         let bus = Bus { socket: Mutex::new(socket), serial: AtomicU32::new(1) };
@@ -498,7 +498,7 @@ impl Bus {
             }
             return match message.body.first().and_then(Data::number) {
                 Some(1 | 4) => Ok((bus, reader)),
-                _ => Err(Error::new(ErrorKind::AddrInUse, "Another program has this name")),
+                _ => Err(Error::new(ErrorKind::AddrInUse, "Another program is using this name")),
             };
         }
     }

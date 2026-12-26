@@ -207,7 +207,7 @@ fn target(choices: &Value) -> Answer<(PathBuf, Store)> {
     };
     let data = place.join(TOP).join(name).join("data");
     if !data.is_dir() {
-        return Err("The backup is not on its disk any more".into());
+        return Err("The backup no longer exists on its disk".into());
     }
     Ok((place, Store { place: data, password }))
 }
@@ -215,7 +215,7 @@ fn target(choices: &Value) -> Answer<(PathBuf, Store)> {
 /// Where a backup lies that was found on a disk. Both names come from the page.
 fn place_on(disk: &str, name: &str) -> Answer<PathBuf> {
     let place = disks::root(disk)?.join(TOP).join(files::good_name(name)?);
-    if read(&place.join("about.json")).is_object() { Ok(place) } else { Err("There is no backup in this place any more".into()) }
+    if read(&place.join("about.json")).is_object() { Ok(place) } else { Err("There is no longer a backup in this place".into()) }
 }
 
 fn store_on(disk: &str, name: &str, password: &str) -> Answer<Store> {
@@ -361,7 +361,7 @@ fn make_new(root: &Path, password: &str) -> Answer<(String, bool)> {
     Ok((place.file_name().unwrap_or_default().to_string_lossy().into_owned(), locked))
 }
 
-const BUSY: &str = "The backup is being used right now. Try it again in some minutes";
+const BUSY: &str = "The backup is currently in use. Try again in some minutes";
 
 /// The answer comes at once, and the page sees how it goes on.
 pub fn now_please() -> Answer<Value> {
@@ -524,8 +524,8 @@ fn remind(choices: &Value, notes: &Value, now: u64) {
     if since("last") > PATIENCE && notes["last"].is_u64() && since("told") > PATIENCE / 2 {
         let (days, name) = (since("last") / DAY, choices["name"].as_str().unwrap_or_default());
         let help = match choices["disk"].as_str().and_then(server_number) {
-            Some(_) => format!("“{name}” did not answer. Connect it in Files, and the backup goes on by itself."),
-            None => format!("Connect the disk “{name}”, and it goes on by itself."),
+            Some(_) => format!("“{name}” did not respond. Connect it in Files, and the backup continues automatically."),
+            None => format!("Connect the disk “{name}”, and it continues automatically."),
         };
         notices::say(&format!("No backup for {days} days"), &help);
         note(json!({ "told": now }));
@@ -600,7 +600,7 @@ fn write(choices: &Value) -> Answer<()> {
         note(json!({ "tidied": now }));
     } else if is_old("checked", 30) {
         show("check", None);
-        store.check().map_err(|reason| if store::was_stopped() { reason } else { format!("The backup has a mistake. Begin a new one on this disk or on another one. ({reason})") })?;
+        store.check().map_err(|reason| if store::was_stopped() { reason } else { format!("The backup contains an error. Begin a new one on this disk or on another one. ({reason})") })?;
         note(json!({ "checked": now }));
     }
     Ok(())

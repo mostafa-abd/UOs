@@ -272,7 +272,7 @@ export function initPhoneShare() {
       state.files = [];
       draw();
     },
-    'phone:nearby': (value) => tellPhone('This did not work', 'nearby', { on: value === 'on' }),
+    'phone:nearby': (value) => tellPhone('The action failed', 'nearby', { on: value === 'on' }),
     'phone:link-files': () => pick(openLink),
     'phone:link-open': () => openLink([]),
     'phone:copy-link': (address) =>
@@ -280,10 +280,10 @@ export function initPhoneShare() {
         () => notify('phone', 'Copied', 'The link was copied. It works in this network.'),
         () => notify('phone', 'Not copied', 'The link could not be copied.'),
       ),
-    'phone:unshare': () => tellPhone('This did not work', 'unshare'),
+    'phone:unshare': () => tellPhone('The action failed', 'unshare'),
     'phone:hotspot': (value) => turnHotspot(value === 'on'),
-    'phone:trust': (network) => tellPhone('This did not work', 'trust', { network, on: true }),
-    'phone:stop': (id) => tellPhone('This did not work', 'stop', { move: Number(id) }),
-    'phone:clear': () => tellPhone('This did not work', 'clear'),
+    'phone:trust': (network) => tellPhone('The action failed', 'trust', { network, on: true }),
+    'phone:stop': (id) => tellPhone('The action failed', 'stop', { move: Number(id) }),
+    'phone:clear': () => tellPhone('The action failed', 'clear'),
   });
 }

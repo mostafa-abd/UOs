@@ -35,7 +35,7 @@ use std::time::{Duration, Instant, SystemTime};
 /// on it can be a favourite.
 pub const FIRST: u64 = 2_000_000;
 const GONE: &str = "This server is not connected";
-const UNKNOWN: &str = "This server is not known any more";
+const UNKNOWN: &str = "This server is no longer known";
 /// The size of the package and of the program in it, in MB.
 const SIZES: (u32, u32) = (16, 59);
 const OLD: Duration = Duration::from_secs(60 * 24 * 3600);
@@ -178,7 +178,7 @@ pub fn root(id: u64) -> Answer<PathBuf> {
     }
     // The connection broke, and this is the moment in which somebody noticed it.
     if server.state == "ready" {
-        change(id, "closed", Some("The connection to this server broke.".into()), None);
+        change(id, "closed", Some("The connection to this server was interrupted.".into()), None);
         disks::again();
         std::thread::spawn(move || unmount(&server));
     }
@@ -189,7 +189,7 @@ pub fn open(id: u64) -> Answer<Value> {
     let server = find(id)?;
     match server.state {
         "ready" if root(id).is_ok() => return Ok(id.into()),
-        "opening" => return Err("This server is being connected already".into()),
+        "opening" => return Err("This server is already being connected".into()),
         _ => {}
     }
     let secret = server.secret().ok_or("Enter the password of this server")?;
@@ -204,7 +204,7 @@ pub fn eject(id: u64) -> Answer<Value> {
     let is_warned = SLOW.lock().unwrap().contains(&id);
     if !is_warned && settle(&server.place()).is_err() && root(id).is_ok() {
         SLOW.lock().unwrap().push(id);
-        return Err("The server did not take all files yet. Disconnect it again to give up on them".into());
+        return Err("The server has not received all files yet. Disconnect it again to discard them".into());
     }
     SLOW.lock().unwrap().retain(|one| *one != id);
     unmount(&server);
@@ -286,22 +286,22 @@ fn plain_reason(text: &str, address: &Address) -> String {
     let has = |words: &[&str]| words.iter().any(|word| low.contains(word));
     let host = &address.host;
     if has(&["host key verification failed", "remote host identification has changed"]) {
-        return format!("“{host}” is not the same computer as the last time, so it was not connected. If you know why, forget it in Network and connect again.");
+        return format!("“{host}” is not the same computer as the last time, so it was not connected. If you know the reason, forget it in Network and connect again.");
     }
     if has(&["logon failure", "logon is invalid", "attempted logon", "permission denied", "login incorrect", "530", "401", "403 forbidden", "authentication", "access_denied", "access is denied"]) {
-        return "The name or the password is not right, or this user may not open this folder.".into();
+        return "The name or the password is not correct, or this user may not open this folder.".into();
     }
     if has(&["bad network name", "network name cannot be found", "directory not found", "404", "no such file"]) {
-        return "The server answers, but this folder is not on it.".into();
+        return "The server responds, but it does not have this folder.".into();
     }
     if has(&["no such host", "name or service not known", "could not resolve", "temporary failure in name resolution"]) {
-        return format!("There is no server with the name “{host}”. Its address in numbers often helps, such as 192.168.1.10.");
+        return format!("There is no server with the name “{host}”. Its numeric address often helps, such as 192.168.1.10.");
     }
     if has(&["timeout", "timed out", "refused", "no route", "unreachable", "connection reset", "deadline exceeded"]) {
-        return format!("“{host}” does not answer. See if it is turned on, in the same network, and shares something.");
+        return format!("“{host}” does not respond. Check whether it is turned on, in the same network, and shares files.");
     }
     if has(&["certificate", "x509", "tls"]) {
-        return "The server cannot prove who it is, so nothing was sent to it.".into();
+        return "The server cannot prove its identity, so nothing was sent to it.".into();
     }
     let last = text.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or("The server did not open").trim();
     // "2026/03/01 10:00:00 Failed to lsf with 2 errors: last error was: …"
@@ -347,10 +347,10 @@ pub fn settle(path: &Path) -> Answer<()> {
             return Ok(());
         }
         if Instant::now() > *end.get_or_insert_with(|| Instant::now() + Duration::from_secs(60 + size / 50_000)) {
-            return Err("The server did not take all of it yet. It is tried again as long as the server is connected".into());
+            return Err("The server has not received everything yet. The transfer is repeated as long as the server is connected".into());
         }
         if device_of(&server.place()) != server.device {
-            return Err("The connection to this server broke.".into());
+            return Err("The connection to this server was interrupted.".into());
         }
         std::thread::sleep(Duration::from_millis(150));
     }
@@ -358,7 +358,7 @@ pub fn settle(path: &Path) -> Answer<()> {
 
 fn mount(server: &Server, secret: &Path) -> Answer<()> {
     if server.address.kind.needs_tool() && !tool().is_file() {
-        return Err("The program for this kind of server is not here yet".into());
+        return Err("The program for this type of server is not installed yet".into());
     }
     let place = server.place();
     unmount(server);
@@ -624,7 +624,7 @@ pub fn connect(wish: &Value) -> Answer<Value> {
     };
     let user = text("user");
     if address.kind.is_cloud() {
-        return Err("Sign in to this one in the browser".into());
+        return Err("Sign in to this server in the browser".into());
     }
     if !address::good_user(user) {
         return Err("This name cannot be used".into());
@@ -722,7 +722,7 @@ pub fn forget(id: u64) -> Answer<Value> {
 fn begin() -> Answer<Arc<AtomicBool>> {
     let mut now = STOP.lock().unwrap();
     if now.is_some() {
-        return Err("Something is still being connected".into());
+        return Err("A connection is still being established".into());
     }
     let stop = Arc::<AtomicBool>::default();
     *now = Some(Arc::clone(&stop));
@@ -746,7 +746,7 @@ pub fn get(tell: &dyn Fn(Value)) -> Answer<Value> {
 /// Signs in to a disk on the internet. rclone opens the page of the company in the browser, and
 /// waits there for its answer. This system never sees the password.
 pub fn sign_in(kind: &str, tell: &dyn Fn(Value)) -> Answer<Value> {
-    let kind = Kind::read(kind).filter(|kind| kind.is_cloud()).ok_or("Unknown kind of server")?;
+    let kind = Kind::read(kind).filter(|kind| kind.is_cloud()).ok_or("Unknown type of server")?;
     if !tool().is_file() {
         return Ok(json!({ "needs": "tool" }));
     }
@@ -809,7 +809,7 @@ fn sign_in_now(kind: Kind, stop: &AtomicBool, tell: &dyn Fn(Value)) -> Answer<Va
     let has_token = fs::read_to_string(&lasting).is_ok_and(|text| text.contains("token"));
     if is_good != Some(true) || !has_token {
         clean();
-        return Err(if is_good.is_none() { "Nobody signed in".into() } else { plain_reason(&last, &server.address) });
+        return Err(if is_good.is_none() { "No one signed in".into() } else { plain_reason(&last, &server.address) });
     }
     with(|all| all.servers.push(server.clone()));
     save()?;
@@ -906,10 +906,10 @@ mod tests {
         let nas = at("smb://nas/films");
         for (text, words) in [
             ("2026/03/01 Failed to lsf: couldn't connect SMB: response error: The attempted logon is invalid. This is either due to…", "password"),
-            ("dial tcp 10.0.0.9:445: i/o timeout", "does not answer"),
+            ("dial tcp 10.0.0.9:445: i/o timeout", "does not respond"),
             ("dial tcp: lookup nas: no such host", "no server with the name"),
             ("read: Connection reset by peer\nHost key verification failed.", "not the same computer"),
-            ("directory not found", "this folder is not on it"),
+            ("directory not found", "does not have this folder"),
         ] {
             assert!(plain_reason(text, &nas).contains(words), "{text}: {}", plain_reason(text, &nas));
         }

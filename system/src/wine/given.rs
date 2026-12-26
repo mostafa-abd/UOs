@@ -74,7 +74,7 @@ impl Given {
         let mut from = File::open(file).map_err(why)?;
         let about = from.metadata().map_err(why)?;
         if about.len() > LARGEST {
-            return Err("This file is too big for a Windows program. It would need a copy of it".into());
+            return Err("This file is too large for a Windows program. It would require a copy of it".into());
         }
         let folder = drive.own_documents().ok_or("The space of this program is damaged")?;
         let name = windows_name(&file.file_name().unwrap_or_default().to_string_lossy());
@@ -192,7 +192,7 @@ pub fn open(id: &str, path: &str) -> Answer<Value> {
     if !file.is_file() {
         return Err("A Windows program can only be given a file".into());
     }
-    let program = read_programs(&space).into_iter().find(|program| program.id == id).ok_or("This program is not installed any more")?;
+    let program = read_programs(&space).into_iter().find(|program| program.id == id).ok_or("This program is no longer installed")?;
     let drive = space.drive().ok_or("The space of this program is damaged")?;
     let answer = |copy: &Path, running: bool| json!({ "running": running, "name": copy.file_name().unwrap_or_default().to_string_lossy() });
     let known = OPEN.lock().unwrap().iter().find(|(name, open, _)| *name == space.name && *open == file).map(|(_, _, copy)| copy.clone());

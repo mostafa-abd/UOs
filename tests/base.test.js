@@ -32,7 +32,7 @@ test('each step says what happens and what can be done', () => {
 });
 
 test('a problem says that nothing was changed, and can be tried again', () => {
-  const error = 'Connect the computer to power first';
+  const error = 'First connect the computer to power';
   const failed = describeBase(state({ error }));
   assert.equal(failed.detail, `${error}. Nothing was changed.`);
   assert.deepEqual(failed.actions, ['load']);

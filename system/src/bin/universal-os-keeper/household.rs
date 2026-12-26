@@ -30,7 +30,7 @@ pub fn is_admin(person: &Person) -> bool {
 }
 
 fn find(user: &str) -> Answer<Person> {
-    people::all().into_iter().find(|person| person.user == user).ok_or_else(|| "This account is not there any more".into())
+    people::all().into_iter().find(|person| person.user == user).ok_or_else(|| "This account no longer exists".into())
 }
 
 fn disk_of(facts: &Facts) -> Option<String> {
@@ -47,7 +47,7 @@ fn opens_disk(facts: &Facts, person: &Person) -> bool {
 /// Only who manages the computer goes on, and only with the password.
 fn permit(asker: &Person, password: &str) -> Answer<()> {
     if !is_admin(asker) {
-        return Err("Only somebody who manages this computer can do that".into());
+        return Err("Only someone who manages this computer can do that".into());
     }
     account::verify(&asker.user, password)
 }
@@ -126,13 +126,13 @@ pub fn add(facts: &Facts, asker: &Person, request: &Value) -> Answer<Value> {
     account::check_new("", password)?;
     let home = format!("/home/{user}");
     if fs::symlink_metadata(&home).is_ok() {
-        return Err("There is a folder with this account name already. Choose another one".into());
+        return Err("There is already a folder with this account name. Choose another one".into());
     }
     let people = people::all();
     if people.len() >= MOST {
-        return Err(format!("A computer can have {MOST} accounts"));
+        return Err(format!("A computer can have up to {MOST} accounts"));
     }
-    let uid = free_number(&people, &owners(Path::new("/home"))).ok_or("There is no place for another account")?.to_string();
+    let uid = free_number(&people, &owners(Path::new("/home"))).ok_or("There is no space for another account")?.to_string();
     permit(asker, text("password"))?;
 
     make_group()?;
@@ -140,7 +140,7 @@ pub fn add(facts: &Facts, asker: &Person, request: &Value) -> Answer<Value> {
     let args = [
         "--uid", &uid, "--user-group", "--groups", &groups, "--create-home", "--shell", "/bin/bash", "--comment", name, user,
     ];
-    run("useradd", &args, 60).map_err(|reason| format!("The account was not made ({reason})"))?;
+    run("useradd", &args, 60).map_err(|reason| format!("The account was not created ({reason})"))?;
     let finish = || -> Answer<()> {
         run("chmod", &["0700", &home], 10)?;
         set_password(user, password)?;
@@ -149,7 +149,7 @@ pub fn add(facts: &Facts, asker: &Person, request: &Value) -> Answer<Value> {
     };
     if let Err(reason) = finish() {
         let _ = run("userdel", &["--force", "--remove", user], 60);
-        return Err(format!("The account was not made ({reason})"));
+        return Err(format!("The account was not created ({reason})"));
     }
     eprintln!("There is a new account with the number {uid}");
     let Some(disk) = disk_of(facts).filter(|_| request["disk"] == true) else { return Ok(json!({ "disk": false })) };
@@ -182,13 +182,13 @@ fn clear_out(person: &Person) -> Answer<()> {
 
 pub fn remove(facts: &Facts, asker: &Person, request: &Value) -> Answer<Value> {
     let text = |key: &str| request[key].as_str().unwrap_or_default();
-    let keep = request["keep"].as_bool().ok_or("It is not clear what happens to the files")?;
+    let keep = request["keep"].as_bool().ok_or("It was not specified what happens to the files")?;
     let person = find(text("user"))?;
     if person.uid == FIRST {
-        return Err("The first account of the computer stays".into());
+        return Err("The first account of the computer cannot be removed".into());
     }
     if person.uid == asker.uid {
-        return Err("Nobody can remove their own account".into());
+        return Err("No one can remove their own account".into());
     }
     permit(asker, text("password"))?;
     if let Some(disk) = disk_of(facts) {
@@ -255,7 +255,7 @@ fn keep_files(person: &Person, to: &Person) -> Answer<String> {
 pub fn change(asker: &Person, request: &Value) -> Answer<()> {
     let person = find(request["user"].as_str().unwrap_or_default())?;
     if person.uid == GUEST {
-        return Err("The guest stays as it is".into());
+        return Err("The guest account cannot be changed".into());
     }
     let name = request["name"].as_str().map(str::trim);
     let admin = request["admin"].as_bool();
@@ -293,7 +293,7 @@ pub fn change_password(facts: &Facts, person: &Person, old: &str, new: &str) -> 
 fn give_password(facts: &Facts, person: &Person, secret: &str, new: &str) -> Answer<()> {
     if let Some(disk) = disk_of(facts).filter(|disk| luks::has_person(disk, &person.user)) {
         luks::set_person(&disk, secret, &person.user, new)
-            .map_err(|reason| format!("The password of the disk was not changed ({reason}). Nothing is different"))?;
+            .map_err(|reason| format!("The password of the disk was not changed ({reason}). Everything is as before"))?;
     }
     set_password(&person.user, new).map_err(|reason| format!("The password was not changed ({reason})"))?;
     secrets::seen(&person.user, new);
@@ -350,7 +350,7 @@ pub fn set_automatic(facts: &Facts, asker: &Person, on: bool, password: &str) ->
     permit(asker, password)?;
     let others = people::all().into_iter().any(|person| person.uid != FIRST && opens_disk(facts, &person));
     if on && others {
-        return Err("Others open the disk with their own password, so the computer has to ask who is there".into());
+        return Err("Others open the disk with their own password, so the computer must ask who is using it".into());
     }
     ask_at_start(!on)
 }
@@ -365,7 +365,7 @@ pub fn set_face(person: &Person, picture: &str) -> Answer<()> {
     let side = (FACE_SIDE as u16).to_le_bytes();
     let bytes = crate::base64::read(picture)
         .filter(|bytes| bytes.len() == 4 + FACE_SIDE * FACE_SIDE * 3 && bytes[..2] == side && bytes[2..4] == side)
-        .ok_or("The picture was not understood")?;
+        .ok_or("The picture could not be read")?;
     let folder = Path::new(&file).parent().unwrap_or(Path::new("/")).to_owned();
     fs::create_dir_all(folder).and_then(|()| fs::write(file, bytes)).map_err(|error| error.to_string())
 }

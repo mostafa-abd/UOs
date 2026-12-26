@@ -114,7 +114,7 @@ export function initPhonePane() {
     },
     'phone:trust-set'(value) {
       const [turn, ...network] = value.split(' ');
-      return change('This did not work', 'trust', {
+      return change('The action failed', 'trust', {
         network: network.join(' '),
         on: turn === 'on',
       });
@@ -123,7 +123,7 @@ export function initPhonePane() {
       const [id, ability, turn] = value.split(' ');
       const { wifi, blue } = phones().find((phone) => phone.id === id) ?? {};
       for (const link of [wifi, blue].filter(Boolean))
-        await tellPhone('This did not work', 'allow', {
+        await tellPhone('The action failed', 'allow', {
           device: link.id,
           ability,
           on: turn === 'on',

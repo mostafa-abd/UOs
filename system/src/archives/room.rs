@@ -185,11 +185,11 @@ pub fn run(input: Input, commands: Vec<Command>, output: Output, job: &Arc<Job>,
         if looked.elapsed() > Duration::from_millis(300) {
             looked = Instant::now();
             if job.place.as_deref().is_some_and(|place| why_free(place).is_ok_and(|free| free < RESERVE)) {
-                return Err("The disk became full, so this was stopped. Nothing was left half done".into());
+                return Err("The disk became full, so this was stopped. No incomplete items were left".into());
             }
             let text = text.0.lock().unwrap();
             if text.len() >= MOST_TEXT {
-                return Err("This archive holds more items than can be shown".into());
+                return Err("This archive contains more items than can be shown".into());
             }
             if job.all > 0 {
                 tell((job.moved.load(Ordering::Relaxed) as f64 / job.all as f64 * 100.0).min(99.0));

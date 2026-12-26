@@ -73,11 +73,11 @@ test('each reason for waiting is said', () => {
 
 test('an update that failed says so, also when a restart is needed', () => {
   const error =
-    'The update could not be finished (x). After a restart, the version from before runs again';
+    'The update could not be finished (x). After a restart, the previous version runs again';
   assert.equal(describeUpdates({ checked: 1, error, restart: true }).text, 'Not finished');
   const undone = {
     time: 5,
-    text: 'The last update was interrupted, so the version from before runs',
+    text: 'The last update was interrupted, so the previous version is running',
   };
   assert.deepEqual(describeUpdates({ checked: 1, undone }), {
     text: 'Undone',

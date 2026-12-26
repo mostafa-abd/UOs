@@ -111,7 +111,7 @@ export async function carry(kind, refs, place, batch) {
   if (items.some((ref) => !fitsInto(findItem(ref), place)))
     throw new Error(
       folders[place] && !diskOf(place)?.readOnly
-        ? 'A folder cannot be put into itself'
+        ? 'A folder cannot be placed in itself'
         : 'Items cannot be placed there',
     );
   if (kind === 'move' && items.every((ref) => holderOf(ref) === place)) return null;

@@ -463,7 +463,7 @@
     {
       "id": "inkscape",
       "name": "Inkscape",
-      "summary": "Draws logos and signs that stay sharp at every size",
+      "summary": "Draws logos and symbols that stay sharp at every size",
       "description": [
         "Vector drawing with paths, text and gradients. It works with SVG and PDF, and opens many files of Illustrator."
       ],

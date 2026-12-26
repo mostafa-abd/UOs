@@ -163,13 +163,13 @@ fn when_put_aside(place: &Path) -> Option<u64> {
 /// With nothing, what was asked for does not happen.
 pub fn ask(asker: &people::Person, password: &str, what: &str) -> Answer<()> {
     if asker.uid == GUEST {
-        return Err("What a guest has is gone when they log out".into());
+        return Err("The data of a guest is deleted when they sign out".into());
     }
     let is_admin = household::is_admin(asker);
     // One reset at a time, because the next start does one.
     let of_others = request().filter(is_fresh).is_some_and(|one| one["user"] != asker.user.as_str());
     if of_others && !(what.is_empty() && is_admin) {
-        return Err("Somebody else has asked for a reset already. Restart the computer first".into());
+        return Err("Another person has already requested a reset. First restart the computer".into());
     }
     if what.is_empty() {
         return remove(&note());
@@ -178,24 +178,24 @@ pub fn ask(asker: &people::Person, password: &str, what: &str) -> Answer<()> {
         return Err("Unknown request".into());
     }
     if what == "everything" && !is_admin {
-        return Err("Only somebody who manages this computer can remove everything".into());
+        return Err("Only someone who manages this computer can remove everything".into());
     }
     account::verify(&asker.user, password)?;
     if what == "forget" {
         return remove(&aside_of(&asker.user));
     }
     if update::is_running() {
-        return Err("An update is being installed. Try it again afterwards".into());
+        return Err("An update is being installed. Try again afterwards".into());
     }
     // Until the first start after an update went well, the version from before has to stay.
     if what == "everything" && trial::pending().is_some() {
-        return Err("The computer has changed since the last start. Restart first, and then reset".into());
+        return Err("The computer has changed since the last start. First restart, and then reset".into());
     }
     if update::on_old_version() {
-        return Err("An older version of the system is running. Restart first, and then reset".into());
+        return Err("An older version of the system is running. First restart, and then reset".into());
     }
     if what == "undo" && state(asker)["undo"].is_null() {
-        return Err("There is nothing to bring back any more".into());
+        return Err("There is nothing left to restore".into());
     }
     if what == "settings" {
         // One more way back, also for single files. Not every computer has it.

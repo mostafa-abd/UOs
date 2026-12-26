@@ -145,7 +145,7 @@ impl Keyboard {
             return Ok(*own);
         }
         if self.manager == 0 {
-            return Err("The compositor takes no keys".into());
+            return Err("The compositor does not accept keys".into());
         }
         let text = xkb::compile("evdev", "us", "", "")?;
         let mut file = unsafe {

@@ -50,7 +50,7 @@ fn check_names(names: &[String], wide: bool) -> Answer<()> {
     if processors.peek().is_none() || processors.any(|name| name == "x86" || (wide && name == "x86_64")) {
         return Ok(());
     }
-    Err("This app was made only for the processors of phones (ARM). Look for a version for x86 or x86_64".into())
+    Err("This app was made only for the processors of phones (ARM). Search for a version for x86 or x86_64".into())
 }
 
 pub fn check(file: File, wide: bool) -> Answer<()> {

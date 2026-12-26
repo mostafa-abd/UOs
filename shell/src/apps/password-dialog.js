@@ -56,7 +56,7 @@ export async function send(form, busy, work) {
     ({ message }) => message,
   );
   if (!form.isConnected) {
-    if (problem) notify('settings', 'This did not work', problem);
+    if (problem) notify('settings', 'The action failed', problem);
     return !problem;
   }
   if (!problem) {

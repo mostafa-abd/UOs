@@ -449,7 +449,7 @@ function onNews({ signed, conflict, title, deleted }) {
 }
 
 export function initOnlineAccounts() {
-  const fail = ({ message }) => notify('settings', 'This did not work', message);
+  const fail = ({ message }) => notify('settings', 'The action failed', message);
   onOnline(onNews);
   registerActions({
     'accounts:add': askKind,

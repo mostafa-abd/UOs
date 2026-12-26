@@ -237,7 +237,7 @@ fn write_sources(from: &str, to: &str) -> Answer<Vec<String>> {
         foreign.extend(others);
     }
     if !has_debian {
-        return Err("The places that Debian comes from were changed by hand, so the upgrade cannot find them".into());
+        return Err("The Debian sources were changed manually, so the upgrade cannot find them".into());
     }
     for file in Server::own_files() {
         let name = file.file_name().unwrap_or_default().to_string_lossy().into_owned();
@@ -312,13 +312,13 @@ fn missed_by_people(gone: &[String], chosen: &str) -> Vec<String> {
 }
 
 fn simulate(options: &[String]) -> Answer<Changes> {
-    let text = update::apt(options, &["--simulate", "dist-upgrade"], 600).map_err(|reason| format!("The parts of the new version do not fit together on this computer ({reason})"))?;
+    let text = update::apt(options, &["--simulate", "dist-upgrade"], 600).map_err(|reason| format!("The parts of the new version are not compatible with each other on this computer ({reason})"))?;
     let changes = changes_in(&text);
     if let Some(name) = changes.gone.iter().find(|name| is_ours(name)) {
-        return Err(format!("The new version would take away {name}, which this system needs"));
+        return Err(format!("The new version would remove {name}, which this system requires"));
     }
     if changes.new.is_empty() {
-        return Err("The servers have nothing for the new version yet".into());
+        return Err("The servers do not offer the new version yet".into());
     }
     Ok(changes)
 }
@@ -336,13 +336,13 @@ fn in_gb(bytes: u64) -> String {
 /// What stops the upgrade before anything is asked or changed.
 fn problem_here() -> Option<&'static str> {
     if update::on_old_version() {
-        return Some("An older version of the system is running. Restart, or go back to it for good");
+        return Some("An older version of the system is running. Restart, or return to it permanently");
     }
     if trial::pending().is_some() {
-        return Some("The last update waits for its first start. Restart the computer first");
+        return Some("The last update is waiting for its first start. First restart the computer");
     }
     if when::on_battery().is_some() {
-        return Some("Connect the computer to power first");
+        return Some("First connect the computer to power");
     }
     None
 }
@@ -355,7 +355,7 @@ pub fn load() -> Answer<()> {
         return Err("There is no new version of the base yet".into());
     }
     if update::is_unit_running(UNIT) || update::is_running() || update::is_unit_running(repair::UNIT) {
-        return Err("The system is being changed right now. Try again when it is done".into());
+        return Err("The system is currently being changed. Try again when this is finished".into());
     }
     if let Some(problem) = problem_here() {
         return Err(problem.into());
@@ -398,12 +398,12 @@ fn get_ready(from: &str, to: &str) -> Answer<Value> {
     let needed = bytes + size + RESERVE;
     let free = update::free("/");
     if free < needed {
-        return Err(format!("The upgrade needs {} of free space, and there are {}. Cleaner can make room", in_gb(needed), in_gb(free)));
+        return Err(format!("The upgrade requires {} of free space, and there are {}. Cleaner can free some space", in_gb(needed), in_gb(free)));
     }
     update::has_space().map_err(|()| "The part of the disk for the start files is full")?;
     note(json!({ "step": "load" }));
     when::watch_apt(&update::command(&options, &["--download-only", "dist-upgrade"]), "load", 12 * HOUR)
-        .map_err(|reason| format!("The new version could not be downloaded ({reason}). What is here already stays for the next try"))?;
+        .map_err(|reason| format!("The new version could not be downloaded ({reason}). The files that were already downloaded are kept for the next attempt"))?;
     Ok(json!({
         "base": to, "count": changes.new.len(), "bytes": bytes, "size": size, "foreign": foreign,
         "gone": missed_by_people(&changes.gone, &chosen), "time": now(),
@@ -442,7 +442,7 @@ pub fn cancel() -> Answer<()> {
 pub fn start() -> Answer<()> {
     let next = after(&current());
     if next.is_none() || read_state()["ready"]["base"].as_str() != next || !Path::new(FOLDER).exists() {
-        return Err("The new version is not downloaded yet".into());
+        return Err("The new version has not been downloaded yet".into());
     }
     if let Some(problem) = problem_here() {
         return Err(problem.into());
@@ -507,7 +507,7 @@ fn upgrade(facts: &Facts, from: &str, to: &str) -> Answer<()> {
     }
     let ready = read_state()["ready"].clone();
     if update::free("/") < ready["size"].as_u64().unwrap_or(0) + RESERVE / 2 {
-        return Err("There is not enough free space any more".into());
+        return Err("There is no longer enough free space".into());
     }
 
     // From here on, turning off the computer waits until this is done.

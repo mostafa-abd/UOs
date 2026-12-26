@@ -127,7 +127,7 @@ pub fn nmcli(args: &[&str], seconds: u64) -> Answer<String> {
     run("nmcli", &all, seconds).map_err(|reason| {
         let reason = reason.trim_start_matches("Error: ");
         if reason.contains("Secrets were required") || reason.contains("802-11-wireless-security") {
-            return "The password is not right".into();
+            return "The password is not correct".into();
         }
         reason.to_owned()
     })
@@ -220,13 +220,13 @@ fn bluetooth_reason(reason: &str) -> String {
         ("AuthenticationFailed", "The device did not accept the connection. It may ask for a code, which is not supported yet"),
         ("AuthenticationRejected", "The device refused the connection"),
         ("AuthenticationCanceled", "The device stopped the connection"),
-        ("AuthenticationTimeout", "The device did not answer in time"),
+        ("AuthenticationTimeout", "The device did not respond in time"),
         ("ConnectionAttemptFailed", "The device cannot be reached. Is it on and in pairing mode?"),
-        ("page-timeout", "The device cannot be reached. Is it on and near?"),
-        ("profile-unavailable", "This kind of device is not supported"),
+        ("page-timeout", "The device cannot be reached. Is it on and near this computer?"),
+        ("profile-unavailable", "This type of device is not supported"),
         ("NotReady", "Bluetooth is off"),
         ("not available", "The device is no longer near"),
-        ("took too long", "The device did not answer in time"),
+        ("took too long", "The device did not respond in time"),
     ];
     let known = texts.iter().find(|(part, _)| reason.contains(part));
     known.map_or_else(|| reason.to_owned(), |(_, text)| (*text).to_owned())

@@ -24,7 +24,7 @@ const OTHER = ':other';
 let old = 0;
 
 const draw = () => windows.has('settings') && renderWindow('settings');
-const fail = ({ message }) => notify('settings', 'This did not work', message);
+const fail = ({ message }) => notify('settings', 'The action failed', message);
 
 /** The folders to choose from. One that was chosen before is among them. */
 export function optionsFor(kind) {

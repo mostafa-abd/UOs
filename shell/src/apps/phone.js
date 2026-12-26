@@ -440,7 +440,7 @@ function closeAdd(device) {
 
 const send = (ability, name) => (id) => {
   const link = linkFor(phoneOf(id) ?? { off: [] }, ability);
-  if (link) return tellPhone('This did not work', name, { device: link.id });
+  if (link) return tellPhone('The action failed', name, { device: link.id });
 };
 
 export const phone = {
@@ -482,7 +482,7 @@ export const phone = {
       'phone:media'(action) {
         const { wifi } = current() ?? {};
         const { player } = wifi?.talk?.media ?? {};
-        if (player) tellPhone('This did not work', 'media', { device: wifi.id, player, action });
+        if (player) tellPhone('The action failed', 'media', { device: wifi.id, player, action });
       },
       'phone:number': openNumber,
       'phone:rules': () => runAction('settings:open', 'phone'),

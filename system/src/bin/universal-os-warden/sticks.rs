@@ -31,11 +31,11 @@ fn target(device: &str, blocks: &Path) -> Answer<Target> {
     let good = !name.is_empty() && name.len() < 32 && name.bytes().all(|byte| byte.is_ascii_alphanumeric());
     let real = |start: &str| ["sd", "nvme", "mmcblk", "vd"].iter().any(|kind| start.starts_with(kind));
     if !good || !real(name) {
-        return Err("This disk is not there any more".into());
+        return Err("This disk is no longer available".into());
     }
     let disks = fs::read_dir(blocks).into_iter().flatten().flatten().filter_map(|entry| entry.file_name().into_string().ok());
     let disk = disks.filter(|disk| name == disk || blocks.join(disk).join(name).is_dir()).max_by_key(String::len);
-    let disk = disk.ok_or("This disk is not there any more")?;
+    let disk = disk.ok_or("This disk is no longer available")?;
     let folder = blocks.join(&disk);
     let is_removable = fs::read_to_string(folder.join("removable")).is_ok_and(|text| text.trim() == "1");
     let is_usb = folder.canonicalize().is_ok_and(|place| place.to_string_lossy().contains("/usb"));
@@ -57,7 +57,7 @@ fn find(uid: u32, device: &str, password: &str) -> Answer<Target> {
         password::check(uid, password)?;
     }
     if is_used(&target.device) {
-        return Err("This disk is in use. Eject it first".into());
+        return Err("This disk is in use. First eject it".into());
     }
     Ok(target)
 }
@@ -81,7 +81,7 @@ fn image(uid: u32, file: &str) -> Answer<(File, u64)> {
     let mut disc = [0; 5];
     let is_disc = input.seek(SeekFrom::Start(32769)).and_then(|_| input.read_exact(&mut disc)).is_ok() && &disc == b"CD001";
     if is_disc && start[510..] != [0x55, 0xaa] {
-        return Err("This image can only start from a disc, not from a stick. Windows images are like that. The maker of the system has a tool for sticks".into());
+        return Err("This image can only start from a disc, not from a USB stick. This applies to Windows images. The provider of the system has a tool for USB sticks".into());
     }
     input.seek(SeekFrom::Start(0)).map_err(|error| error.to_string())?;
     Ok((input, about.len()))
@@ -132,14 +132,14 @@ fn pass(input: &mut File, stick: &mut File, size: u64, check: bool, mut tell: im
 pub fn write(uid: u32, file: &str, disk: &str, mut tell: impl FnMut(Value)) -> Answer<()> {
     let target = target(disk, Path::new("/sys/block"))?;
     if !target.loose || target.device != target.disk {
-        return Err("Images are only written to sticks and other disks that can be pulled out".into());
+        return Err("Images are only written to USB sticks and other removable disks".into());
     }
     if is_used(&target.disk) {
-        return Err("This disk is in use. Eject it first".into());
+        return Err("This disk is in use. First eject it".into());
     }
     let (mut input, size) = image(uid, file)?;
     let why = |error: std::io::Error| match error.raw_os_error() {
-        Some(libc::EBUSY) => "This disk is in use. Eject it first".to_owned(),
+        Some(libc::EBUSY) => "This disk is in use. First eject it".to_owned(),
         Some(libc::ENOSPC) => "The image is larger than this disk".to_owned(),
         _ => format!("The disk could not be written ({error})"),
     };
@@ -155,7 +155,7 @@ pub fn write(uid: u32, file: &str, disk: &str, mut tell: impl FnMut(Value)) -> A
     let is_same = pass(&mut input, &mut stick, size, true, |percent| tell(json!({ "step": "check", "percent": percent }))).map_err(why)?;
     drop(stick);
     settle(&target);
-    if is_same { Ok(()) } else { Err("The disk does not hold what was written to it. It may be broken, or smaller than it says".into()) }
+    if is_same { Ok(()) } else { Err("The disk does not contain what was written to it. It may be defective, or smaller than it reports".into()) }
 }
 
 /* ---------- Erasing, names, repairs ---------- */
@@ -285,7 +285,7 @@ pub fn repair(uid: u32, device: &str, password: &str) -> Answer<Value> {
     match output.status.code() {
         Some(0) => Ok("good".into()),
         Some(1) if format != "btrfs" && format != "ntfs" => Ok("repaired".into()),
-        _ => Err("This disk has mistakes that could not be repaired. Copy what is still readable, then erase it".into()),
+        _ => Err("This disk has errors that could not be repaired. Copy all files that can still be read, then erase it".into()),
     }
 }
 

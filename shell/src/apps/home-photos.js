@@ -85,7 +85,7 @@ export function homePhotos() {
   let card = null;
 
   const favorites = () => prefs.favoritePhotos ?? [];
-  const fail = ({ message }) => notify(APP, 'This did not work', message);
+  const fail = ({ message }) => notify(APP, 'The action failed', message);
   // A section is "library", "favorites", "album:3", "folder:Holiday" or "card:2".
   const kindNow = ({ section } = state) => section.split(':')[0];
   const valueNow = ({ section } = state) => section.slice(section.indexOf(':') + 1);

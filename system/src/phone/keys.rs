@@ -115,7 +115,7 @@ impl Keys {
 
     pub fn new() -> Answer<Keys> {
         let key = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &SystemRandom::new());
-        Keys::read(key.map_err(|_| "A key was not made")?.as_ref().to_vec(), None)
+        Keys::read(key.map_err(|_| "The key could not be created")?.as_ref().to_vec(), None)
     }
 
     /// The key of this computer. The first time it is made.

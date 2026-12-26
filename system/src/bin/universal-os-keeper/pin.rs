@@ -69,7 +69,7 @@ impl Pins {
             return Err(problem);
         }
         let (mut salt, mut hash) = ([0; 16], [0; 32]);
-        SystemRandom::new().fill(&mut salt).map_err(|_| "There are no random numbers now")?;
+        SystemRandom::new().fill(&mut salt).map_err(|_| "Random numbers are not available at the moment")?;
         derive(PBKDF2_HMAC_SHA256, NonZeroU32::new(ROUNDS).unwrap(), &salt, pin.as_bytes(), &mut hash);
         let mut all = read(&self.file);
         all[user] = json!({ "salt": hex(&salt), "rounds": ROUNDS, "hash": hex(&hash) });

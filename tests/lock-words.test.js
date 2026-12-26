@@ -20,7 +20,7 @@ const code = [shared]
   .replace(/\{\w+\}/g, '{}');
 
 test('every text of the locked screen is still in its programs', () => {
-  const parts = { 'The password is not right': 'is not right' };
+  const parts = { 'The password is not correct': 'is not correct' };
   for (const text of lockTexts) assert.ok(code.includes(parts[text] ?? text), text);
 });
 

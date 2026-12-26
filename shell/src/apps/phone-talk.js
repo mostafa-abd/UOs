@@ -86,7 +86,7 @@ export function initPhoneTalk() {
     'phone:press'(value) {
       const [id, i] = JSON.parse(value);
       const action = state.notices.find((one) => one.id === id)?.actions[i];
-      noticeCall('This did not work', 'press', { notice: id, action });
+      noticeCall('The action failed', 'press', { notice: id, action });
     },
   });
   document.addEventListener('input', ({ target }) => {

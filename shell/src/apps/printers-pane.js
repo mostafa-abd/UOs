@@ -258,7 +258,7 @@ async function chooseDriver({ name, address, model }) {
   if (!part('old-printers').there)
     return say(
       esc(name),
-      'This printer needs a driver of its own. First get “Older printers” further down, and search again.',
+      'This printer requires a driver of its own. First install “Older printers” further down, and search again.',
     );
   // The first words of a model are its maker and series, which is how drivers are listed.
   const words = (model || name).split(' ').slice(0, 3).join(' ');

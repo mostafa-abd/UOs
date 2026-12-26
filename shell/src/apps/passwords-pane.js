@@ -165,7 +165,7 @@ export function initPasswordsPane() {
     'passwords:anew': askAnew,
     'passwords:begin': async () => {
       closeLayer();
-      await attempt('This did not work', 'passwords.anew');
+      await attempt('The action failed', 'passwords.anew');
       load();
     },
     'passwords:offer': async () => {

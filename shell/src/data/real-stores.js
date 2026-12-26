@@ -24,7 +24,7 @@ export async function fetchThroughSystem(url, { redirect = 'follow', body } = {}
   try {
     const { status, text } = await call('web.fetch', String(url), { redirect, body });
     offline = false;
-    if (!(status >= 200 && status <= 599)) throw new Error('The store did not answer');
+    if (!(status >= 200 && status <= 599)) throw new Error('The store did not respond');
     const empty = [204, 205, 304].includes(status);
     return new Response(empty ? null : text, { status });
   } catch (error) {

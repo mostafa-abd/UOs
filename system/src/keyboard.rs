@@ -155,7 +155,7 @@ impl Input {
             }
         }
         if input.layouts.is_empty() || input.layouts.len() > 4 {
-            return Err("One to four keyboard layouts work at the same time".into());
+            return Err("One to four keyboard layouts can be used at the same time".into());
         }
         for (button, act) in table("buttons")? {
             let button = BUTTONS.iter().chain(&TILTS).find(|known| *known == button).ok_or(UNKNOWN)?;
@@ -658,7 +658,7 @@ pub fn try_out(value: &Value) -> Answer<Value> {
 
 pub fn keep() -> Answer<Value> {
     with(|state| {
-        state.before.take().ok_or("The keys went back to how they were before")?;
+        state.before.take().ok_or("The keys returned to their previous settings")?;
         save(&state.raw).map_err(|error| format!("The choice was not saved: {error}"))
     })?;
     announce();

@@ -61,7 +61,7 @@ pub fn write(path: &Path, name: &str, text: &str) -> Answer<()> {
     match error.raw_os_error() {
         // Taking away a note that is not there.
         Some(libc::ENODATA) => Ok(()),
-        Some(libc::EOPNOTSUPP) => Err("The format of this disk has no place for this".into()),
+        Some(libc::EOPNOTSUPP) => Err("The format of this disk does not support this".into()),
         _ => Err(why(error)),
     }
 }

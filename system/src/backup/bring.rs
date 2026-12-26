@@ -97,7 +97,7 @@ pub(super) fn bring_now(store: &Store, time: u64, with_files: bool, with_setting
         })?;
         let missing = needed.saturating_sub(room(&home).0);
         if missing > 0 {
-            return Err(format!("There is too little room on this computer. {} GB are missing", missing.div_ceil(1_000_000_000)));
+            return Err(format!("There is not enough space on this computer. {} GB are missing", missing.div_ceil(1_000_000_000)));
         }
         store.run(&args, None, |line| {
             if line["message_type"] == "status" {

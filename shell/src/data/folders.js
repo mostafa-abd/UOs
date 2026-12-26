@@ -371,7 +371,7 @@ const canHold = (to) =>
   !diskOf(to)?.readOnly;
 
 const refuse = () => {
-  throw new Error('A folder cannot be put into itself');
+  throw new Error('A folder cannot be placed in itself');
 };
 
 export function copyItem(ref, to, batch) {

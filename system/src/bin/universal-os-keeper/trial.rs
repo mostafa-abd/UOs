@@ -169,8 +169,8 @@ pub fn give_back(notes: &Value) -> Answer<()> {
         }
         Some("unfinished") if base.is_some() => "The upgrade to the new Debian was interrupted, so the previous version is running. None of your data is lost",
         Some(_) if base.is_some() => "The desktop did not start with the new Debian, so the previous version is running. None of your data is lost",
-        Some("unfinished") => "The last update was interrupted, so the version from before runs. It will be tried again",
-        Some(_) => "The last update did not show the desktop, so the version from before runs. Updates wait for a week",
+        Some("unfinished") => "The last update was interrupted, so the previous version is running. The update will be tried again",
+        Some(_) => "The desktop did not start after the last update, so the previous version is running. Updates wait for a week",
     };
     let top = update::Top::open()?;
     if update::root_name()? == format!("/@snapshots/{before}") {

@@ -82,7 +82,7 @@ function modes(energy) {
       row(
         'Mode',
         '<span class="value">Automatic</span>',
-        'This computer decides by itself how fast it is',
+        'This computer controls its speed itself',
       ),
     );
   const about = {
@@ -107,7 +107,7 @@ function modes(energy) {
           toggle(
             'saverAlone',
             'Save energy below 20%',
-            'The mode above returns when it is plugged in',
+            'The mode above returns when it is connected to power',
           ),
         ]
       : []),
@@ -138,7 +138,7 @@ function care(energy) {
       row(
         'Charge limit',
         '<span class="value">Not possible</span>',
-        'The battery of this computer cannot stop earlier',
+        'The battery of this computer cannot stop charging earlier',
       ),
     );
   const now = limits.some(([most]) => most === energy.most)
@@ -151,7 +151,7 @@ function care(energy) {
       'Stop charging at',
       now,
       energy.most,
-      'A battery that is not always fully charged lasts longer. Recommended if the computer is mostly plugged in',
+      'A battery that is not always fully charged lasts longer. Recommended if the computer is usually connected to power',
     ),
   );
 }

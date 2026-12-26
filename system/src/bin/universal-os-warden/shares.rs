@@ -110,7 +110,7 @@ fn of_others(choices: &Value, user: &str) -> Vec<Share> {
 /// An empty secret keeps the one from before.
 pub fn set(uid: u32, folders: &Value, secret: &str) -> Answer<()> {
     if !Path::new("/usr/sbin/smbd").exists() {
-        return Err("Sharing folders is not there yet".into());
+        return Err("Sharing folders is not installed yet".into());
     }
     let user = name_of(uid).ok_or("This account is not known")?;
     let list = folders.as_array().filter(|list| list.len() <= 50).ok_or("Unknown request")?;
@@ -126,7 +126,7 @@ pub fn set(uid: u32, folders: &Value, secret: &str) -> Answer<()> {
         run_with("smbpasswd", &["-s", "-a", &user], Some(&format!("{secret}\n{secret}\n")), 30)?;
         choices::keep(&secret_of(uid), true.into())?;
     } else if choices::read()[secret_of(uid)] != true {
-        return Err("Choose a password for the other computers first".into());
+        return Err("First choose a password for the other computers".into());
     }
     let shown = crate::names::name()["shown"].as_str().unwrap_or("Universal OS").replace(['%', '\n'], " ");
     write_whole(FILE, &words(&shares, &shown))?;

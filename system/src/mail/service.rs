@@ -64,7 +64,7 @@ impl Post {
     fn enter(&self, line: &mut Imap, name: &str) -> Answer<Selected> {
         let selected = line.enter(name)?;
         match self.known.lock().unwrap().get(name) {
-            Some(known) if *known != selected.validity => Err("This mailbox changed on the server. Open it again".into()),
+            Some(known) if *known != selected.validity => Err("This mailbox was changed on the server. Open it again".into()),
             _ => Ok(selected),
         }
     }
@@ -315,7 +315,7 @@ fn read(post: &Post, place: &str, uid: u32) -> Answer<Value> {
                 found = Some((letter::head(message.bytes("BODY[HEADER]")), message.parts()));
             }
         })?;
-        let (mut head, parts) = found.ok_or("This message is not there any more")?;
+        let (mut head, parts) = found.ok_or("This message no longer exists")?;
         // Four parts are enough for every honest letter.
         let shown: Vec<&Part> = parts.iter().filter(|part| is_shown(part)).take(4).collect();
         let (mut text, mut html) = (String::new(), String::new());
@@ -364,7 +364,7 @@ fn attached(post: &Post, place: &str, uid: u32, path: &str, largest: u32) -> Ans
         let mut parts = Vec::new();
         line.read(&uid.to_string(), "UID BODYSTRUCTURE", &mut |message| parts = message.parts())?;
         // Only a part that the letter really has, so the path cannot be anything else.
-        let part = parts.into_iter().find(|part| part.path == path).ok_or("This file is not there any more")?;
+        let part = parts.into_iter().find(|part| part.path == path).ok_or("This file no longer exists")?;
         if part.size > largest {
             return Err(format!("{} is too large for Mail", letter::name_of(&part)));
         }
@@ -374,7 +374,7 @@ fn attached(post: &Post, place: &str, uid: u32, path: &str, largest: u32) -> Ans
                 bytes = Some(letter::decode(&part, data));
             }
         })?;
-        Ok((part, bytes.ok_or("This file is not there any more")?))
+        Ok((part, bytes.ok_or("This file no longer exists")?))
     })
 }
 
@@ -389,7 +389,7 @@ fn new_file() -> String {
 fn write(post: &Post, about: &Value, is_draft: bool) -> Answer<letter::Letter> {
     let mut files = Vec::new();
     let mut left = LARGEST_FILES;
-    let too_large = || format!("The files are too large. A letter can hold {} MB", LARGEST_FILES >> 20);
+    let too_large = || format!("The files are too large. A message can contain up to {} MB", LARGEST_FILES >> 20);
     for file in about["files"].as_array().into_iter().flatten() {
         let bytes = if let Some(name) = file["file"].as_str() {
             // The bridge put it here, under a name that it made itself.
@@ -561,7 +561,7 @@ pub fn confine(own: &[PathBuf], readable: Vec<PathBuf>) -> Answer<()> {
         }
         let done = libc::syscall(libc::SYS_landlock_restrict_self, rules, 0);
         libc::close(rules);
-        if done == 0 { Ok(()) } else { Err("Landlock refused the rules".into()) }
+        if done == 0 { Ok(()) } else { Err("Landlock did not accept the rules".into()) }
     }
 }
 

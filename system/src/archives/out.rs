@@ -91,7 +91,7 @@ fn judge(tool: Tool, done: &Done) -> Answer<(Vec<String>, usize)> {
     }
     // 137 is what the closed room says when its tool was killed.
     if done.codes.iter().any(|code| matches!(code, None | Some(137))) {
-        return Err("This archive needs more memory than is free".into());
+        return Err("This archive requires more memory than is free".into());
     }
     for line in done.errors.lines() {
         if let Tool::Seven(_) = tool {
@@ -147,7 +147,7 @@ pub fn take(archive: &Opened, wanted: &[Vec<String>], target: &Path, own_folder:
     };
     sources.sort();
     if sources.is_empty() {
-        return Err(if missed.is_empty() { "There is nothing in this archive that can be taken out" } else { super::DAMAGED }.into());
+        return Err(if missed.is_empty() { "There is nothing in this archive that can be extracted" } else { super::DAMAGED }.into());
     }
     let mut taken = Taken { unsafe_items: cleaner.unsafe_items, missed: missed.iter().map(|path| path.to_string_lossy().into_owned()).collect(), names: Vec::new() };
     if own_folder && wanted.is_empty() && sources.len() > 1 {

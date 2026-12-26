@@ -373,7 +373,7 @@ impl System {
                     let seconds = |key: &str| args.get(at).and_then(|times| times[key].as_u64());
                     Times { off: seconds("off").unwrap_or(0), lock: seconds("lock").filter(|_| owner::is_installed()), sleep: seconds("sleep").unwrap_or(0), saver: seconds("saver").unwrap_or(0) }
                 };
-                self.idle.get().ok_or("The displays cannot turn off by themselves here")?.set([times(0), times(1)])
+                self.idle.get().ok_or("The displays cannot turn off automatically here")?.set([times(0), times(1)])
             }
             "buttons.list" => Ok(buttons::connected()),
             "buttons.set" => buttons::set(text(0), text(1)),

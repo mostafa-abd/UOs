@@ -100,10 +100,10 @@ fn give(path: &Path, mode: u32) -> Answer<()> {
         return Ok(());
     }
     fs::set_permissions(path, fs::Permissions::from_mode(mode)).map_err(|error| match error.raw_os_error() {
-        Some(libc::EPERM) => "Only the owner can change this, on a disk that knows rights".into(),
+        Some(libc::EPERM) => "Only the owner can change this, on a disk that supports access rights".into(),
         _ => why(error),
     })?;
-    if mode_of(path)? == mode { Ok(()) } else { Err("The format of this disk does not know rights".into()) }
+    if mode_of(path)? == mode { Ok(()) } else { Err("The format of this disk does not support access rights".into()) }
 }
 
 /// Notes need the right to write, which an item that is read only does not give.
@@ -121,7 +121,7 @@ pub fn with_leave<T>(path: &Path, work: impl FnOnce() -> Answer<T>) -> Answer<T>
 /// What may happen to a folder with a password is not a question of rights. They say whether it is
 /// closed, so they stay as they are.
 fn refuse_locked(path: &Path) -> Answer<()> {
-    if vault::state(path).is_some() { Err("This folder has a password, which protects it already".into()) } else { Ok(()) }
+    if vault::state(path).is_some() { Err("This folder has a password, which already protects it".into()) } else { Ok(()) }
 }
 
 pub fn set_read_only(path: &str, on: bool) -> Answer<Value> {
@@ -261,7 +261,7 @@ pub fn media(path: &str) -> Answer<Value> {
 /// Many songs are read one after the other, so this lets other programs go first.
 fn probe(full: &Path, entries: &str) -> Answer<Value> {
     let args = ["-n", "10", "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-show_entries", entries, "-of", "json", "-i", &full.to_string_lossy()];
-    let words = run("nice", &args, 20).map_err(|_| "This file does not say anything about itself")?;
+    let words = run("nice", &args, 20).map_err(|_| "This file contains no information about itself")?;
     Ok(serde_json::from_str(&words).unwrap_or_default())
 }
 

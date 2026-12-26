@@ -223,7 +223,7 @@ const hands = () =>
     toggle(
       'numpadPointer',
       'Move the pointer with the number keys',
-      '8, 4, 6 and 2 move, and 5 clicks. + clicks twice, 0 holds and . lets go. − changes to the right button, / back to the left one.',
+      '8, 4, 6 and 2 move the pointer, and 5 clicks. + double-clicks, 0 holds the button and . releases it. − changes to the right button, / back to the left one.',
     ),
     toggle(
       'dwellClick',

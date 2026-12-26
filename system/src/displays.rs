@@ -279,11 +279,11 @@ impl Displays {
                         // The compositor says yes, and tells a moment later whether the display did it.
                         std::thread::sleep(Duration::from_millis(400));
                         if !is_in_place(&self.state.lock().unwrap().heads(), &places) {
-                            return Err("This display cannot change its refresh rate by itself".into());
+                            return Err("This display cannot change its refresh rate automatically".into());
                         }
                     }
                     Outcome::Done => {}
-                    Outcome::Refused => return Err("This display does not work with these settings".into()),
+                    Outcome::Refused => return Err("This display does not support these settings".into()),
                     Outcome::TooLate => {
                         std::thread::sleep(Duration::from_millis(200));
                         continue;
@@ -335,7 +335,7 @@ impl Displays {
         let (mut state, _) = self.news.wait_timeout_while(state, wait, |state| state.outcome.is_none()).unwrap();
         send(request, 4, &[]);
         state.request = 0;
-        state.outcome.ok_or_else(|| "The displays did not answer".into())
+        state.outcome.ok_or_else(|| "The displays did not respond".into())
     }
 
     /// Shows what the user chose. It goes back by itself unless `keep` comes in time.
@@ -386,7 +386,7 @@ impl Displays {
         {
             let mut state = self.state.lock().unwrap();
             if state.before.take().is_none() {
-                return Err("The displays went back to how they were before".into());
+                return Err("The displays returned to their previous settings".into());
             }
             let choice = state.choice.as_ref().ok_or(GONE)?;
             save(&state.key, choice).map_err(|error| format!("The choice was not saved: {error}"))?;
@@ -425,7 +425,7 @@ impl Displays {
         let mut state = self.state.lock().unwrap();
         state.tone = tone;
         self.paint(&mut state);
-        if state.cannot_warm() && !state.is_plain() { Err("This display does not allow it".into()) } else { Ok(Value::Null) }
+        if state.cannot_warm() && !state.is_plain() { Err("This display does not support it".into()) } else { Ok(Value::Null) }
     }
 
     /// Every display turns dark and bright once, for people who do not hear a sound. False where the

@@ -61,7 +61,7 @@ fn host(address: &str) -> Option<&str> {
 /// The page that a downloaded file came from. Browsers write it to the file itself.
 pub fn origin(path: &str) -> Answer<Value> {
     let file = files::existing(path)?;
-    let name = CString::new(file.as_os_str().as_bytes()).map_err(|_| "This file is not there")?;
+    let name = CString::new(file.as_os_str().as_bytes()).map_err(|_| "This file does not exist")?;
     let found = ["user.xdg.referrer.url", "user.xdg.origin.url"].iter().find_map(|key| {
         let (key, mut text) = (CString::new(*key).ok()?, vec![0u8; 4096]);
         let length = unsafe { libc::getxattr(name.as_ptr(), key.as_ptr(), text.as_mut_ptr().cast(), text.len()) };
@@ -81,12 +81,12 @@ fn found(text: &str) -> Vec<Value> {
 pub fn scan(path: &str) -> Answer<Value> {
     let place = files::existing(path)?;
     if !Path::new("/usr/bin/clamscan").exists() {
-        return Err("The scanner is not there yet".into());
+        return Err("The scanner is not installed yet".into());
     }
     let text = words_of("clamscan", &["--infected", "--stdout", "--recursive", "--max-filesize=400M", "--max-scansize=800M", "--", &place.to_string_lossy()], 3600);
     // Its last lines are a summary, and without them it did not come to its end.
     let number = |name: &str| text.lines().find_map(|line| line.strip_prefix(name)).and_then(|rest| rest.trim().parse::<u64>().ok());
-    let files = number("Scanned files:").ok_or("The scanner did not come to its end. It needs about 1.5 GB of free memory")?;
+    let files = number("Scanned files:").ok_or("The scan could not be completed. It requires about 1.5 GB of free memory")?;
     Ok(json!({ "files": files, "found": found(&text) }))
 }
 

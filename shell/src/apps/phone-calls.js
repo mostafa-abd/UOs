@@ -222,11 +222,11 @@ export function initPhoneCalls() {
     },
     'phone:tone'(key) {
       const call = calls().find(({ state: now }) => now === 'active') ?? calls()[0];
-      if (call) tellPhone('This did not work', 'tone', { device: call.device, key });
+      if (call) tellPhone('The action failed', 'tone', { device: call.device, key });
     },
     'phone:call'(value) {
       const [what, ...id] = value.split(' ');
-      tellPhone('This did not work', 'call', { call: id.join(' '), what });
+      tellPhone('The action failed', 'call', { call: id.join(' '), what });
     },
   });
   document.addEventListener('input', ({ target }) => {

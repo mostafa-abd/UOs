@@ -78,7 +78,7 @@ impl Forgot {
     pub fn help(&self) -> &'static str {
         match self.step {
             Step::None | Step::Again => "",
-            Step::Password => "Your password lets you choose a new PIN",
+            Step::Password => "With your password, you can choose a new PIN",
             Step::New => "Choose a new PIN with 4 to 12 digits",
         }
     }

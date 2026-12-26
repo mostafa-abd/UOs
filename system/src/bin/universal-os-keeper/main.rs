@@ -158,7 +158,7 @@ pub fn is_encrypted() -> bool {
 /// The person that was chosen on the locked screen.
 fn named(asker: &Person, request: &Value) -> Answer<Person> {
     let user = request["user"].as_str().unwrap_or(&asker.user);
-    people::all().into_iter().find(|person| person.user == user).ok_or_else(|| "This account is not there any more".into())
+    people::all().into_iter().find(|person| person.user == user).ok_or_else(|| "This account no longer exists".into())
 }
 
 /// Opens the desktop of the person that was chosen on the locked screen of `asker`.
@@ -184,7 +184,7 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
     let asker = people::by_number(uid).ok_or("This account is not known")?;
     let ask = request["ask"].as_str().unwrap_or_default();
     if FOR_ADMINS.contains(&ask) && !household::is_admin(&asker) {
-        return Err("Only somebody who manages this computer can do that".into());
+        return Err("Only someone who manages this computer can do that".into());
     }
     match ask {
         "state" => {
@@ -202,7 +202,7 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
         "unlock" => unlock(&asker, request),
         "check" => account::verify(&named(&asker, request)?.user, text("password")).map(done),
         // The key belongs to the first account, and opens its desktop.
-        "recover" if uid != FIRST => Err(format!("This works on the screen of {}", facts.name)),
+        "recover" if uid != FIRST => Err(format!("This is available on the screen of {}", facts.name)),
         "recover" => {
             let _one = CHANGES.lock().unwrap();
             account::recover(facts, text("key"), text("new")).map(done)
@@ -248,7 +248,7 @@ fn answer(facts: &Facts, uid: u32, request: &Value) -> Answer<Value> {
             let changed = if uid == FIRST { account::change(facts, old, new) } else { household::change_password(facts, &asker, old, new) };
             changed.map(done)
         }
-        "pin" if uid == GUEST => Err("A guest has no password, and needs no PIN".into()),
+        "pin" if uid == GUEST => Err("A guest has no password, and does not need a PIN".into()),
         "pin" => {
             account::verify(&asker.user, text("password"))?;
             pin::Pins::here().set(&asker.user, text("pin")).map(done)

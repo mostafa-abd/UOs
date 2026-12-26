@@ -227,7 +227,7 @@ impl Helper {
 
     /// Sends lines and reads the answer up to `end`.
     fn ask(&mut self, text: &str, end: &str) -> Answer<Vec<String>> {
-        let failed = |_| "The spelling checker does not answer".to_owned();
+        let failed = |_| "The spelling checker does not respond".to_owned();
         self.input.write_all(text.as_bytes()).and_then(|()| self.input.flush()).map_err(|error| error.to_string())?;
         let mut answer = Vec::new();
         loop {

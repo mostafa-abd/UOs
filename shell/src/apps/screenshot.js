@@ -52,7 +52,7 @@ let problem = '';
 let live = null;
 let wasHere = false;
 
-const fail = ({ message }) => notify(APP, 'This did not work', message);
+const fail = ({ message }) => notify(APP, 'The action failed', message);
 const nameOf = (path) =>
   path === COPIED ? 'Copied picture' : path === SAMPLE ? 'Sample picture' : path.split('/').at(-1);
 

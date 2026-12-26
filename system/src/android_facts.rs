@@ -134,8 +134,8 @@ impl Computer {
     pub fn warning(&self) -> Option<&'static str> {
         match (self.memory_kb < GOOD_MEMORY_KB, self.hardware) {
             (true, true) => Some("This computer has little memory, so Android will be slow. Close other apps while you use it."),
-            (true, false) => Some("This computer has little memory and draws without a graphics card, so Android will be very slow."),
-            (false, false) => Some("This computer draws without a graphics card, so Android will be slow, and most games will not work."),
+            (true, false) => Some("This computer has little memory and no graphics card in use, so Android will be very slow."),
+            (false, false) => Some("This computer has no graphics card in use, so Android will be slow, and most games will not work."),
             (false, true) => None,
         }
     }
@@ -307,7 +307,7 @@ mod tests {
         let small = Computer { room: 4_500_000_000, ..computer() };
         assert_eq!(small.no_room(false), None);
         assert_eq!(small.no_room(true).unwrap(), "Android requires 5 GB of free space, and there are 4.5 GB");
-        assert!(Computer { live: true, room: 0, ..computer() }.no_room(false).unwrap().contains("on a disk first"));
+        assert!(Computer { live: true, room: 0, ..computer() }.no_room(false).unwrap().contains("first install Universal OS on a disk"));
         assert_eq!(computer().warning(), None);
         assert!(Computer { hardware: false, ..computer() }.warning().unwrap().contains("graphics card"));
         assert!(Computer { memory_kb: 1_950_000, ..computer() }.warning().unwrap().contains("little memory"));

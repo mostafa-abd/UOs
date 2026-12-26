@@ -45,7 +45,7 @@ fn scratch() -> Answer<PathBuf> {
 /// Gives a copy with the right name to NetworkManager, which only looks at the ending. `near` is
 /// the folder of an OpenVPN file, since such a file can name others next to it.
 fn give(name: &str, text: &str, near: Option<&Path>) -> Answer<Value> {
-    let sort = kind(text).ok_or("This is not a file for a VPN. It ends with .conf or .ovpn, and the provider or company gives it")?;
+    let sort = kind(text).ok_or("This is not a file for a VPN. It ends with .conf or .ovpn, and the provider or company supplies it")?;
     let shown: String = name.chars().filter(|letter| !letter.is_control()).take(60).collect();
     let shown = shown.trim().trim_start_matches('-');
     let shown = if shown.is_empty() { "VPN" } else { shown };
@@ -62,7 +62,7 @@ fn give(name: &str, text: &str, near: Option<&Path>) -> Answer<Value> {
     };
     let result = nmcli(&["connection", "import", "type", sort, "file", &file.to_string_lossy()], 30);
     let _ = fs::remove_file(&copy);
-    let link = made(&result.map_err(|reason| format!("The file was not taken ({reason})"))?)?;
+    let link = made(&result.map_err(|reason| format!("The file was not accepted ({reason})"))?)?;
     // It is only used when the user turns it on. WireGuard would start at once.
     nmcli(&["connection", "modify", "uuid", &link, "connection.id", shown, "connection.autoconnect", "no"], 15)?;
     if sort == "wireguard" {
@@ -113,7 +113,7 @@ pub fn turn_on(link: &str, who: &Value) -> Answer<()> {
     let result = nmcli(&["--wait", "45", "connection", "up", "uuid", link], 60);
     match result {
         Ok(_) => Ok(()),
-        Err(reason) if reason.contains("secrets") || reason.contains("Login failed") || reason == "The password is not right" => Err("The user name or the password is not right".into()),
+        Err(reason) if reason.contains("secrets") || reason.contains("Login failed") || reason == "The password is not correct" => Err("The user name or the password is not correct".into()),
         Err(reason) => Err(reason.split(" Hint").next().unwrap_or_default().to_owned()),
     }
 }

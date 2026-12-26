@@ -102,7 +102,7 @@ pub fn wait_until(choice: &str, is_admin: bool) -> Answer<Value> {
         "" => (None, None),
         "night" => (Some(night()?), Some("night")),
         "later" => (Some(now() + DAY), Some("later")),
-        _ if !is_admin => return Err("Only somebody who manages this computer can do that".into()),
+        _ if !is_admin => return Err("Only someone who manages this computer can do that".into()),
         days => {
             let days: u64 = days.parse().ok().filter(|days| (1..=28).contains(days)).ok_or("Unknown request")?;
             (Some(now() + days * DAY), Some("pause"))

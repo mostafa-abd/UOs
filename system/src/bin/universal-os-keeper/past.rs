@@ -111,7 +111,7 @@ pub fn keep() -> Answer<()> {
     make_room();
     let (free, size) = room();
     if free < least(size) / 4 {
-        return Err("There is too little room on the disk".into());
+        return Err("There is not enough space on the disk".into());
     }
     let new = place(now());
     if !new.exists() {

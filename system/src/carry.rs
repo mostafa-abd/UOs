@@ -116,7 +116,7 @@ pub fn copy_new(from: &Path, to: &Path) -> Answer<()> {
 
 pub fn copy_by(from: &Path, to: &Path, way: &Way) -> Answer<()> {
     if to.starts_with(from) {
-        return Err("A folder cannot be put into itself".into());
+        return Err("A folder cannot be placed in itself".into());
     }
     let fat = to.parent().is_some_and(is_fat);
     copy(from, to, 0, fat, way)
@@ -127,7 +127,7 @@ fn copy(from: &Path, to: &Path, depth: usize, fat: bool, way: &Way) -> Answer<()
     let kind = old.file_type();
     let deepest = if way.stays { 1000 } else { DEEPEST };
     if depth > deepest {
-        return Err(about(from, "There are too many folders inside each other"));
+        return Err(about(from, "There are too many nested folders"));
     }
     if kind.is_dir() {
         fs::create_dir(to).map_err(|error| not_made(from, error))?;
@@ -150,11 +150,11 @@ fn copy(from: &Path, to: &Path, depth: usize, fat: bool, way: &Way) -> Answer<()
             return std::os::unix::fs::symlink(target, to).map_err(|error| not_made(from, error));
         }
         if depth == 0 || !stays_inside(&target, depth) {
-            return Err(about(from, "This item only points to another place, so it cannot be copied to another disk"));
+            return Err(about(from, "This item is only a link to another place, so it cannot be copied to another disk"));
         }
         return std::os::unix::fs::symlink(target, to).map_err(|error| match error.raw_os_error() {
             Some(libc::EPERM | libc::EOPNOTSUPP | libc::ENOSYS) => {
-                about(from, "This item only points to another one, and the disk cannot hold such items")
+                about(from, "This item is only a link to another one, and the disk does not support such items")
             }
             _ => not_made(from, error),
         });
@@ -209,7 +209,7 @@ fn pour(from: &Path, mut source: &File, mut target: &File, old: &fs::Metadata, w
         target.set_len(size).map_err(failed)?;
     }
     // A damaged disk can end a file too early without calling it a mistake.
-    if size < old.len() { Err(about(from, "It could not be read to its end")) } else { Ok(()) }
+    if size < old.len() { Err(about(from, "It could not be read completely")) } else { Ok(()) }
 }
 
 fn fill(from: &Path, to: &Path, old: &fs::Metadata, depth: usize, fat: bool, way: &Way) -> Answer<()> {
@@ -275,7 +275,7 @@ fn remove_same(from: &Path, copy: &Path) -> io::Result<()> {
         return fs::remove_dir(from);
     }
     if old.file_type() != new.file_type() || old.is_file() && old.len() != new.len() {
-        return Err(io::Error::other("It has changed while it was copied"));
+        return Err(io::Error::other("It was changed while it was being copied"));
     }
     fs::remove_file(from)
 }

@@ -35,7 +35,7 @@ function run(place) {
   stops.get(place)?.();
   stops.delete(place);
   if (isBlank(folder.query)) {
-    Object.assign(folder, { empty: 'Type what you are looking for', isBusy: false });
+    Object.assign(folder, { empty: 'Type a search text', isBusy: false });
     fillPlace(place, []);
     return hooks.redraw();
   }

@@ -314,7 +314,7 @@ impl Lock {
             Sign::Enter if !self.secret.is_possible() => {
                 self.secret.clear();
                 let has_others = self.keymap.names.len() > 1;
-                self.message = "The password has only English letters".into();
+                self.message = "The password can only contain English letters".into();
                 if has_others {
                     let keys = std::env::var("UNIVERSAL_OS_SWITCH").unwrap_or_default();
                     self.message += &if keys.is_empty() { String::new() } else { format!(". Press {keys}") };
@@ -747,11 +747,11 @@ fn read_news() -> Option<(Option<u32>, bool)> {
 /// The answer of the keeper is one line, as in socket.rs.
 fn read_answer(bytes: &[u8]) -> Result<Value, String> {
     let line = bytes.split(|byte| *byte == b'\n').next().unwrap_or_default();
-    let Ok(mut message) = serde_json::from_slice::<Value>(line) else { return Err("The system stopped answering".into()) };
+    let Ok(mut message) = serde_json::from_slice::<Value>(line) else { return Err("The system no longer responds".into()) };
     match message["error"].as_str() {
         Some(reason) => Err(reason.to_owned()),
         None if message.get("answer").is_some() => Ok(message["answer"].take()),
-        None => Err("The system stopped answering".into()),
+        None => Err("The system no longer responds".into()),
     }
 }
 
@@ -902,7 +902,7 @@ mod tests {
     #[test]
     fn answers_of_the_keeper_are_understood() {
         assert_eq!(read_answer(b"{\"answer\":null}\n"), Ok(Value::Null));
-        assert_eq!(read_answer(b"{\"error\":\"The password is not right\"}\n"), Err("The password is not right".into()));
+        assert_eq!(read_answer(b"{\"error\":\"The password is not correct\"}\n"), Err("The password is not correct".into()));
         // Everything else keeps the screen locked.
         for text in ["", "{}\n", "{\"answer\"", "[]\n", "true\n", "{\"event\":1}\n"] {
             assert!(read_answer(text.as_bytes()).is_err(), "{text}");

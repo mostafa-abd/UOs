@@ -100,24 +100,24 @@ fn read(objects: &Value) -> (HashMap<String, Blue>, Option<(String, bool)>) {
 pub fn reason(error: &str) -> String {
     let known = [
         ("NotReady", "Bluetooth is off"),
-        ("AuthenticationCanceled", "The phone ended it"),
+        ("AuthenticationCanceled", "The phone ended the connection"),
         ("AuthenticationRejected", "The phone declined"),
         ("AuthenticationFailed", "The codes were not confirmed on both sides"),
-        ("AuthenticationTimeout", "Nobody confirmed the code on the phone in time"),
+        ("AuthenticationTimeout", "No one confirmed the code on the phone in time"),
         ("ConnectionAttemptFailed", "The phone cannot be reached. Is its Bluetooth on, and is it near?"),
         ("ServiceUnknown", "This part of the system is missing"),
-        ("not answer in time", "The phone did not answer in time"),
+        ("not answer in time", "The phone did not respond in time"),
     ];
     known.iter().find(|(part, _)| error.contains(part)).map_or_else(|| error.split_once(": ").map_or(error, |(_, words)| words).to_owned(), |(_, words)| (*words).to_owned())
 }
 
 impl Hub {
     pub fn system_bus(&self) -> Answer<Arc<Bus>> {
-        self.radio.system.lock().unwrap().clone().ok_or_else(|| "Bluetooth cannot be asked".into())
+        self.radio.system.lock().unwrap().clone().ok_or_else(|| "Bluetooth does not respond".into())
     }
 
     pub fn session_bus(&self) -> Answer<Arc<Bus>> {
-        self.radio.session.lock().unwrap().clone().ok_or_else(|| "Bluetooth cannot be asked".into())
+        self.radio.session.lock().unwrap().clone().ok_or_else(|| "Bluetooth does not respond".into())
     }
 
     /// Follows the phones for as long as this process runs.
@@ -262,7 +262,7 @@ impl Hub {
 
     /// Links a phone that was found. The code has to be the same on both.
     pub fn link_phone(self: &Arc<Self>, address: &str) -> Answer<Value> {
-        let phone = self.radio.phones.lock().unwrap().get(address).cloned().ok_or("This phone is not there any more")?;
+        let phone = self.radio.phones.lock().unwrap().get(address).cloned().ok_or("This phone is no longer available")?;
         let system = self.system_bus()?;
         if !phone.paired {
             system.call(BLUEZ, &phone.path, DEVICE, "Pair", &[], 70).map_err(|error| reason(&error))?;
@@ -332,7 +332,7 @@ impl Hub {
                     return rejected();
                 }
                 let code = message.body.get(1).and_then(Value::as_u64).map(|code| format!("{code:06}"));
-                let text = code.as_ref().map_or_else(|| "Only allow this when it is your phone.".to_owned(), |code| format!("Only allow this when {name} shows the code {code} too."));
+                let text = code.as_ref().map_or_else(|| "Only allow this if it is your phone.".to_owned(), |code| format!("Only allow this if {name} also shows the code {code}."));
                 let notice = Notice::new("blue", format!("Link with {name}?"), text).with("yes", "Link").with("no", "Decline");
                 let yes = self.ask("blue", json!({ "kind": "blue", "name": name, "code": code }), notice, Duration::from_secs(55));
                 if yes != Some(true) {
@@ -405,7 +405,7 @@ impl Hub {
                 }
                 "error" => {
                     transfers.remove(path);
-                    return Err("The phone ended it".into());
+                    return Err("The phone ended the connection".into());
                 }
                 _ => {}
             }
@@ -418,7 +418,7 @@ impl Hub {
                 return Err("Stopped".into());
             }
             if quiet.elapsed() > Duration::from_secs(seconds) {
-                return Err("The phone did not answer in time".into());
+                return Err("The phone did not respond in time".into());
             }
             transfers = self.radio.transfers.1.wait_timeout(transfers, Duration::from_millis(500)).unwrap().0;
         }
@@ -428,7 +428,7 @@ impl Hub {
     pub fn obex(&self, address: &str, kind: &str) -> Answer<String> {
         let args = [address.into(), Arg::Map(vec![("Target", kind.into())])];
         let answer = self.session_bus()?.call(OBEX, "/org/bluez/obex", "org.bluez.obex.Client1", "CreateSession", &args, 45).map_err(|error| reason(&error))?;
-        answer.first().and_then(Value::as_str).map(str::to_owned).ok_or_else(|| "The phone did not answer".into())
+        answer.first().and_then(Value::as_str).map(str::to_owned).ok_or_else(|| "The phone did not respond".into())
     }
 
     pub fn end_obex(&self, session: &str) {
@@ -452,7 +452,7 @@ impl Hub {
                     let path = file.path(&hub.folder);
                     let answer = hub.session_bus()?.call(OBEX, &session, "org.bluez.obex.ObjectPush1", "SendFile", &[Arg::Text(path.to_string_lossy().into_owned())], 60);
                     let answer = answer.map_err(|error| reason(&error))?;
-                    let transfer = answer.first().and_then(Value::as_str).ok_or("The phone did not answer")?.to_owned();
+                    let transfer = answer.first().and_then(Value::as_str).ok_or("The phone did not respond")?.to_owned();
                     // The user of the phone has to say yes first.
                     hub.wait_transfer(&transfer, 90, |done| {
                         moved.set_done(done);
@@ -468,7 +468,7 @@ impl Hub {
             }
             hub.drop_files(&files);
             if let Some(reason) = moves.iter().find_map(|moved| moved.problem()) {
-                hub.desk.tell(Notice::new(format!("sent:{}", device.id), format!("Not everything went to {}", device.name), reason));
+                hub.desk.tell(Notice::new(format!("sent:{}", device.id), format!("Not all files were sent to {}", device.name), reason));
             }
         });
         Ok(Value::Null)

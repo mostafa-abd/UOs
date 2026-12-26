@@ -64,7 +64,7 @@ fn is_cards(text: &str) -> bool {
 /// The file is never half written, and the one before stays beside it.
 fn save(path: &Path, text: &str) -> Answer<()> {
     if !text.is_empty() && !is_cards(text) {
-        return Err("These are no contacts".into());
+        return Err("This file does not contain contacts".into());
     }
     let _one = ONE.lock().unwrap();
     fs::create_dir_all(path.parent().unwrap_or(Path::new("/"))).map_err(why)?;
@@ -86,7 +86,7 @@ fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
 
 fn export(folder: &str, name: &str, text: &str) -> Answer<Value> {
     if !is_cards(text) {
-        return Err("These are no contacts".into());
+        return Err("This file does not contain contacts".into());
     }
     let folder = existing(folder)?;
     if !folder.is_dir() {

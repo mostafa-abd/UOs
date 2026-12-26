@@ -277,7 +277,7 @@ fn waydroid(args: &[&str], seconds: u64) -> Answer<String> {
         .output()
         .map_err(|error| format!("Waydroid did not start: {error}"))?;
     if !output.status.success() || has_failed(&String::from_utf8_lossy(&output.stderr)) {
-        return Err("Android did not answer. Try again".into());
+        return Err("Android did not respond. Try again".into());
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
@@ -437,7 +437,7 @@ pub fn show_in_play(package: &str) -> Answer<Value> {
     if !good_package(package) {
         return Err("This is not the name of an Android app".into());
     }
-    known(PLAY).map_err(|_| "Google Play is not here".to_owned())?;
+    known(PLAY).map_err(|_| "Google Play is not installed here".to_owned())?;
     let _needed = Needed::start()?;
     waydroid(&["app", "intent", "android.intent.action.VIEW", &format!("market://details?id={package}")], 60)?;
     opens();
@@ -464,7 +464,7 @@ pub fn open_link(link: &str) -> Answer<Value> {
         return Err("Android cannot open this link".into());
     }
     if !is_here() {
-        return Err("Android is not set up on this computer. The Store has it".into());
+        return Err("Android is not set up on this computer. It is available in the Store".into());
     }
     let _needed = Needed::start()?;
     waydroid(&["app", "intent", "android.intent.action.VIEW", link], 60)?;
@@ -577,7 +577,7 @@ fn load_fdroid(file: &Path) -> Answer<()> {
     }
     let sum = run("sha256sum", &["--", to], 60)?;
     if sum.split_whitespace().next() != Some(FDROID_HASH) {
-        return Err("What arrived is not the F-Droid that was checked, so it was not installed".into());
+        return Err("The downloaded file is not the verified F-Droid, so it was not installed".into());
     }
     Ok(())
 }
@@ -585,7 +585,7 @@ fn load_fdroid(file: &Path) -> Answer<()> {
 /// The number that the user tells Google, so that Google Play accepts this computer.
 pub fn number() -> Answer<Value> {
     if installed() != Some(true) {
-        return Err("Google Play is not here".into());
+        return Err("Google Play is not installed here".into());
     }
     let _needed = Needed::start()?;
     // A new Android gets its number a while after its first start.

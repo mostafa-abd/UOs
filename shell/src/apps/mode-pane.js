@@ -23,7 +23,7 @@ const changes = {
       'Speed',
       `<span class="value short">${computer()?.energy.can === false ? 'Not needed' : 'Fastest'}</span>`,
       computer()?.energy.can === false
-        ? 'This computer decides by itself how fast it is'
+        ? 'This computer controls its speed itself'
         : 'The computer can become warmer and louder. Another mode returns it to balanced',
     ),
     row(

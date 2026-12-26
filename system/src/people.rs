@@ -82,7 +82,7 @@ pub fn good_user(user: &str, taken: &[String]) -> Result<(), String> {
 pub fn good_name(name: &str) -> Result<(), String> {
     let bad = |letter: char| letter.is_control() || ":,=\\\"".contains(letter);
     if name.is_empty() || name.chars().count() > 64 || name.contains(bad) {
-        return Err("The name is empty, too long, or has a sign that cannot be used".into());
+        return Err("The name is empty, too long, or contains a character that cannot be used".into());
     }
     Ok(())
 }

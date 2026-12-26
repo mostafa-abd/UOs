@@ -90,7 +90,7 @@ async function look() {
         actions: news.actions,
         act: (name) =>
           Promise.resolve((acts[name] ?? openPane)()).catch(({ message }) =>
-            notify('settings', 'This did not work', message),
+            notify('settings', 'The action failed', message),
           ),
       });
     }

@@ -33,7 +33,7 @@ const PERSON: &str = "universal-os-person";
 fn unnamed_file(text: &str) -> Answer<fs::File> {
     let number = unsafe { libc::memfd_create(c"key".as_ptr(), 0) };
     if number < 0 {
-        return Err("There is no memory for it".into());
+        return Err("There is not enough memory for it".into());
     }
     let mut file = unsafe { fs::File::from_raw_fd(number) };
     file.write_all(text.as_bytes()).map_err(|error| error.to_string())?;
@@ -52,7 +52,7 @@ struct Header(Value);
 impl Header {
     fn read(disk: &str) -> Answer<Self> {
         let text = cryptsetup(&["luksDump", "--dump-json-metadata", disk], None)?;
-        serde_json::from_str(&text).map(Header).map_err(|_| "The encryption of the disk was not understood".into())
+        serde_json::from_str(&text).map(Header).map_err(|_| "The encryption of the disk could not be recognized".into())
     }
 
     fn slots(&self) -> Vec<String> {
@@ -106,7 +106,7 @@ fn add(disk: &str, secret: &str, new: &str, cost: &[&str]) -> Answer<String> {
     let path = format!("/dev/fd/{}", file.as_raw_fd());
     let args = [&["luksAddKey", "--batch-mode", "--key-file=-"], cost, &[disk, &path]].concat();
     cryptsetup(&args, Some(secret))?;
-    let slot = Header::read(disk)?.slots().into_iter().find(|slot| !before.contains(slot)).ok_or("The disk did not take it")?;
+    let slot = Header::read(disk)?.slots().into_iter().find(|slot| !before.contains(slot)).ok_or("The disk did not accept the change")?;
     if let Err(reason) = opens(disk, new, &slot) {
         let _ = remove(disk, secret, &slot);
         return Err(reason);
@@ -117,7 +117,7 @@ fn add(disk: &str, secret: &str, new: &str, cost: &[&str]) -> Answer<String> {
 /// Empties a slot. cryptsetup does it only when `secret` opens another one.
 fn remove(disk: &str, secret: &str, slot: &str) -> Answer<()> {
     if Header::read(disk)?.slots().len() < 2 {
-        return Err("Nothing else would open the disk".into());
+        return Err("Without this key, the disk could no longer be opened".into());
     }
     cryptsetup(&["luksKillSlot", "--key-file=-", disk, slot], Some(secret)).map(drop)
 }
@@ -126,7 +126,7 @@ fn remove(disk: &str, secret: &str, slot: &str) -> Answer<()> {
 /// before or the recovery key. `for_user` sets the password of the user in between.
 pub fn change_password(disk: &str, secret: &str, new: &str, for_user: impl FnOnce() -> Answer<()>) -> Answer<()> {
     let slot = add(disk, secret, new, &FOR_PASSWORD)
-        .map_err(|reason| format!("The password of the disk was not changed ({reason}). Nothing is different"))?;
+        .map_err(|reason| format!("The password of the disk was not changed ({reason}). Everything is as before"))?;
     if let Err(reason) = for_user() {
         let _ = remove(disk, secret, &slot);
         return Err(reason);
@@ -137,7 +137,7 @@ pub fn change_password(disk: &str, secret: &str, new: &str, for_user: impl FnOnc
         }
         Ok(())
     };
-    others().map_err(|reason| format!("The password is new, but the old one still opens the disk too ({reason})"))
+    others().map_err(|reason| format!("The password was changed, but the old one still opens the disk as well ({reason})"))
 }
 
 /* ---------- Other people ---------- */
@@ -169,7 +169,7 @@ fn take_away(disk: &str, marks: Vec<(String, Vec<String>)>) -> Answer<()> {
     for (number, slots) in marks {
         for slot in slots {
             if Header::read(disk)?.passwords().is_empty() {
-                return Err("Nothing else would open the disk".into());
+                return Err("Without this key, the disk could no longer be opened".into());
             }
             cryptsetup(&["luksKillSlot", "--batch-mode", disk, &slot], None)?;
         }
@@ -210,7 +210,7 @@ pub fn set_recovery_key(disk: &str, password: &str, key: &Key, day: &str) -> Ans
         }
         Ok(())
     };
-    clean().map_err(|reason| format!("The new recovery key works, but the old one may still work too ({reason})"))
+    clean().map_err(|reason| format!("The new recovery key works, but the old one may still work as well ({reason})"))
 }
 
 #[cfg(test)]

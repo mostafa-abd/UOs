@@ -118,7 +118,7 @@ fn headsets(dump: &[Value]) -> Vec<Value> {
 }
 
 fn profile(dump: &[Value], card: u64, index: u64) -> Answer<Value> {
-    let found = sound::objects(dump, "Device").find(|object| object["id"] == card).ok_or("This device is not connected any more")?;
+    let found = sound::objects(dump, "Device").find(|object| object["id"] == card).ok_or("This device is no longer connected")?;
     if !sound::items(&found["info"]["params"]["EnumProfile"]).any(|profile| profile["index"] == index) {
         return Err("Unknown request".into());
     }
@@ -129,11 +129,11 @@ fn profile(dump: &[Value], card: u64, index: u64) -> Answer<Value> {
 fn move_stream(dump: &[Value], id: u64, serial: Option<u64>) -> Answer<Value> {
     let class_of = |object: &Value| object["info"]["props"]["media.class"].as_str().map(str::to_owned);
     if !node(dump, &json!(id)).is_some_and(|node| class_of(node).as_deref() == Some(STREAM)) {
-        return Err("This app does not play any more".into());
+        return Err("This app is no longer playing".into());
     }
     let is_there = |serial| sound::objects(dump, "Node").any(|node| class_of(node).as_deref() == Some("Audio/Sink") && number(&node["info"]["props"]["object.serial"]) == Some(serial));
     if serial.is_some_and(|serial| !is_there(serial)) {
-        return Err("This device is not connected any more".into());
+        return Err("This device is no longer connected".into());
     }
     let target = serial.map_or_else(|| "-1".to_owned(), |serial| serial.to_string());
     run("pw-metadata", &["-n", "default", "--", &id.to_string(), "target.object", &target, "Spa:Id"], 5).map(|_| Value::Null)

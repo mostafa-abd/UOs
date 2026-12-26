@@ -131,7 +131,7 @@ pub fn choose(key: &str) -> Answer<Value> {
     let dump = dump()?;
     let is_there = devices(&dump, false).into_iter().chain(devices(&dump, true)).any(|device| device["key"] == key);
     if !is_there {
-        return Err("This device is not connected any more".into());
+        return Err("This device is no longer connected".into());
     }
     match key.split(' ').collect::<Vec<_>>()[..] {
         ["node", id] => run("wpctl", &["set-default", id], 5),

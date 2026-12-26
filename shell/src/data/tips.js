@@ -157,7 +157,7 @@ export const allTips = [
   ),
   tip(
     ...['files', 'saved', 'Choose where new screenshots, films and scans are saved'],
-    'Each kind has a folder of its own. Settings, under Saved Files, changes them.',
+    'Each type has a folder of its own. You can change them in Settings, under Saved Files.',
     'The Location tab of a folder',
     'The Options of Screenshot',
     ['Open Saved Files', 'settings:open', 'places'],
@@ -472,7 +472,7 @@ export const allTips = [
   ),
   tip(
     ...['web', 'print', 'Add a printer'],
-    'Settings, under Printers & Scanners, looks for printers in the network and on a cable.',
+    'Settings, under Printers & Scanners, finds printers in the network and those connected by cable.',
     'Bluetooth & devices › Printers & scanners',
     'Printers & Scanners',
     ['Open Printers', 'settings:open', 'printers'],

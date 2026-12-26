@@ -75,7 +75,7 @@ pub fn guess(what: &str, is_right: impl FnOnce() -> bool) -> Answer<()> {
         return Ok(());
     }
     eprintln!("A wrong {what} was tried ({} in a row)", guesses.failures);
-    Err(format!("The {what} is not right"))
+    Err(format!("The {what} is not correct"))
 }
 
 fn is_password(user: &str, password: &str) -> bool {
@@ -111,7 +111,7 @@ pub fn verify_or_pin(person: &Person, password: &str) -> Answer<()> {
         if waits || !pins.is_set(user) {
             reason
         } else if !was_used && pin::looks_like_one(password) {
-            "The PIN works after the password was typed once".into()
+            "The PIN can be used after the password was typed once".into()
         } else if pins.is_tired(user) {
             "The PIN is no longer accepted. Type your password".into()
         } else {
@@ -126,11 +126,11 @@ pub fn verify_or_pin(person: &Person, password: &str) -> Answer<()> {
 
 pub fn check_new(old: &str, new: &str) -> Answer<()> {
     if new.len() < SHORTEST {
-        return Err(format!("The new password needs at least {SHORTEST} letters"));
+        return Err(format!("The new password needs at least {SHORTEST} characters"));
     }
     // The question at the start of the computer knows no other letters.
     if new.len() > 128 || !new.bytes().all(|letter| (b' '..=b'~').contains(&letter)) {
-        return Err("The new password can have English letters, numbers and signs, up to 128".into());
+        return Err("The new password can contain English letters, numbers and symbols, up to 128".into());
     }
     if looks_like_one(new) {
         return Err("The new password looks like a recovery key. Choose another one".into());
@@ -150,7 +150,7 @@ fn disk_of(facts: &Facts) -> Option<String> {
 fn set(facts: &Facts, secret: &str, new: &str) -> Answer<()> {
     // It keeps a version of the system just now, and that would hold the old password.
     if crate::update::is_running() {
-        return Err("An update is running. Change the password when it is done".into());
+        return Err("An update is running. Change the password when it is finished".into());
     }
     let for_user = || {
         run_with("chpasswd", &[], Some(&format!("{}:{new}\n", facts.user)), 60)
@@ -165,7 +165,7 @@ fn set(facts: &Facts, secret: &str, new: &str) -> Answer<()> {
     let _ = fs::remove_file(STARTED_WITH_KEY);
     eprintln!("The password was changed");
     crate::update::carry_password(&facts.user).map_err(|reason| {
-        format!("The password is new, but older versions in the start menu may still take the old one ({reason})")
+        format!("The password was changed, but older versions in the start menu may still accept the old one ({reason})")
     })
 }
 

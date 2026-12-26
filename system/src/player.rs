@@ -197,14 +197,14 @@ fn repeat_of(how: Option<&str>) -> Option<&'static str> {
 }
 
 pub fn repeat(how: &str) -> Answer<Value> {
-    let how = repeat_of(Some(how)).ok_or("The player does not know this")?;
+    let how = repeat_of(Some(how)).ok_or("The player does not support this")?;
     ask(&["repeat", how]).map(|()| Value::Null)
 }
 
 /// Changes the list that plays: "play", "move" or "remove". The places begin with 0.
 pub fn change_list(what: &str, from: u64, to: u64) -> Answer<Value> {
     if !["play", "move", "remove"].contains(&what) {
-        return Err("The player does not know this".into());
+        return Err("The player does not support this".into());
     }
     ask(&["list", what, &from.to_string(), &to.to_string()]).map(|()| Value::Null)
 }
@@ -212,14 +212,14 @@ pub fn change_list(what: &str, from: u64, to: u64) -> Answer<Value> {
 /// One of the actions of the player, such as "play-pause". The player knows their names.
 pub fn act(id: &str) -> Answer<Value> {
     if id.is_empty() || id.len() > 40 || !id.bytes().all(|letter| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == b'-') {
-        return Err("The player does not know this".into());
+        return Err("The player does not support this".into());
     }
     ask(&["run", id]).map(|()| Value::Null)
 }
 
 pub fn seek(seconds: f64) -> Answer<Value> {
     if !seconds.is_finite() || seconds < 0.0 {
-        return Err("This is not a time".into());
+        return Err("This is not a valid time".into());
     }
     ask(&["seek", &format!("{seconds:.2}")]).map(|()| Value::Null)
 }
@@ -321,7 +321,7 @@ mod tests {
     #[test]
     fn only_names_of_actions_are_passed_on() {
         for bad in ["", "Play", "play pause", "quit;x", "../x", "a\nb"] {
-            assert_eq!(act(bad).unwrap_err(), "The player does not know this", "{bad}");
+            assert_eq!(act(bad).unwrap_err(), "The player does not support this", "{bad}");
         }
         assert!(repeat("two").is_err() && change_list("clear", 0, 0).is_err());
         assert!(seek(f64::NAN).is_err() && seek(-1.0).is_err());

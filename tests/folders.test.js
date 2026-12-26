@@ -60,7 +60,7 @@ test('tags switch on and off, and the Trash empties', () => {
 test('folders are copied with everything inside and never into themselves', () => {
   const outer = createFolder('documents');
   const inner = createFolder(findItem(outer).target);
-  assert.throws(() => moveItem(outer, findItem(inner).target), /into itself/);
+  assert.throws(() => moveItem(outer, findItem(inner).target), /in itself/);
   const copy = findItem(copyItem(outer, 'pictures'));
   assert.equal(folders[copy.target].items.length, 1);
   assert.notEqual(folders[copy.target].items[0].target, findItem(inner).target);

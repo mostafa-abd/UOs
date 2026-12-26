@@ -117,29 +117,29 @@ pub fn plain_reason(reason: &str) -> String {
     let plain = if has(&["resolve host", "network is unreachable", "couldn't connect", "failed to connect", "could not connect to server"]) {
         "There is no internet connection".into()
     } else if let Some((needs, has)) = space_in(&raw) {
-        format!("There is not enough free space: a part of it needs {needs}, and {has} are left")
+        format!("There is not enough free space: a part of it requires {needs}, and {has} are left")
     } else if has(&["no space left", "not enough disk space", "min-free-space"]) {
         "There is not enough free space".into()
     } else if has(&["can't find ref", "nothing matches", "no remote refs found", "not found in remote", "no such ref"]) {
-        "Flathub does not have this app any more".into()
+        "Flathub no longer has this app".into()
     } else if has(&["is already installed"]) {
         "This app is already installed".into()
     } else if has(&["no installed refs", "is not installed", "not installed"]) && !small.contains("runtime") {
-        "This app is not installed any more".into()
+        "This app is no longer installed".into()
     } else if has(&["requires the runtime"]) {
-        "A part that this app needs is missing at Flathub".into()
+        "A part that this app requires is missing on Flathub".into()
     } else if has(&["later flatpak version", "needs a later"]) {
-        "This app needs a newer version of Universal OS".into()
+        "This app requires a newer version of Universal OS".into()
     } else if has(&["gpg", "signature"]) {
-        "What arrived is not signed by Flathub, so it was not installed".into()
+        "The downloaded file is not signed by Flathub, so it was not installed".into()
     } else if has(&["extra data"]) {
-        "The server of its maker did not deliver a part of this app. Try again later".into()
+        "The server of its developer did not deliver a part of this app. Try again later".into()
     } else if has(&["timeout", "timed out", "took too long", "http2", "connection reset", "server returned", "ssl", "stream error"]) {
-        "The connection broke. Try again".into()
+        "The connection was interrupted. Try again".into()
     } else if has(&["corrupt", "checksum", "wrong size"]) {
-        "The download arrived damaged. Try again".into()
+        "The download was damaged. Try again".into()
     } else if has(&["read-only file system", "input/output error"]) {
-        "The disk does not accept changes any more".into()
+        "The disk no longer accepts changes".into()
     } else {
         return raw;
     };
@@ -338,7 +338,7 @@ pub fn remove(id: &str, keep: bool) -> Answer<Value> {
         traces::forget(id, &entries);
         crate::app_lock::let_go(id)?;
         for folder in std::iter::once(traces::data(id)).chain(code_editor::own_data(id)) {
-            traces::erase(&folder).map_err(|reason| format!("The app is gone, but not all of its data. {reason}"))?;
+            traces::erase(&folder).map_err(|reason| format!("The app was removed, but not all of its data. {reason}"))?;
         }
     }
     drop_unused();
@@ -425,7 +425,7 @@ pub fn end(id: &str) -> Answer<Value> {
             ended |= unsafe { libc::kill(number, libc::SIGKILL) } == 0;
         }
     }
-    if ended { Ok(Value::Null) } else { Err("This app is not running any more".into()) }
+    if ended { Ok(Value::Null) } else { Err("This app is no longer running".into()) }
 }
 
 /// Opens a page in the browser that Settings names, or else in the one of the system.
@@ -510,12 +510,12 @@ mod tests {
         assert_eq!(plain_reason(offline).lines().nth(1), Some(&offline[7..]));
         let full = "Failed to install org.kde.Platform: While pulling runtime/org.kde.Platform/x86_64/5.15-25.08 from remote flathub: \
             Delta requires 904.7\u{a0}MB free space, but only 546.0\u{a0}MB available";
-        assert_eq!(first(full), "There is not enough free space: a part of it needs 904.7\u{a0}MB, and 546.0\u{a0}MB are left");
-        assert_eq!(first("error: Error searching remote flathub: Can't find ref org.x.NotThere"), "Flathub does not have this app any more");
+        assert_eq!(first(full), "There is not enough free space: a part of it requires 904.7\u{a0}MB, and 546.0\u{a0}MB are left");
+        assert_eq!(first("error: Error searching remote flathub: Can't find ref org.x.NotThere"), "Flathub no longer has this app");
         assert_eq!(first("error: org.a.B/x86_64/stable is already installed"), "This app is already installed");
         let runtime = "The application org.a.B/x86_64/stable requires the runtime org.c.D/x86_64/1 which is not installed";
-        assert_eq!(first(runtime), "A part that this app needs is missing at Flathub");
-        assert_eq!(first("No installed refs found for ‘org.gnome.Mines’"), "This app is not installed any more");
+        assert_eq!(first(runtime), "A part that this app requires is missing on Flathub");
+        assert_eq!(first("No installed refs found for ‘org.gnome.Mines’"), "This app is no longer installed");
         // What nobody thought of is still better than nothing.
         assert_eq!(plain_reason("error: Something odd"), "Something odd");
     }

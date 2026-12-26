@@ -173,7 +173,7 @@ async function restart(id) {
   try {
     await stopProgram(id);
   } catch ({ message }) {
-    return fail(id, 'This did not work', message);
+    return fail(id, 'The action failed', message);
   }
   startApp(id);
 }

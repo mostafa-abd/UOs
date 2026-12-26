@@ -23,7 +23,7 @@ export const at = (path) => parts(path).reduce((node, name) => node?.items?.[nam
 const split = (path) => [at(parts(path).slice(0, -1).join('/')), parts(path).at(-1)];
 const need = (path) => {
   const node = at(path);
-  if (!node) throw new Error('This item is not there any more');
+  if (!node) throw new Error('This item no longer exists');
   return node;
 };
 function free({ items }, name) {

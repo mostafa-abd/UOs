@@ -38,7 +38,7 @@ impl Url {
         let text = text.trim();
         let rest = match text.split_once("://") {
             Some((way, rest)) if way.eq_ignore_ascii_case("https") => rest,
-            Some((way, _)) if way.eq_ignore_ascii_case("http") => return Err("This address has no encryption. Use one that begins with https://".into()),
+            Some((way, _)) if way.eq_ignore_ascii_case("http") => return Err("This address is not encrypted. Use one that begins with https://".into()),
             Some(_) => return Err(bad()),
             None => text,
         };
@@ -157,9 +157,9 @@ impl Reply {
         match self.status {
             401 => REFUSED.into(),
             403 => "The server does not allow this (403)".into(),
-            404 | 410 => format!("This is not on the server any more ({})", self.status),
-            413 | 507 => format!("There is no room for this on the server ({})", self.status),
-            429 | 503 => format!("The server is busy. It is tried again later ({})", self.status),
+            404 | 410 => format!("This no longer exists on the server ({})", self.status),
+            413 | 507 => format!("There is not enough space for this on the server ({})", self.status),
+            429 | 503 => format!("The server is busy. The request will be repeated later ({})", self.status),
             _ => format!("The server answered with an error ({})", self.status),
         }
     }
@@ -233,7 +233,7 @@ fn line(wire: &mut Wire) -> Answer<String> {
 
 /// The answer, and whether the connection can be used again.
 fn exchange(wire: &mut Wire, method: &str, request: &str) -> Answer<(Reply, bool)> {
-    let bad = || "The server was not understood".to_owned();
+    let bad = || "The answer of the server was not understood".to_owned();
     wire.send(request.as_bytes())?;
     let (mut reply, version) = loop {
         let first = line(wire)?;
@@ -259,7 +259,7 @@ fn exchange(wire: &mut Wire, method: &str, request: &str) -> Answer<(Reply, bool
     };
     let has = |name: &str, word: &str| reply.headers.iter().any(|(own, value)| own == name && value.to_ascii_lowercase().contains(word));
     let mut stays = version != "HTTP/1.0" && !has("connection", "close");
-    let too_large = || "The server sent more than this computer can take".to_owned();
+    let too_large = || "The server sent more data than this computer can process".to_owned();
     let mut body = Vec::new();
     if method == "HEAD" || matches!(reply.status, 204 | 304) {
         // Nothing follows.

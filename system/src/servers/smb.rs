@@ -20,13 +20,13 @@ pub fn place(id: u64) -> PathBuf {
 }
 
 fn no_answer(host: &str) -> String {
-    format!("“{host}” does not answer. See if it is turned on, in the same network, and shares something.")
+    format!("“{host}” does not respond. Check whether it is turned on, in the same network, and shares files.")
 }
 
 /// The first address at which the server really answers. The kernel would wait for minutes.
 fn find(address: &Address) -> Answer<SocketAddr> {
     let port = address.port.unwrap_or(PORT);
-    let found = (address.host.as_str(), port).to_socket_addrs().map_err(|_| format!("There is no server with the name “{}”. Its address in numbers often helps, such as 192.168.1.10.", address.host))?;
+    let found = (address.host.as_str(), port).to_socket_addrs().map_err(|_| format!("There is no server with the name “{}”. Its numeric address often helps, such as 192.168.1.10.", address.host))?;
     found.into_iter().find(|one| TcpStream::connect_timeout(one, Duration::from_secs(5)).is_ok()).ok_or_else(|| no_answer(&address.host))
 }
 
@@ -38,11 +38,11 @@ pub fn names(user: &str) -> (&str, &str) {
 fn sentence(reason: &str, address: &Address) -> String {
     let host = &address.host;
     match reason {
-        "password" => "The name or the password is not right, or this user may not open this folder.".into(),
+        "password" => "The name or the password is not correct, or this user may not open this folder.".into(),
         "expired" => "This password is too old. Choose a new one on the server.".into(),
-        "folder" => "The server answers, but this folder is not on it.".into(),
+        "folder" => "The server responds, but it does not have this folder.".into(),
         "silent" => no_answer(host),
-        "old" => format!("“{host}” only speaks a very old version of the protocol, which is not safe any more. An update of it often helps."),
+        "old" => format!("“{host}” only supports a very old version of the protocol, which is no longer safe. Updating it often helps."),
         other => other.into(),
     }
 }
@@ -80,7 +80,7 @@ mod tests {
     #[test]
     fn reasons_are_sentences() {
         let nas = read("smb://nas/films").unwrap();
-        for (reason, words) in [("password", "password"), ("folder", "not on it"), ("silent", "“nas” does not answer"), ("old", "very old"), ("Something odd", "Something odd")] {
+        for (reason, words) in [("password", "password"), ("folder", "does not have this folder"), ("silent", "“nas” does not respond"), ("old", "very old"), ("Something odd", "Something odd")] {
             assert!(sentence(reason, &nas).contains(words));
         }
     }

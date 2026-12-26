@@ -105,7 +105,7 @@ fn read(number: u64, name: &str) -> Answer<Value> {
         return Err("This is not a part of a drawing".into());
     }
     let file = places().into_iter().map(|place| place.join(number.to_string()).join(name)).find(|file| file.is_file());
-    let bytes = fs::read(file.ok_or("This part of the drawing is not there")?).map_err(why)?;
+    let bytes = fs::read(file.ok_or("This part of the drawing does not exist")?).map_err(why)?;
     Ok(base64(&bytes).into())
 }
 

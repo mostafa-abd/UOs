@@ -135,8 +135,8 @@ impl Browser {
         self.waiting.lock().unwrap().remove(&id);
         match answer {
             Ok(mut answer) if answer["error"].is_null() => Ok(answer["result"].take()),
-            Ok(answer) => Err(answer["error"]["message"].as_str().unwrap_or("The page did not answer").to_owned()),
-            Err(_) => Err("The page did not answer".into()),
+            Ok(answer) => Err(answer["error"]["message"].as_str().unwrap_or("The page did not respond").to_owned()),
+            Err(_) => Err("The page did not respond".into()),
         }
     }
 

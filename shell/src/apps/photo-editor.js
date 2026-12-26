@@ -91,7 +91,7 @@ let ratio = '';
 
 const show = () => renderWindow(APP);
 const now = () => open.live ?? open.past.now;
-const fail = ({ message }) => notify(APP, 'This did not work', message);
+const fail = ({ message }) => notify(APP, 'The action failed', message);
 /** Whether the tab in front is the one with the editor. */
 let isHere = () => true;
 export const isEditing = () => Boolean(open) && isHere();

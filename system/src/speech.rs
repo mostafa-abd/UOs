@@ -61,7 +61,7 @@ pub fn say(text: &str, voice: &str, rate: u64, pitch: u64) -> Answer<Value> {
     }
     stop();
     if !extras::is_there(&SPEECH) {
-        return Err("The voices are not downloaded yet".into());
+        return Err("The voices have not been downloaded yet".into());
     }
     let text: String = text.chars().take(MOST).collect();
     if text.trim().is_empty() {

@@ -15,7 +15,7 @@ const LENS = 11;
 const ZOOM = 12;
 
 const tell = (title, text, more) => notify('screenshot', title, text, more);
-const fail = ({ message }) => tell('This did not work', message);
+const fail = ({ message }) => tell('The action failed', message);
 const wait = (time) => new Promise((done) => setTimeout(done, time));
 const copy = (text) => (system ? call('clipboard.put', text) : navigator.clipboard.writeText(text));
 

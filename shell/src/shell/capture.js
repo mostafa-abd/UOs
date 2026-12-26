@@ -31,7 +31,7 @@ let since = null;
 let timer;
 
 const tell = (title, text) => notify('screenshot', title, text);
-const fail = ({ message }) => tell('This did not work', message);
+const fail = ({ message }) => tell('The action failed', message);
 const mode = () => (modes[prefs.captureMode] ? prefs.captureMode : 'screen');
 const place = (drawing, x, y) => ({ at: [Math.round(x), Math.round(y)], room: ROOM, ...drawing });
 

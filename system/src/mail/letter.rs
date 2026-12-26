@@ -3,8 +3,9 @@
 
 use super::accounts::{good_address, line_of};
 use super::imap::Part;
+use super::look;
 use crate::run::Answer;
-use mail_builder::headers::{address::Address, message_id::MessageId};
+use mail_builder::headers::{address::Address, message_id::MessageId, raw::Raw};
 use mail_builder::headers::content_type::ContentType;
 use mail_builder::mime::MimePart;
 use mail_builder::MessageBuilder;
@@ -64,6 +65,9 @@ pub fn head(headers: &[u8]) -> Value {
     let mut head = about(&letter);
     head["id"] = clean(letter.message_id().unwrap_or_default(), 300).into();
     head["references"] = ids(letter.references());
+    if let Some(look) = letter.header_raw(look::HEADER).and_then(|word| look::unpack(word).ok()) {
+        head["look"] = look;
+    }
     head
 }
 
@@ -264,6 +268,12 @@ pub fn write(name: &str, address: &str, draft: &Value, files: Vec<File>, is_draf
     for file in files {
         letter = letter.attachment(kind_of(&file.name), file.name, file.bytes);
     }
+    if let Some(page) = look::page(text, &draft["look"]) {
+        letter = letter.html_body(page);
+    }
+    if let Some(word) = look::pack(&draft["look"]).filter(|_| is_draft) {
+        letter = letter.header(look::HEADER, Raw::new(word));
+    }
     if let Some((method, events)) = invitation(draft)? {
         // Programs for mail that know calendars show the second part, and all others the text.
         let kind = ContentType::new("text/calendar").attribute("method", method).attribute("charset", "utf-8");
@@ -308,6 +318,27 @@ mod tests {
         assert_eq!(clean_name("a\u{202e}fdp.exe\n"), "afdp.exe");
         let long = clean_name(&format!("{}.pdf", "ا".repeat(500)));
         assert!(long.len() < 160 && long.ends_with(".pdf"));
+    }
+
+    #[test]
+    fn a_letter_with_a_font_also_has_plain_text() {
+        let draft = json!({ "to": "noor@example.org", "subject": "Hi", "text": "Hello\n\nسلام", "look": { "family": "Lora", "size": 18 } });
+        for is_draft in [true, false] {
+            let file = File { name: "a.pdf".into(), bytes: b"x".to_vec() };
+            let letter = write("Sam", "sam@example.com", &draft, vec![file], is_draft).unwrap();
+            let read = MessageParser::default().parse(&letter.bytes).unwrap();
+            assert_eq!(read.body_text(0).unwrap().replace("\r\n", "\n").trim_end(), "Hello\n\nسلام");
+            assert!(read.body_html(0).unwrap().contains("font-family: 'Lora'"));
+            assert_eq!(read.attachment_count(), 1);
+            let both = read.parts.iter().find(|part| part.content_type().is_some_and(|kind| kind.subtype() == Some("alternative")));
+            assert!(both.is_some());
+            let kinds: Vec<_> = read.parts.iter().filter_map(|part| part.content_type()?.subtype()).collect();
+            let place = |kind: &str| kinds.iter().position(|one| *one == kind);
+            assert!(place("plain") < place("html"), "the best form is the last one: {kinds:?}");
+            assert_eq!(head(&letter.bytes)["look"], if is_draft { json!({ "family": "Lora", "size": 18.0 }) } else { Value::Null });
+        }
+        let plain = write("Sam", "sam@example.com", &json!({ "to": "noor@example.org", "text": "Hello" }), Vec::new(), true).unwrap();
+        assert!(!String::from_utf8_lossy(&plain.bytes).contains("html"));
     }
 
     #[test]

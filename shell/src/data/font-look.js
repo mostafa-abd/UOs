@@ -64,6 +64,15 @@ export function readLook(value) {
 
 export const isPlain = (look) => !Object.keys(readLook(look)).length;
 
+/** For a canvas: its `font`, where `usual` are the letters without a choice. */
+export function inkFont(value, size, usual, usualWeight = 400) {
+  const { family, weight = usualWeight, italic } = readLook(value);
+  return `${italic ? 'italic ' : ''}${weight} ${size}px ${family ? `${cssName(family)}, ` : ''}${usual}`;
+}
+
+/** The room between the letters, for a canvas and for a style. */
+export const spaceOf = (value, size) => `${((readLook(value).spacing ?? 0) / 100) * size}px`;
+
 /** For a style attribute. The size belongs to the app, because its headings follow it. */
 export function lookStyle(value) {
   const { family, weight, italic, color, underline, strike, spacing, ligatures, features } =

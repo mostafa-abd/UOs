@@ -28,6 +28,7 @@ import {
 import { makeSheet, settleInk, turnSheet } from '../core/drawing-picture.js';
 import { isRightToLeft } from '../core/lines.js';
 import { arrowShape } from '../core/marks.js';
+import { inkFont, spaceOf } from '../data/font-look.js';
 import { placeAt, pointOf, refresh, theRoom, view } from './drawing-view.js';
 
 /** Id → name, symbol and key. */
@@ -74,7 +75,8 @@ export const desk = {
   tolerance: 15,
   /** "line", "full" or "both" */
   inside: 'line',
-  font: { family: 'sans', bold: false, italic: false },
+  /** `own` is a font of the computer, which was chosen in the panel for fonts. */
+  font: { family: 'sans', own: '', weight: 0, bold: false, italic: false, spacing: 0 },
   usesPressure: true,
   /** The part that is chosen: { part, points, float, step, layer }. */
   chosen: null,
@@ -891,13 +893,21 @@ export function paintAbove(ink, at, density) {
 
 const theField = () => $('.draw-field');
 const fontOf = (size) => {
-  const { family, bold, italic } = desk.font;
+  const { family } = desk.font;
   const name = getComputedStyle(document.body);
   const list = fonts[family][1].replace(/var\((--[a-z]+)\)/, (_, one) =>
     name.getPropertyValue(one),
   );
-  return `${italic ? 'italic ' : ''}${bold ? 700 : 400} ${size}px ${list.trim()}`;
+  return inkFont(textLook(), size, list.trim());
 };
+/** The letters in the words of data/font-look.js. */
+export function textLook() {
+  const { own, weight, bold, italic, spacing } = desk.font;
+  return { family: own, weight: weight || (bold ? 700 : 400), italic, spacing };
+}
+export function setTextLook({ family = '', weight = 400, italic = false, spacing = 0 }) {
+  Object.assign(desk.font, { own: family, weight, bold: weight >= 600, italic, spacing });
+}
 const LINE = 1.25;
 
 /** The field looks like the text will. */
@@ -907,6 +917,7 @@ export function dressField() {
   const size = desk.size.text * view.zoom;
   field.style.font = fontOf(size);
   field.style.lineHeight = LINE;
+  field.style.letterSpacing = spaceOf(textLook(), size);
   field.style.color = desk.colors[0];
   field.style.height = '0';
   field.style.height = `${field.scrollHeight}px`;
@@ -949,6 +960,7 @@ export function finishText() {
   const isTurned = isRightToLeft(text);
   ink.save();
   ink.font = fontOf(size);
+  ink.letterSpacing = spaceOf(textLook(), size);
   ink.fillStyle = desk.colors[0];
   ink.textBaseline = 'middle';
   ink.direction = isTurned ? 'rtl' : 'ltr';

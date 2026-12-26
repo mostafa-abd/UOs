@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { chosenFrom, isPlain, lookStyle, readLook } from '../shell/src/data/font-look.js';
+import {
+  chosenFrom,
+  inkFont,
+  isPlain,
+  lookStyle,
+  readLook,
+  spaceOf,
+} from '../shell/src/data/font-look.js';
 
 test('only what can be right is taken from what was saved', () => {
   assert.deepEqual(readLook(null), {});
@@ -37,4 +44,14 @@ test('the panel offers what somebody can choose and not what every font needs', 
   assert.deepEqual(chosenFrom(['ss02', 'kern', 'liga', 'zero', 'cv01', 'ss00', 'tnum']), [
     ...['tnum', 'zero', 'cv01', 'ss02'],
   ]);
+});
+
+test('text on a picture gets the same letters', () => {
+  assert.equal(inkFont({}, 20, 'Inter', 600), '600 20px Inter');
+  assert.equal(
+    inkFont({ family: 'Noto Serif', weight: 700, italic: true, size: 99 }, 20, 'Inter'),
+    'italic 700 20px "Noto Serif", Inter',
+  );
+  assert.equal(spaceOf({ spacing: 10 }, 20), '2px');
+  assert.equal(spaceOf(undefined, 20), '0px');
 });

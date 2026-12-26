@@ -6,6 +6,7 @@ pub mod accounts;
 mod find;
 pub mod imap;
 pub mod letter;
+mod look;
 pub mod net;
 pub mod service;
 pub mod smtp;

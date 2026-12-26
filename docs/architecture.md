@@ -499,7 +499,9 @@ Both ask services on the internet that need no account, through `web.fetch`, and
 
 `fonts.rs` lists the fonts by family with `fc-list` and copies a new one to `~/.local/share/fonts`, where all apps look. Only files that say of themselves that they are TrueType or OpenType are taken. A removed font goes to the Trash. The engine of the page sees a new font only after its next start, so the window gets the letters of fonts that the user added from the bridge.
 
-The panel for fonts (`shell/font-panel.js`) knows nothing about the text it changes. An app registers how to read and write its look (`useFontPanel`), and `data/font-look.js` checks every value before it becomes a style. What a font can do is read from its tables GSUB and GPOS.
+The panel for fonts (`shell/font-panel.js`) knows nothing about the text it changes. An app registers how to read and write its look (`useFontPanel`), and `data/font-look.js` checks every value before it becomes a style. What a font can do is read from its tables GSUB and GPOS. The Terminal offers only fonts whose letters are all equally wide, and its choice goes through `terminal-settings.js` into the file of the Terminal.
+
+A letter with a look of its own (`mail/look.rs`) is sent twice in one: as plain text, and as HTML with the font, similar fonts for whoever does not have it, and nothing that has to be loaded. A letter without one stays plain text.
 
 ### Maps
 

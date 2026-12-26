@@ -67,6 +67,7 @@ import { initReset } from './shell/reset.js';
 import { initScreenSharing } from './shell/screen-sharing.js';
 import { initSwipe } from './shell/swipe.js';
 import { initFontPanel } from './shell/font-panel.js';
+import { initMarkLetters } from './apps/mark-letters.js';
 import { initServices } from './shell/services.js';
 import { initWays } from './shell/ways.js';
 import { initTabs } from './shell/tabs.js';
@@ -156,6 +157,7 @@ const silentSettings = new Set([
   'replacements',
   'ownWords',
   'lastTabs',
+  'markLook',
 ]);
 
 const parts = [
@@ -251,6 +253,7 @@ initTabs();
 initSwipe();
 initWays();
 initServices();
+initMarkLetters();
 initFontPanel();
 initForceQuit();
 initLockScreen();

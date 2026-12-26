@@ -792,6 +792,9 @@ function menus() {
       line +
       item('Print…', 'mail:print', '', { keys: '⌘P', icon: 'printer', disabled }),
     Edit: item('Find…', 'mail:find', '', { keys: '⌥⌘F', icon: 'search', disabled: none }),
+    ...(writes && {
+      beforeView: { Format: item('Fonts…', 'font:open', APP, { icon: 'letters' }) },
+    }),
     View: item('Show Messages Formatted', 'mail:always', '', { checked: prefs.mailFormatted }),
     afterView: {
       Mailbox:

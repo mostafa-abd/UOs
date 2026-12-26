@@ -38,6 +38,7 @@ import { somethingIsOnTop } from '../shell/overlays.js';
 import { getActive, renderWindow } from '../shell/windows.js';
 import { ask } from './archive-dialogs.js';
 import { askSignature } from './signature.js';
+import { dressMark, lettersTool } from './mark-letters.js';
 import { segmented, toolGroup } from './ui.js';
 
 const APP = 'photos';
@@ -395,9 +396,9 @@ function startText({ clientX, clientY }, [x, y]) {
   Object.assign(field.style, {
     left: `${clientX - box.left}px`,
     top: `${clientY - box.top - size * 0.6}px`,
-    fontSize: `${size}px`,
     color,
   });
+  dressMark(field, size);
   field.place = [x, y - size * 0.6 * unitNow()];
   field.addEventListener('input', () => {
     field.style.height = '0';
@@ -429,6 +430,7 @@ function finishText() {
       ...{ tool: 'text', color, unit: unitNow() * Number(width), text, isTurned },
       points: [[isTurned ? x + wide : x, y]],
       font: getComputedStyle(document.body).fontFamily,
+      look: prefs.markLook,
     }),
   );
   return true;
@@ -466,7 +468,7 @@ const footers = {
       { action: 'photos:mirror', label: 'Flip', icon: 'flip' },
     ])}<label class="edit-angle">Straighten<input type="range" min="-450" max="450" value="${Math.round(now().angle * 10)}" style="--value:${(now().angle + 45) / 0.9}%" data-edit="angle"><small>${now().angle.toFixed(1)}°</small></label><label class="select"><select data-edit="ratio" aria-label="Shape">${ratios.map(([id, name]) => `<option value="${id}" ${id === ratio ? 'selected' : ''}>${name}</option>`).join('')}</select>${symbol('select', 2.2)}</label>`,
   marks: () =>
-    `${toolGroup(tools.map(([id, label, icon]) => ({ action: 'photos:tool', value: id, label, icon, pressed: id === tool })))}<div class="mark-colors" role="group" aria-label="Color">${colors.map((one) => `<button ${on('photos:color', one)} style="--dot:${one}" aria-label="${one}" aria-pressed="${one === color}"></button>`).join('')}</div>${tool === 'sign' ? `<button class="text-button" ${on('photos:sign')}>${prefs.signature ? 'New Signature…' : 'Write a Signature…'}</button>` : segmented('photos:width', widths, width)}`,
+    `${toolGroup(tools.map(([id, label, icon]) => ({ action: 'photos:tool', value: id, label, icon, pressed: id === tool })))}<div class="mark-colors" role="group" aria-label="Color">${colors.map((one) => `<button ${on('photos:color', one)} style="--dot:${one}" aria-label="${one}" aria-pressed="${one === color}"></button>`).join('')}</div>${tool === 'sign' ? `<button class="text-button" ${on('photos:sign')}>${prefs.signature ? 'New Signature…' : 'Write a Signature…'}</button>` : segmented('photos:width', widths, width)}${tool === 'text' ? toolGroup([lettersTool(APP)]) : ''}`,
 };
 
 const handles = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];

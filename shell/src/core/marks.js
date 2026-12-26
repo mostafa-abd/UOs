@@ -1,8 +1,11 @@
 /**
  * What a person draws on a picture. The picture itself stays as it is: each mark is a step that
  * can be taken back, and a smaller cut of the picture is a step too. All places are in dots of
- * the picture: { tool, color, unit, points: [[x, y], …], text }, and `area` for "crop".
+ * the picture: { tool, color, unit, points: [[x, y], …], text }, and `area` for "crop". The `look`
+ * of a text is one of data/font-look.js.
  */
+import { inkFont, spaceOf } from '../data/font-look.js';
+
 export const colors = ['#ff3b30', '#ff9f0a', '#ffd60a', '#30d158', '#0a84ff', '#ffffff', '#000000'];
 
 /** A rectangle [x, y, width, height] between two corners, inside of another one. */
@@ -136,7 +139,8 @@ export function drawStep(ink, step, bounds) {
     ink.stroke();
   } else if (tool === 'text') {
     const size = textSize(unit);
-    ink.font = `600 ${size}px ${step.font}`;
+    ink.font = inkFont(step.look, size, step.font, 600);
+    ink.letterSpacing = spaceOf(step.look, size);
     ink.textBaseline = 'top';
     ink.direction = step.isTurned ? 'rtl' : 'ltr';
     ink.textAlign = step.isTurned ? 'right' : 'left';

@@ -1,6 +1,8 @@
 /**
  * One panel for the letters of a text. An app says what its text looks like now and takes the
- * changes: useFontPanel('notes', { title, least, most, size, read, write }).
+ * changes: useFontPanel('notes', { title, least, most, size, read, write }). With `takes` it shows
+ * only what the app can do: "size", "spacing", "color", "lines" and "features". With `isEven` it
+ * offers only fonts whose letters have the same width, and with `leastSpacing` less room to move.
  */
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
@@ -29,6 +31,8 @@ const DEMO = [
 }));
 const COLORS = ['#ff3b30', '#ff9500', '#34c759', '#0a84ff', '#af52de', '#8e8e93'];
 
+const ALL = ['size', 'spacing', 'color', 'lines', 'features'];
+
 const targets = new Map();
 export const useFontPanel = (app, target) => targets.set(app, target);
 
@@ -53,7 +57,9 @@ const isLiked = (family) => prefs.fontFavourites.includes(family);
 function familyList() {
   if (!fonts) return '<p class="empty">Looking…</p>';
   const query = state.query.trim().toLowerCase();
-  const found = fonts.filter(({ family }) => family.toLowerCase().includes(query));
+  const found = fonts.filter(
+    ({ family, mono }) => family.toLowerCase().includes(query) && (mono || !state.target.isEven),
+  );
   const row = ({ family }) =>
     `<div class="font-row" data-key="${esc(family)}"><button ${on('font:family', esc(family))} aria-pressed="${family === state.look.family}">${esc(family)}</button><button class="font-star" ${on('font:like', esc(family))} aria-pressed="${isLiked(family)}" aria-label="Favourite" title="Favourite">${symbol('star', 1.8)}</button></div>`;
   const part = (name, list) =>
@@ -106,6 +112,8 @@ function draw() {
   const panel = $('.font-panel');
   if (!panel || !state) return;
   const { look, target } = state;
+  const { takes = ALL, leastSpacing = -5 } = target;
+  const only = (part, html) => (takes.includes(part) ? html : '');
   const size = look.size ?? target.size;
   const spacing = look.spacing ?? 0;
   const color = look.color ?? '';
@@ -113,16 +121,19 @@ function draw() {
   patch(
     $('.font-choices', panel),
     `${styleRow()}
-    <label class="font-line"><span>Size</span><input type="range" data-font="size" min="${target.least}" max="${target.most}" value="${size}" style="--value:${partOf(size, target.least, target.most)}" aria-label="Size"><output>${numberText(size)}</output></label>
-    <label class="font-line"><span>Spacing</span><input type="range" data-font="spacing" min="-5" max="20" value="${spacing}" style="--value:${partOf(spacing, -5, 20)}" aria-label="Spacing"><output>${numberText(spacing)}%</output></label>
-    <div class="font-line"><span>Color</span><div class="font-colors"><button ${on('font:color', '')} aria-pressed="${!color}" class="usual">Usual</button>${COLORS.map(
-      (one) =>
-        `<button ${on('font:color', one)} aria-pressed="${one === color}" aria-label="${one}" style="--color:${one}"></button>`,
-    ).join(
-      '',
-    )}<input type="color" data-font="color" value="${color || '#808080'}" aria-label="Another color" title="Another color"></div></div>
-    <div class="font-features">${toggle('underline', 'Underline', Boolean(look.underline))}${toggle('strike', 'Strikethrough', Boolean(look.strike))}${toggle('ligatures', 'Ligatures', look.ligatures !== false)}</div>
-    <div>${featureRows()}</div>`,
+    ${only('size', `<label class="font-line"><span>Size</span><input type="range" data-font="size" min="${target.least}" max="${target.most}" value="${size}" style="--value:${partOf(size, target.least, target.most)}" aria-label="Size"><output>${numberText(size)}</output></label>`)}
+    ${only('spacing', `<label class="font-line"><span>Spacing</span><input type="range" data-font="spacing" min="${leastSpacing}" max="20" value="${spacing}" style="--value:${partOf(spacing, leastSpacing, 20)}" aria-label="Spacing"><output>${numberText(spacing)}%</output></label>`)}
+    ${only(
+      'color',
+      `<div class="font-line"><span>Color</span><div class="font-colors"><button ${on('font:color', '')} aria-pressed="${!color}" class="usual">Usual</button>${COLORS.map(
+        (one) =>
+          `<button ${on('font:color', one)} aria-pressed="${one === color}" aria-label="${one}" style="--color:${one}"></button>`,
+      ).join(
+        '',
+      )}<input type="color" data-font="color" value="${color || '#808080'}" aria-label="Another color" title="Another color"></div></div>`,
+    )}
+    ${only('lines', `<div class="font-features">${toggle('underline', 'Underline', Boolean(look.underline))}${toggle('strike', 'Strikethrough', Boolean(look.strike))}</div>`)}
+    ${only('features', `<div class="font-features">${toggle('ligatures', 'Ligatures', look.ligatures !== false)}</div><div>${featureRows()}</div>`)}`,
   );
   const sample = $('.font-preview p', panel);
   sample.style.cssText = `${lookStyle(look)};font-size:${size}px`;

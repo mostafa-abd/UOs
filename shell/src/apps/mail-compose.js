@@ -3,9 +3,11 @@ import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { system } from '../core/system.js';
 import { formatBytes } from '../data/home-files.js';
+import { isPlain, lookStyle } from '../data/font-look.js';
 import { isChanged, openedDraft } from '../data/mail.js';
 import { ask } from '../data/mail-ask.js';
 import { symbol } from '../art/icons.js';
+import { useFontPanel } from '../shell/font-panel.js';
 import { notify } from '../shell/notifications.js';
 import { closeTab, newTab, tabStates, thisTab } from '../shell/tabs.js';
 import { closeWindow, openWindow, renderWindow } from '../shell/windows.js';
@@ -184,6 +186,7 @@ export const composeTools = ({ busy }) =>
       icon: 'attach',
       disabled: busy || !system,
     },
+    { action: 'font:open', value: APP, label: 'Fonts…', icon: 'letters', disabled: busy },
   ]) + toolGroup([{ action: 'mail:send', label: 'Send', icon: 'send', disabled: busy }]);
 
 export function renderCompose({ id, account, draft, problem, busy }) {
@@ -198,8 +201,24 @@ export function renderCompose({ id, account, draft, problem, busy }) {
     ({ name, size }, i) =>
       `<span class="mail-file">${symbol('attach')}<span>${esc(name)}</span><small>${formatBytes(size ?? 0)}</small><button type="button" ${on('mail:detach', i)} aria-label="Remove ${esc(name)}">${symbol('close', 2.4)}</button></span>`,
   );
-  return `<form class="compose" data-key="${id}" data-form="mail-compose" ${busy ? 'inert' : ''}>${problem ? `<p class="mail-note problem" role="alert">${esc(problem)}</p>` : ''}${line('To:', 'to')}${line('Cc:', 'cc')}${line('Bcc:', 'bcc')}${sender}${line('Subject:', 'subject')}${files.length ? `<div class="mail-files">${files.join('')}</div>` : ''}<textarea name="text" aria-label="Text" dir="auto">\n${esc(draft.text)}</textarea></form>`;
+  return `<form class="compose" data-key="${id}" data-form="mail-compose" ${busy ? 'inert' : ''}>${problem ? `<p class="mail-note problem" role="alert">${esc(problem)}</p>` : ''}${line('To:', 'to')}${line('Cc:', 'cc')}${line('Bcc:', 'bcc')}${sender}${line('Subject:', 'subject')}${files.length ? `<div class="mail-files">${files.join('')}</div>` : ''}<textarea name="text" aria-label="Text" dir="auto" style="${esc(letterStyle(draft.look))}">\n${esc(draft.text)}</textarea></form>`;
 }
+
+/** What gets lost on the way in most programs for mail is not offered. */
+const letters = {
+  title: 'For this whole letter. Whoever does not have the font sees a similar one.',
+  ...{ least: 10, most: 36, size: 14, takes: ['size', 'spacing', 'color', 'lines'] },
+  read: () => (state.writing && !state.writing.busy ? (state.writing.draft.look ?? {}) : null),
+  write(look) {
+    const { writing } = state;
+    if (!writing || writing.busy) return;
+    writing.draft.look = isPlain(look) ? undefined : look;
+    redraw();
+  },
+};
+
+const letterStyle = (look) =>
+  [lookStyle(look), look?.size && `font-size:${look.size}px`].filter(Boolean).join(';');
 
 export const composeTitle = ({ busy }) => (busy ? 'Sending…' : 'New Message');
 
@@ -208,6 +227,7 @@ export function initMailCompose(tab, allAccounts, changed) {
   state = tab;
   accounts = allAccounts;
   onChange = changed;
+  useFontPanel(APP, letters);
   registerActions({
     'mail:send': send,
     'mail:attach': attach,

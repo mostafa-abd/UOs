@@ -67,6 +67,9 @@ test('files go along with a forwarded letter and stay in a draft', () => {
   assert.deepEqual([draft.files, draft.draft, draft.answers], [[file], place, 'a@x']);
   assert.equal(isChanged(draft, structuredClone(draft)), false);
   assert.equal(isChanged({ ...draft, bcc: 'x@y.z' }, draft), true);
+  assert.equal(isChanged({ ...draft, look: { size: 20 } }, draft), true);
+  const look = { family: 'Lora', size: 18 };
+  assert.deepEqual(openedDraft({ ...letter, look: { ...look, color: 'x' } }, place).look, look);
 });
 
 test('only links of the web and of mail are links', () => {

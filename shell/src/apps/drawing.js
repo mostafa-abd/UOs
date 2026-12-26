@@ -24,6 +24,7 @@ import {
 import { baseOf, fileOf, formatOf, formats, nameOf, packed } from '../data/picture-files.js';
 import { folderName, folderOf, picturesFolder } from '../data/text-files.js';
 import { addContextMenu } from '../shell/context-menu.js';
+import { useFontPanel } from '../shell/font-panel.js';
 import { item, line } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { layerIsOpen, somethingIsOnTop } from '../shell/overlays.js';
@@ -84,6 +85,8 @@ import {
   tools,
   turnChosen,
   whatToCopy,
+  textLook,
+  setTextLook,
 } from './drawing-tools.js';
 import {
   attach,
@@ -869,8 +872,12 @@ const actions = {
   },
   'drawing:color-second': choose((color) => (desk.colors[1] = color)),
   'drawing:inside': choose((way) => (desk.inside = way)),
-  'drawing:font': choose((family) => (desk.font.family = family)),
-  'drawing:style': choose((style) => (desk.font[style] = !desk.font[style])),
+  'drawing:font': choose((family) => Object.assign(desk.font, { family, own: '', weight: 0 })),
+  'drawing:style': choose((style) => {
+    desk.font[style] = !desk.font[style];
+    // Bold and not bold are two thicknesses of every font.
+    if (style === 'bold') desk.font.weight = 0;
+  }),
   'drawing:pressure': choose(() => (desk.usesPressure = !desk.usesPressure)),
   'drawing:zoom': (way) => {
     if (!doc) return;
@@ -1106,6 +1113,12 @@ export const drawing = {
   },
   init() {
     recallDesk();
+    useFontPanel(APP, {
+      title: 'For the next text on the picture',
+      ...{ least: 8, most: 48, size: 24, takes: ['spacing'] },
+      read: textLook,
+      write: choose(setTextLook),
+    });
     setListeners({ changed, say, draw: () => windows.has(APP) && redraw() });
     Object.assign(view, {
       grid: prefs.drawingGrid,

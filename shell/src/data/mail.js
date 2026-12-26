@@ -1,4 +1,5 @@
 /** What Mail works out by itself: names, times, answers and the links in a text. */
+import { isPlain, readLook } from './font-look.js';
 import { dateText, shortDate, timeText } from '../core/region.js';
 
 /** Mailboxes that every account can have, in the order of the sidebar, with their symbols. */
@@ -205,12 +206,13 @@ export const openedDraft = (letter, place) =>
     text: letter.text,
     answers: letter.references?.at(-1),
     references: letter.references ?? [],
+    look: isPlain(letter.look) ? undefined : readLook(letter.look),
     files: letter.files.map(({ part, name, size }) => ({ ...place, part, name, size })),
     draft: place,
   });
 
-const contents = ({ to, cc, bcc, subject, text, files }) =>
-  JSON.stringify([to, cc, bcc, subject, text, files]);
+const contents = ({ to, cc, bcc, subject, text, files, look }) =>
+  JSON.stringify([to, cc, bcc, subject, text, files, look]);
 export const isChanged = (draft, saved) => contents(draft) !== contents(saved);
 
 /** A link of the kind mailto:sam@example.com?subject=Hello */

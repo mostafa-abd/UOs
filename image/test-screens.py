@@ -82,6 +82,9 @@ class Computer:
         time.sleep(0.05)
 
     def click(self, x, y, button='left', times=1):
+        # The kernel keeps a place to itself that is the same as the last one, also when a new desktop
+        # has started since then and has the pointer somewhere else.
+        self.move(x + 4, y + 4)
         self.move(x, y)
         time.sleep(0.2)
         for _ in range(times):

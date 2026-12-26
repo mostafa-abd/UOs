@@ -905,12 +905,12 @@ def arabic(machine):
 COLORS = {'red': (200, 30, 40), 'blue': (30, 60, 200)}
 
 
-def open_window(machine, name):
+def open_window(machine, name, *before):
     """A terminal with nothing in it but its color, and its name as the title."""
     color = '%02x%02x%02x' % COLORS[name]
     # The background, no cursor, and the title, in the words that every terminal knows.
     words = f"printf '\\033]11;#{color}\\007\\033[?25l\\033]2;{name}\\007'; exec sleep 900"
-    machine.python(saver.START, '/usr/libexec/universal-os/terminal', '--', 'sh', '-c', words)
+    machine.python(saver.START, *before, '/usr/libexec/universal-os/terminal', '--', 'sh', '-c', words)
     for _ in range(30):
         if any(win['title'] == name for win in machine.page("return call('windows.list')")):
             return
@@ -1033,6 +1033,12 @@ def small_pictures(machine):
     check('the app switcher shows one of them', shown > 0, shown)
     left = machine.page("const ids = (await call('windows.list')).map(({ id }) => id); await call('windows.pictured', []); return Object.keys(await call('windows.pictures', ids)).length")
     check('a window that may have none loses its picture at once', left == 0, left)
+    close_terminals(machine)
+    # Programs for the older X11, such as those for Windows, have windows of the same kind.
+    open_window(machine, 'red', 'env', 'GDK_BACKEND=x11')
+    time.sleep(6)
+    size = machine.page("const { id } = (await call('windows.list')).find(({ title }) => title === 'red'); return ((await call('windows.pictures', [id]))[id] ?? '').length")
+    check('a window of X11 has a picture too', size > 0, size)
     close_terminals(machine)
 
 

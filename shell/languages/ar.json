@@ -7718,6 +7718,7 @@
     "Version at that time: {}": "الإصدار في ذلك الوقت: {}",
     "Version not known": "الإصدار غير معروف",
     "Version {}": "الإصدار {}",
+    "Version {}, an early test version": "الإصدار {}، نسخة تجريبية مبكرة",
     "Version {} is written into the device itself, mostly while the computer restarts. Keep the computer on its charger and do not turn it off. This cannot be taken back by going to an older version of the system.": "يُكتب الإصدار {} في الجهاز نفسه، غالبًا أثناء إعادة تشغيل الكمبيوتر. أبقِ الكمبيوتر على الشاحن ولا توقف تشغيله. لا يمكن التراجع عن هذا بالرجوع إلى إصدار أقدم من النظام.",
     "Version {}{}{}": "الإصدار {}{}{}",
     "Versions of this app:": "إصدارات هذا التطبيق:",

@@ -79,7 +79,7 @@ const own = {
       press('Paste', 'terminal-paste', '⇧⌃V') +
       line +
       press('Find…', 'terminal-find', '⇧⌃F'),
-    beforeView: { Format: item('Fonts…', 'font:open', 'terminal', { icon: 'letters' }) },
+    Format: item('Fonts…', 'font:open', 'terminal', { icon: 'letters' }),
     View:
       zoom() +
       line +

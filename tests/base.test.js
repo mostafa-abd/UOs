@@ -24,7 +24,7 @@ test('each step says what happens and what can be done', () => {
   assert.match(first.text, /Debian 14/);
   assert.deepEqual(first.actions, ['load']);
   const loading = describeBase(state({ running: true, step: 'load' }));
-  assert.match(loading.detail, /go on working/);
+  assert.match(loading.detail, /continue working/);
   assert.deepEqual(loading.actions, ['cancel']);
   assert.match(describeBase(state({ ready })).detail, /1812 parts/);
   assert.deepEqual(describeBase(state({ ready })).actions, ['cancel', 'start']);
@@ -32,14 +32,14 @@ test('each step says what happens and what can be done', () => {
 });
 
 test('a problem says that nothing was changed, and can be tried again', () => {
-  const error = 'Connect the computer to power first';
+  const error = 'First connect the computer to power';
   const failed = describeBase(state({ error }));
   assert.equal(failed.detail, `${error}. Nothing was changed.`);
   assert.deepEqual(failed.actions, ['load']);
   // What is downloaded is still good.
   assert.ok(describeBase(state({ error, ready })).actions.includes('start'));
   const back = describeBase(state({ failed: { base: 'forky', time: noon } }));
-  assert.match(back.detail, /Nothing of yours is lost/);
+  assert.match(back.detail, /None of your data is lost/);
   assert.match(back.detail, /August 10/);
 });
 

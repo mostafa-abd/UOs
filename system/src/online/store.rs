@@ -25,7 +25,7 @@ pub fn folder() -> PathBuf {
 }
 
 fn say(error: std::io::Error) -> String {
-    format!("This was not saved: {error}")
+    format!("The change was not saved: {error}")
 }
 
 /// A name for a file or a new thing: it says nothing about what it stands for.
@@ -94,7 +94,7 @@ pub fn load(account: &str, name: &str) -> Option<Book> {
 /// Changes one book. Nobody else can write to it in between.
 pub fn change<T>(account: &str, name: &str, work: impl FnOnce(&mut Book) -> Answer<T>) -> Answer<T> {
     let _one = ONE.lock().unwrap_or_else(|broken| broken.into_inner());
-    let mut book = load(account, name).ok_or("This is not here any more")?;
+    let mut book = load(account, name).ok_or("This no longer exists here")?;
     let result = work(&mut book)?;
     write_private(&place(account).join(format!("{name}.json")), &book.0.to_string())?;
     Ok(result)
@@ -173,17 +173,17 @@ pub fn put(account: &str, name: &str, at: Option<&str>, uid: &str, text: &str) -
     change(account, name, |book| {
         let what = book.0["what"].as_str().unwrap_or_default().to_owned();
         if book.0["readOnly"] == true {
-            return Err("This can only be read".into());
+            return Err("This is read only".into());
         }
         if !is_whole(&what, text) {
-            return Err("This cannot be kept".into());
+            return Err("This cannot be saved".into());
         }
         let end = if what == "calendar" { "ics" } else { "vcf" };
         let url = super::http::Url::parse(book.0["url"].as_str().unwrap_or_default())?;
         let items = book.items();
         let place = match at {
             Some(place) if items.contains_key(place) => place.to_owned(),
-            Some(_) => return Err("This is not there any more".into()),
+            Some(_) => return Err("This no longer exists".into()),
             None => format!("{}/{}.{end}", url.path.trim_end_matches('/'), name_of(&format!("{uid} {}", super::random()))),
         };
         let old = items.get(&place);
@@ -197,7 +197,7 @@ pub fn put(account: &str, name: &str, at: Option<&str>, uid: &str, text: &str) -
 pub fn delete(account: &str, name: &str, at: &str) -> Answer<()> {
     change(account, name, |book| {
         if book.0["readOnly"] == true {
-            return Err("This can only be read".into());
+            return Err("This is read only".into());
         }
         let items = book.items();
         let Some(item) = items.get_mut(at) else { return Ok(()) };

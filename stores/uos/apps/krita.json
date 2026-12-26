@@ -4,7 +4,7 @@
   "name": "Krita",
   "summary": "Digital painting with real brushes",
   "description": [
-    "Made with artists for drawing, comics and animation. It works with pressure pens."
+    "Developed with artists for drawing, comics and animation. It supports pressure pens."
   ],
   "developer": "Krita Foundation",
   "license": "GPL-3.0-only",

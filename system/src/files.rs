@@ -29,19 +29,19 @@ pub const DISK: &str = "/disk:";
 pub fn why(error: std::io::Error) -> String {
     use std::io::ErrorKind::*;
     match error.raw_os_error() {
-        Some(libc::EIO | libc::ENXIO | libc::ENODEV) => return "The disk cannot be read. It is damaged, or it was pulled out".into(),
+        Some(libc::EIO | libc::ENXIO | libc::ENODEV) => return "The disk cannot be read. It is damaged, or it was disconnected".into(),
         Some(
             libc::EHOSTDOWN | libc::EHOSTUNREACH | libc::ENETDOWN | libc::ENETUNREACH | libc::ENOTCONN | libc::ETIMEDOUT | libc::ECONNREFUSED
             | libc::ECONNRESET | libc::ECONNABORTED | libc::ESTALE,
-        ) => return "The server does not answer. Look at the network, or connect again".into(),
+        ) => return "The server does not respond. Check the network, or connect again".into(),
         Some(libc::EINVAL | libc::ENAMETOOLONG | libc::EILSEQ) => return "This name cannot be used here".into(),
-        Some(libc::ELOOP) => return "This item only points to another place, and that is not followed on a disk".into(),
+        Some(libc::ELOOP) => return "This item is only a link to another place, and links are not followed on a disk".into(),
         _ => {}
     }
     match error.kind() {
-        NotFound => "This item is not there any more".into(),
-        ReadOnlyFilesystem => "This disk can only be read".into(),
-        FileTooLarge => "This file is too large for this disk. Disks with the format FAT32 take files of up to 4 GB".into(),
+        NotFound => "This item no longer exists".into(),
+        ReadOnlyFilesystem => "This disk is read only".into(),
+        FileTooLarge => "This file is too large for this disk. Disks with the format FAT32 only support files of up to 4 GB".into(),
         PermissionDenied => "You are not allowed to change this item".into(),
         AlreadyExists => "There is already an item with this name".into(),
         StorageFull => "The disk is full".into(),
@@ -463,7 +463,7 @@ pub fn copy_out(path: &str, to: &Path) -> Answer<()> {
     let full = existing(path)?;
     let about = full.metadata().map_err(why)?;
     if !about.is_file() || about.len() > 25 << 20 {
-        return Err("Only files of up to 25 MB can go with a letter".into());
+        return Err("Only files of up to 25 MB can be attached to a message".into());
     }
     fs::copy(full, to).map(drop).map_err(why)
 }
@@ -496,7 +496,7 @@ pub fn move_into(path: &str, folder: &str, name: &str) -> Answer<Value> {
     let old = full.file_name().and_then(|name| name.to_str()).ok_or("This name cannot be used")?;
     let name = if name.is_empty() { old } else { good_name(name)? };
     if folder.starts_with(&full) {
-        return Err("A folder cannot be put into itself".into());
+        return Err("A folder cannot be placed in itself".into());
     }
     if full.parent() == Some(&*folder) {
         return Ok(name.into());
@@ -577,7 +577,7 @@ impl Bin {
     fn find(disk: Option<u64>) -> Answer<Self> {
         match disk {
             None => Ok(Self::of_home()),
-            Some(id) => Self::all().into_iter().find(|bin| bin.id().map(u64::from) == Some(id)).ok_or_else(|| "This disk is not there any more".into()),
+            Some(id) => Self::all().into_iter().find(|bin| bin.id().map(u64::from) == Some(id)).ok_or_else(|| "This disk is no longer available".into()),
         }
     }
 
@@ -667,7 +667,7 @@ pub fn throw_away(path: &str) -> Answer<Value> {
     let full = item(path)?;
     let name = full.file_name().and_then(|name| name.to_str()).ok_or("This item cannot be moved")?;
     if full.symlink_metadata().is_err() {
-        return Err("This item is not there any more".into());
+        return Err("This item no longer exists".into());
     }
     refuse_read_only(&full)?;
     let id = path.strip_prefix(DISK).and_then(|rest| rest.split('/').next()?.parse::<u32>().ok());
@@ -680,7 +680,7 @@ pub fn throw_away(path: &str) -> Answer<Value> {
         None => vault::around(&full).map_or_else(Bin::of_home, Bin::of_folder),
     };
     if full.starts_with(&bin.folder) {
-        return Err("This item is in the Trash already".into());
+        return Err("This item is already in the Trash".into());
     }
     if let Err(error) = bin.make() {
         let no_trash = bin.disk.is_some() && error.kind() != std::io::ErrorKind::ReadOnlyFilesystem;
@@ -704,7 +704,7 @@ pub fn erase(path: &str) -> Answer<Value> {
     let full = item(path)?;
     let in_folder = vault::around(&full).is_some_and(|top| full.starts_with(Bin::of_folder(top).folder));
     if !path.starts_with(DISK) && !in_folder {
-        return Err("This item has to go into the Trash first".into());
+        return Err("This item must first be moved to the Trash".into());
     }
     refuse_read_only(&full)?;
     crate::servers::settle(&full)?;
@@ -807,7 +807,7 @@ pub fn list_trash() -> Answer<Value> {
 fn read_note(note: &Path) -> Answer<String> {
     let about = note.symlink_metadata().map_err(why)?;
     if !about.is_file() || about.len() > 1 << 16 {
-        return Err("Its old place is not known".into());
+        return Err("Its original place is not known".into());
     }
     fs::read_to_string(note).map_err(why)
 }
@@ -817,7 +817,7 @@ pub fn put_back(name: &str, disk: Option<u64>) -> Answer<Value> {
     let from = bin.files().join(good_trash_name(name)?);
     let note = bin.info().join(format!("{name}.trashinfo"));
     let about = read_note(&note)?;
-    let old = about.lines().find_map(|line| line.strip_prefix("Path=")).map(decode).ok_or("Its old place is not known")?;
+    let old = about.lines().find_map(|line| line.strip_prefix("Path=")).map(decode).ok_or("Its original place is not known")?;
     let top = bin.disk.map_or_else(home, |(_, top)| top).canonicalize().map_err(why)?;
     let folder = top.join(&old).parent().and_then(|folder| folder.canonicalize().ok());
     let folder = folder.filter(|folder| folder.starts_with(&top)).unwrap_or(top);
@@ -1080,7 +1080,7 @@ mod tests {
         assert_eq!(copy(&at("a.txt"), &at("Pictures")).unwrap(), "a.txt");
         assert_eq!(copy(&at("a.txt"), &at("Pictures")).unwrap(), "a 2.txt");
         assert!(copy(&at("Pictures"), &at("Pictures/In")).is_err());
-        assert!(duplicate(&at("Pictures")).unwrap_err().contains("only points to another place"));
+        assert!(duplicate(&at("Pictures")).unwrap_err().contains("only a link to another place"));
         assert_eq!(alias::make(&at("a.txt"), &at("Pictures/In")).unwrap(), "a.txt.desktop");
         assert_eq!(alias::make(&at("a.txt"), &top).unwrap(), "a alias.txt.desktop");
         let items = list(&at("Pictures/In"), false).unwrap();

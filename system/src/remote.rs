@@ -65,7 +65,7 @@ fn write(name: &str, text: &str) -> Answer<()> {
 
 fn good_secret(secret: &str) -> Answer<&str> {
     if secret.chars().count() < SHORTEST || secret.len() > 64 || secret.chars().any(char::is_control) || secret.trim() != secret {
-        return Err(format!("The password needs at least {SHORTEST} letters, and no space at its ends"));
+        return Err(format!("The password needs at least {SHORTEST} characters, and no space at the beginning or the end"));
     }
     Ok(secret)
 }
@@ -156,7 +156,7 @@ fn follow(number: u32) {
 }
 
 fn run_it(choices: &Value) -> Answer<()> {
-    let secret = good_secret(choices["secret"].as_str().ok_or("Choose a password first")?)?;
+    let secret = good_secret(choices["secret"].as_str().ok_or("First choose a password")?)?;
     let mut now = NOW.lock().unwrap();
     if now.is_some() {
         return Ok(());
@@ -169,7 +169,7 @@ fn run_it(choices: &Value) -> Answer<()> {
     if choices["control"] == false {
         command.arg("--disable-input");
     }
-    let mut child = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|_| "Sharing the screen is not there yet")?;
+    let mut child = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|_| "Sharing the screen is not installed yet")?;
     std::thread::sleep(Duration::from_millis(900));
     if let Ok(Some(_)) = child.try_wait() {
         let words: Vec<String> = child.stderr.take().map(|output| BufReader::new(output).lines().map_while(Result::ok).collect()).unwrap_or_default();

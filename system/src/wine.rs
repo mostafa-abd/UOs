@@ -85,7 +85,7 @@ pub fn setup(tell: impl FnMut(Value)) -> Answer<Value> {
     if !is_installed() {
         let (_, disk) = sizes();
         if apps::room() < disk {
-            return Err(format!("Windows support needs {:.1} GB of free space", disk as f64 / 1e9));
+            return Err(format!("Windows support requires {:.1} GB of free space", disk as f64 / 1e9));
         }
         apps::add(WINE, &format!("app/{WINE}/x86_64/{BRANCH}"), tell)?;
     }
@@ -161,7 +161,7 @@ pub fn rights(id: &str) -> Answer<Value> {
 pub fn set_right(id: &str, right: &str, on: bool) -> Answer<()> {
     let space = Space::of(id)?;
     if !space.folder().is_dir() {
-        return Err("This program is not installed any more".into());
+        return Err("This program is no longer installed".into());
     }
     let mut rights = Rights::read(&space);
     match right {
@@ -294,7 +294,7 @@ impl Space {
                 self.stop();
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err("Wine took too long to get ready".into());
+                return Err("Wine took too long to start".into());
             }
             std::thread::sleep(Duration::from_millis(300));
         }
@@ -302,7 +302,7 @@ impl Space {
             self.stop();
         }
         if !wine.join("drive_c/windows").is_dir() {
-            return Err("Wine could not make a space for this program".into());
+            return Err("Wine could not create a space for this program".into());
         }
         cut_links(&wine).map_err(|error| error.to_string())
     }
@@ -701,21 +701,21 @@ pub fn launch(id: &str) -> Answer<Value> {
 fn launch_with(id: &str, file: Option<String>) -> Answer<Value> {
     let space = Space::of(id)?;
     if !is_installed() {
-        return Err("Windows support is not installed. Open the installer of a Windows program to get it".into());
+        return Err("Windows support is not installed. Open the installer of a Windows program to install it".into());
     }
     let programs = read_programs(&space);
-    let program = programs.iter().find(|program| program.id == id).ok_or("This program is not installed any more")?;
+    let program = programs.iter().find(|program| program.id == id).ok_or("This program is no longer installed")?;
     let _work = Work::begin(&format!("win-{}", space.name))?;
     // Two copies of Wine in one space would destroy its settings.
     if !space.wait_until_quiet(6) {
         return Ok(json!({ "running": true }));
     }
     let drive = space.drive().ok_or("The space of this program is damaged")?;
-    drive.find(&program.exe).ok_or("The program is not in its space any more. Remove it and install it again")?;
+    drive.find(&program.exe).ok_or("The program is no longer in its space. Remove it and install it again")?;
     let command: Vec<String> = std::iter::once(program.exe.clone()).chain(program.args.iter().cloned()).chain(file).collect();
     let mut child = space.start(drive.find(&program.folder).as_deref(), &command)?;
     if failed_at_once(&mut child) {
-        return Err("The program closed right after it started. Wine cannot run every Windows program".into());
+        return Err("The program closed immediately after it started. Wine cannot run every Windows program".into());
     }
     follow(space, child);
     Ok(Value::Null)
@@ -848,7 +848,7 @@ pub fn remove(id: &str, keep: bool, support: bool) -> Answer<Value> {
     let mut problem = Value::Null;
     if support && is_installed() && used_spaces().is_empty() {
         if let Err(reason) = apps::remove(WINE, false) {
-            problem = format!("The program is gone, but Windows support stayed. {reason}").into();
+            problem = format!("The program was removed, but Windows support stayed. {reason}").into();
         }
     }
     Ok(json!({ "freed": apps::room().saturating_sub(before), "kept": kept, "problem": problem }))
@@ -980,12 +980,12 @@ pub fn run_file(path: &str, whole: bool) -> Answer<Value> {
     if !is_installed() {
         return Err("Windows support is not installed yet".into());
     }
-    let _one = Work::begin("wine-run").map_err(|_| "Another Windows program is being installed. Finish that one first")?;
+    let _one = Work::begin("wine-run").map_err(|_| "Another Windows program is being installed. First finish that one")?;
     forget_unfinished();
     let more = if whole { beside(&full) } else { None };
     let size = full.metadata().map_err(|error| error.to_string())?.len() + more.as_ref().map_or(0, |more| more.size);
     if apps::room() < SPACE_SIZE + size.saturating_mul(2) {
-        return Err("There is not enough free space. Every Windows program needs about 400 MB for its own space".into());
+        return Err("There is not enough free space. Every Windows program requires about 400 MB for its own space".into());
     }
     let space = Space::free(&name);
     let done = install(&space, &full, &name, more.is_some(), None);
@@ -1018,13 +1018,13 @@ pub fn install_loaded(program: &Loaded, id: &str) -> Answer<Value> {
     if !is_installed() {
         return Err("Windows support is not installed yet".into());
     }
-    let _one = Work::begin("wine-run").map_err(|_| "Another Windows program is being installed. Finish that one first")?;
+    let _one = Work::begin("wine-run").map_err(|_| "Another Windows program is being installed. First finish that one")?;
     forget_unfinished();
     let is_new = id.is_empty();
     let space = if is_new { Space::free(&format!("{}.exe", program.name)) } else { Space::of(id)? };
     let _space = Work::begin(&format!("win-{}", space.name))?;
     if !is_new && !space.wait_until_quiet(3) {
-        return Err("This program is open. Quit it first".into());
+        return Err("This program is open. First quit it".into());
     }
     let name = program.file.file_name().and_then(|name| name.to_str()).unwrap_or("setup.exe");
     let done = install(&space, &program.file, name, program.whole, Some(program));
@@ -1046,7 +1046,7 @@ fn wait_quietly(space: &Space, child: &mut Child) -> Answer<()> {
         if Instant::now() > end {
             space.stop();
             let _ = child.wait();
-            return Err("Its installer did not come to an end. Wine cannot run every Windows program".into());
+            return Err("Its installer was not completed. Wine cannot run every Windows program".into());
         }
         std::thread::sleep(Duration::from_millis(500));
     }
@@ -1067,7 +1067,7 @@ fn install(space: &Space, full: &Path, name: &str, whole: bool, quiet: Option<&L
         .and_then(|()| if whole { copy_beside(full, &folder) } else { Ok(()) })
         .and_then(|()| fs::copy(full, &copy))
         .map_err(|error| error.to_string())?;
-    let drive = space.drive().ok_or("Wine could not make a space for this program")?;
+    let drive = space.drive().ok_or("Wine could not create a space for this program")?;
     let open = || File::open(&copy).map_err(|error| error.to_string());
     let installer = quiet.map_or(is_installer(name, open()?), |program| !program.is_portable);
     let file = windows_path(&own);
@@ -1083,7 +1083,7 @@ fn install(space: &Space, full: &Path, name: &str, whole: bool, quiet: Option<&L
         step("open");
         let mut child = space.start(Some(Path::new(APP)), &[file])?;
         if failed_at_once(&mut child) {
-            return Err("This program closed right after it started. Wine cannot run every Windows program".into());
+            return Err("This program closed immediately after it started. Wine cannot run every Windows program".into());
         }
         follow(Space { name: space.name.clone() }, child);
         return Ok(json!({ "installer": false, "programs": describe(space, &programs) }));

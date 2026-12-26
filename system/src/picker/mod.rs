@@ -20,7 +20,7 @@ use wish::{Kind, Wish};
 /// More windows at once nobody opens.
 const MOST: usize = 20;
 const MOST_FILES: usize = 2000;
-const GONE: &str = "The app does not wait any more";
+const GONE: &str = "The app is no longer waiting";
 
 /// What happens to a question.
 #[derive(Debug, PartialEq)]
@@ -154,7 +154,7 @@ fn check(wish: &Wish, said: &Value) -> Answer<Chosen> {
         Kind::Open => {
             let paths = said["paths"].as_array().filter(|paths| !paths.is_empty()).ok_or("Nothing was chosen")?;
             if paths.len() > if wish.many { MOST_FILES } else { 1 } {
-                return Err("These are too many files".into());
+                return Err("There are too many files".into());
             }
             let open = |path: &Value| -> Answer<String> {
                 let path = path.as_str().ok_or("Unknown request")?;
@@ -162,7 +162,7 @@ fn check(wish: &Wish, said: &Value) -> Answer<Chosen> {
                     let full = folder(path)?;
                     // Passwords and keys lie in there too. An app without a sandbox has its own rights.
                     if !wish.app.is_empty() && home().canonicalize().is_ok_and(|home| home == full) {
-                        return Err("An app can get a folder of yours, but not all of them at once. Choose one".into());
+                        return Err("An app can access a folder of yours, but not all of them at the same time. Choose one".into());
                     }
                     return Ok(link(&full));
                 }
@@ -176,7 +176,7 @@ fn check(wish: &Wish, said: &Value) -> Answer<Chosen> {
             let full = folder(place)?.join(name);
             let full = match full.symlink_metadata() {
                 Err(_) => full,
-                Ok(about) if about.is_dir() => return Err("A folder here has this name already".into()),
+                Ok(about) if about.is_dir() => return Err("A folder with this name already exists here".into()),
                 Ok(_) if said["replaces"] != true => return Err("There is already an item with this name".into()),
                 // It is written where it leads to, and that has to be a good place as well.
                 Ok(about) if about.is_symlink() => existing(&if place.is_empty() { name.to_owned() } else { format!("{place}/{name}") })?,

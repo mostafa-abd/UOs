@@ -10,7 +10,7 @@ use std::path::Path;
 pub const SHARED: &str = "printers";
 
 fn is_there() -> Answer<()> {
-    if Path::new("/usr/sbin/cupsd").exists() { Ok(()) } else { Err("Printing is not there yet".into()) }
+    if Path::new("/usr/sbin/cupsd").exists() { Ok(()) } else { Err("Printing is not installed yet".into()) }
 }
 
 /// "HP LaserJet (2nd floor)" as CUPS can name it: "HP_LaserJet_2nd_floor".
@@ -40,7 +40,7 @@ pub fn add(name: &str, address: &str, driver: &str) -> Answer<()> {
     is_there()?;
     let address = good_address(address)?;
     if !driver.is_empty() && !driver_list("")?.iter().any(|(id, _)| id == driver) {
-        return Err("This driver is not there".into());
+        return Err("This driver does not exist".into());
     }
     let shown: String = name.chars().filter(|letter| !letter.is_control()).take(100).collect();
     let queue = free_queue(&queue(&shown));
@@ -65,9 +65,9 @@ fn free_queue(name: &str) -> String {
 fn plain(reason: &str) -> String {
     let reason = reason.trim_start_matches("lpadmin: ");
     if reason.contains("Unable to connect") || reason.contains("resolution") || reason.contains("resolve") {
-        "The printer does not answer. Is it on, and in the same network?".into()
+        "The printer does not respond. Is it on, and in the same network?".into()
     } else if reason.contains("not supported") || reason.contains("does not support") {
-        "This printer cannot say what it is able to do. It needs a driver".into()
+        "This printer cannot report its abilities. It requires a driver".into()
     } else {
         format!("The printer was not added ({reason})")
     }
@@ -85,7 +85,7 @@ pub fn are_shared(choices: &Value) -> bool {
 pub fn share(on: bool) -> Answer<()> {
     is_there()?;
     if on && !extras::is_on(&choices::read(), "printing") {
-        return Err("Turn printing on first".into());
+        return Err("First turn on printing".into());
     }
     run("cupsctl", &[if on { "--share-printers" } else { "--no-share-printers" }], 60)?;
     let shared = format!("printer-is-shared={on}");

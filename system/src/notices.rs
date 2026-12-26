@@ -90,7 +90,7 @@ fn answer(bus: &Bus, message: &Message) {
                 }
             }
         }
-        _ => bus.refuse(message, "org.freedesktop.DBus.Error.UnknownMethod", "There is no such call"),
+        _ => bus.refuse(message, "org.freedesktop.DBus.Error.UnknownMethod", "This call does not exist"),
     }
 }
 
@@ -131,7 +131,7 @@ fn tell_app(sender: &str, member: &str, words: &[Word]) {
 
 /// The user chose something in a message. `action` is a name that the app gave.
 pub fn act(id: u64, action: &str) -> Answer<Value> {
-    let sender = OPEN.lock().unwrap().get(&(id as u32)).cloned().ok_or("This message is not open any more")?;
+    let sender = OPEN.lock().unwrap().get(&(id as u32)).cloned().ok_or("This message is no longer open")?;
     tell_app(&sender, "ActionInvoked", &[Word::Number(id as u32), Word::Text(action)]);
     Ok(Value::Null)
 }
@@ -245,10 +245,10 @@ fn find_picture(name: &str) -> Option<String> {
 
 /// The icon of an app, for a drawing of the page. It can only be in the folders where those are.
 pub fn icon(path: &str) -> Answer<Value> {
-    let path = std::fs::canonicalize(path).map_err(|_| "This picture is not there")?;
+    let path = std::fs::canonicalize(path).map_err(|_| "This picture does not exist")?;
     let folders = [home(), "/usr/share".into(), "/usr/local/share".into(), "/var/lib/flatpak".into(), "/usr/lib/universal-os".into()];
     if !folders.iter().any(|folder| path.starts_with(folder)) {
-        return Err("This picture is not there".into());
+        return Err("This picture does not exist".into());
     }
     Ok(path.to_str().and_then(find_picture).into())
 }

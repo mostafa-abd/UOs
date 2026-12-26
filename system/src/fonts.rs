@@ -42,11 +42,11 @@ fn store() -> PathBuf {
 fn own(name: &str) -> Answer<PathBuf> {
     let path = Path::new(name);
     if name.is_empty() || path.components().any(|part| !matches!(part, Component::Normal(_))) {
-        return Err("This is not a font of yours".into());
+        return Err("This is not one of your fonts".into());
     }
     let folder = store().canonicalize().map_err(why)?;
     let full = folder.join(path).canonicalize().map_err(why)?;
-    if full.starts_with(&folder) && full.is_file() { Ok(full) } else { Err("This is not a font of yours".into()) }
+    if full.starts_with(&folder) && full.is_file() { Ok(full) } else { Err("This is not one of your fonts".into()) }
 }
 
 /// The fonts by family: { family, mono, styles: [{ name, weight, slant, own }] }. `own` is only
@@ -102,7 +102,7 @@ fn read(path: &Path) -> Answer<Vec<u8>> {
 /// What a font can do, such as "tnum" for numbers of one width: the features of OpenType.
 fn features(family: &str, style: &str) -> Answer<Value> {
     let list = run("fc-list", &["--format", "%{family[0]}\t%{style[0]}\t%{index}\t%{file}\n"], 20)?;
-    let (index, file) = file_of(&list, family, style).ok_or("This font is not there")?;
+    let (index, file) = file_of(&list, family, style).ok_or("This font does not exist")?;
     Ok(tags(&read(Path::new(file))?, index).into())
 }
 

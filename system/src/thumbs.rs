@@ -230,7 +230,7 @@ impl Drop for Turn {
 }
 
 pub fn keep(place: &Path, picture: &[u8]) -> Answer<()> {
-    let folder = place.parent().ok_or("There is no place for this picture")?;
+    let folder = place.parent().ok_or("This picture cannot be saved")?;
     fs::DirBuilder::new().recursive(true).mode(0o700).create(folder).map_err(why)?;
     let new = place.with_extension(format!("{}.new", std::process::id()));
     let mut file = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&new).map_err(why)?;
@@ -258,7 +258,7 @@ fn is_far(path: &str) -> bool {
 /// page. `large` ones have up to 512 points at each side, photos of phones 1024, the others 256.
 /// The picture of a file in a folder with a password is kept nowhere, so the answer is the picture.
 pub fn thumb(path: &str, large: bool) -> Answer<Value> {
-    const NONE: &str = "There is no picture of this file";
+    const NONE: &str = "There is no preview of this file";
     let full = files::existing(path)?;
     let about = full.metadata().map_err(why)?;
     let end = full.extension().and_then(|end| end.to_str()).unwrap_or_default().to_ascii_lowercase();

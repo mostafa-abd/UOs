@@ -22,9 +22,9 @@ pub fn call(name: &str, args: &[Value]) -> Answer<Value> {
         "maps.tiles" => {
             let wanted = args.first().and_then(Value::as_array).ok_or("Unknown request")?;
             if wanted.len() > MOST {
-                return Err("These are too many at once".into());
+                return Err("There are too many items at the same time".into());
             }
-            let places = wanted.iter().map(|one| place(one).ok_or("There is no such place on the map".to_owned())).collect::<Answer<Vec<_>>>()?;
+            let places = wanted.iter().map(|one| place(one).ok_or("This place does not exist on the map".to_owned())).collect::<Answer<Vec<_>>>()?;
             tiles(&store(), &places)
         }
         "maps.tidy" => {

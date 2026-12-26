@@ -39,7 +39,7 @@ const cityList = () =>
       ({ name, country }, i) =>
         `<button ${on('weather:choose', i)}><span>${esc(name)}, ${esc(country)}</span></button>`,
     )
-    .join('') || (query.length > 1 ? '<p class="empty">No city with this name</p>' : '');
+    .join('') || (query.length > 1 ? '<p class="empty">No city with this name was found</p>' : '');
 
 /** The list of cities. Someone who had one before there was a list has it there too. */
 function places() {
@@ -66,7 +66,7 @@ function sidebar({ city, condition, now }) {
 function missingBody({ city, missing, failed }) {
   const text = prefs.weatherPlace
     ? esc(missing)
-    : 'Search for a city on the left. The system never looks for your location by itself.';
+    : 'Search for a city on the left. The system never determines your location automatically.';
   const again = failed
     ? `<p><button class="text-button" ${on('weather:reload')}>Try Again</button></p>`
     : '';
@@ -88,8 +88,8 @@ function sunCard({ rise, set, always }) {
     `<section class="weather-card sun-card"><h3>${symbol('sunrise', 2)}Sunrise and sunset</h3><strong>${value}</strong>${picture}<p>${text}</p></section>`;
   if (always)
     return always === 'day'
-      ? frame('No sunset', 'The sun stays up all day here now.')
-      : frame('No sunrise', 'The sun stays down all day here now.');
+      ? frame('No sunset', 'The sun does not set here today.')
+      : frame('No sunrise', 'The sun does not rise here today.');
   const part = (Date.now() - rise) / (set - rise);
   const isUp = part > 0 && part < 1;
   const angle = Math.PI * (1 - part);

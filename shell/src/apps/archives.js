@@ -199,7 +199,7 @@ async function look(ref = state.doc.chosen.lead) {
   try {
     if (!system) onlyOnSystem();
     if (item.kind === 'installer')
-      throw new Error('Programs are not started from an archive. Take it out first.');
+      throw new Error('Programs cannot be started from an archive. Extract the program first.');
     await unlock(doc);
     const title = `Opening “${item.name}”`;
     const copy = await runJob('archives.look', { id: doc.about.id, item: path }, title);
@@ -320,9 +320,9 @@ function notes({ about }) {
   if (!about) return '';
   return [
     about.damaged &&
-      'This archive is damaged, or a part of it is missing. You see what can still be read.',
+      'This archive is damaged, or part of it is missing. The parts that can still be read are shown.',
     about.needsPassword &&
-      `Its password is needed to take something out. <button class="text-button" ${on('archives:unlock')}>Enter Password…</button>`,
+      `Its password is required to extract items. <button class="text-button" ${on('archives:unlock')}>Enter Password…</button>`,
   ]
     .filter(Boolean)
     .map((text) => `<p class="archive-note">${text}</p>`)
@@ -336,7 +336,7 @@ function footer(doc) {
   const text =
     done || (chosen.refs.length ? `${chosen.refs.length} of ${items.length} selected` : all);
   const names = about.names
-    ? `<label title="This archive does not say how its names are written">Names in <select data-archive-names>${about.names.choices.map(({ id, name }) => `<option value="${id}" ${id === about.names.now ? 'selected' : ''}>${name}</option>`).join('')}</select></label>`
+    ? `<label title="This archive does not specify how its names are written">Names in <select data-archive-names>${about.names.choices.map(({ id, name }) => `<option value="${id}" ${id === about.names.now ? 'selected' : ''}>${name}</option>`).join('')}</select></label>`
     : '';
   return `<footer class="status archive-status"><span role="status">${esc(text)}</span>${names}</footer>`;
 }

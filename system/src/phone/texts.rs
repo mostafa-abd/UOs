@@ -107,10 +107,10 @@ impl Hub {
             }
             let mut trouble = None;
             if contacts {
-                trouble = hub.fetch_people(&device.id, &address).err().map(|reason| format!("The contacts did not come: {reason}"));
+                trouble = hub.fetch_people(&device.id, &address).err().map(|reason| format!("The contacts could not be copied: {reason}"));
             }
             let session = if messages { hub.open_texts(&device, &address) } else { Ok(FAILED.to_owned()) };
-            trouble = session.as_ref().err().map(|reason| format!("The messages did not come: {reason}")).or(trouble);
+            trouble = session.as_ref().err().map(|reason| format!("The messages could not be received: {reason}")).or(trouble);
             hub.with_talk(&device.id, |talk| talk.trouble = trouble);
             if let Some(place) = hub.radio.sessions.lock().unwrap().get_mut(&address) {
                 *place = session.unwrap_or_else(|_| FAILED.to_owned());
@@ -156,7 +156,7 @@ impl Hub {
         drop(file);
         let answer = self.session_bus()?.call(OBEX, path, interface, method, &args(place.to_string_lossy().into_owned()), 60);
         let result = answer.map_err(|error| super::bluetooth::reason(&error)).and_then(|answer| {
-            let transfer = answer.first().and_then(Value::as_str).ok_or("The phone did not answer")?;
+            let transfer = answer.first().and_then(Value::as_str).ok_or("The phone did not respond")?;
             self.wait_transfer(transfer, 30, |_| true)?;
             let bytes = std::fs::read(&place).map_err(|error| error.to_string())?;
             Ok(String::from_utf8_lossy(&bytes[..bytes.len().min(64 << 20)]).into_owned())
@@ -290,12 +290,12 @@ impl Hub {
 
     pub fn send_text(self: &Arc<Self>, id: &str, number: &str, words: &str) -> Answer<Value> {
         let (device, address) = self.blue_partner(id, "messages")?;
-        let session = self.texts_session(&address).ok_or("The phone does not pass its messages on. Allow it in the Bluetooth settings of the phone.")?;
+        let session = self.texts_session(&address).ok_or("The phone does not share its messages. Allow it in the Bluetooth settings of the phone.")?;
         let (_, place, mut file) = self.new_file()?;
         let result = std::io::Write::write_all(&mut file, write_message(number, words).as_bytes()).map_err(|error| error.to_string()).and_then(|()| {
             let args = [Arg::Text(place.to_string_lossy().into_owned()), "outbox".into(), Arg::Map(Vec::new())];
             let answer = self.session_bus()?.call(OBEX, &session, ACCESS, "PushMessage", &args, 60).map_err(|error| super::bluetooth::reason(&error))?;
-            self.wait_transfer(answer.first().and_then(Value::as_str).ok_or("The phone did not answer")?, 30, |_| true)
+            self.wait_transfer(answer.first().and_then(Value::as_str).ok_or("The phone did not respond")?, 30, |_| true)
         });
         let _ = std::fs::remove_file(place);
         result?;

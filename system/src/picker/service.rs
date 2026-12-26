@@ -200,13 +200,13 @@ fn work(desk: &Arc<Desk>, mut reader: BufReader<UnixStream>, idle: Option<Durati
                     let desk = Arc::clone(desk);
                     std::thread::spawn(move || desk.attend(message, raw, wish, (sender, news)));
                 }
-                None => desk.bus.refuse(&message, "org.freedesktop.DBus.Error.InvalidArgs", "This is not a question for files"),
+                None => desk.bus.refuse(&message, "org.freedesktop.DBus.Error.InvalidArgs", "This is not a request for files"),
             },
             (1, REQUEST, "Close") => desk.close(&message),
             (1, "org.freedesktop.DBus.Peer", "Ping") => desk.bus.answer(&message, &[]),
             (1, "org.freedesktop.DBus.Properties", "GetAll") => desk.bus.answer(&message, &[Word::Facts(Vec::new())]),
             (1, "org.freedesktop.DBus.Introspectable", "Introspect") => desk.bus.answer(&message, &[Word::Text(ABOUT)]),
-            (1, ..) => desk.bus.refuse(&message, "org.freedesktop.DBus.Error.UnknownMethod", "There is no such call"),
+            (1, ..) => desk.bus.refuse(&message, "org.freedesktop.DBus.Error.UnknownMethod", "This call does not exist"),
             _ => {}
         }
     }
@@ -291,7 +291,7 @@ mod tests {
         assert!(said.starts_with(&format!("(uint32 0, {{'uris': <['file://{}']>", crate::files::encode(&home))), "{said}");
         assert!(said.contains("'choices': <[('bom', 'true')]>") && said.contains("'current_filter': <('Pictures', [(uint32 0, '*.png')])>"), "{said}");
         assert!(trial.ask("/x", "org.freedesktop.DBus.Peer.Ping", &[]) == "()");
-        assert!(trial.ask("/x", &format!("{CHOOSER}.Other"), &[]).contains("There is no such call"));
+        assert!(trial.ask("/x", &format!("{CHOOSER}.Other"), &[]).contains("This call does not exist"));
     }
 
     #[test]

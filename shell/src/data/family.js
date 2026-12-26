@@ -50,7 +50,7 @@ export const kinds = {
   browser: ['Web and web apps', 'Brave and everything that opens in it'],
   android: ['Android apps', ''],
   wine: ['Windows programs', ''],
-  terminal: ['Terminal', 'With it, much can be changed in this account'],
+  terminal: ['Terminal', 'With it, many settings of this account can be changed'],
 };
 
 export const dayLimits = [30, 60, 90, 120, 180, 240, 360].map((minutes) => [

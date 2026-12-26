@@ -81,10 +81,10 @@ async function rename(id) {
   const name = await askName({
     title: `Rename “${disk.name}”`,
     text: isSystem
-      ? 'You see this name on the desktop.'
-      : 'The disk keeps this name, also on other computers. It is closed for a moment, so close its files first.',
+      ? 'This name is shown on the desktop.'
+      : 'The disk keeps this name, also on other computers. It is closed for a moment, so first close its files.',
     value: disk.name,
-    reset: isOther ? 'Use the First Name Again' : '',
+    reset: isOther ? 'Use Original Name' : '',
     longest: 32,
   });
   if (name === null || name === disk.name) return;
@@ -215,10 +215,10 @@ async function eject(id) {
         'files',
         disk.name,
         disk.server
-          ? 'Still sending files to the server.'
+          ? 'Files are still being sent to the server.'
           : disk.image
-            ? 'Still closing the disk.'
-            : 'Still writing. Leave it plugged in until this is done.',
+            ? 'The disk is still being closed.'
+            : 'The disk is still being written. Do not disconnect it until this is finished.',
       ),
     2500,
   );
@@ -229,7 +229,7 @@ async function eject(id) {
       notify(
         'files',
         disk.name,
-        disc ? 'You can take the disc out now.' : 'You can pull it out now.',
+        disc ? 'You can remove the disc now.' : 'You can disconnect it now.',
       );
   } catch ({ message }) {
     notify('files', disk.name, message);
@@ -259,7 +259,7 @@ function accept({ disks, lost = [] }) {
     notify(
       'files',
       name,
-      'This disk was pulled out without ejecting it, so files on it can be damaged. Eject it first the next time.',
+      'This disk was disconnected without being ejected, so files on it can be damaged. Eject it first the next time.',
     );
   onChange();
 }

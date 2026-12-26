@@ -105,6 +105,7 @@ mod online;
 mod overlay;
 mod owner;
 mod past;
+mod pairing;
 mod paste;
 mod passwords;
 mod pdf;
@@ -128,6 +129,7 @@ mod properties;
 mod publisher;
 mod radios;
 mod reader;
+mod reason;
 mod recent;
 mod recovery_key;
 mod remote;
@@ -374,7 +376,7 @@ impl System {
                     let seconds = |key: &str| args.get(at).and_then(|times| times[key].as_u64());
                     Times { off: seconds("off").unwrap_or(0), lock: seconds("lock").filter(|_| owner::is_installed()), sleep: seconds("sleep").unwrap_or(0), saver: seconds("saver").unwrap_or(0) }
                 };
-                self.idle.get().ok_or("The displays cannot turn off by themselves here")?.set([times(0), times(1)])
+                self.idle.get().ok_or("The displays cannot turn off automatically here")?.set([times(0), times(1)])
             }
             "buttons.list" => Ok(buttons::connected()),
             "buttons.set" => buttons::set(text(0), text(1)),
@@ -440,7 +442,8 @@ impl System {
             "radios.set" => self.changed(radios::set(args.first().unwrap_or(&Value::Null))),
             "bluetooth.on" => self.changed(device::set_bluetooth(flag(0))),
             "bluetooth.list" => device::list_devices(flag(0)),
-            "bluetooth.use" => device::use_device(text(0), text(1)),
+            "bluetooth.use" => device::use_device(text(0), text(1), |about| self.browser.event("pairing", &about)),
+            "bluetooth.answer" => pairing::answer(text(0), args.get(1).and_then(Value::as_str)),
 
             "install.disks" => {
                 disks::make_way();

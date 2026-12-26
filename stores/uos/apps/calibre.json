@@ -3,9 +3,7 @@
   "id": "calibre",
   "name": "calibre",
   "summary": "A library for your books",
-  "description": [
-    "Sorts electronic books, turns one format into another, and sends them to a reader."
-  ],
+  "description": ["Sorts electronic books, converts between formats, and sends them to a reader."],
   "developer": "Kovid Goyal",
   "license": "GPL-3.0",
   "website": "https://calibre-ebook.com/",

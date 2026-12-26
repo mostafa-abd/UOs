@@ -222,7 +222,7 @@ fn keep_first(full: &Path) -> Answer<()> {
     }
     let store = Store::of(full);
     store.tidy();
-    store.put(full, full).map_err(|error| format!("The first version could not be kept: {}", why(error)))
+    store.put(full, full).map_err(|error| format!("The original version could not be kept: {}", why(error)))
 }
 
 /// The drawers of an item that was at `from`: of a picture, or of all pictures in a folder.
@@ -269,7 +269,7 @@ pub fn take_into(folder: &Path) -> Answer<Vec<PathBuf>> {
 
 fn revert(path: &str) -> Answer<Value> {
     let full = existing(path)?;
-    let first = first_version(&full).ok_or("The first version is not there any more")?;
+    let first = first_version(&full).ok_or("The original version no longer exists")?;
     replace(&full, &fs::read(&first).map_err(why)?)?;
     let _ = first.parent().map(fs::remove_dir_all);
     Ok(Value::Null)

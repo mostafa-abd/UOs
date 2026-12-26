@@ -46,7 +46,7 @@ const system = () =>
   item('Shut Down…', 'power:ask-off') +
   line +
   item('Lock Screen', 'lock', '', { keys: '⌃⌘Q' }) +
-  (installed ? item('Switch User…', 'people:switch') + item('Log Out…', 'people:ask-leave') : '');
+  (installed ? item('Switch User…', 'people:switch') + item('Sign Out…', 'people:ask-leave') : '');
 
 function app(id, own) {
   const shown = appOf(id ?? 'files');

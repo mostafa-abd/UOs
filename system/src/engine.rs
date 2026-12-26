@@ -89,7 +89,7 @@ pub fn offers_passwords() -> bool {
 /// Brave writes its settings when it closes, so it must not be open.
 pub fn offer_passwords(on: bool) -> io::Result<()> {
     if runs() {
-        return Err(io::Error::other("Close Brave first"));
+        return Err(io::Error::other("First close Brave"));
     }
     let profiles = fs::read_dir(data())?.flatten().map(|entry| entry.path().join("Preferences"));
     for file in profiles.filter(|file| file.is_file()) {

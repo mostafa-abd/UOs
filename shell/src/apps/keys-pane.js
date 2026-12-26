@@ -46,7 +46,7 @@ export function legend() {
   const own = 'In the apps of Universal OS, Alt also works as ⌘';
   const rows = isMac()
     ? [
-        ['⌘ Command', beside, 'Every app gets it as Ctrl, so ⌘C copies everywhere'],
+        ['⌘ Command', beside, 'Every app receives it as Ctrl, so ⌘C copies everywhere'],
         ['⌥ Option', middle],
         ['⌃ Control', control],
       ]
@@ -161,7 +161,7 @@ export const keysPane = () =>
   intro('keys', 'Choose what the keys do, in every app and on the locked screen.') +
   (system
     ? ''
-    : '<p class="setting-note">Keys change on Universal OS itself, not in a browser.</p>') +
+    : '<p class="setting-note">Keys can be changed on Universal OS, not in a browser.</p>') +
   heading('Style') +
   stylePart() +
   heading('Single keys') +
@@ -169,12 +169,12 @@ export const keysPane = () =>
   group(
     selectedRow(),
     row(
-      recordingOf('pick') ? 'Press the key that you want to change…' : 'Or press it',
+      recordingOf('pick') ? 'Press the key that you want to change…' : 'Or press the key',
       button('keys:pick', '', recordingOf('pick') ? 'Cancel' : 'Choose by Pressing'),
     ),
   ) +
   changedPart() +
-  '<p class="setting-note">The password of an encrypted disk is asked before the system starts. There every key does what is printed on it.</p>';
+  '<p class="setting-note">The password of an encrypted disk is requested before the system starts. There, every key works as printed on it.</p>';
 
 /* ---------- Changes ---------- */
 
@@ -185,11 +185,7 @@ function change(code, to) {
   const actions = Object.values(next).filter((one) => one.startsWith('do:')).length;
   if (actions > MOST_ACTIONS) {
     draw();
-    return notify(
-      'settings',
-      'Keys',
-      `Up to ${MOST_ACTIONS} keys can do something else than another key.`,
-    );
+    return notify('settings', 'Keys', `Up to ${MOST_ACTIONS} keys can be assigned to another key.`);
   }
   tryKeys({ keyRemap: next });
   draw();
@@ -243,7 +239,7 @@ function askToKeep(left) {
     const text = $('#keep-keys p');
     const seconds = Math.max(0, Math.round((end - performance.now()) / 1000));
     if (!text) return clearInterval(clock);
-    text.textContent = `They go back to how they were in ${seconds} seconds.`;
+    text.textContent = `The previous keys return in ${seconds} seconds.`;
   };
   clock = setInterval(count, 1000);
   count();

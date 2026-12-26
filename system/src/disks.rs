@@ -30,8 +30,8 @@ const SAFE: &str = "nosuid,nodev,noexec,nosymfollow";
 /// udisks2 mounts below one of these. A disk that is mounted anywhere else belongs to the system.
 const PLACES: [&str; 2] = ["/media/", "/run/media/"];
 
-const UNKNOWN: &str = "This disk is empty, or its format is not known here.";
-const NOT_EJECTED: &str = "This disk was not ejected the last time, so it can only be read here. Windows can check and repair it.";
+const UNKNOWN: &str = "This disk is empty, or its format is not supported here.";
+const NOT_EJECTED: &str = "This disk was not ejected the last time, so it is read only here. Windows can check and repair it.";
 
 /* ---------- What udisks2 knows ---------- */
 
@@ -304,12 +304,12 @@ fn mount(block: &str, options: &str) -> Answer<PathBuf> {
 /// Why a disk was not mounted, in words that help.
 fn plain_reason(reason: &str, format: &str) -> String {
     if reason.contains("unknown filesystem type") {
-        return format!("The format of this disk ({format}) is not known here.");
+        return format!("The format of this disk ({format}) is not supported here.");
     }
     if reason.contains("Not authorized") {
         return "You are not allowed to open this disk.".into();
     }
-    "This disk cannot be read. It is damaged, or it was pulled out too early.".into()
+    "This disk cannot be read. It is damaged, or it was disconnected too early.".into()
 }
 
 /* ---------- The disks that the page sees ---------- */
@@ -449,7 +449,7 @@ impl All {
     }
 }
 
-const GONE: &str = "This disk is not there any more";
+const GONE: &str = "This disk is no longer available";
 
 pub fn list() -> Value {
     with(|all| json!({ "disks": all.view(), "lost": [] }))
@@ -626,7 +626,7 @@ pub fn unlock(id: u64, password: &str) -> Answer<Value> {
     let args = ["unlock", "--no-user-interaction", "--object-path", name, "--key-file", "/dev/stdin"];
     run_with("udisksctl", &args, Some(password), 120).map_err(|reason| {
         let wrong = ["Operation not permitted", "passphrase", "Invalid argument"].iter().any(|sign| reason.contains(sign));
-        if wrong { "The password is not right.".to_owned() } else { "This disk cannot be opened. It is damaged, or it was pulled out.".into() }
+        if wrong { "The password is not correct.".to_owned() } else { "This disk cannot be opened. It is damaged, or it was disconnected.".into() }
     })?;
     look();
     let inside = with(|all| all.disks.iter().find(|disk| disk.found.vault.as_deref() == Some(&block)).map(|disk| (disk.id, disk.state)));
@@ -683,7 +683,7 @@ fn unmount(disk: &Disk) -> Answer<()> {
         [name] => name.clone(),
         [names @ .., last] => format!("{} and {last}", names.join(", ")),
     };
-    Err(format!("{who} still uses files on “{}”. Close them there and eject again.", disk.found.name))
+    Err(format!("{who} is still using files on “{}”. Close them there and eject the disk again.", disk.found.name))
 }
 
 /// Writes everything and closes all that is on a drive.
@@ -763,10 +763,10 @@ pub fn rename(id: u64, name: &str) -> Answer<Value> {
     let label = labels::fit(name, &disk.found.format)?;
     let result = {
         let _one = LOOKING.lock().unwrap();
-        unmount(&disk).map_err(|reason| reason.replace("was not ejected", "is in use").replace("eject again", "try again"))?;
+        unmount(&disk).map_err(|reason| reason.replace("was not ejected", "is in use").replace("eject the disk again", "try again"))?;
         let set = call(&disk.found.block, "Filesystem", "SetLabel", &["sa{sv}", &label, "0"], 60);
         let opened = open_now(disk.id);
-        set.map_err(|_| "The disk did not take this name".to_owned()).and(opened)
+        set.map_err(|_| "The disk did not accept this name".to_owned()).and(opened)
     };
     look();
     announce();
@@ -779,7 +779,7 @@ pub struct Rest(String);
 pub fn rest(drive: &str) -> Answer<Rest> {
     with(|all| all.resting.insert(drive.to_owned()));
     let rest = Rest(drive.to_owned());
-    close(&on_drive(drive)).map_err(|reason| reason.replace("was not ejected", "is in use").replace("eject again", "try again"))?;
+    close(&on_drive(drive)).map_err(|reason| reason.replace("was not ejected", "is in use").replace("eject the disk again", "try again"))?;
     look();
     Ok(rest)
 }

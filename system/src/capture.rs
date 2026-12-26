@@ -61,7 +61,7 @@ pub fn geometry(area: &Value) -> Option<String> {
 /// Which part of the screen: the options that "grim" and "wf-recorder" share.
 fn part(wish: &Value, display: &str) -> Answer<Vec<String>> {
     if wish["what"] == "area" {
-        return Ok(vec!["-g".into(), geometry(&wish["area"]).ok_or("This is no part of the screen")?]);
+        return Ok(vec!["-g".into(), geometry(&wish["area"]).ok_or("This is not a part of the screen")?]);
     }
     Ok(if good_display(display) { vec!["-o".into(), display.to_owned()] } else { Vec::new() })
 }
@@ -433,7 +433,7 @@ fn finish(mut child: Child, path: &Path, part: &[String], mut card: Value) -> Va
     let mut last = None;
     for round in 0u64.. {
         if !matches!(child.try_wait(), Ok(None)) {
-            reason = Some("The recording ended by itself");
+            reason = Some("The recording ended unexpectedly");
             break;
         }
         if STOP.load(Ordering::Relaxed) || is_locked() {

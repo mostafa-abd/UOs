@@ -48,7 +48,7 @@ pub fn file(language: &str) -> Answer<String> {
     if !LANGUAGES.contains(&language) {
         return Err("Unknown request".into());
     }
-    std::fs::read_to_string(format!("{FOLDER}/{language}.txt")).map_err(|_| "The words of this language are missing".into())
+    std::fs::read_to_string(format!("{FOLDER}/{language}.txt")).map_err(|_| "The dictionary of this language is missing".into())
 }
 
 /// Words that people write often and that the dictionaries of Debian lack, see spelling.rs.
@@ -56,7 +56,7 @@ pub fn more(language: &str) -> Answer<String> {
     if !LANGUAGES.contains(&language) {
         return Err("Unknown request".into());
     }
-    std::fs::read_to_string(format!("{FOLDER}/{language}-more.txt")).map_err(|_| "The words of this language are missing".into())
+    std::fs::read_to_string(format!("{FOLDER}/{language}-more.txt")).map_err(|_| "The dictionary of this language is missing".into())
 }
 
 /// What is the same for people in a hurry: every alef, and ه with ة, ى with ي at the end.

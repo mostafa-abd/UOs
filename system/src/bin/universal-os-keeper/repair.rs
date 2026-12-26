@@ -79,7 +79,7 @@ pub fn set_automatic(on: bool) {
 
 fn start(job: Value) -> Answer<()> {
     if update::is_unit_running(UNIT) || update::is_running() {
-        return Err("The system is being changed right now. Try again when it is done".into());
+        return Err("The system is currently being changed. Try again when this is finished".into());
     }
     note(json!({ "job": job, "error": null, "step": "check" }));
     run("systemctl", &["start", "--no-block", UNIT], 20).map(drop)
@@ -378,7 +378,7 @@ pub fn run_repair() -> bool {
     let job = read_state()["job"].clone();
     note(json!({ "job": null }));
     let result = if update::on_old_version() {
-        Err("An older version of the system is running. Restart, or go back to it for good".into())
+        Err("An older version of the system is running. Restart, or return to it permanently".into())
     } else if job["look"] == true {
         look_for_firmware()
     } else if let Some(device) = job["device"].as_str().filter(|device| is_device_id(device)) {
@@ -438,7 +438,7 @@ fn needs_key() -> bool {
 /// it there. No program can, and that is the point of Secure Boot.
 pub fn new_code() -> Answer<()> {
     if !needs_key() {
-        return Err("The key of this computer is known already".into());
+        return Err("The key of this computer is already known".into());
     }
     let mut bytes = [0; 8];
     fs::File::open("/dev/urandom").and_then(|mut file| file.read_exact(&mut bytes)).map_err(|error| error.to_string())?;
@@ -488,7 +488,7 @@ fn update_firmware(device: &str) -> Answer<()> {
     note(json!({ "step": "firmware" }));
     unsafe { libc::signal(libc::SIGTERM, libc::SIG_IGN) };
     run("fwupdmgr", &["update", device, "--assume-yes", "--no-reboot-check"], HOUR)
-        .map_err(|reason| format!("The firmware was not installed ({reason}). The old one is still there"))?;
+        .map_err(|reason| format!("The firmware was not installed ({reason}). The previous version is still in use"))?;
     let left: Vec<Value> = read_state()["firmware"].as_array().into_iter().flatten().filter(|item| item["id"] != device).cloned().collect();
     // Most of it is written while the computer starts.
     note(json!({ "firmware": left, "boot": update::boot_id() }));

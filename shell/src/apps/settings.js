@@ -152,7 +152,11 @@ const panes = {
         memoryOptions.map((gb) => [gb, `${gb} GB`]),
         deviceNames[prefs.memory],
       ),
-      toggle('autoUpdates', 'Automatic updates', 'With rollback if an update fails'),
+      toggle(
+        'autoUpdates',
+        'Automatic updates',
+        'With a return to the previous version if an update fails',
+      ),
     ) +
     group(
       row(

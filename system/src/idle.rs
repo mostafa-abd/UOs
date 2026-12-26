@@ -121,7 +121,7 @@ impl Idle {
         }
         let mut state = self.state.lock().unwrap();
         if state.notifier == 0 || state.seat == 0 {
-            return Err("The displays cannot turn off by themselves here".into());
+            return Err("The displays cannot turn off automatically here".into());
         }
         for id in std::mem::take(&mut state.timers).into_keys() {
             self.wayland.send(id, 0, &[]);

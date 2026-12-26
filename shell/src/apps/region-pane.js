@@ -103,8 +103,8 @@ function appRows() {
   if (!system) return '';
   const words = {
     none: 'They use plain formats until you choose something here',
-    working: 'Getting the formats. The first time this downloads about 5 MB…',
-    ready: 'An app that is open has them after it was opened again',
+    working: 'Downloading the formats. The first time, this is about 5 MB…',
+    ready: 'Apps that are open use them after they are opened again',
   };
   return (
     heading('Apps') +
@@ -129,8 +129,8 @@ let farFont = null;
 function letterRows() {
   if (!system || farFont === null) return '';
   const words = {
-    true: 'They are here. What is open shows them after it was opened again',
-    false: 'Left out of the system to keep it small. 1.6 MB from Debian, once',
+    true: 'They were downloaded. Open apps show them after they are opened again',
+    false: 'Not included in the system, to keep it small. 1.6 MB from Debian, downloaded once',
     working: 'Downloading…',
   };
   return (
@@ -191,14 +191,14 @@ export const regionPane = () =>
       Object.entries(languages).map(([id, { name }]) => [id, name]),
       prefs.language === 'en'
         ? ''
-        : 'What has no translation yet is in English. Apps follow when they are opened the next time.',
+        : 'Text that has no translation yet is shown in English. Apps follow the next time they are opened.',
     ),
     menuRow(
       'id="region-country"',
       'Region',
       countries(prefs.language),
       country(),
-      'All below follows it, until you choose something else',
+      'All settings below follow it, until you choose something else',
     ),
   ) +
   heading('For example') +
@@ -216,9 +216,9 @@ export const regionPane = () =>
       'secondCalendar',
       'Second calendar',
       Object.entries(calendars),
-      'Shown beside our dates in Calendar and with the clock',
+      'Shown beside the Gregorian dates in Calendar and with the clock',
     ),
-    toggle('weekNumbers', 'Week numbers', 'In Calendar, counted after ISO 8601'),
+    toggle('weekNumbers', 'Week numbers', 'In Calendar, counted according to ISO 8601'),
   ) +
   heading('Numbers and measures') +
   group(

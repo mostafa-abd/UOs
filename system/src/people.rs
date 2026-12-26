@@ -71,7 +71,7 @@ pub fn good_user(user: &str, taken: &[String]) -> Result<(), String> {
         && user.starts_with(|letter: char| letter.is_ascii_lowercase())
         && user.bytes().all(|letter| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == b'-');
     if !good || user.ends_with('-') {
-        return Err("The account name needs small English letters and numbers, and begins with a letter".into());
+        return Err("The account name must use small English letters and numbers, and begin with a letter".into());
     }
     if user == "live" || user == GUEST_USER || taken.iter().any(|name| name == user) {
         return Err("This account name belongs to the system. Choose another one".into());
@@ -82,7 +82,7 @@ pub fn good_user(user: &str, taken: &[String]) -> Result<(), String> {
 pub fn good_name(name: &str) -> Result<(), String> {
     let bad = |letter: char| letter.is_control() || ":,=\\\"".contains(letter);
     if name.is_empty() || name.chars().count() > 64 || name.contains(bad) {
-        return Err("The name is empty, too long, or has a sign that cannot be used".into());
+        return Err("The name is empty, too long, or contains a character that cannot be used".into());
     }
     Ok(())
 }

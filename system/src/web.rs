@@ -18,7 +18,7 @@ pub fn is_public(url: &str) -> bool {
 
 pub fn fetch(url: &str, options: &Value) -> Answer<Value> {
     if !is_public(url) {
-        return Err("This address cannot be asked".into());
+        return Err("This address cannot be requested".into());
     }
     let mut args = vec![
         "--silent", "--show-error", "--compressed", "--proto", "=https", "--proto-redir", "=https",
@@ -37,7 +37,7 @@ pub fn fetch(url: &str, options: &Value) -> Answer<Value> {
         Some(reason) if reason.starts_with("(6)") => "There is no internet connection".into(),
         _ => reason,
     })?;
-    let (text, status) = answer.rsplit_once('\n').ok_or("The store did not answer")?;
+    let (text, status) = answer.rsplit_once('\n').ok_or("The store did not respond")?;
     Ok(json!({ "status": status.parse::<u16>().unwrap_or(0), "text": text }))
 }
 

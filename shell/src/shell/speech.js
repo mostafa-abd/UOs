@@ -76,7 +76,7 @@ async function readChosen() {
     ? await call('speech.chosen').catch(() => '')
     : String(globalThis.getSelection?.() ?? '');
   if (!text.trim())
-    return notify('settings', 'Nothing to read', 'Mark some text first, then press the keys.');
+    return notify('settings', 'Nothing to read', 'First select some text, then press the keys.');
   if (await prepareSpeech()) speak(text);
 }
 

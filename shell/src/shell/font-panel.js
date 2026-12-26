@@ -55,13 +55,13 @@ const keyNow = () => {
 const isLiked = (family) => prefs.fontFavourites.includes(family);
 
 function familyList() {
-  if (!fonts) return '<p class="empty">Looking…</p>';
+  if (!fonts) return '<p class="empty">Searching…</p>';
   const query = state.query.trim().toLowerCase();
   const found = fonts.filter(
     ({ family, mono }) => family.toLowerCase().includes(query) && (mono || !state.target.isEven),
   );
   const row = ({ family }) =>
-    `<div class="font-row" data-key="${esc(family)}"><button ${on('font:family', esc(family))} aria-pressed="${family === state.look.family}">${esc(family)}</button><button class="font-star" ${on('font:like', esc(family))} aria-pressed="${isLiked(family)}" aria-label="Favourite" title="Favourite">${symbol('star', 1.8)}</button></div>`;
+    `<div class="font-row" data-key="${esc(family)}"><button ${on('font:family', esc(family))} aria-pressed="${family === state.look.family}">${esc(family)}</button><button class="font-star" ${on('font:like', esc(family))} aria-pressed="${isLiked(family)}" aria-label="Favorite" title="Favorite">${symbol('star', 1.8)}</button></div>`;
   const part = (name, list) =>
     list.length ? `<h3 data-key="${name}">${name}</h3>${list.map(row).join('')}` : '';
   const usual = query
@@ -70,13 +70,13 @@ function familyList() {
   return (
     usual +
       part(
-        'Favourites',
+        'Favorites',
         found.filter(({ family }) => isLiked(family)),
       ) +
       part(
         'All Fonts',
         found.filter(({ family }) => !isLiked(family)),
-      ) || '<p class="empty">No font is called like that</p>'
+      ) || '<p class="empty">No font with this name was found</p>'
   );
 }
 

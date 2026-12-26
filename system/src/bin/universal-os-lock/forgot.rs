@@ -62,7 +62,7 @@ impl Forgot {
         }
         self.pin.clear();
         self.step = Step::New;
-        Err("The two PINs are not the same. Try again".into())
+        Err("The two PINs do not match. Try again".into())
     }
 
     /// What stands in the empty field.
@@ -78,7 +78,7 @@ impl Forgot {
     pub fn help(&self) -> &'static str {
         match self.step {
             Step::None | Step::Again => "",
-            Step::Password => "Your password lets you choose a new PIN",
+            Step::Password => "With your password, you can choose a new PIN",
             Step::New => "Choose a new PIN with 4 to 12 digits",
         }
     }

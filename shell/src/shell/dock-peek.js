@@ -40,7 +40,7 @@ export const peekIsOpen = () => !panel().hidden && !panel().dataset.leaving;
 
 const tile = (one) => {
   const name = esc(one.title || appName(one.key));
-  return `<div data-key="window-${esc(one.id)}"><button ${on('peek:show', one.id)} aria-label="${name}">${pictureFrame(one)}<b dir="auto">${name}</b></button><button class="peek-close" ${on('peek:close', one.id)} aria-label="Close ${name}">${symbol('close', 2.8)}</button></div>`;
+  return `<div data-key="window-${esc(one.id)}"><button ${on('peek:show', one.id)} aria-label="${name}">${pictureFrame(one)}<b dir="auto" data-ours>${name}</b></button><button class="peek-close" ${on('peek:close', one.id)} aria-label="Close ${name}">${symbol('close', 2.8)}</button></div>`;
 };
 
 function draw() {

@@ -91,7 +91,7 @@ async function clean() {
   try {
     const answer = system ? await call('clean.start', orderOf(mine.chosen)) : cleanSample(mine);
     mine.done = answer.freed
-      ? `${formatBytes(answer.freed)} are free again`
+      ? `${formatBytes(answer.freed)} has been freed`
       : 'There was nothing left to delete';
     mine.problem = answer.problem ?? '';
   } catch ({ message }) {
@@ -126,7 +126,8 @@ function choose(key) {
 
 function top() {
   const { look, chosen, busy, done } = state;
-  if (!look) return `<div class="cleaner-top"><h2>Looking…</h2><p>Nothing is deleted yet</p></div>`;
+  if (!look)
+    return `<div class="cleaner-top"><h2>Searching…</h2><p>Nothing has been deleted yet</p></div>`;
   const size = sizeOf(partsOf(look), chosen);
   const used = look.disk ? ((look.disk - look.room) / look.disk) * 100 : 0;
   const isLow = look.disk > 0 && look.room / look.disk < LITTLE;
@@ -169,13 +170,13 @@ function saved() {
   const { level, sleeping, memory, seconds } = rest;
   const text =
     level === 'off'
-      ? 'It is off, so hidden apps go on working'
+      ? 'It is off, so hidden apps continue to run'
       : sleeping.length
-        ? `Asleep now: ${esc(namesOf(sleeping.map(({ app }) => app)))}`
-        : 'No app sleeps right now';
+        ? `Currently asleep: ${esc(namesOf(sleeping.map(({ app }) => app)))}`
+        : 'No app sleeps at the moment';
   return `${heading('Resource Saver')}${group(
     row(
-      'Memory saved now',
+      'Memory currently saved',
       `<span class="setting-buttons"><span class="value">${formatBytes(memory)}</span>${button('settings:open', 'rest', 'Settings…')}</span>`,
       text,
     ),
@@ -198,7 +199,7 @@ function render() {
     className: 'settings cleaner',
     heading: `<div class="title"><b>Cleaner</b>${system ? '' : '<small>Sample data</small>'}</div>`,
     page: 'cleaner',
-    body: `${top()}${problem(state.problem)}${files()}${saved()}${heading('Faster')}${apps()}${group(switchRow('Lighter look', isLight(), on('cleaner:light'), 'Solid surfaces and fewer movements. It helps most without a graphics card.'))}`,
+    body: `${top()}${problem(state.problem)}${files()}${saved()}${heading('Faster')}${apps()}${group(switchRow('Simpler look', isLight(), on('cleaner:light'), 'Solid surfaces and fewer movements. It helps most without a graphics card.'))}`,
   };
 }
 

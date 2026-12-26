@@ -60,10 +60,10 @@ fn enlarge(width: f64, height: f64) -> f64 {
 
 /// The text in a part of the screen. `arabic` is for people who also write Arabic.
 pub fn read(wish: &Value) -> Answer<Value> {
-    let area = geometry(&wish["area"]).ok_or("This is no part of the screen")?;
+    let area = geometry(&wish["area"]).ok_or("This is not a part of the screen")?;
     let folder = folder();
     if !folder.join("tesseract").is_file() {
-        return Err("The program that reads text is not here yet".into());
+        return Err("The program that reads text is not installed yet".into());
     }
     let side = |at: usize| wish["area"][at].as_f64().unwrap_or(1.0);
     let scale = format!("{:.2}", enlarge(side(2), side(3)));
@@ -79,7 +79,7 @@ pub fn read(wish: &Value) -> Answer<Value> {
     if done.errors.contains("loading shared libraries") {
         // The system has moved on, and the parts do not fit any more. They come again when wanted.
         let _ = fs::remove_file(folder.join("tesseract"));
-        return Err("The program that reads text is too old for this system. Try again to get the new one".into());
+        return Err("The program that reads text is too old for this system. Try again to download the new one".into());
     }
     if !done.is_good() {
         return Err("The text could not be read".into());
@@ -103,7 +103,7 @@ fn tidy(text: &str) -> String {
 /* ---------- Getting the program ---------- */
 
 pub fn get(tell: impl Fn(Value)) -> Answer<Value> {
-    let _one = BUSY.try_lock().map_err(|_| "It is on its way already")?;
+    let _one = BUSY.try_lock().map_err(|_| "It is already being downloaded")?;
     if state() == true {
         return Ok(Value::Null);
     }
@@ -162,11 +162,11 @@ fn fetch(work: &Path, tell: &dyn Fn(u8)) -> Answer<()> {
         ];
         let file = fs::File::open(package).map_err(why)?;
         if !run(Input::File(file), commands, Output::Text, &Arc::default(), &|_| ())?.is_good() {
-            return Err("What came is not as expected".into());
+            return Err("The downloaded file is not as expected".into());
         }
     }
     let new = work.join("new");
-    arrange(&out, &new).map_err(|_| "What came is not as expected")?;
+    arrange(&out, &new).map_err(|_| "The downloaded file is not as expected")?;
     tell(95);
     let place = folder();
     let _ = fs::remove_dir_all(&place);

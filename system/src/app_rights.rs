@@ -198,7 +198,7 @@ const WEB: [(&str, &str); 4] =
 
 fn read_profile(id: &str) -> Answer<(PathBuf, Value)> {
     let file = engine::data().join(web_apps::profile(id)?).join("Preferences");
-    let all = fs::read_to_string(&file).map_err(|_| "Open this app once first".to_owned())?;
+    let all = fs::read_to_string(&file).map_err(|_| "First open this app once".to_owned())?;
     Ok((file, serde_json::from_str(&all).map_err(|_| "The settings of this app cannot be read".to_owned())?))
 }
 
@@ -238,7 +238,7 @@ fn set_web(id: &str, right: &str, value: &Value) -> Answer<()> {
     let (_, name) = WEB.iter().find(|(name, _)| *name == right).ok_or("Unknown request")?;
     // It writes its settings when it ends, and would undo this.
     if engine::runs() {
-        return Err("Quit Brave and all web apps first, then change this".into());
+        return Err("First quit Brave and all web apps, then change this".into());
     }
     let (file, mut all) = read_profile(id)?;
     put_web(&mut all, name, value.as_str().unwrap_or_default())?;

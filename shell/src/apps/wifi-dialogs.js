@@ -19,7 +19,7 @@ const safety = [
   ['none', 'No password'],
 ];
 const ways = [
-  ['peap', 'PEAP, the usual way'],
+  ['peap', 'PEAP, the most common method'],
   ['ttls', 'TTLS with PAP'],
   ['ttls-mschap', 'TTLS with MSCHAPv2'],
 ];
@@ -28,14 +28,14 @@ const ways = [
 function fieldsFor(kind) {
   if (kind === 'none') return '';
   if (kind !== 'company') return secret('other-password', 'Password');
-  return `${field('other-user', 'User name', 'required maxlength="200"')}${secret('other-password', 'Password')}${choice('other-way', 'How it asks', ways)}${field('other-server', 'Name of the server (optional)', 'maxlength="200"')}<small>Your school or company knows the name of the server. With it, a false network with the same name cannot get your password.</small>`;
+  return `${field('other-user', 'User name', 'required maxlength="200"')}${secret('other-password', 'Password')}${choice('other-way', 'Sign-in method', ways)}${field('other-server', 'Name of the server (optional)', 'maxlength="200"')}<small>Your school or company can provide the name of the server. It prevents a false network with the same name from obtaining your password.</small>`;
 }
 
 function openOther(name = '', kind = 'wpa') {
   openForm('wifi-other', {
     title: name ? `Join “${esc(name)}”` : 'Other network',
     text: name
-      ? 'This network asks for your own user name.'
+      ? 'This network requires a user name of your own.'
       : 'For a network that does not show its name.',
     fields: `${name ? '' : field('other-name', 'Name of the network', 'required maxlength="32"')}${name ? '' : choice('other-safety', 'Kind', safety, kind)}<div id="other-more" class="more-fields">${fieldsFor(kind)}</div>`,
     go: 'Join',
@@ -78,7 +78,11 @@ async function share(id) {
 export async function lookForSignIn() {
   const page = await call('net.sign-in').catch(() => null);
   if (!page) return false;
-  notify('settings', status()?.network?.name || 'This network', 'It wants you to sign in first.');
+  notify(
+    'settings',
+    status()?.network?.name || 'This network',
+    'It first requires you to sign in.',
+  );
   call('web.open', page).catch(() => runAction('browser:go', page));
   return true;
 }
@@ -91,7 +95,7 @@ export function initWifiDialogs() {
     'wifi:copy-password': (password) => {
       navigator.clipboard.writeText(password);
       closeLayer();
-      notify('settings', 'Copied', 'The password is in the clipboard.');
+      notify('settings', 'Copied', 'The password was copied to the clipboard.');
     },
   });
   document.addEventListener('submit', ({ target }) => {

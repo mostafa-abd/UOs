@@ -368,7 +368,7 @@ impl Bus {
     }
 
     pub fn connect(path: &str) -> Answer<Arc<Bus>> {
-        let words = |error: std::io::Error| format!("The parts of the system cannot be asked: {error}");
+        let words = |error: std::io::Error| format!("The parts of the system cannot be reached: {error}");
         let mut socket = UnixStream::connect(path).map_err(words)?;
         let user: String = unsafe { libc::getuid() }.to_string().bytes().map(|digit| format!("{digit:02x}")).collect();
         socket.write_all(format!("\0AUTH EXTERNAL {user}\r\n").as_bytes()).map_err(words)?;
@@ -378,7 +378,7 @@ impl Bus {
             line.push(byte[0]);
         }
         if !line.starts_with(b"OK ") {
-            return Err("The parts of the system do not know this user".into());
+            return Err("The parts of the system do not recognize this user".into());
         }
         socket.write_all(b"BEGIN\r\n").map_err(words)?;
         let input = socket.try_clone().map_err(words)?;
@@ -461,7 +461,7 @@ impl Bus {
         })?;
         answer.recv_timeout(Duration::from_secs(seconds)).unwrap_or_else(|reason| {
             self.waiting.lock().unwrap().remove(&number);
-            Err(if reason == RecvTimeoutError::Timeout { "It did not answer in time".into() } else { "The connection to the system ended".into() })
+            Err(if reason == RecvTimeoutError::Timeout { "It did not respond in time".into() } else { "The connection to the system ended".into() })
         })
     }
 
@@ -495,6 +495,11 @@ impl Bus {
     pub fn listen(&self, rules: &[&str], hear: impl Fn(&Message) + Send + Sync + 'static) -> Answer<()> {
         self.hears.lock().unwrap().push(Arc::new(hear));
         rules.iter().try_for_each(|rule| self.call(TOP, "/org/freedesktop/DBus", TOP, "AddMatch", &[(*rule).into()], 10).map(drop))
+    }
+
+    /// Ends the connection, for somebody who only had something small to ask.
+    pub fn end(&self) {
+        let _ = self.door.lock().unwrap().0.shutdown(std::net::Shutdown::Both);
     }
 
     /// Answers what others ask at a path.

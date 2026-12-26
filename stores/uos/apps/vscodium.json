@@ -4,7 +4,7 @@
   "name": "VSCodium",
   "summary": "The same editor as VS Code, without tracking",
   "description": [
-    "Made from the open source of VS Code, without what sends data to Microsoft. Extensions come from Open VSX."
+    "Made from the open source of VS Code, without the parts that send data to Microsoft. Extensions come from Open VSX."
   ],
   "developer": "The VSCodium team",
   "license": "MIT",

@@ -241,7 +241,7 @@ pub fn plan(wish: &Value, tell: &dyn Fn(Value)) -> Answer<Value> {
     for path in &wish.paths {
         let full = wish.item(path)?;
         if folder.starts_with(&full) {
-            return Err("A folder cannot be put into itself".into());
+            return Err("A folder cannot be placed in itself".into());
         }
         let is_near = device(&full) == device(&folder);
         if wish.kind != "move" || !is_near {
@@ -320,7 +320,7 @@ pub fn run(value: &Value, tell: &dyn Fn(Value)) -> Answer<Value> {
         let name = path.rsplit('/').next().unwrap_or(path);
         let done = wish.item(path).and_then(|full| {
             if folder.starts_with(&full) {
-                return Err("A folder cannot be put into itself".into());
+                return Err("A folder cannot be placed in itself".into());
             }
             if wish.kind == "move" {
                 refuse_read_only(&full)?;

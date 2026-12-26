@@ -2,9 +2,9 @@
   "$schema": "../schema.json",
   "id": "anki",
   "name": "Anki",
-  "summary": "Cards that make you remember",
+  "summary": "Flashcards that help you remember",
   "description": [
-    "Shows each card just before you forget it. Good for languages, medicine and everything with many facts."
+    "Shows each card just before you forget it. Good for languages, medicine and all subjects with many facts."
   ],
   "developer": "Damien Elmes",
   "license": "AGPL-3.0-or-later",

@@ -154,7 +154,7 @@ export const fullWindowOf = (space) => ownerOf(list, space);
 export const isMinimized = (key) => isOpen(key) && windowsOf(key).every((win) => win.minimized);
 
 const fail = (key) => (error) =>
-  error.running ? runAction('app:running', key) : notify(key, 'This did not work', error.message);
+  error.running ? runAction('app:running', key) : notify(key, 'The action failed', error.message);
 const inOrder = (name, ...args) => returned.then(() => call(name, ...args)).catch(() => {});
 const act = (win, what) => inOrder('windows.act', win.id, what);
 

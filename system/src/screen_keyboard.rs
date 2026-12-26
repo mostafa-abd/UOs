@@ -45,7 +45,7 @@ pub fn show(is_wanted: bool, is_dark: bool) -> Answer<Value> {
         Some(shown) => shown.is_dark = is_dark,
         None => {
             if !is_there() {
-                return Err("The keyboard on the screen is not in this version of the system".into());
+                return Err("The keyboard on the screen is not included in this version of the system".into());
             }
             let child = Command::new(PROGRAM).arg("--keyboard").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn();
             let mut child = child.map_err(|error| format!("The keyboard did not start: {error}"))?;

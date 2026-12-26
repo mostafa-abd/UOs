@@ -59,7 +59,7 @@ function render() {
     className: 'cinema',
     title: 'The Dunes',
     body: `<div class="cinema-picture ${playing ? 'moving' : ''}" style="background-image:url(${thumbnail('dunes', true)})"></div>
-      ${demoNote('A sample. On Universal OS this player opens your films and music.')}
+      ${demoNote('This is a sample. On Universal OS, this player opens your films and music.')}
       <div class="cinema-controls glass thick"><div>
         <label>${symbol('volume', 2)}<input type="range" min="0" max="100" value="${volume}" style="--value:${volume}%" data-player-volume aria-label="Volume"></label>
         <span>${button('player:step', -10, 'Back 10 seconds', 'back', 2.4)}

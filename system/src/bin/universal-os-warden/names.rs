@@ -66,8 +66,8 @@ fn servers(name: &str) -> Option<&'static str> {
 /// "9.9.9.9 dns.quad9.net": an address, and the name that its certificate has.
 fn own_server(text: &str) -> Answer<String> {
     let mut parts = text.split_whitespace();
-    let address: IpAddr = parts.next().and_then(|part| part.parse().ok()).ok_or("Write the address of the server first, such as 9.9.9.9")?;
-    let name = parts.next().ok_or("Write the name of the server after its address, such as dns.quad9.net")?;
+    let address: IpAddr = parts.next().and_then(|part| part.parse().ok()).ok_or("First enter the address of the server, such as 9.9.9.9")?;
+    let name = parts.next().ok_or("Enter the name of the server after its address, such as dns.quad9.net")?;
     let good = name.contains('.') && name.len() < 200 && name.split('.').all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-'));
     if !good || parts.next().is_some() { Err("This is not the name of a server".into()) } else { Ok(format!("{address}#{name}")) }
 }

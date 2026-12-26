@@ -40,11 +40,11 @@ const WHY = 'Others in your network will be able to reach this computer.';
 const folders = () => computer().shares.folders;
 
 function folderRow({ name, page, write }, i) {
-  const menu = `<label class="select"><select data-share="${i}" aria-label="What others may do in ${esc(name)}"><option value="read" ${write ? '' : 'selected'}>Only read</option><option value="write" ${write ? 'selected' : ''}>Read and change</option></select>${symbol('select', 2.2)}</label>`;
+  const menu = `<label class="select"><select data-share="${i}" aria-label="What others may do in ${esc(name)}"><option value="read" ${write ? '' : 'selected'}>Read only</option><option value="write" ${write ? 'selected' : ''}>Read and change</option></select>${symbol('select', 2.2)}</label>`;
   return row(
     `<span dir="auto">${esc(name)}</span>`,
     `<span class="setting-buttons">${page == null ? '' : menu}${button('share:remove', String(i), 'Stop Sharing')}</span>`,
-    page == null ? 'This folder is not there any more' : esc(page || 'Home'),
+    page == null ? 'This folder no longer exists' : esc(page || 'Home'),
   );
 }
 
@@ -90,7 +90,7 @@ const askSecret = (path) =>
     title: 'Password for other computers',
     text: 'They ask for it when they open your shared folders. Do not use the one that you sign in with.',
     fields:
-      '<input id="share-secret" type="password" placeholder="Password" aria-label="Password" autocomplete="new-password" required minlength="8" maxlength="100"><input id="share-again" type="password" placeholder="Once more" aria-label="Once more" autocomplete="new-password" required maxlength="100">',
+      '<input id="share-secret" type="password" placeholder="Password" aria-label="Password" autocomplete="new-password" required minlength="8" maxlength="100"><input id="share-again" type="password" placeholder="Repeat" aria-label="Repeat" autocomplete="new-password" required maxlength="100">',
     go: 'Save',
     data: path == null ? '' : `data-path="${esc(path)}"`,
   });
@@ -150,14 +150,14 @@ function printerPart() {
     );
   const { sharesPrinters, name } = computer();
   const how = sharesPrinters
-    ? `<p class="setting-note">Other computers and phones find them when they look for printers. One that does not can add <b>http://${esc(name.plain)}.local:631/printers/</b> with the name of the printer after it.</p>`
+    ? `<p class="setting-note">Other computers and phones find them when they search for printers. If one does not, it can add <b>http://${esc(name.plain)}.local:631/printers/</b> with the name of the printer after it.</p>`
     : '';
   return `${group(
     switchRow(
       'Share printers',
       sharesPrinters,
       on('share:printers'),
-      'Everybody in your network can print on them, without a password',
+      'Everyone in your network can print on them, without a password',
     ),
   )}${how}`;
 }
@@ -175,7 +175,7 @@ const sharePrinters = () =>
 function screenPart() {
   const { there } = part('screen');
   const work = workOn('screen');
-  const about = 'Use this computer from another one, or show somebody what you do';
+  const about = 'Use this computer from another one, or show another person your screen';
   if (!there || work) return group(partRow('screen', 'Share this screen', about));
   const isOn = Boolean(screen?.on);
   const rows = [switchRow('Share this screen', isOn, on('remote:switch'), about)];
@@ -184,26 +184,26 @@ function screenPart() {
   rows.push(
     value(
       'Connected now',
-      viewers ? `${viewers}${screen.who ? `, last from ${esc(screen.who)}` : ''}` : 'Nobody',
+      viewers ? `${viewers}${screen.who ? `, last from ${esc(screen.who)}` : ''}` : 'No one',
     ),
     menuRow(
       'data-remote-control',
       'Others can',
       [
-        ['yes', 'See and control it'],
-        ['no', 'Only see it'],
+        ['yes', 'View and control'],
+        ['no', 'View only'],
       ],
       screen.control ? 'yes' : 'no',
     ),
   );
-  return `${group(...rows)}<div class="setting-end">${button('remote:ask', '', 'Change Password…')}</div><p class="setting-note">Open <b>${esc(screen.address ?? 'the address of this computer')}</b> with a VNC program such as TigerVNC, with the user <b>${esc(screen.user)}</b> and your password for this. ${screen.older ? 'Older programs may come in without encryption.' : 'Everything is encrypted.'} A sign stays in the menu bar as long as this is on. With several displays the first one is shown.</p>`;
+  return `${group(...rows)}<div class="setting-end">${button('remote:ask', '', 'Change Password…')}</div><p class="setting-note">Open <b>${esc(screen.address ?? 'the address of this computer')}</b> with a VNC program such as TigerVNC, with the user <b>${esc(screen.user)}</b> and your password for this. ${screen.older ? 'Older programs may connect without encryption.' : 'Everything is encrypted.'} A sign stays in the menu bar as long as this is on. With several displays the first one is shown.</p>`;
 }
 
 const askScreen = () =>
   openForm('remote', {
     title: 'Share this screen',
-    text: 'Whoever knows this password can see your screen from your network. Do not use the one that you sign in with.',
-    fields: `<input id="remote-secret" type="password" placeholder="${screen?.secret ? 'New password, or empty to keep it' : 'Password'}" aria-label="Password" autocomplete="new-password" ${screen?.secret ? '' : 'required'} minlength="8" maxlength="64">${choice(
+    text: 'Anyone who knows this password can see your screen from your network. Do not use the one that you sign in with.',
+    fields: `<input id="remote-secret" type="password" placeholder="${screen?.secret ? 'New password, or empty to keep the current one' : 'Password'}" aria-label="Password" autocomplete="new-password" ${screen?.secret ? '' : 'required'} minlength="8" maxlength="64">${choice(
       'remote-older',
       'Programs',
       [
@@ -233,7 +233,7 @@ async function submitScreen(form) {
     if (!isOpen) return;
     return start(wishes);
   }
-  if (await send(form, 'One moment…', () => call('remote.start', { ...wishes }))) loadScreen();
+  if (await send(form, 'Please wait…', () => call('remote.start', { ...wishes }))) loadScreen();
 }
 
 const start = (wish) =>
@@ -244,7 +244,7 @@ const start = (wish) =>
 
 async function stop() {
   accept(await call('remote.stop').catch(() => ({ ...screen, on: false })));
-  askComputer('The door is still open', 'turn', { what: 'screen', on: false });
+  askComputer('The access is still open', 'turn', { what: 'screen', on: false });
 }
 
 function accept(state) {
@@ -273,9 +273,9 @@ export function sharingPane() {
     row(
       'Phones and nearby devices',
       button('settings:open', 'phone', 'Open…'),
-      'Send files and links without any of this',
+      'Send files and links without these settings',
     ),
-  )}<p class="setting-note">All of this is only for devices in your own network. Nobody from the internet can reach it.</p>`;
+  )}<p class="setting-note">All of this is only available to devices in your own network. No one can reach it from the internet.</p>`;
 }
 
 export function openSharingPane() {

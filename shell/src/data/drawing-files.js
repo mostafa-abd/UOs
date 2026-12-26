@@ -25,7 +25,7 @@ const samples = new Map();
 export async function openPicture(path) {
   if (system) return readPicture(path);
   const file = samples.get(path);
-  if (!file) throw new Error('This sample has no picture in it');
+  if (!file) throw new Error('This sample does not contain a picture');
   return createImageBitmap(file);
 }
 

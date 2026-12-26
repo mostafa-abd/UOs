@@ -125,7 +125,7 @@ fn set(wish: &Value) -> Answer<Value> {
     }
     let words = words(&chosen, &made());
     if words.is_empty() {
-        return Err("The formats of this region could not be made".into());
+        return Err("The formats of this region could not be created".into());
     }
     let place = file();
     fs::create_dir_all(place.parent().unwrap_or(&place)).map_err(why)?;
@@ -148,7 +148,7 @@ fn make(name: &str, sources: &Path) -> Answer<()> {
     // It warns about small things in many of them and makes them all the same.
     let done = run("env", &[&path, "localedef", "--no-archive", "--force", "-i", &source.to_string_lossy(), "-f", "UTF-8", &format!("{}/", new.display())], 90);
     if !new.join("LC_TIME").is_file() {
-        return Err(done.err().unwrap_or_else(|| "The formats of this region could not be made".into()));
+        return Err(done.err().unwrap_or_else(|| "The formats of this region could not be created".into()));
     }
     fs::rename(new, target).map_err(why)
 }

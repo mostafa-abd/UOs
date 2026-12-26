@@ -88,7 +88,7 @@ fn is_worth(last: Option<u64>, old: &str, new: &str, now: u64) -> bool {
 }
 
 fn write_in(folder: &Path, part: &str, text: &str, now: u64) -> Answer<()> {
-    let new = parse(text).filter(|_| text.len() <= LARGEST).ok_or("This cannot be kept")?;
+    let new = parse(text).filter(|_| text.len() <= LARGEST).ok_or("This cannot be saved")?;
     make_folders(folder).map_err(why)?;
     let file = place(folder, part);
     let old_text = fs::read_to_string(&file).unwrap_or_default();
@@ -118,7 +118,7 @@ pub fn write(part: &str, text: &str) -> Answer<Value> {
 /// What lost against the other home is put aside too, so nothing is gone when the choice was wrong.
 pub fn aside(part: &str, text: &str) -> Answer<Value> {
     let part = PARTS.into_iter().find(|known| *known == part).ok_or("Unknown request")?;
-    parse(text).filter(|_| text.len() <= LARGEST).ok_or("This cannot be kept")?;
+    parse(text).filter(|_| text.len() <= LARGEST).ok_or("This cannot be saved")?;
     let _one = ONE.lock().unwrap();
     make_folders(&folder()).and_then(|()| put_aside(&folder(), part, text, now())).map_err(why).map(|()| Value::Null)
 }
@@ -203,7 +203,7 @@ pub fn seal_note(note: &str) -> Answer<Value> {
 pub fn open(part: &str, time: u64) -> Answer<Value> {
     let part = PARTS.into_iter().find(|known| *known == part).ok_or("Unknown request")?;
     let text = fs::read_to_string(folder().join(format!("older/{part}.{time}.json"))).map_err(why)?;
-    parse(&text).ok_or_else(|| "This file is broken".into())
+    parse(&text).ok_or_else(|| "This file is damaged".into())
 }
 
 /* ---------- The own pictures ---------- */

@@ -134,10 +134,10 @@ impl Program {
     /// Why this program cannot have a limit.
     fn problem(&self) -> Option<&'static str> {
         if !is_plain_id(&self.entry.id) {
-            return Some("Its name has signs that do not work with a limit");
+            return Some("Its name contains characters that do not work with a limit");
         }
         match self.path() {
-            None => Some("It does not say how it is started"),
+            None => Some("It does not specify how it is started"),
             Some(path) if path.starts_with("/usr/bin/flatpak") || path.starts_with("/usr/bin/waydroid") => Some("It is started by another program"),
             Some(_) => None,
         }
@@ -241,7 +241,7 @@ fn settle(all: &Map<String, Value>, programs: &[Program]) -> Answer<()> {
             let entry = own_entries().join(id);
             put(&entry, &limited(&program.text, id))?;
             wanted.insert(entry);
-            let path = program.path().ok_or("This program is not there any more")?;
+            let path = program.path().ok_or("This program is no longer available")?;
             for (name, exec) in services(&path, id) {
                 let file = own_services().join(format!("{name}.service"));
                 let fixed = line::words(&exec).map_or(0, |words| words.len());
@@ -349,7 +349,7 @@ pub fn set(kind: &str, id: &str, reach: &str, places: &Value) -> Answer<Value> {
         "program" => {
             let _one = ONE.lock().unwrap();
             let programs = programs();
-            let program = programs.iter().find(|program| program.entry.id == id).ok_or("This app is not installed any more")?;
+            let program = programs.iter().find(|program| program.entry.id == id).ok_or("This app is no longer installed")?;
             if let Some(problem) = program.problem() {
                 return Err(problem.into());
             }

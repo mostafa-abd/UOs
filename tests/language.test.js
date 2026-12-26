@@ -38,6 +38,8 @@ test('a text is found whole, with holes, and in parts', () => {
   assert.equal(look('3 min left'), 'بقي 3 min');
   assert.equal(look('Open · 12 KB'), 'فتح · 12 KB');
   assert.equal(look('12 KB · 13 KB'), null);
+  assert.equal(look('Files › Open › Mona'), 'الملفات › فتح › Mona');
+  assert.equal(look('Mona › Open'), null);
   assert.equal(look('Needs 1.5 GB of space'), 'يحتاج إلى 1.5 غ.ب');
   assert.equal(look('Done. Start it again.'), 'تم. أعد تشغيله.');
   assert.equal(look('Done. Files'), 'تم. Files');
@@ -57,6 +59,30 @@ test('half a sentence is not translated', () => {
   assert.equal(look('Install the app now'), null);
   assert.equal(look('Install Krita'), 'تثبيت Krita');
   assert.equal(look('Install gimp'), 'تثبيت gimp');
+});
+
+test('a name does not take the next words of a row with it', () => {
+  const look = makeDictionary('ar', {
+    'Connected over {}': 'متصل عبر {}',
+    'Battery {}': 'البطارية {}',
+    'Quit “{}”?': 'إنهاء «{}»؟',
+  });
+  assert.equal(look('Connected over Wi-Fi · Battery 82%'), 'متصل عبر Wi-Fi · البطارية 82%');
+  assert.equal(look('Quit “A · B”?'), 'إنهاء «A · B»؟');
+});
+
+test('words of ours are not marked as those of a person', async () => {
+  const folder = new URL('../shell/src/', import.meta.url);
+  for (const file of (await readdir(folder, { recursive: true })).filter((one) =>
+    one.endsWith('.js'),
+  )) {
+    const code = await readFile(new URL(file.replaceAll('\\', '/'), folder), 'utf8');
+    // The title of a question: whoever asks gives it as a whole sentence.
+    for (const [found] of code.matchAll(
+      /<h2 dir="auto"(?! data-ours)[^>]*>(\$\{esc\((title|text)\)\}|[A-Z][a-z]+ )/g,
+    ))
+      assert.fail(`${file}: ${found}`);
+  }
 });
 
 test('Arabic has six kinds of numbers', () => {

@@ -72,7 +72,7 @@ impl Query {
         };
         let has_filter = !query.kind.is_empty() || !query.tags.is_empty() || query.asks_facts();
         if query.words.is_empty() && query.not.is_empty() && query.ends.is_empty() && !has_filter {
-            return Err("Type what you are looking for".into());
+            return Err("Type a search text".into());
         }
         Ok(query)
     }

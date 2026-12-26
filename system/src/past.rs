@@ -68,7 +68,7 @@ impl Past {
     /// The home folder as it was at that time.
     fn home_at(&self, time: u64) -> Answer<PathBuf> {
         let found = self.versions.iter().find(|(one, _)| *one == time);
-        found.map(|(_, home)| home.clone()).ok_or("This version is not there any more".into())
+        found.map(|(_, home)| home.clone()).ok_or("This version no longer exists".into())
     }
 
     fn times(&self) -> Vec<u64> {
@@ -187,7 +187,7 @@ pub fn restore(time: u64, path: &str, note: &str) -> Answer<Value> {
     let from = past().at(time, path)?;
     let home = files::home().canonicalize().map_err(why)?;
     let relative = plain(path)?;
-    let name = relative.file_name().and_then(|name| name.to_str()).ok_or("This item cannot be brought back")?;
+    let name = relative.file_name().and_then(|name| name.to_str()).ok_or("This item cannot be restored")?;
     let folder = relative.parent().unwrap_or(Path::new(""));
     // The folder can be gone as well.
     fs::create_dir_all(home.join(folder)).map_err(why)?;

@@ -19,7 +19,7 @@ async function look() {
       notify(
         'report',
         titleOfStop(stop.program),
-        'You can report it, so that it gets better. Nothing is sent without you.',
+        'You can report it to help improve the system. Nothing is sent without your approval.',
         {
           actions: [['show', 'Show Report…']],
           act: () => runAction('report:open', `${stop.program} ${stop.time}`),

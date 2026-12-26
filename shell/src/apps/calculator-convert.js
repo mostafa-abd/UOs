@@ -63,7 +63,7 @@ async function askRates() {
   for (const address of RATES) {
     try {
       const { status, text } = await call('web.fetch', address);
-      if (status !== 200) throw new Error(`The list of rates answered ${status}`);
+      if (status !== 200) throw new Error(`The exchange rate service answered ${status}`);
       setPref('calcRates', { ...readRates(text), time: Date.now() });
       state.problem = '';
       break;
@@ -79,9 +79,9 @@ const dayText = (date) =>
   dateText(new Date(`${date}T12:00`), { day: 'numeric', month: 'long', year: 'numeric' });
 
 function moneyNote() {
-  if (!system) return 'The rates come from the internet, in the real system.';
-  if (!prefs.calcRates) return state.loading ? 'Asking for the rates…' : state.problem;
-  return `Rates of ${dayText(prefs.calcRates.date)} from a free public list. Banks take their own.${state.problem ? ` ${state.problem}.` : ''}`;
+  if (!system) return 'In the installed system, the rates come from the internet.';
+  if (!prefs.calcRates) return state.loading ? 'Loading the exchange rates…' : state.problem;
+  return `Rates of ${dayText(prefs.calcRates.date)} from a free public list. Banks use their own rates.${state.problem ? ` ${state.problem}.` : ''}`;
 }
 
 /* ---------- Markup ---------- */
@@ -124,7 +124,7 @@ function unitsBody(measure) {
     .slice(0, measure === 'money' ? 14 : 30)
     .map(
       ([id, name]) =>
-        `<button ${on('calculator:unit', id)} title="Convert to this"><span>${esc(name)}</span><b>${textOf(measure, become(id))}</b></button>`,
+        `<button ${on('calculator:unit', id)} title="Convert to this currency"><span>${esc(name)}</span><b>${textOf(measure, become(id))}</b></button>`,
     );
   const note = measure === 'money' ? `<p class="calc-note">${esc(moneyNote())}</p>` : '';
   return `<div class="calc-pair"><div><input data-convert="value" value="${esc(state.value)}" inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="60" aria-label="Number to convert">${chooser('from', units, from, 'From')}</div><button class="calc-swap" ${on('calculator:swap')} aria-label="Swap" title="Swap">${symbol('swap', 2)}</button><div><output>${textOf(measure, become(to))}</output>${chooser('to', units, to, 'To')}</div></div>${note}<div class="calc-others">${others.join('')}</div>`;
@@ -147,7 +147,7 @@ function dateBody() {
     `<label>${label}<input type="number" data-convert="${name}" value="${state[name]}" min="-9999" max="9999" step="1"></label>`;
   const end = state.start && addToDate(state.start, state);
   return `<section class="calc-dates"><h3>Between two dates</h3>${field('first', 'From')}${field('last', 'To')}<output>${dates ? `<b>${many(dates.days, 'day')}</b>${parts.length > 1 || dates.days > 30 ? `<small>${parts.join(', ')}</small>` : ''}${weeks ? `<small>${many(weeks, 'week')}${dates.days % 7 ? ` and ${many(dates.days % 7, 'day')}` : ''}</small>` : ''}` : '<small>Choose two dates.</small>'}</output></section>
-    <section class="calc-dates"><h3>Before or after a date</h3>${field('start', 'Date')}<div>${count('years', 'Years')}${count('months', 'Months')}${count('days', 'Days')}</div><output>${end ? `<b>${dayText(end)}</b><small>${dateText(new Date(`${end}T12:00`), { weekday: 'long' })}</small>` : '<small>There is no such date here.</small>'}</output></section>`;
+    <section class="calc-dates"><h3>Before or after a date</h3>${field('start', 'Date')}<div>${count('years', 'Years')}${count('months', 'Months')}${count('days', 'Days')}</div><output>${end ? `<b>${dayText(end)}</b><small>${dateText(new Date(`${end}T12:00`), { weekday: 'long' })}</small>` : '<small>This date does not exist here.</small>'}</output></section>`;
 }
 
 export function convertBody() {

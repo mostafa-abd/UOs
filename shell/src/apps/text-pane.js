@@ -29,21 +29,21 @@ let rows = null;
 const TONES = ['', '🏻', '🏼', '🏽', '🏾', '🏿'];
 
 const historyRows = (keys) => {
-  const things = count === 1 ? '1 thing' : `${count} things`;
+  const things = count === 1 ? '1 item' : `${count} items`;
   const text = count ? things : 'Empty';
   return group(
     toggle(
       'clipboardHistory',
-      'Keep what I copy',
-      'The last 25 texts, pictures and files, until you log out. Pinned ones stay',
+      'Keep copied items',
+      'The last 25 texts, pictures and files, until you sign out. Pinned ones stay',
     ),
     ...(prefs.clipboardHistory
       ? [
           row('Open it', keys + button('insert:copies', '', 'Show')),
           row(
-            'Kept now',
+            'Currently kept',
             `<span class="value nowrap">${text}</span>${button('text:clear', '', 'Clear', !count)}`,
-            'Pinned things stay. Passwords from password managers are never kept',
+            'Pinned items stay. Passwords from password managers are never kept',
           ),
         ]
       : []),
@@ -72,7 +72,7 @@ const everywhere = () =>
         toggle(
           'replaceEverywhere',
           'Also in other apps',
-          'Works in apps that tell the system what is written, so not in web pages or Terminal. Passwords are never read',
+          'Works in apps that share the written text with the system, so not in web pages or Terminal. Passwords are never read',
         ),
       ]
     : [];
@@ -82,7 +82,11 @@ const ruleRows = () => {
   const list = rows.length ? group(...rows.map(ruleRow)) : '';
   return (
     group(
-      toggle('replaceText', 'Replace short words', 'When you finish them with a space or a sign'),
+      toggle(
+        'replaceText',
+        'Replace short words',
+        'When you finish them with a space or a punctuation mark',
+      ),
       ...(prefs.replaceText ? everywhere() : []),
     ) +
     (prefs.replaceText
@@ -101,8 +105,8 @@ const correctionRows = () => {
   return group(
     toggle(
       'correctWords',
-      'Put wrong words right',
-      'When a word ends, and only when the mistake is clear. Backspace or ⌘Z right after it brings back what you wrote, and the word is left alone from then on',
+      'Correct misspelled words',
+      'When a word ends, and only if the mistake is clear. Backspace or ⌘Z immediately after it restores what you wrote, and the word is not corrected again',
     ),
     ...(isOn ? [...languages, ...everywhere()] : []),
   );
@@ -133,7 +137,7 @@ const spellingRows = () =>
     toggle(
       'spelling',
       'Check spelling',
-      'A red line under wrong words in Text Editor, Notes, Mail and wherever else you write in our apps. Right-click a word for help',
+      'A red line under misspelled words in Text Editor, Notes, Mail and all other places where you write in our apps. Right-click a word for suggestions',
     ),
     ...(prefs.spelling
       ? [
@@ -154,7 +158,7 @@ function ownRows() {
   );
   const add =
     '<form class="word-form" data-form="own-word"><input class="setting-field" name="word" maxlength="40" dir="auto" autocomplete="off" spellcheck="false" placeholder="A word or a name" aria-label="A word or a name"><button class="text-button">Add</button></form>';
-  return `${heading('Your own words')}${group(...(own.length ? [`<div class="setting own-words">${own.join('')}</div>`] : []), add)}<p class="setting-note">They are never marked and never changed. Many other apps know them too.</p>`;
+  return `${heading('Your own text')}${group(...(own.length ? [`<div class="setting own-words">${own.join('')}</div>`] : []), add)}<p class="setting-note">They are never marked and never changed. Many other apps also use them.</p>`;
 }
 
 async function loadDictionaries() {
@@ -179,7 +183,7 @@ async function getDictionary(id) {
 
 /** `keysOf` draws the keys of a shortcut, as the other panes do. */
 export const textPane = (keysOf) =>
-  intro('text', 'What you copied, emoji, and words that you do not want to write out.') +
+  intro('text', 'Copied items, emoji, and short forms for longer texts.') +
   heading('Clipboard history') +
   historyRows(keysOf('insert-copies')) +
   heading('Emoji &amp; symbols') +

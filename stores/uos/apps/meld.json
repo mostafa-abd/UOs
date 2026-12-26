@@ -3,7 +3,7 @@
   "id": "meld",
   "name": "Meld",
   "summary": "Shows what differs between files and folders",
-  "description": ["Two or three side by side. Take over changes with one click."],
+  "description": ["Two or three side by side. Apply changes with one click."],
   "developer": "Kai Willadsen",
   "license": "GPL-2.0-or-later",
   "website": "https://meld.app/",

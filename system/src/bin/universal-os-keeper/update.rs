@@ -380,9 +380,9 @@ impl Server {
     /// A sentence for System Settings, when it was left out.
     fn missed(self) -> &'static str {
         match self {
-            Server::Debian => "The parts from Debian could not be updated. Its servers did not answer, or were not trusted",
-            Server::Ours => "Universal OS itself could not be updated. Its server did not answer, or was not trusted",
-            Server::Brave => "Brave could not be updated. Its server did not answer, or was not trusted",
+            Server::Debian => "The parts from Debian could not be updated. Their servers did not respond, or were not trusted",
+            Server::Ours => "Universal OS itself could not be updated. Its server did not respond, or was not trusted",
+            Server::Brave => "Brave could not be updated. Its server did not respond, or was not trusted",
         }
     }
 }
@@ -504,9 +504,9 @@ pub fn has_space() -> Result<(), ()> {
 fn missing_room() -> String {
     let gb = |bytes: u64| format!("{:.1} GB", bytes as f64 / GB as f64);
     if free("/") < ROOM.0 {
-        return format!("The update needs {} of free space, and there are {}. Cleaner can make room", gb(ROOM.0), gb(free("/")));
+        return format!("The update requires {} of free space, and there are {}. Cleaner can free some space", gb(ROOM.0), gb(free("/")));
     }
-    format!("The part of the disk for the start files is full. {} are free there, and {} are needed", gb(free(BOOT)), gb(ROOM.1))
+    format!("The part of the disk for the start files is full. {} are free there, and {} are required", gb(free(BOOT)), gb(ROOM.1))
 }
 
 /// Older versions take the room of everything that was changed since. The newest one stays, and the
@@ -521,7 +521,7 @@ fn make_room() {
             stay.insert(0, all.remove(at));
         }
     }
-    println!("There is little room, so {} older versions are deleted", all.len());
+    println!("There is little space, so {} older versions are deleted", all.len());
     let result = Top::open().and_then(|top| {
         for version in all {
             top.delete(&format!("@snapshots/{}", version.name))?;
@@ -582,13 +582,13 @@ pub fn keep_now() -> Answer<String> {
         top.thin_out(all)?;
         Ok(version.name)
     };
-    keep().map_err(|reason| format!("The version of now could not be kept ({reason})"))
+    keep().map_err(|reason| format!("The current version could not be kept ({reason})"))
 }
 
 /// How many packages were updated, and what was left out.
 fn update(facts: &Facts) -> Answer<(usize, Option<String>)> {
     if on_old_version() {
-        return Err("An older version of the system is running. Restart, or go back to it for good".into());
+        return Err("An older version of the system is running. Restart, or return to it permanently".into());
     }
     note(json!({ "step": "check", "error": null, "undone": null, "held": null }));
     let earlier = trial::pending();
@@ -658,7 +658,7 @@ fn update(facts: &Facts) -> Answer<(usize, Option<String>)> {
             return Err(format!("The update could not be installed ({reason}). Nothing was changed"));
         }
         // The menu already knows it: see trial.rs.
-        return Err(format!("The update could not be finished ({reason}). After a restart, the version from before runs again"));
+        return Err(format!("The update could not be finished ({reason}). After a restart, the previous version runs again"));
     }
     if versions_of_start_programs() != start_programs {
         refresh_start_programs(facts).map_err(|reason| format!("The start programs were not updated ({reason})"))?;
@@ -877,7 +877,7 @@ fn update_menu_in(top: &Top) -> Answer<()> {
 /// this can be taken back in the same way. It counts from the next start on.
 pub fn back(name: &str) -> Answer<()> {
     if is_unit_running(crate::repair::UNIT) {
-        return Err("Drivers are being installed. Wait until it is done".into());
+        return Err("Drivers are being installed. Wait until this is finished".into());
     }
     back_to(name, true)
 }
@@ -885,17 +885,17 @@ pub fn back(name: &str) -> Answer<()> {
 /// With `wait`, the updates after this version do not come by themselves for some days.
 pub fn back_to(name: &str, wait: bool) -> Answer<()> {
     if is_running() {
-        return Err("An update is running. Wait until it is done".into());
+        return Err("An update is running. Wait until it is finished".into());
     }
     let mut all = versions();
     let Some(older) = all.iter().find(|version| version.name == name).cloned() else {
-        return Err("This version is not there any more".into());
+        return Err("This version no longer exists".into());
     };
     let boot = Path::new(BOOT);
     let top = Top::open()?;
     top.delete("@next")?;
     top.copy(&format!("@snapshots/{name}"), "@next")?;
-    carry::carry(Path::new("/"), &top.folder.join("@next")).map_err(|reason| format!("The settings of now could not be taken along ({reason})"))?;
+    carry::carry(Path::new("/"), &top.folder.join("@next")).map_err(|reason| format!("The current settings could not be transferred ({reason})"))?;
     let state = top.folder.join("@next").join(STATE.trim_start_matches('/'));
     let until = wait.then(|| now() + WAIT);
     let here = read_state();
@@ -906,19 +906,43 @@ pub fn back_to(name: &str, wait: bool) -> Answer<()> {
     }))
     .map_err(|error| error.to_string())?;
     let now = Version { name: name_of_now()?, kernel: newest_kernel(&top.folder.join("@"))? };
-    now.keep_start(boot).map_err(|reason| format!("The version of now could not be kept ({reason})"))?;
+    let kept = format!("@snapshots/{}", now.name);
+    let before = all.clone();
+    let forget = || {
+        let _ = write_versions(&before);
+        let _ = top.delete(&kept);
+        let _ = fs::remove_dir_all(now.start_folder(boot));
+        let _ = run("update-grub", &[], 300);
+    };
+    // The start menu offers a copy of now before anything else changes. The power can go before the
+    // menu fits to what is started without a choice.
+    all.push(now.clone());
+    let keep = || -> Answer<()> {
+        now.keep_start(boot).map_err(|error| error.to_string())?;
+        top.copy("@", &kept)?;
+        write_versions(&all)?;
+        run("update-grub", &[], 300)?;
+        unsafe { libc::sync() };
+        Ok(())
+    };
+    if let Err(reason) = keep() {
+        forget();
+        return Err(format!("The current version could not be kept ({reason})"));
+    }
     top.exchange("@next", "@")?;
     let changed = older.use_start(boot).map_err(|error| error.to_string()).and_then(|()| update_menu_in(&top));
     if let Err(reason) = changed {
         top.exchange("@next", "@")?;
         now.use_start(boot).map_err(|error| error.to_string())?;
-        let _ = fs::remove_dir_all(now.start_folder(boot));
+        forget();
         let _ = top.delete("@next");
         return Err(format!("The start menu could not be changed ({reason}). Everything is as before"));
     }
-    // What was "@" until now is called "@next".
-    fs::rename(top.path("@next"), top.path(&format!("@snapshots/{}", now.name))).map_err(|error| error.to_string())?;
-    all.push(now);
+    // What was "@" until now is called "@next". It runs, and it takes the place of its copy.
+    top.exchange("@next", &kept)?;
+    if let Err(reason) = top.delete("@next") {
+        eprintln!("A copy of this version was not deleted: {reason}");
+    }
     top.thin_out(all)?;
     update_menu_in(&top)?;
     note(json!({ "boot": boot_id() }));
@@ -933,7 +957,7 @@ pub fn back_to(name: &str, wait: bool) -> Answer<()> {
 /// `end` tells the menu to start "@" again.
 pub fn stay_on(top: &Top, name: &str, end: fn()) -> Answer<()> {
     let mut all = versions();
-    let at = all.iter().position(|version| version.name == name).ok_or("This version is not there any more")?;
+    let at = all.iter().position(|version| version.name == name).ok_or("This version no longer exists")?;
     let version = all.remove(at);
     let here = format!("@snapshots/{name}");
     let menu = || run("update-grub", &[], 300);

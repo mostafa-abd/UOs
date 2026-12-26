@@ -150,18 +150,13 @@ function optionRows() {
   const byView = {
     icons:
       slide('size', 'Size of the icons', 32, 192, 4, now.size) +
-      slide('gap', 'Room between them', 0, 100, 5, now.gap) +
+      slide('gap', 'Space between them', 0, 100, 5, now.gap) +
       text +
       flip('beside', 'Names beside the icons', now.beside),
     list:
       slide('rows', 'Size of the icons', 16, 48, 4, now.rows ?? 20) +
       text +
-      flip(
-        'sizes',
-        'Show the sizes of folders',
-        now.sizes,
-        'Looks through all of them, one by one',
-      ),
+      flip('sizes', 'Show the sizes of folders', now.sizes, 'Reads all of them, one by one'),
     columns: text,
     gallery: '',
   }[now.view];
@@ -330,7 +325,8 @@ export function initArrange(hooks) {
       useForAll(current());
       draw();
       const button = $('.view-options [data-action="files:for-all"]');
-      if (button) Object.assign(button, { disabled: true, textContent: 'All look like this now' });
+      if (button)
+        Object.assign(button, { disabled: true, textContent: 'All folders now look like this' });
     },
     'files:toggle': (key) => {
       setPref(key, !prefs[key]);

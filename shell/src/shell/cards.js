@@ -73,7 +73,7 @@ export async function showCard(
       return;
   }
   // It can have been taken away meanwhile.
-  if (shown.get(id)?.hear === hear) showHere(card, canvas, label);
+  if (shown.get(id)?.hear === hear) showHere(card, canvas, label, drawing.names);
 }
 
 export function hideCard(id) {
@@ -118,7 +118,7 @@ const holder = (place) => {
 const canMove = () => !reducedMotion();
 const percent = (part) => `${(part * 100).toFixed(1)}%`;
 
-function showHere(card, canvas, label) {
+function showHere(card, canvas, label, names = {}) {
   const { id, place, width, height, radius, tint, cover, dark, hot, at, room, seconds, close } =
     card;
   const known = shown.get(id);
@@ -143,7 +143,7 @@ function showHere(card, canvas, label) {
     hot
       .map(
         ([x, y, wide, high, round, name]) =>
-          `<button data-hot="${esc(name)}" aria-label="${esc(name)}" style="left:${x}px;top:${y}px;width:${wide}px;height:${high}px;border-radius:${round}px"></button>`,
+          `<button data-hot="${esc(name)}" aria-label="${esc(names[name] ?? name)}" style="left:${x}px;top:${y}px;width:${wide}px;height:${high}px;border-radius:${round}px"></button>`,
       )
       .join('') +
     (close ? '<button class="card-close" data-hot=":close" aria-label="Close"></button>' : '');

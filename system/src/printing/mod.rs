@@ -41,7 +41,7 @@ fn is_ready() -> bool {
 /// The name of a queue. CUPS allows nearly every letter, but none that begins an option.
 fn printer(name: &str) -> Answer<&str> {
     let good = !name.is_empty() && !name.starts_with('-') && name.len() <= 127 && name.bytes().all(|byte| byte.is_ascii_graphic() && !b"/#\"'\\<>?".contains(&byte));
-    if good { Ok(name) } else { Err("This printer is not there any more".into()) }
+    if good { Ok(name) } else { Err("This printer is no longer available".into()) }
 }
 
 /* ---------- Printers ---------- */
@@ -73,11 +73,11 @@ fn read_printers(text: &str) -> Vec<Value> {
 /// The words of printers for what is wrong, the worst first.
 fn trouble(alerts: &str) -> &'static str {
     const WORDS: [(&str, &str); 14] = [
-        ("media-jam", "Paper is stuck"), ("media-empty", "There is no paper"), ("media-needed", "There is no paper"),
+        ("media-jam", "There is a paper jam"), ("media-empty", "There is no paper"), ("media-needed", "There is no paper"),
         ("door-open", "A door is open"), ("cover-open", "A cover is open"), ("toner-empty", "The toner is empty"),
-        ("marker-supply-empty", "The ink is empty"), ("connecting-to-device", "It does not answer yet"), ("offline", "It is off, or not in this network"),
-        ("shutdown", "It is off"), ("timed-out", "It does not answer"), ("toner-low", "The toner is nearly empty"),
-        ("marker-supply-low", "The ink is nearly empty"), ("media-low", "There is not much paper left"),
+        ("marker-supply-empty", "The ink is empty"), ("connecting-to-device", "It does not respond yet"), ("offline", "It is off, or not in this network"),
+        ("shutdown", "It is off"), ("timed-out", "It does not respond"), ("toner-low", "The toner is nearly empty"),
+        ("marker-supply-low", "The ink is nearly empty"), ("media-low", "The paper is almost empty"),
     ];
     WORDS.iter().find(|(word, _)| alerts.contains(word)).map_or("", |(_, words)| words)
 }
@@ -240,7 +240,7 @@ fn choose(name: &str, wish: &Value) -> Answer<()> {
     }
     if let Some(color) = wish["color"].as_bool() {
         let choice = all.iter().find(|(key, _, _)| *key == "ColorModel").and_then(|(_, choices, _)| choices.iter().find(|choice| is_gray(choice) != color));
-        words.push(format!("ColorModel={}", choice.ok_or("The printer cannot do this")?));
+        words.push(format!("ColorModel={}", choice.ok_or("The printer does not support this")?));
     }
     for word in words {
         run("lpoptions", &["-p", name, "-o", &word], 10)?;
@@ -257,7 +257,7 @@ fn pages(text: &str) -> Answer<String> {
         let (from, to) = part.split_once('-').unwrap_or((part, part));
         matches!((from.parse::<u32>(), to.parse::<u32>()), (Ok(from), Ok(to)) if from > 0 && from <= to)
     };
-    if text.is_empty() || text.split(',').all(good) { Ok(text) } else { Err("Write pages such as 1-3, 5".into()) }
+    if text.is_empty() || text.split(',').all(good) { Ok(text) } else { Err("Enter pages such as 1-3, 5".into()) }
 }
 
 fn title(wish: &Value) -> String {

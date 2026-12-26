@@ -67,7 +67,9 @@ export async function askComputer(title, what, values = {}, why = '') {
 async function submitPassword(form) {
   const { what, values, resolve } = waiting;
   const password = $('#warden-password').value;
-  if (!(await send(form, 'One moment…', () => call('computer.ask', what, { ...values, password }))))
+  if (
+    !(await send(form, 'Please wait…', () => call('computer.ask', what, { ...values, password })))
+  )
     return;
   waiting = null;
   await loadComputer();
@@ -77,10 +79,10 @@ async function submitPassword(form) {
 /* ---------- Parts that are fetched ---------- */
 
 const steps = {
-  look: 'Looking for it…',
+  look: 'Searching for it…',
   download: 'Downloading',
   install: 'Setting it up',
-  lists: 'Getting the lists…',
+  lists: 'Downloading the lists…',
 };
 
 /** What a part is doing right now, as text, or an empty string. */
@@ -88,7 +90,7 @@ export function workOn(id) {
   const work = state?.extras.work;
   if (work?.what !== id) return '';
   if (work.do === 'remove') return 'Removing…';
-  const step = steps[work.step] ?? 'One moment…';
+  const step = steps[work.step] ?? 'Please wait…';
   return work.percent && !['look', 'lists'].includes(work.step)
     ? `${step}, ${work.percent}%`
     : step;

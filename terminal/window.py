@@ -152,9 +152,9 @@ class Window(Gtk.ApplicationWindow):
         if not names:
             return then()
         if len(names) == 1:
-            about = self.say('“{}” is still running and ends then.', names[0])
+            about = self.say('“{}” is still running and will then end.', names[0])
         else:
-            about = self.say('{} programs are still running and end then.', len(names))
+            about = self.say('{} programs are still running and will then end.', len(names))
         title = 'Close this window?' if is_window else 'Close this tab?' if len(tabs) == 1 else 'Close these tabs?'
         box = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION, text=self.say(title), secondary_text=about)
         box.add_button(self.say('Cancel'), Gtk.ResponseType.CANCEL)

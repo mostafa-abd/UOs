@@ -4,8 +4,8 @@
   "name": "Obsidian",
   "summary": "Notes that link to each other",
   "description": [
-    "Every note is a plain text file on your disk. Links between notes grow into a map of what you know.",
-    "Free for everybody, but its source is not open."
+    "Every note is a plain text file on your disk. Links between notes grow into a map of your knowledge.",
+    "Free for everyone, but its source is not open."
   ],
   "developer": "Obsidian",
   "license": "Proprietary",

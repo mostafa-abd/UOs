@@ -6,7 +6,7 @@ import { call, system } from '../core/system.js';
 import { flathubId, shellId, storeId } from './store-ids.js';
 
 /** Why an app did not start. The error has the name of the app in its `details`. */
-export const APP_CLOSED = 'This app is locked. Unlock it with its password first';
+export const APP_CLOSED = 'This app is locked. First unlock it with its password';
 
 /** When a locked app asks again. All of them also ask after the screen was locked. */
 export const agains = [

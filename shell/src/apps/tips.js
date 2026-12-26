@@ -73,9 +73,9 @@ function render() {
     sidebar: `<div class="search-field">${symbol('search', 2)}<input type="search" id="tips-find" value="${esc(state.query)}" placeholder="Search" aria-label="Search tips" autocomplete="off" spellcheck="false"></div>${sidebarNav(groups.join(''))}`,
     title: '',
     page: `${state.group}${isSearch}`,
-    body: `<header class="tips-head"><h2>What do you want to do?</h2><div><span>I come from</span>${segmented('tips:from', Object.entries(from), prefs.tipsFrom)}</div></header><div class="tip-list">${
+    body: `<header class="tips-head"><h2>What do you want to do?</h2><div><span>I previously used</span>${segmented('tips:from', Object.entries(from), prefs.tipsFrom)}</div></header><div class="tip-list">${
       list.map(tipRow).join('') ||
-      `<p class="empty" data-key="none">No tip has these words. Try one word, such as “folder” or “print”.</p>`
+      `<p class="empty" data-key="none">No tip contains these words. Try one word, such as “folder” or “print”.</p>`
     }</div>`,
   };
 }
@@ -87,7 +87,7 @@ export const tips = {
     View:
       Object.entries(from)
         .map(([id, name]) =>
-          item(id ? `Show the Way of ${name}` : 'Show Both Ways', 'tips:from', id, {
+          item(id ? `Show the ${name} Method` : 'Show Both Methods', 'tips:from', id, {
             checked: prefs.tipsFrom === id,
           }),
         )

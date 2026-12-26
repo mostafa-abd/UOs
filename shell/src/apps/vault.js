@@ -34,7 +34,7 @@ const APP = 'files';
 const nameOf = (path) => path.slice(path.lastIndexOf('/') + 1);
 let leave = () => {};
 
-const PREVIEW = 'This is a preview. On Universal OS itself, this encrypts your files.';
+const PREVIEW = 'This is a preview. On Universal OS, this encrypts your files.';
 const isPreview = (name) => !system && (notify(APP, name, PREVIEW), true);
 
 /* ---------- Menus ---------- */
@@ -155,10 +155,10 @@ async function askLock(path) {
   const earlier = about.files > 0 && (await hasEarlier());
   const size = about.files
     ? `${about.files === 1 ? 'Its file is' : `Its ${numberText(about.files)} files (${formatBytes(about.bytes)}) are`} encrypted.`
-    : 'Everything you put into it is encrypted.';
+    : 'Everything that you put into it is encrypted.';
   openForm('vault-lock', {
     title: `Lock ${quoted(path)}`,
-    text: `${size} Without the password, nobody can read ${about.files > 1 ? 'them' : 'it'}, on this computer or on another one.${earlier ? stillReadable('the folder') : ''}`,
+    text: `${size} Without the password, no one can read ${about.files > 1 ? 'them' : 'it'}, on this computer or on another one.${earlier ? stillReadable('the folder') : ''}`,
     fields: newFields() + stayField('lock'),
     go: 'Continue',
     data: `data-path="${esc(path)}"`,
@@ -181,7 +181,7 @@ async function submitLock(form) {
   plan = { path, password, stay, key };
   openForm('vault-key', {
     title: 'Write down this key',
-    text: `It opens ${quoted(path)} if you forget the password. Without both, the files are lost, and nobody can bring them back. Keep it on paper, away from this computer.`,
+    text: `It opens ${quoted(path)} if you forget the password. Without both, the files will be lost, and no one can restore them. Keep it on paper, away from this computer.`,
     fields: `${keyView(key)}<button type="button" class="link-button" ${on('vault:print')}>Print…</button>${lastGroup('id="last-group" required')}`,
     go: 'Lock Folder',
   });
@@ -219,7 +219,7 @@ function print() {
   if (!plan) return;
   const sheet = document.createElement('div');
   sheet.id = 'key-sheet';
-  sheet.innerHTML = `<h1>Recovery key</h1><p>For the locked folder <b>${quoted(plan.path)}</b> on Universal OS</p>${keyView(plan.key)}<p>Keep this sheet away from the computer. Whoever has it can open the folder.</p>`;
+  sheet.innerHTML = `<h1>Recovery key</h1><p>For the locked folder <b>${quoted(plan.path)}</b> on Universal OS</p>${keyView(plan.key)}<p>Keep this sheet away from the computer. Anyone who has it can open the folder.</p>`;
   document.body.append(sheet);
   document.body.classList.add('prints-key');
   globalThis.print();
@@ -278,7 +278,7 @@ async function close(path, anyway = false) {
 
 const askAnyway = (path, reason) =>
   openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="Folder in use"><h2>${esc(reason)}</h2><p>Save your work there and close it. If you lock the folder anyway, what is not saved can be lost.</p><div><button ${on('vault:close-anyway', path)}>Lock Anyway</button><button class="primary" ${on('layer:close')}>Keep Open</button></div></div>`,
+    `<div class="dialog glass thick" role="alertdialog" aria-label="Folder in use"><h2>${esc(reason)}</h2><p>Save your work there and close it. If you lock the folder anyway, unsaved work can be lost.</p><div><button ${on('vault:close-anyway', path)}>Lock Anyway</button><button class="primary" ${on('layer:close')}>Keep Open</button></div></div>`,
     { dim: true },
   );
 
@@ -288,7 +288,7 @@ async function setStay(value) {
   try {
     await call('vault.stay', path, stayFor(value.slice(0, at)));
     if (vaultAt(path)?.state === 'open' && /^\d/.test(value))
-      notify(APP, nameOf(path), 'The minutes count from the next time you unlock it.');
+      notify(APP, nameOf(path), 'The new time applies from the next time you unlock it.');
   } catch ({ message }) {
     notify(APP, nameOf(path), message);
   }
@@ -301,7 +301,7 @@ const askChange = (path) =>
   openForm('vault-change', {
     title: `New password for ${quoted(path)}`,
     text: 'The recovery key stays the same.',
-    fields: secret('vault-now', 'Password until now') + newFields('New password'),
+    fields: secret('vault-now', 'Current password') + newFields('New password'),
     go: 'Change Password',
     data: `data-path="${esc(path)}"`,
   });
@@ -309,7 +309,7 @@ const askChange = (path) =>
 const askRecover = (path) =>
   openForm('vault-change', {
     title: `Open ${quoted(path)} again`,
-    text: 'Type the recovery key that you wrote down, and a new password. The dashes do not matter.',
+    text: 'Type the recovery key that you wrote down, and a new password. The dashes can be left out.',
     fields: keyField + newFields('New password'),
     go: 'Set Password',
     data: `data-path="${esc(path)}"`,
@@ -323,7 +323,7 @@ async function submitChange(form) {
   const key = valueOf(form, 'vault-key');
   const about = key ? { key, new: next } : { password: valueOf(form, 'vault-now'), new: next };
   leave(path);
-  if (await send(form, 'One moment…', () => call('vault.password', path, about)))
+  if (await send(form, 'Please wait…', () => call('vault.password', path, about)))
     notify(APP, nameOf(path), 'The new password is used from now on.');
   update();
 }
@@ -338,7 +338,7 @@ async function askNewKey(path) {
   }
   openForm('vault-new-key', {
     title: 'Write down this key',
-    text: `It opens ${quoted(path)} if you forget the password. The key from before works until you type the last group of this one and your password.`,
+    text: `It opens ${quoted(path)} if you forget the password. The previous key works until you type the last group of this one and your password.`,
     fields: `${keyView(newKey)}${lastGroup('id="last-group" required')}${secret('vault-now', 'Password')}`,
     go: 'Use This Key',
     data: `data-path="${esc(path)}"`,
@@ -351,16 +351,16 @@ async function submitNewKey(form) {
   if (problem) return refuse(form, problem);
   const about = { password: valueOf(form, 'vault-now'), new: newKey };
   leave(path);
-  if (!(await send(form, 'One moment…', () => call('vault.newKey', path, about)))) return;
+  if (!(await send(form, 'Please wait…', () => call('vault.newKey', path, about)))) return;
   newKey = '';
-  notify(APP, nameOf(path), 'The new recovery key works, and the old one no longer.');
+  notify(APP, nameOf(path), 'The new recovery key works, and the old one no longer works.');
   update();
 }
 
 const askRemove = (path) =>
   openForm('vault-remove', {
     title: `Remove the password of ${quoted(path)}`,
-    text: 'Its files become plain files again, and everybody who uses this computer can open them.',
+    text: 'Its files will no longer be encrypted, and everyone who uses this computer can open them.',
     fields: secret('vault-now', 'Password') + showField,
     go: 'Remove Password',
     data: `data-path="${esc(path)}"`,
@@ -371,7 +371,7 @@ async function submitRemove(form) {
   const password = valueOf(form, 'vault-now');
   leave(path);
   if (await send(form, 'Decrypting…', () => call('vault.free', path, { password })))
-    notify(APP, `“${nameOf(path)}” is a plain folder again`, 'It has no password any more.');
+    notify(APP, `“${nameOf(path)}” is a plain folder again`, 'It no longer has a password.');
   update();
 }
 
@@ -393,7 +393,7 @@ function showWork(work) {
   const step = part < 0.5 ? (kind === 'lock' ? 'Encrypting' : 'Decrypting') : 'Checking every file';
   patch(
     panel,
-    `<div class="archive-job glass thick"><b dir="auto">${kind === 'lock' ? 'Locking' : 'Unlocking'} ${quoted(path)}</b><div class="job-bar" role="progressbar" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100"><i style="width:${percent}%"></i></div><div><small>${step}…</small><button ${on('vault:stop')}>Cancel</button></div></div>`,
+    `<div class="archive-job glass thick"><b dir="auto" data-ours>${kind === 'lock' ? 'Locking' : 'Unlocking'} ${quoted(path)}</b><div class="job-bar" role="progressbar" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100"><i style="width:${percent}%"></i></div><div><small>${step}…</small><button ${on('vault:stop')}>Cancel</button></div></div>`,
   );
 }
 

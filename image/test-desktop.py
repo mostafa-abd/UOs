@@ -90,7 +90,7 @@ def serve(line):
                 message = {'id': number, 'sessionId': session, 'method': asked['method'], 'params': asked['params']}
                 write(to_page, json.dumps(message).encode() + b'\0')
             event[0].wait(asked['seconds'])
-            file.write(json.dumps(event[1] or {'error': {'message': 'The page did not answer'}}) + '\n')
+            file.write(json.dumps(event[1] or {'error': {'message': 'The page did not respond'}}) + '\n')
             file.flush()
 door = '/var/tmp/trial-door/door'
 if os.path.exists(door):
@@ -707,7 +707,7 @@ def sound_check(machine):
       act('settings:open', 'sound-check');
       await until(() => one('.sound-step'));
       act('sound-check:kind', 'silent');
-      await until(() => !one('[data-action="sound-check:kind"]') && !{read}.startsWith('Looking'));
+      await until(() => !one('[data-action="sound-check:kind"]') && !{read}.startsWith('Searching'));
       return {read};
     """)
     machine.shot('sound-check')
@@ -876,7 +876,7 @@ with open('{PLACE}-door/trial', 'wb') as file:
     open_it = "act('files:open-path', 'Trial/trial.AppImage'); const box = await until(() => one('#layer [role=\"alertdialog\"]'), 6000);"
     text = machine.page(f"{open_it} await wait(1000); return box?.innerText ?? ''")
     machine.shot('unknown-program')
-    check('the question says what is known', 'not signed' in text and 'Nobody knows where it came from' in text, text)
+    check('the question says what is known', 'not signed' in text and 'Its origin is unknown' in text, text)
     machine.page("one('#layer [data-action=\"programs:start\"]').click(); await wait(3000)")
     runs = "pgrep -u live -f trial.AppImage || true"
     check('it starts after the question', bool(machine.run(runs).strip()), machine.page("return one('#layer')?.innerText"))

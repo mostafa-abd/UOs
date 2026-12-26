@@ -109,7 +109,7 @@ function choices(link) {
           ['no', 'No'],
         ],
         metered,
-        'Updates of apps wait for another network when every megabyte costs money',
+        'App updates wait for another network if this connection is charged by use',
       ),
       ...(wireless || kind === 'cable'
         ? [
@@ -122,7 +122,7 @@ function choices(link) {
                 ['real', 'Off'],
               ],
               mac,
-              'By the real address of the adapter, networks could follow this computer',
+              'With the real address of the adapter, networks could track this computer',
             ),
           ]
         : []),
@@ -147,7 +147,8 @@ function choices(link) {
 export function connectionPane() {
   const { link } = state;
   if (state.error) return problem(state.error);
-  if (!link) return group(system ? LOOKING : value('Connections', 'Only on Universal OS itself'));
+  if (!link)
+    return group(system ? LOOKING : value('Connections', 'Only available on Universal OS'));
   const { kind, on: isOn, secured, company } = link;
   const actions = [
     kind === 'wifi' && secured && !company ? button('wifi:share', link.id, 'Share…') : '',
@@ -165,7 +166,7 @@ const field = (id, label, now) =>
 const dialogs = {
   address: {
     title: 'Own address',
-    text: 'Only when somebody gave you these numbers. Empty fields give the choice back to the router.',
+    text: 'Only if you were given these numbers. Empty fields let the router choose.',
     fields: ({ address, gateway }) =>
       field('link-address', 'Address', address) + field('link-gateway', 'Router', gateway),
     read() {
@@ -175,7 +176,7 @@ const dialogs = {
   },
   dns: {
     title: 'DNS servers',
-    text: 'They find the numbers behind the names of pages. For encrypted ones for all networks, use Private DNS.',
+    text: 'They translate the names of pages into addresses. For encrypted ones for all networks, use Private DNS.',
     fields: ({ dns }) =>
       field('link-dns-1', 'First', dns[0] ?? '') + field('link-dns-2', 'Second', dns[1] ?? ''),
     read: () => ({ dns: [$('#link-dns-1').value, $('#link-dns-2').value] }),
@@ -219,8 +220,10 @@ const known = () => connections().filter(({ kind, hotspot }) => kind === 'wifi' 
 export function knownPane() {
   const list = known();
   return (
-    intro('known-networks', 'When several are near, the first one in this list is used.') +
-    group(...(list.length ? list.map(knownRow) : [value('No networks yet', '')]))
+    intro(
+      'known-networks',
+      'When several networks are in range, the first one in this list is used.',
+    ) + group(...(list.length ? list.map(knownRow) : [value('No networks yet', '')]))
   );
 }
 
@@ -271,8 +274,8 @@ export function initConnectionPane() {
         title: kind === 'wifi' ? `Forget “${esc(name)}”?` : `Remove “${esc(name)}”?`,
         text:
           kind === 'wifi'
-            ? 'Its password is deleted from this computer.'
-            : 'What was set for this connection is deleted from this computer.',
+            ? 'Its password will be deleted from this computer.'
+            : 'The settings of this connection will be deleted from this computer.',
         fields: '',
         go: kind === 'wifi' ? 'Forget' : 'Remove',
         data: `data-link-id="${esc(id)}"`,
@@ -284,7 +287,7 @@ export function initConnectionPane() {
     if (target.dataset.form === 'link-forget') {
       const { name } = state.link;
       const { linkId } = target.dataset;
-      if (await send(target, 'One moment…', () => call('net.forget', linkId))) {
+      if (await send(target, 'Please wait…', () => call('net.forget', linkId))) {
         notify('settings', name, 'This connection was removed.');
         runAction('settings:back');
         loadConnections();

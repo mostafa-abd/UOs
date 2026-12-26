@@ -36,7 +36,7 @@ function partRow({ id, name, state, text }) {
 
 /** The title and the text of the answer, and a row for each part. */
 export const fitAnswer = () => ({
-  title: found?.title ?? 'Does This Computer Fit?',
+  title: found?.title ?? 'Is This Computer Compatible?',
   text: found?.text ?? '',
   html:
     problem(error) +
@@ -46,9 +46,9 @@ export const fitAnswer = () => ({
 export function fitPane() {
   const { title, text, html } = fitAnswer();
   return (
-    intro('fit', 'What Universal OS needs, and what this computer has.') +
+    intro('fit', 'What Universal OS requires, and what this computer has.') +
     group(
-      `<div class="setting"><span>${esc(title)}<small>${esc(text)}</small></span>${button('fit:look', '', 'Look Again')}</div>`,
+      `<div class="setting"><span>${esc(title)}<small>${esc(text)}</small></span>${button('fit:look', '', 'Search Again')}</div>`,
     ) +
     html +
     `<p class="setting-note">Nothing about this computer is sent anywhere.</p>`

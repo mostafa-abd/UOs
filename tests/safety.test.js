@@ -61,7 +61,7 @@ test('what is off is said, and what is still unknown is left out', () => {
   assert.equal(by.Firewall, 'warn');
   assert.equal(by.Sharing, 'plain');
   assert.equal(by['Secure Boot'], undefined);
-  assert.equal(summary(rows)[1], '2 things need a look');
+  assert.equal(summary(rows)[1], '2 items need your attention');
   const live = overview({ ...facts, installed: false, computer: null, safety: null });
   assert.deepEqual(
     live.map(({ name }) => name),
@@ -91,9 +91,9 @@ test('printers that others can use are named under Sharing', () => {
       ({ name }) => name === 'Sharing',
     ).text;
   assert.equal(sharing({}), 'Nothing is shared');
-  assert.equal(sharing({ sharesPrinters: true }), 'Everybody in your network can print here');
+  assert.equal(sharing({ sharesPrinters: true }), 'Everyone in your network can print here');
   assert.equal(
     sharing({ sharesPrinters: true, extras: { parts: [{ id: 'folders', on: true }] } }),
-    'Your network can reach folders with a password. Everybody in your network can print here',
+    'Your network can reach folders with a password. Everyone in your network can print here',
   );
 });

@@ -27,8 +27,8 @@ export function newsOf(state, said = {}) {
     return {
       kind: 'undone',
       key: undone.time,
-      title: 'The last update was taken back',
-      text: `${undone.text}. Your files and settings are as they were.`,
+      title: 'The last update was undone',
+      text: `${undone.text}. Your files and settings were not changed.`,
       actions: [['open', 'Details…']],
     };
   if (state.restart) {
@@ -37,7 +37,7 @@ export function newsOf(state, said = {}) {
       kind: 'restart',
       key: last.time,
       title: 'An update is ready',
-      text: 'It is used after a restart. Until then you can go on working.',
+      text: 'It will be used after a restart. Until then, you can continue working.',
       actions: [
         ['restart', 'Restart…'],
         ['news', 'What Is New'],
@@ -50,7 +50,7 @@ export function newsOf(state, said = {}) {
       kind: 'version',
       key: last.version,
       title: `This is ${nameOf(last.version)}`,
-      text: 'The update is done. See what is new.',
+      text: 'The update is complete. See what is new.',
       actions: [['news', 'What Is New']],
     };
   if (found && !state.automatic && !state.waits && !state.old) {
@@ -61,7 +61,7 @@ export function newsOf(state, said = {}) {
       kind: 'found',
       key,
       title: 'An update is ready',
-      text: `${describeFound(found)}. You can go on working while it is installed.`,
+      text: `${describeFound(found)}. You can continue working while it is installed.`,
       actions: [
         ['now', 'Update Now'],
         ['night', 'Tonight'],
@@ -90,7 +90,7 @@ async function look() {
         actions: news.actions,
         act: (name) =>
           Promise.resolve((acts[name] ?? openPane)()).catch(({ message }) =>
-            notify('settings', 'This did not work', message),
+            notify('settings', 'The action failed', message),
           ),
       });
     }

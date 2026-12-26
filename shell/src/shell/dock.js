@@ -418,7 +418,7 @@ export const setOutside = (hooks) => (outside = hooks);
 /* ---------- Files and folders ---------- */
 
 const isGone = (name) =>
-  notify('files', name, 'It is not there any more. A right click removes it from the Dock.');
+  notify('files', name, 'It no longer exists. A right-click removes it from the Dock.');
 
 async function openFile(path, button) {
   const entry = dockFiles().find((other) => other.path === path);

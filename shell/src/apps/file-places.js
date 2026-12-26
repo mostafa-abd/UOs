@@ -27,7 +27,7 @@ function addRecents() {
   const about = { name: 'Recents', mark: 'clock', look: 'recents' };
   addPlace('recents', {
     ...about,
-    empty: 'Files that you open come here',
+    empty: 'Files that you open are listed here',
     ...(system && { read }),
   });
 }

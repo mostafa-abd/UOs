@@ -54,12 +54,12 @@ function fetched({ uses: on_ }) {
 }
 
 function stateOf({ id, last, waiting }) {
-  if (busy.has(id)) return 'Talking to the server…';
+  if (busy.has(id)) return 'Contacting the server…';
   const parts = [
     last && `Up to date at ${timeText(new Date(last * 1000))}.`,
-    waiting && (waiting === 1 ? '1 change waits.' : `${waiting} changes wait.`),
+    waiting && (waiting === 1 ? '1 change is waiting.' : `${waiting} changes are waiting.`),
   ];
-  return parts.filter(Boolean).join(' ') || 'Not asked yet.';
+  return parts.filter(Boolean).join(' ') || 'Not checked yet.';
 }
 
 function accountPart(account) {
@@ -104,16 +104,16 @@ function accountPart(account) {
 export function accountsPane() {
   const head = intro('accounts', 'Add an account once, for Mail, Calendar, Contacts and Notes.');
   const guest = knownAccount()?.guest
-    ? '<p class="setting-note">You are a guest: accounts are gone from this computer when you log out.</p>'
+    ? '<p class="setting-note">You are a guest: accounts are deleted from this computer when you sign out.</p>'
     : '';
   if (!accounts) return head + group(LOOKING);
   return `${head}${problem(trouble)}${guest}${accounts.map(accountPart).join('')}${group(
     row(
-      accounts.length ? 'One more account' : 'No accounts yet',
+      accounts.length ? 'Add Another Account' : 'No accounts yet',
       button('accounts:add', '', 'Add Account…'),
       'iCloud, Google, Yahoo, Fastmail, Nextcloud and others',
     ),
-  )}<p class="setting-note">Passwords stay on this computer, in files that only you can read. Calendars and contacts that you made here stay here until you move them, and notes until you switch them on here. New things are fetched every 15 minutes, less often when the internet costs by its use, and not while the display sleeps.</p>`;
+  )}<p class="setting-note">Passwords stay on this computer, in files that only you can read. Calendars and contacts that you made here stay here until you move them, and notes until you turn them on here. New items are fetched every 15 minutes, less often when the internet connection is charged by use, and not while the display sleeps.</p>`;
 }
 
 export function openAccountsPane() {

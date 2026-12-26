@@ -45,8 +45,8 @@ function closedPart({ closed }) {
   return group(
     row(
       'The passwords of apps and of Brave are closed',
-      `<span class="setting-buttons">${button('passwords:anew', '', 'Begin Anew…')}${button('passwords:old', '', 'Open…')}</span>`,
-      'They come from another computer, or somebody gave you a new password. The password from before opens them',
+      `<span class="setting-buttons">${button('passwords:anew', '', 'Start Again…')}${button('passwords:old', '', 'Open…')}</span>`,
+      'They come from another computer, or another person set a new password for you. The previous password opens them',
     ),
   );
 }
@@ -61,15 +61,15 @@ export function passwordsPane() {
       ? `<label class="password-search"><input id="password-search" type="text" placeholder="Search" aria-label="Search" autocomplete="off" spellcheck="false" value="${esc(search)}"></label>`
       : '';
   const lists = parts.map(({ title, list }) => heading(title) + group(...list.map(entry))).join('');
-  const nothing = all ? 'Nothing with these letters' : 'No password is saved yet';
+  const nothing = all ? 'No password contains these letters' : 'No password is saved yet';
   return `${head}${closedPart(saved)}${field}${lists || group(row(nothing, ''))}${heading('Brave')}${group(
     switchRow(
       'Offer to save passwords',
       saved.offers !== false,
       on('passwords:offer'),
-      'Brave asks after you sign in on a web page. To change or delete one, open the menu of Brave and choose Passwords and autofill',
+      'Brave offers this after you sign in on a web page. To change or delete one, open the menu of Brave and choose Passwords and autofill',
     ),
-  )}<p class="setting-note">All of them are only on this computer and in your backups. Passwords of locked folders and notes are saved nowhere.</p>`;
+  )}<p class="setting-note">All of them are only on this computer and in your backups. Passwords of locked folders and notes are not stored.</p>`;
 }
 
 /* ---------- One password ---------- */
@@ -108,7 +108,7 @@ async function copy(wanted) {
   try {
     // The system copies it itself, so that it stays out of the history of the clipboard.
     const done = await withProof(() => call('passwords.copy', one.kind, one.id).then(() => true));
-    if (done) notify('settings', 'Copied', 'The password is in the clipboard.');
+    if (done) notify('settings', 'Copied', 'The password was copied to the clipboard.');
   } catch ({ message }) {
     notify('settings', 'The password was not copied', message);
   }
@@ -128,7 +128,7 @@ async function forget(id) {
   try {
     await withProof(() => call('passwords.forget', id));
   } catch ({ message }) {
-    notify('settings', 'The password is still there', message);
+    notify('settings', 'The password was not deleted', message);
   }
   load();
 }
@@ -138,14 +138,14 @@ async function forget(id) {
 const askOld = () =>
   openForm('passwords-old', {
     title: 'Open saved passwords',
-    text: 'Type the password that your account had when they were saved. Your password of today stays as it is.',
-    fields: secret('passwords-old', 'Password from before'),
+    text: 'Type the password that your account had when they were saved. Your current password is not changed.',
+    fields: secret('passwords-old', 'Previous password'),
     go: 'Open',
   });
 
 const askAnew = () =>
   openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="Begin anew?"><h2>Begin anew?</h2><p>Without the password from before, nobody can read them. Apps and web pages will ask you to sign in again. The closed files stay on the disk.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('passwords:begin')}>Begin Anew</button></div></div>`,
+    `<div class="dialog glass thick" role="alertdialog" aria-label="Start again?"><h2>Start again?</h2><p>Without the previous password, no one can read them. Apps and web pages will ask you to sign in again. The closed files stay on the disk.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('passwords:begin')}>Start Again</button></div></div>`,
     { dim: true },
   );
 
@@ -165,12 +165,12 @@ export function initPasswordsPane() {
     'passwords:anew': askAnew,
     'passwords:begin': async () => {
       closeLayer();
-      await attempt('This did not work', 'passwords.anew');
+      await attempt('The action failed', 'passwords.anew');
       load();
     },
     'passwords:offer': async () => {
       if (!system) return;
-      await attempt('This was not changed', 'passwords.offer', saved.offers === false);
+      await attempt('The setting was not changed', 'passwords.offer', saved.offers === false);
       load();
     },
   });

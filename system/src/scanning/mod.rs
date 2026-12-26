@@ -82,7 +82,7 @@ impl Scanner {
 
     fn wish(&self, options: &Value) -> Answer<Wish> {
         let source = match options["source"].as_str() {
-            Some(id) => Some(self.sources.iter().find(|source| source.id == id).ok_or("This scanner has no such place for paper")?),
+            Some(id) => Some(self.sources.iter().find(|source| source.id == id).ok_or("This scanner does not have this paper source")?),
             None => self.sources.iter().find(|source| !source.pages).or(self.sources.first()),
         };
         let wanted = options["mode"].as_str().unwrap_or("color");
@@ -92,7 +92,7 @@ impl Scanner {
             "png" => "png",
             "jpeg" | "jpg" => "jpg",
             "pdf" => "pdf",
-            _ => return Err("Unknown kind of file".into()),
+            _ => return Err("Unknown type of file".into()),
         };
         let part = |key: &str, most: f64, usual: f64| options[key].as_f64().filter(|value| (0.0..=most).contains(value)).unwrap_or(usual);
         let (x, y) = (part("x", self.size.0, 0.0), part("y", self.size.1, 0.0));
@@ -155,19 +155,19 @@ fn pages_in(folder: &Path) -> Vec<PathBuf> {
 fn plain(reason: &str) -> String {
     let texts = [
         ("out of documents", "There is no paper in the feeder"),
-        ("Document feeder jammed", "The paper is stuck"),
+        ("Document feeder jammed", "There is a paper jam"),
         ("cover is open", "The scanner is open"),
         ("Device busy", "The scanner is busy. Try again in a moment"),
-        ("Invalid argument", "The scanner is not there any more. Is it on?"),
-        ("Error during device I/O", "The scanner does not answer. Is it on, and in the same network?"),
-        ("Access to resource has been denied", "The scanner refused. It may be locked"),
+        ("Invalid argument", "The scanner is no longer available. Is it on?"),
+        ("Error during device I/O", "The scanner does not respond. Is it on, and in the same network?"),
+        ("Access to resource has been denied", "The scanner declined the request. It may be locked"),
     ];
     let known = texts.iter().find(|(part, _)| reason.contains(part)).map(|(_, text)| (*text).to_owned());
     known.unwrap_or_else(|| if reason.is_empty() { "The scanner stopped".into() } else { reason.to_owned() })
 }
 
 pub fn start(id: &str, options: &Value, tell: impl FnMut(Value)) -> Answer<Value> {
-    let scanner = FOUND.lock().unwrap().iter().find(|scanner| scanner.id == id).cloned().ok_or("This scanner is not there any more")?;
+    let scanner = FOUND.lock().unwrap().iter().find(|scanner| scanner.id == id).cloned().ok_or("This scanner is no longer available")?;
     let wish = scanner.wish(options)?;
     let folder = options["folder"].as_str().unwrap_or(FOLDER);
     if folder == FOLDER {
@@ -179,7 +179,7 @@ pub fn start(id: &str, options: &Value, tell: impl FnMut(Value)) -> Answer<Value
         None => format!("Scan {}", run("date", &["+%Y-%m-%d at %H.%M.%S"], 5)?.trim()),
     };
     if BUSY.swap(true, Ordering::SeqCst) {
-        return Err("The scanner is still at work".into());
+        return Err("The scanner is still working".into());
     }
     STOPPED.store(false, Ordering::SeqCst);
     let result = scan(&scanner, &wish, &folder, &name, tell);

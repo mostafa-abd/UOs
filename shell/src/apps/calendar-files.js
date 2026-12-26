@@ -59,7 +59,7 @@ export function askForEvents(text) {
     );
   const known = sameOnes(events).length;
   const note = known
-    ? '<p>Some of them are in Calendar already. They get what is in the file.</p>'
+    ? '<p>Some of them are already in Calendar. They will be updated from the file.</p>'
     : '';
   openLayer(
     `<form class="dialog event-dialog event-import glass thick" data-form="calendar-import" role="dialog" aria-label="Add to Calendar"><h2>Add ${what} to Calendar?</h2><ul class="found-events">${list.join('')}${more}</ul>${note}<label>Calendar<span class="select"><select name="calendar">${options.join('')}</select>${symbol('select', 2.2)}</span></label><div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">Add</button></div></form>`,
@@ -104,7 +104,7 @@ export const importForm = {
 
 async function chooseImport() {
   if (!system)
-    return notify('calendar', 'Not possible here', 'Files are only there on the computer.');
+    return notify('calendar', 'Not possible here', 'Files are only available on the computer.');
   const path = await chooseFile(
     'Downloads',
     'Choose a Calendar File',

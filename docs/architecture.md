@@ -303,11 +303,11 @@ A request is one line of JSON, and news and the answer come back as lines. The b
 
 - **What it takes.** Each request has fixed words and checked values, never a command or a path of the system. What opens this computer to others, or erases a disk inside it, needs the password, and the page asks for it when the answer is `password`.
 - **Optional parts** (`extras.rs`). Printing, drivers for older printers and scanners, shared folders, the remote terminal, the shared screen, mobile internet and the scanner for bad files come from Debian when somebody turns them on. What may come is a fixed list. The work goes on in a service of its own when the desktop ends, and it waits for updates and drivers.
-- **Firewall** (`firewall.rs`). Nobody from the internet can connect. Ports that were opened are only open for devices in the same network. The rules are loaded before the network starts.
+- **Firewall** (`firewall.rs`). No one from the internet can connect. Ports that were opened are only open for devices in the same network. The rules are loaded before the network starts.
 - **Shared folders** (`shares.rs`). Samba lets one user in, with a password of its own, and never without one.
 - **Shared printers** (`printers.rs`). CUPS runs all the time and is open to the own network only while they are shared. Its pages for changing something stay closed for others.
 - **Disks** (`sticks.rs`). Whatever is mounted, unlocked or part of a group of disks counts as in use and is refused. An image that was written is read again and compared.
-- **On and off by a plan** (`wake.rs`). The clock on the board knows only one moment, so the next one is set at every start and shutdown.
+- **Schedule for turning on and off** (`wake.rs`). The clock on the board knows only one moment, so the next one is set at every start and shutdown.
 
 ### Networks
 
@@ -414,7 +414,7 @@ Before the questions about the disk, the installer says whether the computer fit
 ### Accounts
 
 - The first account has the desktop that starts with the computer. Everybody else has `universal-os-user@.service`, on a console of their own. The keeper starts it after the right password, shows that console and locks the others (`sessions.rs`). A second open desktop needs about as much memory as the first, so one that nobody has used yet ends at once. When a desktop cannot start, systemd gives up after five times and `universal-os-back@.service` shows the first one again, locked.
-- The locked screen shows everybody when there is more than one account. It only passes on the name and the password.
+- The locked screen shows everybody when there is more than one account. It only passes on the name and the password. While the screen of somebody has to wait after wrong passwords, a button below the field leads to the locked screen of the first account, where everybody can sign in without that wait.
 - Accounts are made, changed and removed by `household.rs`. Each request that touches somebody else needs the password of a person who manages the computer, and the lists of names and groups come from fixed words only.
 - On an encrypted disk each person can have a slot of their own (`luks.rs`), so nobody has to share a password. A mark in the header says whose slot it is.
 - The guest has no password. The home folder of the guest lies in memory (`home-guest.mount`) and is gone with the desktop.
@@ -648,7 +648,7 @@ It can start at a time, after signing in, with one more display, in a Wi-Fi netw
 
 An installed system looks for updates of Debian ten minutes after the start and then four times a day. Before it installs any, it keeps a snapshot of the system. The files of the user are not part of it. The three newest snapshots are in the start menu and in System Settings, where one can become the normal system again. Each keeps its own kernel and start image, because an update can replace them. After going back, updates pause for a week, or until somebody presses Update Now.
 
-- **When** (`when.rs` in the keeper): not on battery below 40%, not over a connection that costs money unless that is allowed, not with too little room, and not during a pause. A person can choose Tonight, Later, or a pause of up to four weeks. The page shows the size, the progress and the history. Nothing restarts by itself.
+- **When** (`when.rs` in the keeper): not on battery below 40%, not over a connection that costs money unless that is allowed, not with too little room, and not during a pause. A person can choose Tonight, Later, or a pause of up to four weeks. The page shows the size, the progress and the history. Nothing restarts automatically.
 - **An update that is cut off** (`trial.rs`): while packages are installed, the start menu is set to the version from before. So after a power cut that one starts, becomes the normal one, and the half update is thrown away.
 - **The first start** after an update is a trial. If the desktop does not ask the keeper within a few minutes, twice, the version from before comes back by itself and says why.
 - **Going back** takes users, networks, printers and the clock along (`carry.rs`). [Where data lives](data.md) has the whole list.
@@ -683,7 +683,7 @@ Apps are updated apart from this, by the bridge and as the user (`app_updates.rs
 
 The kernel of Debian holds almost all drivers. What is missing in practice is firmware, a newer kernel, or one of a few drivers that are not free. System Settings › Drivers shows every part and what it needs.
 
-- **Looking** (`hardware.rs`, `drivers.rs`): the bridge reads the parts, their names and their drivers from `/sys`, without another program. Only root may read which firmware the kernel did not find, so `universal-os-hardware.service` writes that down after each start.
+- **Searching** (`hardware.rs`, `drivers.rs`): the bridge reads the parts, their names and their drivers from `/sys`, without another program. Only root may read which firmware the kernel did not find, so `universal-os-hardware.service` writes that down after each start.
 - **Knowing** (`driver_tables.rs`, `system/data/`): `scripts/driver-tables.mjs` makes two small tables from Debian's own lists. They say which package holds a firmware file, and which package or newer kernel knows a device. Run it again for a new version of Debian. `test-computers.json` holds the parts of 13 computers and what has to be said about them. They were written down from public lists, not recorded.
 - **Doing** (`repair.rs` in the keeper): the bridge may only send words such as `nvidia` or `firmware:firmware-realtek`. The keeper looks at the computer itself and does nothing that no part needs. It turns each word into a fixed list of packages. Other places of Debian (`contrib`, `non-free`, backports) are added only when a word needs them, and pinned so that nothing else comes from there.
 - **By itself**: together with the updates, so also soon after installing, it brings free firmware and a newer kernel when a part needs them. Drivers that are not free wait for a yes. The desktop says once that there is one.

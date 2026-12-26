@@ -104,7 +104,7 @@ export const settingsPanes = [
   { id: 'general', name: 'General', glyph: 'settings', color: '#8e8e93', group: 2 },
   {
     id: 'fit',
-    name: 'Does It Fit?',
+    name: 'Compatibility',
     glyph: 'pulse',
     color: '#34c759',
     group: 2,

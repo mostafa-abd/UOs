@@ -84,6 +84,8 @@ enum Ask {
     Open,
     /// Whether what was typed is the password.
     Check,
+    /// To show the locked screen of the first account.
+    First,
 }
 
 /// A question that the keeper has not answered yet.
@@ -130,6 +132,11 @@ struct Lock {
     question: Option<Question>,
     crowd: Crowd,
     forgot: Forgot,
+    /// Whether this is the screen of the first account.
+    is_first: bool,
+    /// After too many wrong passwords this screen takes none for a while. On the one of the first
+    /// account everybody can sign in all the same.
+    is_held: bool,
     /// Whether Enter presses the words below the field.
     is_on_link: bool,
     /// What the user wants to be read here.
@@ -142,6 +149,11 @@ struct Lock {
 
 /// What the bridge writes instead of a number while an alarm rings.
 const ALARM: u32 = 1000;
+
+/// Whether the keeper takes no password on this screen for a while.
+fn is_wait(reason: &str) -> bool {
+    reason.starts_with("Wait ")
+}
 
 /// Tells the bridge. If it is gone, nobody has to know.
 fn tell(word: &str) {
@@ -164,6 +176,7 @@ impl Lock {
             let mut stream = UnixStream::connect(KEEPER)?;
             match ask {
                 Ask::State => stream.write_all(b"{\"ask\":\"state\"}\n")?,
+                Ask::First => stream.write_all(b"{\"ask\":\"first-screen\"}\n")?,
                 Ask::Check => {
                     secret.check(&mut stream, &user)?;
                     forgot.password = secret.take();
@@ -183,7 +196,7 @@ impl Lock {
                 self.secret.clear();
                 self.forgot.end();
                 if ask != Ask::State {
-                    self.say("The password cannot be checked now. Try again");
+                    self.say("The password cannot be checked at the moment. Try again");
                 } else {
                     self.greet(&json!({ "name": "Universal OS" }));
                 }
@@ -211,14 +224,19 @@ impl Lock {
         match (ask, answer) {
             (Ask::Open, Ok(Value::Null)) => self.open(),
             // Another desktop is shown. Here the own person is asked for again.
-            (Ask::Open, Ok(_)) => self.ask(Ask::State),
-            (Ask::Open, Err(reason)) => {
+            (Ask::Open | Ask::First, Ok(_)) => self.ask(Ask::State),
+            (Ask::Open | Ask::First, Err(reason)) => {
                 self.forgot.end();
+                self.is_held = !self.is_first && is_wait(&reason);
                 self.say(&reason);
             }
             (Ask::Check, Ok(_)) => self.forgot.password_is_right(),
             (Ask::Check, Err(reason)) => {
                 self.forgot.password.clear();
+                self.is_held = !self.is_first && is_wait(&reason);
+                if self.is_held {
+                    self.forgot.end();
+                }
                 self.say(&reason);
             }
             (Ask::State, Ok(state)) => self.greet(&state),
@@ -251,6 +269,7 @@ impl Lock {
             face
         });
         self.forgot.end();
+        (self.is_first, self.is_held) = (state["first"] != false, false);
         self.people_changed();
         let note = std::env::var("UNIVERSAL_OS_NOTE").unwrap_or_default();
         self.note = letters::arrange(note.trim()).unwrap_or_default();
@@ -273,7 +292,7 @@ impl Lock {
             let back = key == ARROWS[0] || (key == TAB && self.mods & 1 != 0);
             return self.choose(self.crowd.next(back));
         }
-        let has_link = !self.forgot.link(self.crowd.chosen().has_pin).is_empty() && !self.is_busy();
+        let has_link = !self.link().is_empty() && !self.is_busy();
         if [TAB, UP, DOWN].contains(&key) {
             self.is_on_link = has_link && if key == TAB { !self.is_on_link } else { key == DOWN };
             return self.form_changed();
@@ -314,7 +333,7 @@ impl Lock {
             Sign::Enter if !self.secret.is_possible() => {
                 self.secret.clear();
                 let has_others = self.keymap.names.len() > 1;
-                self.message = "The password has only English letters".into();
+                self.message = "The password can only contain English letters".into();
                 if has_others {
                     let keys = std::env::var("UNIVERSAL_OS_SWITCH").unwrap_or_default();
                     self.message += &if keys.is_empty() { String::new() } else { format!(". Press {keys}") };
@@ -339,12 +358,21 @@ impl Lock {
         self.form_changed();
     }
 
+    /// The words below the field. While this screen takes no password, they lead to another one.
+    fn link(&self) -> &'static str {
+        if self.is_held { "Sign in on the main screen" } else { self.forgot.link(self.crowd.chosen().has_pin) }
+    }
+
     /// The words below the field: "Forgot PIN?", and then the way back or "Later", which opens the
     /// screen with the password that was right and leaves the PIN as it is.
     fn press_link(&mut self) {
         self.is_on_link = false;
         self.secret.clear();
         self.message.clear();
+        if self.is_held {
+            self.ask(Ask::First);
+            return self.form_changed();
+        }
         match self.forgot.step {
             Step::None if self.crowd.chosen().has_pin => self.forgot.begin(),
             Step::None => {}
@@ -661,7 +689,7 @@ impl Lock {
         let message = turned(&self.words, &mut self.fonts, &message);
         let layout = turned(&self.words, &mut self.fonts, layout);
         let placeholder = turned(&self.words, &mut self.fonts, if chosen.is_guest() { "Press Enter" } else { self.forgot.placeholder() });
-        let link = if self.is_busy() { "" } else { self.forgot.link(chosen.has_pin) };
+        let link = if self.is_busy() { "" } else { self.link() };
         let link = turned(&self.words, &mut self.fonts, link);
         let form = Form {
             face: chosen,
@@ -747,11 +775,11 @@ fn read_news() -> Option<(Option<u32>, bool)> {
 /// The answer of the keeper is one line, as in socket.rs.
 fn read_answer(bytes: &[u8]) -> Result<Value, String> {
     let line = bytes.split(|byte| *byte == b'\n').next().unwrap_or_default();
-    let Ok(mut message) = serde_json::from_slice::<Value>(line) else { return Err("The system stopped answering".into()) };
+    let Ok(mut message) = serde_json::from_slice::<Value>(line) else { return Err("The system no longer responds".into()) };
     match message["error"].as_str() {
         Some(reason) => Err(reason.to_owned()),
         None if message.get("answer").is_some() => Ok(message["answer"].take()),
-        None => Err("The system stopped answering".into()),
+        None => Err("The system no longer responds".into()),
     }
 }
 
@@ -844,7 +872,7 @@ fn main() {
         wayland, sync, offers: Offers::default(), outputs: Vec::new(), screens: Vec::new(), picture: None, fonts: Fonts::new(),
         words: read_words(), lock: 0, is_locked: false, is_shown: false, is_open: false, keyboard: 0, pointer: 0, keymap: Keymap::default(), mods: 0,
         layout: 0, messages: 0, repeat: None, next_repeat: None, secret: Secret::new(), question: None, crowd: Crowd::default(),
-        forgot: Forgot::default(), is_on_link: false,
+        forgot: Forgot::default(), is_first: true, is_held: false, is_on_link: false,
         note: String::new(), message: String::new(), shape: 0, under: None, touch: 0, board: Board::of_lock(),
         // The bridge says whether it was there on the desktop.
         has_board: std::env::var_os("UNIVERSAL_OS_KEYBOARD").is_some(),
@@ -900,9 +928,16 @@ mod tests {
     use wayland::{message, text};
 
     #[test]
+    fn a_screen_that_takes_no_password_is_known_by_the_words_of_the_keeper() {
+        // The same words as in account.rs of the keeper.
+        assert!(include_str!("../universal-os-keeper/account.rs").contains("\"Wait {wait} seconds"));
+        assert!(is_wait("Wait 60 seconds before you try again") && !is_wait("The password is not correct"));
+    }
+
+    #[test]
     fn answers_of_the_keeper_are_understood() {
         assert_eq!(read_answer(b"{\"answer\":null}\n"), Ok(Value::Null));
-        assert_eq!(read_answer(b"{\"error\":\"The password is not right\"}\n"), Err("The password is not right".into()));
+        assert_eq!(read_answer(b"{\"error\":\"The password is not correct\"}\n"), Err("The password is not correct".into()));
         // Everything else keeps the screen locked.
         for text in ["", "{}\n", "{\"answer\"", "[]\n", "true\n", "{\"event\":1}\n"] {
             assert!(read_answer(text.as_bytes()).is_err(), "{text}");

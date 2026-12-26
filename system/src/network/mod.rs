@@ -52,7 +52,7 @@ pub fn call(name: &str, args: &[Value], tell: impl Fn(Value)) -> Answer<Value> {
 /// Connections are named by their number, because two can have the same name.
 fn id(text: &str) -> Answer<&str> {
     let good = text.len() == 36 && text.bytes().all(|byte| byte.is_ascii_hexdigit() || byte == b'-');
-    if good { Ok(text) } else { Err("This connection is not there any more".into()) }
+    if good { Ok(text) } else { Err("This connection no longer exists".into()) }
 }
 
 /// "key:value" in each line. Here nmcli does not mark the colons of a value.
@@ -79,14 +79,14 @@ fn keep_secrets(id: &str, secrets: &[(&str, &str)]) -> Answer<()> {
     let mut words = String::new();
     for (key, secret) in secrets {
         if secret.contains(['\n', '\r', '\0']) {
-            return Err("The password is not right".into());
+            return Err("The password is not correct".into());
         }
         words += &format!("set {key} {secret}\n");
     }
     words += "save persistent\nquit\n";
     let answer = run_with("nmcli", &["connection", "edit", "uuid", id], Some(&words), 20)?;
     match answer.lines().find(|line| line.contains("Error:")) {
-        Some(line) if line.contains("psk") || line.contains("not a valid PSK") => Err("The password of a network has at least 8 letters".into()),
+        Some(line) if line.contains("psk") || line.contains("not a valid PSK") => Err("The password of a network must have at least 8 characters".into()),
         Some(line) => Err(line.split_once("Error:").map_or(line, |(_, reason)| reason).trim().to_owned()),
         None => Ok(()),
     }

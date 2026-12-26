@@ -87,11 +87,11 @@ fn start(kind: &str, form: &str) -> Answer<Value> {
     }
     let mut takes = TAKES.lock().unwrap();
     if takes.len() >= 4 {
-        return Err("Too much is being recorded already".into());
+        return Err("Too many recordings are already running".into());
     }
     fs::create_dir_all(store()).map_err(why)?;
     if free_room(&store()) < ROOM {
-        return Err("There is not enough room on the disk".into());
+        return Err("There is not enough space on the disk".into());
     }
     let id = LAST.fetch_add(1, Ordering::Relaxed) + 1;
     let time = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
@@ -141,11 +141,11 @@ fn packing<'a>(kind: &str, raw: &'a str, part: &'a str) -> Vec<&'a str> {
 /// Packs what was recorded and puts it into the folder for its kind.
 fn finish(raw: &Path) -> Answer<Value> {
     let name = raw.file_name().unwrap_or_default().to_string_lossy();
-    let (kind, title, end) = KINDS.iter().find(|(kind, ..)| name.starts_with(&format!("{kind}-"))).ok_or("This is no recording")?;
+    let (kind, title, end) = KINDS.iter().find(|(kind, ..)| name.starts_with(&format!("{kind}-"))).ok_or("This is not a recording")?;
     if raw.metadata().map_err(why)?.len() == 0 {
         let _ = fs::remove_file(raw);
-        let what = if *kind == "voice" { "The microphone gave no sound" } else { "The camera gave no picture" };
-        return Err(format!("{what}. It may be turned off or unplugged."));
+        let what = if *kind == "voice" { "The microphone did not provide any sound" } else { "The camera did not provide a picture" };
+        return Err(format!("{what}. It may be turned off or disconnected."));
     }
     let path = new_file(kind, title, end)?;
     let source = raw.to_string_lossy();

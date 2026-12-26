@@ -31,8 +31,8 @@ pub fn stop() {
 fn delay() -> Answer<f64> {
     let url = format!("{PLACE}/__down?bytes=0&n=[1-8]");
     let text = run("curl", &["--silent", "--show-error", "--max-time", "10", "--output", "/dev/null", "--write-out", "%{time_pretransfer} %{time_starttransfer}\n", &url], 15)
-        .map_err(|_| "The server for the test does not answer. Is there an internet connection?")?;
-    middle(&text).ok_or_else(|| "The server for the test does not answer".into())
+        .map_err(|_| "The server for the test does not respond. Is there an internet connection?")?;
+    middle(&text).ok_or_else(|| "The server for the test does not respond".into())
 }
 
 fn middle(text: &str) -> Option<f64> {
@@ -115,7 +115,7 @@ fn measure(is_up: bool, tell: &impl Fn(Value)) -> Answer<(f64, u64)> {
     if STOPPED.load(Ordering::Relaxed) {
         Err("Stopped".into())
     } else if bytes < 50_000 {
-        Err("The server for the test does not answer. Is there an internet connection?".into())
+        Err("The server for the test does not respond. Is there an internet connection?".into())
     } else {
         Ok((speed, bytes))
     }
@@ -123,7 +123,7 @@ fn measure(is_up: bool, tell: &impl Fn(Value)) -> Answer<(f64, u64)> {
 
 pub fn test(tell: impl Fn(Value)) -> Answer<Value> {
     if RUNS.swap(true, Ordering::Relaxed) {
-        return Err("The test runs already".into());
+        return Err("The test is already running".into());
     }
     STOPPED.store(false, Ordering::Relaxed);
     let result = (|| {

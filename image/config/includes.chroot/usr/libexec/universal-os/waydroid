@@ -82,7 +82,7 @@ def change_service():
 
 def ask(what):
     """Sends one request to universal-os-android and waits for its answer."""
-    reason = "The system stopped answering"
+    reason = "The system no longer responds"
     try:
         with socket.socket(socket.AF_UNIX) as door:
             door.connect(DOOR)

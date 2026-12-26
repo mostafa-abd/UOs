@@ -22,7 +22,7 @@ pub fn run_with(program: &str, args: &[&str], input: Option<&str>, seconds: u64)
     }
     let reason = errors.lines().rev().find(|line| !line.trim().is_empty());
     let reason = reason.or_else(|| output.lines().rev().find(|line| !line.trim().is_empty()));
-    Err(reason.unwrap_or("It failed without a reason").trim().to_owned())
+    Err(reason.unwrap_or("It failed for an unknown reason").trim().to_owned())
 }
 
 /// What a program wrote, also when it says that it did not do its work.
@@ -144,7 +144,7 @@ pub fn start_with(program: &str, args: &[&str], words: &[(&str, String)]) -> Ans
     let end = Instant::now() + Duration::from_millis(1500);
     while Instant::now() < end {
         if let Ok(Some(status)) = child.try_wait() {
-            return if status.success() { Ok(()) } else { Err("The app closed right after it started".into()) };
+            return if status.success() { Ok(()) } else { Err("The app closed immediately after it started".into()) };
         }
         std::thread::sleep(Duration::from_millis(50));
     }

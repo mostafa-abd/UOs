@@ -183,14 +183,18 @@ pub fn enter(person: &Person, from: u32) -> Answer<bool> {
     Ok(true)
 }
 
-/// Ends the desktop of a person with all apps in it, and asks who is next.
-pub fn leave(person: &Person) -> Answer<()> {
-    let first = people::by_number(FIRST).ok_or("There is no first account")?;
-    if person.uid == FIRST {
-        write(&people::locked_file(FIRST))?;
-        remove(&used_file(FIRST))?;
-        return run("systemctl", &["restart", "--no-block", &unit(person)], 20).map(drop);
+/// Shows the locked screen of the first account, where everybody can sign in. A program of the person
+/// in front of `from` can send wrong passwords all the time, and then nobody gets past that screen.
+/// Nothing ends and nothing opens by that.
+pub fn show_first(from: u32) -> Answer<()> {
+    if from == FIRST || !is_locked(from) {
+        return Err("Unknown request".into());
     }
+    show_first_locked()
+}
+
+fn show_first_locked() -> Answer<()> {
+    let first = people::by_number(FIRST).ok_or("There is no first account")?;
     if is_on(&first) {
         if !is_locked(FIRST) {
             lock(FIRST)?;
@@ -202,6 +206,17 @@ pub fn leave(person: &Person) -> Answer<()> {
     }
     show_console(1)?;
     follow_keys(FIRST);
+    Ok(())
+}
+
+/// Ends the desktop of a person with all apps in it, and asks who is next.
+pub fn leave(person: &Person) -> Answer<()> {
+    if person.uid == FIRST {
+        write(&people::locked_file(FIRST))?;
+        remove(&used_file(FIRST))?;
+        return run("systemctl", &["restart", "--no-block", &unit(person)], 20).map(drop);
+    }
+    show_first_locked()?;
     end(person)
 }
 
@@ -217,10 +232,26 @@ pub fn come_back(user: &str) {
     }
 }
 
+/// Where universal-os-shares puts folders of other computers, one place for each person.
+const SERVERS: &str = "/run/universal-os-shares";
+
+/// The folders of servers that a person has connected. The next one with the same number, such as the
+/// next guest, would be let in with the password of this one.
+pub fn leave_servers(uid: u32) {
+    for place in fs::read_dir(Path::new(SERVERS).join(uid.to_string())).into_iter().flatten().flatten().map(|entry| entry.path()) {
+        // The keeper has a view of its own of what is mounted, and here the one of everybody counts.
+        let done = run("umount", &["--namespace", "1", "--lazy", "--no-canonicalize", &place.to_string_lossy()], 20);
+        if let Err(reason) = done.and_then(|_| fs::remove_dir(&place).map_err(|error| error.to_string())) {
+            eprintln!("A folder of a server is still connected for number {uid}: {reason}");
+        }
+    }
+}
+
 /// Ends the desktop of a person, wherever it is shown.
 pub fn end(person: &Person) -> Answer<()> {
     run("systemctl", &["stop", &unit(person)], 100).map(drop)?;
     let _ = run("loginctl", &["terminate-user", &person.user], 20);
+    leave_servers(person.uid);
     remove(&used_file(person.uid))?;
     remove(&people::locked_file(person.uid))
 }
@@ -250,6 +281,12 @@ mod tests {
         assert_eq!((unit(&person("mona", FIRST)), unit(&person("lina-2", 1001))), ("universal-os.service".into(), "universal-os-user@lina-2.service".into()));
         assert_eq!(settings_of(&person("lina", 1001)), "[Service]\nTTYPath=/dev/tty3\nUtmpIdentifier=tty3\nBindReadOnlyPaths=-/etc/universal-os/family/lina.json:/etc/brave/policies/managed/family.json\n");
         assert!(settings_of(&person("guest", GUEST)).starts_with("[Unit]\nRequires=home-guest.mount\n"));
+    }
+
+    #[test]
+    fn the_first_screen_is_shown_only_from_another_locked_one() {
+        assert!(show_first(FIRST).is_err());
+        assert!(show_first(4_000_000).is_err(), "a screen that is not locked");
     }
 
     #[test]

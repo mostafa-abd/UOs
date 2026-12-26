@@ -194,14 +194,14 @@ fn addresses(typed: &Value) -> Answer<Vec<(String, String)>> {
         return Ok(Vec::new());
     }
     let header = format!("To: {typed}\r\n\r\n");
-    let letter = MessageParser::default().parse_headers(header.as_bytes()).ok_or("The address was not understood")?;
-    let list = letter.to().ok_or("The address was not understood")?;
+    let letter = MessageParser::default().parse_headers(header.as_bytes()).ok_or("The address is not valid")?;
+    let list = letter.to().ok_or("The address is not valid")?;
     let person = |person: &mail_parser::Addr| {
         let address = person.address().or(person.name()).unwrap_or_default();
         Ok((clean(person.name().filter(|_| person.address().is_some()).unwrap_or_default(), 200), good_address(address)?.to_owned()))
     };
     let list = list.iter().map(person).collect::<Answer<Vec<_>>>()?;
-    if list.len() > MOST_PEOPLE { Err(format!("A letter can go to {MOST_PEOPLE} people at most")) } else { Ok(list) }
+    if list.len() > MOST_PEOPLE { Err(format!("A message can be sent to up to {MOST_PEOPLE} people")) } else { Ok(list) }
 }
 
 fn header_of(list: &[(String, String)]) -> Address<'_> {
@@ -238,13 +238,13 @@ pub fn write(name: &str, address: &str, draft: &Value, files: Vec<File>, is_draf
     let subject = line_of(&draft["subject"], 1000)?;
     let text = draft["text"].as_str().unwrap_or_default();
     if text.len() > 5_000_000 {
-        return Err("This text is too long for a letter".into());
+        return Err("This text is too long for a message".into());
     }
     let host = address.split_once('@').map_or("localhost", |(_, host)| host);
     let mut random = [0u8; 16];
     let size = unsafe { libc::getrandom(random.as_mut_ptr().cast(), random.len(), 0) };
     if size != random.len() as isize {
-        return Err("The computer has no random numbers".into());
+        return Err("Random numbers are not available on this computer".into());
     }
     let id = random.iter().map(|byte| format!("{byte:02x}")).collect::<String>() + "@" + host;
 

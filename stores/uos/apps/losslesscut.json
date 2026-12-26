@@ -2,9 +2,9 @@
   "$schema": "../schema.json",
   "id": "losslesscut",
   "name": "LosslessCut",
-  "summary": "Cuts videos without making them worse",
+  "summary": "Cuts videos without loss of quality",
   "description": [
-    "Takes a part out of a long video in seconds, because it does not compute the picture again."
+    "Takes a part out of a long video in seconds, because it does not encode the picture again."
   ],
   "developer": "Mikael Finstad",
   "license": "GPL-2.0",

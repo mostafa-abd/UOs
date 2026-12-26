@@ -116,8 +116,8 @@ test('Force Quit ends every program of Office that runs', async () => {
     calls,
     Object.keys(officeApps).map((id) => ['apps.end', id]),
   );
-  answers['apps.end'] = new Error('This app is not running any more');
-  await assert.rejects(endApp('office'), /not running/);
+  answers['apps.end'] = new Error('This app is no longer running');
+  await assert.rejects(endApp('office'), /no longer running/);
   answers['apps.end'] = null;
 });
 

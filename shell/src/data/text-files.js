@@ -107,7 +107,7 @@ const sampleAt = (path) =>
 
 function sampleText(path) {
   const item = sampleAt(path);
-  if (!item) throw new Error('This item is not there any more');
+  if (!item) throw new Error('This item no longer exists');
   if (typeof item.text !== 'string' || OTHER_ENDS.test(item.name))
     throw new Error('This is not a text file');
   return item;

@@ -90,7 +90,7 @@ pub fn set_mode(mode: &str) -> Answer<()> {
         return Err("Unknown request".into());
     }
     if !apply(mode) {
-        return Err("This computer decides by itself how fast it is".into());
+        return Err("This computer controls its speed itself".into());
     }
     choices::keep("energy", if mode == "balanced" { Value::Null } else { mode.into() })
 }
@@ -101,7 +101,7 @@ pub fn set_limit(most: u64) -> Answer<()> {
     }
     let files = limits(Path::new("/"));
     if files.is_empty() {
-        return Err("The battery of this computer cannot stop earlier".into());
+        return Err("The battery of this computer cannot stop charging earlier".into());
     }
     // Some computers know only a few steps, and say so when another number is written.
     if !files.iter().fold(false, |worked, file| write(file, &most.to_string()) || worked) {

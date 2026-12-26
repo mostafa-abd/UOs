@@ -5,6 +5,7 @@
  */
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { t } from '../core/language.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { call, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
@@ -290,12 +291,12 @@ function emptyText() {
   const list = listNow();
   if (view.query) return hint('search', 'No Songs Found', 'Try another word.');
   if (view.place === 'hearts')
-    return hint('heart', 'No Favorites Yet', 'Press the heart of a song and it shows up here.');
+    return hint('heart', 'No Favorites Yet', 'Songs that you mark with the heart appear here.');
   if (list && isSmart(list))
     return hint(
       'smartList',
-      'No Songs Fit',
-      'The playlist fills itself as soon as a song fits its rules.',
+      'No Matching Songs',
+      'The playlist is filled automatically as soon as a song matches its rules.',
       `<button class="text-button" ${on('music:rules', list.id)}>Edit Rules</button>`,
     );
   return hint(
@@ -309,7 +310,7 @@ const grid = (kind, list) =>
   `<div class="albums ${kind}">${list
     .map(
       ({ id, name, artist, colors, tracks }) =>
-        `<button ${on('music:go', `${kind} ${id}`)}>${cover(colors)}<b dir="auto">${esc(name)}</b><small dir="auto">${esc(artist ?? sumOf(tracks))}</small></button>`,
+        `<button ${on('music:go', `${kind} ${id}`)}>${cover(colors)}<b dir="auto">${esc(name)}</b><small dir="auto">${esc(artist ?? t(sumOf(tracks)))}</small></button>`,
     )
     .join('')}</div>`;
 
@@ -320,13 +321,13 @@ const matching = (list) => {
 
 function body() {
   if (library.error && !library.songs.length) return `<p class="empty">${esc(library.error)}</p>`;
-  if (!library.loaded) return '<p class="empty">Looking for music…</p>';
+  if (!library.loaded) return '<p class="empty">Searching for music…</p>';
   const list = listNow();
   if (!library.songs.length && !list)
     return hint(
       'note',
       'No Music Yet',
-      'Put songs into the Music folder and they show up here.',
+      'Place songs in the Music folder to show them here.',
       `<button class="text-button" ${on('files:go', 'music')}>Open the Music Folder</button>`,
     );
   if (!showsRows()) {
@@ -382,7 +383,7 @@ function nextPanel() {
   };
   const rest = count - at + 1 - shown.length;
   const more = song && rest > 0 ? `<p>${rest === 1 ? 'and 1 more' : `and ${rest} more`}</p>` : '';
-  return `<aside class="up-next" data-key="next" aria-label="Up Next"><header><h3>Up Next</h3><button ${on('music:next-panel')} aria-label="Close" title="Close">${symbol('close', 2.2)}</button></header>${shown.length ? `<ol data-scroll="next">${shown.map(line).join('')}</ol>${more}` : '<p>What you play shows up here. Drag songs to change their order.</p>'}</aside>`;
+  return `<aside class="up-next" data-key="next" aria-label="Up Next"><header><h3>Up Next</h3><button ${on('music:next-panel')} aria-label="Close" title="Close">${symbol('close', 2.2)}</button></header>${shown.length ? `<ol data-scroll="next">${shown.map(line).join('')}</ol>${more}` : '<p>The songs that you play appear here. Drag songs to change their order.</p>'}</aside>`;
 }
 
 function footer() {
@@ -640,8 +641,8 @@ const said = (songs, name) =>
   notify(
     APP,
     songs.length === 1
-      ? 'The song is in the playlist'
-      : `${songs.length} songs are in the playlist`,
+      ? 'The song was added to the playlist'
+      : `${songs.length} songs were added to the playlist`,
     `“${name}”`,
   );
 
@@ -797,7 +798,7 @@ async function exportList(id) {
         .trim() || 'Playlist'
     }.m3u8`;
     const saved = await createFile(folder, name, text);
-    notify(APP, 'The playlist is saved', `“${nameOf(saved.path)}”`);
+    notify(APP, 'The playlist was saved', `“${nameOf(saved.path)}”`);
   } catch (error) {
     failed(error);
   }
@@ -816,7 +817,7 @@ async function open(path) {
 /** Plays a playlist by its number, for other parts of the system. It fails when there is none. */
 export async function playList(id, isMixed = false) {
   const list = prefs.playlists.find((one) => one.id === Number(id));
-  if (!list) throw new Error('This playlist is gone');
+  if (!list) throw new Error('This playlist no longer exists');
   await needSongs();
   const songs = songsOf(list);
   if (!songs.length) throw new Error('There are no songs in this playlist');

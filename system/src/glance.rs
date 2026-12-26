@@ -58,7 +58,7 @@ pub fn page(path: &str, number: u64) -> Answer<Value> {
         if done.errors.contains("Incorrect password") {
             return Err("This file has a password. Open it to type the password.".into());
         }
-        let (pages, shape) = facts(&String::from_utf8_lossy(&done.text)).ok_or("This file is damaged, or it is no PDF file")?;
+        let (pages, shape) = facts(&String::from_utf8_lossy(&done.text)).ok_or("This file is damaged, or it is not a PDF file")?;
         answer = json!({ "pages": pages, "shape": shape });
     }
     let is_secret = vault::around(&full).is_some();
@@ -102,7 +102,7 @@ fn neat(text: &str) -> String {
 
 /// The words of a document, without its looks.
 pub fn words(path: &str) -> Answer<Value> {
-    const NONE: &str = "There are no words in this file that can be shown";
+    const NONE: &str = "There is no text in this file that can be shown";
     let full = existing(path)?;
     let about = full.metadata().map_err(why)?;
     let end = full.extension().and_then(|end| end.to_str()).unwrap_or_default().to_lowercase();

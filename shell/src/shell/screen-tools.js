@@ -15,7 +15,7 @@ const LENS = 11;
 const ZOOM = 12;
 
 const tell = (title, text, more) => notify('screenshot', title, text, more);
-const fail = ({ message }) => tell('This did not work', message);
+const fail = ({ message }) => tell('The action failed', message);
 const wait = (time) => new Promise((done) => setTimeout(done, time));
 const copy = (text) => (system ? call('clipboard.put', text) : navigator.clipboard.writeText(text));
 
@@ -111,7 +111,10 @@ const HINTS = {
 async function openTool(kind) {
   if (tool) return closeTool();
   if (!system)
-    return tell('Only on Universal OS itself', 'A browser does not let a page see the screen.');
+    return tell(
+      'Only available on Universal OS',
+      'A browser does not allow a page to see the screen.',
+    );
   closePopovers();
   closeLayer();
   // Menus and Control Center must not be on the picture.
@@ -195,7 +198,10 @@ async function readWords(area) {
 
 async function copyText() {
   if (!system)
-    return tell('Only on Universal OS itself', 'A browser does not let a page see the screen.');
+    return tell(
+      'Only available on Universal OS',
+      'A browser does not allow a page to see the screen.',
+    );
   closePopovers();
   const chosen = await chooseArea();
   if (!chosen) return;
@@ -206,14 +212,17 @@ async function copyText() {
   if (await call('capture.words.state')) return readWords(chosen.area);
   waiting = chosen.area;
   openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="Read text"><h2>Get what reads text?</h2><p>The free program Tesseract reads English and Arabic, on this computer alone. It is about 15 MB to download and takes as much on the disk. This is only needed once.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('screen-text:get')}>Get</button></div></div>`,
+    `<div class="dialog glass thick" role="alertdialog" aria-label="Read text"><h2>Download the text recognition?</h2><p>The free program Tesseract reads English and Arabic, only on this computer. It is a download of about 15 MB and uses as much space on the disk. This is only required once.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('screen-text:get')}>Get</button></div></div>`,
     { dim: true },
   );
 }
 
 async function getReader() {
   closeLayer();
-  tell('Getting what reads text', 'You can go on meanwhile. The text is copied afterwards.');
+  tell(
+    'Downloading the text recognition',
+    'You can continue working. The text will be copied afterwards.',
+  );
   await call('capture.words.get');
   const area = waiting;
   waiting = null;

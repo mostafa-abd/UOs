@@ -63,10 +63,10 @@ fn is_link(text: &str) -> bool {
 
 /// Sends what it was started with to the running bridge.
 pub fn send(args: &[String]) -> Answer<()> {
-    let (way, rest) = args.split_first().ok_or("Nothing to open")?;
+    let (way, rest) = args.split_first().ok_or("There is nothing to open")?;
     let (app, items) = match way.as_str() {
         "--open" => (None, rest),
-        "--open-with" | "--open-app" => rest.split_first().map(|(app, items)| (Some(app), items)).ok_or("No app was named")?,
+        "--open-with" | "--open-app" => rest.split_first().map(|(app, items)| (Some(app), items)).ok_or("No app was specified")?,
         _ => return Err("Unknown option".into()),
     };
     // A program of Office that goes back to the page of Office says how large its window is.
@@ -91,7 +91,7 @@ fn read(text: &str, page_path: impl Fn(&Path) -> Option<String>, own_app: impl F
         return Err("This is not the name of an app".into());
     }
     if asked["start"] == true {
-        let mut answer = json!({ "start": app.ok_or("No app was named")? });
+        let mut answer = json!({ "start": app.ok_or("No app was specified")? });
         let at: Vec<u64> = asked["at"].as_array().into_iter().flatten().filter_map(Value::as_u64).collect();
         if at.len() == 4 && at.iter().all(|number| *number <= LARGEST_WINDOW) {
             answer["at"] = json!(at);
@@ -106,14 +106,14 @@ fn read(text: &str, page_path: impl Fn(&Path) -> Option<String>, own_app: impl F
         }
         let full = Path::new(item);
         if !full.is_absolute() || !full.exists() {
-            return Err("This file is not there any more".into());
+            return Err("This file no longer exists".into());
         }
         let path = page_path(full).ok_or("The apps of Universal OS only open files in your home folder and on your disks")?;
         app = app.or_else(|| own_app(full));
         items.push(json!({ "path": path, "folder": full.is_dir() }));
     }
     if items.is_empty() && app.is_none() {
-        return Err("Nothing to open".into());
+        return Err("There is nothing to open".into());
     }
     Ok(json!({ "app": app, "items": items }))
 }

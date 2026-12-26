@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 const DEEPEST: usize = 200;
 const PART: usize = 1 << 20;
-pub const STOPPED: &str = "It was stopped. Nothing has changed";
+pub const STOPPED: &str = "It was stopped. Nothing was changed";
 
 /// Whether to go on, and who hears how many bytes are done.
 pub struct Watch<'a> {
@@ -58,7 +58,7 @@ pub fn names(folder: &Path) -> Answer<Vec<OsString>> {
 
 fn walk(path: &Path, depth: usize, visit: &mut dyn FnMut(&Path, &Metadata) -> Answer<()>) -> Answer<()> {
     if depth > DEEPEST {
-        return Err(about(path, "There are too many folders inside each other"));
+        return Err(about(path, "There are too many nested folders"));
     }
     let look = path.symlink_metadata().map_err(failed(path))?;
     visit(path, &look)?;
@@ -141,7 +141,7 @@ pub fn measure(top: &Path) -> Answer<Size> {
     walk(top, 0, &mut |path, look| {
         let kind = look.file_type();
         if look.uid() != me {
-            return Err(about(path, "This item belongs to somebody else"));
+            return Err(about(path, "This item belongs to another person"));
         }
         if kind.is_fifo() || kind.is_socket() || kind.is_block_device() || kind.is_char_device() {
             return Err(about(path, "This is not a file, so it cannot be encrypted"));
@@ -254,7 +254,7 @@ fn copy_bytes(source: &mut File, target: &mut File, look: &Metadata, watch: &Wat
         watch.passed(count as u64)?;
     }
     if size != look.len() {
-        return Err("It has changed while it was read".into());
+        return Err("It was changed while it was being read".into());
     }
     if has_holes {
         target.set_len(size).map_err(why)?;

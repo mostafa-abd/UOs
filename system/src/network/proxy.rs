@@ -43,7 +43,7 @@ fn read(wish: &Value) -> Answer<Proxy> {
             let port = wish["port"].as_u64().or_else(|| text("port").parse().ok()).filter(|port| (1..=65535).contains(port)).ok_or("The port is a number, such as 8080")?;
             let host = text("host").trim_start_matches("http://").trim_end_matches('/');
             if !good_host(host) {
-                return Err("Write the name of the proxy, such as proxy.example.org".into());
+                return Err("Enter the name of the proxy, such as proxy.example.org".into());
             }
             let except: Vec<String> = text("except").split([',', ';', ' ', '\n']).map(str::trim).filter(|name| !name.is_empty()).map(str::to_owned).collect();
             if let Some(bad) = except.iter().find(|name| !good_host(name.trim_start_matches("*.").trim_start_matches('.'))) {

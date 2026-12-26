@@ -12,10 +12,10 @@ import { askComputer, computer, loadComputer } from './warden.js';
 let heard = null;
 
 const about = {
-  on: 'Nobody from the internet can connect. Devices in your own network only reach what you turned on: linked phones, shared folders and the ports below.',
+  on: 'No one from the internet can connect. Devices in your own network only reach what you have turned on: linked phones, shared folders and the ports below.',
   strict:
-    'Nobody can connect, also not your own phone or a shared folder. Right for a network with strangers in it. Printers may not be found.',
-  off: 'Every program that waits for others can be reached from your network. This is not safe in a café or a hotel.',
+    'No one can connect, including your own phone and shared folders. Recommended for public networks. Printers may not be found.',
+  off: 'Every program that waits for connections can be reached from your network. This is not safe in a café or a hotel.',
 };
 
 const isOpen = ({ firewall }, kind, port) =>
@@ -30,7 +30,7 @@ function heardRow(all, door) {
     esc(doorName(door)),
     open || mode !== 'on'
       ? `<span class="value">${reach ? 'Open' : 'Closed'}</span>`
-      : button('door:let', `${kind} ${port} ${doorName(door)}`, 'Let In…'),
+      : button('door:let', `${kind} ${port} ${doorName(door)}`, 'Allow…'),
     `Port ${port} (${kind.toUpperCase()})${reach ? '' : ', closed by the firewall'}`,
   );
 }
@@ -54,12 +54,12 @@ export function firewallPane() {
       'Firewall',
       [
         ['on', 'On'],
-        ['strict', 'On, closed for everybody'],
+        ['strict', 'On, closed to all devices'],
         ['off', 'Off'],
       ],
       mode,
     ),
-  )}<p class="${mode === 'off' ? 'setting-problem' : 'setting-note'}">${about[mode]}</p>${heading('Open ports')}${group(...(doors.length ? doors : [value('None', '')]))}<div class="setting-end">${button('door:open', '', 'Open a Port…')}</div>${heading('Programs that wait for others')}${group(...(heard ? (heard.length ? heard.map((door) => heardRow(all, door)) : [value('None', '')]) : [LOOKING]))}`;
+  )}<p class="${mode === 'off' ? 'setting-problem' : 'setting-note'}">${about[mode]}</p>${heading('Open ports')}${group(...(doors.length ? doors : [value('None', '')]))}<div class="setting-end">${button('door:open', '', 'Open a Port…')}</div>${heading('Programs that wait for connections')}${group(...(heard ? (heard.length ? heard.map((door) => heardRow(all, door)) : [value('None', '')]) : [LOOKING]))}`;
 }
 
 /** Whatever opens a door asks for the password, in the same dialog. */
@@ -71,9 +71,9 @@ function openDoor(name = '', port = '', kind = 'tcp') {
     )
     .join('');
   openForm('door', {
-    title: name ? `Let others reach ${esc(name)}?` : 'Open a port',
-    text: 'Every device in your network can then connect to it. Devices from the internet still cannot.',
-    fields: `${name ? '' : `<label class="select"><select id="door-known" aria-label="For what"><option value="">For something else…</option>${presets}</select>${symbol('select', 2.2)}</label>`}<label class="field">Name<input id="door-name" value="${esc(name)}" autocomplete="off" required maxlength="60"></label><label class="field">Port<input id="door-port" value="${esc(port)}" inputmode="numeric" autocomplete="off" required maxlength="5"></label><label class="select"><select id="door-kind" aria-label="Kind"><option value="tcp">TCP</option><option value="udp" ${kind === 'udp' ? 'selected' : ''}>UDP</option></select>${symbol('select', 2.2)}</label>${computer().password ? '<input id="door-password" type="password" placeholder="Your password" aria-label="Your password" autocomplete="off" required maxlength="128">' : ''}`,
+    title: name ? `Allow others to reach ${esc(name)}?` : 'Open a port',
+    text: 'Every device in your network will be able to connect to it. Devices on the internet still cannot.',
+    fields: `${name ? '' : `<label class="select"><select id="door-known" aria-label="For what"><option value="">For another purpose…</option>${presets}</select>${symbol('select', 2.2)}</label>`}<label class="field">Name<input id="door-name" value="${esc(name)}" autocomplete="off" required maxlength="60"></label><label class="field">Port<input id="door-port" value="${esc(port)}" inputmode="numeric" autocomplete="off" required maxlength="5"></label><label class="select"><select id="door-kind" aria-label="Kind"><option value="tcp">TCP</option><option value="udp" ${kind === 'udp' ? 'selected' : ''}>UDP</option></select>${symbol('select', 2.2)}</label>${computer().password ? '<input id="door-password" type="password" placeholder="Your password" aria-label="Your password" autocomplete="off" required maxlength="128">' : ''}`,
     go: 'Open',
   });
 }

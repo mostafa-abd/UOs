@@ -30,7 +30,7 @@ async function openInWindows(id, path) {
   const { running, name } = await throughDoor(() => call('wine.open', id, path));
   if (!running) return;
   const place = `“${name}” is in the folder Documents of this program. Open it there.`;
-  notify(id, `${plainName(id)} is running already`, place);
+  notify(id, `${plainName(id)} is already running`, place);
 }
 
 /** Opens a file with an app of the shell, or with a Windows program. */
@@ -60,7 +60,7 @@ async function openLink(app, link) {
 
 /** What other programs hand over. The bridge has checked the paths, the links and the name. */
 function onHandedOver({ start, at, app, items = [], problem }) {
-  if (problem) return notify('files', 'This was not opened', problem);
+  if (problem) return notify('files', 'This could not be opened', problem);
   const id = shellId(start ?? app ?? '');
   if (start === 'office' && at) return runAction('office:home', at);
   if (start) {
@@ -69,7 +69,7 @@ function onHandedOver({ start, at, app, items = [], problem }) {
     return notify(
       'files',
       'This app is not installed',
-      'The shortcut leads to an app that is gone.',
+      'The shortcut leads to an app that no longer exists.',
     );
   }
   if (!items.length) return systemApps[id] && openWindow(id);
@@ -77,7 +77,8 @@ function onHandedOver({ start, at, app, items = [], problem }) {
     if (link) openLink(id, link);
     else if (folder) runAction('files:open-path', path);
     else if (id) openInShell(id, path);
-    else notify('files', nameOf(path), `${appName('files')} knows no app for this file yet.`);
+    else
+      notify('files', nameOf(path), `${appName('files')} does not have an app for this file yet.`);
   }
 }
 
@@ -87,7 +88,7 @@ function onGiven({ program, beside, failed, reason }) {
     notify(
       'files',
       'Both versions were kept',
-      `The file was also changed somewhere else, so ${program} saved “${beside}”.`,
+      `The file was also changed in another place, so ${program} saved “${beside}”.`,
     );
   else
     notify(

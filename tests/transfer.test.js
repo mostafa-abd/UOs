@@ -94,7 +94,7 @@ test('samples merge, are replaced and come back', async () => {
   const work = newBatch();
   carrySamples('move', [refOf('pictures', first)], 'documents', { 'plan.png': 'replace' }, work);
   assert.deepEqual(names(), before);
-  assert.equal(findItem(refOf('documents', copy)), null, 'the old one is in the Trash');
+  assert.equal(findItem(refOf('documents', copy)), null, 'the old one was moved to the Trash');
   for (const step of [...work.steps].reverse()) await reverse(step, newBatch());
   assert.deepEqual(names(), before);
   assert.ok(folders.pictures.items.some(({ name }) => name === 'plan.png'));

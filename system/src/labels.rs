@@ -34,11 +34,11 @@ pub fn fit(name: &str, format: &str) -> Answer<String> {
         _ => name.encode_utf16().count(),
     };
     if length > most {
-        return Err(format!("This name is too long. This disk takes names of up to {most} letters"));
+        return Err(format!("This name is too long. This disk accepts names of up to {most} characters"));
     }
     if format == "vfat" {
         if !name.is_ascii() || name.contains(|sign| NOT_ON_FAT.contains(sign)) {
-            return Err("This disk only takes names with the letters A to Z, numbers and spaces".into());
+            return Err("This disk only accepts names with the letters A to Z, numbers and spaces".into());
         }
         return Ok(name.to_ascii_uppercase());
     }

@@ -14,7 +14,7 @@ test('times are read like a clock', () => {
 test('a missing camera is told from one that is busy', () => {
   assert.equal(whyNot('NotFoundError', true).title, 'No camera found');
   assert.ok(whyNot('NotFoundError', true).missing);
-  assert.equal(whyNot('NotReadableError', false).title, 'The microphone does not answer');
+  assert.equal(whyNot('NotReadableError', false).title, 'The microphone does not respond');
   assert.match(whyNot('NotAllowedError', true).title, /cannot be used/);
 });
 

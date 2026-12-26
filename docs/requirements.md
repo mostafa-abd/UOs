@@ -8,7 +8,7 @@ Universal OS is for PCs and laptops with a 64-bit processor by Intel or AMD. The
 
 **In Windows, before you download anything.** Get [Check-Computer.cmd](../migration/windows/Check-Computer.cmd) (open the link, then "Download raw file") and double-click it. It needs Windows 8.1, 10 or 11, installs nothing, asks for no administrator, and sends nothing. The file has no signature of a company, so Windows can warn before it opens it. It is plain text: open it in Notepad to read what it does.
 
-**From the USB stick.** Universal OS starts without touching the disk. Open System Settings › General › "Does this computer fit?". The installer shows the same before it asks for a disk. This check is the surer one, because it sees which drivers really work.
+**From the USB stick.** Universal OS starts without touching the disk. Open System Settings › General › "Is this computer compatible?". The installer shows the same before it asks for a disk. This check is the surer one, because it sees which drivers really work.
 
 Both use one table of rules, [system/data/fit.json](../system/data/fit.json), and say one of three things for each part: _works_, _works with limits_, or _does not fit_.
 

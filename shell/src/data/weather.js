@@ -48,7 +48,11 @@ export function readSky(code = 'cloudy') {
 const WINDS = ['north', 'north east', 'east', 'south east', 'south', 'south west', 'west'];
 const windFrom = (degrees) => [...WINDS, 'north west'][Math.round(degrees / 45) % 8];
 const pressureWords = (value) =>
-  value < 1000 ? 'Low, often with rain.' : value > 1025 ? 'High, often dry.' : 'As usual.';
+  value < 1000
+    ? 'Low, often with rain.'
+    : value > 1025
+      ? 'High, often with dry weather.'
+      : 'As usual.';
 const strength = (uv) =>
   uv < 3 ? 'Low' : uv < 6 ? 'Moderate' : uv < 8 ? 'High' : uv < 11 ? 'Very high' : 'Extreme';
 
@@ -120,7 +124,7 @@ export function readForecast(series, now = new Date()) {
     }),
     days,
     cards: [
-      ['sun', 'UV index', uv, `${strength(uv)}, when no cloud is in the way.`],
+      ['sun', 'UV index', uv, `${strength(uv)}, without clouds.`],
       [
         'wind',
         'Wind',

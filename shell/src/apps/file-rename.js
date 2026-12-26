@@ -109,7 +109,7 @@ export async function askNames(refs) {
         [4, '0001, 0002, 0003'],
       ],
     )}${pick('letters', 'Letters', [
-      ['words', 'Every Word Begins Large'],
+      ['words', 'Capitalize Every Word'],
       ['first', 'Only the first letter'],
       ['lower', 'all small'],
       ['upper', 'ALL LARGE'],
@@ -143,8 +143,8 @@ export async function askEnd(item, name) {
   const [body, after] = splitName(name);
   if (!before || before.toLowerCase() === after.toLowerCase()) return name;
   const answer = await ask(
-    after ? `Change the end from “${before}” to “${after}”?` : `Remove the end “${before}”?`,
-    'The end of the name says what kind of file this is. With another one it may open in another app, or not at all.',
+    after ? `Change the ending from “${before}” to “${after}”?` : `Remove the ending “${before}”?`,
+    'The ending of the name shows what type of file this is. With another ending, it may open in another app, or not at all.',
     [
       ['use', after ? `Use ${esc(after)}` : 'Remove It'],
       ['keep', `Keep ${esc(before)}`],
@@ -155,7 +155,7 @@ export async function askEnd(item, name) {
 }
 
 export const askOther = (name) =>
-  ask(`“${name}” is here already`, 'Another item in this folder has this name.', [
+  ask(`“${name}” already exists here`, 'Another item in this folder has this name.', [
     ['', 'Choose Another Name'],
   ]);
 
@@ -169,9 +169,9 @@ async function askAppName(id) {
   const name = await askName({
     art: iconFor(id),
     title: `Rename “${plainName(id)}”`,
-    text: 'You see this name in the Dock, in Apps, in search and in the menu bar. The app itself is not changed.',
+    text: 'This name is shown in the Dock, in Apps, in search and in the menu bar. The app itself is not changed.',
     value: plainName(id),
-    reset: isChanged ? 'Use the First Name Again' : '',
+    reset: isChanged ? 'Use Original Name' : '',
   });
   if (name !== null) nameApp(id, name);
 }
@@ -183,7 +183,7 @@ export async function explainFixed(ref, makeAlias) {
   const { name } = findItem(ref);
   const answer = await ask(
     `“${name}” keeps its name`,
-    'Apps save files in this folder and look for it by this name. You can make an alias of it with any name you like.',
+    'Apps save files in this folder and find it by this name. You can make an alias of it with any name.',
     [
       ['alias', 'Make an Alias'],
       ['', 'OK'],

@@ -259,7 +259,7 @@ function statusText() {
     return `${chosen.length} of ${Math.max(total, chosen.length)} selected${size}`;
   }
   if (searchStatus(state.current)) return searchStatus(state.current);
-  const fixed = diskOf(state.current)?.readOnly ? ', can only be read' : '';
+  const fixed = diskOf(state.current)?.readOnly ? ', read only' : '';
   return `${total} item${total === 1 ? '' : 's'}${fixed}`;
 }
 
@@ -505,7 +505,7 @@ function goUp() {
 function openItem(ref) {
   const item = findItem(ref);
   if (!item) return;
-  if (placeOf(ref) === 'trash') return notify('files', item.name, 'Put this item back to open it.');
+  if (placeOf(ref) === 'trash') return notify('files', item.name, 'Restore this item to open it.');
   if (openStandIn(ref)) return;
   if (item.lock === 'locked') return runAction('vault:open', item.path);
   if (item.kind === 'folder') return goTo(item.target);
@@ -524,7 +524,7 @@ async function openPath(path) {
   const ref = await findByPath(path);
   if (ref) return openItem(ref);
   if (placeAt(path)) return goTo(placeAt(path));
-  notify('files', path.slice(path.lastIndexOf('/') + 1), 'It is not there any more.');
+  notify('files', path.slice(path.lastIndexOf('/') + 1), 'It no longer exists.');
 }
 
 /** Shows an item in its folder. */
@@ -539,14 +539,15 @@ function reveal(ref) {
 async function showPath(path) {
   const ref = await findByPath(path);
   if (ref) reveal(ref);
-  else notify('files', path.slice(path.lastIndexOf('/') + 1), 'It is not there any more.');
+  else notify('files', path.slice(path.lastIndexOf('/') + 1), 'It no longer exists.');
 }
 
 /** Opens everything that is chosen. Folders come in tabs, so that all of them are there. */
 function open(ref) {
   const refs = targets(ref);
   if (refs.length < 2) return openItem(ref);
-  if (refs.length > MOST) return notify('files', nameOf(refs), `Open up to ${MOST} at a time.`);
+  if (refs.length > MOST)
+    return notify('files', nameOf(refs), `You can open up to ${MOST} at a time.`);
   for (const one of refs) {
     const item = findItem(one);
     if (item?.kind === 'folder' && placeOf(one) !== 'trash')
@@ -879,10 +880,10 @@ async function paste(target) {
   if (others?.refs.length) return put(others.refs, place, 'copy');
   if (others)
     return others.kind === 'files'
-      ? notify('files', 'Paste', 'The copied files are outside of your folders.')
+      ? notify('files', 'Paste', 'The copied files are outside your folders.')
       : change((batch) => pasteAsFile(place, batch), 'Paste', 'Paste');
   if (!clipboard?.refs.some(findItem))
-    return notify('files', 'Paste', 'Nothing was copied yet that can be pasted here.');
+    return notify('files', 'Paste', 'There are no copied files to paste.');
   const { refs, cut } = clipboard;
   if (cut) clipboard = null;
   return put(refs, place, cut ? 'move' : 'copy');
@@ -1013,7 +1014,7 @@ async function giveName(ref, name) {
 
 const askEmpty = () =>
   openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="Empty Trash"><h2>Delete the items in the Trash forever?</h2><p>You cannot undo this.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('files:empty')}>Empty Trash</button></div></div>`,
+    `<div class="dialog glass thick" role="alertdialog" aria-label="Empty Trash"><h2>Delete the items in the Trash forever?</h2><p>This cannot be undone.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('files:empty')}>Empty Trash</button></div></div>`,
     { dim: true },
   );
 
@@ -1022,7 +1023,7 @@ function askErase(refs, why = '') {
   doomed = refs;
   const what = refs.length > 1 ? nameOf(refs) : `“${esc(nameOf(refs))}”`;
   openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="Delete forever"><h2>Delete ${what} forever?</h2><p>${why} You cannot undo this.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('files:erase')}>Delete</button></div></div>`,
+    `<div class="dialog glass thick" role="alertdialog" aria-label="Delete forever"><h2>Delete ${what} forever?</h2><p>${why} This cannot be undone.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('files:erase')}>Delete</button></div></div>`,
     { dim: true },
   );
 }

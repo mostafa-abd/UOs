@@ -19,11 +19,11 @@ import { chooseFolder, chooseTarget } from './file-dialog.js';
 
 /** The longest side in dots, or 0 for the size it has. */
 const sizes = [
-  ['0', 'As it is'],
+  ['0', 'Unchanged'],
   ['2560', 'Large (2560)'],
   ['1600', 'Medium (1600)'],
   ['800', 'Small (800)'],
-  ['own', 'Own size…'],
+  ['own', 'Custom size…'],
 ];
 const MOST = 12_000;
 
@@ -54,7 +54,7 @@ export async function askExport(paths) {
   const what = paths.length > 1 ? `${paths.length} Pictures` : nameOf(paths[0]);
   const list = Object.entries(formats).map(([id, [name]]) => [id, name]);
   openLayer(
-    `<form class="dialog event-dialog export-dialog glass thick" data-form="export-pictures" role="dialog" aria-label="Save As"><h2 dir="auto">Save ${esc(what)} As</h2><label>Format${select('format', list, last.format)}</label><label>Size${select('size', sizes, last.size)}</label><label data-own hidden>Longest side<input type="number" name="own" min="16" max="${MOST}" value="1200"></label><label data-quality>Quality<input type="range" name="quality" min="30" max="100" value="${last.quality}" style="--value:${((last.quality - 30) / 70) * 100}%"></label><p role="status"></p><div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">Continue</button></div></form>`,
+    `<form class="dialog event-dialog export-dialog glass thick" data-form="export-pictures" role="dialog" aria-label="Save As"><h2 dir="auto" data-ours>Save ${esc(what)} As</h2><label>Format${select('format', list, last.format)}</label><label>Size${select('size', sizes, last.size)}</label><label data-own hidden>Longest side<input type="number" name="own" min="16" max="${MOST}" value="1200"></label><label data-quality>Quality<input type="range" name="quality" min="30" max="100" value="${last.quality}" style="--value:${((last.quality - 30) / 70) * 100}%"></label><p role="status"></p><div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">Continue</button></div></form>`,
     { dim: true },
   );
   describe();
@@ -85,7 +85,7 @@ function describe() {
   $('[data-quality]', form).hidden = format === 'png';
   const { sides, paths } = wanted;
   const size = sides ? `${sidesFor(...sides, longest).join(' × ')} dots. ` : '';
-  const together = format === 'pdf' && paths.length > 1 ? 'One file with a page for each. ' : '';
+  const together = format === 'pdf' && paths.length > 1 ? 'One file with one page for each. ' : '';
   $('[role=status]', form).textContent =
     `${size}${together}The old ${paths.length > 1 ? 'files stay' : 'file stays'}.`;
 }

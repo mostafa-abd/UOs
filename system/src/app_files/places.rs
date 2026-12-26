@@ -89,7 +89,7 @@ impl Reach {
             "some" => {
                 let places = places.as_array().ok_or("Unknown request")?;
                 if places.len() > MOST {
-                    return Err("These are too many folders".into());
+                    return Err("Too many folders were chosen".into());
                 }
                 Ok(Reach::of(places.iter().map(|word| asked(word.as_str().unwrap_or_default())).collect::<Answer<_>>()?))
             }

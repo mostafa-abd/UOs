@@ -15,10 +15,10 @@ function isSimple(pin) {
 }
 
 export function problemWithPin(pin, again) {
-  if (!/^[0-9]*$/.test(pin)) return 'A PIN has only digits.';
+  if (!/^[0-9]*$/.test(pin)) return 'A PIN can only contain digits.';
   if (pin.length < SHORTEST || pin.length > LONGEST)
     return `A PIN has ${SHORTEST} to ${LONGEST} digits.`;
   if (isSimple(pin)) return 'This PIN is too easy to guess. Choose another one.';
-  if (pin !== again) return 'The two PINs are not the same.';
+  if (pin !== again) return 'The two PINs do not match.';
   return '';
 }

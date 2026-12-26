@@ -47,10 +47,10 @@ pub fn state() -> Value {
 pub fn enter(room: Room) -> Answer<Room> {
     let state = state();
     if state["there"] != true {
-        return Err("The program that makes RAR files is not here yet".into());
+        return Err("The program that makes RAR files is not installed yet".into());
     }
     if state["key"] != true && state["days"] == 0 {
-        return Err("The trial of RAR is over. It needs a key from its makers now".into());
+        return Err("The trial of RAR has ended. It now requires a key from its developers".into());
     }
     let folder = folder();
     let room = room.show(&folder.join("rar"), INSIDE);
@@ -96,7 +96,7 @@ pub fn use_key(path: &str) -> Answer<Value> {
     }
     let place = folder().join("rarreg.key");
     if !folder().join("rar").is_file() {
-        return Err("The program that makes RAR files is not here yet".into());
+        return Err("The program that makes RAR files is not installed yet".into());
     }
     write_private(&place, &key)?;
     let asked = enter(Room::new()).and_then(|room| {

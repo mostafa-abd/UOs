@@ -76,7 +76,7 @@ def ask(address, seconds=20, tries=3, **headers):
         if error.code == 304:
             return None
         if error.code == 404:
-            raise Problem('It is not there any more') from error
+            raise Problem('It no longer exists') from error
         if error.code in (429, 502, 503, 504):
             if tries > 1:
                 time.sleep(3)
@@ -84,7 +84,7 @@ def ask(address, seconds=20, tries=3, **headers):
             raise Problem('The server is busy. Try again in a few minutes') from error
         raise Problem(f'The server answered with the error {error.code}') from error
     except (urllib.error.URLError, OSError) as error:
-        raise Problem('There is no internet connection, or the server does not answer') from error
+        raise Problem('There is no internet connection, or the server does not respond') from error
 
 
 def read(address, most=4_000_000):
@@ -410,7 +410,7 @@ def get(name_id, folder):
                     tell({'percent': percent})
                     last = percent
         except OSError as error:
-            raise Problem('The connection broke while it was loading') from error
+            raise Problem('The connection was interrupted during the download') from error
     if checksum.hexdigest() != installer['sha256']:
         raise Problem('The file is not the one that its maker listed, so it was not opened')
     if installer['inside']:

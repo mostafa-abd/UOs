@@ -4,14 +4,14 @@
 export const dnsServers = [
   [
     '',
-    'The one of each network',
-    'Your internet provider or the router sees the names of all pages',
+    'The default of each network',
+    'Your internet provider or the router can see the names of all pages',
   ],
   ['cloudflare', 'Cloudflare', 'Fast. Blocks nothing'],
-  ['cloudflare-family', 'Cloudflare for families', 'Blocks malware and pages for adults'],
+  ['cloudflare-family', 'Cloudflare for families', 'Blocks malware and adult content'],
   ['quad9', 'Quad9', 'Blocks pages that are known to be dangerous'],
   ['adguard', 'AdGuard', 'Blocks advertising and trackers'],
-  ['mullvad', 'Mullvad', 'Blocks nothing, keeps no records'],
+  ['mullvad', 'Mullvad', 'Blocks nothing, stores no records'],
   ['google', 'Google', 'Fast. Blocks nothing'],
   ['own', 'Another server…', ''],
 ];
@@ -34,7 +34,7 @@ export function speedWords({ down, up, delay }) {
   const good = [
     [down >= 25, 'films in 4K'],
     [down >= 5 && down < 25, 'films in full HD'],
-    [down >= 1 && down < 5, 'films in small'],
+    [down >= 1 && down < 5, 'films in low resolution'],
     [down >= 3 && up >= 3 && delay < 150, 'video calls'],
     [delay < 60 && down >= 3, 'games with others'],
   ].filter(([fits]) => fits);
@@ -53,7 +53,7 @@ export const bandOf = (frequency) => {
 
 export const safetyOf = (security) =>
   !security || security === '--'
-    ? 'None. Others nearby can listen'
+    ? 'None. Others nearby can read the traffic'
     : /WEP/.test(security)
       ? 'WEP, which is easy to break'
       : security;
@@ -67,7 +67,7 @@ export const knownDoors = [
   ['Minecraft', 25565, 'tcp'],
   ['Minecraft Bedrock', 19132, 'udp'],
   ['Web page', 80, 'tcp'],
-  ['Web page while making it', 3000, 'tcp'],
+  ['Web page during creation', 3000, 'tcp'],
   ['Syncthing', 22000, 'tcp'],
   ['Jellyfin', 8096, 'tcp'],
   ['Steam Remote Play', 27036, 'tcp'],

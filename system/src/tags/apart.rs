@@ -87,7 +87,7 @@ pub fn get(path: &Path, has_place: impl Fn(&Path) -> bool) -> Option<String> {
 /// `names` can be empty. `flush` brings it to the disk.
 pub fn set(path: &Path, names: &str) -> Answer<()> {
     let Some((disk, path)) = place(path) else {
-        return if names.is_empty() { Ok(()) } else { Err("This disk has no place for tags".into()) };
+        return if names.is_empty() { Ok(()) } else { Err("This disk does not support tags".into()) };
     };
     with(|list| {
         let items = list.disks.entry(disk).or_default();

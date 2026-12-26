@@ -172,7 +172,7 @@ export function solve(text, { degrees = true } = {}) {
     return value;
   };
 
-  if (!tokens.length) refuse('Nothing to work out');
+  if (!tokens.length) refuse('Nothing to calculate');
   const value = sum();
   if (at < tokens.length)
     refuse(tokens[at] === ')' ? 'A bracket is missing' : 'This is not a formula');

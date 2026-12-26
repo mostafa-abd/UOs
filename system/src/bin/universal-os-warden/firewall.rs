@@ -106,7 +106,7 @@ pub fn open(port: u64, kind: &str, name: &str) -> Answer<()> {
     let mut ports = own_ports(&choices::read());
     ports.retain(|(other, number, _)| (other.as_str(), *number) != (kind, port));
     if ports.len() >= MOST {
-        return Err("There are too many open ports. Close one first".into());
+        return Err("There are too many open ports. First close one".into());
     }
     let name: String = name.chars().filter(|letter| !letter.is_control()).take(60).collect();
     ports.push((kind.into(), port, name.trim().into()));

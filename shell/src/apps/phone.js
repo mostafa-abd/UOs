@@ -139,7 +139,7 @@ function question({ key, kind, name, code, files, count, size, text }) {
   const title = isLink ? `Link with “${esc(name)}”?` : `“${esc(name)}” wants to send you something`;
   const what = isLink
     ? code
-      ? `Only link when that device shows the same code: <strong>${esc(code)}</strong>`
+      ? `Only link it if that device shows the same code: <strong>${esc(code)}</strong>`
       : 'Only link a device that you have in front of you.'
     : text
       ? `A text: “${esc(text)}”`
@@ -184,7 +184,7 @@ function mediaCard(phone) {
 function linkRows(phone) {
   const isPhone = ['phone', 'tablet'].includes(phone.kind);
   const apple = isApple(phone);
-  const word = (link) => (link.near ? 'Connected' : 'Not in reach');
+  const word = (link) => (link.near ? 'Connected' : 'Out of range');
   const rows = [];
   if (phone.wifi)
     rows.push(
@@ -196,7 +196,7 @@ function linkRows(phone) {
         'Wi-Fi',
         button('phone:guide', apple ? 'iphone' : 'android', 'Set Up…'),
         apple
-          ? 'For files, the clipboard and finding each other'
+          ? 'For files, the clipboard and finding devices'
           : 'For files, notifications, music and the clipboard',
       ),
     );
@@ -222,21 +222,21 @@ function linkRows(phone) {
 }
 
 /** Said where people look for it, not only in the documentation. */
-const appleNote = `<p class="phone-note">${symbol('info')}<span>An iPhone gives other systems less than an Android phone does. Calls, contacts and new messages work over Bluetooth, but no older messages, no groups and no pictures in messages. Notifications of other apps cannot be shown here yet.</span></p>`;
+const appleNote = `<p class="phone-note">${symbol('info')}<span>An iPhone shares less with other systems than an Android phone does. Calls, contacts and new messages work over Bluetooth, but older messages, groups and pictures in messages do not. Notifications of other apps cannot be shown here yet.</span></p>`;
 
 function overview(phone) {
   const has = (ability) => Boolean(linkFor(phone, ability));
   const moves = app.data.moves.filter(({ device }) => device === phone.name);
   const battery = batteryLine(phone.battery);
   const isPhone = ['phone', 'tablet'].includes(phone.kind) || phone.blue;
-  return `<div class="phone-page"><header class="phone-hero">${deviceArt(phone)}<h2>${esc(phone.name)}</h2><p>${stateLine(phone)}${battery ? ` · Battery ${battery}` : ''}</p><div class="big-buttons">${isPhone ? bigButton('bubble', 'Messages', 'phone:messages', phone.id, false) : ''}${bigButton('share', 'Send Files', 'phone:pick', phone.id, !has('files'))}${bigButton('copy', 'Send Clipboard', 'phone:clip', phone.id, !has('clipboard'))}${bigButton('documents', 'Open Files', 'phone:browse', phone.id, !has('browse'))}${bigButton('ring', 'Let It Ring', 'phone:ring', phone.id, !has('find'))}</div></header>${phone.near ? '' : `<p class="phone-note">${symbol('info')}<span>Bring it into the same network as this computer, with KDE Connect open, or near enough for Bluetooth. It connects by itself then.</span></p>`}${mediaCard(phone)}${moves.length ? heading('Files') + moveRows(moves) : ''}${linkRows(phone)}${isApple(phone) ? appleNote : ''}<div class="phone-end">${button('phone:rules', '', 'What It May Do…')}${button('phone:unlink-ask', phone.id, 'Unlink…')}</div></div>`;
+  return `<div class="phone-page"><header class="phone-hero">${deviceArt(phone)}<h2>${esc(phone.name)}</h2><p>${stateLine(phone)}${battery ? ` · Battery ${battery}` : ''}</p><div class="big-buttons">${isPhone ? bigButton('bubble', 'Messages', 'phone:messages', phone.id, false) : ''}${bigButton('share', 'Send Files', 'phone:pick', phone.id, !has('files'))}${bigButton('copy', 'Send Clipboard', 'phone:clip', phone.id, !has('clipboard'))}${bigButton('documents', 'Open Files', 'phone:browse', phone.id, !has('browse'))}${bigButton('ring', 'Ring the Phone', 'phone:ring', phone.id, !has('find'))}</div></header>${phone.near ? '' : `<p class="phone-note">${symbol('info')}<span>Connect it to the same network as this computer, with KDE Connect open, or bring it near enough for Bluetooth. It then connects automatically.</span></p>`}${mediaCard(phone)}${moves.length ? heading('Files') + moveRows(moves) : ''}${linkRows(phone)}${isApple(phone) ? appleNote : ''}<div class="phone-end">${button('phone:rules', '', 'Permissions…')}${button('phone:unlink-ask', phone.id, 'Unlink…')}</div></div>`;
 }
 
 function askUnlink(id) {
   const phone = phoneOf(id);
   if (!phone) return;
   openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="Unlink the device"><span class="way-icon">${symbol(iconOf(phone))}</span><h2>Unlink “${esc(phone.name)}”?</h2><p>It cannot send you anything any more, and its messages and calls no longer show here. You can link it again at any time.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('phone:unlink', id)}>Unlink</button></div></div>`,
+    `<div class="dialog glass thick" role="alertdialog" aria-label="Unlink the device"><span class="way-icon">${symbol(iconOf(phone))}</span><h2>Unlink “${esc(phone.name)}”?</h2><p>It can no longer send you anything, and its messages and calls are no longer shown here. You can link it again at any time.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('phone:unlink', id)}>Unlink</button></div></div>`,
     { dim: true },
   );
 }
@@ -336,7 +336,7 @@ function menus() {
           { disabled: !phones().length },
         ) +
         line +
-        item('Let It Ring', 'phone:ring', id, { icon: 'ring', ...can('find') }) +
+        item('Ring the Phone', 'phone:ring', id, { icon: 'ring', ...can('find') }) +
         item('Unlink…', 'phone:unlink-ask', id, { disabled: !phone }),
     },
   };
@@ -391,7 +391,7 @@ async function openNumber(link) {
   const phone = phones().find((one) => linkFor(one, ability)) ?? phones()[0];
   if (!phone) {
     reveal('add');
-    throw new Error(`Link a phone first. The number is ${wish.number}.`);
+    throw new Error(`First link a phone. The number is ${wish.number}.`);
   }
   if (wish.write) {
     const person = { name: wish.number, number: wish.number };
@@ -412,7 +412,9 @@ const listeners = {
     notify(
       'phone',
       'Not linked',
-      late ? 'Nobody accepted on the other device.' : `“${name ?? 'The device'}” declined.`,
+      late
+        ? 'The link was not accepted on the other device.'
+        : `“${name ?? 'The device'}” declined.`,
     ),
   find: startRinging,
   page: offerPage,
@@ -438,7 +440,7 @@ function closeAdd(device) {
 
 const send = (ability, name) => (id) => {
   const link = linkFor(phoneOf(id) ?? { off: [] }, ability);
-  if (link) return tellPhone('This did not work', name, { device: link.id });
+  if (link) return tellPhone('The action failed', name, { device: link.id });
 };
 
 export const phone = {
@@ -462,7 +464,7 @@ export const phone = {
       'phone:answer'(value) {
         const [yes, ...key] = value.split(' ');
         const about = { key: key.join(' '), on: yes === 'yes' };
-        tellPhone('This question is gone', 'answer', about);
+        tellPhone('This request no longer exists', 'answer', about);
       },
       'phone:clip': async (id) => {
         const phone = phoneOf(id);
@@ -480,7 +482,7 @@ export const phone = {
       'phone:media'(action) {
         const { wifi } = current() ?? {};
         const { player } = wifi?.talk?.media ?? {};
-        if (player) tellPhone('This did not work', 'media', { device: wifi.id, player, action });
+        if (player) tellPhone('The action failed', 'media', { device: wifi.id, player, action });
       },
       'phone:number': openNumber,
       'phone:rules': () => runAction('settings:open', 'phone'),

@@ -75,7 +75,7 @@ fn nft(script: &str) -> Answer<()> {
         let _ = input.write_all(script.as_bytes());
     }
     let is_done = child.wait().is_ok_and(|status| status.success());
-    if is_done { Ok(()) } else { Err("The firewall did not open for your devices".into()) }
+    if is_done { Ok(()) } else { Err("The firewall was not opened for your devices".into()) }
 }
 
 fn answer(request: &Value) -> Answer<Value> {

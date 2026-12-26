@@ -17,11 +17,11 @@ export const appsWithRights = () =>
 /** [right, name, detail]. A right that an app never asked for is not in the answer, and not here. */
 const switches = {
   network: ['Internet', 'Also your own network'],
-  sound: ['Sound and microphone', 'Linux apps get both together'],
+  sound: ['Sound and microphone', 'Linux apps receive both together'],
   devices: ['Cameras and other devices', 'Also game controllers and USB devices'],
   outside: [
-    'Programs outside of its own space',
-    'Some editors need it. With it, an app can do all that you can',
+    'Programs outside its own space',
+    'Some editors require it. With it, an app can do everything that you can',
   ],
 };
 
@@ -56,12 +56,12 @@ export function rowsOf(kind, rights) {
 /** What nobody has to switch, because it is so for every app of this kind. */
 export const facts = {
   linux:
-    'It has no way to ask where you are, and it is asked each time before it sees your screen.',
-  web: 'It is a page in Brave. It sees only files that you give it, and it is asked each time before it sees your screen.',
+    'It cannot request your location, and it is asked each time before it can see your screen.',
+  web: 'It is a page in Brave. It can only access files that you give it, and it is asked each time before it can see your screen.',
   windows:
-    'It sees only the files in its own space and those that you open with it. It has no camera.',
+    'It can only access the files in its own space and those that you open with it. It has no access to the camera.',
   android:
-    'Android asks by itself when an app wants something for the first time, and keeps the answers. Apps see no files of yours.',
+    'Android asks automatically when an app requests something for the first time, and keeps the answers. Apps cannot access your files.',
 };
 
 /* ---------- The camera and the microphone right now ---------- */

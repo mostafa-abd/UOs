@@ -46,7 +46,7 @@ pub fn from_jpegs(pictures: &[Vec<u8>]) -> Answer<Vec<u8>> {
     add(&mut file, 1, "<< /Type /Catalog /Pages 2 0 R >>".into(), &[]);
     add(&mut file, 2, format!("<< /Type /Pages /Kids [{}] /Count {} >>", pages.join(" "), pages.len()), &[]);
     for (at, picture) in pictures.iter().enumerate() {
-        let (width, height, colors, density) = look(picture).ok_or("This picture cannot go into a PDF")?;
+        let (width, height, colors, density) = look(picture).ok_or("This picture cannot be added to a PDF")?;
         let density = if (36.0..=4800.0).contains(&density) { density } else { 300.0 };
         let (wide, high) = (f64::from(width) * 72.0 / density, f64::from(height) * 72.0 / density);
         let (page, words, image) = (3 + at * 3, 4 + at * 3, 5 + at * 3);

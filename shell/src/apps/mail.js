@@ -32,7 +32,8 @@ import { setBadge } from '../shell/dock.js';
 import { item, line, submenu } from '../shell/menu.js';
 import { notify } from '../shell/notifications.js';
 import { closeLayer, closePopovers, openLayer } from '../shell/overlays.js';
-import { openWindow, focusWindow, renderWindow, windows } from '../shell/windows.js';
+import { newTab, onMiddleClick, tabStates, thisTab, useTabs } from '../shell/tabs.js';
+import { focusWindow, guardClose, openWindow, renderWindow, windows } from '../shell/windows.js';
 import {
   initInviteCard,
   inviteCard,
@@ -43,11 +44,11 @@ import { initOnlineAccounts } from './online-accounts.js';
 import { initMailPeople } from './mail-people.js';
 import {
   compose,
-  composePage,
   composeTitle,
   composeTools,
   initMailCompose,
-  isComposing,
+  holdLetter,
+  holdLetters,
   leaveCompose,
   MOST_BYTES,
   renderCompose,
@@ -58,172 +59,286 @@ import { navGroup, sidebarNav, toolGroup } from './ui.js';
 /** Pictures inside of a letter, which are asked for one by one. */
 const MOST_PICTURES = 20;
 
-const state = {
+/** So many rows of a list stay with a tab that nobody sees. */
+const MOST_ROWS = 200;
+/** A letter that is larger than this is read again when its tab comes back. */
+const LARGE = 200_000;
+const APP = 'mail';
+
+/** What all tabs share. */
+const shared = {
   /** null until the bridge answered. */
   accounts: null,
   /** The mailboxes of each account, and why an account does not work. */
   boxes: {},
   problems: {},
+  problem: '',
+};
+
+/** What one tab shows. */
+const fresh = (values) => ({
   /** What the list shows: { account, box, flagged } */
   place: null,
   items: [],
   count: 0,
   more: false,
   loading: false,
+  /** The number of the last question. Answers to older ones are not shown any more. */
+  asked: 0,
+  /** Something came or went while nobody saw this tab. */
+  isOld: false,
   /** What the user types into the search field, and what the list was searched for. */
   search: '',
   find: '',
   problem: '',
-  /** The open letter. `letter` is null until it arrived. */
+  ...closed(),
+  /** The letter that is being written, see mail-compose.js. */
+  writing: null,
+  ...values,
+});
+
+/** No letter is open. */
+const closed = () => ({
+  /** The open letter, and its row, which the list does not always have. */
   uid: null,
+  row: null,
+  /** null until it arrived. */
   letter: null,
   letterProblem: '',
   /** The event that came with it, see invitations.js. */
   invite: null,
   /** How it is shown: { formatted, pictures, inside, made } */
   view: {},
-};
+});
 
-const draw = () => renderWindow('mail');
-const accounts = () => state.accounts ?? [];
-const boxesOf = (account) => state.boxes[account] ?? [];
+const state = fresh();
+
+const draw = () => renderWindow(APP);
+const accounts = () => shared.accounts ?? [];
+const boxesOf = (account) => shared.boxes[account] ?? [];
 const boxOf = ({ account, box }) => boxesOf(account).find(({ name }) => name === box);
 const boxFor = (account, role) => boxesOf(account).find((box) => box.role === role);
-const roleHere = () => (state.place ? boxOf(state.place)?.role : null);
-const rowOf = (uid) => state.items.find((one) => one.uid === uid);
+const roleHere = (tab = state) => (tab.place ? boxOf(tab.place)?.role : null);
+const rowOf = (uid, tab = state) =>
+  tab.items.find((one) => one.uid === uid) ?? (tab.row?.uid === uid ? tab.row : undefined);
 /** Where the open letter is, as the bridge wants to know it. */
-const here = (uid = state.uid) => ({ account: state.place.account, box: state.place.box, uid });
+const here = (uid = state.uid, { place } = state) => ({
+  ...{ account: place.account, box: place.box, uid },
+});
+const allTabs = () => tabStates(APP).map((tab) => tab.state);
+const isSame = (one, other) => one?.account === other?.account && one?.box === other?.box;
+/** The tabs with this mailbox. */
+const tabsAt = (place) => allTabs().filter((tab) => isSame(tab.place, place));
 
 const fail =
   (title) =>
   ({ message }) =>
-    notify('mail', title, message);
+    notify(APP, title, message);
 
 /* ---------- Loading ---------- */
 
 let starting = null;
 
 async function loadAccounts() {
-  state.accounts = await ask('accounts').catch(({ message }) => ((state.problem = message), null));
+  shared.accounts = await ask('accounts').catch(
+    ({ message }) => ((shared.problem = message), null),
+  );
   const ids = accounts().map(({ id }) => id);
-  if (state.place && !ids.includes(state.place.account)) state.place = null;
+  for (const tab of allTabs())
+    if (tab.place && !ids.includes(tab.place.account))
+      Object.assign(tab, closed(), { place: null });
   countUnread();
   draw();
   await Promise.all(ids.map(loadBoxes));
 }
 
+/** A tab without a mailbox shows the first one that there is. */
+function begin() {
+  const inbox = accounts()
+    .map(({ id }) => [id, boxFor(id, 'inbox')])
+    .find(([, box]) => box);
+  if (!state.place && inbox) show({ account: inbox[0], box: inbox[1].name });
+}
+
 async function loadBoxes(account) {
   try {
-    state.boxes[account] = sortBoxes(await ask('boxes', { account }));
-    delete state.problems[account];
+    shared.boxes[account] = sortBoxes(await ask('boxes', { account }));
+    delete shared.problems[account];
   } catch ({ message }) {
-    state.problems[account] = message;
+    shared.problems[account] = message;
   }
-  const inbox = boxFor(account, 'inbox');
-  if (!state.place && inbox) show({ account, box: inbox.name });
+  begin();
   countUnread();
   draw();
 }
 
-/** The number of the last question. Answers to older ones are not shown any more. */
-let listAsked = 0;
+const placed = (place) => ({ place, search: '', find: '', items: [], count: 0, more: false });
 
 async function show(place) {
   leaveCompose();
-  Object.assign(state, { place, search: '', find: '', items: [], count: 0, more: false });
-  closeLetter();
+  Object.assign(state, placed(place), closed());
   await reload();
-}
-
-function closeLetter() {
-  Object.assign(state, { uid: null, letter: null, letterProblem: '', invite: null, view: {} });
 }
 
 /** Asks for the newest part of the list. Older letters that are shown already stay there. */
 async function reload({ keepOlder = false } = {}) {
   const { place, find } = state;
   if (!place) return;
-  const asked = ++listAsked;
-  Object.assign(state, { loading: true, problem: '' });
+  const mine = thisTab(APP);
+  const asked = state.asked + 1;
+  Object.assign(state, { asked, loading: true, problem: '', isOld: false });
   draw();
+  const isNow = () => mine()?.asked === asked;
   try {
     const { items, count, more } = await ask('list', { ...place, find });
-    if (asked !== listAsked) return;
+    if (!isNow()) return;
+    const tab = mine();
     const oldest = items.at(-1)?.uid ?? 0;
-    const older = keepOlder && more ? state.items.filter(({ uid }) => uid < oldest) : [];
+    const older = keepOlder && more ? tab.items.filter(({ uid }) => uid < oldest) : [];
     // The answer to `more` is about the first part. With older letters the old one still counts.
-    Object.assign(state, { items: [...items, ...older], count });
-    if (!older.length) state.more = more;
+    Object.assign(tab, { items: [...items, ...older], count });
+    if (!older.length) tab.more = more;
   } catch ({ message }) {
-    if (asked !== listAsked) return;
-    state.problem = message;
+    if (!isNow()) return;
+    mine().problem = message;
   }
-  state.loading = false;
+  mine().loading = false;
   draw();
+}
+
+/** For the tabs with a mailbox where something changed. Those behind wait until they are seen. */
+function reloadAt(place) {
+  for (const tab of tabsAt(place)) if (tab !== state) tab.isOld = true;
+  if (isSame(state.place, place)) reload({ keepOlder: true });
 }
 
 /** Searches on the server. An empty text shows the whole mailbox again. */
 function findText() {
   const text = state.search.trim();
   if (text === state.find) return;
-  Object.assign(state, { find: text, items: [] });
-  closeLetter();
+  Object.assign(state, { find: text, items: [] }, closed());
   reload();
 }
 
 async function loadMore() {
   const { place, find, items } = state;
   if (state.loading || !state.more || !items.length) return;
-  const asked = ++listAsked;
-  state.loading = true;
+  const mine = thisTab(APP);
+  const asked = state.asked + 1;
+  Object.assign(state, { asked, loading: true });
   draw();
+  const isNow = () => mine()?.asked === asked;
   try {
     const next = await ask('list', { ...place, find, before: items.at(-1).uid });
-    if (asked !== listAsked) return;
-    Object.assign(state, { items: [...items, ...next.items], more: next.more });
+    if (!isNow()) return;
+    Object.assign(mine(), { items: [...items, ...next.items], more: next.more });
   } catch ({ message }) {
-    if (asked !== listAsked) return;
+    if (!isNow()) return;
     // Without this, scrolling would ask again and again.
-    Object.assign(state, { more: false, problem: message });
+    Object.assign(mine(), { more: false, problem: message });
   }
-  state.loading = false;
+  mine().loading = false;
   draw();
 }
 
 async function open(uid) {
-  await leaveCompose();
-  if (isComposing()) return;
-  const row = rowOf(uid);
-  closeLetter();
-  state.uid = uid;
+  const mine = thisTab(APP);
+  await leaveCompose(mine);
+  const tab = mine();
+  if (!tab || tab.writing) return;
+  const row = rowOf(uid, tab) ?? null;
+  Object.assign(tab, closed(), { uid, row });
   draw();
-  const top = $('[data-window="mail"] .body');
-  if (top) top.scrollTop = 0;
-  const place = here();
+  if (tab === state) $('[data-window="mail"] .body')?.scrollTo(0, 0);
+  read(mine);
+}
+
+/** Fetches the letter that a tab has open. */
+async function read(mine = thisTab(APP)) {
+  const { uid, place } = mine();
+  /** The tab, as long as it still has this letter open. */
+  const now = () => {
+    const tab = mine();
+    return tab?.uid === uid && isSame(tab.place, place) ? tab : null;
+  };
   let letter;
   try {
-    letter = await ask('read', place);
+    letter = await ask('read', here(uid, { place }));
   } catch ({ message }) {
-    if (state.uid !== uid) return;
-    state.letterProblem = message;
+    if (!now()) return;
+    now().letterProblem = message;
     return draw();
   }
-  if (state.uid !== uid || state.place.box !== place.box || state.place.account !== place.account)
-    return;
-  if (roleHere() === 'drafts') {
-    closeLetter();
-    return compose(place.account, openedDraft(letter, { box: place.box, uid }));
+  const tab = now();
+  if (!tab) return;
+  if (roleHere(tab) === 'drafts') {
+    Object.assign(tab, closed());
+    return compose(place.account, openedDraft(letter, { box: place.box, uid }), null, mine);
   }
-  state.letter = letter;
+  tab.letter = letter;
+  // After a restart the list may not reach back to it.
+  if (!rowOf(uid, tab)) tab.row = { ...rowFrom(letter), uid };
   inviteIn(letter, place.account).then((invite) => {
-    if (!invite || state.letter !== letter) return;
-    state.invite = invite;
+    if (!invite || now()?.letter !== letter) return;
+    now().invite = invite;
     draw();
   });
-  if (prefs.mailFormatted && letter.html) format(true);
+  if (prefs.mailFormatted && letter.html && tab.view.formatted === undefined)
+    tab.view = { formatted: true, pictures: false };
+  if (tab === state) makePage();
   draw();
-  if (row && !row.read) mark('read', true, uid);
+  mark('read', true, uid, tab);
 }
+
+const rowFrom = ({ from, to, subject, time, flagged }) => ({
+  ...{ from, to, subject, time, flagged: Boolean(flagged), read: false },
+});
+
+/* ---------- Tabs ---------- */
+
+/** A letter of this list, or a whole mailbox, in a tab of its own. */
+function openTab(uid) {
+  const { place, items, count, more, search, find } = state;
+  const row = rowOf(uid);
+  if (row) newTab(APP, { place, items, count, more, search, find, uid, row });
+}
+
+/** A tab came to the front. What it needs and does not have is fetched now. */
+async function wake() {
+  const mine = thisTab(APP);
+  if (!shared.accounts) await (starting ??= loadAccounts());
+  if (mine() !== state) return;
+  if (!state.place) begin();
+  else if (state.isOld) reload({ keepOlder: true });
+  if (state.uid === null || state.letterProblem) return;
+  if (!state.letter) return read();
+  makePage();
+  draw();
+}
+
+/** What a tab does not need while nobody sees it. */
+function rest(tab) {
+  const { formatted, pictures } = tab.view;
+  tab.view = formatted === undefined ? {} : { formatted, pictures };
+  if ((tab.letter?.html?.length ?? 0) > LARGE) tab.letter = null;
+  if (tab.items.length > MOST_ROWS)
+    Object.assign(tab, { items: tab.items.slice(0, MOST_ROWS), more: true });
+}
+
+const titleOf = ({ writing, uid, letter, row, place }) => {
+  if (writing) return writing.draft.subject.trim() || 'New Message';
+  if (uid !== null) return (letter ?? row)?.subject || 'No subject';
+  const box = place && boxOf(place);
+  return place?.flagged ? 'Flagged' : box ? boxName(box) : 'Mail';
+};
+
+const takes = ({ account, box, flagged, uid }) =>
+  typeof account === 'string' && typeof box === 'string'
+    ? {
+        ...{ place: { account, box, flagged: flagged === true }, isOld: true },
+        uid: Number.isInteger(uid) ? uid : null,
+      }
+    : null;
 
 /* ---------- Changing ---------- */
 
@@ -235,12 +350,17 @@ function countUnread() {
   );
 }
 
-async function mark(name, value, uid = state.uid) {
-  const row = rowOf(uid);
-  if (!row || row[name] === value) return;
+async function mark(name, value, uid = state.uid, { place } = state) {
+  const box = boxOf(place);
+  const rows = () =>
+    new Set(
+      tabsAt(place)
+        .map((tab) => rowOf(uid, tab))
+        .filter(Boolean),
+    );
+  if (![...rows()].some((row) => row[name] !== value)) return;
   const set = (now) => {
-    row[name] = now;
-    const box = boxOf(state.place);
+    for (const row of rows()) row[name] = now;
     if (name === 'read' && box?.role === 'inbox')
       box.unread = Math.max(0, box.unread + (now ? -1 : 1));
     countUnread();
@@ -248,7 +368,7 @@ async function mark(name, value, uid = state.uid) {
   };
   set(value);
   try {
-    await ask('mark', { ...here(uid), mark: name, on: value });
+    await ask('mark', { ...here(uid, { place }), mark: name, on: value });
   } catch (error) {
     set(!value);
     fail('The change was not saved')(error);
@@ -258,25 +378,28 @@ async function mark(name, value, uid = state.uid) {
 /** Takes a letter out of the list at once, and opens the next one. */
 async function takeAway(uid, work) {
   const index = state.items.findIndex((one) => one.uid === uid);
-  if (index < 0) return;
+  const row = rowOf(uid);
+  if (!row) return;
   const wasOpen = state.uid === uid;
   const place = here(uid);
-  if (!state.items[index].read) {
+  if (!row.read) {
     const box = boxOf(state.place);
     if (box?.role === 'inbox') box.unread = Math.max(0, box.unread - 1);
     countUnread();
   }
-  state.items = state.items.filter((one) => one.uid !== uid);
-  state.count = Math.max(0, state.count - 1);
-  const next = state.items[index] ?? state.items[index - 1];
-  if (wasOpen) closeLetter();
+  for (const tab of tabsAt(state.place)) {
+    if (tab.items.some((one) => one.uid === uid)) tab.count = Math.max(0, tab.count - 1);
+    tab.items = tab.items.filter((one) => one.uid !== uid);
+    if (tab.uid === uid) Object.assign(tab, closed());
+  }
+  const next = index < 0 ? null : (state.items[index] ?? state.items[index - 1]);
   draw();
   if (wasOpen && next && roleHere() !== 'drafts') open(next.uid);
   try {
     await work(place);
   } catch (error) {
     fail('The message was not moved')(error);
-    reload();
+    reloadAt(place);
   }
 }
 
@@ -303,7 +426,7 @@ function answer(all) {
 /** A link of another program. Without an account, the window asks for one first. */
 export async function composeTo(link) {
   openWindow('mail');
-  if (!state.accounts) await (starting ??= loadAccounts());
+  if (!shared.accounts) await (starting ??= loadAccounts());
   write(draftFromLink(link));
 }
 
@@ -312,7 +435,7 @@ async function composeWith(files) {
   if (files.reduce((sum, { size }) => sum + size, 0) > MOST_BYTES)
     return notify('mail', 'The files are too large', 'All files together can have 25 MB.');
   openWindow('mail');
-  if (!state.accounts) await (starting ??= loadAccounts());
+  if (!shared.accounts) await (starting ??= loadAccounts());
   write(newDraft({ files }));
 }
 
@@ -342,11 +465,17 @@ async function saveFile(part) {
 /* ---------- The look of the sender ---------- */
 
 function format(on, pictures = false) {
-  const { letter, view } = state;
-  state.view = { formatted: on, pictures, inside: view.inside ?? {} };
-  if (!on) return draw();
-  state.view.made = pageOf(letter.html, state.view);
+  const { inside } = state.view;
+  state.view = { formatted: on, pictures, ...(inside && { inside }) };
+  makePage();
   draw();
+}
+
+/** The page of a letter that is shown as its sender made it. */
+function makePage() {
+  const { letter, view } = state;
+  if (!letter || !view.formatted || view.made) return;
+  view.made = pageOf(letter.html, { ...view, inside: view.inside ?? {} });
   if (!view.inside) loadInside(letter);
 }
 
@@ -362,9 +491,9 @@ async function loadInside(letter) {
     if (state.letter !== letter) return;
     if (data) inside[id] = data;
   }
-  const { formatted, pictures } = state.view;
-  state.view.inside = inside;
-  if (formatted) format(true, pictures);
+  Object.assign(state.view, { inside, made: null });
+  makePage();
+  draw();
 }
 
 /**
@@ -412,18 +541,18 @@ function askLink(address) {
 
 function onNews({ account, unread, news, problem }) {
   if (problem !== undefined) {
-    if (problem) state.problems[account] = problem;
-    else delete state.problems[account];
+    if (problem) shared.problems[account] = problem;
+    else delete shared.problems[account];
   }
   if (news?.length) tell(news);
   // The mailboxes are missing when the internet was not there at the start.
-  if (problem === null && state.accounts && !state.boxes[account]) return loadBoxes(account);
+  if (problem === null && shared.accounts && !shared.boxes[account]) return loadBoxes(account);
   const inbox = boxFor(account, 'inbox');
   if (unread != null && inbox) inbox.unread = unread;
   countUnread();
-  const { place } = state;
-  const shown = place?.account === account && place.box === inbox?.name && !state.find;
-  if (unread != null && shown && windows.has('mail')) reload({ keepOlder: true });
+  if (unread != null && inbox)
+    for (const tab of tabsAt({ account, box: inbox.name })) tab.isOld = !tab.find;
+  if (state.isOld && windows.has(APP)) reload({ keepOlder: true });
   else draw();
 }
 
@@ -457,8 +586,8 @@ function accountGroup({ id, address }) {
     const own = entry(boxName(box), roles[box.role] ?? 'documents', box.unread, false);
     return box.role === 'inbox' ? [own, entry('Flagged', 'flag', 0, true)] : [own];
   });
-  const problem = state.problems[id]
-    ? `<button class="mail-warning" ${on('accounts:sign-in', id)} title="${esc(state.problems[id])}">${symbol('info')}<span>Does not connect</span></button>`
+  const problem = shared.problems[id]
+    ? `<button class="mail-warning" ${on('accounts:sign-in', id)} title="${esc(shared.problems[id])}">${symbol('info')}<span>Does not connect</span></button>`
     : '';
   const title = accounts().length > 1 ? esc(address) : 'Mailboxes';
   return navGroup(title, entries) + problem;
@@ -475,7 +604,7 @@ const row = (one) =>
 
 function middle() {
   const { place, items, count, search, find, loading, more } = state;
-  const problem = state.problem || (!place && Object.values(state.problems)[0]);
+  const problem = state.problem || (!place && Object.values(shared.problems)[0]);
   const box = place && boxOf(place);
   const name = place?.flagged ? 'Flagged' : box ? boxName(box) : 'Mail';
   const number = find || place?.flagged ? items.length : count;
@@ -521,8 +650,9 @@ function notes({ html }, { formatted, pictures, made }) {
 const fileButton = ({ part, name, size, busy }) =>
   `<button class="mail-file" ${on('mail:save', part)} ${busy ? 'disabled' : ''} title="Save in ${esc(placeName(placeOfKind('mail')))}">${symbol('attach')}<span>${esc(name)}</span><small>${busy ? 'Saving…' : formatBytes(size)}</small>${symbol('downloads', 2)}</button>`;
 
-function letterBody() {
-  const { letter, view, letterProblem, uid } = state;
+/** `view` is empty for the picture of a tab, which shows the text. */
+function letterBody(view = state.view.made ? state.view : {}) {
+  const { letter, letterProblem, uid } = state;
   if (letterProblem)
     return `<div class="mail-note problem"><p>${esc(letterProblem)}</p><button class="text-button" ${on('mail:open', uid)}>Try Again</button></div>`;
   if (!letter) return `<p class="empty">${uid == null ? 'No message selected' : 'Loading…'}</p>`;
@@ -571,14 +701,14 @@ function letterTools() {
 }
 
 const welcome = () =>
-  `<div class="mail-welcome">${symbol('inbox', 1.4)}<h2>${state.problem ? 'Mail did not start' : 'Add your mail account'}</h2><p>${state.problem ? esc(state.problem) : 'Mail works with every provider that offers IMAP. Calendar and Contacts can use the same account. Your password stays on this computer.'}</p><button class="text-button" ${state.problem ? on('mail:start') : on('accounts:add')}>${state.problem ? 'Try Again' : 'Add Account…'}</button></div>`;
+  `<div class="mail-welcome">${symbol('inbox', 1.4)}<h2>${shared.problem ? 'Mail did not start' : 'Add your mail account'}</h2><p>${shared.problem ? esc(shared.problem) : 'Mail works with every provider that offers IMAP. Calendar and Contacts can use the same account. Your password stays on this computer.'}</p><button class="text-button" ${shared.problem ? on('mail:start') : on('accounts:add')}>${shared.problem ? 'Try Again' : 'Add Account…'}</button></div>`;
 
 function render() {
   starting ??= loadAccounts();
   queueMicrotask(placeFrame);
   const className = 'mail three-columns';
-  if (!state.accounts || !accounts().length) {
-    const waits = !state.accounts && !state.problem;
+  if (!shared.accounts || !accounts().length) {
+    const waits = !shared.accounts && !shared.problem;
     return {
       className,
       sidebar: sidebarNav(''),
@@ -587,19 +717,22 @@ function render() {
       body: waits ? '<p class="empty">Loading…</p>' : welcome(),
     };
   }
-  const writes = isComposing();
+  const { writing } = state;
   return {
     className,
-    page: writes ? composePage() : 'letters',
+    page: writing ? `compose-${writing.id}` : 'letters',
     sidebar: sidebarNav(accounts().map(accountGroup).join('')),
     middle: middle(),
-    heading: writes ? `<div class="title"><b>${composeTitle()}</b></div>` : '',
-    tools: writes ? composeTools() : letterTools(),
-    body: writes ? renderCompose() : letterBody(),
+    heading: writing ? `<div class="title"><b>${composeTitle(writing)}</b></div>` : '',
+    tools: writing ? composeTools(writing) : letterTools(),
+    body: writing ? renderCompose(writing) : letterBody(),
+    still: writing ? undefined : () => letterBody({}),
   };
 }
 
 /* ---------- Menus ---------- */
+
+const tabRow = (action, value) => item('Open in New Tab', action, value);
 
 function messageItems(one, keys = true) {
   const role = roleHere();
@@ -636,7 +769,7 @@ function messageItems(one, keys = true) {
 }
 
 function menus() {
-  const writes = isComposing();
+  const writes = Boolean(state.writing);
   const none = !accounts().length;
   const disabled = !state.letter;
   const account = state.place?.account ?? accounts()[0]?.id;
@@ -653,6 +786,7 @@ function menus() {
       ),
     File:
       item('New Message', 'mail:compose', '', { keys: '⌘N', icon: 'compose', disabled: none }) +
+      item('New Tab', 'tabs:new', APP, { keys: '⌘T' }) +
       item('Save as Draft', 'mail:save-draft', '', { keys: '⌘S', disabled: !writes }) +
       item('Attach File…', 'mail:attach', '', { keys: '⇧⌘A', icon: 'attach', disabled: !writes }) +
       line +
@@ -699,32 +833,54 @@ export const mail = {
     initMailPeople();
     initInviteCard(() => state.invite, draw);
     initOnlineAccounts();
+    useTabs(APP, {
+      state,
+      fresh: () => {
+        const { place, items, count, more, find } = state;
+        // The list of a search is not the one of the mailbox.
+        return fresh(find ? { place, isOld: true } : { place, items, count, more });
+      },
+      title: titleOf,
+      ready: wake,
+      rests: rest,
+      holds: holdLetter,
+      fills: ({ writing }) => Boolean(writing),
+      keeps: ({ place, uid }) => place && { ...place, uid },
+      takes,
+    });
+    guardClose(APP, holdLetters);
     onAccounts(async (added) => {
       knowAccounts({ again: true });
       // Mail was not needed yet, and asks when it is.
-      if (!state.accounts && !starting) return;
-      if (added) delete state.boxes[added];
-      if (added && state.place?.account === added) state.place = null;
-      closeLetter();
-      Object.assign(state, { items: [], count: 0, more: false, problem: '' });
+      if (!shared.accounts && !starting) return;
+      if (added) delete shared.boxes[added];
+      for (const tab of allTabs()) {
+        if (added && tab.place?.account === added) tab.place = null;
+        Object.assign(tab, { ...closed(), items: [], count: 0, more: false, problem: '' });
+        tab.isOld = true;
+      }
+      shared.problem = '';
       await loadAccounts();
       const inbox = added && boxFor(added, 'inbox');
       if (inbox && state.place?.account !== added) show({ account: added, box: inbox.name });
+      else if (state.isOld) reload();
     });
-    initMailCompose(accounts, (account, role) => {
+    initMailCompose(state, accounts, (account, role) => {
       const box = boxFor(account, role);
       // The first draft or the first sent letter makes its mailbox.
       if (!box) return loadBoxes(account);
-      if (isShown(account, box.name)) reload({ keepOlder: true });
+      reloadAt({ account, box: box.name });
     });
     registerActions({
       'mail:print': () =>
         state.letter && printText('mail', state.letter.subject || 'Letter', printed(state.letter)),
       'mail:start': () => {
-        state.problem = '';
+        shared.problem = '';
         starting = loadAccounts();
       },
       'mail:open': (uid) => open(Number(uid)),
+      'mail:open-tab': (uid) => openTab(Number(uid)),
+      'mail:box-tab': (value) => newTab(APP, { ...placed(JSON.parse(value)), isOld: true }),
       'mail:box': (value) => show(JSON.parse(value)),
       'mail:reload': () => (state.place ? reload() : loadAccounts()),
       'mail:refresh': () => {
@@ -766,8 +922,15 @@ export const mail = {
     });
     addContextMenu('.mail-row', ({ dataset }) => {
       const one = rowOf(Number(dataset.value));
-      return one && messageItems(one, false);
+      return one && tabRow('mail:open-tab', one.uid) + line + messageItems(one, false);
     });
+    addContextMenu('.mail .sidebar [data-action="mail:box"]', ({ dataset }) =>
+      tabRow('mail:box-tab', dataset.value),
+    );
+    onMiddleClick('.mail-row', ({ dataset }) => runAction('mail:open-tab', dataset.value));
+    onMiddleClick('.mail .sidebar [data-action="mail:box"]', ({ dataset }) =>
+      runAction('mail:box-tab', dataset.value),
+    );
     // The number in the dock is there before Mail was opened.
     if (system) starting = loadAccounts();
     onSystem('mail', onNews);

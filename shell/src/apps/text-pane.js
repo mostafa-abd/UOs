@@ -2,12 +2,25 @@
 import { registerActions } from '../core/actions.js';
 import { $, $$, esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
-import { system } from '../core/system.js';
+import { call, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { clearCopies, copies, onClipboard } from '../data/clipboard.js';
 import { goodRules } from '../data/replacements.js';
+import { spellLanguages, withoutSpelling } from '../data/spelling.js';
+import { chosenLayouts, layoutName } from '../shell/input.js';
+import { addOwnWord, newDictionary, spellingProblem } from '../shell/spelling.js';
 import { renderWindow } from '../shell/windows.js';
-import { button, group, heading, intro, row, switchRow, toggle } from './settings-rows.js';
+import {
+  button,
+  group,
+  heading,
+  intro,
+  problem,
+  row,
+  switchRow,
+  toggle,
+  value,
+} from './settings-rows.js';
 
 let count = null;
 /** The rows that are being written, also those that are not complete. */
@@ -85,27 +98,84 @@ const correctionRows = () => {
   const languages = Object.entries(CORRECTED).map(([id, name]) =>
     switchRow(name, prefs.correctLanguages.includes(id), on('text:language', id)),
   );
+  return group(
+    toggle(
+      'correctWords',
+      'Put wrong words right',
+      'When a word ends, and only when the mistake is clear. Backspace or ⌘Z right after it brings back what you wrote, and the word is left alone from then on',
+    ),
+    ...(isOn ? [...languages, ...everywhere()] : []),
+  );
+};
+
+/* ---------- Spelling ---------- */
+
+const names = new Intl.DisplayNames('en', { type: 'language' });
+/** Language → whether its dictionary is there. Null until the computer has answered. */
+let dictionaries = null;
+/** The language whose dictionary comes now, and why the last one did not. */
+let coming = '';
+let failed = '';
+
+function languageRow(id) {
+  const name = names.of(id);
+  if (!dictionaries || dictionaries[id]) return value(name, 'Checked');
+  if (coming === id) return value(name, 'Downloading…');
+  return row(
+    name,
+    button('text:dictionary', id, 'Get Dictionary', Boolean(coming)),
+    'Not checked yet. The dictionary comes from Debian and has 1 to 3 MB',
+  );
+}
+
+const spellingRows = () =>
+  group(
+    toggle(
+      'spelling',
+      'Check spelling',
+      'A red line under wrong words in Text Editor, Notes, Mail and wherever else you write in our apps. Right-click a word for help',
+    ),
+    ...(prefs.spelling
+      ? [
+          ...spellLanguages(chosenLayouts()).map(languageRow),
+          ...withoutSpelling(chosenLayouts()).map((id) =>
+            value(esc(layoutName(id)), 'No dictionary'),
+          ),
+        ]
+      : []),
+  ) +
+  problem(failed || (prefs.spelling ? spellingProblem() : '')) +
+  (prefs.spelling ? '<p class="setting-note">The languages are those of your keyboards.</p>' : '');
+
+function ownRows() {
   const own = prefs.ownWords.map(
     (word, at) =>
       `<button class="own-word" ${on('text:forget', at)} title="Remove" aria-label="Remove ${esc(word)}"><span dir="auto">${esc(word)}</span>${symbol('close', 2.4)}</button>`,
   );
   const add =
     '<form class="word-form" data-form="own-word"><input class="setting-field" name="word" maxlength="40" dir="auto" autocomplete="off" spellcheck="false" placeholder="A word or a name" aria-label="A word or a name"><button class="text-button">Add</button></form>';
-  return (
-    group(
-      toggle(
-        'correctWords',
-        'Put wrong words right',
-        'When a word ends, and only when the mistake is clear. Backspace or ⌘Z right after it brings back what you wrote, and the word is left alone from then on',
-      ),
-      ...(isOn ? [...languages, ...everywhere()] : []),
-    ) +
-    (isOn
-      ? heading('Words that stay as they are') +
-        group(...(own.length ? [`<div class="setting own-words">${own.join('')}</div>`] : []), add)
-      : '')
-  );
-};
+  return `${heading('Your own words')}${group(...(own.length ? [`<div class="setting own-words">${own.join('')}</div>`] : []), add)}<p class="setting-note">They are never marked and never changed. Many other apps know them too.</p>`;
+}
+
+async function loadDictionaries() {
+  if (!system) return;
+  dictionaries = await call('spell.state', spellLanguages(chosenLayouts())).catch(() => null);
+  renderWindow('settings');
+}
+
+async function getDictionary(id) {
+  coming = id;
+  failed = '';
+  renderWindow('settings');
+  try {
+    await call('spell.get', [id]);
+    newDictionary();
+  } catch ({ message }) {
+    failed = message;
+  }
+  coming = '';
+  loadDictionaries();
+}
 
 /** `keysOf` draws the keys of a shortcut, as the other panes do. */
 export const textPane = (keysOf) =>
@@ -116,18 +186,18 @@ export const textPane = (keysOf) =>
   signRows(keysOf('insert-emoji')) +
   heading('Text replacements') +
   ruleRows() +
+  heading('Spelling') +
+  spellingRows() +
   heading('Correction') +
   correctionRows() +
-  heading('Spelling') +
-  group(
-    toggle(
-      'spelling',
-      'Check spelling',
-      'A red line under wrong English words in Notes, Mail and Messages',
-    ),
-  );
+  (prefs.spelling || prefs.correctWords ? ownRows() : '');
 
 export async function openTextPane() {
+  loadDictionaries();
+  await showCount();
+}
+
+async function showCount() {
   const next = (await copies().catch(() => [])).length;
   if (next === count) return;
   count = next;
@@ -156,6 +226,7 @@ export function initTextPane() {
       );
       renderWindow('settings');
     },
+    'text:dictionary': getDictionary,
     'text:forget': (at) => {
       setPref('ownWords', prefs.ownWords.toSpliced(Number(at), 1));
       renderWindow('settings');
@@ -181,10 +252,9 @@ export function initTextPane() {
     const word = event.target.elements.word.value.trim();
     if (!word) return;
     // Mistakes of two words, such as "ان شاء", have one space.
-    const kept = word.replace(/\s+/gu, ' ').toLowerCase();
     event.target.reset();
-    setPref('ownWords', [...prefs.ownWords.filter((one) => one !== kept), kept].slice(-500));
+    addOwnWord(word.replace(/\s+/gu, ' '));
     renderWindow('settings');
   });
-  onClipboard(() => count != null && $('.settings') && openTextPane());
+  onClipboard(() => count != null && $('.settings') && showCount());
 }

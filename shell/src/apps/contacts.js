@@ -242,7 +242,7 @@ function editor() {
     'places',
     'Add Address',
     (entry, path) =>
-      `<textarea data-contact="${path}.street" placeholder="Street" aria-label="Street" rows="2" dir="auto">${esc(entry.street)}</textarea>${input(`${path}.code`, entry.code, 'Post code')}${input(`${path}.city`, entry.city, 'City')}${input(`${path}.region`, entry.region, 'Region')}${input(`${path}.country`, entry.country, 'Country')}`,
+      `<textarea spellcheck="false" data-contact="${path}.street" placeholder="Street" aria-label="Street" rows="2" dir="auto">${esc(entry.street)}</textarea>${input(`${path}.code`, entry.code, 'Post code')}${input(`${path}.city`, entry.city, 'City')}${input(`${path}.region`, entry.region, 'Region')}${input(`${path}.country`, entry.country, 'Country')}`,
   )}${many('links', 'Add Website', (entry, path) => input(`${path}.value`, entry.value, 'Website', 'inputmode="url"'))}<fieldset data-key="rest"><label><span>Birthday</span>${birthday}</label>${field(
     'groups',
     'Groups',

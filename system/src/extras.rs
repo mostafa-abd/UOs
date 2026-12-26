@@ -10,11 +10,11 @@ use std::sync::Mutex;
 
 pub struct Extra {
     pub name: &'static str,
-    packages: &'static [&'static str],
+    pub packages: &'static [&'static str],
     /// What of them is kept. All of it is under /usr.
-    parts: &'static [&'static str],
+    pub parts: &'static [&'static str],
     /// Is there when everything is.
-    sign: &'static str,
+    pub sign: &'static str,
 }
 
 /// How languages and countries write, as sources for `localedef`.

@@ -276,7 +276,8 @@ export const settingsPanes = [
     glyph: 'text',
     color: '#0a84ff',
     group: 3,
-    words: 'copy paste history emoji symbols replacement autocorrect shortcut words',
+    words:
+      'copy paste history emoji symbols replacement autocorrect shortcut words spelling spell check dictionary red line',
   },
   {
     id: 'focus',

@@ -1,8 +1,8 @@
 /**
- * Meanings of words from Wiktionary (CC BY-SA 4.0), and translations from MyMemory. Both are free
- * and need no account. They get the word or the text, and nothing else of this computer.
+ * Meanings of words from this computer and from Wiktionary (CC BY-SA 4.0), and translations from
+ * MyMemory. Both services are free and need no account. They get the word or the text, and nothing else of this computer.
  */
-import { call } from '../core/system.js';
+import { call, system } from '../core/system.js';
 
 const WIKTIONARY = 'https://en.wiktionary.org';
 const MEMORY = 'https://api.mymemory.translated.net/get';
@@ -71,6 +71,33 @@ export async function lookUp(word) {
     `${WIKTIONARY}/api/rest_v1/page/definition/${encodeURIComponent(word.replaceAll(' ', '_'))}`,
   );
   return answer ? readMeanings(answer) : [];
+}
+
+/** For the preview, which has no computer behind it. */
+const SAMPLE = {
+  word: 'book',
+  parts: [
+    {
+      kind: 'noun',
+      meanings: [
+        {
+          text: 'a written work or composition that has been published',
+          examples: ['I am reading a good book on economics'],
+        },
+      ],
+    },
+  ],
+  same: ['volume'],
+  arabic: ['كتاب'],
+  english: [],
+};
+
+/** What this computer knows by itself, or null when that is nothing. See system/src/lookup.rs. */
+export async function lookHere(word) {
+  if (!system) return word.toLowerCase() === SAMPLE.word ? SAMPLE : null;
+  const answer = await call('word.look', word);
+  const { parts, same, arabic, english } = answer;
+  return [parts, same, arabic, english].some((list) => list.length) ? answer : null;
 }
 
 /** Words that start like this one. */

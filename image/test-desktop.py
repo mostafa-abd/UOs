@@ -513,6 +513,46 @@ def words(machine):
     settings(machine, 'settings', correctWords=False)
 
 
+def spelling(machine):
+    """Wrong words have a line, in both languages, and a right click repairs them."""
+    settings(machine, 'settings', spelling=True, correctWords=False, layouts=['us', 'ara'], ownWords=['mostafo'])
+    found = machine.page("return call('spell.check', ['ar', 'en'], ['recieve', 'letter', 'wrold', 'هاذا', 'جميل', 'بيقولوا'])")
+    check('wrong words are told from right ones', sorted(found) == sorted(['recieve', 'wrold', 'هاذا']), found)
+    place = machine.page('''
+      act('window:open', 'editor');
+      const field = await until(() => one('.window[data-window="editor"] textarea'));
+      await wait(1500);
+      return middle(field);
+    ''')
+    machine.click(*place)
+    machine.types('I recieve a letter from mostafo and teh wrold ')
+    marks = "[...(CSS.highlights.get('spelling') ?? [])]"
+    words = machine.page(f"await until(() => {marks}.length > 2); return {marks}.map(String)")
+    check('they have a line, and own words have none', words == ['recieve', 'teh', 'wrold'], words)
+    machine.shot('spelling')
+    box = machine.page(f"const box = {marks}[0].getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2]")
+    machine.step(f'right:{int(box[0])},{int(box[1])}')
+    names = machine.page('''
+      await until(() => one('#context-menu [data-action="spelling:use"]'));
+      return all('#context-menu [data-action="spelling:use"]').map((button) => button.innerText.trim());
+    ''')
+    machine.shot('spelling-menu')
+    check('a right click has suggestions', 'receive' in names, names)
+    text = machine.page(f"""
+      all('#context-menu [data-action="spelling:use"]')[{names.index('receive') if 'receive' in names else 0}].click();
+      await wait(800);
+      return one('.window[data-window="editor"] textarea').value;
+    """)
+    check('a suggestion takes the place of the word', text.startswith('I receive a letter'), text)
+    known = machine.page("return [await call('word.look', 'houses'), await call('word.look', 'كتاب')]")
+    check('words are known without the internet', bool(known[0]['parts']) and known[0]['word'] == 'house' and bool(known[0]['arabic']) and 'book' in known[1]['english'], str(known)[:600])
+    # The desktop tells other apps some time after the start.
+    time.sleep(45)
+    own = machine.run(f"cat {HOME}/.config/enchant/en_US.dic || true")
+    check('other apps know the own words', 'mostafo' in own, own)
+    machine.close_all()
+
+
 def emoji(machine):
     font = machine.run("fc-match emoji family file; fc-list | grep -ci emoji").strip()
     print('  ' + font.replace('\n', ' '))
@@ -610,7 +650,7 @@ def arabic(machine):
         machine.page(f"act('window:close', '{name}')")
 
 
-PARTS = [every_page, every_app, files, disk_image, notes, drawing, music, automations, words, emoji, right_click, services, airplane, activity, reach, arabic, locked, reports]
+PARTS = [every_page, every_app, files, disk_image, notes, drawing, music, automations, words, spelling, emoji, right_click, services, airplane, activity, reach, arabic, locked, reports]
 
 
 def main():

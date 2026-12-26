@@ -56,6 +56,23 @@ fn language(lang: &str) -> Option<&str> {
     (word.len() >= 2 && word.len() <= 3 && word.bytes().all(|letter| letter.is_ascii_lowercase())).then_some(word)
 }
 
+/// Flatpak brings the translations and dictionaries of these languages with the next update.
+pub fn set_languages(languages: Vec<String>) {
+    let mut all = languages;
+    all.sort_unstable();
+    all.dedup();
+    let _ = run("flatpak", &["config", "--user", "--set", "languages", &all.join(";")], 20);
+}
+
+/// The same for the languages of the keyboards, so that apps can check their spelling.
+pub fn add_languages(languages: Vec<String>) {
+    let Ok(now) = run("flatpak", &["config", "--user", "--get", "languages"], 20) else { return };
+    let there: Vec<String> = now.trim().split(';').filter(|one| language(one) == Some(*one)).map(str::to_owned).collect();
+    if !there.is_empty() && languages.iter().any(|one| !there.contains(one)) {
+        set_languages([there, languages].concat());
+    }
+}
+
 /// Without this, Flatpak brings the translations of every runtime in all languages of the world,
 /// which are as big as the runtime itself.
 pub fn prepare() {

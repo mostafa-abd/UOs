@@ -1,4 +1,7 @@
-/** Dictionary: what words mean, and short texts in other languages. Both come from the internet. */
+/**
+ * Dictionary: what words mean, and short texts in other languages. The computer knows many English
+ * and Arabic words by itself. Everything else comes from the internet.
+ */
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
@@ -8,6 +11,7 @@ import {
   isRightToLeft,
   languageName,
   languages,
+  lookHere,
   lookUp,
   MOST_LETTERS,
   suggest,
@@ -30,7 +34,9 @@ const state = {
   query: '',
   hints: [],
   word: '',
-  /** null while the answer is on its way. */
+  /** What the computer knows by itself. */
+  here: null,
+  /** From Wiktionary: null while the answer is on its way, and "" when nobody has asked. */
   meanings: [],
   problem: '',
   text: '',
@@ -46,10 +52,34 @@ const offline = 'Words and translations only work in the installed system.';
 
 /* ---------- Words ---------- */
 
+function remember(word) {
+  const others = prefs.dictionaryRecent.filter((one) => one !== word);
+  setPref('dictionaryRecent', [word, ...others].slice(0, KEPT));
+}
+
+/** Shows what is known without the internet. Returns the word when it is still wanted then. */
+async function openHere(word) {
+  const wanted = word.trim();
+  if (!wanted) return null;
+  Object.assign(state, { tab: 'words', word: wanted, here: null, meanings: '', problem: '' });
+  draw();
+  const here = await lookHere(wanted).catch(() => null);
+  if (state.word !== wanted) return null;
+  state.here = here;
+  if (here) remember(wanted);
+  draw();
+  return wanted;
+}
+
 async function open(word) {
   const wanted = word.trim();
   if (!wanted) return;
-  Object.assign(state, { tab: 'words', word: wanted, meanings: null, problem: '' });
+  const here = openHere(wanted);
+  state.meanings = null;
+  draw();
+  await here;
+  if (state.word !== wanted) return;
+  state.meanings = null;
   draw();
   let meanings = [];
   let problem = '';
@@ -64,10 +94,7 @@ async function open(word) {
   }
   if (state.word !== wanted) return;
   Object.assign(state, { meanings, problem });
-  if (meanings.length) {
-    const others = prefs.dictionaryRecent.filter((one) => one !== wanted);
-    setPref('dictionaryRecent', [wanted, ...others].slice(0, KEPT));
-  }
+  if (meanings.length) remember(wanted);
   draw();
   const body = $('.dictionary .body');
   if (body) body.scrollTop = 0;
@@ -96,25 +123,49 @@ function wordList() {
   )}`;
 }
 
-function wordPage() {
-  const { word, meanings, problem } = state;
-  if (!word)
-    return '<div class="word-none"><p>Type a word on the left. The meanings are in English, also for words of other languages.</p></div>';
-  const head = `<h1 dir="auto">${esc(word)}</h1>`;
+const meaning = ({ text, examples }) =>
+  `<li dir="auto">${esc(text)}${examples.map((one) => `<q dir="auto">${esc(one)}</q>`).join('')}</li>`;
+const part = ({ kind, meanings }) =>
+  `<h3>${esc(kind)}</h3><ol>${meanings.map(meaning).join('')}</ol>`;
+
+/** Words that lead to their own page. */
+const wordsRow = (title, list) =>
+  list.length
+    ? `<h3>${title}</h3><p class="word-row">${list.map((one) => `<button ${on('dictionary:here', one)} dir="auto">${esc(one)}</button>`).join('')}</p>`
+    : '';
+
+function herePart({ word, parts, same, arabic, english }) {
+  const form = word.toLowerCase() === state.word.toLowerCase() ? '' : `<p>From “${esc(word)}”</p>`;
+  const isArabic = /[ء-ي]/.test(word);
+  const sources = [
+    parts.length || (same.length && !isArabic) ? 'WordNet 3.0' : '',
+    arabic.length || english.length ? 'FreeDict' : '',
+    same.length && isArabic ? 'Ayaspell' : '',
+  ].filter(Boolean);
+  return `<section>${form}${wordsRow('In Arabic', arabic)}${wordsRow('In English', english)}${parts.map(part).join('')}${wordsRow('Similar words', same)}<p class="word-from">From this computer, without the internet: ${sources.join(' · ')}</p></section>`;
+}
+
+function onlinePart() {
+  const { word, here, meanings, problem } = state;
   if (problem)
-    return `${head}<p class="empty">${esc(problem)}</p><p class="empty"><button class="text-button" ${on('dictionary:open', word)}>Try Again</button></p>`;
-  if (!meanings) return `${head}<p class="empty">Looking…</p>`;
-  if (!meanings.length) return `${head}<p class="empty">Wiktionary has no page for this word.</p>`;
-  const meaning = ({ text, examples }) =>
-    `<li dir="auto">${esc(text)}${examples.map((one) => `<q dir="auto">${esc(one)}</q>`).join('')}</li>`;
-  const part = ({ kind, meanings: list }) =>
-    `<h3>${esc(kind)}</h3><ol>${list.map(meaning).join('')}</ol>`;
+    return `<p class="empty">${esc(problem)}</p><p class="empty"><button class="text-button" ${on('dictionary:open', word)}>Try Again</button></p>`;
+  if (meanings === null) return '<p class="empty">Looking…</p>';
+  if (meanings === '')
+    return `${here ? '' : '<p class="empty">This computer does not know the word.</p>'}<p class="empty"><button class="text-button" ${on('dictionary:open', word)}>Ask Wiktionary</button></p>`;
+  if (!meanings.length) return '<p class="empty">Wiktionary has no page for this word.</p>';
   const page = `https://en.wiktionary.org/wiki/${encodeURIComponent(word.replaceAll(' ', '_'))}`;
-  return `<article class="word">${head}${meanings
+  return `${meanings
     .map(({ language, parts }) => `<h2>${esc(language)}</h2>${parts.map(part).join('')}`)
     .join(
       '',
-    )}<p class="word-from">From Wiktionary, written by volunteers, CC BY-SA 4.0. <a href="${esc(page)}" ${on('mail:go', page)}>Whole page</a></p></article>`;
+    )}<p class="word-from">From Wiktionary, written by volunteers, CC BY-SA 4.0. <a href="${esc(page)}" ${on('mail:go', page)}>Whole page</a></p>`;
+}
+
+function wordPage() {
+  const { word, here } = state;
+  if (!word)
+    return '<div class="word-none"><p>Type a word on the left. The meanings are in English, also for words of other languages.</p></div>';
+  return `<article class="word"><h1 dir="auto">${esc(word)}</h1>${here ? herePart(here) : ''}${onlinePart()}</article>`;
 }
 
 /* ---------- Translations ---------- */
@@ -202,6 +253,8 @@ export const dictionary = {
   init() {
     registerActions({
       'dictionary:open': open,
+      /** Without the internet. */
+      'dictionary:here': openHere,
       'dictionary:find'() {
         state.tab = 'words';
         draw();

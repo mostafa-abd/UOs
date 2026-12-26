@@ -89,6 +89,7 @@ mod keyboard;
 mod keys;
 mod labels;
 mod lock;
+mod lookup;
 mod looks;
 mod mail;
 mod maps;
@@ -151,6 +152,7 @@ mod startup;
 mod storage;
 mod songs;
 mod speech;
+mod spelling;
 mod store;
 mod takes;
 mod text;
@@ -687,6 +689,8 @@ impl System {
             "windows.place" => self.moved(placing::place(self.windows()?, number(0) as u32, text(1))),
             "text.replace" => replace::set(args.first().unwrap_or(&Value::Null), args.get(1).unwrap_or(&Value::Null)),
             "text.words" => correct::file(text(0)).map(Value::from),
+            _ if name.starts_with("spell.") => spelling::call(name, args),
+            "word.look" => lookup::look(text(0)),
             "clipboard.keep" => clipboard::keep(flag(0)),
             "clipboard.list" => clipboard::list(),
             "clipboard.paste" => clipboard::paste(number(0) as u32, self.target(number(1)), flag(2)),

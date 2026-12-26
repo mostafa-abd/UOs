@@ -44,6 +44,7 @@ Each part has a number that goes up with every change. At the start, the higher 
 | Keyboard, mouse, shortcuts                                                      | `~/.config/universal-os/input.json`, `~/.config/xkb/`                                            |
 | Country, measures, accessibility, and the words on the locked screen            | `~/.config/universal-os/{region.json,access.json,lock-words}`                                    |
 | Formats of the country for other apps, more fonts, voices                       | `~/.local/share/universal-os/{locale,extras}`                                                    |
+| Own words, never marked as wrong. The copies are for other apps                 | `settings.json` of the desktop, `~/.config/enchant/`, `~/.hunspell_*`                            |
 | Pointer in another size or color                                                | `~/.local/share/icons/Universal-Pointer/`                                                        |
 | Displays, color profile                                                         | `~/.config/universal-os/displays.json`, `display.icc`                                            |
 | Mail accounts with their passwords, readable only for the user                  | `~/.config/universal-os/mail/accounts.json`                                                      |

@@ -84,7 +84,8 @@ function afterSlip(word, { rank, slips, beside }) {
   return best;
 }
 
-function rightWord(word, lists) {
+/** What a word should be when the mistake is clear, or null. */
+export function rightWord(word, lists) {
   const { rank, folds, leave, pairs } = lists;
   if (pairs.has(word)) return pairs.get(word);
   if (leave.has(word) || rank.has(word)) return null;

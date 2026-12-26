@@ -191,7 +191,12 @@ struct Book {
     days: BTreeMap<String, (u32, BTreeMap<String, u32>)>,
     /// Until then no limit counts, in seconds since 1970.
     pass: u64,
+    /// When time was counted or given last, to see a clock that goes back.
+    seen: u64,
 }
+
+/// A clock that goes back by less than this was only set a little.
+const LITTLE: u64 = 60;
 
 fn book_file(user: &str) -> String {
     format!("{BOOKS}/{user}.json")
@@ -205,7 +210,7 @@ impl Book {
             let apps = used["apps"].as_object().into_iter().flatten().map(|(id, time)| (id.clone(), minutes(time))).collect();
             (day.clone(), (minutes(&used["used"]), apps))
         });
-        Book { days: days.collect(), pass: value["pass"].as_u64().unwrap_or(0) }
+        Book { days: days.collect(), pass: value["pass"].as_u64().unwrap_or(0), seen: value["seen"].as_u64().unwrap_or(0) }
     }
 
     fn of(user: &str) -> Self {
@@ -214,7 +219,7 @@ impl Book {
 
     fn shown(&self) -> Value {
         let days: Map<String, Value> = self.days.iter().map(|(day, (used, apps))| (day.clone(), json!({ "used": used, "apps": apps }))).collect();
-        json!({ "days": days, "pass": self.pass })
+        json!({ "days": days, "pass": self.pass, "seen": self.seen })
     }
 
     fn keep(&self, user: &str) -> Answer<()> {
@@ -225,15 +230,25 @@ impl Book {
         self.days.get(&now.day).cloned().unwrap_or_default()
     }
 
+    /// When the clock was ahead and is right again, the time that a parent gave goes back with it.
+    fn follow_clock(&mut self, now: u64) {
+        if now + LITTLE < self.seen {
+            self.pass = self.pass.saturating_sub(self.seen - now);
+        }
+        self.seen = now;
+    }
+
     /// One more minute, for the day and for each app that is open.
     fn count(&mut self, now: &Now, open: &BTreeSet<String>) {
+        self.follow_clock(now.seconds);
         let (used, apps) = self.days.entry(now.day.clone()).or_default();
         *used += 1;
         for id in open {
             *apps.entry(id.clone()).or_default() += 1;
         }
-        while self.days.len() > DAYS {
-            self.days.pop_first();
+        // Today stays, also when the clock went back and all others seem to be later.
+        while let Some(oldest) = self.days.keys().find(|day| **day != now.day).filter(|_| self.days.len() > DAYS).cloned() {
+            self.days.remove(&oldest);
         }
     }
 }
@@ -405,7 +420,7 @@ pub fn enter(asker: u32, person: &Person, password: &str) -> Answer<()> {
     if account::verify_one_of(asker, &names, password)? == 0 {
         return Err(format!("{}. The password of a parent adds {MORE} more minutes", over(why)));
     }
-    book.pass = now.seconds + u64::from(MORE) * 60;
+    (book.pass, book.seen) = (now.seconds + u64::from(MORE) * 60, now.seconds);
     book.keep(&person.user)
 }
 
@@ -469,6 +484,7 @@ pub fn give(user: &str, minutes: u64) -> Answer<()> {
     }
     let mut book = Book::of(&person.user);
     let now = now().seconds;
+    book.follow_clock(now);
     book.pass = book.pass.max(now) + minutes * 60;
     book.keep(&person.user)?;
     if sessions::is_on(&person) {
@@ -553,6 +569,26 @@ mod tests {
             book.count(&Now { day: format!("2026-12-{day:02}"), ..at(0, 0) }, &BTreeSet::new());
         }
         assert_eq!((book.days.len(), book.days.keys().next().map(String::as_str)), (DAYS, Some("2026-12-04")));
+    }
+
+    #[test]
+    fn a_clock_that_goes_back_keeps_today_and_gives_no_more_time() {
+        let mut book = Book::default();
+        for day in 1..=28 {
+            book.count(&Now { day: format!("2027-03-{day:02}"), ..at(0, 0) }, &BTreeSet::new());
+        }
+        let rules = rules();
+        for _ in 0..60 {
+            book.count(&at(1, 600), &BTreeSet::new());
+        }
+        assert_eq!((book.days.len(), left(&rules, &book, &at(1, 600))), (DAYS, Some((0, "day"))));
+        // A parent gave 15 minutes while the clock was three hours ahead.
+        (book.seen, book.pass) = (1_000_000 + 10_800, 1_000_000 + 10_800 + 15 * 60);
+        book.count(&at(1, 600), &BTreeSet::new());
+        assert_eq!(left(&rules, &book, &at(1, 600)), Some((15, "day")));
+        // A few seconds back are nothing.
+        book.count(&Now { seconds: 1_000_000 - 5, ..at(1, 600) }, &BTreeSet::new());
+        assert_eq!(book.pass, 1_000_000 + 15 * 60);
     }
 
     #[test]

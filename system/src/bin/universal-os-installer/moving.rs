@@ -184,6 +184,9 @@ pub struct Load<'a> {
     /// By id.
     programs: HashMap<&'a str, u64>,
     locked: u64,
+    /// Parts of programs on drives that stay in the computer, in bytes. They need no room now: the drive
+    /// stays as it is, and they are copied when there is room, at the latest when Windows is gone.
+    later: u64,
     /// Parts on other drives that were not found yet.
     away: Vec<(&'a Value, &'a str)>,
     /// So many files and folders could not be read, and are not in the sums.
@@ -251,7 +254,7 @@ fn packed(package: &Path, inside: &Value, folder: &str, from: Option<Vec<String>
 impl<'a> Load<'a> {
     pub fn new(list: &'a Value) -> Self {
         let drive = list["from"]["drive"].as_str().unwrap_or("C");
-        Load { list, drive, files: HashMap::new(), programs: HashMap::new(), locked: 0, away: Vec::new(), unread: 0, kept: Choices::read(&list["files"], drive) }
+        Load { list, drive, files: HashMap::new(), programs: HashMap::new(), locked: 0, later: 0, away: Vec::new(), unread: 0, kept: Choices::read(&list["files"], drive) }
     }
 
     /// Where a part was on the drive of Windows.
@@ -324,12 +327,17 @@ impl<'a> Load<'a> {
         !self.away.is_empty()
     }
 
-    /// Any other partition with the format of Windows.
-    pub fn add_drive(&mut self, root: &Path) {
+    /// Any other partition with the format of Windows. What can be pulled out can be gone later, so its
+    /// parts come along at once and need room.
+    pub fn add_drive(&mut self, root: &Path, is_removable: bool) {
         for (program, from) in std::mem::take(&mut self.away) {
             let (drive, _) = from.split_once(':').unwrap_or_default();
             match names_in(from, drive).and_then(|names| find(root, &names)) {
-                Some(place) => self.add(program, weight(&place, None, &self.kept)),
+                Some(place) => {
+                    let (bytes, unread) = weight(&place, None, &self.kept);
+                    self.later += if is_removable { 0 } else { bytes };
+                    self.add(program, (if is_removable { bytes } else { 0 }, unread));
+                }
                 None => self.away.push((program, from)),
             }
         }
@@ -351,7 +359,7 @@ impl<'a> Load<'a> {
         items.truncate(MOST_LARGE);
         let mut away: Vec<Value> = self.away.iter().map(|(program, from)| json!({ "name": program["name"], "drive": from.split(':').next() })).collect();
         away.dedup();
-        json!({ "items": items, "away": away, "unread": self.unread })
+        json!({ "items": items, "away": away, "later": self.later, "unread": self.unread })
     }
 }
 
@@ -374,22 +382,25 @@ pub fn choose(found: &Value, wanted: &Value) -> Value {
     let mut list = found.clone();
     for (kind, key, flags) in [("files", "from", &["keep"][..]), ("programs", "id", &["keep", "data"][..])] {
         let mut known: Vec<Value> = list[kind].as_array().cloned().unwrap_or_default();
+        // A list can have thousands of entries, and the page can speak of many of them.
+        let mut places: HashMap<String, usize> = HashMap::new();
+        for (at, item) in known.iter().enumerate() {
+            places.entry(item[key].as_str().unwrap_or_default().to_lowercase()).or_insert(at);
+        }
         for wish in wanted[kind].as_array().into_iter().flatten() {
             let Some(name) = wish[key].as_str() else { continue };
-            let at = known.iter().position(|item| item[key].as_str().is_some_and(|other| other.eq_ignore_ascii_case(name)));
-            let at = match at {
+            let small = name.to_lowercase();
+            let at = match places.get(&small).copied() {
                 Some(at) => at,
                 // A part of a folder that was chosen by itself. It goes where its folder goes.
                 None if kind == "files" => {
-                    let above = known.iter().filter(|item| {
-                        let folder = item["from"].as_str().unwrap_or_default().to_lowercase();
-                        !folder.is_empty() && name.to_lowercase().starts_with(&format!("{folder}\\"))
-                    });
-                    let Some(above) = above.max_by_key(|item| item["from"].as_str().map_or(0, str::len)) else { continue };
+                    let above = small.rmatch_indices('\\').find_map(|(end, _)| places.get(&small[..end]));
+                    let Some(above) = above.map(|at| &known[*at]) else { continue };
                     let (folder, to) = (above["from"].as_str().unwrap_or_default(), above["to"].as_str().unwrap_or_default());
                     let Some(rest) = name.get(folder.len()..) else { continue };
                     let new = json!({ "from": name, "keep": true, "to": format!("{to}{}", rest.replace('\\', "/")), "place": above["place"] });
                     known.push(new);
+                    places.insert(small, known.len() - 1);
                     known.len() - 1
                 }
                 None => continue,
@@ -547,7 +558,7 @@ mod tests {
             load.add_package(&package.0);
         }
         if let Some(other) = other {
-            load.add_drive(&other.0);
+            load.add_drive(&other.0, true);
         }
         (load.total(), load.describe())
     }
@@ -620,8 +631,19 @@ mod tests {
         let (total, about) = loaded(&list, &c, None, None);
         assert_eq!((total, about["away"].as_array().unwrap().len()), (0, 2));
         let (total, about) = loaded(&list, &c, None, Some(&d));
-        assert_eq!(total, 70);
+        assert_eq!((total, &about["later"]), (70, &json!(0)), "that drive can be gone later");
         assert_eq!(about["away"], json!([{ "name": "X", "drive": "E" }]));
+        // A drive that stays needs no room now, and nothing of it is among the largest things.
+        let mut load = Load::new(&list);
+        load.add_windows(&c.0);
+        load.add_drive(&d.0, false);
+        let about = load.describe();
+        assert_eq!((load.total(), &about["later"], &about["items"]), (0, &json!(70), &json!([])));
+        assert_eq!(about["away"], json!([{ "name": "X", "drive": "E" }]));
+        // What is packed counts at once, wherever it came from.
+        let packed = json!({ "files": [], "programs": [{ "id": "x", "name": "X", "parts": [{ "kind": "program", "from": r"D:\tools\x", "in": "data/x/1" }] }] });
+        let package = Sample::new("load-d-package", &[("data/x/1/a", 70)]);
+        assert_eq!(loaded(&packed, &c, Some(&package), Some(&d)).0, 70);
     }
 
     #[test]
@@ -708,6 +730,32 @@ mod tests {
         assert_eq!(find(r"C:\film.mkv")[0]["keep"], true);
         assert_eq!(find(r"C:\Work")[0]["keep"], true, "only one file of it was decided");
         assert_eq!(count(&Choices::read(&list["files"], "C"), &sample.0).number, 9);
+    }
+
+    /// What the program for Windows sends: every folder of a program for itself, and none for AppData.
+    #[test]
+    fn folders_of_programs_are_decided_one_by_one() {
+        let sample = Sample::new("one-by-one", &[
+            ("Users/Mona/Desktop/a", 1), ("Users/Mona/AppData/Roaming/Notes/n", 10), ("Users/Mona/AppData/Roaming/Notes/Cache/c", 100),
+            ("Users/Mona/AppData/Roaming/vlc/v", 1000), ("Users/Mona/AppData/Local/Temp/t", 10_000), ("Users/Mona/AppData/Local/New/n", 100_000),
+        ]);
+        let from = |name: &str| format!(r"C:\Users\Mona\{name}");
+        let package = json!({ "from": { "drive": "C" }, "files": [
+            { "from": from("Desktop"), "keep": true, "to": "~/Desktop" }, { "from": from(r"AppData\Roaming\Notes"), "keep": true, "to": "~/n" },
+            { "from": from(r"AppData\Roaming\vlc"), "keep": false, "to": "~/v" },
+            { "from": from(r"AppData\Roaming\Notes\Cache"), "keep": false, "temporary": true, "to": "~/n/Cache" },
+            { "from": from(r"AppData\Local\Temp"), "keep": false, "temporary": true, "to": "~/t" },
+        ], "programs": [{ "id": "notes", "parts": [{ "kind": "data", "from": from(r"AppData\Roaming\Notes"), "in": null }] }] });
+        let mut unclear = Unclear::default();
+        let list = crate::kept::with_rest(&package, &sample.0, &mut unclear);
+        let bytes = |list: &Value| count(&Choices::read(&list["files"], "C"), &sample.0).bytes;
+        // Nobody has decided about the new folder. The cache counts with the program that needs it.
+        assert_eq!((bytes(&list), loaded(&list, &sample, None, None).0), (100_011, 100_111));
+        let without = json!({ "files": [{ "from": from("AppData").to_uppercase(), "keep": false }, { "from": from(r"AppData\Roaming\Notes"), "keep": false }] });
+        assert_eq!(bytes(&choose(&list, &without)), 1);
+        // A name that differs only in its letters is the same entry, also outside of the English ones.
+        let list = json!({ "files": [{ "from": r"C:\Été", "keep": true }] });
+        assert_eq!(choose(&list, &json!({ "files": [{ "from": r"C:\ÉTÉ", "keep": false }] }))["files"], json!([{ "from": r"C:\Été", "keep": false }]));
     }
 
     #[test]

@@ -78,9 +78,17 @@ export function topOf(list) {
   );
 }
 
-/** A choice about a folder counts for everything in it, so older ones about its parts go. */
-export const choose = (choices, path, keep) => ({
+/**
+ * A choice about a folder counts for everything in it, so older ones about its parts go. The list can
+ * have entries inside of it too. Without the folder they go as well, and with it the list speaks again.
+ */
+export const choose = (choices, path, keep, list) => ({
   ...Object.fromEntries(Object.entries(choices).filter(([from]) => !isInside(from, path))),
+  ...Object.fromEntries(
+    list.files
+      .filter((file) => !keep && file.keep !== false && isInside(file.from, path))
+      .map(({ from }) => [from, false]),
+  ),
   [path]: keep,
 });
 
@@ -211,7 +219,7 @@ export const sampleRoom = (left) => {
     .sort((a, b) => b.bytes - a.bytes);
   const moving = items.reduce((sum, { bytes }) => sum + bytes, 0);
   const required = Math.max(16e9, 12e9 + moving * 1.02);
-  return { required, available: 34e9, fits: required <= 34e9, moving, items, away: [] };
+  return { required, available: 34e9, fits: required <= 34e9, moving, items, away: [], later: 6e9 };
 };
 export const sampleInside = (path) => ({
   items: ['Family', 'Travel'].map((name) => ({ from: `${path}\\${name}`, folder: true })),

@@ -128,7 +128,7 @@ function Get-Bundle($Known, [string[]] $Services) {
         SignIn = $(if ($rule -and $rule.PSObject.Properties['signIn']) { $rule.signIn } else { 'unknown' })
         Folder = $(if ($takeProgram) { $item.Folder } else { $null })
         InstallFolder = $(if ($item.Kind -eq 'store') { $item.Runs } else { $item.Folder })
-        Advice = $why
+        Chance = $advice; Advice = $why
         Data = $data
         Registry = @(if ($way -ne 'linux') { Find-RegistryKey $item | Sort-Object -Unique })
     }

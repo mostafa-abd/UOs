@@ -55,6 +55,12 @@ function Get-MoveProgram($Map) {
             }
             $id = "$id-$($items.Count + 1)"
         }
+        # The Windows version comes along only when it is what will run there.
+        $runs = $bundle.Way -eq 'wine' -or ($bundle.Way -eq 'unknown' -and $bundle.Chance -eq 'try')
+        if (-not $runs) {
+            $bundle.Folder = $null
+            $bundle.Data = @($bundle.Data | Where-Object { -not $_.Guess })
+        }
         $note = $(if ($rule -and $rule.PSObject.Properties['signInNote']) { $rule.signInNote } else { '' })
         $items[$id] = [pscustomobject]@{
             Id = $id; Name = $bundle.Name; Version = $bundle.Version; Way = $bundle.Way; Target = $bundle.Target
@@ -112,11 +118,14 @@ function Get-ProgramPart($Item, [string] $System, [bool] $Trial) {
     }
 }
 
-# Programs that still run. Their data may be half written.
-function Get-RunningProgram($Items) {
+# Programs that still run while a folder of theirs is copied. It may be half written.
+function Get-RunningProgram($List) {
     $processes = @(Get-RunningProcess)
-    foreach ($item in $Items) {
-        if (-not $item.Keep) { continue }
+    $seen = @{}
+    foreach ($one in $List) {
+        if (-not $one.Program -or -not $one.Copy -or $one.Part.File -or $seen[$one.Program.Id]) { continue }
+        $item = $one.Program
+        $seen[$item.Id] = $true
         $names = @(Get-RunningName $item.Bundle $processes)
         if ($names.Count) { [pscustomobject]@{ Name = $item.Name; Processes = $names } }
     }
@@ -263,9 +272,9 @@ function Write-MovePackage($Move, [scriptblock] $Each) {
     if ((Test-Path -LiteralPath $folder) -and (Get-ChildItem -LiteralPath $folder -Force | Select-Object -First 1)) {
         throw 'This folder is not empty. Choose another place.'
     }
-    $running = @(Get-RunningProgram $Move.Programs)
-    if ($running.Count) { throw "Close these programs first: $(($running | ForEach-Object { $_.Name }) -join ', ')" }
     $list = @(Get-CopyList $Move.Programs $Move.Files $Move.System $Move.Trial)
+    $running = @(Get-RunningProgram $list)
+    if ($running.Count) { throw "Close these programs first: $(($running | ForEach-Object { $_.Name }) -join ', ')" }
     foreach ($one in $list) {
         if ($one.Copy -and $one.Path -notmatch '^HK' -and (Test-Inside $folder $one.Path)) {
             throw 'The package cannot be inside a folder that is copied. Choose another place.'

@@ -67,6 +67,11 @@ pub struct Around {
     socket: Mutex<Option<UdpSocket>>,
 }
 
+/// Takes one of `most` places. Who gets none also takes none away from those who come later.
+pub fn has_room(taken: &AtomicUsize, most: usize) -> bool {
+    taken.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |count| (count < most).then_some(count + 1)).is_ok()
+}
+
 fn failed(error: std::io::Error) -> String {
     error.to_string()
 }
@@ -125,7 +130,7 @@ impl Hub {
                     std::thread::sleep(Duration::from_millis(200));
                     continue;
                 };
-                if !hub.may_come(&stream) || !hub.is_open() || hub.around.visits.fetch_add(1, Ordering::SeqCst) >= MOST_VISITS {
+                if !hub.may_come(&stream) || !hub.is_open() || !has_room(&hub.around.visits, MOST_VISITS) {
                     continue;
                 }
                 let hub = Arc::clone(&hub);

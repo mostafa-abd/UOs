@@ -36,6 +36,23 @@ test('names are short and in the order of people', function()
   same(words.bytes(1536000), '1.5 MB')
 end)
 
+test('a long name is cut between two letters, and the time behind it stays', function()
+  local words, places, keep, app = require 'words', require 'places', require 'keep', require 'app'
+  same(words.cut('short', 10), 'short')
+  same(words.cut('ab\216\181', 3), 'ab')
+  same(words.cut('ab\216\181c', 4), 'ab\216\181')
+  local target
+  local run = mp.command_native_async
+  mp.command_native_async = function(command) target = command.filename end
+  app.state.idle, app.state.path = false, '/films/a' .. ('\216\181'):rep(120) .. '.mkv'
+  keep.picture()
+  app.state.idle, app.state.path, mp.command_native_async = true, nil, run
+  local name = target:match('/a([^/]*)$')
+  same(name:match('^[\216\181]+'), ('\216\181'):rep(74))
+  same(name:match(' [^ ]*$'), ' 0.00.' .. app.prefs.picture_format)
+  same(#places.free('/x', ('\216\181'):rep(200), 'jpg'), 3 + 200 + 4)
+end)
+
 test('the words of a song are read with their times', function()
   local lyrics = require 'lyrics'
   local lines, timed = lyrics.parse('\239\187\191[ti:Song]\r\n[offset:+500]\r\n[00:12.50][01:00.00]Again\r\n[00:01:00]First <00:01.50>word\r\n')

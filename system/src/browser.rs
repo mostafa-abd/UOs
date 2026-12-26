@@ -72,6 +72,8 @@ impl Browser {
         let (answers_out, answers_in) = pipe()?;
         let (read, write) = (commands_out.as_raw_fd(), answers_in.as_raw_fd());
         let mut command = Command::new(program);
+        // The page asks for files itself, and must never wait for the service that asks for apps.
+        command.env_remove("GTK_USE_PORTAL");
         command.args(args).arg("--remote-debugging-pipe").arg(format!("--app={FIRST_PAGE}"));
         // Brave expects its commands on 3 and writes its answers to 4.
         unsafe {

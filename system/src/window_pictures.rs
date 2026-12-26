@@ -844,8 +844,9 @@ pub fn private_next() {
     STORE.lock().unwrap().private_until = Some(Instant::now() + Duration::from_secs(15));
 }
 
-/// Makes pictures as long as the compositor runs. It sleeps until something happens.
-pub fn keep(windows: &Windows) {
+/// Makes pictures as long as the compositor runs. It sleeps until something happens. `is_resting`
+/// tells whether the displays are dark because nobody is here.
+pub fn keep(windows: &Windows, is_resting: impl Fn() -> bool) {
     let (sender, news) = channel();
     let link = match Link::connect() {
         Ok(link) => link,
@@ -862,10 +863,10 @@ pub fn keep(windows: &Windows) {
     link.press(placing::TINTS_OUT);
     windows.next();
     link.state.lock().unwrap().has_keys = false;
-    follow(&link, windows, &news);
+    follow(&link, windows, &news, is_resting);
 }
 
-fn follow(link: &Link, windows: &Windows, news: &Receiver<News>) {
+fn follow(link: &Link, windows: &Windows, news: &Receiver<News>, is_resting: impl Fn() -> bool) {
     let (mut last, mut due): (Option<(u32, String, bool)>, Option<Instant>) = (None, None);
     loop {
         let next = match due {
@@ -887,9 +888,11 @@ fn follow(link: &Link, windows: &Windows, news: &Receiver<News>) {
             }
             Err(RecvTimeoutError::Timeout) => {
                 due = None;
-                // The key for the helpers counts as a sign of life, and would light a dark display.
-                if !link.state.lock().unwrap().is_quiet {
-                    take(link, windows, OFTEN);
+                // The key for the helpers counts as a sign of life, and would light a dark display. So
+                // while nobody does anything, only a window without a picture gets one, and just once.
+                let is_quiet = link.state.lock().unwrap().is_quiet;
+                if !is_quiet || !is_resting() {
+                    take(link, windows, if is_quiet { Duration::MAX } else { OFTEN });
                 }
             }
             Err(RecvTimeoutError::Disconnected) => return,
@@ -1142,5 +1145,7 @@ mod tests {
         assert!(store.is_due(1, OFTEN));
         store.tried = Some((1, Instant::now()));
         assert!(!store.is_due(1, OFTEN) && store.is_due(2, OFTEN));
+        // While nobody does anything, only one that was never tried is due.
+        assert!(!store.is_due(1, Duration::MAX) && store.is_due(2, Duration::MAX));
     }
 }

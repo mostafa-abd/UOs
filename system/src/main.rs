@@ -884,6 +884,9 @@ fn press_power(system: &System) {
 fn share_display() {
     let names = ["WAYLAND_DISPLAY", "DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XCURSOR_THEME", "GTK_USE_PORTAL", "QT_QPA_PLATFORMTHEME"];
     let _ = Command::new("dbus-update-activation-environment").arg("--systemd").args(names).args(region::KINDS).arg("LOCPATH").stderr(Stdio::null()).status();
+    // What answers the apps can be left from the desktop before this one, whose display is gone. Then
+    // every app, and the browser of the shell too, waits 25 seconds for it. It starts again by itself.
+    let _ = run::run("systemctl", &["--user", "stop", "xdg-desktop-portal.service", "xdg-desktop-portal-gtk.service", "xdg-desktop-portal-wlr.service"], 10);
 }
 
 /// Tells the page about the battery now and then, and about networks as soon as they change.
@@ -1039,7 +1042,10 @@ fn main() {
                     system.browser.event("windows", &list);
                 });
             });
-            std::thread::spawn(move || window_pictures::keep(pictured.windows.get().expect("it was set above")));
+            std::thread::spawn(move || {
+                let windows = pictured.windows.get().expect("it was set above");
+                window_pictures::keep(windows, || pictured.idle.get().is_some_and(|idle| idle.is_resting()));
+            });
         }
         Err(error) => eprintln!("The windows of apps are not known: {error}"),
     }

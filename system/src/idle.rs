@@ -133,6 +133,12 @@ impl Idle {
         Ok(Value::Null)
     }
 
+    /// The displays are dark or show the screen saver, because nobody is here.
+    pub fn is_resting(&self) -> bool {
+        let state = self.state.lock().unwrap();
+        state.off || state.saves
+    }
+
     /// Something wants to be seen, such as an alarm. Later the displays turn off as usual.
     pub fn wake(&self) {
         let mut state = self.state.lock().unwrap();

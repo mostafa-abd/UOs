@@ -286,14 +286,14 @@ Long work sends the event `archive` with a percentage, and `archives.stop` ends 
 
 The desktop, the bridge and all apps run as the user, without any way to become root. Six small programs do what needs root. systemd starts each one when the bridge opens its socket. Only people with an account on this computer may ask, and what changes the computer for everybody needs an account that manages it. The one for Android answers only the first account.
 
-| Program                  | Where                | What it does                                                                                             |
-| ------------------------ | -------------------- | -------------------------------------------------------------------------------------------------------- |
-| `universal-os-installer` | Only the live system | Lists the disks and installs                                                                             |
-| `universal-os-keeper`    | Only installed       | Accounts, passwords, the recovery key and limits, locks the screen, updates, goes back, installs drivers |
-| `universal-os-android`   | Both                 | Sets up Android, starts, stops and removes it, and installs its apps                                     |
-| `universal-os-doors`     | Both                 | Opens named doors of the firewall for two minutes, for linked devices                                    |
-| `universal-os-shares`    | Both                 | Connects shared folders of other computers, always below its own folder in `/run`                        |
-| `universal-os-warden`    | Both                 | Firewall, name, private DNS, energy, printers, shared folders, erasing and writing disks, optional parts |
+| Program                  | Where                | What it does                                                                                                                          |
+| ------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `universal-os-installer` | Only the live system | Lists the disks and installs                                                                                                          |
+| `universal-os-keeper`    | Only installed       | Accounts, passwords, the recovery key and limits, locks the screen, updates, goes back, installs drivers, looks after the old Windows |
+| `universal-os-android`   | Both                 | Sets up Android, starts, stops and removes it, and installs its apps                                                                  |
+| `universal-os-doors`     | Both                 | Opens named doors of the firewall for two minutes, for linked devices                                                                 |
+| `universal-os-shares`    | Both                 | Connects shared folders of other computers, always below its own folder in `/run`                                                     |
+| `universal-os-warden`    | Both                 | Firewall, name, private DNS, energy, printers, shared folders, erasing and writing disks, optional parts                              |
 
 A request is one line of JSON, and news and the answer come back as lines. The bridge only passes them on, and the helper checks everything again. A password goes only through these sockets and through the input of other programs. It is never in a command, a file on a disk or a log.
 
@@ -364,6 +364,21 @@ A request is one line of JSON, and news and the answer come back as lines. The b
 `/boot` is open, so GRUB never needs the password, and it can be asked with the picture of the start. One guess of the password needs 256 MB of memory. That is little enough for a computer with 1 GB.
 
 The menu of the start is made by `/etc/grub.d/09_universal-os` alone, and the scripts of Debian beside it are turned off (`setup.d/2035-start-menu`). With Secure Boot GRUB takes only programs and fonts that Debian signed, but any picture. So `scripts/start-menu.mjs` draws the names of the first page as pictures, and the second page uses the font of GRUB.
+
+#### In the place of Windows
+
+The partition of Windows becomes smaller, and Universal OS goes into the room behind it. All other partitions keep their place and content, also on a disk with an old kind of table and four main partitions. Nothing of Windows is deleted except its page and sleep files. The steps are in an order that leaves a computer that starts:
+
+1. **Keep the way back** (`undo.rs`). Both ends of the disk, with the partition table, are saved on the partition of Windows and later in the new system too.
+2. **Make room** (`careful.rs`). The programs for NTFS work on a disk that the installer itself holds out to them. What they write into free places goes to the real partition, and everything else waits. At the end a note about these changes is written, and then the changes. When the power goes in between, the installer finishes them at its next start.
+3. **Install on a disk that is put together** (`stage.rs`): its two ends with the new table are in memory, and the middle is the real disk. So the real table stays as it was all the time.
+4. **Take over** (`swap.rs`). The new table is written with the first sector last. Before that one write Windows starts, and after it Universal OS.
+
+The installer refuses, with the reason: BitLocker, a Windows that sleeps or wants to check its drive, extended partitions, dynamic disks, and too little room. `moving.rs` lists the files and programs that the person can keep, or reads the list of the program for Windows. What nobody decided about is kept.
+
+The new system knows the old Windows from `/var/lib/universal-os/windows/`. `windows.rs` in the keeper shows its files for reading only, goes back to it, or erases it after the last yes. Before that, it looks itself for every kept file at its new place (`kept.rs`) and does not rely on the program that moved them. Then the room joins the file system of the system. On an encrypted disk it gets a lock of its own, whose key lies behind the password of the disk (`joined.rs`), and the start image opens it.
+
+#### Whether the computer fits
 
 Before the questions about the disk, the installer says whether the computer fits (`fit.rs`, also in System Settings). What counts is a table, `system/data/fit.json`: of each part, the first rule that is true. `migration/windows/Check-Computer.cmd` is the same for Windows, one file that carries a copy of the table (`scripts/fit-check.mjs` puts it there). Both are tested with the same made-up computers, `system/data/fit-cases.json`.
 

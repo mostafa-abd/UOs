@@ -9058,6 +9058,7 @@
     "“{}” cannot be opened": "لا يمكن فتح “{}”",
     "“{}” cannot be opened as a disk": "لا يمكن فتح «{}» كقرص",
     "“{}” cannot hold tags": "لا يمكن حفظ الوسوم على «{}»",
+    "“{}” could not be saved: {t}": "تعذّر حفظ «{}»: {}",
     "“{}” declined.": "رفض «{}».",
     "“{}” did not quit": "لم يُنهَ «{}»",
     "“{}” is": "«{}» الآن",

@@ -223,6 +223,10 @@ fn watch(space: Space, mut given: Given) {
         let mut told = None;
         loop {
             std::thread::sleep(PAUSE);
+            // Whoever removes the program brings the file back at once, see finish().
+            let known = OPEN.lock().unwrap().iter().find(|(name, one)| *name == space.name && one.copy == given.copy).map(|(_, one)| one.clone());
+            let Some(known) = known else { break };
+            given = Given { seen: given.seen, ..known };
             let is_last = !space.is_running();
             let Some(drive) = space.drive() else { break };
             let name = |path: &Path| path.file_name().unwrap_or_default().to_string_lossy().into_owned();
@@ -254,6 +258,41 @@ fn watch(space: Space, mut given: Given) {
         }
         change(|open| open.retain(|(name, one)| *name != space.name || one.copy != given.copy));
     });
+}
+
+/// Brings back everything that the programs of a space saved, before the space is deleted. They have
+/// ended. When a file cannot be brought back, the space is its only place.
+pub(super) fn finish(space: &Space) -> Answer<()> {
+    let Some(drive) = space.drive() else { return Ok(()) };
+    let mut done = Ok(());
+    change(|open| done = finish_in(open, &space.name, &drive));
+    done
+}
+
+fn finish_in(open: &mut Vec<(String, Given)>, space: &str, drive: &Drive) -> Answer<()> {
+    let mut done = Ok(());
+    open.retain_mut(|(name, given)| {
+        if name != space {
+            return true;
+        }
+        match given.look(drive, true) {
+            Err(reason) => {
+                let name = given.copy.file_name().unwrap_or_default().to_string_lossy();
+                done = Err(format!("“{name}” could not be saved: {reason}"));
+                true
+            }
+            Ok(new) => {
+                if let Some(new) = new {
+                    tell(json!({ "given": { "program": given.program, "beside": new.file_name().unwrap_or_default().to_string_lossy() } }));
+                }
+                if given.is_saved(drive) {
+                    drive.delete(&given.copy);
+                }
+                false
+            }
+        }
+    });
+    done
 }
 
 /// Starts a program with a file. One that runs already cannot be told about it from outside, but
@@ -457,6 +496,29 @@ mod tests {
         assert_eq!(file.metadata().unwrap().mode() & 0o777, 0o600);
         assert!(given.is_saved(&drive));
         assert_eq!(fs::read_dir(base.join("mine")).unwrap().count(), 1);
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn nothing_that_was_saved_leaves_with_the_program() {
+        let (base, drive) = base("finish");
+        let (file, secret) = (base.join("mine/Plan.txt"), base.join("mine/Secret.txt"));
+        fs::write(&file, "one").unwrap();
+        fs::write(&secret, "one").unwrap();
+        let given = |file: &Path| Given::new(&drive, file, "Pad").unwrap();
+        let mut open = vec![("pad".to_owned(), given(&file)), ("other".to_owned(), given(&file))];
+        let copy = base.join("wine/drive_c").join(&open[0].1.copy);
+        fs::write(&copy, "saved a moment ago").unwrap();
+        assert_eq!(finish_in(&mut open, "pad", &drive), Ok(()));
+        assert_eq!(fs::read_to_string(&file).unwrap(), "saved a moment ago");
+        assert!(!copy.exists() && open.len() == 1 && open[0].0 == "other");
+        // Its folder is locked, so the copy is all there is.
+        let mut open = vec![("pad".to_owned(), given(&secret))];
+        open[0].1.file = PathBuf::new();
+        let copy = base.join("wine/drive_c").join(&open[0].1.copy);
+        fs::write(&copy, "saved a moment ago").unwrap();
+        assert!(finish_in(&mut open, "pad", &drive).unwrap_err().contains("Secret.txt"));
+        assert!(copy.exists() && open.len() == 1);
         fs::remove_dir_all(base).unwrap();
     }
 

@@ -780,7 +780,10 @@ impl Drive {
         if unsafe { libc::renameat(folder.as_raw_fd(), name.as_ptr(), libc::AT_FDCWD, target.as_ptr()) } == 0 {
             return Ok(());
         }
-        std::io::copy(&mut file, &mut File::create_new(to)?).map(|_| ())
+        let mut new = File::create_new(to)?;
+        std::io::copy(&mut file, &mut new)?;
+        // The space is deleted after this.
+        new.sync_all()
     }
 
     /// Puts a copy of a file of the user into the space, in the place of an older one. A program that
@@ -839,11 +842,12 @@ pub fn remove(id: &str, keep: bool, support: bool) -> Answer<Value> {
     let _work = Work::begin(&format!("win-{}", space.name))?;
     let before = apps::room();
     let mut kept = Value::Null;
+    // Nothing may change in the space while its documents leave.
+    if !space.stop() {
+        return Err("This program could not be stopped".into());
+    }
+    given::finish(&space)?;
     if keep {
-        // Nothing may change in the space while its documents leave.
-        if !space.stop() {
-            return Err("This program could not be stopped".into());
-        }
         let drive = space.drive().ok_or("The space of this program is damaged, so its documents cannot be moved")?;
         let documents = drive.documents().map_err(|error| format!("Its documents could not be read: {error}"))?;
         if !documents.is_empty() {

@@ -44,8 +44,17 @@ fn notes() -> PathBuf {
 
 /// Nothing when this system did not take the place of a Windows, or when that is over.
 fn read_note() -> Option<Value> {
-    let note: Value = serde_json::from_str(&fs::read_to_string(notes().join("windows.json")).ok()?).ok()?;
-    (note["version"] == 1 && ["waiting", "erasing"].iter().any(|state| note["state"] == *state)).then_some(note)
+    note_in(&notes()).filter(is_open)
+}
+
+/// Also when it is over.
+fn note_in(folder: &Path) -> Option<Value> {
+    let note: Value = serde_json::from_str(&fs::read_to_string(folder.join("windows.json")).ok()?).ok()?;
+    (note["version"] == 1).then_some(note)
+}
+
+fn is_open(note: &Value) -> bool {
+    ["waiting", "erasing"].iter().any(|state| note["state"] == *state)
 }
 
 fn write_note(note: &Value) -> Answer<()> {
@@ -398,7 +407,7 @@ pub fn erase(facts: &Facts, asker: &Person, request: &Value) -> Answer<Value> {
 /// service tries again. The removal is complete without it.
 pub fn settle_clock() {
     let _one = CLOCK.lock().unwrap();
-    let Some(mut note) = read_note().filter(waits_for_clock) else { return };
+    let Some(mut note) = note_in(&notes()).filter(waits_for_clock) else { return };
     let settled = another_windows().and_then(|is_there| {
         note["clock"] = if is_there { "local" } else { "utc" }.into();
         if !is_there {
@@ -700,6 +709,14 @@ mod tests {
         ] {
             assert_eq!(waits_for_clock(&note), waits, "{note}");
         }
+        // Windows is no longer there for the page, and the clock still has its note.
+        let folder = std::env::temp_dir().join(format!("uos-clock-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        for (note, is_there) in [(json!({ "version": 1, "state": "done" }), true), (json!({ "version": 2, "state": "done" }), false)] {
+            fs::write(folder.join("windows.json"), note.to_string()).unwrap();
+            assert_eq!(note_in(&folder).is_some_and(|note| waits_for_clock(&note) && !is_open(&note)), is_there, "{note}");
+        }
+        fs::remove_dir_all(&folder).unwrap();
         let any = |answers: &[Option<bool>]| is_any(answers.iter().map(|answer| ("/dev/sdb1", *answer)));
         assert_eq!(any(&[]), Ok(false));
         assert_eq!(any(&[Some(false), Some(false)]), Ok(false));

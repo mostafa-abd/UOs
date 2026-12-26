@@ -19,6 +19,7 @@ mod package;
 mod pipe;
 mod place;
 mod registry;
+mod shared;
 mod signin;
 mod work;
 

@@ -3,9 +3,10 @@
 //! only said after the app is there and every file was compared, and, where a sign-in is part of it,
 //! after the person has looked. The states are on the disk, so it goes on after a restart.
 
-use super::package::{is_in, windows_parts, Package, Part, Program, Sums};
-use super::place::{self, Source};
 use super::locked::{self, Item, Kind, Locked};
+use super::package::{is_in, windows_parts, Package, Part, Program, Sums};
+use super::place::{self, Source, Windows};
+use super::shared::Copies;
 use super::{browsers, kept, registry};
 use crate::files::{home, why};
 use crate::run::Answer;
@@ -577,6 +578,37 @@ impl Came {
 
 const DAMAGED_SETTINGS: &str = "The settings of this program in the package are damaged";
 
+/// What the work on the programs needs to know about files.
+struct Stock {
+    /// The checksums of the package.
+    sums: Sums,
+    /// Where the kept files are, which can be the same.
+    copies: Copies,
+}
+
+/// Where the programs have their files, for the kept ones that can be the same.
+fn places_of_programs(package: &Package, sums: Sums) -> Copies {
+    let home = home();
+    let mut copies = Copies::new(&home, sums);
+    for program in &package.programs {
+        let way = way(program);
+        let space = if way == Way::Wine { wine::adopted_drive(&program.id) } else { None };
+        let about = if let Way::Store(app) = &way { metadata(app) } else { String::new() };
+        for part in program.parts.iter().filter(|part| part.kind != "registry") {
+            let place = match (&way, &space, &part.to) {
+                (Way::Wine, Some((drive, user)), _) => on_drive_c(&part.from, &package.user, user).and_then(|to| place::below(drive, &to).ok()),
+                (Way::Wine, None, _) | (_, _, None) => None,
+                (Way::Store(app), _, Some(to)) => place::below(&home, &place::for_flatpak(app, &about, to)).ok(),
+                (_, _, Some(to)) => place::below(&home, to).ok(),
+            };
+            if let Some(place) = place {
+                copies.add(&part.from, place, part.inside.clone());
+            }
+        }
+    }
+    copies
+}
+
 /// Whether a reason counts for the whole work, and not only for one part.
 fn is_for_all(reason: &str) -> bool {
     reason == place::STOPPED || place::is_full(reason)
@@ -585,12 +617,13 @@ fn is_for_all(reason: &str) -> bool {
 /// Puts one part in its place: from the package, or from a drive of the old computer. A part that is
 /// damaged in the package comes from there too. What is missing after that is noted, and does not
 /// stop the other parts.
-fn bring_part(package: &Package, sums: &Sums, part: &Part, to: &Path, came: &mut Came, on_bytes: &mut dyn FnMut(u64) -> bool) -> Answer<()> {
-    let packed = part.inside.as_ref().map(|inside| place::put(&Source { root: &package.root, part: inside, sums: Some(sums) }, to, on_bytes));
+fn bring_part(package: &Package, stock: &Stock, part: &Part, to: &Path, came: &mut Came, on_bytes: &mut dyn FnMut(u64) -> bool) -> Answer<()> {
+    let windows = Windows { path: &part.from, copies: &stock.copies };
+    let packed = part.inside.as_ref().map(|inside| place::put(&Source { root: &package.root, part: inside, sums: Some(&stock.sums), windows }, to, on_bytes));
     let old = |on_bytes: &mut dyn FnMut(u64) -> bool| {
         let found = kept::on_old_drives(package, &part.from)?;
         let (Some(root), Some(name)) = (found.parent(), found.file_name()) else { return Err("This place cannot be used".into()) };
-        place::put(&Source { root, part: Path::new(name), sums: None }, to, on_bytes)
+        place::put(&Source { root, part: Path::new(name), sums: None, windows }, to, on_bytes)
     };
     let put = match packed {
         Some(Ok(put)) => Ok(put),
@@ -642,7 +675,7 @@ fn place_for(base: &Path, to: &Path, part: &Part, came: &mut Came) -> Option<Pat
 
 /// Puts the data of a program into the home folder. With `only`,
 /// nothing else is touched: the person may have changed the rest since then.
-fn place_data(package: &Package, sums: &Sums, program: &Program, way: &Way, home: &Path, only: Option<&[String]>, on_bytes: &mut dyn FnMut(u64) -> bool) -> Answer<Came> {
+fn place_data(package: &Package, stock: &Stock, program: &Program, way: &Way, home: &Path, only: Option<&[String]>, on_bytes: &mut dyn FnMut(u64) -> bool) -> Answer<Came> {
     let about = if let Way::Store(app) = way { metadata(app) } else { String::new() };
     let mut came = Came::default();
     for part in wanted(program, only) {
@@ -652,7 +685,7 @@ fn place_data(package: &Package, sums: &Sums, program: &Program, way: &Way, home
         };
         let to = if let Way::Store(app) = way { place::for_flatpak(app, &about, to) } else { to.clone() };
         let Some(place) = place_for(home, &to, &part, &mut came) else { continue };
-        bring_part(package, sums, &part, &place, &mut came, on_bytes)?;
+        bring_part(package, stock, &part, &place, &mut came, on_bytes)?;
     }
     came.end()
 }
@@ -673,12 +706,12 @@ pub fn on_drive_c(from: &str, windows_user: &str, user: &str) -> Option<PathBuf>
 }
 
 /// The same for a Windows program, on drive C of its own space.
-fn place_on_drive(package: &Package, sums: &Sums, program: &Program, (drive, user): (&Path, &str), only: &[String], on_bytes: &mut dyn FnMut(u64) -> bool) -> Answer<Came> {
+fn place_on_drive(package: &Package, stock: &Stock, program: &Program, (drive, user): (&Path, &str), only: &[String], on_bytes: &mut dyn FnMut(u64) -> bool) -> Answer<Came> {
     let mut came = Came::default();
     for part in wanted(program, Some(only)) {
         let to = on_drive_c(&part.from, &package.user, user).ok_or("This place cannot be used")?;
         let Some(place) = place_for(drive, &to, &part, &mut came) else { continue };
-        bring_part(package, sums, &part, &place, &mut came, on_bytes)?;
+        bring_part(package, stock, &part, &place, &mut came, on_bytes)?;
         if part.kind == "program" {
             place::let_run(&place);
         }
@@ -686,7 +719,7 @@ fn place_on_drive(package: &Package, sums: &Sums, program: &Program, (drive, use
     came.end()
 }
 
-fn place_windows(package: &Package, sums: &Sums, program: &Program, on_bytes: &mut dyn FnMut(u64) -> bool) -> Answer<Came> {
+fn place_windows(package: &Package, stock: &Stock, program: &Program, on_bytes: &mut dyn FnMut(u64) -> bool) -> Answer<Came> {
     let mut found = None;
     let name = |path: &Path| format!("C:\\{}", path.to_string_lossy().replace('/', "\\"));
     wine::adopt(&program.id, &program.name, |drive, user| {
@@ -696,7 +729,7 @@ fn place_windows(package: &Package, sums: &Sums, program: &Program, on_bytes: &m
             if part.kind == "registry" {
                 let Some(inside) = &part.inside else { continue };
                 let bytes = fs::read(package.root.join(inside)).unwrap_or_default();
-                if sums.get(inside) == super::package::sum_of(&bytes[..], |_| ()).ok().as_ref() {
+                if stock.sums.get(inside) == super::package::sum_of(&bytes[..], |_| ()).ok().as_ref() {
                     files.push(bytes);
                 } else {
                     came.missing.push((part.from.clone(), DAMAGED_SETTINGS.into()));
@@ -706,7 +739,7 @@ fn place_windows(package: &Package, sums: &Sums, program: &Program, on_bytes: &m
             // The registry has to name the place as it is here.
             let to = long_name::fit_path(&on_drive_c(&part.from, &package.user, user).ok_or("This place cannot be used")?);
             if let Some(place) = place_for(drive, &to, part, &mut came) {
-                bring_part(package, sums, part, &place, &mut came, on_bytes)?;
+                bring_part(package, stock, part, &place, &mut came, on_bytes)?;
             }
             places.push((part.from.clone(), name(&to)));
             if part.kind == "program" {
@@ -723,16 +756,16 @@ fn place_windows(package: &Package, sums: &Sums, program: &Program, on_bytes: &m
     match found {
         Some(came) => Ok(came),
         // The space was ready before a power cut. What had to come from a drive may not be there.
-        None => again(package, sums, program, &program.parts.iter().filter(|part| part.inside.is_none()).map(|part| part.from.clone()).collect::<Vec<_>>(), on_bytes),
+        None => again(package, stock, program, &program.parts.iter().filter(|part| part.inside.is_none()).map(|part| part.from.clone()).collect::<Vec<_>>(), on_bytes),
     }
 }
 
 /// Looks once more for what was on no drive before.
-fn again(package: &Package, sums: &Sums, program: &Program, only: &[String], on_bytes: &mut dyn FnMut(u64) -> bool) -> Answer<Came> {
+fn again(package: &Package, stock: &Stock, program: &Program, only: &[String], on_bytes: &mut dyn FnMut(u64) -> bool) -> Answer<Came> {
     match (way(program), wine::adopted_drive(&program.id)) {
-        (Way::Wine, Some((drive, user))) => place_on_drive(package, sums, program, (&drive, &user), only, on_bytes),
+        (Way::Wine, Some((drive, user))) => place_on_drive(package, stock, program, (&drive, &user), only, on_bytes),
         (Way::Wine, None) => Err("The space of this program is not there".into()),
-        (way, _) => place_data(package, sums, program, &way, &home(), Some(only), on_bytes),
+        (way, _) => place_data(package, stock, program, &way, &home(), Some(only), on_bytes),
     }
 }
 
@@ -753,13 +786,13 @@ fn note_came(id: &str, came: &Came) -> Answer<()> {
 }
 
 /// `Err` is a reason to try it again later.
-fn bring(package: &Package, sums: &Sums, program: &Program) -> Answer<(&'static str, String, bool)> {
+fn bring(package: &Package, stock: &Stock, program: &Program) -> Answer<(&'static str, String, bool)> {
     let way = way(program);
     if is_open(program) {
         return Err(browsers::OPEN.into());
     }
     if place::room(&home()) < place::RESERVE {
-        return Err(place::full(0));
+        return Err(place::full(&program.name, 0));
     }
     install(program, &way)?;
     if is_open(program) {
@@ -767,13 +800,13 @@ fn bring(package: &Package, sums: &Sums, program: &Program) -> Answer<(&'static 
     }
     let mut on_bytes = go_on(&program.id);
     let came = match way {
-        Way::Wine => place_windows(package, sums, program, &mut on_bytes).inspect_err(|reason| {
+        Way::Wine => place_windows(package, stock, program, &mut on_bytes).inspect_err(|reason| {
             // There was not even room for the space around it.
             if place::is_full(reason) && wine::adopted_drive(&program.id).is_none() {
-                place::full(wine::SPACE_SIZE);
+                place::full(&program.name, wine::SPACE_SIZE);
             }
         })?,
-        _ => place_data(package, sums, program, &way, &home(), None, &mut on_bytes)?,
+        _ => place_data(package, stock, program, &way, &home(), None, &mut on_bytes)?,
     };
     // Before the state, so that a power cut between them loses nothing.
     note_came(&program.id, &came)?;
@@ -781,12 +814,12 @@ fn bring(package: &Package, sums: &Sums, program: &Program) -> Answer<(&'static 
 }
 
 /// Brings what was missing, and says what is missing now.
-fn complete(package: &Package, sums: &Sums, program: &Program, before: &[(String, String)]) -> Answer<()> {
+fn complete(package: &Package, stock: &Stock, program: &Program, before: &[(String, String)]) -> Answer<()> {
     if is_open(program) {
         return Ok(());
     }
     let only: Vec<String> = before.iter().map(|(from, _)| from.clone()).collect();
-    let mut came = again(package, sums, program, &only, &mut go_on(&program.id))?;
+    let mut came = again(package, stock, program, &only, &mut go_on(&program.id))?;
     // No drive has these in another form.
     came.missing.extend(before.iter().filter(|(_, why)| why == DAMAGED_SETTINGS).cloned());
     note_came(&program.id, &came)?;
@@ -800,7 +833,7 @@ fn complete(package: &Package, sums: &Sums, program: &Program, before: &[(String
 
 fn run(package: &Package) -> Answer<()> {
     package.check_names()?;
-    let sums = package.sums()?;
+    let stock = Stock { sums: package.sums()?, copies: Copies::kept(package, &home(), &kept::folder()) };
     for program in &package.programs {
         let item = read()["items"][&program.id].take();
         let missing = missing_of(&item);
@@ -813,11 +846,11 @@ fn run(package: &Package) -> Answer<()> {
         }
         if !is_new {
             // It stays in the list of what is missing, so nothing has to be said here.
-            let _ = complete(package, &sums, program, &missing);
+            let _ = complete(package, &stock, program, &missing);
             continue;
         }
         set(&program.id, "working", "", false);
-        match bring(package, &sums, program) {
+        match bring(package, &stock, program) {
             Ok((state, reason, look)) => set(&program.id, state, &reason, look),
             Err(reason) if reason == place::STOPPED => set(&program.id, "waiting", "", false),
             // The others may still work, also when the internet is away for a moment.
@@ -831,7 +864,7 @@ fn run(package: &Package) -> Answer<()> {
     if !STOP.load(Ordering::Relaxed) {
         let mut on_bytes = go_on("files");
         let known = read();
-        let all = kept::move_all(package, unfinished(package, &known), states(package, &known["items"]), links_of(&known["items"]), &mut |step| on_bytes(step["bytes"].as_u64().unwrap_or(0)))?;
+        let all = kept::move_all(package, unfinished(package, &known), states(package, &known["items"]), links_of(&known["items"]), places_of_programs(package, stock.sums), &mut |step| on_bytes(step["bytes"].as_u64().unwrap_or(0)))?;
         tell(json!({ "kept": all }));
     }
     Ok(())
@@ -1020,8 +1053,8 @@ mod tests {
             { "kind": "data", "from": "Q:\\gone", "to": "~/.config/gone", "in": null }] }] });
         let made = Made::new("data", &list, &[("data/vlc/1/vlcrc", "x")]);
         let package = Package::open(&made.package()).unwrap();
-        let (sums, one) = (package.sums().unwrap(), &package.programs[0]);
-        let place = |only: Option<&[String]>| place_data(&package, &sums, one, &way(one), &made.home(), only, &mut |_| true).unwrap().missing;
+        let (stock, one) = (Stock { sums: package.sums().unwrap(), copies: Copies::default() }, &package.programs[0]);
+        let place = |only: Option<&[String]>| place_data(&package, &stock, one, &way(one), &made.home(), only, &mut |_| true).unwrap().missing;
         let missing = place(None);
         assert_eq!(missing.iter().map(|one| one.0.as_str()).collect::<Vec<_>>(), ["Q:\\gone"]);
         // The person learns which drive to connect.
@@ -1040,9 +1073,9 @@ mod tests {
         let list = json!({ "version": 1, "programs": [{ "id": "x", "name": "X", "keep": true, "data": true, "way": "linux", "parts": [part(1), part(2), part(3)] }] });
         let made = Made::new("damaged-part", &list, &[("data/x/1/a", "a"), ("data/x/2/b", "b"), ("data/x/3/c", "c")]);
         let package = Package::open(&made.package()).unwrap();
-        let (sums, one) = (package.sums().unwrap(), &package.programs[0]);
+        let (stock, one) = (Stock { sums: package.sums().unwrap(), copies: Copies::default() }, &package.programs[0]);
         fs::write(made.package().join("data/x/1/a"), "z").unwrap();
-        let place = || place_data(&package, &sums, one, &Way::Here, &made.home(), None, &mut |_| true).unwrap();
+        let place = || place_data(&package, &stock, one, &Way::Here, &made.home(), None, &mut |_| true).unwrap();
         let came = place();
         assert!(came.missing.len() == 1 && came.missing[0].0 == "C:\\App\\1" && came.missing[0].1.contains("damaged"), "{came:?}");
         assert!(fs::read_dir(made.home().join(".app")).unwrap().count() == 2, "nothing of it stays");
@@ -1056,6 +1089,75 @@ mod tests {
         kept::OLD.set(None);
         assert!(came.missing.is_empty(), "{came:?}");
         assert_eq!(fs::read_to_string(made.home().join(".app/1/a")).unwrap(), "from Windows");
+    }
+
+    /// Programs and kept files in both orders, on a disk that the script which starts this has made. It
+    /// says in SHARES whether that disk can share what is in files.
+    #[test]
+    #[ignore = "needs a disk for this alone, and HOME on it"]
+    fn what_is_needed_twice_takes_its_room_once() {
+        const SIZE: u64 = 100 << 20;
+        let (home, shares) = (home(), std::env::var("SHARES").unwrap() == "yes");
+        assert!(home.starts_with("/root/mh-shared"), "only with a home folder for this");
+        let list = json!({ "version": 1, "from": { "drive": "C", "serial": "AABB-CCDD", "user": "C:\\Users\\Sam" },
+            "files": [{ "from": "C:\\Users\\Sam\\AppData", "keep": true, "to": "~/.local/share/universal-os/from-windows/Sam/AppData", "place": "stays", "in": null }],
+            "programs": [
+                { "id": "vlc", "name": "VLC", "keep": true, "data": true, "way": "linux", "parts": [{ "kind": "data", "from": "C:\\Users\\Sam\\AppData\\Roaming\\vlc", "to": "~/.config/vlc", "in": null }] },
+                { "id": "npp", "name": "Notes", "keep": true, "data": true, "way": "wine", "parts": [{ "kind": "program", "from": "C:\\Users\\Sam\\AppData\\Local\\Npp", "to": null, "in": "data/npp/1" }] }] });
+        let content = |seed: u8| (0..SIZE as usize).map(|at| (at as u32).wrapping_mul(2_654_435_761).to_le_bytes()[3] ^ seed).collect::<Vec<u8>>();
+        let made = Made::new("twice", &list, &[]);
+        let (old, app) = (made.0.join("old"), made.0.join("old/Users/Sam/AppData"));
+        for (path, seed) in [("Roaming/vlc/large.db", 1), ("Local/Npp/npp.exe", 2)] {
+            fs::create_dir_all(app.join(path).parent().unwrap()).unwrap();
+            fs::write(app.join(path), content(seed)).unwrap();
+        }
+        fs::create_dir_all(made.package().join("data/npp/1")).unwrap();
+        fs::copy(app.join("Local/Npp/npp.exe"), made.package().join("data/npp/1/npp.exe")).unwrap();
+        let time = app.join("Local/Npp/npp.exe").metadata().unwrap().modified().unwrap();
+        fs::File::options().write(true).open(made.package().join("data/npp/1/npp.exe")).unwrap().set_modified(time).unwrap();
+        fs::write(made.package().join("files.sha256"), format!("{}  data/npp/1/npp.exe\n", super::super::package::sum_of(&content(2)[..], |_| ()).unwrap())).unwrap();
+        let package = Package::open(&made.package()).unwrap();
+        kept::OLD.set(Some(old));
+        let room = || {
+            crate::run::run("sync", &[], 60).unwrap();
+            place::room(&home)
+        };
+        let drive = home.join(".local/share/universal-os/windows/moved-npp/wine/drive_c");
+        let programs = || {
+            let stock = Stock { sums: package.sums().unwrap(), copies: Copies::kept(&package, &home, &kept::folder()) };
+            let (vlc, npp) = (&package.programs[0], &package.programs[1]);
+            fs::create_dir_all(drive.join("users/live")).unwrap();
+            assert!(place_data(&package, &stock, vlc, &way(vlc), &home, None, &mut |_| true).unwrap().missing.is_empty());
+            assert!(place_on_drive(&package, &stock, npp, (&drive, "live"), &["C:\\Users\\Sam\\AppData\\Local\\Npp".into()], &mut |_| true).unwrap().missing.is_empty());
+        };
+        let files = || assert_eq!(kept::move_all(&package, Vec::new(), Value::Null, Vec::new(), places_of_programs(&package, package.sums().unwrap()), &mut |_| true).unwrap()["complete"], true);
+        let places = [home.join(".var/app/org.videolan.VLC/config/vlc/large.db"), drive.join("users/live/AppData/Local/Npp/npp.exe"),
+            home.join(".local/share/universal-os/from-windows/Sam/AppData/Roaming/vlc/large.db"), home.join(".local/share/universal-os/from-windows/Sam/AppData/Local/Npp/npp.exe")];
+        let orders: [(&str, &dyn Fn(), &dyn Fn()); 2] = [("programs first", &programs, &files), ("kept files first", &files, &programs)];
+        for (name, first, second) in orders {
+            let start = room();
+            first();
+            let middle = room();
+            second();
+            let end = room();
+            println!("{name}: the first took {} MB, the second {} MB", start.saturating_sub(middle) >> 20, middle.saturating_sub(end) >> 20);
+            assert!(start - middle > 2 * SIZE * 9 / 10);
+            assert_eq!(middle.saturating_sub(end) < SIZE / 10, shares);
+            assert!(places.iter().all(|place| place.metadata().unwrap().len() == SIZE));
+            println!("{}", crate::run::run("sh", &["-c", "command -v btrfs >/dev/null && btrfs filesystem du --raw \"$@\" 2>&1 || true", "sh", places[0].to_str().unwrap(), places[2].to_str().unwrap(), places[1].to_str().unwrap(), places[3].to_str().unwrap()], 60).unwrap());
+            // One of them changes, in the middle of the file as well.
+            for (changed, other, seed) in [(0, 2, 1), (3, 1, 2)] {
+                use std::os::unix::fs::FileExt;
+                fs::File::options().write(true).open(&places[changed]).unwrap().write_all_at(b"changed here", SIZE / 2).unwrap();
+                assert!(fs::read(&places[other]).unwrap() == content(seed), "the other one stays");
+                assert!(fs::read(&places[changed]).unwrap() != content(seed));
+            }
+            for folder in [".var", ".local"] {
+                fs::remove_dir_all(home.join(folder)).unwrap();
+            }
+            room();
+        }
+        kept::OLD.set(None);
     }
 
     #[test]
@@ -1076,7 +1178,7 @@ mod tests {
             let made = Made::new(&format!("page-{id}"), &list, &[("data/x/1/song", "la")]);
             let package = Package::open(&made.package()).unwrap();
             let one = &package.programs[0];
-            assert!(place_data(&package, &package.sums().unwrap(), one, &way(one), &made.home(), None, &mut |_| true).unwrap().missing.is_empty());
+            assert!(place_data(&package, &Stock { sums: package.sums().unwrap(), copies: Copies::default() }, one, &way(one), &made.home(), None, &mut |_| true).unwrap().missing.is_empty());
             assert_eq!(fs::read_to_string(made.home().join(&to[2..]).join("song")).unwrap(), "la");
             assert!(outcome(one, &way(one), &[]).1.contains("From Windows"));
         }

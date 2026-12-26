@@ -30,6 +30,14 @@ test('time is added to an app of a day, and old days are forgotten', () => {
   assert.ok(!('2026-12-25' in days));
 });
 
+test('today is counted, also after the clock went back', () => {
+  let days = {};
+  for (let day = 1; day <= 28; day++)
+    days = addTime(days, `2027-03-${String(day).padStart(2, '0')}`, 'files', 5);
+  days = addTime(addTime(days, '2027-01-01', 'files', 60), '2027-01-01', 'files', 60);
+  assert.deepEqual([Object.keys(days).length, days['2027-01-01'].files], [KEPT_DAYS, 120]);
+});
+
 test('a week ends today', () => {
   const days = lastDays(new Date(2026, 0, 2));
   assert.deepEqual([days.length, days[0], days.at(-1)], [7, '2025-12-27', '2026-01-02']);

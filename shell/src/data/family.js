@@ -19,7 +19,9 @@ export function addTime(days, day, app, seconds) {
   const time = Math.min(Math.round(seconds), LONGEST);
   if (time <= 0) return days;
   const next = { ...days, [day]: { ...days[day], [app]: (days[day]?.[app] ?? 0) + time } };
-  const kept = Object.keys(next).sort().slice(-KEPT_DAYS);
+  // Today stays, also when the clock went back and all others seem to be later.
+  const others = Object.keys(next).filter((key) => key !== day);
+  const kept = [...others.sort().slice(1 - KEPT_DAYS), day];
   return Object.fromEntries(kept.map((key) => [key, next[key]]));
 }
 

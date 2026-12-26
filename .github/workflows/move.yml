@@ -1,0 +1,69 @@
+# Goes the whole way from Windows like a person: a real Windows makes an old disk with files and programs
+# and packs them with "Move to Universal OS". A virtual computer then installs in the place of Windows,
+# brings everything along, removes Windows, and compares every file. See image/test-move.py. It takes the
+# newest finished image of the same branch.
+name: The way from Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['work/**']
+    paths: ['image/test-move.py', 'image/move-prepare.ps1', '.github/workflows/move.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: move-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - shell: powershell
+        run: ./image/move-prepare.ps1 -Out "$env:RUNNER_TEMP\disk"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: old-disk
+          path: ${{ runner.temp }}/disk
+          retention-days: 3
+          compression-level: 1
+          if-no-files-found: error
+
+  way:
+    needs: windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        way: [usual, encrypted, cuts]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: old-disk
+          path: old
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          run=$(gh run list --workflow image.yml --branch "$GITHUB_REF_NAME" --status success --limit 1 --json databaseId,headSha --jq '.[0] | "\(.databaseId) \(.headSha)"')
+          echo "The image of $run"
+          gh run download "${run% *}" --name image --dir iso
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends qemu-system-x86 qemu-utils ovmf python3-pil > /dev/null
+          sudo chmod 666 /dev/kvm
+          sudo install -d -o "$USER" /var/tmp/universal-os-move
+          df -h /
+      - run: python3 -u image/test-move.py iso/*.iso old results ${{ matrix.way }}
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: move-pictures-${{ matrix.way }}
+          path: results
+          retention-days: 5

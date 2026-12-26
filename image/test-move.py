@@ -1,0 +1,535 @@
+#!/usr/bin/env python3
+"""The whole way from Windows, like a person goes it: installs in the place of Windows with the pages of the
+installer, brings the files, programs and sign-ins along, removes Windows, and compares every file by its
+checksum after each step.
+
+Usage: ./test-move.py image.iso folder-of-the-disk folder-for-the-results usual|encrypted|cuts
+The folder of the disk is what move-prepare.ps1 made on a real Windows: disk.vhdx and truth.json. "cuts" takes
+the power away while it installs, while it brings the files, and while it removes Windows.
+Needs qemu-system-x86, qemu-utils, ovmf and python3-pil. It needs the internet, for the Linux programs.
+"""
+import importlib.util
+import json
+import os
+import struct
+import subprocess
+import sys
+import time
+import traceback
+
+here = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location('desktop', f'{here}/test-desktop.py')
+desktop = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(desktop)
+keep = desktop.keep
+check, say = keep.check, keep.say
+
+SIZE = 256060514304
+PASSWORD = 'second word 2'
+HOME = '/home/mona'
+# In sectors of the made-up disk, as an old computer has them.
+SECTOR = 512
+
+# In front of every step in the page, after the helpers of test-desktop.py.
+FORMS = r'''
+const shown = (id) => one(`.window[data-window="${id}"]`);
+const fill = (node, value) => {
+  node.value = value;
+  node.dispatchEvent(new Event('input', { bubbles: true }));
+  node.dispatchEvent(new Event('change', { bubbles: true }));
+};
+const form = (name) => one(`form[data-form="${name}"]`);
+'''
+
+# Compares what is in a folder with what was in Windows.
+COMPARE = r'''
+import hashlib, json, os, sys
+wrong, right = [], 0
+for path, bytes_, sum_, time_ in json.load(open('/var/tmp/trial/wanted.json')):
+    try:
+        about = os.stat(path)
+        digest = hashlib.sha256()
+        with open(path, 'rb') as file:
+            while part := file.read(1 << 20):
+                digest.update(part)
+        if about.st_size != bytes_ or digest.hexdigest() != sum_:
+            wrong.append(f'{path}: other content')
+        elif abs(about.st_mtime - time_) > 2:
+            wrong.append(f'{path}: another time')
+        else:
+            right += 1
+    except OSError as error:
+        wrong.append(f'{path}: {error.strerror}')
+print(json.dumps([right, wrong]))
+'''
+
+
+class Machine(desktop.Machine):
+    """An old computer: it starts with a BIOS, and its disk is a SATA one."""
+
+    def __init__(self, work, pictures, iso=None):
+        super().__init__(work, pictures, iso)
+        kept, options = [], iter(self.options)
+        for option in options:
+            value = next(options) if option in ('-drive', '-global', '-machine') else None
+            if value is None:
+                kept.append(option.replace('virtio-blk-pci,drive=disk', 'ide-hd,drive=disk'))
+            elif option == '-machine':
+                kept += ['-machine', 'q35']
+            elif 'pflash' not in value:
+                kept += [option, value]
+        self.options = kept
+
+    def page(self, code, seconds=30):
+        return super().page(f'{FORMS}\n{code}', seconds)
+
+
+def door(machine, password=PASSWORD, name='start'):
+    """Until the desktop is there, with a way to press its buttons."""
+    keep.wait_for_desktop(machine, f'{name}-first', password)
+    desktop.start(machine)
+    machine.run('systemctl stop universal-os.service', 90)
+    machine.run('systemctl reset-failed universal-os.service; systemctl start universal-os.service')
+    keep.wait_for_desktop(machine, name, password)
+    for _ in range(40):
+        try:
+            if machine.page("return Boolean(globalThis.host && one('#dock [data-value=\"files\"]'))", 5):
+                return
+        except (RuntimeError, ValueError):
+            time.sleep(2)
+    machine.shot('no-desktop')
+    raise RuntimeError('The desktop is not there. See no-desktop.png')
+
+
+def start(machine, encrypted, name):
+    """The start of the installed system, with the question for the password of the disk."""
+    if encrypted:
+        end = time.time() + 300
+        while time.time() < end:
+            time.sleep(20)
+            machine.shot(f'{name}-disk')
+            machine.step(f'type:{PASSWORD}')
+            machine.step('key:ret')
+            time.sleep(15)
+            try:
+                machine.run('test -e /etc/universal-os/installed.json && mountpoint -q /home', 5)
+                break
+            except (OSError, RuntimeError):
+                pass
+    door(machine, name=name)
+
+
+# ---------- The disk ----------
+
+
+def prepare(source, work, truth):
+    disk = f'{work}/disk.raw'
+    subprocess.run(['qemu-img', 'convert', '-O', 'raw', f'{source}/disk.vhdx', disk], check=True)
+    os.truncate(disk, SIZE)
+    # The package names the number of the drive C where it was made. This disk has a copy of that drive.
+    with open(disk, 'r+b') as file:
+        table = file.read(512)
+        starts = [struct.unpack('<II', table[446 + 16 * at + 8:446 + 16 * at + 16]) for at in range(4)]
+        print('  partitions:', starts)
+        begin, count = starts[1]
+        for sector in (begin, begin + count - 1):
+            file.seek(sector * SECTOR + 0x48)
+            old = file.read(8)
+            file.seek(sector * SECTOR)
+            if file.read(8)[3:7] != b'NTFS':
+                raise RuntimeError(f'No NTFS at {sector}')
+            file.seek(sector * SECTOR + 0x48)
+            file.write(struct.pack('<I', int(truth['serial'].replace('-', ''), 16)) + old[4:])
+    subprocess.run(['cp', '/usr/share/OVMF/OVMF_VARS_4M.ms.fd', f'{work}/vars.fd'], check=True)
+
+
+# ---------- The installer ----------
+
+
+def install(machine, encrypted, cut_at=None):
+    machine.wait_for_agent()
+    desktop.start(machine)
+    machine.run('systemctl stop universal-os.service', 90)
+    machine.run('systemctl reset-failed universal-os.service; systemctl start universal-os.service')
+    desktop.ready(machine)
+    machine.page("act('window:open', 'setup'); await until(() => shown('setup'))")
+    seen, end = [], time.time() + 900
+    while time.time() < end:
+        title = machine.page("return shown('setup')?.querySelector('.setup-head h2')?.textContent ?? ''")
+        if not seen or seen[-1] != title:
+            seen.append(title)
+            print('  page:', title, flush=True)
+        if machine.page("return Boolean(one('[data-setup=confirmed]'))"):
+            break
+        problem = machine.page('''
+          const step = shown('setup');
+          const disk = one('[data-action="setup:disk"]');
+          if (disk) {
+            disk.click();
+            await wait(500);
+            one('[data-action="setup:mode"][data-value="replace"]')?.click();
+          } else if (one('[data-setup=password]')) {
+            fill(one('[data-setup=name]'), 'Mona Adel');
+            fill(one('[data-setup=user]'), 'mona');
+            fill(one('[data-setup=password]'), '%s');
+            fill(one('[data-setup=again]'), '%s');
+          }
+          const encrypt = one('[data-action="setup:encrypt"]');
+          if (encrypt && encrypt.getAttribute('aria-checked') !== '%s') { encrypt.click(); await wait(300); }
+          if (one('[data-setup=lastGroup]')) {
+            const key = await until(() => one('.recovery-key span:last-child')?.textContent);
+            fill(one('[data-setup=lastGroup]'), key ?? '');
+          }
+          const go = await until(() => one('.setup-go:not([disabled])') ?? one('[data-setup=confirmed]'), 120000);
+          await wait(300);
+          return go ? null : step.innerText.slice(0, 1500);
+        ''' % (PASSWORD, PASSWORD, 'true' if encrypted else 'false'), 150)
+        machine.shot(f'setup-{len(seen):02}')
+        if problem:
+            raise RuntimeError(f'The installer does not go on: {problem}')
+        machine.page("one('.setup-go:not([disabled])')?.click(); await wait(1500)")
+    # The room is counted, and only then it can start.
+    text = machine.page('''
+      await until(() => shown('setup')?.innerText.includes('GB') && !/Counting|Calculating/.test(shown('setup').innerText), 200000);
+      await wait(3000);
+      const box = one('[data-setup=confirmed]');
+      box.checked = true;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      await until(() => one('.setup-buttons [data-action="setup:next"]:not([disabled])'), 200000);
+      return shown('setup').innerText;
+    ''', 420)
+    machine.shot('setup-summary')
+    print('  | ' + text.replace('\n', '\n  | '))
+    machine.page("one('.setup-buttons [data-action=\"setup:next\"]:not([disabled])').click(); await wait(500)")
+    end, last = time.time() + 2400, ''
+    while time.time() < end:
+        time.sleep(1 if cut_at else 4)
+        now = machine.page("return shown('setup')?.innerText ?? ''").replace('\n', ' ')
+        if now[:300] != last:
+            last = now[:300]
+            print('  ', time.strftime('%H:%M:%S'), last[-200:], flush=True)
+        if cut_at and cut_at in now:
+            time.sleep(6)
+            return 'cut'
+        if 'Universal OS Is Installed' in now or 'Was Not Installed' in now:
+            machine.shot('setup-end')
+            check('the system is installed', 'Is Installed' in now, now)
+            if 'Is Installed' not in now:
+                print(machine.run('journalctl -b --no-pager -u "universal-os-installer*" | tail -n 60', may_fail=True))
+                raise RuntimeError('It was not installed')
+            return 'done'
+    raise RuntimeError('The installation did not end')
+
+
+def leave(machine):
+    machine.run('sync; systemd-run --on-active=1 systemctl poweroff', may_fail=True)
+    machine.process.wait(120)
+
+
+# ---------- What comes along ----------
+
+
+def look(machine):
+    return machine.page("return call('move.look')", 90)
+
+
+def states(found):
+    return {name: (item.get('state'), item.get('why', '')) for name, item in found['state'].get('items', {}).items()}
+
+
+def bring(machine, truth, cut_after=0):
+    found = look(machine)
+    check('the folder from Windows is found', bool(found.get('package')), found)
+    check('the window opened by itself', bool(machine.page("return Boolean(shown('things') || one('[data-window=things]'))")) or found['state'].get('seen'))
+    machine.page("if (!shown('things')) act('window:open', 'things'); await until(() => one('[data-key=top]')); await wait(1500)")
+    machine.shot('things-1')
+    machine.page(f'''
+      if (one('[data-action="things:unlock"]')) {{
+        act('things:unlock');
+        const ask = await until(() => form('things-unlock'));
+        fill(ask.querySelector('#things-word'), {json.dumps(truth['password'])});
+        ask.requestSubmit();
+      }} else act('things:start');
+      await wait(4000);
+    ''', 60)
+    if cut_after:
+        time.sleep(cut_after)
+        print('  at the cut:', states(look(machine)))
+        return
+    follow(machine)
+
+
+def follow(machine, seconds=2700):
+    end, last = time.time() + seconds, None
+    while time.time() < end:
+        time.sleep(5)
+        found = look(machine)
+        now = states(found)
+        if now != last:
+            for name, state in now.items():
+                if (last or {}).get(name) != state:
+                    print('  ', time.strftime('%H:%M:%S'), name, *state, flush=True)
+            last = now
+        if not found['state'].get('busy'):
+            return found
+    machine.shot('things-stuck')
+    raise RuntimeError('Bringing the things did not end')
+
+
+def sign_in(machine, truth):
+    """The sign-ins of Edge go into Brave, which is in the system."""
+    say('The sign-ins')
+    answer = machine.page(f'''
+      act('things:signins', 'edge');
+      const ask = await until(() => form('things-signins'));
+      if (!ask) return 'no question';
+      fill(ask.querySelector('#things-target'), 'brave');
+      fill(ask.querySelector('#things-password'), {json.dumps(truth['password'])});
+      ask.requestSubmit();
+      // The own password comes before it.
+      const own = await until(() => all('form').find((one) => one !== ask && one.querySelector('input[type=password]')), 5000);
+      if (own) {{
+        fill(own.querySelector('input[type=password]'), {json.dumps(PASSWORD)});
+        own.requestSubmit();
+      }}
+      await until(() => !form('things-signins') && /cookies|sign-ins/i.test(shown('things').innerText), 120000);
+      await wait(4000);
+      return shown('things').innerText;
+    ''', 170)
+    machine.shot('things-signins')
+    print('  | ' + str(answer)[:3000].replace('\n', '\n  | '))
+    follow(machine)
+
+
+def decide(machine, truth):
+    """Says yes to what a person can see, and gives away only what is no file of the person."""
+    found = look(machine)
+    for name, item in found['state']['items'].items():
+        check(f'{name} has a state for a person', item['state'] in ('ready', 'ask', 'no'), item)
+    for name in [name for name, item in found['state']['items'].items() if item['state'] == 'ask' and item.get('look')]:
+        machine.page(f"act('things:good', {json.dumps(name)}); await wait(1500)")
+    follow(machine)
+    for _ in range(4):
+        left = look(machine)['state'].get('kept', {}).get('left', [])
+        if not left:
+            break
+        for one in left:
+            print('   left:', one['from'], '|', one['why'], flush=True)
+        own = [one['from'] for one in left if any(one['from'].lower() == file['from'].lower() for file in truth['files'])]
+        check('no file of the person is left behind', not own, own[:10])
+        for one in left:
+            machine.page(f'''
+              act('things:give', {json.dumps(one['from'])});
+              const ask = await until(() => form('things-give'));
+              ask?.requestSubmit();
+              await until(() => !form('things-give'), 20000);
+              await wait(700);
+            ''', 60)
+        follow(machine)
+    found = look(machine)
+    machine.shot('things-2')
+    check('everything is in place', found['state'].get('kept', {}).get('complete') is True, json.dumps(found['state'].get('kept', {}))[:3000])
+    return found
+
+
+def places(machine, truth, package):
+    """Where each file of Windows has to be now. The longest entry decides, as the package says it."""
+    roots = {name[:1]: place for name, place in drives(machine).items()}
+    wanted = []
+    entries = [(entry['from'].rstrip('\\'), entry['to']) for entry in package['files'] if entry.get('keep') and entry.get('to')]
+    for file in truth['files']:
+        letter, rest = file['from'][0], file['from'][3:].replace('\\', '/')
+        if letter != 'C':
+            path = f'{roots.get(letter, "/nowhere")}/{rest}'
+        else:
+            under = [(old, new) for old, new in entries if (file['from'] + '\\').lower().startswith(old.lower() + '\\')]
+            if not under:
+                check('the package knows every file', False, file['from'])
+                continue
+            old, new = max(under, key=lambda pair: len(pair[0]))
+            path = f'{HOME}{new[1:]}{file["from"][len(old):]}'.replace('\\', '/')
+        wanted.append([path, file['bytes'], file['sha256'], file['time']])
+    return wanted
+
+
+def drives(machine):
+    """The drives of Windows that Files shows, by their names."""
+    shown = machine.page("return (await call('disks.list')).disks", 60)
+    return {one['name']: one['root'] for one in shown if one.get('inside') and one['root']}
+
+
+def compare(machine, truth, package, what):
+    wanted = places(machine, truth, package)
+    # A name that this disk cannot hold is shorter here. The window has said so.
+    long = [one for one in wanted if any(len(part.encode()) > 255 for part in one[0].split('/'))]
+    wanted = [one for one in wanted if one not in long]
+    machine.put('/var/tmp/trial/wanted.json', json.dumps(wanted).encode(), owner='root')
+    right, wrong = json.loads(machine.python(COMPARE, seconds=600))
+    sums = {one[2] for one in long}
+    if sums:
+        found = machine.run(f"find '{HOME}/From Windows' -type f -size -2k -print0 | xargs -0 sha256sum | cut -c1-64", 120).split()
+        check(f'{what}: {len(sums)} files with a very long name are there', sums <= set(found), sums - set(found))
+    check(f'{what}: {right} files are the same as in Windows', not wrong and right > 300, wrong[:20])
+
+
+def programs(machine):
+    say('The programs')
+    found = look(machine)['state']['items']
+    print(machine.run("runuser -u mona -- flatpak list --app --columns=application 2> /dev/null; flatpak list --app --columns=application; dpkg -l git gh nodejs google-chrome-stable microsoft-edge-stable 2> /dev/null | grep ^ii | awk '{print $2, $3}'", may_fail=True))
+    for name in ('git', 'github-cli', 'nodejs', 'edge', 'chrome', 'firefox'):
+        if name in found:
+            check(f'{name} is there', found[name]['state'] in ('ready', 'ask'), found[name])
+    print(machine.run(f"cd {HOME}/.local/share/universal-os; ls -la windows old-letters.json move 2>&1 | head -60; find windows -maxdepth 6 -ipath '*trial*' | head -40", may_fail=True))
+    for name in [name for name in found if 'trial' in name]:
+        state = found[name]
+        check(f'{name} came along', state['state'] in ('ready', 'ask') and not state.get('later'), state)
+
+
+def shown_in_files(machine):
+    names = drives(machine)
+    print('  drives:', names)
+    check('Files shows the drives of Windows by their letters', {'E:', 'F:'} <= set(names) and len(names) == 2, names)
+    text = machine.page('''
+      act('window:open', 'files');
+      await until(() => shown('files')?.innerText.includes('E:'));
+      return shown('files')?.innerText ?? '';
+    ''')
+    machine.shot('files')
+    check('they are in the list at the side', 'E:' in text and 'F:' in text, text[:400])
+    machine.page("act('window:close', 'files')")
+
+
+# ---------- The last yes ----------
+
+
+def remove_windows(machine, cut_after=0):
+    before = int(machine.run("df --output=size -B1 / | tail -1"))
+    text = machine.page('''
+      act('window:open', 'old-windows');
+      await until(() => one('[data-action="old-windows:erase"]'));
+      await wait(1500);
+      return shown('old-windows').innerText;
+    ''')
+    machine.shot('windows-1')
+    print('  | ' + text.replace('\n', '\n  | '))
+    if one_compare(machine):
+        machine.shot('windows-2')
+    machine.page(f'''
+      act('old-windows:erase');
+      const ask = await until(() => form('old-windows-erase'));
+      fill(ask.querySelector('input'), {json.dumps(PASSWORD)});
+      ask.requestSubmit();
+      await wait(1000);
+    ''')
+    if cut_after:
+        time.sleep(cut_after)
+        return
+    text = machine.page('''
+      return await until(() => !form('old-windows-erase') && /was removed|Nothing was removed|not finished/.test(shown('old-windows').innerText) && shown('old-windows').innerText, 900000);
+    ''', 920)
+    machine.shot('windows-3')
+    check('Windows is removed', bool(text) and 'Windows was removed' in text, text)
+    after = int(machine.run("df --output=size -B1 / | tail -1"))
+    print(f'  the system had {before / 1e9:.0f} GB and has {after / 1e9:.0f} GB')
+    check('its space belongs to the system', after > before, (before, after))
+
+
+def one_compare(machine):
+    return machine.page('''
+      const go = one('[data-action="old-windows:compare"][data-value="start"]:not([disabled])');
+      if (!go) return false;
+      go.click();
+      await wait(1500);
+      await until(() => !one('[data-action="old-windows:compare"][data-value="stop"]'), 600000);
+      return true;
+    ''', 620)
+
+
+def outside(work, truth):
+    """What this computer sees on the disk, without the new system."""
+    say('The disk from outside')
+    print(subprocess.run(['sfdisk', '-l', f'{work}/disk.raw'], capture_output=True, text=True).stdout)
+
+
+def main():
+    if len(sys.argv) != 5:
+        raise SystemExit(__doc__)
+    iso, source, results, way = sys.argv[1:]
+    encrypted, cuts = way == 'encrypted', way == 'cuts'
+    work = '/var/tmp/universal-os-move'
+    os.makedirs(work, exist_ok=True)
+    os.makedirs(results, exist_ok=True)
+    results = os.path.abspath(results)
+    os.environ.setdefault('MEMORY', '4096')
+    truth = json.load(open(f'{source}/truth.json', encoding='utf-8'))
+    package = json.load(open(f'{source}/move.json', encoding='utf-8-sig'))
+    say('The disk')
+    prepare(source, work, truth)
+    outside(work, truth)
+
+    if cuts:
+        say('Installing, and the power goes while the system is copied')
+        with Machine(work, results, iso) as machine:
+            install(machine, encrypted, 'Copying the system')
+            machine.process.kill()
+    say('Installing in the place of Windows')
+    with Machine(work, results, iso) as machine:
+        install(machine, encrypted)
+        leave(machine)
+    outside(work, truth)
+
+    say('The first start')
+    if cuts:
+        with Machine(work, results) as machine:
+            start(machine, encrypted, 'first-cut')
+            bring(machine, truth, cut_after=12)
+            machine.process.kill()
+    with Machine(work, results) as machine:
+        start(machine, encrypted, 'first')
+        shown_in_files(machine)
+        say('Bringing the things')
+        bring(machine, truth)
+        machine.shot('things-3')
+        compare(machine, truth, package, 'after bringing them')
+        if any(program['id'] == 'edge' and program.get('signin') for program in package['programs']):
+            sign_in(machine, truth)
+        decide(machine, truth)
+        programs(machine)
+        if not encrypted:
+            keep.restart(machine, 'second')
+            door(machine, name='second-door')
+        say('Removing Windows')
+        remove_windows(machine, 3 if cuts else 0)
+        if cuts:
+            machine.process.kill()
+        else:
+            compare(machine, truth, package, 'after Windows was removed')
+            leave(machine)
+    outside(work, truth)
+
+    say('The start without Windows')
+    with Machine(work, results) as machine:
+        start(machine, encrypted, 'last')
+        if cuts:
+            remove_windows(machine)
+        shown_in_files(machine)
+        compare(machine, truth, package, 'after a new start')
+        state = machine.page("return call('windows-old.state')", 60)
+        check('no Windows is left', state.get('state') in ('none', 'done'), state)
+        failed = machine.run('systemctl --failed --no-legend --plain', may_fail=True)
+        check('no service has failed', not failed.strip(), failed)
+        machine.shot('end')
+        leave(machine)
+    outside(work, truth)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except Exception:
+        traceback.print_exc()
+        check('the trial went to its end', False, 'see above')
+    print(f'\n{len(keep.bad)} checks failed' if keep.bad else '\nEverything is as it should be')
+    for one in keep.bad:
+        print('-', one)
+    sys.exit(bool(keep.bad))

@@ -400,6 +400,8 @@ export const shortcutGroups = [
       menu('activity-quit', 'Activity: quit what is chosen', '⌥⌘Q', 'activity:ask'),
       menu('activity-find', 'Activity: find', '⌘F', 'activity:find'),
       menu('terminal-clear', 'Terminal: clear', '⌘K', 'terminal:clear'),
+      menu('messages-new', 'Messages: new message', '⌘N', 'texts:new'),
+      menu('messages-find', 'Messages: find', '⌘F', 'messages:find'),
       menu('messages-open', 'Messages: open the service', '⌘O', 'messages:start'),
     ],
   },

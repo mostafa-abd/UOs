@@ -31,7 +31,7 @@ const threads = {
     messages: [
       message(1, 1530, 'Are you coming on Sunday?'),
       message(2, 1524, 'Yes! I bring the cake.', true),
-      message(3, 14, 'Great. The train is at ten, I wait at the front door.'),
+      { ...message(3, 14, 'Great. The train is at ten, I wait at the front door.'), read: false },
     ],
   },
   2: {
@@ -60,7 +60,7 @@ const phone = {
   talk: {
     battery: { charge: 82, charging: true },
     notices: 2,
-    unread: 0,
+    unread: 1,
     call: null,
     media: { player: 'Music', title: 'Morning Walk', artist: 'The Samples', playing: true },
     people: people.length,
@@ -193,6 +193,16 @@ const answers = {
     );
     known?.messages.push(message(Date.now(), 0, text, true));
     return null;
+  },
+  find: ({ text }) =>
+    Object.entries(threads).flatMap(([thread, { messages }]) => {
+      const hit = messages.findLast((one) => one.text.toLowerCase().includes(text.toLowerCase()));
+      return hit ? [{ thread, text: hit.text, date: hit.date, out: hit.out }] : [];
+    }),
+  see({ thread }) {
+    threads[thread].messages.at(-1).read = true;
+    phone.talk.unread = 0;
+    return changed();
   },
   people: () => people,
   calls: () => [

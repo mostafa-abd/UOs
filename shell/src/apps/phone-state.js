@@ -13,7 +13,7 @@ export const app = {
   /** What the window shows: 'device', 'add', 'nearby', 'link' or 'hotspot'. */
   page: '',
   device: '',
-  /** The part of a device: 'overview', 'messages', 'calls' or 'notices'. */
+  /** The part of a device: 'overview', 'calls' or 'notices'. */
   tab: 'overview',
 };
 

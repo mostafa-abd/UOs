@@ -1,6 +1,7 @@
 /**
  * The services that Messages opens. They belong to others and need an account there, so nobody
- * can be reached through Messages itself. Each `id` is one from stores/web-apps.js.
+ * can be reached through Messages itself. Each `id` is one from stores/web-apps.js, and `hosts` are more
+ * addresses that its notifications can come from.
  */
 export const messengers = [
   {
@@ -33,6 +34,7 @@ export const messengers = [
     name: 'Messenger',
     color: '#0a7cff',
     page: 'https://www.facebook.com/messages/',
+    hosts: ['www.messenger.com'],
     about: 'With your Facebook account',
     start: 'Sign in with your Facebook account.',
   },
@@ -65,6 +67,7 @@ export const messengers = [
     name: 'Microsoft Teams',
     color: '#5b5fc7',
     page: 'https://teams.microsoft.com/',
+    hosts: ['teams.live.com', 'teams.cloud.microsoft'],
     about: 'Work, school and family',
     start: 'Sign in with your Microsoft account.',
   },

@@ -11,6 +11,7 @@ import { call, onSystem, screenIsLocked, system } from '../core/system.js';
 import { veiled } from '../data/app-locks.js';
 import { appName, iconFor } from '../data/apps.js';
 import { findApp } from '../data/catalog.js';
+import { fromService, heardService } from '../data/chats.js';
 import { loadContacts, onContacts } from '../data/contacts.js';
 import { systemApps } from '../data/system-apps.js';
 import { idOfWindow } from '../data/window-owner.js';
@@ -127,7 +128,9 @@ function use(notice, name) {
     const isOffered = notice.actions.some(([action]) => action === name);
     if (notice.sender && isOffered)
       notice.told = call('notices.act', notice.sender, name).catch(() => {});
-    if (name === 'default' && notice.isKnown) runAction('dock:open', notice.app);
+    if (name !== 'default' || !notice.isKnown) return remove(notice.id);
+    if (notice.within) runAction('messages:open-service', notice.app);
+    else runAction('dock:open', notice.app);
   }
   remove(notice.id);
 }
@@ -149,6 +152,8 @@ function remove(id, isOver) {
 
 /** Finds the app behind a message, by the names it gives itself. */
 function appOf({ desktop, app }) {
+  // The program behind Phone, which tells about the text messages. See system/src/phone/desk.rs.
+  if (desktop === 'universal-os-messages') return 'messages';
   for (const name of [desktop, app].filter(Boolean)) {
     const id = idOfWindow({ app: name });
     if (systemApps[id] || findApp(id)) return id;
@@ -159,7 +164,13 @@ function appOf({ desktop, app }) {
 
 function hearApp(news) {
   const isOwn = news.app === 'Universal OS' && !news.id;
-  const app = isOwn ? 'settings' : appOf(news);
+  let app = isOwn ? 'settings' : appOf(news);
+  const chat = app === 'browser' ? fromService(news.text) : null;
+  if (chat) {
+    news = { ...news, text: chat.text, within: 'messages' };
+    app = chat.app;
+    heardService(app, news);
+  }
   const key = app ?? (news.desktop || news.app || 'other');
   const name = app ? appName(app) : news.app || news.desktop || 'An app';
   if (!isOwn && prefs.noticeSeen[key] !== name) {

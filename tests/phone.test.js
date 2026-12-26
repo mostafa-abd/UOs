@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { qrModules, wifiText } from '../shell/src/art/qr.js';
 import { prefs } from '../shell/src/core/prefs.js';
 import {
+  arrived,
   findPeople,
   hueOf,
   initialsOf,
@@ -11,10 +12,11 @@ import {
   phonesOf,
   progress,
   readLink,
+  samePeople,
   shortTime,
   stateLine,
   talkTime,
-  waiting,
+  unreadTexts,
 } from '../shell/src/data/phone.js';
 
 // The country decides how dates and numbers are written.
@@ -54,8 +56,25 @@ test('what is asked for goes over the link that can do it now', () => {
   assert.equal(linkFor({ wifi: { ...wifi, off: ['files'] }, blue: null }, 'files'), null);
 });
 
-test('the dock counts questions and conversations with something new', () => {
-  assert.equal(waiting({ asks: [{}], devices: [wifi, { ...wifi, talk: null }] }), 2);
+test('conversations are the same however a number is written', () => {
+  assert.ok(samePeople(['0171 5550102'], ['+49 171 5550102']));
+  assert.ok(samePeople(['1', '22000'], ['22000', '1']));
+  assert.ok(!samePeople(['0171 5550102'], ['0171 5550102', '22000']));
+  assert.ok(!samePeople(['22000'], ['22001']));
+});
+
+test('a message is sent when the phone has it among its own', () => {
+  const sent = { text: 'Yes', date: 1_000_000, known: ['1'] };
+  const own = { id: '2', out: true, text: 'Yes ', date: 990_000 };
+  assert.ok(arrived(sent, [own]));
+  // The same word from before, from somebody else, and from last week.
+  assert.ok(!arrived(sent, [{ ...own, id: '1' }]));
+  assert.ok(!arrived(sent, [{ ...own, out: false }]));
+  assert.ok(!arrived(sent, [{ ...own, date: 10 }]));
+});
+
+test('the dock counts conversations with something new', () => {
+  assert.equal(unreadTexts({ devices: [wifi, { ...wifi, talk: null }] }), 1);
 });
 
 test('times are short', () => {

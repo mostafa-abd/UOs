@@ -5,6 +5,7 @@
 import { $ } from '../core/dom.js';
 import { onPrefChange, prefs } from '../core/prefs.js';
 import { call, onSystem, system } from '../core/system.js';
+import { awakeServices } from '../data/chats.js';
 import { groupOf, groupsOf, isAsleep, levelOf, sampleRest, tellWindows } from '../data/rest.js';
 import { renderDock } from './dock.js';
 import { allRealWindows, canBeSeen, frontApp, onRealWindows } from './real-windows.js';
@@ -59,7 +60,8 @@ function tell() {
 function choose() {
   const wish = {
     level: levelOf(prefs.appRest),
-    never: prefs.appRestNever.flatMap(groupsOf),
+    // A service of Messages that stays awake is one program with the browser.
+    never: [...new Set([...prefs.appRestNever, ...awakeServices()].flatMap(groupsOf))],
   };
   const text = JSON.stringify(wish);
   if (text === set) return;

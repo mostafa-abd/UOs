@@ -65,6 +65,10 @@ const starting = new Set();
 let arriving = null;
 /** The app that has to be in front of the others then. */
 let wanted = null;
+/** A window of the shell and one of an app that are used together: { own, id }. See pairWith. */
+let pair = null;
+/** True while those two are in front of everything else. */
+let leads = false;
 const listeners = [];
 
 /** A program that has nothing to ask is gone by then. */
@@ -82,6 +86,11 @@ const announce = () => {
 
 /** The windows that can be seen in the space on the screen. */
 const visible = () => list.filter((win) => isIn(win));
+/** Those that come to the front now: only the one of the pair, while it leads. */
+const inFront = () => {
+  const partner = leads ? visible().filter((win) => win.id === pair?.id) : [];
+  return partner.length ? partner : visible();
+};
 const windowsOf = (id) => list.filter((win) => win.key === id || win.program === id);
 const lastOf = (id) => windowsOf(id).findLast((win) => isIn(win)) ?? windowsOf(id).at(-1);
 /** The app in full screen that has the space on the screen for itself. */
@@ -284,7 +293,7 @@ function toFront() {
 }
 
 function toBack() {
-  const shown = visible();
+  const shown = inFront();
   if (!shown.length) {
     if (above || covered || arriving !== null) toFront();
     return;
@@ -296,17 +305,20 @@ function toBack() {
   wanted = null;
   const ids = order.map((win) => win.id);
   if (beside) putBeside(ids);
-  else call('windows.back', ids, above && !isAll()).catch(() => {});
+  else call('windows.back', ids, isApart()).catch(() => {});
   leaveShell();
 }
 
 /** Whether every open window can be seen in this space. */
 const isAll = () => !list.some((win) => !win.minimized && !isIn(win));
 
+/** Whether windows stay behind the shell when the others come to the front. */
+const isApart = () => leads || (above && !isAll());
+
 /** Puts these apps in front, and the keys stay with the window of the shell. */
 function putBeside(ids) {
   settling = Infinity;
-  call('windows.beside', ids, above && !isAll())
+  call('windows.beside', ids, isApart())
     .catch(() => {})
     .finally(() => (settling = performance.now() + 250));
 }
@@ -314,28 +326,47 @@ function putBeside(ids) {
 /** A window of the shell wants the keys. The apps make room for it, if they are in its way. */
 async function share(id) {
   const { tile } = windows.get(id) ?? {};
-  const here = visible();
+  const isPair = pair?.own === id && visible().some((win) => win.id === pair.id);
+  const here = isPair ? visible().filter((win) => win.id === pair.id) : visible();
   const mine = ++question;
   const name = `${id} ${tile}`;
   if (tile && tile !== 'fill' && here.length && !owner()) {
     if (beside === name && above && document.hasFocus()) return;
-    const isAlone = isAll();
+    const isAlone = !isPair && isAll();
     if (!isAlone) settling = Infinity;
     const found = await zonesOf(here, isAlone).catch(() => []);
     if (!isAlone) settling = performance.now() + 250;
     // Something else happened in the meantime.
     if (mine !== question || getActive() !== id || windows.get(id)?.tile !== tile) return;
     if (fitsBeside(tile, found)) {
+      const isLed = isPair && !leads;
+      leads = isPair;
       beside = name;
       if (needsShell()) {
         covered = above || covered;
         above = false;
-      } else if (!above || covered) toBack();
+      } else if (!above || covered || isLed) toBack();
       else if (!isAlone || !document.hasFocus()) putBeside([]);
       return announce();
     }
   }
   if (above || covered || arriving !== null) toFront();
+}
+
+/**
+ * From now on this window of the shell and this one of an app come to the front together, and other
+ * apps stay behind both until one of them is used. Without an `id` that is over.
+ */
+export function pairWith(own, id) {
+  const was = leads;
+  pair = id == null ? null : { own, id };
+  leads = Boolean(pair) && visible().some((win) => win.id === id);
+  if (!leads) return was && above && toBack();
+  beside = null;
+  question++;
+  if (!needsShell()) return toBack();
+  covered = above || covered;
+  above = false;
 }
 
 /** An app keeps the keys, although a window of the shell beside it has just changed. */
@@ -493,6 +524,7 @@ function onList(next) {
     if (!win.minimized && !seen.has(win.id)) arrivals.forEach((listener) => listener(win));
   const active = visible().find((win) => win.active);
   if (active && performance.now() > settling) {
+    if (active.id !== pair?.id) leads = false;
     beside = null;
     question++;
   }

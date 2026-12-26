@@ -134,6 +134,14 @@ An index would answer the last one faster, but it would cost memory and work all
 
 `system/src/phone/` finds and links other devices, and carries files, messages and calls. All of it runs in a second process, which starts when a device is linked or the app Phone is open, and which can reach only its own folder. Doors in the firewall are opened by a helper, two minutes at a time. [phone.md](phone.md) has the details.
 
+### Conversations
+
+Messages (`shell/src/apps/messages.js`) has the text messages of a linked phone, see [phone.md](phone.md), and the services that people use, such as WhatsApp and Telegram. A service stays its own official page, a web app with a profile of its own. Nothing is put into the page or read from it.
+
+- **Beside the list.** A window of a real app lies above the page of the shell, and the compositor cannot hold it inside another window. So Messages becomes the list in one third of the screen, and the service gets the rest (`apps/messages-beside.js`). `pairWith` in `shell/real-windows.js` lets both come to the front together, while other apps stay behind them. They are also put away, closed and moved to another desktop together. When Messages is dragged away, or on a small screen, the service is a window like any other.
+- **What is new.** The number comes from the title of the window, such as "(3) WhatsApp", and the last line from the notification that the page sends to the system anyway (`data/chats.js`). It is only kept in memory.
+- **Awake or closed.** A service closes with Messages and needs no memory then, but it also brings no messages. The person can choose services that stay awake. They open in the background after signing in, and the resource saver leaves the browser awake for them.
+
 ### Servers
 
 `system/src/servers/` connects shared folders of Windows and network disks, SFTP, WebDAV, FTP and the disks of companies. A connected one is a disk like the others and is named `/disk:2000001/folder/file`. Its number stays the same for ever. [servers.md](servers.md) has the details.

@@ -7,7 +7,7 @@ import { esc, on } from '../core/dom.js';
 import { call, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { ask, onNews } from '../data/phone-ask.js';
-import { batteryLine, isApple, linkFor, readLink, stateLine, waiting } from '../data/phone.js';
+import { batteryLine, isApple, linkFor, readLink, stateLine } from '../data/phone.js';
 import { formatBytes } from '../data/home-files.js';
 import { setBadge } from '../shell/dock.js';
 import { item, line, submenu } from '../shell/menu.js';
@@ -47,23 +47,13 @@ import {
   show,
   tellPhone,
 } from './phone-state.js';
-import {
-  heardMessages,
-  heardNotices,
-  initPhoneTalk,
-  loadNotices,
-  loadThreads,
-  messagesBody,
-  messagesMiddle,
-  noticesPage,
-  writeTo,
-} from './phone-talk.js';
+import { heardNotices, initPhoneTalk, loadNotices, noticesPage } from './phone-talk.js';
 import { group, heading, row } from './settings-rows.js';
+import { heardMessages, heardPhone, newText, openNotice } from './texts.js';
 import { segmented, sidebarNav, toolGroup } from './ui.js';
 
 const tabs = [
   ['overview', 'Overview'],
-  ['messages', 'Messages'],
   ['calls', 'Calls'],
   ['notices', 'Notifications'],
 ];
@@ -90,17 +80,25 @@ function accept(data) {
   const isFirst = !app.data;
   Object.assign(app, { data, problem: '' });
   choosePage();
-  setBadge('phone', waiting(data));
+  setBadge('phone', data.asks.length);
   heardCalls(data);
+  heardPhone();
   if (isFirst) loadTab();
   draw();
+}
+
+/** For Messages: what is known of the linked phones, and one look for those that are not near. */
+export async function wakePhones() {
+  const data = await ask(system ? 'known' : 'look').catch(() => null);
+  if (!data) return;
+  accept(data);
+  if (system && phones().some(({ near }) => !near)) ask('look').then(accept, () => {});
 }
 
 /** Fetches what the part of a device shows, when it is opened. */
 function loadTab() {
   const phone = current();
   if (!phone) return app.page === 'hotspot' && loadHotspot();
-  if (app.tab === 'messages') loadThreads();
   if (app.tab === 'calls') loadCalls();
   if (app.tab === 'notices') loadNotices();
 }
@@ -230,7 +228,8 @@ function overview(phone) {
   const has = (ability) => Boolean(linkFor(phone, ability));
   const moves = app.data.moves.filter(({ device }) => device === phone.name);
   const battery = batteryLine(phone.battery);
-  return `<div class="phone-page"><header class="phone-hero">${deviceArt(phone)}<h2>${esc(phone.name)}</h2><p>${stateLine(phone)}${battery ? ` · Battery ${battery}` : ''}</p><div class="big-buttons">${bigButton('share', 'Send Files', 'phone:pick', phone.id, !has('files'))}${bigButton('copy', 'Send Clipboard', 'phone:clip', phone.id, !has('clipboard'))}${bigButton('documents', 'Open Files', 'phone:browse', phone.id, !has('browse'))}${bigButton('ring', 'Let It Ring', 'phone:ring', phone.id, !has('find'))}</div></header>${phone.near ? '' : `<p class="phone-note">${symbol('info')}<span>Bring it into the same network as this computer, with KDE Connect open, or near enough for Bluetooth. It connects by itself then.</span></p>`}${mediaCard(phone)}${moves.length ? heading('Files') + moveRows(moves) : ''}${linkRows(phone)}${isApple(phone) ? appleNote : ''}<div class="phone-end">${button('phone:rules', '', 'What It May Do…')}${button('phone:unlink-ask', phone.id, 'Unlink…')}</div></div>`;
+  const isPhone = ['phone', 'tablet'].includes(phone.kind) || phone.blue;
+  return `<div class="phone-page"><header class="phone-hero">${deviceArt(phone)}<h2>${esc(phone.name)}</h2><p>${stateLine(phone)}${battery ? ` · Battery ${battery}` : ''}</p><div class="big-buttons">${isPhone ? bigButton('bubble', 'Messages', 'phone:messages', phone.id, false) : ''}${bigButton('share', 'Send Files', 'phone:pick', phone.id, !has('files'))}${bigButton('copy', 'Send Clipboard', 'phone:clip', phone.id, !has('clipboard'))}${bigButton('documents', 'Open Files', 'phone:browse', phone.id, !has('browse'))}${bigButton('ring', 'Let It Ring', 'phone:ring', phone.id, !has('find'))}</div></header>${phone.near ? '' : `<p class="phone-note">${symbol('info')}<span>Bring it into the same network as this computer, with KDE Connect open, or near enough for Bluetooth. It connects by itself then.</span></p>`}${mediaCard(phone)}${moves.length ? heading('Files') + moveRows(moves) : ''}${linkRows(phone)}${isApple(phone) ? appleNote : ''}<div class="phone-end">${button('phone:rules', '', 'What It May Do…')}${button('phone:unlink-ask', phone.id, 'Unlink…')}</div></div>`;
 }
 
 function askUnlink(id) {
@@ -256,7 +255,6 @@ function body(phone) {
   if (app.page === 'nearby') return nearbyPage();
   if (app.page === 'link') return linkPage();
   if (app.page === 'hotspot') return hotspotPage();
-  if (app.tab === 'messages') return messagesBody(phone);
   if (app.tab === 'calls') return callsBody(phone);
   if (app.tab === 'notices') return noticesPage(phone);
   return overview(phone);
@@ -294,8 +292,7 @@ function render() {
   choosePage();
   const phone = current();
   const isPhone = phone && (['phone', 'tablet'].includes(phone.kind) || phone.blue);
-  const middle =
-    app.tab === 'messages' ? messagesMiddle(phone) : app.tab === 'calls' ? callsMiddle(phone) : '';
+  const middle = app.tab === 'calls' ? callsMiddle(phone) : '';
   return {
     className,
     page: `${app.page} ${app.device} ${app.tab}`,
@@ -330,6 +327,7 @@ function menus() {
       .join(''),
     afterView: {
       Device:
+        item('Messages', 'phone:messages', id, { icon: 'bubble', disabled: !phone }) +
         submenu(
           'Show',
           phones()
@@ -371,12 +369,11 @@ function lastArrived() {
 }
 
 /** Somebody clicked a message of the system. */
-function openFrom({ what, device }) {
+function openFrom({ what, device, action, text }) {
+  if (text) return openNotice({ device, action, text });
   if (what === 'files') return runAction('phone:downloads', lastArrived());
   if (what === 'share' && pages.has(device)) return openPage(pages.get(device));
-  const tab = { note: 'notices', sms: 'messages', call: 'calls', missed: 'calls', hands: 'calls' }[
-    what
-  ];
+  const tab = { note: 'notices', call: 'calls', missed: 'calls', hands: 'calls' }[what];
   const phone = phoneOf(device);
   reveal(phone ? 'device' : app.page || 'add', phone?.id, tab);
   loadTab();
@@ -396,8 +393,11 @@ async function openNumber(link) {
     reveal('add');
     throw new Error(`Link a phone first. The number is ${wish.number}.`);
   }
+  if (wish.write) {
+    const person = { name: wish.number, number: wish.number };
+    return newText({ person, text: wish.text, device: phone.id });
+  }
   reveal('device', phone.id, ability);
-  if (wish.write) return writeTo({ name: wish.number, number: wish.number }, wish.text);
   await loadCalls();
   setNumber(wish.number);
 }
@@ -454,6 +454,10 @@ export const phone = {
       'phone:again': look,
       'phone:device': (id) => go('device', id, current()?.id === id ? app.tab : 'overview'),
       'phone:page': (page) => go(page),
+      'phone:messages'(id) {
+        runAction('window:open', 'messages');
+        runAction('texts:phone', id);
+      },
       'phone:tab': (tab) => current() && go('device', app.device, tab),
       'phone:answer'(value) {
         const [yes, ...key] = value.split(' ');

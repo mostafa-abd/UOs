@@ -150,7 +150,7 @@ export function appReachPane() {
             .filter(isOwnFolder)
             .map((place) =>
               row(
-                `<span dir="auto">${esc(placeName(place))}</span>`,
+                `<span dir="auto" data-ours>${esc(placeName(place))}</span>`,
                 button('app-files:remove', place, 'Remove'),
               ),
             ),

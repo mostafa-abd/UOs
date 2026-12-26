@@ -44,7 +44,7 @@ const modeRow = (mode) => {
 const through = (list, action, name, icon = () => '') =>
   list.map((entry) =>
     row(
-      `<span class="sender">${icon(entry)}<span dir="auto">${esc(name(entry))}</span></span>`,
+      `<span class="sender">${icon(entry)}<span dir="auto" data-ours>${esc(name(entry))}</span></span>`,
       `<button class="round-button" ${on(action, entry)} title="Remove" aria-label="Remove ${esc(name(entry))}">${symbol('close', 2)}</button>`,
     ),
   );

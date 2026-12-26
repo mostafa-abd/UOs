@@ -131,7 +131,7 @@ const detailOf = { app: () => '', automation: () => 'Automation' };
 
 const ownRow = ({ id, name, kind, target, keys }) =>
   row(
-    `<span class="own-shortcut">${signOf(kind, target)}<span dir="auto">${esc((kind === 'automation' && automationOf(`automation-${target}`)?.name) || name)}</span></span>`,
+    `<span class="own-shortcut">${signOf(kind, target)}<span dir="auto" data-ours>${esc((kind === 'automation' && automationOf(`automation-${target}`)?.name) || name)}</span></span>`,
     `<span class="shortcut-keys">${keysButton(recorderId(id, 0), 'shortcut:record', recorderId(id, 0), keys, 'Add Keys')}<button class="round-button" ${on('own-shortcut:remove', id)} title="Remove" aria-label="Remove ${esc(name)}">${symbol('close', 2)}</button></span>`,
     recorderNote(recorderId(id, 0), false) ||
       (detailOf[kind]?.() ?? `<span dir="auto">${esc(target)}</span>`),

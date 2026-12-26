@@ -218,7 +218,7 @@ const opened = new Set();
 function group([key, list]) {
   if (list.length === 1) return card(list[0]);
   const app = list[0].appName || key;
-  const name = `<b dir="auto">${esc(app)}</b>`;
+  const name = `<b dir="auto" data-ours>${esc(app)}</b>`;
   const clear = `<button class="clear" ${on('notification:clear-app', key)} aria-label="${esc(`Clear all of ${app}`)}">${symbol('close', 2.4)}</button>`;
   if (opened.has(key))
     return `<section class="notice-group" data-key="${esc(`app ${key}`)}"><h3>${name}<button ${on('notification:group', key)} aria-expanded="true">Show Less</button>${clear}</h3>${list.map(card).join('')}</section>`;

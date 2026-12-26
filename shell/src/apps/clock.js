@@ -1,6 +1,7 @@
 /** Clock: the time in other cities, alarms, a stopwatch and timers. */
 import { registerActions } from '../core/actions.js';
 import { $, $$, esc, on } from '../core/dom.js';
+import { t } from '../core/language.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { dateText, firstDay } from '../core/region.js';
 import { onSystem, system } from '../core/system.js';
@@ -125,12 +126,15 @@ function alarms() {
   return `<div class="clock-alarms" data-scroll="alarms">${prefs.alarms
     .map((alarm) => {
       const [time, half] = timeText(alarm.time).split(' ');
-      const about = [alarm.label, daysText(alarm.days)].filter(Boolean).map(esc).join(', ');
+      const about = [alarm.label, daysHere(alarm.days)].filter(Boolean).map(esc).join(', ');
       const isOn = alarm.on || Boolean(alarm.snooze);
-      return `<div class="clock-alarm ${isOn ? '' : 'off'}" data-key="${alarm.id}" data-alarm="${alarm.id}"><button class="open" ${on('clock:alarm', alarm.id)} aria-label="Change the alarm at ${esc(timeText(alarm.time))}"><strong>${time}<small>${half}</small></strong><span dir="auto">${about || 'Once'}</span><small class="next">${esc(stateOf(alarm))}</small></button><button class="switch" role="switch" aria-checked="${isOn}" aria-label="Alarm at ${esc(timeText(alarm.time))}" ${on('clock:turn', alarm.id)}><i></i></button></div>`;
+      return `<div class="clock-alarm ${isOn ? '' : 'off'}" data-key="${alarm.id}" data-alarm="${alarm.id}"><button class="open" ${on('clock:alarm', alarm.id)} aria-label="Change the alarm at ${esc(timeText(alarm.time))}"><strong>${time}<small>${half}</small></strong><span dir="auto">${about || t('Once')}</span><small class="next">${esc(stateOf(alarm))}</small></button><button class="switch" role="switch" aria-checked="${isOn}" aria-label="Alarm at ${esc(timeText(alarm.time))}" ${on('clock:turn', alarm.id)}><i></i></button></div>`;
     })
     .join('')}<p class="quiet-note" data-key="note">${honest()}</p></div>`;
 }
+
+/** The days of an alarm in the language of the page. */
+const daysHere = (days) => daysText(days).split(', ').map(t).join(', ');
 
 const options = (list, now) =>
   list

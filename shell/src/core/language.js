@@ -11,7 +11,8 @@ import { call, system } from './system.js';
 /** A copy of the file, so the first picture after a start is in the right language already. */
 const KEPT = 'uos-language';
 /** Names of files, letters and all else that people wrote themselves. */
-const NOT_OURS = '[translate="no"], [dir="auto"], [contenteditable], textarea, code, pre, style';
+const NOT_OURS =
+  '[translate="no"], [dir="auto"]:not([data-ours]), [contenteditable], textarea, code, pre, style';
 const ATTRIBUTES = ['aria-label', 'title', 'placeholder'];
 const MOST_KEPT = 2000;
 
@@ -53,6 +54,7 @@ export function makeDictionary(id, words) {
       turns: [...text.matchAll(/\{(t?)\}/g)].map(([, turn]) => Boolean(turn)),
       translation,
       weight: text.length,
+      isRow: text.includes(' · '),
       ...guard(text),
     };
     const first = text.match(/^([^\s{]+) /)?.[1];
@@ -81,10 +83,17 @@ export function makeDictionary(id, words) {
   const kept = new Map();
   function search(text) {
     if (whole.has(text)) return whole.get(text);
+    let swallowed;
     for (const list of [byFirst.get(text.split(' ', 1)[0]) ?? [], others])
       for (const pattern of list) {
         const found = text.match(pattern.shape);
-        if (found && (pattern.fits?.(found.slice(1)) ?? true)) return fill(pattern, found.slice(1));
+        if (!found || !(pattern.fits?.(found.slice(1)) ?? true)) continue;
+        // "Connected over Wi-Fi · Battery 82%": the name of a network does not go on until the end.
+        if (!pattern.isRow && found.slice(1).some((part) => part.includes(' · '))) {
+          swallowed ??= [pattern, found.slice(1)];
+          continue;
+        }
+        return fill(pattern, found.slice(1));
       }
     if (text.endsWith('…')) {
       const found = look(text.slice(0, -1));
@@ -93,6 +102,11 @@ export function makeDictionary(id, words) {
     if (!text.includes(' · ')) return null;
     const parts = text.split(' · ');
     const news = parts.map((part) => look(part) ?? part);
+    const isKnown = (part, at) => part !== parts[at] || !/[A-Za-z]/.test(part);
+    if (news.every(isKnown)) return news.join(' · ');
+    // Or it is a sentence after all, with a name that has such a point.
+    if (swallowed && !parts.slice(1).some((_, at) => isKnown(news[at + 1], at + 1)))
+      return fill(...swallowed);
     return news.some((part, at) => part !== parts[at]) ? news.join(' · ') : null;
   }
   /** The translation, or null. */

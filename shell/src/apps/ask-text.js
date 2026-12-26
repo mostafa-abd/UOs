@@ -7,7 +7,7 @@ let answer = null;
 /** Returns what was typed, without spaces around it. Without an answer it never returns. */
 export function askText({ title, text = '', label = title, value = '', done = 'OK' }) {
   openLayer(
-    `<form class="dialog ask-text glass thick" data-ask role="dialog" aria-label="${esc(title)}"><h2 dir="auto">${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}<input value="${esc(value)}" aria-label="${esc(label)}" dir="auto" autocomplete="off" spellcheck="false" maxlength="200" required><div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">${esc(done)}</button></div></form>`,
+    `<form class="dialog ask-text glass thick" data-ask role="dialog" aria-label="${esc(title)}"><h2 dir="auto" data-ours>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}<input value="${esc(value)}" aria-label="${esc(label)}" dir="auto" autocomplete="off" spellcheck="false" maxlength="200" required><div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">${esc(done)}</button></div></form>`,
     { dim: true },
   );
   $('.ask-text input').select();

@@ -1,5 +1,6 @@
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { t } from '../core/language.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { onSystem, screenIsLocked, system } from '../core/system.js';
 import { avatar, symbol } from '../art/icons.js';
@@ -596,11 +597,11 @@ function accountGroup({ id, address }) {
 /** In Sent and Drafts it matters who gets a letter. */
 const personOf = (one) =>
   ['sent', 'drafts'].includes(roleHere()) && one.to?.length
-    ? `To: ${one.to.map(nameOf).join(', ')}`
+    ? `${t('To:')} ${one.to.map(nameOf).join(', ')}`
     : nameOf(one.from);
 
 const row = (one) =>
-  `<button class="mail-row" data-key="${one.uid}" ${on('mail:open', one.uid)} ${one.uid === state.uid ? 'aria-current="page"' : ''}><i class="${one.read ? '' : 'unread'}"></i><span><b dir="auto">${esc(personOf(one))}</b><time>${shortTime(one.time)}</time><em dir="auto">${esc(one.subject || 'No subject')}</em>${one.flagged || one.files ? `<u>${one.files ? symbol('attach', 2) : ''}${one.flagged ? symbol('flag', 2) : ''}</u>` : ''}<small dir="auto">${esc(one.preview ?? '')}</small></span></button>`;
+  `<button class="mail-row" data-key="${one.uid}" ${on('mail:open', one.uid)} ${one.uid === state.uid ? 'aria-current="page"' : ''}><i class="${one.read ? '' : 'unread'}"></i><span><b dir="auto">${esc(personOf(one))}</b><time>${shortTime(one.time)}</time><em dir="auto">${esc(one.subject || t('No subject'))}</em>${one.flagged || one.files ? `<u>${one.files ? symbol('attach', 2) : ''}${one.flagged ? symbol('flag', 2) : ''}</u>` : ''}<small dir="auto">${esc(one.preview ?? '')}</small></span></button>`;
 
 function middle() {
   const { place, items, count, search, find, loading, more } = state;
@@ -659,13 +660,13 @@ function letterBody(view = state.view.made ? state.view : {}) {
   const { from, to, cc, subject, time, text } = letter;
   const people = (label, list) =>
     list.length
-      ? `<small dir="auto" title="${esc(list.map(({ address }) => address).join(', '))}">${label}: ${esc(list.map(nameOf).join(', '))}</small>`
+      ? `<small dir="auto" title="${esc(list.map(({ address }) => address).join(', '))}">${t(`${label}:`)} ${esc(list.map(nameOf).join(', '))}</small>`
       : '';
   // Pictures that the formatted letter shows are no files for the reader.
   const files = letter.files.filter(({ id }) => !(id && view.made?.wanted.includes(id)));
   const name = nameOf(from);
   const address = from.name && from.address ? `<small>${esc(from.address)}</small>` : '';
-  return `<article class="letter ${view.formatted ? 'formatted' : ''}"><header data-from="${esc(JSON.stringify(from))}">${avatar(esc(initialsOf(name)), hueOf(from.address || name))}<div><b dir="auto">${esc(name)} ${address}</b><span dir="auto">${esc(subject || 'No subject')}</span>${people('To', to)}${people('Cc', cc)}</div><time title="${esc(longTime(time))}">${shortTime(time)}</time></header>${state.invite ? inviteCard(state.invite) : ''}${notes(letter, view)}${files.length ? `<div class="mail-files">${files.map(fileButton).join('')}</div>` : ''}${view.formatted ? '<div class="letter-frame"></div>' : `<p dir="auto">${textWithLinks(text)}</p>`}</article>`;
+  return `<article class="letter ${view.formatted ? 'formatted' : ''}"><header data-from="${esc(JSON.stringify(from))}">${avatar(esc(initialsOf(name)), hueOf(from.address || name))}<div><b dir="auto">${esc(name)} ${address}</b><span dir="auto">${esc(subject || t('No subject'))}</span>${people('To', to)}${people('Cc', cc)}</div><time title="${esc(longTime(time))}">${shortTime(time)}</time></header>${state.invite ? inviteCard(state.invite) : ''}${notes(letter, view)}${files.length ? `<div class="mail-files">${files.map(fileButton).join('')}</div>` : ''}${view.formatted ? '<div class="letter-frame"></div>' : `<p dir="auto">${textWithLinks(text)}</p>`}</article>`;
 }
 
 function letterTools() {

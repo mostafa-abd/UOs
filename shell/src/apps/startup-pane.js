@@ -65,7 +65,7 @@ function chooseApp() {
     .filter((id) => !startsAlone(prefs.startApps, id))
     .map(
       (id) =>
-        `<div class="pick-row"><button ${on('startup:add', id)}>${iconFor(id)}<span dir="auto">${esc(appName(id))}</span></button></div>`,
+        `<div class="pick-row"><button ${on('startup:add', id)}>${iconFor(id)}<span dir="auto" data-ours>${esc(appName(id))}</span></button></div>`,
     );
   openLayer(
     `<div class="dialog file-picker phone-picker glass thick" role="dialog" aria-label="Choose an app"><header><h2>Open at start</h2></header><section>${rows.join('')}</section><div><button ${on('layer:close')}>Cancel</button></div></div>`,

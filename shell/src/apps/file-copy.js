@@ -69,7 +69,7 @@ async function askClash(clash, more, { place, trash, count }) {
     ? `<label class="for-all"><input type="checkbox" name="all"> Do the same with ${more} more ${both ? 'folder' : 'item'}${more === 1 ? '' : 's'}</label>`
     : '';
   const answered = show(
-    `<div class="dialog clash glass thick" role="alertdialog" aria-label="This name is taken"><h2 dir="auto">“${esc(name)}” is already in “${esc(where)}”</h2><div class="pair">${card(to, from, 'Already there')}${card(from, to, count > 1 ? 'Coming now' : 'The new one')}</div><p class="same" role="status" hidden></p><p>${fate(clash, trash)}</p>${all}<div class="buttons">${cancel}<span></span>${row.join('')}</div></div>`,
+    `<div class="dialog clash glass thick" role="alertdialog" aria-label="This name is taken"><h2 dir="auto" data-ours>“${esc(name)}” is already in “${esc(where)}”</h2><div class="pair">${card(to, from, 'Already there')}${card(from, to, count > 1 ? 'Coming now' : 'The new one')}</div><p class="same" role="status" hidden></p><p>${fate(clash, trash)}</p>${all}<div class="buttons">${cancel}<span></span>${row.join('')}</div></div>`,
   );
   compare(clash);
   return answered;

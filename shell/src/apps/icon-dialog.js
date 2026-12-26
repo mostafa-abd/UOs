@@ -1,6 +1,7 @@
 /** Makes an icon for a folder, a file, a disk or an app: from a color and a sign, or a picture. */
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { t } from '../core/language.js';
 import { patch } from '../core/patch.js';
 import { call } from '../core/system.js';
 import { symbol } from '../art/icons.js';
@@ -191,7 +192,7 @@ function pictures() {
       ? `<button type="button" ${on('icon:folder', item.target)}>${symbol('documents')}<span dir="auto">${esc(item.name)}</span></button>`
       : `<button type="button" ${on('icon:picture', String(item.id))}><img src="${item.path ? esc(fileUrl(item.path)) : thumbnail(item.target)}" alt="" loading="lazy" decoding="async"><span dir="auto">${esc(item.name)}</span></button>`;
   const list = rows.map(one).join('');
-  return `<nav><button type="button" ${on('icon:folder', above ?? '')} aria-label="Folder above" ${above ? '' : 'disabled'}>${symbol('back', 2)}</button><span dir="auto">${esc(wayTo(state.place))}</span></nav><div class="look-pictures">${list || '<p>No pictures here</p>'}</div>`;
+  return `<nav><button type="button" ${on('icon:folder', above ?? '')} aria-label="Folder above" ${above ? '' : 'disabled'}>${symbol('back', 2)}</button><span dir="auto" data-ours>${esc(wayTo(state.place).split(' › ').map(t).join(' › '))}</span></nav><div class="look-pictures">${list || '<p>No pictures here</p>'}</div>`;
 }
 
 const parts = {
@@ -316,7 +317,7 @@ export function askLook({ title, look, draw: preview, forApp = false }) {
   const place = placeAt('Pictures') ?? 'home';
   state = { look: { ...look }, draw: preview, forApp, tab, place, problem: '' };
   const answered = show(
-    `<form class="dialog icon-dialog glass thick" data-form="icon" role="dialog" aria-label="${esc(title)}" novalidate><header><figure></figure><div><h2 dir="auto">${esc(title)}</h2><div class="swatches" role="group" aria-label="Color"></div></div></header><div class="segmented" role="group" aria-label="Kind of icon"></div><section></section><p class="hint"></p><button type="button" class="link-button" ${on('icon:first')}>Use the First Icon</button><div>${cancel}<button class="primary">Use This Icon</button></div></form>`,
+    `<form class="dialog icon-dialog glass thick" data-form="icon" role="dialog" aria-label="${esc(title)}" novalidate><header><figure></figure><div><h2 dir="auto" data-ours>${esc(title)}</h2><div class="swatches" role="group" aria-label="Color"></div></div></header><div class="segmented" role="group" aria-label="Kind of icon"></div><section></section><p class="hint"></p><button type="button" class="link-button" ${on('icon:first')}>Use the First Icon</button><div>${cancel}<button class="primary">Use This Icon</button></div></form>`,
   );
   draw();
   openPlace(place);

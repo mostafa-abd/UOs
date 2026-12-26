@@ -5,6 +5,7 @@
  */
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { t } from '../core/language.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { call, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
@@ -309,7 +310,7 @@ const grid = (kind, list) =>
   `<div class="albums ${kind}">${list
     .map(
       ({ id, name, artist, colors, tracks }) =>
-        `<button ${on('music:go', `${kind} ${id}`)}>${cover(colors)}<b dir="auto">${esc(name)}</b><small dir="auto">${esc(artist ?? sumOf(tracks))}</small></button>`,
+        `<button ${on('music:go', `${kind} ${id}`)}>${cover(colors)}<b dir="auto">${esc(name)}</b><small dir="auto">${esc(artist ?? t(sumOf(tracks)))}</small></button>`,
     )
     .join('')}</div>`;
 

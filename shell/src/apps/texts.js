@@ -4,6 +4,7 @@
  */
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { t } from '../core/language.js';
 import { avatar, symbol } from '../art/icons.js';
 import { isAppLocked } from '../data/app-locks.js';
 import { withContacts } from '../data/contacts.js';
@@ -217,7 +218,7 @@ const face = (people) => {
 };
 
 const lastWords = ({ text, files, out }) =>
-  `${out ? 'You: ' : ''}${text || (files ? 'Picture or file' : '')}`;
+  `${out ? `${t('You:')} ` : ''}${text || (files ? t('Picture or file') : '')}`;
 
 const threadRow = (one) =>
   `<button class="thread-row" data-key="text ${esc(one.id)}" ${on('texts:open', one.id)} ${one.id === state.thread ? 'aria-current="page"' : ''}><i class="${one.read || one.out ? '' : 'unread'}"></i>${face(one.people)}<span><b dir="auto">${esc(namesOf(one.people))}</b><time>${shortTime(one.date)}</time><small dir="auto">${esc(lastWords(one))}</small></span></button>`;
@@ -435,7 +436,7 @@ function askReply(device, { title, text, people, notice }) {
   const name = title || namesOf(people ?? []);
   answer = { device, ...(notice ? { notice } : { to: numbersOf(people) }) };
   openLayer(
-    `<form class="dialog text-reply glass thick" data-form="text-reply" role="dialog" aria-label="Reply"><h2 dir="auto">${esc(name)}</h2><blockquote dir="auto">${esc(text || 'Picture or file')}</blockquote><textarea name="text" rows="3" placeholder="Reply" aria-label="Reply" maxlength="5000" dir="auto"></textarea><p class="problem" role="alert"></p><div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">Send</button></div></form>`,
+    `<form class="dialog text-reply glass thick" data-form="text-reply" role="dialog" aria-label="Reply"><h2 dir="auto">${esc(name)}</h2><blockquote dir="auto">${esc(text || t('Picture or file'))}</blockquote><textarea name="text" rows="3" placeholder="Reply" aria-label="Reply" maxlength="5000" dir="auto"></textarea><p class="problem" role="alert"></p><div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">Send</button></div></form>`,
     { dim: true },
   );
   $('.text-reply textarea').focus();

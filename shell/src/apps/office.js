@@ -5,6 +5,7 @@
 import { symbol } from '../art/icons.js';
 import { registerActions } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
+import { t } from '../core/language.js';
 import { prefs } from '../core/prefs.js';
 import { system } from '../core/system.js';
 import { webApps, webId } from '../../../stores/web-apps.js';
@@ -70,7 +71,7 @@ const newCard = (id) => {
 };
 
 const documentRow = ({ name, path, app, modified }) =>
-  `<button class="office-file ${busy(`${app}:${path}`)}" ${on('office:open', `${app}:${path}`)} title="${esc(name)}">${programIcon(app, 'small')}<span><b dir="auto">${esc(name)}</b><small dir="auto">${esc(folderOf(path))}</small></span><time>${dayOf(modified)}</time></button>`;
+  `<button class="office-file ${busy(`${app}:${path}`)}" ${on('office:open', `${app}:${path}`)} title="${esc(name)}">${programIcon(app, 'small')}<span><b dir="auto">${esc(name)}</b><small dir="auto" data-ours>${esc(folderOf(path).split(' › ').map(t).join(' › '))}</small></span><time>${dayOf(modified)}</time></button>`;
 
 /** Documents that wait behind this page, as it took the place of one of them. */
 function openList(app) {

@@ -1,6 +1,7 @@
 /** Disks: everything that is built in or plugged in, with its health, and what can be done with it. */
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { t } from '../core/language.js';
 import { call, installed, onSystem, system } from '../core/system.js';
 import { symbol } from '../art/icons.js';
 import { findDisk } from '../data/disks.js';
@@ -65,7 +66,7 @@ function partRow(disk, part, i) {
           button('disk:erase', part.device, 'Erase…', busy),
         ];
   return row(
-    `<b class="storage-dot" style="background:${colors[i % colors.length]}"></b><span dir="auto">${esc(part.name || part.use || (part.format ? 'No name' : 'Empty part'))}</span>`,
+    `<b class="storage-dot" style="background:${colors[i % colors.length]}"></b><span dir="auto">${esc(part.name || part.use || t(part.format ? 'No name' : 'Empty part'))}</span>`,
     buttons(`<span class="value">${formatBytes(part.size)}</span>`, ...acts),
     uses,
   );

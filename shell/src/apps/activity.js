@@ -301,7 +301,7 @@ export function askQuit(row) {
   const button = (how, label, look = '') =>
     `<button ${look} ${on('activity:end', how)}>${label}</button>`;
   openLayer(
-    `<div class="dialog activity-dialog glass thick" role="alertdialog" aria-label="Quit ${name}?">${appOf(row.group) ? iconFor(appOf(row.group)) : iconFor(APP)}<h2 dir="auto">Quit “${name}”?</h2><p>${asks ? 'Force Quit ends it at once.' : 'It has no window, so it can only be ended at once.'} Changes that were not saved are lost then. ${more}</p><div><button ${on('layer:close')}>Cancel</button>${asks ? button('force', 'Force Quit') + button('quit', 'Quit', 'class="primary"') : button('force', 'Force Quit', 'class="primary"')}</div></div>`,
+    `<div class="dialog activity-dialog glass thick" role="alertdialog" aria-label="Quit ${name}?">${appOf(row.group) ? iconFor(appOf(row.group)) : iconFor(APP)}<h2 dir="auto" data-ours>Quit “${name}”?</h2><p>${asks ? 'Force Quit ends it at once.' : 'It has no window, so it can only be ended at once.'} Changes that were not saved are lost then. ${more}</p><div><button ${on('layer:close')}>Cancel</button>${asks ? button('force', 'Force Quit') + button('quit', 'Quit', 'class="primary"') : button('force', 'Force Quit', 'class="primary"')}</div></div>`,
     { dim: true },
   );
   $('#layer .primary').focus();

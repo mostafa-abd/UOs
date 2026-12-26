@@ -393,7 +393,7 @@ function showWork(work) {
   const step = part < 0.5 ? (kind === 'lock' ? 'Encrypting' : 'Decrypting') : 'Checking every file';
   patch(
     panel,
-    `<div class="archive-job glass thick"><b dir="auto">${kind === 'lock' ? 'Locking' : 'Unlocking'} ${quoted(path)}</b><div class="job-bar" role="progressbar" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100"><i style="width:${percent}%"></i></div><div><small>${step}…</small><button ${on('vault:stop')}>Cancel</button></div></div>`,
+    `<div class="archive-job glass thick"><b dir="auto" data-ours>${kind === 'lock' ? 'Locking' : 'Unlocking'} ${quoted(path)}</b><div class="job-bar" role="progressbar" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100"><i style="width:${percent}%"></i></div><div><small>${step}…</small><button ${on('vault:stop')}>Cancel</button></div></div>`,
   );
 }
 

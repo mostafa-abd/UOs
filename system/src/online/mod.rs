@@ -6,6 +6,7 @@
 pub mod accounts;
 pub mod dav;
 mod http;
+pub mod notes;
 pub mod oauth;
 pub mod service;
 pub mod store;
@@ -121,7 +122,7 @@ fn next(clock: &Clock, has_books: bool, metered: Option<bool>, now: SystemTime) 
 }
 
 fn has_books() -> bool {
-    accounts::load().iter().any(|account| dav::What::BOTH.iter().any(|what| account.is_on(what.name())))
+    accounts::load().iter().any(|account| ["calendar", "contacts", "notes"].iter().any(|what| account.is_on(what)))
 }
 
 /// Runs for as long as the desktop does.
@@ -154,6 +155,7 @@ pub fn call(name: &str, about: &Value) -> Answer<Value> {
     match name {
         // Without an account nothing has to run.
         "online.accounts" | "online.books" if accounts::load().is_empty() => Ok(json!([])),
+        "online.notes" if accounts::load().is_empty() => Ok(Value::Null),
         "online.known" => Ok(oauth::known()),
         "online.find" => find(about["address"].as_str().unwrap_or_default()),
         "online.visit" => {
@@ -161,13 +163,13 @@ pub fn call(name: &str, about: &Value) -> Answer<Value> {
             let page = answer["page"].as_str().filter(|page| oauth::is_page(page)).ok_or("The website was not opened")?;
             apps::open_page(page)
         }
-        "online.add" | "online.use" | "online.remove" => {
+        "online.add" | "online.use" | "online.use-notes" | "online.remove" => {
             let answer = mail::ask(name, about);
             // There can be something to do now.
             WAKE.notify_all();
             answer
         }
-        "online.accounts" | "online.books" | "online.leave" | "online.put" | "online.delete" | "online.sync" => mail::ask(name, about),
+        "online.accounts" | "online.books" | "online.leave" | "online.put" | "online.delete" | "online.sync" | "online.notes" | "online.put-note" | "online.delete-note" => mail::ask(name, about),
         _ => Err("Unknown request".into()),
     }
 }

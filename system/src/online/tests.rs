@@ -32,6 +32,8 @@ struct State {
     changes_texts: bool,
     refuses: bool,
     asks: Vec<String>,
+    /// The app Notes: number → its changes, its title and its text.
+    notes: BTreeMap<u64, (u32, String, String)>,
     /// Requests with a password, before the server asked for one.
     in_the_open: Vec<String>,
 }
@@ -110,6 +112,9 @@ fn answer(state: &mut State, method: &str, path: &str, headers: &BTreeMap<String
     if signed != Some(right.as_str()) {
         return ("401 Unauthorized", "WWW-Authenticate: Basic realm=\"x\"\r\n".into(), String::new());
     }
+    if let Some(rest) = path.strip_prefix("/index.php/apps/notes/api/v1/notes") {
+        return notes(state, method, rest, headers, body);
+    }
     let has = |word: &str| body.contains(word);
     let etag = |count: u32| format!("<d:getetag>\"{count}\"</d:getetag>");
     let token = format!("http://example.org/sync/{}", state.log.len());
@@ -180,6 +185,48 @@ fn answer(state: &mut State, method: &str, path: &str, headers: &BTreeMap<String
                 ("204 No Content", String::new(), String::new())
             }
         },
+        _ => ("405 Method Not Allowed", String::new(), String::new()),
+    }
+}
+
+/// As docs/api/v1.md of the app Notes describes it.
+fn notes(state: &mut State, method: &str, rest: &str, headers: &BTreeMap<String, String>, body: &str) -> (&'static str, String, String) {
+    let show = |id: u64, (count, title, content): &(u32, String, String)| json!({ "id": id, "etag": format!("e{count}"), "readonly": title == "Fixed", "content": content, "title": title, "category": "", "favorite": false, "modified": 1_798_000_000 + count });
+    let told: Value = serde_json::from_str(body).unwrap_or(Value::Null);
+    let id: Option<u64> = rest.strip_prefix('/').map(|id| id.parse().unwrap());
+    let known = id.and_then(|id| state.notes.get(&id).cloned());
+    match (method, id) {
+        ("GET", None) => {
+            let list: Vec<Value> = state.notes.iter().map(|(id, note)| {
+                let mut one = show(*id, note);
+                one.as_object_mut().unwrap().remove("content");
+                one
+            }).collect();
+            ("200 OK", String::new(), Value::from(list).to_string())
+        }
+        ("POST", None) if state.refuses => ("507 Insufficient Storage", String::new(), "{}".into()),
+        ("POST", None) => {
+            let id = state.notes.keys().last().map_or(1, |last| last + 1);
+            let note = (1, told["title"].as_str().unwrap().to_owned(), told["content"].as_str().unwrap().to_owned());
+            state.notes.insert(id, note.clone());
+            ("200 OK", String::new(), show(id, &note).to_string())
+        }
+        (_, Some(id)) if known.is_none() => ("404 Not Found", String::new(), format!("{{\"errorType\":\"No {id}\"}}")),
+        ("GET", Some(id)) => ("200 OK", String::new(), show(id, &known.unwrap()).to_string()),
+        ("PUT", Some(id)) => {
+            let mut note = known.unwrap();
+            if headers.get("if-match").is_some_and(|mark| *mark != format!("\"e{}\"", note.0)) {
+                return ("412 Precondition Failed", String::new(), show(id, &note).to_string());
+            }
+            note.0 += 1;
+            note.2 = told["content"].as_str().unwrap().to_owned();
+            state.notes.insert(id, note.clone());
+            ("200 OK", String::new(), show(id, &note).to_string())
+        }
+        ("DELETE", Some(id)) => {
+            state.notes.remove(&id);
+            ("200 OK", String::new(), "[]".into())
+        }
         _ => ("405 Method Not Allowed", String::new(), String::new()),
     }
 }
@@ -451,6 +498,291 @@ fn a_new_password_is_asked_for_once() {
     assert_eq!(lab.state.lock().unwrap().asks.len(), before, "asking again would lock the account");
     assert_eq!(store::names(ID).len(), 3, "what is here stays");
     online.stop();
+}
+
+/* ---------- Notes ---------- */
+
+const MAIL: &str = "sam@example.com";
+
+/// An account with mail and one with a cloud, and the notes that go through one of them.
+struct Pages {
+    lab: Lab,
+    online: Arc<Online>,
+    news: Receiver<Value>,
+    letters: crate::mail::tests::Shared,
+}
+
+fn pages() -> Pages {
+    let lab = lab(true);
+    let (letters, port) = crate::mail::tests::empty_server();
+    let server = json!({ "host": "localhost", "port": port, "starttls": false, "user": "sam" });
+    let cloud = format!("https://localhost:{}/remote.php/dav/", lab.port);
+    let list = [
+        json!({ "id": MAIL, "kind": "other", "name": "Sam", "address": MAIL, "password": crate::mail::tests::PASSWORD, "imap": server, "smtp": server, "uses": [] }),
+        json!({ "id": ID, "kind": "nextcloud", "name": "Sam", "user": "sam@home", "password": PASSWORD, "calendar": { "server": cloud, "homes": [] }, "uses": [] }),
+    ];
+    let list: Vec<Account> = list.iter().map(|one| Account::read(one).unwrap()).collect();
+    accounts::save(&list).unwrap();
+    let (sender, news) = channel();
+    let sender = Mutex::new(sender);
+    let online = Online::start(list, Arc::new(move |event| drop(sender.lock().unwrap().send(event))));
+    Pages { lab, online, news, letters }
+}
+
+impl Drop for Pages {
+    fn drop(&mut self) {
+        self.online.stop();
+    }
+}
+
+impl Pages {
+    fn ask(&self, name: &str, id: &str, mut about: Value) -> Result<Value, String> {
+        about["account"] = id.into();
+        self.online.answer(name, &about)
+    }
+
+    fn sync(&self, id: &str) {
+        self.ask("online.sync", id, json!({})).unwrap();
+        let shown = self.online.answer("online.accounts", &json!({})).unwrap();
+        let own = shown.as_array().unwrap().iter().find(|one| one["id"] == id).unwrap();
+        assert_eq!(own["problem"], Value::Null);
+    }
+
+    fn start(&self, id: &str, way: &str) {
+        self.ask("online.use-notes", id, json!({ "way": way })).unwrap();
+        self.sync(id);
+        assert_eq!(self.shown()["whole"], true);
+    }
+
+    fn shown(&self) -> Value {
+        self.online.answer("online.notes", &json!({})).unwrap()
+    }
+
+    fn find(&self, words: &str) -> Option<Value> {
+        let shown = self.shown();
+        let found: Vec<&Value> = shown["items"].as_array().unwrap().iter().filter(|item| item["text"].as_str().unwrap().contains(words)).collect();
+        assert!(found.len() < 2, "{found:?}");
+        found.first().map(|item| (*item).clone())
+    }
+
+    fn count(&self) -> usize {
+        self.shown()["items"].as_array().unwrap().len()
+    }
+
+    /// Writes a note as the page does: with the mark that it saw.
+    fn write(&self, id: &str, uid: &str, text: &str) -> Result<Value, String> {
+        let shown = self.shown();
+        let mark = shown["items"].as_array().unwrap().iter().find(|item| item["uid"] == uid).map_or(Value::Null, |item| item["mark"].clone());
+        self.ask("online.put-note", id, json!({ "uid": uid, "mark": mark, "title": "Plan", "text": text, "changed": 1_798_000_000, "made": 1_797_000_000 }))
+    }
+
+    fn conflicts(&self) -> usize {
+        std::thread::sleep(Duration::from_millis(50));
+        self.news.try_iter().filter(|news| news["online"]["conflict"] == "notes").count()
+    }
+}
+
+/// A note as an iPhone leaves it in the folder.
+fn apple(uid: &str, kind: &str, text: &str) -> String {
+    format!("From: Sam <{MAIL}>\r\nX-Uniform-Type-Identifier: com.apple.mail-note\r\nContent-Type: {kind}; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\nMime-Version: 1.0 (Mac OS X Notes 4.11)\r\nDate: Wed, 23 Dec 2026 10:00:00 +0200\r\nX-Mail-Created-Date: Tue, 22 Dec 2026 10:00:00 +0200\r\nSubject: Note\r\nX-Universally-Unique-Identifier: {uid}\r\nMessage-Id: <{uid}@example.com>\r\n\r\n{text}")
+}
+
+#[test]
+fn notes_go_through_the_folder_of_a_mail_account() {
+    let pages = pages();
+    assert_eq!(pages.shown(), Value::Null, "nothing goes anywhere before it is switched on");
+    pages.start(MAIL, "mail");
+    assert!(pages.letters.lock().unwrap().messages("Notes").is_empty());
+
+    pages.write(MAIL, "A-1", "Plan<div>one مرحبا</div>").unwrap();
+    pages.sync(MAIL);
+    let kept = pages.letters.lock().unwrap().messages("Notes");
+    assert_eq!(kept.len(), 1);
+    for line in ["X-Uniform-Type-Identifier: com.apple.mail-note\r\n", "X-Universally-Unique-Identifier: A-1\r\n", "Subject: Plan\r\n", "Content-Type: text/html"] {
+        assert!(kept[0].contains(line), "{line} is missing in {}", kept[0]);
+    }
+
+    // The phone writes a new message and takes the old one away.
+    {
+        let mut letters = pages.letters.lock().unwrap();
+        letters.take("Notes", "A-1");
+        letters.leave("Notes", &apple("A-1", "text/html", "Plan<div>two</div>"));
+        letters.leave("Notes", &apple("B-1", "text/plain", "Milk & <eggs>\r\n\r\nBread"));
+        letters.leave("Notes", "From: x@example.org\r\nSubject: Only a letter\r\n\r\nHello");
+    }
+    let old = pages.find("one").unwrap()["mark"].clone();
+    pages.sync(MAIL);
+    assert_eq!((pages.count(), pages.find("one")), (2, None));
+    assert_eq!(pages.find("two").unwrap()["uid"], "A-1");
+    let milk = pages.find("Milk").unwrap();
+    assert_eq!((&milk["text"], &milk["more"]), (&json!("<div>Milk &amp; &lt;eggs&gt;</div><div><br></div><div>Bread</div>"), &json!(false)));
+    assert_eq!(milk["changed"].as_u64().unwrap() - milk["made"].as_u64().unwrap(), 86400);
+    let late = pages.ask("online.put-note", MAIL, json!({ "uid": "A-1", "mark": old, "title": "Plan", "text": "late" }));
+    assert_eq!(late.unwrap_err(), super::notes::CHANGED);
+
+    pages.write(MAIL, "A-1", "Plan<div>three</div>").unwrap();
+    pages.sync(MAIL);
+    let kept = pages.letters.lock().unwrap().messages("Notes");
+    assert_eq!((kept.len(), kept.iter().filter(|one| one.contains(": A-1")).count()), (3, 1), "the old one goes");
+    assert!(kept.iter().any(|one| one.contains("three")));
+
+    // Deleting, from there and from here.
+    pages.letters.lock().unwrap().take("Notes", "B-1");
+    let mark = pages.find("three").unwrap()["mark"].clone();
+    pages.ask("online.delete-note", MAIL, json!({ "uid": "A-1", "mark": mark })).unwrap();
+    pages.sync(MAIL);
+    assert_eq!((pages.count(), pages.letters.lock().unwrap().messages("Notes").len()), (0, 1), "a letter that is no note stays");
+    assert!(pages.letters.lock().unwrap().messages("Bin")[0].contains("three"), "it can still be found in the trash");
+
+    // A note that was locked here leaves no copy there.
+    pages.write(MAIL, "L", "Plan<div>private</div>").unwrap();
+    pages.sync(MAIL);
+    let mark = pages.find("private").unwrap()["mark"].clone();
+    pages.ask("online.delete-note", MAIL, json!({ "uid": "L", "mark": mark, "forGood": true })).unwrap();
+    pages.sync(MAIL);
+    let mut letters = pages.letters.lock().unwrap();
+    assert!(!letters.messages("Bin").concat().contains("private") && !letters.messages("Notes").concat().contains("private"));
+    drop(letters);
+    assert_eq!(pages.conflicts(), 0);
+}
+
+#[test]
+fn both_notes_stay_when_two_changed_the_same() {
+    let pages = pages();
+    pages.start(MAIL, "mail");
+    for uid in ["A", "B", "C"] {
+        pages.write(MAIL, uid, &format!("first {uid}")).unwrap();
+    }
+    pages.sync(MAIL);
+    {
+        let mut letters = pages.letters.lock().unwrap();
+        for uid in ["A", "B", "C"] {
+            letters.take("Notes", &format!("Identifier: {uid}\r\n"));
+        }
+        letters.leave("Notes", &apple("A", "text/html", "theirs A"));
+        letters.leave("Notes", &apple("B", "text/html", "theirs B"));
+    }
+    pages.write(MAIL, "A", "ours A").unwrap();
+    let mark = pages.find("first B").unwrap()["mark"].clone();
+    pages.ask("online.delete-note", MAIL, json!({ "uid": "B", "mark": mark })).unwrap();
+    pages.write(MAIL, "C", "ours C").unwrap();
+    pages.sync(MAIL);
+    pages.sync(MAIL);
+    let theirs = pages.find("theirs A").unwrap();
+    assert_eq!((&theirs["uid"], &theirs["conflict"]), (&json!("A"), &json!(true)));
+    // The page has the other text, and makes a note of its own out of it.
+    pages.write(MAIL, "A-2", "ours A").unwrap();
+    pages.sync(MAIL);
+    assert!(pages.find("theirs B").is_some(), "what was changed there is not deleted from here");
+    assert_eq!(pages.find("ours C").unwrap()["uid"], "C", "what was changed here is not deleted from there");
+    let kept = pages.letters.lock().unwrap().messages("Notes");
+    assert_eq!(kept.len(), 4);
+    assert_eq!(pages.conflicts(), 1);
+
+    // Two phones that wrote at the same time leave two messages with one name.
+    pages.letters.lock().unwrap().leave("Notes", &apple("D", "text/html", "phone D"));
+    pages.letters.lock().unwrap().leave("Notes", &apple("D", "text/html", "tablet D"));
+    pages.sync(MAIL);
+    assert!(pages.find("phone D").is_some() && pages.find("tablet D").is_some());
+}
+
+#[test]
+fn a_note_with_a_picture_is_never_written_over() {
+    let pages = pages();
+    pages.start(MAIL, "mail");
+    pages.letters.lock().unwrap().leave("Notes", &apple("P", "text/html", "Cat<object type=\"application/x-apple-msg-attachment\" data=\"cid:1\"></object>"));
+    pages.sync(MAIL);
+    assert_eq!(pages.find("Cat").unwrap()["more"], true);
+    assert!(pages.write(MAIL, "P", "Dog").is_err());
+    pages.sync(MAIL);
+    assert!(pages.letters.lock().unwrap().messages("Notes")[0].contains("<object"));
+}
+
+#[test]
+fn notes_go_through_a_cloud() {
+    let pages = pages();
+    pages.lab.state.lock().unwrap().notes.insert(4, (1, "Fixed".into(), "Only to read".into()));
+    pages.start(ID, "cloud");
+    assert_eq!(pages.find("Only to read").unwrap()["more"], true);
+    pages.write(ID, "A-1", "Plan\n\n- [ ] one\n").unwrap();
+    pages.sync(ID);
+    let item = pages.find("Plan").unwrap();
+    assert_eq!((&item["uid"], &item["there"], &item["mark"]), (&json!("A-1"), &json!("5"), &json!("e1")));
+    assert_eq!(pages.lab.state.lock().unwrap().notes[&5].1, "Plan");
+
+    // From there, and from here on top of it.
+    pages.lab.state.lock().unwrap().notes.insert(5, (2, "Plan".into(), "Plan\n\n- [x] one\n".into()));
+    pages.lab.state.lock().unwrap().notes.insert(6, (1, "Tea".into(), "Tea".into()));
+    pages.sync(ID);
+    assert_eq!((pages.find("[x] one").unwrap()["uid"].clone(), pages.count()), (json!("A-1"), 3));
+    pages.write(ID, "A-1", "Plan\n\n- [x] one\n- [ ] two\n").unwrap();
+    pages.sync(ID);
+    assert!(pages.lab.state.lock().unwrap().notes[&5].2.contains("two"));
+
+    // Changed on both sides.
+    pages.lab.state.lock().unwrap().notes.insert(5, (9, "Plan".into(), "theirs".into()));
+    pages.write(ID, "A-1", "ours").unwrap();
+    // The page could not know of the change, because nothing was brought yet.
+    pages.sync(ID);
+    assert_eq!((&pages.find("theirs").unwrap()["uid"], &pages.find("theirs").unwrap()["conflict"]), (&json!("A-1"), &json!(true)));
+    pages.write(ID, "A-2", "ours").unwrap();
+    pages.sync(ID);
+    let texts: Vec<String> = pages.lab.state.lock().unwrap().notes.values().map(|note| note.2.clone()).collect();
+    assert_eq!(texts, ["Only to read", "theirs", "Tea", "ours"]);
+    assert_eq!(pages.conflicts(), 0);
+
+    // Deleting. One that was changed there meanwhile comes back.
+    let gone = |words: &str| {
+        let item = pages.find(words).unwrap();
+        pages.ask("online.delete-note", ID, json!({ "uid": item["uid"], "mark": item["mark"] })).unwrap();
+    };
+    gone("ours");
+    gone("Tea");
+    pages.lab.state.lock().unwrap().notes.insert(6, (2, "Tea".into(), "Tea and cake".into()));
+    pages.sync(ID);
+    assert!(pages.find("ours").is_none() && pages.find("Tea and cake").is_some());
+    assert_eq!(pages.lab.state.lock().unwrap().notes.len(), 3);
+    assert_eq!(pages.conflicts(), 1);
+}
+
+#[test]
+fn a_note_is_not_sent_twice_when_an_answer_was_lost() {
+    let pages = pages();
+    pages.start(ID, "cloud");
+    pages.lab.state.lock().unwrap().refuses = true;
+    pages.write(ID, "A-1", "Mine").unwrap();
+    pages.ask("online.sync", ID, json!({})).unwrap();
+    assert!(pages.find("Mine").is_some());
+    assert_eq!(pages.ask("online.use-notes", "", json!({})).unwrap_err(), "unsent");
+    {
+        let mut state = pages.lab.state.lock().unwrap();
+        state.refuses = false;
+        // It arrived, and this computer never heard of it.
+        state.notes.insert(1, (1, "Mine".into(), "Mine".into()));
+    }
+    pages.sync(ID);
+    assert_eq!(pages.lab.state.lock().unwrap().notes.len(), 1);
+    assert_eq!(pages.find("Mine").unwrap()["uid"], "A-1");
+}
+
+#[test]
+fn notes_go_through_one_account_only() {
+    let pages = pages();
+    let ways = |id: &str| pages.online.answer("online.accounts", &json!({})).unwrap().as_array().unwrap().iter().find(|one| one["id"] == id).unwrap()["ways"].clone();
+    assert_eq!((ways(MAIL), ways(ID)), (json!(["mail"]), json!(["cloud"])));
+    assert!(pages.ask("online.use-notes", MAIL, json!({ "way": "cloud" })).is_err());
+    assert!(pages.ask("online.use", MAIL, json!({ "what": "notes", "on": true })).is_err());
+    pages.start(MAIL, "mail");
+    pages.write(MAIL, "A", "Plan").unwrap();
+    pages.start(ID, "cloud");
+    assert!(pages.letters.lock().unwrap().messages("Notes")[0].contains("Plan"), "what waited was sent first");
+    assert_eq!((pages.shown()["account"].clone(), pages.count()), (json!(ID), 0));
+    assert_eq!(pages.write(MAIL, "A", "Plan").unwrap_err(), super::notes::CHANGED);
+    let kept = accounts::load();
+    assert_eq!(kept.iter().filter(|account| account.is_on("notes")).count(), 1);
+    pages.ask("online.use-notes", "", json!({})).unwrap();
+    assert_eq!(pages.shown(), Value::Null);
+    assert_eq!(pages.letters.lock().unwrap().messages("Notes").len(), 1, "what is there stays there");
 }
 
 /// Against a real Radicale, or any other server: UOS_DAV is its address, UOS_DAV_USER and

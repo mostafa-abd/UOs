@@ -127,6 +127,13 @@ pub fn know(account: &str, what: What, collection: &Collection) -> Answer<String
     Ok(name)
 }
 
+/// Writes a book that is made here and not by a server.
+pub fn keep(account: &str, name: &str, book: &Book) -> Answer<()> {
+    let _one = ONE.lock().unwrap_or_else(|broken| broken.into_inner());
+    prepare(&place(account))?;
+    write_private(&place(account).join(format!("{name}.json")), &book.0.to_string())
+}
+
 pub fn forget(account: &str, name: &str) {
     if is_name(name) {
         let _ = fs::remove_file(place(account).join(format!("{name}.json")));
@@ -134,10 +141,10 @@ pub fn forget(account: &str, name: &str) {
 }
 
 /// Takes away what came from an account, or only one kind of it.
-pub fn forget_all(account: &str, what: Option<What>) {
+pub fn forget_all(account: &str, what: Option<&str>) {
     let _one = ONE.lock().unwrap_or_else(|broken| broken.into_inner());
     for name in names(account) {
-        if what.is_none_or(|what| load(account, &name).is_none_or(|book| book.0["what"] == what.name())) {
+        if what.is_none_or(|what| load(account, &name).is_none_or(|book| book.0["what"] == what)) {
             forget(account, &name);
         }
     }

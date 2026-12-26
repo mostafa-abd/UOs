@@ -144,6 +144,16 @@ impl Program {
     }
 }
 
+/// The entry through which this program has to start, because the person limited it.
+pub fn limited_entry(program: &Path) -> Option<PathBuf> {
+    let all = choices().ok()?;
+    if all.is_empty() {
+        return None;
+    }
+    let is_it = |known: &Program| all.contains_key(&known.entry.id) && known.path().and_then(|path| path.canonicalize().ok()).as_deref() == Some(program);
+    programs().into_iter().find(is_it).map(|known| known.entry.file)
+}
+
 /// Where a program is, without the commands that we put before it.
 fn find_program(name: &str) -> Option<PathBuf> {
     if name.contains('/') {

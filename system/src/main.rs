@@ -120,8 +120,10 @@ mod pointer;
 mod printing;
 mod pointer_look;
 mod processes;
+mod programs;
 mod profile;
 mod properties;
+mod publisher;
 mod radios;
 mod recent;
 mod recovery_key;
@@ -263,6 +265,8 @@ impl System {
             "saved.keepLockPicture" => saved::keep_lock_picture(text(0)),
             "saved.keepWallpaper" => saved::keep_wallpaper(text(0)),
             _ if name.starts_with("picker.") => picker::call(name, args),
+            "publisher.of" => publisher::of(text(0)),
+            _ if name.starts_with("programs.") => programs::call(name, args),
             "sharing.answer" => sharing::answer(args.first().unwrap_or(&Value::Null)),
             "sharing.stop" => {
                 self.browser.event("sharing", &false.into());

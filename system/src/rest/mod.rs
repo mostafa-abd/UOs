@@ -627,7 +627,7 @@ pub fn before(name: &str, args: &[Value]) {
         "web.open" | "web.launch" | "web.remove" => wake("browser"),
         "files.terminal" => wake("terminal"),
         // It is not known yet which app this will be.
-        "files.open" | "notices.act" | "playing.act" | "processes.end" | "apps.update" => wake(""),
+        "files.open" | "programs.start" | "notices.act" | "playing.act" | "processes.end" | "apps.update" => wake(""),
         "power.off" | "power.restart" | "power.sleep" => hold(Duration::from_secs(60)),
         "wine.status" | "wine.list" | "android.status" | "android.list" | "player.state" => {}
         _ if name.starts_with("wine.") => wake("wine"),

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Open as a program
+Comment=Starts a program that is one file, and asks before the first time
+Icon=application-x-executable
+Exec=/usr/libexec/universal-os/bridge --open-with programs %F
+MimeType=application/vnd.appimage;application/x-iso9660-appimage;
+Categories=Utility;
+StartupNotify=false
+NoDisplay=true
+X-Universal-OS-App=programs

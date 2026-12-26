@@ -113,9 +113,14 @@ fn gate(catch: fn(u32)) -> Option<[OwnedFd; 4]> {
 
 /// Starts an app that goes on by itself. An app that fails at once is reported.
 pub fn start(program: &str, args: &[&str]) -> Answer<()> {
+    start_with(program, args, &[])
+}
+
+/// The same, with words for its environment that only this app gets.
+pub fn start_with(program: &str, args: &[&str], words: &[(&str, String)]) -> Answer<()> {
     let mut command = Command::new(program);
     command.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    command.envs(WORDS.lock().unwrap().iter().cloned());
+    command.envs(WORDS.lock().unwrap().iter().cloned()).envs(words.iter().map(|(name, value)| (name, value)));
     // Flatpak makes the group of an app itself.
     let gate = CATCH.get().filter(|_| program != "flatpak").and_then(|catch| gate(*catch));
     let ends = gate.as_ref().map(|[_, says, waits, _]| (says.as_raw_fd(), waits.as_raw_fd()));

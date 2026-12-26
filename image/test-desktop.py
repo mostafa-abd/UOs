@@ -646,6 +646,34 @@ def files_of_apps(machine):
     check('Cancel reaches the app', answer.startswith('-6 -'), [found, answer])
 
 
+def unknown_programs(machine):
+    """A program that is one file is asked about before the first start, and again when it changed."""
+    # A program of the system with the mark of an AppImage. It writes "y" until somebody stops it.
+    machine.python(f"""
+with open('/usr/bin/yes', 'rb') as file:
+    program = bytearray(file.read())
+program[8:11] = b'AI' + bytes([2])
+with open('{PLACE}-door/trial', 'wb') as file:
+    file.write(program)
+""")
+    machine.user(f'mkdir -p Trial; cp {PLACE}-door/trial Trial/trial.AppImage; chmod 644 Trial/trial.AppImage')
+    refused = machine.page("return call('programs.start', 'Trial/trial.AppImage').then(() => 'started', ({ message }) => message)")
+    check('it does not start without a question', 'agreed' in refused, refused)
+    open_it = "act('files:open-path', 'Trial/trial.AppImage'); const box = await until(() => one('#layer [role=\"alertdialog\"]'), 6000);"
+    text = machine.page(f"{open_it} await wait(1000); return box?.innerText ?? ''")
+    machine.shot('unknown-program')
+    check('the question says what is known', 'not signed' in text and 'Nobody knows where it came from' in text, text)
+    machine.page("one('#layer [data-action=\"programs:start\"]').click(); await wait(3000)")
+    runs = "pgrep -u live -f trial.AppImage || true"
+    check('it starts after the question', bool(machine.run(runs).strip()), machine.page("return one('#layer')?.innerText"))
+    machine.run('pkill -u live -f trial.AppImage || true')
+    check('it is asked once', not machine.page("return (await call('programs.look', 'Trial/trial.AppImage')).asks"))
+    machine.user('echo more >> Trial/trial.AppImage')
+    check('it is asked again when the file changed', machine.page("return (await call('programs.look', 'Trial/trial.AppImage')).asks"))
+    machine.page("act('layer:close')")
+    machine.close_all()
+
+
 def arabic(machine):
     settings(machine, 'settings', language='ar')
     found = machine.page('''
@@ -663,7 +691,7 @@ def arabic(machine):
         machine.page(f"act('window:close', '{name}')")
 
 
-PARTS = [every_page, every_app, files, disk_image, notes, drawing, music, automations, words, emoji, right_click, services, airplane, activity, reach, files_of_apps, arabic, locked, reports]
+PARTS = [every_page, every_app, files, disk_image, notes, drawing, music, automations, words, emoji, right_click, services, airplane, activity, reach, files_of_apps, unknown_programs, arabic, locked, reports]
 
 
 def main():

@@ -304,6 +304,10 @@ A request is one line of JSON, and news and the answer come back as lines. The b
 
 `safety.rs` tells whether Secure Boot is on, makes the fingerprint of a file, reads where a download came from, and looks through files with ClamAV when somebody asks. `remote.rs` starts wayvnc as the user, with keys and a password in `~/.local/share/universal-os/remote`. The warden opens its door in the firewall, and a sign stays in the menu bar as long as it runs.
 
+`publisher/` says who made a downloaded program. For `.exe` and `.msi` the signature has to fit the file, and its certificate has to lead to one that Debian trusts, for signing programs, at the time of its stamp. Only then the page tells a name as a fact. Certificates that were taken back are not looked up, because that would tell somebody which program was opened. Debian has only the roots that are for web pages too. The ones of Microsoft, which also stand for many small makers, and the newer one of Sectigo are missing, so programs under them say "cannot check by whom". Android apps and AppImages carry a certificate or a key that their maker made alone. The signature shows whether the file was changed, and the page says that nobody has checked the name. All of it is read by own code with limits, except the signature of an AppImage, which `gpgv` checks.
+
+`programs.rs` starts AppImages. The first time, the page asks and says from which site the file came, when, and who made it. The bridge starts only a file that somebody agreed to, which it knows by its SHA-256, so a changed file is asked about again. A child who may not install apps cannot start one, and a limit for its files counts here too. No other kind of file for Linux starts with a double click: scripts open in the editor, and packages in Archives.
+
 ### Installing
 
 1. The disk is chosen by a name that stays the same, its size, and a mark of its partition table. All three are checked again right before the first change. If anything differs, nothing is written.

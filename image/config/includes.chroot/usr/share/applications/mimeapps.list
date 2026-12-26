@@ -128,3 +128,5 @@ application/x-rpm=universal-os-archives.desktop;
 application/java-archive=universal-os-archives.desktop;
 application/x-cpio=universal-os-archives.desktop;
 application/x-xar=universal-os-archives.desktop;
+application/vnd.appimage=universal-os-programs.desktop;
+application/x-iso9660-appimage=universal-os-programs.desktop;

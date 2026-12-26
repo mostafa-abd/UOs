@@ -4,8 +4,8 @@ const words = {
   waiting: 'Waiting',
   working: 'Working…',
   ready: 'Ready',
-  ask: 'Needs you',
-  no: 'Cannot come',
+  ask: 'Action required',
+  no: 'Not possible',
 };
 
 export const wordOf = (state) => words[state] ?? words.waiting;
@@ -45,15 +45,16 @@ export const leftOf = ({ state }) => state?.kept?.left ?? [];
 /** One line for the top. It never says more than what is known. */
 export function summary(things, folders, left) {
   const all = [...things, ...folders];
-  if (!all.length) return 'There is nothing to bring';
+  if (!all.length) return 'There is nothing to transfer';
   const count = (state) => all.filter((one) => one.state === state).length;
   const ready = count('ready');
-  if (ready === all.length && !left.length) return 'Everything is here';
+  if (ready === all.length && !left.length) return 'Everything is in place';
   const parts = [`${ready} of ${all.length} ready`];
-  if (count('ask')) parts.push(`${count('ask')} need${count('ask') === 1 ? 's' : ''} you`);
-  if (count('no')) parts.push(`${count('no')} cannot come`);
+  if (count('ask'))
+    parts.push(`${count('ask')} require${count('ask') === 1 ? 's' : ''} your action`);
+  if (count('no')) parts.push(`${count('no')} not possible`);
   if (left.length)
-    parts.push(`${left.length} thing${left.length === 1 ? '' : 's'} still on the old drive`);
+    parts.push(`${left.length} item${left.length === 1 ? '' : 's'} still on the Windows drive`);
   return parts.join(', ');
 }
 
@@ -76,15 +77,17 @@ export function resultOf({ bookmarks, history, sites, ended }) {
   const lines = [];
   if (bookmarks)
     lines.push(
-      `Bookmarks added: ${bookmarks.added}${bookmarks.there ? `, ${bookmarks.there} were there already` : ''}${bookmarks.refused ? `, ${bookmarks.refused} could not be added` : ''}.`,
+      `Bookmarks added: ${bookmarks.added}${bookmarks.there ? `. Already present: ${bookmarks.there}` : ''}${bookmarks.refused ? `. Not accepted by the browser: ${bookmarks.refused}` : ''}.`,
     );
   if (history)
-    lines.push(`Pages added to the history: ${history.added}. They have the time of now.`);
+    lines.push(
+      `Pages added to the history: ${history.added}. They are listed with the current time.`,
+    );
   if (sites) {
     const good = sites.filter(({ wanted, kept }) => kept === wanted).length;
-    lines.push(`Sites whose sign-ins the browser kept completely: ${good} of ${sites.length}.`);
+    lines.push(`Sites with all sign-ins accepted by the browser: ${good} of ${sites.length}.`);
   }
-  if (ended) lines.push(`Left out, because they had ended already: ${ended}.`);
+  if (ended) lines.push(`Expired sign-ins that were left out: ${ended}.`);
   return lines.length ? lines : ['There was nothing to add.'];
 }
 
@@ -138,25 +141,25 @@ export const sampleThings = {
     items: {
       edge: {
         state: 'ask',
-        why: 'Open its sign-ins with the password that you chose in Windows',
+        why: 'Please open its sign-ins with the password that you chose in Windows',
         look: false,
       },
       vlc: { state: 'ready', why: '', look: false },
       telegram: {
         state: 'ask',
-        why: 'Open it and look whether everything is there',
+        why: 'Please open it and check that everything is there',
         look: true,
       },
       photoshop: {
         state: 'no',
-        why: 'It is only for Windows. GIMP does the same work and is in the Store',
+        why: 'It is only available for Windows. GIMP serves the same purpose and is available in the Store',
         look: false,
       },
     },
     sites: {},
     kept: {
       paths: [],
-      left: [{ from: 'C:\\Holiday.mp4', why: 'Nobody has decided about it yet' }],
+      left: [{ from: 'C:\\Holiday.mp4', why: 'No decision has been made about this item yet' }],
       complete: false,
     },
   },

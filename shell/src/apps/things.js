@@ -40,7 +40,7 @@ import {
 } from './settings-rows.js';
 
 const APP = 'things';
-const FILE = /\.uosmove$/i;
+const FILE = /\.uosmove$/;
 
 const start = () => ({
   look: null,
@@ -107,7 +107,7 @@ function detailOf({ id, state: now, reason, bytes }) {
   if (now === 'working') {
     if (live?.percent != null && live.step === 'install') return `Installing, ${live.percent}%`;
     if (live?.bytes) return `${formatBytes(live.bytes)} copied and compared`;
-    return 'This can take some minutes';
+    return 'This may take several minutes';
   }
   return reason ? esc(reason) : bytes ? formatBytes(bytes) : '';
 }
@@ -123,7 +123,7 @@ function buttonsOf({ id, state: now, look: asks, signin, reason, name }) {
   if (signin) own.push(act('things:signins', id, 'Sign-Ins…'));
   own.push(act('things:open', id, 'Open'));
   if (asks) {
-    own.push(act('things:good', id, 'It Is Right'));
+    own.push(act('things:good', id, 'Everything Is Correct'));
     own.push(act('things:bad', id, 'Something Is Missing'));
   }
   return own.join('');
@@ -142,7 +142,7 @@ function leftPart(left) {
     .map(({ from, why }) =>
       row(`<bdi>${esc(from)}</bdi>`, button('things:give', from, 'Leave Behind…'), esc(why)),
     );
-  return `${heading('Still on the Windows drive')}${group(...rows)}<p class="setting-note">Windows is not erased while something is in this list. To keep a file, copy it to your home folder.</p>`;
+  return `${heading('Items still on the Windows drive')}${group(...rows)}<p class="setting-note">Windows is not erased while this list contains any items. To keep a file, please copy it to your home folder.</p>`;
 }
 
 function programsPart() {
@@ -152,8 +152,8 @@ function programsPart() {
     return group(
       row(
         'Nothing from Windows was found',
-        button('things:look', '', 'Look Again'),
-        'Connect the disk with the folder “Universal OS Move”. It is made by “Move to Universal OS” in Windows',
+        button('things:look', '', 'Check Again'),
+        'Please connect the disk that contains the folder “Universal OS Move”. The program “Move to Universal OS” creates this folder in Windows',
       ),
     );
   const [things, folders, left] = [thingsOf(all), foldersOf(all), leftOf(all)];
@@ -162,9 +162,9 @@ function programsPart() {
     ? button('things:stop', '', 'Stop')
     : hasWork(things, folders)
       ? `<button class="text-button primary" ${on('things:start')}>Start</button>`
-      : button('things:start', '', 'Look Again for Files');
+      : button('things:start', '', 'Check for Files Again');
   return [
-    `<div class="things-top" data-key="top"><h2 role="status">${busy ? 'Bringing your things…' : esc(summary(things, folders, left))}</h2><p>What is here already is never overwritten. It is kept beside the new one, with “before-move” in its name.</p><span class="setting-buttons">${go}${button('things:check', '', live.checked ? `Checking, ${live.checked}%` : 'Check All Files', busy || live.checked)}</span></div>`,
+    `<div class="things-top" data-key="top"><h2 role="status">${busy ? 'Your things are being transferred…' : esc(summary(things, folders, left))}</h2><p>Existing files are never overwritten. They are kept next to the new files, with “before-move” in their names.</p><span class="setting-buttons">${go}${button('things:check', '', live.checked ? `Checking, ${live.checked}%` : 'Check All Files', busy || live.checked)}</span></div>`,
     things.length ? heading('Programs') + group(...things.map(programRow)) : '',
     folders.length ? heading('Files') + group(...folders.map(folderRow)) : '',
     leftPart(left),
@@ -180,15 +180,15 @@ function sitesPart() {
   if (!chosen.length && !sites.length) return '';
   const rows = chosen.map(
     ([site, now]) =>
-      `<div class="setting thing" data-key="${esc(site)}"><span><b dir="ltr">${esc(site)}</b><small>${now === 'waiting' ? 'Are you still signed in there?' : now === 'ready' ? 'You looked, and you are signed in' : 'Sign in there once'}</small></span>${chip(now)}<span class="setting-buttons">${button('things:site-yes', site, 'Yes')}${button('things:site-no', site, 'No')}</span></div>`,
+      `<div class="setting thing" data-key="${esc(site)}"><span><b dir="ltr">${esc(site)}</b><small>${now === 'waiting' ? 'Are you still signed in there?' : now === 'ready' ? 'You confirmed that you are signed in' : 'Please sign in there once'}</small></span>${chip(now)}<span class="setting-buttons">${button('things:site-yes', site, 'Yes')}${button('things:site-no', site, 'No')}</span></div>`,
   );
   const pick = sites.length
     ? row(
         `<label class="select"><select id="things-site" aria-label="Site">${sites.map(({ site, isWhole }) => `<option value="${esc(site)}">${esc(site)}${isWhole ? '' : ' (not complete)'}</option>`).join('')}</select>${symbol('select', 2.2)}</label>`,
-        button('things:site', '', 'Open and Look'),
+        button('things:site', '', 'Open and Check'),
       )
     : '';
-  return `${heading('Are you still signed in?')}${group(pick, ...rows)}<p class="setting-note">Only you can see that. Open the sites that matter to you.</p>`;
+  return `${heading('Are you still signed in?')}${group(pick, ...rows)}<p class="setting-note">Only you can confirm this. Please open the sites that are important to you.</p>`;
 }
 
 function extensionsPart() {
@@ -201,7 +201,7 @@ function extensionsPart() {
       enabled ? '' : 'It was turned off in Windows',
     ),
   );
-  return `${heading('Extensions of your old browser')}${group(...rows)}`;
+  return `${heading('Extensions from your previous browser')}${group(...rows)}`;
 }
 
 const resultPart = () =>
@@ -210,7 +210,7 @@ const resultPart = () =>
         .map((line) => `<p>${line}</p>`)
         .join(
           '',
-        )}</div>${state.result.file ? group(row('The file with your sign-ins', button('things:forget', state.result.file, 'Delete…'), 'You do not need it any more when you have looked')) : ''}`
+        )}</div>${state.result.file ? group(row('The file with your sign-ins', button('things:forget', state.result.file, 'Delete…'), 'This file is no longer needed after you have checked your sites')) : ''}`
     : '';
 
 /* ---------- Between browsers ---------- */
@@ -228,33 +228,33 @@ function betweenPart() {
         menuRow('data-things="to"', 'To', possible, between.to),
         row(
           'Bookmarks and history',
-          button('things:between', '', between.busy ? 'Moving…' : 'Move…', between.busy),
-          'Both browsers have to be closed for a moment',
+          button('things:between', '', between.busy ? 'Transferring…' : 'Transfer…', between.busy),
+          'Both browsers must be closed during the transfer',
         ),
       )
-    : group(row('Bookmarks and history', '', 'This needs a second browser that lets them in'));
+    : group(row('Bookmarks and history', '', 'This requires a second browser that accepts them'));
   return [
     heading('From one browser to another'),
     move,
     names
-      ? `<p class="setting-note">${esc(names)}: other programs cannot put anything in there. Use the import in its own settings.</p>`
+      ? `<p class="setting-note">These browsers do not allow other programs to add anything: ${esc(names)}. Please use the import function in their own settings.</p>`
       : '',
     group(
       row(
         'Sign-ins',
         button('things:file', '', 'Open File…'),
-        'In the browser that you are signed in with, open the extension “Universal OS Move”, choose a password and save the file. Then open it here',
+        'In the browser that you are signed in with, open the extension “Move to Universal OS”, choose a password and save the file. Then open the file here',
       ),
       row(
         'Passwords',
         button('things:passwords', '', 'Show How…'),
-        'Every browser gives them out itself, after it has asked you',
+        'Each browser exports its passwords itself, after you confirm',
       ),
       switchRow(
-        'Stay signed in when Brave closes',
+        'Stay signed in after Brave is closed',
         all?.stays === true,
         on('things:stay'),
-        'Some sites sign you out when the browser closes. This keeps them open for everybody who uses this account',
+        'Some sites sign you out when the browser is closed. With this option you stay signed in, and so does everyone who uses this account',
       ),
     ),
   ].join('');
@@ -274,7 +274,7 @@ function render() {
 function askSignIns(from, name) {
   const options = targets(state.browsers);
   if (!options.length) {
-    state.problem = 'No browser here lets the sign-ins in. Install Brave or Chromium';
+    state.problem = 'No installed browser accepts sign-ins. Please install Brave or Chromium';
     draw();
     return;
   }
@@ -282,10 +282,10 @@ function askSignIns(from, name) {
     `<label><input type="checkbox" id="things-${id}" ${isOn ? 'checked' : ''}> ${text}</label>`;
   openForm('things-signins', {
     title: 'Open the sign-ins',
-    text: 'Type the password that you chose for this file. The browser has to be closed.',
+    text: 'Please enter the password that you chose for this file. The browser must be closed.',
     data: `data-from="${esc(from)}"`,
-    fields: `${secret('things-password', 'Password of the file')}${choice('things-target', 'Into', options, options.some(([id]) => id === name) ? name : '')}${box('do-signins', 'Sign-ins')}${box('do-bookmarks', 'Bookmarks')}${box('do-history', 'History')}${box('do-stay', 'Stay signed in when Brave closes', state.look?.stays === true)}`,
-    go: 'Bring Them',
+    fields: `${secret('things-password', 'File password')}${choice('things-target', 'Destination browser', options, options.some(([id]) => id === name) ? name : '')}${box('do-signins', 'Sign-ins')}${box('do-bookmarks', 'Bookmarks')}${box('do-history', 'History')}${box('do-stay', 'Stay signed in after Brave is closed', state.look?.stays === true)}`,
+    go: 'Transfer',
   });
 }
 
@@ -302,7 +302,7 @@ async function takeSignIns(form) {
   };
   // The question for the own password takes the place of this dialog.
   const answer = withProof(() => call('move.signins', from, password, target, wanted));
-  await send(form, 'Bringing…', async () => {
+  await send(form, 'Transferring…', async () => {
     const result = await answer;
     if (result) state.result = { ...result, file: from, target };
   });
@@ -318,7 +318,7 @@ async function between(form) {
   state.between.busy = true;
   draw();
   const wanted = { bookmarks: true, history: true };
-  await send(form, 'Moving…', async () => {
+  await send(form, 'Transferring…', async () => {
     const result = await withProof(() => call('move.between', from, to, wanted));
     if (result) state.result = result;
   });
@@ -331,10 +331,10 @@ function askBetween() {
   const nameOf = (id) => state.browsers.find((one) => one.id === id)?.name;
   if (!from || !to) return;
   openForm('things-between', {
-    title: 'Move bookmarks and history?',
-    text: `They are added to ${esc(nameOf(to))}. In ${esc(nameOf(from))} everything stays as it is.`,
+    title: 'Transfer bookmarks and history?',
+    text: `They are added to ${esc(nameOf(to))}. Nothing is changed in ${esc(nameOf(from))}.`,
     fields: '',
-    go: 'Move',
+    go: 'Transfer',
     data: `data-from="${from}" data-to="${to}"`,
   });
 }
@@ -343,8 +343,8 @@ function showPasswords() {
   const [from, to] = ['from', 'to'].map((name) => $(`[data-things="${name}"]`)?.value ?? 'brave');
   confirm(
     'things-csv',
-    'Move your passwords',
-    `1. In the old browser: ${esc(passwordWay(from)[0])}. 2. In the new browser: ${esc(passwordWay(to)[1])}. 3. Choose the file here and delete it: everybody can read the passwords in it.`,
+    'Transfer your passwords',
+    `1. In the previous browser: ${esc(passwordWay(from)[0])}. 2. In the new browser: ${esc(passwordWay(to)[1])}. 3. Choose the exported file here and delete it, because anyone can read the passwords in it.`,
     'Choose the File…',
     '',
   );
@@ -357,7 +357,7 @@ async function deletePasswords() {
     confirm(
       'things-csv-delete',
       'Delete this file?',
-      `“${esc(path.split('/').at(-1))}” is deleted for good. Do this only after the new browser has the passwords.`,
+      `“${esc(path.split('/').at(-1))}” is deleted permanently. Please do this only after the new browser has imported the passwords.`,
       'Delete',
       path,
     );
@@ -402,7 +402,7 @@ export const things = {
         const answer = await act('move.check');
         state.live.checked = 0;
         if (answer)
-          notify('settings', 'All files are right', `${answer.files} files were compared.`);
+          notify('settings', 'All files are correct', `${answer.files} files were compared.`);
         draw();
       },
       'things:open': (id) => act('move.open', id),
@@ -411,7 +411,7 @@ export const things = {
       'things:signins': (id) => askSignIns(id, id),
       'things:file': async () => {
         const path = await chooseFile('Downloads', 'Open the sign-ins', FILE);
-        if (path) askSignIns(path.startsWith('/') ? path : `./${path}`, '');
+        if (path) askSignIns(path, '');
       },
       'things:site': () => act('move.site', $('#things-site').value, state.result.target),
       'things:site-yes': (site) => act('move.siteSay', site, true),
@@ -423,8 +423,8 @@ export const things = {
       'things:give': (from) =>
         confirm(
           'things-give',
-          'Leave this behind?',
-          `“${esc(from)}” goes away together with Windows. Nothing is erased now.`,
+          'Leave this item behind?',
+          `“${esc(from)}” will be erased together with Windows. Nothing is erased now.`,
           'Leave Behind',
           from,
         ),
@@ -432,7 +432,7 @@ export const things = {
         confirm(
           'things-forget',
           'Delete the file with your sign-ins?',
-          'It is deleted for good. Do this after you have looked at your sites.',
+          'The file is deleted permanently. Please do this only after you have checked your sites.',
           'Delete',
           file,
         ),
@@ -459,8 +459,8 @@ export const things = {
 export const thingsPane = () =>
   group(
     row(
-      'Things from Windows, and from other browsers',
+      'Transfer from Windows and from other browsers',
       button('window:open', APP, 'Open…'),
-      'Programs with their data, files, sign-ins, bookmarks and passwords',
+      'This includes programs with their data, files, sign-ins, bookmarks and passwords',
     ),
   );

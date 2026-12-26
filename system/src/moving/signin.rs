@@ -39,7 +39,7 @@ fn open_box(mut bytes: Vec<u8>, password: &str, rounds: u32) -> Answer<Value> {
     let value = serde_json::from_slice::<Value>(plain).map_err(|_| NO_FILE);
     wipe(plain);
     let value = value?;
-    if value["version"] == 1 { Ok(value) } else { Err("This file was made by a newer version. Update Universal OS first".into()) }
+    if value["version"] == 1 { Ok(value) } else { Err("This file was created by a newer version. Please update Universal OS first".into()) }
 }
 
 pub fn open(path: &Path, password: &str) -> Answer<Value> {

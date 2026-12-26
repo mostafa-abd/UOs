@@ -30,22 +30,22 @@ test('each program shows its true state, and what was not begun waits', () => {
   });
   const odd = { package: { programs: [{ id: 'a' }] }, state: { items: { a: { state: 'fine' } } } };
   assert.equal(thingsOf(odd)[0].state, 'waiting');
-  assert.equal(wordOf('no'), 'Cannot come');
+  assert.equal(wordOf('no'), 'Not possible');
   assert.deepEqual(thingsOf({ package: null }), []);
 });
 
 test('everything is here only when nothing is open and nothing is left', () => {
   const ready = [{ state: 'ready' }];
-  assert.equal(summary(ready, ready, []), 'Everything is here');
+  assert.equal(summary(ready, ready, []), 'Everything is in place');
   assert.equal(
     summary(ready, ready, [{ from: 'C:\\a' }]),
-    '2 of 2 ready, 1 thing still on the old drive',
+    '2 of 2 ready, 1 item still on the Windows drive',
   );
   assert.equal(
     summary([{ state: 'ask' }, { state: 'no' }], ready, []),
-    '1 of 3 ready, 1 needs you, 1 cannot come',
+    '1 of 3 ready, 1 requires your action, 1 not possible',
   );
-  assert.equal(summary([], [], []), 'There is nothing to bring');
+  assert.equal(summary([], [], []), 'There is nothing to transfer');
 });
 
 test('a folder is ready when the bridge has moved it', () => {
@@ -77,9 +77,9 @@ test('the result says what was added and what was not', () => {
     { site: 'b.example', wanted: 5, kept: 4 },
   ];
   assert.deepEqual(resultOf({ sites, ended: 3, bookmarks: { added: 1, there: 2, refused: 0 } }), [
-    'Bookmarks added: 1, 2 were there already.',
-    'Sites whose sign-ins the browser kept completely: 1 of 2.',
-    'Left out, because they had ended already: 3.',
+    'Bookmarks added: 1. Already present: 2.',
+    'Sites with all sign-ins accepted by the browser: 1 of 2.',
+    'Expired sign-ins that were left out: 3.',
   ]);
   assert.deepEqual(resultOf({}), ['There was nothing to add.']);
   assert.deepEqual(sitesOf(sites), [

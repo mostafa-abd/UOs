@@ -74,7 +74,7 @@ pub fn set_aside(place: &Path) -> Answer<Option<PathBuf>> {
         return Ok(None);
     }
     let names = std::iter::once(".before-move".to_owned()).chain((2..).map(|count| format!(".before-move-{count}")));
-    let aside = names.map(|end| beside(place, "", &end)).find(|name| !exists(name)).ok_or("There is no free name")?;
+    let aside = names.map(|end| beside(place, "", &end)).find(|name| !exists(name)).ok_or("No unused name was found")?;
     fs::rename(place, &aside).map_err(why)?;
     settle(place.parent().unwrap_or(place));
     Ok(Some(aside))
@@ -109,7 +109,7 @@ fn copy(from: &Path, to: &Path, wanted: Option<&str>, on_bytes: &mut dyn FnMut(u
         both.1.sync_all().map_err(why)?;
         // What the disk has now, and not only what was sent to it.
         unsafe { libc::posix_fadvise(std::os::fd::AsRawFd::as_raw_fd(&both.1), 0, 0, libc::POSIX_FADV_DONTNEED) };
-        if sum_at(to).as_ref() == Some(&sum) { Ok(sum) } else { Err("The copy is not the same. The disk may be damaged".into()) }
+        if sum_at(to).as_ref() == Some(&sum) { Ok(sum) } else { Err("The copy is not identical to the original. The disk may be damaged".into()) }
     });
     if done.is_err() {
         let _ = fs::remove_file(to);

@@ -190,7 +190,7 @@ fn run(package: &Package, places: &Move, now: &str, tell: &mut dyn FnMut(&Value)
             continue;
         }
         let Some(to) = &kept.to else {
-            left.push((kept.from.clone(), "It has no place in the new system yet".into()));
+            left.push((kept.from.clone(), "It does not have a place in the new system yet".into()));
             continue;
         };
         let start = match &kept.inside {
@@ -199,7 +199,7 @@ fn run(package: &Package, places: &Move, now: &str, tell: &mut dyn FnMut(&Value)
         };
         let mut entry = json!({ "from": windows_name(drive, &parts), "to": format!("~/{}", to.display()), "files": 0, "bytes": 0, "moved": false });
         let Some(start) = start else {
-            let reason = if places.old.is_none() { "The old Windows drive is not open" } else { "It is not on the Windows drive any more" };
+            let reason = if places.old.is_none() { "The old Windows drive is not available" } else { "It is no longer on the Windows drive" };
             left.push((kept.from.clone(), reason.into()));
             paths.push(entry);
             continue;
@@ -250,7 +250,7 @@ fn run(package: &Package, places: &Move, now: &str, tell: &mut dyn FnMut(&Value)
             decided.extend(program.parts.iter().filter_map(|part| windows_parts(&part.from)).filter(|(drive, _)| *drive == package.drive).map(|(_, parts)| parts));
         }
         let more = undecided(old, package.drive, &decided).into_iter().filter(|from| !is_given(from));
-        left.extend(more.map(|from| (from, "Nobody has decided about it yet".to_owned())));
+        left.extend(more.map(|from| (from, "No decision has been made about this item yet".to_owned())));
     }
     let is_full = left.iter().any(|(_, reason)| place::is_full(reason));
     let all_moved = paths.iter().all(|path| path["moved"] == true || path["from"].as_str().is_some_and(is_given));
@@ -279,7 +279,7 @@ pub fn state() -> Value {
 pub fn give(from: &str) -> Answer<Value> {
     let mut all = state();
     let is_left = all["left"].as_array().is_some_and(|left| left.iter().any(|one| one["from"] == from));
-    let Some(given) = all["given"].as_array_mut().filter(|_| is_left) else { return Err("This is not in the list any more".into()) };
+    let Some(given) = all["given"].as_array_mut().filter(|_| is_left) else { return Err("This item is no longer in the list".into()) };
     given.push(from.into());
     if let Some(left) = all["left"].as_array_mut() {
         left.retain(|one| one["from"] != from);

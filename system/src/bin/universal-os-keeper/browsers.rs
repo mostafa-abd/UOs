@@ -80,10 +80,10 @@ pub fn state() -> Value {
 pub fn add(id: &str) -> Answer<()> {
     let maker = maker(id)?;
     if update::is_unit_running(UNIT) {
-        return Err("Another browser is being added. Try again when it is done".into());
+        return Err("Another browser is being added. Please try again when this is complete".into());
     }
     if update::on_old_version() {
-        return Err("An older version of the system is running. Restart, or go back to it for good".into());
+        return Err("An older version of the system is running. Please restart the computer, or make this version permanent".into());
     }
     note(json!({ "browser": maker.id, "error": null, "step": "wait" }));
     run("systemctl", &["start", "--no-block", UNIT], 20).map(drop)
@@ -168,7 +168,7 @@ fn bring_key(maker: &Maker, folder: &Path) -> Answer<()> {
         }
     }
     if all.is_empty() {
-        return Err(format!("The key of {} did not come, or is not the right one", maker.name));
+        return Err(format!("The key of {} could not be loaded, or it is not the expected key", maker.name));
     }
     crate::safe::write(Path::new(maker.key), &all, 0o644).map_err(|error| error.to_string())
 }
@@ -204,7 +204,7 @@ fn install(maker: &Maker) -> Answer<()> {
     // What it needs from Debian is known already, unless the computer is new.
     update::look(Server::Debian);
     if !update::look(maker.server) {
-        return Err(format!("The server of {} did not answer, or was not trusted", maker.name));
+        return Err(format!("The server of {} did not answer, or it could not be trusted", maker.name));
     }
     install_package(maker.name, maker.package, maker.settings, &update::options(&[Server::Debian, maker.server])?)
 }

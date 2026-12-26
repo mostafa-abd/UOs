@@ -93,7 +93,7 @@ fn text(value: &Value) -> String {
     value.as_str().unwrap_or_default().chars().filter(|letter| !letter.is_control()).take(400).collect()
 }
 
-const NOT_SAFE: &str = "This package is damaged, or it was changed. Nothing in it was used";
+const NOT_SAFE: &str = "This package is damaged or was changed. Nothing from it was used";
 
 /// A path in one of the folders of the package, or nothing when there is none.
 fn inside(value: &Value, folder: &str) -> Answer<Option<PathBuf>> {
@@ -180,7 +180,7 @@ fn parse(root: &Path, list: &str) -> Answer<Package> {
     let all: Value = serde_json::from_str(list.trim_start_matches('\u{feff}')).map_err(|_| NOT_SAFE)?;
     match all["version"].as_u64() {
         Some(1) => {}
-        Some(_) => return Err("This package was made by a newer version. Update Universal OS first".into()),
+        Some(_) => return Err("This package was created by a newer version. Please update Universal OS first".into()),
         None => return Err(NOT_SAFE.into()),
     }
     let mut programs = Vec::new();
@@ -240,7 +240,7 @@ pub fn walk(root: &Path, start: &Path) -> Answer<Vec<(PathBuf, u64)>> {
             } else if about.is_file() {
                 found.push((path, about.len()));
             } else {
-                return Err(format!("There is a link in the package, and links are not followed: {}", path.display()));
+                return Err(format!("The package contains a link, and links are not followed: {}", path.display()));
             }
         }
     }

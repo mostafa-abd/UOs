@@ -92,7 +92,7 @@ impl Pipe {
             }
             // The words of an error can hold what was sent, so only its number is passed on.
             return match message["error"]["code"].as_i64() {
-                Some(code) => Err(format!("The browser refused this ({code})")),
+                Some(code) => Err(format!("The browser refused this request ({code})")),
                 None => Ok(message["result"].take()),
             };
         }
@@ -131,7 +131,7 @@ impl Pipe {
         let request = json!({ "expression": code, "awaitPromise": true, "returnByValue": true });
         let mut answer = self.ask_in(&session, "Runtime.evaluate", request, seconds)?;
         self.ask("Target.detachFromTarget", json!({ "sessionId": session }))?;
-        if answer["exceptionDetails"].is_null() { Ok(answer["result"]["value"].take()) } else { Err("The browser could not do this".into()) }
+        if answer["exceptionDetails"].is_null() { Ok(answer["result"]["value"].take()) } else { Err("The browser could not complete this request".into()) }
     }
 
     /// Ends the browser and waits until it has written everything to the disk.

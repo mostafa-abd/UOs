@@ -33,7 +33,7 @@ const STORE: [(&str, &str); 33] = [
 /// Only looking shows whether these are still signed in.
 const SIGNED_IN: [&str; 4] = ["telegram", "firefox", "thunderbird", "filezilla"];
 
-const LOOK: &str = "Open it and look whether everything is there";
+const LOOK: &str = "Please open it and check that everything is there";
 
 static BUSY: AtomicBool = AtomicBool::new(false);
 static STOP: AtomicBool = AtomicBool::new(false);
@@ -79,14 +79,14 @@ pub fn app(id: &str) -> Option<&'static str> {
 fn outcome(program: &Program, way: &Way, missing: bool) -> (&'static str, String, bool) {
     let why = |own: &str| if program.why.is_empty() { own.to_owned() } else { program.why.clone() };
     match way {
-        Way::Web => ("ask", "It opens in the browser. Sign in there once".into(), false),
-        Way::Instead => ("no", format!("It is only for Windows. {} does the same work and is in the Store", if program.target.is_empty() { "Another program" } else { &program.target }), false),
-        Way::Nothing if program.way == "linux" => ("no", "The Store does not have it. What came along with it is in your home folder".into(), false),
-        Way::Nothing => ("no", why("There is no way to run it on Universal OS yet"), false),
-        _ if missing => ("ask", "A part of its data is on a Windows drive that is not open now. Connect it and try again".into(), false),
-        Way::Wine => ("ask", "This is the Windows version. Open it and look whether it works".into(), true),
-        _ if program.sign_in.is_some() => ("ask", "Open its sign-ins with the password that you chose in Windows".into(), false),
-        _ if program.expect == "ask" => ("ask", why("Open it and sign in once"), true),
+        Way::Web => ("ask", "It opens in the browser. Please sign in there once".into(), false),
+        Way::Instead => ("no", format!("It is only available for Windows. {} serves the same purpose and is available in the Store", if program.target.is_empty() { "Another program" } else { &program.target }), false),
+        Way::Nothing if program.way == "linux" => ("no", "It is not available in the Store. The data that came with it is in your home folder".into(), false),
+        Way::Nothing => ("no", why("It cannot run on Universal OS yet"), false),
+        _ if missing => ("ask", "Some of its data is on a Windows drive that is not available now. Please connect the drive and try again".into(), false),
+        Way::Wine => ("ask", "This is the Windows version. Please open it and check that it works".into(), true),
+        _ if program.sign_in.is_some() => ("ask", "Please open its sign-ins with the password that you chose in Windows".into(), false),
+        _ if program.expect == "ask" => ("ask", why("Please open it and sign in once"), true),
         _ if program.data && SIGNED_IN.contains(&program.id.as_str()) => ("ask", LOOK.into(), true),
         _ => ("ready", String::new(), false),
     }
@@ -146,9 +146,9 @@ fn begin_with(package: &Package) -> Answer<Value> {
 /// The person has looked at a program: it is as it was, or something is missing.
 pub fn say(id: &str, good: bool) -> Answer<Value> {
     if read()["items"][id]["look"] != true {
-        return Err("This is not waiting for an answer".into());
+        return Err("This program does not require an answer".into());
     }
-    if good { set(id, "ready", "", false) } else { set(id, "ask", "You said that something is missing. Sign in there, or try again", true) }
+    if good { set(id, "ready", "", false) } else { set(id, "ask", "You reported that something is missing. Please sign in there or try again", true) }
     Ok(state())
 }
 
@@ -175,7 +175,7 @@ pub fn seen(mark: &str) -> Answer<Value> {
 /// Forgets a package after all of it is done.
 pub fn done() -> Answer<Value> {
     if BUSY.load(Ordering::Relaxed) {
-        return Err("The move is still going on".into());
+        return Err("The move is still in progress".into());
     }
     change(|all| {
         all["running"] = false.into();
@@ -235,7 +235,7 @@ fn add_from_maker(id: &str) -> Answer<()> {
         return match state["error"].as_str() {
             Some(reason) => Err(reason.to_owned()),
             None if browsers::find(id)?.is_installed() => Ok(()),
-            None => Err("It was not installed".into()),
+            None => Err("The program was not installed".into()),
         };
     }
 }
@@ -288,7 +288,7 @@ fn place_windows(package: &Package, sums: &Sums, program: &Program, on_bytes: &m
         for part in &program.parts {
             let Some((root, inside, is_checked)) = source(package, part) else {
                 if part.kind == "program" {
-                    return Err("Its files are on a Windows drive that is not open now".into());
+                    return Err("Its files are on a Windows drive that is not available now".into());
                 }
                 missing = true;
                 continue;
@@ -366,7 +366,7 @@ fn run(package: &Package) -> Answer<()> {
 /// Works in the background. Says at once when it cannot begin.
 pub fn start(package: Package, again: &[String]) -> Answer<Value> {
     if BUSY.swap(true, Ordering::SeqCst) {
-        return Err("The move is still going on".into());
+        return Err("The move is still in progress".into());
     }
     STOP.store(false, Ordering::Relaxed);
     let begun = begin_with(&package).and_then(|_| {

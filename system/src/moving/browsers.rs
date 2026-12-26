@@ -14,7 +14,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 const HELPER: &str = include_str!("helper.js");
-pub const OPEN: &str = "Close this browser first, with all its windows";
+pub const OPEN: &str = "Please close this browser and all of its windows first";
 
 pub struct Browser {
     pub id: &'static str,
@@ -89,7 +89,7 @@ impl Browser {
     /// Starts it without a window and with the data of the person, only when it is closed.
     fn begin(&self, helper: bool) -> Answer<Pipe> {
         if !self.speaks {
-            return Err(format!("{} does not let other programs put anything into it", self.name));
+            return Err(format!("{} does not allow other programs to add anything to it", self.name));
         }
         if !self.is_installed() {
             return Err(format!("{} is not installed", self.name));
@@ -118,7 +118,7 @@ impl Drop for Folder {
 /// It may read and write bookmarks and the history, and nothing else.
 fn manifest() -> Value {
     json!({
-        "manifest_version": 3, "name": "Universal OS Move", "version": "1", "description": "Moves bookmarks and history, and goes away again",
+        "manifest_version": 3, "name": "Universal OS Move", "version": "1", "description": "Moves bookmarks and history, and is removed afterwards",
         "permissions": ["bookmarks", "history"], "background": { "service_worker": "helper.js" },
     })
 }
@@ -142,7 +142,10 @@ fn helper_target(pipe: &mut Pipe, id: &str) -> Answer<String> {
         let own = targets["targetInfos"].as_array().into_iter().flatten()
             .find(|one| one["type"] == "service_worker" && one["url"].as_str().is_some_and(|url| url.starts_with(&start)));
         if let Some(target) = own.and_then(|one| one["targetId"].as_str()) {
-            return Ok(target.to_owned());
+            // It is listed a moment before its code has run.
+            if pipe.run_in(target, "typeof uosAddHistory === 'function' && Boolean(chrome.bookmarks && chrome.history)", 10).is_ok_and(|ready| ready == true) {
+                return Ok(target.to_owned());
+            }
         }
         std::thread::sleep(std::time::Duration::from_millis(200));
     }
@@ -167,12 +170,12 @@ fn read(browser: &Browser) -> Answer<Value> {
         if browser.runs() {
             return Err(OPEN.into());
         }
-        let profile = firefox_profile(&home().join(browser.data)).ok_or("Firefox has no bookmarks and no history yet")?;
+        let profile = firefox_profile(&home().join(browser.data)).ok_or("Firefox does not have any bookmarks or history yet")?;
         // While Firefox is closed, everything is in this one file.
         return places(&fs::read(profile.join("places.sqlite")).map_err(why)?).ok_or_else(|| "The history of Firefox cannot be read".into());
     }
     if !browser.speaks {
-        return Err(format!("{} does not let other programs read from it. Use the extension there", browser.name));
+        return Err(format!("{} does not allow other programs to read from it. Please use the extension in that browser", browser.name));
     }
     let mut pipe = browser.begin(true)?;
     let found = with_helper(browser, &mut pipe, |pipe, target| pipe.run_in(target, "uosRead()", 60))?;
@@ -286,10 +289,10 @@ fn add(browser: &Browser, pipe: &mut Pipe, all: &Value, parts: Parts) -> Answer<
 pub fn between(from: &str, to: &str, parts: Parts) -> Answer<Value> {
     let (from, to) = (find(from)?, find(to)?);
     if from.id == to.id {
-        return Err("Choose two different browsers".into());
+        return Err("Please choose two different browsers".into());
     }
     if !to.speaks {
-        return Err(format!("{} does not let other programs put anything into it", to.name));
+        return Err(format!("{} does not allow other programs to add anything to it", to.name));
     }
     if to.runs() || from.runs() {
         return Err(OPEN.into());
@@ -364,6 +367,7 @@ pub fn set_stay(on: bool) -> Answer<()> {
     }
     engine::go_on_where_it_stopped(on).map_err(why)?;
     if on {
+        fs::create_dir_all(home().join(".config/universal-os")).map_err(why)?;
         return traces::replace(&stay_file(), "on\n").map_err(why);
     }
     match fs::remove_file(stay_file()) {
@@ -395,7 +399,7 @@ mod tests {
         let parts = Parts { bookmarks: true, history: true, sign_ins: false };
         for id in ["chrome", "edge", "firefox"] {
             assert!(find(id).unwrap().begin(true).is_err());
-            assert!(between("brave", id, parts).unwrap_err().contains("does not let"));
+            assert!(between("brave", id, parts).unwrap_err().contains("does not allow"));
         }
         assert!(between("brave", "brave", parts).is_err());
         assert!(read(find("edge").unwrap()).unwrap_err().contains("extension"));

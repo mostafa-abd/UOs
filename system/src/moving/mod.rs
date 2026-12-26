@@ -27,7 +27,7 @@ use package::Package;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
-const GONE: &str = "The folder from Windows is not there any more. Connect the disk that it is on";
+const GONE: &str = "The folder from Windows is no longer available. Please connect the disk that contains it";
 
 fn package() -> Answer<Package> {
     package::find()?.ok_or_else(|| GONE.into())
@@ -48,9 +48,14 @@ fn look() -> Value {
     all
 }
 
+/// Programs have short names, so this is a file that the person chose.
+fn is_file(from: &str) -> bool {
+    from.ends_with(".uosmove")
+}
+
 /// The file with sign-ins of a program in the package, or one that the person chose.
 fn file(from: &str) -> Answer<PathBuf> {
-    if from.contains('/') {
+    if is_file(from) {
         return full_path(from).map(PathBuf::from);
     }
     let package = package()?;
@@ -65,8 +70,8 @@ fn take_sign_ins(from: &str, password: &str, to: &str, wanted: &Value) -> Answer
         browsers::set_stay(true)?;
     }
     let done = browsers::take_in(all, to, browsers::Parts::read(wanted))?;
-    if !from.contains('/') {
-        work::set(from, "ask", "Its sign-ins are in place. Open the sites that matter to you and look", true);
+    if !is_file(from) {
+        work::set(from, "ask", "The sign-ins are in place. Please open the sites that are important to you and check them", true);
     }
     Ok(done)
 }
@@ -154,5 +159,16 @@ pub fn call(name: &str, args: &[Value]) -> Answer<Value> {
         "move.give" => kept::give(text(0)),
         "move.changed" => Ok(kept::changed().into()),
         _ => Err(format!("Unknown request: {name}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_shops_of_extensions_open() {
+        assert!(call("move.extension", &["https://evil.example/".into(), "brave".into()]).unwrap_err().contains("not the page"));
+        assert!(is_file("disk:1/a.uosmove") && is_file("edge.uosmove") && !is_file("edge"));
     }
 }

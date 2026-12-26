@@ -83,8 +83,10 @@ class Computer:
 
     def click(self, x, y, button='left', times=1):
         # The kernel keeps a place to itself that is the same as the last one, also when a new desktop
-        # has started since then and has the pointer somewhere else.
-        self.move(x + 4, y + 4)
+        # has started since then and has the pointer somewhere else. The tablet sleeps by then, and
+        # what comes before it is awake becomes one move.
+        self.move(x + 40, y + 40)
+        time.sleep(0.6)
         self.move(x, y)
         time.sleep(0.2)
         for _ in range(times):

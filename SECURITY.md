@@ -5,7 +5,7 @@ The project has no supported release yet. The image is for tests only. The live 
 A system installed on a disk has a password, disk encryption and updates. This part is new and has not been reviewed by others, so do not trust it with important data yet. Known limits:
 
 - `/boot` is not encrypted. Somebody who has the computer in their hands twice could change it in between and learn the password. Secure Boot does not prevent this, because the start image (initramfs) is not signed.
-- Updates of Universal OS itself are signed with a key that is used only after the owner approves. Computers trust two keys, only for our server and only for packages named `universal-os`. An old state is refused after 90 days. Whoever has the GitHub account and that approval could still send programs to all computers. An image built without keys gets no updates of our own parts, and the keys do not exist yet. The image itself is not signed.
+- Updates of Universal OS itself are signed with a key that is used only after the owner approves. Computers trust two keys, only for our server and only for packages named `universal-os` or `universal-os-…`. An old state is refused after 90 days. Whoever has the GitHub account and that approval could still send programs to all computers. An image built without keys gets no updates of our own parts. The image itself is not signed.
 - The lock of the screen is a program of our own, which nobody else has reviewed. If you forget the password while the screen is locked and the disk is encrypted, restart and use the recovery key. The lock itself does not ask for the key yet. A program without a sandbox can lock the screen itself or draw something that looks like the lock.
 - The recovery key opens an encrypted disk without the password, and can set a new one. It has 128 random bits, is shown once and is stored nowhere. Whoever finds the paper and has the computer can read everything. If you lose both the key and the password, the files are lost. A new key in System Settings ends the old one, but not for a copy of the disk that somebody made before. Without encryption there is no key.
 - An app from Flathub can record the screen only after the desktop asked you. A program without a sandbox, such as one started in the Terminal, can do it without a question.
@@ -18,7 +18,7 @@ Known limits of Windows programs, which run in a space of their own and do not s
 - They can always use the network.
 - A program from the Microsoft Store or winget runs only when its file has the checksum of the list. The list of winget comes over HTTPS from Microsoft. Its own signature is not checked.
 
-The uos Store is a list in this repository, which every computer reads over HTTPS once a day. It can only name apps of Flathub, websites, and files of releases on GitHub with size and SHA-256, and the bridge checks each entry again. The list is not signed until the project has its signing keys. Until then, whoever can write to the main branch can also offer another file to everybody, but nothing is installed before the user presses Get.
+The uos Store is a list in this repository, which every computer reads over HTTPS once a day. It can only name apps of Flathub, websites, and files of releases on GitHub with size and SHA-256, and the bridge checks each entry again. The list itself is not signed yet. Until it is, whoever can write to the main branch can also offer another file to everybody, but nothing is installed before the user presses Get.
 
 Known limits of Android apps. Until the user sets up Android, nothing of it runs:
 

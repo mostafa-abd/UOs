@@ -32,14 +32,14 @@ export async function askWhereFrom(path) {
     call('safety.origin', path).catch(() => null),
     askWho(path),
   ]);
-  const origin = from ? `It came from <b>${esc(from)}</b>. ` : '';
-  return `${origin}${who} Only go on if you trust its maker. ${lookUp(path)}`;
+  const origin = from ? `<span>It came from <b>${esc(from)}</b>.</span>` : '';
+  return `${origin} ${who} <span>Only go on if you trust its maker.</span> ${lookUp(path)}`;
 }
 
 /** The same for a program for Linux, with the day on which it came. */
 export async function askAboutProgram(path, { from, day }) {
   const origin = from
-    ? `It came from <b>${esc(from)}</b> on ${esc(day)}.`
-    : `Nobody knows where it came from. It is here since ${esc(day)}.`;
+    ? `<span>It came from <b>${esc(from)}</b> on ${esc(day)}.</span>`
+    : `<span>Nobody knows where it came from. It is here since ${esc(day)}.</span>`;
   return `${origin} ${await askWho(path)}</p><p>It can see and change all your files, and it can use the internet. Only go on if you trust its maker. ${lookUp(path)}`;
 }

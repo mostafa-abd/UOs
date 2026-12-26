@@ -83,8 +83,11 @@ async function shareFiles({ id, paths }) {
   } catch ({ message }) {
     return notify('messages', 'Not copied', message);
   }
-  const what = paths.length === 1 ? 'The file is' : 'The files are';
-  return openService(service, { ready: `${what} ready to be pasted into a chat.` });
+  const ready =
+    paths.length === 1
+      ? 'The file is ready to be pasted into a chat.'
+      : 'The files are ready to be pasted into a chat.';
+  return openService(service, { ready });
 }
 
 async function shareText(id, text) {

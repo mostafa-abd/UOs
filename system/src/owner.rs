@@ -263,10 +263,36 @@ pub fn lock_before_sleep() {
                     crate::vault::close_for_lock();
                 }
             }
+            // From here on the computer may sleep, and it may already be awake again a moment later.
+            let before = time_asleep();
+            std::thread::spawn(move || after_sleep(before, time_asleep, || std::thread::sleep(Duration::from_secs(2)), crate::online::woke));
             let _ = child.kill();
             let _ = child.wait();
         }
         std::thread::sleep(Duration::from_secs(2));
+    }
+}
+
+/// How long the computer slept since it was turned on. One of the two clocks stands still then.
+fn time_asleep() -> Duration {
+    let read = |clock| {
+        let mut time = unsafe { std::mem::zeroed::<libc::timespec>() };
+        unsafe { libc::clock_gettime(clock, &mut time) };
+        Duration::new(time.tv_sec as u64, time.tv_nsec as u32)
+    };
+    // In this order the difference is never too large.
+    let boot = read(libc::CLOCK_BOOTTIME);
+    boot.saturating_sub(read(libc::CLOCK_MONOTONIC))
+}
+
+/// Tells once that the computer slept. After a minute awake it will not sleep any more: something
+/// else held it back.
+fn after_sleep(before: Duration, asleep: impl Fn() -> Duration, rest: impl Fn(), tell: impl FnOnce()) {
+    for _ in 0..30 {
+        rest();
+        if asleep() > before + Duration::from_secs(1) {
+            return tell();
+        }
     }
 }
 
@@ -376,6 +402,19 @@ mod tests {
         for name in ["files.list", "files.text", "apps.launch", "account.password", "account.useKey", "updates.back", "windows.desktop", "new"] {
             assert_eq!(gate(name), Gate::Later, "{name}");
         }
+    }
+
+    #[test]
+    fn waking_is_told_once_and_only_after_sleep() {
+        let (rests, told) = (std::cell::Cell::new(0), std::cell::Cell::new(0));
+        let after = |slept_at: u32| {
+            rests.set(0);
+            let asleep = || Duration::from_secs(if rests.get() >= slept_at { 3700 } else { 100 });
+            after_sleep(Duration::from_secs(100), asleep, || rests.set(rests.get() + 1), || told.set(told.get() + 1));
+            (rests.get(), told.get())
+        };
+        assert_eq!(after(3), (3, 1));
+        assert_eq!(after(1000), (30, 1), "it did not sleep");
     }
 
     #[test]

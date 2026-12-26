@@ -106,7 +106,7 @@ function topRow() {
     return row(
       esc(stepName(work.step)),
       '<progress class="working" aria-label="Working"></progress>',
-      'You can go on working.',
+      'You can continue working.',
     );
   const many = able().length > 1;
   return row(

@@ -40,17 +40,17 @@ export const filesPane = () =>
   intro('files', 'How the window of Files looks and what it shows.') +
   heading('Items') +
   group(
-    view('filesFoldersFirst', 'Folders first', 'Before the files, whatever the order is'),
-    view('filesRelativeDates', 'Say “Today” and “Yesterday”', 'In lists, instead of the date'),
+    view('filesFoldersFirst', 'Folders first', 'Before the files, regardless of the order'),
+    view('filesRelativeDates', 'Show “Today” and “Yesterday”', 'In lists, in place of the date'),
     view('filesEndings', 'File name endings', 'Show “.pdf”, “.jpg” and all others'),
     view('filesHidden', 'Hidden files', 'Their names begin with a dot. Most belong to apps'),
   ) +
   heading('Window') +
   group(
     view('filesSidebar', 'Sidebar'),
-    view('filesPath', 'Path bar', 'The way to the open folder, below the files'),
+    view('filesPath', 'Path bar', 'The path to the open folder, below the files'),
     view('filesStatus', 'Status bar', 'How many items, their size and the free space'),
-    view('filesPreview', 'Preview', 'What is chosen, large, beside the files'),
+    view('filesPreview', 'Preview', 'A large preview of the selected item, beside the files'),
   ) +
   heading('New Windows') +
   group(
@@ -84,27 +84,31 @@ const skipRow = (path) =>
   );
 
 export const searchPane = () =>
-  intro('search', 'Finds apps, files, settings and more, and works out sums, units and times.') +
+  intro('search', 'Finds apps, files, settings and more, and calculates sums, units and times.') +
   group(value('Open Search', keysFor('search').map(keycaps).join('') || 'Off')) +
   heading('What It Finds') +
   group(
     toggle('searchFiles', 'Files and folders'),
-    toggle('searchInside', 'What is written in files', 'Text, PDF and office documents'),
+    toggle('searchInside', 'Contents of files', 'Text, PDF and office documents'),
     toggle('searchRecent', 'Recent files', 'Before you type'),
     toggle('searchOwn', 'Events, reminders and notes'),
-    toggle('searchWeb', 'Search the web', 'Only opens your browser. Nothing is sent as you type'),
+    toggle(
+      'searchWeb',
+      'Search the web',
+      'Only opens your browser. Nothing is sent while you type',
+    ),
     toggle(
       'askRates',
       'Exchange rates',
       `From open.er-api.com, once a day when you ask for one${prefs.askRates && knowsRates() ? `. The last are of ${ratesFrom()}` : ''}`,
     ),
   ) +
-  heading('Folders It Leaves Out') +
+  heading('Excluded Folders') +
   group(
     ...prefs.searchSkips.map(skipRow),
     row(prefs.searchSkips.length ? '' : 'None', button('search:skip', '', 'Add…')),
   ) +
-  '<p class="setting-note">There is no index: the computer looks when you search, and does nothing in between.</p>';
+  '<p class="setting-note">There is no index: the computer searches when you ask, and does nothing in between.</p>';
 
 export function initFindingPanes() {
   registerActions({

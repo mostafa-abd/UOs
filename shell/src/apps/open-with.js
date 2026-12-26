@@ -112,7 +112,7 @@ async function chooseApp(ref) {
       return apps.map((app, i) => choiceRow(app, names[i])).join('');
     };
     openLayer(
-      `<form class="dialog app-choice glass thick" data-form="open-with" role="dialog" aria-label="Choose an app"><h2>Open “${esc(name)}” with</h2><div class="app-list">${known.apps.length ? `<h3>Made for this kind of file</h3>${list(known.apps)}` : ''}${others.length ? `<h3>Other apps</h3>${list(others)}` : ''}</div><label class="always"><input type="checkbox" name="always"> Always open files of this kind with this app<small>${esc(known.about)}</small></label><div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">Open</button></div></form>`,
+      `<form class="dialog app-choice glass thick" data-form="open-with" role="dialog" aria-label="Choose an app"><h2>Open “${esc(name)}” with</h2><div class="app-list">${known.apps.length ? `<h3>Made for this file type</h3>${list(known.apps)}` : ''}${others.length ? `<h3>Other apps</h3>${list(others)}` : ''}</div><label class="always"><input type="checkbox" name="always"> Always open files of this type with this app<small>${esc(known.about)}</small></label><div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">Open</button></div></form>`,
       { dim: true },
     );
   } catch ({ message }) {
@@ -167,7 +167,7 @@ export function infoPart(ref, draw) {
     'Open with',
     `<div class="info-apps">${
       options.length
-        ? `<span class="default-app">${chosen ? pictureOf(chosen) : ''}<label class="select"><select data-info-app aria-label="App">${options.join('')}</select>${symbol('select', 2.2)}</label></span><p>Use this app for every file of this kind (${esc(about)}).</p><button class="text-button" ${isNew ? on('info:change-all') : 'disabled'}>Change All…</button>`
+        ? `<span class="default-app">${chosen ? pictureOf(chosen) : ''}<label class="select"><select data-info-app aria-label="App">${options.join('')}</select>${symbol('select', 2.2)}</label></span><p>Use this app for every file of this type (${esc(about)}).</p><button class="text-button" ${isNew ? on('info:change-all') : 'disabled'}>Change All…</button>`
         : '<p>No app here can open it.</p>'
     }</div>`,
   );
@@ -177,7 +177,7 @@ function askChangeAll() {
   const { answer, chosen } = shown;
   const app = answer.apps.find(({ id }) => id === chosen);
   openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="Change all"><h2>Open all files like this one with “${esc(app.name)}”?</h2><p>It will open every file of the kind “${esc(answer.about)}”.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('info:change-all-now')}>Change All</button></div></div>`,
+    `<div class="dialog glass thick" role="alertdialog" aria-label="Change all"><h2>Open all files of this type with “${esc(app.name)}”?</h2><p>It will open every file of the type “${esc(answer.about)}”.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('info:change-all-now')}>Change All</button></div></div>`,
     { dim: true },
   );
 }

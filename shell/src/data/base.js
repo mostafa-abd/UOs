@@ -6,7 +6,7 @@ const day = (seconds) => dateText(new Date(seconds * 1000), { month: 'long', day
 
 const steps = {
   check: 'Checking whether the new version fits this computer…',
-  load: 'Downloading the new version. You can go on working…',
+  load: 'Downloading the new version. You can continue working…',
 };
 
 const parts = (count) => `${count} ${count === 1 ? 'part' : 'parts'} of the system`;
@@ -24,7 +24,7 @@ export function describeBase(state) {
   if (state.running)
     return {
       text: `Getting ${name}`,
-      detail: steps[state.step] ?? 'One moment…',
+      detail: steps[state.step] ?? 'Please wait…',
       actions: ['cancel'],
     };
   if (state.waiting)

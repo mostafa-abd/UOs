@@ -233,7 +233,7 @@ async function submitScreen(form) {
     if (!isOpen) return;
     return start(wishes);
   }
-  if (await send(form, 'One moment…', () => call('remote.start', { ...wishes }))) loadScreen();
+  if (await send(form, 'Please wait…', () => call('remote.start', { ...wishes }))) loadScreen();
 }
 
 const start = (wish) =>

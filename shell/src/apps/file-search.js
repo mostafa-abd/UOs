@@ -61,7 +61,7 @@ export function searchStatus(place) {
   const count = folder.items.length;
   const found = `${numberText(count)} found`;
   if (folder.isBusy) return count ? `Searching… ${found}` : 'Searching…';
-  return folder.more ? `The first ${found}. Type more to see fewer.` : found;
+  return folder.more ? `The first ${found}. Type more to narrow the results.` : found;
 }
 
 /** A place opens: tags and saved searches look again each time. */
@@ -232,7 +232,7 @@ function askName(place) {
   const { query } = folders[place];
   const first = saved?.name ?? (query.text.trim() || 'New Search');
   openLayer(
-    `<form class="dialog search-name glass thick" data-form="search-name" data-place="${place}" role="dialog" aria-label="Save the search"><h2>${saved ? 'Rename the search' : 'Save this search'}</h2><p>It stays in the sidebar and looks again each time you open it.</p><input id="search-name" class="text-field" value="${esc(first)}" aria-label="Name" autocomplete="off" maxlength="80" required><div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">Save</button></div></form>`,
+    `<form class="dialog search-name glass thick" data-form="search-name" data-place="${place}" role="dialog" aria-label="Save the search"><h2>${saved ? 'Rename the search' : 'Save this search'}</h2><p>It stays in the sidebar and searches again each time you open it.</p><input id="search-name" class="text-field" value="${esc(first)}" aria-label="Name" autocomplete="off" maxlength="80" required><div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">Save</button></div></form>`,
     { dim: true },
   );
   $('#search-name').select();

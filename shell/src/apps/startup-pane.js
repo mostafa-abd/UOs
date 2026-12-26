@@ -208,7 +208,7 @@ export function initStartupPane() {
     },
     'startup:file': async (file) => {
       const one = asked.find((other) => other.file === file);
-      await attempt('This was not changed', 'startup.change', file, { on: !one.on });
+      await attempt('The setting was not changed', 'startup.change', file, { on: !one.on });
       loadAsked();
     },
     'startup:plan': () => setPref('offPlan', { ...plan(), on: !plan().on }),
@@ -224,7 +224,7 @@ export function initStartupPane() {
     const { startDelay, startFile } = target.dataset;
     if (startDelay) changeOwn(startDelay, { delay: Number(target.value) });
     if (startFile) {
-      await attempt('This was not changed', 'startup.change', startFile, {
+      await attempt('The setting was not changed', 'startup.change', startFile, {
         delay: Number(target.value),
       });
       loadAsked();

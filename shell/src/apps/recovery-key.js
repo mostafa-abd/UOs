@@ -68,7 +68,7 @@ async function submitNewKey(form) {
   const problem = problemWithLastGroup(shown, typed);
   if (problem) return refuse(form, problem);
   const had = knownAccount()?.key?.made;
-  const done = await send(form, 'One moment…', () => call('account.useKey', shown, password));
+  const done = await send(form, 'Please wait…', () => call('account.useKey', shown, password));
   if (done) {
     shown = '';
     const text = had
@@ -95,7 +95,7 @@ async function submitRecovery(form) {
   const [key, next, again] = [...form.querySelectorAll('input')].map((field) => field.value);
   const problem = problemWithPassword(next, again);
   if (problem) return refuse(form, problem);
-  const done = await send(form, 'One moment…', () => call('account.recover', key, next));
+  const done = await send(form, 'Please wait…', () => call('account.recover', key, next));
   if (done)
     notify('settings', 'Password', 'The new password is used from now on. The key still works.');
 }

@@ -270,14 +270,14 @@ async function submitKey(form) {
     plan = null;
     await call('applock.add', storeId(app), { password, encrypt });
   };
-  if (await send(form, encrypt ? 'Encrypting…' : 'One moment…', start)) sayLocked(app, encrypt);
+  if (await send(form, encrypt ? 'Encrypting…' : 'Please wait…', start)) sayLocked(app, encrypt);
   loadAppLocks();
 }
 
 async function submitLock(form) {
   const { app } = form.dataset;
   const about = { password: valueOf(form, 'vault-now'), encrypt: wantsData(form) };
-  const busy = about.encrypt ? 'Encrypting…' : 'One moment…';
+  const busy = about.encrypt ? 'Encrypting…' : 'Please wait…';
   if (await send(form, busy, () => call('applock.add', storeId(app), about)))
     sayLocked(app, about.encrypt);
   loadAppLocks();
@@ -309,7 +309,7 @@ const askRemove = (id) =>
 async function submitRemove(form) {
   const { app } = form.dataset;
   const password = valueOf(form, 'vault-now');
-  if (await send(form, 'One moment…', () => call('applock.remove', storeId(app), { password })))
+  if (await send(form, 'Please wait…', () => call('applock.remove', storeId(app), { password })))
     notify('settings', appName(app), 'It opens without a password now.');
   loadAppLocks();
 }
@@ -336,7 +336,7 @@ async function submitChange(form) {
   if (problem) return refuse(form, problem);
   const key = valueOf(form, 'vault-key');
   const about = key ? { key, new: next } : { password: valueOf(form, 'vault-now'), new: next };
-  if (await send(form, 'One moment…', () => call('applock.password', about)))
+  if (await send(form, 'Please wait…', () => call('applock.password', about)))
     notify('settings', 'Locked apps', 'The new password is used from now on.');
 }
 
@@ -359,9 +359,9 @@ async function submitNewKey(form) {
   const problem = problemWithLastGroup(newKey, valueOf(form, 'last-group'));
   if (problem) return refuse(form, problem);
   const about = { password: valueOf(form, 'vault-now'), new: newKey };
-  if (!(await send(form, 'One moment…', () => call('applock.newKey', about)))) return;
+  if (!(await send(form, 'Please wait…', () => call('applock.newKey', about)))) return;
   newKey = '';
-  notify('settings', 'Locked apps', 'The new recovery key works, and the old one no longer.');
+  notify('settings', 'Locked apps', 'The new recovery key works, and the old one no longer works.');
 }
 
 /* ---------- Everything together ---------- */

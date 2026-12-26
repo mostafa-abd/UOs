@@ -32,7 +32,7 @@ use std::time::SystemTime;
 
 const SEVEN: &str = "/usr/lib/7zip/7z";
 pub const BSDTAR: &str = "/usr/bin/bsdtar";
-const DAMAGED: &str = "This archive is damaged, or a part of it is missing";
+const DAMAGED: &str = "This archive is damaged, or part of it is missing";
 /// Only an archive that is meant to do harm has more.
 const MOST_ITEMS: usize = 1_000_000;
 const MOST_OPEN: usize = 50;
@@ -377,7 +377,7 @@ fn enough_room(target: &Path, needed: u64) -> Answer<()> {
     let free = why_free(target)?;
     if free < needed.saturating_add(RESERVE) {
         let text = |bytes: u64| format!("{:.1} GB", bytes as f64 / 1e9);
-        return Err(format!("There is not enough room here. This needs {}, and {} are free", text(needed.saturating_add(RESERVE)), text(free)));
+        return Err(format!("There is not enough room here. This requires {}, and {} are free", text(needed.saturating_add(RESERVE)), text(free)));
     }
     Ok(())
 }

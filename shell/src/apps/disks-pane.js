@@ -90,7 +90,7 @@ function diskPart(disk) {
     running ? `<p class="setting-note" role="status">${esc(work.text)}</p>` : ''
   }${disk.health?.state === 'bad' ? problem(health) : ''}${group(
     ...parts.map((part, i) => partRow(disk, part, i)),
-    ...(parts.length ? [] : [value('Nothing is on it', '')]),
+    ...(parts.length ? [] : [value('It is empty', '')]),
     ...(health && disk.health.state !== 'bad' ? [row('Health', '', health)] : []),
     ...(acts.length ? [row('The whole disk', buttons(...acts))] : []),
   )}`;
@@ -107,8 +107,8 @@ function checkRow() {
 }
 
 export function disksPane() {
-  const head = intro('disks', 'Everything that keeps files: inside the computer, and plugged in.');
-  if (!system) return head + group(value('Disks', 'Shown on a real computer'));
+  const head = intro('disks', 'All storage devices, inside the computer and connected to it.');
+  if (!system) return head + group(value('Disks', 'Available on a real computer'));
   if (!disks) return head + (error ? problem(error) : group(LOOKING));
   return `${head}${problem(error)}${disks.map(diskPart).join('') || group(value('No disk was found', ''))}${installed ? heading('Check') + group(checkRow()) : ''}<p class="setting-note">A part of a disk cannot be made smaller or larger here. Erase All can divide a disk into up to four parts.</p>`;
 }
@@ -139,13 +139,13 @@ const passwordField = (one) =>
 async function finish(form, title, job) {
   const go = $('.primary', form);
   const label = go.textContent;
-  Object.assign(go, { disabled: true, textContent: 'One moment…' });
+  Object.assign(go, { disabled: true, textContent: 'Please wait…' });
   try {
     await job();
     closeLayer();
     return true;
   } catch ({ message }) {
-    const text = message === 'password' ? 'This password is not right' : message;
+    const text = message === 'password' ? 'This password is not correct' : message;
     if (!form.isConnected) return (notify('settings', title, text), false);
     Object.assign(go, { disabled: false, textContent: label });
     refuse(form, text);
@@ -161,7 +161,7 @@ function askErase(device) {
   const options = newFormats.map(([id, name]) => [id, name]);
   openForm('disk-erase', {
     title: whole ? 'Erase this disk?' : 'Erase this part?',
-    text: `Everything on “${esc(nameOf(one))}” (${formatBytes(one.size)}${inside ? `: ${esc(inside)}` : ''}) is gone for good. It does not go to the Trash.`,
+    text: `Everything on “${esc(nameOf(one))}” (${formatBytes(one.size)}${inside ? `: ${esc(inside)}` : ''}) will be deleted permanently. It will not be moved to the Trash.`,
     fields: `<label class="field">New name<input id="erase-name" value="${esc(one.on ? one.name : '')}" autocomplete="off" maxlength="32" placeholder="Disk"></label>${choice('erase-format', 'Format', options, 'exfat')}<small id="erase-about">${newFormats[0][2]}</small>${
       whole
         ? choice(
@@ -176,7 +176,7 @@ function askErase(device) {
             '1',
           )
         : ''
-    }<input id="erase-secret" type="password" placeholder="Password, if you want one" aria-label="Password for the disk" autocomplete="new-password" maxlength="128"><small>With a password only Linux computers can open it.</small>${passwordField(one)}`,
+    }<input id="erase-secret" type="password" placeholder="Password (optional)" aria-label="Password for the disk" autocomplete="new-password" maxlength="128"><small>With a password, only Linux computers can open it.</small>${passwordField(one)}`,
     go: 'Erase',
     data: `data-disk="${esc(device)}"`,
   });
@@ -187,7 +187,7 @@ function askLabel(device) {
   if (!one) return;
   openForm('disk-label', {
     title: 'Name of the disk',
-    text: 'Other computers see this name too.',
+    text: 'Other computers also see this name.',
     fields: `<label class="field">Name<input id="label-name" value="${esc(one.name)}" autocomplete="off" required maxlength="32"></label>${passwordField(one)}`,
     go: 'Rename',
     data: `data-disk="${esc(device)}"`,
@@ -200,7 +200,7 @@ async function repair(device) {
   if (needsPassword(one))
     return openForm('disk-repair', {
       title: `Check “${esc(nameOf(one))}”?`,
-      text: 'Mistakes in its list of files are repaired. This can take some minutes.',
+      text: 'Errors in its list of files are repaired. This can take some minutes.',
       fields: passwordField(one),
       go: 'Check',
       data: `data-disk="${esc(device)}"`,
@@ -215,7 +215,7 @@ const told = (one, answer) =>
   notify(
     'settings',
     nameOf(one),
-    answer === 'repaired' ? 'Mistakes were found and repaired.' : 'No mistakes were found.',
+    answer === 'repaired' ? 'Errors were found and repaired.' : 'No errors were found.',
   );
 
 /* ---------- A disk image ---------- */
@@ -226,7 +226,7 @@ function askWrite(device, file) {
   const name = file.slice(file.lastIndexOf('/') + 1);
   openForm('disk-write', {
     title: 'Write this image?',
-    text: `“${esc(name)}” takes the whole of “${esc(nameOf(one))}” (${formatBytes(one.size)}). Everything that is on it now is gone for good.`,
+    text: `“${esc(name)}” uses the whole of “${esc(nameOf(one))}” (${formatBytes(one.size)}). Everything that is on it now will be deleted permanently.`,
     fields: '',
     go: 'Write',
     data: `data-disk="${esc(device)}" data-file="${esc(file)}"`,
@@ -249,7 +249,7 @@ async function writeFile(file) {
       `<button class="version" ${on('disk:write-to', `${disk.device} ${file}`)}><b dir="auto">${esc(disk.name)}</b><small>${formatBytes(disk.size)}</small></button>`,
   );
   openLayer(
-    `<div class="dialog versions glass thick" role="dialog" aria-label="Write to a USB stick"><span class="way-icon">${symbol('disk')}</span><h2>Write to a USB stick</h2><p>${rows.length ? 'Which one? Everything on it will be gone.' : 'Plug in a USB stick, and try again.'}</p>${rows.join('')}<div><button ${on('layer:close')}>${rows.length ? 'Cancel' : 'OK'}</button></div></div>`,
+    `<div class="dialog versions glass thick" role="dialog" aria-label="Write to a USB stick"><span class="way-icon">${symbol('disk')}</span><h2>Write to a USB stick</h2><p>${rows.length ? 'Choose a disk. Everything on it will be deleted.' : 'Connect a USB stick, and try again.'}</p>${rows.join('')}<div><button ${on('layer:close')}>${rows.length ? 'Cancel' : 'OK'}</button></div></div>`,
     { dim: true },
   );
 }
@@ -264,7 +264,7 @@ function write(device, file) {
       notify(
         'settings',
         nameOf(one),
-        'The image is on it, and every byte was compared. A computer can start from it now.',
+        'The image was written, and every byte was compared. A computer can now start from it.',
       ),
     ({ message }) => notify('settings', 'The image was not written', message),
   );
@@ -295,7 +295,7 @@ function submit(form) {
         secret: $('#erase-secret').value,
         password,
       }),
-    ).then((done) => done && notify('settings', nameOf(one), 'It is empty and ready.'));
+    ).then((done) => done && notify('settings', nameOf(one), 'It is empty and ready for use.'));
 }
 
 /** While the disk of the system is checked, the numbers grow. */
@@ -315,7 +315,7 @@ export function openDisksPane() {
 export function initDisksPane() {
   onSystem('disk', ({ step, percent }) => {
     if (!work) return;
-    work.text = `${steps[step] ?? 'Working'}… ${percent}%. Leave it plugged in.`;
+    work.text = `${steps[step] ?? 'Working'}… ${percent}%. Do not disconnect it.`;
     draw();
   });
   registerActions({
@@ -329,7 +329,8 @@ export function initDisksPane() {
       askWrite(value.slice(0, at), value.slice(at + 1));
     },
     'disk:check': () => askComputer('The check did not start', 'check').then(follow),
-    'disk:check-stop': () => askComputer('The check goes on', 'check', { stop: true }).then(follow),
+    'disk:check-stop': () =>
+      askComputer('The check continues', 'check', { stop: true }).then(follow),
     /** From the menu of a disk in Files, which knows it by its number. */
     'disks:erase': async (id) => {
       const known = findDisk(id);

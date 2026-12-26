@@ -45,7 +45,7 @@ async function submitPin(form) {
   const [password, pin, again] = [...form.querySelectorAll('input')].map((field) => field.value);
   const problem = problemWithPin(pin, again);
   if (problem) return refuse(form, problem);
-  const done = await send(form, 'One moment…', () => call('account.pin', password, pin));
+  const done = await send(form, 'Please wait…', () => call('account.pin', password, pin));
   if (done) notify('settings', 'PIN', 'The locked screen takes it from now on.');
   renew();
 }

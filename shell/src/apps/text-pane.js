@@ -154,7 +154,7 @@ function ownRows() {
   );
   const add =
     '<form class="word-form" data-form="own-word"><input class="setting-field" name="word" maxlength="40" dir="auto" autocomplete="off" spellcheck="false" placeholder="A word or a name" aria-label="A word or a name"><button class="text-button">Add</button></form>';
-  return `${heading('Your own words')}${group(...(own.length ? [`<div class="setting own-words">${own.join('')}</div>`] : []), add)}<p class="setting-note">They are never marked and never changed. Many other apps know them too.</p>`;
+  return `${heading('Your own text')}${group(...(own.length ? [`<div class="setting own-words">${own.join('')}</div>`] : []), add)}<p class="setting-note">They are never marked and never changed. Many other apps know them too.</p>`;
 }
 
 async function loadDictionaries() {

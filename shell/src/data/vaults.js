@@ -50,7 +50,7 @@ export function setWork(work) {
 
 /** What is wrong with a new password for a folder, or an empty text. The bridge checks it too. */
 export function problemWithNew(password, again) {
-  if ([...password].length < 8) return 'The password needs at least 8 letters.';
+  if ([...password].length < 8) return 'The password needs at least 8 characters.';
   if (password !== again) return 'The two passwords are not the same.';
   return '';
 }

@@ -10,36 +10,33 @@ export const kinds = [
   ['pictures', 'Photos', '#ffcc00', 'Pictures in all your folders', 'files:go', 'pictures', 'Show'],
   ['videos', 'Videos', '#ff9f0a', 'Films in all your folders', 'files:go', 'videos', 'Show'],
   ['music', 'Music', '#ff2d55', 'Songs in all your folders', 'files:go', 'music', 'Show'],
-  [
-    'documents',
-    'Documents',
-    '#af52de',
-    'All other files of yours',
-    'files:go',
-    'documents',
-    'Show',
-  ],
+  ['documents', 'Documents', '#af52de', 'All your other files', 'files:go', 'documents', 'Show'],
   [
     'downloads',
     'Downloads',
     '#ac8e68',
-    'What you got from the internet',
+    'Files that you downloaded from the internet',
     'files:go',
     'downloads',
     'Show',
   ],
-  ['trash', 'Trash', '#8e8e93', 'Deleted, but not gone yet', 'files:empty-ask', '', 'Empty…'],
+  ['trash', 'Trash', '#8e8e93', 'Deleted, but still using space', 'files:empty-ask', '', 'Empty…'],
   ['data', 'App data', '#64d2ff', 'Settings, mails and accounts of apps and of the browser'],
   [
     'cache',
     'Temporary files',
     '#98989d',
-    'Copies that apps make again',
+    'Copies that apps create again',
     'dock:open',
     'cleaner',
     'Clean Up…',
   ],
-  ['system', 'Universal OS', '#6e6e73', 'The system, and the versions it keeps for going back'],
+  [
+    'system',
+    'Universal OS',
+    '#6e6e73',
+    'The system, and the versions it keeps so that you can return to them',
+  ],
 ];
 
 /** The kinds with something in them, the largest first and the system last. */
@@ -96,10 +93,10 @@ export const formatName = (format) => (format ? (formats[format] ?? format) : 'E
 
 /** What a new disk can be, in the order in which most people need it. */
 export const newFormats = [
-  ['exfat', 'exFAT', 'For Windows, Mac and Linux. Right for almost every stick'],
+  ['exfat', 'exFAT', 'For Windows, Mac and Linux. Suitable for almost every USB stick'],
   ['fat', 'FAT32', 'For cars, cameras and televisions. No file can be larger than 4 GB'],
   ['ntfs', 'NTFS', 'For Windows. A Mac can only read it'],
-  ['ext4', 'ext4', 'For Linux only. Keeps all rights of files'],
+  ['ext4', 'ext4', 'For Linux only. Keeps all access rights of files'],
 ];
 
 export const isLoose = ({ kind }) => kind === 'usb' || kind === 'card';
@@ -115,15 +112,16 @@ const kindNames = {
 export const aboutDisk = ({ kind, size, system }) =>
   [kindNames[kind], formatBytes(size), system ? 'this system' : ''].filter(Boolean).join(' · ');
 
-const wearText = (used) => (used == null ? '' : `${Math.max(0, 100 - used)}% of its life is left`);
+const wearText = (used) =>
+  used == null ? '' : `${Math.max(0, 100 - used)}% of its expected life is left`;
 
 /** One line about the health, or an empty string when the disk says nothing about itself. */
 export function healthLine(health) {
   if (!health) return '';
   const words = {
     good: 'Healthy',
-    worn: `${health.broken} bad places. Copy what matters to another disk`,
-    bad: 'This disk is failing. Copy everything that matters now',
+    worn: `${health.broken} damaged places. Copy important files to another disk`,
+    bad: 'This disk is failing. Copy all important files now',
   };
   const more = [
     wearText(health.used),
@@ -135,12 +133,13 @@ export function healthLine(health) {
 
 /** What the last check of the system's disk found. */
 export function checkText(check) {
-  if (!check) return 'Reads everything on it and compares it with its sums. It was not done yet';
+  if (!check)
+    return 'Reads everything on it and compares it with its checksums. It has not been done yet';
   if (check.state === 'running') return `Checking… ${formatBytes(check.read)} read so far`;
   const what = check.lost
-    ? `${check.lost} places are damaged. Copy what matters and replace the disk`
+    ? `${check.lost} places are damaged. Copy important files and replace the disk`
     : check.errors
-      ? `${check.errors} mistakes were found and repaired`
-      : 'Everything was fine';
+      ? `${check.errors} errors were found and repaired`
+      : 'No problems were found';
   return check.state === 'finished' ? `${what} (${check.when})` : 'The last check was stopped';
 }

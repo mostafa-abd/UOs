@@ -98,7 +98,7 @@ async function add(path) {
   notify(
     APP,
     `“${families[0].family}” was added`,
-    'Apps that are open see it after they start again.',
+    'Apps that are open show it after they are restarted.',
   );
   await load();
 }
@@ -114,10 +114,12 @@ async function remove(family) {
   const files = ownFiles(fontOf(family) ?? { styles: [] });
   if (!files.length) return;
   const more =
-    files.length > 1 ? `Its ${files.length} files go to the Trash.` : 'It goes to the Trash.';
+    files.length > 1
+      ? `Its ${files.length} files will be moved to the Trash.`
+      : 'It will be moved to the Trash.';
   const answer = await ask(
     `Remove “${family}”?`,
-    `${more} Documents that use it are shown with another font.`,
+    `${more} Documents that use it will be shown with another font.`,
     [
       ['', 'Cancel'],
       ['remove', 'Remove'],
@@ -189,7 +191,7 @@ function page(font, path) {
         `<option value="${id}" ${id === state.sample ? 'selected' : ''}>${name}</option>`,
     )
     .join('');
-  return `<div class="font-tools"><label class="select"><select id="fonts-sample" aria-label="Sample">${options}</select>${symbol('select', 2.2)}</label><input id="fonts-text" value="${esc(state.text)}" placeholder="Your own words" aria-label="Your own words" maxlength="200" autocomplete="off" spellcheck="false" dir="auto"><input type="range" id="fonts-size" min="${SIZES[0]}" max="${SIZES[1]}" value="${state.size}" style="--value:${sizeShare()}" aria-label="Size"></div><h2 dir="auto">${esc(font.family)}</h2>${styles}<p class="font-note">Letters that a font does not have are shown in another one.</p>`;
+  return `<div class="font-tools"><label class="select"><select id="fonts-sample" aria-label="Sample">${options}</select>${symbol('select', 2.2)}</label><input id="fonts-text" value="${esc(state.text)}" placeholder="Your own text" aria-label="Your own text" maxlength="200" autocomplete="off" spellcheck="false" dir="auto"><input type="range" id="fonts-size" min="${SIZES[0]}" max="${SIZES[1]}" value="${state.size}" style="--value:${sizeShare()}" aria-label="Size"></div><h2 dir="auto">${esc(font.family)}</h2>${styles}<p class="font-note">Letters that a font does not have are shown in another one.</p>`;
 }
 
 function render() {
@@ -204,7 +206,7 @@ function render() {
   if (!system)
     return {
       ...frame,
-      body: '<p class="empty">Fonts can only be shown in the installed system.</p>',
+      body: '<p class="empty">Fonts can only be displayed in the installed system.</p>',
     };
   if (file)
     return {

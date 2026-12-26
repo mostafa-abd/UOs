@@ -44,10 +44,10 @@ function card(item, other, title) {
 /** What the buttons say about the one that is there already. */
 function fate(clash, trash) {
   if (clash.folders)
-    return 'Merge puts what is in both of them into one folder. You are asked again about files with the same name.';
+    return 'Merge combines the contents of both into one folder. You will be asked about files with the same name.';
   return trash
-    ? 'The one that is replaced goes to the Trash.'
-    : 'This disk has no Trash, so the one that is replaced is deleted for good.';
+    ? 'The replaced item will be moved to the Trash.'
+    : 'This disk has no Trash, so the replaced item will be deleted permanently.';
 }
 
 async function askClash(clash, more, { place, trash, count }) {
@@ -69,7 +69,7 @@ async function askClash(clash, more, { place, trash, count }) {
     ? `<label class="for-all"><input type="checkbox" name="all"> Do the same with ${more} more ${both ? 'folder' : 'item'}${more === 1 ? '' : 's'}</label>`
     : '';
   const answered = show(
-    `<div class="dialog clash glass thick" role="alertdialog" aria-label="This name is taken"><h2 dir="auto">“${esc(name)}” is already in “${esc(where)}”</h2><div class="pair">${card(to, from, 'Already there')}${card(from, to, count > 1 ? 'Coming now' : 'The new one')}</div><p class="same" role="status" hidden></p><p>${fate(clash, trash)}</p>${all}<div class="buttons">${cancel}<span></span>${row.join('')}</div></div>`,
+    `<div class="dialog clash glass thick" role="alertdialog" aria-label="This name is already in use"><h2 dir="auto">“${esc(name)}” is already in “${esc(where)}”</h2><div class="pair">${card(to, from, 'Already there')}${card(from, to, count > 1 ? 'Coming now' : 'The new one')}</div><p class="same" role="status" hidden></p><p>${fate(clash, trash)}</p>${all}<div class="buttons">${cancel}<span></span>${row.join('')}</div></div>`,
   );
   compare(clash);
   return answered;
@@ -81,7 +81,9 @@ async function compare({ from, to }) {
   if (!system || from.kind === 'folder' || from.bytes !== to.bytes) return;
   const same = await call('files.same', from.path, to.path).catch(() => null);
   if (same === null || !line.isConnected) return;
-  line.textContent = same ? 'Both files hold exactly the same.' : 'What is in them is different.';
+  line.textContent = same
+    ? 'The contents of both files are exactly the same.'
+    : 'Their contents are different.';
   line.hidden = false;
 }
 
@@ -94,7 +96,7 @@ function refuseLack({ needs, free }, place) {
   const disk = diskOf(place)?.name;
   const where = disk ? `“${disk}”` : 'this computer';
   throw new Error(
-    `There is not enough room on ${where}. This needs ${formatBytes(needs)}, and ${formatBytes(free)} are free. Nothing was changed.`,
+    `There is not enough space on ${where}. This requires ${formatBytes(needs)}, and ${formatBytes(free)} are free. Nothing was changed.`,
   );
 }
 
@@ -110,7 +112,7 @@ export async function carry(kind, refs, place, batch) {
     throw new Error(
       folders[place] && !diskOf(place)?.readOnly
         ? 'A folder cannot be put into itself'
-        : 'Nothing can be put there',
+        : 'Items cannot be placed there',
     );
   if (kind === 'move' && items.every((ref) => holderOf(ref) === place)) return null;
   const goal = kind === 'duplicate' ? '' : ` to “${folders[place].name}”`;

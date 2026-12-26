@@ -209,7 +209,7 @@ export async function openPath(path) {
   const find = async (name) => {
     await refreshFolders(place);
     const item = folders[place]?.items.find((one) => one.name === name);
-    if (!item) throw new Error('It is not there any more.');
+    if (!item) throw new Error('It no longer exists.');
     return item;
   };
   for (const name of names) place = (await find(name)).target;

@@ -310,7 +310,7 @@ async function use(id, what) {
     await change();
   } catch (error) {
     if (!isUnsent(error)) {
-      notify('settings', 'This was not changed', error.message);
+      notify('settings', 'The setting was not changed', error.message);
       return tellAccounts();
     }
     return askUnsent(async () => {
@@ -350,7 +350,7 @@ async function useNotes(id, way) {
         await change(true);
         tellAccounts();
       });
-    notify('settings', 'This was not changed', error.message);
+    notify('settings', 'The setting was not changed', error.message);
   }
   tellAccounts();
 }

@@ -20,7 +20,7 @@ function vpnRow({ id, name, on: isOn, busy: starts }) {
   return row(
     esc(name),
     `<span class="setting-buttons">${button('link:open', id, 'Details…')}${change}</span>`,
-    isBusy ? 'One moment…' : isOn ? 'On. All that goes out passes through it' : 'Off',
+    isBusy ? 'Please wait…' : isOn ? 'On. All that goes out passes through it' : 'Off',
   );
 }
 

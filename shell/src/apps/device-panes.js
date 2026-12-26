@@ -205,7 +205,7 @@ function deviceRow({ address, name, paired, connected }) {
   const busy = Boolean(bluetooth.busy);
   const state =
     bluetooth.busy === address
-      ? 'One moment…'
+      ? 'Please wait…'
       : connected
         ? 'Connected'
         : paired

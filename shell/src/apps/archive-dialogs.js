@@ -42,7 +42,7 @@ export function ask(title, text, buttons, more = '', icon = 'archives') {
 /** `wrong` says that the last one was not right. */
 export const askPassword = (name, wrong) =>
   show(
-    `<form class="dialog password-dialog glass thick" data-form="archive-password" role="dialog" aria-label="Password for the archive"><span class="way-icon">${symbol('lock')}</span><h2 dir="auto">Password for “${esc(name)}”</h2><p role="status">${wrong ? 'This password is not right. Try it again.' : 'This archive can only be opened with its password.'}</p><input name="password" type="password" aria-label="Password" autocomplete="off" spellcheck="false" required maxlength="120" autofocus><label><input type="checkbox" data-shows="password"> Show password</label><div>${cancel}<button class="primary">Open</button></div></form>`,
+    `<form class="dialog password-dialog glass thick" data-form="archive-password" role="dialog" aria-label="Password for the archive"><span class="way-icon">${symbol('lock')}</span><h2 dir="auto">Password for “${esc(name)}”</h2><p role="status">${wrong ? 'This password is not correct. Try again.' : 'This archive can only be opened with its password.'}</p><input name="password" type="password" aria-label="Password" autocomplete="off" spellcheck="false" required maxlength="120" autofocus><label><input type="checkbox" data-shows="password"> Show password</label><div>${cancel}<button class="primary">Open</button></div></form>`,
   );
 
 /** The options that wait while a place is chosen. */
@@ -78,7 +78,7 @@ function showOptions({ items, to, values }) {
         formats.map(({ id, name }) => [id, name]),
         values.format,
       ),
-    )}${field('Where', `<button type="button" ${on('archives:where')}>${symbol('documents')}<span dir="auto">${esc(folderName(to) || 'Home')}</span></button>`)}${field('Size', select('level', levels, values.level))}${field('Split', select('part', partSizes, values.part))}${field('Password', secret('password'))}${field('Again', secret('again'))}<label class="box"><input type="checkbox" name="hideNames" ${values.hideNames ? 'checked' : ''}> Hide the names of the files too</label><p class="problem" role="alert"></p><div>${cancel}<button class="primary">Compress</button></div></form>`,
+    )}${field('Where', `<button type="button" ${on('archives:where')}>${symbol('documents')}<span dir="auto">${esc(folderName(to) || 'Home')}</span></button>`)}${field('Size', select('level', levels, values.level))}${field('Split', select('part', partSizes, values.part))}${field('Password', secret('password'))}${field('Again', secret('again'))}<label class="box"><input type="checkbox" name="hideNames" ${values.hideNames ? 'checked' : ''}> Also hide the names of the files</label><p class="problem" role="alert"></p><div>${cancel}<button class="primary">Compress</button></div></form>`,
   );
   const form = $('.archive-options');
   fitForm(form);
@@ -129,20 +129,20 @@ function submitOptions(form) {
 /** Answers true when the user wants it. */
 export const askForRar = () =>
   ask(
-    'Get the program that makes RAR files?',
-    'Only the makers of RAR have a program for that, and Debian offers it as a download of 0.7\u00a0MB. You can try it for 40 days, and then it needs a licence that you buy from them.',
+    'Download the program that makes RAR files?',
+    'Only the developers of RAR have a program for this, and Debian offers it as a download of 0.7\u00a0MB. You can try it for 40 days. After that, it requires a license that you buy from them.',
     [
       ['', 'Cancel'],
       ['yes', 'Get It'],
     ],
-    `<p><button type="button" class="link-button" ${on('archives:rar-page')}>Licence and prices at rarlab.com</button></p>`,
+    `<p><button type="button" class="link-button" ${on('archives:rar-page')}>License and prices at rarlab.com</button></p>`,
   ).then(Boolean);
 
 /** Answers with 'key', '7z', or nothing. */
 export const askForKey = () =>
   ask(
-    'The 40 days with RAR are over',
-    'To make more RAR files, buy a licence from the makers and choose the file rarreg.key that they send you. RAR files can still be opened, and 7z needs no licence.',
+    'The 40-day trial of RAR has ended',
+    'To make more RAR files, buy a license from the developers and choose the file rarreg.key that they send you. RAR files can still be opened, and 7z requires no license.',
     [
       ['', 'Cancel'],
       ['key', 'Choose Key…'],

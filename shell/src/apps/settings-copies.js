@@ -117,7 +117,7 @@ async function back(value) {
   try {
     await takeOver({ [part]: await call('saved.open', part, Number(time)) });
   } catch ({ message }) {
-    notify('settings', 'It was not brought back', message);
+    notify('settings', 'The item was not restored', message);
   }
 }
 

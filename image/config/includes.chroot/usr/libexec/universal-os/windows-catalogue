@@ -76,7 +76,7 @@ def ask(address, seconds=20, tries=3, **headers):
         if error.code == 304:
             return None
         if error.code == 404:
-            raise Problem('It is not there any more') from error
+            raise Problem('It no longer exists') from error
         if error.code in (429, 502, 503, 504):
             if tries > 1:
                 time.sleep(3)

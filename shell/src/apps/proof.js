@@ -32,7 +32,7 @@ export function initProof() {
   document.addEventListener('submit', async ({ target }) => {
     if (target.dataset.form !== 'proof') return;
     const password = $('#proof-password').value;
-    await send(target, 'One moment…', async () => {
+    await send(target, 'Please wait…', async () => {
       await call('passwords.prove', password);
       // Before the dialog is gone, which means "no" otherwise.
       waiting?.(true);

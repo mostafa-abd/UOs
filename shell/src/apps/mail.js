@@ -411,7 +411,7 @@ function moveTo(role, uid = state.uid) {
 
 const askErase = (uid) =>
   openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="Delete the message"><h2>Delete this message forever?</h2><p>It is deleted on the server too. You cannot undo this.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('mail:erase', uid)}>Delete</button></div></div>`,
+    `<div class="dialog glass thick" role="alertdialog" aria-label="Delete the message"><h2>Delete this message forever?</h2><p>It is deleted on the server too. This cannot be undone.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('mail:erase', uid)}>Delete</button></div></div>`,
     { dim: true },
   );
 

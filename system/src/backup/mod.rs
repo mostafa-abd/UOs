@@ -341,7 +341,7 @@ pub fn start(disk: &str, name: &str, password: &str) -> Answer<Value> {
 fn make_new(root: &Path, password: &str) -> Answer<(String, bool)> {
     let locked = !password.is_empty();
     if locked && password.chars().count() < LEAST_LETTERS {
-        return Err(format!("The password needs {LEAST_LETTERS} letters or more"));
+        return Err(format!("The password needs {LEAST_LETTERS} characters or more"));
     }
     let top = root.join(TOP);
     fs::create_dir_all(&top).map_err(why)?;
@@ -721,7 +721,7 @@ mod tests {
         let store = Store { place: place.join("data"), password: Some("a long password".into()) };
         store.test().unwrap();
         let wrong = Store { place: store.place.clone(), password: Some("another one".into()) };
-        assert_eq!(wrong.test().unwrap_err(), "This password is not right");
+        assert_eq!(wrong.test().unwrap_err(), "This password is not correct");
         let nowhere = Store { place: place.join("nothing"), password: None };
         assert!(nowhere.test().is_err());
 

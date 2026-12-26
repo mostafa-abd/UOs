@@ -23,10 +23,10 @@ export function changeKind(name, end, kinds) {
 
 /** Why a file cannot be saved under this name, or nothing. With `dots` it may be a hidden one. */
 export function problemOfName(name, items, dots = false) {
-  if (!name) return 'Write a name first.';
+  if (!name) return 'Enter a name first.';
   if (dots ? ['.', '..'].includes(name) : name.startsWith('.'))
-    return 'A name cannot begin with a dot or have a slash in it.';
-  if (name.includes('/')) return 'A name cannot begin with a dot or have a slash in it.';
+    return 'A name cannot begin with a dot or contain a slash.';
+  if (name.includes('/')) return 'A name cannot begin with a dot or contain a slash.';
   const there = items.find((item) => item.name === name);
   return there?.kind === 'folder' ? 'A folder here has this name already.' : '';
 }

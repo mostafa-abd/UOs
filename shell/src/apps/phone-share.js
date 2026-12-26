@@ -247,7 +247,7 @@ export function hotspotPage() {
       Boolean(spot.on),
       on('phone:hotspot', spot.on ? 'off' : 'on'),
       state.busy
-        ? 'One moment…'
+        ? 'Please wait…'
         : 'Phones and computers join this computer like a Wi-Fi, to use its internet and to exchange files where there is no other network',
       state.busy,
     ),

@@ -58,13 +58,13 @@ export const nameFor = (items) =>
 
 /** Why these options do not work, or nothing. */
 export function problemOf({ name, format, password, again }) {
-  if (!name) return 'Write a name first.';
+  if (!name) return 'Enter a name first.';
   if (name.startsWith('.') || name.includes('/'))
-    return 'A name cannot begin with a dot or have a slash in it.';
+    return 'A name cannot begin with a dot or contain a slash.';
   if (!password) return '';
   if (password !== again) return 'The two passwords are not the same.';
   if (format === 'zip' && !/^[ -~]{1,99}$/.test(password))
-    return 'In a ZIP file, a password can only have Latin letters, digits and signs. 7z takes every letter.';
+    return 'In a ZIP file, a password can only contain Latin letters, digits and symbols. 7z accepts all characters.';
   return '';
 }
 

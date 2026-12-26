@@ -60,8 +60,8 @@ fn plain_reason(text: &str, code: i32) -> String {
     let has = |words: &[&str]| words.iter().any(|word| text.contains(word));
     match code {
         _ if has(&["no space left on device"]) => "The backup disk is full".into(),
-        12 => "This password is not right".into(),
-        _ if has(&["wrong password", "no key found"]) => "This password is not right".into(),
+        12 => "This password is not correct".into(),
+        _ if has(&["wrong password", "no key found"]) => "This password is not correct".into(),
         _ if has(&["input/output error", "no such device", "transport endpoint"]) => "The backup disk does not answer. It is damaged, or it was pulled out".into(),
         _ if has(&["read-only file system"]) => "This disk can only be read".into(),
         10 => "There is no backup in this place any more".into(),
@@ -294,7 +294,7 @@ mod tests {
     #[test]
     fn mistakes_have_words_for_people() {
         let wrong = r#"{"message_type":"exit_error","code":12,"message":"Fatal: wrong password or no key found"}"#;
-        assert_eq!(plain_reason(wrong, 12), "This password is not right");
+        assert_eq!(plain_reason(wrong, 12), "This password is not correct");
         assert_eq!(plain_reason("write /x: no space left on device\n", 1), "The backup disk is full");
         let other = "x\n{\"message_type\":\"exit_error\",\"code\":1,\"message\":\"Fatal: odd thing\"}\n";
         assert_eq!(plain_reason(other, 1), "odd thing");

@@ -189,7 +189,7 @@ impl History {
     }
 
     fn find(&self, id: u32) -> Answer<&Thing> {
-        self.things.iter().find(|thing| thing.id == id).ok_or_else(|| "It is not there any more".into())
+        self.things.iter().find(|thing| thing.id == id).ok_or_else(|| "It no longer exists".into())
     }
 
     fn remove(&mut self, id: u32) {

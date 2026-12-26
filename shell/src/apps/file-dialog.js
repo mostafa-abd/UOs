@@ -95,7 +95,7 @@ function row(item) {
 function emptyText() {
   if (box.query) return box.isBusy ? 'Searching…' : 'Nothing found';
   if (!box.items) return 'Opening…';
-  return box.files ? 'Nothing here that can be opened' : 'No folders in here';
+  return box.files ? 'Nothing here can be opened' : 'No folders in here';
 }
 
 const chosenItems = () => {
@@ -131,7 +131,7 @@ function draw() {
       (rows.slice(0, MOST).map(row).join('') ||
         `<p class="empty" data-key="none">${esc(box.problem || emptyText())}</p>`) +
       (rows.length > MOST
-        ? `<p class="empty" data-key="more">There is more. Search to see fewer.</p>`
+        ? `<p class="empty" data-key="more">There are more items. Search to narrow the list.</p>`
         : ''),
   );
   $('[role="alert"]', dialog).textContent = box.note || (rows.length ? box.problem : '');
@@ -223,8 +223,8 @@ function save() {
   const isThere = items.some((item) => item.name === name);
   if (isThere && box.replaces !== name) {
     const note = box.isForApp
-      ? `“${name}” is here already. If you replace it, what is in it now is gone.`
-      : `“${name}” is here already. If you replace it, it goes to the Trash.`;
+      ? `“${name}” already exists here. If you replace it, its current contents will be deleted.`
+      : `“${name}” already exists here. If you replace it, it will be moved to the Trash.`;
     return (Object.assign(box, { note, replaces: name }), draw());
   }
   finish({ folder, name, path: pathIn(folder, name), replaces: isThere }, folder);

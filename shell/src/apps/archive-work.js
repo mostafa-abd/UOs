@@ -59,7 +59,7 @@ export const closeArchive = (id) => void call('archives.close', id).catch(() => 
 /** Takes items out, or everything, and answers with the names of what is new. */
 export async function takeOut(about, to, { items = [], own = true } = {}) {
   if (!items.length && isBomb(about)) {
-    const text = `It has ${formatBytes(about.packed)} now and needs ${formatBytes(about.size)}. Archives that grow like this are sometimes made to fill a disk.`;
+    const text = `It is ${formatBytes(about.packed)} now and requires ${formatBytes(about.size)}. Archives that grow like this are sometimes made to fill a disk.`;
     const go = await ask(`Extract “${about.name}”?`, text, [
       ['', 'Cancel'],
       ['yes', 'Extract'],
@@ -80,7 +80,7 @@ async function readyForRar() {
   let state = await call('archives.rar');
   if (!state.there) {
     if (!(await askForRar())) stop();
-    state = await runJob('archives.getRar', {}, 'Getting the program for RAR');
+    state = await runJob('archives.getRar', {}, 'Downloading the program for RAR');
   }
   while (!state.key && !state.days) {
     const wish = await askForKey();
@@ -90,7 +90,7 @@ async function readyForRar() {
       (await chooseFile('Downloads', 'Choose the key for RAR', /\.key$/i, 'Choose')) ?? stop();
     try {
       state = await call('archives.rarKey', path);
-      notify(APP, 'RAR', 'The key works. Thank you for paying the makers.');
+      notify(APP, 'RAR', 'The key works. Thank you for supporting the developers.');
     } catch (error) {
       tell('RAR', error);
     }

@@ -123,7 +123,7 @@ async function submit(form) {
   const password = $('input', form).value;
   const { what } = form.dataset;
   await saveNow();
-  if (await send(form, 'One moment…', () => call('reset.ask', what, password))) {
+  if (await send(form, 'Please wait…', () => call('reset.ask', what, password))) {
     refresh();
     if (what !== 'forget') runAction('power:ask-restart');
   }

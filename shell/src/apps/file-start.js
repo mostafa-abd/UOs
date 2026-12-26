@@ -79,7 +79,7 @@ function draw() {
     'Recent Files',
     files
       ? `<div class="file-grid" style="--icon:64px;--text-size:13px">${files}</div>`
-      : '<p>Files that you open come here.</p>',
+      : '<p>Files that you open are listed here.</p>',
   )}${section('Disks', `<div class="start-disks">${system}${disks.join('')}</div>`)}</div>`;
 }
 

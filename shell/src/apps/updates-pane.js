@@ -242,7 +242,7 @@ export async function openNews() {
 /* ---------- Choices ---------- */
 
 const change = async (name, ...args) => {
-  await attempt('This was not changed', name, ...args);
+  await attempt('The setting was not changed', name, ...args);
   loadUpdates();
 };
 
@@ -259,7 +259,7 @@ function askBack(version) {
 async function submitBack(form) {
   const { version } = form.dataset;
   const password = $('input', form).value;
-  const done = await send(form, 'One moment…', () => call('updates.back', version, password));
+  const done = await send(form, 'Please wait…', () => call('updates.back', version, password));
   if (done)
     notify('settings', 'Older version', 'It is used after a restart.', {
       actions: [['restart', 'Restart…']],

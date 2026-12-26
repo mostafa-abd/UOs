@@ -112,7 +112,7 @@ test('what is gone is said, and a new change ends the way forward', async () => 
   );
   const { name } = findItem(copy);
   folders.pictures.items = folders.pictures.items.filter((item) => item.name !== name);
-  assert.match((await undo()).problem, /not there any more/);
+  assert.match((await undo()).problem, /no longer exists/);
   assert.equal(nextUndo(), null);
   await act('New Folder', (batch) => createFolder('documents', batch));
   await undo();

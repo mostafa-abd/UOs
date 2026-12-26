@@ -170,7 +170,7 @@ export function initPasswordsPane() {
     },
     'passwords:offer': async () => {
       if (!system) return;
-      await attempt('This was not changed', 'passwords.offer', saved.offers === false);
+      await attempt('The setting was not changed', 'passwords.offer', saved.offers === false);
       load();
     },
   });

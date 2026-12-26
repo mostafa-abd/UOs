@@ -468,7 +468,7 @@ function problemStep() {
     choices(
       place
         ? button('settings:open', place[0], place[1])
-        : choice('sound-check:repair', '', state.busy ? 'One moment…' : fix, true),
+        : choice('sound-check:repair', '', state.busy ? 'Please wait…' : fix, true),
       place ? choice('sound-check:look', '', 'Look Again') : choice('sound-check:skip', '', 'Skip'),
     ),
   );
@@ -485,7 +485,7 @@ function hearStep() {
     choices(
       choice('sound-check:heard', 'both', 'Yes, Both', true),
       choice('sound-check:heard', 'side', 'Only One Side'),
-      choice('sound-check:heard', 'nothing', busy ? 'One moment…' : 'Nothing'),
+      choice('sound-check:heard', 'nothing', busy ? 'Please wait…' : 'Nothing'),
       choice('sound-check:play', '', 'Play Again'),
     ),
   );
@@ -524,7 +524,7 @@ function talkStep() {
   const { mic, heard, facts, busy } = state;
   const devices = facts.inputs.map((one) => [esc(one.key), esc(deviceName(one))]);
   const now = {
-    opens: 'One moment…',
+    opens: 'Please wait…',
     listens: 'Say something now…',
     plays: 'This is what others hear…',
   }[mic];
@@ -616,7 +616,7 @@ function endStep() {
     choices(
       ...(endPlaces[end] ? [button('settings:open', ...endPlaces[end])] : []),
       ...(['silent', 'broken', 'deaf'].includes(end)
-        ? [choice('sound-check:again', '', state.busy ? 'One moment…' : 'Start the Sound Again')]
+        ? [choice('sound-check:again', '', state.busy ? 'Please wait…' : 'Start the Sound Again')]
         : []),
       choice('sound-check:start', '', 'Start Over'),
     ),

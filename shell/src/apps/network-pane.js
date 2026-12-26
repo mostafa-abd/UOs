@@ -213,7 +213,7 @@ const openNetworkForm = (what) =>
   openForm('network', { ...forms[what].open(), data: `data-what="${what}"` });
 
 async function submit(form) {
-  if (!(await send(form, 'One moment…', forms[form.dataset.what].send))) return;
+  if (!(await send(form, 'Please wait…', forms[form.dataset.what].send))) return;
   if (form.dataset.what === 'proxy') loadProxy();
   loadComputer();
   loadConnections();

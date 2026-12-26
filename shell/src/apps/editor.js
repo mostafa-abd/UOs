@@ -214,7 +214,11 @@ async function restore() {
     showDocument(blank({ ...about, saved: null, isKept: true, counts: count(text) }));
   }
   if (texts.length)
-    notify(APP, 'Your unsaved text is back', 'Save it, or close it if you do not need it.');
+    notify(
+      APP,
+      'Your unsaved text has been restored',
+      'Save it, or close it if you do not need it.',
+    );
 }
 
 /* ---------- Opening ---------- */
@@ -255,7 +259,7 @@ async function open(path) {
 
 const noteOf = ({ mixed }) =>
   mixed
-    ? 'The lines of this file end in different ways. When you save it, all of them end the same way.'
+    ? 'The lines of this file end in different ways. When you save it, they will all end the same way.'
     : '';
 
 /** A new document goes where Settings says, see Saved Files. */
@@ -301,7 +305,7 @@ function saved(doc, text, news) {
     notify(
       APP,
       `“${doc.name}” is saved`,
-      'It has more than 2 MB now, so this app cannot open it again.',
+      'It is now larger than 2 MB, so this app cannot open it again.',
     );
   return true;
 }
@@ -322,7 +326,7 @@ async function store(doc) {
       if (!answer.changed && !answer.gone) return saved(doc, text, { mark: answer.mark });
       if (answer.gone) {
         const choice = await askUser(
-          `“${doc.name}” is not there any more`,
+          `“${doc.name}” no longer exists`,
           'It was moved, renamed or deleted since you opened it. You can save your text as a new file.',
           [
             ['', 'Cancel'],
@@ -333,7 +337,7 @@ async function store(doc) {
       }
       const choice = await askUser(
         `“${doc.name}” was changed by another program`,
-        'If you replace it, the changes of the other program are lost. If you load it, your text can come back with Undo.',
+        'If you replace it, the changes of the other program are lost. If you load it, you can restore your text with Undo.',
         [
           ['', 'Cancel'],
           ['load', 'Load'],
@@ -381,7 +385,7 @@ async function load(doc) {
 async function revert(doc) {
   const choice = await askUser(
     `Go back to the saved version of “${doc.name}”?`,
-    'Your changes since then are taken out. Undo brings them back.',
+    'Your changes since then will be removed. Undo restores them.',
     [
       ['', 'Cancel'],
       ['load', 'Revert'],
@@ -409,7 +413,7 @@ function rename(doc) {
 async function mayClose(doc) {
   const [title, text] = doc.path
     ? [`Save the changes to “${doc.name}”?`, 'Your changes are lost if you do not save them.']
-    : ['Keep this new document?', 'You can save it as a file, or delete it.'];
+    : ['Save this new document?', 'You can save it as a file, or delete it.'];
   const choice = await askUser(title, text, [
     ['drop', doc.path ? 'Don’t Save' : 'Delete'],
     ['', 'Cancel'],
@@ -452,7 +456,7 @@ function render() {
   const about = [doc.path && folderName(folderOf(doc.path)), isEdited(doc) && 'Edited'];
   const kind = [
     !system && 'Sample files, kept until the page closes',
-    doc.readOnly && 'Can only be read',
+    doc.readOnly && 'Read only',
     endNames[doc.end],
     'UTF-8',
   ];
@@ -615,7 +619,7 @@ export const editor = {
     guardClose(APP, holdWindow);
     // A text file has no room for fonts, so this is how the app shows all of them.
     useFontPanel(APP, {
-      title: 'For everything in the Text Editor. The files stay plain text.',
+      title: 'Applies to everything in the Text Editor. The files stay plain text.',
       ...{ least: SIZES.least, most: SIZES.most, size: SIZES.normal },
       read: () => ({ ...prefs.editorLook, size: prefs.editorSize }),
       write({ size, ...look }) {

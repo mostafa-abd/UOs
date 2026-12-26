@@ -312,7 +312,7 @@ async function askDeleteCalendar(id) {
   const answer = await ask(
     `Delete the calendar “${name}”?`,
     count
-      ? `Its ${count} event${count > 1 ? 's are' : ' is'} deleted too. You cannot undo this.`
+      ? `Its ${count} event${count > 1 ? 's are' : ' is'} deleted too. This cannot be undone.`
       : 'There are no events in it.',
     [
       ['no', 'Cancel'],

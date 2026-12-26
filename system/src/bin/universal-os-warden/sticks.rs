@@ -202,7 +202,7 @@ fn make(uid: u32, device: &str, format: &str, name: &str) -> Answer<()> {
 pub fn erase(uid: u32, device: &str, format: &str, name: &str, secret: &str, parts: usize, password: &str) -> Answer<()> {
     let (_, _, kind, _) = maker(format).ok_or("Unknown format")?;
     if !(1..=4).contains(&parts) || (!secret.is_empty() && secret.chars().count() < 8) {
-        return Err(if parts > 4 || parts == 0 { "Unknown request".into() } else { "The password needs at least 8 letters".into() });
+        return Err(if parts > 4 || parts == 0 { "Unknown request".into() } else { "The password needs at least 8 characters".into() });
     }
     let target = find(uid, device, password)?;
     let mut places = vec![target.device.clone()];

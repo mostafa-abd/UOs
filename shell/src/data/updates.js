@@ -43,7 +43,7 @@ export function describeFound({ version, count, bytes }) {
 /** { text, detail } for the row "Updates of the system". */
 export function describeUpdates(state) {
   if (!state) return { text: 'Looking…', detail: '' };
-  if (state.running) return { text: 'Working', detail: running[state.step] ?? 'One moment…' };
+  if (state.running) return { text: 'Working', detail: running[state.step] ?? 'Please wait…' };
   const checked = state.checked ? `Last looked ${day(state.checked)}.` : 'Not looked yet.';
   // Only one of the two servers worked, ours or the one of Debian.
   const missed = state.missed ? ` ${state.missed}.` : '';

@@ -55,7 +55,7 @@ export function permissionPane() {
   const head = `<div class="group intro">${iconFor(app)}<h2 dir="auto">${esc(appName(app))}</h2><p>${facts[kind]}</p></div>`;
   if (kind === 'android')
     return `${head}${problem(error)}${group(row('Its permissions', button('permissions:android', app, 'Open in Android…'), 'Camera, microphone, contacts and more'))}`;
-  if (!system) return head + group(value('Permissions', 'Shown on a real computer'));
+  if (!system) return head + group(value('Permissions', 'Available on a real computer'));
   if (error) return `${head}${problem(error)}`;
   if (!rights) return head + group(LOOKING);
   const rows = rowsOf(kind, rights).map(({ right, name, detail, isOn, answer }) =>

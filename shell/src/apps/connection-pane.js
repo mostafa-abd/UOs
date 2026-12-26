@@ -284,7 +284,7 @@ export function initConnectionPane() {
     if (target.dataset.form === 'link-forget') {
       const { name } = state.link;
       const { linkId } = target.dataset;
-      if (await send(target, 'One moment…', () => call('net.forget', linkId))) {
+      if (await send(target, 'Please wait…', () => call('net.forget', linkId))) {
         notify('settings', name, 'This connection was removed.');
         runAction('settings:back');
         loadConnections();

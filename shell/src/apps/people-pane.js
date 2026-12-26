@@ -179,7 +179,7 @@ async function submitAdd(form) {
   const problem = problemWithPassword(next, field('person-again').value);
   if (problem) return refuse(form, problem);
   let answer;
-  const done = await send(form, 'One moment…', async () => {
+  const done = await send(form, 'Please wait…', async () => {
     answer = await call(
       'people.add',
       user,
@@ -305,7 +305,7 @@ async function submit(form) {
   const problem = look?.(form);
   if (problem) return refuse(form, problem);
   let answer;
-  const isDone = await send(form, 'One moment…', async () => {
+  const isDone = await send(form, 'Please wait…', async () => {
     answer = await ask(form, form.dataset.user, $('#own-password', form)?.value ?? '');
   });
   if (isDone) done?.(answer);

@@ -261,7 +261,7 @@ async function submitKey(form) {
   const problem = problemWithLastGroup(plan.key, valueOf(form, 'last-group'));
   if (problem) return refuse(form, problem);
   const { id, password, key } = plan;
-  const done = await send(form, 'One moment…', async () => {
+  const done = await send(form, 'Please wait…', async () => {
     const { ring, cipher } = await makeRing(password, key);
     await lock(id, ring, cipher);
   });
@@ -269,7 +269,7 @@ async function submitKey(form) {
 }
 
 async function submitLock(form) {
-  const done = await send(form, 'One moment…', async () => {
+  const done = await send(form, 'Please wait…', async () => {
     const { ring } = lockedNotes()[0].locked;
     const cipher = await openRing(ring, { password: valueOf(form, 'vault-now') });
     await lock(Number(form.dataset.note), ring, cipher);
@@ -312,7 +312,7 @@ async function submitChange(form) {
   if (problem) return refuse(form, problem);
   const key = valueOf(form, 'vault-key');
   const way = key ? { key } : { password: valueOf(form, 'vault-now') };
-  const done = await send(form, 'One moment…', async () => {
+  const done = await send(form, 'Please wait…', async () => {
     await saving;
     // Every note has its own copy of the ring. All of them change in one step, or none does.
     const rings = new Map();

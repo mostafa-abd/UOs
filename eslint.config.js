@@ -10,6 +10,11 @@ export default [
     files: ['system/src/host.js'],
     languageOptions: { globals: { ...globals.browser, PAGE: 'readonly', SAVED: 'readonly' } },
   },
+  // The pages of the extension that the person adds to Chrome and Edge.
+  {
+    files: ['system/src/moving/put/*.js'],
+    languageOptions: { globals: { ...globals.browser, chrome: 'readonly' } },
+  },
   {
     files: ['scripts/**', 'tests/**', 'desktop/**', 'migration/**', 'stores/**', '*.config.js'],
     languageOptions: { globals: globals.node },

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Bring Your Sign-Ins</title>
+    <link rel="stylesheet" href="page.css" />
+    <script src="helper.js"></script>
+    <script type="module" src="page.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Add your sign-ins to this browser</h1>
+      <p id="profile" hidden></p>
+      <p>
+        This page adds the sign-ins from your previous browser to this one. Nothing is sent
+        anywhere, and nothing is stored without encryption.
+      </p>
+      <form id="form">
+        <label for="password">Password for the file</label>
+        <input id="password" type="password" autocomplete="off" required autofocus />
+        <p class="hint">Enter the password that you chose in the previous browser or in Windows.</p>
+        <label class="box"
+          ><input id="signins" type="checkbox" checked /> <span>Sign-ins</span></label
+        >
+        <label class="box"
+          ><input id="bookmarks" type="checkbox" checked /> <span>Bookmarks</span></label
+        >
+        <label class="box"
+          ><input id="history" type="checkbox" checked /> <span>History</span></label
+        >
+        <button id="go" type="submit">Add to this browser</button>
+      </form>
+      <p id="state" role="status"></p>
+      <section id="done" hidden>
+        <h2 id="result"></h2>
+        <ul id="lines"></ul>
+        <p>
+          Some websites bind a sign-in to one computer. These websites ask you to sign in again.
+        </p>
+        <p id="short" hidden></p>
+        <p>
+          Remove this extension now, because it is no longer needed. You can also turn off
+          “Developer mode” again. Then return to the window “Bring Your Things” and select “It Is
+          Done”.
+        </p>
+        <button id="remove" type="button">Remove this extension</button>
+      </section>
+    </main>
+  </body>
+</html>

@@ -352,12 +352,16 @@ fn run(package: &Package) -> Answer<()> {
             Ok((state, reason, look)) => set(&program.id, state, &reason, look),
             Err(reason) if reason == place::STOPPED => set(&program.id, "waiting", "", false),
             // The others may still work, also when the internet is away for a moment.
-            Err(reason) => set(&program.id, "waiting", &reason, false),
+            // What follows after the first line is for technicians.
+            Err(reason) => set(&program.id, "waiting", reason.lines().next().unwrap_or_default(), false),
         }
     }
-    if package.files.iter().any(|file| file.keep) && !STOP.load(Ordering::Relaxed) {
+    if !STOP.load(Ordering::Relaxed) {
         let mut on_bytes = go_on("files");
-        let all = kept::move_all(package, &mut |step| on_bytes(step["bytes"].as_u64().unwrap_or(0)))?;
+        let items = read()["items"].take();
+        let is_waiting = |program: &&Program| !["ready", "ask", "no"].contains(&items[&program.id]["state"].as_str().unwrap_or_default());
+        let waiting = package.programs.iter().filter(is_waiting).map(|program| program.name.clone()).collect();
+        let all = kept::move_all(package, waiting, &mut |step| on_bytes(step["bytes"].as_u64().unwrap_or(0)))?;
         tell(json!({ "kept": all }));
     }
     Ok(())
@@ -484,5 +488,40 @@ mod tests {
         let (sums, one) = (package.sums().unwrap(), &package.programs[0]);
         assert!(place_data(&package, &sums, one, &way(one), &made.home(), &mut |_| true).unwrap());
         assert_eq!(fs::read_to_string(made.home().join(".var/app/org.videolan.VLC/config/vlc/vlcrc")).unwrap(), "x");
+    }
+
+    /// The whole way of a package on a real drive of Windows, which the script that starts this makes.
+    #[test]
+    #[ignore = "needs a drive with a package, and writes to the home folder that HOME names"]
+    fn a_whole_move() {
+        assert!(home().starts_with("/tmp"), "only with a home folder for this");
+        let stop_now = || drop(stop());
+        let wait = |ends: bool| {
+            for turn in 0.. {
+                std::thread::sleep(Duration::from_millis(50));
+                if ends && turn == 4 {
+                    stop_now();
+                }
+                if !BUSY.load(Ordering::Relaxed) {
+                    return state();
+                }
+            }
+            unreachable!()
+        };
+        let package = || super::super::package::find().unwrap().expect("no package was found");
+        println!("found: {}", package().view());
+        println!("checked: {:?}", package().check(|_, _| ()));
+        let begun = fs::read_to_string(note()).is_ok();
+        start(package(), &[]).unwrap();
+        println!("stopped: {}", wait(!begun)["kept"]["paths"]);
+        start(package(), &[]).unwrap();
+        println!("after it went on: {}", wait(false));
+        for one in state()["kept"]["left"].as_array().unwrap().clone() {
+            kept::give(one["from"].as_str().unwrap()).unwrap();
+        }
+        start(package(), &[]).unwrap();
+        let end = wait(false);
+        println!("after the decisions: complete {}, left {}", end["kept"]["complete"], end["kept"]["left"]);
+        println!("changed since: {:?}", kept::changed());
     }
 }

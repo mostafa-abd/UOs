@@ -247,7 +247,7 @@ function betweenPart() {
       ),
       row(
         'Passwords',
-        button('things:passwords', '', 'Show How…'),
+        button('things:passwords', '', 'Show Instructions…'),
         'Each browser exports its passwords itself, after you confirm',
       ),
       switchRow(

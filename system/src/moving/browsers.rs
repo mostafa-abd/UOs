@@ -440,7 +440,7 @@ mod tests {
         assert!(home().starts_with("/tmp"), "only with a home folder for this");
         let day = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64() + 86400.0;
         let cookie = |name: &str, more: Value| {
-            let mut one = json!({ "name": name, "value": "1", "domain": "site.localhost", "hostOnly": true, "path": "/", "secure": false, "httpOnly": true, "sameSite": "lax", "session": true });
+            let mut one = json!({ "name": name, "value": "made-up-secret", "domain": "site.localhost", "hostOnly": true, "path": "/", "secure": false, "httpOnly": true, "sameSite": "lax", "session": true });
             more.as_object().unwrap().iter().for_each(|(key, value)| one[key] = value.clone());
             one
         };
@@ -457,6 +457,10 @@ mod tests {
         let file = home().join("edge.uosmove");
         fs::write(&file, signin::tests::close(&all, "a made-up word", signin::ROUNDS)).unwrap();
         assert!(signin::open(&file, "another").is_err());
+        // One that the extension itself has closed, if the script brought it.
+        if let Ok(own) = std::env::var("UOS_FILE") {
+            println!("from the extension: {}", signin::open(Path::new(&own), "a made-up word").unwrap());
+        }
         engine::prepare();
         set_stay(true).unwrap();
         let every = Parts { bookmarks: true, history: true, sign_ins: true };
@@ -468,6 +472,11 @@ mod tests {
             assert!(matches!(find("brave").unwrap().begin(false), Err(reason) if reason == OPEN));
             close_brave();
         }
+        // Without it, what lasts only as long as the browser is open is gone.
+        set_stay(false).unwrap();
+        find("brave").unwrap().show(Some("http://site.localhost:8099/turn-without")).unwrap();
+        std::thread::sleep(std::time::Duration::from_secs(8));
+        close_brave();
         println!("from Firefox: {:?}", between("firefox", "brave", Parts { sign_ins: false, ..every }));
         println!("once more: {:?}", between("firefox", "brave", Parts { sign_ins: false, ..every }));
         println!("in Brave: {}", read(find("brave").unwrap()).unwrap());

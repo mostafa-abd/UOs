@@ -346,8 +346,8 @@ if ($Pack) {
 if ($Fit) {
     # The timer and the counting next to the window are the real ones here.
     $State.Found = @{
-        Programs = @($programs | Where-Object { $_.Id -eq 'edge' }); Owned = @{}; System = $Fit.Substring(0, 2); User = $me; Personal = @(); Temporary = [pscustomobject]@{ Keep = $false; Decided = $false; Nodes = @() }
-        Files = @('Videos', 'Old' | ForEach-Object { New-FileNode "$Fit\$_" $true 'files' "~/$_" $null })
+        Programs = @($programs | Where-Object { $_.Id -eq 'edge' }); Owned = @{}; System = $Fit.Substring(0, 2); User = $me; Personal = @(); Temporary = [pscustomobject]@{ Keep = $false; Decided = $false; Nodes = @(New-FileNode "$Fit\Temp" $true 'temporary' '~/Temp' $null) }
+        Files = @('Videos', 'Old', 'Small' | ForEach-Object { New-FileNode "$Fit\$_" $true 'files' "~/$_" $null })
     }
     foreach ($item in $State.Found.Programs) { $item.Bundle.Data = @(); $item.Sizes = $null }
     $State.Open.Clear()
@@ -395,7 +395,16 @@ if ($Fit) {
         $State.Trial = $true; Show-Page
         $seen.Trial = [bool] $Live.Fit
         $State.Trial = $false; Show-Page
-        # Something is deleted in another window.
+        # Something is deleted in another window: only the largest folders are counted by themselves.
+        Use-OtherWindow { [IO.File]::Delete("$Fit\Small\s.bin"); [IO.Directory]::Delete("$Fit\Temp", $true) }
+        $small = $State.Found.Files[2]; $temporary = $State.Found.Temporary.Nodes[0]
+        Wait-For { -not $Shared.Busy -and $Live.Fit.Count.IsEnabled }
+        $seen.Returned = $small.Bytes, $temporary.Bytes
+        Push-Button (Find-Button 'Calculate again')
+        $seen.Counting = $Live.Fit.Count.IsEnabled
+        Wait-For { -not $Shared.Busy }
+        Update-Window
+        $seen.Counted = $small.Bytes, $Live.Fit.Count.IsEnabled
         Use-OtherWindow { [IO.File]::Delete("$Fit\Videos\film.bin") }
         Wait-For { $Live.Fit.State.Text -eq 'There is enough space.' }
         $seen.Green = Get-Fits

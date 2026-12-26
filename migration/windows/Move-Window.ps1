@@ -869,13 +869,18 @@ function Request-Size {
     }
 }
 
-# The person was in another window and may have deleted or moved something there.
-function Request-Recount {
+# The person was in another window and may have deleted or moved something there: the folders that the
+# card names and the temporary files are counted again. $All: everything on the drive of Windows.
+function Request-Recount([bool] $All) {
     if ($State.Page -notin 'Summary', 'End' -or $State.Trial -or -not $Live.Fit -or -not $Work) { return }
-    $here = @($Choice + $Between | Where-Object { $_.Bytes -ge 0 -and (Test-Inside $_.Path "$($State.Found.System)\") })
-    # Temporary files are in the first ones.
-    $first = @($here | Where-Object { $_.Name -in 'AppData', 'Downloads' })
-    $Shared.Again = @($first) + @($here | Where-Object { $_ -notin $first }) + @($State.Found.Programs | Where-Object { $_.Keep -and $null -ne $_.Sizes })
+    if ($All) {
+        $things = @($State.Found.Temporary.Nodes) + $Choice + $Between + @($State.Found.Programs | Where-Object { $_.Keep })
+    } else { $things = @(Get-TemporaryNode $Choice $State.Found.Temporary) + @(Get-ListedKept | ForEach-Object { $_.Thing }) }
+    # What is not counted yet has its turn anyway.
+    $Shared.Again = @($things | Where-Object {
+            if (-not $_) { $false } elseif ($_.PSObject.Properties['Bundle']) { $null -ne $_.Sizes }
+            else { $_.Bytes -ge 0 -and (Test-Inside $_.Path "$($State.Found.System)\") }
+        })
     $Shared.Busy = $true
 }
 
@@ -903,6 +908,7 @@ function Update-Fit([long] $Package) {
     $view.State.Foreground = Get-Brush $Colors[$color]
     $view.Card.Background = Get-Brush $(switch ($color) { 'bad' { '#FDF1F0' } 'ask' { 'White' } default { '#EAF6EF' } })
     $view.Card.BorderBrush = Get-Brush $(switch ($color) { 'bad' { '#EDBDB9' } 'ask' { '#E3E6EC' } default { '#BFE0CC' } })
+    $view.Count.IsEnabled = -not ($Shared -and $Shared.Busy)
     $view.Help.Visibility = $(if ($fit.Missing) { 'Visible' } else { 'Collapsed' })
     $view.Place.Visibility = $(if ($Package) { 'Visible' } else { 'Collapsed' })
     $Live.Fits = -not $fit.Missing
@@ -930,8 +936,10 @@ function Get-LargeKept {
     }
 }
 
+function Get-ListedKept { Get-LargeKept | Sort-Object Bytes -Descending | Select-Object -First 8 }
+
 function Show-FitList {
-    $all = @(Get-LargeKept | Sort-Object Bytes -Descending | Select-Object -First 8)
+    $all = @(Get-ListedKept)
     # The buttons stay as they are while nothing changes, so that nobody presses beside them.
     $key = @($all | ForEach-Object { "$($_.Path)|$($_.Bytes)|$($_.Keep)" }) -join '?'
     if ($Live.Listed -ceq "+$key") { return }
@@ -971,9 +979,11 @@ function New-FitCard {
     $view = @{ Need = New-Text '' 14 'text' $true (Get-Edge 0 8 0 0); Free = New-Text '' 14; State = New-Text '' 16 'good' $true (Get-Edge 0 2 0 0) }
     $view.Place = New-Text (T 'The package will also require space on this drive. You can choose another drive for it above.') 13 'soft'
     $view.List = New-Stack
+    $view.Count = New-Button (T 'Calculate again') 'Pill' $null { Request-Recount $true; Update-Window }
+    $view.Count.Margin = Get-Edge 8 0 0 0
     $help = @((New-Text (T 'Temporary files can be deleted on the storage page of Windows. Universal OS deletes nothing itself.') 14 'text' $false (Get-Edge 0 10 0 6)),
-        (New-Stack 'Horizontal' @(New-Button (T 'Open the storage page of Windows') 'Main' $null { Open-Storage })),
-        (New-Text (T 'The space is calculated again when you return to this window.') 13 'soft' $false (Get-Edge 0 6 0 0)))
+        (New-Stack 'Horizontal' @((New-Button (T 'Open the storage page of Windows') 'Main' $null { Open-Storage }), $view.Count)),
+        (New-Text (T 'When you return to this window, the available space, the temporary files and the largest folders are calculated again. If you changed other folders, select "Calculate again".') 13 'soft' $false (Get-Edge 0 6 0 0)))
     if ($isEnd) { $help += New-Text (T 'You can also move large files to another drive. To leave something behind, create the package again.') 14 'text' $false (Get-Edge 0 6 0 0) }
     else {
         $help += New-Text (T 'You can create the package now. The replacement of Windows can start only when there is enough space.') 14 'text' $false (Get-Edge 0 8 0 0)

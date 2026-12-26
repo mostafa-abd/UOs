@@ -195,6 +195,13 @@ test(
         assert.equal(spawnSync('fsutil', ['sparse', 'setflag', file]).status, 0);
         truncateSync(file, size);
       }
+      for (const [folder, name] of [
+        ['Small', 's.bin'],
+        ['Temp', 't.tmp'],
+      ]) {
+        mkdirSync(join(root, folder));
+        writeFileSync(join(root, folder, name), 'x'.repeat(1000));
+      }
       const seen = show('-Fit', root);
       const free = 'Can be made available: 16 GB';
       const more = 'The calculation is still in progress.';
@@ -210,6 +217,10 @@ test(
         [seen.Here[1], seen.Here[2]],
         ['Can be made available: 15 GB', 'Missing: 3 GB'],
       );
+      // A small folder waits for the button. Temporary files do not, also when they are gone.
+      assert.deepEqual(seen.Returned, [1000, 0]);
+      assert.equal(seen.Counting, false);
+      assert.deepEqual(seen.Counted, [0, true]);
       assert.equal(seen.Trial, false);
       assert.ok(seen.Words.includes('Videos, 4.7 GB'));
       // The page of Windows, the older program for it, or one calm sentence.

@@ -67,6 +67,11 @@ pub struct Around {
     socket: Mutex<Option<UdpSocket>>,
 }
 
+/// Takes one of `most` places. Who gets none also takes none away from those who come later.
+pub fn has_room(taken: &AtomicUsize, most: usize) -> bool {
+    taken.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |count| (count < most).then_some(count + 1)).is_ok()
+}
+
 fn failed(error: std::io::Error) -> String {
     error.to_string()
 }
@@ -113,7 +118,7 @@ impl Hub {
     }
 
     pub fn start_nearby(self: &Arc<Self>) -> Answer<()> {
-        let door = TcpListener::bind((Ipv4Addr::UNSPECIFIED, PORT)).map_err(|_| "Another program on this computer already uses LocalSend")?;
+        let door = TcpListener::bind((Ipv4Addr::UNSPECIFIED, PORT)).map_err(|_| "Another program on this computer is already using LocalSend")?;
         let socket = listen().map_err(failed)?;
         *self.around.socket.lock().unwrap() = Some(socket.try_clone().map_err(failed)?);
         let hub = Arc::clone(self);
@@ -125,7 +130,7 @@ impl Hub {
                     std::thread::sleep(Duration::from_millis(200));
                     continue;
                 };
-                if !hub.may_come(&stream) || !hub.is_open() || hub.around.visits.fetch_add(1, Ordering::SeqCst) >= MOST_VISITS {
+                if !hub.may_come(&stream) || !hub.is_open() || !has_room(&hub.around.visits, MOST_VISITS) {
                     continue;
                 }
                 let hub = Arc::clone(&hub);
@@ -181,7 +186,7 @@ impl Hub {
         if is_less {
             self.changed();
         }
-        self.around.session.lock().unwrap().take_if(|session| session.used.elapsed() > Duration::from_secs(120) && !session.files.values().any(Coming::is_moving));
+        self.around.session.lock().unwrap().take_if(Session::is_over);
     }
 
     fn hear_around(self: &Arc<Self>, socket: &UdpSocket) {
@@ -260,7 +265,7 @@ impl Hub {
         let head = http.head().map_err(words)?;
         // Pages of the web have no business here.
         let result = if head.field("origin").is_some() {
-            Err((403, "Not for pages"))
+            Err((403, "Not available for pages"))
         } else {
             match (head.method(), head.path().trim_start_matches("/api/localsend/")) {
                 ("GET", "v2/info" | "v1/info") => Ok(self.card()),
@@ -359,7 +364,7 @@ impl Hub {
                 Ok(done) if done == size => Ok(file),
                 other => {
                     let _ = std::fs::remove_file(path);
-                    Err(other.err().unwrap_or_else(|| "Only a part of it arrived".into()))
+                    Err(other.err().unwrap_or_else(|| "Only a part of it was delivered".into()))
                 }
             }
         });
@@ -372,7 +377,7 @@ impl Hub {
                 moved.end(&Err(reason));
                 self.changed();
                 self.tell_arrived(&moved);
-                Err((500, "It did not arrive"))
+                Err((500, "It was not delivered"))
             }
         }
     }
@@ -410,14 +415,14 @@ impl Hub {
         let files = outgoing(about)?;
         let Some(device) = self.around.devices.lock().unwrap().get(id).cloned() else {
             self.drop_files(&files);
-            return Err("This device is not there any more".into());
+            return Err("This device is no longer available".into());
         };
         let moves: Vec<Arc<Move>> = files.iter().map(|file| self.begin_move(&device.name, &file.name, true, Some(file.size))).collect();
         let (hub, id) = (Arc::clone(self), id.to_owned());
         std::thread::spawn(move || {
             let result = hub.send_all(&device, &id, &files, &moves);
             for moved in moves.iter().filter(|moved| moved.is_moving()) {
-                moved.end(&result.clone().and(Err("The other device did not want it".into())));
+                moved.end(&result.clone().and(Err("The other device declined it".into())));
             }
             hub.drop_files(&files);
             hub.changed();
@@ -439,7 +444,7 @@ impl Hub {
             401 => return Err(format!("{} asks for a PIN. Turn it off in LocalSend there, or send the files from there.", device.name)),
             403 => return Err(format!("{} declined", device.name)),
             409 => return Err(format!("{} is busy with other files", device.name)),
-            _ => return Err(format!("{} did not take the files ({status})", device.name)),
+            _ => return Err(format!("{} did not accept the files ({status})", device.name)),
         }
         let session = note["sessionId"].as_str().unwrap_or_default();
         let mut problem = None;
@@ -467,13 +472,24 @@ impl Hub {
         http.ask("POST", target, &format!("{}:{}", device.address, device.port), "application/octet-stream", file.size).map_err(words)?;
         let done = copy(self, moved, &mut from, &mut http.socket, file.size)?;
         if done != file.size {
-            return Err("The file changed while it was sent".into());
+            return Err("The file was changed while it was being sent".into());
         }
         http.socket.flush().map_err(words)?;
         match http.head().map_err(words)?.status() {
             200..=299 => Ok(()),
-            status => Err(format!("{} did not take this file ({status})", device.name)),
+            status => Err(format!("{} did not accept this file ({status})", device.name)),
         }
+    }
+}
+
+impl Session {
+    /// Whether the other side sends nothing more. The time counts from the end of the last file, as
+    /// one file alone can take longer than that.
+    fn is_over(&mut self) -> bool {
+        if self.files.values().any(Coming::is_moving) {
+            self.used = Instant::now();
+        }
+        self.used.elapsed() > Duration::from_secs(120)
     }
 }
 
@@ -507,5 +523,24 @@ pub fn kind_of(name: &str) -> &'static str {
         "zip" => "application/zip",
         "apk" => "application/vnd.android.package-archive",
         _ => "application/octet-stream",
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_file_does_not_end_the_session() {
+        let one = super::super::tests::Computer::new("session");
+        let long_ago = Instant::now().checked_sub(Duration::from_secs(600)).unwrap();
+        let moved = one.hub.begin_move("Phone", "Film.mp4", false, Some(5));
+        let film = Coming { token: "t".into(), name: "Film.mp4".into(), size: 5, moved: Some(Arc::clone(&moved)), taken: true };
+        let mut session = Session { id: "s".into(), from: IpAddr::V4(GROUP), name: "Phone".into(), files: HashMap::from([("1".into(), film)]), used: long_ago };
+        assert!(!session.is_over());
+        // The next file is asked for a moment after the end of this one.
+        moved.end(&Ok(()));
+        assert!(!session.is_over());
+        session.used = long_ago;
+        assert!(session.is_over());
     }
 }

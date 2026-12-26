@@ -489,6 +489,24 @@ const activity = () => {
   );
 };
 
+/** A window with four panes, and the sign for "less" in front of it. */
+const oldWindows = (c) => {
+  const pane = (x, y) => rounded(x, y, 14.5, 14.5, 3);
+  const panes = pane(13, 13) + pane(30, 13) + pane(13, 30) + pane(30, 30);
+  return (
+    solid(panes, {
+      face: c.face,
+      side: c.side,
+      thick: 1.4,
+      soft: 1.4,
+      strong: 0.34,
+      color: c.shade,
+    }) +
+    solid(circle(45, 45, 9.5), { face: ['#ff9a8f', '#e5483d'], side: '#a32219', thick: 1.2 }) +
+    '<path d="M40.500 45h9" stroke="#fff" stroke-width="2.800" stroke-linecap="round"/>'
+  );
+};
+
 /** A clock whose arrow runs back. */
 const past = (c) => {
   const ring = 'M17.500 24.500A17 17 0 1 1 15.200 36';
@@ -894,6 +912,7 @@ export const appArt = {
   cleaner,
   things,
   past,
+  'old-windows': oldWindows,
   settings,
   setup,
   info,

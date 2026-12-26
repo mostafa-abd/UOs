@@ -2,7 +2,7 @@
   "$schema": "../schema.json",
   "id": "supertuxkart",
   "name": "SuperTuxKart",
-  "summary": "A colorful kart race for everybody",
+  "summary": "A colorful kart race for everyone",
   "description": ["Alone, on one screen with friends, or over the network."],
   "developer": "SuperTuxKart Team",
   "license": "GPL-3.0-or-later",

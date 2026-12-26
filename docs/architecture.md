@@ -140,7 +140,7 @@ Small pictures are where all desktops keep them, in `~/.cache/thumbnails`, so th
 
 ### Searching
 
-There is no index and no program in the background. `system/src/search/` walks the folders when somebody asks, with the lowest priority for the processor and the disk. It looks at all names first and then opens the files that can have words, the newest first. It reads text, web pages, RTF, Word, Excel, PowerPoint, LibreOffice and e-books itself, and PDF files with `pdftotext` in the closed room. Capital letters, accents and the forms of Arabic letters make no difference.
+There is no index and no program in the background. `system/src/search/` walks the folders when somebody asks, with the lowest priority for the processor and the disk. It looks at all names first and then opens the files that can have words, the newest first. It reads text, web pages, RTF, Word, Excel, PowerPoint, LibreOffice and e-books itself, and PDF files with `pdftotext` in the closed room. Documents come from everywhere, so they are read in a second process of the bridge (`system/src/reader.rs`, `--reader`), as are the signatures of programs: a file that nobody could foresee ends that process and not the desktop. It starts with the first file and ends half a minute after the last one. Capital letters, accents and the forms of Arabic letters make no difference.
 
 We measured it with 220,000 files on a virtual computer with two processors and a cold disk:
 
@@ -286,14 +286,14 @@ Long work sends the event `archive` with a percentage, and `archives.stop` ends 
 
 The desktop, the bridge and all apps run as the user, without any way to become root. Six small programs do what needs root. systemd starts each one when the bridge opens its socket. Only people with an account on this computer may ask, and what changes the computer for everybody needs an account that manages it. The one for Android answers only the first account.
 
-| Program                  | Where                | What it does                                                                                             |
-| ------------------------ | -------------------- | -------------------------------------------------------------------------------------------------------- |
-| `universal-os-installer` | Only the live system | Lists the disks and installs                                                                             |
-| `universal-os-keeper`    | Only installed       | Accounts, passwords, the recovery key and limits, locks the screen, updates, goes back, installs drivers |
-| `universal-os-android`   | Both                 | Sets up Android, starts, stops and removes it, and installs its apps                                     |
-| `universal-os-doors`     | Both                 | Opens named doors of the firewall for two minutes, for linked devices                                    |
-| `universal-os-shares`    | Both                 | Connects shared folders of other computers, always below its own folder in `/run`                        |
-| `universal-os-warden`    | Both                 | Firewall, name, private DNS, energy, printers, shared folders, erasing and writing disks, optional parts |
+| Program                  | Where                | What it does                                                                                                                          |
+| ------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `universal-os-installer` | Only the live system | Lists the disks and installs                                                                                                          |
+| `universal-os-keeper`    | Only installed       | Accounts, passwords, the recovery key and limits, locks the screen, updates, goes back, installs drivers, looks after the old Windows |
+| `universal-os-android`   | Both                 | Sets up Android, starts, stops and removes it, and installs its apps                                                                  |
+| `universal-os-doors`     | Both                 | Opens named doors of the firewall for two minutes, for linked devices                                                                 |
+| `universal-os-shares`    | Both                 | Connects shared folders of other computers, always below its own folder in `/run`                                                     |
+| `universal-os-warden`    | Both                 | Firewall, name, private DNS, energy, printers, shared folders, erasing and writing disks, optional parts                              |
 
 A request is one line of JSON, and news and the answer come back as lines. The bridge only passes them on, and the helper checks everything again. A password goes only through these sockets and through the input of other programs. It is never in a command, a file on a disk or a log.
 
@@ -303,11 +303,11 @@ A request is one line of JSON, and news and the answer come back as lines. The b
 
 - **What it takes.** Each request has fixed words and checked values, never a command or a path of the system. What opens this computer to others, or erases a disk inside it, needs the password, and the page asks for it when the answer is `password`.
 - **Optional parts** (`extras.rs`). Printing, drivers for older printers and scanners, shared folders, the remote terminal, the shared screen, mobile internet and the scanner for bad files come from Debian when somebody turns them on. What may come is a fixed list. The work goes on in a service of its own when the desktop ends, and it waits for updates and drivers.
-- **Firewall** (`firewall.rs`). Nobody from the internet can connect. Ports that were opened are only open for devices in the same network. The rules are loaded before the network starts.
+- **Firewall** (`firewall.rs`). No one from the internet can connect. Ports that were opened are only open for devices in the same network. The rules are loaded before the network starts.
 - **Shared folders** (`shares.rs`). Samba lets one user in, with a password of its own, and never without one.
 - **Shared printers** (`printers.rs`). CUPS runs all the time and is open to the own network only while they are shared. Its pages for changing something stay closed for others.
 - **Disks** (`sticks.rs`). Whatever is mounted, unlocked or part of a group of disks counts as in use and is refused. An image that was written is read again and compared.
-- **On and off by a plan** (`wake.rs`). The clock on the board knows only one moment, so the next one is set at every start and shutdown.
+- **Schedule for turning on and off** (`wake.rs`). The clock on the board knows only one moment, so the next one is set at every start and shutdown.
 
 ### Networks
 
@@ -364,6 +364,27 @@ A request is one line of JSON, and news and the answer come back as lines. The b
 `/boot` is open, so GRUB never needs the password, and it can be asked with the picture of the start. One guess of the password needs 256 MB of memory. That is little enough for a computer with 1 GB.
 
 The menu of the start is made by `/etc/grub.d/09_universal-os` alone, and the scripts of Debian beside it are turned off (`setup.d/2035-start-menu`). With Secure Boot GRUB takes only programs and fonts that Debian signed, but any picture. So `scripts/start-menu.mjs` draws the names of the first page as pictures, and the second page uses the font of GRUB.
+
+#### In the place of Windows
+
+The partition of Windows becomes smaller, and Universal OS goes into the room behind it. All other partitions keep their place and content, also on a disk with an old kind of table and four main partitions. Nothing of Windows is deleted except its page and sleep files. The steps are in an order that leaves a computer that starts:
+
+1. **Keep the way back** (`undo.rs`). Both ends of the disk, with the partition table, are saved on the partition of Windows and later in the new system too.
+2. **Make room** (`careful.rs`). The programs for NTFS work on a disk that the installer itself holds out to them. What they write into free places goes to the real partition, and everything else waits. At the end a note about these changes is written, and then the changes. When the power goes in between, the installer finishes them at its next start.
+3. **Install on a disk that is put together** (`stage.rs`): its two ends with the new table are in memory, and the middle is the real disk. So the real table stays as it was all the time.
+4. **Take over** (`swap.rs`). The new table is written with the first sector last. Before that one write Windows starts, and after it Universal OS.
+
+The installer refuses, with the reason: BitLocker, a Windows that sleeps or wants to check its drive, extended partitions, dynamic disks, and too little room. `moving.rs` lists the files and programs that the person can keep, or reads the list of the program for Windows. What nobody decided about is kept.
+
+Before the last button, the page shows how much space is required and available, and what takes the most of it (`Load` in `moving.rs`, `Room` in `replace.rs`). What does not fit never starts. The program for Windows and the program that moves the files count in the same way:
+
+- **Required** = 12 GB for the system + (every kept file on the drive of Windows, each once among the kept files + every part of a kept program + `data/`, `files/`, `signin/` and `locked/` of the package) + 2 percent, and at least 16 GB. A part is counted either from the package or from its drive, never from both. Files of a part that are kept files on the drive of Windows too do not count again, because the second one is a clone on btrfs. Without its data, only the program itself counts.
+- Parts on other drives count when their partition is found. When it is not, the page names the program and the drive. They can be fetched later, and do not stop the installation.
+- **Available** = the partition of Windows − what its files need when the page and sleep files are gone − 2 GB that stay free for Windows.
+
+The new system knows the old Windows from `/var/lib/universal-os/windows/`. `windows.rs` in the keeper shows its files for reading only, goes back to it, or erases it after the last yes. Windows can only go after a comparison of the content of every kept file without a problem, and after a last look right before it. The keeper looks for the files itself (`kept.rs`) and does not rely on the program that moved them. What cannot be read, what only Windows can open, and links whose target is unknown keep Windows too, until the person decides about them. The window for this is `apps/old-windows.js`. Then the room joins the file system of the system. When no Windows is left on any disk (`has_windows.rs` looks into the partitions), the clock of the board runs in UTC from then on. On an encrypted disk it gets a lock of its own, whose key lies behind the password of the disk (`joined.rs`), and the start image opens it.
+
+#### Whether the computer fits
 
 Before the questions about the disk, the installer says whether the computer fits (`fit.rs`, also in System Settings). What counts is a table, `system/data/fit.json`: of each part, the first rule that is true. `migration/windows/Check-Computer.cmd` is the same for Windows, one file that carries a copy of the table (`scripts/fit-check.mjs` puts it there). Both are tested with the same made-up computers, `system/data/fit-cases.json`.
 
@@ -436,7 +457,7 @@ The app "Bring Your Things" (`shell/src/apps/things.js`, bridge `system/src/movi
 ### Accounts
 
 - The first account has the desktop that starts with the computer. Everybody else has `universal-os-user@.service`, on a console of their own. The keeper starts it after the right password, shows that console and locks the others (`sessions.rs`). A second open desktop needs about as much memory as the first, so one that nobody has used yet ends at once. When a desktop cannot start, systemd gives up after five times and `universal-os-back@.service` shows the first one again, locked.
-- The locked screen shows everybody when there is more than one account. It only passes on the name and the password.
+- The locked screen shows everybody when there is more than one account. It only passes on the name and the password. While the screen of somebody has to wait after wrong passwords, a button below the field leads to the locked screen of the first account, where everybody can sign in without that wait.
 - Accounts are made, changed and removed by `household.rs`. Each request that touches somebody else needs the password of a person who manages the computer, and the lists of names and groups come from fixed words only.
 - On an encrypted disk each person can have a slot of their own (`luks.rs`), so nobody has to share a password. A mark in the header says whose slot it is.
 - The guest has no password. The home folder of the guest lies in memory (`home-guest.mount`) and is gone with the desktop.
@@ -670,7 +691,7 @@ It can start at a time, after signing in, with one more display, in a Wi-Fi netw
 
 An installed system looks for updates of Debian ten minutes after the start and then four times a day. Before it installs any, it keeps a snapshot of the system. The files of the user are not part of it. The three newest snapshots are in the start menu and in System Settings, where one can become the normal system again. Each keeps its own kernel and start image, because an update can replace them. After going back, updates pause for a week, or until somebody presses Update Now.
 
-- **When** (`when.rs` in the keeper): not on battery below 40%, not over a connection that costs money unless that is allowed, not with too little room, and not during a pause. A person can choose Tonight, Later, or a pause of up to four weeks. The page shows the size, the progress and the history. Nothing restarts by itself.
+- **When** (`when.rs` in the keeper): not on battery below 40%, not over a connection that costs money unless that is allowed, not with too little room, and not during a pause. A person can choose Tonight, Later, or a pause of up to four weeks. The page shows the size, the progress and the history. Nothing restarts automatically.
 - **An update that is cut off** (`trial.rs`): while packages are installed, the start menu is set to the version from before. So after a power cut that one starts, becomes the normal one, and the half update is thrown away.
 - **The first start** after an update is a trial. If the desktop does not ask the keeper within a few minutes, twice, the version from before comes back by itself and says why.
 - **Going back** takes users, networks, printers and the clock along (`carry.rs`). [Where data lives](data.md) has the whole list.
@@ -705,7 +726,7 @@ Apps are updated apart from this, by the bridge and as the user (`app_updates.rs
 
 The kernel of Debian holds almost all drivers. What is missing in practice is firmware, a newer kernel, or one of a few drivers that are not free. System Settings › Drivers shows every part and what it needs.
 
-- **Looking** (`hardware.rs`, `drivers.rs`): the bridge reads the parts, their names and their drivers from `/sys`, without another program. Only root may read which firmware the kernel did not find, so `universal-os-hardware.service` writes that down after each start.
+- **Searching** (`hardware.rs`, `drivers.rs`): the bridge reads the parts, their names and their drivers from `/sys`, without another program. Only root may read which firmware the kernel did not find, so `universal-os-hardware.service` writes that down after each start.
 - **Knowing** (`driver_tables.rs`, `system/data/`): `scripts/driver-tables.mjs` makes two small tables from Debian's own lists. They say which package holds a firmware file, and which package or newer kernel knows a device. Run it again for a new version of Debian. `test-computers.json` holds the parts of 13 computers and what has to be said about them. They were written down from public lists, not recorded.
 - **Doing** (`repair.rs` in the keeper): the bridge may only send words such as `nvidia` or `firmware:firmware-realtek`. The keeper looks at the computer itself and does nothing that no part needs. It turns each word into a fixed list of packages. Other places of Debian (`contrib`, `non-free`, backports) are added only when a word needs them, and pinned so that nothing else comes from there.
 - **By itself**: together with the updates, so also soon after installing, it brings free firmware and a newer kernel when a part needs them. Drivers that are not free wait for a yes. The desktop says once that there is one.

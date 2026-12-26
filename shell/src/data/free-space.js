@@ -1,4 +1,5 @@
 /** How much room is left on the disk of a folder. The status bar of Files says it. */
+import { isFresh } from '../core/fresh.js';
 import { call, system } from '../core/system.js';
 import { diskOf, folders } from './folders.js';
 import { formatBytes } from './home-files.js';
@@ -19,7 +20,7 @@ export function roomOn(place) {
   if (!isReal(place)) return null;
   const id = diskOf(place)?.id ?? '';
   const old = known.get(id);
-  if (!old || Date.now() - old.time > FRESH) {
+  if (!isFresh(old?.time, FRESH)) {
     known.set(id, { room: old?.room ?? null, time: Date.now() });
     call('files.space', place === 'trash' ? '' : folders[place].path).then(
       // Some servers do not say how much room they have.

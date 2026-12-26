@@ -90,7 +90,7 @@ end
 --- A free name for a new file: "Name", then "Name 2".
 function places.free(folder, name, last)
   if not utils.file_info(folder) then store.run({ 'mkdir', '-p', '--', folder }) end
-  name = name:gsub('[/%c]', ' '):sub(1, 120)
+  name = words.cut(name:gsub('[/%c]', ' '), 200)
   local path, count = ('%s/%s.%s'):format(folder, name, last), 1
   while utils.file_info(path) do
     count = count + 1

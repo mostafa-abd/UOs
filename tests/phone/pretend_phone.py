@@ -134,6 +134,36 @@ class Phone(Thing):
         self.change("org.bluez.Device1", Connected=True)
 
 
+class Accessory(Thing):
+    """A keyboard on which a code is typed, an old one with the code 0000, and one on which nobody types."""
+
+    waiting = None
+
+    def ends(self, done, failed, right, name="AuthenticationFailed"):
+        done() if right else failed(dbus.DBusException("Authentication Failed", name=f"org.bluez.Error.{name}"))
+
+    @dbus.service.method("org.bluez.Device1", async_callbacks=("done", "failed"))
+    def Pair(self, done, failed):
+        path, way = dbus.ObjectPath(self.__dbus_object_path__), self.__dbus_object_path__[-2:]
+        agent, nothing = Agents.agent, {"reply_handler": lambda *_: None, "error_handler": print}
+        if way == "33":
+            agent.DisplayPasskey(path, dbus.UInt32(4711), dbus.UInt16(0), **nothing)
+            GLib.timeout_add(150, lambda: agent.DisplayPasskey(path, dbus.UInt32(4711), dbus.UInt16(6), **nothing))
+            GLib.timeout_add(400, lambda: self.ends(done, failed, True))
+        elif way == "44":
+            agent.RequestPinCode(
+                path, reply_handler=lambda code: self.ends(done, failed, code == "0000"),
+                error_handler=lambda _: self.ends(done, failed, False, "AuthenticationRejected"),
+            )
+        else:
+            agent.DisplayPinCode(path, "123456", **nothing)
+            self.waiting = lambda: self.ends(done, failed, False, "AuthenticationCanceled")
+
+    @dbus.service.method("org.bluez.Device1")
+    def CancelPairing(self):
+        self.waiting()
+
+
 services = [number + BASE for number in ("00001105", "0000111f", "0000112f", "00001132")]
 phone = Phone(system, DEVICE, {
     "org.bluez.Device1": {
@@ -143,7 +173,11 @@ phone = Phone(system, DEVICE, {
     "org.bluez.Battery1": {"Percentage": dbus.Byte(64)},
 })
 radio = Radio(system, ADAPTER, {"org.bluez.Adapter1": {"Powered": True, "Discoverable": False, "DiscoverableTimeout": dbus.UInt32(0)}})
-bluez = Thing(system, "/", {}, {ADAPTER: radio})
+accessories = {
+    f"{ADAPTER}/dev_AA_BB_CC_00_11_{end}": {"org.bluez.Device1": {"Address": f"AA:BB:CC:00:11:{end}", "Alias": f"Keyboard {end}", "Paired": False, "Connected": False}}
+    for end in ("33", "44", "55")
+}
+bluez = Thing(system, "/", {}, {ADAPTER: radio, **{path: Accessory(system, path, about) for path, about in accessories.items()}})
 agents = Agents(system, "/org/bluez")
 
 

@@ -83,7 +83,7 @@ pub fn check(tell: impl Fn(Value)) -> Answer<Value> {
         if has_wifi && nmcli(&["radio", "wifi"], 5).is_ok_and(|text| text.trim() != "enabled") {
             return Ok(say(step("adapter", "bad", "Wi-Fi is turned off", Some("wifi"))));
         }
-        let text = if has_wifi { "This computer is not connected to any network" } else { "There is no cable in the network socket, or nothing answers at its other end" };
+        let text = if has_wifi { "This computer is not connected to any network" } else { "There is no cable in the network socket, or nothing responds at its other end" };
         return Ok(say(step("adapter", "bad", text, has_wifi.then_some("join"))));
     };
     say(step("adapter", "good", if used[0] == "wifi" { "Connected to Wi-Fi" } else { "Connected" }, None));
@@ -91,11 +91,11 @@ pub fn check(tell: impl Fn(Value)) -> Answer<Value> {
     let now = nmcli(&["--fields", "all", "device", "show", &used[2]], 10)?;
     let has_address = all(&now, "IP4.ADDRESS").iter().any(|address| !address.starts_with("169.254.")) || all(&now, "IP6.ADDRESS").iter().any(|address| !address.starts_with("fe80"));
     if !has_address {
-        return Ok(say(step("router", "bad", "The router gave this computer no address", Some("again"))));
+        return Ok(say(step("router", "bad", "The router did not assign an address to this computer", Some("again"))));
     }
     match get(&now, "IP4.GATEWAY").parse::<Ipv4Addr>() {
-        Ok(router) if !is_near(router) => return Ok(say(step("router", "bad", "The router does not answer. Turn it off, wait ten seconds and turn it on again", Some("again")))),
-        Ok(_) => drop(say(step("router", "good", "The router answers", None))),
+        Ok(router) if !is_near(router) => return Ok(say(step("router", "bad", "The router does not respond. Turn it off, wait ten seconds and turn it on again", Some("again")))),
+        Ok(_) => drop(say(step("router", "good", "The router responds", None))),
         // Mobile internet, and networks with only the new kind of address.
         Err(_) => drop(say(step("router", "good", "This computer has an address", None))),
     }
@@ -112,40 +112,40 @@ pub fn check(tell: impl Fn(Value)) -> Answer<Value> {
     });
     let page = curl(&["--write-out", "\n%{redirect_url}", PAGE]);
     if page.as_ref().is_ok_and(|page| !page.starts_with(PAGE_SAYS)) {
-        return Ok(say(step("internet", "bad", "This network wants you to sign in on its page first", Some("sign-in"))));
+        return Ok(say(step("internet", "bad", "This network first requires you to sign in on its page", Some("sign-in"))));
     }
     if !by_number && page.is_err() {
         if !vpns.is_empty() {
-            return Ok(say(step("internet", "bad", "Nothing comes through the VPN", Some("vpn"))));
+            return Ok(say(step("internet", "bad", "No data arrives through the VPN", Some("vpn"))));
         }
         if proxy["mode"] != "off" {
-            return Ok(say(step("internet", "bad", "Nothing answers. The proxy that was chosen may be gone", Some("proxy"))));
+            return Ok(say(step("internet", "bad", "There is no response. The chosen proxy may no longer exist", Some("proxy"))));
         }
-        return Ok(say(step("internet", "bad", "The router answers, but nothing comes from the internet. The internet provider may have a problem", Some("again"))));
+        return Ok(say(step("internet", "bad", "The router responds, but no data arrives from the internet. The internet provider may have a problem", Some("again"))));
     }
-    say(step("internet", "good", "The internet answers", None));
+    say(step("internet", "good", "The internet responds", None));
 
     if !by_name {
         let is_private = warden::state().is_ok_and(|state| state["dns"].is_object());
         let is_own = nmcli(&["--get-values", "ipv4.dns", "connection", "show", "id", get(&now, "GENERAL.CONNECTION")], 5).is_ok_and(|text| !text.trim().is_empty());
         let (text, fix) = if is_private {
-            ("The private DNS server you chose does not answer here", "dns")
+            ("The private DNS server you chose does not respond here", "dns")
         } else if is_own {
-            ("The DNS server that was set for this network does not answer", "own-dns")
+            ("The DNS server that was set for this network does not respond", "own-dns")
         } else {
-            ("The DNS server of this network does not answer, so no name of a page is found", "public-dns")
+            ("The DNS server of this network does not respond, so no name of a page is found", "public-dns")
         };
         return Ok(say(step("names", "bad", text, Some(fix))));
     }
-    say(step("names", "good", "Names of pages are found", None));
+    say(step("names", "good", "The names of pages are found", None));
 
     match curl(&["--output", "/dev/null", "https://www.debian.org/"]) {
         Err(reason) if reason.contains("certificate") || reason.contains("SSL") => {
             let is_right = run("timedatectl", &["show", "--property=NTPSynchronized", "--value"], 10).is_ok_and(|text| text.trim() == "yes");
-            let text = if is_right { "Secure pages do not open. Something in this network looks into them, or stands between" } else { "Secure pages do not open, because the clock of this computer is not right" };
+            let text = if is_right { "Secure pages do not open. Something in this network inspects or intercepts them" } else { "Secure pages do not open, because the clock of this computer is not correct" };
             Ok(say(step("secure", "bad", text, (!is_right).then_some("clock"))))
         }
-        Err(_) if proxy["mode"] != "off" => Ok(say(step("secure", "bad", "Pages do not open through the proxy that was chosen", Some("proxy")))),
+        Err(_) if proxy["mode"] != "off" => Ok(say(step("secure", "bad", "Pages do not open through the chosen proxy", Some("proxy")))),
         Err(_) => Ok(say(step("secure", "bad", "Secure pages are very slow or do not open", Some("again")))),
         Ok(_) => {
             say(step("secure", "good", "Secure pages open", None));

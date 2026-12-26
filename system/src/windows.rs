@@ -251,7 +251,7 @@ impl Windows {
 
     pub fn act(&self, id: u32, what: &str) -> Result<(), String> {
         if !self.known(id) || *self.shell.lock().unwrap() == Some(id) {
-            return Err("This window is not open any more".into());
+            return Err("This window is no longer open".into());
         }
         match what {
             "show" => {
@@ -272,7 +272,7 @@ impl Windows {
     pub fn bring(&self, id: u32) -> Result<(), String> {
         let is_active = || self.state.lock().unwrap().windows.get(&id).is_some_and(|window| window.active);
         if !self.known(id) || *self.shell.lock().unwrap() == Some(id) {
-            return Err("This window is not open any more".into());
+            return Err("This window is no longer open".into());
         }
         if is_active() {
             return Ok(());
@@ -284,7 +284,7 @@ impl Windows {
                 return Ok(());
             }
         }
-        Err("This window does not answer".into())
+        Err("This window does not respond".into())
     }
 
     pub fn has_shell(&self) -> bool {

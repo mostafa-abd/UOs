@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 const DEEPEST: usize = 200;
 const PART: usize = 1 << 20;
-pub const STOPPED: &str = "It was stopped. Nothing has changed";
+pub const STOPPED: &str = "It was stopped. Nothing was changed";
 
 /// Whether to go on, and who hears how many bytes are done.
 pub struct Watch<'a> {
@@ -49,7 +49,7 @@ fn failed(path: &Path) -> impl Fn(io::Error) -> String + '_ {
 }
 
 /// The names in a folder, always in the same order. One that cannot be read is an error.
-fn names(folder: &Path) -> Answer<Vec<OsString>> {
+pub fn names(folder: &Path) -> Answer<Vec<OsString>> {
     let entries = fs::read_dir(folder).map_err(failed(folder))?;
     let mut names = entries.map(|entry| entry.map(|entry| entry.file_name())).collect::<io::Result<Vec<_>>>().map_err(failed(folder))?;
     names.sort();
@@ -58,7 +58,7 @@ fn names(folder: &Path) -> Answer<Vec<OsString>> {
 
 fn walk(path: &Path, depth: usize, visit: &mut dyn FnMut(&Path, &Metadata) -> Answer<()>) -> Answer<()> {
     if depth > DEEPEST {
-        return Err(about(path, "There are too many folders inside each other"));
+        return Err(about(path, "There are too many nested folders"));
     }
     let look = path.symlink_metadata().map_err(failed(path))?;
     visit(path, &look)?;
@@ -141,7 +141,7 @@ pub fn measure(top: &Path) -> Answer<Size> {
     walk(top, 0, &mut |path, look| {
         let kind = look.file_type();
         if look.uid() != me {
-            return Err(about(path, "This item belongs to somebody else"));
+            return Err(about(path, "This item belongs to another person"));
         }
         if kind.is_fifo() || kind.is_socket() || kind.is_block_device() || kind.is_char_device() {
             return Err(about(path, "This is not a file, so it cannot be encrypted"));
@@ -188,6 +188,12 @@ pub fn stamp(top: &Path) -> Answer<String> {
 /// Copies what is in a folder into another one, which is there and empty.
 pub fn copy(from: &Path, to: &Path, watch: &Watch) -> Answer<()> {
     fill(from, to, &mut HashMap::new(), watch)
+}
+
+/// Puts an exact copy of one item under a name that is not taken yet, and looks whether it is one.
+pub fn copy_one(from: &Path, to: &Path, watch: &Watch) -> Answer<()> {
+    copy_item(from, to, &mut HashMap::new(), watch)?;
+    compare(from, to, watch)
 }
 
 type Links = HashMap<(u64, u64), PathBuf>;
@@ -248,7 +254,7 @@ fn copy_bytes(source: &mut File, target: &mut File, look: &Metadata, watch: &Wat
         watch.passed(count as u64)?;
     }
     if size != look.len() {
-        return Err("It has changed while it was read".into());
+        return Err("It was changed while it was being read".into());
     }
     if has_holes {
         target.set_len(size).map_err(why)?;
@@ -257,7 +263,7 @@ fn copy_bytes(source: &mut File, target: &mut File, look: &Metadata, watch: &Wat
 }
 
 /// Marks, rights and dates. For a folder this comes after its content.
-fn dress(from: &Path, to: &Path) -> Answer<()> {
+pub fn dress(from: &Path, to: &Path) -> Answer<()> {
     let look = from.symlink_metadata().map_err(failed(from))?;
     copy_marks(from, to).map_err(failed(from))?;
     if !look.is_symlink() {

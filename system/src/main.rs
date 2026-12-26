@@ -107,6 +107,7 @@ mod online;
 mod overlay;
 mod owner;
 mod past;
+mod pairing;
 mod paste;
 mod passwords;
 mod pdf;
@@ -129,6 +130,8 @@ mod profile;
 mod properties;
 mod publisher;
 mod radios;
+mod reader;
+mod reason;
 mod recent;
 mod recovery_key;
 mod remote;
@@ -376,7 +379,7 @@ impl System {
                     let seconds = |key: &str| args.get(at).and_then(|times| times[key].as_u64());
                     Times { off: seconds("off").unwrap_or(0), lock: seconds("lock").filter(|_| owner::is_installed()), sleep: seconds("sleep").unwrap_or(0), saver: seconds("saver").unwrap_or(0) }
                 };
-                self.idle.get().ok_or("The displays cannot turn off by themselves here")?.set([times(0), times(1)])
+                self.idle.get().ok_or("The displays cannot turn off automatically here")?.set([times(0), times(1)])
             }
             "buttons.list" => Ok(buttons::connected()),
             "buttons.set" => buttons::set(text(0), text(1)),
@@ -415,7 +418,7 @@ impl System {
             "storage.look" => storage::look(),
             // The user asked for it in Settings, with 7 to 365 days.
             "storage.tidy" => match number(0) {
-                days @ 7..=365 => run::run("date", &["--date", &format!("{days} days ago"), "+%Y-%m-%d"], 5).map(|day| files::empty_before(day.trim()).into()),
+                days @ 7..=365 => run::run("date", &["--date", &format!("{days} days ago"), "+%Y-%m-%d"], 5).map(|day| files::empty_before(day.trim(), days).into()),
                 _ => Err("Unknown request".into()),
             },
             "storage.twins" => storage::twins(|step| self.browser.event("storage", &step)),
@@ -442,7 +445,8 @@ impl System {
             "radios.set" => self.changed(radios::set(args.first().unwrap_or(&Value::Null))),
             "bluetooth.on" => self.changed(device::set_bluetooth(flag(0))),
             "bluetooth.list" => device::list_devices(flag(0)),
-            "bluetooth.use" => device::use_device(text(0), text(1)),
+            "bluetooth.use" => device::use_device(text(0), text(1), |about| self.browser.event("pairing", &about)),
+            "bluetooth.answer" => pairing::answer(text(0), args.get(1).and_then(Value::as_str)),
 
             "install.disks" => {
                 disks::make_way();
@@ -453,8 +457,24 @@ impl System {
                 disks::make_way();
                 owner::install(args.first().unwrap_or(&Value::Null), |step| self.browser.event("install", &step))
             }
+            "install.look" => {
+                disks::make_way();
+                owner::ask_installer("look", args.first())
+            }
+            "install.inside" => owner::ask_installer("inside", args.first()),
+            "install.size" => owner::ask_installer("size", args.first()),
+            "install.room" => owner::ask_installer("room", args.first()),
+            "install.back" => {
+                disks::make_way();
+                owner::ask_installer("back", args.first())
+            }
             "install.skip" => owner::skip_updates(),
             "install.watch" => owner::watch_install(|step| self.browser.event("install", &step)),
+            "windows-old.state" => owner::old_windows("windows", None),
+            "windows-old.open" => owner::old_windows("windows-open", args.first()),
+            "windows-old.compare" => owner::old_windows("windows-compare", args.first()),
+            "windows-old.erase" => owner::old_windows("windows-erase", args.first()),
+            "windows-old.back" => owner::old_windows("windows-back", args.first()),
             "account.state" => owner::account(),
             "account.password" => owner::change_password(text(0), text(1)),
             "account.pin" => owner::set_pin(text(0), text(1)),
@@ -957,6 +977,9 @@ fn main() {
     }
     if std::env::args().nth(1).is_some_and(|arg| arg.starts_with("--open")) {
         exit(handover::send(&std::env::args().skip(1).collect::<Vec<_>>()).is_err().into());
+    }
+    if std::env::args().nth(1).as_deref() == Some("--reader") {
+        return reader::main();
     }
     if std::env::args().nth(1).as_deref() == Some("--mail") {
         crash::watch("mail");

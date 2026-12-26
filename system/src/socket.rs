@@ -54,7 +54,7 @@ pub fn follow(door: &str, request: &Value, mut on_event: impl FnMut(Value) -> bo
             return Ok(());
         }
     }
-    Err("The system stopped answering".into())
+    Err("The system no longer responds".into())
 }
 
 fn read_answer(input: impl BufRead, mut on_event: impl FnMut(Value)) -> Answer<Value> {
@@ -68,7 +68,7 @@ fn read_answer(input: impl BufRead, mut on_event: impl FnMut(Value)) -> Answer<V
             return Ok(message["answer"].take());
         }
     }
-    Err("The system stopped answering".into())
+    Err("The system no longer responds".into())
 }
 
 /* ---------- The helper answers ---------- */
@@ -138,7 +138,7 @@ fn read_request(mut input: impl Read) -> Answer<Value> {
             Err(error) if error.kind() == ErrorKind::Interrupted => {}
             Err(_) => {
                 wipe(&mut line);
-                return Err("The request did not arrive".into());
+                return Err("The request was not delivered".into());
             }
         }
     }
@@ -208,7 +208,7 @@ mod tests {
     #[test]
     fn errors_and_a_lost_helper_are_told() {
         assert_eq!(read_answer("{\"error\":\"No\"}\n".as_bytes(), |_| ()), Err("No".into()));
-        assert_eq!(read_answer("{\"event\":1}\n".as_bytes(), |_| ()), Err("The system stopped answering".into()));
+        assert_eq!(read_answer("{\"event\":1}\n".as_bytes(), |_| ()), Err("The system no longer responds".into()));
     }
 
     #[test]

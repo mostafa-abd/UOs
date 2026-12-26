@@ -40,26 +40,26 @@ export function noticesPage(phone) {
       ? emptyPage(
           'ring',
           'Not from an iPhone',
-          'An iPhone hands notifications of its apps only to devices of a special kind, and that does not work here yet. New messages and calls do show here.',
+          'An iPhone only sends notifications of its apps to devices of a special type, and that is not supported here yet. New messages and calls are shown here.',
         )
       : emptyPage(
           'ring',
           'Notifications need the app',
-          'Install KDE Connect on the phone, and what its apps report shows here too.',
+          'Install KDE Connect on the phone to also show the notifications of its apps here.',
           button('phone:guide', 'android', 'Set Up…', { primary: true }),
         );
   if (isApple(phone))
     return emptyPage(
       'ring',
       'Not from an iPhone',
-      'The app KDE Connect gets no notifications of other apps on an iPhone, so there is nothing that it could send here. New messages and calls do show, over Bluetooth.',
+      'The app KDE Connect does not receive notifications of other apps on an iPhone, so it cannot send any here. New messages and calls are shown, over Bluetooth.',
     );
   if (phone.wifi.off?.includes('notifications'))
     return emptyPage(
       'ring',
       'Notifications are turned off',
       'You turned them off for this device.',
-      button('phone:rules', '', 'What It May Do…'),
+      button('phone:rules', '', 'Permissions…'),
     );
   // What the app for messages on the phone reports is about texts, and those can be locked.
   const list = state.notices?.filter(({ texts }) => !texts || !isAppLocked('messages'));
@@ -69,7 +69,7 @@ export function noticesPage(phone) {
       'ring',
       'No notifications',
       phone.near
-        ? 'If the phone has some, allow KDE Connect there to read them: open it, choose this computer, and tap “Notification sync”.'
+        ? 'If the phone has notifications, allow KDE Connect to read them: open it on the phone, choose this computer, and tap “Notification sync”.'
         : 'This phone is not connected now.',
     );
   return `<div class="phone-page notices">${list.map(notice).join('')}</div>`;
@@ -82,11 +82,11 @@ const noticeCall = (title, name, about) =>
 
 export function initPhoneTalk() {
   registerActions({
-    'phone:dismiss': (id) => noticeCall('It is still there', 'dismiss', { notice: id }),
+    'phone:dismiss': (id) => noticeCall('It was not removed', 'dismiss', { notice: id }),
     'phone:press'(value) {
       const [id, i] = JSON.parse(value);
       const action = state.notices.find((one) => one.id === id)?.actions[i];
-      noticeCall('This did not work', 'press', { notice: id, action });
+      noticeCall('The action failed', 'press', { notice: id, action });
     },
   });
   document.addEventListener('input', ({ target }) => {

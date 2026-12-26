@@ -13,13 +13,13 @@ fn words(seconds: u64) -> Answer<Vec<String>> {
         0 => Ok(vec!["0".into()]),
         // The kernel refuses a new time while there is an old one.
         1..=MOST => Ok(vec!["0".into(), format!("+{seconds}")]),
-        _ => Err("This time is too far away".into()),
+        _ => Err("This time is too far in the future".into()),
     }
 }
 
 pub fn set(seconds: u64) -> Answer<()> {
     for word in words(seconds)? {
-        fs::write(CLOCK, word).map_err(|error| format!("This computer cannot wake by itself: {error}"))?;
+        fs::write(CLOCK, word).map_err(|error| format!("This computer cannot wake automatically: {error}"))?;
     }
     Ok(())
 }

@@ -1,9 +1,11 @@
 /** Contacts: the people that the user knows. Mail and Phone find their names here. */
+import { inRow } from '../core/language.js';
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { dateText } from '../core/region.js';
 import { call, system } from '../core/system.js';
 import {
+  apart,
   contactBooks,
   contacts as people,
   findContacts,
@@ -140,7 +142,7 @@ function middle() {
     const about = person.company && nameOfPerson(person) !== person.company ? person.company : '';
     return `${title}<button class="contact-row" data-key="${esc(person.id)}" ${on('contacts:pick', person.id)} ${person.id === state.selected ? 'aria-current="page"' : ''}>${face(person)}<span><b dir="auto">${esc(nameOfPerson(person))}</b>${about ? `<small dir="auto">${esc(about)}</small>` : ''}</span></button>`;
   });
-  const none = state.wanted ? 'Nobody was found' : 'Nobody is here yet';
+  const none = state.wanted ? 'No one was found' : 'No contacts yet';
   return `<header class="bar"><div class="title"><b>${state.group === 'all' ? 'Contacts' : esc(groupName())}</b><small>${list.length} ${list.length === 1 ? 'person' : 'people'}</small></div><span class="grow"></span>${toolGroup([{ action: 'contacts:new', label: 'New contact', icon: 'plus' }])}</header><div class="search-field">${symbol('search', 2)}<input type="search" id="contacts-find" value="${esc(state.wanted)}" placeholder="Search" aria-label="Search contacts" autocomplete="off" spellcheck="false"></div><div class="column-list" data-scroll="contacts-${esc(state.group)}">${rows.join('') || `<p class="empty" data-key="none">${none}</p>`}</div>`;
 }
 
@@ -346,13 +348,13 @@ function remove(id = state.draft?.id ?? state.selected) {
   state.selected = (list[at + 1] ?? list[at - 1])?.id ?? null;
   keepContacts(people().filter((one) => one !== person)).then(
     () =>
-      notify('contacts', `“${nameOfPerson(person)}” was deleted`, 'You can still take it back.', {
+      notify('contacts', `“${nameOfPerson(person)}” was deleted`, 'You can still undo this.', {
         actions: [['undo', 'Undo']],
         act(name) {
           if (name !== 'undo') return runAction('dock:open', 'contacts');
           const back = person.book ? movedPerson(person, person.book) : person;
           state.selected = back.id;
-          keepContacts([...people(), back]).catch(fail('It did not come back'));
+          keepContacts([...people(), back]).catch(fail('It could not be restored'));
         },
       }),
     fail('The contact was not deleted'),
@@ -366,7 +368,7 @@ function star(id = state.selected) {
     ? person.groups.filter((group) => group !== STAR)
     : [...person.groups, STAR];
   keepContacts(people().map((one) => (one === person ? { ...person, groups } : one))).catch(
-    fail('This was not saved'),
+    fail('The change was not saved'),
   );
 }
 
@@ -416,13 +418,13 @@ async function takeIn(more, nothing) {
   openWindow('contacts');
   draw();
   const parts = [
-    added && `${countText(added)} added`,
-    changed && `${countText(changed)} with something new`,
+    added && `Added: ${countText(added)}`,
+    changed && `Updated: ${countText(changed)}`,
   ].filter(Boolean);
   notify(
     'contacts',
-    'Contacts are here',
-    `${parts.join(', ') || 'All of them were here already'}.`,
+    'The contacts have been imported',
+    `${inRow(parts) || 'All of them were already here'}.`,
   );
 }
 
@@ -436,12 +438,13 @@ async function chooseImport() {
   if (!system)
     return notify('contacts', 'Not in this demo', 'Contacts come from a file with vCards.');
   const path = await chooseFile('Downloads', 'Choose a File with Contacts', /\.(vcf|vcard)$/i);
-  if (path) importFile(path).catch(fail('The contacts did not come in'));
+  if (path) importFile(path).catch(fail('The contacts could not be imported'));
 }
 
 async function exportCards(list, name) {
   if (!list.length) return;
-  if (!system) return notify('contacts', 'Not in this demo', 'The contacts become a file here.');
+  if (!system)
+    return notify('contacts', 'Not in this demo', 'The contacts are saved here as a file.');
   const safe = name.replace(/[/\0]/g, '-').replace(/^\.+/, '').slice(0, 80) || 'Contacts';
   const kinds = [['.vcf', null, 'Contacts']];
   const target = await chooseTarget(placeOfKind('documents'), `${safe}.vcf`, kinds, {
@@ -458,7 +461,7 @@ async function exportCards(list, name) {
         actions: [['show', 'Show in Files']],
         act: () => runAction('files:show-path', path),
       }),
-    fail('The file was not made'),
+    fail('The file could not be created'),
   );
 }
 
@@ -478,9 +481,9 @@ async function fromPhone() {
         phones: numbers.map((value) => ({ kind: 'mobile', value })),
       });
     });
-    await takeIn(more, 'Link your phone in Phone first, and allow it to share its contacts.');
+    await takeIn(more, 'First link your phone in Phone, and allow it to share its contacts.');
   } catch (error) {
-    fail('The contacts did not come')(error);
+    fail('The contacts could not be copied')(error);
   }
 }
 
@@ -495,17 +498,15 @@ function joinSame() {
     else next[at] = joined(next[at], person);
   }
   const less = people().length - next.length;
-  if (!less) return notify('contacts', 'No duplicates', 'Everybody is here once.');
+  if (!less) return notify('contacts', 'No duplicates', 'There are no duplicates.');
   const before = people();
-  const now = new Set(next.map(({ id }) => id));
-  /** Those that were deleted on a server come back as new ones. */
-  const back = () =>
-    before.map((one) => (one.book && !now.has(one.id) ? movedPerson(one, one.book) : one));
   keepContacts(next).then(
     () =>
-      notify('contacts', `${countText(less)} joined with another one`, 'Nothing was lost.', {
+      notify('contacts', `${countText(less)} merged with another contact`, 'No data was lost.', {
         actions: [['undo', 'Undo']],
-        act: (name) => name === 'undo' && keepContacts(back()).catch(fail('It did not come back')),
+        act: (name) =>
+          name === 'undo' &&
+          keepContacts(apart(people(), before, next)).catch(fail('It could not be restored')),
       }),
     fail('Nothing was changed'),
   );
@@ -516,10 +517,10 @@ function joinSame() {
 function nothing() {
   if (state.problem) return `<p class="empty">${esc(state.problem)}</p>`;
   if (!state.loaded) return '<p class="empty">Opening…</p>';
-  if (people().length) return '<p class="empty">Nobody is chosen</p>';
+  if (people().length) return '<p class="empty">No one is selected</p>';
   const way = (action, label, isMain) =>
     `<button class="text-button ${isMain ? 'primary' : ''}" ${on(action)}>${label}</button>`;
-  return `<div class="clock-empty">${symbol('people', 1.4)}<h2>No Contacts Yet</h2><p>Add people here, or bring them from your phone, Google, Apple or Outlook.</p>${way('contacts:new', 'New Contact', true)}${way('contacts:from-phone', 'Copy from a Linked Phone')}${way('contacts:import', 'Import a File…')}</div>`;
+  return `<div class="clock-empty">${symbol('people', 1.4)}<h2>No Contacts Yet</h2><p>Add people here, or import them from your phone, Google, Apple or Outlook.</p>${way('contacts:new', 'New Contact', true)}${way('contacts:from-phone', 'Copy from a Linked Phone')}${way('contacts:import', 'Import a File…')}</div>`;
 }
 
 function render() {
@@ -539,7 +540,7 @@ function render() {
         ? toolGroup([
             {
               action: 'contacts:star',
-              label: star ? 'Not a favorite any more' : 'Make a favorite',
+              label: star ? 'Removed from favorites' : 'Make a favorite',
               icon: 'star',
               pressed: star,
             },
@@ -602,7 +603,7 @@ export const contacts = {
   init() {
     const leaveDraft = () => state.draft && save();
     registerActions({
-      'contacts:open': (path) => importFile(path).catch(fail('The contacts did not come in')),
+      'contacts:open': (path) => importFile(path).catch(fail('The contacts could not be imported')),
       'contacts:show': (id) => {
         openWindow('contacts');
         leaveDraft();

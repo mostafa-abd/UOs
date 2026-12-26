@@ -322,7 +322,7 @@ chmod 755 parts/empty/DEBIAN/postinst
 dpkg-deb --root-owner-group -Zgzip --build parts/empty debian/pool/uos-new-part_2.deb > /dev/null
 sign debian debian@test
 look_for_updates 'An update stops in the middle'
-check 'it says so' note_has 'the version from before runs again'
+check 'it says so' note_has 'the previous version runs again'
 check 'the menu takes the version from before' menu_says uos_trial=2
 before="$(sed -n 's/^uos_before=//p' boot/grub/grubenv)"
 

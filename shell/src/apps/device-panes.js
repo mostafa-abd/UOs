@@ -40,6 +40,7 @@ import {
   switchRow,
   value,
 } from './settings-rows.js';
+import { initPairing } from './pair-device.js';
 import { lookForSignIn } from './wifi-dialogs.js';
 
 const listeners = [];
@@ -205,7 +206,7 @@ function deviceRow({ address, name, paired, connected }) {
   const busy = Boolean(bluetooth.busy);
   const state =
     bluetooth.busy === address
-      ? 'One moment…'
+      ? 'Please wait…'
       : connected
         ? 'Connected'
         : paired
@@ -241,7 +242,7 @@ function bluetoothPane() {
     ? others.map(deviceRow)
     : [bluetooth.searching ? LOOKING : value('Nothing found', '')];
   const again = bluetooth.searching ? 'Searching…' : 'Search Again';
-  return `${head}${power}${problem(bluetooth.error)}${mine.length ? heading('My devices') + group(...mine.map(deviceRow)) : ''}${heading('Nearby devices')}${group(...nearby)}<div class="setting-end">${button('bluetooth:search', '', again, bluetooth.searching)}</div><p class="setting-note">Put the device in pairing mode first. Devices that ask for a code, such as some keyboards, cannot connect yet.</p>`;
+  return `${head}${power}${problem(bluetooth.error)}${mine.length ? heading('My devices') + group(...mine.map(deviceRow)) : ''}${heading('Nearby devices')}${group(...nearby)}<div class="setting-end">${button('bluetooth:search', '', again, bluetooth.searching)}</div><p class="setting-note">First put the device in pairing mode. If it needs a code, such as many keyboards do, the code is shown here.</p>`;
 }
 
 const bluetoothActions = {
@@ -279,7 +280,7 @@ export const factRows = (facts) =>
       facts.graphics === 'hardware' ? 'Drawn by the graphics card' : 'Drawn by the processor',
     ],
     [
-      facts.live ? 'Space in memory' : 'Storage',
+      facts.live ? 'Temporary space in memory' : 'Storage',
       `${gigabytes(facts.free)} free of ${gigabytes(facts.disk)}`,
     ],
     ['Base', facts.base],
@@ -288,7 +289,7 @@ export const factRows = (facts) =>
     .filter(([, text]) => text)
     .map(([name, text]) => [name, esc(text)]);
 
-export const LIVE_NOTE = 'Live system: everything is forgotten at shutdown.';
+export const LIVE_NOTE = 'Live system: all data is deleted at shutdown.';
 
 function generalPane() {
   const facts = knownFacts();
@@ -299,9 +300,9 @@ function generalPane() {
     (facts?.live ? `<p class="setting-note">${LIVE_NOTE}</p>` : '') +
     group(
       row(
-        'Does this computer fit?',
+        'Is this computer compatible?',
         button('settings:open', 'fit', 'Look…'),
-        'What works on it, what works with limits, and why',
+        'What works on it, what works with limitations, and why',
       ),
     ) +
     group(
@@ -367,6 +368,7 @@ export function initDevicePanes(openPane) {
   initPointerPane();
   initPowerPane();
   initAppUpdates();
+  initPairing((address) => bluetooth.list?.find((one) => one.address === address)?.name ?? address);
   registerActions({
     ...wifiActions,
     ...bluetoothActions,

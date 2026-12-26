@@ -166,7 +166,7 @@ impl Store {
     /// With `replace` a new secret takes the place of the one with the same attributes.
     pub fn add(&mut self, mut new: Item, replace: bool, from_brave: bool) -> Answer<u64> {
         if new.secret.len() > LARGEST || self.items.len() >= MOST {
-            return Err("There is no room for this".into());
+            return Err("There is not enough space for this".into());
         }
         new.attributes.sort();
         new.is_brave = from_brave && new.of_browser();
@@ -184,7 +184,7 @@ impl Store {
 
     pub fn update(&mut self, id: u64, work: impl FnOnce(&mut Item)) -> Answer<()> {
         self.change(|items| {
-            let item = items.iter_mut().find(|item| item.id == id).ok_or("This is not there any more")?;
+            let item = items.iter_mut().find(|item| item.id == id).ok_or("This no longer exists")?;
             work(item);
             item.changed = now();
             Ok(())
@@ -232,7 +232,7 @@ pub fn open_with(password: &str) -> Answer<()> {
 pub fn begin_anew() -> Answer<()> {
     let mut store = STORE.lock().unwrap();
     if store.is_some() {
-        return Err("Saved passwords are open already".into());
+        return Err("Saved passwords are already open".into());
     }
     let folder = folder();
     for name in ["items.json", "key.json"] {

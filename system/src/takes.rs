@@ -6,6 +6,7 @@
 use crate::capture::{decode, free_room, new_file, short};
 use crate::files::{existing, free, home, throw_away, why};
 use crate::run::{run, Answer};
+use crate::safe;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
@@ -27,11 +28,36 @@ const STEP: usize = 200;
 const CUTS: [&str; 8] = ["m4a", "mp3", "ogg", "opus", "wav", "flac", "mp4", "webm"];
 
 struct Take {
+    /// The page that records. After it was loaded again it has another number.
+    page: String,
     path: PathBuf,
     file: File,
 }
 
 static TAKES: Mutex<BTreeMap<u64, Take>> = Mutex::new(BTreeMap::new());
+/// What is being packed right now. A long film needs some time for that.
+static PACKED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+/// An ended recording that belongs to one caller alone, until this is dropped.
+struct Ended(PathBuf);
+
+impl Ended {
+    /// None while somebody else packs it.
+    fn claim(path: PathBuf) -> Option<Self> {
+        let mut packed = PACKED.lock().unwrap();
+        if packed.contains(&path) {
+            return None;
+        }
+        packed.push(path.clone());
+        Some(Self(path))
+    }
+}
+
+impl Drop for Ended {
+    fn drop(&mut self) {
+        PACKED.lock().unwrap().retain(|path| *path != self.0);
+    }
+}
 
 /// Unfinished films lie here until they are packed.
 fn store() -> PathBuf {
@@ -44,11 +70,11 @@ pub fn call(name: &str, args: &[Value]) -> Answer<Value> {
     let time = |at: usize| args.get(at).and_then(Value::as_f64).unwrap_or(f64::NAN);
     match name {
         "takes.picture" => picture(text(0)),
-        "takes.start" => start(text(0), text(1)),
+        "takes.start" => start(text(0), text(1), text(2)),
         "takes.part" => part(number(0), text(1)),
         "takes.end" => end(number(0)),
         "takes.drop" => drop_take(number(0)),
-        "takes.rescue" => rescue(),
+        "takes.rescue" => rescue(text(0)),
         "takes.wave" => wave(text(0)),
         "takes.trim" => trim(text(0), time(1), time(2), args.get(3) == Some(&Value::Bool(true))),
         _ => Err(format!("Unknown request: {name}")),
@@ -69,31 +95,41 @@ fn picture(text: &str) -> Answer<Value> {
 fn write_whole(path: &Path, write: impl FnOnce(&Path) -> Answer<()>) -> Answer<()> {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let part = path.with_file_name(format!(".{name}.part"));
-    let written = write(&part).and_then(|()| fs::rename(&part, path).map_err(why));
-    written.inspect_err(|_| drop(fs::remove_file(&part)))
+    // It is on the disk before it has its name: what it was made of can be deleted after that.
+    let written = write(&part).and_then(|()| File::open(&part).and_then(|file| file.sync_all()).and_then(|()| fs::rename(&part, path)).map_err(why));
+    written.inspect_err(|_| drop(fs::remove_file(&part)))?;
+    safe::settle(path.parent().unwrap_or(path));
+    Ok(())
 }
 
 /* ---------- Films and voice ---------- */
 
+/// Nobody goes on with what an earlier page recorded. What is there so far is packed with the rest
+/// that was cut off.
+fn leave_earlier(takes: &mut BTreeMap<u64, Take>, page: &str) {
+    takes.retain(|_, take| take.page == page);
+}
+
 /// Begins a film or a recording. `form` is how Brave packs it. Returns its number.
-fn start(kind: &str, form: &str) -> Answer<Value> {
+fn start(kind: &str, form: &str, page: &str) -> Answer<Value> {
     static LAST: AtomicU64 = AtomicU64::new(0);
     if !KINDS.iter().any(|(known, ..)| *known == kind) || !["webm", "mp4"].contains(&form) {
         return Err("This cannot be recorded".into());
     }
     let mut takes = TAKES.lock().unwrap();
+    leave_earlier(&mut takes, page);
     if takes.len() >= 4 {
-        return Err("Too much is being recorded already".into());
+        return Err("Too many recordings are already running".into());
     }
     fs::create_dir_all(store()).map_err(why)?;
     if free_room(&store()) < ROOM {
-        return Err("There is not enough room on the disk".into());
+        return Err("There is not enough space on the disk".into());
     }
     let id = LAST.fetch_add(1, Ordering::Relaxed) + 1;
     let time = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
     let path = store().join(format!("{kind}-{time}-{id}.{form}"));
     let file = File::create(&path).map_err(why)?;
-    takes.insert(id, Take { path, file });
+    takes.insert(id, Take { page: page.into(), path, file });
     Ok(id.into())
 }
 
@@ -109,10 +145,17 @@ fn part(id: u64, text: &str) -> Answer<Value> {
 }
 
 fn end(id: u64) -> Answer<Value> {
-    let take = TAKES.lock().unwrap().remove(&id).ok_or("This recording has ended")?;
+    finish(&close(id)?.0)
+}
+
+/// Takes a recording out of those that run. At every moment one of the two lists has it.
+fn close(id: u64) -> Answer<Ended> {
+    let mut takes = TAKES.lock().unwrap();
+    let take = takes.remove(&id).ok_or("This recording has ended")?;
+    let ended = Ended::claim(take.path).ok_or("This recording has ended")?;
+    drop(takes);
     let _ = take.file.sync_all();
-    drop(take.file);
-    finish(&take.path)
+    Ok(ended)
 }
 
 fn drop_take(id: u64) -> Answer<Value> {
@@ -137,11 +180,11 @@ fn packing<'a>(kind: &str, raw: &'a str, part: &'a str) -> Vec<&'a str> {
 /// Packs what was recorded and puts it into the folder for its kind.
 fn finish(raw: &Path) -> Answer<Value> {
     let name = raw.file_name().unwrap_or_default().to_string_lossy();
-    let (kind, title, end) = KINDS.iter().find(|(kind, ..)| name.starts_with(&format!("{kind}-"))).ok_or("This is no recording")?;
+    let (kind, title, end) = KINDS.iter().find(|(kind, ..)| name.starts_with(&format!("{kind}-"))).ok_or("This is not a recording")?;
     if raw.metadata().map_err(why)?.len() == 0 {
         let _ = fs::remove_file(raw);
-        let what = if *kind == "voice" { "The microphone gave no sound" } else { "The camera gave no picture" };
-        return Err(format!("{what}. It may be turned off or unplugged."));
+        let what = if *kind == "voice" { "The microphone did not provide any sound" } else { "The camera did not provide a picture" };
+        return Err(format!("{what}. It may be turned off or disconnected."));
     }
     let path = new_file(kind, title, end)?;
     let source = raw.to_string_lossy();
@@ -164,11 +207,18 @@ fn finish(raw: &Path) -> Answer<Value> {
 
 /// Finishes what was cut off, such as by a power cut. The page asks when Camera or Voice Recorder
 /// opens. Returns where it is now.
-fn rescue() -> Answer<Value> {
-    let busy: Vec<PathBuf> = TAKES.lock().unwrap().values().map(|take| take.path.clone()).collect();
+fn rescue(page: &str) -> Answer<Value> {
+    leave_earlier(&mut TAKES.lock().unwrap(), page);
     let files = fs::read_dir(store()).into_iter().flatten().flatten().map(|entry| entry.path());
-    let left: Vec<PathBuf> = files.filter(|path| path.is_file() && !busy.contains(path)).collect();
-    Ok(left.iter().filter_map(|path| finish(path).ok()).collect::<Vec<_>>().into())
+    let files = files.filter(|path| path.is_file()).collect();
+    Ok(cut_off(files).iter().filter_map(|ended| finish(&ended.0).ok()).collect::<Vec<_>>().into())
+}
+
+/// Those of these files that nobody records or packs.
+fn cut_off(files: Vec<PathBuf>) -> Vec<Ended> {
+    let takes = TAKES.lock().unwrap();
+    let is_free = |path: &PathBuf| !takes.values().any(|take| take.path == *path);
+    files.into_iter().filter(is_free).filter_map(Ended::claim).collect()
 }
 
 /* ---------- Sounds that are there already ---------- */
@@ -243,10 +293,12 @@ fn trim(path: &str, from: f64, to: f64, as_copy: bool) -> Answer<Value> {
     let part = folder.join(format!(".cut-{}.{end}", std::process::id()));
     let target = part.to_string_lossy();
     let cut = run("ffmpeg", &["-nostdin", "-v", "error", "-y", "-ss", &from, "-to", &to, "-i", &source, "-map", "0", "-c", "copy", &target], 600);
-    let done = cut.and_then(|_| if as_copy { Ok(Value::Null) } else { throw_away(path) });
+    let cut = cut.and_then(|_| File::open(&part).and_then(|file| file.sync_all()).map_err(why));
+    let done = cut.and_then(|()| if as_copy { Ok(Value::Null) } else { throw_away(path) });
     done.inspect_err(|_| drop(fs::remove_file(&part)))?;
     let new = free(folder, &name);
     fs::rename(&part, &new).map_err(why)?;
+    safe::settle(folder);
     Ok(short(&new))
 }
 
@@ -256,12 +308,51 @@ mod tests {
 
     #[test]
     fn only_known_things_are_recorded() {
-        assert!(start("photos", "webm").is_err());
-        assert!(start("films", "../../x").is_err());
+        assert!(start("photos", "webm", "").is_err());
+        assert!(start("films", "../../x", "").is_err());
         assert!(part(9999, "AAAA").is_err());
         assert!(end(9999).is_err());
         assert!(call("takes.other", &[]).is_err());
         assert!(picture("iVBORw0KGgo=").is_err());
+    }
+
+    #[test]
+    fn a_film_is_packed_once() {
+        let path = std::env::temp_dir().join(format!("films-{}.webm", std::process::id()));
+        let other = path.with_extension("mp4");
+        let file = File::create(&path).unwrap();
+        TAKES.lock().unwrap().insert(5000, Take { page: "1".into(), path: path.clone(), file });
+        let left = || cut_off(vec![path.clone(), other.clone()]).iter().map(|ended| ended.0.clone()).collect::<Vec<_>>();
+        assert_eq!(left(), [other.clone()], "it is still recorded");
+        let ended = close(5000).ok().unwrap();
+        assert_eq!(left(), [other.clone()], "it is being packed");
+        drop(ended);
+        assert_eq!(left(), [path.clone(), other.clone()], "nobody packs it any more");
+        fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn a_page_that_is_gone_records_no_more() {
+        let path = std::env::temp_dir().join(format!("films-left-{}.webm", std::process::id()));
+        let take = |page: &str| Take { page: page.into(), path: path.clone(), file: File::create(&path).unwrap() };
+        let mut takes = BTreeMap::from([(1, take("before")), (2, take("now"))]);
+        leave_earlier(&mut takes, "now");
+        assert_eq!(takes.keys().collect::<Vec<_>>(), [&2]);
+        fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn a_file_gets_its_name_only_when_it_is_whole() {
+        let folder = std::env::temp_dir().join(format!("uos-takes-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("Film.mp4");
+        assert!(write_whole(&path, |part| fs::write(part, "half").map_err(why).and(Err("No".into()))).is_err());
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+        // A program that said that it is done and wrote nothing.
+        assert!(write_whole(&path, |_| Ok(())).is_err() && !path.exists());
+        write_whole(&path, |part| fs::write(part, "whole").map_err(why)).unwrap();
+        assert_eq!((fs::read_to_string(&path).unwrap().as_str(), fs::read_dir(&folder).unwrap().count()), ("whole", 1));
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

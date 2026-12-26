@@ -31,11 +31,11 @@ fn target(device: &str, blocks: &Path) -> Answer<Target> {
     let good = !name.is_empty() && name.len() < 32 && name.bytes().all(|byte| byte.is_ascii_alphanumeric());
     let real = |start: &str| ["sd", "nvme", "mmcblk", "vd"].iter().any(|kind| start.starts_with(kind));
     if !good || !real(name) {
-        return Err("This disk is not there any more".into());
+        return Err("This disk is no longer available".into());
     }
     let disks = fs::read_dir(blocks).into_iter().flatten().flatten().filter_map(|entry| entry.file_name().into_string().ok());
     let disk = disks.filter(|disk| name == disk || blocks.join(disk).join(name).is_dir()).max_by_key(String::len);
-    let disk = disk.ok_or("This disk is not there any more")?;
+    let disk = disk.ok_or("This disk is no longer available")?;
     let folder = blocks.join(&disk);
     let is_removable = fs::read_to_string(folder.join("removable")).is_ok_and(|text| text.trim() == "1");
     let is_usb = folder.canonicalize().is_ok_and(|place| place.to_string_lossy().contains("/usb"));
@@ -57,7 +57,7 @@ fn find(uid: u32, device: &str, password: &str) -> Answer<Target> {
         password::check(uid, password)?;
     }
     if is_used(&target.device) {
-        return Err("This disk is in use. Eject it first".into());
+        return Err("This disk is in use. First eject it".into());
     }
     Ok(target)
 }
@@ -70,18 +70,21 @@ fn settle(target: &Target) {
 /* ---------- A disk image onto a stick ---------- */
 
 /// The image, if it is a file of the user. Links are not followed, so it is the file it seems to be.
+/// It is looked at before it is really opened: a pipe would wait for somebody to write, and some
+/// devices begin to work.
 fn image(uid: u32, file: &str) -> Answer<(File, u64)> {
-    let mut input = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW).open(file).map_err(|_| "This file cannot be read")?;
-    let about = input.metadata().map_err(|error| error.to_string())?;
+    let found = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_PATH).open(file).map_err(|_| "This file cannot be read")?;
+    let about = found.metadata().map_err(|error| error.to_string())?;
     if !about.is_file() || about.uid() != uid || about.len() < 1024 {
         return Err("This is not a disk image".into());
     }
+    let mut input = File::open(format!("/proc/self/fd/{}", found.as_raw_fd())).map_err(|_| "This file cannot be read")?;
     let mut start = [0; 512];
     input.read_exact(&mut start).map_err(|error| error.to_string())?;
     let mut disc = [0; 5];
     let is_disc = input.seek(SeekFrom::Start(32769)).and_then(|_| input.read_exact(&mut disc)).is_ok() && &disc == b"CD001";
     if is_disc && start[510..] != [0x55, 0xaa] {
-        return Err("This image can only start from a disc, not from a stick. Windows images are like that. The maker of the system has a tool for sticks".into());
+        return Err("This image can only start from a disc, not from a USB stick. This applies to Windows images. The provider of the system has a tool for USB sticks".into());
     }
     input.seek(SeekFrom::Start(0)).map_err(|error| error.to_string())?;
     Ok((input, about.len()))
@@ -132,14 +135,14 @@ fn pass(input: &mut File, stick: &mut File, size: u64, check: bool, mut tell: im
 pub fn write(uid: u32, file: &str, disk: &str, mut tell: impl FnMut(Value)) -> Answer<()> {
     let target = target(disk, Path::new("/sys/block"))?;
     if !target.loose || target.device != target.disk {
-        return Err("Images are only written to sticks and other disks that can be pulled out".into());
+        return Err("Images are only written to USB sticks and other removable disks".into());
     }
     if is_used(&target.disk) {
-        return Err("This disk is in use. Eject it first".into());
+        return Err("This disk is in use. First eject it".into());
     }
     let (mut input, size) = image(uid, file)?;
     let why = |error: std::io::Error| match error.raw_os_error() {
-        Some(libc::EBUSY) => "This disk is in use. Eject it first".to_owned(),
+        Some(libc::EBUSY) => "This disk is in use. First eject it".to_owned(),
         Some(libc::ENOSPC) => "The image is larger than this disk".to_owned(),
         _ => format!("The disk could not be written ({error})"),
     };
@@ -155,7 +158,7 @@ pub fn write(uid: u32, file: &str, disk: &str, mut tell: impl FnMut(Value)) -> A
     let is_same = pass(&mut input, &mut stick, size, true, |percent| tell(json!({ "step": "check", "percent": percent }))).map_err(why)?;
     drop(stick);
     settle(&target);
-    if is_same { Ok(()) } else { Err("The disk does not hold what was written to it. It may be broken, or smaller than it says".into()) }
+    if is_same { Ok(()) } else { Err("The disk does not contain what was written to it. It may be defective, or smaller than it reports".into()) }
 }
 
 /* ---------- Erasing, names, repairs ---------- */
@@ -202,7 +205,7 @@ fn make(uid: u32, device: &str, format: &str, name: &str) -> Answer<()> {
 pub fn erase(uid: u32, device: &str, format: &str, name: &str, secret: &str, parts: usize, password: &str) -> Answer<()> {
     let (_, _, kind, _) = maker(format).ok_or("Unknown format")?;
     if !(1..=4).contains(&parts) || (!secret.is_empty() && secret.chars().count() < 8) {
-        return Err(if parts > 4 || parts == 0 { "Unknown request".into() } else { "The password needs at least 8 letters".into() });
+        return Err(if parts > 4 || parts == 0 { "Unknown request".into() } else { "The password needs at least 8 characters".into() });
     }
     let target = find(uid, device, password)?;
     let mut places = vec![target.device.clone()];
@@ -285,7 +288,7 @@ pub fn repair(uid: u32, device: &str, password: &str) -> Answer<Value> {
     match output.status.code() {
         Some(0) => Ok("good".into()),
         Some(1) if format != "btrfs" && format != "ntfs" => Ok("repaired".into()),
-        _ => Err("This disk has mistakes that could not be repaired. Copy what is still readable, then erase it".into()),
+        _ => Err("This disk has errors that could not be repaired. Copy all files that can still be read, then erase it".into()),
     }
 }
 
@@ -361,6 +364,29 @@ mod tests {
         assert!(pass(&mut image, &mut stick, PART as u64 + 5, false, |percent| seen.push(percent)).unwrap());
         assert!(pass(&mut image, &mut stick, PART as u64 + 5, true, |_| ()).unwrap());
         assert_eq!(seen, [99, 100]);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn only_a_file_of_the_user_is_an_image() {
+        let folder = std::env::temp_dir().join(format!("uos-image-kinds-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let path = |name: &str| folder.join(name).to_string_lossy().into_owned();
+        let me = unsafe { libc::geteuid() };
+        fs::write(path("good"), vec![0; 4096]).unwrap();
+        std::os::unix::fs::symlink(path("good"), path("link")).unwrap();
+        let pipe = std::ffi::CString::new(path("pipe")).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(pipe.as_ptr(), 0o600) }, 0);
+        assert!(image(me, &path("good")).is_ok());
+        assert!(image(me + 1, &path("good")).is_err());
+        for name in ["link", "missing", "."] {
+            assert!(image(me, &path(name)).is_err(), "{name}");
+        }
+        // Nobody writes into this pipe, so opening it could take forever.
+        let (tell, told) = std::sync::mpsc::channel();
+        let pipe = path("pipe");
+        std::thread::spawn(move || tell.send(image(me, &pipe).is_err()));
+        assert_eq!(told.recv_timeout(std::time::Duration::from_secs(5)), Ok(true));
         fs::remove_dir_all(folder).unwrap();
     }
 

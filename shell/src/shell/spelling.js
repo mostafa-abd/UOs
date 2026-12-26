@@ -363,7 +363,7 @@ function menu() {
         ? list
             .map((text, at) => item(`<b dir="auto">${esc(text)}</b>`, 'spelling:use', at))
             .join('') || item('No suggestions', 'menu:none', '', { disabled: true })
-        : item('Looking…', 'menu:none', '', { disabled: true })) +
+        : item('Searching…', 'menu:none', '', { disabled: true })) +
       line +
       item('Add to Dictionary', 'spelling:add') +
       item('Ignore', 'spelling:ignore') +

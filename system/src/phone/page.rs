@@ -21,6 +21,8 @@ use std::time::{Duration, Instant};
 pub const PORT: u16 = 53318;
 /// Without a visit it closes.
 const OPEN: Duration = Duration::from_secs(600);
+/// How a device without any app is called.
+const VISITOR: &str = "a browser";
 const HTML: &str = include_str!("page.html");
 const RULES: &str = "Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\n";
 
@@ -73,8 +75,8 @@ impl Hub {
         let files = if about["files"].as_array().is_some_and(|files| !files.is_empty()) { outgoing(about)? } else { Vec::new() };
         self.close_page();
         let open = || {
-            let network = best(self.own_networks()).ok_or("First say that the network you are in is your own")?;
-            let door = TcpListener::bind((Ipv4Addr::UNSPECIFIED, PORT)).map_err(|_| "Another program on this computer uses the place of this page")?;
+            let network = best(self.own_networks()).ok_or("First confirm that the current network is your own")?;
+            let door = TcpListener::bind((Ipv4Addr::UNSPECIFIED, PORT)).map_err(|_| "Another program on this computer is using the port of this page")?;
             Ok((network, door))
         };
         let (network, door) = open().inspect_err(|_: &String| self.drop_files(&files))?;
@@ -104,9 +106,18 @@ impl Hub {
         self.page.lock().unwrap().as_mut().filter(|page| page.secret == secret).map(work)
     }
 
+    /// While a file is on its way, the time without a visit does not begin.
+    fn open_until(&self, secret: &str) -> Option<Instant> {
+        let is_busy = self.moves.lock().unwrap().iter().any(|moved| moved.device == VISITOR && moved.is_moving());
+        self.with_page(secret, |page| {
+            page.until = if is_busy { Instant::now() + OPEN } else { page.until };
+            page.until
+        })
+    }
+
     fn wait_for_visits(self: Arc<Self>, door: &TcpListener, secret: &str) {
         let _ = door.set_nonblocking(true);
-        while let Some(until) = self.with_page(secret, |page| page.until) {
+        while let Some(until) = self.open_until(secret) {
             if until < Instant::now() {
                 self.close_page();
                 break;
@@ -164,7 +175,7 @@ impl Hub {
         let mut from = std::fs::File::open(file.path(&self.folder)).map_err(words)?;
         let name = file.name.rsplit('/').next().unwrap_or_default();
         let fields = format!("Content-Type: {}\r\nContent-Disposition: attachment; filename*=UTF-8''{}\r\nX-Content-Type-Options: nosniff\r\n", kind_of(name), encode(name));
-        let moved = self.begin_move("a browser", name, true, Some(file.size));
+        let moved = self.begin_move(VISITOR, name, true, Some(file.size));
         let result = http.start_answer(200, &fields, file.size).map_err(words)
             .and_then(|()| copy(self, &moved, &mut from, &mut http.socket, file.size))
             .and_then(|_| http.socket.flush().map_err(words));
@@ -179,16 +190,16 @@ impl Hub {
             return Err("There is not enough space on the disk".into());
         }
         let name = clean_name(&head.asked("name"));
-        let moved = self.begin_move("a browser", if name.is_empty() { "File" } else { &name }, false, Some(size));
         let (file, path, mut to) = self.new_file()?;
+        let moved = self.begin_move(VISITOR, if name.is_empty() { "File" } else { &name }, false, Some(size));
         let done = copy(self, &moved, &mut http.body(head, false), &mut to, size);
-        let result = done.and_then(|done| if done == size { Ok(()) } else { Err("Only a part of it arrived".into()) });
+        let result = done.and_then(|done| if done == size { Ok(()) } else { Err("Only a part of it was delivered".into()) });
         if let Err(reason) = &result {
             let _ = std::fs::remove_file(path);
             moved.end(&Err(reason.clone()));
             self.changed();
         } else {
-            self.hand_over(&moved, &file, "a browser");
+            self.hand_over(&moved, &file, VISITOR);
         }
         result
     }
@@ -202,4 +213,23 @@ fn list(files: &[Outgoing]) -> String {
         format!("<a class=\"row\" href=\"get/{at}\" download><b>{}</b><small>{}</small><i>Get</i></a>", escape(&file.name), size_of_file(file.size))
     };
     format!("<h2>Files for you</h2><div class=\"card\">{}</div>", files.iter().enumerate().map(row).collect::<String>())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_page_stays_open_while_a_file_is_on_its_way() {
+        let one = super::super::tests::Computer::new("page-open");
+        let past = Instant::now().checked_sub(Duration::from_secs(5)).unwrap();
+        *one.hub.page.lock().unwrap() = Some(Page { secret: "s".into(), address: String::new(), files: Vec::new(), visitor: None, until: past });
+        assert_eq!(one.hub.open_until("s"), Some(past));
+        let moved = one.hub.begin_move(VISITOR, "Film.mp4", true, Some(5));
+        assert!(one.hub.open_until("s").unwrap() > Instant::now() + OPEN / 2);
+        // The visitor has some time for the next file too.
+        moved.end(&Ok(()));
+        assert!(one.hub.open_until("s").unwrap() > Instant::now() + OPEN / 2);
+        assert_eq!(one.hub.open_until("other"), None);
+    }
 }

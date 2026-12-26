@@ -52,7 +52,7 @@ let problem = '';
 let live = null;
 let wasHere = false;
 
-const fail = ({ message }) => notify(APP, 'This did not work', message);
+const fail = ({ message }) => notify(APP, 'The action failed', message);
 const nameOf = (path) =>
   path === COPIED ? 'Copied picture' : path === SAMPLE ? 'Sample picture' : path.split('/').at(-1);
 
@@ -117,7 +117,7 @@ async function copy() {
   try {
     if (open.path === SAMPLE) throw new Error('A browser cannot copy it for other apps.');
     await call('capture.copy', await pack());
-    notify(APP, 'Copied', 'The picture can be pasted in any app now.');
+    notify(APP, 'Copied', 'The picture can now be pasted in any app.');
   } catch (error) {
     fail(error);
   }
@@ -143,10 +143,10 @@ function leave() {
 
 async function mayLeave() {
   const choice = await askUser(
-    `Save what you drew on “${open.name}”?`,
-    'Your changes are lost if you do not save them.',
+    `Save your drawing on “${open.name}”?`,
+    'Your changes will be lost if you do not save them.',
     [
-      ['drop', 'Don’t Save'],
+      ['drop', 'Do Not Save'],
       ['', 'Cancel'],
       ['save', 'Save'],
     ],
@@ -367,8 +367,8 @@ function finishText() {
 /* ---------- The window ---------- */
 
 const ways = [
-  ['capture:picture', 'Whole Screen', 'desktop', '⇧⌘3', 'Every display at once'],
-  ['capture:area', 'Area or Window', 'area', '⇧⌘4', 'The space bar changes between them'],
+  ['capture:picture', 'Whole Screen', 'desktop', '⇧⌘3', 'All displays at the same time'],
+  ['capture:area', 'Area or Window', 'area', '⇧⌘4', 'The space bar switches between them'],
   ['capture:tools', 'Tools and Recording', 'play', '⇧⌘5', 'With a timer and more options'],
 ];
 
@@ -380,7 +380,7 @@ function startView() {
   return {
     className: 'screenshot',
     page: 'start',
-    body: `<div class="shot-ways">${ways.map(([action, name, icon, , about]) => `<button ${on(action)}>${symbol(icon, 1.7)}<b>${name}</b><small>${about}</small></button>`).join('')}</div>${problem ? `<p class="setting-problem" role="alert">${esc(problem)}</p>` : ''}${pictures.length ? `<h3>${system ? 'Last pictures' : 'Try the tools'}</h3><div class="shot-list">${pictures.join('')}</div>` : '<p class="empty">Your pictures of the screen will be here</p>'}`,
+    body: `<div class="shot-ways">${ways.map(([action, name, icon, , about]) => `<button ${on(action)}>${symbol(icon, 1.7)}<b>${name}</b><small>${about}</small></button>`).join('')}</div>${problem ? `<p class="setting-problem" role="alert">${esc(problem)}</p>` : ''}${pictures.length ? `<h3>${system ? 'Last pictures' : 'Try the tools'}</h3><div class="shot-list">${pictures.join('')}</div>` : '<p class="empty">Your screenshots will appear here</p>'}`,
   };
 }
 

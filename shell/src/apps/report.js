@@ -37,7 +37,7 @@ async function load() {
   state.asked = true;
   const answer = system
     ? await call('report.make', state.program, state.time).catch(({ message }) => ({
-        text: `The computer could not add anything: ${message}`,
+        text: `The computer could not add any information: ${message}`,
       }))
     : { text: SAMPLE };
   if (round !== state.round) return;
@@ -63,15 +63,15 @@ function render() {
     className: 'report',
     heading: '',
     body: `<h2>${program ? titleOfStop(program) : 'Report a Problem'}</h2>
-      <p>This is the whole report. Nothing has been sent, and nothing is sent without you.</p>
-      ${program ? '' : `<p class="report-first">Is it about sound or a microphone? <button class="text-button" ${on('settings:open', 'sound-check')}>Sound Check…</button></p>`}
-      ${field('words', 'What happened?', words, 'rows="4" maxlength="4000" placeholder="What did you do, and what did you see?"')}
+      <p>This is the whole report. Nothing has been sent, and nothing is sent without your approval.</p>
+      ${program ? '' : `<p class="report-first">Is the problem with sound or a microphone? <button class="text-button" ${on('settings:open', 'sound-check')}>Sound Check…</button></p>`}
+      ${field('words', 'What happened?', words, 'rows="4" maxlength="4000" placeholder="What did you do, and what happened?"')}
       ${
         waits
-          ? '<p class="empty" data-key="wait" role="status">Collecting what the computer knows…</p>'
+          ? '<p class="empty" data-key="wait" role="status">Collecting information about the computer…</p>'
           : field('details', 'What the computer adds', details, 'spellcheck="false"')
       }
-      <small>The computer has taken out the names, files, networks, addresses and passwords that it found. Read the report before you send it. You can change or delete every word.</small>
+      <small>The computer has removed the names, files, networks, addresses and passwords that it found. Read the report before you send it. You can change or delete every word.</small>
       <footer>${way('report:copy', 'Copy')}${way('report:save', 'Save…')}<span class="grow"></span>${REPORT_MAIL ? way('report:mail', 'Send by Mail…') : ''}${way('report:page', 'Open on GitHub…', true)}</footer>`,
   };
 }
@@ -86,8 +86,8 @@ async function openPage() {
   const sure = await ask(
     'Send this report to GitHub?',
     fits
-      ? 'The report goes to GitHub, and a page opens in the browser with the text filled in. When you send it there, everybody can read it and sees your name at GitHub. You need an account there.'
-      : 'The report is long, so it is copied. Paste it into the page that opens in the browser. When you send it there, everybody can read it and sees your name at GitHub. You need an account there.',
+      ? 'The report goes to GitHub, and a page opens in the browser with the text filled in. When you send it there, everyone can read it and sees your name at GitHub. You need an account there.'
+      : 'The report is long, so it was copied. Paste it into the page that opens in the browser. When you send it there, everyone can read it and sees your name at GitHub. You need an account there.',
     [
       ['', 'Cancel'],
       ['yes', 'Open GitHub'],
@@ -111,7 +111,7 @@ async function save() {
   if (folder === null) return;
   try {
     const { path } = await createFile(folder, 'Problem report.txt', text);
-    tell('The report is saved', `“${nameOf(path)}”`);
+    tell('The report was saved', `“${nameOf(path)}”`);
   } catch ({ message }) {
     tell('The report was not saved', message);
   }
@@ -133,7 +133,7 @@ export const report = {
       },
       'report:copy': () =>
         put(whole()).then(
-          () => tell('The report is copied', 'Paste it where you want to send it.'),
+          () => tell('The report was copied', 'You can paste it where you want to send it.'),
           ({ message }) => tell('The report was not copied', message),
         ),
       'report:save': save,

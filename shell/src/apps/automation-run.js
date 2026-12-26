@@ -1,6 +1,7 @@
 /** Runs automations, one step after the other, and starts them by themselves. */
 import { registerActions, runAction } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
+import { isFresh } from '../core/fresh.js';
 import { onPrefChange, prefs } from '../core/prefs.js';
 import { call, onStatus, onSystem, screenIsLocked, system } from '../core/system.js';
 import {
@@ -65,7 +66,8 @@ function failed(one, at, { message }, byHand) {
  */
 export async function run(id, { files = null, byHand = true } = {}) {
   const one = automationAt(id);
-  if (!one) return void notify('automations', 'This automation is gone', 'It was deleted.');
+  if (!one)
+    return void notify('automations', 'This automation no longer exists', 'It was deleted.');
   if (runs.has(one.id)) return false;
   if (!one.steps.length) return void runAction('automations:open', one.id);
   // Nothing begins when a later step cannot work.
@@ -114,7 +116,7 @@ function startAlone(list) {
   const now = Date.now();
   for (const { id } of list) {
     if (screenIsLocked()) waiting.set(id, now);
-    else if (now - (lately.get(id) ?? 0) > AGAIN) {
+    else if (!isFresh(lately.get(id), AGAIN, now)) {
       lately.set(id, now);
       run(id, { byHand: false });
     }
@@ -123,7 +125,7 @@ function startAlone(list) {
 
 /** An hour behind the lock is too late for what belongs to a moment. */
 function afterLock() {
-  const soon = [...waiting].filter(([, at]) => Date.now() - at < 3_600_000).map(([id]) => id);
+  const soon = [...waiting].filter(([, at]) => isFresh(at, 3_600_000)).map(([id]) => id);
   waiting.clear();
   startAlone(prefs.automations.filter(({ id }) => soon.includes(id)));
 }

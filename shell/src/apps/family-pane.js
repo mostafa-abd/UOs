@@ -1,4 +1,5 @@
 /** System Settings › Screen Time: the own use of the computer, and limits for children. */
+import { joined } from '../core/language.js';
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
@@ -105,7 +106,7 @@ function ownPart() {
     toggle(
       'screenTime',
       'Count my time',
-      'Which app is in front, and how long. It stays on this computer, and nobody else sees it',
+      'Which app is in front, and for how long. It stays on this computer, and no one else sees it',
     ),
   );
   if (!isOn) return top;
@@ -131,7 +132,7 @@ function limitsOfOwn() {
       value('Used today', lengthText(limits.used)),
       ...(limits.left === null ? [] : [value('Left', lengthText(limits.left))]),
       ...(limits.rest
-        ? [value('The computer rests', `${clock(limits.rest[0])} – ${clock(limits.rest[1])}`)]
+        ? [value('The computer is resting', `${clock(limits.rest[0])} – ${clock(limits.rest[1])}`)]
         : []),
       ...apps.map(([id, { limit, used }]) =>
         value(
@@ -141,7 +142,7 @@ function limitsOfOwn() {
       ),
       ...(limits.store ? [] : [value('New apps', 'Ask a parent')]),
     ) +
-    '<p class="setting-note" id="own-limits">Who manages this computer has set them, can give more time, and sees how long each app was used.</p>'
+    '<p class="setting-note" id="own-limits">The person who manages this computer has set them, can add time, and sees how long each app was used.</p>'
   );
 }
 
@@ -165,7 +166,7 @@ function weekendText() {
   const names = weekendOf(country()).map((day) =>
     dateText(new Date(2026, 1, 1 + day), { weekday: 'long' }),
   );
-  return new Intl.ListFormat('en').format(names);
+  return joined(names);
 }
 
 function restRows({ rest }) {
@@ -176,7 +177,7 @@ function restRows({ rest }) {
       'Rest at night',
       Boolean(rest),
       on('family:rest'),
-      'The desktop is locked in this time',
+      'The desktop is locked during this time',
     ),
     ...(rest
       ? [row('From, to', `<span class="time-form">${field(0, 'From')}${field(1, 'To')}</span>`)]
@@ -191,25 +192,25 @@ function siteRows({ mode, sites, safe }) {
     group(
       menuRow(
         'data-family="mode"',
-        'Pages of the web',
+        'Websites',
         [
           ['off', 'All'],
-          ['block', 'All but some'],
+          ['block', 'All except some'],
           ['only', 'Only some'],
         ],
         mode,
-        'In Brave and in web apps. Another browser does not know of it',
+        'In Brave and in web apps. Other browsers are not affected',
       ),
       ...(mode === 'off'
         ? []
         : [
-            `<label class="setting site-list"><span>${mode === 'only' ? 'Only these sites open' : 'These sites do not open'}<small>One in each line, such as example.com</small></span><textarea data-family="sites" rows="4" spellcheck="false" dir="ltr">${esc(sites.join('\n'))}</textarea></label>`,
+            `<label class="setting site-list"><span>${mode === 'only' ? 'Only these sites can be opened' : 'These sites cannot be opened'}<small>One in each line, such as example.com</small></span><textarea data-family="sites" rows="4" spellcheck="false" dir="ltr">${esc(sites.join('\n'))}</textarea></label>`,
           ]),
       switchRow(
         'Safe search',
         safe,
         on('family:safe'),
-        'Google and YouTube leave out what is not for children',
+        'Google and YouTube leave out content that is not suitable for children',
       ),
     ) + problem(state.problem)
   );
@@ -230,9 +231,9 @@ function childPart(child) {
       limitMenu('free', 'On free days', dayLimits, rules.free, weekendText()),
       ...restRows(rules),
       row(
-        'More time now',
+        'Add time now',
         `<span class="setting-buttons">${[15, 30, 60].map((minutes) => button('family:more', `${child.user} ${minutes}`, lengthText(minutes))).join('')}</span>`,
-        'On the locked screen, your password gives half an hour, too',
+        'On the locked screen, your password also adds half an hour',
       ),
     ) +
     heading('Apps') +
@@ -255,7 +256,7 @@ function childRow(child) {
   const used = child.days[child.today]?.used ?? 0;
   const about = [
     `${lengthText(used)} today`,
-    child.left !== null && (child.left ? `${lengthText(child.left)} left` : 'the time is over'),
+    child.left !== null && (child.left ? `${lengthText(child.left)} left` : 'the time has ended'),
   ];
   return `<button class="setting person" ${on('family:open', child.user)} aria-expanded="${isOpen}">${avatar(esc(initialsOf(child.name)), hueOfPerson(child.uid))}<span><b dir="auto">${esc(child.name)}</b><small>${about.filter(Boolean).join(' · ')}</small></span><span class="value">${isOpen ? 'Close' : 'Limits'}</span></button>`;
 }
@@ -270,12 +271,12 @@ function childrenPart() {
       row(
         children?.length ? 'Another child' : 'Limits for a child',
         button('settings:open', 'users', 'Add Account…'),
-        'Everybody with a standard account can have limits. Who manages the computer has none',
+        'Every standard account can have limits. Those who manage the computer have none',
       ),
     ) +
     (open ? childPart(open) : '') +
     (open
-      ? '<p class="setting-note">Limits work inside this system. Who starts the computer from another disk gets around them.</p>'
+      ? '<p class="setting-note">Limits apply within this system. Anyone who starts the computer from another disk can bypass them.</p>'
       : '')
   );
 }
@@ -357,9 +358,9 @@ export function initFamilyPane() {
       const [user, minutes] = wish.split(' ');
       try {
         await call('family.more', user, Number(minutes));
-        notify('settings', 'More time was given', `${lengthText(Number(minutes))} from now on`);
+        notify('settings', 'Time was added', `${lengthText(Number(minutes))} from now on`);
       } catch ({ message }) {
-        notify('settings', 'No time was given', message);
+        notify('settings', 'No time was added', message);
       }
       openFamilyPane();
     },

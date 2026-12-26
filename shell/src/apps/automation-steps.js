@@ -130,7 +130,7 @@ async function rename(step, { files }) {
     for (const [folder, paths] of byFolder) {
       const refs = [];
       for (const path of paths) refs.push(await findByPath(path));
-      if (refs.some((ref) => !ref)) throw new Error('A file is not there any more.');
+      if (refs.some((ref) => !ref)) throw new Error('A file no longer exists.');
       const items = refs.map((ref) => ({ name: findItem(ref).name, isFolder: false }));
       const names = newNames(items, { ...step, start, places: files.length > 9 ? 2 : 1 });
       start += names.length;
@@ -182,7 +182,7 @@ export const does = {
   async windows({ layout }, { opened }) {
     const isThere = (id) => windows.has(id) || isOpen(id);
     if (!(await arrangeApps(layout, opened.filter(isThere))))
-      throw new Error('No window is open that could be arranged.');
+      throw new Error('No window is open that can be arranged.');
   },
   focus({ mode, minutes }) {
     if (mode === 'off') stopFocus();

@@ -3,12 +3,13 @@
 
 use crate::files::{self, home, why};
 use crate::run::Answer;
+use crate::safe;
 use crate::vault;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fs;
-use std::io::{ErrorKind, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::io::ErrorKind;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -41,10 +42,7 @@ fn read(place: &Path) -> Own {
 fn write(place: &Path, own: &Own) -> Answer<()> {
     let folder = place.parent().ok_or("There is no place for this list")?;
     fs::DirBuilder::new().recursive(true).mode(0o700).create(folder).map_err(why)?;
-    let new = place.with_extension("new");
-    let mut file = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&new).map_err(why)?;
-    file.write_all(json!({ "files": own.files, "since": own.since }).to_string().as_bytes()).map_err(why)?;
-    fs::rename(new, place).map_err(why)
+    safe::write(place, json!({ "files": own.files, "since": own.since }).to_string().as_bytes(), 0o600).map_err(why)
 }
 
 fn note(own: &mut Own, path: String, time: u64) {

@@ -155,7 +155,7 @@ function morePart(ref) {
   return rows.length ? foldout('More', `<dl>${rows.join('')}</dl>`) : '';
 }
 
-const levels = { change: 'Can change it', look: 'Can only look', none: 'Has no access' };
+const levels = { change: 'Can change it', look: 'Can only view it', none: 'Has no access' };
 
 function rightsPart(ref) {
   const { about } = look([ref]);
@@ -176,7 +176,7 @@ function rightsPart(ref) {
   const why = !mine
     ? '<p>Only the owner can change this.</p>'
     : readOnly
-      ? '<p>This item is read only at the moment.</p>'
+      ? '<p>This item is currently read only.</p>'
       : '';
   const start =
     !folder && ['file', 'text'].includes(item.kind)
@@ -199,7 +199,7 @@ function commentPart(ref) {
   const { path } = findItem(ref);
   return foldout(
     'Comment',
-    `<div class="comment" data-key="${esc(path)}"><textarea data-comment rows="2" maxlength="1000" dir="auto" aria-label="Comment" placeholder="Write something about it" ${about.mine ? '' : 'disabled'}>${esc(about.comment ?? '')}</textarea></div>`,
+    `<div class="comment" data-key="${esc(path)}"><textarea data-comment rows="2" maxlength="1000" dir="auto" aria-label="Comment" placeholder="Add a comment" ${about.mine ? '' : 'disabled'}>${esc(about.comment ?? '')}</textarea></div>`,
   );
 }
 
@@ -222,8 +222,8 @@ function sumsPart(ref) {
     same === null
       ? ''
       : same
-        ? '<p class="good">It is the same. The file arrived as it should.</p>'
-        : '<p class="problem">It is not the same as any of these.</p>';
+        ? '<p class="good">It matches. The file arrived intact.</p>'
+        : '<p class="problem">It does not match any of these.</p>';
   return foldout(
     SUMS,
     `<dl>${rows.join('')}</dl><input class="compare" data-compare value="${esc(compare)}" placeholder="Paste a checksum to compare" aria-label="A checksum to compare" autocomplete="off" spellcheck="false">${verdict}`,
@@ -287,7 +287,7 @@ async function spread() {
   const name = findItem(shown.refs[0]).name;
   const sure = await ask(
     `Give everything in “${name}” the same rights?`,
-    'Every file and folder in it gets the rights that you see here. This cannot be undone.',
+    'Every file and folder in it receives the rights that are shown here. This cannot be undone.',
     [
       ['', 'Cancel'],
       ['yes', 'Apply'],

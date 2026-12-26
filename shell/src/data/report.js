@@ -13,19 +13,19 @@ const DAY = 86400;
 
 /** What is said when a program stopped by itself. */
 const stopped = {
-  desktop: 'The desktop stopped by itself',
-  lock: 'The lock of the screen stopped by itself',
-  overlay: 'The messages on the screen stopped by themselves',
-  mail: 'Mail stopped by itself',
-  phone: 'Phone stopped by itself',
-  player: 'The player stopped by itself',
+  desktop: 'The desktop stopped unexpectedly',
+  lock: 'The screen lock stopped unexpectedly',
+  overlay: 'The notifications on the screen stopped unexpectedly',
+  mail: 'Mail stopped unexpectedly',
+  phone: 'Phone stopped unexpectedly',
+  player: 'The player stopped unexpectedly',
 };
 export const titleOfStop = (program) =>
-  stopped[program] ?? 'A part of the system stopped by itself';
+  stopped[program] ?? 'A part of the system stopped unexpectedly';
 
 /** The title of the report: what stopped, or the first line that the person wrote. */
 export function titleOf(program, words) {
-  if (program) return stopped[program] ?? `${program} stopped by itself`;
+  if (program) return stopped[program] ?? `${program} stopped unexpectedly`;
   const [line] = words.trim().split('\n');
   if (!line) return 'A problem';
   return line.length > 80 ? `${line.slice(0, 79).trimEnd()}…` : line;

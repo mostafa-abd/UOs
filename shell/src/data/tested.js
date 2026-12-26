@@ -40,7 +40,7 @@ export function testOf(id) {
   const { memory = 0, version = '', problem } = test;
   const when = day(test.date);
   if (test.result === 'works') {
-    const needs = memory >= MUCH ? `, needs ${memoryText(memory)} of memory` : '';
+    const needs = memory >= MUCH ? `, requires ${memoryText(memory)} of memory` : '';
     return { works: true, label: `Works${needs}`, reason: problem ?? '', when, version, memory };
   }
   const reason = problem ?? reasons[test.why] ?? 'it did not start';

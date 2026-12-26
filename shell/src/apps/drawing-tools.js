@@ -40,7 +40,7 @@ export const tools = {
   marker: ['Marker', 'marker', 'M'],
   eraser: ['Eraser', 'erase', 'E'],
   fill: ['Fill', 'bucket', 'F'],
-  pick: ['Pick a color', 'dropper', 'I'],
+  pick: ['Choose a color', 'dropper', 'I'],
   line: ['Line', 'slash', 'L'],
   arrow: ['Arrow', 'arrow', 'A'],
   curve: ['Curve', 'curve', 'C'],
@@ -437,13 +437,13 @@ function startShape(tool, colors, place) {
 }
 
 export const HINTS = {
-  select: 'Drag around something. Then move it, or pull at a corner',
-  lasso: 'Draw around something. Then move it',
+  select: 'Drag around an area. Then move it, or drag a corner',
+  lasso: 'Draw around an area. Then move it',
   fill: 'Click an area to fill it',
   pick: 'Click a color in the picture',
   polygon: 'Click at each corner. Click the first one or press Enter to finish',
-  curve: 'Now pull the line, up to two times. Enter finishes it',
-  text: 'Click where the text begins',
+  curve: 'Now drag the line to curve it, up to two times. Press Enter to finish',
+  text: 'Click where the text should begin',
   rect: 'Hold ⇧ for a square',
   round: 'Hold ⇧ for a square',
   oval: 'Hold ⇧ for a circle',

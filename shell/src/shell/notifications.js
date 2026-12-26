@@ -4,6 +4,7 @@
  */
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { isFresh } from '../core/fresh.js';
 import { t, turnNow } from '../core/language.js';
 import { patch } from '../core/patch.js';
 import { prefs, setPref } from '../core/prefs.js';
@@ -43,7 +44,7 @@ const history = [
     isEarly: true,
     title: 'Welcome',
     text: system
-      ? 'This is an early test version. What does not work yet says so.'
+      ? 'This is an early test version. Features that are not available yet are marked.'
       : 'This is an early prototype of the Universal OS shell.',
   }),
 ];
@@ -98,7 +99,7 @@ function receive(notice) {
 }
 
 async function show(notice, isChange = false) {
-  if (prefs.noticeSound && !notice.quiet && !isChange && Date.now() - lastSound > PAUSE) {
+  if (prefs.noticeSound && !notice.quiet && !isChange && !isFresh(lastSound, PAUSE)) {
     lastSound = Date.now();
     chime();
   }
@@ -218,7 +219,7 @@ const opened = new Set();
 function group([key, list]) {
   if (list.length === 1) return card(list[0]);
   const app = list[0].appName || key;
-  const name = `<b dir="auto">${esc(app)}</b>`;
+  const name = `<b dir="auto" data-ours>${esc(app)}</b>`;
   const clear = `<button class="clear" ${on('notification:clear-app', key)} aria-label="${esc(`Clear all of ${app}`)}">${symbol('close', 2.4)}</button>`;
   if (opened.has(key))
     return `<section class="notice-group" data-key="${esc(`app ${key}`)}"><h3>${name}<button ${on('notification:group', key)} aria-expanded="true">Show Less</button>${clear}</h3>${list.map(card).join('')}</section>`;
@@ -253,8 +254,8 @@ export function initNotifications() {
       'settings',
       `${name} is off`,
       count === 1
-        ? 'One message waits in Notification Center.'
-        : `${count} messages wait in Notification Center.`,
+        ? 'One message is waiting in Notification Center.'
+        : `${count} messages are waiting in Notification Center.`,
     ),
   );
   onSystem('notice', hearApp);

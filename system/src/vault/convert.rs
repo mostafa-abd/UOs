@@ -72,6 +72,20 @@ pub fn is_locked(folder: &Path) -> bool {
     folder.join(HIDDEN).join(ABOUT).symlink_metadata().is_ok_and(|about| about.is_file())
 }
 
+/// What lies beside the encrypted files of a closed folder. Such files are not encrypted. They come
+/// from a program that works on the disk without this one, such as another system or a backup.
+pub fn beside(folder: &Path) -> Answer<Vec<PathBuf>> {
+    Ok(twin::names(folder)?.into_iter().filter(|name| name != HIDDEN).map(|name| folder.join(name)).collect())
+}
+
+/// The number that a locked folder got when it was locked.
+pub fn id_of(folder: &Path) -> Option<String> {
+    about(folder)?["id"].as_str().map(str::to_owned)
+}
+
+/// What is kept in `HIDDEN` and holds that number.
+pub const ABOUT_INSIDE: &str = ".locked/about.json";
+
 fn is_from(folder: &Path, id: &str) -> bool {
     about(folder).is_some_and(|about| about["id"] == id)
 }
@@ -132,7 +146,7 @@ fn new_id() -> Answer<String> {
     let mut random = [0u8; 12];
     let size = unsafe { libc::getrandom(random.as_mut_ptr().cast(), random.len(), 0) };
     if size != random.len() as isize {
-        return Err("The system has no random numbers".into());
+        return Err("Random numbers are not available on this system".into());
     }
     Ok(random.iter().map(|byte| format!("{byte:02x}")).collect())
 }
@@ -270,7 +284,7 @@ fn check(folder: &Path, needed: u64) -> Answer<()> {
     if free < needed + ROOM {
         let gigabytes = |bytes: u64| format!("{:.1} GB", bytes as f64 / 1e9);
         return Err(format!(
-            "There is not enough free space. A copy is made and checked before the old files are deleted. That needs {}, and {} are free",
+            "There is not enough free space. A copy is made and checked before the old files are deleted. This requires {}, and {} are free",
             gigabytes(needed + ROOM), gigabytes(free)
         ));
     }
@@ -339,7 +353,7 @@ fn finish(ground: &Ground, mut job: Job, result: Result<(), Fail>) -> Result<(),
             Err(reason)
         }
         Ok(()) => job.clean().map_err(|reason| {
-            Fail::Other(format!("It is done, but the old files could not be deleted yet: {reason}. This is tried again when the computer starts"))
+            Fail::Other(format!("It is done, but the old files could not be deleted yet: {reason}. Another attempt is made when the computer starts"))
         }),
     }
 }
@@ -400,7 +414,7 @@ fn swap(job: &mut Job, before: &str) -> Result<(), Fail> {
     let back = |from: io::Error| {
         let _ = set_mode(&folder, mode);
         match from.raw_os_error() {
-            Some(libc::EINVAL | libc::ENOSYS | libc::EOPNOTSUPP) => "The format of this disk cannot replace a folder in one step, so this is not done".into(),
+            Some(libc::EINVAL | libc::ENOSYS | libc::EOPNOTSUPP) => "The format of this disk does not allow replacing a folder in one step, so nothing was changed".into(),
             _ => why(from),
         }
     };
@@ -435,7 +449,8 @@ fn new_mode(folder: &Path) -> u32 {
 /* ---------- Taking the lock away ---------- */
 
 /// Puts plain files in the place of a locked folder that is closed. `config` is the wrapped key
-/// that `password` opens.
+/// that `password` opens. What lies beside the encrypted files comes along, because the old folder
+/// is deleted afterwards.
 pub fn free_again(ground: &Ground, folder: &Path, password: &str, recovery: bool, stop: &std::sync::atomic::AtomicBool, tell: &dyn Fn(f64)) -> Result<(), Fail> {
     let old = parts(folder);
     let config = if recovery { &old.recovery } else { &old.config };
@@ -445,7 +460,12 @@ pub fn free_again(ground: &Ground, folder: &Path, password: &str, recovery: bool
         let how = How { read_only: true, minutes: None };
         let view = cipher::mount(&old.files, config, &place, password, how)?;
         let work = (|| {
-            let size = twin::measure(&place)?;
+            let mut size = twin::measure(&place)?;
+            let beside = beside(folder)?;
+            for item in &beside {
+                let more = twin::measure(item)?;
+                size = twin::Size { files: size.files + more.files, bytes: size.bytes + more.bytes };
+            }
             check(folder, needed(size))?;
             let before = twin::stamp(folder)?;
             let count = progress(size.bytes, tell);
@@ -456,6 +476,13 @@ pub fn free_again(ground: &Ground, folder: &Path, password: &str, recovery: bool
             settle(&job.work)?;
             cipher::forget_cache(&new);
             twin::compare(&place, &new, &watch)?;
+            for item in &beside {
+                twin::copy_one(item, &free(&new, &item.file_name().unwrap_or_default().to_string_lossy()), &watch)?;
+            }
+            if !beside.is_empty() {
+                settle(&job.work)?;
+                twin::dress(&place, &new)?;
+            }
             // A tag that was put on the closed folder is newer than the one in it.
             twin::copy_marks(folder, &new).map_err(why)?;
             point("compared")?;
@@ -539,7 +566,7 @@ fn end(job: &mut Job) -> Answer<Option<Found>> {
         return Ok(None);
     }
     // Not sure, so nothing is deleted. What was hidden gets a name that can be seen.
-    let parent = job.folder.parent().ok_or("This folder is not there any more")?;
+    let parent = job.folder.parent().ok_or("This folder no longer exists")?;
     let name = job.folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let kept = free(parent, &format!("{name} (before)"));
     let mode = new_mode(&new);
@@ -807,5 +834,25 @@ mod tests {
         assert_eq!(resume(&ground), []);
         assert!(top.join("Documents/a").exists() && top.join(".universal-os-lock-7/new/b").exists());
         twin::remove(&top).unwrap();
+    }
+
+    #[test]
+    fn files_beside_the_encrypted_ones_come_along() {
+        if is_missing() {
+            return;
+        }
+        let trial = Trial::new("beside");
+        trial.lock().unwrap();
+        set_mode(&trial.folder, 0o700).unwrap();
+        fs::write(trial.folder.join("written later.txt"), "new work").unwrap();
+        fs::write(trial.folder.join("plan.txt"), "another plan").unwrap();
+        fs::create_dir_all(trial.folder.join("deep/other")).unwrap();
+        fs::write(trial.folder.join("deep/other/x"), "x").unwrap();
+        trial.free().unwrap();
+        let read = |path: &str| fs::read_to_string(trial.folder.join(path)).unwrap();
+        assert_eq!((read("written later.txt"), read("plan.txt"), read("deep 2/other/x")), ("new work".into(), "a plan".into(), "x".into()));
+        assert_eq!(read("plan 2.txt"), "another plan");
+        trial.is_tidy();
+        trial.end();
     }
 }

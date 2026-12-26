@@ -106,7 +106,11 @@ export function initNewFiles({ change, targets, select, startRename, place: open
         const path = await call('files.templatesFolder');
         runAction('files:open-path', path);
         if (!templates.length)
-          notify('files', 'Templates', 'What you put into this folder is offered as a new file.');
+          notify(
+            'files',
+            'Templates',
+            'Items that you place in this folder are offered as new files.',
+          );
       } catch ({ message }) {
         notify('files', 'Templates', message);
       }

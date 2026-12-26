@@ -32,7 +32,7 @@ const section = (title, body) => (body ? `<section><h3>${title}</h3>${body}</sec
 const folderTile = (place) => {
   const { name, look } = folders[place];
   const picture = smallPicture({ kind: 'folder', name, look, target: place });
-  return `<button ${on('files:go', place)}>${picture}<span dir="auto">${esc(name)}</span></button>`;
+  return `<button ${on('files:go', place)}>${picture}<span dir="auto" data-ours>${esc(name)}</span></button>`;
 };
 const tiles = (places) =>
   places.length ? `<div class="start-folders">${places.map(folderTile).join('')}</div>` : '';
@@ -46,7 +46,7 @@ function roomText(place) {
   return `<i class="room ${free / total < LITTLE ? 'little' : ''}"><i style="width:${used.toFixed(1)}%"></i></i><small>${formatBytes(free)} of ${formatBytes(total)} free</small>`;
 }
 const diskTile = (id, name, picture, action, room) =>
-  `<button data-disk="${id}" ${on(...action)}>${picture}<span><b dir="auto">${name}</b>${room}</span></button>`;
+  `<button data-disk="${id}" ${on(...action)}>${picture}<span><b dir="auto" data-ours>${name}</b>${room}</span></button>`;
 
 function draw() {
   const main = firstFavourites.filter((place) => folders[place]);
@@ -79,7 +79,7 @@ function draw() {
     'Recent Files',
     files
       ? `<div class="file-grid" style="--icon:64px;--text-size:13px">${files}</div>`
-      : '<p>Files that you open come here.</p>',
+      : '<p>Files that you open are listed here.</p>',
   )}${section('Disks', `<div class="start-disks">${system}${disks.join('')}</div>`)}</div>`;
 }
 

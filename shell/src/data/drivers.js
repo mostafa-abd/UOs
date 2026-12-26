@@ -1,4 +1,6 @@
 /** The words for the parts of the computer. The bridge judges them (system/src/drivers.rs). */
+import { listed } from '../core/language.js';
+
 const KINDS = {
   graphics: ['Graphics', 'screen', '#0a84ff'],
   wifi: ['Wi-Fi', 'wifi', '#0a84ff'],
@@ -23,42 +25,42 @@ const FIX = 'Fix';
 const WHY = {
   firmware: [
     'Needs a file',
-    'The driver is there. A file that the part itself loads is missing.',
+    'The driver is installed. A file that the part itself loads is missing.',
     FIX,
   ],
   broadcom: [
     'Needs a driver',
-    'Broadcom has a driver for this. It is not open source, so you decide.',
+    'Broadcom has a driver for this. It is not open source, so the decision is yours.',
     'Install…',
   ],
   b43: [
     'Needs a file',
-    'Its file may not be handed on by others. It is downloaded from a public archive when you agree.',
+    'Its file may not be redistributed. It is downloaded from a public archive if you agree.',
     'Install…',
   ],
   nvidia: [
     'Better driver available',
-    'With the free driver, the processor draws the desktop. With the one of NVIDIA, the card does. It is not open source, so you decide.',
+    'With the free driver, the processor draws the desktop. With the driver from NVIDIA, the card does. It is not open source, so the decision is yours.',
     'Install…',
   ],
   'nvidia-old': [
-    'Works, without speed',
-    'NVIDIA ended the drivers for this card, and the last one does not fit this system. The processor draws the desktop.',
+    'Works, without acceleration',
+    'NVIDIA has ended the drivers for this card, and the last one is not compatible with this system. The processor draws the desktop.',
   ],
   'nvidia-new': [
-    'Works, without speed',
+    'Works, without acceleration',
     'This card is newer than the driver of Debian 13. The processor draws the desktop.',
   ],
   kernel: [
     'Needs a newer kernel',
-    'This part is newer than the system. A newer kernel from Debian knows it.',
+    'This part is newer than the system. A newer kernel from Debian supports it.',
     FIX,
   ],
   refused: [
     'Blocked by Secure Boot',
     'The computer does not accept the new driver yet. The steps are above.',
   ],
-  restart: ['Starts next time', 'Its new driver is used after a restart.'],
+  restart: ['Starts next time', 'Its new driver will be used after a restart.'],
   camera: [
     'Needs a program',
     'The picture of this camera is made by a program, which is still missing.',
@@ -66,7 +68,7 @@ const WHY = {
   ],
   libcamera: [
     'Works',
-    'Apps have to ask the system for this camera. Some older ones do not find it.',
+    'Apps must request this camera from the system. Some older apps do not find it.',
   ],
   off: ['Off', 'It is turned off.', 'Turn On'],
   switch: [
@@ -82,15 +84,15 @@ const WHY = {
   printing: ['Needs a program', 'Support for printers is not installed yet.', 'Install…'],
   fingerprint: [
     'Not used yet',
-    'Linux knows this reader. Universal OS does not unlock with a finger yet.',
+    'Linux recognizes this reader. Universal OS does not support unlocking with a fingerprint yet.',
   ],
-  'fingerprint-unknown': ['No driver exists', 'Nobody has made an open driver for this reader.'],
-  'no-firmware': ['No driver exists', 'Its driver asks for a file that Debian does not have.'],
+  'fingerprint-unknown': ['No driver exists', 'No one has made an open driver for this reader.'],
+  'no-firmware': ['No driver exists', 'Its driver requires a file that Debian does not have.'],
   stuck: [
-    'Does not answer',
-    'There is a driver, but the part does not answer. Shut down, wait ten seconds and start again.',
+    'Does not respond',
+    'There is a driver, but the part does not respond. Shut down, wait ten seconds and start again.',
   ],
-  unknown: ['No driver exists', 'No driver in Linux knows this part yet.'],
+  unknown: ['No driver exists', 'No driver in Linux supports this part yet.'],
 };
 const TONES = { works: 'good', better: 'warn', needs: 'bad', none: 'soft' };
 
@@ -107,9 +109,11 @@ export function describePart(part, { kernel = '', restart = false } = {}) {
     glyph,
     color,
     name: part.name || kind,
-    state: works ? 'Works, can be better' : state,
-    tone: state === 'Works, without speed' ? 'soft' : TONES[part.state],
-    reason: works ? 'A file of its maker is missing. It works better with it.' : reason,
+    state: works ? 'Works, with possible improvements' : state,
+    tone: state === 'Works, without acceleration' ? 'soft' : TONES[part.state],
+    reason: works
+      ? 'A file from its manufacturer is missing. The device works better with it.'
+      : reason,
     driver: part.driver ? [part.driver, version].filter(Boolean).join(' · ') : '',
     go: part.remedy ? (go ?? FIX) : null,
   };
@@ -120,8 +124,8 @@ export function summary(parts) {
   const count = (state) => parts.filter((part) => part.state === state).length;
   const needs = count('needs');
   const some = (n, one, many) => (n === 1 ? `1 part ${one}` : `${n} parts ${many}`);
-  if (needs) return some(needs, 'needs something', 'need something');
-  if (count('better')) return some(count('better'), 'can work better', 'can work better');
+  if (needs) return some(needs, 'requires something', 'require something');
+  if (count('better')) return some(count('better'), 'can be improved', 'can be improved');
   if (count('none')) return some(count('none'), 'has no driver', 'have no driver');
   return 'Everything works';
 }
@@ -148,9 +152,7 @@ export const remedyName = (remedy) =>
 
 /** The question before something that is not free, or large, is installed. */
 export function question(remedies) {
-  const list = new Intl.ListFormat('en').format([
-    ...new Set(remedies.map(({ remedy }) => remedyName(remedy))),
-  ]);
+  const list = listed([...new Set(remedies.map(({ remedy }) => remedyName(remedy)))]);
   const size = remedies.reduce((sum, { megabytes }) => sum + (megabytes ?? 0), 0);
   const closed = remedies.some(({ remedy }) =>
     ['broadcom', 'b43', 'b43legacy', 'nvidia'].includes(remedy),
@@ -158,9 +160,9 @@ export function question(remedies) {
   return {
     title: `Install ${list}?`,
     text: [
-      closed ? 'It is not open source. Only its maker knows what is in it.' : '',
+      closed ? 'It is not open source. Only its manufacturer knows what it contains.' : '',
       `About ${size} MB are downloaded from Debian.`,
-      'The system of now is kept. If the desktop does not come back after a restart, the computer returns to it by itself.',
+      'The current system is kept. If the desktop does not start after a restart, the computer returns to it automatically.',
     ]
       .filter(Boolean)
       .join(' '),
@@ -168,18 +170,18 @@ export function question(remedies) {
 }
 
 const STEPS = {
-  check: 'Looking at the computer…',
+  check: 'Checking the computer…',
   download: 'Downloading…',
-  keep: 'Keeping the version of now…',
+  keep: 'Keeping the current version…',
   install: 'Installing…',
-  look: 'Looking for new firmware…',
+  look: 'Searching for new firmware…',
   firmware: 'Installing firmware. Do not turn off the computer…',
 };
 export const stepName = (step) => STEPS[step] ?? 'Working…';
 
 /** What to do on the blue screen that comes before the system. */
 export const keySteps = [
-  'Restart. A blue screen with the title “Perform MOK management” comes before the system.',
+  'Restart. A blue screen with the title “Perform MOK management” appears before the system starts.',
   'Press any key within ten seconds.',
   'Choose “Enroll MOK”, then “Continue”, then “Yes”.',
   'Type the code below and press Enter. The code stays hidden while you type.',
@@ -196,20 +198,20 @@ export function newsOf({ parts, work }, told) {
   if (!work || work.running) return [];
   const news = (work.failed ?? []).map((remedy) => ({
     key: `failed ${remedy}`,
-    title: 'New drivers were taken back',
-    text: `The desktop did not come with ${remedyName(remedy)}. The system from before is in use again.`,
+    title: 'The new drivers were removed again',
+    text: `The desktop did not start with ${remedyName(remedy)}. The previous system is in use again.`,
   }));
   if (work.needsKey)
     news.push({
       key: 'key',
       title: 'One step for the new drivers',
-      text: `Secure Boot does not know them yet. ${WHERE}`,
+      text: `Secure Boot does not recognize them yet. ${WHERE}`,
     });
   else if (work.restart)
     news.push({
       key: `restart ${(work.done ?? []).join(' ')}`,
       title: 'New drivers are ready',
-      text: 'They are used after a restart.',
+      text: 'They will be used after a restart.',
     });
   // The one question for a driver that is not free. It is not asked again.
   for (const { remedy, asks, name, kind } of parts)

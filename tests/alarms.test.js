@@ -8,6 +8,7 @@ import {
   findCities,
   leftText,
   lengthText,
+  nearer,
   nextMoment,
   nextRing,
   timeIn,
@@ -99,4 +100,33 @@ test('cities are found by any part of their name, and have a time', () => {
   for (const { zone } of cities) assert.ok(timeIn(zone).difference, zone);
   const kolkata = timeIn('Asia/Kolkata', new Date(Date.UTC(2026, 11, 25, 20, 0)));
   assert.deepEqual([kolkata.hour, kolkata.minute, kolkata.day], [1, 30, 'Tomorrow']);
+});
+
+test('after the clock was ahead, alarms and timers ring at their time again', () => {
+  const days = [0, 1, 2, 3, 4, 5, 6];
+  const ahead = now + 3 * 60 * MINUTE;
+  // Turned on while the clock said 12:00, so 10:00 seemed to be tomorrow.
+  const daily = turned({ id: 1, time: '10:00', days }, true, ahead);
+  const snoozed = { ...daily, id: 2, snooze: ahead + 9 * MINUTE };
+  const timer = { id: 3, seconds: 300, ends: ahead + 5 * MINUTE };
+  assert.equal(daily.next, at(2026, 11, 26, 10));
+  const { alarms, timers } = nearer([daily, snoozed], [timer], now);
+  assert.equal(alarms[0].next, at(2026, 11, 25, 10));
+  assert.equal(alarms[1].snooze, now + 9 * MINUTE);
+  assert.equal(timers[0].ends, now + 5 * MINUTE);
+});
+
+test('a clock that goes back a little lets nothing ring twice', () => {
+  const daily = turned({ id: 1, time: '09:00', days: [0, 1, 2, 3, 4, 5, 6] }, true, now);
+  const off = turned({ id: 2, time: '12:00' }, false, now);
+  const [alarms, timers] = [
+    [daily, off],
+    [
+      { id: 3, seconds: 300, ends: now + 5 * MINUTE },
+      { id: 4, seconds: 300, left: 1000 },
+    ],
+  ];
+  const same = nearer(alarms, timers, now);
+  assert.ok(same.alarms === alarms && same.timers === timers);
+  assert.equal(nearer(alarms, [], now - 5000).alarms, alarms);
 });

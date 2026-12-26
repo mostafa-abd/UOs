@@ -35,7 +35,7 @@ function originalLine({ kind, target, alias, original, gone }) {
   if (kind === 'launcher') return line('Opens', appName(target));
   if (!alias) return '';
   const way = original === '' ? 'Home' : original;
-  return line('Original', gone ? 'Gone' : esc(way ?? 'Outside of your folders'));
+  return line('Original', gone ? 'Deleted' : esc(way ?? 'Outside your folders'));
 }
 
 /** A click on the icon changes it, and a picture can be dropped on it. */
@@ -53,7 +53,7 @@ export const info = {
       return {
         className: 'info',
         title: 'Info',
-        body: '<p class="empty">This item is not here any more.</p>',
+        body: '<p class="empty">This item no longer exists here.</p>',
       };
     if (refs.length > 1)
       return {

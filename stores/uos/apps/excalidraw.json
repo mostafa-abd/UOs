@@ -4,7 +4,7 @@
   "name": "Excalidraw",
   "summary": "A whiteboard for quick sketches",
   "description": [
-    "Boxes, arrows and handwriting that look drawn by hand. Others can draw on the same board."
+    "Boxes, arrows and handwriting that look hand-drawn. Others can draw on the same board."
   ],
   "developer": "Excalidraw",
   "license": "MIT",

@@ -47,7 +47,7 @@ const does = {
   status: () => null,
   'files.path': () => '/home/live',
   'files.list': (path) => {
-    if (path && disk.get(path) !== 'folder') throw new Error('This item is not there any more');
+    if (path && disk.get(path) !== 'folder') throw new Error('This item no longer exists');
     return [...disk].filter(([p]) => p && parent(p) === path).map(about);
   },
   'files.trashed': () => [...trash.values()].map(about),
@@ -127,7 +127,7 @@ test('new, copied and moved items are found by their new names', async () => {
   assert.equal(findItem(made).name, 'untitled folder');
   const copy = await files.copyItem(refTo('documents', 'Job'), findItem(made).target);
   assert.equal(findItem(copy).name, 'Job');
-  assert.throws(() => files.moveItem(made, findItem(copy).target), /into itself/);
+  assert.throws(() => files.moveItem(made, findItem(copy).target), /in itself/);
   const moved = await files.moveItem(made, 'desktop');
   assert.equal(files.parentOf(findItem(moved).target), 'desktop');
   assert.equal(findItem(copy).path, 'Desktop/untitled folder/Job');
@@ -148,7 +148,7 @@ test('a folder that is gone says so, and the main folders stay protected', async
   const { target } = findItem(refTo('documents', 'Job'));
   for (const [path] of inside('Documents/Job')) disk.delete(path);
   await files.refreshFolders(target);
-  assert.equal(folders[target].error, 'This item is not there any more');
+  assert.equal(folders[target].error, 'This item no longer exists');
   assert.equal(files.trashItem(refTo('home', 'Desktop')), null);
 });
 

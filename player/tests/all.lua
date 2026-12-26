@@ -36,6 +36,59 @@ test('names are short and in the order of people', function()
   same(words.bytes(1536000), '1.5 MB')
 end)
 
+test('a long name is cut between two letters, and the time behind it stays', function()
+  local words, places, keep, app = require 'words', require 'places', require 'keep', require 'app'
+  same(words.cut('short', 10), 'short')
+  same(words.cut('ab\216\181', 3), 'ab')
+  same(words.cut('ab\216\181c', 4), 'ab\216\181')
+  local target
+  local run = mp.command_native_async
+  mp.command_native_async = function(command) target = command.filename end
+  app.state.idle, app.state.path = false, '/films/a' .. ('\216\181'):rep(120) .. '.mkv'
+  keep.picture()
+  app.state.idle, app.state.path, mp.command_native_async = true, nil, run
+  local name = target:match('/a([^/]*)$')
+  same(name:match('^[\216\181]+'), ('\216\181'):rep(74))
+  same(name:match(' [^ ]*$'), ' 0.00.' .. app.prefs.picture_format)
+  same(#places.free('/x', ('\216\181'):rep(200), 'jpg'), 3 + 200 + 4)
+end)
+
+test('films in a folder with a password are not remembered', function()
+  local history, app = require 'history', require 'app'
+  local mounts = '90 22 0:50 / /home/a/My\\040Secret rw,nosuid shared:9 - fuse.gocryptfs universal-os-locked rw,user_id=1000\n'
+    .. '91 22 0:51 / /home/a/other rw - fuse.gocryptfs /home/a/cipher rw\n'
+  same(history.is_secret('/home/a/My Secret/film.mkv', mounts), true)
+  same(history.is_secret('/home/a/My Secrets/film.mkv', mounts), false)
+  same(history.is_secret('/home/a/other/film.mkv', mounts), false)
+  same(history.is_secret('https://example.org/film.mkv', mounts), false)
+  local look, state = history.is_secret, app.state
+  state.path, state.kind = '/home/a/film.mkv', 'video'
+  history.keep()
+  same(#history.all(), 1)
+  history.is_secret = function() return true end
+  history.keep()
+  same(#history.all(), 0, 'nor one that was remembered before')
+  history.is_secret = look
+  history.keep()
+  same(#history.all(), 0, 'nor when the folder is locked while it plays')
+  state.path, state.kind = nil, nil
+end)
+
+test('films of a folder that gets locked are forgotten', function()
+  local history, app = require 'history', require 'app'
+  history.clear()
+  for _, path in ipairs({ '/home/a/Trip/one.mkv', '/home/a/Trips/two.mkv', '/home/a/Trip/old/three.mkv' }) do history.note(path, { kind = 'video' }) end
+  app.state.path, app.state.kind = '/home/a/Trip/one.mkv', 'video'
+  history.forget_below('/home/a/Trip')
+  -- The one that still plays does not come back.
+  history.keep()
+  same(#history.all(), 1)
+  same(history.all()[1].path, '/home/a/Trips/two.mkv')
+  history.forget_below('')
+  same(#history.all(), 0)
+  app.state.path, app.state.kind = nil, nil
+end)
+
 test('the words of a song are read with their times', function()
   local lyrics = require 'lyrics'
   local lines, timed = lyrics.parse('\239\187\191[ti:Song]\r\n[offset:+500]\r\n[00:12.50][01:00.00]Again\r\n[00:01:00]First <00:01.50>word\r\n')
@@ -113,6 +166,38 @@ test('200 percent are loud and never break off', function()
   same(loud[1].label, 'limit')
   same(loud[1].params.graph:find('level_in=4.00:limit=0.97', 1, true) ~= nil, true)
   for _, preset in ipairs(sound.PRESETS) do same(#preset[2], #sound.BANDS, preset[1]) end
+end)
+
+test('a sound card that hung for a moment is tried again', function()
+  local app, sound = require 'app', require 'sound'
+  local before = { mp.add_periodic_timer, mp.get_time, mp.get_property, mp.get_property_number, mp.set_property_native, mp.commandv }
+  local time, output, look, reloads = 100, 'pipewire', nil, 0
+  mp.add_periodic_timer = function(_, run) look = run end
+  mp.get_time = function() return time end
+  mp.get_property = function(name) return name == 'current-ao' and output or nil end
+  mp.get_property_number = function() return 5 end
+  mp.set_property_native = function(name, value) if name == 'ao' then output = value == '' and 'pipewire' or value end end
+  mp.commandv = function(name) if name == 'ao-reload' then reloads = reloads + 1 end end
+  local say = app.say
+  app.say = function() end
+  sound.start()
+  app.change('idle', false)
+  for _ = 1, 4 do look() end
+  same(output, 'null', 'goes on without sound')
+  time = 130
+  app.renew('loaded', '/a')
+  same(output, 'null', 'not at every file')
+  time = 161
+  app.change('pause', true)
+  same(output, 'null', 'not in a pause')
+  app.change('pause', false)
+  same(output, 'pipewire', 'the sound is back')
+  same(reloads, 2)
+  app.renew('loaded', '/b')
+  same(reloads, 2, 'nothing to try any more')
+  app.change('idle', true)
+  app.say = say
+  mp.add_periodic_timer, mp.get_time, mp.get_property, mp.get_property_number, mp.set_property_native, mp.commandv = (table.unpack or unpack)(before)
 end)
 
 test('subtitles have names that people know', function()

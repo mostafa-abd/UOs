@@ -2,7 +2,7 @@
 //! run inside of it. Like the plan, this only builds text and commands.
 
 use crate::plan::{Command, Efi, Ids, OPENED, ROOT_OPTIONS};
-use crate::request::{Mode, Request};
+use crate::request::Request;
 use serde_json::json;
 
 /// A file of the package "universal-os". cryptsetup copies it into the start image.
@@ -48,8 +48,8 @@ fn keyboard(layouts: &[String]) -> String {
 }
 
 /// Next to Windows the menu is shown, because it is the way back to Windows.
-fn grub(mode: Mode) -> String {
-    let (style, seconds) = if mode == Mode::Beside { ("menu", 5) } else { ("hidden", 1) };
+fn grub(with_windows: bool) -> String {
+    let (style, seconds) = if with_windows { ("menu", 5) } else { ("hidden", 1) };
     format!(
         "# Hidden: press Esc in the first second for the menu.\n\
          GRUB_DEFAULT=0\n\
@@ -63,14 +63,23 @@ fn grub(mode: Mode) -> String {
     )
 }
 
+/// Windows keeps the clock of the board in local time. Without this line each system would set it
+/// wrong for the other one, by the hours of the time zone.
+fn board_clock(windows: bool) -> String {
+    format!("0.0 0 0.0\n0\n{}\n", if windows { "LOCAL" } else { "UTC" })
+}
+
 /// Files that are written into the new system. None of them holds a password. Files of the package
-/// "universal-os" are left alone, or updates could not change them any more.
-pub fn files(request: &Request, ids: &Ids, efi: Option<&Efi>, machine: &str, day: &str) -> Vec<File> {
+/// "universal-os" are left alone, or updates could not change them any more. `windows` tells that
+/// one stays in this computer.
+pub fn files(request: &Request, ids: &Ids, efi: Option<&Efi>, windows: bool, machine: &str, day: &str) -> Vec<File> {
     let facts = json!({
         "user": request.user, "name": request.name, "encrypted": request.encrypt, "luks": ids.luks, "day": day,
         "efi": efi.map(|efi| json!({ "folder": efi.folder, "signed": efi.signed, "fallback": efi.fallback })),
         "start": { "language": request.language, "region": request.region, "helps": request.helps },
     });
+    // Only on an EFI partition that is shared, the new system does not also take the common place.
+    let with_windows = efi.is_some_and(|efi| !efi.fallback);
     let mut files = vec![
         File { path: "etc/universal-os/installed.json", text: format!("{facts}\n") },
         File { path: "etc/fstab", text: fstab(ids) },
@@ -85,10 +94,11 @@ pub fn files(request: &Request, ids: &Ids, efi: Option<&Efi>, machine: &str, day
             ),
         },
         File { path: "etc/machine-id", text: format!("{machine}\n") },
+        File { path: "etc/adjtime", text: board_clock(windows) },
         File { path: "etc/timezone", text: format!("{}\n", request.zone) },
         File { path: "etc/default/locale", text: "LANG=C.UTF-8\n".into() },
         File { path: "etc/default/keyboard", text: keyboard(&request.layouts) },
-        File { path: "etc/default/grub.d/universal-os.cfg", text: grub(request.mode) },
+        File { path: "etc/default/grub.d/universal-os.cfg", text: grub(with_windows) },
         File {
             path: "etc/systemd/system/universal-os.service.d/installed.conf",
             text: format!("[Service]\nUser={}\n", request.user),
@@ -163,7 +173,7 @@ mod tests {
 
     fn text(request: &Request, path: &str) -> Option<String> {
         let efi = plan::efi(request.mode, false, true).ok();
-        let files = files(request, &ids(), efi.as_ref(), "0123", "2026-12-23");
+        let files = files(request, &ids(), efi.as_ref(), false, "0123", "2026-12-23");
         files.into_iter().find(|file| file.path == path).map(|file| file.text)
     }
 
@@ -189,7 +199,7 @@ mod tests {
     #[test]
     fn no_file_and_no_command_holds_the_password() {
         let request = request(&[]);
-        for file in files(&request, &ids(), None, "0123", "2026-12-23") {
+        for file in files(&request, &ids(), None, false, "0123", "2026-12-23") {
             assert!(!file.text.contains(&request.password), "{}", file.path);
             let key = request.key.as_ref().unwrap();
             assert!(!file.text.contains(key.passphrase()) && !file.text.contains(&key.shown()), "{}", file.path);
@@ -217,7 +227,7 @@ mod tests {
         let list = std::fs::read_to_string(image.join("package/only-in-image")).unwrap();
         let live = list.split("\n\n").find(|part| part.starts_with("# The live system only")).unwrap();
         let request = request(&[]);
-        let written: Vec<&str> = files(&request, &ids(), None, "0", "").iter().map(|file| file.path).collect();
+        let written: Vec<&str> = files(&request, &ids(), None, true, "0", "").iter().map(|file| file.path).collect();
         for path in live.lines().filter(|line| !line.starts_with('#')) {
             assert!(UNWANTED.contains(&path) || written.contains(&path), "{path} would stay in an installed system");
         }
@@ -225,6 +235,15 @@ mod tests {
             let ours = image.join("config/includes.chroot").join(path).exists();
             assert!(!ours || list.lines().any(|line| line == *path), "{path} belongs to the package");
         }
+    }
+
+    #[test]
+    fn the_clock_of_the_board_is_shared_with_windows() {
+        let clock = |windows| {
+            let files = files(&request(&[]), &ids(), None, windows, "0", "");
+            files.into_iter().find(|file| file.path == "etc/adjtime").unwrap().text
+        };
+        assert_eq!((clock(true).lines().nth(2), clock(false).lines().nth(2)), (Some("LOCAL"), Some("UTC")));
     }
 
     #[test]

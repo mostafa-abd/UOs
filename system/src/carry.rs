@@ -5,6 +5,7 @@
 
 use crate::files::why;
 use crate::run::Answer;
+use crate::pictures;
 use crate::tags::apart;
 use std::ffi::CString;
 use std::fs::{self, File, FileTimes};
@@ -37,7 +38,10 @@ fn c_path(path: &Path) -> CString {
 
 /// Gives an item a new name or folder on the same disk, without ever replacing what is there.
 pub fn move_new(from: &Path, to: &Path) -> io::Result<()> {
-    give_name(from, to).inspect(|()| apart::moved(from, to))
+    give_name(from, to).inspect(|()| {
+        apart::moved(from, to);
+        pictures::moved(from, to);
+    })
 }
 
 fn give_name(from: &Path, to: &Path) -> io::Result<()> {
@@ -116,7 +120,7 @@ pub fn copy_new(from: &Path, to: &Path) -> Answer<()> {
 
 pub fn copy_by(from: &Path, to: &Path, way: &Way) -> Answer<()> {
     if to.starts_with(from) {
-        return Err("A folder cannot be put into itself".into());
+        return Err("A folder cannot be placed in itself".into());
     }
     let fat = to.parent().is_some_and(is_fat);
     copy(from, to, 0, fat, way)
@@ -127,7 +131,7 @@ fn copy(from: &Path, to: &Path, depth: usize, fat: bool, way: &Way) -> Answer<()
     let kind = old.file_type();
     let deepest = if way.stays { 1000 } else { DEEPEST };
     if depth > deepest {
-        return Err(about(from, "There are too many folders inside each other"));
+        return Err(about(from, "There are too many nested folders"));
     }
     if kind.is_dir() {
         fs::create_dir(to).map_err(|error| not_made(from, error))?;
@@ -150,11 +154,11 @@ fn copy(from: &Path, to: &Path, depth: usize, fat: bool, way: &Way) -> Answer<()
             return std::os::unix::fs::symlink(target, to).map_err(|error| not_made(from, error));
         }
         if depth == 0 || !stays_inside(&target, depth) {
-            return Err(about(from, "This item only points to another place, so it cannot be copied to another disk"));
+            return Err(about(from, "This item is only a link to another place, so it cannot be copied to another disk"));
         }
         return std::os::unix::fs::symlink(target, to).map_err(|error| match error.raw_os_error() {
             Some(libc::EPERM | libc::EOPNOTSUPP | libc::ENOSYS) => {
-                about(from, "This item only points to another one, and the disk cannot hold such items")
+                about(from, "This item is only a link to another one, and the disk does not support such items")
             }
             _ => not_made(from, error),
         });
@@ -209,7 +213,7 @@ fn pour(from: &Path, mut source: &File, mut target: &File, old: &fs::Metadata, w
         target.set_len(size).map_err(failed)?;
     }
     // A damaged disk can end a file too early without calling it a mistake.
-    if size < old.len() { Err(about(from, "It could not be read to its end")) } else { Ok(()) }
+    if size < old.len() { Err(about(from, "It could not be read completely")) } else { Ok(()) }
 }
 
 fn fill(from: &Path, to: &Path, old: &fs::Metadata, depth: usize, fat: bool, way: &Way) -> Answer<()> {
@@ -258,7 +262,39 @@ pub fn settle(path: &Path) -> Answer<()> {
 
 /// Deletes an original for which there is a copy. What came into it in the meantime stays.
 pub fn remove_copied(from: &Path, copy: &Path) -> io::Result<()> {
-    remove_same(from, copy).inspect(|()| apart::gone(from))
+    remove_same(from, copy).inspect(|()| {
+        apart::gone(from);
+        pictures::moved(from, copy);
+    })
+}
+
+/// Whether the copy still is one. It got the date of its original, as exactly as its disk can write
+/// it. On a disk that takes no dates, and for a date that is newer, the content says it.
+fn is_same_file(from: &Path, old: &fs::Metadata, copy: &Path, new: &fs::Metadata) -> io::Result<bool> {
+    if old.len() != new.len() {
+        return Ok(false);
+    }
+    let finest = match new.mtime_nsec() {
+        0 => 2_000_000_000,
+        part if part % 10_000_000 == 0 => 10_000_000,
+        part if part % 100 == 0 => 100,
+        _ => 1,
+    };
+    let time = |about: &fs::Metadata| i128::from(about.mtime()) * 1_000_000_000 + i128::from(about.mtime_nsec());
+    if (0..finest).contains(&(time(old) - time(new))) {
+        return Ok(true);
+    }
+    let (mut one, mut other) = (File::open(from)?, File::open(copy)?);
+    let (mut first, mut second) = (vec![0; 1 << 18], vec![0; 1 << 18]);
+    loop {
+        let count = one.read(&mut first)?;
+        if count == 0 {
+            return Ok(true);
+        }
+        if other.read_exact(&mut second[..count]).is_err() || first[..count] != second[..count] {
+            return Ok(false);
+        }
+    }
 }
 
 fn remove_same(from: &Path, copy: &Path) -> io::Result<()> {
@@ -274,8 +310,8 @@ fn remove_same(from: &Path, copy: &Path) -> io::Result<()> {
         }
         return fs::remove_dir(from);
     }
-    if old.file_type() != new.file_type() || old.is_file() && old.len() != new.len() {
-        return Err(io::Error::other("It has changed while it was copied"));
+    if old.file_type() != new.file_type() || old.is_file() && !is_same_file(from, &old, copy, &new)? {
+        return Err(io::Error::other("It was changed while it was being copied"));
     }
     fs::remove_file(from)
 }
@@ -343,5 +379,22 @@ mod tests {
         ] {
             assert_eq!(stays_inside(Path::new(target), depth), good, "{target} {depth}");
         }
+    }
+
+    #[test]
+    fn an_original_of_the_same_size_that_changed_stays() {
+        let top = folder("same-size");
+        fs::write(top.join("old"), "balance 100").unwrap();
+        copy_new(&top.join("old"), &top.join("new")).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        fs::write(top.join("old"), "balance 999").unwrap();
+        let gone = remove_copied(&top.join("old"), &top.join("new"));
+        assert!(gone.is_err() && fs::read_to_string(top.join("old")).unwrap() == "balance 999");
+        // Another date alone is no other content, such as on a disk that takes no dates.
+        fs::write(top.join("new"), "balance 999").unwrap();
+        File::options().write(true).open(top.join("new")).unwrap().set_modified(std::time::UNIX_EPOCH).unwrap();
+        remove_copied(&top.join("old"), &top.join("new")).unwrap();
+        assert!(!top.join("old").exists());
+        fs::remove_dir_all(top).unwrap();
     }
 }

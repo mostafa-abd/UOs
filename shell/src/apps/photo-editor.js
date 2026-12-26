@@ -27,7 +27,9 @@ import {
   baseOf,
   fileOf,
   formatOf,
+  markOf,
   nameOf,
+  OTHER_VERSION,
   readPicture,
   revertPicture,
   savePicture,
@@ -91,7 +93,7 @@ let ratio = '';
 
 const show = () => renderWindow(APP);
 const now = () => open.live ?? open.past.now;
-const fail = ({ message }) => notify(APP, 'This did not work', message);
+const fail = ({ message }) => notify(APP, 'The action failed', message);
 /** Whether the tab in front is the one with the editor. */
 let isHere = () => true;
 export const isEditing = () => Boolean(open) && isHere();
@@ -154,6 +156,16 @@ function whole() {
   return canvas;
 }
 
+/** Writes over the file. False when it is not the version any more that was opened. */
+const isSaved = (path) =>
+  savePicture(path, whole(), markOf(open.image)).then(
+    () => true,
+    (error) => {
+      if (error.message !== OTHER_VERSION) throw error;
+      return false;
+    },
+  );
+
 async function save() {
   finishText();
   if (open.busy) return;
@@ -163,11 +175,18 @@ async function save() {
   const { path } = open;
   try {
     let saved = path;
-    if (formatOf(path)) await savePicture(path, whole());
-    else {
-      // The browser cannot write this format. The changed picture goes beside the old one.
-      saved = await addPicture(path, `${baseOf(path)} edited`, await fileOf(whole(), 'png'));
-      notify(APP, 'Saved as a new picture', `${nameOf(saved)} is beside the old one.`);
+    const isNewer = formatOf(path) && !(await isSaved(path));
+    if (isNewer || !formatOf(path)) {
+      // The browser cannot write this format, or another app saved a newer version. The changed
+      // picture goes beside the old one.
+      const format = formatOf(path) ?? 'png';
+      saved = await addPicture(path, `${baseOf(path)} edited`, await fileOf(whole(), format));
+      const reason = isNewer ? 'Another app has changed the picture since you opened it. ' : '';
+      notify(
+        APP,
+        'Saved as a new picture',
+        `${reason}${nameOf(saved)} was saved beside the original.`,
+      );
     }
     close(saved);
   } catch (error) {
@@ -190,9 +209,9 @@ export async function mayLeave() {
   return (
     (await ask(
       'Leave without saving?',
-      `The changes on ${nameOf(open.path)} are lost then.`,
+      `The changes to ${nameOf(open.path)} will be lost.`,
       [
-        ['drop', 'Don’t Save'],
+        ['drop', 'Do Not Save'],
         ['', 'Keep Editing'],
       ],
       '',
@@ -205,7 +224,7 @@ async function revert() {
   const { path } = open;
   const answer = await ask(
     'Revert to the original?',
-    'All changes that were ever saved on this picture are taken back.',
+    'All changes that were ever saved to this picture will be undone.',
     [
       ['', 'Cancel'],
       ['go', 'Revert'],
@@ -453,7 +472,7 @@ const slider = ([id, name]) => {
 
 const footers = {
   light: () =>
-    `<button class="text-button" ${on('photos:auto')} title="Finds the light by itself">${symbol('sun', 2)} Auto</button><div class="edit-sliders">${sliders.map(slider).join('')}</div>`,
+    `<button class="text-button" ${on('photos:auto')} title="Adjusts the light automatically">${symbol('sun', 2)} Auto</button><div class="edit-sliders">${sliders.map(slider).join('')}</div>`,
   looks: () =>
     `<div class="edit-looks">${Object.entries(looks)
       .map(
@@ -485,7 +504,7 @@ export function editorView() {
       ],
     )}`,
     heading: `<span class="grow"></span>${segmented('photos:tab', tabs, tab)}`,
-    tools: `${hasFirst ? `<button class="text-button" ${on('photos:revert')} title="Back to the first version">Revert</button>` : ''}<button class="text-button save" ${on('photos:save')} ${busy ? 'disabled' : ''}>${busy ? 'Saving…' : 'Done'}</button>`,
+    tools: `${hasFirst ? `<button class="text-button" ${on('photos:revert')} title="Back to the original version">Revert</button>` : ''}<button class="text-button save" ${on('photos:save')} ${busy ? 'disabled' : ''}>${busy ? 'Saving…' : 'Done'}</button>`,
     body: `<div class="edit-stage" data-tab="${tab}">${tab === 'cut' ? `<div class="edit-frame" data-key="frame"><i></i>${handles.map((id) => `<b data-handle="${id}"></b>`).join('')}</div>` : ''}</div>`,
     footer: `<div class="edit-tools" data-key="${tab}">${footers[tab]()}</div>`,
     still: () => `<div class="photo-view"><img src="${esc(fileUrl(open.path))}" alt=""></div>`,
@@ -594,10 +613,10 @@ export function initEditor(here) {
 
 /** Turns a picture and saves it at once, without the editor. */
 export async function turnPicture(path, isRight) {
-  if (!formatOf(path)) throw new Error('This kind of picture cannot be saved again.');
+  if (!formatOf(path)) throw new Error('This type of picture cannot be saved again.');
   const image = await readPicture(path);
   const canvas = document.createElement('canvas');
   draw(canvas, image, turn(image, noChange, isRight));
   image.close?.();
-  await savePicture(path, canvas);
+  await savePicture(path, canvas, markOf(image));
 }

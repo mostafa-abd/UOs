@@ -27,7 +27,7 @@ const isHere = (app) =>
 
 function askGone(ref, name) {
   openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="The original is gone"><h2>“${esc(name)}” cannot be opened</h2><p>The original was deleted, renamed or moved, or it is on a disk that is not plugged in.</p><div><button ${on('files:trash-alias', ref)}>Move to Trash</button><button class="primary" ${on('layer:close')}>OK</button></div></div>`,
+    `<div class="dialog glass thick" role="alertdialog" aria-label="The original no longer exists"><h2>“${esc(name)}” cannot be opened</h2><p>The original was deleted, renamed or moved, or it is on a disk that is not connected.</p><div><button ${on('files:trash-alias', ref)}>Move to Trash</button><button class="primary" ${on('layer:close')}>OK</button></div></div>`,
     { dim: true },
   );
 }
@@ -49,7 +49,7 @@ export function openStandIn(ref) {
   if (!item.alias) return false;
   if (item.gone) askGone(ref, titleOf(item));
   else if (item.kind === 'folder' && !item.target)
-    notify('files', item.name, 'The original is outside of your folders.');
+    notify('files', item.name, 'The original is outside your folders.');
   else if (item.link && item.kind !== 'folder') runAction('files:open-path', item.original);
   else return false;
   return true;
@@ -102,7 +102,7 @@ export function initAliases({ targets, change, changeAll, reveal, place }) {
     const found = original != null && (await findByPath(original));
     if (found) reveal(found);
     else if (original === '') runAction('files:go', 'home');
-    else notify('files', name, 'The original is not there any more.');
+    else notify('files', name, 'The original no longer exists.');
   }
 
   registerActions({

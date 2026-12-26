@@ -41,7 +41,7 @@ const countOf = (files) => (files.length === 1 ? `“${nameOf(files[0])}”` : `
 
 /** Lets the user choose files and folders, and then does `then(paths)`. */
 async function pick(then) {
-  if (!system) return notify('phone', 'Files', 'Files can only be sent on Universal OS itself.');
+  if (!system) return notify('phone', 'Files', 'Files can only be sent on Universal OS.');
   const files = await chooseFiles('', 'Choose files', { folders: true, go: 'Send' });
   if (files) then(files.map(({ path }) => path));
 }
@@ -72,7 +72,7 @@ function sendNear(id) {
 async function openLink(files) {
   state.busy = true;
   draw();
-  await ask('share', files.length ? { files } : {}).catch(fail('The link was not made'));
+  await ask('share', files.length ? { files } : {}).catch(fail('The link could not be created'));
   state.busy = false;
   draw();
 }
@@ -112,7 +112,7 @@ export const moveRows = (moves) =>
         ? `${formatBytes(done)}${size ? ` of ${formatBytes(size)}` : ''}`
         : now === 'done'
           ? `${size ? `${formatBytes(size)} · ` : ''}${out ? 'Sent' : `In ${esc(placeName(move.place || 'Downloads'))}`}`
-          : esc(note || 'Did not arrive');
+          : esc(note || 'Not delivered');
       const end = isMoving
         ? `<button class="move-stop" ${on('phone:stop', id)} aria-label="Stop" title="Stop">${symbol('close', 2.4)}</button>`
         : now === 'done' && !out
@@ -139,8 +139,8 @@ export function networkNote() {
   if (networks.some(({ trusted }) => trusted)) return '';
   const [network] = networks;
   if (!network)
-    return `<div class="phone-note warn">${symbol('info')}<span>This computer is in no network. Connect it to a Wi-Fi or with a cable, or turn on the hotspot.</span><div class="setting-buttons">${button('settings:open', 'wifi', 'Wi-Fi…')}${button('phone:page', 'hotspot', 'Hotspot')}</div></div>`;
-  return `<div class="phone-note warn">${symbol('lock')}<span><b>Is “${esc(network.name)}” your own network?</b>Devices only find each other in networks that you trust, such as the one at home. Say no in a café or a hotel.</span><div class="setting-buttons">${button('phone:trust', network.id, 'It Is Mine', { primary: true })}</div></div>`;
+    return `<div class="phone-note warn">${symbol('info')}<span>This computer is not connected to a network. Connect it to a Wi-Fi network or with a cable, or turn on the hotspot.</span><div class="setting-buttons">${button('settings:open', 'wifi', 'Wi-Fi…')}${button('phone:page', 'hotspot', 'Hotspot')}</div></div>`;
+  return `<div class="phone-note warn">${symbol('lock')}<span><b>Is “${esc(network.name)}” your own network?</b>Devices only find each other in networks that you trust, such as your home network. Do not confirm this in a café or a hotel.</span><div class="setting-buttons">${button('phone:trust', network.id, 'Yes, It Is', { primary: true })}</div></div>`;
 }
 
 /* ---------- Nearby ---------- */
@@ -157,7 +157,7 @@ export function nearbyPage() {
   const { around, nearby, noNearby, name } = app.data;
   const { files } = state;
   const chosen = files.length
-    ? `<div class="phone-note">${symbol('documents')}<span><b>${esc(countOf(files))}</b>Choose who should get ${files.length === 1 ? 'it' : 'them'}.</span><div class="setting-buttons">${button('phone:forget-files', '', 'Cancel')}</div></div>`
+    ? `<div class="phone-note">${symbol('documents')}<span><b>${esc(countOf(files))}</b>Choose who should receive ${files.length === 1 ? 'it' : 'them'}.</span><div class="setting-buttons">${button('phone:forget-files', '', 'Cancel')}</div></div>`
     : '';
   const found = around
     .map(
@@ -167,8 +167,8 @@ export function nearbyPage() {
     .join('');
   const list = found
     ? `<div class="near-list">${found}</div>`
-    : `<div class="near-none"><i></i><i></i><i></i>${symbol('nearby', 1.4)}<p>Looking for devices…</p></div>`;
-  return `<div class="phone-page">${networkNote()}${noNearby ? `<p class="phone-note warn">${symbol('info')}<span>${esc(noNearby)}</span></p>` : ''}${chosen}${list}<p class="phone-hint">Open LocalSend on the other device. It is free, for iPhone, Android, Windows, Mac and Linux, and nothing has to be linked. Another Universal OS shows here while its page “Nearby” is open.</p>${group(
+    : `<div class="near-none"><i></i><i></i><i></i>${symbol('nearby', 1.4)}<p>Searching for devices…</p></div>`;
+  return `<div class="phone-page">${networkNote()}${noNearby ? `<p class="phone-note warn">${symbol('info')}<span>${esc(noNearby)}</span></p>` : ''}${chosen}${list}<p class="phone-hint">Open LocalSend on the other device. It is free, for iPhone, Android, Windows, Mac and Linux, and linking is not required. Another Universal OS appears here while its page “Nearby” is open.</p>${group(
     switchRow(
       `Others can find “${esc(name)}”`,
       nearby,
@@ -187,7 +187,7 @@ export function linkPage() {
     return `<div class="phone-page">${networkNote()}${emptyPage(
       'web',
       'For devices without any app',
-      'You get a code for the camera of the other device. It opens a small page there, for files in both directions. The page is only in this network, works for one device, and closes after ten minutes. It is not encrypted.',
+      'You receive a code for the camera of the other device. It opens a small page there, for files in both directions. The page is only available in this network, works for one device, and closes after ten minutes. It is not encrypted.',
       button('phone:link-files', '', 'Send Files…', { disabled: !isReady || state.busy }) +
         button('phone:link-open', '', 'Receive Files', {
           primary: true,
@@ -197,7 +197,7 @@ export function linkPage() {
   const files = page.files.length
     ? `${heading('On the page')}${group(...page.files.slice(0, 8).map(({ name, size }) => row(esc(name), `<span class="value">${formatBytes(size)}</span>`)))}${page.files.length > 8 ? `<p class="setting-note">And ${page.files.length - 8} more</p>` : ''}`
     : '';
-  return `<div class="phone-page"><div class="phone-code">${qrCode(page.address, 'Code for the camera of the other device')}<h2>${page.visited ? 'A device opened the page' : 'Point the camera of the other device at this code'}</h2><p>Or type this address into its browser:</p><code>${esc(page.address)}</code><p>${page.files.length ? 'It can take the files below, and send you others.' : `What it sends lands in ${esc(placeName(placeOfKind('phone')))}, and pictures in ${esc(placeName(placeOfKind('phonePictures')))}.`} The page is not encrypted.</p><div class="setting-buttons">${button('phone:copy-link', page.address, 'Copy Link')}${button('phone:unshare', '', 'Close the Page')}</div></div>${files}${allMoves()}</div>`;
+  return `<div class="phone-page"><div class="phone-code">${qrCode(page.address, 'Code for the camera of the other device')}<h2>${page.visited ? 'A device opened the page' : 'Point the camera of the other device at this code'}</h2><p>Or type this address into its browser:</p><code>${esc(page.address)}</code><p>${page.files.length ? 'It can take the files below, and send you others.' : `Files that it sends are saved in ${esc(placeName(placeOfKind('phone')))}, and pictures in ${esc(placeName(placeOfKind('phonePictures')))}.`} The page is not encrypted.</p><div class="setting-buttons">${button('phone:copy-link', page.address, 'Copy Link')}${button('phone:unshare', '', 'Close the Page')}</div></div>${files}${allMoves()}</div>`;
 }
 
 /* ---------- The hotspot ---------- */
@@ -229,10 +229,10 @@ export function hotspotPage() {
   if (!spot.there)
     return `${problem}${emptyPage('hotspot', 'No Wi-Fi here', 'This computer has no Wi-Fi, so other devices cannot join it.')}`;
   if (!spot.can)
-    return `${problem}${emptyPage('hotspot', 'Not with this Wi-Fi', 'The Wi-Fi of this computer can only join networks. It cannot make one of its own.')}`;
+    return `${problem}${emptyPage('hotspot', 'Not possible with this Wi-Fi', 'The Wi-Fi of this computer can only join networks. It cannot create its own network.')}`;
   const warning =
     !spot.on && usesWifi
-      ? `<p class="phone-note">${symbol('info')}<span>This computer uses its Wi-Fi for the internet now, and leaves that network while the hotspot is on. Files still go to devices that join. For internet too, connect this computer with a cable.</span></p>`
+      ? `<p class="phone-note">${symbol('info')}<span>This computer currently uses its Wi-Fi for the internet, and leaves that network while the hotspot is on. Files can still be sent to devices that join. To also share the internet, connect this computer with a cable.</span></p>`
       : '';
   const code =
     spot.on && spot.name
@@ -247,8 +247,8 @@ export function hotspotPage() {
       Boolean(spot.on),
       on('phone:hotspot', spot.on ? 'off' : 'on'),
       state.busy
-        ? 'One moment…'
-        : 'Phones and computers join this computer like a Wi-Fi, to use its internet and to exchange files where there is no other network',
+        ? 'Please wait…'
+        : 'Phones and computers can join this computer like a Wi-Fi network, to use its internet connection and to exchange files where no other network is available',
       state.busy,
     ),
   )}${warning}${code}</div>`;
@@ -272,7 +272,7 @@ export function initPhoneShare() {
       state.files = [];
       draw();
     },
-    'phone:nearby': (value) => tellPhone('This did not work', 'nearby', { on: value === 'on' }),
+    'phone:nearby': (value) => tellPhone('The action failed', 'nearby', { on: value === 'on' }),
     'phone:link-files': () => pick(openLink),
     'phone:link-open': () => openLink([]),
     'phone:copy-link': (address) =>
@@ -280,10 +280,10 @@ export function initPhoneShare() {
         () => notify('phone', 'Copied', 'The link was copied. It works in this network.'),
         () => notify('phone', 'Not copied', 'The link could not be copied.'),
       ),
-    'phone:unshare': () => tellPhone('This did not work', 'unshare'),
+    'phone:unshare': () => tellPhone('The action failed', 'unshare'),
     'phone:hotspot': (value) => turnHotspot(value === 'on'),
-    'phone:trust': (network) => tellPhone('This did not work', 'trust', { network, on: true }),
-    'phone:stop': (id) => tellPhone('This did not work', 'stop', { move: Number(id) }),
-    'phone:clear': () => tellPhone('This did not work', 'clear'),
+    'phone:trust': (network) => tellPhone('The action failed', 'trust', { network, on: true }),
+    'phone:stop': (id) => tellPhone('The action failed', 'stop', { move: Number(id) }),
+    'phone:clear': () => tellPhone('The action failed', 'clear'),
   });
 }

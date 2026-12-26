@@ -16,7 +16,7 @@ export function pinRow({ pin }) {
     'PIN',
     pin ? both : change,
     pin
-      ? 'Opens the locked screen too, after the password was typed once since the start. After five wrong ones only the password does'
+      ? 'Also opens the locked screen, after the password was typed once since the start. After five wrong attempts, only the password is accepted'
       : 'A short number that opens the locked screen in place of the password',
   );
 }
@@ -31,8 +31,8 @@ function askPin(forgot) {
   openForm('pin', {
     title: forgot ? 'Choose a new PIN' : knownAccount()?.pin ? 'Change the PIN' : 'Set a PIN',
     text: forgot
-      ? 'You do not need the old one. Your password lets you choose a new PIN with four digits or more.'
-      : 'Four digits or more, for the locked screen. Starting the computer and changing the system still need the password.',
+      ? 'You do not need the old one. With your password, you can choose a new PIN with four digits or more.'
+      : 'Four digits or more, for the locked screen. Starting the computer and changing the system still require the password.',
     fields:
       secret('pin-password', 'Your password') +
       digits('pin-new', 'New PIN') +
@@ -45,8 +45,8 @@ async function submitPin(form) {
   const [password, pin, again] = [...form.querySelectorAll('input')].map((field) => field.value);
   const problem = problemWithPin(pin, again);
   if (problem) return refuse(form, problem);
-  const done = await send(form, 'One moment…', () => call('account.pin', password, pin));
-  if (done) notify('settings', 'PIN', 'The locked screen takes it from now on.');
+  const done = await send(form, 'Please wait…', () => call('account.pin', password, pin));
+  if (done) notify('settings', 'PIN', 'The locked screen accepts it from now on.');
   renew();
 }
 
@@ -54,7 +54,7 @@ export function initPin() {
   registerActions({
     'pin:set': (why) => askPin(why === 'forgot'),
     'pin:remove': async () => {
-      await attempt('The PIN is still there', 'account.noPin');
+      await attempt('The PIN was not removed', 'account.noPin');
       renew();
     },
   });

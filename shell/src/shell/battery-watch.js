@@ -39,11 +39,15 @@ function save({ charge, state }) {
 function warn(step, charge) {
   if (step === 'last') {
     if (prefs.batteryLast === 'nothing')
-      return notify('settings', 'The battery is empty', 'The computer turns off any moment now.');
+      return notify(
+        'settings',
+        'The battery is empty',
+        'The computer will turn off at any moment.',
+      );
     notify(
       'settings',
       'The battery is empty',
-      `The computer ${prefs.batteryLast === 'off' ? 'shuts down' : 'goes to sleep'} in 30 seconds. Plug it in to go on.`,
+      `The computer ${prefs.batteryLast === 'off' ? 'shuts down' : 'goes to sleep'} in 30 seconds. Connect it to power to continue.`,
     );
     return setTimeout(() => {
       if (before?.state === 'Discharging' && before.charge <= LAST)
@@ -52,8 +56,8 @@ function warn(step, charge) {
   }
   notify(
     'settings',
-    step === 5 ? 'Save your work now' : 'The battery is getting empty',
-    `${charge}% left. ${step === 20 ? 'Plug the computer in soon.' : 'Plug the computer in.'}`,
+    step === 5 ? 'Save your work now' : 'The battery is almost empty',
+    `${charge}% left. ${step === 20 ? 'Connect the computer to power soon.' : 'Connect the computer to power.'}`,
   );
 }
 

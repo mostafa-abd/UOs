@@ -2,11 +2,11 @@
 
 use crate::files::home;
 use crate::run::Answer;
+use crate::safe;
 use rustls::pki_types::ServerName;
 use serde_json::{json, Value};
 use std::fs;
-use std::io::Write;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::PathBuf;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -100,17 +100,15 @@ impl Account {
 
 /// An account that cannot be read is left out, so the others go on working.
 pub fn load() -> Vec<Account> {
-    let text = fs::read_to_string(folder().join("accounts.json")).unwrap_or_default();
-    let list = serde_json::from_str::<Vec<Value>>(&text).unwrap_or_default();
-    list.iter().filter_map(|value| Account::read(value).ok()).collect()
+    let list = safe::json(&folder().join("accounts.json")).unwrap_or_default();
+    list.as_array().into_iter().flatten().filter_map(|value| Account::read(value).ok()).collect()
 }
 
 pub fn prepare_folder() -> Answer<()> {
     fs::DirBuilder::new().recursive(true).mode(0o700).create(folder()).map_err(|error| error.to_string())
 }
 
-/// Writes a new file next to the old one first, so a full disk or a crash loses nothing. After the
-/// last account nothing stays.
+/// A full disk or a crash loses nothing. After the last account nothing stays.
 pub fn save(accounts: &[Account]) -> Answer<()> {
     prepare_folder()?;
     // Accounts without a password are kept in online/accounts.rs.
@@ -126,15 +124,7 @@ pub fn save(accounts: &[Account]) -> Answer<()> {
         value
     };
     let text = Value::from(accounts.iter().filter(|account| account.website.is_none()).map(with_password).collect::<Vec<_>>()).to_string();
-    let (new, file) = (folder().join("accounts.new"), folder().join("accounts.json"));
-    let _ = fs::remove_file(&new);
-    let write = || {
-        let mut out = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&new)?;
-        out.write_all(text.as_bytes())?;
-        out.sync_all()?;
-        fs::rename(&new, &file)
-    };
-    write().map_err(|error| format!("The account was not saved: {error}"))
+    safe::write(&folder().join("accounts.json"), text.as_bytes(), 0o600).map_err(|error| format!("The account was not saved: {error}"))
 }
 
 #[cfg(test)]

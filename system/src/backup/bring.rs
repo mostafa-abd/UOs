@@ -7,9 +7,11 @@ use super::{room, show, store_on, BUSY, NOW, ONE};
 use crate::apps;
 use crate::files::{home, why};
 use crate::run::Answer;
-use crate::{past, safe};
+use crate::{files, notices, past, safe, vault};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -80,14 +82,63 @@ pub fn bring(disk: &str, name: &str, password: &str, time: u64, with_files: bool
     result.map(|()| Value::Null)
 }
 
+/// Folders that have a password in only one of the two places, or were locked anew since. The files of
+/// both do not fit into one folder: plain ones would lie unseen beside encrypted ones, or two
+/// encryptions would mix. `there` has the locked folders of the backup with their numbers.
+fn unlike(home: &Path, folders: &[String], there: &HashMap<String, Option<String>>) -> Vec<String> {
+    let has_files = |folder: &Path| fs::read_dir(folder).is_ok_and(|mut entries| entries.next().is_some());
+    let is_unlike = |path: &str| {
+        let here = home.join(path);
+        match there.get(path) {
+            Some(id) if vault::is_locked(&here) => id.is_none() || *id != vault::id_of(&here),
+            Some(_) => has_files(&here),
+            None => vault::is_locked(&here),
+        }
+    };
+    let mut found: Vec<String> = Vec::new();
+    for path in folders.iter().filter(|path| is_unlike(path)) {
+        if !found.iter().any(|around| Path::new(path).starts_with(around)) {
+            found.push(path.clone());
+        }
+    }
+    found
+}
+
+fn plain_name(path: &Path) -> String {
+    path.file_name().unwrap_or_default().to_string_lossy().into_owned()
+}
+
+/// Looks through a version for such folders.
+fn find_unlike(store: &Store, version: &str, home: &Path) -> Answer<Vec<String>> {
+    let (mut folders, mut locked) = (Vec::new(), Vec::new());
+    store.items(version, |path, is_folder| {
+        if path.starts_with('.') {
+            return;
+        }
+        if let Some(folder) = path.strip_suffix(vault::ABOUT_INSIDE).and_then(|folder| folder.strip_suffix('/')) {
+            locked.push(folder.to_owned());
+        } else if is_folder && !path.contains("/.locked") {
+            folders.push(path.to_owned());
+        }
+    })?;
+    // The ones around others come first.
+    folders.sort();
+    let mut there = HashMap::new();
+    for folder in locked {
+        let id = store.value_in(version, &format!("{folder}/{}", vault::ABOUT_INSIDE))?["id"].as_str().map(str::to_owned);
+        there.insert(folder, id);
+    }
+    Ok(unlike(home, &folders, &there))
+}
+
 pub(super) fn bring_now(store: &Store, time: u64, with_files: bool, with_settings: bool) -> Answer<()> {
     let version = store.name_of(time)?;
     let home = home();
     let kept = past::is_on() && past::keep().is_ok();
     let overwrite = if kept { "if-changed" } else { "if-newer" };
-    let restore = |step: &str, to: &Path, more: &[&str]| -> Answer<()> {
+    let restore = |step: &str, version: &str, to: &Path, more: &[&str]| -> Answer<()> {
         let to = to.to_string_lossy();
-        let args = [&["restore", &version, "--no-lock", "--target", &to][..], more].concat();
+        let args = [&["restore", version, "--no-lock", "--target", &to][..], more].concat();
         // First a rehearsal, because half of the files would help nobody. What is the same is not counted.
         let mut needed = LEAST_LEFT;
         store.run(&[&args[..], &["--dry-run"]].concat(), None, |line| {
@@ -97,7 +148,7 @@ pub(super) fn bring_now(store: &Store, time: u64, with_files: bool, with_setting
         })?;
         let missing = needed.saturating_sub(room(&home).0);
         if missing > 0 {
-            return Err(format!("There is too little room on this computer. {} GB are missing", missing.div_ceil(1_000_000_000)));
+            return Err(format!("There is not enough space on this computer. {} GB are missing", missing.div_ceil(1_000_000_000)));
         }
         store.run(&args, None, |line| {
             if line["message_type"] == "status" {
@@ -107,15 +158,34 @@ pub(super) fn bring_now(store: &Store, time: u64, with_files: bool, with_setting
         Ok(())
     };
     if with_files {
+        // The files of an open folder are only a view, and what is encrypted lies under it.
+        if let Some(open) = vault::open_here().into_iter().find(|open| !open.starts_with(home.join(".var"))) {
+            return Err(format!("“{}” is open. Lock it, then restore it again", plain_name(&open)));
+        }
+        let unlike = find_unlike(store, &version, &home)?;
         show("files", None);
-        restore("files", &home, &["--exclude", "/.*", "--overwrite", overwrite])?;
+        // In an argument a dollar has no meaning.
+        let without: Vec<String> = unlike.iter().map(|path| format!("/{}", store::pattern(path).replace("$$", "$"))).collect();
+        let mut more = vec!["--exclude", "/.*", "--overwrite", overwrite];
+        more.extend(without.iter().flat_map(|path| ["--exclude", path.as_str()]));
+        restore("files", &version, &home, &more)?;
+        for path in unlike {
+            let here = home.join(&path);
+            let name = plain_name(&here);
+            let to = files::free(here.parent().unwrap_or(&home), &format!("{name} (from the backup)"));
+            restore("files", &format!("{version}:/{path}"), &to, &[])?;
+            if vault::is_locked(&to) {
+                vault::set_mode(&to, 0o500)?;
+            }
+            notices::say(&format!("There are now two folders named “{name}”"), &format!("Only one of them is locked, or each has its own password. The one from the backup is called “{}”.", plain_name(&to)));
+        }
     }
     if with_settings {
         show("settings", None);
         let place = home.join(BRINGING);
-        let _ = fs::remove_dir_all(&place);
+        let _ = vault::twin::remove(&place);
         fs::create_dir_all(place.join("new")).map_err(why)?;
-        restore("settings", &place.join("new"), &["--include", "/.*"]).inspect_err(|_| drop(fs::remove_dir_all(&place)))?;
+        restore("settings", &version, &place.join("new"), &["--include", "/.*"]).inspect_err(|_| drop(vault::twin::remove(&place)))?;
         safe::write(&place.join("ready"), b"", 0o600).map_err(why)?;
     }
     Ok(())
@@ -131,14 +201,28 @@ pub fn settle() {
             return;
         }
         let _ = fs::copy(home.join(APPS), home.join(WANTED));
-        let _ = fs::remove_dir_all(place.join("new"));
+        let _ = vault::twin::remove(&place.join("new"));
         let _ = fs::remove_file(place.join("ready"));
     }
     // For the case that something is missing afterwards.
     let is_old = |folder: PathBuf| folder.metadata().and_then(|about| about.modified()).is_ok_and(|time| time.elapsed().is_ok_and(|age| age > WEEK));
     if place.exists() && !place.join("ready").exists() && is_old(place.clone()) {
-        let _ = fs::remove_dir_all(place);
+        let _ = vault::twin::remove(&place);
     }
+}
+
+/// Files of an app with a password lie in a closed folder, which may not be written. It could not go
+/// to another folder like that.
+fn change_place(from: &Path, to: &Path) -> std::io::Result<()> {
+    let is_closed = vault::is_locked(from);
+    if is_closed {
+        fs::set_permissions(from, fs::Permissions::from_mode(0o700))?;
+    }
+    let done = fs::rename(from, to);
+    if is_closed {
+        let _ = fs::set_permissions(if done.is_ok() { to } else { from }, fs::Permissions::from_mode(0o500));
+    }
+    done
 }
 
 fn settle_in(home: &Path, place: &Path, folder: &Path) -> std::io::Result<()> {
@@ -157,10 +241,10 @@ fn settle_in(home: &Path, place: &Path, folder: &Path) -> std::io::Result<()> {
         if now.symlink_metadata().is_ok() {
             fs::create_dir_all(old.parent().unwrap_or(place))?;
             // Only when this was done before, with another backup.
-            let _ = if old.is_dir() { fs::remove_dir_all(&old) } else { fs::remove_file(&old) };
-            fs::rename(&now, &old)?;
+            let _ = vault::twin::remove(&old);
+            change_place(&now, &old)?;
         }
-        fs::rename(entry.path(), &now)?;
+        change_place(&entry.path(), &now)?;
     }
     Ok(())
 }
@@ -168,6 +252,36 @@ fn settle_in(home: &Path, place: &Path, folder: &Path) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folder_that_is_locked_on_one_side_gets_its_own_place() {
+        let home = std::env::temp_dir().join(format!("uos-unlike-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&home);
+        let write = |path: &str, text: &str| {
+            fs::create_dir_all(home.join(path).parent().unwrap()).unwrap();
+            fs::write(home.join(path), text).unwrap();
+        };
+        for (folder, id) in [("Same", "1"), ("Anew", "2"), ("Locked now", "3"), ("Damaged", "4")] {
+            write(&format!("{folder}/.locked/about.json"), &json!({ "id": id }).to_string());
+        }
+        write("Plain now/a", "a");
+        write("Plain/a", "a");
+        fs::create_dir_all(home.join("Empty")).unwrap();
+        let folders = ["Anew", "Damaged", "Empty", "Gone", "Locked now", "Locked now/deep", "Plain", "Plain now", "Same"].map(str::to_owned);
+        let there = [("Same", Some("1")), ("Anew", Some("9")), ("Plain now", Some("5")), ("Empty", Some("6")), ("Gone", Some("7")), ("Damaged", None)];
+        let there = there.map(|(folder, id)| (folder.to_owned(), id.map(str::to_owned))).into();
+        assert_eq!(unlike(&home, &folders, &there), ["Anew", "Damaged", "Locked now", "Plain now"]);
+        // The files of an app that is locked now make room for the ones from the backup.
+        write(&format!("{BRINGING}/new/.var/app/org.example.Diary/data"), "then");
+        write(".var/app/org.example.Diary/.locked/about.json", "{}");
+        let app = home.join(".var/app/org.example.Diary");
+        fs::set_permissions(&app, fs::Permissions::from_mode(0o500)).unwrap();
+        settle_in(&home, &home.join(BRINGING), Path::new("")).unwrap();
+        assert_eq!(fs::read_to_string(app.join("data")).unwrap(), "then");
+        let old = home.join(BRINGING).join("old/.var/app/org.example.Diary");
+        assert!(vault::is_locked(&old) && old.metadata().unwrap().permissions().mode() & 0o777 == 0o500);
+        vault::twin::remove(&home).unwrap();
+    }
 
     #[test]
     fn settings_take_their_places() {

@@ -100,7 +100,7 @@ const drawSigns = (query) => {
     const found = findSigns(tab, query);
     return found.length
       ? block(`${found.length} found`, found.slice(0, 200))
-      : '<p class="empty">Nothing is called like that</p>';
+      : '<p class="empty">Nothing matches your search</p>';
   }
   const recent = recentOf(tab).map((sign) => ({ sign, words: '' }));
   return (
@@ -136,10 +136,10 @@ function drawCopies(query) {
   const shown = shownCopies(query);
   chosen = Math.max(0, Math.min(chosen, shown.length - 1));
   if (shown.length) return shown.map(copyRow).join('');
-  if (query) return '<p class="empty">Nothing copied is like that</p>';
+  if (query) return '<p class="empty">No copied item matches your search</p>';
   return prefs.clipboardHistory
-    ? '<p class="empty">Copy something, and it is here.<br>Passwords from password managers are left out.</p>'
-    : `<p class="empty">The history of the clipboard is off.</p><p class="empty"><button class="text-button" ${on('insert:on')}>Turn On</button></p>`;
+    ? '<p class="empty">Copied items appear here.<br>Passwords from password managers are left out.</p>'
+    : `<p class="empty">The clipboard history is off.</p><p class="empty"><button class="text-button" ${on('insert:on')}>Turn On</button></p>`;
 }
 
 const queryNow = () => $('#insert-words').value.trim().toLowerCase();
@@ -159,11 +159,11 @@ function foot() {
   if (tab === 'copies')
     return `<small>${hasPlace() ? 'A click pastes it' : 'A click copies it again'}</small><button class="text-button" ${on('insert:clear')} ${list.some((one) => !one.pinned) ? '' : 'disabled'}>Clear All</button>`;
   if (tab === 'emoji')
-    return `<small>${hasPlace() ? 'Shift and a click takes several' : 'A click copies it'}</small><span class="tones" role="group" aria-label="Skin">${TONES.map(
+    return `<small>${hasPlace() ? 'Shift and a click insert several' : 'A click copies it'}</small><span class="tones" role="group" aria-label="Skin">${TONES.map(
       (tone, at) =>
         `<button ${on('insert:tone', at)} aria-pressed="${prefs.skinTone === at}" aria-label="Skin ${at + 1}">✋${tone}</button>`,
     ).join('')}</span>`;
-  return `<small>${hasPlace() ? 'Shift and a click takes several' : 'A click copies it'}</small>`;
+  return `<small>${hasPlace() ? 'Shift and a click insert several' : 'A click copies it'}</small>`;
 }
 
 /* ---------- Doing ---------- */
@@ -201,13 +201,13 @@ async function change(next) {
   $('#insert-words')?.focus();
 }
 
-const failed = ({ message }) => notify('settings', 'Nothing was written', message);
+const failed = ({ message }) => notify('settings', 'Nothing was entered', message);
 
 async function write(text) {
   closeLayer();
   if (await writeText(text).catch((error) => (failed(error), true))) return;
   await navigator.clipboard?.writeText(text).catch(() => {});
-  notify('settings', 'Copied', 'Paste it where you want it.');
+  notify('settings', 'Copied', 'You can paste it where you want it.');
 }
 
 function take(sign) {
@@ -220,11 +220,11 @@ function take(sign) {
 async function useCopy(id, plain) {
   closeLayer();
   const isPasted = await pasteCopy(Number(id), plain).catch((error) => (failed(error), true));
-  if (!isPasted) notify('settings', 'Copied', 'Paste it where you want it.');
+  if (!isPasted) notify('settings', 'Copied', 'You can paste it where you want it.');
 }
 
 async function edit(work) {
-  await work.catch(({ message }) => notify('settings', 'The clipboard did not change', message));
+  await work.catch(({ message }) => notify('settings', 'The clipboard was not changed', message));
   list = await copies().catch(() => list);
   draw();
 }
@@ -266,7 +266,7 @@ function onKey(event) {
 
 /** For the Edit menu of every app. */
 export const writingRows = () =>
-  item('What Was Copied', 'insert:copies', '', { keys: '⌃⌘V' }) +
+  item('Copied Items', 'insert:copies', '', { keys: '⌃⌘V' }) +
   item('Emoji &amp; Symbols', 'insert:emoji', '', { keys: '⌃⌘Space' });
 
 export function initInsertPanel() {

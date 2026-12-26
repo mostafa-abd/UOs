@@ -90,7 +90,7 @@ fn answer(bus: &Bus, message: &Message) {
                 }
             }
         }
-        _ => bus.refuse(message, "org.freedesktop.DBus.Error.UnknownMethod", "There is no such call"),
+        _ => bus.refuse(message, "org.freedesktop.DBus.Error.UnknownMethod", "This call does not exist"),
     }
 }
 
@@ -131,7 +131,7 @@ fn tell_app(sender: &str, member: &str, words: &[Word]) {
 
 /// The user chose something in a message. `action` is a name that the app gave.
 pub fn act(id: u64, action: &str) -> Answer<Value> {
-    let sender = OPEN.lock().unwrap().get(&(id as u32)).cloned().ok_or("This message is not open any more")?;
+    let sender = OPEN.lock().unwrap().get(&(id as u32)).cloned().ok_or("This message is no longer open")?;
     tell_app(&sender, "ActionInvoked", &[Word::Number(id as u32), Word::Text(action)]);
     Ok(Value::Null)
 }
@@ -203,7 +203,11 @@ fn read_dots(data: &Data) -> Option<Value> {
     let number = |data: &Data| data.number().and_then(|number| usize::try_from(number).ok());
     let (width, height, row, parts) = (number(width)?, number(height)?, number(row)?, number(parts)?);
     let is_good = (1..=4096).contains(&width) && (1..=4096).contains(&height) && (3..=4).contains(&parts) && number(bits)? == 8;
-    if !is_good || row < width * parts || bytes.len() < row * (height - 1) + width * parts {
+    if !is_good || row < width * parts {
+        return None;
+    }
+    // An app can say any number for the length of a row.
+    if bytes.len() < row.checked_mul(height - 1)?.checked_add(width * parts)? {
         return None;
     }
     let factor = (LARGEST_SIDE as f64 / width.max(height) as f64).min(1.0);
@@ -217,7 +221,7 @@ fn read_dots(data: &Data) -> Option<Value> {
             let (mut sum, mut count) = ([0usize; 4], 0);
             for line in y * height / high..((y + 1) * height / high).max(y * height / high + 1) {
                 for column in columns.clone() {
-                    let dot = &bytes[line * row + column * parts..][..parts];
+                    let dot = bytes.get(line * row + column * parts..)?.get(..parts)?;
                     (0..4).for_each(|at| sum[at] += usize::from(*dot.get(at).unwrap_or(&255)));
                     count += 1;
                 }
@@ -241,10 +245,10 @@ fn find_picture(name: &str) -> Option<String> {
 
 /// The icon of an app, for a drawing of the page. It can only be in the folders where those are.
 pub fn icon(path: &str) -> Answer<Value> {
-    let path = std::fs::canonicalize(path).map_err(|_| "This picture is not there")?;
+    let path = std::fs::canonicalize(path).map_err(|_| "This picture does not exist")?;
     let folders = [home(), "/usr/share".into(), "/usr/local/share".into(), "/var/lib/flatpak".into(), "/usr/lib/universal-os".into()];
     if !folders.iter().any(|folder| path.starts_with(folder)) {
-        return Err("This picture is not there".into());
+        return Err("This picture does not exist".into());
     }
     Ok(path.to_str().and_then(find_picture).into())
 }
@@ -337,5 +341,14 @@ mod tests {
         assert_eq!(kind_of(b"<svg xmlns=\"\">"), Some("image/svg+xml"));
         assert!(find_picture("/etc/passwd").is_none());
         assert!(icon("/etc/hostname").is_err() && icon("hostname").is_err());
+    }
+
+    #[test]
+    fn a_picture_with_impossible_rows_is_refused() {
+        for (height, row) in [(5, 1 << 62), (2, i64::MAX), (4096, i64::MAX / 4095), (3, i64::MAX - 1)] {
+            let numbers = [1, height, row, 0, 8, 3].map(Data::Number).into_iter();
+            let picture = Data::List(numbers.chain([Data::Bytes(vec![7; 3])]).collect());
+            assert!(read_dots(&picture).is_none(), "{height} rows of {row}");
+        }
     }
 }

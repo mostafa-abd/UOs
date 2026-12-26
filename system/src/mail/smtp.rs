@@ -20,13 +20,13 @@ impl Smtp {
         while lines.len() < MOST_LINES {
             let mut line = Vec::new();
             self.wire.line(&mut line, LONGEST_LINE)?;
-            let code = line.get(..3).and_then(|code| std::str::from_utf8(code).ok()?.parse().ok()).ok_or("The mail server for sending was not understood")?;
+            let code = line.get(..3).and_then(|code| std::str::from_utf8(code).ok()?.parse().ok()).ok_or("The answer of the mail server for sending was not understood")?;
             lines.push(said(line.get(4..).unwrap_or_default()));
             if line.get(3) != Some(&b'-') {
                 return Ok((code, lines));
             }
         }
-        Err("The mail server for sending was not understood".into())
+        Err("The answer of the mail server for sending was not understood".into())
     }
 
     /// Sends a line and expects an answer of a kind, such as 2 for "done".
@@ -77,7 +77,7 @@ impl Smtp {
             line.ask(&base64(server.user.as_bytes()), 3).map_err(refused)?;
             line.ask(&base64(account.password.as_bytes()), 2).map_err(refused)?;
         } else {
-            return Err("The mail server for sending offers no way to sign in that Mail knows".into());
+            return Err("The mail server for sending does not offer a sign-in method that Mail supports".into());
         }
         Ok(line)
     }
@@ -90,18 +90,18 @@ pub fn check(account: &Account) -> Answer<()> {
 
 pub fn send(account: &Account, people: &[String], letter: &[u8]) -> Answer<()> {
     if people.is_empty() {
-        return Err("Nobody is in the field To".into());
+        return Err("The field To is empty".into());
     }
     let mut line = Smtp::open(account)?;
     line.ask(&format!("MAIL FROM:<{}>", account.address), 2)?;
     // One wrong address stops the letter. Otherwise some would have it and the user would not know who.
     for person in people {
-        line.ask(&format!("RCPT TO:<{person}>"), 2).map_err(|reason| format!("Not sent. The mail server does not take {person}: {reason}"))?;
+        line.ask(&format!("RCPT TO:<{person}>"), 2).map_err(|reason| format!("Not sent. The mail server does not accept {person}: {reason}"))?;
     }
     line.ask("DATA", 3)?;
     line.wire.send(&with_end(letter))?;
     line.expect(2).map_err(|reason| {
-        if line.wire.alive { format!("Not sent. {reason}") } else { "The connection broke at the last moment. Look into Sent before you send it again".into() }
+        if line.wire.alive { format!("Not sent. {reason}") } else { "The connection was interrupted at the last moment. Check Sent before you send it again".into() }
     })?;
     let _ = line.ask("QUIT", 2);
     Ok(())

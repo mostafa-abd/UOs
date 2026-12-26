@@ -48,8 +48,8 @@ pub fn set_input(percent: u64) -> Answer<Value> {
 /* ---------- Which device ---------- */
 
 pub fn dump() -> Answer<Vec<Value>> {
-    let text = run("pw-dump", &["--no-colors"], 8).map_err(|_| "The sound of this computer does not answer")?;
-    serde_json::from_str(&text).map_err(|_| "The sound of this computer does not answer".into())
+    let text = run("pw-dump", &["--no-colors"], 8).map_err(|_| "The sound system of this computer does not respond")?;
+    serde_json::from_str(&text).map_err(|_| "The sound system of this computer does not respond".into())
 }
 
 pub fn objects<'a>(dump: &'a [Value], kind: &'a str) -> impl Iterator<Item = &'a Value> {
@@ -131,7 +131,7 @@ pub fn choose(key: &str) -> Answer<Value> {
     let dump = dump()?;
     let is_there = devices(&dump, false).into_iter().chain(devices(&dump, true)).any(|device| device["key"] == key);
     if !is_there {
-        return Err("This device is not connected any more".into());
+        return Err("This device is no longer connected".into());
     }
     match key.split(' ').collect::<Vec<_>>()[..] {
         ["node", id] => run("wpctl", &["set-default", id], 5),

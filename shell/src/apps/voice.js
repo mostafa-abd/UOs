@@ -210,7 +210,7 @@ async function end() {
       notify(
         'voice',
         'The recording ended',
-        `${problem.message}. What was recorded until then is saved.`,
+        `${problem.message}. The part recorded until then is saved.`,
       );
     else if (!windows.has('voice'))
       notify('voice', 'Recording saved', placeName(path), {
@@ -264,7 +264,7 @@ function play() {
       draw();
     };
     sound.onerror = () =>
-      fail('It cannot be played')(new Error('The file may be damaged or gone.'));
+      fail('It cannot be played')(new Error('The file may be damaged or deleted.'));
   }
   const { cut } = state;
   if (cut && (sound.currentTime < cut.from || sound.currentTime >= cut.to - 0.05))
@@ -314,7 +314,7 @@ async function rename() {
     select(next);
     draw();
   } catch (error) {
-    fail('It was not renamed')(error);
+    fail('The recording was not renamed')(error);
   }
 }
 
@@ -328,9 +328,9 @@ async function cutNow(asCopy) {
     await refresh();
     select(path);
     draw();
-    if (!asCopy) notify('voice', 'The recording was cut', 'The whole one is in the Trash.');
+    if (!asCopy) notify('voice', 'The recording was cut', 'The original was moved to the Trash.');
   } catch (error) {
-    fail('It was not cut')(error);
+    fail('The recording was not cut')(error);
   }
 }
 
@@ -345,7 +345,7 @@ async function throwAway() {
     select(next?.path ?? null);
     await refresh();
   } catch (error) {
-    fail('It was not deleted')(error);
+    fail('The recording was not deleted')(error);
   }
 }
 
@@ -434,14 +434,14 @@ function takeView(take) {
   const isPlaying = Boolean(sound && !sound.paused);
   const play = `<div class="voice-play">${round('voice:skip', '-15', 'Back 15 seconds', '<b>−15</b>')}${round('voice:play', '', isPlaying ? 'Pause' : 'Play', symbol(isPlaying ? 'pause' : 'play', 2), 'big')}${round('voice:skip', '15', 'Forward 15 seconds', '<b>+15</b>')}<button class="voice-speed" ${on('voice:speed')} aria-label="Speed: ${state.speed} times" title="Speed">${state.speed}×</button></div>`;
   const cut = state.cut
-    ? `<div class="voice-cut"><p>Drag the yellow handles. Only the part between them stays.</p><span><button class="text-button" ${on('voice:cut', 'off')}>Cancel</button><button class="text-button" ${on('voice:cut', 'copy')}>Save as New Recording</button><button class="text-button primary" ${on('voice:cut', 'now')}>Trim</button></span></div>`
+    ? `<div class="voice-cut"><p>Drag the yellow handles. Only the part between them is kept.</p><span><button class="text-button" ${on('voice:cut', 'off')}>Cancel</button><button class="text-button" ${on('voice:cut', 'copy')}>Save as New Recording</button><button class="text-button primary" ${on('voice:cut', 'now')}>Trim</button></span></div>`
     : '';
   return `<div class="voice-stage"><h2 ${system ? 'data-rename' : ''} title="${esc(take.name)}">${esc(shownName(take.name))}</h2><small>${dateOf(take.created)}</small>${waveView()}${play}${cut}</div>`;
 }
 
 const emptyView = () =>
   state.loaded
-    ? `<div class="empty-library">${symbol('mic', 1.4)}<h2>No Recordings Yet</h2><p>Press the red button and speak. Recordings go to ${esc(placeName(placeOfKind('voice')))}.</p></div>`
+    ? `<div class="empty-library">${symbol('mic', 1.4)}<h2>No Recordings Yet</h2><p>Press the red button and speak. Recordings are saved in ${esc(placeName(placeOfKind('voice')))}.</p></div>`
     : '';
 
 function render() {

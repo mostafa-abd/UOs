@@ -22,18 +22,18 @@ class Settings(unittest.TestCase):
 
     def test_words(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(look, 'LANGUAGES', folder):
-            words = {'Close': 'إغلاق', '“{}” is still running and ends then.': 'لا يزال “{}” يعمل', '{} programs': {'two': 'اثنان', 'other': '{} برامج'}}
+            words = {'Close': 'إغلاق', '“{}” is still running and will then end.': 'لا يزال “{}” يعمل', '{} programs': {'two': 'اثنان', 'other': '{} برامج'}}
             with open(f'{folder}/ar.json', 'w', encoding='utf-8') as file:
                 json.dump({'dir': 'rtl', 'words': words}, file)
             say = look.Words('ar')
             self.assertTrue(say.is_turned)
             self.assertEqual(say('Close'), 'إغلاق')
-            self.assertEqual(say('“{}” is still running and ends then.', 'vim'), 'لا يزال “vim” يعمل')
+            self.assertEqual(say('“{}” is still running and will then end.', 'vim'), 'لا يزال “vim” يعمل')
             self.assertEqual(say('{} programs', 3), '3 برامج')
             self.assertEqual(say('New Tab'), 'New Tab')
         for other in (None, 'en', '../ar', 'de'):
             self.assertFalse(look.Words(other).is_turned)
-            self.assertEqual(look.Words(other)('“{}” is still running and ends then.', '{}'), '“{}” is still running and ends then.')
+            self.assertEqual(look.Words(other)('“{}” is still running and will then end.', '{}'), '“{}” is still running and will then end.')
 
 
 class Command(unittest.TestCase):

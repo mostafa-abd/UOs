@@ -45,7 +45,7 @@ function samplePage(id) {
 }
 
 const missingPage = (address) =>
-  `<div class="web-missing"><h1>This page cannot open</h1><p>Web pages do not load in this prototype, so “${esc(address)}” was not contacted.</p></div>`;
+  `<div class="web-missing"><h1>This page cannot be opened</h1><p>Web pages do not load in this prototype, so “${esc(address)}” was not contacted.</p></div>`;
 
 const bodyOf = ({ page }) =>
   page === 'start'

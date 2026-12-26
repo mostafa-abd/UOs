@@ -441,7 +441,7 @@ pub fn set(what: &str, id: &str) -> Answer<Value> {
     let entry = book.entry(id).ok_or("This app is not installed")?;
     if what == TERMINAL {
         if !entry.is_terminal {
-            return Err("This app is no terminal".into());
+            return Err("This app is not a terminal".into());
         }
         return keep(&terminals_list(), &format!("{id}\n"));
     }
@@ -453,7 +453,7 @@ pub fn set(what: &str, id: &str) -> Answer<Value> {
             if known.is_empty() { types.to_vec() } else { known }
         }
         None if book.types.knows(what) => vec![what],
-        None => return Err("This kind of file is not known".into()),
+        None => return Err("This type of file is not known".into()),
     };
     if !entry.takes {
         return Err("This app cannot open files".into());
@@ -531,7 +531,7 @@ pub fn open(path: &str, id: &str) -> Answer<Value> {
     let book = Book::open();
     let entry = if id.is_empty() {
         let kind = type_of(&book.types, Path::new(&full));
-        book.default(&kind).ok_or("No app here can open this file yet. The Store has apps for it.")?
+        book.default(&kind).ok_or("No app here can open this file yet. Apps for it are available in the Store.")?
     } else {
         book.entry(id).filter(|entry| entry.takes).ok_or("This app is not installed")?
     };

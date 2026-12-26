@@ -9,6 +9,7 @@ use crate::apps::{self, Work};
 use crate::exe::Exe;
 use crate::files::{full_path, home, names};
 use crate::run::{run, Answer};
+use crate::safe;
 use crate::shortcut::{split_arguments, Shortcut};
 use crate::traces;
 use serde_json::{json, Value};
@@ -46,6 +47,7 @@ static RECORDS: Mutex<()> = Mutex::new(());
 pub fn listen(mut on_news: impl FnMut(Value)) {
     let (sender, news) = channel();
     *NEWS.lock().unwrap() = Some(sender);
+    given::resume();
     news.into_iter().for_each(|value| on_news(value));
 }
 
@@ -83,7 +85,7 @@ pub fn setup(tell: impl FnMut(Value)) -> Answer<Value> {
     if !is_installed() {
         let (_, disk) = sizes();
         if apps::room() < disk {
-            return Err(format!("Windows support needs {:.1} GB of free space", disk as f64 / 1e9));
+            return Err(format!("Windows support requires {:.1} GB of free space", disk as f64 / 1e9));
         }
         apps::add(WINE, &format!("app/{WINE}/x86_64/{BRANCH}"), tell)?;
     }
@@ -135,8 +137,14 @@ struct Rights {
 }
 
 impl Rights {
+    /// Without a file nothing was taken away. With one that nobody can read, something was, and the
+    /// program gets nothing until the user has chosen again.
     fn read(space: &Space) -> Self {
-        let kept: Value = serde_json::from_slice(&fs::read(space.folder().join("rights.json")).unwrap_or_default()).unwrap_or_default();
+        fs::read(space.folder().join("rights.json")).map_or(Rights { network: true, sound: true }, |text| Rights::of(&text))
+    }
+
+    fn of(text: &[u8]) -> Self {
+        let kept = serde_json::from_slice::<Value>(text).ok().filter(Value::is_object).unwrap_or_else(|| json!({ "network": false, "sound": false }));
         Rights { network: kept["network"] != false, sound: kept["sound"] != false }
     }
 
@@ -153,7 +161,7 @@ pub fn rights(id: &str) -> Answer<Value> {
 pub fn set_right(id: &str, right: &str, on: bool) -> Answer<()> {
     let space = Space::of(id)?;
     if !space.folder().is_dir() {
-        return Err("This program is not installed any more".into());
+        return Err("This program is no longer installed".into());
     }
     let mut rights = Rights::read(&space);
     match right {
@@ -161,7 +169,7 @@ pub fn set_right(id: &str, right: &str, on: bool) -> Answer<()> {
         "sound" => rights.sound = on,
         _ => return Err("Unknown request".into()),
     }
-    fs::write(space.folder().join("rights.json"), rights.view().to_string()).map_err(|error| error.to_string())
+    safe::write(&space.folder().join("rights.json"), rights.view().to_string().as_bytes(), 0o644).map_err(|error| error.to_string())
 }
 
 /* ---------- Spaces ---------- */
@@ -286,7 +294,7 @@ impl Space {
                 self.stop();
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err("Wine took too long to get ready".into());
+                return Err("Wine took too long to start".into());
             }
             std::thread::sleep(Duration::from_millis(300));
         }
@@ -294,7 +302,7 @@ impl Space {
             self.stop();
         }
         if !wine.join("drive_c/windows").is_dir() {
-            return Err("Wine could not make a space for this program".into());
+            return Err("Wine could not create a space for this program".into());
         }
         cut_links(&wine).map_err(|error| error.to_string())
     }
@@ -695,21 +703,21 @@ pub fn launch(id: &str) -> Answer<Value> {
 fn launch_with(id: &str, file: Option<String>) -> Answer<Value> {
     let space = Space::of(id)?;
     if !is_installed() {
-        return Err("Windows support is not installed. Open the installer of a Windows program to get it".into());
+        return Err("Windows support is not installed. Open the installer of a Windows program to install it".into());
     }
     let programs = read_programs(&space);
-    let program = programs.iter().find(|program| program.id == id).ok_or("This program is not installed any more")?;
+    let program = programs.iter().find(|program| program.id == id).ok_or("This program is no longer installed")?;
     let _work = Work::begin(&format!("win-{}", space.name))?;
     // Two copies of Wine in one space would destroy its settings.
     if !space.wait_until_quiet(6) {
         return Ok(json!({ "running": true }));
     }
     let drive = space.drive().ok_or("The space of this program is damaged")?;
-    drive.find(&program.exe).ok_or("The program is not in its space any more. Remove it and install it again")?;
+    drive.find(&program.exe).ok_or("The program is no longer in its space. Remove it and install it again")?;
     let command: Vec<String> = std::iter::once(program.exe.clone()).chain(program.args.iter().cloned()).chain(file).collect();
     let mut child = space.start(drive.find(&program.folder).as_deref(), &command)?;
     if failed_at_once(&mut child) {
-        return Err("The program closed right after it started. Wine cannot run every Windows program".into());
+        return Err("The program closed immediately after it started. Wine cannot run every Windows program".into());
     }
     follow(space, child);
     Ok(Value::Null)
@@ -774,7 +782,24 @@ impl Drive {
         if unsafe { libc::renameat(folder.as_raw_fd(), name.as_ptr(), libc::AT_FDCWD, target.as_ptr()) } == 0 {
             return Ok(());
         }
-        std::io::copy(&mut file, &mut File::create_new(to)?).map(|_| ())
+        let mut new = File::create_new(to)?;
+        std::io::copy(&mut file, &mut new)?;
+        // The space is deleted after this.
+        new.sync_all()
+    }
+
+    /// Puts a copy of a file of the user into the space, in the place of an older one. A program that
+    /// was here before could have left links on the way or in its place. None of them is followed.
+    fn put_in(&self, from: &Path, path: &Path) -> std::io::Result<()> {
+        let mut folder = PathBuf::new();
+        for part in path.parent().unwrap_or(Path::new("")) {
+            let above = self.at(&folder).ok_or_else(|| std::io::Error::other("The space of this program is damaged"))?;
+            let name = std::ffi::CString::new(part.as_bytes())?;
+            unsafe { libc::mkdirat(above.as_raw_fd(), name.as_ptr(), 0o755) };
+            folder.push(part);
+        }
+        self.delete(path);
+        std::io::copy(&mut File::open(from)?, &mut self.create(path)?).map(drop)
     }
 }
 
@@ -819,11 +844,12 @@ pub fn remove(id: &str, keep: bool, support: bool) -> Answer<Value> {
     let _work = Work::begin(&format!("win-{}", space.name))?;
     let before = apps::room();
     let mut kept = Value::Null;
+    // Nothing may change in the space while its documents leave.
+    if !space.stop() {
+        return Err("This program could not be stopped".into());
+    }
+    given::finish(&space)?;
     if keep {
-        // Nothing may change in the space while its documents leave.
-        if !space.stop() {
-            return Err("This program could not be stopped".into());
-        }
         let drive = space.drive().ok_or("The space of this program is damaged, so its documents cannot be moved")?;
         let documents = drive.documents().map_err(|error| format!("Its documents could not be read: {error}"))?;
         if !documents.is_empty() {
@@ -842,7 +868,7 @@ pub fn remove(id: &str, keep: bool, support: bool) -> Answer<Value> {
     let mut problem = Value::Null;
     if support && is_installed() && used_spaces().is_empty() {
         if let Err(reason) = apps::remove(WINE, false) {
-            problem = format!("The program is gone, but Windows support stayed. {reason}").into();
+            problem = format!("The program was removed, but Windows support stayed. {reason}").into();
         }
     }
     Ok(json!({ "freed": apps::room().saturating_sub(before), "kept": kept, "problem": problem }))
@@ -937,15 +963,13 @@ pub fn look(path: &str) -> Answer<Value> {
     Ok(beside(&full).map_or(Value::Null, |all| json!({ "folder": folder, "files": all.files, "size": all.size })))
 }
 
-/// Copies the files next to a program into the new space. Nothing of Wine runs at this time.
-fn copy_beside(full: &Path, to: &Path) -> std::io::Result<()> {
+/// Copies the files next to a program into its space. Nothing of Wine runs at this time.
+fn copy_beside(full: &Path, drive: &Drive, to: &Path) -> std::io::Result<()> {
     let from = full.parent().unwrap_or(full);
     let mut result = Ok(());
     walk(from, 0, &mut |path, _| {
-        let target = to.join(path.strip_prefix(from).unwrap_or(path));
-        let folder = target.parent().unwrap_or(to);
-        if path != full {
-            result = fs::create_dir_all(folder).and_then(|()| fs::copy(path, &target)).map(|_| ());
+        if let Some(place) = path.strip_prefix(from).ok().filter(|_| path != full) {
+            result = drive.put_in(path, &to.join(place));
         }
         result.is_ok()
     });
@@ -974,12 +998,12 @@ pub fn run_file(path: &str, whole: bool) -> Answer<Value> {
     if !is_installed() {
         return Err("Windows support is not installed yet".into());
     }
-    let _one = Work::begin("wine-run").map_err(|_| "Another Windows program is being installed. Finish that one first")?;
+    let _one = Work::begin("wine-run").map_err(|_| "Another Windows program is being installed. First finish that one")?;
     forget_unfinished();
     let more = if whole { beside(&full) } else { None };
     let size = full.metadata().map_err(|error| error.to_string())?.len() + more.as_ref().map_or(0, |more| more.size);
     if apps::room() < SPACE_SIZE + size.saturating_mul(2) {
-        return Err("There is not enough free space. Every Windows program needs about 400 MB for its own space".into());
+        return Err("There is not enough free space. Every Windows program requires about 400 MB for its own space".into());
     }
     let space = Space::free(&name);
     let done = install(&space, &full, &name, more.is_some(), None);
@@ -1012,13 +1036,13 @@ pub fn install_loaded(program: &Loaded, id: &str) -> Answer<Value> {
     if !is_installed() {
         return Err("Windows support is not installed yet".into());
     }
-    let _one = Work::begin("wine-run").map_err(|_| "Another Windows program is being installed. Finish that one first")?;
+    let _one = Work::begin("wine-run").map_err(|_| "Another Windows program is being installed. First finish that one")?;
     forget_unfinished();
     let is_new = id.is_empty();
     let space = if is_new { Space::free(&format!("{}.exe", program.name)) } else { Space::of(id)? };
     let _space = Work::begin(&format!("win-{}", space.name))?;
     if !is_new && !space.wait_until_quiet(3) {
-        return Err("This program is open. Quit it first".into());
+        return Err("This program is open. First quit it".into());
     }
     let name = program.file.file_name().and_then(|name| name.to_str()).unwrap_or("setup.exe");
     let done = install(&space, &program.file, name, program.whole, Some(program));
@@ -1120,7 +1144,7 @@ fn wait_quietly(space: &Space, child: &mut Child) -> Answer<()> {
         if Instant::now() > end {
             space.stop();
             let _ = child.wait();
-            return Err("Its installer did not come to an end. Wine cannot run every Windows program".into());
+            return Err("Its installer was not completed. Wine cannot run every Windows program".into());
         }
         std::thread::sleep(Duration::from_millis(500));
     }
@@ -1135,14 +1159,10 @@ fn install(space: &Space, full: &Path, name: &str, whole: bool, quiet: Option<&L
         space.prepare()?;
     }
     let own = Path::new(APP).join(plain_name(name));
-    let folder = space.wine().join("drive_c").join(APP);
-    let copy = space.wine().join("drive_c").join(&own);
-    fs::create_dir_all(&folder)
-        .and_then(|()| if whole { copy_beside(full, &folder) } else { Ok(()) })
-        .and_then(|()| fs::copy(full, &copy))
-        .map_err(|error| error.to_string())?;
-    let drive = space.drive().ok_or("Wine could not make a space for this program")?;
-    let open = || File::open(&copy).map_err(|error| error.to_string());
+    let drive = space.drive().ok_or("Wine could not create a space for this program")?;
+    let copied = if whole { copy_beside(full, &drive, Path::new(APP)) } else { Ok(()) };
+    copied.and_then(|()| drive.put_in(full, &own)).map_err(|error| error.to_string())?;
+    let open = || drive.file(&own).ok_or("The space of this program is damaged");
     let installer = quiet.map_or(is_installer(name, open()?), |program| !program.is_portable);
     let file = windows_path(&own);
 
@@ -1157,7 +1177,7 @@ fn install(space: &Space, full: &Path, name: &str, whole: bool, quiet: Option<&L
         step("open");
         let mut child = space.start(Some(Path::new(APP)), &[file])?;
         if failed_at_once(&mut child) {
-            return Err("This program closed right after it started. Wine cannot run every Windows program".into());
+            return Err("This program closed immediately after it started. Wine cannot run every Windows program".into());
         }
         follow(Space { name: space.name.clone() }, child);
         return Ok(json!({ "installer": false, "programs": describe(space, &programs) }));
@@ -1233,6 +1253,16 @@ mod tests {
     }
 
     #[test]
+    fn rights_that_nobody_can_read_are_no_rights() {
+        let (network, sound) = (true, true);
+        assert_eq!(Rights::of(br#"{"network":false}"#), Rights { network: false, sound });
+        assert_eq!(Rights::of(Rights { network, sound: false }.view().to_string().as_bytes()), Rights { network, sound: false });
+        for damaged in ["", "{\"network\":fal", "\0\0\0\0", "7"] {
+            assert_eq!(Rights::of(damaged.as_bytes()), Rights { network: false, sound: false }, "{damaged:?}");
+        }
+    }
+
+    #[test]
     fn a_program_gets_only_its_own_folder() {
         let file = "C:\\App\\a b $(x).exe".to_owned();
         let args = arguments("/home/live/w/npp/wine", Some("/home/live/w/npp/wine/drive_c/App"), std::slice::from_ref(&file), Rights { network: true, sound: true });
@@ -1258,6 +1288,31 @@ mod tests {
     }
 
     #[test]
+    fn a_newer_version_stays_in_the_space() {
+        let base = place("newer");
+        let (drive_c, mine) = (base.join("drive_c"), base.join("mine"));
+        fs::create_dir_all(drive_c.join(APP)).unwrap();
+        fs::create_dir_all(&mine).unwrap();
+        fs::write(mine.join("Plan.txt"), "plan").unwrap();
+        let new = base.join("pad.exe");
+        fs::write(&new, "new").unwrap();
+        let drive = Drive::open(&base).unwrap();
+        let own = Path::new(APP).join("pad.exe");
+        // In the place of the older one is a link to a file of the user.
+        std::os::unix::fs::symlink(mine.join("Plan.txt"), drive_c.join(&own)).unwrap();
+        drive.put_in(&new, &own).unwrap();
+        assert_eq!(fs::read_to_string(mine.join("Plan.txt")).unwrap(), "plan");
+        assert_eq!(fs::read_to_string(drive_c.join(&own)).unwrap(), "new");
+        assert!(!drive_c.join(&own).symlink_metadata().unwrap().is_symlink());
+        // And here in the place of the folder.
+        fs::remove_dir_all(drive_c.join(APP)).unwrap();
+        std::os::unix::fs::symlink(&mine, drive_c.join(APP)).unwrap();
+        assert!(drive.put_in(&new, &own).is_err());
+        assert_eq!(fs::read_dir(&mine).unwrap().count(), 1);
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
     fn files_next_to_a_program_come_along() {
         let from = place("beside").join("drive_c");
         for path in ["Setup/setup.exe", "Setup/data1.cab", "Setup/lang/en.ini"] {
@@ -1267,12 +1322,12 @@ mod tests {
         std::os::unix::fs::symlink("/etc", from.join("Setup/link")).unwrap();
         let exe = from.join("Setup/setup.exe");
         let to = from.join("App");
-        copy_beside(&exe, &to).unwrap();
+        let drive = Drive::open(from.parent().unwrap()).unwrap();
+        copy_beside(&exe, &drive, Path::new(APP)).unwrap();
         assert_eq!(fs::read(to.join("lang/en.ini")).unwrap(), b"1234");
         assert!(to.join("data1.cab").exists());
         assert!(!to.join("setup.exe").exists() && !to.join("link").exists());
 
-        let drive = Drive::open(from.parent().unwrap()).unwrap();
         std::os::unix::fs::symlink(from.join("Setup"), from.join("Trap")).unwrap();
         drive.delete_folder("Trap");
         drive.delete_folder(APP);

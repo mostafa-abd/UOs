@@ -65,7 +65,7 @@ const ways = {
       .map((words) => `<p dir="auto">${esc(words) || '&nbsp;'}</p>`)
       .join(
         '',
-      )}<small>${more ? 'This is the beginning. ' : ''}Quick Look shows the words. Open the file to see its pages.</small></div>`,
+      )}<small>${more ? 'This is the beginning. ' : ''}Quick Look shows the text. Open the file to see its pages.</small></div>`,
   font: ({ family }) =>
     `<div class="sheet look-font" style="font-family:'${family}'"><h2>Aa</h2><p>ABCDEFGHIJKLM<br>NOPQRSTUVWXYZ<br>abcdefghijklm<br>nopqrstuvwxyz<br>1234567890</p><p dir="rtl">أبجد هوز حطي كلمن</p>${[
       14, 20, 28, 40,
@@ -97,7 +97,7 @@ export function bodyOf(item, redraw) {
   const isPhoto = kind === 'picture' || FOREIGN.test(item.name);
   if (path && (failed.has(path) || FOREIGN.test(item.name))) {
     wantPicture(item, redraw);
-    const note = failed.has(path) ? 'This kind cannot play here. Open it to see it.' : '';
+    const note = failed.has(path) ? 'This type cannot be played here. Open it to view it.' : '';
     if (isPhoto && larger.get(path))
       return {
         shape: 'picture',

@@ -51,7 +51,7 @@ export async function lookAtAndroid(title, { also } = {}) {
   }
   if (support.problem) return void fail(ANDROID, title, support.problem);
   if (also !== 'busy' && (support.busy || progress.has(ANDROID)))
-    return void notify(ANDROID, 'Android is still being set up', 'Try again after that.');
+    return void notify(ANDROID, 'Android is still being set up', 'Try again afterwards.');
   return support;
 }
 
@@ -66,7 +66,7 @@ function choose(next = {}) {
   const kind = (value, name, about, { problem, ...size }) =>
     `<button class="version" ${problem ? 'disabled' : on('android:set-up', value)}><b>${name}</b><small>${problem ? `${esc(problem)}.` : `${sizes(size)} ${about}`}</small></button>`;
   const what = next.path
-    ? `${esc(nameOf(next.path))} needs Android, which is`
+    ? `${esc(nameOf(next.path))} requires Android, which is`
     : 'Android apps run in a real Android inside Universal OS. It is';
   const slow = support.warning ? ` ${esc(support.warning)}` : '';
   const title = 'Set up Android apps?';
@@ -118,7 +118,7 @@ async function askUpdate() {
 async function update() {
   closeLayer();
   if (await getAndroidWith(support.google, 'Android was not updated'))
-    notify(ANDROID, 'Android is up to date', 'Your apps are as they were.');
+    notify(ANDROID, 'Android is up to date', 'Your apps were not changed.');
 }
 
 const offerFdroid = () =>
@@ -157,7 +157,12 @@ async function install(path) {
   const name = path ? nameOf(path) : 'F-Droid';
   const title = `Installing ${name}`;
   if (installing) {
-    return dialog(ANDROID, `${esc(installing)} is still being installed`, 'Wait for it.', close);
+    return dialog(
+      ANDROID,
+      `${esc(installing)} is still being installed`,
+      'Please wait until it is finished.',
+      close,
+    );
   }
   installing = name;
   closeLayer();
@@ -170,7 +175,7 @@ async function install(path) {
   try {
     const app = await installApk(path);
     if (isShown(title)) closeLayer();
-    const where = app ? 'Find it in the dock and in Apps.' : 'It has no window of its own.';
+    const where = app ? 'You can find it in the dock and in Apps.' : 'It has no window of its own.';
     notify(app?.id ?? ANDROID, app?.name ?? name, `Installed. ${where}`);
   } catch ({ message }) {
     fail(ANDROID, `${esc(name)} was not installed`, message);
@@ -195,7 +200,7 @@ export function androidRows() {
   const { installed, google, problem, free } = support;
   const busy = progress.has(ANDROID) || support.busy;
   const state = busy
-    ? 'Being set up. Unpacking takes a while'
+    ? 'Being set up. Unpacking takes some time'
     : installed
       ? `Installed · ${google ? 'with Google Play' : 'without Google Play'}`
       : problem

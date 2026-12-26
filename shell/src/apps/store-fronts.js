@@ -19,15 +19,15 @@ export const PUBLISH = 'https://github.com/mostafa-abd/universal-os/blob/main/do
 
 /** What each store is, in one or two sentences that hide nothing. */
 const about = {
-  uos: 'Good apps chosen by hand, and our own. They come from Flathub, from the web or as a file whose checksum is known.',
+  uos: 'Recommended apps, and our own. They come from Flathub, from the web or as a file whose checksum is known.',
   linux: 'All of Flathub, the store for Linux. These apps run directly on this system.',
   android:
     'Google’s own store, in an Android inside Universal OS. You sign in with your Google account.',
   windows:
-    'Programs with an ordinary installer run through Wine, and come straight from their makers. Signing in with a Microsoft account works only in Windows itself, so apps you bought there cannot be loaded here.',
+    'Programs with an ordinary installer run through Wine, and come directly from their developers. Signing in with a Microsoft account works only in Windows itself, so apps you bought there cannot be loaded here.',
   apple:
-    'Apps for iPhone and Mac run only on devices of Apple. “Get” looks for the same app for Linux, Windows, Android or the web.',
-  web: 'Websites in a window of their own, with their own icon. They need hardly any room.',
+    'Apps for iPhone and Mac run only on Apple devices. “Get” searches for the same app for Linux, Windows, Android or the web.',
+  web: 'Websites in a window of their own, with their own icon. They need very little space.',
 };
 export const storeAbout = (id) => about[id];
 
@@ -137,7 +137,7 @@ const namesOf = (kinds) => Object.entries(kinds).map(([id, [name]]) => [id, name
 
 function uosFront() {
   const kinds = Object.entries(uosKinds).filter(([kind]) => uosOfKind(kind).length);
-  const publish = `<div class="publish"><div><b>Publish your app here</b><span>Send one small file on GitHub. No account with us, and no fee.</span></div><button class="get" ${on('store:site', PUBLISH)}>How It Works</button></div>`;
+  const publish = `<div class="publish"><div><b>Publish your app here</b><span>Send one small file on GitHub. No account with us and no fee are required.</span></div><button class="get" ${on('store:site', PUBLISH)}>How It Works</button></div>`;
   return `${chips('uos', kinds)}${kinds.map(([kind]) => ownSection(`uos ${kind}`)).join('')}${publish}`;
 }
 
@@ -193,5 +193,5 @@ export function renderDiscover() {
   const first = uosFeatured().filter((id) => id !== today);
   const popular = system ? liveSection('linux', 'popular', 'Popular for Linux') : '';
   const kinds = ['office', 'social', 'media', 'games'].map((kind) => ownSection(`uos ${kind}`));
-  return `${hero}${stores}${section('Good to start with', rows(first), 'uos all')}${popular}${kinds.join('')}`;
+  return `${hero}${stores}${section('Recommended to begin with', rows(first), 'uos all')}${popular}${kinds.join('')}`;
 }

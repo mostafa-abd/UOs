@@ -10,6 +10,7 @@ import {
   again,
   due,
   lengthText,
+  nearer,
   nextMoment,
   nextRing,
   turned,
@@ -78,6 +79,11 @@ function look() {
     zone = currentZone();
     setPref('alarms', again(prefs.alarms));
   }
+  const { alarms, timers } = nearer(prefs.alarms, prefs.timers);
+  if (alarms !== prefs.alarms || timers !== prefs.timers) {
+    keep(alarms, timers);
+    tell();
+  }
   const now = due(prefs.alarms, prefs.timers);
   if (!now.rings.length && !now.missed.length) return wait();
   keep(now.alarms, now.timers);
@@ -125,9 +131,9 @@ function tellMissed({ kind, thing, at }, nobody = false) {
     kind === 'timer'
       ? 'A timer has ended'
       : nobody
-        ? 'Nobody stopped an alarm'
+        ? 'An alarm was not stopped'
         : 'An alarm did not ring',
-    `${thing.label ? `${thing.label}, ` : ''}${time}.${nobody ? '' : ' The computer was off or asleep then.'}`,
+    `${thing.label ? `${thing.label}, ` : ''}${time}.${nobody ? '' : ' The computer was off or asleep at that time.'}`,
   );
 }
 

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   describeBackup,
+  describeUnread,
   goodDisks,
   nameOfBackup,
   problemWithPassword,
@@ -17,21 +18,25 @@ const at = (...parts) => new Date(...parts).getTime() / 1000;
 const last = at(2026, 11, 25, 14, 0);
 
 test('the backup says how it is', () => {
+  assert.match(describeUnread({ count: 2, first: ['Documents/a', 'b'] }), /“Documents\/a”$/);
   assert.equal(describeBackup({ on: false }).text, 'There is no backup yet');
   const good = { on: true, there: true, name: 'Blue disk', last, size: 5e9 };
   assert.deepEqual(describeBackup(good, now), {
     text: 'Last backup: Today, 2:00 PM',
     detail: 'On “Blue disk” · 5.0 GB',
   });
-  assert.match(describeBackup({ ...good, there: false }, now).detail, /when the disk is back/);
+  assert.match(
+    describeBackup({ ...good, there: false }, now).detail,
+    /when the disk is connected again/,
+  );
   const away = describeBackup({ ...good, there: false, server: true }, now);
-  assert.match(away.detail, /when the server answers/);
+  assert.match(away.detail, /when the server responds/);
   assert.deepEqual(describeBackup({ ...good, problem: 'The backup disk is full' }, now), {
-    text: 'The last backup did not work',
-    detail: 'The backup disk is full. The one before is from Today, 2:00 PM',
+    text: 'The last backup failed',
+    detail: 'The backup disk is full. The previous one is from Today, 2:00 PM',
   });
-  assert.equal(describeBackup({ ...good, last: null }).text, 'The first backup comes soon');
-  assert.equal(describeBackup({ ...good, running: { step: 'copy' } }).text, 'Copying what is new…');
+  assert.equal(describeBackup({ ...good, last: null }).text, 'The first backup starts soon');
+  assert.equal(describeBackup({ ...good, running: { step: 'copy' } }).text, 'Copying new items…');
 });
 
 test('only disks that can be written hold a backup', () => {
@@ -57,7 +62,7 @@ test('only disks that can be written hold a backup', () => {
 test('a password is long enough and typed twice, or there is none', () => {
   assert.equal(problemWithPassword('', ''), '');
   assert.equal(problemWithPassword('long enough', 'long enough'), '');
-  assert.match(problemWithPassword('short', 'short'), /8 letters/);
+  assert.match(problemWithPassword('short', 'short'), /8 characters/);
   assert.match(problemWithPassword('long enough', 'other'), /not the same/);
   assert.match(problemWithPassword('', 'other'), /not the same/);
 });

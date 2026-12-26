@@ -25,13 +25,13 @@ const samples = new Map();
 export async function openPicture(path) {
   if (system) return readPicture(path);
   const file = samples.get(path);
-  if (!file) throw new Error('This sample has no picture in it');
+  if (!file) throw new Error('This sample does not contain a picture');
   return createImageBitmap(file);
 }
 
-/** Writes over a picture. Its first version is kept, see pictures.rs. */
-export async function overwritePicture(path, canvas) {
-  if (system) return savePicture(path, canvas);
+/** Writes over a picture, see `savePicture`. Its first version is kept, see pictures.rs. */
+export async function overwritePicture(path, canvas, mark) {
+  if (system) return savePicture(path, canvas, mark);
   samples.set(path, await fileOf(canvas, formatOf(path)));
 }
 

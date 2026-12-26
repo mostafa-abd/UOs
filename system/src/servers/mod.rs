@@ -18,13 +18,14 @@ use crate::archives::room::Job;
 use crate::extra::{self, Package};
 use crate::files::{home, why};
 use crate::run::{run, run_with, words_of, Answer};
+use crate::safe;
 use crate::secrets::aes::Aes;
 use crate::{disks, owner};
 use address::{Address, Kind};
 use serde_json::{json, Value};
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::io::{BufRead, BufReader};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -35,7 +36,7 @@ use std::time::{Duration, Instant, SystemTime};
 /// on it can be a favourite.
 pub const FIRST: u64 = 2_000_000;
 const GONE: &str = "This server is not connected";
-const UNKNOWN: &str = "This server is not known any more";
+const UNKNOWN: &str = "This server is no longer known";
 /// The size of the package and of the program in it, in MB.
 const SIZES: (u32, u32) = (16, 59);
 const OLD: Duration = Duration::from_secs(60 * 24 * 3600);
@@ -87,18 +88,13 @@ fn private_folder(folder: &Path) -> Answer<()> {
     fs::DirBuilder::new().recursive(true).mode(0o700).create(folder).map_err(why)
 }
 
-/// Written next to the old one first, so that a full disk or a lost current leaves the old one.
+/// A full disk or a lost current leaves the old one.
 fn write_private(path: &Path, text: &str) -> Answer<()> {
     private_folder(path.parent().ok_or(UNKNOWN)?)?;
-    let new = path.with_extension("new");
-    let _ = fs::remove_file(&new);
-    let mut file = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&new).map_err(why)?;
-    file.write_all(text.as_bytes()).and_then(|()| file.sync_all()).map_err(why)?;
-    fs::rename(new, path).map_err(why)
+    safe::write(path, text.as_bytes(), 0o600).map_err(why)
 }
 
-fn read_list(text: &str) -> (Vec<Server>, u64) {
-    let saved: Value = serde_json::from_str(text).unwrap_or_default();
+fn read_list(saved: &Value) -> (Vec<Server>, u64) {
     let servers: Vec<Server> = saved["servers"].as_array().into_iter().flatten().filter_map(|one| {
         let id = one["id"].as_u64().filter(|id| (FIRST..FIRST + 1_000_000).contains(id))?;
         let address = Address::load(&one["address"])?;
@@ -113,7 +109,7 @@ fn read_list(text: &str) -> (Vec<Server>, u64) {
 fn with<T>(work: impl FnOnce(&mut All) -> T) -> T {
     let mut all = ALL.lock().unwrap();
     if !all.is_loaded {
-        let (servers, last) = read_list(&fs::read_to_string(folder().join("servers.json")).unwrap_or_default());
+        let (servers, last) = read_list(&safe::json(&folder().join("servers.json")).unwrap_or_default());
         *all = All { servers, last, is_loaded: true };
     }
     work(&mut all)
@@ -178,7 +174,7 @@ pub fn root(id: u64) -> Answer<PathBuf> {
     }
     // The connection broke, and this is the moment in which somebody noticed it.
     if server.state == "ready" {
-        change(id, "closed", Some("The connection to this server broke.".into()), None);
+        change(id, "closed", Some("The connection to this server was interrupted.".into()), None);
         disks::again();
         std::thread::spawn(move || unmount(&server));
     }
@@ -189,7 +185,7 @@ pub fn open(id: u64) -> Answer<Value> {
     let server = find(id)?;
     match server.state {
         "ready" if root(id).is_ok() => return Ok(id.into()),
-        "opening" => return Err("This server is being connected already".into()),
+        "opening" => return Err("This server is already being connected".into()),
         _ => {}
     }
     let secret = server.secret().ok_or("Enter the password of this server")?;
@@ -204,7 +200,7 @@ pub fn eject(id: u64) -> Answer<Value> {
     let is_warned = SLOW.lock().unwrap().contains(&id);
     if !is_warned && settle(&server.place()).is_err() && root(id).is_ok() {
         SLOW.lock().unwrap().push(id);
-        return Err("The server did not take all files yet. Disconnect it again to give up on them".into());
+        return Err("The server has not received all files yet. Disconnect it again to discard them".into());
     }
     SLOW.lock().unwrap().retain(|one| *one != id);
     unmount(&server);
@@ -251,6 +247,9 @@ fn sshfs(address: &Address, place: &Path, has_password: bool) -> Vec<String> {
 
 /// Where rclone keeps files that are open or on their way. Every server has its own.
 fn cache(id: u64) -> PathBuf {
+    if cfg!(test) {
+        return folder().join("cache").join(id.to_string());
+    }
     home().join(".cache/universal-os/servers").join(id.to_string())
 }
 
@@ -286,26 +285,39 @@ fn plain_reason(text: &str, address: &Address) -> String {
     let has = |words: &[&str]| words.iter().any(|word| low.contains(word));
     let host = &address.host;
     if has(&["host key verification failed", "remote host identification has changed"]) {
-        return format!("“{host}” is not the same computer as the last time, so it was not connected. If you know why, forget it in Network and connect again.");
+        return format!("“{host}” is not the same computer as the last time, so it was not connected. If you know the reason, forget it in Network and connect again.");
     }
     if has(&["logon failure", "logon is invalid", "attempted logon", "permission denied", "login incorrect", "530", "401", "403 forbidden", "authentication", "access_denied", "access is denied"]) {
-        return "The name or the password is not right, or this user may not open this folder.".into();
+        return "The name or the password is not correct, or this user may not open this folder.".into();
     }
     if has(&["bad network name", "network name cannot be found", "directory not found", "404", "no such file"]) {
-        return "The server answers, but this folder is not on it.".into();
+        return "The server responds, but it does not have this folder.".into();
     }
     if has(&["no such host", "name or service not known", "could not resolve", "temporary failure in name resolution"]) {
-        return format!("There is no server with the name “{host}”. Its address in numbers often helps, such as 192.168.1.10.");
+        return format!("There is no server with the name “{host}”. Its numeric address often helps, such as 192.168.1.10.");
     }
     if has(&["timeout", "timed out", "refused", "no route", "unreachable", "connection reset", "deadline exceeded"]) {
-        return format!("“{host}” does not answer. See if it is turned on, in the same network, and shares something.");
+        return format!("“{host}” does not respond. Check whether it is turned on, in the same network, and shares files.");
     }
     if has(&["certificate", "x509", "tls"]) {
-        return "The server cannot prove who it is, so nothing was sent to it.".into();
+        return "The server cannot prove its identity, so nothing was sent to it.".into();
     }
     let last = text.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or("The server did not open").trim();
     // "2026/03/01 10:00:00 Failed to lsf with 2 errors: last error was: …"
     last.rsplit("error was: ").next().unwrap_or(last).chars().take(200).collect()
+}
+
+/// A note of rclone. It writes them in place, so one can be half for a moment, and that does not mean
+/// that its file has arrived.
+fn note_of(path: &Path) -> Value {
+    for _ in 0..10 {
+        match fs::read(path).map(|text| serde_json::from_slice(&text)) {
+            Ok(Ok(note)) => return note,
+            Ok(Err(_)) => std::thread::sleep(Duration::from_millis(30)),
+            Err(_) => break,
+        }
+    }
+    Value::Null
 }
 
 /// Files that rclone still has to send, by the notes that it keeps beside them, and their size.
@@ -318,7 +330,7 @@ fn on_the_way(notes: &Path) -> (usize, u64) {
             all = (all.0 + count, all.1 + size);
             continue;
         }
-        let note: Value = fs::read_to_string(path).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+        let note = note_of(&path);
         if note["Dirty"] == true {
             all = (all.0 + 1, all.1 + note["Size"].as_u64().unwrap_or(0));
         }
@@ -347,10 +359,10 @@ pub fn settle(path: &Path) -> Answer<()> {
             return Ok(());
         }
         if Instant::now() > *end.get_or_insert_with(|| Instant::now() + Duration::from_secs(60 + size / 50_000)) {
-            return Err("The server did not take all of it yet. It is tried again as long as the server is connected".into());
+            return Err("The server has not received everything yet. The transfer is repeated as long as the server is connected".into());
         }
         if device_of(&server.place()) != server.device {
-            return Err("The connection to this server broke.".into());
+            return Err("The connection to this server was interrupted.".into());
         }
         std::thread::sleep(Duration::from_millis(150));
     }
@@ -358,7 +370,7 @@ pub fn settle(path: &Path) -> Answer<()> {
 
 fn mount(server: &Server, secret: &Path) -> Answer<()> {
     if server.address.kind.needs_tool() && !tool().is_file() {
-        return Err("The program for this kind of server is not here yet".into());
+        return Err("The program for this type of server is not installed yet".into());
     }
     let place = server.place();
     unmount(server);
@@ -405,7 +417,7 @@ fn attach(server: &Server, secret: &Path, place: &Path) -> Answer<u64> {
     let has_password = secret.metadata().is_ok_and(|about| about.len() > 1);
     let command = if is_sftp { sshfs(address, place, has_password) } else { rclone(address, secret, place, &cache(server.id)) };
     let mut args = vec![
-        "--user".to_owned(), "--quiet".into(), "--collect".into(), format!("--unit={}", server.unit()), "--property=TimeoutStopSec=20".into(),
+        "--user".to_owned(), "--quiet".into(), "--collect".into(), "--expand-environment=no".into(), format!("--unit={}", server.unit()), "--property=TimeoutStopSec=20".into(),
         format!("--property=StandardError=file:{}", log.display()), "--property=Nice=5".into(),
     ];
     if is_sftp && has_password {
@@ -624,7 +636,7 @@ pub fn connect(wish: &Value) -> Answer<Value> {
     };
     let user = text("user");
     if address.kind.is_cloud() {
-        return Err("Sign in to this one in the browser".into());
+        return Err("Sign in to this server in the browser".into());
     }
     if !address::good_user(user) {
         return Err("This name cannot be used".into());
@@ -700,9 +712,21 @@ pub fn change_saved(id: u64, wish: &Value) -> Answer<Value> {
 }
 
 /// Disconnects a server and deletes everything that was saved about it here. Nothing on the
-/// server changes.
+/// server changes. Files that it did not take yet are only here, so they are named first.
 pub fn forget(id: u64) -> Answer<Value> {
+    /// Who forgets a server once more gives up on that many files.
+    static WARNED: Mutex<Vec<(u64, usize)>> = Mutex::new(Vec::new());
     let server = find(id)?;
+    let known = WARNED.lock().unwrap().iter().find(|(one, _)| *one == id).map(|(_, count)| *count);
+    if known.is_none() && root(id).is_ok() {
+        let _ = settle(&server.place());
+    }
+    let (count, _) = on_the_way(&cache(id).join("vfsMeta"));
+    WARNED.lock().unwrap().retain(|(one, _)| *one != id);
+    if count > known.unwrap_or(0) {
+        WARNED.lock().unwrap().push((id, count));
+        return Err(format!("Files that have not been transferred to this server yet: {count}. Connect to it to transfer them, or forget it again to discard them"));
+    }
     unmount(&server);
     for secret in server.secrets() {
         let _ = fs::remove_file(secret);
@@ -722,7 +746,7 @@ pub fn forget(id: u64) -> Answer<Value> {
 fn begin() -> Answer<Arc<AtomicBool>> {
     let mut now = STOP.lock().unwrap();
     if now.is_some() {
-        return Err("Something is still being connected".into());
+        return Err("A connection is still being established".into());
     }
     let stop = Arc::<AtomicBool>::default();
     *now = Some(Arc::clone(&stop));
@@ -746,7 +770,7 @@ pub fn get(tell: &dyn Fn(Value)) -> Answer<Value> {
 /// Signs in to a disk on the internet. rclone opens the page of the company in the browser, and
 /// waits there for its answer. This system never sees the password.
 pub fn sign_in(kind: &str, tell: &dyn Fn(Value)) -> Answer<Value> {
-    let kind = Kind::read(kind).filter(|kind| kind.is_cloud()).ok_or("Unknown kind of server")?;
+    let kind = Kind::read(kind).filter(|kind| kind.is_cloud()).ok_or("Unknown type of server")?;
     if !tool().is_file() {
         return Ok(json!({ "needs": "tool" }));
     }
@@ -809,7 +833,7 @@ fn sign_in_now(kind: Kind, stop: &AtomicBool, tell: &dyn Fn(Value)) -> Answer<Va
     let has_token = fs::read_to_string(&lasting).is_ok_and(|text| text.contains("token"));
     if is_good != Some(true) || !has_token {
         clean();
-        return Err(if is_good.is_none() { "Nobody signed in".into() } else { plain_reason(&last, &server.address) });
+        return Err(if is_good.is_none() { "No one signed in".into() } else { plain_reason(&last, &server.address) });
     }
     with(|all| all.servers.push(server.clone()));
     save()?;
@@ -867,6 +891,27 @@ mod tests {
     }
 
     #[test]
+    fn a_note_that_is_just_being_written_counts() {
+        let notes = std::env::temp_dir().join(format!("uos-notes-{}", std::process::id()));
+        fs::create_dir_all(notes.join("server")).unwrap();
+        let note = notes.join("server/Plan.txt");
+        fs::write(&note, "").unwrap();
+        let writer = std::thread::spawn({
+            let note = note.clone();
+            move || {
+                std::thread::sleep(Duration::from_millis(60));
+                fs::write(note, r#"{ "Dirty": true, "Size": 7 }"#).unwrap();
+            }
+        });
+        assert_eq!(on_the_way(&notes), (1, 7));
+        writer.join().unwrap();
+        // One that stays broken does not hold everything up.
+        fs::write(&note, "{ half").unwrap();
+        assert_eq!(on_the_way(&notes), (0, 0));
+        fs::remove_dir_all(notes).unwrap();
+    }
+
+    #[test]
     fn programs_get_plain_words() {
         let place = Path::new("/run/x/1");
         let words = sshfs(&at("sftp://mona@nas:2222/my data"), place, true);
@@ -902,14 +947,30 @@ mod tests {
     }
 
     #[test]
+    fn a_server_that_still_waits_for_files_is_asked_about_twice() {
+        let id = 991;
+        with(|all| all.servers.push(Server { id, name: "nas".into(), address: at("ftp://nas/films"), keep: false, auto: false, state: "closed", note: None, device: None }));
+        let notes = cache(id).join("vfsMeta");
+        fs::create_dir_all(&notes).unwrap();
+        fs::write(notes.join("one"), r#"{"Size": 5, "Dirty": true}"#).unwrap();
+        assert!(forget(id).unwrap_err().contains("yet: 1."));
+        // More came since the question.
+        fs::write(notes.join("two"), r#"{"Size": 5, "Dirty": true}"#).unwrap();
+        assert!(forget(id).unwrap_err().contains("yet: 2."));
+        assert!(find(id).is_ok() && notes.join("one").is_file());
+        forget(id).unwrap();
+        assert!(find(id).is_err() && !cache(id).exists());
+    }
+
+    #[test]
     fn reasons_are_plain() {
         let nas = at("smb://nas/films");
         for (text, words) in [
             ("2026/03/01 Failed to lsf: couldn't connect SMB: response error: The attempted logon is invalid. This is either due to…", "password"),
-            ("dial tcp 10.0.0.9:445: i/o timeout", "does not answer"),
+            ("dial tcp 10.0.0.9:445: i/o timeout", "does not respond"),
             ("dial tcp: lookup nas: no such host", "no server with the name"),
             ("read: Connection reset by peer\nHost key verification failed.", "not the same computer"),
-            ("directory not found", "this folder is not on it"),
+            ("directory not found", "does not have this folder"),
         ] {
             assert!(plain_reason(text, &nas).contains(words), "{text}: {}", plain_reason(text, &nas));
         }
@@ -919,9 +980,9 @@ mod tests {
     #[test]
     fn the_list_is_read_carefully() {
         let good = json!({ "id": FIRST + 3, "name": "Films", "address": at("smb://nas/films").save(), "keep": true });
-        let (servers, last) = read_list(&json!({ "last": FIRST + 9, "servers": [good, { "id": 5, "address": {} }, { "id": FIRST + 4, "address": { "kind": "smb", "host": "-x" } }] }).to_string());
+        let (servers, last) = read_list(&json!({ "last": FIRST + 9, "servers": [good, { "id": 5, "address": {} }, { "id": FIRST + 4, "address": { "kind": "smb", "host": "-x" } }] }));
         assert_eq!((servers.len(), servers[0].name.as_str(), servers[0].keep, servers[0].auto, last), (1, "Films", true, false, FIRST + 9));
-        assert_eq!(read_list("broken").1, FIRST);
+        assert_eq!(read_list(&Value::Null).1, FIRST);
     }
 
     /// Looks for the computers around, and connects to the first one with shared folders.

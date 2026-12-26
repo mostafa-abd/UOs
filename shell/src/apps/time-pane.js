@@ -58,10 +58,10 @@ function timeRows() {
       isOn,
       on('time:automatic'),
       !isOn
-        ? 'A wrong clock can stop web pages and updates'
+        ? 'An incorrect clock can prevent web pages and updates from working'
         : clock?.reached
-          ? 'It is right, a time server of Debian said so'
-          : 'No time server has answered yet. It needs the internet',
+          ? 'It is correct, as confirmed by a time server of Debian'
+          : 'No time server has answered yet. This requires the internet',
       !clock,
     ),
     ...(isOn ? [] : [byHand()]),
@@ -96,8 +96,8 @@ export function timePane() {
         ? [
             row(
               'Find the time zone',
-              button('time:find', '', looking ? 'Looking…' : 'Find Now', looking),
-              'Asks a server of the KDE project once. It sees your internet address, and answers with a time zone',
+              button('time:find', '', looking ? 'Searching…' : 'Find Now', looking),
+              'Asks a server of the KDE project once. It receives your internet address, and answers with a time zone',
             ),
           ]
         : []),
@@ -109,12 +109,12 @@ export function timePane() {
         ['12', '12 hours, 9:41 PM'],
         ['24', '24 hours, 21:41'],
       ]),
-      toggle('clockSeconds', 'Show the seconds', 'The page is drawn every second then'),
+      toggle('clockSeconds', 'Show the seconds', 'The page is then drawn every second'),
       toggle('clockWeekday', 'Show the day of the week'),
       toggle('clockDate', 'Show the date'),
       select(
         'sayTime',
-        'Say the time',
+        'Announce the time',
         [
           ['', 'Never'],
           ['60', 'Every hour'],
@@ -150,7 +150,7 @@ async function findZone() {
   looking = false;
   if (!found) return draw();
   await setZone(found);
-  if (zone) notify('settings', 'Time zone', `It is ${found.replaceAll('_', ' ')} now.`);
+  if (zone) notify('settings', 'Time zone', `The time is now ${found.replaceAll('_', ' ')}.`);
 }
 
 export function initTimePane() {

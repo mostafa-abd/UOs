@@ -276,7 +276,7 @@ export function initFinds(draw) {
     'finds:rates': async () => {
       setPref('askRates', true);
       const isKnown = await askRates();
-      if (!isKnown) notify('calculator', 'Exchange rates', 'open.er-api.com does not answer.');
+      if (!isKnown) notify('calculator', 'Exchange rates', 'open.er-api.com does not respond.');
       redraw();
     },
     'finds:do': (what) => {

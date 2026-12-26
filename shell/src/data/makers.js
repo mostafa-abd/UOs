@@ -5,12 +5,12 @@ import { esc } from '../core/dom.js';
 export function makerText({ is, name } = {}) {
   const who = `<b dir="auto">${esc(name ?? '')}</b>`;
   const text = {
-    known: `Its maker is ${who}, as its signature proves.`,
-    claims: `Its maker calls itself ${who}. Nobody has checked that name.`,
-    unsigned: 'It is not signed, so nobody can say who made it.',
+    known: `Its developer is ${who}, as confirmed by its signature.`,
+    claims: `Its developer is listed as ${who}. This name has not been verified.`,
+    unsigned: 'It is not signed, so its developer cannot be verified.',
     broken:
-      '<b>Its signature is not valid.</b> Somebody may have changed the file. Better do not open it.',
-    unknown: 'It is signed, but this computer cannot check by whom.',
+      '<b>Its signature is not valid.</b> The file may have been changed by another person. It is recommended not to open it.',
+    unknown: 'It is signed, but this computer cannot verify by whom.',
   }[is];
   // Each sentence stands by itself, so that it can be translated.
   return text ? `<span>${text}</span>` : '';

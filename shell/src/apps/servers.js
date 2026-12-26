@@ -70,8 +70,8 @@ function aroundSection() {
   const saved = new Set(listServers().map(({ address }) => address));
   const found = (serversAround() ?? []).filter(({ address }) => !saved.has(address));
   const side = looksAround()
-    ? '<small>Looking…</small>'
-    : `<button class="link-button" ${on('servers:look')}>Look Again</button>`;
+    ? '<small>Searching…</small>'
+    : `<button class="link-button" ${on('servers:look')}>Search Again</button>`;
   const body = found.length
     ? listOf(
         found.map(({ name, address }) =>
@@ -85,7 +85,7 @@ function aroundSection() {
       )
     : looksAround() || !serversAround()
       ? '<p>Computers and network disks that share folders appear here.</p>'
-      : '<p>Nobody in this network says that they share folders. Some do not say it: connect them with their address, such as smb://192.168.1.10.</p>';
+      : '<p>No device in this network announces shared folders. Some devices do not announce them: connect to them with their address, such as smb://192.168.1.10.</p>';
   return section('In this network', body, side);
 }
 
@@ -153,20 +153,21 @@ function follow() {
   const needs = needsTool(text) && missingTool();
   const lacksFolder = kind === 'smb' && needsTool(text) && !/[/\\]{2}$/.test(text.trim());
   $('.server-hint').textContent = [
-    isOpenWay(text) && 'This way is not encrypted: others in the network can read the password.',
+    isOpenWay(text) &&
+      'This connection is not encrypted: others in the network can read the password.',
     kind && hints[kind],
     lacksFolder &&
       (needs
-        ? `With a folder, such as ${text.trim().replace(/[/\\]+$/, '')}/films, it opens right away. Without one, a program of ${needs} MB is fetched once from Debian, which asks the server for its folders.`
-        : 'You choose one of its folders next.'),
+        ? `With a folder, such as ${text.trim().replace(/[/\\]+$/, '')}/films, it opens immediately. Without one, a program of ${needs} MB is downloaded once from Debian to request the list of folders from the server.`
+        : 'Next, you choose one of its folders.'),
     needs &&
       !lacksFolder &&
       kind !== 'smb' &&
-      `The first time, a program of ${needs} MB for servers is fetched from Debian.`,
+      `The first time, a program of ${needs} MB for servers is downloaded from Debian.`,
   ]
     .filter(Boolean)
     .join(' ');
-  $('.server-dialog .primary').textContent = needs ? 'Get It and Connect' : 'Connect';
+  $('.server-dialog .primary').textContent = needs ? 'Download and Connect' : 'Connect';
 }
 
 /** Puts the beginning of another kind in front of the address. */
@@ -193,7 +194,7 @@ function wait(form, text) {
 const progressOf = ({ percent }) =>
   percent === undefined
     ? 'Connecting…'
-    : `Getting the program for servers, ${Math.round(percent)} %…`;
+    : `Downloading the program for servers, ${Math.round(percent)} %…`;
 
 async function submit(form) {
   const user = $('#server-user').value.trim();
@@ -217,7 +218,7 @@ async function submit(form) {
     if (form.isConnected) {
       closeLayer();
       showDisk(id);
-    } else notify('files', findServer(id)?.name ?? 'Files', 'It is connected now.');
+    } else notify('files', findServer(id)?.name ?? 'Files', 'It is now connected.');
   } catch ({ message }) {
     if (!form.isConnected) return message !== 'Stopped' && notify('files', wish.address, message);
     wait(form, null);
@@ -232,7 +233,7 @@ async function submit(form) {
 function chooseFolder(form, folders) {
   wait(form, null);
   const say = (text) => ($('.server-note', form).textContent = text);
-  if (!folders.length) return say('This server shares no folder with this user.');
+  if (!folders.length) return say('This server does not share any folder with this user.');
   if (folders.length === 1) return connectFolder(folders[0]);
   say('Which folder do you want to connect?');
   form.classList.add('picks-folder');
@@ -277,7 +278,7 @@ function askCloud(kind) {
   const needs = missingTool();
   const name = cloudKinds[kind];
   openLayer(
-    `<form class="dialog server-dialog glass thick" data-form="cloud" data-kind="${kind}" role="dialog" aria-label="Connect ${name}"><span class="way-icon">${symbol('cloud')}</span><h2>Connect ${name}</h2><p class="server-note" role="status">Your browser opens the page of ${name}. Sign in there and allow the access: Universal OS never sees your password.</p><p class="server-hint">The files stay on the internet and are fetched when you open them, so this needs a connection.${needs ? ` The first time, a program of ${needs} MB for servers is fetched from Debian.` : ''}</p><div class="server-buttons"><button type="button" ${on('servers:cancel')}>Cancel</button><button class="primary">Continue</button></div></form>`,
+    `<form class="dialog server-dialog glass thick" data-form="cloud" data-kind="${kind}" role="dialog" aria-label="Connect ${name}"><span class="way-icon">${symbol('cloud')}</span><h2>Connect ${name}</h2><p class="server-note" role="status">Your browser opens the page of ${name}. Sign in there and allow access: Universal OS never sees your password.</p><p class="server-hint">The files stay on the internet and are downloaded when you open them, so this requires a connection.${needs ? ` The first time, a program of ${needs} MB for servers is downloaded from Debian.` : ''}</p><div class="server-buttons"><button type="button" ${on('servers:cancel')}>Cancel</button><button class="primary">Continue</button></div></form>`,
     { dim: true },
   );
 }
@@ -290,9 +291,9 @@ async function signIn(form) {
     if (!form.isConnected) return;
     if (page) {
       link = page;
-      wait(form, 'Sign in on the page in your browser. This window goes on by itself.');
+      wait(form, 'Sign in on the page in your browser. This window continues automatically.');
       $('.server-hint', form).innerHTML =
-        `Is there no page? <button type="button" class="link-button" ${on('servers:page')}>Open It Again</button>`;
+        `Did no page open? <button type="button" class="link-button" ${on('servers:page')}>Open It Again</button>`;
     } else if (percent !== undefined) wait(form, progressOf({ percent }));
   };
   try {
@@ -323,7 +324,7 @@ function askName(id) {
 function askForget(id) {
   const { name } = findServer(id);
   openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="Forget the server"><h2>Forget “${esc(name)}”?</h2><p>Its address and password are deleted from this computer. Nothing on the server changes.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('servers:forget', id)}>Forget</button></div></div>`,
+    `<div class="dialog glass thick" role="alertdialog" aria-label="Forget the server"><h2>Forget “${esc(name)}”?</h2><p>Its address and password will be deleted from this computer. Nothing on the server changes.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('servers:forget', id)}>Forget</button></div></div>`,
     { dim: true },
   );
 }

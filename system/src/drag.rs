@@ -20,7 +20,7 @@ const FIELD: &str = "drag-files";
 const MOST: usize = 500;
 /// A picture out of a web page has no path, so its bytes come along.
 const LARGEST: usize = 48 << 20;
-const GONE: &str = "This file is not there any more";
+const GONE: &str = "This file no longer exists";
 
 /// Where the files are that were dropped last.
 static DROPPED: Mutex<Vec<Option<PathBuf>>> = Mutex::new(Vec::new());
@@ -29,7 +29,7 @@ static DROPPED: Mutex<Vec<Option<PathBuf>>> = Mutex::new(Vec::new());
 pub fn ready(browser: &Browser, paths: &Value) -> Answer<Value> {
     let paths = full_paths(paths)?;
     if paths.is_empty() || paths.len() > MOST {
-        return Err("So many files cannot be dragged at once".into());
+        return Err("This number of files cannot be dragged at the same time".into());
     }
     browser.choose(FIELD, &paths).map(|()| Value::Null)
 }

@@ -7,10 +7,11 @@ import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { numberText } from '../core/region.js';
-import { system } from '../core/system.js';
+import { onSystem, system } from '../core/system.js';
 import { count, difference, History, readText, withEnd, writeText } from '../core/text.js';
 import { symbol } from '../art/icons.js';
 import {
+  comingBack,
   createFile,
   folderName,
   folderOf,
@@ -170,6 +171,8 @@ function travel(way) {
 const PAUSE = 2000;
 const LONGEST = 15_000;
 let keepFails = false;
+/** Texts that were saved or closed. One in a locked folder can only be forgotten when that opens. */
+const letGo = new Set();
 
 function keepSoon(doc) {
   if (!system) return;
@@ -182,6 +185,7 @@ function keep(doc) {
   doc.waits = undefined;
   if (!isEdited(doc)) return forget(doc);
   doc.isKept = true;
+  letGo.delete(doc.id);
   const { id, path, name, text, mark, end, hasMark, readOnly } = doc;
   doc.keeping = Promise.resolve(doc.keeping)
     .then(() => keepText(id, { id, path, name, text, mark, end, hasMark, readOnly }))
@@ -189,7 +193,7 @@ function keep(doc) {
       () => (keepFails = false),
       ({ message }) => {
         if (!keepFails)
-          notify(APP, 'Save your text soon', `It is not kept for the case of a crash. ${message}`);
+          notify(APP, 'Save your text soon', `It is not saved in case of a crash. ${message}`);
         keepFails = true;
       },
     );
@@ -200,21 +204,28 @@ function forget(doc) {
   doc.waits = undefined;
   if (!doc.isKept) return;
   doc.isKept = false;
+  letGo.add(doc.id);
   doc.keeping = Promise.resolve(doc.keeping)
     .then(() => forgetText(doc.id))
     .catch(() => {});
 }
 
-/** Brings back what was not saved when the desktop stopped. */
+/** Brings back what was not saved when the desktop stopped, or when its folder was locked. */
 async function restore() {
   const kept = await keptTexts().catch(() => []);
-  const texts = kept.filter((one) => typeof one?.text === 'string' && one.id);
+  kept.filter(({ id }) => letGo.has(id)).forEach(({ id }) => forgetText(id).catch(() => {}));
+  const shownNow = windows.has(APP) ? tabStates(APP).map((tab) => tab.state.doc.id) : [];
+  const texts = comingBack(kept, shownNow, letGo);
   for (const { id, path, name, text, mark, end, hasMark, readOnly } of texts) {
     const about = { id, path, name: String(name), text, mark, end, hasMark, readOnly };
     showDocument(blank({ ...about, saved: null, isKept: true, counts: count(text) }));
   }
   if (texts.length)
-    notify(APP, 'Your unsaved text is back', 'Save it, or close it if you do not need it.');
+    notify(
+      APP,
+      'Your unsaved text has been restored',
+      'Save it, or close it if you do not need it.',
+    );
 }
 
 /* ---------- Opening ---------- */
@@ -255,7 +266,7 @@ async function open(path) {
 
 const noteOf = ({ mixed }) =>
   mixed
-    ? 'The lines of this file end in different ways. When you save it, all of them end the same way.'
+    ? 'The lines of this file end in different ways. When you save it, they will all end the same way.'
     : '';
 
 /** A new document goes where Settings says, see Saved Files. */
@@ -300,8 +311,8 @@ function saved(doc, text, news) {
   if (new Blob([text]).size > LARGEST)
     notify(
       APP,
-      `“${doc.name}” is saved`,
-      'It has more than 2 MB now, so this app cannot open it again.',
+      `“${doc.name}” has been saved`,
+      'It is now larger than 2 MB, so this app cannot open it again.',
     );
   return true;
 }
@@ -322,7 +333,7 @@ async function store(doc) {
       if (!answer.changed && !answer.gone) return saved(doc, text, { mark: answer.mark });
       if (answer.gone) {
         const choice = await askUser(
-          `“${doc.name}” is not there any more`,
+          `“${doc.name}” no longer exists`,
           'It was moved, renamed or deleted since you opened it. You can save your text as a new file.',
           [
             ['', 'Cancel'],
@@ -333,7 +344,7 @@ async function store(doc) {
       }
       const choice = await askUser(
         `“${doc.name}” was changed by another program`,
-        'If you replace it, the changes of the other program are lost. If you load it, your text can come back with Undo.',
+        'If you replace it, the changes of the other program are lost. If you load it, you can restore your text with Undo.',
         [
           ['', 'Cancel'],
           ['load', 'Load'],
@@ -381,7 +392,7 @@ async function load(doc) {
 async function revert(doc) {
   const choice = await askUser(
     `Go back to the saved version of “${doc.name}”?`,
-    'Your changes since then are taken out. Undo brings them back.',
+    'Your changes since then will be removed. Undo restores them.',
     [
       ['', 'Cancel'],
       ['load', 'Revert'],
@@ -408,10 +419,10 @@ function rename(doc) {
 /** Asks about text that was not saved. Returns true when the document can go. */
 async function mayClose(doc) {
   const [title, text] = doc.path
-    ? [`Save the changes to “${doc.name}”?`, 'Your changes are lost if you do not save them.']
-    : ['Keep this new document?', 'You can save it as a file, or delete it.'];
+    ? [`Save the changes to “${doc.name}”?`, 'Your changes will be lost if you do not save them.']
+    : ['Save this new document?', 'You can save it as a file, or delete it.'];
   const choice = await askUser(title, text, [
-    ['drop', doc.path ? 'Don’t Save' : 'Delete'],
+    ['drop', doc.path ? 'Do Not Save' : 'Delete'],
     ['', 'Cancel'],
     ['save', 'Save'],
   ]);
@@ -452,7 +463,7 @@ function render() {
   const about = [doc.path && folderName(folderOf(doc.path)), isEdited(doc) && 'Edited'];
   const kind = [
     !system && 'Sample files, kept until the page closes',
-    doc.readOnly && 'Can only be read',
+    doc.readOnly && 'Read only',
     endNames[doc.end],
     'UTF-8',
   ];
@@ -615,7 +626,7 @@ export const editor = {
     guardClose(APP, holdWindow);
     // A text file has no room for fonts, so this is how the app shows all of them.
     useFontPanel(APP, {
-      title: 'For everything in the Text Editor. The files stay plain text.',
+      title: 'Applies to everything in the Text Editor. The files stay plain text.',
       ...{ least: SIZES.least, most: SIZES.most, size: SIZES.normal },
       read: () => ({ ...prefs.editorLook, size: prefs.editorSize }),
       write({ size, ...look }) {
@@ -673,5 +684,13 @@ export const editor = {
     listen();
     onWindowsChange(onWindows);
     restore();
+    onSystem('vault', ({ opened }) => {
+      if (!opened) return;
+      restore();
+      // What was typed while the folder was locked is kept there again.
+      const docs = windows.has(APP) ? tabStates(APP).map((tab) => tab.state.doc) : [];
+      for (const doc of docs)
+        if (doc.path?.startsWith(`${opened}/`) && isEdited(doc)) keepSoon(doc);
+    });
   },
 };

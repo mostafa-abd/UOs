@@ -18,15 +18,15 @@ const isOn = () => levelOf(prefs.appRest) !== 'off';
 const nameOf = (group) => esc(appName(ownerOf(appOf(group))));
 
 const ABOUT = {
-  off: 'Hidden apps go on as if you saw them',
-  balanced: 'An app that nobody sees sleeps after 3 minutes',
-  strong: 'It sleeps after less than a minute, and gives back more memory',
+  off: 'Hidden apps continue as if they were visible',
+  balanced: 'An app that is not visible sleeps after 3 minutes',
+  strong: 'It sleeps after less than a minute, and frees more memory',
 };
 
 function now() {
   if (!state) return group(LOOKING);
   const { sleeping, awake, memory } = state;
-  if (!sleeping.length && !awake.length) return group(value('No app is hidden right now', ''));
+  if (!sleeping.length && !awake.length) return group(value('No app is hidden at the moment', ''));
   return group(
     row('Memory saved', `<span class="value">${formatBytes(memory)}</span>`),
     ...sleeping.map(({ app, seconds, memory }) =>
@@ -40,7 +40,7 @@ function now() {
       row(
         nameOf(app),
         '<span class="value">Awake</span>',
-        WHY[why] ?? 'It sleeps when nobody has seen it for a while',
+        WHY[why] ?? 'It sleeps when it has not been visible for some time',
       ),
     ),
   );
@@ -64,7 +64,7 @@ function exceptions() {
       never.length ? 'Another app' : 'Add an app',
       [['', 'Choose…'], ...others.map((id) => [esc(id), esc(appName(id))])],
       '',
-      'It then works in the background as it wants',
+      'It then works in the background without limits',
     ),
   );
 }
@@ -73,10 +73,10 @@ export function restPane() {
   const level = levelOf(prefs.appRest);
   const head = intro(
     'rest',
-    'Apps that nobody sees sleep, so the one in front has more memory and speed. They are awake again as soon as you need them.',
+    'Apps that are not visible sleep, so the app in front has more memory and speed. They wake immediately when you need them.',
   );
   return `${head}${group(
-    switchRow('Let hidden apps sleep', isOn(), on('rest:toggle')),
+    switchRow('Allow hidden apps to sleep', isOn(), on('rest:toggle')),
     menuRow('data-pref="appRest"', 'How much', LEVELS, level, ABOUT[level]),
   )}<p class="setting-note">Apps with sound, calls, downloads, messages or unsaved text stay awake.</p>${isOn() ? `${heading('Right now')}${now()}${heading('Never sleep')}${exceptions()}` : ''}`;
 }

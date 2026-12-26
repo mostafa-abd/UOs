@@ -38,7 +38,7 @@ let marked = '';
 async function textNow() {
   const text = marked ?? (system ? await call('speech.chosen').catch(() => '') : '');
   if (text.trim()) return text;
-  notify('settings', 'No text is marked', 'Mark some text first, then choose the service.');
+  notify('settings', 'No text is selected', 'First select some text, then choose the service.');
   return null;
 }
 
@@ -53,7 +53,7 @@ const doing = {
   word(text) {
     const word = wordIn(text);
     if (word) openWith('dictionary', 'dictionary:open', word);
-    else notify('dictionary', 'This is more than a word', 'Mark one word to look it up.');
+    else notify('dictionary', 'This is more than one word', 'Select one word to look it up.');
   },
   translate: (text) => openWith('dictionary', 'dictionary:put', text),
   note: (text) => runAction('notes:new-with', text),
@@ -101,7 +101,7 @@ export function servicesMenu(rows = '') {
   const all = [text, rows].filter(Boolean).join(line);
   return submenu(
     'Services',
-    all || item('Mark a text or choose a file first', 'menu:none', '', { disabled: true }),
+    all || item('First select a text or choose a file', 'menu:none', '', { disabled: true }),
   );
 }
 

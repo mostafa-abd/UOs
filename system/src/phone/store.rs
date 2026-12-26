@@ -93,8 +93,7 @@ impl Store {
     }
 
     pub fn load(folder: &Path) -> Store {
-        let text = std::fs::read(file(folder)).unwrap_or_default();
-        Store::read(&serde_json::from_slice(&text).unwrap_or_default())
+        Store::read(&crate::safe::json(&file(folder)).unwrap_or_default())
     }
 
     pub fn save(&self, folder: &Path) -> Answer<()> {

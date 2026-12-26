@@ -66,7 +66,7 @@ export function problemWith(items, names, others = []) {
     const [body] = splitName(name, items[i].isFolder);
     if (!body) return 'A name would be empty.';
     if (name.startsWith('.')) return 'A name cannot begin with a dot.';
-    if (name.includes('/')) return 'A name cannot have a slash in it.';
+    if (name.includes('/')) return 'A name cannot contain a slash.';
     if (new TextEncoder().encode(name).length > 250) return 'A name would be too long.';
     if (seen.has(small(name))) return `Two items would have the name “${name}”.`;
     seen.add(small(name));

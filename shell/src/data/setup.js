@@ -1,4 +1,5 @@
 /** The questions of the installer and what follows from the answers. Nothing here changes a disk. */
+import { listed, t } from '../core/language.js';
 
 const allSteps = [
   'language',
@@ -7,12 +8,18 @@ const allSteps = [
   'fit',
   'network',
   'disk',
+  'files',
+  'programs',
   'user',
   'key',
   'summary',
 ];
 /** The recovery key opens an encrypted disk, so without encryption there is none. */
-export const stepsFor = ({ encrypt }) => allSteps.filter((step) => encrypt || step !== 'key');
+export const stepsFor = ({ encrypt, mode }) =>
+  allSteps.filter(
+    (step) =>
+      (encrypt || step !== 'key') && (mode === 'replace' || !['files', 'programs'].includes(step)),
+  );
 
 /** The same limits as in the installer itself: system/src/bin/universal-os-installer/request.rs */
 export const SHORTEST_PASSWORD = 8;
@@ -20,22 +27,26 @@ const LONGEST_PASSWORD = 128;
 
 /** What the installer does right now, in words for people. */
 export const work = {
-  check: 'Looking at the disk once more',
+  check: 'Checking the disk again',
+  save: 'Saving what is needed to return to Windows',
+  shrink: 'Making the partition of Windows smaller',
   divide: 'Dividing the disk',
   encrypt: 'Encrypting the disk',
   format: 'Preparing the disk',
   copy: 'Copying the system',
   settle: 'Setting up your account',
   start: 'Preparing the start of the computer',
-  updates: 'Looking for updates and drivers, and downloading them',
-  renew: 'Putting in the updates and drivers',
+  updates: 'Searching for updates and drivers, and downloading them',
+  renew: 'Installing the updates and drivers',
   finish: 'Finishing',
 };
 
 export const sizeOf = (bytes) =>
   bytes >= 1e12
     ? `${(bytes / 1e12).toFixed(1).replace('.0', '')} TB`
-    : `${Math.round(bytes / 1e9)} GB`;
+    : bytes >= 1e9 || !bytes
+      ? `${Math.round(bytes / 1e9)} GB`
+      : `${Math.max(1, Math.round(bytes / 1e6))} MB`;
 
 /** "Mona Adel" becomes "mona". Letters that an account name cannot have are left out. */
 export function suggestUser(name) {
@@ -51,49 +62,56 @@ export function suggestUser(name) {
 export function problemWith({ name, user, password, again, host }) {
   if (!name.trim()) return 'Enter your name.';
   if (/[:,=\\"]/.test(name) || name.trim().length > 64)
-    return 'The name is too long or has a sign that cannot be used.';
+    return 'The name is too long or contains a character that cannot be used.';
   if (!/^[a-z]([a-z0-9-]{0,29}[a-z0-9])?$/.test(user))
-    return 'The account name needs small English letters and numbers, and begins with a letter.';
-  if (['root', 'live', 'guest'].includes(user)) return 'This account name belongs to the system.';
+    return 'The account name may contain only lowercase English letters, numbers and dashes, and must begin with a letter.';
+  if (['root', 'live', 'guest'].includes(user))
+    return 'This account name is reserved for the system.';
   if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(host))
-    return 'The computer name needs small English letters, numbers and dashes.';
+    return 'The computer name may contain only lowercase English letters, numbers and dashes.';
   return problemWithPassword(password, again);
 }
 
 export function problemWithPassword(password, again) {
   if (password.length < SHORTEST_PASSWORD)
-    return `The password needs at least ${SHORTEST_PASSWORD} letters.`;
+    return `The password must have at least ${SHORTEST_PASSWORD} characters.`;
   // The question at the start of the computer knows no other letters.
   if (!/^[ -~]*$/.test(password) || password.length > LONGEST_PASSWORD)
-    return 'Use only English letters, numbers and signs in the password. It is also asked before the system starts, where other letters cannot be typed.';
-  if (password !== again) return 'The two passwords are not the same.';
+    return 'Use only English letters, numbers and symbols in the password. It is also requested before the system starts, where other letters cannot be typed.';
+  if (password !== again) return 'The two passwords are not identical.';
   return '';
 }
 
-const listOf = (names) => new Intl.ListFormat('en').format(names);
 export const isEmpty = ({ contents }) => contents.length === 1 && contents[0] === 'Empty';
 
 /** What is on a disk, in a few words. */
 export const describeDisk = (disk) =>
   isEmpty(disk)
     ? 'Empty'
-    : `Has ${listOf(disk.contents).replace(/^An? /, (word) => word.toLowerCase())}`;
+    : `Contains ${listed(disk.contents).replace(/^An? /, (word) => word.toLowerCase())}`;
 
 /** What happens to the disk, in clear words, before anything happens. */
 export function warningFor(disk, mode) {
-  const name = `${disk.model}, ${sizeOf(disk.size)}`;
+  const name = `${disk.model}, ${t(sizeOf(disk.size))}`;
+  if (mode === 'replace')
+    return {
+      title: 'Universal OS will take the place of Windows',
+      text: `${name}. This computer will start Universal OS instead of Windows. The partition of Windows becomes smaller and remains, with all its files, until you remove it yourself. All other partitions remain unchanged. Until then, you can return to Windows. Nevertheless, make a copy of important files first.`,
+      confirm: 'I understand that this computer will start Universal OS instead of Windows',
+      button: 'Replace Windows',
+    };
   if (mode === 'beside')
     return {
       title: 'The free space of this disk will be used',
-      text: `Universal OS goes into ${sizeOf(disk.beside.free)} of free space on ${name}. What is there now stays: ${listOf(disk.contents)}. Make a copy of important files first anyway.`,
+      text: `Universal OS is installed into ${t(sizeOf(disk.beside.free))} of free space on ${name}. The existing contents remain: ${listed(disk.contents)}. Nevertheless, make a copy of important files first.`,
       confirm: 'I have a copy of my important files',
       button: 'Install',
     };
   return {
     title: 'Everything on this disk will be erased',
     text: isEmpty(disk)
-      ? `${name}. It looks empty, but it can hold something that this system does not know.`
-      : `${name}. You will lose: ${listOf(disk.contents)}, with all files and programs. Nobody can bring them back.`,
+      ? `${name}. It appears to be empty, but it may contain data that this system does not recognize.`
+      : `${name}. You will lose: ${listed(disk.contents)}, with all files and programs. They cannot be recovered.`,
     confirm: 'I understand that everything on this disk will be erased',
     button: 'Erase and Install',
   };
@@ -106,6 +124,8 @@ export const requestFor = (answers, disk, layouts) => ({
   state: disk.state,
   removable: disk.removable,
   mode: answers.mode,
+  // The number of its partition, and what the person keeps of it.
+  ...(answers.mode === 'replace' && { windows: answers.windows, moving: answers.moving }),
   confirmed: answers.confirmed,
   name: answers.name.trim(),
   user: answers.user,
@@ -132,9 +152,9 @@ export function describeNetwork(network) {
 
 /** What became of the updates, for the last page. */
 export const updateNews = {
-  new: 'The newest updates and drivers are in it already.',
-  none: 'There were no newer updates.',
-  later: 'The updates were not loaded. They come by themselves after the start.',
+  new: 'The newest updates and drivers are already included.',
+  none: 'No newer updates were available.',
+  later: 'The updates were not installed. They are installed automatically after the start.',
 };
 
 export const sampleNetworks = [
@@ -155,6 +175,7 @@ export const sampleDisks = [
     problem: null,
     bitlocker: false,
     beside: { free: 120e9 },
+    replace: { problem: null },
   },
   {
     id: 'sample-2',
@@ -166,7 +187,8 @@ export const sampleDisks = [
     contents: ['Empty'],
     problem: null,
     bitlocker: false,
-    beside: { problem: 'This disk has no EFI partition to start from' },
+    beside: { problem: 'This disk has no EFI partition for starting the computer' },
+    replace: { problem: 'There is no Windows on this disk' },
   },
   {
     id: 'sample-3',
@@ -179,7 +201,8 @@ export const sampleDisks = [
     problem: 'Universal OS is running from this disk',
     bitlocker: false,
     beside: {
-      problem: 'This disk has an old kind of partition table. It can only be erased as a whole',
+      problem: 'This disk has an old type of partition table. It can only be erased completely',
     },
+    replace: { problem: 'There is no Windows on this disk' },
   },
 ];

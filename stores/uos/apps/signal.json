@@ -4,7 +4,7 @@
   "name": "Signal",
   "summary": "Private chats and calls",
   "description": [
-    "Everything is encrypted from one end to the other. You need Signal on your phone.",
+    "Everything is end-to-end encrypted. You need Signal on your phone.",
     "This package is made by volunteers, not by Signal itself."
   ],
   "developer": "Signal Foundation",

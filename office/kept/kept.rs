@@ -136,12 +136,14 @@ pub fn on_disk(path: &Path, parts: fn(&[u8]) -> Option<Parts>, again: impl FnOnc
     {
         return words.clone();
     }
+    let Ok(before) = std::fs::read(path) else { return Vec::new() };
     // A file with a password is no package, and nothing can be said about it.
-    let Some((before, had)) = std::fs::read(path).ok().and_then(|bytes| parts(&bytes).map(|had| (bytes, had))) else {
+    if !before.starts_with(b"PK") {
         return Vec::new();
-    };
-    let words = match again(&before).and_then(|after| parts(&after)) {
-        Some(has) => dropped(&had, &has),
+    }
+    let has = || again(&before).and_then(|after| parts(&after));
+    let words = match parts(&before).and_then(|had| Some((had, has()?))) {
+        Some((had, has)) => dropped(&had, &has),
         None => vec!["parts that could not be checked"],
     };
     if let Ok(mut list) = LOOKED_AT.lock() {
@@ -344,17 +346,22 @@ mod tests {
     #[test]
     fn a_file_is_looked_at_again_only_when_it_changed() {
         let path = std::env::temp_dir().join(format!("kept-{}.docx", std::process::id()));
-        let pack = |bytes: &[u8]| Some(parts(&[(std::str::from_utf8(bytes).ok()?, "")]));
-        let gone = |_: &[u8]| Some(b"word/document.xml".to_vec());
-        std::fs::write(&path, "word/vbaProject.bin").unwrap();
+        // A package begins with "PK". The name of its only part stands behind that here.
+        let pack = |bytes: &[u8]| Some(parts(&[(std::str::from_utf8(bytes).ok()?.strip_prefix("PK")?, "")]));
+        let gone = |_: &[u8]| Some(b"PKword/document.xml".to_vec());
+        std::fs::write(&path, "PKword/vbaProject.bin").unwrap();
         assert_eq!(on_disk(&path, pack, gone), ["macros"]);
         assert_eq!(on_disk(&path, pack, |_| panic!("again")), ["macros"]);
-        std::fs::write(&path, "word/document.xml").unwrap();
+        std::fs::write(&path, "PKword/document.xml").unwrap();
         assert!(on_disk(&path, pack, gone).is_empty());
         std::fs::remove_file(&path).unwrap();
         assert!(on_disk(&path, pack, |_| panic!("no file")).is_empty());
-        std::fs::write(&path, "word/styles.xml").unwrap();
+        std::fs::write(&path, "PKword/styles.xml").unwrap();
         assert_eq!(on_disk(&path, pack, |_| None), ["parts that could not be checked"]);
+        std::fs::write(&path, b"PK\xff damaged").unwrap();
+        assert_eq!(on_disk(&path, pack, gone), ["parts that could not be checked"], "a package that cannot be read");
+        std::fs::write(&path, "a file with a password").unwrap();
+        assert!(on_disk(&path, |_| None, |_| panic!("no package")).is_empty());
         std::fs::remove_file(&path).unwrap();
         assert!(on_disk(Path::new("a.txt"), pack, |_| panic!("not ours")).is_empty());
     }

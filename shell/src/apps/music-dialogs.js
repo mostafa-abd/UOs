@@ -42,9 +42,9 @@ function draw() {
     : [];
   patch(
     $('.music-rules'),
-    `<h2>${isNew ? 'New Smart Playlist' : 'Edit Smart Playlist'}</h2><p>It fills itself with the songs that fit, also with those that come later.</p><label class="line"><span>Name</span><input name="name" value="${esc(name)}" dir="auto" autocomplete="off" maxlength="80" required></label><label class="line"><span>Songs that fit</span>${choice(
+    `<h2>${isNew ? 'New Smart Playlist' : 'Edit Smart Playlist'}</h2><p>It is filled automatically with the songs that match, including those added later.</p><label class="line"><span>Name</span><input name="name" value="${esc(name)}" dir="auto" autocomplete="off" maxlength="80" required></label><label class="line"><span>Matching songs</span>${choice(
       'every',
-      'Songs that fit',
+      'Matching songs',
       [
         ['true', 'all of the rules'],
         ['false', 'any of the rules'],

@@ -88,7 +88,7 @@ const start = (id, text) =>
 export function appFilesPane() {
   const head = start(
     'app-files',
-    'Which files each app may see and change. A file that you open with an app is always open for it.',
+    'Which files each app may see and change. A file that you open with an app is always available to it.',
   );
   if (!known) return head;
   const rows = all().map(
@@ -101,7 +101,7 @@ export function appFilesPane() {
 export function appPhotosPane() {
   const head = start(
     'app-photos',
-    'Which apps may see your folder Pictures. A picture that you open with an app is always open for it.',
+    'Which apps may see your Pictures folder. A picture that you open with an app is always available to it.',
   );
   if (!known) return head;
   const apps = all();
@@ -118,13 +118,13 @@ export function appPhotosPane() {
 }
 
 const whatOther = (app) =>
-  `<span class="value">${app.reach === 'all' ? 'All files' : 'Only what you open with it'}</span>`;
+  `<span class="value">${app.reach === 'all' ? 'All files' : 'Only the files that you open with it'}</span>`;
 
 /* ---------- One app ---------- */
 
 const notes = {
   linux:
-    'A change counts from the next start of the app. An app that misses something may not work well any more, and “All files” brings it back.',
+    'A change counts from the next start of the app. An app that misses something may no longer work properly, and “All files” restores the access.',
   program:
     'A change counts from the next start of the app. With a limit, the app gets a hidden place of its own and does not see the settings of other apps. Save your files in the folders that are on, because what it saves elsewhere stays in that hidden place. The limit also counts when you type its name in the Terminal, but not when you type the whole path of the program.',
 };
@@ -150,7 +150,7 @@ export function appReachPane() {
             .filter(isOwnFolder)
             .map((place) =>
               row(
-                `<span dir="auto">${esc(placeName(place))}</span>`,
+                `<span dir="auto" data-ours>${esc(placeName(place))}</span>`,
                 button('app-files:remove', place, 'Remove'),
               ),
             ),
@@ -159,9 +159,9 @@ export function appReachPane() {
   const way = app.getsOut
     ? group(
         row(
-          'This app can get around the limit',
+          'This app can bypass the limit',
           button('permissions:open', app.app, 'Permissions…'),
-          'It may start programs outside of its own space, and those reach all files. Turn that off in its permissions',
+          'It may start programs outside its own space, and those can access all files. Turn that off in its permissions',
         ),
       )
     : '';

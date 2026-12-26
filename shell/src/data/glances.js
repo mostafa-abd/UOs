@@ -43,7 +43,7 @@ async function inside(path) {
   running.add(own);
   try {
     const about = await call('archives.open', { path, password: null, languages: [], job: own });
-    if (!about.id) return { problem: 'The names in this archive need a password.' };
+    if (!about.id) return { problem: 'The names in this archive require a password.' };
     const items = await call('archives.list', about.id, '');
     call('archives.close', about.id).catch(() => {});
     return { ...about, items };

@@ -28,7 +28,7 @@ const installer = (name, target, size) => ({ name, kind: 'installer', target, si
 
 const plan = doc('System plan.odt', 'ODT', '#1c7fd6', '48 KB', {
   days: 1,
-  text: 'System plan\n\nOne light base for every computer. Apps from other systems are installed from one Store, and each of them lives in its own space.\n\nFirst release: the desktop, Linux apps, Windows apps and the Store.\nNext release: Android apps.',
+  text: 'System plan\n\nOne light base for every computer. Apps from other systems are installed from one Store, and each of them runs in its own space.\n\nFirst release: the desktop, Linux apps, Windows apps and the Store.\nNext release: Android apps.',
 });
 const expenses = doc('Expenses.ods', 'ODS', '#23803c', '22 KB', {
   days: 12,
@@ -371,7 +371,7 @@ const canHold = (to) =>
   !diskOf(to)?.readOnly;
 
 const refuse = () => {
-  throw new Error('A folder cannot be put into itself');
+  throw new Error('A folder cannot be placed in itself');
 };
 
 export function copyItem(ref, to, batch) {
@@ -514,7 +514,7 @@ async function itemAt(path) {
   const place = placeAt(folderOf(path));
   const known = all(folders[place]).find((item) => item.name === nameOf(path));
   const ref = known ? refOf(place, known) : await findByPath(path);
-  if (!ref) throw new Error(`“${nameOf(path)}” is not there any more`);
+  if (!ref) throw new Error(`“${nameOf(path)}” no longer exists`);
   return ref;
 }
 
@@ -527,7 +527,7 @@ export async function reverse(step, batch) {
     if (folder === folderOf(step.to)) await renameItem(ref, name, own);
     else {
       const to = placeAt(folder);
-      if (!to) throw new Error('Its old folder is not there any more');
+      if (!to) throw new Error('Its previous folder no longer exists');
       await moveItem(ref, to, own, name);
     }
   } else if (step.kind === 'made') {
@@ -538,11 +538,11 @@ export async function reverse(step, batch) {
       name === step.kept.name && String(disk ?? '') === String(step.kept.disk ?? '');
     if (real) await refreshFolders('trash');
     const item = folders.trash.items.find(isIt);
-    if (!item) throw new Error(`“${nameOf(step.path)}” is not in the Trash any more`);
+    if (!item) throw new Error(`“${nameOf(step.path)}” is no longer in the Trash`);
     await putBack(refOf('trash', item), own);
   } else if (step.kind === 'removed') {
     const to = placeAt(folderOf(step.path));
-    if (!to) throw new Error('Its old folder is not there any more');
+    if (!to) throw new Error('Its previous folder no longer exists');
     await createFolder(to, own, nameOf(step.path));
   } else await setMark(await itemAt(step.path), step.what, step.before, own, step.after);
   return own.steps[0] ?? step;

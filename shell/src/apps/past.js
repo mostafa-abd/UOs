@@ -151,13 +151,18 @@ async function restore(way) {
       way === 'copy' ? noteOf(mine.time) : '',
     );
     const folder = folderOf(path);
-    notify(APP, 'It is back', `“${name}” is in ${nameOf(folder) || 'Home'} again.`, {
-      actions: [['show', 'Show in Files']],
-      act: () => runAction('files:show-path', folder ? `${folder}/${name}` : name),
-    });
+    notify(
+      APP,
+      'The item was restored',
+      `“${name}” has been restored to ${nameOf(folder) || 'Home'}.`,
+      {
+        actions: [['show', 'Show in Files']],
+        act: () => runAction('files:show-path', folder ? `${folder}/${name}` : name),
+      },
+    );
     await refreshFolders();
   } catch ({ message }) {
-    notify(APP, 'It was not brought back', message);
+    notify(APP, 'The item was not restored', message);
   }
   mine.busy = false;
   if (mine !== state) return;
@@ -210,8 +215,8 @@ function sheet() {
         : `<div class="past-icon">${pictureOf(item)}</div>`;
     return `${picture}<p class="past-facts"><b dir="auto">${esc(item.name)}</b> ${formatBytes(item.bytes)}${item.now ? ' · the same as now' : ''}</p>`;
   }
-  if (!items) return '<p class="empty">Looking…</p>';
-  if (!items.length) return '<p class="empty">Nothing was here at that time</p>';
+  if (!items) return '<p class="empty">Searching…</p>';
+  if (!items.length) return '<p class="empty">This place was empty at that time</p>';
   return `<div class="past-items">${items
     .map(
       (item) =>
@@ -277,13 +282,13 @@ function render() {
         disabled: !times || time === times[0],
       },
     ]),
-    sidebar: `<nav data-scroll="sidebar" aria-label="Times"><div class="past-times">${timeline()}${waits ? '<p role="status">Looking on the backup disk…</p>' : ''}</div></nav>`,
+    sidebar: `<nav data-scroll="sidebar" aria-label="Times"><div class="past-times">${timeline()}${waits ? '<p role="status">Searching the backup disk…</p>' : ''}</div></nav>`,
     body: none
       ? `<p class="empty">${esc(none)}</p>`
       : `<div class="past-stack"><i></i><i></i><section class="past-sheet ${way}" data-key="${time} ${esc(file ?? folder)}">${sheet()}</section></div>`,
     footer: none
       ? ''
-      : `<footer class="past-actions"><span role="status">${busy ? 'Bringing it back…' : item || file ? '' : 'Choose what to bring back'}</span><button class="text-button" ${on('past:look')} ${!item || item.kind === 'folder' || busy ? 'disabled' : ''}>Open a Copy</button><button class="text-button" ${on('past:restore', 'copy')} ${useless ? 'disabled' : ''}>Keep Both</button><button class="text-button primary" ${on('past:restore', 'replace')} ${useless ? 'disabled' : ''}>Restore</button></footer>`,
+      : `<footer class="past-actions"><span role="status">${busy ? 'Restoring…' : item || file ? '' : 'Choose what to restore'}</span><button class="text-button" ${on('past:look')} ${!item || item.kind === 'folder' || busy ? 'disabled' : ''}>Open a Copy</button><button class="text-button" ${on('past:restore', 'copy')} ${useless ? 'disabled' : ''}>Keep Both</button><button class="text-button primary" ${on('past:restore', 'replace')} ${useless ? 'disabled' : ''}>Restore</button></footer>`,
   };
 }
 

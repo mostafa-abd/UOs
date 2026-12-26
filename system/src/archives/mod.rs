@@ -32,7 +32,7 @@ use std::time::SystemTime;
 
 const SEVEN: &str = "/usr/lib/7zip/7z";
 pub const BSDTAR: &str = "/usr/bin/bsdtar";
-const DAMAGED: &str = "This archive is damaged, or a part of it is missing";
+const DAMAGED: &str = "This archive is damaged, or part of it is missing";
 /// Only an archive that is meant to do harm has more.
 const MOST_ITEMS: usize = 1_000_000;
 const MOST_OPEN: usize = 50;
@@ -123,9 +123,11 @@ struct Opened {
 
 static OPENED: Mutex<BTreeMap<u64, Opened>> = Mutex::new(BTreeMap::new());
 static LAST: AtomicU64 = AtomicU64::new(1);
+/// The copies of look_at(), each after the archive that it is from.
+static COPIES: Mutex<Vec<(PathBuf, PathBuf)>> = Mutex::new(Vec::new());
 
 fn opened(id: u64) -> Answer<Opened> {
-    OPENED.lock().unwrap().get(&id).cloned().ok_or_else(|| "This archive is not open any more".into())
+    OPENED.lock().unwrap().get(&id).cloned().ok_or_else(|| "This archive is no longer open".into())
 }
 
 fn stamp(path: &Path) -> Option<(u64, SystemTime)> {
@@ -280,7 +282,7 @@ fn open_at(path: &Path, password: Option<&str>, languages: &str, watch: &Watch) 
     let first = parts.first().map_or(path, PathBuf::as_path).to_owned();
     let file = File::open(&first).map_err(why)?;
     let first_name = first.file_name().unwrap_or_default().to_string_lossy();
-    let tool = look::tool_for(&file, &first_name).ok_or("This is not an archive, or one of a kind that cannot be opened here")?;
+    let tool = look::tool_for(&file, &first_name).ok_or("This is not an archive, or archives of its type cannot be opened here")?;
     let mut archive = Opened {
         stamp: stamp(&first), path: first.clone(), parts, tool, items: Arc::default(), password: password.map(str::to_owned), page: None, is_damaged: false,
     };
@@ -290,7 +292,7 @@ fn open_at(path: &Path, password: Option<&str>, languages: &str, watch: &Watch) 
         Lock::None => {}
     }
     if archive.items.len() > MOST_ITEMS {
-        return Err("This archive holds more items than can be shown".into());
+        return Err("This archive contains more items than can be shown".into());
     }
     if archive.items.is_empty() && archive.is_damaged {
         return Err(DAMAGED.into());
@@ -364,7 +366,7 @@ fn find(id: u64, words: &str) -> Answer<Value> {
 fn use_page(id: u64, page: &str) -> Answer<Value> {
     let page = names::find(page).ok_or("Unknown request")?;
     let mut opened = OPENED.lock().unwrap();
-    let archive = opened.get_mut(&id).ok_or("This archive is not open any more")?;
+    let archive = opened.get_mut(&id).ok_or("This archive is no longer open")?;
     if archive.page.is_some() {
         archive.page = Some(page);
     }
@@ -377,7 +379,7 @@ fn enough_room(target: &Path, needed: u64) -> Answer<()> {
     let free = why_free(target)?;
     if free < needed.saturating_add(RESERVE) {
         let text = |bytes: u64| format!("{:.1} GB", bytes as f64 / 1e9);
-        return Err(format!("There is not enough room here. This needs {}, and {} are free", text(needed.saturating_add(RESERVE)), text(free)));
+        return Err(format!("There is not enough space here. This requires {}, and {} are free", text(needed.saturating_add(RESERVE)), text(free)));
     }
     Ok(())
 }
@@ -389,7 +391,7 @@ fn ready(id: u64) -> Answer<Opened> {
         return Err("The archive has changed. Open it again".into());
     }
     if archive.is_locked() && archive.password.is_none() {
-        return Err("This archive needs its password first".into());
+        return Err("This archive requires its password first".into());
     }
     Ok(archive)
 }
@@ -423,6 +425,18 @@ fn copies() -> PathBuf {
     home().join(".cache/universal-os/archives")
 }
 
+/// A folder with a password was closed, and nothing from its archives stays outside of it.
+pub fn forget_below(folder: &Path) {
+    OPENED.lock().unwrap().retain(|_, archive| !archive.path.starts_with(folder));
+    COPIES.lock().unwrap().retain(|(archive, copy)| {
+        let is_below = archive.starts_with(folder);
+        if is_below {
+            remove(copy);
+        }
+        !is_below
+    });
+}
+
 /// `{ id, item: "a/b.txt", job }`. Answers with the path of a copy.
 fn look_at(wish: &Value, watch: &Watch) -> Answer<Value> {
     let archive = ready(wish["id"].as_u64().unwrap_or(0))?;
@@ -430,6 +444,7 @@ fn look_at(wish: &Value, watch: &Watch) -> Answer<Value> {
     let number = LAST.fetch_add(1, Ordering::Relaxed);
     let target = copies().join(number.to_string());
     DirBuilder::new().recursive(true).mode(0o700).create(&target).map_err(why)?;
+    COPIES.lock().unwrap().push((archive.path.clone(), target.clone()));
     enough_room(&target, needed_for(&archive, &wanted))?;
     let is_carried = !matches!(archive.tool, Tool::Seven(_));
     let job = watch.job(if is_carried { archive.size() } else { 0 }, Some(&target));
@@ -446,19 +461,19 @@ fn look_at(wish: &Value, watch: &Watch) -> Answer<Value> {
 fn plain_reason(errors: &str) -> Option<String> {
     let has = |words: &[&str]| words.iter().any(|word| errors.contains(word));
     if has(&["Wrong password"]) {
-        return Some("The password is not right".into());
+        return Some("The password is not correct".into());
     }
     if has(&["No space left", "errno=28 ", "Write error in the file"]) {
-        return Some("The disk is full. Nothing was left half done".into());
+        return Some("The disk is full. No incomplete items were left".into());
     }
     if has(&["File too large", "errno=27 "]) {
         return Some(why(std::io::ErrorKind::FileTooLarge.into()));
     }
     if let Some(rest) = errors.lines().find_map(|line| line.split_once("Missing volume : ")) {
         let name = rest.1.rsplit('/').next().unwrap_or_default();
-        return Some(format!("The part “{name}” is missing. All parts have to be in the same folder"));
+        return Some(format!("The part “{name}” is missing. All parts must be in the same folder"));
     }
-    has(&["Unsupported Method", "Unsupported method"]).then(|| "This archive was packed in a way that nobody here knows".into())
+    has(&["Unsupported Method", "Unsupported method"]).then(|| "This archive was compressed with a method that is not supported here".into())
 }
 
 fn why_free(folder: &Path) -> Answer<u64> {

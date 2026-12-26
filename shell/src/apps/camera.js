@@ -217,7 +217,7 @@ async function endFilm() {
   try {
     const { path, problem } = await take.end();
     state.last = { path, kind: 'films' };
-    const text = problem ? `${problem.message}. What was filmed until then is saved.` : '';
+    const text = problem ? `${problem.message}. The part filmed until then is saved.` : '';
     if (problem || !windows.has('camera'))
       tellSaved(problem ? 'The film ended' : 'Film saved', text);
   } catch ({ message }) {
@@ -250,7 +250,7 @@ function lastButton() {
     last.kind === 'photos'
       ? `<img src="${url}" alt="">`
       : `<video src="${url}#t=0.1" muted preload="metadata"></video><i>${symbol('play')}</i>`;
-  return `<button class="lens-last" ${on('camera:last')} aria-label="Open the last one" title="Open the last one">${picture}</button>`;
+  return `<button class="lens-last" ${on('camera:last')} aria-label="Open the latest one" title="Open the latest one">${picture}</button>`;
 }
 
 const lookRow = () =>
@@ -288,14 +288,14 @@ function render() {
   const filter = isFilm ? 'none' : looks[chosen][1];
   const body = why
     ? lensNote(why)
-    : `<div class="cam-view ${prefs.cameraMirror ? 'mirror' : ''}"><video id="lens-view" data-lens autoplay muted playsinline style="filter:${filter}"></video><div class="lens-flash"></div><div class="lens-count">${count ? `<strong data-key="${count}">${count}</strong>` : ''}</div>${take && !take.sound ? '<p class="lens-hint">No microphone. This film has no sound.</p>' : ''}</div>`;
+    : `<div class="cam-view ${prefs.cameraMirror ? 'mirror' : ''}"><video id="lens-view" data-lens autoplay muted playsinline style="filter:${filter}"></video><div class="lens-flash"></div><div class="lens-count">${count ? `<strong data-key="${count}">${count}</strong>` : ''}</div>${take && !take.sound ? '<p class="lens-hint">No microphone was found. This film has no sound.</p>' : ''}</div>`;
   return {
     className: 'camera',
     title: 'Camera',
     heading: `<div class="title"><b>Camera</b></div>${take ? `<div class="lens-time"><i></i><span>${clockOf(take.seconds())}</span></div>` : saving ? '<div class="lens-time quiet">Saving…</div>' : ''}`,
     tools: cameraList(),
     body: body + (choosing && !isFilm && !why ? lookRow() : ''),
-    footer: `<div class="lens-tools"><div class="lens-modes" role="group" aria-label="What to take">${modes.join('')}</div><button class="lens-shutter ${isFilm ? 'film' : ''} ${take ? 'on' : ''}" ${on('camera:shoot')} aria-label="${label}" title="${label}" ${!state.stream || saving ? 'disabled' : ''}><i></i></button><div class="lens-side">${isFilm ? '' : `<button class="lens-timer" ${on('camera:timer')} aria-label="Timer: ${timer || 'off'}" title="Timer: ${timer || 'off'}" aria-pressed="${Boolean(timer)}">${symbol('clock', 1.9)}${timer ? `<span>${timer}</span>` : ''}</button>`}${toolGroup(
+    footer: `<div class="lens-tools"><div class="lens-modes" role="group" aria-label="Capture type">${modes.join('')}</div><button class="lens-shutter ${isFilm ? 'film' : ''} ${take ? 'on' : ''}" ${on('camera:shoot')} aria-label="${label}" title="${label}" ${!state.stream || saving ? 'disabled' : ''}><i></i></button><div class="lens-side">${isFilm ? '' : `<button class="lens-timer" ${on('camera:timer')} aria-label="Timer: ${timer || 'off'}" title="Timer: ${timer || 'off'}" aria-pressed="${Boolean(timer)}">${symbol('clock', 1.9)}${timer ? `<span>${timer}</span>` : ''}</button>`}${toolGroup(
       [
         ...(isFilm
           ? []
@@ -378,10 +378,15 @@ async function findLast() {
 }
 
 export function tellRescued(paths) {
-  notify('camera', 'A recording was saved', `It was cut off: ${placeName(paths[0])}`, {
-    actions: [['show', 'Show in Files']],
-    act: () => runAction('files:show-path', paths[0]),
-  });
+  notify(
+    'camera',
+    'A recording was saved',
+    `The recording was interrupted: ${placeName(paths[0])}`,
+    {
+      actions: [['show', 'Show in Files']],
+      act: () => runAction('files:show-path', paths[0]),
+    },
+  );
 }
 
 let isNew = true;

@@ -3,7 +3,7 @@
   "id": "drawing",
   "name": "Drawing",
   "summary": "Draw, crop and write on pictures",
-  "description": ["The small one for quick things: a pencil, shapes, text, cutting and turning."],
+  "description": ["The small one for simple tasks: a pencil, shapes, text, cropping and turning."],
   "developer": "Romain F. T.",
   "license": "GPL-3.0-or-later",
   "website": "https://maoschanz.github.io/drawing",

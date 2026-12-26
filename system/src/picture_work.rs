@@ -37,7 +37,7 @@ fn read(path: &Path) -> Answer<(Vec<u8>, &'static str)> {
         return Err("This is not a picture, or it is larger than 200 MB".into());
     }
     let picture = fs::read(path).map_err(why)?;
-    let format = format_of(&picture).ok_or("This kind of picture cannot be changed here")?;
+    let format = format_of(&picture).ok_or("This type of picture cannot be changed here")?;
     Ok((picture, format))
 }
 
@@ -45,7 +45,9 @@ fn read(path: &Path) -> Answer<(Vec<u8>, &'static str)> {
 fn draw(from: &Path, format: &str, filter: &str, end: &str, exact: bool) -> Answer<Vec<u8>> {
     static LAST: AtomicU32 = AtomicU32::new(0);
     let number = LAST.fetch_add(1, Ordering::Relaxed);
-    let to = std::env::temp_dir().join(format!("universal-os-picture-{}-{number}.{end}", std::process::id()));
+    // In memory and only for this user: the picture can come from a folder with a password.
+    let folder = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|path| path.is_dir()).unwrap_or_else(std::env::temp_dir);
+    let to = folder.join(format!("universal-os-picture-{}-{number}.{end}", std::process::id()));
     let (input, output) = (format!("file:{}", from.display()), format!("file:{}", to.display()));
     let quality: &[&str] = match end {
         "jpg" => &["-q:v", "2"],
@@ -166,12 +168,12 @@ pub fn turn(path: &str, way: &str) -> Answer<Value> {
     let turned = match format {
         "jpeg_pipe" => {
             let next = (0..quarters).fold(way_of(&picture), |way, _| quarter(way));
-            stand(&picture, next).ok_or("The notes in this picture are broken, so it was not turned")?
+            stand(&picture, next).ok_or("The information in this picture is damaged, so it was not turned")?
         }
         "png_pipe" | "webp_pipe" | "bmp_pipe" if !moves(&picture) => {
             draw(&full, format, if quarters == 1 { "transpose=1" } else { "transpose=2" }, format.trim_end_matches("_pipe"), true)?
         }
-        _ => return Err("This kind of picture cannot be turned here. Convert it to PNG first".into()),
+        _ => return Err("This type of picture cannot be turned here. First convert it to PNG".into()),
     };
     text::renew(&full, &turned)?;
     Ok(Value::Null)

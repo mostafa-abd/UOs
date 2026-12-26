@@ -73,6 +73,12 @@ pub fn beside(gap: Gap, sector: u64, uuid: &mut dyn FnMut() -> String) -> Answer
     row(gap, sector, &[(Role::Boot, BOOT_SIZE), (Role::Root, 0)], uuid)
 }
 
+/// The partitions in a free place of a disk that never started with UEFI. The part for a BIOS lies
+/// elsewhere, see replace.rs.
+pub fn own_start(gap: Gap, sector: u64, uuid: &mut dyn FnMut() -> String) -> Answer<Vec<NewPart>> {
+    row(gap, sector, &[(Role::Efi, EFI_SIZE), (Role::Boot, BOOT_SIZE), (Role::Root, 0)], uuid)
+}
+
 /// What sfdisk reads. Without a "label" line it keeps the table that is there.
 pub fn script(mode: Mode, parts: &[NewPart]) -> String {
     let mut text = if mode == Mode::Whole { "label: gpt\nunit: sectors\n\n".to_owned() } else { String::new() };
@@ -88,13 +94,15 @@ pub fn script(mode: Mode, parts: &[NewPart]) -> String {
     text
 }
 
-/// Writes the partition table. In `Beside`, partitions are only added.
+/// Writes the partition table. In `Beside`, partitions are only added. In `Replace` the table is
+/// written as a whole, and nothing that lies in a partition is touched.
 pub fn write_table(mode: Mode, disk: &str) -> Command {
     match mode {
         Mode::Whole => command(&["sfdisk", "--lock=yes", "--wipe", "always", "--wipe-partitions", "always", disk]),
         Mode::Beside => {
             command(&["sfdisk", "--lock=yes", "--append", "--wipe", "never", "--wipe-partitions", "always", disk])
         }
+        Mode::Replace => command(&["sfdisk", "--lock=yes", "--wipe", "never", "--wipe-partitions", "never", disk]),
     }
 }
 
@@ -145,6 +153,11 @@ pub fn number_of(part: &str, disk: &str) -> Option<String> {
     let ends_with_number = disk.ends_with(|letter: char| letter.is_ascii_digit());
     let number = if ends_with_number { end.strip_prefix('p')? } else { end };
     (!number.is_empty() && number.bytes().all(|letter| letter.is_ascii_digit())).then(|| number.to_owned())
+}
+
+/// Takes away what was in this place before, so that nothing old is found in a new partition.
+pub fn clear(part: &str) -> Command {
+    command(&["wipefs", "--all", "--force", "--quiet", part])
 }
 
 /* ---------- Encryption and file systems ---------- */
@@ -215,13 +228,14 @@ pub struct Efi {
 /// The signed GRUB of Debian looks for its settings only in EFI/debian, so the folder has that
 /// name. If another system owns it already, an unsigned GRUB goes to a folder of its own.
 pub fn efi(mode: Mode, debian_is_there: bool, secure_boot: bool) -> Answer<Efi> {
+    // `Replace` asks with one of the other two, by whether there is an EFI partition to share.
     match (mode, debian_is_there) {
         (Mode::Whole, _) => Ok(Efi { folder: "debian", signed: true, fallback: true }),
-        (Mode::Beside, false) => Ok(Efi { folder: "debian", signed: true, fallback: false }),
-        (Mode::Beside, true) if secure_boot => Err(
-            "Another Debian system on this disk uses the only place that Secure Boot allows. Turn off Secure Boot in the settings of the computer first".into(),
+        (_, false) => Ok(Efi { folder: "debian", signed: true, fallback: false }),
+        (_, true) if secure_boot => Err(
+            "Another Debian system on this disk uses the only location that Secure Boot allows. Turn off Secure Boot in the firmware settings of the computer first".into(),
         ),
-        (Mode::Beside, true) => Ok(Efi { folder: "universal-os", signed: false, fallback: false }),
+        (_, true) => Ok(Efi { folder: "universal-os", signed: false, fallback: false }),
     }
 }
 
@@ -307,6 +321,7 @@ mod tests {
         assert!(write.contains(&"--append".to_owned()));
         assert_eq!(write[write.iter().position(|part| part == "--wipe").unwrap() + 1], "never");
         assert!(!write_table(Mode::Whole, "/dev/sda").contains(&"--append".to_owned()));
+        assert!(!write_table(Mode::Replace, "/dev/sda").contains(&"always".to_owned()), "files that stay are not wiped");
     }
 
     fn table() -> Value {

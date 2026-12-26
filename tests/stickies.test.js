@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { onTop, placeOf, SMALLEST, withNew } from '../shell/src/data/stickies.js';
+import { onTop, placeOf, SMALLEST, withBack, withNew } from '../shell/src/data/stickies.js';
 
 const area = { width: 1280, height: 800, top: 30 };
 
@@ -39,4 +39,10 @@ test('the one that is touched comes to the top', () => {
   );
   assert.equal(onTop(notes, 3), notes);
   assert.equal(onTop(notes, 9), notes);
+});
+
+test('a deleted note comes back, also when a newer one has its number', () => {
+  const [one, two] = [{ id: 1 }, { id: 2, text: 'milk' }];
+  assert.deepEqual(withBack([one], two), [one, two]);
+  assert.deepEqual(withBack([one, { id: 2, text: '' }], two).at(-1), { id: 3, text: 'milk' });
 });

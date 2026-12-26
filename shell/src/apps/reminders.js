@@ -15,6 +15,7 @@ import {
   tick,
   tickStep,
   whenText,
+  withBack,
   withIds,
 } from '../data/reminders.js';
 import { symbol } from '../art/icons.js';
@@ -139,7 +140,7 @@ function render() {
         : toolGroup([{ action: 'reminders:new', label: 'New reminder', icon: 'plus' }])
     }`,
     sidebar: sidebar(),
-    body: `<div class="reminder-title" style="--color:${list.color}"><h2 dir="auto">${wanted ? 'Search' : esc(list.name)}</h2><strong>${rows.length}</strong></div><div class="reminder-list">${rows
+    body: `<div class="reminder-title" style="--color:${list.color}"><h2 dir="auto" ${list.isOwn && !wanted ? '' : 'data-ours'}>${wanted ? 'Search' : esc(list.name)}</h2><strong>${rows.length}</strong></div><div class="reminder-list">${rows
       .map((item) => row(item, !list.isOwn))
       .join('')}${
       wanted && !rows.length ? '<p class="empty" data-key="none">Nothing found</p>' : ''
@@ -263,7 +264,7 @@ function remove(gone, title) {
   notify(APP, title, 'This can be undone.', {
     actions: [['undo', 'Undo']],
     act(how) {
-      if (how === 'undo') saveReminders([...all(), ...gone]);
+      if (how === 'undo') saveReminders(withBack(all(), gone));
     },
   });
 }

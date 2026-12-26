@@ -24,7 +24,7 @@ export const playerMenus = () => ({
     submenu(
       'Speed',
       act('Slower', 'slower', '[') +
-        act('Usual Speed', 'speed-normal', '⌫') +
+        act('Normal Speed', 'speed-normal', '⌫') +
         act('Faster', 'faster', ']'),
     ) +
     act('Repeat', 'repeat') +

@@ -10,7 +10,7 @@ import { isSolid, makeSheet, Picture, settleInk, versionOf } from '../core/drawi
 import { t } from '../core/language.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { numberText } from '../core/region.js';
-import { call, system } from '../core/system.js';
+import { call, onSystem, system } from '../core/system.js';
 import {
   createPicture,
   forgetDrawing,
@@ -21,7 +21,16 @@ import {
   overwritePicture,
   packLayer,
 } from '../data/drawing-files.js';
-import { baseOf, fileOf, formatOf, formats, nameOf, packed } from '../data/picture-files.js';
+import {
+  baseOf,
+  fileOf,
+  formatOf,
+  formats,
+  markNow,
+  markOf,
+  nameOf,
+  packed,
+} from '../data/picture-files.js';
 import { folderName, folderOf, picturesFolder } from '../data/text-files.js';
 import { addContextMenu } from '../shell/context-menu.js';
 import { useFontPanel } from '../shell/font-panel.js';
@@ -162,6 +171,9 @@ const fresh = ([width, height] = NEW, isClear = false) =>
 const PAUSE = 5000;
 const APART = 20_000;
 let keepFails = false;
+/** Drawings that were saved or closed. One in a locked folder can only be forgotten when that opens. */
+const finished = new Set();
+let isWaiting = false;
 
 function keepSoon() {
   if (!system || !doc) return;
@@ -178,6 +190,7 @@ async function keep(one) {
   if (one.picture.past.mark === one.saved) return forget(one);
   one.isKeeping = true;
   one.isKept = true;
+  finished.delete(one.number);
   const started = performance.now();
   try {
     const { width, height, paper, active, layers } = one.picture;
@@ -190,14 +203,22 @@ async function keep(one) {
       if (`${versionOf(canvas)}.png` !== file) return;
       list.push({ file, name, isShown, opacity, isActive: id === active });
     }
-    const about = { path: one.path, name: one.name, width, height, paper, layers: list };
+    const about = {
+      path: one.path,
+      fileMark: one.fileMark,
+      name: one.name,
+      width,
+      height,
+      paper,
+      layers: list,
+    };
     await keepDrawing(one.number, about, files);
     one.there = list.map(({ file }) => file);
     one.keptMark = one.picture.past.mark;
     keepFails = false;
   } catch ({ message }) {
     if (!keepFails)
-      notify(APP, 'Save your drawing soon', `It is not kept for the case of a crash. ${message}`);
+      notify(APP, 'Save your drawing soon', `It is not saved in case of a crash. ${message}`);
     keepFails = true;
   } finally {
     one.isKeeping = false;
@@ -213,15 +234,21 @@ function forget(one) {
   clearTimeout(one.timer);
   if (!one.isKept || one.isKeeping) return;
   Object.assign(one, { isKept: false, there: null, keptMark: null });
+  finished.add(one.number);
   forgetDrawing(one.number).catch(() => {});
 }
 
-/** Brings back what was not saved when the desktop stopped. */
+/** Brings back what was not saved when the desktop stopped, or when its folder was locked. */
 async function restore() {
-  const [list] = (await keptDrawings().catch(() => [])).slice(-1);
+  const kept = await keptDrawings().catch(() => []);
+  const isOver = ({ number }) => finished.has(number);
+  kept.filter(isOver).forEach(({ number }) => forgetDrawing(number).catch(() => {}));
+  const [list] = kept.filter((one) => !isOver(one) && one.number !== doc?.number).slice(-1);
+  // There is one drawing at a time, so this one waits until the window closes.
+  isWaiting = Boolean(list && doc);
   if (!list || doc) return;
   try {
-    const { width, height, paper, path, name, layers } = list;
+    const { width, height, paper, path, fileMark, name, layers } = list;
     if (whyNoSize(width, height)) return;
     const pictures = await Promise.all(layers.map(({ file }) => keptLayer(list.number, file)));
     const picture = new Picture(width, height, typeof paper === 'string' ? paper : null);
@@ -239,10 +266,21 @@ async function restore() {
       picture.layers.at(-1)
     ).id;
     show(
-      blank(picture, { number: list.number, path, name: String(name), saved: -1, isKept: true }),
+      blank(picture, {
+        number: list.number,
+        path,
+        fileMark,
+        name: String(name),
+        saved: -1,
+        isKept: true,
+      }),
     );
     keepSoon();
-    notify(APP, 'Your unsaved drawing is back', 'Save it, or close it if you do not need it.');
+    notify(
+      APP,
+      'Your unsaved drawing has been restored',
+      'Save it, or close it if you do not need it.',
+    );
   } catch ({ message }) {
     notify(APP, 'Your unsaved drawing could not be opened', message);
   }
@@ -313,12 +351,12 @@ async function mayLeave() {
   if (!isEdited()) return true;
   openWindow(APP);
   const choice = await askUser(
-    doc.path ? `Save the changes to “${doc.name}”?` : 'Keep this drawing?',
+    doc.path ? `Save the changes to “${doc.name}”?` : 'Save this drawing?',
     doc.path
-      ? 'Your changes are lost if you do not save them.'
+      ? 'Your changes will be lost if you do not save them.'
       : 'You can save it as a picture, or delete it.',
     [
-      ['drop', doc.path ? 'Don’t Save' : 'Delete'],
+      ['drop', doc.path ? 'Do Not Save' : 'Delete'],
       ['', 'Cancel'],
       ['save', 'Save'],
     ],
@@ -348,7 +386,7 @@ async function open(path) {
     settleInk(picture.layer.ink);
     image.close?.();
     if (formatOf(path) === 'jpg' || isSolid(picture.layer)) picture.paper = '#ffffff';
-    show(blank(picture, { path, name: nameOf(path) }));
+    show(blank(picture, { path, fileMark: markOf(image), name: nameOf(path) }));
   } catch ({ message }) {
     notify(APP, `“${nameOf(path)}” was not opened`, message);
   } finally {
@@ -371,15 +409,16 @@ async function create(size, isClear) {
   if (await mayLeave()) show(fresh(size, isClear));
 }
 
-function saved(one, mark, path) {
-  Object.assign(one, { saved: mark, path, name: nameOf(path) });
+function saved(one, mark, path, fileMark) {
+  Object.assign(one, { saved: mark, path, fileMark, name: nameOf(path) });
   lastFolder = folderOf(path);
   if (one.picture.past.mark === mark) forget(one);
   redraw();
   return true;
 }
 
-const MIXED = 'Layers become one picture in the file. They stay here until you close the window.';
+const MIXED =
+  'Layers are merged into one picture in the file. They stay here until you close the window.';
 let hasToldLayers = false;
 
 async function store(one, asksWhere) {
@@ -389,8 +428,8 @@ async function store(one, asksWhere) {
   const isKnown = one.path && formatOf(one.path);
   if (isKnown && !asksWhere) {
     try {
-      await overwritePicture(one.path, picture.flat().canvas);
-      return saved(one, mark, one.path);
+      const fileMark = await overwritePicture(one.path, picture.flat().canvas, one.fileMark);
+      return saved(one, mark, one.path, fileMark);
     } catch ({ message }) {
       const choice = await askUser(
         `“${one.name}” was not saved`,
@@ -416,12 +455,13 @@ async function store(one, asksWhere) {
   if (!target) return false;
   try {
     const isSame = target.path === one.path;
-    if (isSame) await overwritePicture(one.path, picture.flat().canvas);
+    // Whoever chooses the same name wants to replace the file, whatever is in it now.
+    const fileMark = isSame && (await overwritePicture(one.path, picture.flat().canvas));
     const path = isSame ? one.path : await createPicture(target, picture.flat().canvas);
     if (picture.layers.length > 1 && !hasToldLayers)
-      notify(APP, `“${nameOf(path)}” is saved`, MIXED);
+      notify(APP, `“${nameOf(path)}” has been saved`, MIXED);
     hasToldLayers ||= picture.layers.length > 1;
-    return saved(one, mark, path);
+    return saved(one, mark, path, fileMark || (await markNow(path)));
   } catch ({ message }) {
     notify(APP, `“${target.name}” was not saved`, message);
     return false;
@@ -450,7 +490,7 @@ async function copy() {
     const file = await fileOf(canvas, 'png');
     if (system) await call('capture.copy', await packed(file));
     else await navigator.clipboard.write([new ClipboardItem({ 'image/png': file })]);
-    say(desk.chosen ? 'Copied' : 'The whole picture is copied');
+    say(desk.chosen ? 'Copied' : 'The whole picture has been copied');
   } catch ({ message }) {
     if (system) notify(APP, 'Copy', message);
   }
@@ -533,7 +573,7 @@ function render() {
         },
       ]),
     body: `<div class="draw" data-key="draw">${toolBox()}<section data-key="middle">${optionBar(hint())}<div class="draw-stage" data-key="stage" dir="ltr" data-tool="${desk.tool}"><div class="draw-room" data-key="room"><div class="draw-size" style="${boxStyle()}"></div></div></div>${colorBar()}</section>${prefs.drawingLayers ? layerPanel(picture.room) : ''}</div>`,
-    footer: `<div class="status draw-status"><bdi dir="ltr">${numberText(width)} × ${numberText(height)}</bdi><button ${on('drawing:grid-next')} aria-pressed="${Boolean(prefs.drawingGrid)}">${prefs.drawingGrid ? `Grid ${prefs.drawingGrid}` : 'Grid'}</button><button ${on('drawing:ruler')} aria-pressed="${Boolean(desk.ruler)}">Ruler</button><span class="grow"></span><button ${on('drawing:zoom', '-1')} aria-label="Zoom out" title="Zoom out">−</button><button ${on('drawing:zoom', 'whole')} data-zoom title="Show all of the picture">${zoomText()}</button><button ${on('drawing:zoom', '1')} aria-label="Zoom in" title="Zoom in">+</button></div>`,
+    footer: `<div class="status draw-status"><bdi dir="ltr">${numberText(width)} × ${numberText(height)}</bdi><button ${on('drawing:grid-next')} aria-pressed="${Boolean(prefs.drawingGrid)}">${prefs.drawingGrid ? `Grid ${prefs.drawingGrid}` : 'Grid'}</button><button ${on('drawing:ruler')} aria-pressed="${Boolean(desk.ruler)}">Ruler</button><span class="grow"></span><button ${on('drawing:zoom', '-1')} aria-label="Zoom out" title="Zoom out">−</button><button ${on('drawing:zoom', 'whole')} data-zoom title="Show the whole picture">${zoomText()}</button><button ${on('drawing:zoom', '1')} aria-label="Zoom in" title="Zoom in">+</button></div>`,
     ready(element) {
       element.toggleAttribute('data-edited', edited);
       attach(element);
@@ -590,7 +630,7 @@ const menus = () => {
         row('Mirror Left and Right', 'drawing:turn', 'across', '', { icon: 'flip' }) +
         row('Mirror Top and Bottom', 'drawing:turn', 'upright') +
         line +
-        row('See-Through Background', 'drawing:paper', '', '', {
+        row('Transparent Background', 'drawing:paper', '', '', {
           checked: isOpen && !doc.picture.paper,
         }),
     },
@@ -1086,6 +1126,7 @@ function onWindows() {
   detach();
   dropSheet();
   ownCopy = null;
+  if (isWaiting) restore();
 }
 
 export const drawing = {
@@ -1134,5 +1175,10 @@ export const drawing = {
     onWindowsChange(onWindows);
     listen();
     restore();
+    onSystem('vault', ({ opened }) => {
+      if (!opened) return;
+      restore();
+      if (doc?.path?.startsWith(`${opened}/`) && isEdited()) keepSoon();
+    });
   },
 };

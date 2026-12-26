@@ -194,7 +194,7 @@ impl Imap {
         } else if user.is_ascii() && account.password.is_ascii() {
             line.run(&format!("LOGIN {} {}", quote(user)?, quote(&account.password)?))
         } else {
-            return Err("This mail server cannot read letters like those in the password".into());
+            return Err("This mail server cannot read characters like those in the password".into());
         };
         result.map_err(|reason| if line.wire.alive { format!("{REFUSED}: {reason}") } else { reason })?;
         line.ask_abilities()?;
@@ -225,7 +225,7 @@ impl Imap {
             let Some(size) = literal_size(&all[start..]) else { return Ok(all) };
             if size > LARGEST_ANSWER || all.len() + size > LARGEST_ANSWER {
                 self.wire.alive = false;
-                return Err("The mail server sent more than Mail can take".into());
+                return Err("The mail server sent more data than Mail can process".into());
             }
             self.wire.exact(&mut all, size)?;
         }
@@ -263,7 +263,7 @@ impl Imap {
             size += answer.len();
             if size > LARGEST_ANSWER || answers.len() >= MOST_LINES {
                 self.wire.alive = false;
-                return Err("The mail server sent more than Mail can take".into());
+                return Err("The mail server sent more data than Mail can process".into());
             }
             answers.push(answer);
         }

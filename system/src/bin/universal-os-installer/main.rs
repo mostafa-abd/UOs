@@ -5,20 +5,41 @@
 //! { "ask": "key" }    a new recovery key, which the user writes down before anything starts.
 //! { "ask": "start" }  installs, with the answers of the user. See request.rs.
 //! { "ask": "watch" }  follows an installation that runs already.
+//! { "ask": "look", "disk", "size", "state", "removable" }   what is on the partitions of a disk with
+//!                     Windows, and which files and programs could move. Changes nothing.
+//! { "ask": "inside", "windows", "path" }  one folder of Windows. The disk is named as for "look".
+//! { "ask": "size", "windows", "path" }    how large it is, or one file
+//! { "ask": "back" }   puts Windows back as it was, on the disk that is named as for "look"
 //! { "ask": "skip" }   ends the download of updates. They come after the first start instead.
 
+mod careful;
 mod disks;
 mod install;
 #[allow(dead_code)]
+#[path = "../../has_windows.rs"]
+mod has_windows;
+#[allow(dead_code)]
+#[path = "../../joined.rs"]
+mod joined;
+#[allow(dead_code)]
+#[path = "../../kept.rs"]
+mod kept;
+#[path = "../../long_name.rs"]
+#[allow(dead_code)]
+mod long_name;
+#[allow(dead_code)]
 #[path = "../../luks.rs"]
 mod luks;
+mod moving;
 mod networks;
+mod ntfs;
 #[allow(dead_code)]
 #[path = "../../people.rs"]
 mod people;
 mod plan;
 #[path = "../../recovery_key.rs"]
 mod recovery_key;
+mod replace;
 mod request;
 #[allow(dead_code)]
 #[path = "../../run.rs"]
@@ -26,7 +47,12 @@ mod run;
 #[allow(dead_code)]
 #[path = "../../socket.rs"]
 mod socket;
+mod stage;
+mod swap;
 mod target;
+#[allow(dead_code)]
+#[path = "../../undo.rs"]
+mod undo;
 mod updates;
 
 use request::Request;
@@ -35,7 +61,7 @@ use serde_json::{json, Value};
 use socket::Caller;
 use std::fs;
 use std::process::exit;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 #[derive(Default)]
@@ -60,6 +86,10 @@ impl Job {
         self.changed.notify_all();
     }
 
+    fn is_running(&self) -> bool {
+        self.progress.lock().unwrap().running
+    }
+
     fn start(self: &Arc<Self>, request: Request) -> Answer<()> {
         let mut progress = self.progress.lock().unwrap();
         if progress.running {
@@ -70,7 +100,12 @@ impl Job {
         // It goes on when the desktop is restarted. Half a system would help nobody.
         std::thread::spawn(move || {
             let tell = |step, percent| job.set(|progress| (progress.step, progress.percent) = (step, percent));
-            let result = install::install(&request, &tell);
+            // The pages wait for an end, whatever happens.
+            let work = || {
+                let _one = alone();
+                install::install(&request, &tell)
+            };
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or_else(|_| Err("The installation stopped unexpectedly".into()));
             job.set(|progress| {
                 progress.running = false;
                 progress.result = Some(result);
@@ -107,15 +142,36 @@ impl Job {
     }
 }
 
+fn alone() -> MutexGuard<'static, ()> {
+    swap::ALONE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// An installation can have begun while this waited.
+fn ready(job: &Job) -> Answer<Vec<disks::Disk>> {
+    let _one = alone();
+    if job.is_running() { disks::now() } else { swap::ready() }
+}
+
 fn answer(job: &Arc<Job>, request: &Value, caller: &mut Caller) -> Answer<Value> {
     match request["ask"].as_str() {
-        Some("disks") => Ok(disks::now()?.iter().map(disks::describe).collect()),
+        Some("disks") => {
+            let all = if job.is_running() { disks::now() } else { ready(job) };
+            Ok(all?.iter().map(disks::describe).collect())
+        }
         Some("key") => recovery_key::Key::new().map(|key| key.shown().into()),
         Some("start") => {
             let read = |path| fs::read_to_string(path).unwrap_or_default();
             let taken = [read("/etc/passwd"), read("/etc/group")].map(|text| request::names_in(&text)).concat();
             job.start(Request::read(request, &taken)?)?;
             job.follow(caller)
+        }
+        Some(ask @ ("look" | "inside" | "size" | "room" | "back")) => {
+            // One at a time: they open the same partition. None of them comes in between an installation.
+            let _one = alone();
+            if job.is_running() {
+                return Err("An installation is already running".into());
+            }
+            swap::answer(ask, request)
         }
         Some("watch") => job.follow(caller),
         Some("skip") => {

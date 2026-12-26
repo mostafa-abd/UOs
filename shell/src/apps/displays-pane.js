@@ -115,7 +115,7 @@ function lookRows({ name, sizes, best, vrr }) {
             'Variable refresh rate',
             Boolean(look.vrr),
             on('displays:vrr', name),
-            'The display waits for each picture of a game or film. Some displays flicker with it.',
+            'The display waits for each picture of a game or film. This can cause flicker on some displays.',
           ),
         ]),
   ];
@@ -167,7 +167,7 @@ const nightRows = () =>
       [
         ['off', 'Off'],
         ['evening', 'From 7 PM to 6 AM'],
-        ['own', 'At my own times'],
+        ['own', 'At custom times'],
         ['on', 'Always'],
       ],
       'Warmer colors, with less blue',
@@ -178,7 +178,7 @@ const nightRows = () =>
     ...(prefs.nightLight === 'off' ? [] : [slider('nightWarmth', 'Warmth', 'Little', 'Much', 10)]),
   );
 
-const REFUSED = 'The graphics of this computer do not allow it';
+const REFUSED = 'The graphics of this computer do not support it';
 
 /** A laptop has a panel of its own. Its brightness is the main slider, and monitors have theirs. */
 const hasPanel = () => view?.displays.some(({ name }) => /^(eDP|LVDS|DSI)/.test(name));
@@ -213,12 +213,12 @@ function brightnessRows() {
         : toggle(
             'extraBrightness',
             'Extra brightness, up to 200%',
-            'Makes the picture brighter, not the lamp. Very bright parts may look washed out.',
+            'Brightens the picture, not the backlight. Very bright parts may lose detail.',
           ),
     ) +
     (hasLamp || !status()
       ? ''
-      : `<p class="setting-note">The system cannot reach the lamp of this display. ${canChangePicture() ? 'The slider makes the picture darker instead.' : 'The slider only darkens the desktop, not the windows of other apps.'}</p>`)
+      : `<p class="setting-note">The system cannot control the backlight of this display. ${canChangePicture() ? 'The slider darkens the picture instead.' : 'The slider only darkens the desktop, not the windows of other apps.'}</p>`)
   );
 }
 
@@ -260,7 +260,7 @@ function profileRow() {
   const detail =
     options.length > 1
       ? 'The calibration in it is used for everything on the display'
-      : 'Put the file that was made by measuring this display (.icc) into Downloads';
+      : 'Place the file that was made by measuring this display (.icc) in Downloads';
   return menuRow(
     'data-profile',
     'Color profile',
@@ -288,7 +288,7 @@ const textRows = () =>
       'textLook',
       'Sharpness of text',
       textLooks,
-      'Apps use it when they are opened again, the desktop after the next start',
+      'Applies to apps when they are opened again, and to the desktop after the next start',
     ),
     ...(usesColors(prefs.textLook)
       ? [
@@ -296,7 +296,7 @@ const textRows = () =>
             'textOrder',
             'Order of the colors',
             textOrders,
-            'If letters have colored edges, try another one',
+            'If letters have colored edges, try another order',
           ),
         ]
       : []),
@@ -359,7 +359,7 @@ function askToKeep(seconds) {
     const text = $('#keep-display p');
     const left = Math.max(0, Math.round((end - performance.now()) / 1000));
     if (!text) return clearInterval(clock);
-    text.textContent = `It goes back to the one before in ${left} seconds.`;
+    text.textContent = `The previous setting returns in ${left} seconds.`;
   };
   clearInterval(clock);
   clock = setInterval(count, 1000);
@@ -418,7 +418,8 @@ export function initDisplaysPane() {
   });
   onSystem('displays', onView);
   document.addEventListener('change', ({ target }) => {
-    if (target.matches('select[data-field]')) change(target);
+    // The steps of an automation have fields too.
+    if (target.matches('.settings select[data-field]')) change(target);
     if (target.matches('select[data-profile]')) chooseProfile(target.value);
   });
   document.addEventListener('input', ({ target }) => {

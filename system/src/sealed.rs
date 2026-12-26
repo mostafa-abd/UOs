@@ -12,7 +12,7 @@ const ROUNDS: u32 = if cfg!(test) { 2_000 } else { 600_000 };
 
 pub fn random<const SIZE: usize>() -> Answer<[u8; SIZE]> {
     let mut bytes = [0; SIZE];
-    SystemRandom::new().fill(&mut bytes).map_err(|_| "The system has no random numbers")?;
+    SystemRandom::new().fill(&mut bytes).map_err(|_| "Random numbers are not available on this system")?;
     Ok(bytes)
 }
 
@@ -36,7 +36,7 @@ pub fn seal(key: &[u8; 32], what: &str, plain: &[u8]) -> Answer<String> {
     let nonce = random::<NONCE_LEN>()?;
     let mut text = plain.to_vec();
     cipher(key).seal_in_place_append_tag(Nonce::assume_unique_for_key(nonce), Aad::from(what.as_bytes()), &mut text)
-        .map_err(|_| "The password could not be kept")?;
+        .map_err(|_| "The password could not be stored")?;
     Ok(hex(&nonce) + &hex(&text))
 }
 

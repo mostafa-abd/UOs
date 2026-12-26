@@ -29,7 +29,7 @@ export function bringPart({ on: isOn, there, running, waits, apps = [] }) {
     row(
       'Restore everything',
       button('bring:ask', '', 'Restore…', !canBring),
-      'All files, or also settings, accounts and what apps have saved. From this computer or from another one',
+      'All files, or also settings, accounts and app data. From this computer or from another one',
     ),
   ];
   if (waits)
@@ -37,7 +37,7 @@ export function bringPart({ on: isOn, there, running, waits, apps = [] }) {
       row(
         'Settings and data are ready',
         `<button class="text-button primary" ${on('power:ask-restart')}>Restart…</button>`,
-        'They take their places at the next start',
+        'They take effect at the next start',
       ),
     );
   if (apps.length)
@@ -45,7 +45,7 @@ export function bringPart({ on: isOn, there, running, waits, apps = [] }) {
       row(
         installing
           ? `Installing apps: ${installing.done} of ${installing.of}`
-          : `${apps.length} app${apps.length === 1 ? '' : 's'} from the backup ${apps.length === 1 ? 'is' : 'are'} not here`,
+          : `${apps.length} app${apps.length === 1 ? '' : 's'} from the backup ${apps.length === 1 ? 'is' : 'are'} not available here`,
         installing
           ? ''
           : `<span class="setting-buttons">${button('bring:no-apps', '', 'Not Now')}${button('bring:apps', '', 'Install')}</span>`,
@@ -73,12 +73,12 @@ async function askWhich() {
     return notify(
       'settings',
       'No backup was found',
-      'Connect the disk with the backup, and try it again.',
+      'Connect the disk with the backup, and try again.',
     );
   const options = all.map((one, at) => `<option value="${at}">${esc(nameOfBackup(one))}</option>`);
   openForm('bring-open', {
-    title: 'Which backup?',
-    text: 'The password is only needed when the backup has one.',
+    title: 'Which backup do you want to use?',
+    text: 'The password is only required if the backup has one.',
     fields: `<label class="select"><select name="which" aria-label="Backup">${options.join('')}</select>${symbol('select', 2.2)}</label><input name="password" type="password" placeholder="Password" aria-label="Password" autocomplete="off" spellcheck="false" maxlength="128">`,
     go: 'Open',
   });
@@ -102,7 +102,7 @@ function askWhat(times) {
   const box = (name, text) =>
     `<label><input type="checkbox" name="${name}" checked> ${text}</label>`;
   openLayer(
-    `<form class="dialog password-dialog glass thick" data-form="bring-back" role="dialog" aria-label="Restore everything"><h2>Restore everything</h2><p role="status">Files with the same name become the ones from the backup. All other files stay, and Earlier Versions keeps how it is now.</p><label class="select"><select name="time" aria-label="From when">${options.join('')}</select>${symbol('select', 2.2)}</label>${box('files', 'My files')}${box('settings', 'Settings, accounts and what apps have saved')}<div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">Restore</button></div></form>`,
+    `<form class="dialog password-dialog glass thick" data-form="bring-back" role="dialog" aria-label="Restore everything"><h2>Restore everything</h2><p role="status">Files with the same name are replaced by those in the backup. All other files stay, and Earlier Versions keeps their current state.</p><label class="select"><select name="time" aria-label="From when">${options.join('')}</select>${symbol('select', 2.2)}</label>${box('files', 'My files')}${box('settings', 'Settings, accounts and app data')}<div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">Restore</button></div></form>`,
     { dim: true },
   );
   $('.password-dialog select').focus();
@@ -122,10 +122,10 @@ async function bring(form) {
     () =>
       notify(
         'settings',
-        'Everything is back',
+        'Everything has been restored',
         what[1]
-          ? 'Restart the computer, so that settings and apps come too.'
-          : 'Your files are here.',
+          ? 'Restart the computer to apply the settings and apps.'
+          : 'Your files have been restored.',
       ),
     ({ message }) => notify('settings', 'Not everything was restored', message),
   );
@@ -142,7 +142,7 @@ async function installApps() {
   }
   installing = null;
   if (failed.length)
-    notify('settings', 'Some apps were not installed', `${failed.join(', ')}. Try it again later.`);
+    notify('settings', 'Some apps were not installed', `${failed.join(', ')}. Try again later.`);
   else await forget();
   refresh();
 }

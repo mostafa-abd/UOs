@@ -4,7 +4,7 @@
 use super::bluetooth::Radio;
 use super::keys::Keys;
 use super::link::{Introduction, Link, Met};
-use super::nearby::Around;
+use super::nearby::{has_room, Around};
 use super::packet::{self, introduce, is_near, line_of, number, packet, Identity, LAST_PORT, PORT};
 use super::page::Page;
 use super::secure::{code, Trust};
@@ -204,7 +204,7 @@ impl Hub {
 
     pub fn send(&self, id: &str, ability: &str, kind: &str, body: Value) -> Answer<Value> {
         let (device, link) = self.partner(id, ability)?;
-        if link.send(&packet(kind, body)) { Ok(Value::Null) } else { Err(format!("{} is not connected any more", device.name)) }
+        if link.send(&packet(kind, body)) { Ok(Value::Null) } else { Err(format!("{} is no longer connected", device.name)) }
     }
 
     /* ---------- What the page sees ---------- */
@@ -305,8 +305,8 @@ impl Hub {
 
     pub fn answer(&self, key: &str, yes: bool) -> Answer<Value> {
         let questions = self.questions.lock().unwrap();
-        let question = questions.iter().find(|question| question.key == key).ok_or("This is not asked any more")?;
-        question.answer.send(yes).map(|()| Value::Null).map_err(|_| "This is not asked any more".into())
+        let question = questions.iter().find(|question| question.key == key).ok_or("This request is no longer active")?;
+        question.answer.send(yes).map(|()| Value::Null).map_err(|_| "This request is no longer active".into())
     }
 
     /* ---------- Networks ---------- */
@@ -376,7 +376,7 @@ impl Hub {
 
     pub fn start(self: &Arc<Self>) -> Answer<()> {
         let taken = |error: std::io::Error| match error.kind() {
-            std::io::ErrorKind::AddrInUse => "Another program on this computer already connects phones".to_owned(),
+            std::io::ErrorKind::AddrInUse => "Another program on this computer is already connected to phones".to_owned(),
             _ => error.to_string(),
         };
         let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, PORT)).map_err(taken)?;
@@ -435,8 +435,7 @@ impl Hub {
 
     /// Meets a device in a thread of its own and then listens to it.
     fn greet(self: &Arc<Self>, meet: impl FnOnce(Introduction) -> Answer<Met> + Send + 'static) {
-        if self.greetings.fetch_add(1, Ordering::SeqCst) >= MOST_GREETINGS {
-            self.greetings.fetch_sub(1, Ordering::SeqCst);
+        if !has_room(&self.greetings, MOST_GREETINGS) {
             return;
         }
         let hub = Arc::clone(self);
@@ -588,7 +587,7 @@ impl Hub {
 
     fn begin_pairing(&self, id: &str, side: Side, time: Option<u64>) -> Answer<(String, String, u64)> {
         let mut near = self.near.lock().unwrap();
-        let here = near.get_mut(id).ok_or("This device is not there any more")?;
+        let here = near.get_mut(id).ok_or("This device is no longer available")?;
         let time = time.filter(|_| here.identity.version >= 8);
         let code = code(&self.keys.certificate, &here.certificate, time)?;
         let number = self.number();
@@ -611,13 +610,13 @@ impl Hub {
                 let time = number(&body["timestamp"]);
                 if version >= 8 && time.is_none_or(|time| time.abs_diff(packet::now().as_secs()) > CLOCKS) {
                     self.send_pair(id, json!({ "pair": false }));
-                    let text = format!("The clocks of {name} and this computer are too far apart. Set both to the right time and link them again.");
+                    let text = format!("The clocks of {name} and this computer are too far apart. Set both to the correct time and link them again.");
                     return self.desk.tell(Notice::new(question(id), "Not linked", text));
                 }
                 let Ok((name, code, number)) = self.begin_pairing(id, Side::Them, time) else { return };
                 let (hub, id) = (Arc::clone(self), id.to_owned());
                 std::thread::spawn(move || {
-                    let text = format!("Only allow this when {name} shows the code {code} too.");
+                    let text = format!("Only allow this if {name} also shows the code {code}.");
                     let notice = Notice::new(question(&id), format!("Link with {name}?"), text).with("yes", "Link").with("no", "Decline");
                     let yes = hub.ask(&question(&id), json!({ "kind": "link", "device": id, "name": name, "code": code }), notice, PATIENCE);
                     if yes == Some(true) {
@@ -651,7 +650,7 @@ impl Hub {
     /// The user wants to link a device. The code is shown on both, and the other one has to agree.
     pub fn link(self: &Arc<Self>, id: &str) -> Answer<Value> {
         if self.linked(id).is_some() {
-            return Err("This device is linked already".into());
+            return Err("This device is already linked".into());
         }
         // Both want the same.
         if self.answer(&question(id), true).is_ok() {
@@ -661,7 +660,7 @@ impl Hub {
         let (_, code, number) = self.begin_pairing(id, Side::Us, Some(time))?;
         if !self.send_pair(id, json!({ "pair": true, "timestamp": time })) {
             self.end_pairing(id, None);
-            return Err("This device is not there any more".into());
+            return Err("This device is no longer available".into());
         }
         self.changed();
         let (hub, id) = (Arc::clone(self), id.to_owned());
@@ -787,6 +786,15 @@ fn abilities(identity: &Identity) -> Vec<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn who_is_turned_away_takes_no_place() {
+        let taken = AtomicUsize::new(0);
+        assert!(has_room(&taken, 2) && has_room(&taken, 2));
+        assert!((0..50).all(|_| !has_room(&taken, 2)));
+        taken.fetch_sub(1, Ordering::SeqCst);
+        assert!(has_room(&taken, 2) && !has_room(&taken, 2));
+    }
 
     #[test]
     fn networks_know_who_is_inside() {

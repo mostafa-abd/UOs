@@ -3,7 +3,7 @@
   "id": "element",
   "name": "Element",
   "summary": "Chats and calls on a server of your choice",
-  "description": ["Uses Matrix, an open network: whoever wants can have a server of their own."],
+  "description": ["Uses Matrix, an open network: anyone can have a server of their own."],
   "developer": "Element Creations Ltd",
   "license": "AGPL-3.0-only OR GPL-3.0-only",
   "website": "https://element.io/",

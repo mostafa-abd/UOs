@@ -18,9 +18,9 @@ pub use convert::is_locked;
 use crate::files::{self, home, why};
 use crate::recovery_key::{looks_like_one, Key};
 use crate::run::Answer;
-use crate::{app_lock, notices, owner, recent, search};
+use crate::{app_lock, drawing, notices, owner, pictures, recent, search, text};
 use cipher::{all_open, is_open, Fail, How, BUSY};
-pub use convert::{keep, set_mode};
+pub use convert::{id_of, keep, set_mode, ABOUT_INSIDE};
 use convert::{parts, Found, Ground, Keys};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -31,7 +31,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-pub const CLOSED: &str = "This folder is locked. Unlock it with its password first";
+pub const CLOSED: &str = "This folder is locked. First unlock it with its password";
 pub const WRONG_PASSWORD: &str = "This is not the password of this folder";
 pub const WRONG_KEY: &str = "This is not the recovery key of this folder";
 const SHORTEST: usize = 8;
@@ -143,7 +143,7 @@ impl Turn {
     fn begin(folder: &Path, kind: &'static str) -> Answer<Self> {
         let mut work = WORK.lock().unwrap();
         if work.is_some() {
-            return Err("Another folder is being locked or unlocked at the moment".into());
+            return Err("Another folder is currently being locked or unlocked".into());
         }
         *work = Some(Work { folder: folder.into(), kind, part: 0.0 });
         STOP.store(false, Ordering::Relaxed);
@@ -175,7 +175,7 @@ fn is_worked_on(full: &Path) -> bool {
     WORK.lock().unwrap().as_ref().is_some_and(|work| work.folder.starts_with(full) || full.starts_with(&work.folder))
 }
 
-const WORKED_ON: &str = "A folder with a password is being prepared here. Wait until that is done";
+const WORKED_ON: &str = "A folder with a password is being prepared here. Wait until this is finished";
 
 /* ---------- Wrong passwords ---------- */
 
@@ -210,7 +210,7 @@ pub fn attempt<T>(folder: &Path, is_key: bool, work: impl FnOnce() -> Result<T, 
         change(GUESSES.lock().unwrap().get_or_insert_with(HashMap::new).entry(folder.into()).or_default())
     };
     with(&mut |guesses| match wait_for(guesses, Instant::now()) {
-        _ if guesses.is_trying => Err("The last try is not over yet".into()),
+        _ if guesses.is_trying => Err("The last attempt has not ended yet".into()),
         0 => {
             guesses.is_trying = true;
             Ok(())
@@ -326,18 +326,18 @@ static NEWS: Mutex<Vec<Value>> = Mutex::new(Vec::new());
 /// A folder on the disk of the system that may get a password.
 fn may_lock(path: &str) -> Answer<PathBuf> {
     let full = files::folder_at_home(path)?;
-    let short = short(&full).ok_or("Your whole home folder cannot get a password here. The disk itself can be encrypted when the system is installed")?;
+    let short = short(&full).ok_or("Your whole home folder cannot have a password here. The disk itself can be encrypted during the installation of the system")?;
     if OF_THE_SYSTEM.contains(&short.as_str()) {
-        return Err(format!("Apps save into “{short}” all the time, so it stays open. Make a folder in it and lock that one"));
+        return Err(format!("Apps save files in “{short}” all the time, so it stays open. Create a folder in it and lock that one"));
     }
     if short.split('/').any(|part| part.starts_with('.')) {
         return Err("This folder belongs to the system".into());
     }
     if state(&full).is_some() {
-        return Err("This folder has a password already".into());
+        return Err("This folder already has a password".into());
     }
     if around(&full).is_some() {
-        return Err("This folder lies in a locked folder, so it is encrypted already".into());
+        return Err("This folder is in a locked folder, so it is already encrypted".into());
     }
     if is_worked_on(&full) {
         return Err(WORKED_ON.into());
@@ -365,10 +365,15 @@ fn lock(path: &str, about: &Value) -> Answer<Value> {
     let recovery = Key::read(about["key"].as_str().unwrap_or_default())?;
     let turn = Turn::begin(&full, "lock")?;
     let keys = Keys { password, recovery: recovery.passphrase() };
+    // What the system keeps about its files elsewhere goes into it before.
+    let outside = [pictures::take_into(&full)?, text::take_into(&full)?, drawing::take_into(&full)?].concat();
     let result = convert::lock(&ground(), &full, &keys, &STOP, &|part| turn.progress(part));
     if is_locked(&full) {
         remember(&full, Stay::read(&about["stay"]));
         recent::forget_below(&full);
+        for place in outside {
+            let _ = std::fs::remove_file(&place).or_else(|_| std::fs::remove_dir_all(&place));
+        }
     }
     result.map_err(said).map(|()| Value::Null)
 }
@@ -446,7 +451,7 @@ fn close(full: &Path, anyway: bool) -> Answer<()> {
         search::stop_below(&open);
         cipher::unmount(&open, anyway).map_err(|reason| {
             let name = open.file_name().unwrap_or_default().to_string_lossy();
-            if reason == BUSY { format!("{} still uses files in “{name}”", twin::list_of(&twin::users(&open))) } else { reason }
+            if reason == BUSY { format!("{} is still using files in “{name}”", twin::list_of(&twin::users(&open))) } else { reason }
         })?;
         closed(&open);
     }
@@ -465,7 +470,7 @@ fn close_asked(path: &str, anyway: bool) -> Answer<Value> {
     let result = close(&full, anyway);
     tell(json!({ "changed": true }));
     match result {
-        Err(reason) if reason.contains(" still uses files in ") => Ok(json!({ "busy": reason })),
+        Err(reason) if reason.contains(" is still using files in ") => Ok(json!({ "busy": reason })),
         result => result.map(|()| Value::Null),
     }
 }
@@ -562,6 +567,13 @@ pub fn state(full: &Path) -> Option<&'static str> {
     }
     // Nothing is looked up while no folder is open, so a long list stays fast.
     (MAYBE_OPEN.load(Ordering::Relaxed) && is_open(full)).then_some("open")
+}
+
+/// Whether a path of the page leads into a folder that is locked now. What is in it cannot be found,
+/// but it is not gone.
+pub fn is_closed_around(path: &str) -> bool {
+    let around = Path::new(path).ancestors().skip(1).filter_map(Path::to_str).find_map(|above| files::existing(above).ok());
+    around.is_some_and(|folder| is_locked(&folder))
 }
 
 /// The open folder with a password in which something lies.
@@ -691,7 +703,7 @@ pub fn screen_locked() {
         }
         for open in busy {
             let name = open.file_name().unwrap_or_default().to_string_lossy().into_owned();
-            notices::say(&format!("“{name}” stayed open"), &format!("{} still uses files in it, so it was not locked.", twin::list_of(&twin::users(&open))));
+            notices::say(&format!("“{name}” was not locked"), &format!("{} still uses files in it, so it was not locked.", twin::list_of(&twin::users(&open))));
         }
     });
 }
@@ -741,11 +753,11 @@ pub fn prepare(news: impl Fn(Value) + Send + Sync + 'static) {
         let name = |path: &Path| path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         match found {
             Found::AsBefore(folder) => {
-                say(&format!("“{}” is as it was", name(&folder)), "The computer went off while its password was being set or removed. No file was changed. You can do it again.");
+                say(&format!("“{}” was not changed", name(&folder)), "The computer turned off while its password was being set or removed. No file was changed. You can try again.");
             }
             Found::Finished(_) => {}
             Found::Both(folder, old) => {
-                let text = format!("The computer went off while its password was being changed. The files from before are in “{}”. Look at both before you delete one.", name(&old));
+                let text = format!("The computer turned off while its password was being changed. The previous files are in “{}”. Compare both before you delete one.", name(&old));
                 say(&format!("Two copies of “{}”", name(&folder)), &text);
             }
         }
@@ -797,11 +809,23 @@ pub mod tests {
         }
         assert_eq!(ask("look", "Documents/Secret", Value::Null).unwrap()["files"], 1);
         let key = ask("key", "", Value::Null).unwrap();
+        // Text that is not saved, and a picture that was changed.
+        let unsaved = json!({ "id": 78, "path": "Documents/Secret/plan.txt", "text": "a better plan" });
+        text::keep(78, &unsaved).unwrap();
+        let picture = |text: &str| files::base64(format!("\u{89}PNG\r\n\u{1a}\n{text}").chars().map(|letter| letter as u8).collect::<Vec<_>>().as_slice());
+        std::fs::write(home.join("Documents/Secret/cat.png"), "the first cat").unwrap();
+        pictures::call("pictures.save", &["Documents/Secret/cat.png".into(), picture("cat").into()]).unwrap();
+        let is_kept_outside = || text::kept().unwrap().as_array().unwrap().iter().any(|text| text["id"] == 78);
+        assert!(is_kept_outside());
         assert!(ask("lock", "Documents/Secret", json!({ "password": "short", "key": key })).is_err());
         assert!(ask("lock", "Documents/Secret", json!({ "password": PASSWORD, "key": "BCDEF" })).is_err());
         ask("lock", "Documents/Secret", json!({ "password": PASSWORD, "key": key, "stay": 5 })).unwrap();
         assert_eq!(look("Documents", "Secret")["lock"], "locked");
         assert_eq!(files::list("Documents/Secret", true), Err(CLOSED.into()));
+        // It went into the folder, and nothing new is kept outside while the folder is locked.
+        assert!(!is_kept_outside() && text::keep(78, &unsaved) == Err(CLOSED.into()) && !is_kept_outside());
+        assert_eq!(text::save("Documents/Secret/plan.txt", "x", ""), Err(CLOSED.into()));
+        assert!(drawing::call("drawing.keep", &[5.into(), json!({ "path": "Documents/Secret/cat.png", "layers": [{ "file": "1-1.png" }] })]) == Err(CLOSED.into()));
         assert!(search::tests::paths("Documents", json!({ "words": ["plan"], "hidden": true })).is_empty(), "a closed folder is not searched");
         assert_eq!(search::start(1, &json!({ "in": "Documents/Secret", "words": ["plan"], "by": "all" }), &|_| ()), Err(CLOSED.into()));
         assert_eq!(known("Documents/Secret").unwrap()["stay"], 5);
@@ -827,6 +851,11 @@ pub mod tests {
         assert_eq!((look("Documents", "Private 1%")["lock"].clone(), look("Documents", "Private 1%")["tags"].clone()), ("open".into(), json!(["red"])));
         assert_eq!(read_text("Documents/Private 1%/plan.txt").unwrap(), "the plan");
         assert_eq!(leaving(), [home.join(path)]);
+        assert!(is_kept_outside(), "it comes back with its folder");
+        text::forget(78).unwrap();
+        assert_eq!(pictures::call("pictures.changed", &["Documents/Private 1%/cat.png".into()]).unwrap(), true);
+        pictures::call("pictures.revert", &["Documents/Private 1%/cat.png".into()]).unwrap();
+        assert_eq!(read_text("Documents/Private 1%/cat.png").unwrap(), "the first cat");
         looked_at_while_open(home, path);
         // The copy has the same password, and is a folder of its own.
         ask("open", "Private 1%", json!({ "key": key })).unwrap();
@@ -854,7 +883,7 @@ pub mod tests {
 
         // An app that works in it is named, and nothing is closed.
         let mut child = std::process::Command::new("sleep").arg("30").current_dir(home.join("Private 1%")).spawn().unwrap();
-        assert!(ask("close", "Private 1%", Value::Null).unwrap()["busy"].as_str().unwrap().starts_with("sleep still uses files in"));
+        assert!(ask("close", "Private 1%", Value::Null).unwrap()["busy"].as_str().unwrap().starts_with("sleep is still using files in"));
         assert!(rename("Private 1%", "Moved").is_err() && throw_away("Private 1%").is_err());
         assert_eq!(close_for_lock(), [home.join("Private 1%")]);
         let _ = child.kill();

@@ -35,6 +35,8 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends cryptsetup-bin 7zip 7zip-rar libarchive-tools bubblewrap gocryptfs fuse3 poppler-utils dbus libglib2.0-bin xdg-dbus-proxy libxkbcommon0 xkb-data
       # Ubuntu does not let every program make a closed room, as Debian does.
       - run: sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
+      # The places that the system keeps free as well, see image/config/includes.chroot/etc/sysctl.d.
+      - run: sudo sysctl --write net.ipv4.ip_local_reserved_ports=53317,53318
       - run: cargo test --locked --manifest-path system/Cargo.toml
 
   terminal:

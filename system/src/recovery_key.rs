@@ -87,7 +87,7 @@ impl Key {
         for (place, group) in letters.chunks(GROUP).enumerate() {
             let numbers: Option<Vec<u8>> = group.iter().map(|letter| number_of(*letter)).collect();
             if numbers.is_none_or(|numbers| check(place, &numbers[..GROUP - 1]) != numbers[GROUP - 1]) {
-                return Err(format!("There is a mistake in group {} of the recovery key", place + 1));
+                return Err(format!("There is an error in group {} of the recovery key", place + 1));
             }
         }
         plain(text).map(Key).ok_or_else(|| "This is not a recovery key".into())
@@ -141,7 +141,7 @@ mod tests {
         let key = Key::new().ok().unwrap().0;
         for at in 0..key.len() {
             let wrong = |text: &[u8]| Key::read(std::str::from_utf8(text).unwrap()).err();
-            let expected = Some(format!("There is a mistake in group {} of the recovery key", at / GROUP + 1));
+            let expected = Some(format!("There is an error in group {} of the recovery key", at / GROUP + 1));
             for other in b'a'..=b'z' {
                 let mut text = key.clone().into_bytes();
                 if text[at] != other {

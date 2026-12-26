@@ -39,7 +39,7 @@ Shortcuts work like on a Mac. On a PC keyboard the Windows key is ⌘, `Alt` is 
 | `⌘` `G`, `⇧⌘` `G`          | Text Editor: next, previous match                                                               |
 | `⌘` `+`, `⌘` `-`           | Text Editor: size of the text                                                                   |
 | `⌘` `1`, `⌘` `2`           | Activity: apps, all processes                                                                   |
-| `⌥⌘` `Q`                   | Activity: quit what is chosen                                                                   |
+| `⌥⌘` `Q`                   | Activity: quit the selected app                                                                 |
 
 Menus show the rest, and **System Settings › Keyboard › Shortcuts** lists them all. Browsers and Windows keep some of these keys for themselves, so shortcuts work best in the app. There, `Alt` `Tab` and the Windows key go to the shell while it is in front. A switch in the same settings page gives them back to Windows. Windows never passes on `Alt` `Space`, so search with the Windows key and `Space`, or `Ctrl` `Space`.
 
@@ -78,7 +78,7 @@ In the **Windows style**, which is the first one, these keys do what people know
 | `⌘` `Tab`                  | Mission Control                                       |
 | `⌃⌘` `←`, `⌃⌘` `→`         | Move between desktops                                 |
 | `⌃⌘` `D`, `⌃⌘` `F4`        | New desktop, close the desktop                        |
-| `⌘` `V`, `⌘` `.`           | What was copied, emoji                                |
+| `⌘` `V`, `⌘` `.`           | Copied items, emoji                                   |
 | `⌘` `1` to `⌘` `9`         | Apps in the Dock                                      |
 | `⌘` `E`, `⌘` `I`, `⌘` `R`  | Files, System Settings, Run                           |
 | `⌘` `A`, `⌘` `N`, `⌘` `S`  | Control Center, Notification Center, Search           |

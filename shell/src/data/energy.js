@@ -28,9 +28,9 @@ export function timeText(minutes) {
 
 /** What a battery can still hold, in words that say what to do. */
 export function healthText(percent) {
-  if (percent >= 80) return `Good, holds ${percent}% of what it did when it was new`;
-  if (percent >= 60) return `Worn, holds ${percent}% of what it did when it was new`;
-  return `Weak, holds ${percent}% of what it did when it was new. A new battery would last much longer`;
+  if (percent >= 80) return `Good, holds ${percent}% of its original charge`;
+  if (percent >= 60) return `Worn, holds ${percent}% of its original charge`;
+  return `Weak, holds ${percent}% of its original charge. A new battery would last much longer`;
 }
 
 const STEPS = [20, 10, 5];

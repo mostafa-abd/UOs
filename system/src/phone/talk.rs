@@ -186,12 +186,19 @@ impl Talk {
         Some(about)
     }
 
+    /// Forgets the conversation that has been quiet for the longest time, if it is older than this.
+    fn leave_oldest(&mut self, date: u64) -> bool {
+        let newest = |thread: &BTreeMap<(u64, u64), Value>| thread.keys().next_back().map_or(0, |(date, _)| *date);
+        let oldest = self.threads.iter().map(|(id, thread)| (newest(thread), *id)).min().filter(|(last, _)| *last < date);
+        oldest.and_then(|(_, id)| self.threads.remove(&id)).is_some()
+    }
+
     /// Takes over messages and returns those that are new and not from the user.
     pub fn add_messages(&mut self, list: &Value) -> Vec<Value> {
         let mut new = Vec::new();
         for message in list.as_array().into_iter().flatten() {
             let (Some(thread), Some(date)) = (number(&message["thread_id"]), number(&message["date"])) else { continue };
-            if !self.threads.contains_key(&thread) && self.threads.len() >= MOST_THREADS {
+            if !self.threads.contains_key(&thread) && self.threads.len() >= MOST_THREADS && !self.leave_oldest(date) {
                 continue;
             }
             let id = number(&message["_id"]).unwrap_or(0);
@@ -396,7 +403,7 @@ impl Hub {
             "clipboard" if device.may("clipboard") => self.desk.event(json!({ "clip": { "device": id, "text": long_text(&body["content"]) } })),
             "findmyphone.request" if device.may("find") => {
                 self.desk.event(json!({ "find": { "device": id, "name": device.name } }));
-                self.desk.tell(Notice::new(format!("find:{id}"), "This computer is here", format!("{} is looking for it.", device.name)));
+                self.desk.tell(Notice::new(format!("find:{id}"), "This computer is here", format!("{} is searching for it.", device.name)));
             }
             "share.request" if device.may("files") => self.hear_share(device, link, packet),
             "sftp" if device.may("browse") => self.hear_place(device, link, body),
@@ -508,7 +515,7 @@ impl Hub {
         } else if body["text"].is_string() {
             let words = long_text(&body["text"]);
             self.desk.event(json!({ "clip": { "device": device.id, "text": words } }));
-            self.desk.tell(Notice::new(key, format!("Text from {}", device.name), format!("{}\nIt is on the clipboard.", clean(&words, 300))));
+            self.desk.tell(Notice::new(key, format!("Text from {}", device.name), format!("{}\nIt was copied to the clipboard.", clean(&words, 300))));
         }
     }
 
@@ -571,13 +578,13 @@ impl Hub {
     pub fn text(self: &Arc<Self>, id: &str, to: &Value, words: &str) -> Answer<Value> {
         let numbers: Vec<String> = to.as_array().into_iter().flatten().filter_map(Value::as_str).map(good_receiver).collect::<Answer<_>>()?;
         if numbers.is_empty() || numbers.len() > 20 {
-            return Err("Who should get this message?".into());
+            return Err("Who should receive this message?".into());
         }
         if words.trim().is_empty() || words.chars().count() > 5000 {
             return Err("This message is empty or too long".into());
         }
         if self.linked(id).is_some_and(|device| device.bluetooth.is_some()) {
-            let [number] = numbers.as_slice() else { return Err("Over Bluetooth a message goes to one person".into()) };
+            let [number] = numbers.as_slice() else { return Err("Over Bluetooth, a message can only be sent to one person".into()) };
             return self.send_text(id, number, words);
         }
         let numbers: Vec<Value> = numbers.into_iter().map(|number| json!({ "address": number })).collect();
@@ -597,7 +604,7 @@ impl Hub {
 
     fn notice(&self, id: &str, name: &str) -> Answer<Value> {
         let notice = self.with_talk(id, |talk| talk.notices.iter().find(|notice| notice["id"] == name).cloned());
-        notice.ok_or("This notification is not there any more".into())
+        notice.ok_or("This notification no longer exists".into())
     }
 
     pub fn dismiss(&self, id: &str, name: &str) -> Answer<Value> {
@@ -622,7 +629,7 @@ impl Hub {
     pub fn press(&self, id: &str, name: &str, action: &str) -> Answer<Value> {
         let notice = self.notice(id, name)?;
         if !notice["actions"].as_array().is_some_and(|actions| actions.iter().any(|known| known == action)) {
-            return Err("This button is not there any more".into());
+            return Err("This button no longer exists".into());
         }
         self.send(id, "notifications", "notification.action", json!({ "key": name, "action": action }))
     }
@@ -634,7 +641,7 @@ impl Hub {
 
     pub fn media(&self, id: &str, player: &str, action: &str) -> Answer<Value> {
         if !self.with_talk(id, |talk| talk.players.contains_key(player)) || !["PlayPause", "Next", "Previous"].contains(&action) {
-            return Err("Nothing plays on this device any more".into());
+            return Err("Nothing is playing on this device now".into());
         }
         self.send(id, "media", "mpris.request", json!({ "player": player, "action": action }))
     }
@@ -661,7 +668,7 @@ impl Hub {
             }
         };
         if let Err(reason) = result {
-            self.desk.tell(Notice::new("failed", "This did not work", reason));
+            self.desk.tell(Notice::new("failed", "The action failed", reason));
         }
     }
 }
@@ -670,7 +677,7 @@ impl Hub {
 fn good_receiver(number: &str) -> Answer<String> {
     let number = clean(number, 60);
     let mail = number.contains('@') && !number.contains(' ');
-    if plain_number(&number).len() < 2 && !mail { Err(format!("“{number}” is not a number")) } else { Ok(number) }
+    if plain_number(&number).len() < 2 && !mail { Err(format!("“{number}” is not a phone number")) } else { Ok(number) }
 }
 
 #[cfg(test)]
@@ -723,6 +730,17 @@ mod tests {
         assert_eq!(talk.view()["unread"], 0);
         talk.add_messages(&json!([message(1, 400, 1, "Hello?")]));
         assert_eq!((&talk.view()["unread"], &talk.threads()[0]["read"]), (&json!(1), &json!(false)));
+    }
+
+    #[test]
+    fn somebody_new_is_heard_on_a_phone_with_many_conversations() {
+        let mut talk = Talk::default();
+        for thread in 0..MOST_THREADS as u64 {
+            talk.add_messages(&json!([message(thread, 1000 + thread, 1, "Hi")]));
+        }
+        assert!(talk.add_messages(&json!([message(9000, 10, 1, "Very old")])).is_empty());
+        assert_eq!(talk.add_messages(&json!([message(9001, 5000, 1, "It is me")])).len(), 1);
+        assert!(talk.threads.len() == MOST_THREADS && talk.threads.contains_key(&9001) && !talk.threads.contains_key(&0));
     }
 
     #[test]

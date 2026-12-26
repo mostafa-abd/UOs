@@ -4,7 +4,7 @@
   "name": "ucode",
   "summary": "Works like VS Code and needs less than half of its memory",
   "description": [
-    "It looks and works like VS Code, but is written in Rust instead of running in a browser. Git, a terminal, search, debugging and extensions are all there.",
+    "It looks and works like VS Code, but is written in Rust instead of running in a browser. Git, a terminal, search, debugging and extensions are all included.",
     "Arabic stands in code as in VS Code: signs stay in their place, and the cursor is on the letter that you see. Computers without a graphics card can use it too.",
     "Git, C, C++ and Python are ready to use in its terminal. Extensions come from Open VSX, not from Microsoft. It sends no usage data.",
     "It is RSCode by Artur Rok, changed for Universal OS. The makers of RSCode and Microsoft have no part in it. The list of changes is inside the app and in the source of Universal OS."

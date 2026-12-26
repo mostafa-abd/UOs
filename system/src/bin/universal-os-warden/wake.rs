@@ -76,7 +76,7 @@ pub fn set(time: &str, list: &Value) -> Answer<()> {
         let _ = write(0);
         return choices::keep("wake", Value::Null);
     }
-    minutes(time).ok_or("This is not a time")?;
+    minutes(time).ok_or("This is not a valid time")?;
     choices::keep("wake", json!({ "time": time, "days": days(list) }))?;
     arm(&choices::read());
     Ok(())

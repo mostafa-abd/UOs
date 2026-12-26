@@ -32,7 +32,7 @@ function draw() {
 function drawScreen({ on: isOn, viewers }) {
   const sign = $('#menu-remote');
   sign.hidden = !isOn;
-  sign.innerHTML = `${symbol('desktop', 2)}<span>${viewers ? 'Others see your screen' : 'Screen shared'}</span>`;
+  sign.innerHTML = `${symbol('desktop', 2)}<span>${viewers ? 'Others can see your screen' : 'Screen shared'}</span>`;
   sign.classList.toggle('seen', viewers > 0);
 }
 

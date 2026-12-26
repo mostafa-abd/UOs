@@ -88,7 +88,7 @@ export function heardCalls() {
 
 const words = {
   incoming: 'is calling',
-  waiting: 'is calling too',
+  waiting: 'is also calling',
   dialing: 'Calling…',
   alerting: 'Ringing…',
   held: 'On hold',
@@ -112,7 +112,7 @@ export function phonePanel() {
       const buttons = isRinging(call)
         ? round('end', call, 'hangUp', 'Decline', 'end') +
           round('answer', call, 'call', 'Answer', 'answer')
-        : `${all.length > 1 ? round('swap', call, 'swap', 'Swap the calls') : ''}<button class="round" ${on('phone:keys')} aria-pressed="${state.keys}" aria-label="Keypad" title="Keypad">${symbol('keypad', 2.6)}</button>${round('end', call, 'hangUp', 'Hang up', 'end')}`;
+        : `${all.length > 1 ? round('swap', call, 'swap', 'Swap the calls') : ''}<button class="round" ${on('phone:keys')} aria-pressed="${state.keys}" aria-label="Keypad" title="Keypad">${symbol('keypad', 2.6)}</button>${round('end', call, 'hangUp', 'End call', 'end')}`;
       return `<div class="phone-call" data-key="${esc(call.id)}" role="status">${avatar(esc(initialsOf(name) || '#'), hueOf(name))}<div><b dir="auto">${esc(name)}</b><small>${[about, ...where.map((part) => esc(part))].filter(Boolean).join(' · ')}</small></div>${buttons}</div>`;
     })
     .concat(
@@ -147,7 +147,7 @@ export function callsMiddle(phone) {
   const found = isPeople ? findPeople(people, state.search) : recent;
   const none = isPeople
     ? state.search
-      ? 'Nobody with this name'
+      ? 'No one with this name was found'
       : 'No contacts yet'
     : 'No calls yet';
   const search = isPeople
@@ -175,15 +175,15 @@ export function callsBody(phone) {
       'call',
       'Calls are turned off',
       'You turned them off for this device.',
-      button('phone:rules', '', 'What It May Do…'),
+      button('phone:rules', '', 'Permissions…'),
     );
   if (!link)
     return emptyPage(
       'call',
       phone.blue ? 'Not connected over Bluetooth' : 'Calls come over Bluetooth',
       phone.blue
-        ? 'Turn on Bluetooth on the phone and bring it near. Then calls ring here too.'
-        : 'Link the phone over Bluetooth once. Then its calls ring here, and you talk with the microphone and speakers of this computer.',
+        ? 'Turn on Bluetooth on the phone and bring it near this computer. Calls will then also ring here.'
+        : 'Link the phone over Bluetooth once. Its calls then ring here, and you talk with the microphone and speakers of this computer.',
       phone.blue
         ? button('phone:connect', phone.blue.id, 'Connect', { primary: true })
         : button('phone:guide', 'bluetooth', 'Set Up…', { primary: true }),
@@ -222,11 +222,11 @@ export function initPhoneCalls() {
     },
     'phone:tone'(key) {
       const call = calls().find(({ state: now }) => now === 'active') ?? calls()[0];
-      if (call) tellPhone('This did not work', 'tone', { device: call.device, key });
+      if (call) tellPhone('The action failed', 'tone', { device: call.device, key });
     },
     'phone:call'(value) {
       const [what, ...id] = value.split(' ');
-      tellPhone('This did not work', 'call', { call: id.join(' '), what });
+      tellPhone('The action failed', 'call', { call: id.join(' '), what });
     },
   });
   document.addEventListener('input', ({ target }) => {

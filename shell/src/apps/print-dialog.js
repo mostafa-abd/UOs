@@ -56,7 +56,7 @@ function controls() {
       ? ''
       : field(
           'Pages',
-          `<input name="pages" value="${esc(pages)}" placeholder="${count ? `All ${count}` : 'All'}" title="Such as 1-3, 5" autocomplete="off" maxlength="60">`,
+          `<input name="pages" value="${esc(pages)}" placeholder="${count ? `All ${count}` : 'All'}" title="For example 1-3, 5" autocomplete="off" maxlength="60">`,
         )) +
     (isPdf() && job.source.kind === 'pdf'
       ? ''
@@ -95,7 +95,7 @@ function controls() {
     check('color', 'In color', options.color, !isPdf() && options.canColor) +
     (printers.length
       ? ''
-      : `<p class="print-note">There is no printer yet. <button type="button" class="link" ${on('print:add')}>Add a printer…</button></p>`)
+      : `<p class="print-note">No printer has been added yet. <button type="button" class="link" ${on('print:add')}>Add a printer…</button></p>`)
   );
 }
 
@@ -162,7 +162,7 @@ async function lookAtPdf() {
  */
 export async function openPrint(source) {
   if (!system)
-    return notify(source.app, 'Print', 'Printing works on Universal OS itself, not in a browser.');
+    return notify(source.app, 'Print', 'Printing works on Universal OS, not in a browser.');
   job = {
     source,
     printers: [],

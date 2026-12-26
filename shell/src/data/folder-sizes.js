@@ -1,4 +1,5 @@
 /** How much is in folders. That takes a walk through all of it, so it is only done when asked. */
+import { isFresh } from '../core/fresh.js';
 import { call, system } from '../core/system.js';
 import { folders } from './folders.js';
 
@@ -43,7 +44,7 @@ export function wantSizes(items) {
   if (!system) return wanted.forEach((item) => (item.asked = true));
   for (const { path } of [...wanted].reverse()) {
     const old = known.get(path);
-    if (waiting.includes(path) || (old && Date.now() - old.time < FRESH)) continue;
+    if (waiting.includes(path) || isFresh(old?.time, FRESH)) continue;
     known.set(path, { bytes: old?.bytes ?? null, time: Date.now() });
     waiting.unshift(path);
   }

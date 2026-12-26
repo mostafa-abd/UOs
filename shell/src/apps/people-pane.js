@@ -1,4 +1,5 @@
 /** The accounts of this computer in System Settings › Users & Password, and signing out. */
+import { joined, t } from '../core/language.js';
 import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs } from '../core/prefs.js';
@@ -57,17 +58,17 @@ export function othersPart(account) {
       ...others.map((person) => personRow(person, account)),
       canChange
         ? row(
-            others.length ? 'One more person' : 'Share this computer',
+            others.length ? 'Add another person' : 'Share this computer',
             button('people:add', '', 'Add Account…', house.full),
-            'Everybody has their own files, apps, settings and password',
+            'All users have their own files, apps, settings and password',
           )
-        : row('Another account', '<span class="value">Ask somebody who manages it</span>'),
+        : row('Another account', '<span class="value">Ask someone who manages it</span>'),
       canChange
         ? switchRow(
             'Guest',
             house.guest,
             on('people:guest'),
-            'Somebody can use the computer without a password. Their files lie in memory and are gone when they sign out.',
+            'Someone can use the computer without a password. Their files are kept in memory and are deleted when they sign out.',
           )
         : '',
     ) +
@@ -76,7 +77,7 @@ export function othersPart(account) {
           row(
             'Another person',
             button('people:switch', '', 'Switch User…'),
-            'Your apps stay open behind your password. A second open desktop needs about 400 MB of memory, so on a computer with 2 GB it is better to log out.',
+            'Your apps stay open behind your password. A second open desktop needs about 400 MB of memory, so on a computer with 2 GB it is recommended to sign out.',
           ),
         )
       : '') +
@@ -88,24 +89,24 @@ function startRows(account, first) {
   const others = house.people.filter(({ disk, first: isFirst }) => disk && !isFirst);
   const name = esc(first.name);
   const detail = others.length
-    ? 'Not possible: others open the disk with a password of their own, so the computer has to ask who is there.'
+    ? 'Not possible: others open the disk with a password of their own, so the computer must ask who is using it.'
     : account.encrypted
-      ? `The password of the disk is asked in any case, and then the desktop of ${name} opens.`
-      : `The desktop of ${name} opens without a password. Whoever turns on the computer can read those files.`;
+      ? `The password of the disk is always requested, and then the desktop of ${name} opens.`
+      : `The desktop of ${name} opens without a password. Anyone who turns on the computer can read those files.`;
   return group(
     account.encrypted
       ? value(
           'Open the disk',
           esc(
-            new Intl.ListFormat('en').format([
+            joined([
               ...house.people.filter(({ disk }) => disk).map((person) => person.name),
-              'the recovery key',
+              t('the recovery key'),
             ]),
           ),
         )
       : '',
     switchRow(
-      `Sign in as ${name} by itself`,
+      `Sign in as ${name} automatically`,
       house.automatic,
       others.length ? 'disabled' : on('people:automatic'),
       detail,
@@ -152,15 +153,15 @@ const person = (user) => house?.people.find((one) => one.user === user);
 function askAdd() {
   openForm('add-person', {
     title: 'Add an account',
-    text: 'Let them type the password themselves. They can change it later.',
+    text: 'The person should type the password. They can change it later.',
     fields:
       text('person-name', 'Name', 'maxlength="64" dir="auto"') +
       text('person-user', 'Account name, such as lina', 'maxlength="31"') +
       secret('person-password', 'Their password') +
-      secret('person-again', 'Their password again') +
+      secret('person-again', 'Repeat the password') +
       check('person-admin', 'May manage this computer: accounts, drivers, older versions') +
       (knownAccount()?.encrypted
-        ? check('person-disk', 'Can start the computer: their password opens the disk too', true)
+        ? check('person-disk', 'Can start the computer: their password also opens the disk', true)
         : '') +
       secret('own-password', OWN),
     go: 'Add',
@@ -174,12 +175,12 @@ async function submitAdd(form) {
   if (!/^[a-z]([a-z0-9-]{0,29}[a-z0-9])?$/.test(user))
     return refuse(
       form,
-      'The account name needs small English letters and numbers, and begins with a letter.',
+      'The account name must use small English letters and numbers, and begin with a letter.',
     );
   const problem = problemWithPassword(next, field('person-again').value);
   if (problem) return refuse(form, problem);
   let answer;
-  const done = await send(form, 'One moment…', async () => {
+  const done = await send(form, 'Please wait…', async () => {
     answer = await call(
       'people.add',
       user,
@@ -203,7 +204,7 @@ function askEdit(user) {
   const { name, admin } = person(user) ?? {};
   if (!name) return;
   openLayer(
-    `<div class="dialog people-dialog glass thick" role="dialog" aria-label="${esc(name)}"><h2 dir="auto">${esc(name)}</h2><p>${admin ? 'Manages this computer.' : 'A standard account changes only what belongs to it.'}</p><button ${on('people:rename', user)}>Change the Name…</button><button ${on('people:reset', user)}>Set a New Password…</button><button ${on('people:manage', user)}>${admin ? 'Make It a Standard Account…' : 'Let Them Manage This Computer…'}</button><button class="danger" ${on('people:remove', user)}>Remove the Account…</button><button class="primary" ${on('layer:close')}>Cancel</button></div>`,
+    `<div class="dialog people-dialog glass thick" role="dialog" aria-label="${esc(name)}"><h2 dir="auto">${esc(name)}</h2><p>${admin ? 'Manages this computer.' : 'A standard account changes only what belongs to it.'}</p><button ${on('people:rename', user)}>Change the Name…</button><button ${on('people:reset', user)}>Set a New Password…</button><button ${on('people:manage', user)}>${admin ? 'Make It a Standard Account…' : 'Allow Managing This Computer…'}</button><button class="danger" ${on('people:remove', user)}>Remove the Account…</button><button class="primary" ${on('layer:close')}>Cancel</button></div>`,
     { dim: true },
   );
 }
@@ -230,10 +231,10 @@ const forms = {
     open: (user) =>
       openForm('reset-person', {
         title: `A new password for ${esc(person(user)?.name ?? user)}`,
-        text: 'Use this when they have forgotten it. Their files stay.',
+        text: 'Use this if the person has forgotten it. Their files stay.',
         fields:
-          secret('person-password', 'Their new password') +
-          secret('person-again', 'Their new password again') +
+          secret('person-password', 'New password for this person') +
+          secret('person-again', 'Repeat the new password') +
           secret('own-password', OWN),
         go: 'Set',
         data: `data-user="${esc(user)}"`,
@@ -246,7 +247,7 @@ const forms = {
     open(user) {
       const { name, admin } = person(user) ?? {};
       openForm('manage-person', {
-        title: admin ? 'Make it a standard account?' : 'Let them manage this computer?',
+        title: admin ? 'Make it a standard account?' : 'Allow managing this computer?',
         text: admin
           ? `${esc(name)} can then no longer change accounts, drivers and the clock.`
           : `${esc(name)} can then add and remove accounts, install drivers, and set limits for others.`,
@@ -261,7 +262,7 @@ const forms = {
     open: (user) =>
       openForm('remove-person', {
         title: `Remove ${esc(person(user)?.name ?? user)}?`,
-        text: 'Open apps of this account close, and nobody can sign in with it any more.',
+        text: 'Open apps of this account will be closed, and no one can sign in with it any longer.',
         fields:
           check('person-keep', 'Keep the files, in your folder “Deleted Accounts”', true) +
           secret('own-password', OWN),
@@ -273,16 +274,18 @@ const forms = {
       notify(
         'settings',
         'The account was removed',
-        kept ? 'The files are in “Deleted Accounts” in your home folder.' : 'The files are gone.',
+        kept
+          ? 'The files are in “Deleted Accounts” in your home folder.'
+          : 'The files have been deleted.',
       ),
   },
   guest: {
     open: () =>
       openForm('guest', {
-        title: house?.guest ? 'No more guests?' : 'Let guests in?',
+        title: house?.guest ? 'Do not allow guests any longer?' : 'Allow guests?',
         text: house?.guest
-          ? 'If a guest is signed in, their apps close now.'
-          : 'A guest sees none of your files and cannot change the computer. If the disk is encrypted, somebody with a password has to start it.',
+          ? 'If a guest is signed in, their apps will now be closed.'
+          : 'A guest sees none of your files and cannot change the computer. If the disk is encrypted, someone with a password must start it.',
         fields: secret('own-password', OWN),
         go: house?.guest ? 'Turn Off' : 'Turn On',
       }),
@@ -291,8 +294,8 @@ const forms = {
   automatic: {
     open: () =>
       openForm('automatic', {
-        title: house?.automatic ? 'Ask who is there?' : 'Sign in by itself?',
-        text: 'It counts from the next start of the computer.',
+        title: house?.automatic ? 'Ask who is using the computer?' : 'Sign in automatically?',
+        text: 'It applies from the next start of the computer.',
         fields: secret('own-password', OWN),
         go: 'Change',
       }),
@@ -305,7 +308,7 @@ async function submit(form) {
   const problem = look?.(form);
   if (problem) return refuse(form, problem);
   let answer;
-  const isDone = await send(form, 'One moment…', async () => {
+  const isDone = await send(form, 'Please wait…', async () => {
     answer = await ask(form, form.dataset.user, $('#own-password', form)?.value ?? '');
   });
   if (isDone) done?.(answer);
@@ -318,7 +321,7 @@ async function submit(form) {
 function askLeave() {
   const isGuest = knownAccount()?.guest;
   openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="Log out?"><h2>Log out?</h2><p>${isGuest ? 'All apps will close, and all files of this visit will be deleted.' : 'All apps will close. Save your work first.'}</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('people:leave')}>Log Out</button></div></div>`,
+    `<div class="dialog glass thick" role="alertdialog" aria-label="Sign out?"><h2>Sign out?</h2><p>${isGuest ? 'All apps will close, and all files of this session will be deleted.' : 'All apps will close. Save your work first.'}</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('people:leave')}>Sign Out</button></div></div>`,
     { dim: true },
   );
 }

@@ -17,17 +17,17 @@ test('a report has the words of the person first', () => {
 });
 
 test('the title says what stopped, or what the person wrote first', () => {
-  assert.equal(titleOf('mail', 'I was reading'), 'Mail stopped by itself');
+  assert.equal(titleOf('mail', 'I was reading'), 'Mail stopped unexpectedly');
   assert.equal(
     titleOf('universal-os-keeper.service', ''),
-    'universal-os-keeper.service stopped by itself',
+    'universal-os-keeper.service stopped unexpectedly',
   );
   assert.equal(titleOf('', '\nNo sound\nsince today'), 'No sound');
   assert.equal(titleOf('', '  '), 'A problem');
   assert.equal(titleOf('', 'a'.repeat(200)).length, 80);
   assert.equal(
     titleOfStop('universal-os-keeper.service'),
-    'A part of the system stopped by itself',
+    'A part of the system stopped unexpectedly',
   );
 });
 

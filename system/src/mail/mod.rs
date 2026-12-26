@@ -117,9 +117,9 @@ pub fn ask(name: &str, about: &Value) -> Answer<Value> {
     with_service(|service| {
         service.waiting.lock().unwrap().insert(id, sender);
         let line = format!("{}\n", json!({ "id": id, "ask": name, "about": about }));
-        service.door.write_all(line.as_bytes()).map_err(|_| "Mail stopped. Try it again".into())
+        service.door.write_all(line.as_bytes()).map_err(|_| "Mail stopped. Try again".into())
     })?;
-    answer.recv().unwrap_or_else(|_| Err("Mail stopped. Try it again".into()))
+    answer.recv().unwrap_or_else(|_| Err("Mail stopped. Try again".into()))
 }
 
 /// Copies the files of a new letter into the folder of Mail, because its process sees no others.

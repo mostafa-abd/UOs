@@ -299,7 +299,7 @@ pub fn whole(all: &[Process]) -> Value {
 /// Sends a signal to exactly this process. A handle keeps meaning the same one, so nothing can
 /// take its number between the comparison and the signal.
 fn signal(number: u32, start: u64, signal: i32) -> Answer<()> {
-    const GONE: &str = "This process is not running any more";
+    const GONE: &str = "This process is no longer running";
     let handle = unsafe { libc::syscall(libc::SYS_pidfd_open, number as libc::pid_t, 0) } as i32;
     if handle < 0 {
         return Err(GONE.into());
@@ -321,7 +321,7 @@ pub fn end(number: u64, start: u64, force: bool) -> Answer<Value> {
     // Nothing from an earlier look counts here.
     place.sort(&mut all, &mut HashMap::new());
     let one = all.iter().find(|one| u64::from(one.number) == number && one.start == start);
-    let one = one.ok_or("This process is not running any more")?;
+    let one = one.ok_or("This process is no longer running")?;
     if one.group == DESKTOP {
         return Err("This is a part of the desktop, which would close with everything in it".into());
     }

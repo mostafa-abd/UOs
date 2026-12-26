@@ -1,6 +1,7 @@
 //! Android on the disk: downloading it through Waydroid, its settings, and removing it.
 
-use crate::android_facts::{installed, sizes, with_settings, Computer, Folder, CONFIG, ICONS, UNFINISHED, WORK};
+use crate::android_facts::{installed, sizes, with_settings, Computer, CONFIG, ICONS, UNFINISHED, WORK};
+use crate::folder::Folder;
 use crate::{frames, icons};
 use crate::run::{run, Answer};
 use crate::session::{self, STORE};
@@ -60,15 +61,15 @@ fn plain_reason(reason: &str) -> String {
         return "The servers of Waydroid cannot be reached. Check the internet connection and try again".into();
     }
     if has(&["hash doesn't match"]) {
-        return "The download arrived damaged. Try again".into();
+        return "The download was damaged. Try again".into();
     }
     if has(&["No space left"]) {
         return "There is not enough free space".into();
     }
     if has(&["Binder", "binder"]) {
-        return "The kernel of this computer does not start what Android needs (binder)".into();
+        return "The kernel of this computer does not support a function that Android requires (binder)".into();
     }
-    format!("Waydroid could not get Android ready: {}", reason.chars().filter(|letter| !letter.is_control()).take(200).collect::<String>())
+    format!("Waydroid could not prepare Android: {}", reason.chars().filter(|letter| !letter.is_control()).take(200).collect::<String>())
 }
 
 /* ---------- Setting up ---------- */
@@ -141,7 +142,7 @@ fn download(kind: &str, steps: &mut Steps, mut tell: impl FnMut(f64)) -> Answer<
     match steps.reason.take() {
         Some(reason) => Err(reason),
         None if status.success() => Ok(()),
-        None => Err("Waydroid could not get Android ready".into()),
+        None => Err("Waydroid could not prepare Android".into()),
     }
 }
 
@@ -182,7 +183,7 @@ pub fn setup(google: bool, mut tell: impl FnMut(Value)) -> Answer<()> {
     apply_settings(computer.hardware)?;
     fs::remove_file(UNFINISHED).map_err(|error| error.to_string())?;
     icons::copy()?;
-    installed().map(|_| ()).ok_or_else(|| "Waydroid could not get Android ready".into())
+    installed().map(|_| ()).ok_or_else(|| "Waydroid could not prepare Android".into())
 }
 
 /// Writes our settings, and lets Waydroid make its own files out of them. Without the network.

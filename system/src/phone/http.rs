@@ -125,13 +125,13 @@ impl<S: Read + Write> Http<S> {
             }
             from = self.buffer.len().saturating_sub(end.len());
             if self.buffer.len() > longest || self.more()? == 0 {
-                return Err(broken("This is not the language of the web"));
+                return Err(broken("This is not a valid web request"));
             }
         }
     }
 
     pub fn head(&mut self) -> Result<Head> {
-        Head::read(&self.until(b"\r\n\r\n", LONGEST_HEAD)?).ok_or_else(|| broken("This is not the language of the web"))
+        Head::read(&self.until(b"\r\n\r\n", LONGEST_HEAD)?).ok_or_else(|| broken("This is not a valid web request"))
     }
 
     pub fn body(&mut self, head: &Head, is_answer: bool) -> Body<'_, S> {
@@ -185,7 +185,7 @@ impl<S: Read + Write> Http<S> {
 impl<S: Read + Write> Body<'_, S> {
     fn next_part(&mut self) -> Result<()> {
         let line = self.http.until(b"\r\n", 100)?;
-        let size = u64::from_str_radix(line.split(';').next().unwrap_or_default().trim(), 16).map_err(|_| broken("A part has no size"))?;
+        let size = u64::from_str_radix(line.split(';').next().unwrap_or_default().trim(), 16).map_err(|_| broken("The size of a part is missing"))?;
         self.left = if size == 0 { Left::Nothing } else { Left::Part(size) };
         Ok(())
     }
@@ -229,9 +229,9 @@ impl<S: Read + Write> Read for Body<'_, S> {
 
 pub fn words(error: Error) -> String {
     match error.kind() {
-        ErrorKind::TimedOut | ErrorKind::WouldBlock => "The other device did not answer in time".into(),
+        ErrorKind::TimedOut | ErrorKind::WouldBlock => "The other device did not respond in time".into(),
         ErrorKind::ConnectionRefused | ErrorKind::HostUnreachable | ErrorKind::NetworkUnreachable => "The other device cannot be reached".into(),
-        _ => format!("The connection broke: {error}"),
+        _ => format!("The connection was interrupted: {error}"),
     }
 }
 

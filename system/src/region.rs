@@ -5,6 +5,7 @@
 use crate::extras::{self, FAR_FONT, FORMATS};
 use crate::files::{home, why};
 use crate::run::{run, set_words, Answer};
+use crate::safe;
 use crate::session;
 use serde_json::{json, Map, Value};
 use std::fs;
@@ -124,12 +125,11 @@ fn set(wish: &Value) -> Answer<Value> {
     }
     let words = words(&chosen, &made());
     if words.is_empty() {
-        return Err("The formats of this region could not be made".into());
+        return Err("The formats of this region could not be created".into());
     }
     let place = file();
     fs::create_dir_all(place.parent().unwrap_or(&place)).map_err(why)?;
-    let new = place.with_extension("new");
-    fs::write(&new, Value::from(chosen.clone()).to_string()).and_then(|()| fs::rename(&new, &place)).map_err(why)?;
+    safe::write(&place, Value::from(chosen.clone()).to_string().as_bytes(), 0o644).map_err(why)?;
     tell_others(&chosen, &words, wish["clock"].as_str());
     set_words(words);
     Ok(json!({ "ready": true }))
@@ -148,7 +148,7 @@ fn make(name: &str, sources: &Path) -> Answer<()> {
     // It warns about small things in many of them and makes them all the same.
     let done = run("env", &[&path, "localedef", "--no-archive", "--force", "-i", &source.to_string_lossy(), "-f", "UTF-8", &format!("{}/", new.display())], 90);
     if !new.join("LC_TIME").is_file() {
-        return Err(done.err().unwrap_or_else(|| "The formats of this region could not be made".into()));
+        return Err(done.err().unwrap_or_else(|| "The formats of this region could not be created".into()));
     }
     fs::rename(new, target).map_err(why)
 }

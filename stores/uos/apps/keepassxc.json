@@ -3,7 +3,7 @@
   "id": "keepassxc",
   "name": "KeePassXC",
   "summary": "Your passwords in one encrypted file",
-  "description": ["The file stays with you. It fills in passwords and makes new strong ones."],
+  "description": ["The file stays with you. It fills in passwords and creates new strong ones."],
   "developer": "KeePassXC Team",
   "license": "GPL-3.0-or-later",
   "website": "https://keepassxc.org",

@@ -26,7 +26,7 @@ function rowOf(job) {
   const rest = job.pause
     ? `<button ${on('jobs:pause', id)} ${stopping ? 'disabled' : ''}>${job.rests ? 'Continue' : 'Pause'}</button>`
     : '';
-  return `<div class="file-job glass thick" data-key="${id}"><b dir="auto">${esc(title)}</b>${note ? `<small class="job-note" dir="auto">${esc(note)}</small>` : ''}${barOf(percent)}<div><small>${esc(now)}</small>${rest}<button ${on('jobs:stop', id)} ${stopping ? 'disabled' : ''}>Cancel</button></div></div>`;
+  return `<div class="file-job glass thick" data-key="${id}"><b dir="auto" data-ours>${esc(title)}</b>${note ? `<small class="job-note" dir="auto" data-ours>${esc(note)}</small>` : ''}${barOf(percent)}<div><small>${esc(now)}</small>${rest}<button ${on('jobs:stop', id)} ${stopping ? 'disabled' : ''}>Cancel</button></div></div>`;
 }
 
 export function drawJobs() {

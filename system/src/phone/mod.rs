@@ -28,6 +28,8 @@ mod transfer;
 #[cfg(test)]
 mod tests;
 
+pub use bus::{Arg, Bus, Message};
+
 use crate::files;
 use crate::run::Answer;
 use crate::save_places;
@@ -54,7 +56,7 @@ static LAST: AtomicU64 = AtomicU64::new(0);
 
 /// Files that are sent at once.
 const MOST_FILES: usize = 500;
-const STOPPED: &str = "The connection to devices stopped. Try it again";
+const STOPPED: &str = "The connection to devices stopped. Try again";
 
 /// Keys, linked devices, and files on their way. Only this user can read it, and no app of the page.
 pub fn folder() -> PathBuf {

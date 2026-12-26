@@ -149,7 +149,7 @@ fn let_avahi_wake() {
 pub fn turn(word: &str, on: bool) -> Answer<()> {
     let extra = find(word)?;
     if !is_there(extra) {
-        return Err("This part is not there yet".into());
+        return Err("This part is not installed yet".into());
     }
     let choices = choices::read();
     let shared = if word == "printing" && !on { &[] } else { for_shared_printers(&choices) };
@@ -218,7 +218,7 @@ pub fn go_on(choices: &Value) {
 fn begin(what: &str, word: &str) -> Answer<()> {
     find(word)?;
     if is_running() {
-        return Err("Another part is being added right now. Try again when it is done".into());
+        return Err("Another part is currently being added. Try again when this is finished".into());
     }
     note(json!({ "job": { "do": what, "what": word }, "step": "look", "percent": 0, "error": null }));
     run("systemctl", &["start", "--no-block", UNIT], 20).map(drop)
@@ -327,7 +327,7 @@ fn fetch(extra: &Extra) -> Answer<()> {
     let _ = run("apt-get", &["clean"], 60);
     if extra.word == SCANNER {
         note(json!({ "step": "lists", "percent": 0 }));
-        run("freshclam", &["--quiet"], HOUR).map_err(|_| "The lists of bad files could not be downloaded. Is there an internet connection?")?;
+        run("freshclam", &["--quiet"], HOUR).map_err(|_| "The lists of malicious files could not be downloaded. Is there an internet connection?")?;
     }
     Ok(())
 }

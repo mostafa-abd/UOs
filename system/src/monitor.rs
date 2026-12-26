@@ -377,7 +377,7 @@ impl Graphics {
             return Ok(Graphics::Counted(Box::new(Clients::new(root.join("proc"), driver))));
         }
         Err(match cards.first() {
-            Some((_, driver)) => format!("The driver of the graphics card ({driver}) does not tell how busy it is"),
+            Some((_, driver)) => format!("The driver of the graphics card ({driver}) does not report its usage"),
             None => "There is no driver for a graphics card".into(),
         })
     }

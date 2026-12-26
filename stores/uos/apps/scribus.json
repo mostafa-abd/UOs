@@ -3,7 +3,7 @@
   "id": "scribus",
   "name": "Scribus",
   "summary": "Lays out magazines, posters and books",
-  "description": ["Pages with frames, columns and colors for the printing house."],
+  "description": ["Pages with frames, columns and colors for professional printing."],
   "developer": "Scribus developers",
   "license": "GPL-2.0-or-later",
   "website": "https://www.scribus.net/",

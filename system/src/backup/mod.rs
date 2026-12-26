@@ -74,7 +74,7 @@ fn folder() -> PathBuf {
 }
 
 fn read(path: &Path) -> Value {
-    fs::read(path).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or(Value::Null)
+    safe::json(path).unwrap_or_default()
 }
 
 /// Null until there is a backup.
@@ -91,7 +91,7 @@ fn notes_file() -> PathBuf {
     home().join(".local/state/universal-os/backup.json")
 }
 
-/// { "last", "size", "problem", "told", "tidied", "checked" }
+/// { "last", "size", "problem", "unread", "told", "tidied", "checked" }
 fn notes() -> Value {
     Some(read(&notes_file())).filter(Value::is_object).unwrap_or_else(|| json!({}))
 }
@@ -207,7 +207,7 @@ fn target(choices: &Value) -> Answer<(PathBuf, Store)> {
     };
     let data = place.join(TOP).join(name).join("data");
     if !data.is_dir() {
-        return Err("The backup is not on its disk any more".into());
+        return Err("The backup no longer exists on its disk".into());
     }
     Ok((place, Store { place: data, password }))
 }
@@ -215,7 +215,7 @@ fn target(choices: &Value) -> Answer<(PathBuf, Store)> {
 /// Where a backup lies that was found on a disk. Both names come from the page.
 fn place_on(disk: &str, name: &str) -> Answer<PathBuf> {
     let place = disks::root(disk)?.join(TOP).join(files::good_name(name)?);
-    if read(&place.join("about.json")).is_object() { Ok(place) } else { Err("There is no backup in this place any more".into()) }
+    if read(&place.join("about.json")).is_object() { Ok(place) } else { Err("There is no longer a backup in this place".into()) }
 }
 
 fn store_on(disk: &str, name: &str, password: &str) -> Answer<Store> {
@@ -243,7 +243,7 @@ pub fn state() -> Value {
             state[key] = choices[key].clone();
         }
         state["server"] = choices["disk"].as_str().and_then(server_number).is_some().into();
-        for key in ["last", "size", "problem"] {
+        for key in ["last", "size", "problem", "unread"] {
             state[key] = notes[key].clone();
         }
         let place = choices["disk"].as_str().and_then(find_disk);
@@ -341,7 +341,7 @@ pub fn start(disk: &str, name: &str, password: &str) -> Answer<Value> {
 fn make_new(root: &Path, password: &str) -> Answer<(String, bool)> {
     let locked = !password.is_empty();
     if locked && password.chars().count() < LEAST_LETTERS {
-        return Err(format!("The password needs {LEAST_LETTERS} letters or more"));
+        return Err(format!("The password needs {LEAST_LETTERS} characters or more"));
     }
     let top = root.join(TOP);
     fs::create_dir_all(&top).map_err(why)?;
@@ -361,7 +361,7 @@ fn make_new(root: &Path, password: &str) -> Answer<(String, bool)> {
     Ok((place.file_name().unwrap_or_default().to_string_lossy().into_owned(), locked))
 }
 
-const BUSY: &str = "The backup is being used right now. Try it again in some minutes";
+const BUSY: &str = "The backup is currently in use. Try again in some minutes";
 
 /// The answer comes at once, and the page sees how it goes on.
 pub fn now_please() -> Answer<Value> {
@@ -524,8 +524,8 @@ fn remind(choices: &Value, notes: &Value, now: u64) {
     if since("last") > PATIENCE && notes["last"].is_u64() && since("told") > PATIENCE / 2 {
         let (days, name) = (since("last") / DAY, choices["name"].as_str().unwrap_or_default());
         let help = match choices["disk"].as_str().and_then(server_number) {
-            Some(_) => format!("“{name}” did not answer. Connect it in Files, and the backup goes on by itself."),
-            None => format!("Connect the disk “{name}”, and it goes on by itself."),
+            Some(_) => format!("“{name}” did not respond. Connect it in Files, and the backup continues automatically."),
+            None => format!("Connect the disk “{name}”, and it continues automatically."),
         };
         notices::say(&format!("No backup for {days} days"), &help);
         note(json!({ "told": now }));
@@ -581,11 +581,12 @@ fn write(choices: &Value) -> Answer<()> {
     safe::write(&without, without_text(&from, &choices["leave"]).as_bytes(), 0o600).map_err(why)?;
     let mut size = 0;
     show("copy", None);
-    store.keep(&from, &without, time, |line| match line["message_type"].as_str() {
+    let unread = store.keep(&from, &without, time, |line| match line["message_type"].as_str() {
         Some("status") => show("copy", line["percent_done"].as_f64().map(|done| (done * 100.0) as u64)),
         Some("summary") => size = line["total_bytes_processed"].as_u64().unwrap_or(0),
         _ => {}
     })?;
+    tell_unread(&unread, &from);
     note(json!({ "last": now(), "size": size }));
     show("tidy", None);
     store.thin()?;
@@ -600,10 +601,20 @@ fn write(choices: &Value) -> Answer<()> {
         note(json!({ "tidied": now }));
     } else if is_old("checked", 30) {
         show("check", None);
-        store.check().map_err(|reason| if store::was_stopped() { reason } else { format!("The backup has a mistake. Begin a new one on this disk or on another one. ({reason})") })?;
+        store.check().map_err(|reason| if store::was_stopped() { reason } else { format!("The backup contains an error. Begin a new one on this disk or on another one. ({reason})") })?;
         note(json!({ "checked": now }));
     }
     Ok(())
+}
+
+/// Keeps for the page which files are not in the new version, and says so when it is the first time.
+fn tell_unread(unread: &store::Unread, from: &Path) {
+    let was_whole = notes()["unread"].is_null();
+    let names: Vec<_> = unread.first.iter().map(|path| Path::new(path).strip_prefix(from).unwrap_or(Path::new(path)).to_string_lossy()).collect();
+    note(json!({ "unread": names.first().map(|_| json!({ "count": unread.count, "first": names })) }));
+    if let Some(first) = names.first().filter(|_| was_whole) {
+        notices::say("Some files are not in the backup", &format!("Files that could not be read: {}. The first one is “{first}”", unread.count));
+    }
 }
 
 /// A backup does not look behind an open folder with a password, and would hold an empty one. In a
@@ -721,7 +732,7 @@ mod tests {
         let store = Store { place: place.join("data"), password: Some("a long password".into()) };
         store.test().unwrap();
         let wrong = Store { place: store.place.clone(), password: Some("another one".into()) };
-        assert_eq!(wrong.test().unwrap_err(), "This password is not right");
+        assert_eq!(wrong.test().unwrap_err(), "This password is not correct");
         let nowhere = Store { place: place.join("nothing"), password: None };
         assert!(nowhere.test().is_err());
 
@@ -733,7 +744,7 @@ mod tests {
             Some("status") => percents.push(line["percent_done"].as_f64()),
             Some("summary") => size = line["total_bytes_processed"].as_u64().unwrap(),
             _ => {}
-        }).unwrap());
+        }).unwrap() == store::Unread::default());
         assert_eq!(size, 3 + 4 + 4, "caches, apps and the chosen folder are left out");
         write("Documents/Plan.txt", "two, which is longer");
         fs::remove_file(home.join("Documents/قائمة [1].txt")).unwrap();
@@ -765,16 +776,31 @@ mod tests {
         assert_eq!(read("Documents/Plan.txt").as_deref(), Some("two, which is longer"), "the newer one stays when no version was kept");
         assert_eq!(read("Documents/New.txt").as_deref(), Some("new"));
         assert_eq!(read(".config/app/settings").as_deref(), Some("now"), "until the next start");
+        // A folder that got a password after the backup does not take the files of then.
+        write("Diary [$1]/day", "plain");
+        store.keep(&home, &without, 2500, |_| ()).unwrap();
+        fs::remove_dir_all(home.join("Diary [$1]")).unwrap();
+        write("Diary [$1]/.locked/about.json", r#"{ "id": "1" }"#);
+        store.keep(&home, &without, 2600, |_| ()).unwrap();
+        bring::bring_now(&store, 2500, true, false).unwrap();
+        assert!(read("Diary [$1]/day").is_none());
+        assert_eq!(read("Diary [$1] (from the backup)/day").as_deref(), Some("plain"));
+        // The same one goes where it was.
+        bring::bring_now(&store, 2600, true, false).unwrap();
+        assert!(!home.join("Diary [$1] (from the backup) 2").exists());
+        write("Diary [$1]/.locked/about.json", r#"{ "id": "2" }"#);
+        bring::bring_now(&store, 2600, true, false).unwrap();
+        assert_eq!(read("Diary [$1] (from the backup) 2/.locked/about.json").as_deref(), Some(r#"{ "id": "1" }"#));
         assert!(bring::is_waiting());
         settle();
         assert!(!bring::is_waiting());
         assert_eq!(read(".config/app/settings").as_deref(), Some("then"));
 
-        for time in 3..9 {
+        for time in 5..9 {
             store.keep(&home, &without, time * 1000, |_| ()).unwrap();
         }
         store.make_room().unwrap();
-        assert_eq!(store.times().unwrap().last(), Some(&3000), "the oldest ones go first");
+        assert_eq!(store.times().unwrap().last(), Some(&2500), "the oldest ones go first");
     }
 
     #[test]

@@ -129,8 +129,8 @@ fn words(error: std::io::Error) -> String {
     use std::io::ErrorKind::{StorageFull, TimedOut, WouldBlock};
     match error.kind() {
         StorageFull => "The disk is full".into(),
-        TimedOut | WouldBlock => "The other device did not answer in time".into(),
-        _ => format!("The connection broke: {error}"),
+        TimedOut | WouldBlock => "The other device did not respond in time".into(),
+        _ => format!("The connection was interrupted: {error}"),
     }
 }
 
@@ -188,9 +188,9 @@ impl Hub {
             state: AtomicU8::new(MOVING), note: Mutex::default(), stopped: AtomicBool::new(false),
         });
         let mut moves = self.moves.lock().unwrap();
-        // Only the newest ones are remembered.
-        if moves.len() >= 60 {
-            let old = moves.iter().position(|moved| !moved.is_moving()).unwrap_or(0);
+        // Only the newest ones are remembered, and all that are still on their way.
+        while moves.len() >= 60 {
+            let Some(old) = moves.iter().position(|moved| !moved.is_moving()) else { break };
             moves.remove(old);
         }
         moves.push(Arc::clone(&moved));
@@ -201,7 +201,7 @@ impl Hub {
 
     pub fn stop_move(&self, id: u64) -> Answer<Value> {
         let moves = self.moves.lock().unwrap();
-        moves.iter().find(|moved| moved.id == id).ok_or("This file is not on its way any more")?.stop();
+        moves.iter().find(|moved| moved.id == id).ok_or("This file is no longer being transferred")?.stop();
         Ok(Value::Null)
     }
 
@@ -222,6 +222,8 @@ impl Hub {
 
     /// Hands a file that arrived to the bridge, which puts it into its folder.
     pub fn hand_over(&self, moved: &Move, file: &str, from: &str) {
+        // It is on the disk before the other device hears that it arrived.
+        let _ = fs::File::open(self.folder.join(file)).and_then(|file| file.sync_data());
         let name = Some(clean_name(&moved.name.lock().unwrap())).filter(|name| !name.is_empty()).unwrap_or_else(|| "File".into());
         self.desk.event(json!({ "take": { "move": moved.id, "file": file, "name": name, "from": from } }));
     }
@@ -245,7 +247,7 @@ impl Hub {
         let key = format!("files:{}", last.device);
         let name = last.name.lock().unwrap().clone();
         if let Some(reason) = last.problem() {
-            return self.desk.tell(Notice::new(key, format!("“{name}” did not arrive"), reason));
+            return self.desk.tell(Notice::new(key, format!("“{name}” was not received"), reason));
         }
         if last.is_moving() || last.state.load(Ordering::Relaxed) != ARRIVED {
             return;
@@ -271,7 +273,7 @@ impl Hub {
     /// Fetches what belongs to a packet, from the device that sent it.
     pub fn fetch(&self, device: &Linked, link: &Link, packet: &Value) -> Answer<(Pipe, Option<u64>)> {
         let port = number(&packet["payloadTransferInfo"]["port"]).and_then(|port| u16::try_from(port).ok()).filter(|port| *port >= 1024);
-        let port = port.ok_or("The device did not say where the file is")?;
+        let port = port.ok_or("The device did not specify where the file is")?;
         let size = number(&packet["payloadSize"]).filter(|size| *size > 0);
         let socket = TcpStream::connect_timeout(&SocketAddr::new(link.address, port), Duration::from_secs(8)).map_err(words)?;
         prepare(&socket)?;
@@ -325,7 +327,7 @@ impl Hub {
         let (name, path, mut file) = self.new_file()?;
         let done = copy(self, moved, &mut pipe, &mut file, size.unwrap_or(u64::MAX));
         let done = done.and_then(|done| file.sync_data().map(|()| done).map_err(words));
-        let whole = done.and_then(|done| if size.is_none_or(|size| size == done) { Ok(()) } else { Err("Only a part of it arrived".to_owned()) });
+        let whole = done.and_then(|done| if size.is_none_or(|size| size == done) { Ok(()) } else { Err("Only a part of it was delivered".to_owned()) });
         if let Err(reason) = whole {
             let _ = fs::remove_file(path);
             return Err(reason);
@@ -363,7 +365,7 @@ impl Hub {
             hub.drop_files(&files);
             let failed = moves.iter().find_map(|moved| moved.problem());
             if let Some(reason) = failed {
-                hub.desk.tell(Notice::new(format!("sent:{}", device.id), format!("Not everything went to {}", device.name), reason));
+                hub.desk.tell(Notice::new(format!("sent:{}", device.id), format!("Not all files were sent to {}", device.name), reason));
             }
         });
         Ok(Value::Null)
@@ -386,13 +388,13 @@ impl Hub {
         }
         // An empty file has nothing that could be fetched.
         if file.size == 0 {
-            return if link.send(&about) { Ok(()) } else { Err("The device is not connected any more".into()) };
+            return if link.send(&about) { Ok(()) } else { Err("The device is no longer connected".into()) };
         }
-        let door = PORTS.clone().find_map(|port| TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).ok()).ok_or("Too many files are on their way at once")?;
+        let door = PORTS.clone().find_map(|port| TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).ok()).ok_or("Too many files are being transferred at the same time")?;
         about["payloadSize"] = file.size.into();
         about["payloadTransferInfo"] = json!({ "port": door.local_addr().map_err(words)?.port() });
         if !link.send(&about) {
-            return Err("The device is not connected any more".into());
+            return Err("The device is no longer connected".into());
         }
         let socket = wait_for(&door, link, moved)?;
         prepare(&socket)?;
@@ -400,7 +402,7 @@ impl Hub {
         let (mut pipe, _) = Pipe::open(session, socket)?;
         let done = copy(self, moved, &mut from, &mut pipe, file.size)?;
         pipe.finish();
-        if done == file.size { Ok(()) } else { Err("The file changed while it was sent".into()) }
+        if done == file.size { Ok(()) } else { Err("The file was changed while it was being sent".into()) }
     }
 }
 
@@ -418,12 +420,25 @@ fn wait_for(door: &TcpListener, link: &Link, moved: &Move) -> Answer<TcpStream> 
             }
         }
     }
-    Err("The other device did not take the file".into())
+    Err("The other device did not accept the file".into())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_on_its_way_stays_in_the_list() {
+        let one = super::super::tests::Computer::new("many");
+        let ended = one.hub.begin_move("Phone", "before.txt", true, None);
+        ended.end(&Ok(()));
+        let moves: Vec<_> = (0..100).map(|number| one.hub.begin_move("Phone", &format!("{number}.txt"), true, None)).collect();
+        let list = || one.hub.moves.lock().unwrap().iter().map(|moved| moved.id).collect::<Vec<_>>();
+        assert_eq!(list(), moves.iter().map(|moved| moved.id).collect::<Vec<_>>());
+        moves.iter().for_each(|moved| moved.end(&Ok(())));
+        one.hub.begin_move("Phone", "after.txt", true, None);
+        assert_eq!(list().len(), 60);
+    }
 
     #[test]
     fn only_files_of_the_bridge_are_sent() {

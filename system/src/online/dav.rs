@@ -79,7 +79,7 @@ fn code(node: Option<&Node>) -> Option<u16> {
 
 fn read(top: Node) -> Answer<(Vec<Found>, Option<String>)> {
     if !top.is(Space::Dav, "multistatus") {
-        return Err("The server was not understood".into());
+        return Err("The answer of the server was not understood".into());
     }
     let mut token = None;
     let mut list = Vec::new();
@@ -116,14 +116,14 @@ fn door(client: &mut Client, seen: &Url, start: Url, props: &str) -> Answer<Opti
         let mut reply = client.ask_openly("PROPFIND", &url, &[("Depth", "0"), XML], &find(props))?;
         if matches!(reply.status, 401 | 403 | 207) {
             if !seen.is_near(&url) {
-                return Err(format!("{} sends to another server, {}. Enter that one as the server if you trust it", seen.host, url.host));
+                return Err(format!("{} redirects to another server, {}. Enter that one as the server if you trust it", seen.host, url.host));
             }
             reply = client.ask("PROPFIND", &url, &[("Depth", "0"), XML], &find(props))?;
         }
         match reply.status {
             207 => return Ok(Some((url, several(reply)?.0))),
             301 | 302 | 303 | 307 | 308 => {
-                let place = reply.header("location").ok_or("The server was not understood")?;
+                let place = reply.header("location").ok_or("The answer of the server was not understood")?;
                 // Behind some gates the server does not know that it is encrypted.
                 let place = place.strip_prefix(&format!("http://{}/", url.host)).map_or(place.to_owned(), |path| format!("/{path}"));
                 url = url.join(&place)?;
@@ -192,7 +192,7 @@ fn homes_from(client: &mut Client, server: &Url, (url, list): &(Url, Vec<Found>)
         for link in links {
             let place = url.join(&link.text)?;
             if !server.is_near(&place) {
-                return Err(format!("{} sends to another server, {}", server.host, place.host));
+                return Err(format!("{} redirects to another server, {}", server.host, place.host));
             }
             out.push(place.show());
         }
@@ -206,7 +206,7 @@ fn homes_from(client: &mut Client, server: &Url, (url, list): &(Url, Vec<Found>)
     if let Some(person) = person {
         let place = url.join(&person)?;
         if !server.is_near(&place) {
-            return Err(format!("{} sends to another server, {}", server.host, place.host));
+            return Err(format!("{} redirects to another server, {}", server.host, place.host));
         }
         let homes = all(&place, &look(client, &place, "0", props)?)?;
         if !homes.is_empty() {

@@ -64,11 +64,11 @@ const menu = (name, devices) =>
 
 export function soundPane() {
   const head =
-    intro('sound', 'Where sound comes from, and how loud it is.') +
+    intro('sound', 'Where sound is played and recorded, and how loud it is.') +
     problem(error) +
     group(
       row(
-        'Something is wrong?',
+        'Is there a problem?',
         button('settings:open', 'sound-check', 'Sound Check…'),
         'Finds out why you hear nothing, or why others do not hear you',
       ),
@@ -95,7 +95,7 @@ export function soundPane() {
           ...(input
             ? [
                 slider('inputVolume', 'Input volume', 'Quiet', 'Loud'),
-                switchRow('Mute', input.muted, on('sound:mute-input'), 'No app hears you'),
+                switchRow('Mute', input.muted, on('sound:mute-input'), 'No app can hear you'),
               ]
             : []),
         )

@@ -60,7 +60,7 @@ test('answers that the installer would refuse are found before', () => {
       if (key === 'password') next.again = value;
       assert.notEqual(problemWith(next), '', `${key}: ${value}`);
     }
-  assert.match(problemWith({ ...answers, again: 'other' }), /not the same/);
+  assert.match(problemWith({ ...answers, again: 'other' }), /not identical/);
 });
 
 test('the last page names everything that is lost', () => {
@@ -77,11 +77,11 @@ test('installing next to Windows does not speak of erasing', () => {
 });
 
 test('disks are described in a few words', () => {
-  assert.equal(describeDisk(windows), 'Has Windows and Files');
+  assert.equal(describeDisk(windows), 'Contains Windows and Files');
   assert.equal(describeDisk(empty), 'Empty');
   assert.equal(
     describeDisk({ contents: ['An encrypted Linux system'] }),
-    'Has an encrypted Linux system',
+    'Contains an encrypted Linux system',
   );
   assert.equal(sizeOf(1e12), '1 TB');
   assert.equal(sizeOf(1.5e12), '1.5 TB');
@@ -159,7 +159,9 @@ test('updates are loaded only with a network, and only if they are wanted', () =
 test('every step of the installer has its words', async () => {
   const folder = 'system/src/bin/universal-os-installer/';
   const texts = await Promise.all(
-    ['main.rs', 'install.rs', 'updates.rs'].map((name) => readFile(folder + name, 'utf8')),
+    ['main.rs', 'install.rs', 'swap.rs', 'updates.rs'].map((name) =>
+      readFile(folder + name, 'utf8'),
+    ),
   );
   const steps = texts.join('').matchAll(/tell\("(\w+)"|=> \("(\w+)", [A-Z]|step: "(\w+)"/g);
   const names = new Set([...steps].map((found) => found.slice(1).find(Boolean)));
@@ -173,4 +175,17 @@ test('the last group shows that the key was written down', () => {
   for (const typed of ['SAMPL', 'ESAM', sampleKey])
     assert.match(problemWithLastGroup(sampleKey, typed), /not the last group/);
   assert.equal(dayOf('2026-12-23'), 'December 23, 2026');
+});
+
+test('the place of Windows brings its own pages and its own warning', () => {
+  const steps = stepsFor({ ...answers, mode: 'replace' });
+  assert.deepEqual(steps.slice(5, 9), ['disk', 'files', 'programs', 'user']);
+  assert.ok(!stepsFor(answers).includes('files'));
+  const { title, text, button } = warningFor(windows, 'replace');
+  assert.match(text, /remains, with all its files/);
+  assert.doesNotMatch(title + text + button, /erase/i);
+  const moving = { files: [], programs: [] };
+  const request = requestFor({ ...answers, mode: 'replace', windows: 2, moving }, windows, ['us']);
+  assert.deepEqual([request.windows, request.moving], [2, moving]);
+  assert.ok(!('moving' in requestFor({ ...answers, moving }, windows, ['us'])));
 });

@@ -110,7 +110,7 @@ pub fn set(value: &Value) -> Answer<Value> {
             mobile.map(|on| scope.spawn(move || device::set_mobile(on))),
         ];
         // All of them are tried, and the first reason is told.
-        let results: Vec<_> = work.into_iter().flatten().map(|one| one.join().unwrap_or_else(|_| Err("It did not work".into()))).collect();
+        let results: Vec<_> = work.into_iter().flatten().map(|one| one.join().unwrap_or_else(|_| Err("It failed".into()))).collect();
         results.into_iter().collect::<Answer<Vec<_>>>().map(|_| Value::Null)
     })
 }

@@ -5,6 +5,7 @@
  */
 import { registerActions, runAction } from '../core/actions.js';
 import { $ } from '../core/dom.js';
+import { isFresh } from '../core/fresh.js';
 import { prefs, reducedMotion } from '../core/prefs.js';
 import { call, installed, onSystem, system } from '../core/system.js';
 import { fileUrl, findHome } from '../data/home-files.js';
@@ -145,7 +146,7 @@ export function stopSaver() {
   screen.remove();
   screen = null;
   document.body.classList.remove('saving');
-  if (prefs.saverLocks && installed && Date.now() - begun > 5000) runAction('lock');
+  if (prefs.saverLocks && installed && !isFresh(begun, 5000)) runAction('lock');
 }
 
 /** The first look at a small copy, for System Settings. */

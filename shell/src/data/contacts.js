@@ -121,6 +121,20 @@ export function movedPerson(person, book) {
   };
 }
 
+/**
+ * Takes merged cards apart again. `before` and `merged` are the lists of that moment. Everybody who was
+ * added or changed since then stays. A card that was deleted on a server comes back as a new one.
+ */
+export function apart(list, before, merged) {
+  const kept = new Map(merged.map((one) => [one.id, one]));
+  const touched = before.filter((one) => kept.get(one.id) !== one);
+  const ids = new Set(touched.map(({ id }) => id));
+  return [
+    ...list.filter(({ id }) => !ids.has(id)),
+    ...touched.map((one) => (one.book && !kept.has(one.id) ? movedPerson(one, one.book) : one)),
+  ];
+}
+
 const accountOf = (book) => books.find((one) => one.book === book)?.account;
 
 /** Somebody who was new has a place as soon as that was written. */
@@ -164,11 +178,27 @@ export function loadContacts() {
 }
 
 let saving = Promise.resolve();
-/** Keeps a new list. Fails when it was not written, and then the list is as it was before. */
+/** The own contacts as they were written last. */
+let written = null;
+
+/** Takes back one change. What was changed again since then stays. */
+function takeBack(before, after) {
+  const [old, own] = [before, after].map((list) => new Map(list.map((one) => [one.id, one])));
+  const now = new Map(people.map((one) => [one.id, one]));
+  for (const id of new Set([...old.keys(), ...own.keys()])) {
+    if (old.get(id) === own.get(id) || now.get(id) !== own.get(id)) continue;
+    if (old.has(id)) now.set(id, old.get(id));
+    else now.delete(id);
+  }
+  people = sorted([...now.values()]);
+}
+
+/** Keeps a new list. Fails when it was not written, and then the change is taken back. */
 export async function keepContacts(next) {
   if (isBroken) throw new Error('The file with your contacts cannot be read. It was not changed.');
   const before = people;
   people = sorted(withIds(next));
+  const after = people;
   tell();
   const old = new Map(before.map((person) => [person.id, person]));
   const now = new Set(people.map(({ id }) => id));
@@ -179,13 +209,10 @@ export async function keepContacts(next) {
   try {
     // Who moves is at the new place before the old one is empty.
     for (const person of changed) await writePerson(person);
-    await keepFile(
-      people.filter(({ book }) => !book),
-      before,
-    );
+    await keepFile(before, after);
     for (const person of gone) await erasePerson(person);
   } catch (error) {
-    people = before;
+    takeBack(before, after);
     tell();
     throw error;
   } finally {
@@ -194,13 +221,18 @@ export async function keepContacts(next) {
   }
 }
 
-async function keepFile(own, before) {
-  const old = before.filter(({ book }) => !book);
+async function keepFile(before, after) {
+  const [old, own] = [before, after].map((list) => list.filter(({ book }) => !book));
   if (old.length === own.length && old.every((person, at) => person === own[at])) return;
-  const text = writeCards(own);
   saving = saving
     .catch(() => {})
-    .then(() => (system ? call('contacts.save', text) : setPref('contacts', text)));
+    .then(async () => {
+      // The list of this moment: a change before this one can have failed, and is not in it.
+      const text = writeCards(people.filter(({ book }) => !book));
+      if (text === written) return;
+      await (system ? call('contacts.save', text) : setPref('contacts', text));
+      written = text;
+    });
   await saving;
 }
 

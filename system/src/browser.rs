@@ -1,6 +1,7 @@
 //! Shows the page of the shell in Brave and talks to it through two pipes that only this
 //! program holds. There is no port, so no other program and no web page can reach it.
 
+use crate::reason;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -135,8 +136,8 @@ impl Browser {
         self.waiting.lock().unwrap().remove(&id);
         match answer {
             Ok(mut answer) if answer["error"].is_null() => Ok(answer["result"].take()),
-            Ok(answer) => Err(answer["error"]["message"].as_str().unwrap_or("The page did not answer").to_owned()),
-            Err(_) => Err("The page did not answer".into()),
+            Ok(answer) => Err(answer["error"]["message"].as_str().unwrap_or("The page did not respond").to_owned()),
+            Err(_) => Err("The page did not respond".into()),
         }
     }
 
@@ -165,6 +166,11 @@ impl Browser {
     fn receive(&self, kind: &str, key: Value, value: &Value) {
         if self.session.lock().unwrap().is_empty() {
             return; // There is no page yet that could listen.
+        }
+        let mut value = value.to_string();
+        // What a call gives back can be the content of a file, and that stays as it is.
+        if kind != "answer" && reason::has_sign(&value) {
+            value = serde_json::from_str(&value).map(|value| reason::plain_all(&value).to_string()).unwrap_or(value);
         }
         let code = format!("uosReceive({},{key},{value})", json!(kind));
         self.send("Runtime.evaluate", json!({ "expression": code, "silent": true }));

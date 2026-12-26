@@ -1,4 +1,5 @@
 /** Keyboard › Shortcuts: every shortcut with its keys, and the ones that the user made. */
+import { joined, t } from '../core/language.js';
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
@@ -56,12 +57,12 @@ let question = null;
 
 function askToTake(id, keys, list, owners) {
   question = { id, list };
-  const names = (list) => list.map(({ name }) => `“${esc(name)}”`).join(' and ');
+  const names = (list) => joined(list.map(({ name }) => `“${esc(t(name))}”`));
   const ours = owners.filter((owner) => owner.id);
   const text = [
-    ours.length ? `They belong to ${names(ours)}, which loses them if you use them here.` : '',
+    ours.length ? `They belong to ${names(ours)}, which will lose them if you use them here.` : '',
     ours.length < owners.length
-      ? `Apps use them for ${names(owners.filter((owner) => !owner.id))} and would not get them any more.`
+      ? `Apps use them for ${names(owners.filter((owner) => !owner.id))} and would no longer receive them.`
       : '',
   ];
   openLayer(
@@ -93,7 +94,7 @@ export function shortcutRow({ id, name, above, app }, detail = '') {
   const about = [
     detail,
     above || app ? '' : 'In the apps of Universal OS',
-    inside.length ? `Also ${inside.join(' and ')} while the desktop is in front` : '',
+    inside.length ? `Also ${joined(inside)} while the desktop is in front` : '',
   ];
   const note =
     recorded != null
@@ -131,7 +132,7 @@ const detailOf = { app: () => '', automation: () => 'Automation' };
 
 const ownRow = ({ id, name, kind, target, keys }) =>
   row(
-    `<span class="own-shortcut">${signOf(kind, target)}<span dir="auto">${esc((kind === 'automation' && automationOf(`automation-${target}`)?.name) || name)}</span></span>`,
+    `<span class="own-shortcut">${signOf(kind, target)}<span dir="auto" data-ours>${esc((kind === 'automation' && automationOf(`automation-${target}`)?.name) || name)}</span></span>`,
     `<span class="shortcut-keys">${keysButton(recorderId(id, 0), 'shortcut:record', recorderId(id, 0), keys, 'Add Keys')}<button class="round-button" ${on('own-shortcut:remove', id)} title="Remove" aria-label="Remove ${esc(name)}">${symbol('close', 2)}</button></span>`,
     recorderNote(recorderId(id, 0), false) ||
       (detailOf[kind]?.() ?? `<span dir="auto">${esc(target)}</span>`),
@@ -196,7 +197,7 @@ async function newOwn(kind) {
           .join('')}</select>${symbol('select', 2.2)}</label>`
       : '<input name="target" aria-label="Address" placeholder="example.com" autocomplete="off" spellcheck="false" maxlength="1000">';
   openLayer(
-    `<form class="dialog own-dialog glass thick" data-form="own-shortcut" data-kind="${kind}" role="dialog" aria-label="New shortcut"><span class="way-icon">${symbol(kind === 'app' ? 'applications' : 'web')}</span><h2>${kind === 'app' ? 'Which app?' : 'Which website?'}</h2><p role="alert">You choose the keys next.</p>${field}<div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">Continue</button></div></form>`,
+    `<form class="dialog own-dialog glass thick" data-form="own-shortcut" data-kind="${kind}" role="dialog" aria-label="New shortcut"><span class="way-icon">${symbol(kind === 'app' ? 'applications' : 'web')}</span><h2>${kind === 'app' ? 'Which app?' : 'Which website?'}</h2><p role="alert">Next, you choose the keys.</p>${field}<div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">Continue</button></div></form>`,
     { dim: true },
   );
   $('.own-dialog [name="target"]').focus();
@@ -207,7 +208,7 @@ function submitOwn(form) {
   const typed = form.elements.target.value;
   const target = kind === 'web' ? pageFrom(typed) : typed;
   if (!target) {
-    $('p', form).textContent = 'Type the address of a website, such as example.com.';
+    $('p', form).textContent = 'Enter the address of a website, such as example.com.';
     return;
   }
   closeLayer();
@@ -267,7 +268,7 @@ export function initShortcutsPane() {
     },
     'shortcut:ask-restore': () =>
       openLayer(
-        `<div class="dialog glass thick" role="alertdialog" aria-label="Restore all shortcuts?"><h2>Restore all shortcuts?</h2><p>Every shortcut gets its standard keys back. Your own shortcuts stay, unless they use the same keys.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('shortcut:restore-all')}>Restore</button></div></div>`,
+        `<div class="dialog glass thick" role="alertdialog" aria-label="Restore all shortcuts?"><h2>Restore all shortcuts?</h2><p>Every shortcut returns to its standard keys. Your own shortcuts stay, unless they use the same keys.</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('shortcut:restore-all')}>Restore</button></div></div>`,
         { dim: true },
       ),
     'shortcut:restore-all': () => {

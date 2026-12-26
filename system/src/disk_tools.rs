@@ -95,7 +95,7 @@ pub fn work(what: &str, with: &Value, tell: impl FnMut(Value)) -> Answer<Value> 
     let all = Objects(&objects);
     let name = with["disk"].as_str().unwrap_or_default();
     let drive = all.blocks().find(|block| device(&all, block) == name).map(|block| all.text(block, "Block", "Drive")).filter(|drive| !drive.is_empty());
-    let _rest = disks::rest(drive.ok_or("This disk is not there any more")?)?;
+    let _rest = disks::rest(drive.ok_or("This disk is no longer available")?)?;
     warden::call(what, with, tell)
 }
 

@@ -1,3 +1,4 @@
+import { isFresh } from '../core/fresh.js';
 import { call, onStatus, status, system } from '../core/system.js';
 import { onPrefChange, prefs } from '../core/prefs.js';
 import { degrees, hourText } from '../core/region.js';
@@ -48,7 +49,11 @@ export function readSky(code = 'cloudy') {
 const WINDS = ['north', 'north east', 'east', 'south east', 'south', 'south west', 'west'];
 const windFrom = (degrees) => [...WINDS, 'north west'][Math.round(degrees / 45) % 8];
 const pressureWords = (value) =>
-  value < 1000 ? 'Low, often with rain.' : value > 1025 ? 'High, often dry.' : 'As usual.';
+  value < 1000
+    ? 'Low, often with rain.'
+    : value > 1025
+      ? 'High, often with dry weather.'
+      : 'As usual.';
 const strength = (uv) =>
   uv < 3 ? 'Low' : uv < 6 ? 'Moderate' : uv < 8 ? 'High' : uv < 11 ? 'Very high' : 'Extreme';
 
@@ -120,7 +125,7 @@ export function readForecast(series, now = new Date()) {
     }),
     days,
     cards: [
-      ['sun', 'UV index', uv, `${strength(uv)}, when no cloud is in the way.`],
+      ['sun', 'UV index', uv, `${strength(uv)}, without clouds.`],
       [
         'wind',
         'Wind',
@@ -189,7 +194,7 @@ export const reloadWeather = () => load();
 
 const isOld = (place) => {
   const { error, time } = known.get(keyOf(place)) ?? { time: 0 };
-  return Boolean(error) || Date.now() - time > HOUR;
+  return Boolean(error) || !isFresh(time, HOUR);
 };
 
 /** Asks for the places in the list of the window, at most every 10 minutes when nothing answers. */

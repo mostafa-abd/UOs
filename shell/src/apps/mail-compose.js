@@ -4,7 +4,7 @@ import { $, esc, on } from '../core/dom.js';
 import { system } from '../core/system.js';
 import { formatBytes } from '../data/home-files.js';
 import { isPlain, lookStyle } from '../data/font-look.js';
-import { isChanged, openedDraft } from '../data/mail.js';
+import { filesAfterSave, isChanged, openedDraft } from '../data/mail.js';
 import { ask } from '../data/mail-ask.js';
 import { symbol } from '../art/icons.js';
 import { useFontPanel } from '../shell/font-panel.js';
@@ -64,10 +64,18 @@ function save(letter) {
     const { draft, account } = letter;
     if (!isChanged(draft, letter.saved)) return;
     const sent = structuredClone(draft);
+    const files = [...draft.files];
     const place = await ask('draft', { account, ...sent });
     letter.saved = sent;
     const old = draft.draft;
     draft.draft = place.uid ? place : null;
+    // Another sender was chosen meanwhile. Its drafts have other numbers, so this one is not theirs.
+    if (letter.account !== account && draft.draft) {
+      draft.draft = null;
+      letter.saved = {};
+      await ask('move', { account, ...place, to: 'trash' }).catch(() => {});
+      return onChange(account, 'drafts');
+    }
     // Files that were in the older draft went away together with it.
     if (
       old &&
@@ -75,7 +83,7 @@ function save(letter) {
       sent.files.some(({ box, uid }) => box === old.box && uid === old.uid)
     ) {
       const now = openedDraft(await ask('read', { account, ...place }), place).files;
-      draft.files = [...now, ...draft.files.slice(sent.files.length)];
+      draft.files = filesAfterSave(draft.files, files, now);
       letter.saved.files = structuredClone(now);
     }
     onChange(account, 'drafts');
@@ -132,7 +140,7 @@ async function send() {
   if (!letter || letter.busy) return;
   const { draft, account, answered } = letter;
   if (![draft.to, draft.cc, draft.bcc].some((field) => field.trim())) {
-    letter.problem = 'Write an address first.';
+    letter.problem = 'Enter an address first.';
     return redraw();
   }
   Object.assign(letter, { busy: true, problem: '' });
@@ -140,7 +148,8 @@ async function send() {
   try {
     await letter.work.catch(() => {});
     const { saved } = await ask('send', { account, answered, ...draft });
-    if (!saved) notify('mail', 'Sent', 'The letter went out, but the server kept no copy in Sent.');
+    if (!saved)
+      notify('mail', 'Sent', 'The message was sent, but the server did not keep a copy in Sent.');
     const tab = holderOf(letter);
     if (tab) tab.writing = null;
     onChange(account, 'sent');
@@ -167,7 +176,7 @@ function addFiles(letter, files) {
   for (const { path, name, bytes = 0, size = bytes } of files) {
     total += size;
     if (total > MOST_BYTES) {
-      letter.problem = `“${name}” is too large. All files together can have 25 MB.`;
+      letter.problem = `“${name}” is too large. All files together can be up to 25 MB.`;
       break;
     }
     letter.draft.files.push({ path, name, size });
@@ -206,7 +215,7 @@ export function renderCompose({ id, account, draft, problem, busy }) {
 
 /** What gets lost on the way in most programs for mail is not offered. */
 const letters = {
-  title: 'For this whole letter. Whoever does not have the font sees a similar one.',
+  title: 'For this whole message. Recipients who do not have the font see a similar one.',
   ...{ least: 10, most: 36, size: 14, takes: ['size', 'spacing', 'color', 'lines'] },
   read: () => (state.writing && !state.writing.busy ? (state.writing.draft.look ?? {}) : null),
   write(look) {

@@ -5,8 +5,8 @@ import { sizeOf } from './updates.js';
 const day = (seconds) => dateText(new Date(seconds * 1000), { month: 'long', day: 'numeric' });
 
 const steps = {
-  check: 'Checking whether the new version fits this computer…',
-  load: 'Downloading the new version. You can go on working…',
+  check: 'Checking whether the new version is compatible with this computer…',
+  load: 'Downloading the new version. You can continue working…',
 };
 
 const parts = (count) => `${count} ${count === 1 ? 'part' : 'parts'} of the system`;
@@ -24,12 +24,12 @@ export function describeBase(state) {
   if (state.running)
     return {
       text: `Getting ${name}`,
-      detail: steps[state.step] ?? 'One moment…',
+      detail: steps[state.step] ?? 'Please wait…',
       actions: ['cancel'],
     };
   if (state.waiting)
     return {
-      text: `${name} comes at the restart`,
+      text: `${name} will be installed at the restart`,
       detail: 'Restart when you do not need the computer for about an hour.',
       actions: ['cancel', 'restart'],
     };
@@ -41,19 +41,19 @@ export function describeBase(state) {
     };
   if (state.ready)
     return {
-      text: `${name} is downloaded`,
-      detail: `It is put in while the computer restarts. ${parts(state.ready.count)} will be new.`,
+      text: `${name} has been downloaded`,
+      detail: `It is installed while the computer restarts. ${parts(state.ready.count)} will be new.`,
       actions: ['cancel', 'start'],
     };
   if (state.failed)
     return {
-      text: `${name} did not work`,
-      detail: `The version from before is back since ${day(state.failed.time)}. Nothing of yours is lost. You can try again after a later update.`,
+      text: `${name} failed`,
+      detail: `The previous version has been restored since ${day(state.failed.time)}. None of your data is lost. You can try again after a later update.`,
       actions: state.offered ? ['load'] : [],
     };
   return {
     text: `${name} is ready for you`,
-    detail: `The base of the system gets a new big version. Your files, apps and settings stay. Debian ${state.now} goes on working too.`,
+    detail: `The base of the system receives a new major version. Your files, apps and settings stay. Debian ${state.now} also continues to work.`,
     actions: ['load'],
   };
 }
@@ -64,7 +64,7 @@ export function warningsOf({ ready }) {
   const { gone = [], foreign = [], size = 0 } = ready;
   return [
     size ? `The new version takes ${sizeOf(size)} on the disk.` : '',
-    gone.length ? `These programs do not exist there and are removed: ${gone.join(', ')}.` : '',
+    gone.length ? `These programs do not exist there and will be removed: ${gone.join(', ')}.` : '',
     foreign.length
       ? `Programs from these other places stay as they are, and may need an update from there: ${foreign.join(', ')}.`
       : '',
@@ -74,5 +74,5 @@ export function warningsOf({ ready }) {
 /** Until when the version from before the upgrade is kept, or nothing. */
 export const describeWayBack = ({ back }) =>
   back
-    ? `You can go back to ${back.from ? `Debian ${back.from}` : 'the version from before the upgrade'} until ${day(back.until)}. Files that you make until then stay.`
+    ? `You can return to ${back.from ? `Debian ${back.from}` : 'the version before the upgrade'} until ${day(back.until)}. Files that you create until then stay.`
     : '';

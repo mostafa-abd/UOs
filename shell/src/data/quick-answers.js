@@ -58,7 +58,7 @@ export function answerTo(text) {
         title: `${from} in ${money.to}`,
         detail: prefs.askRates
           ? 'There are no exchange rates yet. Try again'
-          : 'Get exchange rates once a day from open.er-api.com?',
+          : 'Download exchange rates once a day from open.er-api.com?',
       };
     const title = exchange(money);
     if (title)

@@ -67,7 +67,7 @@ export function notificationsPane() {
   return (
     intro(
       'notifications',
-      'What apps tell you, at the top of the screen and in Notification Center.',
+      'What apps report, at the top of the screen and in Notification Center.',
     ) +
     `<div class="notice-sample" aria-hidden="true"></div>` +
     group(
@@ -86,10 +86,10 @@ export function notificationsPane() {
         ['large', 'Large'],
       ]),
       select('noticeLook', 'Background', [
-        ['glass', 'Like the desktop'],
+        ['glass', 'As on the desktop'],
         ['light', 'Light'],
         ['dark', 'Dark'],
-        ['own', 'Own color'],
+        ['own', 'Custom color'],
       ]),
       ...(prefs.noticeLook === 'own'
         ? [
@@ -99,7 +99,7 @@ export function notificationsPane() {
             ),
           ]
         : []),
-      ...(prefs.reduceGlass ? [] : [slider('noticeClear', 'See through', 'Solid', 'Clear')]),
+      ...(prefs.reduceGlass ? [] : [slider('noticeClear', 'Transparency', 'Solid', 'Clear')]),
     ) +
     heading('Behavior') +
     group(
@@ -113,19 +113,13 @@ export function notificationsPane() {
           ['15', '15 seconds'],
           ['0', 'Until you close them'],
         ],
-        'Urgent messages always wait for you',
+        'Urgent messages always stay until you close them',
       ),
       toggle('noticeSound', 'Play a sound'),
       ...(system
-        ? [
-            toggle(
-              'noticeLocked',
-              'On the locked screen',
-              'Only how many there are, not what they say',
-            ),
-          ]
+        ? [toggle('noticeLocked', 'On the locked screen', 'Only their number, not their content')]
         : []),
-      row('Test', button('notices:test', '', 'Show a Message')),
+      row('Test', button('notices:test', '', 'Show a message')),
     ) +
     heading('Apps') +
     group(...senders().map(senderRow))

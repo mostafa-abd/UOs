@@ -1,4 +1,5 @@
 /** Drivers: every part of the computer, whether it works, and one button that helps. */
+import { listed } from '../core/language.js';
 import { registerActions } from '../core/actions.js';
 import { esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
@@ -106,11 +107,11 @@ function topRow() {
     return row(
       esc(stepName(work.step)),
       '<progress class="working" aria-label="Working"></progress>',
-      'You can go on working.',
+      'You can continue working.',
     );
   const many = able().length > 1;
   return row(
-    looking ? 'Looking…' : summary(parts),
+    looking ? 'Searching…' : summary(parts),
     `<span class="setting-buttons">${button('drivers:find', '', 'Find Problems', isBusy())}${many ? button('drivers:fix-all', '', 'Fix All', isBusy()) : ''}</span>`,
     work?.restart ? 'Restart to use the new drivers.' : '',
   );
@@ -118,10 +119,10 @@ function topRow() {
 
 /** Secure Boot lets nobody but a person at the keyboard add a key. */
 const keyPart = ({ code }) =>
-  heading('One step is yours') +
-  `<div class="group key-steps"><p>Secure Boot starts only drivers whose key it knows. The driver was built on this computer, so its key is new. This is needed once.</p>${
+  heading('One step requires your action') +
+  `<div class="group key-steps"><p>Secure Boot only starts drivers whose key it recognizes. The driver was built on this computer, so its key is new. This is required once.</p>${
     code
-      ? `<ol>${keySteps.map((step) => `<li>${step}</li>`).join('')}</ol><output aria-label="Code">${esc(code)}</output><p>Write it down. It cannot be seen on the blue screen.</p>`
+      ? `<ol>${keySteps.map((step) => `<li>${step}</li>`).join('')}</ol><output aria-label="Code">${esc(code)}</output><p>Write it down. It is not shown on the blue screen.</p>`
       : ''
   }<div>${button('drivers:code', '', code ? 'New Code' : 'Get a Code')}${code ? `<button class="text-button" ${on('power:ask-restart')}>Restart…</button>` : ''}</div></div>`;
 
@@ -132,7 +133,7 @@ function workPart(work) {
     problem(work.error) +
     (failed.length
       ? problem(
-          `The desktop did not come back with ${failed.map(remedyName).join(' and ')}, so the system from before is in use again.`,
+          `The desktop did not start with ${listed(failed.map(remedyName))}, so the previous system is in use again.`,
         )
       : '') +
     (needsKey ? keyPart(work) : '') +
@@ -141,7 +142,7 @@ function workPart(work) {
           row(
             'Restart',
             `<button class="text-button" ${on('power:ask-restart')}>Restart…</button>`,
-            'The new drivers are used from the next start on',
+            'The new drivers will be used from the next start',
           ),
         )
       : '')
@@ -152,7 +153,7 @@ function firmwareRows({ firmware = {}, running }) {
   const { looked, devices } = firmware;
   const list = devices ?? [];
   const look = row(
-    'Look for new firmware',
+    'Search for new firmware',
     button('drivers:look', '', 'Look', running),
     looked && !list.length
       ? 'Nothing new was found'
@@ -180,33 +181,34 @@ const printerRow = ({ done = [], running }) =>
     : row(
         'Printers',
         button('drivers:fix', 'printing', 'Install…', running),
-        'In the network, or on a cable. Most printers since 2010 need no driver of their own.',
+        'In the network, or connected by cable. Most printers since 2010 need no driver of their own.',
       );
 
 export function driversPane() {
   const head = intro('drivers', 'Every part of this computer, and whether it works.');
-  if (!system) return head + group(row('Drivers', '<span class="value">In the real system</span>'));
-  if (!view) return head + (error ? problem(error) : group(row('Looking…', '')));
+  if (!system)
+    return head + group(row('Drivers', '<span class="value">In the installed system</span>'));
+  if (!view) return head + (error ? problem(error) : group(row('Searching…', '')));
   const { parts, work } = view;
   return (
     head +
     group(topRow()) +
     problem(error) +
     (view.drawnBySoftware
-      ? '<p class="setting-note">The processor draws the desktop now, because no driver lets a graphics card do it.</p>'
+      ? '<p class="setting-note">The processor currently draws the desktop, because no driver supports the graphics card.</p>'
       : '') +
     (work ? workPart(work) : '') +
     (installed
       ? ''
-      : '<p class="setting-note">Started from a stick, the system forgets what it installs. Once it is on a disk, it brings missing drivers by itself.</p>') +
+      : '<p class="setting-note">When started from a USB stick, the system does not keep what it installs. Once it is installed on a disk, it installs missing drivers automatically.</p>') +
     `<div class="group parts">${parts.map(partRow).join('')}</div>` +
     (work
       ? group(
           switchRow(
-            'Bring free drivers by themselves',
+            'Install free drivers automatically',
             work.automatic,
             on('drivers:automatic'),
-            'After installing, and together with the updates. Drivers that are not open source are only installed when you say so.',
+            'After installing, and together with the updates. Drivers that are not open source are only installed with your approval.',
           ),
           printerRow(work),
         ) + firmwareRows(work)
@@ -267,7 +269,7 @@ export function initDriversPane(isPaneOpen) {
       ask(
         {
           title: `Update the firmware of ${name ?? 'this device'}?`,
-          text: `Version ${next} is written into the device itself, mostly while the computer restarts. Keep the computer on its charger and do not turn it off. This cannot be taken back by going to an older version of the system.`,
+          text: `Version ${next} is written to the device itself, usually while the computer restarts. Keep the computer connected to its charger and do not turn it off. This cannot be reversed by returning to an older version of the system.`,
         },
         'Update',
         'drivers:firmware-go',

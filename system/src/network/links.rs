@@ -48,7 +48,7 @@ fn air(device: &str) -> Value {
 pub fn details(link: &str) -> Answer<Value> {
     let link = id(link)?;
     let about = show(link)?;
-    let sort = kind(get(&about, "connection.type")).ok_or("This connection is not there any more")?;
+    let sort = kind(get(&about, "connection.type")).ok_or("This connection no longer exists")?;
     let wireless = |key: &str| get(&about, &format!("802-11-wireless.{key}"));
     let own = get(&about, "ipv4.method") == "manual";
     let mac = get(&about, if sort == "wifi" { "802-11-wireless.cloned-mac-address" } else { "802-3-ethernet.cloned-mac-address" });
@@ -89,7 +89,7 @@ fn moved(device: &str, way: &str) -> Option<u64> {
 
 /// "192.168.1.20/24", "192.168.1.20" with the usual size of a home, or with 255.255.255.0.
 fn address(text: &str) -> Answer<String> {
-    let bad = || "Write an address such as 192.168.1.20".to_owned();
+    let bad = || "Enter an address such as 192.168.1.20".to_owned();
     let (address, size) = text.trim().split_once(['/', ' ']).unwrap_or((text.trim(), "24"));
     let address: Ipv4Addr = address.parse().map_err(|_| bad())?;
     let size = match size.trim().parse::<u32>() {
@@ -142,7 +142,7 @@ fn words(changes: &Value, sort: &str) -> Answer<Vec<(&'static str, String)>> {
         if own {
             let address = address(changes["address"].as_str().unwrap_or_default())?;
             if !gateway.is_empty() && gateway.parse::<Ipv4Addr>().is_err() {
-                return Err("Write the address of the router, such as 192.168.1.1".into());
+                return Err("Enter the address of the router, such as 192.168.1.1".into());
             }
             add("ipv4.addresses", &address);
             add("ipv4.gateway", gateway);
@@ -209,7 +209,7 @@ pub fn secret(link: &str) -> Answer<Value> {
         _ => "",
     };
     if password.is_empty() && !["", "owe"].contains(&way) {
-        return Err(if way.contains("eap") { "Everybody has an own password for this network" } else { "The password of this network is not kept here" }.into());
+        return Err(if way.contains("eap") { "Everyone has their own password for this network" } else { "The password of this network is not stored here" }.into());
     }
     let hidden = get(&text, "802-11-wireless.hidden") == "yes";
     Ok(json!({ "name": name, "password": password, "hidden": hidden, "code": code(name, password, way, hidden) }))

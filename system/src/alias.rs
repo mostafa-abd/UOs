@@ -150,7 +150,7 @@ pub fn make(path: &str, folder: &str) -> Answer<Value> {
     let from = files::inside(path)?;
     let mut name = from.file_name().and_then(|name| name.to_str()).ok_or("This name cannot be used")?;
     if let Some(place) = place_in(&original) {
-        let page = original_of(&original, &place).ok_or("The original is not there any more")?;
+        let page = original_of(&original, &place).ok_or("The original no longer exists")?;
         original = files::existing(&page)?;
         name = name.strip_suffix(END).unwrap_or(name);
     }

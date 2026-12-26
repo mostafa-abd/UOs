@@ -27,16 +27,16 @@ export function keyRows({ encrypted, key }) {
       row(
         'Recovery key',
         '<span class="value">None</span>',
-        'The disk is not encrypted, so there is nothing that a key could open',
+        'The disk is not encrypted, so a recovery key is not needed',
       ),
     ];
   const made = key?.made;
   const make = row(
     'Recovery key',
-    button('recovery:new', '', made ? 'Make a New One…' : 'Make One…'),
+    button('recovery:new', '', made ? 'Create a New Key…' : 'Create a Key…'),
     made
       ? `Made on ${esc(dayOf(made))}. Opens the disk if you forget the password`
-      : 'There is none. If you forget the password, your files are lost',
+      : 'There is none. If you forget the password, your files will be lost',
   );
   const use = row(
     'Forgot the password?',
@@ -52,12 +52,12 @@ async function askNewKey() {
   try {
     shown = await call('account.newKey');
   } catch ({ message }) {
-    return notify('settings', 'There is no new key', message);
+    return notify('settings', 'No new key was created', message);
   }
   const old = knownAccount()?.key?.made ? ' The old key works until then.' : '';
   openForm('new-key', {
     title: 'Write down this key',
-    text: `It opens the disk if you forget the password. Keep it on paper, away from this computer. It is never shown again. To start using it, type its last group and your password.${old}`,
+    text: `It opens the disk if you forget the password. Keep it on paper, away from this computer. It will not be shown again. To start using it, type its last group and your password.${old}`,
     fields: `${keyView(shown)}${lastGroup('id="last-group" required')}${secret('key-password', 'Password')}`,
     go: 'Use This Key',
   });
@@ -68,12 +68,12 @@ async function submitNewKey(form) {
   const problem = problemWithLastGroup(shown, typed);
   if (problem) return refuse(form, problem);
   const had = knownAccount()?.key?.made;
-  const done = await send(form, 'One moment…', () => call('account.useKey', shown, password));
+  const done = await send(form, 'Please wait…', () => call('account.useKey', shown, password));
   if (done) {
     shown = '';
     const text = had
-      ? 'The new key works from now on, and the old one no longer.'
-      : 'It works now.';
+      ? 'The new key works from now on, and the old one no longer works.'
+      : 'It is now active.';
     notify('settings', 'Recovery key', text);
   }
   loadAccount().then(() => renderWindow('settings'));
@@ -82,11 +82,11 @@ async function submitNewKey(form) {
 function askRecovery() {
   openForm('recover', {
     title: 'Set a new password',
-    text: 'Type the recovery key that you wrote down, and a new password. The dashes do not matter.',
+    text: 'Type the recovery key that you wrote down, and a new password. The dashes can be left out.',
     fields:
       '<input id="typed-key" type="text" placeholder="Recovery key" aria-label="Recovery key" autocomplete="off" autocapitalize="characters" spellcheck="false" required maxlength="64">' +
       secret('new-password', 'New password') +
-      secret('new-password-again', 'New password again'),
+      secret('new-password-again', 'Repeat the new password'),
     go: 'Set Password',
   });
 }
@@ -95,7 +95,7 @@ async function submitRecovery(form) {
   const [key, next, again] = [...form.querySelectorAll('input')].map((field) => field.value);
   const problem = problemWithPassword(next, again);
   if (problem) return refuse(form, problem);
-  const done = await send(form, 'One moment…', () => call('account.recover', key, next));
+  const done = await send(form, 'Please wait…', () => call('account.recover', key, next));
   if (done)
     notify('settings', 'Password', 'The new password is used from now on. The key still works.');
 }

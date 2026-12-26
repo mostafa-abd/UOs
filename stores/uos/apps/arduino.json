@@ -3,7 +3,9 @@
   "id": "arduino",
   "name": "Arduino IDE",
   "summary": "Writes programs for Arduino boards",
-  "description": ["Write, check and load a program, with a library manager and a serial monitor."],
+  "description": [
+    "Write, check and upload a program, with a library manager and a serial monitor."
+  ],
   "developer": "Arduino SA",
   "license": "AGPL-3.0",
   "website": "https://www.arduino.cc/",

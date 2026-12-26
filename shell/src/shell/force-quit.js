@@ -32,7 +32,7 @@ function draw() {
 function show() {
   chosen = frontApp() ?? activeApp();
   openLayer(
-    `<div class="dialog force-quit glass thick" role="dialog" aria-label="Force Quit Applications"><h2>Force Quit Applications</h2><p>If an app does not respond for a while, select its name and choose Force Quit.</p><section>${rows()}</section><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('force-quit:ask')} ${chosen ? '' : 'disabled'}>Force Quit</button></div></div>`,
+    `<div class="dialog force-quit glass thick" role="dialog" aria-label="Force Quit Applications"><h2>Force Quit Applications</h2><p>If an app does not respond for some time, select its name and choose Force Quit.</p><section>${rows()}</section><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('force-quit:ask')} ${chosen ? '' : 'disabled'}>Force Quit</button></div></div>`,
   );
   $('.force-quit .primary').focus();
 }
@@ -45,7 +45,7 @@ function ask() {
   }
   const name = appName(chosen);
   openLayer(
-    `<div class="dialog glass thick" role="alertdialog" aria-label="Force ${name} to quit?">${iconFor(chosen)}<h2>Force ${name} to quit?</h2><p>You will lose any changes that were not saved. ${endsMore(chosen)}</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('force-quit:do', chosen)}>Force Quit</button></div></div>`,
+    `<div class="dialog glass thick" role="alertdialog" aria-label="Force ${name} to quit?">${iconFor(chosen)}<h2>Force ${name} to quit?</h2><p>You will lose any unsaved changes. ${endsMore(chosen)}</p><div><button ${on('layer:close')}>Cancel</button><button class="primary" ${on('force-quit:do', chosen)}>Force Quit</button></div></div>`,
     { dim: true },
   );
   $('#layer .primary').focus();

@@ -3,6 +3,7 @@
 
 use crate::files::{home, why};
 use crate::run::{run, words_of, Answer};
+use crate::safe;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::os::unix::fs::MetadataExt;
@@ -138,13 +139,9 @@ fn without(text: &str, entries: &[String]) -> String {
 
 /// Replaces a file at once, so a crash leaves the old one or the new one.
 pub fn replace(file: &Path, text: &str) -> std::io::Result<()> {
-    let new = file.with_extension("universal-os-new");
-    fs::write(&new, text)?;
-    fs::File::open(&new)?.sync_all()?;
-    if let Ok(about) = file.metadata() {
-        fs::set_permissions(&new, about.permissions())?;
-    }
-    fs::rename(new, file)
+    use std::os::unix::fs::PermissionsExt;
+    let mode = file.metadata().map_or(0o644, |about| about.permissions().mode() & 0o777);
+    safe::write(file, text.as_bytes(), mode)
 }
 
 /// Whether a start entry belongs to an app.

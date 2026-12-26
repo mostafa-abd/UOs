@@ -55,7 +55,7 @@ pub fn set(id: u64, percent: u64) -> Answer<Value> {
     let id = id.to_string();
     let about = run("wpctl", &["inspect", &id], 3).unwrap_or_default();
     if !about.contains(&format!("\"{STREAM}\"")) {
-        return Err("This app does not play any more".into());
+        return Err("This app is no longer playing".into());
     }
     sound::change_volume(&id, percent)
 }

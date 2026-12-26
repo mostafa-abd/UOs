@@ -3,7 +3,7 @@
 Description=Reset the computer
 ConditionPathExists=/var/lib/universal-os/reset.json
 RequiresMountsFor=/home /var/lib/universal-os /boot
-Before=universal-os.service waydroid-container.service NetworkManager.service bluetooth.service cups.service
+Before=systemd-logind.service systemd-user-sessions.service universal-os.service waydroid-container.service NetworkManager.service bluetooth.service cups.service
 
 [Service]
 Type=oneshot

@@ -93,14 +93,14 @@ function big() {
       ? `<div class="setting-end">${button('storage:all', '', `Show All ${files.length}`)}</div>`
       : '';
   const none = value(
-    state.way === 'old' ? 'No large file is that old' : 'No file is larger than 50 MB',
+    state.way === 'old' ? 'No large file is this old' : 'No file is larger than 50 MB',
     '',
   );
   return `${heading('Large files')}${group(choice, ...(shown.length ? shown.map((file) => fileRow(file)) : [none]))}${more}`;
 }
 
 function twins() {
-  const head = heading('Files that are there twice');
+  const head = heading('Duplicate files');
   if (state.percent != null)
     return (
       head +
@@ -108,7 +108,7 @@ function twins() {
         row(
           'Comparing your files…',
           `<span class="setting-buttons"><span class="value">${state.percent}%</span>${button('storage:stop', '', 'Stop')}</span>`,
-          'Only files that are the same from the first to the last byte count',
+          'Only files that are identical from the first to the last byte are listed',
         ),
       )
     );
@@ -117,13 +117,14 @@ function twins() {
       head +
       group(
         row(
-          'Look for the same files',
+          'Search for duplicate files',
           button('storage:twins', '', 'Look'),
-          'Reads your larger files. Nothing is deleted by itself',
+          'Reads your larger files. Nothing is deleted automatically',
         ),
       )
     );
-  if (!state.twins.length) return head + group(value('Every larger file is there only once', ''));
+  if (!state.twins.length)
+    return head + group(value('There are no duplicates among the larger files', ''));
   const groups = state.twins
     .slice(0, state.all ? 200 : FEW)
     .map(({ size, files }, i) =>
@@ -140,17 +141,20 @@ function twins() {
     !state.all && state.twins.length > FEW
       ? `<div class="setting-end">${button('storage:all', '', `Show All ${state.twins.length}`)}</div>`
       : '';
-  return `${head}<p class="setting-note">${formatBytes(wasted(state.twins))} would be free if each was there once.</p>${groups.join('')}${more}`;
+  return `${head}<p class="setting-note">${formatBytes(wasted(state.twins))} would be free if each file was stored only once.</p>${groups.join('')}${more}`;
 }
 
 export function storagePane() {
-  const head = intro('storage', 'What takes the room on this computer, and how to get some back.');
+  const head = intro(
+    'storage',
+    'What uses the space on this computer, and how to free some of it.',
+  );
   const { look: seen, error } = state;
   if (!seen) return head + (error ? problem(error) : group(LOOKING));
   const parts = shares(seen);
   // The live system keeps everything in memory, and is never updated.
   const low = (installed || !system) && (seen.room < 5e9 || seen.room < seen.disk * 0.08);
-  return `${head}${bar(seen, parts)}${low ? problem('There is little room left. Updates need about 5 GB, and apps get slow on a full disk.') : ''}${group(
+  return `${head}${bar(seen, parts)}${low ? problem('There is little free space left. Updates need about 5 GB, and apps become slow on a full disk.') : ''}${group(
     ...parts.map(kindRow),
   )}${group(
     row(
@@ -160,14 +164,14 @@ export function storagePane() {
     ),
     select(
       'trashAfter',
-      'Empty the Trash by itself',
+      'Empty the Trash automatically',
       [
         ['0', 'Never'],
         ['7', 'After a week'],
         ['30', 'After 30 days'],
         ['90', 'After 90 days'],
       ],
-      'What was thrown away longer ago is deleted for good',
+      'Items that were moved to the Trash earlier are deleted permanently',
     ),
   )}${system ? big() + twins() : ''}`;
 }

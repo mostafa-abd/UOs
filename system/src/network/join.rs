@@ -12,7 +12,7 @@ fn field<'a>(wish: &'a Value, key: &str) -> &'a str {
 
 fn good_name(name: &str) -> Answer<&str> {
     let good = !name.is_empty() && name.len() <= 32 && !name.starts_with('-') && !name.chars().any(char::is_control);
-    if good { Ok(name) } else { Err("This cannot be the name of a network".into()) }
+    if good { Ok(name) } else { Err("This is not a valid name for a network".into()) }
 }
 
 /// Everything but the passwords. `wish` has name, hidden, security, user, way and server.
@@ -31,7 +31,7 @@ fn words(wish: &Value) -> Answer<Vec<String>> {
         "company" => {
             let user = field(wish, "user");
             if user.is_empty() || user.len() > 200 || user.chars().any(char::is_control) {
-                return Err("This network needs a user name".into());
+                return Err("This network requires a user name".into());
             }
             add("802-11-wireless-security.key-mgmt", "wpa-eap");
             let (way, inside) = match field(wish, "way") {
@@ -59,9 +59,9 @@ fn words(wish: &Value) -> Answer<Vec<String>> {
 
 fn plain(reason: String) -> String {
     if reason.contains("could not be found") || reason.contains("not find") || reason.contains("No suitable device") {
-        "No network with this name is near".into()
+        "No network with this name is in range".into()
     } else if reason.contains("supplicant") || reason.contains("802.1X") || reason.contains("timed out") {
-        "The network did not let this computer in. Look at the user name and the password again".into()
+        "The network did not accept this computer. Check the user name and the password".into()
     } else {
         reason
     }
@@ -125,7 +125,7 @@ pub fn mobile(wish: &Value) -> Answer<Value> {
     let (point, user) = (field(wish, "point").trim(), field(wish, "user").trim());
     let good = |text: &str| text.len() <= 100 && !text.starts_with('-') && text.bytes().all(|byte| byte.is_ascii_graphic());
     if !good(point) || !good(user) {
-        return Err("This is not what a phone company gives".into());
+        return Err("This is not a value that a phone company provides".into());
     }
     let mut args = vec!["connection", "add", "type", "gsm", "con-name", "Mobile internet", "ifname", "*", "connection.metered", "yes"];
     // Without a name, ModemManager knows the right one for most companies.

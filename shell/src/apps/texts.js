@@ -4,6 +4,7 @@
  */
 import { registerActions } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
+import { t } from '../core/language.js';
 import { avatar, symbol } from '../art/icons.js';
 import { isAppLocked } from '../data/app-locks.js';
 import { withContacts } from '../data/contacts.js';
@@ -217,7 +218,7 @@ const face = (people) => {
 };
 
 const lastWords = ({ text, files, out }) =>
-  `${out ? 'You: ' : ''}${text || (files ? 'Picture or file' : '')}`;
+  `${out ? `${t('You:')} ` : ''}${text || (files ? t('Picture or file') : '')}`;
 
 const threadRow = (one) =>
   `<button class="thread-row" data-key="text ${esc(one.id)}" ${on('texts:open', one.id)} ${one.id === state.thread ? 'aria-current="page"' : ''}><i class="${one.read || one.out ? '' : 'unread'}"></i>${face(one.people)}<span><b dir="auto">${esc(namesOf(one.people))}</b><time>${shortTime(one.date)}</time><small dir="auto">${esc(lastWords(one))}</small></span></button>`;
@@ -295,7 +296,7 @@ const writeLine = (key, disabled, placeholder) =>
 function receivers() {
   const { typed, person } = state.fresh;
   if (person)
-    return `<div class="receiver" data-key="receiver"><span>To:</span><button class="chip" ${on('texts:no-receiver')} title="Choose somebody else">${esc(person.name || person.number)}${symbol('close', 2.4)}</button></div>`;
+    return `<div class="receiver" data-key="receiver"><span>To:</span><button class="chip" ${on('texts:no-receiver')} title="Choose another person">${esc(person.name || person.number)}${symbol('close', 2.4)}</button></div>`;
   const found = typed.trim() ? findPeople(state.people, typed, 8) : [];
   const number = numberIn(typed);
   const rows = found.flatMap(({ name, numbers }) =>
@@ -317,14 +318,14 @@ const waitingFor = (numbers) =>
     .map((one) => ({ ...one, out: true, waits: true, files: [] }));
 
 const appleWords =
-  'Turn on “Show Notifications” for this computer in the Bluetooth settings of the iPhone, under the “i” next to its name. Messages show here from then on. Older ones, groups and pictures stay on the iPhone, because it does not hand them to other systems.';
+  'Turn on “Show Notifications” for this computer in the Bluetooth settings of the iPhone, under the “i” next to its name. Messages are shown here from then on. Older ones, groups and pictures stay on the iPhone, because it does not share them with other systems.';
 
 /** Why there are no conversations, as [title, text, button]. */
 export function whyNoTexts() {
   const phone = textPhone();
   if (!phone)
     return [
-      'Your text messages, here',
+      'Your text messages on this computer',
       'Link your phone, and read and answer its text messages on this computer.',
       button('messages:phone', '', 'Link a Phone…', { primary: true }),
     ];
@@ -332,14 +333,14 @@ export function whyNoTexts() {
     return [
       'Messages are turned off',
       'You turned them off for this device.',
-      button('phone:rules', '', 'What It May Do…'),
+      button('phone:rules', '', 'Permissions…'),
     ];
   if (state.threads?.length) return null;
   if (!state.threads) return ['Loading…', '', ''];
   const text = isApple(phone)
     ? appleWords
     : linkOf(phone)
-      ? 'Allow KDE Connect on the phone to read and send messages: open it there, choose this computer, and tap what it asks for.'
+      ? 'Allow KDE Connect on the phone to read and send messages: open it there, choose this computer, and accept its requests.'
       : 'This phone is not connected now.';
   return ['No messages here yet', text, ''];
 }
@@ -435,7 +436,7 @@ function askReply(device, { title, text, people, notice }) {
   const name = title || namesOf(people ?? []);
   answer = { device, ...(notice ? { notice } : { to: numbersOf(people) }) };
   openLayer(
-    `<form class="dialog text-reply glass thick" data-form="text-reply" role="dialog" aria-label="Reply"><h2 dir="auto">${esc(name)}</h2><blockquote dir="auto">${esc(text || 'Picture or file')}</blockquote><textarea name="text" rows="3" placeholder="Reply" aria-label="Reply" maxlength="5000" dir="auto"></textarea><p class="problem" role="alert"></p><div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">Send</button></div></form>`,
+    `<form class="dialog text-reply glass thick" data-form="text-reply" role="dialog" aria-label="Reply"><h2 dir="auto">${esc(name)}</h2><blockquote dir="auto">${esc(text || t('Picture or file'))}</blockquote><textarea name="text" rows="3" placeholder="Reply" aria-label="Reply" maxlength="5000" dir="auto"></textarea><p class="problem" role="alert"></p><div><button type="button" ${on('layer:close')}>Cancel</button><button class="primary">Send</button></div></form>`,
     { dim: true },
   );
   $('.text-reply textarea').focus();
@@ -482,7 +483,7 @@ export function initTexts({ onShow, onPhone }) {
     'texts:attached'(value) {
       const [part, ...name] = value.split(' ');
       const about = { device: state.device, part: Number(part), name: name.join(' ') };
-      ask('attached', about).catch(fail('The file did not arrive'));
+      ask('attached', about).catch(fail('The file was not delivered'));
     },
     'texts:phone'(id) {
       state.chosen = id;

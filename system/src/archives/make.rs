@@ -59,19 +59,19 @@ impl Order {
         let password = wish["password"].as_str().filter(|password| !password.is_empty()).map(str::to_owned);
         let part = wish["part"].as_u64().unwrap_or(0);
         if let (Format::Tar(_), true) = (format, password.is_some() || part > 0) {
-            return Err("This format has no passwords and no parts".into());
+            return Err("This format does not support passwords or parts".into());
         }
         if let Some(password) = &password {
             let is_plain = password.bytes().all(|byte| (0x20..0x7f).contains(&byte)) && password.len() < 100;
             if format == Format::Zip && !is_plain {
-                return Err("The password of a ZIP file can only have Latin letters, digits and signs".into());
+                return Err("The password of a ZIP file can only contain Latin letters, digits and symbols".into());
             }
             if password.chars().any(char::is_control) || password.len() > 120 {
                 return Err("This password cannot be used".into());
             }
         }
         if part > 0 && part < MB {
-            return Err("A part has to have at least 1 MB".into());
+            return Err("A part must have at least 1 MB".into());
         }
         Ok(Order { format, end, level, password, hides_names: wish["hideNames"] == true, part })
     }
@@ -147,7 +147,7 @@ pub fn make(wish: &Value, watch: &Watch) -> Answer<Value> {
     let target = existing(wish["to"].as_str().unwrap_or_default())?;
     let paths: Vec<&str> = wish["items"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
     if paths.is_empty() || paths.len() > MOST_ITEMS {
-        return Err(if paths.is_empty() { "There is nothing to compress" } else { "These are too many items. Put them into one folder first" }.into());
+        return Err(if paths.is_empty() { "There is nothing to compress" } else { "There are too many items. First put them into one folder" }.into());
     }
     let mut items: Vec<(PathBuf, OsString)> = Vec::new();
     for path in paths {
@@ -155,7 +155,7 @@ pub fn make(wish: &Value, watch: &Watch) -> Answer<Value> {
         let name = item(path)?.file_name().unwrap_or_default().to_owned();
         let real = existing(path)?;
         if target.starts_with(&real) && real.is_dir() {
-            return Err("Choose a place outside of what you compress".into());
+            return Err("Choose a location outside the items that you compress".into());
         }
         if items.iter().any(|(_, other)| *other == name) {
             return Err(format!("Two of these items are called “{}”", name.to_string_lossy()));
@@ -164,7 +164,7 @@ pub fn make(wish: &Value, watch: &Watch) -> Answer<Value> {
     }
     let all: u64 = items.iter().map(|(real, _)| weigh(real)).sum();
     if order.part > 0 && all / order.part > 900 {
-        return Err("That would be too many parts. Make them larger".into());
+        return Err("There would be too many parts. Make them larger".into());
     }
     make_at(&order, &items, all, &target, name, watch)
 }

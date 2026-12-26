@@ -74,7 +74,7 @@ impl Rules {
             match value.as_u64() {
                 None if value.is_null() => Ok(None),
                 Some(minutes) if minutes <= u64::from(most) => Ok(Some(minutes as u32)),
-                _ => Err("This is not a time".into()),
+                _ => Err("This is not a valid time".into()),
             }
         };
         let list = |value: &Value| value.as_array().cloned().unwrap_or_default();
@@ -97,10 +97,10 @@ impl Rules {
         }
         let sites: BTreeSet<String> = list(&value["sites"]).iter().filter_map(Value::as_str).map(str::to_owned).collect();
         if let Some(bad) = sites.iter().find(|site| !is_site(site)) {
-            return Err(format!("“{}” is not the name of a site", bad.chars().take(60).collect::<String>()));
+            return Err(format!("“{}” is not the name of a website", bad.chars().take(60).collect::<String>()));
         }
         if sites.len() > 500 {
-            return Err("These are too many sites".into());
+            return Err("There are too many sites".into());
         }
         Ok(Rules {
             day: limit(&value["day"], DAY)?,
@@ -191,7 +191,12 @@ struct Book {
     days: BTreeMap<String, (u32, BTreeMap<String, u32>)>,
     /// Until then no limit counts, in seconds since 1970.
     pass: u64,
+    /// When time was counted or given last, to see a clock that goes back.
+    seen: u64,
 }
+
+/// A clock that goes back by less than this was only set a little.
+const LITTLE: u64 = 60;
 
 fn book_file(user: &str) -> String {
     format!("{BOOKS}/{user}.json")
@@ -205,7 +210,7 @@ impl Book {
             let apps = used["apps"].as_object().into_iter().flatten().map(|(id, time)| (id.clone(), minutes(time))).collect();
             (day.clone(), (minutes(&used["used"]), apps))
         });
-        Book { days: days.collect(), pass: value["pass"].as_u64().unwrap_or(0) }
+        Book { days: days.collect(), pass: value["pass"].as_u64().unwrap_or(0), seen: value["seen"].as_u64().unwrap_or(0) }
     }
 
     fn of(user: &str) -> Self {
@@ -214,7 +219,7 @@ impl Book {
 
     fn shown(&self) -> Value {
         let days: Map<String, Value> = self.days.iter().map(|(day, (used, apps))| (day.clone(), json!({ "used": used, "apps": apps }))).collect();
-        json!({ "days": days, "pass": self.pass })
+        json!({ "days": days, "pass": self.pass, "seen": self.seen })
     }
 
     fn keep(&self, user: &str) -> Answer<()> {
@@ -225,15 +230,25 @@ impl Book {
         self.days.get(&now.day).cloned().unwrap_or_default()
     }
 
+    /// When the clock was ahead and is right again, the time that a parent gave goes back with it.
+    fn follow_clock(&mut self, now: u64) {
+        if now + LITTLE < self.seen {
+            self.pass = self.pass.saturating_sub(self.seen - now);
+        }
+        self.seen = now;
+    }
+
     /// One more minute, for the day and for each app that is open.
     fn count(&mut self, now: &Now, open: &BTreeSet<String>) {
+        self.follow_clock(now.seconds);
         let (used, apps) = self.days.entry(now.day.clone()).or_default();
         *used += 1;
         for id in open {
             *apps.entry(id.clone()).or_default() += 1;
         }
-        while self.days.len() > DAYS {
-            self.days.pop_first();
+        // Today stays, also when the clock went back and all others seem to be later.
+        while let Some(oldest) = self.days.keys().find(|day| **day != now.day).filter(|_| self.days.len() > DAYS).cloned() {
+            self.days.remove(&oldest);
         }
     }
 }
@@ -256,7 +271,7 @@ fn left(rules: &Rules, book: &Book, now: &Now) -> Option<(u32, &'static str)> {
 }
 
 fn over(why: &str) -> &'static str {
-    if why == "rest" { "The computer rests at this time" } else { "The time for today is over" }
+    if why == "rest" { "The computer is resting at this time" } else { "The time for today has ended" }
 }
 
 /* ---------- Files ---------- */
@@ -391,8 +406,8 @@ pub fn follow(person: &Person) {
 
 /// Asked before the desktop opens. When the time is over, the password of somebody who manages the
 /// computer gives some more of it. A PIN does not count then.
-pub fn enter(person: &Person, password: &str) -> Answer<()> {
-    let check = || if person.uid == GUEST { Ok(()) } else { account::verify_or_pin(person, password) };
+pub fn enter(asker: u32, person: &Person, password: &str) -> Answer<()> {
+    let check = || if person.uid == GUEST { Ok(()) } else { account::verify_or_pin(asker, person, password) };
     let Some(rules) = rules_of(person) else { return check() };
     let mut book = Book::of(&person.user);
     let now = now();
@@ -402,10 +417,10 @@ pub fn enter(person: &Person, password: &str) -> Answer<()> {
     }
     let parents: Vec<Person> = people::all().into_iter().filter(household::is_admin).collect();
     let names: Vec<&str> = std::iter::once(&person.user).chain(parents.iter().map(|parent| &parent.user)).map(String::as_str).collect();
-    if account::verify_one_of(&names, password)? == 0 {
-        return Err(format!("{}. The password of a parent gives {MORE} more minutes", over(why)));
+    if account::verify_one_of(asker, &names, password)? == 0 {
+        return Err(format!("{}. The password of a parent adds {MORE} more minutes", over(why)));
     }
-    book.pass = now.seconds + u64::from(MORE) * 60;
+    (book.pass, book.seen) = (now.seconds + u64::from(MORE) * 60, now.seconds);
     book.keep(&person.user)
 }
 
@@ -437,9 +452,9 @@ pub fn list() -> Value {
 }
 
 fn limited(user: &str) -> Answer<Person> {
-    let person = people::all().into_iter().find(|person| person.user == user).ok_or("This account is not there any more")?;
+    let person = people::all().into_iter().find(|person| person.user == user).ok_or("This account no longer exists")?;
     if household::is_admin(&person) {
-        return Err("Who manages this computer has no limits".into());
+        return Err("Those who manage this computer have no limits".into());
     }
     Ok(person)
 }
@@ -465,10 +480,11 @@ pub fn refresh(person: &Person) -> Answer<()> {
 pub fn give(user: &str, minutes: u64) -> Answer<()> {
     let person = limited(user)?;
     if ![15, 30, 60, 120].contains(&minutes) {
-        return Err("This is not a time".into());
+        return Err("This is not a valid time".into());
     }
     let mut book = Book::of(&person.user);
     let now = now().seconds;
+    book.follow_clock(now);
     book.pass = book.pass.max(now) + minutes * 60;
     book.keep(&person.user)?;
     if sessions::is_on(&person) {
@@ -553,6 +569,26 @@ mod tests {
             book.count(&Now { day: format!("2026-12-{day:02}"), ..at(0, 0) }, &BTreeSet::new());
         }
         assert_eq!((book.days.len(), book.days.keys().next().map(String::as_str)), (DAYS, Some("2026-12-04")));
+    }
+
+    #[test]
+    fn a_clock_that_goes_back_keeps_today_and_gives_no_more_time() {
+        let mut book = Book::default();
+        for day in 1..=28 {
+            book.count(&Now { day: format!("2027-03-{day:02}"), ..at(0, 0) }, &BTreeSet::new());
+        }
+        let rules = rules();
+        for _ in 0..60 {
+            book.count(&at(1, 600), &BTreeSet::new());
+        }
+        assert_eq!((book.days.len(), left(&rules, &book, &at(1, 600))), (DAYS, Some((0, "day"))));
+        // A parent gave 15 minutes while the clock was three hours ahead.
+        (book.seen, book.pass) = (1_000_000 + 10_800, 1_000_000 + 10_800 + 15 * 60);
+        book.count(&at(1, 600), &BTreeSet::new());
+        assert_eq!(left(&rules, &book, &at(1, 600)), Some((15, "day")));
+        // A few seconds back are nothing.
+        book.count(&Now { seconds: 1_000_000 - 5, ..at(1, 600) }, &BTreeSet::new());
+        assert_eq!(book.pass, 1_000_000 + 15 * 60);
     }
 
     #[test]

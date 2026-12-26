@@ -28,7 +28,7 @@ export const earlierButton = {
 const askDelete = () =>
   openForm('earlier-delete', {
     title: 'Delete all earlier versions?',
-    text: 'This deletes the earlier versions of all files on this computer, not only of what you locked. The files stay as they are now, but you cannot go back to how they were. A backup on another disk is not changed. Enter your password.',
+    text: 'This deletes the earlier versions of all files on this computer, not only of what you locked. The files stay as they are now, but you cannot go back to earlier versions. A backup on another disk is not changed. Enter your password.',
     fields: secret('earlier-password', 'Password'),
     go: 'Delete All',
   });
@@ -36,7 +36,7 @@ const askDelete = () =>
 async function submit(form) {
   const password = $('input', form).value;
   if (await send(form, 'Deleting…', () => call('past.forget', password)))
-    notify('settings', 'Earlier versions', 'They are deleted, for all files.');
+    notify('settings', 'Earlier versions', 'They were deleted, for all files.');
 }
 
 export function initEarlier() {

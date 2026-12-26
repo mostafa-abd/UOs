@@ -5,7 +5,7 @@ use crate::files::{home, kind_of, move_into};
 use crate::run::Answer;
 use crate::save_places;
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::fs::{self, File};
 use std::io::{self, Read};
@@ -13,12 +13,14 @@ use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 static IS_ON: AtomicBool = AtomicBool::new(false);
 static IS_RUNNING: AtomicBool = AtomicBool::new(false);
 /// A file that changed a moment ago can still be on its way.
 const QUIET: Duration = Duration::from_secs(8);
+/// A file that still grows after this time stays where it is.
+const LONGEST: Duration = Duration::from_secs(60 * 60);
 
 /// The folder for a file, or nothing when it stays where it is: unknown kinds, and what a browser
 /// has not finished yet.
@@ -81,19 +83,44 @@ fn work() -> io::Result<()> {
         return Err(io::Error::last_os_error());
     }
     let mut room = [0; 8192];
+    let mut waiting = Waiting::default();
     loop {
-        let size = news.read(&mut room)?;
-        if size == 0 || !IS_ON.load(Ordering::Relaxed) {
-            return Ok(());
-        }
-        let mut waiting: BTreeSet<String> = names_in(&room[..size]).into_iter().filter(|name| folder_for(name).is_some()).collect();
-        for _ in 0..450 {
-            if waiting.is_empty() || !IS_ON.load(Ordering::Relaxed) {
-                break;
+        if has_news(&news, (!waiting.0.is_empty()).then_some(QUIET)) {
+            let size = news.read(&mut room)?;
+            if size == 0 || !IS_ON.load(Ordering::Relaxed) {
+                return Ok(());
             }
-            std::thread::sleep(QUIET);
-            waiting.retain(|name| !sort(&place, name));
+            waiting.add(names_in(&room[..size]), Instant::now());
         }
+        if !IS_ON.load(Ordering::Relaxed) {
+            waiting.0.clear();
+        }
+        waiting.look(Instant::now(), |name| sort(&place, name));
+    }
+}
+
+/// Waits until the kernel has something to tell, or for so long.
+fn has_news(news: &File, longest: Option<Duration>) -> bool {
+    let mut wait = libc::pollfd { fd: news.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+    let time = longest.map_or(-1, |time| time.as_millis() as i32);
+    unsafe { libc::poll(&mut wait, 1, time) > 0 }
+}
+
+/// Files that are not sorted yet, and when the kernel told about each. None waits for another.
+#[derive(Default)]
+struct Waiting(BTreeMap<String, Instant>);
+
+impl Waiting {
+    fn add(&mut self, names: Vec<String>, now: Instant) {
+        self.0.extend(names.into_iter().filter(|name| folder_for(name).is_some()).map(|name| (name, now)));
+    }
+
+    /// `sort` answers false when a file still grows.
+    fn look(&mut self, now: Instant, mut sort: impl FnMut(&str) -> bool) {
+        self.0.retain(|name, told| {
+            let age = now.duration_since(*told);
+            age < QUIET || !(sort(name) || age > LONGEST)
+        });
     }
 }
 
@@ -131,6 +158,26 @@ mod tests {
         ] {
             assert_eq!(folder_for(name), folder, "{name}");
         }
+    }
+
+    #[test]
+    fn a_file_that_grows_holds_up_no_other() {
+        let start = Instant::now();
+        let after = |seconds| start + Duration::from_secs(seconds);
+        let mut waiting = Waiting::default();
+        waiting.add(vec!["film.mkv".into(), "README".into()], start);
+        waiting.look(after(1), |_| panic!("this is too early"));
+        waiting.look(after(9), |name| name != "film.mkv");
+        waiting.add(vec!["bill.pdf".into()], after(10));
+        let mut sorted = Vec::new();
+        waiting.look(after(19), |name| {
+            sorted.push(name.to_owned());
+            name != "film.mkv"
+        });
+        assert_eq!(sorted, ["bill.pdf", "film.mkv"]);
+        assert_eq!(waiting.0.keys().collect::<Vec<_>>(), ["film.mkv"]);
+        waiting.look(after(3700), |_| false);
+        assert!(waiting.0.is_empty(), "it is not looked at for ever");
     }
 
     #[test]

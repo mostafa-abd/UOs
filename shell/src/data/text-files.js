@@ -107,7 +107,7 @@ const sampleAt = (path) =>
 
 function sampleText(path) {
   const item = sampleAt(path);
-  if (!item) throw new Error('This item is not there any more');
+  if (!item) throw new Error('This item no longer exists');
   if (typeof item.text !== 'string' || OTHER_ENDS.test(item.name))
     throw new Error('This is not a text file');
   return item;
@@ -186,3 +186,13 @@ export async function throwAway(path) {
 export const keepText = (id, document) => (system ? call('text.keep', id, document) : null);
 export const forgetText = (id) => (system ? call('text.forget', id) : null);
 export const keptTexts = async () => (system ? call('text.kept') : []);
+/**
+ * Which kept texts come back into windows. Those of a folder with a password are only found while
+ * it is open, so this is asked again each time. Some are in a window already, and others were saved
+ * or let go while their folder was locked.
+ */
+export const comingBack = (kept, inWindows, letGo) =>
+  kept.filter(
+    (one) =>
+      typeof one?.text === 'string' && one.id && !inWindows.includes(one.id) && !letGo.has(one.id),
+  );

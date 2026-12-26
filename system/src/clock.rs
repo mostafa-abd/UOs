@@ -17,7 +17,7 @@ pub fn call(name: &str, args: &[Value]) -> Answer<Value> {
             run("timedatectl", &["--no-ask-password", "set-ntp", on], 20).map_err(explain).map(|_| Value::Null)
         }
         "time.set" if is_time(text) => run("timedatectl", &["--no-ask-password", "set-time", text], 20).map_err(explain).map(|_| Value::Null),
-        "time.set" => Err("This is not a time".into()),
+        "time.set" => Err("This is not a valid time".into()),
         "time.zone" => set_zone(text),
         "time.find" => find(),
         _ => Err(format!("Unknown request: {name}")),

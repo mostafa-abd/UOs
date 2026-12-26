@@ -163,7 +163,7 @@ pub fn plan(heads: &[Head], choice: &Choice) -> Result<Vec<Place>, String> {
         let look = *choice.looks.get(&head.name).ok_or("A display was connected or removed. Try again")?;
         if head.has_mode(look.mode) { Ok(look) } else { Err("This display does not have this resolution".to_owned()) }
     };
-    let main = heads.iter().find(|head| head.name == choice.main).ok_or("This display is not connected any more")?;
+    let main = heads.iter().find(|head| head.name == choice.main).ok_or("This display is no longer connected")?;
     let main_look = look(main)?;
     let main_room = main.room(main_look.mode, main_look.scale * 256 / 100);
 

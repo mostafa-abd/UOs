@@ -213,7 +213,7 @@ impl Bus<'_> {
         hand_on(&mut command, theirs.as_raw_fd());
         command.spawn().map_err(|error| error.to_string())?;
         ours.set_read_timeout(Some(Duration::from_secs(8))).map_err(|error| error.to_string())?;
-        ours.read_exact(&mut [0]).map_err(|_| "D-Bus is not there for it".to_owned())
+        ours.read_exact(&mut [0]).map_err(|_| "D-Bus is not available for it".to_owned())
     }
 }
 
@@ -225,7 +225,7 @@ fn screen(door: &Path, app: &str, instance: &str, until: &UnixStream) -> Answer<
     let socket = wayland.socket().map_err(|error| error.to_string())?;
     socket.set_read_timeout(Some(Duration::from_secs(8))).map_err(|error| error.to_string())?;
     let first = wayland.send(1, 0, &[Arg::New]);
-    let (mut manager, mut last, mut result) = (0, 0, Err("The screen has no door for limited programs".to_owned()));
+    let (mut manager, mut last, mut result) = (0, 0, Err("The screen has no access point for limited programs".to_owned()));
     read_events(socket.try_clone().map_err(|error| error.to_string())?, |object, opcode, args| {
         if (object, opcode) == (REGISTRY, 0) && read_text(args, 4) == "wp_security_context_manager_v1" {
             manager = wayland.bind(crate::wayland::number(args, 0), "wp_security_context_manager_v1", 1);
@@ -253,7 +253,7 @@ fn screen(door: &Path, app: &str, instance: &str, until: &UnixStream) -> Answer<
 fn give(path: &Path, app: &str) -> Answer<PathBuf> {
     let name = path.to_str().ok_or("This name cannot be used")?;
     let given = run("flatpak", &["document-export", &format!("--app={app}"), "--allow-read", "--allow-write", "--transient", "--", name], 15)?;
-    Some(PathBuf::from(given.trim())).filter(|path| path.is_absolute()).ok_or_else(|| "The file was not given".into())
+    Some(PathBuf::from(given.trim())).filter(|path| path.is_absolute()).ok_or_else(|| "The file was not provided".into())
 }
 
 /* ---------- Start ---------- */
@@ -288,7 +288,7 @@ fn begin(id: &str, fixed: usize, words: &[OsString]) -> Answer<std::convert::Inf
     clear(&all, &instances);
     let (mine, about) = (all.join(number.to_string()), instances.join(&instance));
     let known: Vec<String> = words.iter().map(|word| word.to_string_lossy().into_owned()).collect();
-    let program = line::program(&known[..fixed.clamp(1, known.len())]).and_then(super::find_program).ok_or("This program is not there any more")?;
+    let program = line::program(&known[..fixed.clamp(1, known.len())]).and_then(super::find_program).ok_or("This program is no longer available")?;
     let itself = words[..fixed.min(words.len())].iter().map(Path::new).filter(|path| path.starts_with(&home) && path.exists()).map(|path| around(path, &home));
     let room = Room {
         private: folder().with_file_name("app-homes").join(&app),

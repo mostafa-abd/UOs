@@ -146,7 +146,7 @@ impl Book {
 
     /// What is written at an item with these tags.
     fn marks(&self, ids: &[String]) -> Answer<Marks> {
-        let names = ids.iter().map(|id| self.name_of(id).ok_or("This tag is not there any more")).collect::<Result<Vec<_>, _>>()?;
+        let names = ids.iter().map(|id| self.name_of(id).ok_or("This tag no longer exists")).collect::<Result<Vec<_>, _>>()?;
         if names.is_empty() {
             return Ok(Marks::default());
         }
@@ -158,7 +158,7 @@ impl Book {
     fn save(&mut self, id: &str, name: &str, color: &str) -> Answer<()> {
         let name = name.trim();
         if name.contains(',') {
-            return Err("The name of a tag cannot have a comma".into());
+            return Err("The name of a tag cannot contain a comma".into());
         }
         if !is_plain(name) || name.starts_with('=') || name.chars().count() > LONGEST {
             return Err("This name cannot be used".into());
@@ -183,7 +183,7 @@ impl Book {
             self.tags.push(Tag { id, name: name.into(), color: color.into(), was: Vec::new() });
             return Ok(());
         }
-        let tag = self.tags.iter_mut().find(|tag| tag.id == id).ok_or("This tag is not there any more")?;
+        let tag = self.tags.iter_mut().find(|tag| tag.id == id).ok_or("This tag no longer exists")?;
         tag.color = color.into();
         let old = std::mem::replace(&mut tag.name, name.into());
         if old != name {
@@ -197,7 +197,7 @@ impl Book {
     }
 
     fn remove(&mut self, id: &str) -> Answer<()> {
-        let at = self.tags.iter().position(|tag| tag.id == id).ok_or("This tag is not there any more")?;
+        let at = self.tags.iter().position(|tag| tag.id == id).ok_or("This tag no longer exists")?;
         let tag = self.tags.remove(at);
         self.gone.extend(tag.was);
         self.gone.push(tag.name);

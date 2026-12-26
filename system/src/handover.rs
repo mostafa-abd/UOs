@@ -18,6 +18,7 @@ use std::time::Duration;
 /// The links that apps of the shell take. Pages of the web go to the browser.
 const LINKS: [&str; 6] = ["mailto:", "tel:", "sms:", "geo:", "webcal:", "webcals:"];
 const LONGEST_LINK: usize = 8000;
+/// Each one opens a window of its own.
 const MOST: usize = 20;
 const LARGEST: usize = 64 * 1024;
 /// More pixels than any display has.
@@ -63,16 +64,17 @@ fn is_link(text: &str) -> bool {
 
 /// Sends what it was started with to the running bridge.
 pub fn send(args: &[String]) -> Answer<()> {
-    let (way, rest) = args.split_first().ok_or("Nothing to open")?;
+    let (way, rest) = args.split_first().ok_or("There is nothing to open")?;
     let (app, items) = match way.as_str() {
         "--open" => (None, rest),
-        "--open-with" | "--open-app" => rest.split_first().map(|(app, items)| (Some(app), items)).ok_or("No app was named")?,
+        "--open-with" | "--open-app" => rest.split_first().map(|(app, items)| (Some(app), items)).ok_or("No app was specified")?,
         _ => return Err("Unknown option".into()),
     };
     // A program of Office that goes back to the page of Office says how large its window is.
     let at: Vec<u64> = items.iter().take(4).map_while(|argument| argument.parse().ok()).collect();
+    let more = items.len() > MOST;
     let items: Vec<String> = items.iter().take(MOST).map(|argument| item(argument)).collect();
-    let text = json!({ "app": app, "start": way == "--open-app", "at": at, "items": items }).to_string();
+    let text = json!({ "app": app, "start": way == "--open-app", "at": at, "items": items, "more": more }).to_string();
     let send = |socket: UnixDatagram| socket.send_to(text.as_bytes(), self::socket());
     UnixDatagram::unbound().and_then(send).map(drop).map_err(|error| error.to_string())
 }
@@ -91,7 +93,7 @@ fn read(text: &str, page_path: impl Fn(&Path) -> Option<String>, own_app: impl F
         return Err("This is not the name of an app".into());
     }
     if asked["start"] == true {
-        let mut answer = json!({ "start": app.ok_or("No app was named")? });
+        let mut answer = json!({ "start": app.ok_or("No app was specified")? });
         let at: Vec<u64> = asked["at"].as_array().into_iter().flatten().filter_map(Value::as_u64).collect();
         if at.len() == 4 && at.iter().all(|number| *number <= LARGEST_WINDOW) {
             answer["at"] = json!(at);
@@ -106,16 +108,20 @@ fn read(text: &str, page_path: impl Fn(&Path) -> Option<String>, own_app: impl F
         }
         let full = Path::new(item);
         if !full.is_absolute() || !full.exists() {
-            return Err("This file is not there any more".into());
+            return Err("This file no longer exists".into());
         }
         let path = page_path(full).ok_or("The apps of Universal OS only open files in your home folder and on your disks")?;
         app = app.or_else(|| own_app(full));
         items.push(json!({ "path": path, "folder": full.is_dir() }));
     }
     if items.is_empty() && app.is_none() {
-        return Err("Nothing to open".into());
+        return Err("There is nothing to open".into());
     }
-    Ok(json!({ "app": app, "items": items }))
+    let mut answer = json!({ "app": app, "items": items });
+    if asked["more"] == true {
+        answer["most"] = MOST.into();
+    }
+    Ok(answer)
 }
 
 /// Tells about everything that other programs hand over. While the screen is locked it waits.
@@ -152,6 +158,7 @@ mod tests {
         let file = asked(json!({ "items": ["/usr/bin/env"] })).unwrap();
         assert_eq!(file, json!({ "app": "editor", "items": [{ "path": "bin/env", "folder": false }] }));
         assert_eq!(asked(json!({ "app": "linux-org.x.Y", "start": true })).unwrap(), json!({ "start": "linux-org.x.Y" }));
+        assert_eq!(asked(json!({ "app": "mail", "items": ["tel:1"], "more": true })).unwrap()["most"], MOST);
         let home = |at: Value| asked(json!({ "app": "office", "start": true, "at": at })).unwrap();
         assert_eq!(home(json!([900, 600, 20, 8])), json!({ "start": "office", "at": [900, 600, 20, 8] }));
         for odd in [json!([]), json!([900, 600]), json!([900, 600, -1, 8]), json!([900, 600, 20, 99999]), json!("900")] {

@@ -5,6 +5,7 @@
 
 use crate::files::{full_path, home, take_in, why};
 use crate::run::Answer;
+use crate::vault;
 use serde_json::{json, Value};
 use std::ffi::CString;
 use std::fs::{self, File, OpenOptions};
@@ -144,6 +145,7 @@ fn dress(from: &Path, to: &File) -> Answer<()> {
 /// another one by now, nothing happens and the answer says so: `gone`, or `changed` with its mark.
 pub fn save(path: &str, text: &str, mark: &str) -> Answer<Value> {
     let full = match full_path(path) {
+        Err(_) if vault::is_closed_around(path) => return Err(vault::CLOSED.into()),
         Err(reason) if reason == why(ErrorKind::NotFound.into()) => return Ok(json!({ "gone": true })),
         full => PathBuf::from(full?),
     };
@@ -203,17 +205,59 @@ fn kept_in(folder: &Path) -> PathBuf {
 }
 
 fn kept_folders() -> impl Iterator<Item = PathBuf> {
-    std::iter::once(kept_folder()).chain(crate::vault::cipher::all_open().iter().map(|folder| kept_in(folder)).collect::<Vec<_>>())
+    std::iter::once(kept_folder()).chain(vault::cipher::all_open().iter().map(|folder| kept_in(folder)).collect::<Vec<_>>())
 }
 
 /// Keeps what the user has not saved, for the case that the computer or the desktop stops.
 pub fn keep(number: u64, document: &Value) -> Answer<Value> {
-    let around = document["path"].as_str().and_then(|path| full_path(path).ok()).and_then(|full| crate::vault::around(Path::new(&full)));
-    let folder = around.map_or_else(kept_folder, |folder| kept_in(&folder));
-    fs::DirBuilder::new().recursive(true).mode(0o700).create(&folder).map_err(why)?;
-    let (new, _) = write_beside(&folder, &document.to_string(), 0o600).map_err(why)?;
-    fs::rename(&new, folder.join(format!("{number}.json"))).inspect_err(|_| drop(fs::remove_file(&new))).map_err(why)?;
+    let folder = place_for(document["path"].as_str())?.map_or_else(kept_folder, |folder| kept_in(&folder));
+    keep_in(&folder, number, document)?;
+    // It was saved in another place in between, and is kept there from now on.
+    for other in kept_folders().filter(|other| *other != folder) {
+        let _ = fs::remove_file(other.join(format!("{number}.json")));
+    }
     Ok(Value::Null)
+}
+
+/// The open folder with a password in which something is kept, or nothing for all others. For a
+/// locked one there is no place: outside of it everybody could read what was written.
+pub fn place_for(path: Option<&str>) -> Answer<Option<PathBuf>> {
+    let Some(path) = path else { return Ok(None) };
+    match full_path(path) {
+        Ok(full) => Ok(vault::around(Path::new(&full))),
+        Err(_) if vault::is_closed_around(path) => Err(vault::CLOSED.into()),
+        // The file is gone. The folder in which it was is still the one.
+        Err(_) => {
+            let above = Path::new(path).ancestors().skip(1).filter_map(Path::to_str).find_map(|above| full_path(above).ok());
+            Ok(above.and_then(|folder| vault::around(&Path::new(&folder).join("x"))))
+        }
+    }
+}
+
+/// Texts outside whose files lie in this folder.
+fn outside_of(folder: &Path) -> Vec<(PathBuf, Value)> {
+    let entries = fs::read_dir(kept_folder()).into_iter().flatten().flatten().map(|entry| entry.path());
+    let read = |path: PathBuf| serde_json::from_slice::<Value>(&fs::read(&path).ok()?).ok().map(|document| (path, document));
+    let is_in = |document: &Value| document["path"].as_str().and_then(|path| full_path(path).ok()).is_some_and(|full| Path::new(&full).starts_with(folder));
+    entries.filter_map(read).filter(|(_, document)| is_in(document)).collect()
+}
+
+/// A folder is about to get a password, so the texts of its files are kept in it. The answer is what
+/// lies outside and has to go when the folder is locked.
+pub fn take_into(folder: &Path) -> Answer<Vec<PathBuf>> {
+    let mut outside = Vec::new();
+    for (path, document) in outside_of(folder) {
+        let number = path.file_stem().and_then(|name| name.to_str()?.parse().ok());
+        number.map_or(Ok(()), |number| keep_in(&kept_in(folder), number, &document))?;
+        outside.push(path);
+    }
+    Ok(outside)
+}
+
+fn keep_in(folder: &Path, number: u64, document: &Value) -> Answer<()> {
+    fs::DirBuilder::new().recursive(true).mode(0o700).create(folder).map_err(why)?;
+    let (new, _) = write_beside(folder, document.to_string(), 0o600).map_err(why)?;
+    fs::rename(&new, folder.join(format!("{number}.json"))).inspect_err(|_| drop(fs::remove_file(&new))).map_err(why)
 }
 
 pub fn kept() -> Answer<Value> {

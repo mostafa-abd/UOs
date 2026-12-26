@@ -4,7 +4,7 @@
   "name": "Zotero",
   "summary": "Collects sources, and writes the list of them",
   "description": [
-    "Keeps books, papers and websites with their details, and puts them into your text in the right style."
+    "Keeps books, papers and websites with their details, and adds them to your text in the right style."
   ],
   "developer": "Corporation for Digital Scholarship",
   "license": "AGPL-3.0",

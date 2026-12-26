@@ -9,6 +9,7 @@ use crate::apps::{self, Work};
 use crate::exe::Exe;
 use crate::files::{full_path, home, names};
 use crate::run::{run, Answer};
+use crate::safe;
 use crate::shortcut::{split_arguments, Shortcut};
 use crate::traces;
 use serde_json::{json, Value};
@@ -136,8 +137,14 @@ struct Rights {
 }
 
 impl Rights {
+    /// Without a file nothing was taken away. With one that nobody can read, something was, and the
+    /// program gets nothing until the user has chosen again.
     fn read(space: &Space) -> Self {
-        let kept: Value = serde_json::from_slice(&fs::read(space.folder().join("rights.json")).unwrap_or_default()).unwrap_or_default();
+        fs::read(space.folder().join("rights.json")).map_or(Rights { network: true, sound: true }, |text| Rights::of(&text))
+    }
+
+    fn of(text: &[u8]) -> Self {
+        let kept = serde_json::from_slice::<Value>(text).ok().filter(Value::is_object).unwrap_or_else(|| json!({ "network": false, "sound": false }));
         Rights { network: kept["network"] != false, sound: kept["sound"] != false }
     }
 
@@ -162,7 +169,7 @@ pub fn set_right(id: &str, right: &str, on: bool) -> Answer<()> {
         "sound" => rights.sound = on,
         _ => return Err("Unknown request".into()),
     }
-    fs::write(space.folder().join("rights.json"), rights.view().to_string()).map_err(|error| error.to_string())
+    safe::write(&space.folder().join("rights.json"), rights.view().to_string().as_bytes(), 0o644).map_err(|error| error.to_string())
 }
 
 /* ---------- Spaces ---------- */
@@ -1149,6 +1156,16 @@ mod tests {
         let full = wine.join("drive_c").join(path);
         fs::create_dir_all(full.parent().unwrap()).unwrap();
         fs::write(full, bytes).unwrap();
+    }
+
+    #[test]
+    fn rights_that_nobody_can_read_are_no_rights() {
+        let (network, sound) = (true, true);
+        assert_eq!(Rights::of(br#"{"network":false}"#), Rights { network: false, sound });
+        assert_eq!(Rights::of(Rights { network, sound: false }.view().to_string().as_bytes()), Rights { network, sound: false });
+        for damaged in ["", "{\"network\":fal", "\0\0\0\0", "7"] {
+            assert_eq!(Rights::of(damaged.as_bytes()), Rights { network: false, sound: false }, "{damaged:?}");
+        }
     }
 
     #[test]

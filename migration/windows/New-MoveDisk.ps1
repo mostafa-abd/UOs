@@ -67,9 +67,14 @@ try {
     # The disk comes from its own file here, so that no step can reach another one.
     $disk = Mount-DiskImage -ImagePath $File -StorageType VHDX -NoDriveLetter -PassThru | Get-DiskImage | Get-Disk
     if ("$($disk.PartitionStyle)" -ne 'RAW') { throw 'The new disk is not empty.' }
-    $made = $disk | Initialize-Disk -PartitionStyle MBR -PassThru | New-Partition -UseMaximumSize -AssignDriveLetter
+    # Windows asks the person to format every new letter it cannot read. So the letter comes last.
+    $made = $disk | Initialize-Disk -PartitionStyle MBR -PassThru | New-Partition -UseMaximumSize
+    if ($made.DriveLetter) { throw 'The new disk got a letter too early.' }
     [void] ($made | Format-Volume -FileSystem NTFS -NewFileSystemLabel 'UOS Move' -Confirm:$false)
-    [IO.File]::WriteAllText($Answer, "ok $($made.DriveLetter):")
+    $made | Add-PartitionAccessPath -AssignDriveLetter
+    $letter = ($made | Get-Partition).DriveLetter
+    if (-not $letter) { throw 'There is no free drive letter.' }
+    [IO.File]::WriteAllText($Answer, "ok ${letter}:")
 } catch {
     $why = $_
     if ($new) {

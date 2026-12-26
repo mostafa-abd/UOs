@@ -325,4 +325,27 @@ mod tests {
             assert_eq!(asked.join().unwrap(), "(uint32 1, @a{sv} {})");
         });
     }
+
+    /// With the real portal on the bus of the session, when somebody says what to answer:
+    /// UOS_PICK='{"paths":["Documents/a.txt"]}' cargo test a_real_portal -- --nocapture
+    /// "none" stands for a page that says nothing, "off" for no desktop at all, and "null" is Cancel.
+    #[test]
+    fn a_real_portal_can_be_tried() {
+        let Ok(said) = std::env::var("UOS_PICK") else { return };
+        if said == "off" {
+            return main();
+        }
+        let (bus, reader) = Bus::connect(NAME).unwrap();
+        let page = move |event: &str, view: Value| {
+            println!("{event} {view}");
+            if event == "picker" && said != "none" {
+                let id = &view["id"];
+                super::super::call("picker.seen", &[id.clone()]).unwrap();
+                if said != "wait" {
+                    println!("{:?}", super::super::call("picker.answer", &[id.clone(), serde_json::from_str(&said).unwrap()]));
+                }
+            }
+        };
+        serve(&Desk::new(bus, Some(Box::new(page)), PATIENCE), reader, None);
+    }
 }

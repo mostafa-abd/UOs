@@ -17,7 +17,7 @@ import {
 } from '../data/phone.js';
 import { nameForNumber } from '../data/contacts.js';
 import { app, button, current, draw, emptyPage, phoneOf, tellPhone } from './phone-state.js';
-import { loadPeople } from './phone-talk.js';
+import { loadPeople } from './texts.js';
 import { segmented } from './ui.js';
 
 const state = {
@@ -62,7 +62,7 @@ export async function loadCalls() {
   const link = phone.blue ?? phone.wifi;
   const [recent, people] = await Promise.all([
     ask('calls', { device: link.id }).catch(() => []),
-    loadPeople(),
+    loadPeople(phone),
   ]);
   if (state.device === phone.id) Object.assign(state, { recent, people });
   draw();

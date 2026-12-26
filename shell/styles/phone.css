@@ -46,14 +46,14 @@
 .phone-page .setting small {
   text-wrap: pretty;
 }
-.phone .primary {
+:is(.phone, .messages) .primary {
   background: color-mix(in srgb, var(--accent), black 8%);
   color: #fff;
 }
 .phone .text-button:disabled {
   opacity: 0.5;
 }
-.phone .link {
+:is(.phone, .messages) .link {
   display: inline;
   height: auto;
   color: var(--accent-text);
@@ -352,9 +352,6 @@
   align-items: center;
   gap: 9px;
 }
-.column-list .thread-row {
-  padding-left: 4px;
-}
 .thread-row > i {
   flex: none;
   width: 8px;
@@ -397,7 +394,7 @@
 .person-row.missed b {
   color: var(--bad);
 }
-.phone .avatar .symbol {
+:is(.phone, .messages) .avatar .symbol {
   width: 19px;
 }
 .talk {

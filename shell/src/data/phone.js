@@ -1,5 +1,6 @@
 /** What the app "Phone" knows about devices, conversations and calls, without anything to see. */
 import { dateText, timeText } from '../core/region.js';
+import { isSameNumber } from './vcard.js';
 
 /** What a linked device may do here, in the order of the settings. */
 export const abilities = [
@@ -80,9 +81,9 @@ export function linkFor(phone, ability, first = 'wifi') {
   return order.find(can) ?? null;
 }
 
-/** The number that the app has in the dock. */
-export const waiting = (state) =>
-  state.asks.length + state.devices.reduce((sum, { talk }) => sum + (talk?.unread ?? 0), 0);
+/** Conversations with something new, which is the number that Messages has in the dock. */
+export const unreadTexts = ({ devices }) =>
+  devices.reduce((sum, { talk }) => sum + (talk?.unread ?? 0), 0);
 
 /* ---------- Words ---------- */
 
@@ -142,6 +143,19 @@ export const hueOf = (name) =>
   [...name].reduce((sum, char) => sum * 31 + char.codePointAt(0), 7) % 360;
 
 /* ---------- Numbers ---------- */
+
+/** The same people, however their numbers are written. */
+export const samePeople = (one, two) =>
+  one.length === two.length && one.every((a) => two.some((b) => a === b || isSameNumber(a, b)));
+
+/** The clock of a phone can be a bit behind. */
+const BEHIND = 600_000;
+/** Whether a message that was sent here is among those of the phone. `known` were there before. */
+export const arrived = ({ text, date, known }, messages) =>
+  messages.some(
+    (one) =>
+      one.out && one.text.trim() === text && one.date > date - BEHIND && !known.includes(one.id),
+  );
 
 export const digits = (number) => String(number).replace(/[^\d+*#]/g, '');
 

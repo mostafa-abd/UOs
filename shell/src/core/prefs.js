@@ -159,6 +159,10 @@ export const defaults = {
   noticeLocked: true,
   /** By app: "quiet" or "off". See shell/notice-rules.js. */
   noticeApps: {},
+  /** Services of Messages that stay open in the background, by id. See data/messengers.js. */
+  messagesAwake: [],
+  /** Whether a service opens beside the list of Messages, or in a window of its own. */
+  messagesBeside: true,
   /** The names of the apps that sent something. */
   noticeSeen: {},
   /** Folders that the user chose for kinds of things: kind → path. See data/places.js. */

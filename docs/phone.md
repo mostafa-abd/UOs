@@ -13,6 +13,16 @@ The app Phone links phones, tablets and computers with this one. Nothing goes ov
 | USB                    | Nothing                          | Pictures and files in Files. Android has to allow it on its screen                                       | `places`                          |
 | Hotspot                | Nothing                          | Joins this computer like a Wi-Fi, where there is no other one                                            | `hotspot`                         |
 
+## Text messages
+
+The messages of a phone are conversations in the app Messages (`shell/src/apps/texts.js`). Phone, the keypad and links such as `sms:` lead there.
+
+- The phone keeps the messages. Here they are only in memory, and gone when the computer turns off. The search looks through what is here: the newest message of every conversation, and all of those that were opened.
+- A message says "Sending…" until the phone has it among its own. After half a minute without that, it says that the phone has not confirmed it.
+- A conversation that was read here is not new here any more. The phone does not hear of that.
+- A message on the screen opens its conversation, and Reply answers without opening the app. When the text app of the phone offers an answer in its notification, that way is used.
+- When Messages has a password, nothing of a text is shown before it is unlocked, neither in the list nor in notifications, nor under Notifications in Phone.
+
 ## What phones do not allow
 
 - **iPhone, messages:** only new ones, from one person at a time, and only while it is connected over Bluetooth. Older messages, groups and pictures stay on the phone. "Show Notifications" has to be on for this computer in its Bluetooth settings.

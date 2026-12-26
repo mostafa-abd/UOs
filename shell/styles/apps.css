@@ -541,29 +541,100 @@
   background: var(--surface-group);
 }
 
-/* Messages */
+/* Messages. Conversations have their styles in phone.css. */
 .messages .sidebar {
-  width: 250px;
+  width: 290px;
 }
-.messages .sidebar nav button {
-  gap: 10px;
+.messages .sidebar .search-field {
+  margin: 0 12px 8px;
+}
+.messages .sidebar nav .thread-row {
+  gap: 9px;
+  height: auto;
   min-height: 52px;
+  padding: 7px 10px 7px 4px;
   border-radius: 12px;
+}
+.messages .thread-row b {
+  font-weight: 600;
+}
+.messages .thread-row[aria-current] :is(small, time) {
+  color: inherit;
+}
+.messages .sidebar nav .messenger {
+  padding-left: 14px;
 }
 .messenger .icon {
   width: 34px;
 }
-.messenger span:last-child {
-  display: grid;
+.messenger > em {
+  flex: none;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #0a7aff;
+  color: #fff;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
 }
-.messenger small {
-  overflow: hidden;
-  color: var(--text-soft);
+.messenger > em:empty {
+  min-width: 9px;
+  height: 9px;
+  padding: 0;
+}
+.messages .texts-phone {
+  margin: 14px 10px 6px;
+}
+.messages .sidebar .empty {
+  padding: 6px 10px;
   font-size: 12px;
-  text-overflow: ellipsis;
 }
-.messenger[aria-current] small {
-  color: inherit;
+.messages-hint {
+  margin: 10px;
+  color: var(--text-soft);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+/* Beside a service, Messages is only its list. */
+.messages.beside .sidebar {
+  flex: 1;
+  width: auto;
+  border: 0;
+}
+.messages.beside .pane {
+  display: none;
+}
+.beside-foot {
+  padding: 8px 12px 12px;
+}
+.messenger-choices {
+  width: min(460px, 100%);
+  text-align: start;
+}
+.text-reply blockquote {
+  overflow: auto;
+  max-height: 120px;
+  margin: 0;
+  color: var(--text-soft);
+  text-align: start;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.text-reply textarea {
+  width: 100%;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  outline: 0;
+  background: var(--surface);
+  resize: none;
+}
+.text-reply textarea:focus {
+  border-color: var(--accent);
 }
 .messenger-page {
   display: grid;

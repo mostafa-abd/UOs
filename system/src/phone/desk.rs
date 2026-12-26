@@ -78,9 +78,13 @@ impl Desk for Post {
         for (action, label) in notice.actions.iter().filter(|(action, _)| action != "open") {
             actions.extend([action.clone(), label.clone()]);
         }
-        let hints = vec![("urgency", Arg::Byte(if notice.urgent { 2 } else { 1 }))];
+        let mut hints = vec![("urgency", Arg::Byte(if notice.urgent { 2 } else { 1 }))];
+        // The page shows it as one of Messages then, also when that app is locked.
+        if notice.is_text {
+            hints.push(("desktop-entry", "universal-os-messages".into()));
+        }
         let args = [
-            "Phone".into(), Arg::U32(old), "".into(), notice.title.as_str().into(), Arg::Text(escape(&notice.text)), Arg::Texts(actions), Arg::Map(hints),
+            (if notice.is_text { "Messages" } else { "Phone" }).into(), Arg::U32(old), "".into(), notice.title.as_str().into(), Arg::Text(escape(&notice.text)), Arg::Texts(actions), Arg::Map(hints),
             Arg::I32(if notice.urgent { 0 } else { -1 }),
         ];
         match bus.call(NOTICES, PATH, NOTICES, "Notify", &args, 10) {

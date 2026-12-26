@@ -61,9 +61,12 @@ export const protectionOf = (id) =>
     ? 'Asks before it opens. Its data is encrypted'
     : 'Asks before it opens. Its files are not encrypted';
 
-/** What a message of a locked app shows. The app itself is no secret. */
+/**
+ * What a message of a locked app shows. The app itself is no secret. `within` is the app that shows
+ * its messages too, such as Messages for a chat.
+ */
 export const veiled = (notice) =>
-  isAppLocked(notice.app)
+  isAppLocked(notice.app) || (notice.within && isAppLocked(notice.within))
     ? {
         ...notice,
         title: notice.appName,

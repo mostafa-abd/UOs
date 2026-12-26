@@ -7,10 +7,11 @@ import { registerActions, runAction } from '../core/actions.js';
 import { $, esc, on } from '../core/dom.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { numberText } from '../core/region.js';
-import { system } from '../core/system.js';
+import { onSystem, system } from '../core/system.js';
 import { count, difference, History, readText, withEnd, writeText } from '../core/text.js';
 import { symbol } from '../art/icons.js';
 import {
+  comingBack,
   createFile,
   folderName,
   folderOf,
@@ -170,6 +171,8 @@ function travel(way) {
 const PAUSE = 2000;
 const LONGEST = 15_000;
 let keepFails = false;
+/** Texts that were saved or closed. One in a locked folder can only be forgotten when that opens. */
+const letGo = new Set();
 
 function keepSoon(doc) {
   if (!system) return;
@@ -182,6 +185,7 @@ function keep(doc) {
   doc.waits = undefined;
   if (!isEdited(doc)) return forget(doc);
   doc.isKept = true;
+  letGo.delete(doc.id);
   const { id, path, name, text, mark, end, hasMark, readOnly } = doc;
   doc.keeping = Promise.resolve(doc.keeping)
     .then(() => keepText(id, { id, path, name, text, mark, end, hasMark, readOnly }))
@@ -200,15 +204,18 @@ function forget(doc) {
   doc.waits = undefined;
   if (!doc.isKept) return;
   doc.isKept = false;
+  letGo.add(doc.id);
   doc.keeping = Promise.resolve(doc.keeping)
     .then(() => forgetText(doc.id))
     .catch(() => {});
 }
 
-/** Brings back what was not saved when the desktop stopped. */
+/** Brings back what was not saved when the desktop stopped, or when its folder was locked. */
 async function restore() {
   const kept = await keptTexts().catch(() => []);
-  const texts = kept.filter((one) => typeof one?.text === 'string' && one.id);
+  kept.filter(({ id }) => letGo.has(id)).forEach(({ id }) => forgetText(id).catch(() => {}));
+  const shownNow = windows.has(APP) ? tabStates(APP).map((tab) => tab.state.doc.id) : [];
+  const texts = comingBack(kept, shownNow, letGo);
   for (const { id, path, name, text, mark, end, hasMark, readOnly } of texts) {
     const about = { id, path, name: String(name), text, mark, end, hasMark, readOnly };
     showDocument(blank({ ...about, saved: null, isKept: true, counts: count(text) }));
@@ -677,5 +684,13 @@ export const editor = {
     listen();
     onWindowsChange(onWindows);
     restore();
+    onSystem('vault', ({ opened }) => {
+      if (!opened) return;
+      restore();
+      // What was typed while the folder was locked is kept there again.
+      const docs = windows.has(APP) ? tabStates(APP).map((tab) => tab.state.doc) : [];
+      for (const doc of docs)
+        if (doc.path?.startsWith(`${opened}/`) && isEdited(doc)) keepSoon(doc);
+    });
   },
 };

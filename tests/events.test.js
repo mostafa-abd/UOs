@@ -126,3 +126,28 @@ test('a short list of the day lets go of what is over first', () => {
   const whole = { start: 0, end: 0, allDay: true };
   assert.deepEqual(shortDay([whole, ...day], 1400, 2).shown, [whole]);
 });
+
+test('an event that lasts for years and begins every day does not fill the calendar', () => {
+  const long = event({ date: '1900-01-01', last: '2300-01-01', repeat: 'daily' });
+  const days = eventsBetween([long], '2026-12-01', '2027-01-11');
+  assert.equal(days.size, 42);
+  for (const [day, parts] of days) {
+    assert.equal(parts.length, 20, day);
+    // Those that begin last are shown.
+    assert.ok(parts.some(({ on }) => on === day));
+  }
+  // Two that really overlap are both there.
+  const camp = event({ date: '2026-12-01', last: '2026-12-10', repeat: 'weekly' });
+  const both = eventsBetween([camp], '2026-12-09', '2026-12-09').get('2026-12-09');
+  assert.deepEqual(both.map(({ on }) => on).sort(), ['2026-12-01', '2026-12-08']);
+  // One that does not repeat can last as long as it wants.
+  const once = event({ date: '1900-01-01', last: '2300-01-01', allDay: true });
+  assert.equal(eventsBetween([once], '2026-12-01', '2026-12-31').size, 31);
+});
+
+test('very many events at the same time are laid out quickly', () => {
+  const start = performance.now();
+  const list = layOut(Array.from({ length: 4000 }, (_, id) => event({ id, start: 0, end: 60 })));
+  assert.equal(list.at(-1).columns, 4000);
+  assert.ok(performance.now() - start < 4000);
+});

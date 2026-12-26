@@ -34,6 +34,16 @@ export function withIds(reminders) {
 }
 export const newId = (list) => Math.max(0, ...list.map(({ id }) => id ?? 0)) + 1;
 
+/** Deleted reminders come back. A newer one can have the number of one of them by now. */
+export function withBack(list, gone) {
+  const used = new Set(list.map(({ id }) => id));
+  const next = newId([...list, ...gone]);
+  return [
+    ...list,
+    ...gone.map((item, at) => (used.has(item.id) ? { ...item, id: next + at } : item)),
+  ];
+}
+
 const dayOf = (key, more = 0) => {
   const [year, month, day] = key.split('-').map(Number);
   return new Date(year, month - 1, day + more);
@@ -135,11 +145,15 @@ export const byTime = (list) =>
 
 /* ---------- What to tell, and when ---------- */
 
+/** What was told is noted as its day and time: in another time zone the moment is another one. */
+const toldFor = ({ date, time }) => `${date} ${time ?? 'day'}`;
+
 const tellAt = (item) => {
   if (item.done || !item.date) return null;
   if (item.later) return item.later;
   const at = momentOf(item);
-  return item.told === at ? null : at;
+  // Older lists have the moment.
+  return item.told === toldFor(item) || item.told === at ? null : at;
 };
 
 export function nextTell(reminders) {
@@ -156,7 +170,7 @@ export function dueNow(reminders, now = Date.now()) {
     const at = tellAt(item);
     if (!at || at > now) return item;
     tell.push(item);
-    return { ...item, told: momentOf(item), later: null };
+    return { ...item, told: toldFor(item), later: null };
   });
   return { reminders: tell.length ? next : reminders, tell };
 }

@@ -215,8 +215,7 @@ fn file() -> PathBuf {
 }
 
 fn entries() -> Vec<Value> {
-    let text = fs::read_to_string(file()).unwrap_or_default();
-    serde_json::from_str::<Vec<Value>>(&text).unwrap_or_default()
+    crate::safe::json(&file()).and_then(|list| list.as_array().cloned()).unwrap_or_default()
 }
 
 /// Whether there are entries of a newer version, about which nothing is known here.

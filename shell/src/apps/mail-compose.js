@@ -4,7 +4,7 @@ import { $, esc, on } from '../core/dom.js';
 import { system } from '../core/system.js';
 import { formatBytes } from '../data/home-files.js';
 import { isPlain, lookStyle } from '../data/font-look.js';
-import { isChanged, openedDraft } from '../data/mail.js';
+import { filesAfterSave, isChanged, openedDraft } from '../data/mail.js';
 import { ask } from '../data/mail-ask.js';
 import { symbol } from '../art/icons.js';
 import { useFontPanel } from '../shell/font-panel.js';
@@ -64,10 +64,18 @@ function save(letter) {
     const { draft, account } = letter;
     if (!isChanged(draft, letter.saved)) return;
     const sent = structuredClone(draft);
+    const files = [...draft.files];
     const place = await ask('draft', { account, ...sent });
     letter.saved = sent;
     const old = draft.draft;
     draft.draft = place.uid ? place : null;
+    // Another sender was chosen meanwhile. Its drafts have other numbers, so this one is not theirs.
+    if (letter.account !== account && draft.draft) {
+      draft.draft = null;
+      letter.saved = {};
+      await ask('move', { account, ...place, to: 'trash' }).catch(() => {});
+      return onChange(account, 'drafts');
+    }
     // Files that were in the older draft went away together with it.
     if (
       old &&
@@ -75,7 +83,7 @@ function save(letter) {
       sent.files.some(({ box, uid }) => box === old.box && uid === old.uid)
     ) {
       const now = openedDraft(await ask('read', { account, ...place }), place).files;
-      draft.files = [...now, ...draft.files.slice(sent.files.length)];
+      draft.files = filesAfterSave(draft.files, files, now);
       letter.saved.files = structuredClone(now);
     }
     onChange(account, 'drafts');

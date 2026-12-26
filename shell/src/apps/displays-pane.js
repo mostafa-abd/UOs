@@ -418,7 +418,8 @@ export function initDisplaysPane() {
   });
   onSystem('displays', onView);
   document.addEventListener('change', ({ target }) => {
-    if (target.matches('select[data-field]')) change(target);
+    // The steps of an automation have fields too.
+    if (target.matches('.settings select[data-field]')) change(target);
     if (target.matches('select[data-profile]')) chooseProfile(target.value);
   });
   document.addEventListener('input', ({ target }) => {

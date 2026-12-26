@@ -947,8 +947,9 @@ function init() {
     draw();
   });
   document.addEventListener('change', ({ target }) => {
-    if (!target.matches('[data-music-seek]') || !song) return;
-    seek((target.value / 1000) * ownPlayer().duration).catch(failed);
+    const { duration } = ownPlayer();
+    if (!target.matches('[data-music-seek]') || !song || !duration) return;
+    seek((target.value / 1000) * duration).catch(failed);
   });
   document.addEventListener('keydown', onKey);
   document.addEventListener('edit', (event) => {

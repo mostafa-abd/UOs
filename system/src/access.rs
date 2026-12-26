@@ -9,6 +9,7 @@ use crate::files::home;
 use crate::keys::Style;
 use crate::owner::KEEPER;
 use crate::run::{run, Answer};
+use crate::safe;
 use crate::socket::ask;
 use crate::{hand, keyboard, pointer_look, screen_keyboard, session};
 use serde_json::{json, Value};
@@ -140,11 +141,8 @@ fn load() -> Option<Choice> {
 }
 
 fn save(value: &Value) -> std::io::Result<()> {
-    let folder = home().join(".config/universal-os");
-    fs::create_dir_all(&folder)?;
-    let new = folder.join(".access.new");
-    fs::write(&new, value.to_string())?;
-    fs::rename(new, file())
+    fs::create_dir_all(home().join(".config/universal-os"))?;
+    safe::write(&file(), value.to_string().as_bytes(), 0o644)
 }
 
 /// Writes the settings before the compositor starts. False means that nothing was chosen yet.

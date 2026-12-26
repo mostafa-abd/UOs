@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { prefs } from '../shell/src/core/prefs.js';
 import { birthdayText } from '../shell/src/apps/contacts.js';
 import { lastAddress } from '../shell/src/apps/mail-people.js';
-import { addressesFor, findContacts, letterOf, sorted } from '../shell/src/data/contacts.js';
+import { addressesFor, apart, findContacts, letterOf, sorted } from '../shell/src/data/contacts.js';
 import {
   STAR,
   emptyPerson,
@@ -241,4 +241,21 @@ test('a card of a server keeps what was not changed, line by line', () => {
 test('groups of an address book are not people', () => {
   assert.ok(isGroupCard(card('VERSION:3.0', 'N:Family', 'X-ADDRESSBOOKSERVER-KIND:group')));
   assert.ok(!isGroupCard(card('VERSION:4.0', 'KIND:individual', 'FN:A')));
+});
+
+test('merged cards come apart, and who was added since then stays', () => {
+  const [ada, twin, ben] = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+  const merged = [{ id: 'a', phones: ['1'] }, ben];
+  const later = { id: 'd' };
+  const busy = { id: 'c', company: 'New' };
+  assert.deepEqual(apart([merged[0], busy, later], [ada, twin, ben], merged), [
+    busy,
+    later,
+    ada,
+    twin,
+  ]);
+  const online = { id: 'e', book: 'home' };
+  const [, back] = apart([ada], [ada, online], [ada]);
+  assert.equal(back.book, 'home');
+  assert.notEqual(back.id, 'e');
 });

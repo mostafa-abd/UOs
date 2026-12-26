@@ -16,6 +16,7 @@ export const lockTexts = [
   'The password of a parent adds {} more minutes',
   'The password cannot be checked at the moment',
   'Try again',
+  'Sign in on the main screen',
   'The system no longer responds',
   // A PIN that was forgotten.
   'The PIN can be used after the password was typed once',

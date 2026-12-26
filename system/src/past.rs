@@ -4,10 +4,13 @@
 //! a file by its path in the home folder, as everywhere else.
 
 use crate::backup::shelf;
+use crate::carry;
 use crate::files::{self, why};
 use crate::owner::KEEPER;
 use crate::run::{run, Answer};
+use crate::safe;
 use crate::socket::ask;
+use crate::vault::twin;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs;
@@ -191,16 +194,18 @@ pub fn restore(time: u64, path: &str, note: &str) -> Answer<Value> {
     let folder = files::existing(folder.to_str().ok_or("This name cannot be used")?)?;
     let to = if note.is_empty() { folder.join(name) } else { files::free(&folder, files::good_name(&named(name, note))?) };
     // First the copy, then the exchange, so nothing is lost when the disk is full.
-    let new = files::free(&folder, &format!(".{name}.new"));
+    let new = safe::beside(&to);
     let copied = run("cp", &["--archive", "--reflink=auto", "-T", "--", &from.to_string_lossy(), &new.to_string_lossy()], 3600);
-    let done = copied.map(drop).and_then(|()| {
+    let done = copied.and_then(|_| carry::settle(&new)).and_then(|()| {
         if to.symlink_metadata().is_ok() {
             files::throw_away(path)?;
         }
         fs::rename(&new, &to).map_err(why)
     });
+    safe::settle(&folder);
     if let Err(reason) = done {
-        let _ = if new.is_dir() { fs::remove_dir_all(&new) } else { fs::remove_file(&new) };
+        // A locked folder cannot be written, and is deleted all the same.
+        let _ = twin::remove(&new);
         return Err(if reason.ends_with("No space left on device") { "The disk is full".into() } else { reason });
     }
     Ok(files::name_of(&to))

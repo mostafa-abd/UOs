@@ -1,7 +1,6 @@
 //! This computer as a hotspot: other devices join its Wi-Fi, reach the internet through it, and
 //! can send files also where there is no router. NetworkManager does the work.
 
-use super::keys::secret;
 use crate::device::nmcli;
 use crate::run::Answer;
 use serde_json::{json, Value};
@@ -34,19 +33,28 @@ pub fn state() -> Value {
     state
 }
 
+/// The name of the network has room for 32 bytes.
+fn ssid(name: &str) -> String {
+    let name: String = name.chars().filter(|letter| !letter.is_control()).collect();
+    let end = name.char_indices().map(|(at, letter)| at + letter.len_utf8()).take_while(|end| *end <= 32).last().unwrap_or(0);
+    if end == 0 { "Universal OS".to_owned() } else { name[..end].to_owned() }
+}
+
 pub fn start(name: &str) -> Answer<Value> {
     let (device, can, on) = antenna().ok_or("This computer has no Wi-Fi")?;
     if !can {
         return Err("The Wi-Fi of this computer cannot be a hotspot".into());
     }
     if !on {
-        // It keeps its password, so that devices find it again.
-        let (name, password) = known().unwrap_or_else(|| {
-            let name: String = name.chars().filter(|letter| !letter.is_control()).collect();
-            let end = name.char_indices().map(|(at, letter)| at + letter.len_utf8()).take_while(|end| *end <= 32).last().unwrap_or(0);
-            (if end == 0 { "Universal OS".to_owned() } else { name[..end].to_owned() }, secret(8))
-        });
-        nmcli(&["device", "wifi", "hotspot", "ifname", &device, "con-name", NAME, "ssid", &name, "password", &password], 40)?;
+        // Everybody on this computer can read the words that a program was started with, so the
+        // password is never one of them. NetworkManager makes it the first time and keeps it, so that
+        // devices find the hotspot again.
+        if known().is_some() {
+            nmcli(&["connection", "modify", "id", NAME, "connection.interface-name", &device], 10)?;
+            nmcli(&["connection", "up", "id", NAME], 40)?;
+        } else {
+            nmcli(&["device", "wifi", "hotspot", "ifname", &device, "con-name", NAME, "ssid", &ssid(name)], 40)?;
+        }
     }
     Ok(state())
 }
@@ -54,4 +62,18 @@ pub fn start(name: &str) -> Answer<Value> {
 pub fn stop() -> Answer<Value> {
     nmcli(&["connection", "down", "id", NAME], 20)?;
     Ok(state())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_fits_into_a_network() {
+        assert_eq!(ssid("Mona's\nlaptop"), "Mona'slaptop");
+        assert_eq!(ssid("\r"), "Universal OS");
+        // Each letter has two bytes.
+        assert_eq!(ssid(&"م".repeat(40)), "م".repeat(16));
+        assert_eq!(ssid(&format!("a{}", "م".repeat(40))), format!("a{}", "م".repeat(15)));
+    }
 }

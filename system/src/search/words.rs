@@ -1,6 +1,5 @@
 //! The text that is in a file: plain text, the documents of offices, e-books and PDF files.
 
-use super::fold::Fold;
 use super::{sheet, zip};
 use crate::archives::room::Room;
 use std::fs::File;
@@ -243,7 +242,10 @@ fn from_workbook(file: &mut File, parts: &[zip::Part]) -> Option<String> {
 }
 
 /// PDF files come from everywhere, so the tool that reads them works in a closed room.
-fn from_pdf(path: &Path, stop: &AtomicBool) -> Option<String> {
+pub fn from_pdf(path: &Path, size: u64, stop: &AtomicBool) -> Option<String> {
+    if size == 0 || size > LARGEST {
+        return None;
+    }
     let args = ["-q", "-enc", "UTF-8", "-l", "400", "/in/file.pdf", "-"];
     let mut tool = Room::new().show(path, "/in/file.pdf").command("/usr/bin/pdftotext", args);
     let mut tool = tool.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
@@ -265,13 +267,9 @@ fn from_pdf(path: &Path, stop: &AtomicBool) -> Option<String> {
     Some(String::from_utf8_lossy(&reader.join().ok()?).into_owned())
 }
 
-/// The text of a file as a search compares it, or nothing when it cannot be read.
-pub fn read(path: &Path, size: u64, reader: Reader, fold: &Fold, stop: &AtomicBool) -> Option<String> {
-    whole(path, size, reader, stop).map(|text| fold.text(&text))
-}
-
-/// The text of a file as it is written.
-pub fn whole(path: &Path, size: u64, reader: Reader, stop: &AtomicBool) -> Option<String> {
+/// The text of a file as it is written, or nothing when it cannot be read. The desktop asks for it
+/// through reader.rs.
+pub fn whole(path: &Path, size: u64, reader: Reader) -> Option<String> {
     if size == 0 || size > LARGEST {
         return None;
     }
@@ -282,7 +280,8 @@ pub fn whole(path: &Path, size: u64, reader: Reader, stop: &AtomicBool) -> Optio
     };
     Some(match reader {
         Reader::Zip => from_zip(path)?,
-        Reader::Pdf => from_pdf(path, stop)?,
+        // This needs another program, which reader.rs starts.
+        Reader::Pdf => return None,
         Reader::Rich => from_rich(&bytes()?),
         Reader::Text => from_bytes(&bytes()?)?,
         Reader::Markup => {
@@ -295,13 +294,14 @@ pub fn whole(path: &Path, size: u64, reader: Reader, stop: &AtomicBool) -> Optio
 
 #[cfg(test)]
 mod tests {
+    use super::super::fold::Fold;
     use super::*;
 
     fn read_as(name: &str, bytes: &[u8]) -> String {
         let path = std::env::temp_dir().join(format!("universal-os-words-{}-{name}", std::process::id()));
         std::fs::write(&path, bytes).unwrap();
-        let reader = reader(name.rsplit('.').next().unwrap()).unwrap();
-        let text = read(&path, bytes.len() as u64, reader, &Fold::new(), &AtomicBool::new(false)).unwrap_or_default();
+        let text = crate::reader::words(&path, bytes.len() as u64, name.rsplit('.').next().unwrap(), &AtomicBool::new(false)).unwrap_or_default();
+        let text = Fold::new().text(&text);
         std::fs::remove_file(path).unwrap();
         text.split_whitespace().collect::<Vec<_>>().join(" ")
     }

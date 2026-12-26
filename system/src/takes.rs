@@ -6,6 +6,7 @@
 use crate::capture::{decode, free_room, new_file, short};
 use crate::files::{existing, free, home, throw_away, why};
 use crate::run::{run, Answer};
+use crate::safe;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
@@ -94,8 +95,11 @@ fn picture(text: &str) -> Answer<Value> {
 fn write_whole(path: &Path, write: impl FnOnce(&Path) -> Answer<()>) -> Answer<()> {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let part = path.with_file_name(format!(".{name}.part"));
-    let written = write(&part).and_then(|()| fs::rename(&part, path).map_err(why));
-    written.inspect_err(|_| drop(fs::remove_file(&part)))
+    // It is on the disk before it has its name: what it was made of can be deleted after that.
+    let written = write(&part).and_then(|()| File::open(&part).and_then(|file| file.sync_all()).and_then(|()| fs::rename(&part, path)).map_err(why));
+    written.inspect_err(|_| drop(fs::remove_file(&part)))?;
+    safe::settle(path.parent().unwrap_or(path));
+    Ok(())
 }
 
 /* ---------- Films and voice ---------- */
@@ -289,10 +293,12 @@ fn trim(path: &str, from: f64, to: f64, as_copy: bool) -> Answer<Value> {
     let part = folder.join(format!(".cut-{}.{end}", std::process::id()));
     let target = part.to_string_lossy();
     let cut = run("ffmpeg", &["-nostdin", "-v", "error", "-y", "-ss", &from, "-to", &to, "-i", &source, "-map", "0", "-c", "copy", &target], 600);
-    let done = cut.and_then(|_| if as_copy { Ok(Value::Null) } else { throw_away(path) });
+    let cut = cut.and_then(|_| File::open(&part).and_then(|file| file.sync_all()).map_err(why));
+    let done = cut.and_then(|()| if as_copy { Ok(Value::Null) } else { throw_away(path) });
     done.inspect_err(|_| drop(fs::remove_file(&part)))?;
     let new = free(folder, &name);
     fs::rename(&part, &new).map_err(why)?;
+    safe::settle(folder);
     Ok(short(&new))
 }
 
@@ -333,6 +339,20 @@ mod tests {
         leave_earlier(&mut takes, "now");
         assert_eq!(takes.keys().collect::<Vec<_>>(), [&2]);
         fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn a_file_gets_its_name_only_when_it_is_whole() {
+        let folder = std::env::temp_dir().join(format!("uos-takes-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("Film.mp4");
+        assert!(write_whole(&path, |part| fs::write(part, "half").map_err(why).and(Err("No".into()))).is_err());
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+        // A program that said that it is done and wrote nothing.
+        assert!(write_whole(&path, |_| Ok(())).is_err() && !path.exists());
+        write_whole(&path, |part| fs::write(part, "whole").map_err(why)).unwrap();
+        assert_eq!((fs::read_to_string(&path).unwrap().as_str(), fs::read_dir(&folder).unwrap().count()), ("whole", 1));
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

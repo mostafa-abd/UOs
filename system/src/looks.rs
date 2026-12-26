@@ -9,6 +9,7 @@ use crate::files::{self, home, why};
 use crate::icons;
 use crate::base64::read as from_base64;
 use crate::run::Answer;
+use crate::safe;
 use crate::traces;
 use crate::vault;
 use serde_json::{json, Value};
@@ -102,9 +103,9 @@ pub fn keep(text: &str) -> Answer<Value> {
     let number: String = digest.as_ref()[..16].iter().map(|byte| format!("{byte:02x}")).collect();
     let folder = ours().join("looks");
     fs::create_dir_all(&folder).map_err(why)?;
-    let (name, new) = (format!("{number}.{end}"), folder.join(format!("{number}.new")));
+    let name = format!("{number}.{end}");
     if !folder.join(&name).is_file() {
-        fs::write(&new, bytes).and_then(|()| fs::rename(&new, folder.join(&name))).map_err(why)?;
+        safe::write(&folder.join(&name), &bytes, 0o644).map_err(why)?;
     }
     Ok(name.into())
 }

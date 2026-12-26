@@ -116,7 +116,7 @@ There are three kinds, and each helps with something else:
 
 1. **The older copies of settings and notes**, in `~/.local/share/universal-os/desktop/older/`. For a choice or a note that went wrong. System Settings > Backup shows them.
 2. **Earlier versions**, in `/home/.versions/`. Once an hour the keeper takes a read-only btrfs snapshot of all home folders (`past.rs`). It keeps those of the last 24 hours and one for each of the last 30 days that have one, and fewer when the disk gets full. They only take the room of what has changed. A person sees only the own ones, and nobody can change them. They do not help when the disk breaks.
-3. **The backup** on another disk (`system/src/backup/`), made by restic as the user. It takes the files from an earlier version, so nothing changes while it is copied. On the disk it is the folder `Universal OS Backups/<user> on <computer>`, with a `README.txt` that says how to open it on any other computer. Hourly ones stay for a day, daily ones for a month, weekly ones as long as there is room.
+3. **The backup** on another disk (`system/src/backup/`), made by restic as the user. It takes the files from an earlier version, so nothing changes while it is copied. On the disk it is the folder `Universal OS Backups/<user> on <computer>`, with a `README.txt` that says how to open it on any other computer. Hourly ones stay for a day, daily ones for a month, weekly ones as long as there is room. Files that could not be read are counted, and Settings › Backup names the first one.
 
 Not in the backup: the Trash, caches, apps from the Store (a list of them is kept, with everything that they have saved), Android apps, folders that the user leaves out, and the system itself.
 

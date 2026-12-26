@@ -3,6 +3,7 @@
 
 use crate::files::{base64, existing, good_name, home, names, throw_away, why};
 use crate::run::{run, Answer};
+use crate::safe;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs;
@@ -164,8 +165,7 @@ fn add(path: &Path, folder: &Path) -> Answer<Value> {
             }
             continue;
         }
-        let part = folder.join(format!(".{name}.part"));
-        fs::write(&part, &bytes).and_then(|()| fs::rename(&part, &target)).inspect_err(|_| drop(fs::remove_file(&part))).map_err(why)?;
+        safe::write(&target, &bytes, 0o644).map_err(why)?;
         refresh();
         return Ok(name.into());
     }

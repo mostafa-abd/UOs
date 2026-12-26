@@ -140,7 +140,7 @@ Small pictures are where all desktops keep them, in `~/.cache/thumbnails`, so th
 
 ### Searching
 
-There is no index and no program in the background. `system/src/search/` walks the folders when somebody asks, with the lowest priority for the processor and the disk. It looks at all names first and then opens the files that can have words, the newest first. It reads text, web pages, RTF, Word, Excel, PowerPoint, LibreOffice and e-books itself, and PDF files with `pdftotext` in the closed room. Capital letters, accents and the forms of Arabic letters make no difference.
+There is no index and no program in the background. `system/src/search/` walks the folders when somebody asks, with the lowest priority for the processor and the disk. It looks at all names first and then opens the files that can have words, the newest first. It reads text, web pages, RTF, Word, Excel, PowerPoint, LibreOffice and e-books itself, and PDF files with `pdftotext` in the closed room. Documents come from everywhere, so they are read in a second process of the bridge (`system/src/reader.rs`, `--reader`), as are the signatures of programs: a file that nobody could foresee ends that process and not the desktop. It starts with the first file and ends half a minute after the last one. Capital letters, accents and the forms of Arabic letters make no difference.
 
 We measured it with 220,000 files on a virtual computer with two processors and a cold disk:
 
@@ -414,7 +414,7 @@ Before the questions about the disk, the installer says whether the computer fit
 ### Accounts
 
 - The first account has the desktop that starts with the computer. Everybody else has `universal-os-user@.service`, on a console of their own. The keeper starts it after the right password, shows that console and locks the others (`sessions.rs`). A second open desktop needs about as much memory as the first, so one that nobody has used yet ends at once. When a desktop cannot start, systemd gives up after five times and `universal-os-back@.service` shows the first one again, locked.
-- The locked screen shows everybody when there is more than one account. It only passes on the name and the password.
+- The locked screen shows everybody when there is more than one account. It only passes on the name and the password. While the screen of somebody has to wait after wrong passwords, a button below the field leads to the locked screen of the first account, where everybody can sign in without that wait.
 - Accounts are made, changed and removed by `household.rs`. Each request that touches somebody else needs the password of a person who manages the computer, and the lists of names and groups come from fixed words only.
 - On an encrypted disk each person can have a slot of their own (`luks.rs`), so nobody has to share a password. A mark in the header says whose slot it is.
 - The guest has no password. The home folder of the guest lies in memory (`home-guest.mount`) and is gone with the desktop.

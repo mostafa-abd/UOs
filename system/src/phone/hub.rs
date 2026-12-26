@@ -4,7 +4,7 @@
 use super::bluetooth::Radio;
 use super::keys::Keys;
 use super::link::{Introduction, Link, Met};
-use super::nearby::Around;
+use super::nearby::{has_room, Around};
 use super::packet::{self, introduce, is_near, line_of, number, packet, Identity, LAST_PORT, PORT};
 use super::page::Page;
 use super::secure::{code, Trust};
@@ -435,8 +435,7 @@ impl Hub {
 
     /// Meets a device in a thread of its own and then listens to it.
     fn greet(self: &Arc<Self>, meet: impl FnOnce(Introduction) -> Answer<Met> + Send + 'static) {
-        if self.greetings.fetch_add(1, Ordering::SeqCst) >= MOST_GREETINGS {
-            self.greetings.fetch_sub(1, Ordering::SeqCst);
+        if !has_room(&self.greetings, MOST_GREETINGS) {
             return;
         }
         let hub = Arc::clone(self);
@@ -787,6 +786,15 @@ fn abilities(identity: &Identity) -> Vec<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn who_is_turned_away_takes_no_place() {
+        let taken = AtomicUsize::new(0);
+        assert!(has_room(&taken, 2) && has_room(&taken, 2));
+        assert!((0..50).all(|_| !has_room(&taken, 2)));
+        taken.fetch_sub(1, Ordering::SeqCst);
+        assert!(has_room(&taken, 2) && !has_room(&taken, 2));
+    }
 
     #[test]
     fn networks_know_who_is_inside() {

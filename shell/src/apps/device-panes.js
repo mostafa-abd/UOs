@@ -40,6 +40,7 @@ import {
   switchRow,
   value,
 } from './settings-rows.js';
+import { initPairing } from './pair-device.js';
 import { lookForSignIn } from './wifi-dialogs.js';
 
 const listeners = [];
@@ -241,7 +242,7 @@ function bluetoothPane() {
     ? others.map(deviceRow)
     : [bluetooth.searching ? LOOKING : value('Nothing found', '')];
   const again = bluetooth.searching ? 'Searching…' : 'Search Again';
-  return `${head}${power}${problem(bluetooth.error)}${mine.length ? heading('My devices') + group(...mine.map(deviceRow)) : ''}${heading('Nearby devices')}${group(...nearby)}<div class="setting-end">${button('bluetooth:search', '', again, bluetooth.searching)}</div><p class="setting-note">First put the device in pairing mode. Devices that ask for a code, such as some keyboards, cannot connect yet.</p>`;
+  return `${head}${power}${problem(bluetooth.error)}${mine.length ? heading('My devices') + group(...mine.map(deviceRow)) : ''}${heading('Nearby devices')}${group(...nearby)}<div class="setting-end">${button('bluetooth:search', '', again, bluetooth.searching)}</div><p class="setting-note">First put the device in pairing mode. If it needs a code, such as many keyboards do, the code is shown here.</p>`;
 }
 
 const bluetoothActions = {
@@ -367,6 +368,7 @@ export function initDevicePanes(openPane) {
   initPointerPane();
   initPowerPane();
   initAppUpdates();
+  initPairing((address) => bluetooth.list?.find((one) => one.address === address)?.name ?? address);
   registerActions({
     ...wifiActions,
     ...bluetoothActions,

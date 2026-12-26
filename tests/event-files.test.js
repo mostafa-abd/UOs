@@ -142,3 +142,48 @@ test('lengths and strange alarms', () => {
   assert.equal(events[0].extra.length, 4);
   assert.equal(events[0].title, 'After');
 });
+
+test('lengths and years that no calendar has', () => {
+  const read = (...lines) =>
+    readCalendar(
+      file(
+        'BEGIN:VEVENT',
+        ...lines,
+        'END:VEVENT',
+        'BEGIN:VEVENT',
+        'DTSTART:20260101',
+        'END:VEVENT',
+      ),
+    ).events;
+  const far = [
+    ['DTSTART:20261224T100000', 'DURATION:P999999999999D'],
+    ['DTSTART:20261224T100000', `DURATION:P${'9'.repeat(400)}W`],
+    ['DTSTART:99991231T233000Z', 'DTEND:99991231T235959Z'],
+    ['DTSTART;VALUE=DATE:99991231', 'DTEND;VALUE=DATE:99991231'],
+    [
+      'DTSTART:20261224T100000',
+      'RRULE:FREQ=DAILY;UNTIL=99991231T235959Z',
+      'EXDATE:99991231T235959Z',
+    ],
+  ];
+  for (const lines of far) {
+    const events = read(...lines);
+    assert.equal(events.length, 2, lines.join());
+    const [event] = events.map((one) => settled(one));
+    for (const key of [event.date, event.last ?? event.date, event.until ?? event.date])
+      assert.match(key, /^\d{4}-\d\d-\d\d$/);
+    writeCalendar([{ ...event, uid: 'a' }]);
+  }
+  // Nothing begins in the year 0, and the others in the file are still read.
+  assert.equal(read('DTSTART:00000101').length, 1);
+  const [event] = read(
+    ...[
+      'DTSTART:20261224T100000',
+      'BEGIN:VALARM',
+      'ACTION:DISPLAY',
+      `TRIGGER:-P${'9'.repeat(20)}D`,
+    ],
+    ...['END:VALARM', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-PT5M', 'END:VALARM'],
+  );
+  assert.deepEqual([event.alerts, event.extra.length], [[5], 4]);
+});

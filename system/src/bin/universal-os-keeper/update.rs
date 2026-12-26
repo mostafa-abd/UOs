@@ -906,19 +906,43 @@ pub fn back_to(name: &str, wait: bool) -> Answer<()> {
     }))
     .map_err(|error| error.to_string())?;
     let now = Version { name: name_of_now()?, kernel: newest_kernel(&top.folder.join("@"))? };
-    now.keep_start(boot).map_err(|reason| format!("The current version could not be kept ({reason})"))?;
+    let kept = format!("@snapshots/{}", now.name);
+    let before = all.clone();
+    let forget = || {
+        let _ = write_versions(&before);
+        let _ = top.delete(&kept);
+        let _ = fs::remove_dir_all(now.start_folder(boot));
+        let _ = run("update-grub", &[], 300);
+    };
+    // The start menu offers a copy of now before anything else changes. The power can go before the
+    // menu fits to what is started without a choice.
+    all.push(now.clone());
+    let keep = || -> Answer<()> {
+        now.keep_start(boot).map_err(|error| error.to_string())?;
+        top.copy("@", &kept)?;
+        write_versions(&all)?;
+        run("update-grub", &[], 300)?;
+        unsafe { libc::sync() };
+        Ok(())
+    };
+    if let Err(reason) = keep() {
+        forget();
+        return Err(format!("The current version could not be kept ({reason})"));
+    }
     top.exchange("@next", "@")?;
     let changed = older.use_start(boot).map_err(|error| error.to_string()).and_then(|()| update_menu_in(&top));
     if let Err(reason) = changed {
         top.exchange("@next", "@")?;
         now.use_start(boot).map_err(|error| error.to_string())?;
-        let _ = fs::remove_dir_all(now.start_folder(boot));
+        forget();
         let _ = top.delete("@next");
         return Err(format!("The start menu could not be changed ({reason}). Everything is as before"));
     }
-    // What was "@" until now is called "@next".
-    fs::rename(top.path("@next"), top.path(&format!("@snapshots/{}", now.name))).map_err(|error| error.to_string())?;
-    all.push(now);
+    // What was "@" until now is called "@next". It runs, and it takes the place of its copy.
+    top.exchange("@next", &kept)?;
+    if let Err(reason) = top.delete("@next") {
+        eprintln!("A copy of this version was not deleted: {reason}");
+    }
     top.thin_out(all)?;
     update_menu_in(&top)?;
     note(json!({ "boot": boot_id() }));

@@ -4,7 +4,8 @@ import { $, esc, on } from '../core/dom.js';
 import { patch } from '../core/patch.js';
 import { onPrefChange, prefs, setPref } from '../core/prefs.js';
 import { isPlain, lookStyle, readLook } from '../data/font-look.js';
-import { onTop, papers, placeOf, SMALLEST, withNew } from '../data/stickies.js';
+import { newId } from '../data/notes.js';
+import { onTop, papers, placeOf, SMALLEST, withBack, withNew } from '../data/stickies.js';
 import { symbol } from '../art/icons.js';
 import { addContextMenu, showContextMenu } from './context-menu.js';
 import { useFontPanel } from './font-panel.js';
@@ -139,10 +140,13 @@ function remove(id) {
   const text = $('textarea', sheetOf(id)).value;
   save(prefs.stickies.filter((one) => one !== note));
   if (!text.trim()) return;
+  let isBack = false;
   notify(APP, 'The sticky note was deleted', text.trim().split('\n')[0], {
     actions: [['undo', 'Undo']],
     act(how) {
-      if (how === 'undo' && !find(note.id)) save([...prefs.stickies, { ...note, text }]);
+      if (how !== 'undo' || isBack) return;
+      isBack = true;
+      save(withBack(prefs.stickies, { ...note, text }));
     },
   });
 }
@@ -151,8 +155,10 @@ function remove(id) {
 function toNotes(id) {
   const note = find(id);
   const now = Date.now();
-  const next = Math.max(0, ...prefs.notes.map((one) => one.id)) + 1;
-  setPref('notes', [{ id: next, text: note.text, made: now, changed: now }, ...prefs.notes]);
+  setPref('notes', [
+    { id: newId(prefs.notes), text: note.text, made: now, changed: now },
+    ...prefs.notes,
+  ]);
   save(prefs.stickies.filter((one) => one !== note));
   notify(APP, 'The sticky note is in Notes now', note.text.trim().split('\n')[0], {
     act: () => openWindow('notes'),

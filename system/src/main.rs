@@ -127,6 +127,7 @@ mod profile;
 mod properties;
 mod publisher;
 mod radios;
+mod reader;
 mod recent;
 mod recovery_key;
 mod remote;
@@ -954,6 +955,9 @@ fn main() {
     }
     if std::env::args().nth(1).is_some_and(|arg| arg.starts_with("--open")) {
         exit(handover::send(&std::env::args().skip(1).collect::<Vec<_>>()).is_err().into());
+    }
+    if std::env::args().nth(1).as_deref() == Some("--reader") {
+        return reader::main();
     }
     if std::env::args().nth(1).as_deref() == Some("--mail") {
         crash::watch("mail");

@@ -4,11 +4,41 @@ $LongPath = '\\?\'  # allows long paths
 $OnlineOnly = 0x441000  # offline, recall on open, recall on data access
 $Link = 0x400
 
-# Programs make these again by themselves.
-$Caches = 'Cache', 'Code Cache', 'GPUCache', 'CachedData', 'CachedExtensionVSIXs', 'ShaderCache',
-    'GrShaderCache', 'DawnCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'Crashpad', 'Crash Reports',
-    'cache2', 'startupCache', 'CacheStorage', 'ScriptCache', 'component_crx_cache', 'extensions_crx_cache',
-    'WidevineCdm', 'GraphiteDawnCache', 'media_cache'
+# Temporary files and caches, which programs make again by themselves. This is the only list of them,
+# and it holds only names that are certain. Name of the folder -> where it has to be.
+$TemporaryFolders = @{
+    'Temp' = '\\AppData\\Local(Low)?$|\\Packages\\[^\\]+\\AC$'
+    'CrashDumps' = '\\AppData\\Local$'; 'D3DSCache' = '\\AppData\\Local$'
+    'INetCache' = '\\AppData\\Local\\Microsoft\\Windows$|\\Packages\\[^\\]+\\AC$'
+    'TempState' = '\\AppData\\Local\\Packages\\[^\\]+$'
+    'DXCache' = '\\(NVIDIA|AMD|PerDriverVersion)$'; 'GLCache' = '\\NVIDIA$'
+    'npm-cache' = '\\AppData\\(Local|Roaming)$'; '_cacache' = '\\\.npm$'; 'pnpm-cache' = '\\AppData\\Local$'
+    'Cache' = '\\AppData\\Local\\(pip|uv|Yarn|electron|electron-builder)$'
+    'v3-cache' = '\\AppData\\Local\\NuGet$'; 'caches' = '\\\.gradle$'
+    'cache2' = '\\(Firefox|Thunderbird)\\Profiles\\[^\\]+$'; 'startupCache' = '\\(Firefox|Thunderbird)\\Profiles\\[^\\]+$'
+    'Crash Reports' = '\\(Firefox|Thunderbird)$'
+    'CacheStorage' = '\\Service Worker$'; 'ScriptCache' = '\\Service Worker$'
+    # Models that were downloaded. The sign-in lies next to them and is kept.
+    'hub' = '\\\.cache\\huggingface$'; 'xet' = '\\\.cache\\huggingface$'; 'datasets' = '\\\.cache\\huggingface$'
+}
+# In the data of browsers, and of programs that are made with one: Electron and WebView2.
+$BrowserCaches = 'Cache', 'Code Cache', 'GPUCache', 'CachedData', 'CachedExtensionVSIXs', 'ShaderCache', 'GrShaderCache',
+    'DawnCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'GraphiteDawnCache', 'Crashpad', 'component_crx_cache',
+    'extensions_crx_cache', 'WidevineCdm', 'media_cache'
+# Such data is known by one of these next to the cache.
+$BrowserSigns = 'Local State', 'Preferences', 'Local Storage', 'Session Storage'
+$TemporaryNames = New-Object 'Collections.Generic.HashSet[string]' ([string[]] (@($TemporaryFolders.Keys) + $BrowserCaches)), ([StringComparer]::OrdinalIgnoreCase)
+
+function Test-Temporary([string] $Path) {
+    $end = $Path.LastIndexOf('\')
+    $folder = $Path.Substring(0, $end); $name = $Path.Substring($end + 1)
+    if ($folder.EndsWith('\.cache', 'OrdinalIgnoreCase')) { return $name -ne 'huggingface' -and $folder -match '\\Users\\[^\\]+\\\.cache$' }
+    if (-not $TemporaryNames.Contains($name)) { return $false }
+    if ($TemporaryFolders.ContainsKey($name) -and $folder -match $TemporaryFolders[$name]) { return $true }
+    if ($BrowserCaches -notcontains $name -or $Path -notmatch '\\(AppData|ProgramData)\\|\\Users\\[^\\]+\\\.') { return $false }
+    foreach ($sign in $BrowserSigns) { if ([IO.File]::Exists("$folder\$sign") -or [IO.Directory]::Exists("$folder\$sign")) { return $true } }
+    return $false
+}
 
 # Files of a browser that Windows keeps locked for this computer. They would open nowhere else.
 $BoundFiles = 'Login Data', 'Login Data-journal', 'Login Data For Account', 'Login Data For Account-journal',
@@ -138,6 +168,8 @@ function Get-Bundle($Known, [string[]] $Services) {
         InstallFolder = $(if ($item.Kind -eq 'store') { $item.Runs } else { $item.Folder })
         Chance = $advice; Advice = $why
         Data = $data
+        # Folders with one of these names belong to it. A folder of the publisher holds more than one program.
+        Names = @(Get-ProgramNames $item); Publisher = $(if ($item.PSObject.Properties['Publisher']) { Get-PlainName $item.Publisher } else { '' })
         Registry = @(if ($way -notin 'linux', 'web') { Find-RegistryKey $item | Sort-Object -Unique })
     }
 }
@@ -201,7 +233,7 @@ function Get-FileList([string] $Path, [bool] $WithCaches, [bool] $Sort, [string[
                     $result.LeftOut.AddRange($inside.LeftOut)
                 }
                 elseif ($entry -is [IO.DirectoryInfo]) {
-                    if (-not $WithCaches -and $Caches -contains $entry.Name) { $result.Caches++ }
+                    if (-not $WithCaches -and (Test-Temporary $name)) { $result.Caches++ }
                     elseif (-not $flat) { $queue.Push($entry.FullName) }
                 } else {
                     $result.Files.Add($entry)

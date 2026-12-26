@@ -10,12 +10,21 @@ Windows programs are harder than files, because they are tied to the registry, s
 
 Double-click `migration/windows/Move to Universal OS.cmd` in Windows 10 or 11. Nothing is installed and nothing is downloaded. The window is available in English and Arabic.
 
-1. **Files.** It shows the files on every drive with their sizes, also those outside the personal folders, such as a video directly on the Windows drive. You choose for each folder or file whether it is kept or left behind. Everything you do not decide about is kept and listed as undecided.
+1. **Files.** It shows the files on every drive with their sizes, also those outside the personal folders, such as a video directly on the Windows drive. You choose for each folder or file whether it is kept or left behind. Everything you do not decide about is kept and listed as undecided. Files outside your personal folders go to `From Windows`, into a folder for their drive, such as `From Windows/Drive C/Old photos`. Temporary files of programs are one decision and are left behind at first, because programs create them again. Only folders with certain names belong to them; the list is `$TemporaryFolders` in `migration/windows/Programs.ps1`. The folders in which programs keep their settings are shown one by one with their size, in three groups: folders of programs that you transfer, folders of programs that you do not transfer, which are left behind as well, and folders that belong to no listed program, which are kept.
 2. **Programs.** For each program you choose whether it is transferred, and whether its data is included. The window shows which version you receive and whether the program is expected to be ready, requires one step from you, or cannot be transferred, with the reason. A program without a Linux version is tried with its Windows version, and a possible replacement is named next to it.
 3. **Sign-ins.** You choose one password for the move. It locks everything that gives access to an account. The sign-ins of Edge, Chrome and Brave are saved by a small extension that you add to the browser yourself, for each profile.
-4. **Summary.** It shows every choice, the required and the available space, and the location of the package. It also names the largest folders of your programs, and you can leave them out. What a program can download again is left out at first.
+4. **Summary.** It shows every choice, the required and the available space, and the location of the package. It also names the largest folders of your programs, and you can leave them out. What a program can download again is left out at first. For a real move, it also says whether the Windows drive has enough space for the replacement (see [Space on the Windows drive](#space-on-the-windows-drive)).
 
 Nothing is written until you select "Create the package". Windows is not changed, and nothing is sent anywhere. Programs whose data is copied must be closed first, and the window names them. Every copy is read again and compared with its original. If you stop the process, the incomplete package is removed.
+
+### Space on the Windows drive
+
+The installer makes the Windows partition smaller and places Universal OS behind it. Until you confirm the move, everything that you transfer therefore exists twice. The summary and the last page show the calculation of the installer, in units of 1,000,000,000 bytes:
+
+- **Required:** 12 GB for the system, all files that you keep on the Windows drive, all parts of the programs that you transfer, and 2 percent. At least 16 GB are required. A part of a program that lies in a kept folder on the Windows drive does not count again, because both copies share their space. Every other part counts in full, also a part on another drive.
+- **Can be made available:** the free space and the page and sleep files of Windows, without 2 GB that Windows needs. A package on the Windows drive requires space there too.
+
+If space is missing, the window states how much. It opens the storage page of Windows, where you can delete temporary files, and lists the largest folders, so that you can leave them behind or move them to another drive. Universal OS deletes nothing itself. When you return to the window, it calculates the available space, the temporary files and the largest folders again; "Calculate again" does so for the whole drive. You can create the package before there is enough space, but the replacement cannot start.
 
 ### The package
 
@@ -128,14 +137,15 @@ These claims come from the makers' pages and source code, and some from forums. 
 
 ## Cases to handle
 
-| Case                                | What happens                                                                                                            |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| BitLocker is on                     | You save the recovery key first. The partition is not resized until Windows has unlocked it or suspended the protection |
-| OneDrive files that are only online | The scanner counts them apart. Download them in Windows first, or they stay in OneDrive                                 |
-| The disk is full                    | The files go to another drive, or you free some space. The scanner uses 40 GB for the system, which is a first estimate |
-| MBR disks                           | They allow four main partitions. If all are used, the installer stops and explains, and does not convert the disk       |
-| Windows is asleep, not shut down    | Fast Startup leaves the partition in use. It needs a full shutdown before the copy                                      |
-| Other users of the computer         | The scanner sees only the user who runs it. Each person needs a plan                                                    |
+| Case                                 | What happens                                                                                                                |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| BitLocker is on                      | You save the recovery key first. The partition is not resized until Windows has unlocked it or suspended the protection     |
+| Links, folders that cannot be opened | They are not followed or copied. The last page and `move.json` name them, at most 300 for each folder or file that you keep |
+| OneDrive files that are only online  | The scanner counts them apart. Download them in Windows first, or they stay in OneDrive                                     |
+| The disk is full                     | The files go to another drive, or you free some space. The scanner uses 40 GB for the system, which is a first estimate     |
+| MBR disks                            | They allow four main partitions. If all are used, the installer stops and explains, and does not convert the disk           |
+| Windows is asleep, not shut down     | Fast Startup leaves the partition in use. It needs a full shutdown before the copy                                          |
+| Other users of the computer          | The scanner sees only the user who runs it. Each person needs a plan                                                        |
 
 ## What cannot move
 

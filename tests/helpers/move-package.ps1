@@ -16,6 +16,7 @@ $made = [ordered]@{
     "$c\holiday.mp4" = 'video'; "$c\Old stuff\a.txt" = 'a'; "$c\Old stuff\b.txt" = 'bb'; "$c\pagefile.sys" = 'x'; "$c\Windows\w.dll" = 'x'
     "$c\Games\Castle\castle.exe" = 'game'; "$c\Games\notes.txt" = 'mine'; "$c\Program Files\Lost\lost.exe" = 'x'
     "$c\Program Files\Notes\notes.exe" = 'program'; "$c\Program Files\Common Files\x" = 'x'
+    "$me\Work\cloud.txt" = 'cloud'; "$c\Old stuff\cloud too.txt" = 'cloud'
     "$e\Series\one.txt" = 'one'; "$edge\Bookmarks" = 'marks'; "$edge\Local Storage\leveldb\1.log" = 'secret-local'
     "$edge\IndexedDB\site\2.log" = 'secret-db'; "$edge\Network\Cookies" = 'secret-cookie'; "$edge\Preferences" = '{}'
     "$work\Preferences" = '{}'; "$work\Bookmarks" = 'work marks'; "$work\Local Storage\leveldb\3.log" = 'secret-work'
@@ -27,6 +28,11 @@ $made = [ordered]@{
     "$me\AppData\Roaming\Telegram Desktop\tdata\key" = 'secret-telegram'; "$me\AppData\Roaming\Notes\open.xml" = 'open'
     "$me\AppData\Roaming\Notes\Network\Cookies" = 'secret-notes'; "$me\AppData\Roaming\Notes\Cache\big" = 'cache'
     "$me\AppData\Roaming\Notes\Local State" = 'secret-bound'; "$c\Program Files\Twice\twice.exe" = 'twice'
+    "$me\AppData\Local\Temp\t.tmp" = 'temporary'; "$me\.cache\tool\big" = 'made again'; "$me\.cache\huggingface\token" = 'secret-model'
+    "$me\.cache\huggingface\hub\model" = 'model'; "$edge\Service Worker\CacheStorage\page" = 'page'
+    "$edge\Service Worker\Database\1" = 'data'; "$edge\Cache\f" = 'cache'; "$me\AppData\Roaming\Game\Cache\mine" = 'nobody knows'
+    "$me\AppData\Roaming\vlc\vlcrc" = 'settings'; "$me\AppData\Local\Microsoft\Office\UnsavedFiles\x" = 'x'
+    "$me\AppData\Local\Microsoft\Somebody\y" = 'y'; "$c\ProgramData\Shared\z" = 'z'; "$me\AppData\LocalLow\Studio\save" = 'save'
     "$me\AppData\Roaming\Twice\a" = 'a'; "$me\AppData\Roaming\Thrice\b" = 'b'
 }
 foreach ($path in $made.Keys) {
@@ -34,6 +40,18 @@ foreach ($path in $made.Keys) {
     [IO.File]::WriteAllText($path, $made[$path])
 }
 [void] (New-Item -ItemType Junction -Path "$c\Old stuff\link" -Target "$c\Windows")
+[void] (New-Item -ItemType Junction -Path "$c\Shortcut" -Target "$c\Windows")
+[void] (New-Item -ItemType Junction -Path "$me\Work\elsewhere" -Target "$c\Windows")
+[void] (New-Item -ItemType Junction -Path "$me\Downloads\behind" -Target "$c\Windows")
+
+foreach ($file in "$me\Work\cloud.txt", "$c\Old stuff\cloud too.txt") { [IO.File]::SetAttributes($file, 'Offline') }
+# Nobody can look into this one until the end.
+$closed = New-Item -ItemType Directory -Path "$me\Work\closed"
+$rights = $closed.GetAccessControl()
+$rights.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule ([Security.Principal.WindowsIdentity]::GetCurrent().User), 'ListDirectory', 'Deny'))
+$closed.SetAccessControl($rights)
+# A shell with the right to make backups can look into everything, and passes this on.
+$isClosed = $(try { [void] $closed.GetFileSystemInfos(); $false } catch { $true })
 
 $map = Read-ProgramMap (Join-Path $tools '..\app-map.json')
 $rule = { param($Id) $map.programs | Where-Object { $_.id -eq $Id } }
@@ -78,7 +96,10 @@ $personal = @(
     [pscustomobject]@{ Name = 'Documents'; Path = "$me\Documents" }, [pscustomobject]@{ Name = 'Downloads'; Path = "$me\Downloads" }
 )
 $paths = @($personal | ForEach-Object { $_.Path })
-$rows = @(Get-FileTree $c $me @($c, $e) $personal $owned)
+$temporary = New-Object Collections.Generic.List[object]
+$programs | Where-Object { $_.Id -eq 'vlc' } | ForEach-Object { $_.Keep = $false; $_.Decided = $true }
+$rows = @(Get-FileTree $c $me @($c, $e) $personal $owned $programs $temporary)
+foreach ($node in $temporary) { Measure-FileNode $node @() { $false } }
 $row = { param($Path) $rows | Where-Object { $_.Path -eq $Path } }
 
 # The decisions: documents yes, the old ones twice, downloads no, one of two files in a folder.
@@ -94,7 +115,6 @@ Set-Decision ($stuff.Children | Where-Object { $_.Name -eq 'b.txt' }) $true
 Set-Decision (& $row "$c\holiday.mp4") $true
 $files = @(Get-FileChoice $rows $owned $paths)
 foreach ($node in $files) { Measure-FileNode $node $paths { $false } }
-$programs | Where-Object { $_.Id -eq 'vlc' } | ForEach-Object { $_.Keep = $false; $_.Decided = $true }
 
 $password = ConvertTo-SecureString $Word -AsPlainText -Force
 $Large = 5  # bytes
@@ -110,7 +130,7 @@ $results = foreach ($kind in $Case -split ',') {
     $signIn = "$Root\$kind.uosmove"
     [IO.File]::WriteAllText($signIn, $(if ($kind -eq 'badfile') { 'x' * 80 } else { 'UOSMOVE1' + ('x' * 80) }))
     $move = @{
-        Programs = $programs; Files = $files; System = $c; User = $me
+        Programs = $programs; Files = $files; Temporary = [pscustomobject]@{ Keep = $false; Decided = $false; Nodes = $temporary.ToArray() }; System = $c; User = $me
         SignIns = @([pscustomobject]@{ Program = 'edge'; Folder = 'Default'; Profile = 'Home'; File = $signIn })
         Passwords = @([pscustomobject]@{ Program = 'edge'; Folder = 'Profile 1'; File = "$me\Documents\passwords.csv" })
         Password = $(if ($kind -ne 'open') { $password }); GitHub = $true
@@ -142,6 +162,9 @@ $results = foreach ($kind in $Case -split ',') {
     } catch { @{ error = "$($_.Exception.Message)" } }
     if ($script:busy) { $script:busy.Dispose() }
 }
+$rights = $closed.GetAccessControl()
+[void] $rights.RemoveAccessRule((New-Object Security.AccessControl.FileSystemAccessRule ([Security.Principal.WindowsIdentity]::GetCurrent().User), 'ListDirectory', 'Deny'))
+$closed.SetAccessControl($rights)
 # A large file is copied piece by piece, and can be stopped in the middle.
 $film = "$Root\large\film.mkv"
 [void] [IO.Directory]::CreateDirectory("$Root\large")
@@ -157,4 +180,4 @@ $film = @{ failed = $failed.Count; sums = @($sums); pieces = $seen.Count; bytes 
 $seen.Clear()
 try { [void] (Copy-Tree $list[0].FullName.Substring(4) $list "$Root\large" 'half' $sums { param($Path, $Size) if ($Size) { $seen.Add($Size) }; if ($seen.Count -gt 3) { throw 'Stopped.' } }) }
 catch { $film.error = "$($_.Exception.Message)"; $film.after = $seen.Count }
-[Console]::Out.Write((ConvertTo-Json @{ film = $film; results = @($results); sizes = $sizes; pieces = $pieces } -Depth 4))
+[Console]::Out.Write((ConvertTo-Json @{ film = $film; results = @($results); sizes = $sizes; pieces = $pieces; closed = $isClosed } -Depth 4))

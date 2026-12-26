@@ -7,7 +7,8 @@ use crate::networks;
 use crate::plan::{self, Command, Efi, Ids, NewPart, Role};
 use crate::request::{Mode, Request};
 use crate::run::{run, run_with, Answer};
-use crate::{target, updates};
+use crate::stage::Stage;
+use crate::{joined, swap, target, updates};
 use serde_json::Value;
 use std::fs;
 use std::io::{BufRead, BufReader};
@@ -17,8 +18,8 @@ use std::process::Stdio;
 use std::time::Duration;
 
 /// Made by systemd for this service, and gone with it. Its mounts are seen by nobody else.
-const FOLDER: &str = "/run/universal-os-installer";
-const TARGET: &str = "/run/universal-os-installer/target";
+pub const FOLDER: &str = "/run/universal-os-installer";
+pub const TARGET: &str = "/run/universal-os-installer/target";
 const MEDIUM: &str = "/run/live/medium/live";
 const SECURE_BOOT: &str = "/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c";
 const INITRAMFS_CONF: &str = "etc/initramfs-tools/update-initramfs.conf";
@@ -28,7 +29,7 @@ const EFI_ROOM: u64 = 24 * 1024 * 1024;
 /// Hears the name of a step and how much is done in all, in percent.
 pub type Tell<'a> = &'a dyn Fn(&'static str, u8);
 
-fn go(command: &Command, input: Option<&str>, minutes: u64, problem: &str) -> Answer<String> {
+pub fn go(command: &Command, input: Option<&str>, minutes: u64, problem: &str) -> Answer<String> {
     let args: Vec<&str> = command[1..].iter().map(String::as_str).collect();
     run_with(&command[0], &args, input, minutes * 60).map_err(|reason| {
         // The journal gets the reason, and never the input.
@@ -47,7 +48,7 @@ fn why(problem: &str) -> impl Fn(std::io::Error) -> String + '_ {
     move |error| format!("{problem} ({error})")
 }
 
-fn new_uuid() -> String {
+pub fn new_uuid() -> String {
     // The kernel makes a new one for every reading.
     fs::read_to_string("/proc/sys/kernel/random/uuid").expect("the kernel gives numbers").trim().to_owned()
 }
@@ -115,6 +116,15 @@ struct Plan {
     efi: Efi,
     ids: Ids,
     squashfs: String,
+    /// Only in `Mode::Replace`.
+    swap: Option<swap::Swap>,
+}
+
+impl Plan {
+    /// The disk has no EFI partition of another system to share.
+    fn has_own_start(&self) -> bool {
+        self.parts.iter().any(|part| part.role == Role::Efi)
+    }
 }
 
 /// Works out everything and finds every reason not to start. Changes nothing.
@@ -130,6 +140,7 @@ fn check(request: &Request) -> Answer<Plan> {
     is_free(&disk.path)?;
     let luks = if request.encrypt { new_uuid() } else { String::new() };
     let mut ids = Ids { root: new_uuid(), luks, boot: new_uuid(), efi: short_id(&new_uuid()) };
+    let mut swap = None;
     let (before, parts, efi) = match request.mode {
         Mode::Whole => {
             (Value::Null, plan::whole(disk.size, disk.sector, &mut new_uuid)?, plan::efi(Mode::Whole, false, false)?)
@@ -139,17 +150,39 @@ fn check(request: &Request) -> Answer<Plan> {
             ids.efi = disks::efi_part(&disk).map(|part| part.uuid.clone()).unwrap_or_default();
             (disks::table_of(&disk.path)?, plan::beside(gap, disk.sector, &mut new_uuid)?, look_at_efi(&disk)?)
         }
+        Mode::Replace => {
+            let looked = swap::check(request, &disk, &disks::now()?)?;
+            let shares = looked.shares_efi();
+            let efi = if shares { look_at_efi(&disk)? } else { plan::efi(Mode::Whole, false, false)? };
+            if shares {
+                ids.efi = disks::efi_part(&disk).map(|part| part.uuid.clone()).unwrap_or_default();
+            }
+            let parts = looked.parts().to_vec();
+            swap = Some(looked);
+            (Value::Null, parts, efi)
+        }
     };
     // Time has passed. The disk that is written is the one that the user saw, or none.
     let disk = chosen(request)?;
     is_free(&disk.path)?;
-    Ok(Plan { disk, before, parts, efi, ids, squashfs })
+    Ok(Plan { disk, before, parts, efi, ids, squashfs, swap })
 }
 
 /* ---------- The disk ---------- */
 
-fn settle() {
+pub fn settle() {
     let _ = run("udevadm", &["settle", "--timeout=20"], 30);
+}
+
+/// A partition that was just made can need a moment.
+pub fn wait_for(path: &str) -> Answer<()> {
+    for _ in 0..100 {
+        if Path::new(path).exists() {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Err("A new partition did not appear".into())
 }
 
 struct Paths {
@@ -169,17 +202,30 @@ fn divide(plan: &Plan, mode: Mode) -> Answer<Paths> {
     let path = |role: Role| -> Answer<String> {
         let part = plan.parts.iter().find(|part| part.role == role).ok_or("A partition is missing in the plan")?;
         let path = plan::path_of(&after, part)?;
-        for _ in 0..100 {
-            if Path::new(&path).exists() {
-                return Ok(path);
-            }
-            std::thread::sleep(Duration::from_millis(100));
-        }
-        Err("A new partition did not appear".into())
+        wait_for(&path).map(|()| path)
     };
     let efi = match mode {
         Mode::Whole => path(Role::Efi)?,
-        Mode::Beside => disks::efi_part(&plan.disk).map(|part| part.path.clone()).ok_or("The EFI partition is gone")?,
+        _ => disks::efi_part(&plan.disk).map(|part| part.path.clone()).ok_or("The EFI partition is gone")?,
+    };
+    Ok(Paths { efi, boot: path(Role::Boot)?, root: path(Role::Root)? })
+}
+
+/// The same with the new table on the disk that is put together. The real one keeps its own.
+fn divide_stage(plan: &Plan, swap: &swap::Swap, stage: &Stage) -> Answer<Paths> {
+    let after = swap.divide(&stage.disk)?;
+    let path = |role: Role| -> Answer<String> {
+        let part = plan.parts.iter().find(|part| part.role == role).ok_or("A partition is missing in the plan")?;
+        let path = plan::path_of(&after, part)?;
+        wait_for(&path)?;
+        go(&plan::clear(&path), None, 2, "The disk could not be prepared")?;
+        Ok(path)
+    };
+    let efi = if plan.has_own_start() {
+        path(Role::Efi)?
+    } else {
+        let old = disks::efi_part(&plan.disk).ok_or("The EFI partition is gone")?;
+        swap.on_stage(&old.path, &plan.disk.path, &stage.disk)?
     };
     Ok(Paths { efi, boot: path(Role::Boot)?, root: path(Role::Root)? })
 }
@@ -201,11 +247,14 @@ fn format(plan: &Plan, paths: &Paths, request: &Request, tell: Tell) -> Answer<S
     };
     tell("format", 7);
     let problem = "The disk could not be prepared";
-    if request.mode == Mode::Whole {
+    if plan.has_own_start() {
         go(&plan::format_efi(&paths.efi, &plan.ids.efi), None, 5, problem)?;
     }
     go(&plan::format_boot(&paths.boot, &plan.ids.boot), None, 5, problem)?;
     go(&plan::format_root(&device, &plan.ids.root), None, 5, problem)?;
+    if plan.swap.is_some() && request.encrypt {
+        joined::prepare(&device)?;
+    }
     settle();
     Ok(device)
 }
@@ -355,24 +404,28 @@ fn set_up(request: &Request, tell: Tell) -> Answer<()> {
     inside(&build, None, 40, "The start image could not be built").map(drop)
 }
 
-fn make_startable(plan: &Plan, paths: &Paths, mode: Mode) -> Answer<()> {
+/// `disk` is the real one, or the one that is put together.
+fn make_startable(plan: &Plan, disk: &str) -> Answer<()> {
     let problem = "The start of the computer could not be set up";
-    let disk = &plan.disk.path;
-    if mode == Mode::Whole {
+    if plan.has_own_start() {
         inside(&plan::grub_for_bios(disk), None, 10, problem)?;
     }
     inside(&plan::grub_for_uefi(&plan.efi), None, 10, problem)?;
     if plan.efi.signed {
         write(&format!("boot/efi/{MARK}"), &format!("{}\n", plan.ids.boot), 0o644)?;
     }
-    inside(&vec!["update-grub".to_owned()], None, 10, problem)?;
+    inside(&vec!["update-grub".to_owned()], None, 10, problem).map(drop)
+}
+
+/// The start menu of the firmware, on the real disk.
+fn tell_firmware(plan: &Plan, efi: &str, disk: &str) -> Answer<()> {
     if !disks::started_with_uefi() {
         return Ok(());
     }
-    let number = plan::number_of(&paths.efi, disk).ok_or(problem)?;
-    let entry = go(&plan::firmware_entry(disk, &number, &plan.efi), None, 2, "The firmware did not take the new system into its menu");
-    // An erased disk also has the place that every firmware tries.
-    if mode == Mode::Whole { Ok(()) } else { entry.map(drop) }
+    let number = plan::number_of(efi, disk).ok_or("The start of the computer could not be set up")?;
+    let entry = go(&plan::firmware_entry(&plan.disk.path, &number, &plan.efi), None, 2, "The firmware did not take the new system into its menu");
+    // Its own EFI partition also has the place that every firmware tries.
+    if plan.has_own_start() { Ok(()) } else { entry.map(drop) }
 }
 
 /* ---------- All of it ---------- */
@@ -393,11 +446,10 @@ fn clean_up() {
     }
 }
 
-fn change(plan: &Plan, request: &Request, tell: Tell) -> Answer<&'static str> {
-    tell("divide", 2);
-    let paths = divide(plan, request.mode)?;
-    let device = format(plan, &paths, request, tell)?;
-    mount_all(&device, &paths)?;
+/// Everything on the new partitions. `disk` is the real one, or the one that is put together.
+fn fill(plan: &Plan, disk: &str, paths: &Paths, request: &Request, tell: Tell) -> Answer<()> {
+    let device = format(plan, paths, request, tell)?;
+    mount_all(&device, paths)?;
     tell("copy", COPY_FROM);
     copy(&plan.squashfs, tell)?;
     tell("settle", COPY_TO);
@@ -405,11 +457,37 @@ fn change(plan: &Plan, request: &Request, tell: Tell) -> Answer<&'static str> {
     enter()?;
     set_up(request, tell)?;
     tell("start", 70);
-    make_startable(plan, &paths, request.mode)?;
+    make_startable(plan, disk)
+}
+
+fn change(plan: &Plan, request: &Request, tell: Tell) -> Answer<&'static str> {
+    tell("divide", 2);
+    let paths = divide(plan, request.mode)?;
+    fill(plan, &plan.disk.path, &paths, request, tell)?;
+    tell_firmware(plan, &paths.efi, &plan.disk.path)?;
     unsafe { libc::sync() };
     // From here on, the new system starts, whatever happens to the network or the power.
     let news = if request.updates { updates::bring(TARGET, tell) } else { "off" };
     tell("finish", 98);
+    unsafe { libc::sync() };
+    Ok(news)
+}
+
+/// Windows starts as before until the new table takes over, which is the last thing that happens.
+fn change_windows(plan: &Plan, swap: &swap::Swap, request: &Request, tell: Tell) -> Answer<&'static str> {
+    swap.make_room(tell)?;
+    tell("divide", 3);
+    let stage = Stage::build(&plan.disk.path, &swap.ends, Path::new(FOLDER))?;
+    let paths = divide_stage(plan, swap, &stage)?;
+    fill(plan, &stage.disk, &paths, request, tell)?;
+    let news = if request.updates { updates::bring(TARGET, tell) } else { "off" };
+    tell("finish", 98);
+    swap.leave_notes(Path::new(TARGET))?;
+    let efi = plan::number_of(&paths.efi, &stage.disk).ok_or("The EFI partition is gone")?;
+    clean_up();
+    let new = stage.finish(&swap.ends)?;
+    swap.take_over(&new)?;
+    tell_firmware(plan, &crate::replace::node(&plan.disk.path, efi.parse().unwrap_or(0)), &plan.disk.path)?;
     unsafe { libc::sync() };
     Ok(news)
 }
@@ -447,9 +525,17 @@ pub fn install(request: &Request, tell: Tell) -> Answer<&'static str> {
     tell("check", 0);
     let plan = check(request).map_err(|reason| format!("{reason}. Nothing was changed on the disk"))?;
     eprintln!("Installing on {} ({}, {:?})", plan.disk.path, plan.disk.id, request.mode);
-    let result = change(&plan, request, tell);
+    let result = match &plan.swap {
+        Some(swap) => change_windows(&plan, swap, request, tell),
+        None => change(&plan, request, tell),
+    };
     clean_up();
     result.map_err(|reason| match request.mode {
+        Mode::Replace => {
+            let undone = plan.swap.as_ref().is_some_and(|swap| swap.give_back().is_ok());
+            let end = if undone { "Windows and all files are as they were" } else { "Windows still starts, but its drive is smaller. Choose Go Back to Windows on the page about the disks" };
+            format!("{reason}. {end}")
+        }
         Mode::Whole => format!("{reason}. The disk is already erased. You can try again"),
         Mode::Beside => {
             let table = disks::table_of(&plan.disk.path).unwrap_or_default();

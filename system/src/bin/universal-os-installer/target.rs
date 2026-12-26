@@ -2,7 +2,7 @@
 //! run inside of it. Like the plan, this only builds text and commands.
 
 use crate::plan::{Command, Efi, Ids, OPENED, ROOT_OPTIONS};
-use crate::request::{Mode, Request};
+use crate::request::Request;
 use serde_json::json;
 
 /// A file of the package "universal-os". cryptsetup copies it into the start image.
@@ -48,8 +48,8 @@ fn keyboard(layouts: &[String]) -> String {
 }
 
 /// Next to Windows the menu is shown, because it is the way back to Windows.
-fn grub(mode: Mode) -> String {
-    let (style, seconds) = if mode == Mode::Beside { ("menu", 5) } else { ("hidden", 1) };
+fn grub(with_windows: bool) -> String {
+    let (style, seconds) = if with_windows { ("menu", 5) } else { ("hidden", 1) };
     format!(
         "# Hidden: press Esc in the first second for the menu.\n\
          GRUB_DEFAULT=0\n\
@@ -71,6 +71,8 @@ pub fn files(request: &Request, ids: &Ids, efi: Option<&Efi>, machine: &str, day
         "efi": efi.map(|efi| json!({ "folder": efi.folder, "signed": efi.signed, "fallback": efi.fallback })),
         "start": { "language": request.language, "region": request.region, "helps": request.helps },
     });
+    // Only on an EFI partition that is shared, the new system does not also take the common place.
+    let with_windows = efi.is_some_and(|efi| !efi.fallback);
     let mut files = vec![
         File { path: "etc/universal-os/installed.json", text: format!("{facts}\n") },
         File { path: "etc/fstab", text: fstab(ids) },
@@ -88,7 +90,7 @@ pub fn files(request: &Request, ids: &Ids, efi: Option<&Efi>, machine: &str, day
         File { path: "etc/timezone", text: format!("{}\n", request.zone) },
         File { path: "etc/default/locale", text: "LANG=C.UTF-8\n".into() },
         File { path: "etc/default/keyboard", text: keyboard(&request.layouts) },
-        File { path: "etc/default/grub.d/universal-os.cfg", text: grub(request.mode) },
+        File { path: "etc/default/grub.d/universal-os.cfg", text: grub(with_windows) },
         File {
             path: "etc/systemd/system/universal-os.service.d/installed.conf",
             text: format!("[Service]\nUser={}\n", request.user),

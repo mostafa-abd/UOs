@@ -5,20 +5,32 @@
 //! { "ask": "key" }    a new recovery key, which the user writes down before anything starts.
 //! { "ask": "start" }  installs, with the answers of the user. See request.rs.
 //! { "ask": "watch" }  follows an installation that runs already.
+//! { "ask": "look", "disk", "size", "state", "removable" }   what is on the partitions of a disk with
+//!                     Windows, and which files and programs could move. Changes nothing.
+//! { "ask": "inside", "windows", "path" }  one folder of Windows. The disk is named as for "look".
+//! { "ask": "size", "windows", "path" }    how large it is, or one file
+//! { "ask": "back" }   puts Windows back as it was, on the disk that is named as for "look"
 //! { "ask": "skip" }   ends the download of updates. They come after the first start instead.
 
+mod careful;
 mod disks;
 mod install;
 #[allow(dead_code)]
+#[path = "../../joined.rs"]
+mod joined;
+#[allow(dead_code)]
 #[path = "../../luks.rs"]
 mod luks;
+mod moving;
 mod networks;
+mod ntfs;
 #[allow(dead_code)]
 #[path = "../../people.rs"]
 mod people;
 mod plan;
 #[path = "../../recovery_key.rs"]
 mod recovery_key;
+mod replace;
 mod request;
 #[allow(dead_code)]
 #[path = "../../run.rs"]
@@ -26,6 +38,8 @@ mod run;
 #[allow(dead_code)]
 #[path = "../../socket.rs"]
 mod socket;
+mod stage;
+mod swap;
 mod target;
 mod updates;
 
@@ -116,6 +130,15 @@ fn answer(job: &Arc<Job>, request: &Value, caller: &mut Caller) -> Answer<Value>
             let taken = [read("/etc/passwd"), read("/etc/group")].map(|text| request::names_in(&text)).concat();
             job.start(Request::read(request, &taken)?)?;
             job.follow(caller)
+        }
+        Some(ask @ ("look" | "inside" | "size" | "back")) => {
+            // One at a time: they open the same partition. None of them comes in between an installation.
+            static ONE: Mutex<()> = Mutex::new(());
+            let _one = ONE.lock().unwrap();
+            if job.progress.lock().unwrap().running {
+                return Err("An installation is already running".into());
+            }
+            swap::answer(ask, request)
         }
         Some("watch") => job.follow(caller),
         Some("skip") => {

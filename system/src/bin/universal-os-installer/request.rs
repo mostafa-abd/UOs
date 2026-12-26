@@ -11,6 +11,8 @@ pub enum Mode {
     Whole,
     /// Uses only space that belongs to no partition.
     Beside,
+    /// Goes into the partition of Windows, which stays, smaller, until somebody says that it can go.
+    Replace,
 }
 
 /// Holds the password and the recovery key, so it has no `Debug` that could bring it into a log.
@@ -21,6 +23,10 @@ pub struct Request {
     pub state: String,
     pub removable: bool,
     pub mode: Mode,
+    /// The number of the partition of Windows, only in `Mode::Replace`.
+    pub windows: u32,
+    /// What moves to the new system, see moving.rs.
+    pub moving: Value,
     pub name: String,
     pub user: String,
     pub password: String,
@@ -134,6 +140,7 @@ impl Request {
         let mode = match value["mode"].as_str() {
             Some("whole") => Mode::Whole,
             Some("beside") => Mode::Beside,
+            Some("replace") => Mode::Replace,
             _ => return Err("Unknown way to install".into()),
         };
         let encrypt = flag("encrypt").ok_or("It is not clear whether to encrypt")?;
@@ -145,6 +152,8 @@ impl Request {
             state: text("state"),
             removable: flag("removable").unwrap_or(false),
             mode,
+            windows: value["windows"].as_u64().and_then(|number| number.try_into().ok()).unwrap_or(0),
+            moving: value["moving"].clone(),
             name: text("name").trim().to_owned(),
             user: text("user"),
             password: text("password"),
@@ -160,6 +169,9 @@ impl Request {
         };
         if request.disk.is_empty() || request.size == 0 || request.state.is_empty() {
             return Err("No disk was chosen".into());
+        }
+        if request.mode == Mode::Replace && request.windows == 0 {
+            return Err("The partition of Windows was not chosen".into());
         }
         good_name(&request.name)?;
         good_user(&request.user, taken)?;
@@ -220,6 +232,7 @@ pub mod tests {
         }
         assert!(with("mode", "all".into()).is_err());
         assert!(with("mode", Value::Null).is_err());
+        assert!(with("mode", "replace".into()).err().unwrap().contains("partition of Windows"));
         assert!(with("encrypt", Value::Null).is_err());
         assert!(with("disk", "".into()).is_err());
         assert!(with("size", 0.into()).is_err());

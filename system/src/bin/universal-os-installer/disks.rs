@@ -1,10 +1,12 @@
 //! Which disks there are, what is on them, and which ones may be used. Only reads.
 
+use crate::replace;
 use crate::run::{run, Answer};
 use serde_json::{json, Value};
 use std::collections::hash_map::DefaultHasher;
 use std::fs;
 use std::hash::{Hash, Hasher};
+use std::io::Read;
 
 pub const SMALLEST: u64 = 16_000_000_000;
 /// Partitions begin and end at full megabytes, which suits every kind of disk.
@@ -53,6 +55,8 @@ pub struct Disk {
     pub problem: Option<String>,
     /// The largest free place, or why there is none to use.
     pub beside: Answer<Gap>,
+    /// Why Universal OS cannot take the place of Windows here. The partitions are looked at later.
+    pub replace: Answer<()>,
 }
 
 /// What lsblk does not say about a disk.
@@ -152,6 +156,7 @@ pub fn parse(list: &Value, mediums: &[String], extra: &dyn Fn(&str) -> Extra) ->
             parts,
             problem: problem.map(str::to_owned),
             beside: Err("Not looked for".into()),
+            replace: Err("Not looked for".into()),
         });
     }
     // Cheap adapters give every disk the same number.
@@ -250,6 +255,32 @@ pub fn efi_part(disk: &Disk) -> Option<&Part> {
     disk.parts.iter().find(|part| part.kind == EFI && part.format == "vfat" && !part.uuid.is_empty())
 }
 
+/// Parts of Windows that hold no files of a person, and the one that starts the computer.
+pub fn part_of_windows(part: &Part) -> Option<&'static str> {
+    match part.kind.as_str() {
+        EFI => Some("efi"),
+        WINDOWS_RESERVED => Some("reserved"),
+        WINDOWS_RECOVERY | "0x27" => Some("recovery"),
+        _ => None,
+    }
+}
+
+/// Whether Universal OS could take the place of Windows, as far as the table tells. `start` is the
+/// first sector of the disk.
+pub fn can_replace(disk: &Disk, table: &Value, start: &[u8], uefi: bool) -> Answer<()> {
+    let has = |format: &str| disk.parts.iter().any(|part| part.format == format);
+    if !has("ntfs") {
+        return Err(if has("BitLocker") { LOCKED } else { "There is no Windows on this disk" }.into());
+    }
+    replace::map(&disk.path, disk.size, table, start, uefi)?;
+    if disk.table == "gpt" && efi_part(disk).is_none() {
+        return Err("This disk has no EFI partition to start from".into());
+    }
+    Ok(())
+}
+
+pub const LOCKED: &str = "Windows on this disk is encrypted with BitLocker. Turn BitLocker or Device Encryption off in the settings of Windows, wait until it has finished, and shut Windows down";
+
 /// What the page shows about a disk.
 pub fn describe(disk: &Disk) -> Value {
     json!({
@@ -261,6 +292,7 @@ pub fn describe(disk: &Disk) -> Value {
             Ok(gap) => json!({ "free": gap.size * disk.sector }),
             Err(reason) => json!({ "problem": reason }),
         },
+        "replace": { "problem": disk.replace.as_ref().err() },
     })
 }
 
@@ -285,6 +317,10 @@ pub fn choose<'a>(disks: &'a [Disk], id: &str, size: u64, state: &str, removable
 /* ---------- This computer ---------- */
 
 pub fn started_with_uefi() -> bool {
+    #[cfg(test)]
+    if std::env::var("UOS_UEFI").is_ok() {
+        return true;
+    }
     fs::exists("/sys/firmware/efi").unwrap_or(false)
 }
 
@@ -308,17 +344,40 @@ pub fn table_of(path: &str) -> Answer<Value> {
     serde_json::from_str(&run("sfdisk", &["--json", path], 20)?).map_err(|error| error.to_string())
 }
 
+/// The first sector of a disk, or nothing when it cannot be read.
+pub fn first_sector(path: &str) -> Vec<u8> {
+    let mut start = Vec::new();
+    let read = fs::File::open(path).and_then(|disk| disk.take(512).read_to_end(&mut start));
+    read.map(|_| start).unwrap_or_default()
+}
+
 pub fn now() -> Answer<Vec<Disk>> {
     let list = run("lsblk", &["--json", "--tree", "--bytes", "--output", COLUMNS], 20)?;
     let list = serde_json::from_str(&list).map_err(|error| error.to_string())?;
     let mounts = fs::read_to_string("/proc/self/mountinfo").map_err(|error| error.to_string())?;
+    Ok(look(&list, &mediums(&mounts)))
+}
+
+fn look(list: &Value, mediums: &[String]) -> Vec<Disk> {
     let uefi = started_with_uefi();
-    let mut disks = parse(&list, &mediums(&mounts), &extra);
+    let mut disks = parse(list, mediums, &extra);
     for disk in &mut disks {
-        let table = if disk.table == "gpt" { table_of(&disk.path).unwrap_or_default() } else { Value::Null };
+        let known = ["gpt", "dos"].contains(&disk.table.as_str());
+        let table = if known { table_of(&disk.path).unwrap_or_default() } else { Value::Null };
         disk.beside = beside(disk, &table, uefi);
+        disk.replace = can_replace(disk, &table, &first_sector(&disk.path), uefi);
     }
-    Ok(disks)
+    disks
+}
+
+/// A file that a script has made to a disk, for a trial.
+#[cfg(test)]
+pub fn made_up(path: &str) -> Option<Disk> {
+    let list = run("lsblk", &["--json", "--tree", "--bytes", "--output", COLUMNS, path], 20).ok()?;
+    let mut list: Value = serde_json::from_str(&list).ok()?;
+    let node = &mut list["blockdevices"][0];
+    (node["type"], node["kname"], node["serial"]) = ("disk".into(), "trial".into(), "trial".into());
+    look(&list, &[]).pop()
 }
 
 #[cfg(test)]
@@ -481,6 +540,29 @@ mod tests {
         let mut broken = table(&[(2048, 2048)]);
         broken["partitiontable"]["partitions"][0]["size"] = Value::Null;
         assert!(gaps(&broken).is_empty(), "a map with a hole is not trusted");
+    }
+
+    #[test]
+    fn windows_is_replaced_only_where_it_can_be_done_safely() {
+        let mut table = json!({ "partitiontable": { "label": "gpt", "firstlba": 34, "lastlba": 976_773_134u64, "sectorsize": 512, "partitions": [
+            { "node": "/dev/sda1", "start": 2048, "size": 200_000, "type": EFI, "uuid": "1" },
+            { "node": "/dev/sda3", "start": 300_000, "size": 900_000_000u64, "type": "x", "uuid": "3" },
+        ] } });
+        let mut node = windows();
+        node["size"] = (976_773_168u64 * 512).into();
+        let can = |node: &Value, table: &Value, uefi| can_replace(&read(vec![node.clone()])[0], table, &[0; 512], uefi);
+        assert_eq!(can(&node, &table, true), Ok(()));
+        assert!(can(&node, &table, false).unwrap_err().contains("BIOS"));
+        assert!(can(&node, &Value::Null, true).is_err());
+        let mut locked = node.clone();
+        locked["children"][2]["fstype"] = "BitLocker".into();
+        assert!(can(&locked, &table, true).unwrap_err().contains("BitLocker"));
+        locked["children"][2]["fstype"] = "ext4".into();
+        assert!(can(&locked, &table, true).unwrap_err().contains("no Windows"));
+        node["children"][0]["fstype"] = "ntfs".into();
+        assert!(can(&node, &table, true).unwrap_err().contains("EFI"));
+        table["partitiontable"]["partitions"][1]["type"] = "5808C8AA-7E8F-42E0-85D2-E1E90434CFB3".into();
+        assert!(can(&windows(), &table, true).is_err());
     }
 
     #[test]

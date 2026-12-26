@@ -1,0 +1,370 @@
+//! The steps by which Universal OS takes the place of Windows, and the way back. They are in an order
+//! that leaves a computer that starts after every single one:
+//!
+//! 1. The first and last sectors of the disk are kept on the partition of Windows.
+//! 2. Its page files go, and it is made smaller. Windows starts as before, with less free space. Both
+//!    happen at once in the end, see careful.rs.
+//! 3. The new system is made in the space behind it. The disk still has its old table, see stage.rs.
+//! 4. The new table takes over with one write of one sector. From then on Universal OS starts.
+//!
+//! On the way back the old table comes first, and then Windows gets its size back.
+
+use crate::careful::{self, Careful};
+use crate::disks::{self, Disk};
+use crate::install::{go, new_uuid, settle, wait_for, Tell, FOLDER};
+use crate::moving::{self, Choices, Opened};
+use crate::plan::{self, NewPart};
+use crate::replace::{self, Map, Replace};
+use crate::request::{Mode, Request};
+use crate::run::{run, Answer};
+use crate::stage::{self, Ends, To, Undo, UNDO};
+use crate::{ntfs, replace::node};
+use serde_json::{json, Value};
+use std::fs;
+use std::os::unix::fs::{chown, DirBuilderExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+
+/// In the new system. The program that moves the files reads it, and the keeper before it erases
+/// Windows: see windows.rs there.
+pub const NOTES: &str = "var/lib/universal-os/windows";
+const FIRST_USER: u32 = 1000;
+/// It can move a hundred gigabytes on a slow disk.
+const SHRINK_MINUTES: u64 = 24 * 60;
+const SMALLER: &str = "The partition of Windows could not be made smaller";
+
+pub struct Swap {
+    disk: Disk,
+    map: Map,
+    new: Replace,
+    /// /dev/sda2
+    part: String,
+    serial: String,
+    /// The first and last sectors of now.
+    pub ends: Ends,
+    dump: String,
+    undo: Undo,
+    /// What moves, in the form of the package.
+    list: Value,
+    /// Where the package is, if there is one.
+    package: Value,
+    /// The number of the small partition that starts Windows.
+    start: Option<u32>,
+}
+
+fn place() -> PathBuf {
+    Path::new(FOLDER).join("windows")
+}
+
+fn part_of(disk: &Disk, number: u32) -> Answer<&disks::Part> {
+    let path = node(&disk.path, number);
+    disk.parts.iter().find(|part| part.path == path).ok_or_else(|| "The partition of Windows is not there any more".into())
+}
+
+fn sizes(part: &str, ours: bool) -> Answer<ntfs::Volume> {
+    let text = go(&ntfs::info(part, ours), None, 60, ntfs::WANTS_CHECK)?;
+    ntfs::volume(&text).ok_or_else(|| ntfs::WANTS_CHECK.into())
+}
+
+/// Finds every reason not to do it. Changes nothing.
+pub fn check(request: &Request, disk: &Disk, all: &[Disk]) -> Answer<Swap> {
+    disk.replace.clone()?;
+    careful::resume(disk)?;
+    let part = part_of(disk, request.windows)?;
+    if part.format == "BitLocker" {
+        return Err(disks::LOCKED.into());
+    }
+    if let Some(problem) = if part.format == "ntfs" { ntfs::state(&part.path)? } else { ntfs::problem_of(12) } {
+        return Err(problem);
+    }
+    let table = disks::table_of(&disk.path)?;
+    let map = replace::map(&disk.path, disk.size, &table, &disks::first_sector(&disk.path), disks::started_with_uefi())?;
+    let ends = stage::ends_of(&disk.path, disk.size, disk.sector, map.ends())?;
+
+    let looked = moving::look(disk, all, Path::new(FOLDER))?;
+    let package = looked["package"].clone();
+    let opened = Opened::new(&part.path, &place(), false)?;
+    if !moving::is_windows(&opened.place) {
+        return Err("There is no Windows on this partition".into());
+    }
+    let kept = Undo::load(&opened.place.join(UNDO));
+    if kept.as_ref().is_some_and(|undo| undo.is_switched(&table)) {
+        return Err("Universal OS already is in the place of Windows on this disk. Choose Go Back to Windows first".into());
+    }
+    let base = if package.is_null() { moving::found(&opened.place, "C", &part.uuid) } else { package["list"].clone() };
+    let list = moving::choose(&base, &request.moving);
+    let drive = list["from"]["drive"].as_str().unwrap_or("C");
+    let (moves, _) = Choices::read(&list["files"], drive).count(&opened.place);
+    let freed = moving::page_files(&opened.place).iter().map(|(_, size)| size).sum();
+    opened.close()?;
+
+    // After a try that ended half way, Windows was made smaller by us and still has to check itself.
+    let volume = sizes(&part.path, kept.is_some_and(|undo| undo.before == ends))?;
+    let new = replace::work_out(&map, request.windows, volume, freed, moves, &mut new_uuid)?;
+    let start = map.start_part(request.windows, |old| {
+        Opened::new(&node(&disk.path, old.number), &place(), false).is_ok_and(|opened| moving::is_start(&opened.place))
+    });
+    let start = start.map(|part| part.number);
+    let dump = run("sfdisk", &["--dump", &disk.path], 20)?;
+    let undo = Undo::new(ends.clone(), map.gpt, &new.parts);
+    Ok(Swap { disk: disk.clone(), part: part.path.clone(), serial: part.uuid.clone(), map, new, ends, dump, undo, list, package, start })
+}
+
+impl Swap {
+    pub fn parts(&self) -> &[NewPart] {
+        &self.new.parts
+    }
+
+    pub fn shares_efi(&self) -> bool {
+        self.map.gpt
+    }
+
+    /// Keeps the way back, and makes the partition of Windows smaller. None of its files is lost.
+    pub fn make_room(&self, tell: Tell) -> Answer<()> {
+        tell("save", 1);
+        let problem = "What is needed to go back could not be kept";
+        let start = self.map.part(self.new.windows)?.start * self.map.sector;
+        let careful = Careful::open(&self.disk.path, &self.part, start)?;
+        let opened = Opened::new(&careful.path, &place(), true)?;
+        self.undo.save(&opened.place.join(UNDO)).map_err(|error| format!("{problem} ({error})"))?;
+        if Undo::load(&opened.place.join(UNDO)).is_none_or(|undo| undo.before != self.ends) {
+            return Err(problem.into());
+        }
+        for (path, _) in moving::page_files(&opened.place) {
+            fs::remove_file(path).map_err(|error| format!("{SMALLER} ({error})"))?;
+        }
+        opened.close()?;
+        careful.commit()?;
+
+        tell("shrink", 2);
+        let careful = Careful::open(&self.disk.path, &self.part, start)?;
+        go(&ntfs::shrink(&careful.path, self.new.volume, false), None, SHRINK_MINUTES, SMALLER)?;
+        careful.commit()?;
+        if sizes(&self.part, true)?.size > self.new.volume {
+            return Err(SMALLER.into());
+        }
+        Ok(())
+    }
+
+    /// Writes the new table to the disk that is put together, and gives it back as it was read.
+    pub fn divide(&self, disk: &str) -> Answer<Value> {
+        let problem = "The disk could not be divided";
+        let script = replace::script(&self.map, &self.new, &self.dump, disk, &new_uuid())?;
+        go(&plan::write_table(Mode::Replace, disk), Some(&script), 3, problem)?;
+        settle();
+        let table = disks::table_of(disk)?;
+        if replace::is_kept(&self.map, &self.new, &table, disk) { Ok(table) } else { Err("The partition table did not come out as planned".into()) }
+    }
+
+    /// The same partition on the disk that is put together.
+    pub fn on_stage(&self, part: &str, disk: &str, stage: &str) -> Answer<String> {
+        let number = plan::number_of(part, disk).and_then(|number| number.parse().ok()).ok_or("A partition is missing in the plan")?;
+        let path = node(stage, number);
+        wait_for(&path).map(|()| path)
+    }
+
+    /// What the new system needs to move the files, to go back, and to erase Windows at the end.
+    pub fn leave_notes(&self, target: &Path) -> Answer<()> {
+        let why = |error: std::io::Error| format!("The settings could not be written ({error})");
+        let folder = target.join(NOTES);
+        fs::DirBuilder::new().recursive(true).mode(0o755).create(&folder).map_err(why)?;
+        self.undo.save(&folder.join("undo")).map_err(why)?;
+        fs::set_permissions(folder.join("undo"), fs::Permissions::from_mode(0o700)).map_err(why)?;
+        fs::write(folder.join("windows.json"), format!("{}\n", self.note())).map_err(why)?;
+        // Names of files are only for the person who installs.
+        let list = folder.join("move.json");
+        fs::write(&list, format!("{}\n", self.list)).map_err(why)?;
+        fs::set_permissions(&list, fs::Permissions::from_mode(0o600)).map_err(why)?;
+        chown(&list, Some(FIRST_USER), Some(FIRST_USER)).map_err(why)
+    }
+
+    fn note(&self) -> Value {
+        let name = |number: u32| self.new.names.iter().find(|(other, _)| *other == number).map(|(_, name)| name.clone());
+        let about = |number: u32| self.map.part(number).ok().map(|part| (part, name(number)));
+        let entry = |found: Option<(&replace::Old, Option<String>)>, size: Option<u64>| match found {
+            Some((part, name)) => json!({ "part": name, "start": part.start, "size": size.unwrap_or(part.size) }),
+            None => Value::Null,
+        };
+        let package = self.package["path"].as_str().and_then(|path| {
+            let on_this = self.disk.parts.iter().find(|part| part.path == path).map(|part| part.uuid.clone());
+            Some(json!({ "serial": on_this?, "folder": moving::PACKAGE }))
+        });
+        json!({
+            "version": 1, "state": "waiting", "drive": self.list["from"]["drive"], "serial": self.serial, "sector": self.map.sector,
+            "windows": entry(about(self.new.windows), Some(self.new.keeps.size)),
+            "start": entry(self.start.and_then(about), None),
+            "package": package,
+        })
+    }
+
+    /// The new table takes over. Everything on the new partitions is on the disk already.
+    pub fn take_over(&self, new: &Ends) -> Answer<()> {
+        unsafe { libc::sync() };
+        stage::switch(&self.disk.path, &self.ends, new, To::Gpt)?;
+        reread(&self.disk.path);
+        Ok(())
+    }
+
+    /// After an installation that did not work: the old table, and Windows as large as before.
+    pub fn give_back(&self) -> Answer<()> {
+        let now = stage::ends_of(&self.disk.path, self.disk.size, self.disk.sector, self.map.ends())?;
+        if now != self.ends {
+            self.undo.go_back(&self.disk.path, self.disk.size)?;
+            forget_start(&self.undo);
+            reread(&self.disk.path);
+        }
+        finish_back(&self.disk, &self.part)
+    }
+}
+
+fn reread(disk: &str) {
+    if let Err(reason) = run("blockdev", &["--rereadpt", disk], 30) {
+        eprintln!("The kernel keeps the old partitions until the next start: {reason}");
+    }
+    settle();
+}
+
+/// Windows gets its size back. What was kept to go back is not needed any more.
+fn finish_back(disk: &Disk, part: &str) -> Answer<()> {
+    let problem = "Windows did not get its size back";
+    careful::resume(disk)?;
+    let table = disks::table_of(&disk.path)?;
+    let entries = table["partitiontable"]["partitions"].as_array().into_iter().flatten();
+    let start = entries.filter(|entry| entry["node"] == part).find_map(|entry| entry["start"].as_u64()).ok_or(problem)?;
+    let careful = Careful::open(&disk.path, part, start * disk.sector)?;
+    go(&ntfs::grow(&careful.path), None, SHRINK_MINUTES, problem)?;
+    careful.commit()?;
+    let careful = Careful::open(&disk.path, part, start * disk.sector)?;
+    let opened = Opened::new(&careful.path, &place(), true)?;
+    fs::remove_dir_all(opened.place.join(UNDO)).or_else(|error| if error.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(error.to_string()) })?;
+    opened.close()?;
+    careful.commit()
+}
+
+/// The numbers of our entries in the start menu of the firmware, from the text of efibootmgr. They
+/// name the partition that they start from. `parts` are the names of all partitions of the disk.
+fn entries(text: &str, parts: &[String]) -> Vec<String> {
+    let ours = text.lines().filter(|line| line.contains("Universal OS\t") && parts.iter().any(|part| line.to_lowercase().contains(&part.to_lowercase())));
+    ours.filter_map(|line| line.strip_prefix("Boot")?.get(..4).map(str::to_owned)).filter(|number| number.bytes().all(|byte| byte.is_ascii_hexdigit())).collect()
+}
+
+/// Or the firmware would first try a system that is not there any more. Windows comes next in its list.
+fn forget_start(undo: &Undo) {
+    if !disks::started_with_uefi() || undo.parts.is_empty() {
+        return;
+    }
+    let text = run("efibootmgr", &["--verbose"], 20).unwrap_or_default();
+    let list = run("lsblk", &["--noheadings", "--raw", "--output", "PARTUUID"], 20).unwrap_or_default();
+    let parts: Vec<String> = list.lines().map(str::trim).filter(|part| part.len() > 8).map(str::to_owned).collect();
+    for number in entries(&text, &parts) {
+        if let Err(reason) = run("efibootmgr", &["--quiet", "--delete-bootnum", "--bootnum", &number], 20) {
+            eprintln!("The start menu of the firmware still names Universal OS: {reason}");
+        }
+    }
+}
+
+/* ---------- Questions of the page ---------- */
+
+fn back(disk: &Disk) -> Answer<Value> {
+    let table = disks::table_of(&disk.path)?;
+    for part in disk.parts.iter().filter(|part| part.format == "ntfs") {
+        let Ok(opened) = Opened::new(&part.path, &place(), false) else { continue };
+        let Some(undo) = Undo::load(&opened.place.join(UNDO)) else { continue };
+        opened.close()?;
+        if undo.is_switched(&table) {
+            forget_start(&undo);
+            undo.go_back(&disk.path, disk.size)?;
+            reread(&disk.path);
+            // The same number in both tables.
+            wait_for(&part.path)?;
+        }
+        finish_back(disk, &part.path)?;
+        return Ok(Value::Null);
+    }
+    Err("Nothing was kept on this disk to go back".into())
+}
+
+pub fn answer(ask: &str, request: &Value) -> Answer<Value> {
+    let text = |key: &str| request[key].as_str().unwrap_or_default();
+    let all = disks::now()?;
+    let disk = disks::choose(&all, text("disk"), request["size"].as_u64().unwrap_or(0), text("state"), request["removable"] == true)?;
+    careful::resume(disk)?;
+    match ask {
+        "look" => moving::look(disk, &all, Path::new(FOLDER)),
+        "back" if request["confirmed"] != true => Err("Going back was not confirmed".into()),
+        "back" => back(disk),
+        _ => {
+            let number = request["windows"].as_u64().and_then(|number| number.try_into().ok()).unwrap_or(0);
+            let opened = Opened::new(&part_of(disk, number)?.path, &place(), false)?;
+            let (path, drive) = (text("path"), request["drive"].as_str().unwrap_or("C"));
+            if ask == "size" { Ok(moving::size(&opened.place, path, drive)) } else { moving::inside(&opened.place, path, drive) }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::stage::Stage;
+
+    /// The disk that a script has made for a trial. All others stay unseen.
+    fn made_up() -> Disk {
+        let path = std::env::var("UOS_DISK").expect("only for a trial");
+        assert!(path.starts_with("/dev/loop"), "never a real disk");
+        disks::made_up(&path).unwrap()
+    }
+
+    fn wish(windows: u32) -> Request {
+        let mut value = crate::request::tests::sample();
+        (value["mode"], value["windows"]) = ("replace".into(), windows.into());
+        value["moving"] = json!({ "files": [{ "from": r"C:\filler1", "keep": false }, { "from": r"C:\filler2", "keep": false }] });
+        Request::read(&value, &[]).unwrap()
+    }
+
+    /// One part of the way on a whole disk, which a script has made. UOS_DO says which, and with
+    /// UOS_POWER the program ends after so many writes, as if the power was gone.
+    #[test]
+    #[ignore = "changes the disk that UOS_DISK names"]
+    fn trial() {
+        fs::create_dir_all(FOLDER).unwrap();
+        let disk = made_up();
+        let what = std::env::var("UOS_DO").unwrap();
+        if what == "back" {
+            careful::resume(&disk).unwrap();
+            back(&made_up()).unwrap();
+            return;
+        }
+        if what == "resume" {
+            return careful::resume(&disk).unwrap();
+        }
+        let windows = std::env::var("UOS_WINDOWS").unwrap().parse().unwrap();
+        let swap = check(&wish(windows), &disk, &[]).unwrap();
+        println!("{}", serde_json::to_string(&swap.note()).unwrap());
+        if what == "check" {
+            return;
+        }
+        let tell = |step: &'static str, _| println!("step {step} at {:?}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis());
+        swap.make_room(&tell).unwrap();
+        let stage = Stage::build(&disk.path, &swap.ends, Path::new(FOLDER)).unwrap();
+        let table = swap.divide(&stage.disk).unwrap();
+        let boot = swap.parts().iter().find(|part| part.role == plan::Role::Boot).unwrap();
+        let path = plan::path_of(&table, boot).unwrap();
+        wait_for(&path).unwrap();
+        run("mkfs.ext4", &["-q", "-F", "-L", "trial", &path], 60).unwrap();
+        tell("filled", 0);
+        let new = stage.finish(&swap.ends).unwrap();
+        if what == "give-back" {
+            return swap.give_back().unwrap();
+        }
+        swap.take_over(&new).unwrap();
+        tell("done", 0);
+    }
+
+    #[test]
+    fn only_our_entry_of_this_disk_leaves_the_firmware() {
+        let text = "BootCurrent: 0003\nBootOrder: 0003,0000,0004\nBoot0000* Windows Boot Manager\tHD(1,GPT,aaaa1111-0000-0000-0000-000000000001,0x800,0x32000)/File(\\EFI\\Microsoft\\Boot\\bootmgfw.efi)\n\
+                    Boot0003* Universal OS\tHD(1,GPT,AAAA1111-0000-0000-0000-000000000001,0x800,0x32000)/File(\\EFI\\debian\\shimx64.efi)\n\
+                    Boot0004* Universal OS\tHD(1,GPT,bbbb2222-0000-0000-0000-000000000002,0x800,0x32000)/File(\\EFI\\debian\\shimx64.efi)\n";
+        assert_eq!(entries(text, &["aaaa1111-0000-0000-0000-000000000001".into()]), ["0003"]);
+        assert!(entries(text, &[]).is_empty());
+    }
+}

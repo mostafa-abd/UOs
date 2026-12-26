@@ -1,0 +1,28 @@
+#!/bin/sh
+# After Windows was erased, its room belongs to this system too. On an encrypted disk it has a lock of
+# its own, and the key lies in the part that the password has opened: system/src/joined.rs. Without
+# such a part nothing happens here, and nothing waits.
+set -e
+
+case "${1:-}" in
+  prereqs) exit 0 ;;
+esac
+
+[ -b /dev/mapper/system ] && [ -x /sbin/cryptsetup ] || exit 0
+
+for part in $(blkid -t LABEL=universal-os-joined -o device); do
+  if [ -b /dev/mapper/system-joined ]; then break; fi
+  text="$(dd if=/dev/mapper/system bs=1 skip=4096 count=144 2> /dev/null | tr -d '\000')"
+  key="${text#UOS-JOINED-KEY-1}"
+  if [ "$key" = "$text" ]; then break; fi
+  # Another disk can have such a part too. Its lock does not take this key.
+  printf %s "$key" |
+    cryptsetup open --type luks2 --allow-discards --key-file=- "$part" system-joined || true
+done
+key=
+text=
+
+# The system is on both parts, so the kernel has to know both of them.
+if [ -b /dev/mapper/system-joined ] && [ -x /bin/btrfs ]; then
+  /bin/btrfs device scan > /dev/null || true
+fi

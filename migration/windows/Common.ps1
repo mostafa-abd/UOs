@@ -145,7 +145,9 @@ function Get-OneDriveRoot {
 }
 
 # Counts files from the folder listing only, so no file is opened or downloaded. $Stop says when to give up.
-function Measure-Folder([string] $Root, [string[]] $Others, [scriptblock] $Stop) {
+# $Tell gets the path and the reason of everything that is not counted, and $Aside is asked which
+# folders are left for later.
+function Measure-Folder([string] $Root, [string[]] $Others, [scriptblock] $Stop, [scriptblock] $Tell, [scriptblock] $Aside) {
     $hiddenSystem = 0x6
     $directory = 0x10
     $reparse = 0x400
@@ -170,8 +172,9 @@ function Measure-Folder([string] $Root, [string[]] $Others, [scriptblock] $Stop)
             $result.complete = $false
             break
         }
+        $path = $queue.Pop()
         try {
-            $folder = New-Object IO.DirectoryInfo $queue.Pop()
+            $folder = New-Object IO.DirectoryInfo $path
             foreach ($item in $folder.EnumerateFileSystemInfos()) {
                 $bits = [int] $item.Attributes
                 if ($bits -band $reparse) {
@@ -181,23 +184,39 @@ function Measure-Folder([string] $Root, [string[]] $Others, [scriptblock] $Stop)
                     # A file with a size is never a link.
                     if (($bits -band $directory) -or $item.Length -eq 0) {
                         $link = Get-Item -LiteralPath $item.FullName -Force -ErrorAction SilentlyContinue
-                        if ($null -eq $link) { $result.skippedFolders++; continue }
-                        if ($link.LinkType) { continue }
+                        if ($null -eq $link) {
+                            $result.skippedFolders++
+                            if ($Tell) { & $Tell $item.FullName 'could not be read' }
+                            continue
+                        }
+                        if ($link.LinkType) {
+                            if ($Tell) { & $Tell $item.FullName 'a link to another place' }
+                            continue
+                        }
                     }
                 }
                 if ($bits -band $directory) {
                     if ($skip.Contains($item.FullName)) { continue }
-                    if ($bits -band $recallOnOpen) { $result.skippedFolders++; continue }
+                    if ($bits -band $recallOnOpen) {
+                        $result.skippedFolders++
+                        if ($Tell) { & $Tell $item.FullName 'stored online only' }
+                        continue
+                    }
+                    if ($Aside -and (& $Aside $item.FullName $item.Name)) { continue }
                     $queue.Push($item.FullName)
                 } elseif ($bits -band $online) {
                     $result.onlineOnlyFiles++
                     $result.onlineOnlyBytes += $item.Length
+                    if ($Tell) { & $Tell $item.FullName 'stored online only' }
                 } else {
                     $result.files++
                     $result.bytes += $item.Length
                 }
             }
-        } catch { $result.skippedFolders++ }
+        } catch {
+            $result.skippedFolders++
+            if ($Tell) { & $Tell $path 'could not be read' }
+        }
     }
     return $result
 }

@@ -71,8 +71,9 @@ function checkPackage({ folder, move, names }) {
   }
   const paths = move.files.map(({ from }) => from);
   assert.equal(new Set(paths).size, paths.length);
-  for (const a of paths)
-    for (const b of paths) assert.ok(!a.startsWith(`${b}\\`), `${a} is in ${b}`);
+  // Only temporary files may lie inside of another entry.
+  const own = move.files.filter(({ temporary }) => !temporary).map(({ from }) => from);
+  for (const a of own) for (const b of own) assert.ok(!a.startsWith(`${b}\\`), `${a} is in ${b}`);
   for (const { id, way, expect, why, parts } of move.programs) {
     assert.match(id, /^[a-z0-9][a-z0-9-]*$/);
     assert.ok(['linux', 'wine', 'web', 'alternative', 'unknown'].includes(way), id);
@@ -91,17 +92,30 @@ test('a real move: files stay in place, programs and sign-ins come along', optio
   assert.equal(all.result.error, undefined);
   checkPackage(all);
   const { move, root, names } = all;
-  const files = Object.fromEntries(move.files.map((file) => [short(file.from, root), file]));
+  const entries = move.files.filter(({ temporary }) => !temporary);
+  const files = Object.fromEntries(entries.map((file) => [short(file.from, root), file]));
   assert.deepEqual(Object.keys(files).toSorted(), [
     'c/Games/notes.txt',
     'c/Old stuff/a.txt',
     'c/Old stuff/b.txt',
+    'c/Old stuff/cloud too.txt',
     'c/Program Files/Lost',
+    'c/ProgramData/Shared',
+    'c/Users/Name/.cache',
     'c/Users/Name/.claude',
     'c/Users/Name/.claude.json',
     'c/Users/Name/.tool',
-    'c/Users/Name/.vscode',
-    'c/Users/Name/AppData',
+    'c/Users/Name/.vscode/extensions',
+    'c/Users/Name/AppData/Local/Microsoft/Edge',
+    'c/Users/Name/AppData/Local/Microsoft/Office',
+    'c/Users/Name/AppData/Local/Microsoft/Somebody',
+    'c/Users/Name/AppData/LocalLow/Studio',
+    'c/Users/Name/AppData/Roaming/Game',
+    'c/Users/Name/AppData/Roaming/Notes',
+    'c/Users/Name/AppData/Roaming/Telegram Desktop',
+    'c/Users/Name/AppData/Roaming/Thrice',
+    'c/Users/Name/AppData/Roaming/Twice',
+    'c/Users/Name/AppData/Roaming/vlc',
     'c/Users/Name/Documents',
     'c/Users/Name/Downloads',
     'c/Users/Name/Work',
@@ -110,10 +124,42 @@ test('a real move: files stay in place, programs and sign-ins come along', optio
   ]);
   for (const file of move.files) assert.equal(file.place, 'stays');
   assert.ok(!names.some((name) => name.startsWith('files/')));
+  // VLC is not transferred, so its folder stays behind too. What nobody knows is kept.
+  const inAppData = (name) => files[`c/Users/Name/AppData/${name}`];
+  assert.deepEqual(
+    ['Roaming/vlc', 'Roaming/Notes', 'Local/Microsoft/Somebody'].map((name) => {
+      const { keep, decided } = inAppData(name);
+      return [keep, decided];
+    }),
+    [
+      [false, true],
+      [true, false],
+      [true, false],
+    ],
+  );
+  // What programs make again stays behind, and only where it is certain.
+  const caches = move.files.filter(({ temporary }) => temporary);
+  const inEdge = 'c/Users/Name/AppData/Local/Microsoft/Edge/User Data/Default';
+  assert.deepEqual(caches.map(({ from }) => short(from, root)).toSorted(), [
+    'c/Users/Name/.cache/huggingface/hub',
+    'c/Users/Name/.cache/tool',
+    `${inEdge}/Cache`,
+    `${inEdge}/Service Worker/CacheStorage`,
+    'c/Users/Name/AppData/Local/Temp',
+    'c/Users/Name/AppData/Roaming/Notes/Cache',
+  ]);
+  for (const { keep, decided, bytes, count } of caches) {
+    assert.deepEqual([keep, decided, count], [false, false, 1]);
+    assert.ok(bytes > 0);
+  }
   const documents = files['c/Users/Name/Documents'];
   assert.deepEqual([documents.keep, documents.decided, documents.to], [true, true, '~/Documents']);
   assert.equal(files['c/Users/Name/Downloads'].keep, false);
   assert.equal(files['c/Old stuff/a.txt'].keep, false);
+  // The same places as those of the installer.
+  const inDrive = `~/From Windows/Drive ${root[0].toUpperCase()}/`;
+  const old = files['c/Old stuff/b.txt'];
+  assert.equal(old.to, inDrive + old.from.slice(3).replaceAll('\\', '/'));
   // Nobody decided about these, so they are kept and named.
   for (const name of ['c/Users/Name/Work', 'c/Games/notes.txt', 'c/Program Files/Lost', 'e/Series'])
     assert.deepEqual([files[name].keep, files[name].decided], [true, false], name);
@@ -153,6 +199,22 @@ test('a real move: files stay in place, programs and sign-ins come along', optio
   assert.ok(again.from.endsWith('.vscode\\extensions'));
   assert.ok(names.some((name) => /vscode.*extensions\.json$/.test(name)));
   assert.ok(!names.some((name) => name.endsWith('x.js')));
+  // What is kept and cannot be taken along is named. What stays behind is not.
+  const named = (reason) =>
+    move.left
+      .filter(({ why }) => why === reason)
+      .map(({ from }) => short(from, root))
+      .toSorted();
+  assert.deepEqual(named('a link to another place'), [
+    'c/Old stuff/link',
+    'c/Shortcut',
+    'c/Users/Name/Work/elsewhere',
+  ]);
+  assert.deepEqual(named('stored online only'), [
+    'c/Old stuff/cloud too.txt',
+    'c/Users/Name/Work/cloud.txt',
+  ]);
+  if (made.closed) assert.deepEqual(named('could not be read'), ['c/Users/Name/Work/closed']);
   // The other drive stays, so its program is not copied.
   assert.equal(programs['big-game'].parts[0].in, null);
 });

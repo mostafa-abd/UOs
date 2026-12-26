@@ -186,7 +186,7 @@ impl Hub {
         if is_less {
             self.changed();
         }
-        self.around.session.lock().unwrap().take_if(|session| session.used.elapsed() > Duration::from_secs(120) && !session.files.values().any(Coming::is_moving));
+        self.around.session.lock().unwrap().take_if(Session::is_over);
     }
 
     fn hear_around(self: &Arc<Self>, socket: &UdpSocket) {
@@ -482,6 +482,17 @@ impl Hub {
     }
 }
 
+impl Session {
+    /// Whether the other side sends nothing more. The time counts from the end of the last file, as
+    /// one file alone can take longer than that.
+    fn is_over(&mut self) -> bool {
+        if self.files.values().any(Coming::is_moving) {
+            self.used = Instant::now();
+        }
+        self.used.elapsed() > Duration::from_secs(120)
+    }
+}
+
 impl Coming {
     fn is_moving(&self) -> bool {
         self.moved.as_ref().is_some_and(|moved| moved.is_moving())
@@ -512,5 +523,24 @@ pub fn kind_of(name: &str) -> &'static str {
         "zip" => "application/zip",
         "apk" => "application/vnd.android.package-archive",
         _ => "application/octet-stream",
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_file_does_not_end_the_session() {
+        let one = super::super::tests::Computer::new("session");
+        let long_ago = Instant::now().checked_sub(Duration::from_secs(600)).unwrap();
+        let moved = one.hub.begin_move("Phone", "Film.mp4", false, Some(5));
+        let film = Coming { token: "t".into(), name: "Film.mp4".into(), size: 5, moved: Some(Arc::clone(&moved)), taken: true };
+        let mut session = Session { id: "s".into(), from: IpAddr::V4(GROUP), name: "Phone".into(), files: HashMap::from([("1".into(), film)]), used: long_ago };
+        assert!(!session.is_over());
+        // The next file is asked for a moment after the end of this one.
+        moved.end(&Ok(()));
+        assert!(!session.is_over());
+        session.used = long_ago;
+        assert!(session.is_over());
     }
 }

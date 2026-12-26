@@ -10,21 +10,21 @@ export const verdicts = {
 /** For the prototype. */
 export const sampleFit = {
   answer: 'limits',
-  title: 'This computer fits, with limits',
-  text: 'Universal OS runs on it. The marked parts say what to expect.',
+  title: 'This computer is compatible, with limitations',
+  text: 'Universal OS runs on it. The marked components show what to expect.',
   parts: [
     {
       id: 'processor',
       name: 'Processor',
       state: 'works',
-      text: '64 bit, and new enough for all apps.',
+      text: '64-bit, and recent enough for all apps.',
     },
     { id: 'start', name: 'Startup', state: 'works', text: 'Secure Boot is on and can stay on.' },
     {
       id: 'memory',
       name: 'Memory',
       state: 'limits',
-      text: 'Enough for the desktop, the web and office. Keep only a few apps open. Android will be slow.',
+      text: 'Sufficient for the desktop, the web and office work. Keep only a few apps open. Android will be slow.',
     },
     {
       id: 'disk',

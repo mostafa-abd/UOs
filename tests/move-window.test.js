@@ -32,6 +32,8 @@ test('every text of the window has an Arabic one', () => {
     // What can go wrong.
     ...find(writer, /throw '([^']+)'/g),
     ...find(read('windows/Programs.ps1') + writer, /New-LeftOut (?:\S+|'[^']+') '([^']+)'/g),
+    ...find(read('windows/Common.ps1'), /& \$Tell \S+ '([^']+)'/g),
+    ...find(read('windows/Move-Files.ps1'), /New-LeftOut \S+ '([^']+)'/g),
     ...find(read('windows/Programs.ps1'), /return '([a-z][^']+ [^']+)'/g),
     ...['Desktop', 'Documents', 'Downloads', 'Pictures', 'Music', 'Videos', 'Saved Games'],
   ];

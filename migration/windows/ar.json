@@ -154,6 +154,7 @@
   "a link to another place": "رابط إلى مكان آخر",
   "gives access to an account": "يتيح الوصول إلى حساب",
   "could not be read": "تعذّرت قراءته",
+  "contains more items that are not transferred": "يحتوي على عناصر أخرى لا تُنقل",
   "The copy is not identical to the original.": "النسخة غير مطابقة للأصل.",
   "The package is still being created. Select Stop first.": "ما زال إنشاء الحزمة جاريًا. اختر \"إيقاف\" أولًا.",
   "Windows did not grant permission to create a virtual disk.": "لم يمنح ويندوز الإذن بإنشاء قرص افتراضي.",

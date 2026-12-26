@@ -137,14 +137,15 @@ These claims come from the makers' pages and source code, and some from forums. 
 
 ## Cases to handle
 
-| Case                                | What happens                                                                                                            |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| BitLocker is on                     | You save the recovery key first. The partition is not resized until Windows has unlocked it or suspended the protection |
-| OneDrive files that are only online | The scanner counts them apart. Download them in Windows first, or they stay in OneDrive                                 |
-| The disk is full                    | The files go to another drive, or you free some space. The scanner uses 40 GB for the system, which is a first estimate |
-| MBR disks                           | They allow four main partitions. If all are used, the installer stops and explains, and does not convert the disk       |
-| Windows is asleep, not shut down    | Fast Startup leaves the partition in use. It needs a full shutdown before the copy                                      |
-| Other users of the computer         | The scanner sees only the user who runs it. Each person needs a plan                                                    |
+| Case                                 | What happens                                                                                                                |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| BitLocker is on                      | You save the recovery key first. The partition is not resized until Windows has unlocked it or suspended the protection     |
+| Links, folders that cannot be opened | They are not followed or copied. The last page and `move.json` name them, at most 300 for each folder or file that you keep |
+| OneDrive files that are only online  | The scanner counts them apart. Download them in Windows first, or they stay in OneDrive                                     |
+| The disk is full                     | The files go to another drive, or you free some space. The scanner uses 40 GB for the system, which is a first estimate     |
+| MBR disks                            | They allow four main partitions. If all are used, the installer stops and explains, and does not convert the disk           |
+| Windows is asleep, not shut down     | Fast Startup leaves the partition in use. It needs a full shutdown before the copy                                          |
+| Other users of the computer          | The scanner sees only the user who runs it. Each person needs a plan                                                        |
 
 ## What cannot move
 

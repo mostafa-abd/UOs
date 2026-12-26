@@ -578,6 +578,15 @@ function Write-CheckedPackage($Move, [string] $folder, $Checked, [scriptblock] $
             $entry = Write-ProgramPart $one $out $Each
             if ($entry) { $programs[$one.Program.Id].parts += $entry }
         }
+        # Files that stay in their places are not copied here, so nobody else would name these.
+        if (-not $Move.Trial) {
+            $named = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+            foreach ($one in $left) { [void] $named.Add($one.From) }
+            $kept = @($Move.Files | Where-Object { (Get-Decision $_) -ne $false -and (Test-Inside $_.Path "$($Move.System)\") })
+            foreach ($one in @(Get-SkippedItem $Move.Files $Move.System $Move.User) + @($kept | ForEach-Object { Get-SkippedPart $_ })) {
+                if ($one -and $named.Add($one.From)) { $left.Add($one) }
+            }
+        }
         if ($out.Locked) { Close-LockedFolder $out.Locked $sums }
     } finally { if ($out.Locked) { $out.Locked.Key.Dispose() } }
 

@@ -82,5 +82,5 @@ function Measure-Again($Node, [string[]] $Personal, [scriptblock] $Stop) {
     $new.Bytes = -1L
     if (Test-Path -LiteralPath $Node.Path) { Measure-FileNode $new $Personal $Stop } else { $new.Bytes = 0L; $new.Count = 0L }
     if ($new.Bytes -lt 0) { return }
-    foreach ($name in 'Count', 'Online', 'Unread', 'Bytes') { $Node.$name = $new.$name }
+    foreach ($name in 'Skipped', 'Count', 'Online', 'Unread', 'Bytes') { $Node.$name = $new.$name }
 }

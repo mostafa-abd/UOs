@@ -16,6 +16,7 @@ $made = [ordered]@{
     "$c\holiday.mp4" = 'video'; "$c\Old stuff\a.txt" = 'a'; "$c\Old stuff\b.txt" = 'bb'; "$c\pagefile.sys" = 'x'; "$c\Windows\w.dll" = 'x'
     "$c\Games\Castle\castle.exe" = 'game'; "$c\Games\notes.txt" = 'mine'; "$c\Program Files\Lost\lost.exe" = 'x'
     "$c\Program Files\Notes\notes.exe" = 'program'; "$c\Program Files\Common Files\x" = 'x'
+    "$me\Work\cloud.txt" = 'cloud'; "$c\Old stuff\cloud too.txt" = 'cloud'
     "$e\Series\one.txt" = 'one'; "$edge\Bookmarks" = 'marks'; "$edge\Local Storage\leveldb\1.log" = 'secret-local'
     "$edge\IndexedDB\site\2.log" = 'secret-db'; "$edge\Network\Cookies" = 'secret-cookie'; "$edge\Preferences" = '{}'
     "$work\Preferences" = '{}'; "$work\Bookmarks" = 'work marks'; "$work\Local Storage\leveldb\3.log" = 'secret-work'
@@ -34,6 +35,18 @@ foreach ($path in $made.Keys) {
     [IO.File]::WriteAllText($path, $made[$path])
 }
 [void] (New-Item -ItemType Junction -Path "$c\Old stuff\link" -Target "$c\Windows")
+[void] (New-Item -ItemType Junction -Path "$c\Shortcut" -Target "$c\Windows")
+[void] (New-Item -ItemType Junction -Path "$me\Work\elsewhere" -Target "$c\Windows")
+[void] (New-Item -ItemType Junction -Path "$me\Downloads\behind" -Target "$c\Windows")
+
+foreach ($file in "$me\Work\cloud.txt", "$c\Old stuff\cloud too.txt") { [IO.File]::SetAttributes($file, 'Offline') }
+# Nobody can look into this one until the end.
+$closed = New-Item -ItemType Directory -Path "$me\Work\closed"
+$rights = $closed.GetAccessControl()
+$rights.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule ([Security.Principal.WindowsIdentity]::GetCurrent().User), 'ListDirectory', 'Deny'))
+$closed.SetAccessControl($rights)
+# A shell with the right to make backups can look into everything, and passes this on.
+$isClosed = $(try { [void] $closed.GetFileSystemInfos(); $false } catch { $true })
 
 $map = Read-ProgramMap (Join-Path $tools '..\app-map.json')
 $rule = { param($Id) $map.programs | Where-Object { $_.id -eq $Id } }
@@ -142,6 +155,9 @@ $results = foreach ($kind in $Case -split ',') {
     } catch { @{ error = "$($_.Exception.Message)" } }
     if ($script:busy) { $script:busy.Dispose() }
 }
+$rights = $closed.GetAccessControl()
+[void] $rights.RemoveAccessRule((New-Object Security.AccessControl.FileSystemAccessRule ([Security.Principal.WindowsIdentity]::GetCurrent().User), 'ListDirectory', 'Deny'))
+$closed.SetAccessControl($rights)
 # A large file is copied piece by piece, and can be stopped in the middle.
 $film = "$Root\large\film.mkv"
 [void] [IO.Directory]::CreateDirectory("$Root\large")
@@ -157,4 +173,4 @@ $film = @{ failed = $failed.Count; sums = @($sums); pieces = $seen.Count; bytes 
 $seen.Clear()
 try { [void] (Copy-Tree $list[0].FullName.Substring(4) $list "$Root\large" 'half' $sums { param($Path, $Size) if ($Size) { $seen.Add($Size) }; if ($seen.Count -gt 3) { throw 'Stopped.' } }) }
 catch { $film.error = "$($_.Exception.Message)"; $film.after = $seen.Count }
-[Console]::Out.Write((ConvertTo-Json @{ film = $film; results = @($results); sizes = $sizes; pieces = $pieces } -Depth 4))
+[Console]::Out.Write((ConvertTo-Json @{ film = $film; results = @($results); sizes = $sizes; pieces = $pieces; closed = $isClosed } -Depth 4))

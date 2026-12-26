@@ -25,6 +25,7 @@ function New-FileNode([string] $Path, [bool] $Folder, [string] $Kind, [string] $
         Owner = $null     # the program it belongs to
         Children = $null  # filled when somebody looks into it
         Bytes = -1L; Count = -1L; Online = 0L; Unread = 0; More = $false
+        Skipped = @()     # what in it cannot be taken along, with the reason
     }
 }
 
@@ -169,6 +170,42 @@ function Get-FileChoice($Rows, $Owned, [string[]] $Personal) {
     }
 }
 
+$MostSkipped = 300  # of one row, or the list of the package gets too long for the installer
+
+# Links and folders that cannot be opened have no row. The ones next to the rows on the drive of
+# Windows are looked for here, and the ones inside a row while it is counted.
+function Get-SkippedItem($Choice, [string] $System, [string] $UserFolder) {
+    $folders = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    foreach ($folder in "$System\", "$System\Program Files", "$System\Program Files (x86)", (Split-Path $UserFolder), $UserFolder) { [void] $folders.Add($folder) }
+    foreach ($node in $Choice) {
+        if (-not (Test-Inside $node.Path "$System\")) { continue }
+        for ($folder = Split-Path $node.Path; $folder.Length -gt $System.Length + 1; $folder = Split-Path $folder) { [void] $folders.Add($folder) }
+    }
+    foreach ($folder in $folders) {
+        if (-not (Test-Path -LiteralPath $folder)) { continue }
+        try { $items = (New-Object IO.DirectoryInfo $folder).GetFileSystemInfos() } catch { New-LeftOut $folder 'could not be read'; continue }
+        foreach ($item in $items) {
+            # Hidden links with old names of folders belong to Windows.
+            if (-not ([int] $item.Attributes -band 0x400) -or (Test-Hidden $item) -or $EveryDrive -contains $item.Name) { continue }
+            if ($folder -eq "$System\" -and $WindowsOwn -contains $item.Name) { continue }
+            if (-not (Test-Link $item)) { continue }
+            $isRead = $null -ne (Get-Item -LiteralPath $item.FullName -Force -ErrorAction SilentlyContinue)
+            New-LeftOut $item.FullName $(if ($isRead) { 'a link to another place' } else { 'could not be read' })
+        }
+    }
+}
+
+# What cannot be taken along of one row, or the whole row.
+function Get-SkippedPart($Node) {
+    if ($Node.Folder) {
+        if ($Node.Bytes -ge 0) { $Node.Skipped } else { New-LeftOut $Node.Path 'could not be read' }
+        return
+    }
+    $file = New-Object IO.FileInfo ('\\?\' + $Node.Path)
+    if (-not $file.Exists) { New-LeftOut $Node.Path 'could not be read' }
+    elseif ([int] $file.Attributes -band $OnlineOnly) { New-LeftOut $Node.Path 'stored online only' }
+}
+
 function Measure-FileNode($Node, [string[]] $Personal, [scriptblock] $Stop) {
     if ($Node.Bytes -ge 0) { return }
     if (-not $Node.Folder) {
@@ -177,8 +214,15 @@ function Measure-FileNode($Node, [string[]] $Personal, [scriptblock] $Stop) {
         return
     }
     $others = @($Personal | Where-Object { $_ -ne $Node.Path })
-    $sizes = Measure-Folder $Node.Path $others $Stop
+    $skipped = New-Object Collections.Generic.List[object]
+    $tell = {
+        param($Path, $Why)
+        if ($skipped.Count -lt $MostSkipped) { $skipped.Add((New-LeftOut $Path.Replace('\\?\', '') $Why)) }
+        elseif ($skipped.Count -eq $MostSkipped) { $skipped.Add((New-LeftOut $Node.Path 'contains more items that are not transferred')) }
+    }
+    $sizes = Measure-Folder $Node.Path $others $Stop $tell
     if (-not $sizes.complete) { return }
+    $Node.Skipped = $skipped.ToArray()
     $Node.Online = $sizes.onlineOnlyFiles; $Node.Unread = $sizes.skippedFolders
     $Node.Count = $sizes.files + $sizes.onlineOnlyFiles
     $Node.Bytes = $sizes.bytes

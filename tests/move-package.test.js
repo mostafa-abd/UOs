@@ -96,6 +96,7 @@ test('a real move: files stay in place, programs and sign-ins come along', optio
     'c/Games/notes.txt',
     'c/Old stuff/a.txt',
     'c/Old stuff/b.txt',
+    'c/Old stuff/cloud too.txt',
     'c/Program Files/Lost',
     'c/Users/Name/.claude',
     'c/Users/Name/.claude.json',
@@ -157,6 +158,22 @@ test('a real move: files stay in place, programs and sign-ins come along', optio
   assert.ok(again.from.endsWith('.vscode\\extensions'));
   assert.ok(names.some((name) => /vscode.*extensions\.json$/.test(name)));
   assert.ok(!names.some((name) => name.endsWith('x.js')));
+  // What is kept and cannot be taken along is named. What stays behind is not.
+  const named = (reason) =>
+    move.left
+      .filter(({ why }) => why === reason)
+      .map(({ from }) => short(from, root))
+      .toSorted();
+  assert.deepEqual(named('a link to another place'), [
+    'c/Old stuff/link',
+    'c/Shortcut',
+    'c/Users/Name/Work/elsewhere',
+  ]);
+  assert.deepEqual(named('stored online only'), [
+    'c/Old stuff/cloud too.txt',
+    'c/Users/Name/Work/cloud.txt',
+  ]);
+  if (made.closed) assert.deepEqual(named('could not be read'), ['c/Users/Name/Work/closed']);
   // The other drive stays, so its program is not copied.
   assert.equal(programs['big-game'].parts[0].in, null);
 });

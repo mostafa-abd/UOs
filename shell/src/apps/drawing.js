@@ -10,7 +10,7 @@ import { isSolid, makeSheet, Picture, settleInk, versionOf } from '../core/drawi
 import { t } from '../core/language.js';
 import { prefs, setPref } from '../core/prefs.js';
 import { numberText } from '../core/region.js';
-import { call, system } from '../core/system.js';
+import { call, onSystem, system } from '../core/system.js';
 import {
   createPicture,
   forgetDrawing,
@@ -21,7 +21,16 @@ import {
   overwritePicture,
   packLayer,
 } from '../data/drawing-files.js';
-import { baseOf, fileOf, formatOf, formats, nameOf, packed } from '../data/picture-files.js';
+import {
+  baseOf,
+  fileOf,
+  formatOf,
+  formats,
+  markNow,
+  markOf,
+  nameOf,
+  packed,
+} from '../data/picture-files.js';
 import { folderName, folderOf, picturesFolder } from '../data/text-files.js';
 import { addContextMenu } from '../shell/context-menu.js';
 import { useFontPanel } from '../shell/font-panel.js';
@@ -162,6 +171,9 @@ const fresh = ([width, height] = NEW, isClear = false) =>
 const PAUSE = 5000;
 const APART = 20_000;
 let keepFails = false;
+/** Drawings that were saved or closed. One in a locked folder can only be forgotten when that opens. */
+const finished = new Set();
+let isWaiting = false;
 
 function keepSoon() {
   if (!system || !doc) return;
@@ -178,6 +190,7 @@ async function keep(one) {
   if (one.picture.past.mark === one.saved) return forget(one);
   one.isKeeping = true;
   one.isKept = true;
+  finished.delete(one.number);
   const started = performance.now();
   try {
     const { width, height, paper, active, layers } = one.picture;
@@ -190,7 +203,15 @@ async function keep(one) {
       if (`${versionOf(canvas)}.png` !== file) return;
       list.push({ file, name, isShown, opacity, isActive: id === active });
     }
-    const about = { path: one.path, name: one.name, width, height, paper, layers: list };
+    const about = {
+      path: one.path,
+      fileMark: one.fileMark,
+      name: one.name,
+      width,
+      height,
+      paper,
+      layers: list,
+    };
     await keepDrawing(one.number, about, files);
     one.there = list.map(({ file }) => file);
     one.keptMark = one.picture.past.mark;
@@ -213,15 +234,21 @@ function forget(one) {
   clearTimeout(one.timer);
   if (!one.isKept || one.isKeeping) return;
   Object.assign(one, { isKept: false, there: null, keptMark: null });
+  finished.add(one.number);
   forgetDrawing(one.number).catch(() => {});
 }
 
-/** Brings back what was not saved when the desktop stopped. */
+/** Brings back what was not saved when the desktop stopped, or when its folder was locked. */
 async function restore() {
-  const [list] = (await keptDrawings().catch(() => [])).slice(-1);
+  const kept = await keptDrawings().catch(() => []);
+  const isOver = ({ number }) => finished.has(number);
+  kept.filter(isOver).forEach(({ number }) => forgetDrawing(number).catch(() => {}));
+  const [list] = kept.filter((one) => !isOver(one) && one.number !== doc?.number).slice(-1);
+  // There is one drawing at a time, so this one waits until the window closes.
+  isWaiting = Boolean(list && doc);
   if (!list || doc) return;
   try {
-    const { width, height, paper, path, name, layers } = list;
+    const { width, height, paper, path, fileMark, name, layers } = list;
     if (whyNoSize(width, height)) return;
     const pictures = await Promise.all(layers.map(({ file }) => keptLayer(list.number, file)));
     const picture = new Picture(width, height, typeof paper === 'string' ? paper : null);
@@ -239,7 +266,14 @@ async function restore() {
       picture.layers.at(-1)
     ).id;
     show(
-      blank(picture, { number: list.number, path, name: String(name), saved: -1, isKept: true }),
+      blank(picture, {
+        number: list.number,
+        path,
+        fileMark,
+        name: String(name),
+        saved: -1,
+        isKept: true,
+      }),
     );
     keepSoon();
     notify(APP, 'Your unsaved drawing is back', 'Save it, or close it if you do not need it.');
@@ -348,7 +382,7 @@ async function open(path) {
     settleInk(picture.layer.ink);
     image.close?.();
     if (formatOf(path) === 'jpg' || isSolid(picture.layer)) picture.paper = '#ffffff';
-    show(blank(picture, { path, name: nameOf(path) }));
+    show(blank(picture, { path, fileMark: markOf(image), name: nameOf(path) }));
   } catch ({ message }) {
     notify(APP, `“${nameOf(path)}” was not opened`, message);
   } finally {
@@ -371,8 +405,8 @@ async function create(size, isClear) {
   if (await mayLeave()) show(fresh(size, isClear));
 }
 
-function saved(one, mark, path) {
-  Object.assign(one, { saved: mark, path, name: nameOf(path) });
+function saved(one, mark, path, fileMark) {
+  Object.assign(one, { saved: mark, path, fileMark, name: nameOf(path) });
   lastFolder = folderOf(path);
   if (one.picture.past.mark === mark) forget(one);
   redraw();
@@ -389,8 +423,8 @@ async function store(one, asksWhere) {
   const isKnown = one.path && formatOf(one.path);
   if (isKnown && !asksWhere) {
     try {
-      await overwritePicture(one.path, picture.flat().canvas);
-      return saved(one, mark, one.path);
+      const fileMark = await overwritePicture(one.path, picture.flat().canvas, one.fileMark);
+      return saved(one, mark, one.path, fileMark);
     } catch ({ message }) {
       const choice = await askUser(
         `“${one.name}” was not saved`,
@@ -416,12 +450,13 @@ async function store(one, asksWhere) {
   if (!target) return false;
   try {
     const isSame = target.path === one.path;
-    if (isSame) await overwritePicture(one.path, picture.flat().canvas);
+    // Whoever chooses the same name wants to replace the file, whatever is in it now.
+    const fileMark = isSame && (await overwritePicture(one.path, picture.flat().canvas));
     const path = isSame ? one.path : await createPicture(target, picture.flat().canvas);
     if (picture.layers.length > 1 && !hasToldLayers)
       notify(APP, `“${nameOf(path)}” is saved`, MIXED);
     hasToldLayers ||= picture.layers.length > 1;
-    return saved(one, mark, path);
+    return saved(one, mark, path, fileMark || (await markNow(path)));
   } catch ({ message }) {
     notify(APP, `“${target.name}” was not saved`, message);
     return false;
@@ -1086,6 +1121,7 @@ function onWindows() {
   detach();
   dropSheet();
   ownCopy = null;
+  if (isWaiting) restore();
 }
 
 export const drawing = {
@@ -1134,5 +1170,10 @@ export const drawing = {
     onWindowsChange(onWindows);
     listen();
     restore();
+    onSystem('vault', ({ opened }) => {
+      if (!opened) return;
+      restore();
+      if (doc?.path?.startsWith(`${opened}/`) && isEdited()) keepSoon();
+    });
   },
 };

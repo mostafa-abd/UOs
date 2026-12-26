@@ -5,6 +5,7 @@ use crate::alias;
 use crate::carry::{self, move_new};
 use crate::disks;
 use crate::looks;
+use crate::pictures;
 use crate::properties::{is_read_only, refuse_read_only};
 use crate::run::{run, Answer};
 use crate::tags;
@@ -687,7 +688,11 @@ pub fn erase_trashed(name: &str, disk: Option<u64>) -> Answer<Value> {
 
 /// Links are deleted themselves, never what they point to.
 pub fn remove(path: &Path) -> std::io::Result<()> {
-    remove_all(path).inspect(|()| tags::apart::gone(path))
+    let is_folder = path.symlink_metadata()?.is_dir();
+    remove_all(path).inspect(|()| {
+        tags::apart::gone(path);
+        pictures::gone(path, is_folder);
+    })
 }
 
 fn remove_all(path: &Path) -> std::io::Result<()> {

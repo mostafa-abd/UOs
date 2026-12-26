@@ -27,7 +27,9 @@ import {
   baseOf,
   fileOf,
   formatOf,
+  markOf,
   nameOf,
+  OTHER_VERSION,
   readPicture,
   revertPicture,
   savePicture,
@@ -154,6 +156,16 @@ function whole() {
   return canvas;
 }
 
+/** Writes over the file. False when it is not the version any more that was opened. */
+const isSaved = (path) =>
+  savePicture(path, whole(), markOf(open.image)).then(
+    () => true,
+    (error) => {
+      if (error.message !== OTHER_VERSION) throw error;
+      return false;
+    },
+  );
+
 async function save() {
   finishText();
   if (open.busy) return;
@@ -163,11 +175,14 @@ async function save() {
   const { path } = open;
   try {
     let saved = path;
-    if (formatOf(path)) await savePicture(path, whole());
-    else {
-      // The browser cannot write this format. The changed picture goes beside the old one.
-      saved = await addPicture(path, `${baseOf(path)} edited`, await fileOf(whole(), 'png'));
-      notify(APP, 'Saved as a new picture', `${nameOf(saved)} is beside the old one.`);
+    const isNewer = formatOf(path) && !(await isSaved(path));
+    if (isNewer || !formatOf(path)) {
+      // The browser cannot write this format, or another app saved a newer version. The changed
+      // picture goes beside the old one.
+      const format = formatOf(path) ?? 'png';
+      saved = await addPicture(path, `${baseOf(path)} edited`, await fileOf(whole(), format));
+      const reason = isNewer ? 'Another app has changed the picture since you opened it. ' : '';
+      notify(APP, 'Saved as a new picture', `${reason}${nameOf(saved)} is beside the old one.`);
     }
     close(saved);
   } catch (error) {
@@ -599,5 +614,5 @@ export async function turnPicture(path, isRight) {
   const canvas = document.createElement('canvas');
   draw(canvas, image, turn(image, noChange, isRight));
   image.close?.();
-  await savePicture(path, canvas);
+  await savePicture(path, canvas, markOf(image));
 }

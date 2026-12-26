@@ -29,9 +29,9 @@ export async function openPicture(path) {
   return createImageBitmap(file);
 }
 
-/** Writes over a picture. Its first version is kept, see pictures.rs. */
-export async function overwritePicture(path, canvas) {
-  if (system) return savePicture(path, canvas);
+/** Writes over a picture, see `savePicture`. Its first version is kept, see pictures.rs. */
+export async function overwritePicture(path, canvas, mark) {
+  if (system) return savePicture(path, canvas, mark);
   samples.set(path, await fileOf(canvas, formatOf(path)));
 }
 
